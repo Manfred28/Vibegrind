@@ -11,7 +11,7 @@ interface EndModalProps {
 }
 
 const PILOT_PORTRAIT_URL =
-  '/src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
+  './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 
 export function EndModal({
   variant,

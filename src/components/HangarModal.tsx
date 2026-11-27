@@ -27,7 +27,7 @@ interface HangarModalProps {
 }
 
 const PILOT_PORTRAIT_URL =
-  '/src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
+  './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 
 const KIND_LABELS: Record<ModuleKind, string> = {
   projectile: 'Projectile',

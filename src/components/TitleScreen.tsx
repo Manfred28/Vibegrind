@@ -12,7 +12,7 @@ interface TitleScreenProps {
   onToggleMute: () => void;
 }
 
-const KEY_ART_URL = '/src/assets/images/winghound_title_keyart_1795805156202.jpg';
+const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jpg';
 
 export function TitleScreen({
   sortieMode,
