@@ -1,0 +1,230 @@
+import { Volume2, VolumeX } from 'lucide-react';
+import { SavedProgress, SortieMode } from '../game/types';
+
+interface TitleScreenProps {
+  sortieMode: SortieMode;
+  onChangeSortieMode: (mode: SortieMode) => void;
+  onTakeOff: () => void;
+  onOpenPreflight: () => void;
+  saved: SavedProgress;
+  muted: boolean;
+  isTouchDevice: boolean;
+  onToggleMute: () => void;
+}
+
+const KEY_ART_URL = '/src/assets/images/winghound_title_keyart_1795805156202.jpg';
+
+export function TitleScreen({
+  sortieMode,
+  onChangeSortieMode,
+  onTakeOff,
+  onOpenPreflight,
+  saved,
+  muted,
+  isTouchDevice,
+  onToggleMute,
+}: TitleScreenProps) {
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#0B111E] select-none">
+      {/* Illustrated Vintage Aviation Key-Art Backdrop with gentle sky drift */}
+      <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#1B263B] to-[#2B2028]">
+        <img
+          src={KEY_ART_URL}
+          alt="Barnaby piloting his brass-and-crimson biplane against feline airships at twilight"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center animate-sky-drift"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).style.display = 'none';
+          }}
+        />
+      </div>
+
+      {/* Measured contrast scrim strictly protecting the left 45% negative space for legibility */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(95deg, rgba(9, 14, 26, 0.92) 0%, rgba(9, 14, 26, 0.72) 38%, rgba(9, 14, 26, 0.16) 68%, rgba(9, 14, 26, 0.08) 100%)',
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(9, 14, 26, 0.35) 0%, transparent 25%, transparent 78%, rgba(9, 14, 26, 0.84) 100%)',
+        }}
+      />
+
+      {/* Minimal top-right audio toggle */}
+      <div className="absolute top-6 right-7 z-20 flex items-center gap-4">
+        {saved.bestScore > 0 && (
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#E5DEC9]/80 font-mono-tabular">
+            <span>Best Wave {saved.bestWave}</span>
+            <span aria-hidden="true">·</span>
+            <span>High Score {saved.bestScore.toLocaleString()}</span>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+          className="flex items-center justify-center w-10 h-10 rounded-lg bg-[#151A24]/85 border border-[#D4A048]/35 text-[#F4EFE6] hover:border-[#D4A048] hover:text-[#F5B041] transition-colors cursor-pointer"
+        >
+          {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+        </button>
+      </div>
+
+      {/* Left Focal Anchor: Bespoke SVG Title Lockup + Launch Controls */}
+      <div className="relative z-10 h-full overflow-y-auto flex flex-col justify-between px-6 sm:px-14 py-7 sm:py-10 max-w-[600px]">
+        {/* Top quiet aviation logbook line */}
+        <div className="flex items-center gap-2.5 text-xs tracking-wide text-[#D4A048]/90">
+          <span>360° Arena Bullet-Hell</span>
+          <span aria-hidden="true">·</span>
+          <span>Modular Ordnance Chains</span>
+        </div>
+
+        {/* Center Title Lockup & Actions */}
+        <div className="my-auto py-6">
+          {/* Bespoke Winged Brass Insignia SVG Lockup */}
+          <svg
+            viewBox="0 0 460 124"
+            className="w-full max-w-[420px] h-auto mb-5"
+            role="img"
+            aria-label="Winghound"
+          >
+            <defs>
+              <linearGradient id="brassTitleGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#FDF2D0" />
+                <stop offset="48%" stopColor="#E4B558" />
+                <stop offset="100%" stopColor="#A97428" />
+              </linearGradient>
+            </defs>
+            {/* Vintage wing rules above emblem */}
+            <path
+              d="M 8 24 L 164 24 L 178 16 L 282 16 L 296 24 L 452 24"
+              fill="none"
+              stroke="#D4A048"
+              strokeOpacity="0.65"
+              strokeWidth="1.5"
+            />
+            <polygon points="230,7 238,16 230,25 222,16" fill="#D4A048" />
+            <circle cx="230" cy="16" r="2.2" fill="#0B111E" />
+
+            <text
+              x="4"
+              y="88"
+              fontFamily="Fraunces, Georgia, serif"
+              fontWeight="700"
+              fontSize="66"
+              letterSpacing="1.5"
+              fill="url(#brassTitleGrad)"
+            >
+              WINGHOUND
+            </text>
+
+            {/* Bottom riveted horizon rule */}
+            <line
+              x1="6"
+              y1="108"
+              x2="446"
+              y2="108"
+              stroke="#D4A048"
+              strokeOpacity="0.45"
+              strokeWidth="1.2"
+            />
+            <circle cx="12" cy="108" r="2.2" fill="#D4A048" />
+            <circle cx="440" cy="108" r="2.2" fill="#D4A048" />
+          </svg>
+
+          <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[46ch] mb-7">
+            Weave Barnaby&apos;s vintage biplane through feline bullet curtains, dive into fire lanes to scoop dropped brass weapons, and order projectiles, modifiers, and triggers into runaway sky-clearing combos.
+          </p>
+
+          {/* Sortie Mode Selector (POC Open Bench vs Locked Loadout) */}
+          <div className="mb-7">
+            <div className="text-xs font-medium text-[#9AA5B8] mb-2">
+              Sortie Loadout Rule
+            </div>
+            <div className="inline-flex items-center p-1 rounded-lg bg-[#151A24]/90 border border-[#D4A048]/25">
+              <button
+                type="button"
+                onClick={() => onChangeSortieMode('open_bench')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  sortieMode === 'open_bench'
+                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                }`}
+              >
+                Open Bench (POC)
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeSortieMode('locked_loadout')}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  sortieMode === 'locked_loadout'
+                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                }`}
+              >
+                Locked Loadout
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-[#9AA5B8] max-w-[48ch]">
+              {sortieMode === 'open_bench'
+                ? 'Press Tab anytime mid-flight to pause, swap dropped weapons, and reorder trigger chains.'
+                : 'Configure your weapon and chain before takeoff. Loadout stays locked during the sortie while scooped loot banks for refits.'}
+            </p>
+          </div>
+
+          {/* Primary Launch CTA + Secondary Pre-Flight Hangar link */}
+          <div className="flex flex-wrap items-center gap-3.5">
+            <button
+              type="button"
+              onClick={sortieMode === 'locked_loadout' ? onOpenPreflight : onTakeOff}
+              className="px-7 py-3.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] active:translate-y-[1px] text-[#0B111E] font-semibold text-sm tracking-wide transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-black/35"
+            >
+              {sortieMode === 'locked_loadout' ? 'Prepare Loadout' : 'Take Off'}
+            </button>
+
+            {sortieMode === 'open_bench' && (
+              <button
+                type="button"
+                onClick={onOpenPreflight}
+                className="px-5 py-3.5 rounded-lg bg-[#151A24]/90 hover:bg-[#1D2432] border border-[#D4A048]/35 hover:border-[#D4A048]/70 text-[#F4EFE6] font-medium text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Inspect Hangar First
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Single Flat Control-Hint Line */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#CBD5E1]/85 font-mono-tabular">
+          {isTouchDevice ? (
+            <>
+              <span>Drag Left Move</span>
+              <span aria-hidden="true">·</span>
+              <span>Drag Right Aim (or Auto-Aim)</span>
+              <span aria-hidden="true">·</span>
+              <span>Focus Button</span>
+              <span aria-hidden="true">·</span>
+              <span>Tap Hangar</span>
+            </>
+          ) : (
+            <>
+              <span>WASD / Arrows Move</span>
+              <span aria-hidden="true">·</span>
+              <span>Mouse Aim</span>
+              <span aria-hidden="true">·</span>
+              <span>Shift Focus Dodge</span>
+              <span aria-hidden="true">·</span>
+              <span>Tab Hangar</span>
+              <span aria-hidden="true">·</span>
+              <span>Esc Pause</span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

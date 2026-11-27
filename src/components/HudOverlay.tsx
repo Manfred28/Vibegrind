@@ -1,0 +1,318 @@
+import { Crosshair, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
+import {
+  CastPlan,
+  HudSnapshot,
+  ModuleItem,
+  PickupToast,
+  RARITY_META,
+  SortieMode,
+  WeaponItem,
+} from '../game/types';
+
+interface HudOverlayProps {
+  hud: HudSnapshot;
+  weapon: WeaponItem;
+  openSlots: Record<number, ModuleItem | null>;
+  castPlan: CastPlan;
+  sortieMode: SortieMode;
+  muted: boolean;
+  isTouchDevice: boolean;
+  touchFocus: boolean;
+  toasts: PickupToast[];
+  onOpenHangar: () => void;
+  onTogglePause: () => void;
+  onToggleMute: () => void;
+  onToggleTouchFocus: () => void;
+  onFinishBossLootEarly: () => void;
+}
+
+export function HudOverlay({
+  hud,
+  weapon,
+  openSlots,
+  castPlan,
+  sortieMode,
+  muted,
+  isTouchDevice,
+  touchFocus,
+  toasts,
+  onOpenHangar,
+  onTogglePause,
+  onToggleMute,
+  onToggleTouchFocus,
+  onFinishBossLootEarly,
+}: HudOverlayProps) {
+  const hullState =
+    hud.hp <= 1 ? 'CRITICAL' : hud.hp <= 2 ? 'DAMAGED' : 'STABLE';
+  const hullStateColor =
+    hud.hp <= 1
+      ? 'text-rose-400'
+      : hud.hp <= 2
+        ? 'text-amber-300'
+        : 'text-emerald-300';
+
+  const weaponMeta = RARITY_META[weapon.rarity];
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5 select-none">
+      {/* TOP BAR: Hull/Wave Left · Boss Bar Center · >=44px Action Buttons Right */}
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
+        {/* Top-Left Cluster: Hull Integrity + Wave + Score */}
+        <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[164px] sm:min-w-[230px]">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-[11px] sm:text-xs font-medium text-[#CBD5E1]">
+              Hull
+            </span>
+            <span className={`text-[11px] sm:text-xs font-mono-tabular font-semibold ${hullStateColor}`}>
+              {hud.hp}/{hud.maxHp}
+              <span className="hidden sm:inline"> · {hullState}</span>
+            </span>
+          </div>
+          <div className="flex items-center gap-1 sm:gap-1.5 mb-1.5 sm:mb-2">
+            {Array.from({ length: hud.maxHp }).map((_, idx) => (
+              <div
+                key={idx}
+                className={`h-1.5 sm:h-2 flex-1 rounded-xs transition-colors ${
+                  idx < hud.hp
+                    ? hud.hp <= 2
+                      ? 'bg-rose-500'
+                      : 'bg-[#D4A048]'
+                    : 'bg-[#263043]'
+                }`}
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#CBD5E1] font-mono-tabular">
+            <span className="text-[#F4EFE6] font-semibold">
+              {hud.isEndless ? `W${hud.wave}` : `W${hud.wave}/5`}
+            </span>
+            <span aria-hidden="true" className="text-[#64748B]">·</span>
+            <span className="hidden sm:inline">Hostiles {hud.enemiesRemaining}</span>
+            <span className="sm:hidden">{hud.enemiesRemaining} left</span>
+            <span aria-hidden="true" className="text-[#64748B]">·</span>
+            <span className="text-[#F5B041]">{hud.score.toLocaleString()}</span>
+          </div>
+        </div>
+
+        {/* Top-Center: Boss Dreadnought Bar OR Wave Banner */}
+        <div className="flex-1 flex flex-col items-center max-w-[480px] min-w-0">
+          {hud.boss && (
+            <div className="w-full bg-[#151A24]/92 border border-rose-500/50 rounded-lg px-3 sm:px-4 py-2">
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
+                <span className="font-display font-semibold text-[#F4EFE6] truncate">
+                  {hud.boss.name}
+                </span>
+                <span className="font-mono-tabular text-rose-300 shrink-0">
+                  P{hud.boss.phase}/3 · {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
+                </span>
+              </div>
+              <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-[width] duration-75"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {hud.bossLootWindowSec > 0 && (
+            <div className="pointer-events-auto mt-1.5 flex items-center gap-2.5 bg-[#151A24]/95 border border-emerald-400/60 rounded-lg px-3 py-1.5 text-xs">
+              <span className="text-emerald-300 font-semibold font-mono-tabular">
+                Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
+              </span>
+              <button
+                type="button"
+                onClick={onFinishBossLootEarly}
+                className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Finish
+              </button>
+            </div>
+          )}
+
+          {hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss && (
+            <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
+              {hud.waveBannerText}
+            </div>
+          )}
+        </div>
+
+        {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile) */}
+        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenHangar}
+            className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg bg-[#151A24]/92 border border-[#D4A048]/45 hover:border-[#D4A048] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {sortieMode === 'locked_loadout' ? (
+              <Lock className="w-3.5 h-3.5 text-[#D4A048]" />
+            ) : (
+              <Wrench className="w-3.5 h-3.5 text-[#D4A048]" />
+            )}
+            <span>
+              {sortieMode === 'locked_loadout' ? 'Inspect' : 'Hangar'}
+            </span>
+            {!isTouchDevice && (
+              <span className="hidden sm:inline text-[#9AA5B8]">(Tab)</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePause}
+            aria-label="Pause game"
+            className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+          >
+            <Pause className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* BOTTOM BAR: Live Weapon Chain Strip (Desktop) + Touch Focus Toggle & Loot Notices */}
+      <div className="flex items-end justify-between gap-3">
+        {/* Bottom-Left: Full Weapon Chain Strip on desktop/tablet; unobtrusive compact indicator on small phones */}
+        <div className="hidden md:block bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-3.5 py-2.5 max-w-[540px]">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`text-xs font-semibold truncate ${weaponMeta.textClass}`}>
+                {weapon.name}
+              </span>
+              <span aria-hidden="true" className="text-[#64748B] text-xs">·</span>
+              <span className="text-[11px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                {(1 / castPlan.fireInterval).toFixed(1)}/s
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#9AA5B8] shrink-0">
+              {hud.focusActive && (
+                <span className="text-sky-300 font-semibold">FOCUS</span>
+              )}
+              <span>{hud.activePlayerBullets} shots</span>
+              {hud.overchargeEvents > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-emerald-300">
+                    Overcharge ×{hud.overchargeEvents}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {Array.from({ length: weapon.totalSlots }).map((_, idx) => {
+              const locked = weapon.lockedSlots[idx];
+              const mod = locked ?? openSlots[idx] ?? null;
+              const depth = castPlan.slotDepths[idx] ?? 0;
+              const isActiveBlock =
+                castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
+
+              return (
+                <div
+                  key={idx}
+                  className={`relative flex flex-col items-center justify-center w-11 h-9 rounded border text-[10px] font-mono-tabular transition-colors ${
+                    mod
+                      ? isActiveBlock
+                        ? 'bg-[#D4A048]/22 border-[#F5B041] text-[#FFFBEB]'
+                        : depth > 0
+                          ? 'bg-sky-950/50 border-sky-400/50 text-sky-200'
+                          : 'bg-[#1D2432] border-[#475569] text-[#E2E8F0]'
+                      : 'bg-[#0F141F]/80 border-[#283142] text-[#475569]'
+                  }`}
+                >
+                  <span className="font-semibold leading-none">
+                    {mod ? mod.shortCode : '—'}
+                  </span>
+                  {locked && (
+                    <Lock className="w-2.5 h-2.5 text-[#D4A048] absolute top-0.5 right-0.5" />
+                  )}
+                  {depth > 0 && mod && (
+                    <span className="text-[8px] text-sky-300 leading-none mt-0.5">
+                      T{depth}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Mobile Left-Zone Quiet Status Strip (never blocks left-thumb virtual joystick!) */}
+        <div className="md:hidden text-[11px] font-mono-tabular text-[#CBD5E1]/85 bg-[#111622]/75 border border-[#333A48]/80 rounded-md px-2.5 py-1">
+          <span>Loot {hud.lootCollectedCount}</span>
+          {hud.dropsOnField > 0 && (
+            <>
+              <span aria-hidden="true" className="mx-1.5 text-[#64748B]">·</span>
+              <span className="text-amber-300 font-semibold">
+                {hud.dropsOnField} in sky
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Bottom-Right: Pickup Toasts + Touch Focus Toggle Button */}
+        <div className="flex flex-col items-end gap-2 max-w-[300px]">
+          {toasts.slice(-2).map((t) => {
+            const meta = RARITY_META[t.rarity];
+            return (
+              <div
+                key={t.id}
+                className="bg-[#111622]/92 border border-[#D4A048]/35 rounded-md px-2.5 py-1 text-[11px] sm:text-xs flex items-center gap-1.5"
+              >
+                <span className={`font-semibold ${meta.textClass}`}>
+                  {t.kind === 'weapon' ? 'Weapon' : 'Module'}
+                </span>
+                <span aria-hidden="true" className="text-[#64748B]">·</span>
+                <span className="text-[#F4EFE6] truncate max-w-[150px] sm:max-w-none">
+                  {t.label}
+                </span>
+              </div>
+            );
+          })}
+
+          <div className="flex items-center gap-2">
+            {/* Desktop Loot Counter */}
+            <div className="hidden md:flex bg-[#111622]/85 border border-[#333A48] rounded-md px-3 py-1.5 text-[11px] font-mono-tabular text-[#CBD5E1] items-center gap-2">
+              <span>Collected {hud.lootCollectedCount}</span>
+              {hud.dropsOnField > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#64748B]">·</span>
+                  <span className="text-amber-300 font-semibold">
+                    {hud.dropsOnField} Unclaimed in Sky
+                  </span>
+                </>
+              )}
+            </div>
+
+            {/* Touch-First Focus Dodge Toggle (>= 52x52px thumb target) */}
+            {isTouchDevice && (
+              <button
+                type="button"
+                onClick={onToggleTouchFocus}
+                aria-pressed={touchFocus}
+                className={`pointer-events-auto min-h-[52px] min-w-[92px] px-3.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
+                  touchFocus
+                    ? 'bg-sky-500/90 border-sky-200 text-[#0B111E]'
+                    : 'bg-[#151A24]/90 border-[#D4A048]/55 text-[#F4EFE6]'
+                }`}
+              >
+                <Crosshair className="w-4 h-4 shrink-0" />
+                <span>{touchFocus ? 'Focus On' : 'Focus'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

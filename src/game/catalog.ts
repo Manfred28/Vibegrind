@@ -1,0 +1,636 @@
+import {
+  ModuleItem,
+  RARITY_META,
+  Rarity,
+  WeaponItem,
+} from './types';
+
+let idCounter = 1;
+export function nextUid(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}_${idCounter}_${Math.floor(Math.random() * 10000)}`;
+}
+
+interface ModuleBlueprint {
+  archetypeId: string;
+  kind: ModuleItem['kind'];
+  name: string;
+  shortCode: string;
+  summary: string;
+  cooldownDelta: number;
+  projectileType?: ModuleItem['projectileType'];
+  baseDamage?: number;
+  baseSpeed?: number;
+  bulletRadius?: number;
+  lifetime?: number;
+  baseSpreadDeg?: number;
+  basePierce?: number;
+  baseBounces?: number;
+  explosionRadius?: number;
+  damageMult?: number;
+  speedMult?: number;
+  pierceAdd?: number;
+  bounceAdd?: number;
+  homingAdd?: number;
+  spreadAddDeg?: number;
+  castCount?: number;
+  castPattern?: ModuleItem['castPattern'];
+  triggerEvent?: ModuleItem['triggerEvent'];
+  triggerDelay?: number;
+}
+
+export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
+  // --- PROJECTILES (5) ---
+  rivet_bolt: {
+    archetypeId: 'rivet_bolt',
+    kind: 'projectile',
+    name: 'Rivet Bolt',
+    shortCode: 'RVT',
+    summary: 'Reliable brass slug with crisp speed and tight grouping.',
+    cooldownDelta: 0.14,
+    projectileType: 'rivet',
+    baseDamage: 16,
+    baseSpeed: 680,
+    bulletRadius: 5,
+    lifetime: 1.4,
+    baseSpreadDeg: 2.5,
+  },
+  flak_canister: {
+    archetypeId: 'flak_canister',
+    kind: 'projectile',
+    name: 'Flak Canister',
+    shortCode: 'FLK',
+    summary: 'Heavy brass shell that bursts in a shrapnel splash on impact.',
+    cooldownDelta: 0.24,
+    projectileType: 'flak',
+    baseDamage: 24,
+    baseSpeed: 520,
+    bulletRadius: 7.5,
+    lifetime: 1.25,
+    baseSpreadDeg: 6,
+    explosionRadius: 58,
+  },
+  incendiary_flare: {
+    archetypeId: 'incendiary_flare',
+    kind: 'projectile',
+    name: 'Incendiary Flare',
+    shortCode: 'FLR',
+    summary: 'High-impact ember shell with scorching radial splash.',
+    cooldownDelta: 0.21,
+    projectileType: 'flare',
+    baseDamage: 28,
+    baseSpeed: 590,
+    bulletRadius: 6.5,
+    lifetime: 1.35,
+    baseSpreadDeg: 4,
+    explosionRadius: 42,
+  },
+  arc_spark: {
+    archetypeId: 'arc_spark',
+    kind: 'projectile',
+    name: 'Arc Spark',
+    shortCode: 'ARC',
+    summary: 'Rapid cyan magneto-bolt that slices through 1 target naturally.',
+    cooldownDelta: 0.11,
+    projectileType: 'arc',
+    baseDamage: 14,
+    baseSpeed: 820,
+    bulletRadius: 5,
+    lifetime: 1.1,
+    baseSpreadDeg: 5,
+    basePierce: 1,
+  },
+  sawtooth_disc: {
+    archetypeId: 'sawtooth_disc',
+    kind: 'projectile',
+    name: 'Sawtooth Disc',
+    shortCode: 'SAW',
+    summary: 'Whirling steel blade that pierces armor and rebounds off walls.',
+    cooldownDelta: 0.26,
+    projectileType: 'sawtooth',
+    baseDamage: 30,
+    baseSpeed: 540,
+    bulletRadius: 8,
+    lifetime: 2.1,
+    baseSpreadDeg: 3,
+    basePierce: 2,
+    baseBounces: 2,
+  },
+
+  // --- MODIFIERS (5) ---
+  heavy_brass: {
+    archetypeId: 'heavy_brass',
+    kind: 'modifier',
+    name: 'Heavy Brass',
+    shortCode: 'HVY',
+    summary: '+48% projectile damage, slightly heavier muzzle speed.',
+    cooldownDelta: 0.04,
+    damageMult: 1.48,
+    speedMult: 0.86,
+  },
+  whisker_seeker: {
+    archetypeId: 'whisker_seeker',
+    kind: 'modifier',
+    name: 'Whisker-Seeker',
+    shortCode: 'HOM',
+    summary: 'Adds smooth target homing toward nearby feline aircraft.',
+    cooldownDelta: 0.03,
+    homingAdd: 4.4,
+    damageMult: 1.05,
+  },
+  piercing_nose: {
+    archetypeId: 'piercing_nose',
+    kind: 'modifier',
+    name: 'Piercing Nose',
+    shortCode: 'PRC',
+    summary: '+2 target pierce and +18% velocity.',
+    cooldownDelta: 0.03,
+    pierceAdd: 2,
+    speedMult: 1.18,
+  },
+  ricochet_rim: {
+    archetypeId: 'ricochet_rim',
+    kind: 'modifier',
+    name: 'Ricochet Rim',
+    shortCode: 'RIC',
+    summary: '+2 arena edge rebounds and +12% damage.',
+    cooldownDelta: 0.02,
+    bounceAdd: 2,
+    damageMult: 1.12,
+  },
+  rapid_breech: {
+    archetypeId: 'rapid_breech',
+    kind: 'modifier',
+    name: 'Rapid Breech',
+    shortCode: 'RPD',
+    summary: '-0.06s cycle time and +15% speed, +4° spread.',
+    cooldownDelta: -0.06,
+    speedMult: 1.15,
+    spreadAddDeg: 4,
+  },
+
+  // --- MULTICASTS (3) ---
+  twin_barrel: {
+    archetypeId: 'twin_barrel',
+    kind: 'multicast',
+    name: 'Twin Barrel',
+    shortCode: '2×',
+    summary: 'Splits the next shot into a crisp 2-round twin salvo.',
+    cooldownDelta: 0.05,
+    castCount: 2,
+    castPattern: 'fan',
+    spreadAddDeg: 10,
+  },
+  tri_fan: {
+    archetypeId: 'tri_fan',
+    kind: 'multicast',
+    name: 'Tri-Fan',
+    shortCode: '3×',
+    summary: 'Fans the next shot into a 3-round spread.',
+    cooldownDelta: 0.09,
+    castCount: 3,
+    castPattern: 'fan',
+    spreadAddDeg: 20,
+  },
+  brass_nova: {
+    archetypeId: 'brass_nova',
+    kind: 'multicast',
+    name: 'Brass Nova',
+    shortCode: '6×',
+    summary: 'Erupts the next shot in a 6-way 360° radial ring.',
+    cooldownDelta: 0.14,
+    castCount: 6,
+    castPattern: 'ring',
+    spreadAddDeg: 0,
+  },
+
+  // --- TRIGGERS (3) ---
+  on_hit_trigger: {
+    archetypeId: 'on_hit_trigger',
+    kind: 'trigger',
+    name: 'On-Hit Detonator',
+    shortCode: 'HIT→',
+    summary: 'When the preceding shot hits a cat, casts everything after this slot.',
+    cooldownDelta: 0.06,
+    triggerEvent: 'onHit',
+  },
+  on_kill_trigger: {
+    archetypeId: 'on_kill_trigger',
+    kind: 'trigger',
+    name: 'On-Kill Chain',
+    shortCode: 'KIL→',
+    summary: 'When the preceding shot downs a cat, casts everything after this slot.',
+    cooldownDelta: 0.04,
+    triggerEvent: 'onKill',
+  },
+  fuse_timer_trigger: {
+    archetypeId: 'fuse_timer_trigger',
+    kind: 'trigger',
+    name: '0.45s Fuse Timer',
+    shortCode: 'T45→',
+    summary: 'After 0.45s in flight, detonates and casts everything after this slot.',
+    cooldownDelta: 0.05,
+    triggerEvent: 'onTimer',
+    triggerDelay: 0.45,
+  },
+};
+
+export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
+
+export function createModuleItem(
+  archetypeId: string,
+  rarity: Rarity = 'standard',
+  rollAffix = true
+): ModuleItem {
+  const bp = MODULE_BLUEPRINTS[archetypeId] ?? MODULE_BLUEPRINTS.rivet_bolt;
+  const scale = RARITY_META[rarity].statScale;
+
+  const item: ModuleItem = {
+    id: nextUid('mod'),
+    archetypeId: bp.archetypeId,
+    kind: bp.kind,
+    rarity,
+    name: bp.name,
+    shortCode: bp.shortCode,
+    summary: bp.summary,
+    cooldownDelta: bp.cooldownDelta,
+    projectileType: bp.projectileType,
+    baseDamage: bp.baseDamage ? Math.round(bp.baseDamage * scale) : undefined,
+    baseSpeed: bp.baseSpeed ? Math.round(bp.baseSpeed * (1 + (scale - 1) * 0.25)) : undefined,
+    bulletRadius: bp.bulletRadius,
+    lifetime: bp.lifetime,
+    baseSpreadDeg: bp.baseSpreadDeg,
+    basePierce: bp.basePierce,
+    baseBounces: bp.baseBounces,
+    explosionRadius: bp.explosionRadius
+      ? Math.round(bp.explosionRadius * (1 + (scale - 1) * 0.2))
+      : undefined,
+    damageMult: bp.damageMult
+      ? Number((1 + (bp.damageMult - 1) * scale).toFixed(2))
+      : undefined,
+    speedMult: bp.speedMult,
+    pierceAdd: bp.pierceAdd
+      ? bp.pierceAdd + (rarity === 'mythic' ? 2 : rarity === 'ace' ? 1 : 0)
+      : undefined,
+    bounceAdd: bp.bounceAdd
+      ? bp.bounceAdd + (rarity === 'mythic' ? 2 : rarity === 'ace' ? 1 : 0)
+      : undefined,
+    homingAdd: bp.homingAdd ? Number((bp.homingAdd * scale).toFixed(1)) : undefined,
+    spreadAddDeg: bp.spreadAddDeg,
+    castCount:
+      bp.castCount !== undefined
+        ? bp.castCount + (rarity === 'mythic' ? 1 : 0)
+        : undefined,
+    castPattern: bp.castPattern,
+    triggerEvent: bp.triggerEvent,
+    triggerDelay: bp.triggerDelay,
+  };
+
+  // Higher-rarity triggers & multicasts shed cooldown overhead
+  if (rarity !== 'standard' && (bp.kind === 'trigger' || bp.kind === 'multicast')) {
+    const reduction = rarity === 'mythic' ? 0.55 : rarity === 'ace' ? 0.72 : 0.85;
+    item.cooldownDelta = Number((bp.cooldownDelta * reduction).toFixed(3));
+  }
+
+  // Roll crisp ARPG bonus affix for Brass+ items
+  if (rollAffix && rarity !== 'standard') {
+    const roll = Math.random();
+    if (roll < 0.34) {
+      const cdCut = rarity === 'mythic' ? 0.04 : rarity === 'ace' ? 0.03 : 0.02;
+      item.cooldownDelta = Number((item.cooldownDelta - cdCut).toFixed(3));
+      item.affixLabel = `Quick-Cycle (-${Math.round(cdCut * 1000)}ms)`;
+    } else if (roll < 0.68) {
+      const dmgBoost = rarity === 'mythic' ? 0.28 : rarity === 'ace' ? 0.18 : 0.1;
+      if (item.baseDamage) {
+        item.baseDamage = Math.round(item.baseDamage * (1 + dmgBoost));
+      } else {
+        item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(2));
+      }
+      item.affixLabel = `Hot-Loaded (+${Math.round(dmgBoost * 100)}% Dmg)`;
+    } else {
+      const bonusPierce = rarity === 'mythic' ? 2 : 1;
+      item.pierceAdd = (item.pierceAdd ?? 0) + bonusPierce;
+      item.affixLabel = `Hardened Tip (+${bonusPierce} Pierce)`;
+    }
+  }
+
+  return item;
+}
+
+interface WeaponBlueprint {
+  archetypeId: string;
+  name: string;
+  subtitle: string;
+  damageMult: number;
+  cooldownMult: number;
+  velocityMult: number;
+  spreadDeg: number;
+  overchargeBonus: number;
+  /** Thematic module pool used ONLY when this weapon rolls random locked slots (0..3). */
+  lockAffinityPool: string[];
+}
+
+export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
+  sopwith_rivet: {
+    archetypeId: 'sopwith_rivet',
+    name: 'Sopwith Twin-Rivet Mk.I',
+    subtitle: 'Balanced wing-mount chassis with steady cadence and tight grouping.',
+    damageMult: 1.0,
+    cooldownMult: 1.0,
+    velocityMult: 1.0,
+    spreadDeg: 3,
+    overchargeBonus: 0.1,
+    lockAffinityPool: ['rivet_bolt', 'rapid_breech', 'twin_barrel', 'on_hit_trigger'],
+  },
+  brimstone_flak: {
+    archetypeId: 'brimstone_flak',
+    name: 'Brimstone Flak Carbine',
+    subtitle: 'Heavy ordnance frame with +24% base damage and wide scatter.',
+    damageMult: 1.24,
+    cooldownMult: 1.12,
+    velocityMult: 0.94,
+    spreadDeg: 7,
+    overchargeBonus: 0.15,
+    lockAffinityPool: ['flak_canister', 'heavy_brass', 'incendiary_flare', 'on_kill_trigger'],
+  },
+  valkyrie_seeker: {
+    archetypeId: 'valkyrie_seeker',
+    name: 'Valkyrie Seeker Repeater',
+    subtitle: 'Rapid-cycle lightweight receiver built for agile sustained fire.',
+    damageMult: 0.96,
+    cooldownMult: 0.82,
+    velocityMult: 1.08,
+    spreadDeg: 5,
+    overchargeBonus: 0.15,
+    lockAffinityPool: ['whisker_seeker', 'arc_spark', 'rapid_breech', 'on_hit_trigger'],
+  },
+  galeforce_twin: {
+    archetypeId: 'galeforce_twin',
+    name: 'Gale-Force Twin-Breech',
+    subtitle: 'High-velocity twin barrel chassis tuned for fast long-range shots.',
+    damageMult: 1.04,
+    cooldownMult: 0.95,
+    velocityMult: 1.22,
+    spreadDeg: 4,
+    overchargeBonus: 0.18,
+    lockAffinityPool: ['twin_barrel', 'piercing_nose', 'rivet_bolt', 'ricochet_rim'],
+  },
+  sparkcoil_detonator: {
+    archetypeId: 'sparkcoil_detonator',
+    name: 'Spark-Coil Detonator',
+    subtitle: 'Capacitor-fed frame with boosted Overcharge compression scaling.',
+    damageMult: 1.08,
+    cooldownMult: 0.92,
+    velocityMult: 1.15,
+    spreadDeg: 4,
+    overchargeBonus: 0.25,
+    lockAffinityPool: ['arc_spark', 'on_hit_trigger', 'fuse_timer_trigger', 'brass_nova'],
+  },
+  clockwork_rotary: {
+    archetypeId: 'clockwork_rotary',
+    name: 'Clockwork Ace Rotary',
+    subtitle: 'Masterwork gatling chassis with elite cycle speed and Overcharge.',
+    damageMult: 1.18,
+    cooldownMult: 0.84,
+    velocityMult: 1.16,
+    spreadDeg: 6,
+    overchargeBonus: 0.35,
+    lockAffinityPool: ['tri_fan', 'on_kill_trigger', 'sawtooth_disc', 'piercing_nose'],
+  },
+};
+
+export const ALL_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS);
+
+export const MAX_RANDOM_WEAPON_LOCKS = 3;
+
+function rollWeighted(entries: Array<[number, number]>): number {
+  let total = 0;
+  for (const [, weight] of entries) total += weight;
+  let r = Math.random() * total;
+  for (const [value, weight] of entries) {
+    r -= weight;
+    if (r <= 0) return value;
+  }
+  return entries[entries.length - 1][0];
+}
+
+/**
+ * Rolls weapon slot count (3 to 8).
+ * Many weapons roll 3-4 slots; 8-slot frames are rare below Legendary
+ * and significantly more likely at Legendary tier.
+ */
+function rollWeaponSlotCount(rarity: Rarity): number {
+  if (rarity === 'standard') {
+    return rollWeighted([
+      [3, 65],
+      [4, 30],
+      [5, 5],
+    ]);
+  }
+  if (rarity === 'brass') {
+    return rollWeighted([
+      [3, 35],
+      [4, 40],
+      [5, 20],
+      [6, 5],
+    ]);
+  }
+  if (rarity === 'ace') {
+    return rollWeighted([
+      [3, 12],
+      [4, 24],
+      [5, 30],
+      [6, 22],
+      [7, 9],
+      [8, 3],
+    ]);
+  }
+  // Legendary ('mythic')
+  return rollWeighted([
+    [5, 10],
+    [6, 24],
+    [7, 33],
+    [8, 33],
+  ]);
+}
+
+/**
+ * Rolls 0 to 3 locked innate modules on a dropped weapon.
+ * Many weapons roll 0 locked modules (pure open frame where everything can be modified).
+ * Never exceeds MAX_RANDOM_WEAPON_LOCKS (3) or leaves fewer than 1 open slot on 3+ slot weapons.
+ */
+function rollRandomLockedSlots(
+  bp: WeaponBlueprint,
+  totalSlots: number,
+  rarity: Rarity
+): Record<number, ModuleItem> {
+  const maxAllowedLocks = Math.min(
+    MAX_RANDOM_WEAPON_LOCKS,
+    Math.max(0, totalSlots - 2)
+  );
+  // 3-slot weapons can have 0 or 1 lock; 4-slot up to 2; 5+ slot up to 3 max
+  const lockCount = Math.min(
+    maxAllowedLocks,
+    rollWeighted([
+      [0, 42],
+      [1, 34],
+      [2, 16],
+      [3, 8],
+    ])
+  );
+
+  const lockedSlots: Record<number, ModuleItem> = {};
+  if (lockCount <= 0) return lockedSlots;
+
+  // Pick distinct slot positions favoring earlier positions slightly so combos anchor cleanly
+  const availablePositions = Array.from({ length: totalSlots }, (_, idx) => idx);
+  const chosenPositions: number[] = [];
+  for (let i = 0; i < lockCount; i += 1) {
+    const pickIdx = Math.floor(Math.random() * availablePositions.length);
+    chosenPositions.push(availablePositions[pickIdx]);
+    availablePositions.splice(pickIdx, 1);
+  }
+  chosenPositions.sort((a, b) => a - b);
+
+  // Pick locked modules cleanly (never roll extra loose affixes on locked chassis modules)
+  const pool = [...bp.lockAffinityPool, ...ALL_MODULE_ARCHETYPES];
+  for (const pos of chosenPositions) {
+    // Prefer a projectile or modifier/multicast in slot 0 rather than a bare trigger
+    const useAffinity = Math.random() < 0.72;
+    const sourcePool = useAffinity ? bp.lockAffinityPool : pool;
+    let arch = sourcePool[Math.floor(Math.random() * sourcePool.length)];
+    if (pos === 0 && MODULE_BLUEPRINTS[arch]?.kind === 'trigger') {
+      arch = bp.lockAffinityPool.find((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger') ?? 'rivet_bolt';
+    }
+    lockedSlots[pos] = createModuleItem(arch, rarity, false);
+  }
+
+  return lockedSlots;
+}
+
+export interface CreateWeaponOptions {
+  forcedSlots?: number;
+  forcedLockedSlots?: Record<number, ModuleItem>;
+}
+
+export function createWeaponItem(
+  archetypeId: string,
+  rarity: Rarity = 'standard',
+  options?: CreateWeaponOptions
+): WeaponItem {
+  const bp = WEAPON_BLUEPRINTS[archetypeId] ?? WEAPON_BLUEPRINTS.sopwith_rivet;
+  const totalSlots = options?.forcedSlots ?? rollWeaponSlotCount(rarity);
+
+  const dmgScale =
+    rarity === 'mythic' ? 1.32 : rarity === 'ace' ? 1.18 : rarity === 'brass' ? 1.08 : 1.0;
+  const cdScale =
+    rarity === 'mythic' ? 0.84 : rarity === 'ace' ? 0.9 : rarity === 'brass' ? 0.95 : 1.0;
+
+  const lockedSlots =
+    options?.forcedLockedSlots !== undefined
+      ? options.forcedLockedSlots
+      : rollRandomLockedSlots(bp, totalSlots, rarity);
+
+  return {
+    id: nextUid('wpn'),
+    archetypeId: bp.archetypeId,
+    rarity,
+    name: bp.name,
+    subtitle: bp.subtitle,
+    totalSlots,
+    baseStats: {
+      damageMult: Number((bp.damageMult * dmgScale).toFixed(2)),
+      cooldownMult: Number((bp.cooldownMult * cdScale).toFixed(2)),
+      velocityMult: Number(
+        (bp.velocityMult * (1 + (dmgScale - 1) * 0.35)).toFixed(2)
+      ),
+      spreadDeg: bp.spreadDeg,
+      overchargeBonus: Number(
+        (bp.overchargeBonus + (rarity === 'mythic' ? 0.2 : rarity === 'ace' ? 0.1 : 0)).toFixed(2)
+      ),
+    },
+    lockedSlots,
+  };
+}
+
+export function rollRarity(wave: number, minRarity?: Rarity): Rarity {
+  const order: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
+  const minIdx = minRarity ? order.indexOf(minRarity) : 0;
+
+  const r = Math.random();
+  const mythicChance = Math.min(0.28, 0.02 + Math.max(0, wave - 2) * 0.04);
+  const aceChance = Math.min(0.42, 0.1 + Math.max(0, wave - 1) * 0.06);
+  const brassChance = Math.min(0.45, 0.34 + wave * 0.03);
+
+  let pickedIdx = 0;
+  if (r < mythicChance) pickedIdx = 3;
+  else if (r < mythicChance + aceChance) pickedIdx = 2;
+  else if (r < mythicChance + aceChance + brassChance) pickedIdx = 1;
+  else pickedIdx = 0;
+
+  return order[Math.max(minIdx, pickedIdx)];
+}
+
+export function rollModuleDrop(wave: number, minRarity?: Rarity): ModuleItem {
+  const rarity = rollRarity(wave, minRarity);
+  const roll = Math.random();
+  let pool: string[];
+  if (roll < 0.28) {
+    pool = ['on_hit_trigger', 'on_kill_trigger', 'fuse_timer_trigger'];
+  } else if (roll < 0.52) {
+    pool = ['twin_barrel', 'tri_fan', 'brass_nova'];
+  } else if (roll < 0.78) {
+    pool = ['heavy_brass', 'whisker_seeker', 'piercing_nose', 'ricochet_rim', 'rapid_breech'];
+  } else {
+    pool = ['rivet_bolt', 'flak_canister', 'incendiary_flare', 'arc_spark', 'sawtooth_disc'];
+  }
+  const arch = pool[Math.floor(Math.random() * pool.length)];
+  return createModuleItem(arch, rarity, true);
+}
+
+export function rollWeaponDrop(wave: number, minRarity?: Rarity): WeaponItem {
+  const rarity = rollRarity(wave, minRarity);
+  const pool =
+    wave >= 4
+      ? ALL_WEAPON_ARCHETYPES
+      : ['sopwith_rivet', 'brimstone_flak', 'valkyrie_seeker', 'galeforce_twin', 'sparkcoil_detonator'];
+  const arch = pool[Math.floor(Math.random() * pool.length)];
+  return createWeaponItem(arch, rarity);
+}
+
+export interface StarterKit {
+  weapons: WeaponItem[];
+  equippedWeaponId: string;
+  openSlots: Record<number, ModuleItem | null>;
+  cargo: ModuleItem[];
+}
+
+export function createStarterKit(): StarterKit {
+  // Single starter weapon with 3 fully customizable open slots (no locked modules)
+  const starterWeapon = createWeaponItem('sopwith_rivet', 'standard', {
+    forcedSlots: 3,
+    forcedLockedSlots: {},
+  });
+
+  // Pre-seat a crisp 3-slot starter combo: Rivet Bolt -> On-Hit Detonator -> Arc Spark
+  const rivet = createModuleItem('rivet_bolt', 'standard', false);
+  const onHit = createModuleItem('on_hit_trigger', 'standard', false);
+  const arc = createModuleItem('arc_spark', 'standard', false);
+
+  const cargo: ModuleItem[] = [
+    createModuleItem('on_kill_trigger', 'standard', false),
+    createModuleItem('twin_barrel', 'standard', false),
+    createModuleItem('flak_canister', 'standard', false),
+  ];
+
+  return {
+    weapons: [starterWeapon],
+    equippedWeaponId: starterWeapon.id,
+    openSlots: {
+      0: rivet,
+      1: onHit,
+      2: arc,
+    },
+    cargo,
+  };
+}
