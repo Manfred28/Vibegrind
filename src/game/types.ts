@@ -2,7 +2,13 @@ export type Rarity = 'standard' | 'brass' | 'ace' | 'mythic';
 
 export type ModuleKind = 'projectile' | 'modifier' | 'multicast' | 'trigger';
 
-export type ProjectileArchetype = 'rivet' | 'flak' | 'flare' | 'arc' | 'sawtooth';
+export type ProjectileArchetype =
+  | 'rivet'
+  | 'flak'
+  | 'flare'
+  | 'arc'
+  | 'sawtooth'
+  | 'napalm';
 
 export type TriggerEvent = 'onHit' | 'onKill' | 'onTimer';
 
@@ -89,6 +95,27 @@ export interface ModuleItem {
   basePierce?: number;
   baseBounces?: number;
   explosionRadius?: number;
+  // Projectile signature mechanics
+  critChance?: number;
+  critMult?: number;
+  accelMult?: number;
+  proximityRadius?: number;
+  shrapnelCount?: number;
+  shrapnelDamageMult?: number;
+  igniteDpsMult?: number;
+  igniteDuration?: number;
+  burningBonusMult?: number;
+  chainJumps?: number;
+  chainRange?: number;
+  chainFalloff?: number;
+  loneBonusMult?: number;
+  bounceDamageRamp?: number;
+  bounceSpeedRamp?: number;
+  maxBounceStacks?: number;
+  zoneRadius?: number;
+  zoneDuration?: number;
+  zoneDpsMult?: number;
+  zoneTickInterval?: number;
   // Modifier stats
   applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
   damageMult?: number;
@@ -149,6 +176,27 @@ export interface CastNode {
   homing: number;
   spreadDeg: number;
   explosionRadius: number;
+  // Resolved projectile signature parameters (0 when unused)
+  critChance: number;
+  critMult: number;
+  accelMult: number;
+  proximityRadius: number;
+  shrapnelCount: number;
+  shrapnelDamageMult: number;
+  igniteDpsMult: number;
+  igniteDuration: number;
+  burningBonusMult: number;
+  chainJumps: number;
+  chainRange: number;
+  chainFalloff: number;
+  loneBonusMult: number;
+  bounceDamageRamp: number;
+  bounceSpeedRamp: number;
+  maxBounceStacks: number;
+  zoneRadius: number;
+  zoneDuration: number;
+  zoneDpsMult: number;
+  zoneTickInterval: number;
   count: number;
   pattern: MulticastPattern;
   slotIndices: number[];
@@ -345,8 +393,15 @@ export interface RunStats {
   bossesDefeated: number;
 }
 
+export interface VisualSettings {
+  projectileOutlines: boolean;
+  playerProjectileOpacity: number; // clamped [0.30, 1.00]
+}
+
 export interface SavedProgress {
   bestScore: number;
   bestWave: number;
   muted: boolean;
+  projectileOutlines: boolean;
+  playerProjectileOpacity: number;
 }

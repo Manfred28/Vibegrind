@@ -1,8 +1,12 @@
-import { RunStats } from '../game/types';
+import { RunStats, VisualSettings } from '../game/types';
+import { VisualClarityControls } from './VisualClarityControls';
 
 interface EndModalProps {
   variant: 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   stats: RunStats;
+  visualSettings: VisualSettings;
+  onToggleProjectileOutlines: () => void;
+  onChangePlayerOpacity: (opacity: number) => void;
   onResume?: () => void;
   onContinueEndless?: () => void;
   onOpenHangar: () => void;
@@ -16,6 +20,9 @@ const PILOT_PORTRAIT_URL =
 export function EndModal({
   variant,
   stats,
+  visualSettings,
+  onToggleProjectileOutlines,
+  onChangePlayerOpacity,
   onResume,
   onContinueEndless,
   onOpenHangar,
@@ -67,7 +74,7 @@ export function EndModal({
         </div>
 
         {/* Clean Tabular Run Telemetry */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-4 border-y border-[#262E3E] mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-4 border-y border-[#262E3E] mb-5">
           <div>
             <div className="text-[11px] text-[#9AA5B8]">Wave Reached</div>
             <div className="text-lg font-mono-tabular font-semibold text-[#F4EFE6]">
@@ -105,6 +112,17 @@ export function EndModal({
             </div>
           </div>
         </div>
+
+        {/* Combat Visual Clarity Controls during Pause */}
+        {variant === 'PAUSED' && (
+          <div className="pb-5 mb-5 border-b border-[#262E3E]">
+            <VisualClarityControls
+              settings={visualSettings}
+              onToggleOutlines={onToggleProjectileOutlines}
+              onChangeOpacity={onChangePlayerOpacity}
+            />
+          </div>
+        )}
 
         {/* Clear Single-Line Action Buttons */}
         <div className="flex flex-wrap items-center gap-3">

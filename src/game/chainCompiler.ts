@@ -147,6 +147,26 @@ function buildNodeFromProjectile(
     homing: env.homingAdd,
     spreadDeg: Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg),
     explosionRadius: proj.explosionRadius ?? 0,
+    critChance: proj.critChance ?? 0,
+    critMult: proj.critMult ?? 1,
+    accelMult: proj.accelMult ?? 0,
+    proximityRadius: proj.proximityRadius ?? 0,
+    shrapnelCount: proj.shrapnelCount ?? 0,
+    shrapnelDamageMult: proj.shrapnelDamageMult ?? 0,
+    igniteDpsMult: proj.igniteDpsMult ?? 0,
+    igniteDuration: proj.igniteDuration ?? 0,
+    burningBonusMult: proj.burningBonusMult ?? 0,
+    chainJumps: proj.chainJumps ?? 0,
+    chainRange: proj.chainRange ?? 0,
+    chainFalloff: proj.chainFalloff ?? 0.75,
+    loneBonusMult: proj.loneBonusMult ?? 0,
+    bounceDamageRamp: proj.bounceDamageRamp ?? 0,
+    bounceSpeedRamp: proj.bounceSpeedRamp ?? 0,
+    maxBounceStacks: proj.maxBounceStacks ?? 0,
+    zoneRadius: proj.zoneRadius ?? 0,
+    zoneDuration: proj.zoneDuration ?? 0,
+    zoneDpsMult: proj.zoneDpsMult ?? 0,
+    zoneTickInterval: proj.zoneTickInterval ?? 0.25,
     count: env.count,
     pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
     slotIndices: [...env.slotIndices, slotIndex],
@@ -169,6 +189,26 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     homing: 0,
     spreadDeg: weapon.baseStats.spreadDeg,
     explosionRadius: 0,
+    critChance: 0,
+    critMult: 1,
+    accelMult: 0,
+    proximityRadius: 0,
+    shrapnelCount: 0,
+    shrapnelDamageMult: 0,
+    igniteDpsMult: 0,
+    igniteDuration: 0,
+    burningBonusMult: 0,
+    chainJumps: 0,
+    chainRange: 0,
+    chainFalloff: 0.75,
+    loneBonusMult: 0,
+    bounceDamageRamp: 0,
+    bounceSpeedRamp: 0,
+    maxBounceStacks: 0,
+    zoneRadius: 0,
+    zoneDuration: 0,
+    zoneDpsMult: 0,
+    zoneTickInterval: 0.25,
     count: 1,
     pattern: 'single',
     slotIndices: [],
@@ -412,6 +452,14 @@ function formatNodeTree(node: CastNode): string {
         : `${node.count}× `
       : '';
   const tags: string[] = [];
+  if (node.critChance > 0) tags.push(`Crit ${Math.round(node.critChance * 100)}%`);
+  if (node.proximityRadius > 0) tags.push(`Airburst ${node.explosionRadius}px`);
+  if (node.igniteDuration > 0) tags.push(`Ignite ${node.igniteDuration.toFixed(0)}s`);
+  if (node.chainJumps > 0) tags.push(`Chain ×${node.chainJumps}`);
+  if (node.bounceDamageRamp > 0) {
+    tags.push(`Bounce +${Math.round(node.bounceDamageRamp * 100)}%`);
+  }
+  if (node.zoneRadius > 0) tags.push(`Fire Zone ${node.zoneRadius}px`);
   if (node.homing > 0) tags.push('Homing');
   if (node.pierce > 0) tags.push(`+${node.pierce}P`);
   if (node.bounces > 0) tags.push(`+${node.bounces}B`);

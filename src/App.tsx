@@ -30,6 +30,7 @@ import {
   RunStats,
   SavedProgress,
   SortieMode,
+  VisualSettings,
   WeaponItem,
 } from './game/types';
 
@@ -80,18 +81,32 @@ const INITIAL_STATS: RunStats = {
   bossesDefeated: 0,
 };
 
+function clampPlayerOpacity(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1.0;
+  return Number(Math.max(0.3, Math.min(1.0, raw)).toFixed(2));
+}
+
 function loadSavedProgress(): SavedProgress {
+  const defaults: SavedProgress = {
+    bestScore: 0,
+    bestWave: 0,
+    muted: false,
+    projectileOutlines: false,
+    playerProjectileOpacity: 1.0,
+  };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { bestScore: 0, bestWave: 0, muted: false };
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<SavedProgress>;
     return {
       bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
       muted: Boolean(parsed.muted),
+      projectileOutlines: Boolean(parsed.projectileOutlines),
+      playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
     };
   } catch {
-    return { bestScore: 0, bestWave: 0, muted: false };
+    return defaults;
   }
 }
 
@@ -171,10 +186,23 @@ export default function App() {
     return Array.from(ids);
   }, [equippedRelics, relicCargo]);
 
+  const visualSettings = useMemo<VisualSettings>(
+    () => ({
+      projectileOutlines: saved.projectileOutlines,
+      playerProjectileOpacity: saved.playerProjectileOpacity,
+    }),
+    [saved.projectileOutlines, saved.playerProjectileOpacity]
+  );
+
   // Sync mute state into SoundEngine on mount & toggle
   useEffect(() => {
     soundEngine.setMuted(saved.muted);
   }, [saved.muted]);
+
+  // Sync visual clarity settings (subtle outlines & player shot opacity) into engine immediately
+  useEffect(() => {
+    engineRef.current?.setVisualSettings(visualSettings);
+  }, [visualSettings]);
 
   // Sync recompiled CastPlan immediately into the isolated 60fps engine
   useEffect(() => {
@@ -285,11 +313,17 @@ export default function App() {
       },
     });
 
+    engine.setVisualSettings({
+      projectileOutlines: saved.projectileOutlines,
+      playerProjectileOpacity: saved.playerProjectileOpacity,
+    });
     engineRef.current = engine;
     return () => {
       engine.destroy();
       engineRef.current = null;
     };
+    // Initial visual settings are applied on creation and kept in sync via dedicated effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordHighScores]);
 
   // Expire pickup toasts cleanly
@@ -305,6 +339,23 @@ export default function App() {
   const handleToggleMute = useCallback(() => {
     setSaved((prev) => {
       const next = { ...prev, muted: !prev.muted };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleProjectileOutlines = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, projectileOutlines: !prev.projectileOutlines };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const handleChangePlayerOpacity = useCallback((opacity: number) => {
+    const clamped = clampPlayerOpacity(opacity);
+    setSaved((prev) => {
+      const next = { ...prev, playerProjectileOpacity: clamped };
       saveProgress(next);
       return next;
     });
@@ -755,7 +806,10 @@ export default function App() {
             saved={saved}
             muted={saved.muted}
             isTouchDevice={isTouchDevice}
+            visualSettings={visualSettings}
             onToggleMute={handleToggleMute}
+            onToggleProjectileOutlines={handleToggleProjectileOutlines}
+            onChangePlayerOpacity={handleChangePlayerOpacity}
           />
         </div>
       )}
@@ -772,9 +826,12 @@ export default function App() {
           isTouchDevice={isTouchDevice}
           touchFocus={touchFocus}
           toasts={toasts}
+          visualSettings={visualSettings}
           onOpenHangar={handleOpenHangarMidRun}
           onTogglePause={handleTogglePause}
           onToggleMute={handleToggleMute}
+          onToggleProjectileOutlines={handleToggleProjectileOutlines}
+          onChangePlayerOpacity={handleChangePlayerOpacity}
           onToggleTouchFocus={() => setTouchFocus((prev) => !prev)}
           onFinishBossLootEarly={() =>
             engineRef.current?.finishBossLootWindowEarly()
@@ -825,6 +882,9 @@ export default function App() {
         <EndModal
           variant={phase}
           stats={endStats}
+          visualSettings={visualSettings}
+          onToggleProjectileOutlines={handleToggleProjectileOutlines}
+          onChangePlayerOpacity={handleChangePlayerOpacity}
           onResume={phase === 'PAUSED' ? handleTogglePause : undefined}
           onContinueEndless={
             phase === 'VICTORY' ? handleContinueEndless : undefined

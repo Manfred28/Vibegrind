@@ -33,6 +33,27 @@ interface ModuleBlueprint {
   basePierce?: number;
   baseBounces?: number;
   explosionRadius?: number;
+  // Projectile signature mechanics
+  critChance?: number;
+  critMult?: number;
+  accelMult?: number;
+  proximityRadius?: number;
+  shrapnelCount?: number;
+  shrapnelDamageMult?: number;
+  igniteDpsMult?: number;
+  igniteDuration?: number;
+  burningBonusMult?: number;
+  chainJumps?: number;
+  chainRange?: number;
+  chainFalloff?: number;
+  loneBonusMult?: number;
+  bounceDamageRamp?: number;
+  bounceSpeedRamp?: number;
+  maxBounceStacks?: number;
+  zoneRadius?: number;
+  zoneDuration?: number;
+  zoneDpsMult?: number;
+  zoneTickInterval?: number;
   damageMult?: number;
   speedMult?: number;
   pierceAdd?: number;
@@ -47,81 +68,120 @@ interface ModuleBlueprint {
 }
 
 export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
-  // --- PROJECTILES (5) ---
+  // --- PROJECTILES (6 Distinct Identities) ---
   rivet_bolt: {
     archetypeId: 'rivet_bolt',
     kind: 'projectile',
     name: 'Rivet Bolt',
     shortCode: 'RVT',
-    summary: 'Reliable brass slug with crisp speed and tight grouping.',
+    summary:
+      'Precision marksman slug that accelerates in flight with a 22% Deadeye Crit chance (1.65× dmg).',
     cooldownDelta: 0.14,
     projectileType: 'rivet',
     baseDamage: 16,
-    baseSpeed: 680,
+    baseSpeed: 720,
     bulletRadius: 5,
     lifetime: 1.4,
-    baseSpreadDeg: 2.5,
+    baseSpreadDeg: 1.8,
+    critChance: 0.22,
+    critMult: 1.65,
+    accelMult: 0.18,
   },
   flak_canister: {
     archetypeId: 'flak_canister',
     kind: 'projectile',
     name: 'Flak Canister',
     shortCode: 'FLK',
-    summary: 'Heavy brass shell that bursts in a shrapnel splash on impact.',
-    cooldownDelta: 0.24,
+    summary:
+      'Proximity-fused airburst shell that pops near cats (68px blast) and sprays 4 shrapnel splinters.',
+    cooldownDelta: 0.23,
     projectileType: 'flak',
-    baseDamage: 24,
-    baseSpeed: 520,
+    baseDamage: 22,
+    baseSpeed: 510,
     bulletRadius: 7.5,
-    lifetime: 1.25,
+    lifetime: 1.15,
     baseSpreadDeg: 6,
-    explosionRadius: 58,
+    explosionRadius: 68,
+    proximityRadius: 34,
+    shrapnelCount: 4,
+    shrapnelDamageMult: 0.3,
   },
   incendiary_flare: {
     archetypeId: 'incendiary_flare',
     kind: 'projectile',
     name: 'Incendiary Flare',
     shortCode: 'FLR',
-    summary: 'High-impact ember shell with scorching radial splash.',
-    cooldownDelta: 0.21,
+    summary:
+      'Fast signal flare that Ignites struck cats for 3s (55% dmg/s; highest burn wins) and deals +20% vs burning targets.',
+    cooldownDelta: 0.19,
     projectileType: 'flare',
-    baseDamage: 28,
-    baseSpeed: 590,
-    bulletRadius: 6.5,
+    baseDamage: 19,
+    baseSpeed: 640,
+    bulletRadius: 6.2,
     lifetime: 1.35,
-    baseSpreadDeg: 4,
-    explosionRadius: 42,
+    baseSpreadDeg: 3.5,
+    igniteDpsMult: 0.55,
+    igniteDuration: 3.0,
+    burningBonusMult: 0.2,
   },
   arc_spark: {
     archetypeId: 'arc_spark',
     kind: 'projectile',
     name: 'Arc Spark',
     shortCode: 'ARC',
-    summary: 'Rapid cyan magneto-bolt that slices through 1 target naturally.',
-    cooldownDelta: 0.11,
+    summary:
+      'Magneto-bolt that chains jagged lightning to 2 nearby cats (145px) or discharges +15% Static Overload vs lone foes.',
+    cooldownDelta: 0.12,
     projectileType: 'arc',
     baseDamage: 14,
-    baseSpeed: 820,
+    baseSpeed: 860,
     bulletRadius: 5,
-    lifetime: 1.1,
-    baseSpreadDeg: 5,
-    basePierce: 1,
+    lifetime: 1.05,
+    baseSpreadDeg: 4.5,
+    chainJumps: 2,
+    chainRange: 145,
+    chainFalloff: 0.75,
+    loneBonusMult: 0.15,
   },
   sawtooth_disc: {
     archetypeId: 'sawtooth_disc',
     kind: 'projectile',
     name: 'Sawtooth Disc',
     shortCode: 'SAW',
-    summary: 'Whirling steel blade that pierces armor and rebounds off walls.',
-    cooldownDelta: 0.26,
+    summary:
+      'Whirling steel blade that pierces armor, rebounds 3× off walls, clears hit-lock on bounce, and ramps +20% dmg per bounce.',
+    cooldownDelta: 0.27,
     projectileType: 'sawtooth',
-    baseDamage: 30,
-    baseSpeed: 540,
+    baseDamage: 22,
+    baseSpeed: 520,
     bulletRadius: 8,
-    lifetime: 2.1,
+    lifetime: 2.3,
     baseSpreadDeg: 3,
     basePierce: 2,
-    baseBounces: 2,
+    baseBounces: 3,
+    bounceDamageRamp: 0.2,
+    bounceSpeedRamp: 0.12,
+    maxBounceStacks: 3,
+  },
+  napalm_canister: {
+    archetypeId: 'napalm_canister',
+    kind: 'projectile',
+    name: 'Napalm Canister',
+    shortCode: 'NAP',
+    summary:
+      'Low-impact fuel drum that bursts on hit or fuse into an 84px lingering fire zone (3.0s DoT; overlapping clouds cap at 1.45×).',
+    cooldownDelta: 0.27,
+    projectileType: 'napalm',
+    baseDamage: 13,
+    baseSpeed: 450,
+    bulletRadius: 8,
+    lifetime: 1.05,
+    baseSpreadDeg: 5,
+    explosionRadius: 52,
+    zoneRadius: 84,
+    zoneDuration: 3.0,
+    zoneDpsMult: 1.65,
+    zoneTickInterval: 0.25,
   },
 
   // --- MODIFIERS (5) ---
@@ -317,8 +377,30 @@ export function createModuleItem(
     basePierce: bp.basePierce,
     baseBounces: bp.baseBounces,
     explosionRadius: bp.explosionRadius
-      ? Math.round(bp.explosionRadius * (1 + (softScale - 1) * 0.2))
+      ? Math.round(bp.explosionRadius * (1 + (softScale - 1) * 0.16))
       : undefined,
+    critChance: bp.critChance,
+    critMult: bp.critMult,
+    accelMult: bp.accelMult,
+    proximityRadius: bp.proximityRadius,
+    shrapnelCount: bp.shrapnelCount,
+    shrapnelDamageMult: bp.shrapnelDamageMult,
+    igniteDpsMult: bp.igniteDpsMult,
+    igniteDuration: bp.igniteDuration,
+    burningBonusMult: bp.burningBonusMult,
+    chainJumps: bp.chainJumps,
+    chainRange: bp.chainRange,
+    chainFalloff: bp.chainFalloff,
+    loneBonusMult: bp.loneBonusMult,
+    bounceDamageRamp: bp.bounceDamageRamp,
+    bounceSpeedRamp: bp.bounceSpeedRamp,
+    maxBounceStacks: bp.maxBounceStacks,
+    zoneRadius: bp.zoneRadius
+      ? Math.min(115, Math.round(bp.zoneRadius * (1 + (softScale - 1) * 0.14)))
+      : undefined,
+    zoneDuration: bp.zoneDuration,
+    zoneDpsMult: bp.zoneDpsMult,
+    zoneTickInterval: bp.zoneTickInterval,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
@@ -395,7 +477,13 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     velocityMult: 0.94,
     spreadDeg: 7,
     overchargeBonus: 0.15,
-    lockAffinityPool: ['flak_canister', 'heavy_brass', 'incendiary_flare', 'on_kill_trigger'],
+    lockAffinityPool: [
+      'flak_canister',
+      'napalm_canister',
+      'heavy_brass',
+      'incendiary_flare',
+      'on_kill_trigger',
+    ],
   },
   valkyrie_seeker: {
     archetypeId: 'valkyrie_seeker',
@@ -664,7 +752,14 @@ export function rollModuleDrop(
   } else if (roll < 0.78) {
     pool = ['heavy_brass', 'whisker_seeker', 'piercing_nose', 'ricochet_rim', 'rapid_breech'];
   } else {
-    pool = ['rivet_bolt', 'flak_canister', 'incendiary_flare', 'arc_spark', 'sawtooth_disc'];
+    pool = [
+      'rivet_bolt',
+      'flak_canister',
+      'incendiary_flare',
+      'arc_spark',
+      'sawtooth_disc',
+      'napalm_canister',
+    ];
   }
   const arch = pool[Math.floor(Math.random() * pool.length)];
   return createModuleItem(arch, rarity, true, safeLevel);
@@ -709,6 +804,7 @@ export function createStarterKit(): StarterKit {
     createModuleItem('on_kill_trigger', 'standard', false, 1),
     createModuleItem('twin_barrel', 'standard', false, 1),
     createModuleItem('flak_canister', 'standard', false, 1),
+    createModuleItem('napalm_canister', 'standard', false, 1),
   ];
 
   return {

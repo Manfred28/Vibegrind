@@ -40,6 +40,7 @@ import {
   RelicId,
   RunStats,
   TriggerBinding,
+  VisualSettings,
   WeaponItem,
 } from './types';
 
@@ -50,11 +51,33 @@ const PLAYER_BULLET_CAP = 2000;
 const ENEMY_BULLET_CAP = 1200;
 const PARTICLE_CAP = 1000;
 const FLOATING_TEXT_CAP = 70;
+const MAX_FIRE_ZONES = 24;
+const MAX_ARC_BOLTS = 28;
+const MAX_BLAST_RINGS = 24;
+const NAPALM_TICK_INTERVAL = 0.25;
+const NAPALM_OVERLAP_CAP = 1.45;
 const MAX_SPAWNS_PER_FRAME = 140;
 
 const CELL_SIZE = 64;
 const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
 const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
+
+/**
+ * Barnaby's core hitbox radius (fuselage + inner wing roots on the 70px sprite).
+ * Leaves outer canvas wingtips & scarf as a fair graze margin without feeling ghostly.
+ */
+const PLAYER_HITBOX_RADIUS = 9.5;
+
+/**
+ * Enemy bullet collision radii aligned tightly to the painted solid bodies in sprites.ts
+ * (excluding only the soft feathered outer glow halo).
+ */
+const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
+  crimson_orb: 6.4,
+  amber_yarn: 7.2,
+  magenta_needle: 5.2,
+  boss_diamond: 6.6,
+};
 
 interface PlayerBullet {
   active: boolean;
@@ -64,20 +87,78 @@ interface PlayerBullet {
   vy: number;
   angle: number;
   speed: number;
+  baseSpeed: number;
   radius: number;
   damage: number;
+  baseDamage: number;
   pierce: number;
   bounces: number;
+  bounceStacks: number;
   homing: number;
   lifetime: number;
   age: number;
   explosionRadius: number;
   projectileType: ProjectileArchetype;
+  isShrapnel: boolean;
+  critChance: number;
+  critMult: number;
+  accelMult: number;
+  proximityRadius: number;
+  shrapnelCount: number;
+  shrapnelDamageMult: number;
+  igniteDpsMult: number;
+  igniteDuration: number;
+  burningBonusMult: number;
+  chainJumps: number;
+  chainRange: number;
+  chainFalloff: number;
+  loneBonusMult: number;
+  bounceDamageRamp: number;
+  bounceSpeedRamp: number;
+  maxBounceStacks: number;
+  zoneRadius: number;
+  zoneDuration: number;
+  zoneDpsMult: number;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
   timerFired: boolean;
   lastHitEnemyId: number;
+}
+
+interface FireZone {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  dps: number;
+  age: number;
+  duration: number;
+  overcharged: boolean;
+  seed: number;
+}
+
+interface ArcBolt {
+  active: boolean;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  age: number;
+  maxAge: number;
+  overcharged: boolean;
+  seed: number;
+}
+
+interface BlastRing {
+  active: boolean;
+  x: number;
+  y: number;
+  maxRadius: number;
+  age: number;
+  maxAge: number;
+  color: string;
+  isFriendly: boolean;
 }
 
 interface EnemyBullet {
@@ -115,6 +196,10 @@ interface EnemyUnit {
   telegraphTimer: number;
   telegraphAngle: number;
   hitFlash: number;
+  igniteDps: number;
+  igniteTimer: number;
+  igniteTickAccum: number;
+  napalmTickAccum: number;
   phase: 1 | 2 | 3;
   spiralAngle: number;
   orbitDir: number;
@@ -278,9 +363,16 @@ export class WinghoundEngine {
   private enemyBullets: EnemyBullet[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
+  private fireZones: FireZone[] = [];
+  private arcBolts: ArcBolt[] = [];
+  private blastRings: BlastRing[] = [];
   private activePlayerBulletCount = 0;
   private activeEnemyBulletCount = 0;
   private spawnsThisFrame = 0;
+
+  // Player-configurable combat visual clarity settings
+  private projectileOutlines = false;
+  private playerProjectileOpacity = 1.0;
 
   // Spatial hash grid for enemies
   private enemyGrid: EnemyUnit[][] = [];
@@ -346,20 +438,84 @@ export class WinghoundEngine {
         vy: 0,
         angle: 0,
         speed: 0,
+        baseSpeed: 0,
         radius: 5,
         damage: 10,
+        baseDamage: 10,
         pierce: 0,
         bounces: 0,
+        bounceStacks: 0,
         homing: 0,
         lifetime: 1,
         age: 0,
         explosionRadius: 0,
         projectileType: 'rivet',
+        isShrapnel: false,
+        critChance: 0,
+        critMult: 1,
+        accelMult: 0,
+        proximityRadius: 0,
+        shrapnelCount: 0,
+        shrapnelDamageMult: 0,
+        igniteDpsMult: 0,
+        igniteDuration: 0,
+        burningBonusMult: 0,
+        chainJumps: 0,
+        chainRange: 0,
+        chainFalloff: 0.75,
+        loneBonusMult: 0,
+        bounceDamageRamp: 0,
+        bounceSpeedRamp: 0,
+        maxBounceStacks: 0,
+        zoneRadius: 0,
+        zoneDuration: 0,
+        zoneDpsMult: 0,
         depth: 0,
         overchargeLevel: 0,
         triggers: [],
         timerFired: false,
         lastHitEnemyId: -1,
+      });
+    }
+
+    for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+      this.fireZones.push({
+        active: false,
+        x: 0,
+        y: 0,
+        radius: 82,
+        dps: 14,
+        age: 0,
+        duration: 2.8,
+        overcharged: false,
+        seed: i * 1.37,
+      });
+    }
+
+    for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+      this.arcBolts.push({
+        active: false,
+        x1: 0,
+        y1: 0,
+        x2: 0,
+        y2: 0,
+        age: 0,
+        maxAge: 0.14,
+        overcharged: false,
+        seed: i * 2.13,
+      });
+    }
+
+    for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+      this.blastRings.push({
+        active: false,
+        x: 0,
+        y: 0,
+        maxRadius: 60,
+        age: 0,
+        maxAge: 0.24,
+        color: '#F59E0B',
+        isFriendly: true,
       });
     }
 
@@ -505,6 +661,14 @@ export class WinghoundEngine {
     this.touchFocusActive = active;
   }
 
+  public setVisualSettings(settings: VisualSettings): void {
+    this.projectileOutlines = Boolean(settings.projectileOutlines);
+    this.playerProjectileOpacity = Math.max(
+      0.3,
+      Math.min(1.0, Number(settings.playerProjectileOpacity) || 1.0)
+    );
+  }
+
   public setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
@@ -616,6 +780,9 @@ export class WinghoundEngine {
     for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) this.enemyBullets[i].active = false;
     for (let i = 0; i < PARTICLE_CAP; i += 1) this.particles[i].active = false;
     for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) this.floatingTexts[i].active = false;
+    for (let i = 0; i < MAX_FIRE_ZONES; i += 1) this.fireZones[i].active = false;
+    for (let i = 0; i < MAX_ARC_BOLTS; i += 1) this.arcBolts[i].active = false;
+    for (let i = 0; i < MAX_BLAST_RINGS; i += 1) this.blastRings[i].active = false;
     this.activePlayerBulletCount = 0;
     this.activeEnemyBulletCount = 0;
   }
@@ -920,6 +1087,10 @@ export class WinghoundEngine {
       telegraphTimer: 0,
       telegraphAngle: Math.PI / 2,
       hitFlash: 0,
+      igniteDps: 0,
+      igniteTimer: 0,
+      igniteTickAccum: 0,
+      napalmTickAccum: 0,
       phase: 1,
       spiralAngle: Math.random() * Math.PI * 2,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
@@ -956,9 +1127,11 @@ export class WinghoundEngine {
     this.rebuildEnemySpatialGrid();
     this.updateEnemies(dt);
     this.updatePlayerBullets(dt);
+    this.updateFireZonesAndStatus(dt);
     this.updateEnemyBullets(dt);
     this.updateLootDrops(dt);
     this.updateParticles(dt);
+    this.updateTransientFx(dt);
     this.updateFloatingTexts(dt);
 
     // Boss physical loot collection grace window
@@ -1195,17 +1368,41 @@ export class WinghoundEngine {
       slot.y = originY;
       slot.angle = angle;
       slot.speed = node.speed;
+      slot.baseSpeed = node.speed;
       slot.vx = Math.cos(angle) * node.speed;
       slot.vy = Math.sin(angle) * node.speed;
       slot.radius = compressed ? node.radius * 1.25 : node.radius;
-      slot.damage = Math.max(2, Math.round(node.damage * compressionRatio));
+      const dmg = Math.max(2, Math.round(node.damage * compressionRatio));
+      slot.damage = dmg;
+      slot.baseDamage = dmg;
       slot.pierce = node.pierce;
       slot.bounces = node.bounces;
+      slot.bounceStacks = 0;
       slot.homing = node.homing;
       slot.lifetime = node.lifetime;
       slot.age = 0;
       slot.explosionRadius = node.explosionRadius;
       slot.projectileType = node.projectileType;
+      slot.isShrapnel = false;
+      slot.critChance = node.critChance;
+      slot.critMult = node.critMult;
+      slot.accelMult = node.accelMult;
+      slot.proximityRadius = node.proximityRadius;
+      slot.shrapnelCount = node.shrapnelCount;
+      slot.shrapnelDamageMult = node.shrapnelDamageMult;
+      slot.igniteDpsMult = node.igniteDpsMult;
+      slot.igniteDuration = node.igniteDuration;
+      slot.burningBonusMult = node.burningBonusMult;
+      slot.chainJumps = node.chainJumps;
+      slot.chainRange = node.chainRange;
+      slot.chainFalloff = node.chainFalloff;
+      slot.loneBonusMult = node.loneBonusMult;
+      slot.bounceDamageRamp = node.bounceDamageRamp;
+      slot.bounceSpeedRamp = node.bounceSpeedRamp;
+      slot.maxBounceStacks = node.maxBounceStacks;
+      slot.zoneRadius = node.zoneRadius;
+      slot.zoneDuration = node.zoneDuration;
+      slot.zoneDpsMult = node.zoneDpsMult;
       slot.depth = node.depth;
       slot.overchargeLevel = compressed ? 1 : 0;
       slot.triggers = node.triggers;
@@ -1368,7 +1565,7 @@ export class WinghoundEngine {
               e.y + Math.sin(base) * 18,
               base,
               spd,
-              5.2,
+              ENEMY_BULLET_RADII.crimson_orb,
               'crimson_orb',
               atk
             );
@@ -1405,7 +1602,7 @@ export class WinghoundEngine {
               e.y + perpY,
               base - 0.07,
               spd,
-              5.8,
+              ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
               atk
             );
@@ -1414,7 +1611,7 @@ export class WinghoundEngine {
               e.y - perpY,
               base + 0.07,
               spd,
-              5.8,
+              ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
               atk
             );
@@ -1458,7 +1655,7 @@ export class WinghoundEngine {
                   e.y + Math.sin(base) * 20,
                   base + off,
                   spd,
-                  4.6,
+                  ENEMY_BULLET_RADII.magenta_needle,
                   'magenta_needle',
                   atk
                 );
@@ -1469,7 +1666,7 @@ export class WinghoundEngine {
                 e.y + Math.sin(base) * 20,
                 base,
                 spd,
-                4.6,
+                ENEMY_BULLET_RADII.magenta_needle,
                 'magenta_needle',
                 atk
               );
@@ -1482,9 +1679,9 @@ export class WinghoundEngine {
         this.updateBossZeppelin(e, dt, angleToP);
       }
 
-      // Check direct collision with Barnaby's tiny cockpit hitbox
+      // Check direct collision with Barnaby's fuselage + inner wing-root core hitbox
       if (p.invulnTimer <= 0) {
-        const hitDist = e.radius * 0.78 + 4.2;
+        const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
           const ramAtk = getScaledEnemyAttack('body_collision', e.level);
           this.damagePlayer(
@@ -1545,7 +1742,7 @@ export class WinghoundEngine {
             e.y + 42,
             angleToP + offset + Math.sin(e.spiralAngle) * 0.14,
             175,
-            5.8,
+            ENEMY_BULLET_RADII.boss_diamond,
             'boss_diamond',
             heavyAtk
           );
@@ -1557,9 +1754,25 @@ export class WinghoundEngine {
         const spokes = 6;
         for (let s = 0; s < spokes; s += 1) {
           const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
-          this.spawnEnemyBullet(e.x, e.y + 10, a, 165, 5.5, 'amber_yarn', spreadAtk);
+          this.spawnEnemyBullet(
+            e.x,
+            e.y + 10,
+            a,
+            165,
+            ENEMY_BULLET_RADII.amber_yarn,
+            'amber_yarn',
+            spreadAtk
+          );
         }
-        this.spawnEnemyBullet(e.x, e.y + 34, angleToP, 260, 5.4, 'crimson_orb', heavyAtk);
+        this.spawnEnemyBullet(
+          e.x,
+          e.y + 34,
+          angleToP,
+          260,
+          ENEMY_BULLET_RADII.crimson_orb,
+          'crimson_orb',
+          heavyAtk
+        );
       } else {
         // Phase 3: Alternating 8-spoke curtain
         e.fireCooldown = 0.68;
@@ -1577,7 +1790,7 @@ export class WinghoundEngine {
             e.y + 12,
             a,
             spd,
-            5.2,
+            ENEMY_BULLET_RADII[style],
             style,
             isHeavyShot ? heavyAtk : spreadAtk
           );
@@ -1593,8 +1806,22 @@ export class WinghoundEngine {
 
       b.age += dt;
       if (b.age >= b.lifetime) {
+        // Airburst Flak & Napalm Canister detonate cleanly at fuse end!
+        if (!b.isShrapnel && b.proximityRadius > 0) {
+          this.detonateFlakAirburst(b, -1, false);
+        } else if (!b.isShrapnel && b.zoneRadius > 0) {
+          this.detonateNapalmCanister(b, -1, false);
+        }
         this.releasePlayerBullet(b);
         continue;
+      }
+
+      // Rivet Bolt smooth muzzle acceleration ramp
+      if (b.accelMult > 0 && b.age <= 0.4) {
+        const t = Math.min(1, b.age / 0.35);
+        b.speed = b.baseSpeed * (1 + b.accelMult * t);
+        b.vx = Math.cos(b.angle) * b.speed;
+        b.vy = Math.sin(b.angle) * b.speed;
       }
 
       // Check 0.45s Fuse Timer triggers!
@@ -1626,14 +1853,15 @@ export class WinghoundEngine {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      // Arena wall bounce or cull
+      // Arena wall bounce or cull (Sawtooth Disc clears hit-lock & ramps damage/speed on bounce!)
+      let bounced = false;
       if (b.x < 4 || b.x > WORLD_W - 4) {
         if (b.bounces > 0) {
           b.bounces -= 1;
           b.vx = -b.vx;
           b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
           b.angle = Math.atan2(b.vy, b.vx);
-          this.spawnExplosionParticles(b.x, b.y, '#FDE68A', 4);
+          bounced = true;
         } else {
           this.releasePlayerBullet(b);
           continue;
@@ -1645,10 +1873,28 @@ export class WinghoundEngine {
           b.vy = -b.vy;
           b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
           b.angle = Math.atan2(b.vy, b.vx);
-          this.spawnExplosionParticles(b.x, b.y, '#FDE68A', 4);
+          bounced = true;
         } else {
           this.releasePlayerBullet(b);
           continue;
+        }
+      }
+
+      if (bounced) {
+        if (b.bounceDamageRamp > 0 && b.maxBounceStacks > 0) {
+          b.lastHitEnemyId = -1; // Can slice back through the same boss/target!
+          b.bounceStacks = Math.min(b.maxBounceStacks, b.bounceStacks + 1);
+          b.damage = Math.max(
+            2,
+            Math.round(b.baseDamage * (1 + b.bounceStacks * b.bounceDamageRamp))
+          );
+          b.speed = b.baseSpeed * (1 + b.bounceStacks * b.bounceSpeedRamp);
+          b.vx = Math.cos(b.angle) * b.speed;
+          b.vy = Math.sin(b.angle) * b.speed;
+          soundEngine.playRicochetPing(b.bounceStacks);
+          this.spawnExplosionParticles(b.x, b.y, '#FEF08A', 7);
+        } else {
+          this.spawnExplosionParticles(b.x, b.y, '#FDE68A', 4);
         }
       }
 
@@ -1678,6 +1924,29 @@ export class WinghoundEngine {
         }
       }
 
+      // Flak Canister proximity airburst when grazing near an enemy without direct contact
+      if (!consumed && !b.isShrapnel && b.proximityRadius > 0 && b.age > 0.08) {
+        for (let eIdx = 0; eIdx < this.enemies.length; eIdx += 1) {
+          const e = this.enemies[eIdx];
+          if (e.hp <= 0 || e.id === b.lastHitEnemyId) continue;
+          const dx = b.x - e.x;
+          const dy = b.y - e.y;
+          const pr = b.proximityRadius + e.radius;
+          if (dx * dx + dy * dy <= pr * pr) {
+            this.detonateFlakAirburst(b, -1, false);
+            if (b.triggers.length > 0) {
+              for (const trig of b.triggers) {
+                if (trig.event === 'onHit') {
+                  this.fireTriggerPayload(trig, b.x, b.y, b.angle, -1);
+                }
+              }
+            }
+            consumed = true;
+            break;
+          }
+        }
+      }
+
       if (consumed) {
         this.releasePlayerBullet(b);
       }
@@ -1685,22 +1954,69 @@ export class WinghoundEngine {
   }
 
   private applyBulletHit(b: PlayerBullet, e: EnemyUnit): void {
-    e.hp -= b.damage;
-    e.hitFlash = 0.08;
+    let hitDamage = b.damage;
+    let isCrit = false;
+
+    // 1. Rivet Bolt: Precision Deadeye Crit (22% chance for 1.65×)
+    if (!b.isShrapnel && b.critChance > 0 && Math.random() < b.critChance) {
+      isCrit = true;
+      hitDamage = Math.round(hitDamage * b.critMult);
+      soundEngine.playCritPing();
+    }
+
+    // 2. Incendiary Flare: +20% Flare-Up bonus against already-burning targets
+    let flaredUp = false;
+    if (!b.isShrapnel && b.burningBonusMult > 0 && e.igniteTimer > 0) {
+      flaredUp = true;
+      hitDamage = Math.round(hitDamage * (1 + b.burningBonusMult));
+    }
+
+    e.hp -= hitDamage;
+    e.hitFlash = isCrit ? 0.11 : 0.08;
     soundEngine.playHit();
 
-    this.spawnExplosionParticles(
-      b.x,
-      b.y,
-      b.overchargeLevel > 0 ? '#34D399' : '#FCD34D',
-      b.overchargeLevel > 0 ? 7 : 4
-    );
+    if (isCrit) {
+      this.spawnExplosionParticles(b.x, b.y, '#FEF08A', 9);
+    } else if (flaredUp) {
+      this.spawnExplosionParticles(b.x, b.y, '#FB923C', 8);
+    } else {
+      this.spawnExplosionParticles(
+        b.x,
+        b.y,
+        b.overchargeLevel > 0 ? '#34D399' : '#FCD34D',
+        b.overchargeLevel > 0 ? 7 : 4
+      );
+    }
 
-    // Optional splash radius (Flak Canister / Incendiary Flare)
-    if (b.explosionRadius > 0) {
+    // 3. Incendiary Flare: Apply/refresh target-sticking Ignite DoT (highest burn wins)
+    if (!b.isShrapnel && b.igniteDpsMult > 0 && b.igniteDuration > 0 && e.hp > 0) {
+      const igniteDps = hitDamage * b.igniteDpsMult;
+      e.igniteDps = Math.max(e.igniteDps, igniteDps);
+      e.igniteTimer = Math.max(e.igniteTimer, b.igniteDuration);
+    }
+
+    // 4. Arc Spark: True Chain Lightning Jumps (or +15% Static Overload vs lone target)
+    if (!b.isShrapnel && b.chainJumps > 0 && b.chainRange > 0) {
+      const jumped = this.performArcChainLightning(b, e, hitDamage);
+      if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
+        const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
+        e.hp -= overload;
+        this.spawnExplosionParticles(e.x, e.y, '#38BDF8', 6);
+      }
+    }
+
+    // 5. Flak Canister: Airburst concussion blast + 4 forward shrapnel splinters
+    if (!b.isShrapnel && b.proximityRadius > 0) {
+      this.detonateFlakAirburst(b, e.id, true);
+    } else if (!b.isShrapnel && b.zoneRadius > 0) {
+      // 6. Napalm Canister: Compact ignition burst + Lingering Fire Zone
+      this.detonateNapalmCanister(b, e.id, true);
+    } else if (!b.isShrapnel && b.explosionRadius > 0) {
+      // Generic fallback splash (if ever used)
       const splashR2 = b.explosionRadius * b.explosionRadius;
-      const splashDmg = Math.round(b.damage * 0.55);
-      for (const other of this.enemies) {
+      const splashDmg = Math.round(hitDamage * 0.55);
+      for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+        const other = this.enemies[i];
         if (other.id === e.id || other.hp <= 0) continue;
         const dx = other.x - b.x;
         const dy = other.y - b.y;
@@ -1715,8 +2031,8 @@ export class WinghoundEngine {
       this.spawnExplosionParticles(b.x, b.y, '#FB923C', 10);
     }
 
-    // Fire On-Hit triggers!
-    if (b.triggers.length > 0) {
+    // Fire On-Hit triggers (only for primary/triggered shots, never micro-shrapnel)
+    if (!b.isShrapnel && b.triggers.length > 0) {
       for (const trig of b.triggers) {
         if (trig.event === 'onHit') {
           this.fireTriggerPayload(trig, b.x, b.y, b.angle, e.id);
@@ -1726,7 +2042,7 @@ export class WinghoundEngine {
 
     // Check Kill + On-Kill triggers!
     if (e.hp <= 0) {
-      if (b.triggers.length > 0) {
+      if (!b.isShrapnel && b.triggers.length > 0) {
         for (const trig of b.triggers) {
           if (trig.event === 'onKill') {
             const nextTarget = this.findNearestEnemy(e.x, e.y, e.id);
@@ -1738,6 +2054,402 @@ export class WinghoundEngine {
         }
       }
       this.handleEnemyDeath(e);
+    }
+  }
+
+  private detonateFlakAirburst(
+    b: PlayerBullet,
+    directHitEnemyId: number,
+    wasDirectHit: boolean
+  ): void {
+    const rad = Math.max(36, b.explosionRadius);
+    const splashR2 = rad * rad;
+    const splashMult = wasDirectHit ? 0.6 : 0.68;
+    const splashDmg = Math.max(2, Math.round(b.damage * splashMult));
+
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const other = this.enemies[i];
+      if (other.id === directHitEnemyId || other.hp <= 0) continue;
+      const dx = other.x - b.x;
+      const dy = other.y - b.y;
+      const effR = rad + other.radius * 0.45;
+      if (dx * dx + dy * dy <= effR * effR || dx * dx + dy * dy <= splashR2) {
+        other.hp -= splashDmg;
+        other.hitFlash = 0.07;
+        if (other.hp <= 0) {
+          this.handleEnemyDeath(other);
+        }
+      }
+    }
+
+    this.spawnBlastRing(b.x, b.y, rad, '#F5B041', true);
+    this.spawnExplosionParticles(b.x, b.y, '#FBBF24', 11);
+    soundEngine.playAirburstPop();
+
+    // Spray 4 short-range non-triggering brass shrapnel splinters in a forward cone
+    const count = Math.max(0, Math.min(6, b.shrapnelCount));
+    if (count > 0 && b.shrapnelDamageMult > 0) {
+      const shardDmg = Math.max(2, Math.round(b.damage * b.shrapnelDamageMult));
+      const coneHalf = 0.62; // ~±35° forward fan
+      for (let s = 0; s < count; s += 1) {
+        if (this.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
+        const slot = this.acquirePlayerBullet();
+        if (!slot) break;
+        this.spawnsThisFrame += 1;
+        const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
+        const shardAngle = b.angle + frac * coneHalf * 2 + (Math.random() - 0.5) * 0.14;
+        const shardSpd = 610 + Math.random() * 90;
+
+        slot.active = true;
+        slot.x = b.x;
+        slot.y = b.y;
+        slot.angle = shardAngle;
+        slot.speed = shardSpd;
+        slot.baseSpeed = shardSpd;
+        slot.vx = Math.cos(shardAngle) * shardSpd;
+        slot.vy = Math.sin(shardAngle) * shardSpd;
+        slot.radius = 3.2;
+        slot.damage = shardDmg;
+        slot.baseDamage = shardDmg;
+        slot.pierce = 0;
+        slot.bounces = 0;
+        slot.bounceStacks = 0;
+        slot.homing = 0;
+        slot.lifetime = 0.25;
+        slot.age = 0;
+        slot.explosionRadius = 0;
+        slot.projectileType = 'rivet';
+        slot.isShrapnel = true;
+        slot.critChance = 0;
+        slot.critMult = 1;
+        slot.accelMult = 0;
+        slot.proximityRadius = 0;
+        slot.shrapnelCount = 0;
+        slot.shrapnelDamageMult = 0;
+        slot.igniteDpsMult = 0;
+        slot.igniteDuration = 0;
+        slot.burningBonusMult = 0;
+        slot.chainJumps = 0;
+        slot.chainRange = 0;
+        slot.chainFalloff = 0.75;
+        slot.loneBonusMult = 0;
+        slot.bounceDamageRamp = 0;
+        slot.bounceSpeedRamp = 0;
+        slot.maxBounceStacks = 0;
+        slot.zoneRadius = 0;
+        slot.zoneDuration = 0;
+        slot.zoneDpsMult = 0;
+        slot.depth = b.depth;
+        slot.overchargeLevel = b.overchargeLevel;
+        slot.triggers = [];
+        slot.timerFired = true;
+        slot.lastHitEnemyId = directHitEnemyId;
+      }
+    }
+  }
+
+  private detonateNapalmCanister(
+    b: PlayerBullet,
+    directHitEnemyId: number,
+    wasDirectHit: boolean
+  ): void {
+    const popRad = Math.max(32, b.explosionRadius);
+    const popDmg = Math.max(2, Math.round(b.damage * (wasDirectHit ? 0.65 : 0.9)));
+
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const other = this.enemies[i];
+      if (other.id === directHitEnemyId || other.hp <= 0) continue;
+      const dx = other.x - b.x;
+      const dy = other.y - b.y;
+      const effR = popRad + other.radius * 0.4;
+      if (dx * dx + dy * dy <= effR * effR) {
+        other.hp -= popDmg;
+        other.hitFlash = 0.06;
+        if (other.hp <= 0) {
+          this.handleEnemyDeath(other);
+        }
+      }
+    }
+
+    const zoneDps = Math.max(4, b.damage * b.zoneDpsMult);
+    this.spawnFireZone(
+      b.x,
+      b.y,
+      b.zoneRadius,
+      zoneDps,
+      b.zoneDuration,
+      b.overchargeLevel > 0
+    );
+    this.spawnBlastRing(b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true);
+    this.spawnExplosionParticles(b.x, b.y, '#FB923C', 10);
+    soundEngine.playNapalmIgnite();
+  }
+
+  private performArcChainLightning(
+    b: PlayerBullet,
+    primary: EnemyUnit,
+    baseHitDmg: number
+  ): number {
+    const visited = new Set<number>([primary.id]);
+    let fromX = primary.x;
+    let fromY = primary.y;
+    let currentDmg = baseHitDmg;
+    const range2 = b.chainRange * b.chainRange;
+    let jumpsDone = 0;
+
+    for (let j = 0; j < b.chainJumps; j += 1) {
+      let best: EnemyUnit | null = null;
+      let bestD2 = range2;
+      for (let i = 0; i < this.enemies.length; i += 1) {
+        const cand = this.enemies[i];
+        if (cand.hp <= 0 || visited.has(cand.id)) continue;
+        const dx = cand.x - fromX;
+        const dy = cand.y - fromY;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= bestD2) {
+          bestD2 = d2;
+          best = cand;
+        }
+      }
+      if (!best) break;
+
+      visited.add(best.id);
+      currentDmg = Math.max(2, Math.round(currentDmg * b.chainFalloff));
+      best.hp -= currentDmg;
+      best.hitFlash = 0.08;
+      this.spawnArcBolt(fromX, fromY, best.x, best.y, b.overchargeLevel > 0);
+      this.spawnExplosionParticles(best.x, best.y, '#38BDF8', 4);
+
+      fromX = best.x;
+      fromY = best.y;
+      jumpsDone += 1;
+
+      if (best.hp <= 0) {
+        this.handleEnemyDeath(best);
+      }
+    }
+
+    return jumpsDone;
+  }
+
+  private spawnFireZone(
+    x: number,
+    y: number,
+    radius: number,
+    dps: number,
+    duration: number,
+    overcharged: boolean
+  ): void {
+    let slot: FireZone | null = null;
+    let oldestIdx = 0;
+    let oldestAge = -1;
+
+    for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+      const z = this.fireZones[i];
+      if (!z.active) {
+        slot = z;
+        break;
+      }
+      if (z.age > oldestAge) {
+        oldestAge = z.age;
+        oldestIdx = i;
+      }
+    }
+
+    if (!slot) {
+      slot = this.fireZones[oldestIdx];
+    }
+
+    slot.active = true;
+    slot.x = Math.max(24, Math.min(WORLD_W - 24, x));
+    slot.y = Math.max(24, Math.min(WORLD_H - 24, y));
+    slot.radius = Math.min(115, Math.max(48, radius));
+    slot.dps = dps;
+    slot.age = 0;
+    slot.duration = duration;
+    slot.overcharged = overcharged;
+    slot.seed = Math.random() * 100;
+  }
+
+  private spawnArcBolt(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    overcharged: boolean
+  ): void {
+    for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+      const bolt = this.arcBolts[i];
+      if (!bolt.active) {
+        bolt.active = true;
+        bolt.x1 = x1;
+        bolt.y1 = y1;
+        bolt.x2 = x2;
+        bolt.y2 = y2;
+        bolt.age = 0;
+        bolt.maxAge = 0.14;
+        bolt.overcharged = overcharged;
+        bolt.seed = Math.random() * 100;
+        return;
+      }
+    }
+  }
+
+  private spawnBlastRing(
+    x: number,
+    y: number,
+    maxRadius: number,
+    color: string,
+    isFriendly: boolean
+  ): void {
+    for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+      const ring = this.blastRings[i];
+      if (!ring.active) {
+        ring.active = true;
+        ring.x = x;
+        ring.y = y;
+        ring.maxRadius = maxRadius;
+        ring.age = 0;
+        ring.maxAge = 0.24;
+        ring.color = color;
+        ring.isFriendly = isFriendly;
+        return;
+      }
+    }
+  }
+
+  /**
+   * Advances lingering Napalm fire zones and target-sticking Flare Ignite DoTs.
+   * Enforces the dampened overlap formula per enemy: 100% strongest + 30% 2nd + 15% 3rd (capped at 1.45×).
+   */
+  private updateFireZonesAndStatus(dt: number): void {
+    let anyActiveZone = false;
+    for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+      const z = this.fireZones[i];
+      if (!z.active) continue;
+      z.age += dt;
+      if (z.age >= z.duration) {
+        z.active = false;
+        continue;
+      }
+      anyActiveZone = true;
+
+      // Occasional quiet rising ember spark inside zone
+      if (Math.random() < dt * 4.5) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * z.radius * 0.85;
+        this.spawnParticle(
+          z.x + Math.cos(a) * r,
+          z.y + Math.sin(a) * r,
+          (Math.random() - 0.5) * 18,
+          -26 - Math.random() * 24,
+          1.9,
+          0.38,
+          z.overcharged ? 'rgba(52, 211, 153, 0.7)' : 'rgba(251, 191, 36, 0.65)',
+          0.96
+        );
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i -= 1) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+
+      // 1. Incendiary Flare target-sticking Ignite ticks
+      if (e.igniteTimer > 0) {
+        e.igniteTimer = Math.max(0, e.igniteTimer - dt);
+        e.igniteTickAccum += dt;
+        if (Math.random() < dt * 7) {
+          this.spawnParticle(
+            e.x + (Math.random() - 0.5) * e.radius,
+            e.y + (Math.random() - 0.5) * e.radius * 0.7,
+            (Math.random() - 0.5) * 24,
+            -35 - Math.random() * 22,
+            2.1,
+            0.3,
+            '#FB923C',
+            0.94
+          );
+        }
+        if (e.igniteTickAccum >= NAPALM_TICK_INTERVAL) {
+          e.igniteTickAccum -= NAPALM_TICK_INTERVAL;
+          const burnDmg = Math.max(1, Math.round(e.igniteDps * NAPALM_TICK_INTERVAL));
+          e.hp -= burnDmg;
+          e.hitFlash = Math.max(e.hitFlash, 0.035);
+          if (e.hp <= 0) {
+            this.handleEnemyDeath(e);
+            continue;
+          }
+        }
+        if (e.igniteTimer <= 0) {
+          e.igniteDps = 0;
+          e.igniteTickAccum = 0;
+        }
+      }
+
+      // 2. Napalm Lingering Fire Zone ticks with dampened overlap (100% + 30% + 15%, cap 1.45×)
+      if (anyActiveZone) {
+        e.napalmTickAccum += dt;
+        if (e.napalmTickAccum >= NAPALM_TICK_INTERVAL) {
+          e.napalmTickAccum -= NAPALM_TICK_INTERVAL;
+          let top1 = 0;
+          let top2 = 0;
+          let top3 = 0;
+
+          for (let zi = 0; zi < MAX_FIRE_ZONES; zi += 1) {
+            const z = this.fireZones[zi];
+            if (!z.active) continue;
+            const dx = e.x - z.x;
+            const dy = e.y - z.y;
+            const hitR = z.radius + e.radius * 0.6;
+            if (dx * dx + dy * dy <= hitR * hitR) {
+              const d = z.dps;
+              if (d >= top1) {
+                top3 = top2;
+                top2 = top1;
+                top1 = d;
+              } else if (d >= top2) {
+                top3 = top2;
+                top2 = d;
+              } else if (d > top3) {
+                top3 = d;
+              }
+            }
+          }
+
+          if (top1 > 0) {
+            const effectiveDps = Math.min(
+              top1 * NAPALM_OVERLAP_CAP,
+              top1 + top2 * 0.3 + top3 * 0.15
+            );
+            const zoneDmg = Math.max(
+              1,
+              Math.round(effectiveDps * NAPALM_TICK_INTERVAL)
+            );
+            e.hp -= zoneDmg;
+            e.hitFlash = Math.max(e.hitFlash, 0.035);
+            if (e.hp <= 0) {
+              this.handleEnemyDeath(e);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private updateTransientFx(dt: number): void {
+    for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+      const bolt = this.arcBolts[i];
+      if (!bolt.active) continue;
+      bolt.age += dt;
+      if (bolt.age >= bolt.maxAge) bolt.active = false;
+    }
+
+    for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+      const ring = this.blastRings[i];
+      if (!ring.active) continue;
+      ring.age += dt;
+      if (ring.age >= ring.maxAge) ring.active = false;
     }
   }
 
@@ -1934,7 +2646,7 @@ export class WinghoundEngine {
 
   private updateEnemyBullets(dt: number): void {
     const p = this.player;
-    const playerHitR = 4.2;
+    const playerHitR = PLAYER_HITBOX_RADIUS;
 
     for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
       const b = this.enemyBullets[i];
@@ -1959,7 +2671,7 @@ export class WinghoundEngine {
       if (p.invulnTimer <= 0) {
         const dx = b.x - p.x;
         const dy = b.y - p.y;
-        const rr = b.radius * 0.72 + playerHitR;
+        const rr = b.radius * 0.95 + playerHitR;
         if (dx * dx + dy * dy <= rr * rr) {
           b.active = false;
           this.activeEnemyBulletCount = Math.max(0, this.activeEnemyBulletCount - 1);
@@ -2385,9 +3097,12 @@ export class WinghoundEngine {
     ctx.clip();
 
     this.renderSkyArena(ctx);
+    this.renderFireZones(ctx);
+    this.renderBlastRings(ctx);
     this.renderLootDrops(ctx);
     this.renderEnemies(ctx);
     this.renderPlayerBullets(ctx);
+    this.renderArcBolts(ctx);
     this.renderPlayer(ctx);
     this.renderEnemyBullets(ctx);
     this.renderParticles(ctx);
@@ -2769,25 +3484,33 @@ export class WinghoundEngine {
       ctx.restore();
     }
 
-    // Bullet-hell Focus Mode hitbox indicator (exact 4.2px core!)
+    // Bullet-hell Focus Mode hitbox indicator (exact PLAYER_HITBOX_RADIUS = 9.5px fuselage + inner wing-root core)
     if (focus) {
       ctx.save();
       ctx.translate(p.x, p.y);
-      ctx.strokeStyle = 'rgba(244, 239, 230, 0.78)';
-      ctx.lineWidth = 1.5;
+
+      // Subtle outer graze reference ring
+      ctx.strokeStyle = 'rgba(244, 239, 230, 0.55)';
+      ctx.lineWidth = 1.25;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.arc(0, 0, 14, this.totalTime * 2, this.totalTime * 2 + Math.PI * 2);
+      ctx.arc(0, 0, PLAYER_HITBOX_RADIUS + 7, this.totalTime * 2, this.totalTime * 2 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = '#38BDF8';
+      // Exact true-size collision boundary
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+      ctx.arc(0, 0, PLAYER_HITBOX_RADIUS, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+
+      // Bright center pip for fine alignment
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2826,8 +3549,10 @@ export class WinghoundEngine {
       // Sniper sightline telegraph drawn underneath cats
       if (e.kind === 'siamese_sniper' && e.telegraphTimer > 0) {
         ctx.save();
-        ctx.strokeStyle = `rgba(244, 63, 94, ${0.35 + (1 - e.telegraphTimer / 0.72) * 0.55})`;
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = this.projectileOutlines
+          ? `rgba(248, 113, 113, ${0.5 + (1 - e.telegraphTimer / 0.72) * 0.45})`
+          : `rgba(244, 63, 94, ${0.35 + (1 - e.telegraphTimer / 0.72) * 0.55})`;
+        ctx.lineWidth = this.projectileOutlines ? 2.2 : 1.8;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
@@ -2835,6 +3560,20 @@ export class WinghoundEngine {
           e.x + Math.cos(e.telegraphAngle) * 760,
           e.y + Math.sin(e.telegraphAngle) * 760
         );
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Subtle glowing ember ring beneath Ignited cats (Incendiary Flare feedback)
+      if (e.igniteTimer > 0) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const pulse = 0.25 + Math.sin(this.totalTime * 14 + e.id) * 0.1;
+        ctx.strokeStyle = `rgba(251, 146, 60, ${pulse + 0.3})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 6, this.totalTime * 2.5, this.totalTime * 2.5 + Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3184,15 +3923,200 @@ export class WinghoundEngine {
     ctx.stroke();
   }
 
+  private renderFireZones(ctx: CanvasRenderingContext2D): void {
+    const opacity = this.playerProjectileOpacity;
+    for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+      const z = this.fireZones[i];
+      if (!z.active) continue;
+
+      const fadeIn = Math.min(1, z.age / 0.16);
+      const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.45));
+      const env = fadeIn * fadeOut;
+      if (env <= 0.01) continue;
+
+      const wobble = 1 + Math.sin(this.totalTime * 5 + z.seed) * 0.025;
+      const r = z.radius * wobble;
+
+      ctx.save();
+      ctx.translate(z.x, z.y);
+
+      // Soft translucent burnt-copper under-layer wash (never obscures enemy bullets above)
+      const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+      if (z.overcharged) {
+        grad.addColorStop(0, `rgba(16, 185, 129, ${0.26 * env * opacity})`);
+        grad.addColorStop(0.58, `rgba(217, 119, 6, ${0.15 * env * opacity})`);
+        grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      } else {
+        grad.addColorStop(0, `rgba(234, 88, 12, ${0.28 * env * opacity})`);
+        grad.addColorStop(0.6, `rgba(194, 65, 12, ${0.14 * env * opacity})`);
+        grad.addColorStop(1, 'rgba(154, 52, 18, 0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle inner flickering flame licks
+      ctx.fillStyle = z.overcharged
+        ? `rgba(110, 231, 183, ${0.16 * env * opacity})`
+        : `rgba(251, 191, 36, ${0.15 * env * opacity})`;
+      for (let k = 0; k < 3; k += 1) {
+        const ang = z.seed + k * 2.094 + this.totalTime * (0.7 + k * 0.25);
+        const dist = r * (0.28 + 0.18 * Math.sin(this.totalTime * 3.2 + k + z.seed));
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, r * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp dashed antique-amber AoE boundary ring (remains softly legible even at 30% opacity)
+      const rimAlpha = Math.max(0.24, opacity * 0.54) * env;
+      ctx.strokeStyle = z.overcharged
+        ? `rgba(110, 231, 183, ${rimAlpha})`
+        : `rgba(251, 191, 36, ${rimAlpha})`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 1, this.totalTime * 0.35 + z.seed, this.totalTime * 0.35 + z.seed + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Optional subtle green friendly outline around ground/arena AoE footprint
+      if (this.projectileOutlines) {
+        ctx.strokeStyle = `rgba(74, 222, 128, ${0.56 * env * Math.max(0.45, opacity)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  private renderBlastRings(ctx: CanvasRenderingContext2D): void {
+    for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+      const ring = this.blastRings[i];
+      if (!ring.active) continue;
+      const t = ring.age / ring.maxAge;
+      const r = ring.maxRadius * (0.32 + 0.68 * (1 - Math.pow(1 - t, 2)));
+      const baseAlpha = Math.max(0, 1 - t) * (ring.isFriendly ? this.playerProjectileOpacity : 1);
+
+      ctx.save();
+      ctx.globalAlpha = baseAlpha * 0.72;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.2 * (1 - t * 0.45);
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (this.projectileOutlines) {
+        ctx.globalAlpha = baseAlpha * 0.58;
+        ctx.strokeStyle = ring.isFriendly ? '#4ADE80' : '#F87171';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, r + 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  private renderArcBolts(ctx: CanvasRenderingContext2D): void {
+    const opacity = this.playerProjectileOpacity;
+    for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+      const bolt = this.arcBolts[i];
+      if (!bolt.active) continue;
+
+      const alpha = Math.max(0, 1 - bolt.age / bolt.maxAge) * opacity;
+      const dx = bolt.x2 - bolt.x1;
+      const dy = bolt.y2 - bolt.y1;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const segs = 4;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const traceJagged = () => {
+        ctx.beginPath();
+        ctx.moveTo(bolt.x1, bolt.y1);
+        for (let s = 1; s < segs; s += 1) {
+          const frac = s / segs;
+          const jitter = Math.sin(bolt.seed + s * 4.7) * Math.min(14, dist * 0.14);
+          ctx.lineTo(
+            bolt.x1 + dx * frac + nx * jitter,
+            bolt.y1 + dy * frac + ny * jitter
+          );
+        }
+        ctx.lineTo(bolt.x2, bolt.y2);
+      };
+
+      if (this.projectileOutlines) {
+        ctx.globalAlpha = alpha * 0.52;
+        ctx.strokeStyle = '#4ADE80';
+        ctx.lineWidth = 4.6;
+        traceJagged();
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.strokeStyle = bolt.overcharged ? '#6EE7B7' : '#38BDF8';
+      ctx.lineWidth = 2.6;
+      traceJagged();
+      ctx.stroke();
+
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#F0F9FF';
+      ctx.lineWidth = 1.1;
+      traceJagged();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
   private renderPlayerBullets(ctx: CanvasRenderingContext2D): void {
+    const normalSet = this.projectileOutlines
+      ? this.atlas.playerOutlined
+      : this.atlas.player;
+    const overchargeSet = this.projectileOutlines
+      ? this.atlas.playerOverchargedOutlined
+      : this.atlas.playerOvercharged;
+
+    ctx.save();
+    ctx.globalAlpha = this.playerProjectileOpacity;
+
     for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
       const b = this.playerBullets[i];
       if (!b.active) continue;
 
+      if (b.isShrapnel) {
+        // Crisp tapered brass shrapnel splinter from Flak airburst
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.angle);
+        ctx.fillStyle = '#FDE68A';
+        ctx.beginPath();
+        ctx.moveTo(5.5, 0);
+        ctx.lineTo(-3.5, -1.8);
+        ctx.lineTo(-3.5, 1.8);
+        ctx.closePath();
+        ctx.fill();
+        if (this.projectileOutlines) {
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.62)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+
       const stamp =
         b.overchargeLevel > 0
-          ? this.atlas.playerOvercharged[b.projectileType]
-          : this.atlas.player[b.projectileType];
+          ? overchargeSet[b.projectileType]
+          : normalSet[b.projectileType];
       const half = stamp.width * 0.5;
 
       if (b.projectileType === 'flak') {
@@ -3201,21 +4125,40 @@ export class WinghoundEngine {
       } else {
         ctx.save();
         ctx.translate(b.x, b.y);
-        ctx.rotate(
-          b.projectileType === 'sawtooth' ? b.age * 16 : b.angle
-        );
+        if (b.projectileType === 'sawtooth') {
+          const spinRate = 16 + b.bounceStacks * 6;
+          ctx.rotate(b.age * spinRate);
+          if (b.bounceStacks > 0) {
+            // Subtle warm brass momentum halo showing active ricochet ramp stacks
+            ctx.strokeStyle = `rgba(254, 240, 138, ${0.3 + b.bounceStacks * 0.16})`;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 9.5 + b.bounceStacks * 0.8, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (b.projectileType === 'napalm') {
+          ctx.rotate(b.angle + Math.sin(b.age * 11) * 0.16);
+        } else {
+          ctx.rotate(b.angle);
+        }
         ctx.drawImage(stamp, -half, -half);
         ctx.restore();
       }
     }
+
+    ctx.restore();
   }
 
   private renderEnemyBullets(ctx: CanvasRenderingContext2D): void {
+    const enemySet = this.projectileOutlines
+      ? this.atlas.enemyOutlined
+      : this.atlas.enemy;
+
     for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
       const b = this.enemyBullets[i];
       if (!b.active) continue;
 
-      const stamp = this.atlas.enemy[b.style];
+      const stamp = enemySet[b.style];
       const half = stamp.width * 0.5;
 
       if (b.style === 'crimson_orb' || b.style === 'amber_yarn') {

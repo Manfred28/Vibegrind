@@ -13,6 +13,7 @@ import {
   WeaponItem,
 } from '../game/types';
 import { DefenseBay } from './DefenseBay';
+import { ItemLevelBadge } from './ItemLevelBadge';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -314,9 +315,9 @@ export function HangarModal({
                   ({weapons.length} in Armory)
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular text-[#CBD5E1]">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#CBD5E1]">
                 <span className="text-[#F5B041] font-semibold">Active Stats:</span>
-                <span className="text-[#D4A048]">iLvl {equippedWeapon.itemLevel}</span>
+                <ItemLevelBadge level={equippedWeapon.itemLevel} />
                 <span aria-hidden="true" className="text-[#475569]">·</span>
                 <span>{equippedWeapon.totalSlots} Slots</span>
                 <span aria-hidden="true" className="text-[#475569]">·</span>
@@ -347,9 +348,12 @@ export function HangarModal({
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-semibold text-sm text-[#F4EFE6] truncate">
-                          {wpn.name}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-sm text-[#F4EFE6] truncate">
+                            {wpn.name}
+                          </span>
+                          <ItemLevelBadge level={wpn.itemLevel} />
+                        </div>
                         {isEquipped ? (
                           <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041] shrink-0">
                             Equipped
@@ -367,8 +371,6 @@ export function HangarModal({
 
                     <div className="flex items-center justify-between gap-2 pt-2.5 mt-2 border-t border-[#263042] text-[11px] font-mono-tabular text-[#CBD5E1]">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[#D4A048] font-semibold">iLvl {wpn.itemLevel}</span>
-                        <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span>{wpn.totalSlots} slots</span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span>{lockedCount === 0 ? 'Open' : `${lockedCount} locked`}</span>
@@ -541,9 +543,8 @@ export function HangarModal({
                           <div className="text-xs font-semibold text-[#F4EFE6] leading-tight">
                             {slottedMod.name}
                           </div>
-                          <div className="flex items-center gap-1 mt-1 text-[10px] font-mono-tabular">
-                            <span className="text-[#D4A048]">iLvl {slottedMod.itemLevel}</span>
-                            <span aria-hidden="true" className="text-[#475569]">·</span>
+                          <div className="flex items-center gap-1.5 mt-1 text-[10px]">
+                            <ItemLevelBadge level={slottedMod.itemLevel} size="xs" />
                             <span className={`font-sans truncate ${modMeta?.textClass}`}>
                               {modMeta?.label}
                             </span>
@@ -565,7 +566,21 @@ export function HangarModal({
                           ? 'Unused · No Shot'
                           : slottedMod
                             ? slottedMod.baseDamage
-                              ? `${slottedMod.baseDamage} dmg`
+                              ? `${slottedMod.baseDamage} dmg${
+                                  slottedMod.critChance
+                                    ? ` · ${Math.round(slottedMod.critChance * 100)}% Crit`
+                                    : slottedMod.zoneRadius
+                                      ? ` · ${slottedMod.zoneRadius}px Zone`
+                                      : slottedMod.proximityRadius
+                                        ? ' · Airburst'
+                                        : slottedMod.igniteDuration
+                                          ? ' · Ignite'
+                                          : slottedMod.chainJumps
+                                            ? ` · Chain ×${slottedMod.chainJumps}`
+                                            : slottedMod.bounceDamageRamp
+                                              ? ' · Bounce+'
+                                              : ''
+                                }`
                               : slottedMod.castCount
                                 ? `${slottedMod.castCount}× · ${(slottedMod.damageMult ?? 1).toFixed(2)}× dmg`
                                 : slottedMod.triggerEvent
@@ -599,9 +614,12 @@ export function HangarModal({
                   <Sparkles className="w-3.5 h-3.5" />
                   Compiled Firing Sequence
                 </span>
-                <span className={`text-[11px] ${weaponMeta.textClass}`}>
-                  {equippedWeapon.name} · iLvl {equippedWeapon.itemLevel} · {weaponMeta.label}
-                </span>
+                <div className={`flex items-center gap-1.5 text-[11px] ${weaponMeta.textClass}`}>
+                  <span>{equippedWeapon.name}</span>
+                  <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span>{weaponMeta.label}</span>
+                </div>
               </div>
 
               {castPlan.summaryLines.map((line, i) => (
@@ -624,9 +642,7 @@ export function HangarModal({
                   <span className="font-semibold text-[#F4EFE6]">
                     {hoveredModule.name}
                   </span>
-                  <span className="font-mono-tabular text-[#D4A048]">
-                    iLvl {hoveredModule.itemLevel}
-                  </span>
+                  <ItemLevelBadge level={hoveredModule.itemLevel} size="xs" />
                   <span aria-hidden="true" className="text-[#475569]">·</span>
                   <span>{hoveredModule.summary}</span>
                   {hoveredModule.affixLabel && (
@@ -705,9 +721,7 @@ export function HangarModal({
                         <span className="text-xs font-semibold text-[#F4EFE6] truncate">
                           {mod.name}
                         </span>
-                        <span className="text-[10px] font-mono-tabular text-[#D4A048] shrink-0">
-                          iLvl {mod.itemLevel} · {mod.shortCode}
-                        </span>
+                        <ItemLevelBadge level={mod.itemLevel} />
                       </div>
 
                       <div className="flex items-center gap-1.5 text-[11px] mt-1">
@@ -716,6 +730,8 @@ export function HangarModal({
                         </span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span className={meta.textClass}>{meta.label}</span>
+                        <span aria-hidden="true" className="text-[#475569]">·</span>
+                        <span className="font-mono-tabular text-[#9AA5B8]">{mod.shortCode}</span>
                         {mod.baseDamage ? (
                           <>
                             <span aria-hidden="true" className="text-[#475569]">·</span>

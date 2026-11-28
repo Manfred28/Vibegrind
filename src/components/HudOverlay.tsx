@@ -1,4 +1,5 @@
-import { Crosshair, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Crosshair, Eye, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { useState } from 'react';
 import {
   CastPlan,
   HudSnapshot,
@@ -6,8 +7,11 @@ import {
   PickupToast,
   RARITY_META,
   SortieMode,
+  VisualSettings,
   WeaponItem,
 } from '../game/types';
+import { ItemLevelBadge } from './ItemLevelBadge';
+import { VisualClarityControls } from './VisualClarityControls';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -19,9 +23,12 @@ interface HudOverlayProps {
   isTouchDevice: boolean;
   touchFocus: boolean;
   toasts: PickupToast[];
+  visualSettings: VisualSettings;
   onOpenHangar: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
+  onToggleProjectileOutlines: () => void;
+  onChangePlayerOpacity: (opacity: number) => void;
   onToggleTouchFocus: () => void;
   onFinishBossLootEarly: () => void;
 }
@@ -36,12 +43,19 @@ export function HudOverlay({
   isTouchDevice,
   touchFocus,
   toasts,
+  visualSettings,
   onOpenHangar,
   onTogglePause,
   onToggleMute,
+  onToggleProjectileOutlines,
+  onChangePlayerOpacity,
   onToggleTouchFocus,
   onFinishBossLootEarly,
 }: HudOverlayProps) {
+  const [showVisuals, setShowVisuals] = useState(false);
+  const hasCustomVisuals =
+    visualSettings.projectileOutlines || visualSettings.playerProjectileOpacity < 0.99;
+
   const hpPct = hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
   const esPct =
     hud.maxShield > 0
@@ -193,7 +207,7 @@ export function HudOverlay({
         </div>
 
         {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile) */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="pointer-events-auto relative flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenHangar}
@@ -214,6 +228,21 @@ export function HudOverlay({
 
           <button
             type="button"
+            onClick={() => setShowVisuals((prev) => !prev)}
+            aria-label="Combat visual clarity settings"
+            aria-expanded={showVisuals}
+            title="Visual Clarity (Outlines & Shot Opacity)"
+            className={`flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border transition-colors cursor-pointer ${
+              showVisuals || hasCustomVisuals
+                ? 'border-emerald-400/75 text-emerald-300'
+                : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
             className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
@@ -229,22 +258,42 @@ export function HudOverlay({
           >
             <Pause className="w-4 h-4" />
           </button>
+
+          {showVisuals && (
+            <div className="absolute right-0 top-full mt-2 w-[272px] sm:w-[290px] rounded-xl bg-[#111622]/96 border border-[#D4A048]/45 shadow-2xl shadow-black/70 p-3.5 z-30">
+              <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252D3D]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B041]">
+                  Combat Visuals
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowVisuals(false)}
+                  className="text-[11px] text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+              <VisualClarityControls
+                settings={visualSettings}
+                onToggleOutlines={onToggleProjectileOutlines}
+                onChangeOpacity={onChangePlayerOpacity}
+                compact
+              />
+            </div>
+          )}
         </div>
       </div>
 
       {/* BOTTOM BAR: Live Weapon Chain Strip (Desktop) + Touch Focus Toggle & Loot Notices */}
       <div className="flex items-end justify-between gap-3">
         {/* Bottom-Left: Full Weapon Chain Strip on desktop/tablet; unobtrusive compact indicator on small phones */}
-        <div className="hidden md:block bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-3.5 py-2.5 max-w-[540px]">
+        <div className="hidden md:block bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-3.5 py-2.5 max-w-[580px]">
           <div className="flex items-center justify-between gap-3 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className={`text-xs font-semibold truncate ${weaponMeta.textClass}`}>
                 {weapon.name}
               </span>
-              <span aria-hidden="true" className="text-[#64748B] text-xs">·</span>
-              <span className="text-[11px] font-mono-tabular text-[#D4A048] shrink-0">
-                iLvl {weapon.itemLevel}
-              </span>
+              <ItemLevelBadge level={weapon.itemLevel} />
               <span aria-hidden="true" className="text-[#64748B] text-xs">·</span>
               <span className="text-[11px] font-mono-tabular text-[#9AA5B8] shrink-0">
                 {(1 / castPlan.fireInterval).toFixed(1)}/s
@@ -277,7 +326,7 @@ export function HudOverlay({
               return (
                 <div
                   key={idx}
-                  className={`relative flex flex-col items-center justify-center w-11 h-9 rounded border text-[10px] font-mono-tabular transition-colors ${
+                  className={`relative flex flex-col items-center justify-center gap-0.5 w-12 h-11 rounded border text-[10px] font-mono-tabular transition-colors ${
                     mod
                       ? isActiveBlock
                         ? 'bg-[#D4A048]/22 border-[#F5B041] text-[#FFFBEB]'
@@ -287,16 +336,21 @@ export function HudOverlay({
                       : 'bg-[#0F141F]/80 border-[#283142] text-[#475569]'
                   }`}
                 >
-                  <span className="font-semibold leading-none">
-                    {mod ? mod.shortCode : '—'}
-                  </span>
+                  <div className="flex items-center gap-0.5 leading-none">
+                    <span className="font-semibold">
+                      {mod ? mod.shortCode : '—'}
+                    </span>
+                    {depth > 0 && mod && (
+                      <span className="text-[8px] text-sky-300">
+                        T{depth}
+                      </span>
+                    )}
+                  </div>
+                  {mod && (
+                    <ItemLevelBadge level={mod.itemLevel} size="xs" compactLabel />
+                  )}
                   {locked && (
                     <Lock className="w-2.5 h-2.5 text-[#D4A048] absolute top-0.5 right-0.5" />
-                  )}
-                  {depth > 0 && mod && (
-                    <span className="text-[8px] text-sky-300 leading-none mt-0.5">
-                      T{depth}
-                    </span>
                   )}
                 </div>
               );
@@ -305,11 +359,13 @@ export function HudOverlay({
         </div>
 
         {/* Mobile Left-Zone Quiet Status Strip (never blocks left-thumb virtual joystick!) */}
-        <div className="md:hidden text-[11px] font-mono-tabular text-[#CBD5E1]/85 bg-[#111622]/75 border border-[#333A48]/80 rounded-md px-2.5 py-1">
+        <div className="md:hidden flex items-center gap-1.5 text-[11px] font-mono-tabular text-[#CBD5E1]/90 bg-[#111622]/78 border border-[#333A48]/80 rounded-md px-2.5 py-1">
+          <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+          <span aria-hidden="true" className="text-[#64748B]">·</span>
           <span>Loot {hud.lootCollectedCount}</span>
           {hud.dropsOnField > 0 && (
             <>
-              <span aria-hidden="true" className="mx-1.5 text-[#64748B]">·</span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span className="text-amber-300 font-semibold">
                 {hud.dropsOnField} in sky
               </span>
@@ -318,15 +374,15 @@ export function HudOverlay({
         </div>
 
         {/* Bottom-Right: Pickup Toasts + Touch Focus Toggle Button */}
-        <div className="flex flex-col items-end gap-2 max-w-[300px]">
+        <div className="flex flex-col items-end gap-2 max-w-[320px]">
           {toasts.slice(-2).map((t) => {
             const meta = RARITY_META[t.rarity];
             return (
               <div
                 key={t.id}
-                className="bg-[#111622]/92 border border-[#D4A048]/35 rounded-md px-2.5 py-1 text-[11px] sm:text-xs flex items-center gap-1.5"
+                className="bg-[#111622]/92 border border-[#D4A048]/35 rounded-md px-2.5 py-1.5 text-[11px] sm:text-xs flex items-center gap-1.5"
               >
-                <span className={`font-semibold ${meta.textClass}`}>
+                <span className={`font-semibold shrink-0 ${meta.textClass}`}>
                   {t.kind === 'weapon'
                     ? 'Weapon'
                     : t.kind === 'relic'
@@ -336,12 +392,7 @@ export function HudOverlay({
                         : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
-                  <>
-                    <span aria-hidden="true" className="text-[#64748B]">·</span>
-                    <span className="font-mono-tabular text-[#D4A048] shrink-0">
-                      iLvl {t.itemLevel}
-                    </span>
-                  </>
+                  <ItemLevelBadge level={t.itemLevel} size="xs" />
                 )}
                 <span aria-hidden="true" className="text-[#64748B]">·</span>
                 <span className="text-[#F4EFE6] truncate max-w-[150px] sm:max-w-none">

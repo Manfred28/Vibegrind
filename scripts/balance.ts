@@ -256,9 +256,9 @@ function runInvariantAssertions(
       0: minus90Mod,
       1: createModuleItem('rivet_bolt', 'standard', false), // 16 base -> 0.10x => 2 dmg
       2: createModuleItem('on_hit_trigger', 'standard', false), // 0.75x => child mult 0.075
-      3: createModuleItem('flak_canister', 'standard', false), // 24 base -> 0.075x => 2 dmg (raw 1.8)
+      3: createModuleItem('flak_canister', 'standard', false), // 22 base -> 0.075x => 2 dmg (raw 1.65)
       4: createModuleItem('on_kill_trigger', 'standard', false), // 2.20x => grandchild mult 0.165
-      5: createModuleItem('sawtooth_disc', 'standard', false), // 30 base -> 0.165x => 5 dmg (raw 4.95)
+      5: createModuleItem('sawtooth_disc', 'standard', false), // 22 base -> 0.165x => 4 dmg (raw 3.63)
     };
     const plan = compileCastPlan(wpn, openSlots);
     const d0 = plan.blocks[0];
@@ -272,7 +272,7 @@ function runInvariantAssertions(
       Math.abs(d2!.chainDamageMult - 0.165) < 0.001 &&
       d0.damage === 2 &&
       d1!.damage === 2 &&
-      d2!.damage === 5;
+      d2!.damage === 4;
 
     results.push({
       name: 'Parent -90% penalty inherits across Depth 0 → 1 → 2',
@@ -291,7 +291,7 @@ function runInvariantAssertions(
     const d0 = plan.blocks[0];
     const d1 = d0?.triggers[0]?.payload;
     const expectedD1Mult = 0.85 * 0.75; // 0.6375
-    const expectedD1Dmg = Math.round(24 * expectedD1Mult); // 15
+    const expectedD1Dmg = Math.round(22 * expectedD1Mult); // 14
 
     const ok =
       Boolean(d0 && d1) &&
@@ -791,7 +791,7 @@ function runInvariantAssertions(
     }
 
     results.push({
-      name: 'Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 26 item archetypes',
+      name: 'Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 27 item archetypes',
       passed: violations === 0,
       detail:
         violations === 0
@@ -985,6 +985,86 @@ function runInvariantAssertions(
       name: 'Multi-level Offense & Defense scaling sanity (Lv 1 Starter -> Lv 7 Baron -> Lv 12 Endless)',
       passed: ok,
       detail: `Lv1 Tabby=${w1TabbyTtk}s, Lv7 Baron=${w5BossTtk}s (${w5BossHeavyHits} heavy hits EHP), Lv12 Endless=${w10BossTtk}s (${w10BossHeavyHits} heavy hits EHP)`,
+    });
+  }
+
+  // Assertion 18: All 6 Projectile Archetypes have distinct signature mechanics & Napalm zoneRadius caps <= 115px
+  {
+    const rvt = createModuleItem('rivet_bolt', 'standard', false, 1);
+    const flk = createModuleItem('flak_canister', 'standard', false, 1);
+    const flr = createModuleItem('incendiary_flare', 'standard', false, 1);
+    const arc = createModuleItem('arc_spark', 'standard', false, 1);
+    const saw = createModuleItem('sawtooth_disc', 'standard', false, 1);
+    const nap = createModuleItem('napalm_canister', 'standard', false, 1);
+    const napHigh = createModuleItem('napalm_canister', 'mythic', false, 12);
+
+    const ok =
+      (rvt.critChance ?? 0) > 0 &&
+      (rvt.accelMult ?? 0) > 0 &&
+      (flk.proximityRadius ?? 0) > 0 &&
+      (flk.shrapnelCount ?? 0) === 4 &&
+      (flr.igniteDpsMult ?? 0) > 0 &&
+      (flr.burningBonusMult ?? 0) > 0 &&
+      (flr.explosionRadius ?? 0) === 0 &&
+      (arc.chainJumps ?? 0) === 2 &&
+      (arc.loneBonusMult ?? 0) > 0 &&
+      (saw.basePierce ?? 0) >= 2 &&
+      (saw.baseBounces ?? 0) >= 3 &&
+      (saw.bounceDamageRamp ?? 0) > 0 &&
+      (nap.zoneRadius ?? 0) === 84 &&
+      (nap.zoneDpsMult ?? 0) >= 1.5 &&
+      (napHigh.zoneRadius ?? 0) <= 115;
+
+    results.push({
+      name: 'All 6 Projectile Archetypes carry distinct signature mechanics & Napalm radius cap <= 115px',
+      passed: ok,
+      detail: `RVT(Crit ${Math.round((rvt.critChance ?? 0) * 100)}%), FLK(Airburst ${flk.explosionRadius}px+${flk.shrapnelCount}shrap), FLR(Ignite ${Math.round((flr.igniteDpsMult ?? 0) * 100)}%/s), ARC(Chain×${arc.chainJumps}), SAW(Bounce+${Math.round((saw.bounceDamageRamp ?? 0) * 100)}%), NAP(Zone ${nap.zoneRadius}px -> iLvl12 ${napHigh.zoneRadius}px)`,
+    });
+  }
+
+  // Assertion 19: Napalm Canister dampened overlap prevents multicast boss-melting while excelling vs Swarms
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const napTwin = evaluateArchetypeCombo(
+      'Twin+Heavy+Napalm',
+      wpn3,
+      ['twin_barrel', 'heavy_brass', 'napalm_canister'],
+      'standard',
+      1
+    );
+    const napNova = evaluateArchetypeCombo(
+      'Nova+Heavy+Napalm',
+      wpn3,
+      ['brass_nova', 'heavy_brass', 'napalm_canister'],
+      'standard',
+      1
+    );
+    const rvtBoss = evaluateArchetypeCombo(
+      'Twin+Heavy+Rivet',
+      wpn3,
+      ['twin_barrel', 'heavy_brass', 'rivet_bolt'],
+      'standard',
+      1
+    );
+    const sawBoss = evaluateArchetypeCombo(
+      'Twin+Heavy+Saw',
+      wpn3,
+      ['twin_barrel', 'heavy_brass', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+
+    const ok =
+      napTwin.metrics.swarmDps >= napTwin.metrics.singleTargetDps * 1.6 &&
+      napNova.metrics.swarmDps >= napNova.metrics.singleTargetDps * 1.8 &&
+      napTwin.metrics.singleTargetDps < rvtBoss.metrics.singleTargetDps &&
+      napNova.metrics.singleTargetDps < sawBoss.metrics.singleTargetDps &&
+      napTwin.metrics.primaryRole === 'Swarm Clear';
+
+    results.push({
+      name: 'Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms',
+      passed: ok,
+      detail: `2×HVY+NAP ST=${napTwin.metrics.singleTargetDps}/SW=${napTwin.metrics.swarmDps} (${napTwin.metrics.primaryRole}), Nova+HVY+NAP ST=${napNova.metrics.singleTargetDps}/SW=${napNova.metrics.swarmDps} vs 2×HVY+RVT ST=${rvtBoss.metrics.singleTargetDps} & 2×HVY+SAW ST=${sawBoss.metrics.singleTargetDps}`,
     });
   }
 
@@ -1222,6 +1302,14 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       combo: ['flak_canister', 'on_kill_trigger', 'flak_canister'],
     },
     {
+      label: 'Early 3s (iLvl 1) · Twin + Heavy + Napalm (Lane Denial)',
+      weaponArch: 'brimstone_flak',
+      rarity: 'standard',
+      itemLevel: 1,
+      slots: 3,
+      combo: ['twin_barrel', 'heavy_brass', 'napalm_canister'],
+    },
+    {
       label: 'Early 3s (iLvl 1) · Rivet → 0.45s Fuse → Sawtooth',
       weaponArch: 'sopwith_rivet',
       rarity: 'standard',
@@ -1244,6 +1332,14 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       itemLevel: 5,
       slots: 5,
       combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
+    },
+    {
+      label: 'Mid 5s (iLvl 5) · Tri-Fan + Heavy + Napalm → On-Kill → Flare',
+      weaponArch: 'brimstone_flak',
+      rarity: 'ace',
+      itemLevel: 5,
+      slots: 5,
+      combo: ['tri_fan', 'heavy_brass', 'napalm_canister', 'on_kill_trigger', 'incendiary_flare'],
     },
     {
       label: 'Mid 5s (iLvl 5) · Pierce + Sawtooth → On-Kill → Nova + Flare',

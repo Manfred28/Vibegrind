@@ -45,7 +45,11 @@ Winghound is **not** a generic airplane shooter with animal names slapped on. It
 | --- | --- | --- |
 | **Sky Arena** | 60% | Calm dusk-cobalt to warm plum horizon (`#0D1526` → `#162138` → `#262335`), faint brass compass lines, and drifting twilight/warm-amber clouds. Never competes with bullets. |
 | **Critters & Craft** | 30% | Warm natural fur palettes (ginger tabby, white/rust/charcoal calico, cream/espresso Siamese, russet terrier) with antique brass (`#D4A048`) and deep crimson (`#991B1B`). |
-| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson/amber-yarn/magenta-claw cores with pure ivory centers; player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby's Focus hitbox is a crisp cyan/white `4.2px` core. |
+| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson/amber-yarn/magenta-claw cores with pure ivory centers (hitboxes aligned tightly to solid visual cores); player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby's Focus hitbox is a truthful cyan/white `9.5px` fuselage + inner wing-root core. Friendly ground/sky AoEs (Napalm fire zones & Flak airburst rings) render strictly on an under-layer beneath enemies and enemy bullets. |
+
+- **Combat Visual Clarity Controls (HUD, Pause & Title)**:
+  - **Subtle Projectile & AoE Outlines**: Toggleable shape-hugging subtle **green** outline on player projectiles, shrapnel, arcs, and friendly AoEs (Napalm zones, Flak blasts) plus subtle **red** outline on enemy projectiles—preserving each projectile's silhouette and hue identity.
+  - **Player Shot Opacity Slider (`30%`–`100%`)**: Dims player projectiles, arcs, and friendly fire zones down to `30%` minimum while keeping all incoming enemy bullets at `100%` contrast.
 
 ---
 
@@ -124,7 +128,14 @@ All generated unit sprites **must** follow this exact specification so they inte
 
 - **Parent-to-Child Multiplier Inheritance**: Every projectile carries its accumulated `chainDamageMult` (from upstream modifiers, multicasts, and triggers) into every child projectile it triggers (`child.chainDamageMult = parent.chainDamageMult × triggerMult × childModifiers`). Weapon chassis `baseStats.damageMult` applies cleanly **once** per projectile.
 - **Strict Left-to-Right Forward Rules**: Modifiers and multicasts strictly apply forward (never backward onto a preceding projectile unless a future module explicitly sets `applyDirection: 'backward'`). Intervening `[Modifier/Multicast] + [Trigger]` between two projectiles resolves `Trigger` internally onto the preceding projectile while forwarding the modifier strictly onto the triggered projectile, with zero mid-chain phantom `Brass Primer` shots and zero end-of-weapon wrap-around. Dropped weapons never lock a modifier, multicast, or trigger without a following open slot or locked projectile.
-- **Two Role Categories + S–D Grading**: All combinations are evaluated across **Single-Target (Boss)** (1 target, `0%` On-Kill uptime, realistic spread hit-rate) and **Swarm (Wave Clear)** (5-cat formation, pierce, splash, and kill-rate-scaled On-Kill procs) and graded `S+ / S / A / B / C / D` per slot bracket (`3-slot`, `4–5-slot`, `6–8-slot`).
+- **Six Distinct Projectile Identities**:
+  - **Rivet Bolt (`RVT`)**: Accelerating marksman slug (`+18%` speed over `0.35s`, `1.8°` spread) with a `22%` Deadeye Crit chance (`1.65×` damage).
+  - **Flak Canister (`FLK`)**: Proximity-fused airburst shell (`34px` fuse, `68px` radial blast) that sprays `4` short-range non-triggering brass shrapnel splinters (`30%` dmg each).
+  - **Incendiary Flare (`FLR`)**: Fast precision flare that applies non-stacking **Ignite** (`3.0s`, `55%` hit dmg/s; highest burn wins & refreshes) and deals `+20%` Flare-Up direct damage vs. already-burning cats.
+  - **Arc Spark (`ARC`)**: Ultra-fast magneto-bolt chaining jagged lightning to up to `2` nearby cats (`145px`, `0.75×` falloff, non-triggering) or discharging `+15%` Static Overload against lone targets.
+  - **Sawtooth Disc (`SAW`)**: Armor-piercing ricochet blade (`2` pierce, `3` bounces) that clears its enemy hit-lock on wall bounce and ramps `+20%` damage + `+12%` speed per bounce (max `3` stacks).
+  - **Napalm Canister (`NAP`)**: AoE-leaning fuel drum with low direct hit (`13` base) that bursts on impact or fuse expiry into an `84px` lingering fire zone (`3.0s`, `165%` dmg/s, `0.25s` ticks; radius soft-capped at `115px`). Overlapping zones per enemy evaluate the top 3 clouds with **dampened multicast overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)` so multicast blankets lanes in swarms without melting lone bosses.
+- **Two Role Categories + S–D Grading**: All combinations are evaluated across **Single-Target (Boss)** (1 target, `0%` On-Kill uptime, realistic spread hit-rate, non-stacking Ignite & `1.45×` Napalm overlap cap) and **Swarm (Wave Clear)** (5-cat formation, pierce, airburst/shrapnel, chain lightning, multi-lane Napalm coverage, and kill-rate-scaled On-Kill procs) and graded `S+ / S / A / B / C / D` per slot bracket (`3-slot`, `4–5-slot`, `6–8-slot`).
 - **Mandatory Dev Check (`npm run balance`)**: Whenever new modules, triggers, multipliers, weapon chassis, Power Cubes, or Relics are added or tuned, run `npm run balance` to execute regression invariants, refresh `BALANCE_REPORT.md`, and inspect meta health and outliers before shipping.
 
 ---
@@ -154,7 +165,7 @@ All generated unit sprites **must** follow this exact specification so they inte
   - **Timeless Relics Exception**: Boss-only **Legendary Defensive Relics** are excluded from Item Level scaling and remain timeless rule-benders across all waves.
 - **Rarity vs. Item Level Power Ladder**:
   - Rarity names remain canonical Winghound tiers: **`Standard` (`1.00×`)**, **`Brass-Forged` (`1.14×`)**, **`Ace-Grade` (`1.30×`)**, and **`Legendary` (`1.48×`)** (~14% per step).
-  - Item Level compounds at **`+20%` per level** (`1.20^(iLvl-1)`), guaranteeing that **`iLvl (L+1)` of Rarity `R`** is strictly stronger than **`iLvl L` of Rarity `R`** (`+20%`) **and** slightly stronger than **`iLvl L` of Rarity `R+1`** (`+5.2%–5.4%`) across all 26 scalable item archetypes (verified by `npm run balance`).
+  - Item Level compounds at **`+20%` per level** (`1.20^(iLvl-1)`), guaranteeing that **`iLvl (L+1)` of Rarity `R`** is strictly stronger than **`iLvl L` of Rarity `R`** (`+20%`) **and** slightly stronger than **`iLvl L` of Rarity `R+1`** (`+5.2%–5.4%`) across all 27 scalable item archetypes (verified by `npm run balance`).
 - **Tightened Physical Loot Economy**:
   - **Regular Squadron**: Low drop cadence (`4.5%` Tabby Scout, `5.5%` Siamese Sniper, `6.0%` Calico Bomber), heavily weighted toward `Standard` (`78%`) and `Brass-Forged` (`20%`), with `2%` `Ace-Grade` and **`0%` `Legendary`**.
   - **Elite Aces (`Wave + 1` iLvl)**: `25%` drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).

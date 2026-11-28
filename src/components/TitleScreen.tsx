@@ -1,5 +1,7 @@
-import { Volume2, VolumeX } from 'lucide-react';
-import { SavedProgress, SortieMode } from '../game/types';
+import { Eye, Volume2, VolumeX } from 'lucide-react';
+import { useState } from 'react';
+import { SavedProgress, SortieMode, VisualSettings } from '../game/types';
+import { VisualClarityControls } from './VisualClarityControls';
 
 interface TitleScreenProps {
   sortieMode: SortieMode;
@@ -9,7 +11,10 @@ interface TitleScreenProps {
   saved: SavedProgress;
   muted: boolean;
   isTouchDevice: boolean;
+  visualSettings: VisualSettings;
   onToggleMute: () => void;
+  onToggleProjectileOutlines: () => void;
+  onChangePlayerOpacity: (opacity: number) => void;
 }
 
 const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jpg';
@@ -22,8 +27,15 @@ export function TitleScreen({
   saved,
   muted,
   isTouchDevice,
+  visualSettings,
   onToggleMute,
+  onToggleProjectileOutlines,
+  onChangePlayerOpacity,
 }: TitleScreenProps) {
+  const [showVisuals, setShowVisuals] = useState(false);
+  const hasCustomVisuals =
+    visualSettings.projectileOutlines || visualSettings.playerProjectileOpacity < 0.99;
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0B111E] select-none">
       {/* Illustrated Vintage Aviation Key-Art Backdrop with gentle sky drift */}
@@ -55,15 +67,43 @@ export function TitleScreen({
         }}
       />
 
-      {/* Minimal top-right audio toggle */}
-      <div className="absolute top-6 right-7 z-20 flex items-center gap-4">
+      {/* Minimal top-right visual clarity & audio toggles */}
+      <div className="absolute top-6 right-7 z-20 flex items-center gap-2.5">
         {saved.bestScore > 0 && (
-          <div className="hidden sm:flex items-center gap-2 text-xs text-[#E5DEC9]/80 font-mono-tabular">
+          <div className="hidden sm:flex items-center gap-2 text-xs text-[#E5DEC9]/80 font-mono-tabular mr-1.5">
             <span>Best Wave {saved.bestWave}</span>
             <span aria-hidden="true">·</span>
             <span>High Score {saved.bestScore.toLocaleString()}</span>
           </div>
         )}
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowVisuals((v) => !v)}
+            aria-label="Combat visual clarity settings"
+            aria-expanded={showVisuals}
+            className={`flex items-center justify-center w-10 h-10 rounded-lg border transition-colors cursor-pointer ${
+              showVisuals || hasCustomVisuals
+                ? 'bg-[#1B2435]/95 border-[#D4A048] text-[#F5B041]'
+                : 'bg-[#151A24]/85 border-[#D4A048]/35 text-[#F4EFE6] hover:border-[#D4A048] hover:text-[#F5B041]'
+            }`}
+          >
+            <Eye className="w-4 h-4" />
+          </button>
+
+          {showVisuals && (
+            <div className="absolute right-0 mt-2 w-[280px] rounded-xl bg-[#131823]/96 border border-[#D4A048]/45 p-4 shadow-2xl shadow-black/70">
+              <VisualClarityControls
+                settings={visualSettings}
+                onToggleOutlines={onToggleProjectileOutlines}
+                onChangeOpacity={onChangePlayerOpacity}
+                compact
+              />
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
           onClick={onToggleMute}

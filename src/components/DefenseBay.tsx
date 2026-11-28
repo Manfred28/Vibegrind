@@ -26,6 +26,7 @@ import {
   PowerCubeType,
   RARITY_META,
 } from '../game/types';
+import { ItemLevelBadge } from './ItemLevelBadge';
 
 interface DefenseBayProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -416,7 +417,7 @@ export function DefenseBay({
 
                   <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
                     <span
-                      className={`font-semibold flex items-center gap-1 ${
+                      className={`font-semibold flex items-center gap-1 min-w-0 ${
                         isSynergyActive
                           ? 'text-[#FDE68A]'
                           : cubeMeta
@@ -427,7 +428,14 @@ export function DefenseBay({
                       {isSynergyActive && (
                         <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041] shrink-0" />
                       )}
-                      {cube ? `${cube.shortCode} · iLvl ${cube.itemLevel}` : `#${idx + 1}`}
+                      {cube ? (
+                        <>
+                          <span>{cube.shortCode}</span>
+                          <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                        </>
+                      ) : (
+                        `#${idx + 1}`
+                      )}
                     </span>
                     {cube && !readOnly && (
                       <button
@@ -843,13 +851,14 @@ export function DefenseBay({
                           />
                           {cube.name}
                         </span>
-                        <span className="text-[11px] font-mono-tabular font-bold text-[#F5B041] shrink-0">
-                          +{cube.primaryValue}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <ItemLevelBadge level={cube.itemLevel} />
+                          <span className="text-[11px] font-mono-tabular font-bold text-[#F5B041]">
+                            +{cube.primaryValue}
+                          </span>
+                        </div>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] mt-1">
-                        <span className="font-mono-tabular text-[#D4A048]">iLvl {cube.itemLevel}</span>
-                        <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span className={rarityMeta.textClass}>{rarityMeta.label}</span>
                         {!cube.synergy && (
                           <>

@@ -22,7 +22,10 @@ export interface UnitSpriteAsset {
 export interface SpriteAtlas {
   player: Record<ProjectileArchetype, HTMLCanvasElement>;
   playerOvercharged: Record<ProjectileArchetype, HTMLCanvasElement>;
+  playerOutlined: Record<ProjectileArchetype, HTMLCanvasElement>;
+  playerOverchargedOutlined: Record<ProjectileArchetype, HTMLCanvasElement>;
   enemy: Record<EnemyBulletStyle, HTMLCanvasElement>;
+  enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement>;
   units: Record<UnitSpriteKey, UnitSpriteAsset>;
 }
 
@@ -223,11 +226,55 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
   return units;
 }
 
-function bakePlayerStamp(
+function tracePlayerShapePath(
+  ctx: CanvasRenderingContext2D,
   type: ProjectileArchetype,
   overcharged: boolean
+): void {
+  if (type === 'rivet') {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, overcharged ? 9.5 : 7.5, overcharged ? 4.4 : 3.4, 0, 0, Math.PI * 2);
+  } else if (type === 'flak') {
+    ctx.beginPath();
+    ctx.arc(0, 0, overcharged ? 7.6 : 6.2, 0, Math.PI * 2);
+  } else if (type === 'flare') {
+    ctx.beginPath();
+    ctx.moveTo(9.5, 0);
+    ctx.lineTo(-3.5, -4.8);
+    ctx.lineTo(-7.5, 0);
+    ctx.lineTo(-3.5, 4.8);
+    ctx.closePath();
+  } else if (type === 'arc') {
+    ctx.beginPath();
+    ctx.moveTo(10.5, 0);
+    ctx.lineTo(0, -3.5);
+    ctx.lineTo(-9.5, 0);
+    ctx.lineTo(0, 3.5);
+    ctx.closePath();
+  } else if (type === 'napalm') {
+    const hw = overcharged ? 8.2 : 7.0;
+    const hh = overcharged ? 5.6 : 4.8;
+    ctx.beginPath();
+    ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 3.2);
+  } else {
+    const r = overcharged ? 9.5 : 8;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const rad = i % 2 === 0 ? r : r * 0.62;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+  }
+}
+
+function bakePlayerStamp(
+  type: ProjectileArchetype,
+  overcharged: boolean,
+  outlined: boolean
 ): HTMLCanvasElement {
-  const size = overcharged ? 36 : 28;
+  const size = overcharged ? 38 : 30;
   const [c, ctx] = makeCanvas(size);
   const cx = size / 2;
   const cy = size / 2;
@@ -235,17 +282,21 @@ function bakePlayerStamp(
   // Soft outer glow baked once (zero runtime shadowBlur cost!)
   const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, cx - 1);
   if (overcharged) {
-    glow.addColorStop(0, 'rgba(52, 211, 153, 0.95)');
-    glow.addColorStop(0.45, 'rgba(245, 176, 65, 0.55)');
+    glow.addColorStop(0, 'rgba(52, 211, 153, 0.92)');
+    glow.addColorStop(0.45, 'rgba(245, 176, 65, 0.5)');
     glow.addColorStop(1, 'rgba(245, 176, 65, 0)');
   } else if (type === 'arc') {
     glow.addColorStop(0, 'rgba(56, 189, 248, 0.9)');
     glow.addColorStop(0.5, 'rgba(56, 189, 248, 0.35)');
     glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   } else if (type === 'flare') {
-    glow.addColorStop(0, 'rgba(251, 146, 60, 0.95)');
-    glow.addColorStop(0.55, 'rgba(239, 68, 68, 0.4)');
-    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+    glow.addColorStop(0.5, 'rgba(251, 146, 60, 0.42)');
+    glow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  } else if (type === 'napalm') {
+    glow.addColorStop(0, 'rgba(234, 88, 12, 0.92)');
+    glow.addColorStop(0.55, 'rgba(185, 28, 28, 0.38)');
+    glow.addColorStop(1, 'rgba(185, 28, 28, 0)');
   } else if (type === 'sawtooth') {
     glow.addColorStop(0, 'rgba(226, 232, 240, 0.85)');
     glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.4)');
@@ -266,63 +317,71 @@ function bakePlayerStamp(
 
   if (type === 'rivet') {
     ctx.fillStyle = overcharged ? '#6EE7B7' : '#F5B041';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, overcharged ? 9 : 7, overcharged ? 4.5 : 3.5, 0, 0, Math.PI * 2);
+    tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
     ctx.fillStyle = '#FFFBEB';
     ctx.beginPath();
-    ctx.ellipse(1.5, 0, 4.5, 1.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(1.5, 0, 4.8, 1.7, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'flak') {
     ctx.fillStyle = overcharged ? '#34D399' : '#D97706';
-    ctx.beginPath();
-    ctx.arc(0, 0, overcharged ? 7.5 : 6, 0, Math.PI * 2);
+    tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
     ctx.strokeStyle = '#FEF3C7';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // Brass canister cross-seam
+    ctx.strokeStyle = 'rgba(69, 26, 3, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(4, 0);
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 4);
     ctx.stroke();
     ctx.fillStyle = '#FFFBEB';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'flare') {
     ctx.fillStyle = overcharged ? '#FDE047' : '#FB923C';
-    ctx.beginPath();
-    ctx.moveTo(9, 0);
-    ctx.lineTo(-4, -5);
-    ctx.lineTo(-7, 0);
-    ctx.lineTo(-4, 5);
-    ctx.closePath();
+    tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.fillStyle = '#FFFBEB';
+    ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(1, 0, 2.8, 0, Math.PI * 2);
+    ctx.ellipse(2, 0, 4.2, 2.1, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'arc') {
     ctx.fillStyle = overcharged ? '#A7F3D0' : '#38BDF8';
-    ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(0, -3.5);
-    ctx.lineTo(-9, 0);
-    ctx.lineTo(0, 3.5);
-    ctx.closePath();
+    tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
     ctx.ellipse(0, 0, 5.5, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (type === 'napalm') {
+    // Pressurized crimson-and-brass fuel drum with riveted bands and glowing wick tip
+    const hw = overcharged ? 8.2 : 7.0;
+    const hh = overcharged ? 5.6 : 4.8;
+    ctx.fillStyle = overcharged ? '#10B981' : '#B91C1C';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    // Antique brass end-bands
+    ctx.fillStyle = '#EAB308';
+    ctx.fillRect(-hw + 1.5, -hh, 2.2, hh * 2);
+    ctx.fillRect(hw - 3.7, -hh, 2.2, hh * 2);
+    // Specular canister highlight
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.72)';
+    ctx.fillRect(-hw + 4.2, -hh + 1.2, hw * 2 - 8.4, 1.6);
+    // Glowing incendiary wick spark at nose
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(hw + 1.2, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Sawtooth steel disc
-    const r = overcharged ? 9.5 : 8;
     ctx.fillStyle = overcharged ? '#6EE7B7' : '#E2E8F0';
-    ctx.beginPath();
-    for (let i = 0; i < 12; i += 1) {
-      const a = (i / 12) * Math.PI * 2;
-      const rad = i % 2 === 0 ? r : r * 0.62;
-      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    ctx.closePath();
+    tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
     ctx.fillStyle = '#D4A048';
     ctx.beginPath();
@@ -330,12 +389,48 @@ function bakePlayerStamp(
     ctx.fill();
   }
 
+  // Optional subtle shape-hugging friendly green outline (preserves silhouette & hue identity)
+  if (outlined) {
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.62)';
+    ctx.lineWidth = 1.45;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+
   ctx.restore();
   return c;
 }
 
-function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
-  const size = 30;
+function traceEnemyShapePath(
+  ctx: CanvasRenderingContext2D,
+  style: EnemyBulletStyle
+): void {
+  if (style === 'crimson_orb') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
+  } else if (style === 'magenta_needle') {
+    ctx.beginPath();
+    ctx.moveTo(9.5, 0);
+    ctx.lineTo(-3, -4);
+    ctx.lineTo(-7.5, 0);
+    ctx.lineTo(-3, 4);
+    ctx.closePath();
+  } else if (style === 'amber_yarn') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(8.5, 0);
+    ctx.lineTo(0, -6.2);
+    ctx.lineTo(-8.5, 0);
+    ctx.lineTo(0, 6.2);
+    ctx.closePath();
+  }
+}
+
+function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasElement {
+  const size = 32;
   const [c, ctx] = makeCanvas(size);
   const cx = size / 2;
   const cy = size / 2;
@@ -370,8 +465,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
   if (style === 'crimson_orb') {
     // High-contrast crimson bell-orb shot
     ctx.fillStyle = '#FB3640';
-    ctx.beginPath();
-    ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
+    traceEnemyShapePath(ctx, style);
     ctx.fill();
     ctx.strokeStyle = '#450A0A';
     ctx.lineWidth = 1.2;
@@ -383,12 +477,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
   } else if (style === 'magenta_needle') {
     // Siamese razor-claw dart
     ctx.fillStyle = '#F0ABFC';
-    ctx.beginPath();
-    ctx.moveTo(9.5, 0);
-    ctx.lineTo(-3, -4);
-    ctx.lineTo(-7.5, 0);
-    ctx.lineTo(-3, 4);
-    ctx.closePath();
+    traceEnemyShapePath(ctx, style);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
@@ -397,8 +486,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
   } else if (style === 'amber_yarn') {
     // Glowing tangled yarn-bomb orb (Calico Bomber signature!)
     ctx.fillStyle = '#EA580C';
-    ctx.beginPath();
-    ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+    traceEnemyShapePath(ctx, style);
     ctx.fill();
     ctx.strokeStyle = '#FEF08A';
     ctx.lineWidth = 1.3;
@@ -415,12 +503,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
   } else {
     // Boss high-visibility crimson diamond with bright ivory center
     ctx.fillStyle = '#F43F5E';
-    ctx.beginPath();
-    ctx.moveTo(8.5, 0);
-    ctx.lineTo(0, -6.2);
-    ctx.lineTo(-8.5, 0);
-    ctx.lineTo(0, 6.2);
-    ctx.closePath();
+    traceEnemyShapePath(ctx, style);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
@@ -430,6 +513,15 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
     ctx.lineTo(0, 3.1);
     ctx.closePath();
     ctx.fill();
+  }
+
+  // Optional subtle shape-hugging hostile red outline (preserves yarn/needle/diamond identity)
+  if (outlined) {
+    traceEnemyShapePath(ctx, style);
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.74)';
+    ctx.lineWidth = 1.55;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -443,23 +535,43 @@ export function createSpriteAtlas(): SpriteAtlas {
     'flare',
     'arc',
     'sawtooth',
+    'napalm',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
+  const playerOutlined = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
+  const playerOverchargedOutlined = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
 
   for (const t of playerTypes) {
-    player[t] = bakePlayerStamp(t, false);
-    playerOvercharged[t] = bakePlayerStamp(t, true);
+    player[t] = bakePlayerStamp(t, false, false);
+    playerOvercharged[t] = bakePlayerStamp(t, true, false);
+    playerOutlined[t] = bakePlayerStamp(t, false, true);
+    playerOverchargedOutlined[t] = bakePlayerStamp(t, true, true);
   }
 
   const enemy: Record<EnemyBulletStyle, HTMLCanvasElement> = {
-    crimson_orb: bakeEnemyStamp('crimson_orb'),
-    magenta_needle: bakeEnemyStamp('magenta_needle'),
-    amber_yarn: bakeEnemyStamp('amber_yarn'),
-    boss_diamond: bakeEnemyStamp('boss_diamond'),
+    crimson_orb: bakeEnemyStamp('crimson_orb', false),
+    magenta_needle: bakeEnemyStamp('magenta_needle', false),
+    amber_yarn: bakeEnemyStamp('amber_yarn', false),
+    boss_diamond: bakeEnemyStamp('boss_diamond', false),
+  };
+
+  const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
+    crimson_orb: bakeEnemyStamp('crimson_orb', true),
+    magenta_needle: bakeEnemyStamp('magenta_needle', true),
+    amber_yarn: bakeEnemyStamp('amber_yarn', true),
+    boss_diamond: bakeEnemyStamp('boss_diamond', true),
   };
 
   const units = createUnitSprites();
 
-  return { player, playerOvercharged, enemy, units };
+  return {
+    player,
+    playerOvercharged,
+    playerOutlined,
+    playerOverchargedOutlined,
+    enemy,
+    enemyOutlined,
+    units,
+  };
 }
