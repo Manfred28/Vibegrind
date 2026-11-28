@@ -1,10 +1,8 @@
 import {
   Activity,
-  Circle,
   FlaskConical,
   Heart,
   Shield,
-  Sparkles,
   Star,
   Wind,
   X,
@@ -81,11 +79,10 @@ export function DefenseBay({
   const [selectedRelicId, setSelectedRelicId] = useState<string | null>(null);
   const [hoveredCellIndex, setHoveredCellIndex] = useState<number | null>(null);
   const [hoveredStatTip, setHoveredStatTip] = useState<'armor' | 'evasion' | null>(null);
-  const [hoveredDesc, setHoveredDesc] = useState<{
+  const [hoveredLine, setHoveredLine] = useState<{
     title: string;
-    body: string;
-    extra?: string;
-    extraTone?: 'gold' | 'muted' | 'emerald';
+    detail: string;
+    accent?: 'gold' | 'emerald' | 'muted';
   } | null>(null);
   const [dragCube, setDragCube] = useState<
     { source: 'cell'; index: number } | { source: 'cargo'; cubeId: string } | null
@@ -101,7 +98,6 @@ export function DefenseBay({
     computeEvadeChance(profile.evasion, 240, profile.evasionCap) * 100
   );
 
-  // Highlight neighboring/line cells that are actively feeding a hovered synergy cube
   const linkedHighlightSet = new Set<number>();
   if (hoveredCellIndex !== null) {
     const hoveredStatus = profile.cellSynergies[hoveredCellIndex];
@@ -224,64 +220,63 @@ export function DefenseBay({
 
   return (
     <div className="space-y-6">
-      {/* PREFLIGHT TEST KIT TOGGLE (Default Off: True Zero-Start Progression) */}
+      {/* PREFLIGHT TEST KIT TOGGLE */}
       {mode === 'preflight' && onToggleTestKit && (
-        <div className="rounded-lg bg-[#101520]/90 border border-[#2A3346] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <FlaskConical className="w-4 h-4 text-[#D4A048] shrink-0" />
-            <div className="text-xs">
-              <span className="font-semibold text-[#F4EFE6]">
-                Sortie Defense Start:
-              </span>{' '}
-              <span className="text-[#9AA5B8]">
-                {useTestKit
-                  ? 'Test Kit Active — pre-loaded Synergy Cubes, High-Output Cubes & Relics for rapid prototyping.'
-                  : 'Standard Zero-Start — launch with 0 Cubes & 0 Relics and loot defenses in flight.'}
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0E131D] border border-[#252E40]">
+          <div className="flex items-center gap-2 text-xs">
+            <FlaskConical className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
+            <span className="font-semibold text-[#F4EFE6]">Test Kit</span>
+            <span aria-hidden="true" className="text-[#475569]">·</span>
+            <span className="text-[#9AA5B8]">
+              {useTestKit ? 'Sample cubes & relics loaded' : 'Zero-start'}
+            </span>
           </div>
           <button
             type="button"
             onClick={onToggleTestKit}
             aria-pressed={useTestKit}
-            className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`min-h-[36px] px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               useTestKit
                 ? 'bg-[#D4A048] border-[#F5B041] text-[#0B111E]'
-                : 'bg-[#171E2C] border-[#384357] text-[#CBD5E1] hover:border-[#D4A048]/70'
+                : 'bg-[#151B27] border-[#333E52] text-[#CBD5E1] hover:border-[#D4A048]/70'
             }`}
           >
-            {useTestKit ? 'Test Kit: On (Reset to 0)' : 'Load Test Kit'}
+            {useTestKit ? 'Reset to 0' : 'Load Sample'}
           </button>
         </div>
       )}
 
-      {/* TOP TWO-COLUMN WORKBENCH: Extensible Power Cube Grid + Relics & Airframe Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* LEFT: EXTENSIBLE POWER CUBE GRID */}
-        <div className="lg:col-span-6 rounded-lg bg-[#101520]/80 border border-[#242C3C] p-4 flex flex-col">
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-semibold text-[#F4EFE6]">
-                1. Power Cube Matrix ({grid.rows}×{grid.cols})
-              </h3>
-              <p className="text-xs text-[#9AA5B8] mt-0.5">
-                {readOnly
-                  ? 'Locked during sortie — inspect active cube synergies below.'
-                  : 'Position Synergy Cubes to satisfy their spatial condition (lit gold when active), or slot High-Output plain cubes anywhere.'}
-              </p>
-            </div>
-            <div className="text-[11px] font-mono-tabular text-[#CBD5E1]">
-              {profile.slottedCubeCount}/{grid.rows * grid.cols} slotted
+      {/* TOP WORKBENCH: Power Grid + Relics & Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* LEFT: POWER GRID */}
+        <section className="lg:col-span-6 flex flex-col">
+          <div className="flex items-baseline justify-between gap-2 mb-3">
+            <h3 className="text-sm font-semibold text-[#F4EFE6]">
+              Power Grid ({grid.rows}×{grid.cols})
+            </h3>
+            <div className="flex items-center gap-2.5 text-xs font-mono-tabular text-[#9AA5B8]">
+              <span>
+                {profile.slottedCubeCount}/{grid.rows * grid.cols}
+              </span>
+              {profile.totalSynergyCubes > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span className="flex items-center gap-1 text-[#F5B041]">
+                    <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041]" />
+                    {profile.activeSynergyCount}/{profile.totalSynergyCubes}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Mobile-Friendly Selection Bar */}
+          {/* Selection Action Bar */}
           {!readOnly && (selectedCubeId || selectedCell !== null) && (
-            <div className="mb-3 px-3 py-2 rounded-lg bg-[#1D2432] border border-[#D4A048]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="mb-3 px-3 py-2 rounded-lg bg-[#1A2232] border border-[#D4A048]/55 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[#F4EFE6]">
                 {selectedCubeId
-                  ? 'Cube selected — tap any grid socket to place it.'
-                  : `Socket #${(selectedCell ?? 0) + 1} selected — tap another socket to swap, or pick a cube below.`}
+                  ? 'Tap a socket to place'
+                  : `Socket #${(selectedCell ?? 0) + 1} — tap a socket to swap`}
               </span>
               <div className="flex items-center gap-2">
                 {selectedCubeId && (
@@ -291,9 +286,9 @@ export function DefenseBay({
                       onQuickEquipCube(selectedCubeId);
                       setSelectedCubeId(null);
                     }}
-                    className="min-h-[38px] px-3 py-1 rounded-md bg-[#D4A048] text-[#0B111E] font-semibold cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] px-2.5 py-1 rounded-md bg-[#D4A048] text-[#0B111E] font-semibold cursor-pointer whitespace-nowrap"
                   >
-                    Equip Next Open
+                    Quick Equip
                   </button>
                 )}
                 {selectedCell !== null && grid.cells[selectedCell] && (
@@ -303,7 +298,7 @@ export function DefenseBay({
                       onUnequipCubeCell(selectedCell);
                       setSelectedCell(null);
                     }}
-                    className="min-h-[38px] px-3 py-1 rounded-md bg-rose-950/70 border border-rose-500/50 text-rose-200 font-semibold cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] px-2.5 py-1 rounded-md bg-rose-950/70 border border-rose-500/50 text-rose-200 font-semibold cursor-pointer whitespace-nowrap"
                   >
                     Remove
                   </button>
@@ -314,7 +309,7 @@ export function DefenseBay({
                     setSelectedCell(null);
                     setSelectedCubeId(null);
                   }}
-                  className="min-h-[38px] px-3 py-1 rounded-md bg-[#111622] border border-[#333A48] text-[#CBD5E1] cursor-pointer"
+                  className="min-h-[34px] px-2.5 py-1 rounded-md bg-[#0E131D] border border-[#333A48] text-[#CBD5E1] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -322,9 +317,9 @@ export function DefenseBay({
             </div>
           )}
 
-          {/* Dynamic rows × cols Power Cube Matrix */}
+          {/* Grid Cells */}
           <div
-            className="grid gap-2.5"
+            className="grid gap-2"
             style={{
               gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))`,
             }}
@@ -344,17 +339,17 @@ export function DefenseBay({
               const cubeMeta = cube ? CUBE_TYPE_META[cube.cubeType] : null;
               const rarityMeta = cube ? RARITY_META[cube.rarity] : null;
 
-              const cellBorderStyle = isSelected
-                ? 'bg-[#222B3D] border-[#F5B041] ring-2 ring-[#F5B041]/80 cursor-pointer'
+              const cellStyle = isSelected
+                ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
                 : isValidTarget
-                  ? 'bg-[#1B2538] border-[#D4A048] cursor-pointer'
+                  ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
                   : isSynergyActive
-                    ? `${cubeMeta!.bgClass} border-[#F5B041] ring-1 ring-[#F5B041]/60 shadow-[0_0_16px_rgba(245,176,65,0.24)] cursor-pointer`
+                    ? `${cubeMeta!.bgClass} border-[#F5B041] ring-1 ring-[#F5B041]/55 cursor-pointer`
                     : isLinkedNeighbor
-                      ? `${cubeMeta ? cubeMeta.bgClass : 'bg-[#151D2C]'} border-amber-300/80 ring-1 ring-amber-300/40 cursor-pointer`
+                      ? `${cubeMeta ? cubeMeta.bgClass : 'bg-[#151D2C]'} border-amber-300/75 cursor-pointer`
                       : cube
                         ? `${cubeMeta!.bgClass} ${cubeMeta!.borderClass} hover:border-[#D4A048] cursor-pointer`
-                        : 'bg-[#0F141F] border-dashed border-[#333D4F] hover:border-[#D4A048]/60 cursor-pointer';
+                        : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer';
 
               return (
                 <div
@@ -372,49 +367,32 @@ export function DefenseBay({
                     setHoveredCellIndex(idx);
                     if (cube) {
                       if (cube.synergy) {
-                        setHoveredDesc({
-                          title: `${cube.name} · iLvl ${cube.itemLevel} · ${cube.synergy.name}`,
-                          body: `${cube.synergy.conditionText} Reward: ${cube.synergy.bonusText}.`,
-                          extra: isSynergyActive
-                            ? `SYNERGY ACTIVE (+${Math.round((mult - 1) * 100)}% primary)${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`
-                            : `Synergy inactive — ${cube.synergy.conditionText}`,
-                          extraTone: isSynergyActive ? 'gold' : 'muted',
+                        setHoveredLine({
+                          title: `${cube.name} · ${cube.synergy.name}`,
+                          detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+                          accent: isSynergyActive ? 'gold' : 'muted',
                         });
                       } else {
-                        setHoveredDesc({
-                          title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta?.label})`,
-                          body: cube.summary,
-                          extra: cube.affixLabel
-                            ? `High-Output Plain Cube · Affix: ${cube.affixLabel}`
-                            : 'High-Output Plain Cube — boosted raw stats with no placement constraint.',
-                          extraTone: 'emerald',
+                        setHoveredLine({
+                          title: `${cube.name} (Plain +25%)`,
+                          detail: `${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+                          accent: 'emerald',
                         });
                       }
                     }
                   }}
-                  onMouseLeave={() => setHoveredCellIndex(null)}
+                  onMouseLeave={() => {
+                    setHoveredCellIndex(null);
+                    setHoveredLine(null);
+                  }}
                   onContextMenu={(e) => {
                     if (!readOnly && cube) {
                       e.preventDefault();
                       onUnequipCubeCell(idx);
                     }
                   }}
-                  className={`relative min-h-[104px] sm:min-h-[112px] p-2.5 rounded-lg border flex flex-col justify-between transition-all ${cellBorderStyle}`}
+                  className={`relative min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${cellStyle}`}
                 >
-                  {/* Luminous corner brackets when cube synergy is actively firing */}
-                  {isSynergyActive && (
-                    <>
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t-2 border-l-2 border-[#FDE68A] rounded-tl-md"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 border-[#FDE68A] rounded-br-md"
-                      />
-                    </>
-                  )}
-
                   <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
                     <span
                       className={`font-semibold flex items-center gap-1 min-w-0 ${
@@ -422,11 +400,11 @@ export function DefenseBay({
                           ? 'text-[#FDE68A]'
                           : cubeMeta
                             ? cubeMeta.textClass
-                            : 'text-[#64748B]'
+                            : 'text-[#475569]'
                       }`}
                     >
                       {isSynergyActive && (
-                        <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041] shrink-0" />
+                        <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
                       )}
                       {cube ? (
                         <>
@@ -440,13 +418,13 @@ export function DefenseBay({
                     {cube && !readOnly && (
                       <button
                         type="button"
-                        aria-label={`Remove cube from socket ${idx + 1}`}
+                        aria-label={`Remove cube ${idx + 1}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           onUnequipCubeCell(idx);
                           if (selectedCell === idx) setSelectedCell(null);
                         }}
-                        className="p-0.5 text-[#9AA5B8] hover:text-rose-300 cursor-pointer"
+                        className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -461,78 +439,56 @@ export function DefenseBay({
                           className={`w-3.5 h-3.5 shrink-0 ${cubeMeta!.textClass}`}
                         />
                         <span
-                          className={`text-xs font-mono-tabular font-bold ${
+                          className={`text-sm font-mono-tabular font-bold ${
                             isSynergyActive ? 'text-[#FDE68A]' : 'text-[#F4EFE6]'
                           }`}
                         >
                           +{Math.round(cube.primaryValue * mult)}
                         </span>
                       </div>
-                      <div className={`text-[10px] mt-0.5 truncate ${rarityMeta!.textClass}`}>
-                        {cube.synergy ? cube.synergy.name : rarityMeta!.label}
+                      <div className={`text-[10px] truncate ${rarityMeta!.textClass}`}>
+                        {cube.synergy ? cube.synergy.name : 'Plain +25%'}
                       </div>
                     </div>
                   ) : (
-                    <div className="my-auto text-center text-[10px] text-[#64748B]">
+                    <div className="my-auto text-center text-[11px] text-[#475569]">
                       Empty
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
+                  <div className="text-[10px] font-mono-tabular truncate">
                     {cube ? (
                       isSynergyActive ? (
-                        <span className="text-[#F5B041] font-semibold truncate">
+                        <span className="text-[#F5B041] font-semibold">
                           Active +{Math.round((mult - 1) * 100)}%
                         </span>
                       ) : isSynergyInactive ? (
-                        <span className="text-[#94A3B8] flex items-center gap-1 truncate">
-                          <Circle className="w-2.5 h-2.5 shrink-0 text-[#64748B]" />
-                          {cube.synergy!.shortHint}
-                        </span>
+                        <span className="text-[#94A3B8]">{cube.synergy!.shortHint}</span>
+                      ) : cube.affixLabel ? (
+                        <span className="text-emerald-300">{cube.affixLabel}</span>
                       ) : (
-                        <span className="text-[#CBD5E1] truncate">High-Output</span>
+                        <span className="text-[#64748B]">{rarityMeta!.label}</span>
                       )
-                    ) : (
-                      <span className="text-[#475569] mx-auto">Tap / Drop</span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
             })}
           </div>
+        </section>
 
-          {/* Grid Synergy Summary Strip */}
-          <div className="mt-3.5 pt-3 border-t border-[#222B3C] flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono-tabular text-[#CBD5E1]">
-            <span className="flex items-center gap-1.5">
-              <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041]" />
-              Active Synergies:{' '}
-              <strong className={profile.activeSynergyCount > 0 ? 'text-[#F5B041]' : 'text-[#9AA5B8]'}>
-                {profile.activeSynergyCount}/{profile.totalSynergyCubes}
-              </strong>
-            </span>
-            <span>
-              High-Output Plain:{' '}
-              <strong className="text-[#F4EFE6]">{profile.plainCubeCount}</strong>
-            </span>
-          </div>
-        </div>
-
-        {/* RIGHT: 3 LEGENDARY RELIC SLOTS + AIRFRAME DEFENSE STATS */}
+        {/* RIGHT: RELICS & DEFENSE STATS */}
         <div className="lg:col-span-6 space-y-5 flex flex-col">
-          {/* 3 LEGENDARY DEFENSIVE RELIC SLOTS */}
-          <div className="rounded-lg bg-[#101520]/80 border border-[#242C3C] p-4">
+          {/* RELIC SLOTS */}
+          <section>
             <div className="flex items-baseline justify-between gap-2 mb-3">
-              <div>
-                <h3 className="text-sm font-semibold text-[#F4EFE6]">
-                  2. Legendary Defensive Relics ({profile.equippedRelics.length}/{RELIC_SLOT_COUNT})
-                </h3>
-                <p className="text-xs text-[#9AA5B8] mt-0.5">
-                  Rare boss-only keystones and standalone airframe safeguards. Max 1 copy of each relic.
-                </p>
-              </div>
+              <h3 className="text-sm font-semibold text-[#F4EFE6]">Relics</h3>
+              <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+                {profile.equippedRelics.length}/{RELIC_SLOT_COUNT}
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {Array.from({ length: RELIC_SLOT_COUNT }).map((_, slotIdx) => {
                 const relic = equippedRelics[slotIdx];
                 const isSelected = selectedRelicSlot === slotIdx;
@@ -543,35 +499,37 @@ export function DefenseBay({
                     onClick={() => handleRelicSlotClick(slotIdx)}
                     onMouseEnter={() => {
                       if (relic) {
-                        setHoveredDesc({
+                        setHoveredLine({
                           title: `${relic.name} (${relic.routeTag})`,
-                          body: relic.summary,
+                          detail: relic.summary,
+                          accent: 'emerald',
                         });
                       }
                     }}
-                    className={`relative min-h-[104px] p-3 rounded-lg border flex flex-col justify-between transition-colors ${
+                    onMouseLeave={() => setHoveredLine(null)}
+                    className={`relative min-h-[88px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
                       isSelected
                         ? 'bg-[#1D2B27] border-emerald-400 ring-1 ring-emerald-400 cursor-pointer'
                         : isTarget
                           ? 'bg-[#172826] border-[#D4A048] cursor-pointer'
                           : relic
-                            ? 'bg-emerald-950/30 border-emerald-400/60 hover:border-emerald-300 cursor-pointer'
-                            : 'bg-[#0F141F] border-dashed border-[#333D4F] hover:border-emerald-400/50 cursor-pointer'
+                            ? 'bg-emerald-950/30 border-emerald-400/55 hover:border-emerald-300 cursor-pointer'
+                            : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-emerald-400/50 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
-                      <span className="text-emerald-300 font-semibold">
-                        Relic #{slotIdx + 1}
+                      <span className="text-emerald-300/90">
+                        {relic ? relic.routeTag : `#${slotIdx + 1}`}
                       </span>
                       {relic && !readOnly && (
                         <button
                           type="button"
-                          aria-label={`Unequip relic slot ${slotIdx + 1}`}
+                          aria-label={`Remove relic ${slotIdx + 1}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             onUnequipRelicSlot(slotIdx);
                           }}
-                          className="p-0.5 text-[#9AA5B8] hover:text-rose-300 cursor-pointer"
+                          className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -579,115 +537,101 @@ export function DefenseBay({
                     </div>
 
                     {relic ? (
-                      <div className="my-1">
-                        <div className="text-xs font-semibold text-[#F4EFE6] leading-tight">
+                      <>
+                        <div className="text-xs font-semibold text-[#F4EFE6] leading-tight my-0.5 truncate">
                           {relic.name}
                         </div>
-                        <div className="text-[10px] text-amber-300 mt-0.5">
-                          {relic.routeTag} · Timeless
+                        <div className="text-[10px] text-[#9AA5B8] line-clamp-2 leading-snug">
+                          {relic.summary}
                         </div>
-                      </div>
+                      </>
                     ) : (
-                      <div className="my-auto text-center text-[11px] text-[#64748B]">
-                        Empty Socket
+                      <div className="my-auto text-center text-[11px] text-[#475569]">
+                        Empty
                       </div>
                     )}
-
-                    <div className="text-[10px] text-[#9AA5B8] line-clamp-2 leading-snug">
-                      {relic ? relic.summary : 'Tap to equip Relic'}
-                    </div>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
 
-          {/* AIRFRAME DEFENSE TELEMETRY (Player-Facing Stats Only — Caps Revealed Cleanly on Hover) */}
-          <div className="rounded-lg bg-[#101520]/80 border border-[#242C3C] p-4 flex-1 flex flex-col justify-between">
+          {/* DEFENSE STATS */}
+          <section className="pt-4 border-t border-[#222A3A] flex-1 flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h3 className="text-sm font-semibold text-[#D4A048] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Airframe Defense Telemetry
-                </h3>
-              </div>
+              <h3 className="text-sm font-semibold text-[#F4EFE6] mb-3">Defense</h3>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                {/* Hull HP */}
-                <div className="p-2.5 rounded-lg bg-[#0E131D] border border-[#252E40]">
-                  <div className="flex items-center justify-between text-[#9AA5B8] mb-1">
-                    <span className="flex items-center gap-1 text-rose-300 font-medium">
-                      <Heart className="w-3.5 h-3.5" /> Hull HP
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                {/* Hull */}
+                <div className="px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B]">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-rose-300 font-medium">
+                      <Heart className="w-3.5 h-3.5" /> Hull
                     </span>
                     <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                       {profile.maxHull}
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono-tabular text-[#9AA5B8]">
-                    {profile.hullRegenPerSec > 0
-                      ? `+${profile.hullRegenPerSec.toFixed(1)} HP/s repair`
-                      : 'Base airframe integrity'}
-                  </div>
+                  {profile.hullRegenPerSec > 0 && (
+                    <div className="text-[11px] font-mono-tabular text-[#9AA5B8] mt-1">
+                      +{profile.hullRegenPerSec.toFixed(1)}/s
+                    </div>
+                  )}
                 </div>
 
-                {/* Energy Shield */}
-                <div className="p-2.5 rounded-lg bg-[#0E131D] border border-[#252E40]">
-                  <div className="flex items-center justify-between text-[#9AA5B8] mb-1">
-                    <span className="flex items-center gap-1 text-sky-300 font-medium">
-                      <Activity className="w-3.5 h-3.5" /> Energy Shield
+                {/* Shield */}
+                <div className="px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B]">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-sky-300 font-medium">
+                      <Activity className="w-3.5 h-3.5" /> Shield
                     </span>
                     <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                       {profile.maxShield}
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono-tabular text-[#9AA5B8]">
-                    {profile.maxShield > 0
-                      ? `${profile.esRechargeRate}/s after ${profile.esRechargeDelay}s`
-                      : 'No shield buffer'}
-                  </div>
+                  {profile.maxShield > 0 && (
+                    <div className="text-[11px] font-mono-tabular text-[#9AA5B8] mt-1">
+                      {profile.esRechargeRate}/s · {profile.esRechargeDelay}s
+                    </div>
+                  )}
                 </div>
 
-                {/* Armor (Cap shown cleanly on hover/focus) */}
+                {/* Armor (Cap revealed on hover) */}
                 <div
                   tabIndex={0}
                   onMouseEnter={() => setHoveredStatTip('armor')}
                   onMouseLeave={() => setHoveredStatTip((prev) => (prev === 'armor' ? null : prev))}
                   onFocus={() => setHoveredStatTip('armor')}
                   onBlur={() => setHoveredStatTip((prev) => (prev === 'armor' ? null : prev))}
-                  className="relative p-2.5 rounded-lg bg-[#0E131D] border border-[#252E40] hover:border-amber-500/50 focus:outline-none focus:border-amber-400/70 transition-colors"
+                  className="relative px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B] hover:border-amber-500/50 focus:outline-none focus:border-amber-400/70 transition-colors"
                 >
                   {hoveredStatTip === 'armor' && (
                     <div
                       role="tooltip"
-                      className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-md bg-[#0B111E] border border-amber-500/60 px-2.5 py-2 shadow-xl text-[11px] leading-snug text-[#CBD5E1]"
+                      className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-20 rounded-md bg-[#0B111E] border border-amber-500/60 px-2.5 py-1.5 shadow-xl text-[11px] font-mono-tabular text-amber-300"
                     >
-                      <div className="font-mono-tabular font-semibold text-amber-300">
-                        Mitigation Cap: {Math.round(profile.armorCap * 100)}%
-                      </div>
-                      <div className="text-[#9AA5B8] mt-0.5">
-                        Stronger vs light rapid fire; heavier boss hits pierce deeper.
-                      </div>
+                      Cap {Math.round(profile.armorCap * 100)}% · Stronger vs light hits
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[#9AA5B8] mb-1">
-                    <span className="flex items-center gap-1 text-amber-300 font-medium">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-amber-300 font-medium">
                       <Shield className="w-3.5 h-3.5" /> Armor
                     </span>
                     <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                       {profile.armor}
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono-tabular text-[#CBD5E1]">
-                    Light {lightMitPct}% · Heavy {heavyMitPct}%
+                  <div className="text-[11px] font-mono-tabular text-[#9AA5B8] mt-1">
+                    {lightMitPct}% light · {heavyMitPct}% heavy
                   </div>
                   {profile.flatPostArmorDR > 0 && (
                     <div className="text-[10px] font-mono-tabular text-amber-300/90 mt-0.5">
-                      -{profile.flatPostArmorDR} flat post-armor dmg
+                      -{profile.flatPostArmorDR} flat dmg
                     </div>
                   )}
                 </div>
 
-                {/* Evasion (Cap shown cleanly on hover/focus) */}
+                {/* Evasion (Cap revealed on hover) */}
                 <div
                   tabIndex={0}
                   onMouseEnter={() => setHoveredStatTip('evasion')}
@@ -696,81 +640,68 @@ export function DefenseBay({
                   }
                   onFocus={() => setHoveredStatTip('evasion')}
                   onBlur={() => setHoveredStatTip((prev) => (prev === 'evasion' ? null : prev))}
-                  className="relative p-2.5 rounded-lg bg-[#0E131D] border border-[#252E40] hover:border-emerald-500/50 focus:outline-none focus:border-emerald-400/70 transition-colors"
+                  className="relative px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B] hover:border-emerald-500/50 focus:outline-none focus:border-emerald-400/70 transition-colors"
                 >
                   {hoveredStatTip === 'evasion' && (
                     <div
                       role="tooltip"
-                      className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-md bg-[#0B111E] border border-emerald-500/60 px-2.5 py-2 shadow-xl text-[11px] leading-snug text-[#CBD5E1]"
+                      className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-20 rounded-md bg-[#0B111E] border border-emerald-500/60 px-2.5 py-1.5 shadow-xl text-[11px] font-mono-tabular text-emerald-300"
                     >
-                      <div className="font-mono-tabular font-semibold text-emerald-300">
-                        Evade Cap: {Math.round(profile.evasionCap * 100)}%
-                      </div>
-                      <div className="text-[#9AA5B8] mt-0.5">
-                        Deterministic entropy prevents unlucky consecutive hit streaks.
-                      </div>
+                      Cap {Math.round(profile.evasionCap * 100)}% · Entropy dodge
                     </div>
                   )}
-                  <div className="flex items-center justify-between text-[#9AA5B8] mb-1">
-                    <span className="flex items-center gap-1 text-emerald-300 font-medium">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-emerald-300 font-medium">
                       <Wind className="w-3.5 h-3.5" /> Evasion
                     </span>
                     <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                       {profile.evasion}
                     </span>
                   </div>
-                  <div className="text-[11px] font-mono-tabular text-[#CBD5E1]">
-                    Evade ~{waveEvadePct}% (Entropy)
+                  <div className="text-[11px] font-mono-tabular text-[#9AA5B8] mt-1">
+                    ~{waveEvadePct}% evade
                   </div>
                   {profile.moveSpeedMult > 1 && (
                     <div className="text-[10px] font-mono-tabular text-emerald-300/90 mt-0.5">
-                      +{Math.round((profile.moveSpeedMult - 1) * 100)}% cruise speed
+                      +{Math.round((profile.moveSpeedMult - 1) * 100)}% speed
                     </div>
                   )}
                 </div>
               </div>
             </div>
 
-            {hoveredDesc && (
-              <div className="mt-3 pt-2.5 border-t border-[#222B3C] text-xs text-[#CBD5E1]">
-                <span className="font-semibold text-[#F4EFE6]">
-                  {hoveredDesc.title}:{' '}
+            {hoveredLine && (
+              <div className="mt-3 pt-2.5 border-t border-[#1F2736] text-[11px] flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-[#F4EFE6]">{hoveredLine.title}</span>
+                <span aria-hidden="true" className="text-[#475569]">·</span>
+                <span
+                  className={`font-mono-tabular ${
+                    hoveredLine.accent === 'gold'
+                      ? 'text-[#F5B041]'
+                      : hoveredLine.accent === 'emerald'
+                        ? 'text-emerald-300'
+                        : 'text-[#9AA5B8]'
+                  }`}
+                >
+                  {hoveredLine.detail}
                 </span>
-                <span>{hoveredDesc.body}</span>
-                {hoveredDesc.extra && (
-                  <div
-                    className={`text-[11px] font-mono-tabular mt-0.5 ${
-                      hoveredDesc.extraTone === 'muted'
-                        ? 'text-[#94A3B8]'
-                        : hoveredDesc.extraTone === 'emerald'
-                          ? 'text-emerald-300'
-                          : 'text-[#F5B041]'
-                    }`}
-                  >
-                    {hoveredDesc.extra}
-                  </div>
-                )}
               </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
 
-      {/* SECTION 3: POWER CUBE & RELIC CARGO HOLD */}
-      <div className="rounded-lg bg-[#101520]/80 border border-[#242C3C] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
-          <div>
-            <h3 className="text-sm font-semibold text-[#F4EFE6]">
-              3. Defense Cargo ({cubeCargo.length} Cubes · {relicCargo.length} Relics)
-            </h3>
-            <p className="text-xs text-[#9AA5B8]">
-              {readOnly
-                ? 'Defensive cubes and relics collected during this sortie.'
-                : 'Drag a Power Cube onto any grid socket, tap to select then tap a socket, or tap twice to quick-equip.'}
-            </p>
+      {/* DEFENSE CARGO */}
+      <section className="pt-5 border-t border-[#222A3A]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+          <div className="flex items-baseline gap-2">
+            <h3 className="text-sm font-semibold text-[#F4EFE6]">Cargo</h3>
+            <span className="text-xs font-mono-tabular text-[#64748B]">
+              {cubeCargo.length} cubes · {relicCargo.length} relics
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0F141F] border border-[#293142]">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0E131D] border border-[#252D3D]">
             {(
               [
                 ['all', 'All'],
@@ -798,14 +729,13 @@ export function DefenseBay({
         </div>
 
         {filteredCubes.length === 0 && (!showRelicsInCargo || relicCargo.length === 0) ? (
-          <div className="py-8 text-center text-xs text-[#9AA5B8] rounded-lg border border-dashed border-[#2A3242] bg-[#0F141F]/60">
-            Defense bay cargo is empty — down feline squadrons and bosses to loot Power Cubes and rare Legendary Relics.
+          <div className="py-6 text-center text-xs text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
+            No cubes or relics yet.
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Power Cubes Grid */}
+          <div className="space-y-3">
             {filteredCubes.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {filteredCubes.map((cube) => {
                   const cubeMeta = CUBE_TYPE_META[cube.cubeType];
                   const rarityMeta = RARITY_META[cube.rarity];
@@ -819,28 +749,29 @@ export function DefenseBay({
                       }
                       onClick={() => handleCargoCubeClick(cube)}
                       onMouseEnter={() =>
-                        setHoveredDesc(
+                        setHoveredLine(
                           cube.synergy
                             ? {
-                                title: `${cube.name} · iLvl ${cube.itemLevel} · ${cube.synergy.name}`,
-                                body: `${cube.synergy.conditionText} Reward: ${cube.synergy.bonusText}.`,
-                                extra: cube.affixLabel,
-                                extraTone: 'gold',
+                                title: `${cube.name} · ${cube.synergy.name}`,
+                                detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}`,
+                                accent: 'gold',
                               }
                             : {
-                                title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label})`,
-                                body: cube.summary,
-                                extra: cube.affixLabel ?? 'High-Output Plain Cube — boosted base stats.',
-                                extraTone: 'emerald',
+                                title: `${cube.name} (Plain +25%)`,
+                                detail: cube.affixLabel
+                                  ? `${cube.summary} · ${cube.affixLabel}`
+                                  : cube.summary,
+                                accent: 'emerald',
                               }
                         )
                       }
-                      className={`p-3 rounded-lg border transition-colors ${
+                      onMouseLeave={() => setHoveredLine(null)}
+                      className={`px-3 py-2.5 rounded-lg border transition-colors ${
                         isSelected
-                          ? 'bg-[#222B3D] border-[#F5B041] ring-1 ring-[#F5B041]'
+                          ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
                           : cube.synergy
-                            ? 'bg-[#101520] border-[#3A3526] hover:border-[#F5B041]/80'
-                            : 'bg-[#101520] border-[#293142] hover:border-[#D4A048]/65'
+                            ? 'bg-[#151B27] border-[#393424] hover:border-[#F5B041]/80'
+                            : 'bg-[#151B27] border-[#262F40] hover:border-[#D4A048]/65'
                       } ${readOnly ? 'opacity-85 cursor-default' : 'cursor-pointer'}`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -849,42 +780,33 @@ export function DefenseBay({
                             type={cube.cubeType}
                             className={`w-3.5 h-3.5 shrink-0 ${cubeMeta.textClass}`}
                           />
-                          {cube.name}
+                          <span className={cube.rarity === 'standard' ? 'text-[#F4EFE6]' : rarityMeta.textClass}>
+                            {cube.name}
+                          </span>
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <ItemLevelBadge level={cube.itemLevel} />
-                          <span className="text-[11px] font-mono-tabular font-bold text-[#F5B041]">
+                          <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                          <span className="text-xs font-mono-tabular font-bold text-[#F5B041]">
                             +{cube.primaryValue}
                           </span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] mt-1">
-                        <span className={rarityMeta.textClass}>{rarityMeta.label}</span>
-                        {!cube.synergy && (
-                          <>
-                            <span aria-hidden="true" className="text-[#475569]">·</span>
-                            <span className="text-[#CBD5E1]">High-Output</span>
-                          </>
-                        )}
-                      </div>
+
                       {cube.synergy ? (
-                        <div className="mt-1.5 rounded bg-[#181D2A] border border-[#3B3322] px-2 py-1.5 text-[10px] leading-snug">
-                          <div className="font-semibold text-[#F5B041] flex items-center gap-1">
-                            <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
-                            {cube.synergy.name}
-                          </div>
-                          <div className="text-[#CBD5E1] mt-0.5">{cube.synergy.conditionText}</div>
-                          <div className="text-emerald-300 font-mono-tabular mt-0.5">
-                            {cube.synergy.bonusText}
-                          </div>
+                        <div className="mt-1.5 flex items-center gap-1 text-[10px] font-mono-tabular text-[#CBD5E1] truncate">
+                          <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
+                          <span className="text-[#F5B041] truncate">{cube.synergy.shortHint}</span>
+                          <span aria-hidden="true" className="text-[#475569]">→</span>
+                          <span className="text-emerald-300 truncate">{cube.synergy.bonusText}</span>
                         </div>
                       ) : (
-                        <p className="text-[11px] text-[#9AA5B8] mt-1.5 leading-snug line-clamp-2">
-                          {cube.summary}
-                        </p>
+                        <div className="mt-1 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                          Plain +25%
+                        </div>
                       )}
+
                       {cube.affixLabel && (
-                        <div className="mt-1.5 text-[10px] font-mono-tabular text-emerald-300">
+                        <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 truncate">
                           {cube.affixLabel}
                         </div>
                       )}
@@ -894,9 +816,8 @@ export function DefenseBay({
               </div>
             )}
 
-            {/* Legendary Relics Grid */}
             {showRelicsInCargo && relicCargo.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {relicCargo.map((relic) => {
                   const isSelected = selectedRelicId === relic.id;
                   const alreadyEquipped = profile.equippedRelics.some(
@@ -907,12 +828,14 @@ export function DefenseBay({
                       key={relic.id}
                       onClick={() => handleCargoRelicClick(relic)}
                       onMouseEnter={() =>
-                        setHoveredDesc({
+                        setHoveredLine({
                           title: `${relic.name} (${relic.routeTag})`,
-                          body: relic.summary,
+                          detail: relic.summary,
+                          accent: 'emerald',
                         })
                       }
-                      className={`p-3 rounded-lg border transition-colors ${
+                      onMouseLeave={() => setHoveredLine(null)}
+                      className={`px-3 py-2.5 rounded-lg border transition-colors ${
                         isSelected
                           ? 'bg-[#1D2B27] border-emerald-400 ring-1 ring-emerald-400'
                           : 'bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-400'
@@ -922,18 +845,13 @@ export function DefenseBay({
                         <span className="text-xs font-semibold text-[#F4EFE6] truncate">
                           {relic.name}
                         </span>
-                        <span className="text-[10px] font-mono-tabular text-emerald-300 shrink-0">
-                          {alreadyEquipped ? 'Equipped' : relic.shortCode}
+                        <span className="text-[10px] font-mono-tabular text-amber-300 shrink-0">
+                          {alreadyEquipped ? 'Active' : relic.routeTag}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] mt-1">
-                        <span className="text-amber-300">{relic.routeTag}</span>
-                        <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span className="text-emerald-300">Timeless Relic</span>
-                      </div>
-                      <p className="text-[11px] text-[#CBD5E1] mt-1.5 leading-snug">
+                      <div className="text-[11px] text-[#CBD5E1] mt-1 leading-snug">
                         {relic.summary}
-                      </p>
+                      </div>
                     </div>
                   );
                 })}
@@ -941,7 +859,7 @@ export function DefenseBay({
             )}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

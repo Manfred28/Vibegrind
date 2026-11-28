@@ -20,21 +20,20 @@ export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 export const ITEM_LEVEL_STEP = 1.2;
 
 /**
- * Enemy level is directly tied to wave progression:
- *   - Regular squadron enemy: Wave N -> Lv N
- *   - Elite Ace enemy:        Wave N -> Lv N + 1
- *   - Boss Dreadnought:       Wave N -> Lv N + 2 (e.g., Wave 5 Baron = Lv 7)
+ * Enemy level (and dropped Item Level) is tied to 5-wave Boss Tiers:
+ *   - Initial Campaign (Waves 1–5, through Wave 5 Baron Boss): Lv 1 (iLvl 1 territory)
+ *   - Endless Tier 2   (Waves 6–10, through Boss Mk.2):        Lv 2 (iLvl 2 territory)
+ *   - Each subsequent Boss defeat raises the tier by +1:       Lv 3 (W11–15), Lv 4 (W16–20), Lv 5 (W21–25)...
  * Every Weapon, Ordnance Module, and Power Cube dropped inherits itemLevel = enemy.level.
+ * Elites and Bosses reward better drop rates & rarities within their tier rather than jumping iLvl early.
  */
 export function getEnemyLevel(
   wave: number,
-  isElite = false,
-  isBoss = false
+  _isElite = false,
+  _isBoss = false
 ): number {
-  const base = Math.max(1, Math.floor(wave));
-  if (isBoss) return base + 2;
-  if (isElite) return base + 1;
-  return base;
+  const safeWave = Math.max(1, Math.floor(wave));
+  return Math.floor((safeWave - 1) / 5) + 1;
 }
 
 /** Flat compounding Item Level multiplier: 1.20^(iLvl - 1). */
@@ -72,28 +71,36 @@ export function getCooldownPowerScale(itemLevel: number, rarity: Rarity): number
 // ==================== LEVEL-DRIVEN ENEMY SCALING ====================
 
 export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
-  tabby_scout: 46,
-  calico_bomber: 102,
-  siamese_sniper: 66,
-  boss_zeppelin: 720, // Wave 5 (Lv 7): 2,747 HP; Wave 10 Endless Placeholder (Lv 12): 33,590 HP
+  tabby_scout: 52,
+  calico_bomber: 120,
+  siamese_sniper: 78,
+  boss_zeppelin: 2400, // Lv 1 (W5 Baron): 2,400 HP; Lv 2 (W10): 4,920 HP; Lv 5 (W25): 42,386 HP
 };
 
+/**
+ * Harsh per-tier HP escalation (2.05× per Boss Tier / Enemy Level):
+ *   - Lv 1 (W1–W5):   1.00×  (tuned for iLvl 1 starter -> Brass/Ace 3–4s kits)
+ *   - Lv 2 (W6–W10):  2.05×  (immediately demands post-Campaign upgrades)
+ *   - Lv 5 (W21–W25): 17.66× (Tabby 918 HP, Calico 2,119 HP, Boss 42,386 HP — impossible to brute-force with starter kit)
+ */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  // Campaign Waves 1-5 (Lv 1-7): smooth +25%/Lv; Endless Escalation (Lv 8+): steeper +65%/Lv to challenge 6-8 slot builds
-  const campaignLevels = Math.min(lvl - 1, 6);
-  const endlessLevels = Math.max(0, lvl - 7);
-  return Math.pow(1.25, campaignLevels) * Math.pow(1.65, endlessLevels);
+  return Math.pow(2.05, lvl - 1);
 }
 
+/**
+ * Harsh per-tier Damage escalation (1.42× per Level):
+ *   - Lv 1 stays fair for dodging on a zero-cube starter hull (7.1 Tabby hits / 2.1 Boss Heavies)
+ *   - Lv 3–5 punishes unmitigated hulls severely (1-shots on Lv 5 Heavies/Calicos) while PoE Armor/Evasion/ES grids hold steady
+ */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.18, lvl - 1);
+  return Math.pow(1.42, lvl - 1);
 }
 
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.18, lvl - 1);
+  return Math.pow(1.32, lvl - 1);
 }
 
 export function getCanonicalEnemyHp(

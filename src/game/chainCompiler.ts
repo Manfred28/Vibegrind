@@ -8,6 +8,9 @@ import {
 } from './types';
 
 export const MAX_CHAIN_DEPTH = 3;
+export const BASE_CYCLE_RESET_SEC = 0.03;
+const TRIGGER_DRAG_REF_SEC = 0.2;
+const TRIGGER_DRAG_RATIO = 0.55;
 
 interface IndexedModule {
   slotIndex: number;
@@ -17,6 +20,8 @@ interface IndexedModule {
 interface PendingModifiers {
   damageMult: number;
   speedMult: number;
+  attackSpeedMult: number;
+  cooldownDeltaSum: number;
   pierceAdd: number;
   bounceAdd: number;
   homingAdd: number;
@@ -30,6 +35,8 @@ function createEmptyModifiers(): PendingModifiers {
   return {
     damageMult: 1,
     speedMult: 1,
+    attackSpeedMult: 1,
+    cooldownDeltaSum: 0,
     pierceAdd: 0,
     bounceAdd: 0,
     homingAdd: 0,
@@ -38,6 +45,17 @@ function createEmptyModifiers(): PendingModifiers {
     pattern: 'single',
     slotIndices: [],
   };
+}
+
+function getWeaponCadenceMult(weapon: WeaponItem): number {
+  if (weapon.baseStats.cadenceMult && weapon.baseStats.cadenceMult > 0) {
+    return weapon.baseStats.cadenceMult;
+  }
+  return weapon.baseStats.cooldownMult > 0 ? 1 / weapon.baseStats.cooldownMult : 1;
+}
+
+function getProjectileRawFloor(projectileType: CastNode['projectileType']): number {
+  return projectileType === 'napalm' ? 0.38 : 0.09;
 }
 
 function isForwardModifierOrMulticast(item: ModuleItem): boolean {
@@ -56,6 +74,10 @@ function isBackwardModifierOrMulticast(item: ModuleItem): boolean {
 
 function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIndex: number): void {
   env.slotIndices.push(slotIndex);
+  env.cooldownDeltaSum += item.cooldownDelta;
+  if (item.attackSpeedMult && item.attackSpeedMult > 0) {
+    env.attackSpeedMult *= item.attackSpeedMult;
+  }
   if (item.damageMult) env.damageMult *= item.damageMult;
   if (item.speedMult) env.speedMult *= item.speedMult;
   if (item.pierceAdd) env.pierceAdd += item.pierceAdd;
@@ -107,8 +129,15 @@ function applyBackwardModifierToNode(
       node.pattern = item.castPattern ?? 'fan';
     }
   }
-  // Keep weapon reference acknowledged for future chassis-aware backward effects
-  void weapon;
+  // Adjust node's own castInterval for explicit backward-applying modifiers
+  const cadenceMult = getWeaponCadenceMult(weapon);
+  const rawBase = node.castInterval * cadenceMult + item.cooldownDelta;
+  const modRate = item.attackSpeedMult && item.attackSpeedMult > 0 ? item.attackSpeedMult : 1;
+  const floor = getProjectileRawFloor(node.projectileType);
+  node.castInterval = Math.max(
+    0.065,
+    Number((Math.max(floor, rawBase / modRate) / cadenceMult).toFixed(3))
+  );
 }
 
 function buildNodeFromProjectile(
@@ -128,8 +157,22 @@ function buildNodeFromProjectile(
 
   const chainDamageMult = Number((inheritedDamageMult * env.damageMult).toFixed(4));
 
+  const projectileType = proj.projectileType ?? 'rivet';
+  const projAttackSpeed = Math.max(0.15, proj.attackSpeedMult ?? 1.0);
+  const projBaseCast = Math.max(0.08, proj.cooldownDelta) / projAttackSpeed;
+  const modRate = Math.max(0.25, env.attackSpeedMult);
+  const rawCastSec = Math.max(
+    getProjectileRawFloor(projectileType),
+    (projBaseCast + env.cooldownDeltaSum) / modRate
+  );
+  const cadenceMult = getWeaponCadenceMult(weapon);
+  const castInterval = Math.max(
+    0.065,
+    Number((rawCastSec / cadenceMult).toFixed(3))
+  );
+
   return {
-    projectileType: proj.projectileType ?? 'rivet',
+    projectileType,
     projectileName: proj.name,
     damage: Math.max(
       1,
@@ -171,11 +214,13 @@ function buildNodeFromProjectile(
     pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
     slotIndices: [...env.slotIndices, slotIndex],
     depth,
+    castInterval,
     triggers: [],
   };
 }
 
 function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
+  const cadenceMult = getWeaponCadenceMult(weapon);
   return {
     projectileType: 'rivet',
     projectileName: 'Brass Primer',
@@ -213,6 +258,7 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     pattern: 'single',
     slotIndices: [],
     depth: 0,
+    castInterval: Math.max(0.08, Number((0.18 / cadenceMult).toFixed(3))),
     triggers: [],
   };
 }
@@ -300,6 +346,16 @@ function attachTrailingTriggerIfPresent(
       payload: nested.payload,
     };
     node.triggers.push(binding);
+
+    // Propagate trigger overhead + 55% of heavy child payload cast-time drag onto parent block
+    const cadenceMult = getWeaponCadenceMult(weapon);
+    const childRawCast = nested.payload.castInterval * cadenceMult;
+    const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO;
+    const addedSec = (trigEntry.module.cooldownDelta + childDrag) / cadenceMult;
+    node.castInterval = Math.max(
+      0.065,
+      Number((node.castInterval + addedSec).toFixed(3))
+    );
   } else {
     unusedSlots[trigEntry.slotIndex] = true;
     for (const m of interveningMods) {
@@ -595,18 +651,16 @@ export function compileCastPlan(
     warnings.push('No projectile slotted — firing basic Brass Primer.');
   }
 
-  // Only count cooldown deltas from active (used) slots so unused trailing/orphaned modules stay inert
-  let rawCooldownSum = 0;
-  for (const entry of ordered) {
-    if (!unusedSlots[entry.slotIndex]) {
-      rawCooldownSum += entry.module.cooldownDelta;
-    }
-  }
-
-  const baseCycle = Math.max(0.11, rawCooldownSum / Math.max(1, blocks.length));
+  const cadenceMult = getWeaponCadenceMult(weapon);
+  const cycleResetDelay = Number((BASE_CYCLE_RESET_SEC / cadenceMult).toFixed(3));
+  const blockIntervalSum = blocks.reduce((sum, blk) => sum + blk.castInterval, 0);
+  const totalCycleDuration = Math.max(
+    0.075,
+    Number((blockIntervalSum + cycleResetDelay).toFixed(3))
+  );
   const fireInterval = Math.max(
     0.075,
-    Number((baseCycle * weapon.baseStats.cooldownMult).toFixed(3))
+    Number((totalCycleDuration / Math.max(1, blocks.length)).toFixed(3))
   );
 
   let maxDepth = 0;
@@ -616,7 +670,10 @@ export function compileCastPlan(
   blocks.forEach((blk, idx) => {
     maxDepth = Math.max(maxDepth, getNodeMaxDepth(blk));
     estimatedBurst += estimateNodeBurst(blk);
-    const prefix = blocks.length > 1 ? `Cycle ${idx + 1}: ` : 'Primary: ';
+    const prefix =
+      blocks.length > 1
+        ? `Cycle ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
+        : `Primary (${totalCycleDuration.toFixed(2)}s): `;
     summaryLines.push(`${prefix}${formatNodeTree(blk)}`);
   });
 
@@ -624,6 +681,8 @@ export function compileCastPlan(
     weaponId: weapon.id,
     weaponName: weapon.name,
     fireInterval,
+    cycleResetDelay,
+    totalCycleDuration,
     overchargeBonus: weapon.baseStats.overchargeBonus,
     blocks,
     maxDepth,

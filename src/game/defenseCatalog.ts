@@ -106,96 +106,96 @@ export const CUBE_SYNERGY_BLUEPRINTS: Record<CubeSynergyId, CubeSynergyBlueprint
     cubeType: 'armor',
     name: 'Riveted Seam',
     shortHint: 'Adj. Armor',
-    conditionText: 'Adjacent (orthogonal) to another Armor cube.',
-    bonusText: '+38% to this cube’s Armor',
+    conditionText: 'Adjacent to Armor',
+    bonusText: '+38% Armor',
   },
   bulkhead_core: {
     id: 'bulkhead_core',
     cubeType: 'armor',
     name: 'Bulkhead Core',
-    shortHint: 'Interior Cell',
-    conditionText: 'Slotted in an interior (non-edge) cell of the matrix.',
-    bonusText: '+45% to this cube’s Armor & +16 Hull HP',
+    shortHint: 'Interior',
+    conditionText: 'Interior cell',
+    bonusText: '+45% Armor · +16 Hull',
   },
   composite_brace: {
     id: 'composite_brace',
     cubeType: 'armor',
     name: 'Composite Brace',
     shortHint: '2+ Diff. Adj.',
-    conditionText: 'Adjacent to 2+ different cube types.',
-    bonusText: '+35% to this cube’s Armor & +3% Max ES',
+    conditionText: 'Adjacent to 2+ types',
+    bonusText: '+35% Armor · +3% ES',
   },
   wingtip_slipstream: {
     id: 'wingtip_slipstream',
     cubeType: 'evasion',
     name: 'Wingtip Slipstream',
-    shortHint: 'Grid Corner',
-    conditionText: 'Slotted in any corner of the matrix.',
-    bonusText: '+42% to this cube’s Evasion',
+    shortHint: 'Corner',
+    conditionText: 'Any corner',
+    bonusText: '+42% Evasion',
   },
   drafting_pair: {
     id: 'drafting_pair',
     cubeType: 'evasion',
     name: 'Drafting Pair',
     shortHint: 'Adj. Evasion',
-    conditionText: 'Adjacent (orthogonal) to another Evasion cube.',
-    bonusText: '+35% to this cube’s Evasion',
+    conditionText: 'Adjacent to Evasion',
+    bonusText: '+35% Evasion',
   },
   featherweight_edge: {
     id: 'featherweight_edge',
     cubeType: 'evasion',
     name: 'Featherweight Edge',
-    shortHint: 'Edge, No Armor',
-    conditionText: 'On a grid edge with 0 adjacent Armor cubes.',
-    bonusText: '+36% to this cube’s Evasion & +12% ES Recharge',
+    shortHint: 'Edge, No ARM',
+    conditionText: 'Edge, no adjacent Armor',
+    bonusText: '+36% Evasion · +12% ES Rate',
   },
   capacitor_link: {
     id: 'capacitor_link',
     cubeType: 'shield',
     name: 'Capacitor Link',
     shortHint: 'Adj. Shield',
-    conditionText: 'Adjacent (orthogonal) to another Shield cube.',
-    bonusText: '+36% to this cube’s Max ES & +18% ES Recharge',
+    conditionText: 'Adjacent to Shield',
+    bonusText: '+36% ES · +18% Rate',
   },
   aegis_conductor: {
     id: 'aegis_conductor',
     cubeType: 'shield',
     name: 'Aegis Conductor',
-    shortHint: '2+ SHD/HUL Adj.',
-    conditionText: 'Adjacent to 2+ Shield or Hull cubes.',
-    bonusText: '+44% to this cube’s Max ES & -0.35s ES Delay',
+    shortHint: '2+ SHD/HUL',
+    conditionText: 'Adjacent to 2+ Shield/Hull',
+    bonusText: '+44% ES · -0.35s Delay',
   },
   tri_phase_coil: {
     id: 'tri_phase_coil',
     cubeType: 'shield',
     name: 'Tri-Phase Coil',
     shortHint: '3 Types in Line',
-    conditionText: 'Same row or column contains 3+ distinct cube types.',
-    bonusText: '+32% to this cube’s Max ES & +14 Hull HP',
+    conditionText: '3+ types in row or col',
+    bonusText: '+32% ES · +14 Hull',
   },
   reinforced_frame: {
     id: 'reinforced_frame',
     cubeType: 'hull',
     name: 'Reinforced Frame',
-    shortHint: '3+ Adj. Cubes',
-    conditionText: 'Adjacent to 3+ slotted cubes of any type.',
-    bonusText: '+45% to this cube’s Hull HP & +12% Armor',
+    shortHint: '3+ Adj.',
+    conditionText: 'Adjacent to 3+ cubes',
+    bonusText: '+45% Hull · +12% Armor',
   },
   cross_spar_anchor: {
     id: 'cross_spar_anchor',
     cubeType: 'hull',
     name: 'Cross-Spar Anchor',
     shortHint: 'Adj. ARM & SHD',
-    conditionText: 'Adjacent to both an Armor cube and a Shield cube.',
-    bonusText: '+40% to this cube’s Hull HP & +18 Max ES',
+    conditionText: 'Adjacent to Armor & Shield',
+    bonusText: '+40% Hull · +18 ES',
   },
   twin_keel_mount: {
     id: 'twin_keel_mount',
     cubeType: 'hull',
     name: 'Twin-Keel Mount',
     shortHint: 'Adj. Hull',
-    conditionText: 'Adjacent (orthogonal) to another Hull cube.',
-    bonusText: '+35% to this cube’s Hull HP & +0.8/s Hull Regen',
+    conditionText: 'Adjacent to Hull',
+    bonusText: '+35% Hull · +0.8/s Regen',
   },
 };
 
@@ -219,49 +219,53 @@ interface CubeBlueprint {
 
 const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   armor: {
-    name: 'Riveted Brass Plate',
+    name: 'Armor Plate',
     shortCode: 'ARM',
     baseArmor: 54,
     baseEvasion: 0,
     baseShield: 0,
     baseHull: 0,
     baseEsRateMult: 0,
-    summaryForValue: (v) =>
-      `+${v} Armor rating. Crushes light rapid fire; diminishes vs heavy hits.`,
+    summaryForValue: (v) => `+${v} Armor`,
   },
   evasion: {
-    name: 'Gyro-Fin Stabilizer',
+    name: 'Evasion Gyro',
     shortCode: 'EVA',
     baseArmor: 0,
     baseEvasion: 58,
     baseShield: 0,
     baseHull: 0,
     baseEsRateMult: 0,
-    summaryForValue: (v) =>
-      `+${v} Evasion rating. Deterministic entropy dodge against incoming fire.`,
+    summaryForValue: (v) => `+${v} Evasion`,
   },
   shield: {
-    name: 'Aether Capacitor',
+    name: 'Shield Coil',
     shortCode: 'SHD',
     baseArmor: 0,
     baseEvasion: 0,
     baseShield: 34,
     baseHull: 0,
     baseEsRateMult: 0.06,
-    summaryForValue: (v) =>
-      `+${v} Max Energy Shield buffer that absorbs damage and recharges out of fire.`,
+    summaryForValue: (v) => `+${v} Max Shield · +6% Rate`,
   },
   hull: {
-    name: 'Spruce & Steel Rib',
+    name: 'Hull Frame',
     shortCode: 'HUL',
     baseArmor: 0,
     baseEvasion: 0,
     baseShield: 0,
     baseHull: 32,
     baseEsRateMult: 0,
-    summaryForValue: (v) =>
-      `+${v} Max Hull HP. Solid airframe integrity against heavy salvos.`,
+    summaryForValue: (v) => `+${v} Max Hull`,
   },
+};
+
+/** Chance for Ace/Legendary Power Cubes to roll an extra bonus stat affix. */
+export const CUBE_AFFIX_CHANCE: Record<Rarity, number> = {
+  standard: 0,
+  brass: 0,
+  ace: 0.48,
+  mythic: 0.78,
 };
 
 interface CubeSecondaryAffix {
@@ -391,7 +395,8 @@ export function createPowerCubeItem(
     esRechargeDelayDelta: 0,
   };
 
-  if (allowAffix && (rarity === 'ace' || rarity === 'mythic')) {
+  const cubeAffixChance = CUBE_AFFIX_CHANCE[rarity];
+  if (allowAffix && cubeAffixChance > 0 && Math.random() < cubeAffixChance) {
     const affixScale = Math.pow(getItemLevelScale(safeLevel), 0.75);
     const affix = CUBE_AFFIXES[Math.floor(Math.random() * CUBE_AFFIXES.length)];
     cube.affixLabel = affix.apply(cube, affixScale);
@@ -431,81 +436,72 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     name: 'Ironclad Bulwark',
     shortCode: 'BULW',
     role: 'route',
-    routeTag: 'Armor Route',
-    summary:
-      'Converts 100% of Evasion into Armor, +25% Max Hull, raises Armor cap to 90%, and reduces all post-armor hits by 12 flat damage.',
+    routeTag: 'Armor',
+    summary: '100% EVA → ARM · +25% Hull · 90% ARM cap · -12 flat dmg',
   },
   ghostwing_gyro: {
     relicId: 'ghostwing_gyro',
     name: 'Ghostwing Gyroscope',
     shortCode: 'GHST',
     role: 'route',
-    routeTag: 'Evasion Route',
-    summary:
-      'Converts 50% of Max Energy Shield into Evasion (2.4×), +25% Evasion, raises Evasion cap to 85%, and evading grants +12% speed.',
+    routeTag: 'Evasion',
+    summary: '50% ES → EVA (2.4×) · +25% EVA · 85% cap · +12% speed on evade',
   },
   aether_dynamo: {
     relicId: 'aether_dynamo',
     name: 'Aether Dynamo',
     shortCode: 'DYNA',
     role: 'route',
-    routeTag: 'Shield Route',
-    summary:
-      '+28% Max Energy Shield, +50% ES recharge rate, and evading a hit immediately starts Energy Shield recharge.',
+    routeTag: 'Shield',
+    summary: '+28% Max ES · +50% ES rate · Evade starts ES recharge',
   },
   tricore_regulator: {
     relicId: 'tricore_regulator',
     name: 'Tri-Core Regulator',
     shortCode: 'TRIC',
     role: 'route',
-    routeTag: 'Synergy Grid',
-    summary:
-      'Amplifies active Cube Synergy bonuses by +35% and grants +12 Armor, +12 Evasion, and +9 Max ES per active Cube Synergy.',
+    routeTag: 'Synergy',
+    summary: '+35% Synergy bonuses · +12 ARM/EVA & +9 ES per active synergy',
   },
   dreadnought_rivets: {
     relicId: 'dreadnought_rivets',
     name: 'Dreadnought Rivets',
     shortCode: 'RIVT',
     role: 'route',
-    routeTag: 'Hull Route',
-    summary:
-      '+55% Max Hull HP and +2.5 Hull HP/s passive repair, but disables Energy Shield (Max ES = 0).',
+    routeTag: 'Hull',
+    summary: '+55% Max Hull · +2.5 HP/s repair · Max ES = 0',
   },
   brass_aegis_fuse: {
     relicId: 'brass_aegis_fuse',
     name: 'Brass Aegis Fuse',
     shortCode: 'AEGS',
     role: 'standalone',
-    routeTag: 'Standalone',
-    summary:
-      'When Energy Shield breaks (>0 → 0), blocks all overflow damage from that hit and triggers a 1.0s safety pulse (14s CD).',
+    routeTag: 'Safeguard',
+    summary: 'On Shield break: block overflow & 1s safe pulse (14s CD)',
   },
   trench_coat_baffle: {
     relicId: 'trench_coat_baffle',
     name: 'Trench Coat Baffle',
     shortCode: 'BAFL',
     role: 'standalone',
-    routeTag: 'Standalone',
-    summary:
-      'Reduces incoming Heavy (≥28 raw dmg) and Boss damage by 22% after Armor mitigation.',
+    routeTag: 'Safeguard',
+    summary: '-22% Heavy (≥28) & Boss damage after Armor',
   },
   clockwork_siphon: {
     relicId: 'clockwork_siphon',
     name: 'Clockwork Siphon',
     shortCode: 'SIPH',
     role: 'standalone',
-    routeTag: 'Standalone',
-    summary:
-      '25% chance on enemy kill to restore 3% of Max Energy Shield (min +3 ES) and +1 Hull HP (0.35s throttle).',
+    routeTag: 'Safeguard',
+    summary: '25% on kill: +3% ES (min +3) & +1 Hull',
   },
   aces_silk_scarf: {
     relicId: 'aces_silk_scarf',
     name: "Ace's Silk Scarf",
     shortCode: 'SCRF',
     role: 'standalone',
-    routeTag: 'Standalone',
-    summary:
-      'Auto-evades the next hit that would land every 25s, and increases physical loot pickup radius by +35%.',
+    routeTag: 'Safeguard',
+    summary: 'Auto-evade 1 hit every 25s · +35% pickup radius',
   },
 };
 

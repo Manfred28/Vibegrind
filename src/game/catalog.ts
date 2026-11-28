@@ -24,6 +24,7 @@ interface ModuleBlueprint {
   shortCode: string;
   summary: string;
   cooldownDelta: number;
+  attackSpeedMult?: number;
   projectileType?: ModuleItem['projectileType'];
   baseDamage?: number;
   baseSpeed?: number;
@@ -74,9 +75,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Rivet Bolt',
     shortCode: 'RVT',
-    summary:
-      'Precision marksman slug that accelerates in flight with a 22% Deadeye Crit chance (1.65× dmg).',
-    cooldownDelta: 0.14,
+    summary: '22% Crit (1.65×) · Accelerates',
+    cooldownDelta: 0.16,
+    attackSpeedMult: 1.0,
     projectileType: 'rivet',
     baseDamage: 16,
     baseSpeed: 720,
@@ -92,9 +93,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Flak Canister',
     shortCode: 'FLK',
-    summary:
-      'Proximity-fused airburst shell that pops near cats (68px blast) and sprays 4 shrapnel splinters.',
-    cooldownDelta: 0.23,
+    summary: '68px Airburst · 4 Shrapnel · 0.70× Rate',
+    cooldownDelta: 0.21,
+    attackSpeedMult: 0.7,
     projectileType: 'flak',
     baseDamage: 22,
     baseSpeed: 510,
@@ -111,9 +112,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Incendiary Flare',
     shortCode: 'FLR',
-    summary:
-      'Fast signal flare that Ignites struck cats for 3s (55% dmg/s; highest burn wins) and deals +20% vs burning targets.',
-    cooldownDelta: 0.19,
+    summary: '3s Ignite (55%/s) · +20% vs Burning · 0.85× Rate',
+    cooldownDelta: 0.2,
+    attackSpeedMult: 0.85,
     projectileType: 'flare',
     baseDamage: 19,
     baseSpeed: 640,
@@ -129,9 +130,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Arc Spark',
     shortCode: 'ARC',
-    summary:
-      'Magneto-bolt that chains jagged lightning to 2 nearby cats (145px) or discharges +15% Static Overload vs lone foes.',
-    cooldownDelta: 0.12,
+    summary: 'Chains ×2 (145px) · +15% vs Lone · 1.20× Rate',
+    cooldownDelta: 0.18,
+    attackSpeedMult: 1.2,
     projectileType: 'arc',
     baseDamage: 14,
     baseSpeed: 860,
@@ -148,9 +149,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Sawtooth Disc',
     shortCode: 'SAW',
-    summary:
-      'Whirling steel blade that pierces armor, rebounds 3× off walls, clears hit-lock on bounce, and ramps +20% dmg per bounce.',
-    cooldownDelta: 0.27,
+    summary: 'Pierce 2 · 3 Bounces (+20%) · 0.62× Rate',
+    cooldownDelta: 0.22,
+    attackSpeedMult: 0.62,
     projectileType: 'sawtooth',
     baseDamage: 22,
     baseSpeed: 520,
@@ -168,19 +169,19 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Napalm Canister',
     shortCode: 'NAP',
-    summary:
-      'Low-impact fuel drum that bursts on hit or fuse into an 84px lingering fire zone (3.0s DoT; overlapping clouds cap at 1.45×).',
-    cooldownDelta: 0.27,
+    summary: '92px Fire Zone (3.6s · 1.45× cap) · 0.32× Rate',
+    cooldownDelta: 0.31,
+    attackSpeedMult: 0.32,
     projectileType: 'napalm',
-    baseDamage: 13,
+    baseDamage: 18,
     baseSpeed: 450,
     bulletRadius: 8,
     lifetime: 1.05,
     baseSpreadDeg: 5,
     explosionRadius: 52,
-    zoneRadius: 84,
-    zoneDuration: 3.0,
-    zoneDpsMult: 1.65,
+    zoneRadius: 92,
+    zoneDuration: 3.6,
+    zoneDpsMult: 2.1,
     zoneTickInterval: 0.25,
   },
 
@@ -188,9 +189,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   heavy_brass: {
     archetypeId: 'heavy_brass',
     kind: 'modifier',
-    name: 'Heavy Brass',
+    name: 'Heavy Shot',
     shortCode: 'HVY',
-    summary: '+48% next-shot damage, slightly heavier muzzle speed.',
+    summary: '+48% Dmg · -14% Spd',
     cooldownDelta: 0.04,
     damageMult: 1.48,
     speedMult: 0.86,
@@ -198,9 +199,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   whisker_seeker: {
     archetypeId: 'whisker_seeker',
     kind: 'modifier',
-    name: 'Whisker-Seeker',
+    name: 'Homing Seeker',
     shortCode: 'HOM',
-    summary: 'Adds smooth target homing to the next shot.',
+    summary: 'Target Homing · +5% Dmg',
     cooldownDelta: 0.03,
     homingAdd: 4.4,
     damageMult: 1.05,
@@ -208,9 +209,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   piercing_nose: {
     archetypeId: 'piercing_nose',
     kind: 'modifier',
-    name: 'Piercing Nose',
+    name: 'Piercing Tip',
     shortCode: 'PRC',
-    summary: '+2 target pierce, +5% damage, and +18% velocity on the next shot.',
+    summary: '+2 Pierce · +18% Spd · +5% Dmg',
     cooldownDelta: 0.03,
     damageMult: 1.05,
     pierceAdd: 2,
@@ -221,7 +222,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Ricochet Rim',
     shortCode: 'RIC',
-    summary: '+2 arena edge rebounds and +12% damage on the next shot.',
+    summary: '+2 Bounces · +12% Dmg',
     cooldownDelta: 0.02,
     bounceAdd: 2,
     damageMult: 1.12,
@@ -229,10 +230,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   rapid_breech: {
     archetypeId: 'rapid_breech',
     kind: 'modifier',
-    name: 'Rapid Breech',
+    name: 'Rapid Fire',
     shortCode: 'RPD',
-    summary: '-0.06s weapon cycle time and +15% speed (+4° spread) on the next shot.',
-    cooldownDelta: -0.06,
+    summary: '+24% Cast Rate · -50ms · +15% Spd',
+    cooldownDelta: -0.05,
+    attackSpeedMult: 1.24,
     speedMult: 1.15,
     spreadAddDeg: 4,
   },
@@ -241,9 +243,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   twin_barrel: {
     archetypeId: 'twin_barrel',
     kind: 'multicast',
-    name: 'Twin Barrel',
+    name: 'Double Shot',
     shortCode: '2×',
-    summary: 'Splits the next shot into a 2-round salvo (0.85× dmg per round, scales with rarity).',
+    summary: '2× Fan · 0.85× Dmg',
     cooldownDelta: 0.05,
     castCount: 2,
     castPattern: 'fan',
@@ -253,9 +255,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   tri_fan: {
     archetypeId: 'tri_fan',
     kind: 'multicast',
-    name: 'Tri-Fan',
+    name: 'Triple Fan',
     shortCode: '3×',
-    summary: 'Fans the next shot into a 3-round spread (0.75× dmg per round, scales with rarity).',
+    summary: '3× Fan · 0.75× Dmg',
     cooldownDelta: 0.09,
     castCount: 3,
     castPattern: 'fan',
@@ -265,9 +267,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   brass_nova: {
     archetypeId: 'brass_nova',
     kind: 'multicast',
-    name: 'Brass Nova',
+    name: '6-Way Nova',
     shortCode: '6×',
-    summary: 'Erupts the next shot in a 6-way 360° ring (0.65× dmg per round, scales with rarity).',
+    summary: '6× Ring · 0.65× Dmg',
     cooldownDelta: 0.14,
     castCount: 6,
     castPattern: 'ring',
@@ -279,9 +281,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   on_hit_trigger: {
     archetypeId: 'on_hit_trigger',
     kind: 'trigger',
-    name: 'On-Hit Detonator',
+    name: 'On Hit',
     shortCode: 'HIT→',
-    summary: 'Casts the following payload on every hit at 0.75× base payload damage (scales with rarity).',
+    summary: 'Casts next shot on hit',
     cooldownDelta: 0.06,
     triggerEvent: 'onHit',
     triggerDamageMult: 0.75,
@@ -289,9 +291,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   on_kill_trigger: {
     archetypeId: 'on_kill_trigger',
     kind: 'trigger',
-    name: 'On-Kill Chain',
+    name: 'On Kill',
     shortCode: 'KIL→',
-    summary: 'On a killing blow, fires the following payload toward the next cat at 2.20× base damage (scales with rarity).',
+    summary: 'Casts next shot on kill',
     cooldownDelta: 0.04,
     triggerEvent: 'onKill',
     triggerDamageMult: 2.2,
@@ -299,9 +301,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   fuse_timer_trigger: {
     archetypeId: 'fuse_timer_trigger',
     kind: 'trigger',
-    name: '0.45s Fuse Timer',
+    name: '0.45s Fuse',
     shortCode: 'T45→',
-    summary: 'After 0.45s in flight, fires the following payload at 1.00× base damage (scales with rarity).',
+    summary: 'Casts next shot after 0.45s',
     cooldownDelta: 0.05,
     triggerEvent: 'onTimer',
     triggerDelay: 0.45,
@@ -310,6 +312,21 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
 };
 
 export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
+
+/** Chance for Brass+ modules to roll a bonus extra-stat affix (modifiers roll slightly rarer). */
+export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
+  standard: 0,
+  brass: 0.3,
+  ace: 0.55,
+  mythic: 0.85,
+};
+
+export const MODIFIER_AFFIX_CHANCE: Record<Rarity, number> = {
+  standard: 0,
+  brass: 0.22,
+  ace: 0.42,
+  mythic: 0.72,
+};
 
 export function createModuleItem(
   archetypeId: string,
@@ -356,6 +373,13 @@ export function createModuleItem(
     );
   }
 
+  const scaledAttackSpeedMult =
+    bp.attackSpeedMult !== undefined
+      ? bp.kind === 'modifier' && bp.attackSpeedMult > 1
+        ? Number((1 + (bp.attackSpeedMult - 1) * softScale).toFixed(3))
+        : bp.attackSpeedMult
+      : undefined;
+
   const bonusUtilityStep = Math.floor(Math.max(0, totalScale - 1) / 0.65);
 
   const item: ModuleItem = {
@@ -368,6 +392,7 @@ export function createModuleItem(
     shortCode: bp.shortCode,
     summary: bp.summary,
     cooldownDelta: scaledCooldown,
+    attackSpeedMult: scaledAttackSpeedMult,
     projectileType: bp.projectileType,
     baseDamage: bp.baseDamage ? Math.round(bp.baseDamage * totalScale) : undefined,
     baseSpeed: bp.baseSpeed ? Math.round(bp.baseSpeed * (1 + (softScale - 1) * 0.25)) : undefined,
@@ -414,13 +439,17 @@ export function createModuleItem(
     triggerDamageMult: scaledTriggerDmgMult,
   };
 
-  // Roll crisp ARPG bonus affix for Brass+ items
-  if (rollAffix && rarity !== 'standard') {
+  // Roll rare bonus extra-stat affix for Brass+ items (modifiers roll slightly rarer)
+  const affixChance =
+    bp.kind === 'modifier'
+      ? MODIFIER_AFFIX_CHANCE[rarity]
+      : MODULE_AFFIX_CHANCE[rarity];
+  if (rollAffix && affixChance > 0 && Math.random() < affixChance) {
     const roll = Math.random();
     if (roll < 0.34) {
       const cdCut = rarity === 'mythic' ? 0.04 : rarity === 'ace' ? 0.03 : 0.02;
       item.cooldownDelta = Number((item.cooldownDelta - cdCut).toFixed(3));
-      item.affixLabel = `Quick-Cycle (-${Math.round(cdCut * 1000)}ms)`;
+      item.affixLabel = `-${Math.round(cdCut * 1000)}ms Cycle`;
     } else if (roll < 0.68) {
       const dmgBoost = rarity === 'mythic' ? 0.24 : rarity === 'ace' ? 0.16 : 0.09;
       if (item.baseDamage) {
@@ -432,11 +461,11 @@ export function createModuleItem(
       } else {
         item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(3));
       }
-      item.affixLabel = `Hot-Loaded (+${Math.round(dmgBoost * 100)}% Dmg)`;
+      item.affixLabel = `+${Math.round(dmgBoost * 100)}% Bonus Dmg`;
     } else {
       const bonusPierce = rarity === 'mythic' ? 2 : 1;
       item.pierceAdd = (item.pierceAdd ?? 0) + bonusPierce;
-      item.affixLabel = `Hardened Tip (+${bonusPierce} Pierce)`;
+      item.affixLabel = `+${bonusPierce} Bonus Pierce`;
     }
   }
 
@@ -448,7 +477,7 @@ interface WeaponBlueprint {
   name: string;
   subtitle: string;
   damageMult: number;
-  cooldownMult: number;
+  cadenceMult: number;
   velocityMult: number;
   spreadDeg: number;
   overchargeBonus: number;
@@ -459,10 +488,10 @@ interface WeaponBlueprint {
 export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   sopwith_rivet: {
     archetypeId: 'sopwith_rivet',
-    name: 'Sopwith Twin-Rivet Mk.I',
-    subtitle: 'Balanced wing-mount chassis with steady cadence and tight grouping.',
+    name: 'Sopwith Twin-Rivet',
+    subtitle: 'Balanced',
     damageMult: 1.0,
-    cooldownMult: 1.0,
+    cadenceMult: 1.0,
     velocityMult: 1.0,
     spreadDeg: 3,
     overchargeBonus: 0.1,
@@ -470,10 +499,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   },
   brimstone_flak: {
     archetypeId: 'brimstone_flak',
-    name: 'Brimstone Flak Carbine',
-    subtitle: 'Heavy ordnance frame with +24% base damage and wide scatter.',
+    name: 'Brimstone Carbine',
+    subtitle: 'Heavy Scatter',
     damageMult: 1.24,
-    cooldownMult: 1.12,
+    cadenceMult: 0.86,
     velocityMult: 0.94,
     spreadDeg: 7,
     overchargeBonus: 0.15,
@@ -487,10 +516,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   },
   valkyrie_seeker: {
     archetypeId: 'valkyrie_seeker',
-    name: 'Valkyrie Seeker Repeater',
-    subtitle: 'Rapid-cycle lightweight receiver built for agile sustained fire.',
+    name: 'Valkyrie Repeater',
+    subtitle: 'Rapid Cycle',
     damageMult: 0.96,
-    cooldownMult: 0.82,
+    cadenceMult: 1.22,
     velocityMult: 1.08,
     spreadDeg: 5,
     overchargeBonus: 0.15,
@@ -498,10 +527,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   },
   galeforce_twin: {
     archetypeId: 'galeforce_twin',
-    name: 'Gale-Force Twin-Breech',
-    subtitle: 'High-velocity twin barrel chassis tuned for fast long-range shots.',
+    name: 'Gale-Force Twin',
+    subtitle: 'High Velocity',
     damageMult: 1.04,
-    cooldownMult: 0.95,
+    cadenceMult: 1.06,
     velocityMult: 1.22,
     spreadDeg: 4,
     overchargeBonus: 0.18,
@@ -510,9 +539,9 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   sparkcoil_detonator: {
     archetypeId: 'sparkcoil_detonator',
     name: 'Spark-Coil Detonator',
-    subtitle: 'Capacitor-fed frame with boosted Overcharge compression scaling.',
+    subtitle: 'Overcharge',
     damageMult: 1.08,
-    cooldownMult: 0.92,
+    cadenceMult: 1.1,
     velocityMult: 1.15,
     spreadDeg: 4,
     overchargeBonus: 0.25,
@@ -520,10 +549,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   },
   clockwork_rotary: {
     archetypeId: 'clockwork_rotary',
-    name: 'Clockwork Ace Rotary',
-    subtitle: 'Masterwork gatling chassis with elite cycle speed and Overcharge.',
+    name: 'Clockwork Rotary',
+    subtitle: 'Rapid Heavy',
     damageMult: 1.18,
-    cooldownMult: 0.84,
+    cadenceMult: 1.2,
     velocityMult: 1.16,
     spreadDeg: 6,
     overchargeBonus: 0.35,
@@ -713,6 +742,9 @@ export function createWeaponItem(
       ? options.forcedLockedSlots
       : rollRandomLockedSlots(bp, totalSlots, rarity, safeLevel);
 
+  const scaledCadence = Number((bp.cadenceMult / cdScale).toFixed(3));
+  const scaledCooldown = Number((1 / scaledCadence).toFixed(3));
+
   return {
     id: nextUid('wpn'),
     archetypeId: bp.archetypeId,
@@ -723,7 +755,8 @@ export function createWeaponItem(
     totalSlots,
     baseStats: {
       damageMult: Number((bp.damageMult * softScale).toFixed(3)),
-      cooldownMult: Number((bp.cooldownMult * cdScale).toFixed(3)),
+      cadenceMult: scaledCadence,
+      cooldownMult: scaledCooldown,
       velocityMult: Number(
         (bp.velocityMult * (1 + (softScale - 1) * 0.3)).toFixed(3)
       ),
@@ -773,7 +806,7 @@ export function rollWeaponDrop(
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity);
   const pool =
-    safeLevel >= 4
+    safeLevel >= 2
       ? ALL_WEAPON_ARCHETYPES
       : ['sopwith_rivet', 'brimstone_flak', 'valkyrie_seeker', 'galeforce_twin', 'sparkcoil_detonator'];
   const arch = pool[Math.floor(Math.random() * pool.length)];

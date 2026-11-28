@@ -1287,9 +1287,15 @@ export class WinghoundEngine {
     // Auto-fire along 360° aim vector
     p.fireTimer -= dt;
     if (p.fireTimer <= 0 && this.castPlan && this.castPlan.blocks.length > 0) {
-      const block = this.castPlan.blocks[p.castBlockCursor % this.castPlan.blocks.length];
-      p.castBlockCursor = (p.castBlockCursor + 1) % this.castPlan.blocks.length;
-      p.fireTimer = this.castPlan.fireInterval;
+      const blocks = this.castPlan.blocks;
+      const block = blocks[p.castBlockCursor % blocks.length];
+      const nextCursor = (p.castBlockCursor + 1) % blocks.length;
+      const wrapped = nextCursor === 0;
+      p.castBlockCursor = nextCursor;
+      p.fireTimer = Math.max(
+        0.06,
+        block.castInterval + (wrapped ? this.castPlan.cycleResetDelay : 0)
+      );
 
       const noseX = p.x + Math.cos(p.aimAngle) * 20;
       const noseY = p.y + Math.sin(p.aimAngle) * 20;
@@ -1559,7 +1565,7 @@ export class WinghoundEngine {
             e.telegraphTimer = 0;
             const base = angleToP;
             const spd = 165 + e.level * 7;
-            const atk = getScaledEnemyAttack('tabby_pellet', e.level);
+            const atk = getScaledEnemyAttack('tabby_pellet', e.level, e.isElite);
             this.spawnEnemyBullet(
               e.x + Math.cos(base) * 18,
               e.y + Math.sin(base) * 18,
@@ -1594,7 +1600,7 @@ export class WinghoundEngine {
             e.fireCooldown = Math.max(1.75, 2.75 - this.wave * 0.08);
             const base = angleToP;
             const spd = 155 + e.level * 6;
-            const atk = getScaledEnemyAttack('calico_bomb', e.level);
+            const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite);
             const perpX = -Math.sin(base) * 13;
             const perpY = Math.cos(base) * 13;
             this.spawnEnemyBullet(
@@ -1647,7 +1653,7 @@ export class WinghoundEngine {
             e.telegraphTimer = 0;
             // High-velocity precision sniper needle (respect the 0.72s sightline!)
             const spd = 490 + e.level * 12;
-            const atk = getScaledEnemyAttack('siamese_needle', e.level);
+            const atk = getScaledEnemyAttack('siamese_needle', e.level, e.isElite);
             if (e.isElite) {
               for (const off of [-0.075, 0.075]) {
                 this.spawnEnemyBullet(
@@ -1683,7 +1689,7 @@ export class WinghoundEngine {
       if (p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
-          const ramAtk = getScaledEnemyAttack('body_collision', e.level);
+          const ramAtk = getScaledEnemyAttack('body_collision', e.level, e.isElite);
           this.damagePlayer(
             ramAtk.damage,
             ramAtk.accuracy,

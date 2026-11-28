@@ -118,9 +118,9 @@ export function TitleScreen({
       <div className="relative z-10 h-full overflow-y-auto flex flex-col justify-between px-6 sm:px-14 py-7 sm:py-10 max-w-[600px]">
         {/* Top quiet aviation logbook line */}
         <div className="flex items-center gap-2.5 text-xs tracking-wide text-[#D4A048]/90">
-          <span>360° Arena Bullet-Hell</span>
+          <span>360° Bullet-Hell</span>
           <span aria-hidden="true">·</span>
-          <span>Modular Ordnance Chains</span>
+          <span>Modular Chains</span>
         </div>
 
         {/* Center Title Lockup & Actions */}
@@ -176,14 +176,14 @@ export function TitleScreen({
             <circle cx="440" cy="108" r="2.2" fill="#D4A048" />
           </svg>
 
-          <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[46ch] mb-7">
-            Weave Barnaby&apos;s vintage biplane through feline bullet curtains, dive into fire lanes to scoop dropped brass weapons, and order projectiles, modifiers, and triggers into runaway sky-clearing combos.
+          <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[42ch] mb-7">
+            Weave through bullet curtains, scoop dropped weapons, and chain modules into sky-clearing combos.
           </p>
 
-          {/* Sortie Mode Selector (POC Open Bench vs Locked Loadout) */}
+          {/* Sortie Mode Selector */}
           <div className="mb-7">
             <div className="text-xs font-medium text-[#9AA5B8] mb-2">
-              Sortie Loadout Rule
+              Loadout Mode
             </div>
             <div className="inline-flex items-center p-1 rounded-lg bg-[#151A24]/90 border border-[#D4A048]/25">
               <button
@@ -195,7 +195,7 @@ export function TitleScreen({
                     : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
                 }`}
               >
-                Open Bench (POC)
+                Open Bench
               </button>
               <button
                 type="button"
@@ -209,10 +209,10 @@ export function TitleScreen({
                 Locked Loadout
               </button>
             </div>
-            <p className="mt-2 text-xs text-[#9AA5B8] max-w-[48ch]">
+            <p className="mt-2 text-xs text-[#9AA5B8]">
               {sortieMode === 'open_bench'
-                ? 'Press Tab anytime mid-flight to pause, swap dropped weapons, and reorder trigger chains.'
-                : 'Configure your weapon and chain before takeoff. Loadout stays locked during the sortie while scooped loot banks for refits.'}
+                ? 'Tab mid-flight to swap weapons and chains.'
+                : 'Configure before takeoff; loot banks for refits.'}
             </p>
           </div>
 
@@ -232,7 +232,7 @@ export function TitleScreen({
                 onClick={onOpenPreflight}
                 className="px-5 py-3.5 rounded-lg bg-[#151A24]/90 hover:bg-[#1D2432] border border-[#D4A048]/35 hover:border-[#D4A048]/70 text-[#F4EFE6] font-medium text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Inspect Hangar First
+                Hangar
               </button>
             )}
           </div>
@@ -244,19 +244,19 @@ export function TitleScreen({
             <>
               <span>Drag Left Move</span>
               <span aria-hidden="true">·</span>
-              <span>Drag Right Aim (or Auto-Aim)</span>
+              <span>Drag Right Aim</span>
               <span aria-hidden="true">·</span>
-              <span>Focus Button</span>
+              <span>Focus</span>
               <span aria-hidden="true">·</span>
-              <span>Tap Hangar</span>
+              <span>Hangar</span>
             </>
           ) : (
             <>
-              <span>WASD / Arrows Move</span>
+              <span>WASD Move</span>
               <span aria-hidden="true">·</span>
               <span>Mouse Aim</span>
               <span aria-hidden="true">·</span>
-              <span>Shift Focus Dodge</span>
+              <span>Shift Focus</span>
               <span aria-hidden="true">·</span>
               <span>Tab Hangar</span>
               <span aria-hidden="true">·</span>

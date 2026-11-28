@@ -5,25 +5,26 @@ export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot';
 
 /**
- * Canonical enemy HP benchmarks derived directly from progression.ts Enemy Level scaling:
- *   - Wave 1 Tabby Scout (Lv 1): 46 HP
- *   - Wave 3 Calico Bomber (Lv 3): 152 HP
- *   - Avg Wave 3-4 Swarm enemy (Lv 3-4): ~118 HP (5-cat formation)
- *   - Wave 5 Baron von Whiskers (Lv 7 Boss): 1,814 HP
- *   - Wave 10 Dreadnought Mk.2 (Lv 12 Boss): 4,904 HP
+ * Canonical enemy HP benchmarks derived directly from progression.ts Boss-Tier Level scaling:
+ *   - Wave 1–5 Campaign (Lv 1 / iLvl 1 territory):
+ *       Tabby Scout: 52 HP · Siamese Sniper: 78 HP · Calico Bomber: 120 HP
+ *       Baron von Whiskers (Wave 5 Boss): 2,400 HP
+ *   - Endless Tier 2 (Waves 6–10, Lv 2): Boss Mk.2: 4,920 HP
+ *   - Endless Tier 5 (Waves 21–25, Lv 5): Tabby 918 HP · Boss Mk.5: 42,386 HP
  */
 export const BENCHMARK_HP = {
   wave1Tabby: getCanonicalEnemyHp('tabby_scout', 1, false),
-  wave3Calico: getCanonicalEnemyHp('calico_bomber', 3, false),
+  wave3Calico: getCanonicalEnemyHp('calico_bomber', 1, false),
   swarmAvgEnemy: Math.round(
-    (getCanonicalEnemyHp('tabby_scout', 3, false) +
-      getCanonicalEnemyHp('calico_bomber', 3, false) +
-      getCanonicalEnemyHp('siamese_sniper', 4, false)) /
+    (getCanonicalEnemyHp('tabby_scout', 1, false) +
+      getCanonicalEnemyHp('calico_bomber', 1, false) +
+      getCanonicalEnemyHp('siamese_sniper', 1, false)) /
       3
   ),
   swarmPackSize: 5,
-  wave5Boss: getCanonicalEnemyHp('boss_zeppelin', 7, false),
-  wave10Boss: getCanonicalEnemyHp('boss_zeppelin', 12, false),
+  wave5Boss: getCanonicalEnemyHp('boss_zeppelin', 1, false),
+  wave10Boss: getCanonicalEnemyHp('boss_zeppelin', 2, false),
+  lv5Boss: getCanonicalEnemyHp('boss_zeppelin', 5, false),
 } as const;
 
 export interface ComboMetrics {
@@ -463,8 +464,11 @@ export function evaluateCastPlan(
   weapon: WeaponItem
 ): ComboMetrics {
   const blockCount = Math.max(1, plan.blocks.length);
-  const fullCycleDuration = plan.fireInterval * blockCount;
-  const cyclesPerSec = 1 / Math.max(0.05, fullCycleDuration);
+  const fullCycleDuration = Math.max(
+    0.05,
+    plan.totalCycleDuration > 0 ? plan.totalCycleDuration : plan.fireInterval * blockCount
+  );
+  const cyclesPerSec = 1 / fullCycleDuration;
 
   let stDamagePerCycle = 0;
   let stProjPerCycle = 0;

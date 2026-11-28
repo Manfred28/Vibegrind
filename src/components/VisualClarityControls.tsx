@@ -26,9 +26,9 @@ export function VisualClarityControls({
             Projectile &amp; AoE Outlines
           </div>
           <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
-            Subtle <span className="text-emerald-300">green</span> on player shots &amp; AoEs
+            <span className="text-emerald-300">Green</span> friendly
             {' · '}
-            <span className="text-rose-300">red</span> on enemies
+            <span className="text-rose-300">Red</span> enemy
           </div>
         </div>
 
@@ -81,8 +81,8 @@ export function VisualClarityControls({
           className="w-full h-2 rounded-lg appearance-none bg-[#1D2432] accent-[#D4A048] cursor-pointer"
         />
         <div className="flex items-center justify-between text-[10px] font-mono-tabular text-[#64748B] mt-1">
-          <span>30% (Dim)</span>
-          <span>Enemy shots stay 100%</span>
+          <span>30%</span>
+          <span>Enemies 100%</span>
           <span>100%</span>
         </div>
       </div>

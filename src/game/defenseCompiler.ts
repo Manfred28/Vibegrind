@@ -57,31 +57,31 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: false,
   },
   calico_bomb: {
-    baseDamage: 24,
+    baseDamage: 26,
     baseAccuracy: 280,
     isHeavy: false,
     isBoss: false,
   },
   siamese_needle: {
-    baseDamage: 38,
+    baseDamage: 44,
     baseAccuracy: 360,
     isHeavy: true,
     isBoss: false,
   },
   boss_spread: {
-    baseDamage: 16,
-    baseAccuracy: 270,
+    baseDamage: 24,
+    baseAccuracy: 300,
     isHeavy: false,
     isBoss: true,
   },
   boss_heavy: {
-    baseDamage: 32,
-    baseAccuracy: 300,
+    baseDamage: 48,
+    baseAccuracy: 340,
     isHeavy: true,
     isBoss: true,
   },
   body_collision: {
-    baseDamage: 30,
+    baseDamage: 34,
     baseAccuracy: 280,
     isHeavy: true,
     isBoss: false,
@@ -90,11 +90,12 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
 
 export function getScaledEnemyAttack(
   kind: EnemyAttackKind,
-  enemyLevel: number
+  enemyLevel: number,
+  isElite = false
 ): { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean } {
   const spec = ENEMY_ATTACK_SPECS[kind];
-  const dmgScale = getEnemyDamageScale(enemyLevel);
-  const accScale = getEnemyAccuracyScale(enemyLevel);
+  const dmgScale = getEnemyDamageScale(enemyLevel) * (isElite && !spec.isBoss ? 1.18 : 1);
+  const accScale = getEnemyAccuracyScale(enemyLevel) * (isElite && !spec.isBoss ? 1.15 : 1);
   return {
     damage: Math.round(spec.baseDamage * dmgScale),
     accuracy: Math.round(spec.baseAccuracy * accScale),
@@ -727,13 +728,13 @@ function computeMaxSafeHit(profile: CompiledDefenseProfile): number {
  */
 export function evaluateDefenseMetrics(
   profile: CompiledDefenseProfile,
-  referenceEnemyLevel = 3,
+  referenceEnemyLevel = 1,
   heavyReferenceLevel?: number
 ): DefenseTierMetrics {
   const swarmAtk = getScaledEnemyAttack('tabby_pellet', referenceEnemyLevel);
   const heavyAtk = getScaledEnemyAttack(
     'boss_heavy',
-    heavyReferenceLevel ?? Math.max(referenceEnemyLevel + 2, 5)
+    heavyReferenceLevel ?? referenceEnemyLevel
   );
   const wave1Scout = getScaledEnemyAttack('tabby_pellet', 1);
 

@@ -823,37 +823,40 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 15: Enemy Level ↔ Item Level Coupling (Regular=W, Elite=W+1, Boss=W+2)
+  // Assertion 15: Boss-Tier Enemy Level ↔ Item Level Coupling (W1-5 = Lv 1, W6-10 = Lv 2, +1 per boss)
   {
     let ok = true;
     let checkedDrops = 0;
-    for (let wave = 1; wave <= 10; wave += 1) {
+    for (let wave = 1; wave <= 25; wave += 1) {
+      const expectedTier = Math.floor((wave - 1) / 5) + 1;
       const regLvl = getEnemyLevel(wave, false, false);
       const eliteLvl = getEnemyLevel(wave, true, false);
       const bossLvl = getEnemyLevel(wave, false, true);
-      if (regLvl !== wave || eliteLvl !== wave + 1 || bossLvl !== wave + 2) {
+      if (regLvl !== expectedTier || eliteLvl !== expectedTier || bossLvl !== expectedTier) {
         ok = false;
       }
 
-      const pairs: Array<[number, DropSource]> = [
-        [regLvl, 'regular'],
-        [eliteLvl, 'elite'],
-        [bossLvl, 'boss'],
-      ];
-      for (const [lvl, src] of pairs) {
-        const w = rollWeaponDrop(lvl, src);
-        const m = rollModuleDrop(lvl, src);
-        const c = rollPowerCubeDrop(lvl, src);
-        checkedDrops += 3;
-        if (w.itemLevel !== lvl || m.itemLevel !== lvl || c.itemLevel !== lvl) {
-          ok = false;
+      if (wave <= 15) {
+        const pairs: Array<[number, DropSource]> = [
+          [regLvl, 'regular'],
+          [eliteLvl, 'elite'],
+          [bossLvl, 'boss'],
+        ];
+        for (const [lvl, src] of pairs) {
+          const w = rollWeaponDrop(lvl, src);
+          const m = rollModuleDrop(lvl, src);
+          const c = rollPowerCubeDrop(lvl, src);
+          checkedDrops += 3;
+          if (w.itemLevel !== lvl || m.itemLevel !== lvl || c.itemLevel !== lvl) {
+            ok = false;
+          }
         }
       }
     }
     results.push({
-      name: 'Enemy Level ↔ Item Level coupling: Regular=W, Elite=W+1, Boss=W+2 inherited by all gear drops',
+      name: 'Boss-Tier Level ↔ iLvl coupling: W1–5=Lv 1, Endless W6–10=Lv 2, +1 every bossfight',
       passed: ok,
-      detail: `Waves 1–10 verified · ${checkedDrops}/${checkedDrops} rolled Weapons/Modules/Cubes matched enemy level`,
+      detail: `Waves 1–25 verified (W1–5=Lv1, W6–10=Lv2, W21–25=Lv5) · ${checkedDrops}/${checkedDrops} drops matched tier iLvl`,
     });
   }
 
@@ -880,56 +883,47 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 17: Multi-Level Offense & Defense Progression Sanity (Wave 1 Lv 1 -> Wave 10 Boss Lv 12)
+  // Assertion 17: Harsh Scaling Check — Starter iLvl 1 kit struggles severely vs Lv 5 & unmitigated Lv 5 hits are lethal,
+  // while stage-matched Lv 1 -> Lv 2 -> Lv 5 builds scale smoothly
   {
-    // Wave 1 (Lv 1): Starter 3s Standard iLvl 1 vs Lv 1 Tabby (46 HP)
-    const w1Off = evaluateArchetypeCombo(
+    // Campaign Lv 1 (W1–W5): Starter 3s Standard iLvl 1 vs Lv 1 Tabby (52 HP) & Boss (2,400 HP)
+    const starterOff = evaluateArchetypeCombo(
       'W1 Starter',
       makeOpenWeapon('sopwith_rivet', 'standard', 3, 1),
       ['rivet_bolt', 'on_hit_trigger', 'arc_spark'],
       'standard',
       1
     );
-    const w1TabbyTtk = Number(
-      (getCanonicalEnemyHp('tabby_scout', 1) / Math.max(1, w1Off.metrics.singleTargetDps)).toFixed(2)
+    const lv1TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 1) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(2)
+    );
+    const starterVsLv5TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 5) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
     );
 
-    // Wave 5 Boss (Lv 7): Mid-Endgame 5s Ace iLvl 5 vs Lv 7 Baron (1,814 HP) + 9-cube Ace iLvl 5 Defense vs Lv 7 Heavy
-    const w5Off = evaluateArchetypeCombo(
-      'W5 Ace 5s',
-      makeOpenWeapon('brimstone_flak', 'ace', 5, 5),
+    // Unmitigated Starter Airframe (100 Hull, 0 Def) vs Lv 5 Heavy & Tabby
+    const nakedProf = compileDefenseProfile(createEmptyDefenseState().grid, []);
+    const lv5HeavyAtk = getScaledEnemyAttack('boss_heavy', 5);
+    const lv5TabbyAtk = getScaledEnemyAttack('tabby_pellet', 5);
+    const nakedLv5HeavyHits = Number((nakedProf.maxHull / Math.max(1, lv5HeavyAtk.damage)).toFixed(2));
+    const nakedLv5TabbyHits = Number((nakedProf.maxHull / Math.max(1, lv5TabbyAtk.damage)).toFixed(2));
+
+    // Endless Lv 2 (W6–W10): Mid 5s Ace iLvl 2 vs Lv 2 Boss Mk.2 (4,920 HP)
+    const lv2Off = evaluateArchetypeCombo(
+      'Lv2 Ace 5s',
+      makeOpenWeapon('brimstone_flak', 'ace', 5, 2),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
       'ace',
-      5
+      2
     );
-    const w5BossTtk = Number(
-      (getCanonicalEnemyHp('boss_zeppelin', 7) / Math.max(1, w5Off.metrics.singleTargetDps)).toFixed(1)
+    const lv2BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 2) / Math.max(1, lv2Off.metrics.singleTargetDps)).toFixed(1)
     );
-    const w5DefGrid = makeDefenseGrid(
-      3,
-      3,
-      [
-        { type: 'evasion', synergyId: 'wingtip_slipstream' },
-        { type: 'armor', synergyId: 'riveted_seam' },
-        { type: 'evasion', synergyId: 'wingtip_slipstream' },
-        { type: 'shield', synergyId: 'tri_phase_coil' },
-        { type: 'armor', synergyId: 'bulkhead_core' },
-        { type: 'hull', synergyId: 'cross_spar_anchor' },
-        { type: 'shield', synergyId: 'capacitor_link' },
-        { type: 'hull', synergyId: 'reinforced_frame' },
-        { type: 'shield', synergyId: 'aegis_conductor' },
-      ],
-      'ace',
-      5
-    );
-    const w5DefMetrics = evaluateDefenseMetrics(compileDefenseProfile(w5DefGrid, []), 5, 7);
-    const w5BossHeavy = getScaledEnemyAttack('boss_heavy', 7);
-    const w5BossHeavyHits = Number((w5DefMetrics.heavyEhp / Math.max(1, w5BossHeavy.damage)).toFixed(1));
 
-    // Wave 10 Boss (Lv 12, Endless placeholder): Endgame 8s Legendary iLvl 10 vs Lv 12 Dreadnought (4,904 HP)
-    const w10Off = evaluateArchetypeCombo(
-      'W10 Leg 8s',
-      makeOpenWeapon('clockwork_rotary', 'mythic', 8, 10),
+    // Endless Lv 5 (W21–W25): Endgame 8s Ace/Leg iLvl 5 vs Lv 5 Boss (42,386 HP) + Mitigated 9-cube iLvl 5 Defense
+    const lv5Off = evaluateArchetypeCombo(
+      'Lv5 Leg 8s',
+      makeOpenWeapon('clockwork_rotary', 'mythic', 8, 5),
       [
         'heavy_brass',
         'heavy_brass',
@@ -941,12 +935,12 @@ function runInvariantAssertions(
         'incendiary_flare',
       ],
       'mythic',
-      10
+      5
     );
-    const w10BossTtk = Number(
-      (getCanonicalEnemyHp('boss_zeppelin', 12) / Math.max(1, w10Off.metrics.singleTargetDps)).toFixed(1)
+    const lv5BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 5) / Math.max(1, lv5Off.metrics.singleTargetDps)).toFixed(1)
     );
-    const w10DefGrid = makeDefenseGrid(
+    const lv5DefGrid = makeDefenseGrid(
       3,
       3,
       [
@@ -960,31 +954,34 @@ function runInvariantAssertions(
         { type: 'hull', synergyId: 'reinforced_frame' },
         { type: 'shield', synergyId: 'aegis_conductor' },
       ],
-      'mythic',
-      10
+      'ace',
+      5
     );
-    const w10DefProf = compileDefenseProfile(w10DefGrid, [
+    const lv5DefProf = compileDefenseProfile(lv5DefGrid, [
       createRelicItem('tricore_regulator'),
       createRelicItem('brass_aegis_fuse'),
       createRelicItem('trench_coat_baffle'),
     ]);
-    const w10DefMetrics = evaluateDefenseMetrics(w10DefProf, 10, 12);
-    const w10BossHeavy = getScaledEnemyAttack('boss_heavy', 12);
-    const w10BossHeavyHits = Number((w10DefMetrics.heavyEhp / Math.max(1, w10BossHeavy.damage)).toFixed(1));
+    const lv5DefMetrics = evaluateDefenseMetrics(lv5DefProf, 5, 5);
+    const lv5MitigatedHeavyHits = Number(
+      (lv5DefMetrics.heavyEhp / Math.max(1, lv5HeavyAtk.damage)).toFixed(1)
+    );
 
     const ok =
-      w1TabbyTtk <= 1.2 &&
-      w5BossTtk >= 4.0 &&
-      w5BossTtk <= 28.0 &&
-      w5BossHeavyHits >= 4.0 &&
-      w10BossTtk >= 1.5 &&
-      w10BossTtk <= 22.0 &&
-      w10BossHeavyHits >= 5.0;
+      lv1TabbyTtk <= 1.0 &&
+      starterVsLv5TabbyTtk >= 7.0 &&
+      nakedLv5HeavyHits <= 1.0 &&
+      nakedLv5TabbyHits <= 2.0 &&
+      lv2BossTtk >= 5.0 &&
+      lv2BossTtk <= 30.0 &&
+      lv5BossTtk >= 3.0 &&
+      lv5BossTtk <= 35.0 &&
+      lv5MitigatedHeavyHits >= 6.0;
 
     results.push({
-      name: 'Multi-level Offense & Defense scaling sanity (Lv 1 Starter -> Lv 7 Baron -> Lv 12 Endless)',
+      name: 'Harsh Level Scaling: Starter kit struggles vs Lv 5 & unmitigated Lv 5 is lethal, while mitigated Lv 5 holds',
       passed: ok,
-      detail: `Lv1 Tabby=${w1TabbyTtk}s, Lv7 Baron=${w5BossTtk}s (${w5BossHeavyHits} heavy hits EHP), Lv12 Endless=${w10BossTtk}s (${w10BossHeavyHits} heavy hits EHP)`,
+      detail: `Lv1 Tabby=${lv1TabbyTtk}s, Starter vs Lv5 Tabby=${starterVsLv5TabbyTtk}s, Naked Lv5=${nakedLv5HeavyHits} heavy / ${nakedLv5TabbyHits} pellet hits, Lv2 Boss=${lv2BossTtk}s, Lv5 Boss=${lv5BossTtk}s (Mitigated=${lv5MitigatedHeavyHits} heavy hits)`,
     });
   }
 
@@ -1011,14 +1008,15 @@ function runInvariantAssertions(
       (saw.basePierce ?? 0) >= 2 &&
       (saw.baseBounces ?? 0) >= 3 &&
       (saw.bounceDamageRamp ?? 0) > 0 &&
-      (nap.zoneRadius ?? 0) === 84 &&
-      (nap.zoneDpsMult ?? 0) >= 1.5 &&
+      (nap.zoneRadius ?? 0) === 92 &&
+      (nap.attackSpeedMult ?? 1) === 0.32 &&
+      (nap.zoneDpsMult ?? 0) >= 2.0 &&
       (napHigh.zoneRadius ?? 0) <= 115;
 
     results.push({
       name: 'All 6 Projectile Archetypes carry distinct signature mechanics & Napalm radius cap <= 115px',
       passed: ok,
-      detail: `RVT(Crit ${Math.round((rvt.critChance ?? 0) * 100)}%), FLK(Airburst ${flk.explosionRadius}px+${flk.shrapnelCount}shrap), FLR(Ignite ${Math.round((flr.igniteDpsMult ?? 0) * 100)}%/s), ARC(Chain×${arc.chainJumps}), SAW(Bounce+${Math.round((saw.bounceDamageRamp ?? 0) * 100)}%), NAP(Zone ${nap.zoneRadius}px -> iLvl12 ${napHigh.zoneRadius}px)`,
+      detail: `RVT(Crit ${Math.round((rvt.critChance ?? 0) * 100)}%), FLK(Airburst ${flk.explosionRadius}px+${flk.shrapnelCount}shrap), FLR(Ignite ${Math.round((flr.igniteDpsMult ?? 0) * 100)}%/s), ARC(Chain×${arc.chainJumps}), SAW(Bounce+${Math.round((saw.bounceDamageRamp ?? 0) * 100)}%), NAP(Zone ${nap.zoneRadius}px · ${nap.attackSpeedMult}× -> iLvl12 ${napHigh.zoneRadius}px)`,
     });
   }
 
@@ -1065,6 +1063,67 @@ function runInvariantAssertions(
       name: 'Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms',
       passed: ok,
       detail: `2×HVY+NAP ST=${napTwin.metrics.singleTargetDps}/SW=${napTwin.metrics.swarmDps} (${napTwin.metrics.primaryRole}), Nova+HVY+NAP ST=${napNova.metrics.singleTargetDps}/SW=${napNova.metrics.swarmDps} vs 2×HVY+RVT ST=${rvtBoss.metrics.singleTargetDps} & 2×HVY+SAW ST=${sawBoss.metrics.singleTargetDps}`,
+    });
+  }
+
+  // Assertion 20: Unified Weapon Cadence, Per-Block Projectile Speed, Heavy Napalm Pacing, and Trigger Cast-Time Drag
+  {
+    const baseWpn = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1); // 1.00× Rate
+    const fastWpn = makeOpenWeapon('valkyrie_seeker', 'standard', 3, 1); // 1.22× Rate
+    const slowWpn = makeOpenWeapon('brimstone_flak', 'standard', 3, 1); // 0.86× Rate
+
+    // 1. Heavy Napalm baseline fire rate (~1.0/s, strictly <= 1.25/s)
+    const soloNap = compileCastPlan(baseWpn, buildOpenSlots(['napalm_canister'], 'standard', 1));
+    const soloNapRate = 1 / soloNap.totalCycleDuration;
+
+    // 2. Per-block distinct intervals scaled by unified weapon cadenceMult (both shot-to-shot & cycle reset)
+    const multiBase = compileCastPlan(
+      baseWpn,
+      buildOpenSlots(['arc_spark', 'napalm_canister'], 'standard', 1)
+    );
+    const multiFast = compileCastPlan(
+      fastWpn,
+      buildOpenSlots(['arc_spark', 'napalm_canister'], 'standard', 1)
+    );
+    const multiSlow = compileCastPlan(
+      slowWpn,
+      buildOpenSlots(['arc_spark', 'napalm_canister'], 'standard', 1)
+    );
+
+    // 3. Trigger payload cast-time drag: Rivet -> On-Hit -> Napalm is strictly slower than Rivet -> On-Hit -> Arc
+    const trigArc = compileCastPlan(
+      baseWpn,
+      buildOpenSlots(['rivet_bolt', 'on_hit_trigger', 'arc_spark'], 'standard', 1)
+    );
+    const trigNap = compileCastPlan(
+      baseWpn,
+      buildOpenSlots(['rivet_bolt', 'on_hit_trigger', 'napalm_canister'], 'standard', 1)
+    );
+
+    // 4. Rapid Fire speeds up Napalm cleanly while respecting heavy floor
+    const rapidNap = compileCastPlan(
+      baseWpn,
+      buildOpenSlots(['rapid_breech', 'napalm_canister'], 'standard', 1)
+    );
+
+    const ok =
+      soloNapRate <= 1.25 &&
+      soloNap.blocks[0].castInterval >= 0.85 &&
+      multiBase.blocks.length === 2 &&
+      multiBase.blocks[0].castInterval < multiBase.blocks[1].castInterval * 0.25 &&
+      multiFast.blocks[0].castInterval < multiBase.blocks[0].castInterval &&
+      multiFast.blocks[1].castInterval < multiBase.blocks[1].castInterval &&
+      multiFast.cycleResetDelay < multiBase.cycleResetDelay &&
+      multiSlow.blocks[1].castInterval > multiBase.blocks[1].castInterval &&
+      multiSlow.cycleResetDelay > multiBase.cycleResetDelay &&
+      trigNap.blocks[0].castInterval >= trigArc.blocks[0].castInterval * 1.8 &&
+      rapidNap.blocks[0].castInterval < soloNap.blocks[0].castInterval &&
+      rapidNap.blocks[0].castInterval >= 0.45;
+
+    results.push({
+      name: 'Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag',
+      passed: ok,
+      detail: `Solo NAP=${soloNap.totalCycleDuration}s (${soloNapRate.toFixed(2)}/s), Rapid+NAP=${rapidNap.blocks[0].castInterval}s, Multi[ARC/NAP]=${multiBase.blocks[0]?.castInterval}s/${multiBase.blocks[1]?.castInterval}s (Fast=${multiFast.blocks[1]?.castInterval}s, Slow=${multiSlow.blocks[1]?.castInterval}s), Trig[RVT→ARC vs RVT→NAP]=${trigArc.blocks[0]?.castInterval}s vs ${trigNap.blocks[0]?.castInterval}s`,
     });
   }
 
@@ -1261,7 +1320,7 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
     const grid = makeDefenseGrid(3, 3, s.cells, s.rarity, s.itemLevel);
     const relics = s.relics.map((id) => createRelicItem(id));
     const profile = compileDefenseProfile(grid, relics);
-    const metrics = evaluateDefenseMetrics(profile, 3, 7);
+    const metrics = evaluateDefenseMetrics(profile, 3, 3);
     return { label: s.label, itemLevel: s.itemLevel, profile, metrics };
   });
 }
@@ -1729,13 +1788,13 @@ function main(): void {
     powerLadderRows.push(`| iLvl ${lvl} | ${cells.join(' | ')} |`);
   }
 
-  // 7. Build Section 11: Multi-Stage Level Progression Matrix (Lv 1 -> Lv 12)
+  // 7. Build Section 11: Multi-Stage Boss-Tier Progression Matrix (Lv 1 Campaign -> Lv 5 Endless)
   const stageRows = [
-    { wave: 'Wave 1', enemy: 'Tabby Scout (Regular)', lvl: getEnemyLevel(1, false, false), hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
-    { wave: 'Wave 3', enemy: 'Calico Bomber (Regular)', lvl: getEnemyLevel(3, false, false), hp: getCanonicalEnemyHp('calico_bomber', 3), atkKind: 'calico_bomb' as const, loadLabel: 'Mid 4s · Brass iLvl 3', wArch: 'valkyrie_seeker', rar: 'brass' as Rarity, slots: 4, iLvl: 3, combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
-    { wave: 'Wave 4', enemy: 'Siamese Sniper (Elite)', lvl: getEnemyLevel(4, true, false), hp: getCanonicalEnemyHp('siamese_sniper', 5, true), atkKind: 'siamese_needle' as const, loadLabel: 'Mid 5s · Ace iLvl 4', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 4, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 6, relics: [] as RelicId[] },
-    { wave: 'Wave 5', enemy: 'Baron von Whiskers (Boss)', lvl: getEnemyLevel(5, false, true), hp: getCanonicalEnemyHp('boss_zeppelin', 7), atkKind: 'boss_heavy' as const, loadLabel: 'Pre-Boss 5s · Ace iLvl 5', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 5, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 9, relics: [] as RelicId[] },
-    { wave: 'Wave 10 *(Endless Placeholder)*', enemy: 'Dreadnought Boss (Endless)', lvl: getEnemyLevel(10, false, true), hp: getCanonicalEnemyHp('boss_zeppelin', 12), atkKind: 'boss_heavy' as const, loadLabel: 'Endgame 8s · Leg iLvl 10', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 10, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
+    { wave: 'Waves 1–4', enemy: 'Tabby Scout (Campaign)', lvl: getEnemyLevel(1), hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
+    { wave: 'Wave 5', enemy: 'Baron von Whiskers (Boss 1)', lvl: getEnemyLevel(5), hp: getCanonicalEnemyHp('boss_zeppelin', 1), atkKind: 'boss_heavy' as const, loadLabel: 'Campaign 4s · Brass iLvl 1', wArch: 'valkyrie_seeker', rar: 'brass' as Rarity, slots: 4, iLvl: 1, combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'], cubes: 3, relics: [] as RelicId[] },
+    { wave: 'Waves 6–10', enemy: 'Dreadnought Mk.2 (Endless Boss 2)', lvl: getEnemyLevel(10), hp: getCanonicalEnemyHp('boss_zeppelin', 2), atkKind: 'boss_heavy' as const, loadLabel: 'Endless 5s · Ace iLvl 2', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 2, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 6, relics: [] as RelicId[] },
+    { wave: 'Waves 11–15', enemy: 'Dreadnought Mk.3 (Endless Boss 3)', lvl: getEnemyLevel(15), hp: getCanonicalEnemyHp('boss_zeppelin', 3), atkKind: 'boss_heavy' as const, loadLabel: 'Endless 6s · Ace iLvl 3', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 6, iLvl: 3, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'flak_canister'], cubes: 9, relics: ['trench_coat_baffle'] as RelicId[] },
+    { wave: 'Waves 21–25', enemy: 'Dreadnought Mk.5 (Endless Boss 5)', lvl: getEnemyLevel(25), hp: getCanonicalEnemyHp('boss_zeppelin', 5), atkKind: 'boss_heavy' as const, loadLabel: 'Endgame 8s · Leg iLvl 5', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 5, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
   ].map((st) => {
     const atk = getScaledEnemyAttack(st.atkKind, st.lvl);
     const off = evaluateArchetypeCombo(
@@ -1763,14 +1822,14 @@ function main(): void {
     const defGrid = makeDefenseGrid(3, 3, sampleSpecs, st.rar, st.iLvl);
     const defProf = compileDefenseProfile(defGrid, st.relics.map((id) => createRelicItem(id)));
     const defM = evaluateDefenseMetrics(defProf, st.lvl, st.lvl);
-    const refEhp = st.atkKind === 'boss_heavy' || st.atkKind === 'siamese_needle' ? defM.heavyEhp : defM.swarmEhp;
+    const refEhp = st.atkKind === 'boss_heavy' ? defM.heavyEhp : defM.swarmEhp;
     return `| ${st.wave} | ${st.enemy} | **Lv ${st.lvl}** (drops iLvl ${st.lvl}) | ${st.hp} HP | ${atk.damage} dmg / ${atk.accuracy} acc | ${st.loadLabel} | **${ttk}s** (${off.metrics.singleTargetDps} DPS) | **${refEhp} EHP** (${st.cubes} cubes) |`;
   });
 
   const elapsedMs = Date.now() - startMs;
 
-  const w3SwarmAtk = getScaledEnemyAttack('calico_bomb', 3);
-  const w5BossHeavyAtk = getScaledEnemyAttack('boss_heavy', 7);
+  const lv3SwarmAtk = getScaledEnemyAttack('calico_bomb', 3);
+  const lv3BossHeavyAtk = getScaledEnemyAttack('boss_heavy', 3);
 
   // Build Markdown Report
   const lines: string[] = [
@@ -1779,11 +1838,12 @@ function main(): void {
     `> Generated automatically via \`npm run balance\` in **${elapsedMs}ms** · Evaluated **${std3Pool.length + ace5Pool.length + leg8Pool.length + curated.length}** builds + **${lootSim.runs.toLocaleString()}** 5-wave loot sorties directly through the production compilers.`,
     '',
     '## Benchmark Enemy Level & HP Calibration',
-    `- **Wave 1 Tabby Scout (Lv 1)**: ${BENCHMARK_HP.wave1Tabby} HP`,
-    `- **Wave 3 Calico Bomber (Lv 3)**: ${BENCHMARK_HP.wave3Calico} HP`,
-    `- **Swarm Pack Model (Lv 3)**: ${BENCHMARK_HP.swarmPackSize} enemies @ ${BENCHMARK_HP.swarmAvgEnemy} avg HP`,
-    `- **Wave 5 Boss — Baron von Whiskers (Lv 7)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
-    `- **Wave 10 Boss — Endless Dreadnought Placeholder (Lv 12)**: ${BENCHMARK_HP.wave10Boss} HP`,
+    `- **Campaign Tabby Scout (W1–5 · Lv 1)**: ${BENCHMARK_HP.wave1Tabby} HP`,
+    `- **Campaign Calico Bomber (W2–4 · Lv 1)**: ${BENCHMARK_HP.wave3Calico} HP`,
+    `- **Swarm Pack Model (Lv 1)**: ${BENCHMARK_HP.swarmPackSize} enemies @ ${BENCHMARK_HP.swarmAvgEnemy} avg HP`,
+    `- **Wave 5 Boss — Baron von Whiskers (Lv 1)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
+    `- **Wave 10 Boss — Endless Dreadnought Mk.2 (Lv 2)**: ${BENCHMARK_HP.wave10Boss} HP`,
+    `- **Wave 25 Boss — Endless Dreadnought Mk.5 (Lv 5)**: ${BENCHMARK_HP.lv5Boss} HP`,
     '',
     '## 1. Automated Regression Invariants',
     '',
@@ -1868,7 +1928,7 @@ function main(): void {
     '',
     '## 8. Internal Defense Archetype Matrix (Effective HP & Defense Tiers)',
     '',
-    `> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Wave 3 Swarm salvos (${w3SwarmAtk.damage} dmg / ${w3SwarmAtk.accuracy} acc) and Wave 5 Boss Lv 7 Heavy salvos (${w5BossHeavyAtk.damage} dmg / ${w5BossHeavyAtk.accuracy} acc).`,
+    `> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Endless Tier 3 Swarm salvos (${lv3SwarmAtk.damage} dmg / ${lv3SwarmAtk.accuracy} acc) and Tier 3 Boss Heavy salvos (${lv3BossHeavyAtk.damage} dmg / ${lv3BossHeavyAtk.accuracy} acc).`,
     '',
     '| Defense Loadout | Pool (Hull+ES) | ARM / EVA | Swarm EHP | Heavy/Boss EHP | Composite | Max Safe Hit | Synergies | Role |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -1892,15 +1952,15 @@ function main(): void {
     '',
     '| Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
-    `| Regular Squadron (${lootSim.regularKillsPerRun} kills) | ${(lootSim.regularDropRate * 100).toFixed(2)}% | ${lootSim.regularAvgDropsPerRun.toFixed(2)} | ${lootSim.regularRarityPct.standard}% | ${lootSim.regularRarityPct.brass}% | ${lootSim.regularRarityPct.ace}% | ${lootSim.regularRarityPct.mythic}% | Wave N |`,
-    `| Elite Ace (${lootSim.eliteKillsPerRun} kills) | ${(lootSim.eliteDropRate * 100).toFixed(1)}% | ${lootSim.eliteAvgDropsPerRun.toFixed(2)} | ${lootSim.eliteRarityPct.standard}% | ${lootSim.eliteRarityPct.brass}% | ${lootSim.eliteRarityPct.ace}% | ${lootSim.eliteRarityPct.mythic}% | Wave N + 1 |`,
-    `| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | ${lootSim.bossPrimaryRarityPct.standard}% | ${lootSim.bossPrimaryRarityPct.brass}% | ${lootSim.bossPrimaryRarityPct.ace}% | ${lootSim.bossPrimaryRarityPct.mythic}% | Wave N + 2 |`,
-    `| Boss Bonus Spoil (35% roll) | 35.0% | ${(lootSim.bossAvgGearDrops - 1).toFixed(2)} | ${lootSim.bossBonusRarityPct.standard}% | ${lootSim.bossBonusRarityPct.brass}% | ${lootSim.bossBonusRarityPct.ace}% | ${lootSim.bossBonusRarityPct.mythic}% | Wave N + 2 |`,
+    `| Regular Squadron (${lootSim.regularKillsPerRun} kills) | ${(lootSim.regularDropRate * 100).toFixed(2)}% | ${lootSim.regularAvgDropsPerRun.toFixed(2)} | ${lootSim.regularRarityPct.standard}% | ${lootSim.regularRarityPct.brass}% | ${lootSim.regularRarityPct.ace}% | ${lootSim.regularRarityPct.mythic}% | Boss Tier |`,
+    `| Elite Ace (${lootSim.eliteKillsPerRun} kills) | ${(lootSim.eliteDropRate * 100).toFixed(1)}% | ${lootSim.eliteAvgDropsPerRun.toFixed(2)} | ${lootSim.eliteRarityPct.standard}% | ${lootSim.eliteRarityPct.brass}% | ${lootSim.eliteRarityPct.ace}% | ${lootSim.eliteRarityPct.mythic}% | Boss Tier |`,
+    `| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | ${lootSim.bossPrimaryRarityPct.standard}% | ${lootSim.bossPrimaryRarityPct.brass}% | ${lootSim.bossPrimaryRarityPct.ace}% | ${lootSim.bossPrimaryRarityPct.mythic}% | Boss Tier |`,
+    `| Boss Bonus Spoil (35% roll) | 35.0% | ${(lootSim.bossAvgGearDrops - 1).toFixed(2)} | ${lootSim.bossBonusRarityPct.standard}% | ${lootSim.bossBonusRarityPct.brass}% | ${lootSim.bossBonusRarityPct.ace}% | ${lootSim.bossBonusRarityPct.mythic}% | Boss Tier |`,
     `| Boss Timeless Relic Roll | ${lootSim.bossRelicDropPct}% | ${(lootSim.bossRelicDropPct / 100).toFixed(2)} | — | — | — | 100.0% | Timeless |`,
     '',
-    '## 11. Level-Scaled Enemy, Boss & Multi-Stage Progression Matrix (Lv 1 → Lv 12)',
+    '## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)',
     '',
-    '> Wave 10 (*Endless Escalation*) is currently a placeholder benchmark target validating long-term scaling curves before an Endless mode is implemented.',
+    '> Waves 1–5 (including Wave 5 Baron) are Lv 1 / iLvl 1 territory. Endless starts at Lv 2 (Waves 6–10) and rises +1 after each bossfight.',
     '',
     '| Stage | Enemy Benchmark | Level & Drop iLvl | Enemy HP | Scaled Attack | Stage-Matched Loadout | Offense TTK | Defense EHP |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -1937,7 +1997,7 @@ function main(): void {
   console.log(
     `Top 8s Swarm: ${top8SW[0].label} -> ${top8SW[0].metrics.swarmDps} DPS (${top8SW[0].metrics.swarmTier})`
   );
-  console.log('\nInternal Defense Benchmarks (Wave 3 Swarm / Wave 5 Boss Lv 7 Heavy):');
+  console.log('\nInternal Defense Benchmarks (Endless Tier 3 Swarm / Boss Heavy):');
   for (const d of defenseBenchmarks) {
     console.log(
       `  ${d.label}: Swarm=${d.metrics.swarmEhp} (${d.metrics.swarmTier}), Heavy=${d.metrics.heavyEhp} (${d.metrics.heavyTier}), Comp=${d.metrics.compositeEhp} (${d.metrics.overallTier})`

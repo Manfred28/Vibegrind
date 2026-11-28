@@ -84,7 +84,8 @@ export interface ModuleItem {
   shortCode: string;
   summary: string;
   affixLabel?: string;
-  cooldownDelta: number; // seconds added/subtracted to fire interval
+  cooldownDelta: number; // seconds added/subtracted to block cast interval
+  attackSpeedMult?: number; // projectile innate speed or modifier cast-rate multiplier (1.0 = baseline)
   // Projectile stats
   projectileType?: ProjectileArchetype;
   baseDamage?: number;
@@ -135,7 +136,8 @@ export interface ModuleItem {
 
 export interface WeaponBaseStats {
   damageMult: number;
-  cooldownMult: number;
+  cadenceMult: number; // unified weapon rate multiplier (scales both shot-to-shot cast intervals & cycle reset)
+  cooldownMult: number; // inverse of cadenceMult (1 / cadenceMult) kept for compatibility
   velocityMult: number;
   spreadDeg: number;
   overchargeBonus: number; // extra damage multiplier bonus when overcharge compression kicks in
@@ -201,13 +203,16 @@ export interface CastNode {
   pattern: MulticastPattern;
   slotIndices: number[];
   depth: number;
+  castInterval: number; // resolved seconds to wait after firing this block (after weapon cadenceMult)
   triggers: TriggerBinding[];
 }
 
 export interface CastPlan {
   weaponId: string;
   weaponName: string;
-  fireInterval: number; // seconds per cycle step
+  fireInterval: number; // effective average seconds per cast across all blocks (totalCycleDuration / blocks.length)
+  cycleResetDelay: number; // end-of-weapon cycle reset pause applied when wrapping back to block 0
+  totalCycleDuration: number; // sum(block.castInterval) + cycleResetDelay
   overchargeBonus: number;
   blocks: CastNode[];
   maxDepth: number;
