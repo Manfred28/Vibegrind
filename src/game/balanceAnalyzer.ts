@@ -1,21 +1,29 @@
+import { getCanonicalEnemyHp } from './progression';
 import { CastNode, CastPlan, WeaponItem } from './types';
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot';
 
 /**
- * Canonical enemy HP benchmarks synced with src/game/engine.ts wave scaling:
- *   Wave 1 Tabby Scout:  46 HP
- *   Wave 3 Calico Bomber: round(102 * 1.48) = 151 HP
- *   Avg Wave 3-4 Swarm enemy: ~115 HP (5-cat formation)
- *   Wave 5 Baron von Whiskers: 1,450 HP (Single-Target Boss)
+ * Canonical enemy HP benchmarks derived directly from progression.ts Enemy Level scaling:
+ *   - Wave 1 Tabby Scout (Lv 1): 46 HP
+ *   - Wave 3 Calico Bomber (Lv 3): 152 HP
+ *   - Avg Wave 3-4 Swarm enemy (Lv 3-4): ~118 HP (5-cat formation)
+ *   - Wave 5 Baron von Whiskers (Lv 7 Boss): 1,814 HP
+ *   - Wave 10 Dreadnought Mk.2 (Lv 12 Boss): 4,904 HP
  */
 export const BENCHMARK_HP = {
-  wave1Tabby: 46,
-  wave3Calico: 151,
-  swarmAvgEnemy: 115,
+  wave1Tabby: getCanonicalEnemyHp('tabby_scout', 1, false),
+  wave3Calico: getCanonicalEnemyHp('calico_bomber', 3, false),
+  swarmAvgEnemy: Math.round(
+    (getCanonicalEnemyHp('tabby_scout', 3, false) +
+      getCanonicalEnemyHp('calico_bomber', 3, false) +
+      getCanonicalEnemyHp('siamese_sniper', 4, false)) /
+      3
+  ),
   swarmPackSize: 5,
-  wave5Boss: 1450,
+  wave5Boss: getCanonicalEnemyHp('boss_zeppelin', 7, false),
+  wave10Boss: getCanonicalEnemyHp('boss_zeppelin', 12, false),
 } as const;
 
 export interface ComboMetrics {

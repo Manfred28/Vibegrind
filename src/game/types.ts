@@ -46,7 +46,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-amber-300',
     borderClass: 'border-amber-500/60',
     bgClass: 'bg-amber-950/35',
-    statScale: 1.18,
+    statScale: 1.14,
   },
   ace: {
     id: 'ace',
@@ -55,7 +55,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-sky-300',
     borderClass: 'border-sky-400/65',
     bgClass: 'bg-sky-950/35',
-    statScale: 1.38,
+    statScale: 1.3,
   },
   mythic: {
     id: 'mythic',
@@ -64,7 +64,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-emerald-300',
     borderClass: 'border-emerald-400/70',
     bgClass: 'bg-emerald-950/35',
-    statScale: 1.62,
+    statScale: 1.48,
   },
 };
 
@@ -73,6 +73,7 @@ export interface ModuleItem {
   archetypeId: string;
   kind: ModuleKind;
   rarity: Rarity;
+  itemLevel: number;
   name: string;
   shortCode: string;
   summary: string;
@@ -117,6 +118,7 @@ export interface WeaponItem {
   id: string;
   archetypeId: string;
   rarity: Rarity;
+  itemLevel: number;
   name: string;
   subtitle: string;
   totalSlots: number;
@@ -210,6 +212,7 @@ export interface PowerCubeItem {
   id: string;
   cubeType: PowerCubeType;
   rarity: Rarity;
+  itemLevel: number;
   name: string;
   shortCode: string;
   summary: string;
@@ -285,11 +288,13 @@ export interface PickupToast {
   label: string;
   rarity: Rarity;
   kind: 'weapon' | 'module' | 'cube' | 'relic';
+  itemLevel?: number;
   timestamp: number;
 }
 
 export interface BossHudInfo {
   name: string;
+  level: number;
   hp: number;
   maxHp: number;
   phase: 1 | 2 | 3;
@@ -311,6 +316,7 @@ export interface HudSnapshot {
   hasSilkScarf: boolean;
   scarfCooldownSec: number;
   wave: number;
+  waveEnemyLevel: number;
   isEndless: boolean;
   enemiesRemaining: number;
   score: number;

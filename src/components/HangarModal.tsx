@@ -316,6 +316,8 @@ export function HangarModal({
               </div>
               <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono-tabular text-[#CBD5E1]">
                 <span className="text-[#F5B041] font-semibold">Active Stats:</span>
+                <span className="text-[#D4A048]">iLvl {equippedWeapon.itemLevel}</span>
+                <span aria-hidden="true" className="text-[#475569]">·</span>
                 <span>{equippedWeapon.totalSlots} Slots</span>
                 <span aria-hidden="true" className="text-[#475569]">·</span>
                 <span>{equippedWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
@@ -365,11 +367,13 @@ export function HangarModal({
 
                     <div className="flex items-center justify-between gap-2 pt-2.5 mt-2 border-t border-[#263042] text-[11px] font-mono-tabular text-[#CBD5E1]">
                       <div className="flex items-center gap-1.5">
+                        <span className="text-[#D4A048] font-semibold">iLvl {wpn.itemLevel}</span>
+                        <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span>{wpn.totalSlots} slots</span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span>{lockedCount === 0 ? 'Open Frame' : `${lockedCount} locked`}</span>
+                        <span>{lockedCount === 0 ? 'Open' : `${lockedCount} locked`}</span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span>{wpn.baseStats.damageMult.toFixed(2)}× dmg</span>
+                        <span>{wpn.baseStats.damageMult.toFixed(2)}×</span>
                       </div>
                       {isEquipped && (
                         <span className={`text-[10px] font-sans font-medium ${meta.textClass}`}>
@@ -537,12 +541,10 @@ export function HangarModal({
                           <div className="text-xs font-semibold text-[#F4EFE6] leading-tight">
                             {slottedMod.name}
                           </div>
-                          <div className="flex items-center gap-1 mt-1 text-[10px]">
-                            <span className={KIND_ACCENTS[slottedMod.kind]}>
-                              {KIND_LABELS[slottedMod.kind]}
-                            </span>
+                          <div className="flex items-center gap-1 mt-1 text-[10px] font-mono-tabular">
+                            <span className="text-[#D4A048]">iLvl {slottedMod.itemLevel}</span>
                             <span aria-hidden="true" className="text-[#475569]">·</span>
-                            <span className={modMeta?.textClass}>
+                            <span className={`font-sans truncate ${modMeta?.textClass}`}>
                               {modMeta?.label}
                             </span>
                           </div>
@@ -598,7 +600,7 @@ export function HangarModal({
                   Compiled Firing Sequence
                 </span>
                 <span className={`text-[11px] ${weaponMeta.textClass}`}>
-                  {equippedWeapon.name} ({weaponMeta.label})
+                  {equippedWeapon.name} · iLvl {equippedWeapon.itemLevel} · {weaponMeta.label}
                 </span>
               </div>
 
@@ -620,8 +622,12 @@ export function HangarModal({
               {hoveredModule && (
                 <div className="pt-2 mt-2 border-t border-[#222B3C] text-xs text-[#CBD5E1] flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[#F4EFE6]">
-                    {hoveredModule.name}:
+                    {hoveredModule.name}
                   </span>
+                  <span className="font-mono-tabular text-[#D4A048]">
+                    iLvl {hoveredModule.itemLevel}
+                  </span>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
                   <span>{hoveredModule.summary}</span>
                   {hoveredModule.affixLabel && (
                     <>
@@ -700,7 +706,7 @@ export function HangarModal({
                           {mod.name}
                         </span>
                         <span className="text-[10px] font-mono-tabular text-[#D4A048] shrink-0">
-                          {mod.shortCode}
+                          iLvl {mod.itemLevel} · {mod.shortCode}
                         </span>
                       </div>
 
@@ -710,6 +716,22 @@ export function HangarModal({
                         </span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span className={meta.textClass}>{meta.label}</span>
+                        {mod.baseDamage ? (
+                          <>
+                            <span aria-hidden="true" className="text-[#475569]">·</span>
+                            <span className="font-mono-tabular text-[#F4EFE6]">{mod.baseDamage} dmg</span>
+                          </>
+                        ) : mod.triggerDamageMult !== undefined ? (
+                          <>
+                            <span aria-hidden="true" className="text-[#475569]">·</span>
+                            <span className="font-mono-tabular text-[#F4EFE6]">{mod.triggerDamageMult.toFixed(2)}×</span>
+                          </>
+                        ) : mod.damageMult !== undefined ? (
+                          <>
+                            <span aria-hidden="true" className="text-[#475569]">·</span>
+                            <span className="font-mono-tabular text-[#F4EFE6]">{mod.damageMult.toFixed(2)}×</span>
+                          </>
+                        ) : null}
                       </div>
 
                       <p className="text-[11px] text-[#9AA5B8] mt-1.5 leading-snug line-clamp-2">

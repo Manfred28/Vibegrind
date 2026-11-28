@@ -19,6 +19,12 @@ import {
   SILK_SCARF_COOLDOWN_SEC,
   stepEvasionEntropy,
 } from './defenseCompiler';
+import {
+  ENEMY_DROP_RATES,
+  getCanonicalEnemyHp,
+  getEnemyLevel,
+  RarityRollSource,
+} from './progression';
 import { createSpriteAtlas, EnemyBulletStyle, SpriteAtlas } from './sprites';
 import {
   CastNode,
@@ -95,6 +101,7 @@ type EnemyKind = 'tabby_scout' | 'calico_bomber' | 'siamese_sniper' | 'boss_zepp
 interface EnemyUnit {
   id: number;
   kind: EnemyKind;
+  level: number;
   x: number;
   y: number;
   vx: number;
@@ -128,6 +135,7 @@ interface LootDrop {
   maxAge: number;
   kind: 'weapon' | 'module' | 'cube' | 'relic';
   rarity: Rarity;
+  itemLevel?: number;
   label: string;
   weapon?: WeaponItem;
   module?: ModuleItem;
@@ -818,11 +826,14 @@ export class WinghoundEngine {
     this.waveClearDelay = 0;
 
     const isBossWave = waveNum % 5 === 0;
+    const baseLevel = getEnemyLevel(waveNum, false, false);
+    const bossLevel = getEnemyLevel(waveNum, false, true);
+
     if (isBossWave) {
       this.waveBannerText =
         waveNum === 5
-          ? 'Wave 5 · Baron von Whiskers Approaches'
-          : `Wave ${waveNum} · Dreadnought Mk.${Math.floor(waveNum / 5)}`;
+          ? `Wave 5 · Baron von Whiskers (Lv ${bossLevel})`
+          : `Wave ${waveNum} · Dreadnought Mk.${Math.floor(waveNum / 5)} (Lv ${bossLevel})`;
       this.waveBannerTimer = 2.8;
       soundEngine.playBossHorn();
       this.waveSpawnQueue.push({ kind: 'boss_zeppelin', delay: 0.9 });
@@ -830,8 +841,8 @@ export class WinghoundEngine {
       this.waveSpawnQueue.push({ kind: 'tabby_scout', delay: 0.6 });
     } else {
       this.waveBannerText = this.isEndless
-        ? `Escalation Wave ${waveNum}`
-        : `Wave ${waveNum} of 5`;
+        ? `Escalation Wave ${waveNum} · Lv ${baseLevel}`
+        : `Wave ${waveNum} of 5 · Lv ${baseLevel}`;
       this.waveBannerTimer = 2.0;
 
       const baseCount = Math.min(18, 3 + waveNum * 2);
@@ -851,7 +862,8 @@ export class WinghoundEngine {
   }
 
   private spawnEnemy(kind: EnemyKind, isElite = false): void {
-    const scale = 1 + (this.wave - 1) * 0.24;
+    const isBoss = kind === 'boss_zeppelin';
+    const level = getEnemyLevel(this.wave, isElite, isBoss);
 
     // All enemies enter cleanly from the top edge of the wide arena
     let x = 150 + Math.random() * (WORLD_W - 300);
@@ -863,49 +875,47 @@ export class WinghoundEngine {
       targetY = 105 + Math.random() * 105;
     } else if (kind === 'siamese_sniper') {
       targetY = 78 + Math.random() * 75;
-    } else if (kind === 'boss_zeppelin') {
+    } else if (isBoss) {
       x = WORLD_W * 0.5;
       y = -96;
       targetX = WORLD_W * 0.5;
       targetY = 146;
     }
 
-    const eliteMult = isElite ? 2.1 : 1.0;
-
-    let hp = 46 * scale * eliteMult;
+    const hp = getCanonicalEnemyHp(kind, level, isElite);
     let radius = isElite ? 26 : 20;
     let scoreValue = isElite ? 350 : 120;
-    let dropChance = isElite ? 0.88 : 0.24;
+    let dropChance: number = isElite
+      ? ENEMY_DROP_RATES.elite
+      : ENEMY_DROP_RATES.tabby_scout;
 
     if (kind === 'calico_bomber') {
-      hp = 102 * scale * eliteMult;
       radius = isElite ? 31 : 26;
       scoreValue = isElite ? 500 : 240;
-      dropChance = isElite ? 0.88 : 0.30;
+      dropChance = isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.calico_bomber;
     } else if (kind === 'siamese_sniper') {
-      hp = 66 * scale * eliteMult;
       radius = isElite ? 25 : 20;
       scoreValue = isElite ? 450 : 210;
-      dropChance = isElite ? 0.88 : 0.28;
-    } else if (kind === 'boss_zeppelin') {
-      hp = Math.round(1450 * (1 + (this.wave - 5) * 0.35));
+      dropChance = isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.siamese_sniper;
+    } else if (isBoss) {
       radius = 66;
       scoreValue = 2500;
-      dropChance = 1.0;
+      dropChance = ENEMY_DROP_RATES.boss_primary;
     }
 
     this.enemies.push({
       id: this.nextEnemyId++,
       kind,
+      level,
       x,
       y,
       vx: 0,
       vy: 60,
       angle: Math.PI / 2,
       radius,
-      hp: Math.round(hp),
-      maxHp: Math.round(hp),
-      fireCooldown: kind === 'boss_zeppelin' ? 1.8 : 1.3 + Math.random() * 0.9,
+      hp,
+      maxHp: hp,
+      fireCooldown: isBoss ? 1.8 : 1.3 + Math.random() * 0.9,
       stateTimer: 0,
       telegraphTimer: 0,
       telegraphAngle: Math.PI / 2,
@@ -1351,8 +1361,8 @@ export class WinghoundEngine {
             e.fireCooldown = Math.max(1.85, 2.9 - this.wave * 0.09);
             e.telegraphTimer = 0;
             const base = angleToP;
-            const spd = 165 + this.wave * 7;
-            const atk = getScaledEnemyAttack('tabby_pellet', this.wave);
+            const spd = 165 + e.level * 7;
+            const atk = getScaledEnemyAttack('tabby_pellet', e.level);
             this.spawnEnemyBullet(
               e.x + Math.cos(base) * 18,
               e.y + Math.sin(base) * 18,
@@ -1386,8 +1396,8 @@ export class WinghoundEngine {
             // Second enemy type: crisp double projectile salvo with longer cooldown
             e.fireCooldown = Math.max(1.75, 2.75 - this.wave * 0.08);
             const base = angleToP;
-            const spd = 155 + this.wave * 6;
-            const atk = getScaledEnemyAttack('calico_bomb', this.wave);
+            const spd = 155 + e.level * 6;
+            const atk = getScaledEnemyAttack('calico_bomb', e.level);
             const perpX = -Math.sin(base) * 13;
             const perpY = Math.cos(base) * 13;
             this.spawnEnemyBullet(
@@ -1439,8 +1449,8 @@ export class WinghoundEngine {
             const base = e.telegraphAngle;
             e.telegraphTimer = 0;
             // High-velocity precision sniper needle (respect the 0.72s sightline!)
-            const spd = 490 + this.wave * 14;
-            const atk = getScaledEnemyAttack('siamese_needle', this.wave);
+            const spd = 490 + e.level * 12;
+            const atk = getScaledEnemyAttack('siamese_needle', e.level);
             if (e.isElite) {
               for (const off of [-0.075, 0.075]) {
                 this.spawnEnemyBullet(
@@ -1476,7 +1486,7 @@ export class WinghoundEngine {
       if (p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.78 + 4.2;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
-          const ramAtk = getScaledEnemyAttack('body_collision', this.wave);
+          const ramAtk = getScaledEnemyAttack('body_collision', e.level);
           this.damagePlayer(
             ramAtk.damage,
             ramAtk.accuracy,
@@ -1520,8 +1530,8 @@ export class WinghoundEngine {
 
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
-      const spreadAtk = getScaledEnemyAttack('boss_spread', this.wave);
-      const heavyAtk = getScaledEnemyAttack('boss_heavy', this.wave);
+      const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
+      const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
 
       if (e.phase === 1) {
         // Sweeping 5-shot heavy diamond arc from lower prow
@@ -1784,13 +1794,25 @@ export class WinghoundEngine {
       this.clearEnemyBulletsNear(WORLD_W * 0.5, WORLD_H * 0.5, 2000);
       this.spawnFloatingText(e.x, e.y - 24, 'DREADNOUGHT DOWN!', '#34D399', 1.45);
 
-      // Guaranteed Boss Spoils: Ace Weapon + Ace Module + Ace Power Cube
-      // Legendary Defensive Relics are rare boss-only chase drops (8% chance)
-      this.spawnPhysicalLoot(e.x - 52, e.y + 10, 'weapon', 'ace');
-      this.spawnPhysicalLoot(e.x + 52, e.y + 10, 'module', 'ace');
-      this.spawnPhysicalLoot(e.x - 24, e.y + 54, 'cube', 'ace');
+      // Tightened Boss Spoils:
+      //  - 1 guaranteed high-iLvl primary drop (itemLevel = boss.level, 74% Ace/Legendary!)
+      //  - 35% chance for a 2nd bonus drop from a different gear category
+      //  - Independent 8% Boss-only chase roll for a timeless Legendary Defensive Relic
+      const primaryRoll = Math.random();
+      const primaryKind: 'weapon' | 'module' | 'cube' =
+        primaryRoll < 0.3 ? 'weapon' : primaryRoll < 0.68 ? 'module' : 'cube';
+      this.spawnPhysicalLoot(e.x - 28, e.y + 14, primaryKind, e.level, 'boss');
+
+      if (Math.random() < ENEMY_DROP_RATES.boss_bonus) {
+        const altKinds = (['weapon', 'module', 'cube'] as const).filter(
+          (k) => k !== primaryKind
+        );
+        const bonusKind = altKinds[Math.floor(Math.random() * altKinds.length)];
+        this.spawnPhysicalLoot(e.x + 36, e.y + 22, bonusKind, e.level, 'boss_bonus');
+      }
+
       if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
-        this.spawnPhysicalLoot(e.x + 24, e.y + 54, 'relic', 'mythic');
+        this.spawnPhysicalLoot(e.x, e.y + 56, 'relic', e.level, 'boss');
       }
 
       // Give the player an 8-second physical collection window to fly & scoop the boss's drops!
@@ -1806,27 +1828,27 @@ export class WinghoundEngine {
       this.shakeMagnitude = 6.5;
       if (Math.random() < e.dropChance) {
         const roll = Math.random();
-        if (roll < 0.42) {
-          this.spawnPhysicalLoot(e.x, e.y, 'cube', 'brass');
-        } else if (roll < 0.62) {
-          this.spawnPhysicalLoot(e.x, e.y, 'weapon', 'brass');
+        if (roll < 0.4) {
+          this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'elite');
+        } else if (roll < 0.6) {
+          this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'elite');
         } else {
-          this.spawnPhysicalLoot(e.x, e.y, 'module', 'brass');
+          this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'elite');
         }
       }
       return;
     }
 
-    // Standard cat drop roll (physical drop on field — no vacuum!)
-    // Includes Power Cubes from Wave 1 so zero-start pilots immediately begin assembling their defense grid.
+    // Standard cat drop roll (scarce physical drops on field — no vacuum!)
+    // Strictly inherits itemLevel = enemy.level and rolls on the lower-quality regular table.
     if (Math.random() < e.dropChance) {
       const roll = Math.random();
       if (roll < 0.12) {
-        this.spawnPhysicalLoot(e.x, e.y, 'weapon');
+        this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'regular');
       } else if (roll < 0.54) {
-        this.spawnPhysicalLoot(e.x, e.y, 'cube');
+        this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'regular');
       } else {
-        this.spawnPhysicalLoot(e.x, e.y, 'module');
+        this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'regular');
       }
     }
   }
@@ -1835,6 +1857,8 @@ export class WinghoundEngine {
     x: number,
     y: number,
     kind: 'weapon' | 'module' | 'cube' | 'relic',
+    itemLevel: number,
+    source: RarityRollSource,
     minRarity?: Rarity
   ): void {
     const cx = Math.max(52, Math.min(WORLD_W - 52, x));
@@ -1843,7 +1867,7 @@ export class WinghoundEngine {
     const driftSpeed = 10 + Math.random() * 8;
 
     if (kind === 'weapon') {
-      const weapon = rollWeaponDrop(this.wave, minRarity);
+      const weapon = rollWeaponDrop(itemLevel, source, minRarity);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -1851,14 +1875,15 @@ export class WinghoundEngine {
         vx: Math.cos(driftAngle) * driftSpeed,
         vy: Math.sin(driftAngle) * driftSpeed,
         age: 0,
-        maxAge: 24,
+        maxAge: 26,
         kind: 'weapon',
         rarity: weapon.rarity,
+        itemLevel: weapon.itemLevel,
         label: weapon.name,
         weapon,
       });
     } else if (kind === 'cube') {
-      const cube = rollPowerCubeDrop(this.wave, minRarity);
+      const cube = rollPowerCubeDrop(itemLevel, source, minRarity);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -1866,9 +1891,10 @@ export class WinghoundEngine {
         vx: Math.cos(driftAngle) * driftSpeed,
         vy: Math.sin(driftAngle) * driftSpeed,
         age: 0,
-        maxAge: 24,
+        maxAge: 26,
         kind: 'cube',
         rarity: cube.rarity,
+        itemLevel: cube.itemLevel,
         label: cube.name,
         cube,
       });
@@ -1881,14 +1907,14 @@ export class WinghoundEngine {
         vx: Math.cos(driftAngle) * driftSpeed,
         vy: Math.sin(driftAngle) * driftSpeed,
         age: 0,
-        maxAge: 28,
+        maxAge: 30,
         kind: 'relic',
         rarity: 'mythic',
         label: relic.name,
         relic,
       });
     } else {
-      const module = rollModuleDrop(this.wave, minRarity);
+      const module = rollModuleDrop(itemLevel, source, minRarity);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -1896,9 +1922,10 @@ export class WinghoundEngine {
         vx: Math.cos(driftAngle) * driftSpeed,
         vy: Math.sin(driftAngle) * driftSpeed,
         age: 0,
-        maxAge: 24,
+        maxAge: 26,
         kind: 'module',
         rarity: module.rarity,
+        itemLevel: module.itemLevel,
         label: module.name,
         module,
       });
@@ -2114,10 +2141,12 @@ export class WinghoundEngine {
               : drop.kind === 'cube'
                 ? 'CUBE: '
                 : '+ ';
+        const levelSuffix =
+          drop.itemLevel !== undefined ? ` (iLvl ${drop.itemLevel})` : '';
         this.spawnFloatingText(
           drop.x,
           drop.y - 12,
-          `${prefix}${drop.label}`,
+          `${prefix}${drop.label}${levelSuffix}`,
           meta.hex,
           drop.kind === 'weapon' || drop.kind === 'relic' ? 1.15 : 1.0
         );
@@ -2254,7 +2283,8 @@ export class WinghoundEngine {
 
   private emitHudSnapshot(): void {
     const bossEntity = this.enemies.find((e) => e.kind === 'boss_zeppelin');
-    const refAtk = getScaledEnemyAttack('tabby_pellet', this.wave);
+    const waveEnemyLevel = getEnemyLevel(this.wave, false, false);
+    const refAtk = getScaledEnemyAttack('tabby_pellet', waveEnemyLevel);
     const lightMit = computeArmorMitigation(
       this.defenseProfile.armor,
       refAtk.damage,
@@ -2285,6 +2315,7 @@ export class WinghoundEngine {
       hasSilkScarf: this.defenseProfile.hasSilkScarf,
       scarfCooldownSec: Number(this.player.scarfCooldown.toFixed(1)),
       wave: this.wave,
+      waveEnemyLevel,
       isEndless: this.isEndless,
       enemiesRemaining: this.enemies.length + this.waveSpawnQueue.length,
       score: this.score,
@@ -2305,6 +2336,7 @@ export class WinghoundEngine {
       boss: bossEntity
         ? {
             name: 'Baron von Whiskers · Brass Dreadnought',
+            level: bossEntity.level,
             hp: Math.max(0, bossEntity.hp),
             maxHp: bossEntity.maxHp,
             phase: bossEntity.phase,
@@ -2561,26 +2593,20 @@ export class WinghoundEngine {
 
       ctx.restore();
 
-      // Crisp label beneath Weapon crates, Relics, or Ace/Mythic drops
-      if (
-        drop.kind === 'weapon' ||
-        drop.kind === 'relic' ||
-        drop.rarity === 'ace' ||
-        drop.rarity === 'mythic'
-      ) {
-        ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillStyle = meta.hex;
-        const text =
-          drop.kind === 'weapon'
-            ? `WEAPON · ${drop.label}`
-            : drop.kind === 'relic'
-              ? `RELIC · ${drop.label}`
-              : drop.kind === 'cube'
-                ? `CUBE · ${drop.label}`
-                : drop.label;
-        ctx.fillText(text, drop.x, drop.y + 30);
-      }
+      // Crisp label beneath physical drops (scarce drops deserve clear iLvl + rarity readability)
+      ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = meta.hex;
+      const lvlTag = drop.itemLevel !== undefined ? `iLvl ${drop.itemLevel} · ` : '';
+      const text =
+        drop.kind === 'weapon'
+          ? `WEAPON · ${lvlTag}${drop.label}`
+          : drop.kind === 'relic'
+            ? `RELIC · ${drop.label}`
+            : drop.kind === 'cube'
+              ? `CUBE · ${lvlTag}${drop.label}`
+              : `${lvlTag}${drop.label}`;
+      ctx.fillText(text, drop.x, drop.y + 30);
     }
   }
 
@@ -2836,15 +2862,27 @@ export class WinghoundEngine {
 
       ctx.restore();
 
-      // Compact HP bar for damaged enemies (excluding boss who has top HUD bar)
-      if (e.kind !== 'boss_zeppelin' && e.hp < e.maxHp) {
+      // Compact HP bar & Enemy Level readout (Elites always display their +1 Lv; regular enemies show Lv on damage)
+      if (e.kind !== 'boss_zeppelin') {
         const bw = Math.max(40, e.radius * 1.9);
         const bx = e.x - bw * 0.5;
         const by = e.y - e.radius - 26;
-        ctx.fillStyle = 'rgba(11, 17, 30, 0.82)';
-        ctx.fillRect(bx, by, bw, 4.5);
-        ctx.fillStyle = e.isElite ? '#F59E0B' : '#FB3640';
-        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4.5);
+        if (e.hp < e.maxHp) {
+          ctx.fillStyle = 'rgba(11, 17, 30, 0.82)';
+          ctx.fillRect(bx, by, bw, 4.5);
+          ctx.fillStyle = e.isElite ? '#F59E0B' : '#FB3640';
+          ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4.5);
+        }
+        if (e.isElite || e.hp < e.maxHp) {
+          ctx.font = '600 10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = e.isElite ? '#F5B041' : 'rgba(226, 232, 240, 0.85)';
+          ctx.fillText(
+            e.isElite ? `ELITE Lv ${e.level}` : `Lv ${e.level}`,
+            e.x,
+            by - 4
+          );
+        }
       }
     }
   }

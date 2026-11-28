@@ -1,4 +1,8 @@
 import {
+  getEnemyAccuracyScale,
+  getEnemyDamageScale,
+} from './progression';
+import {
   CellSynergyStatus,
   CompiledDefenseProfile,
   DefenseGridState,
@@ -65,20 +69,20 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: false,
   },
   boss_spread: {
-    baseDamage: 22,
-    baseAccuracy: 310,
+    baseDamage: 16,
+    baseAccuracy: 270,
     isHeavy: false,
     isBoss: true,
   },
   boss_heavy: {
-    baseDamage: 46,
-    baseAccuracy: 350,
+    baseDamage: 32,
+    baseAccuracy: 300,
     isHeavy: true,
     isBoss: true,
   },
   body_collision: {
-    baseDamage: 32,
-    baseAccuracy: 300,
+    baseDamage: 30,
+    baseAccuracy: 280,
     isHeavy: true,
     isBoss: false,
   },
@@ -86,13 +90,14 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
 
 export function getScaledEnemyAttack(
   kind: EnemyAttackKind,
-  wave: number
+  enemyLevel: number
 ): { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean } {
   const spec = ENEMY_ATTACK_SPECS[kind];
-  const waveScale = 1 + Math.max(0, wave - 1) * 0.14;
+  const dmgScale = getEnemyDamageScale(enemyLevel);
+  const accScale = getEnemyAccuracyScale(enemyLevel);
   return {
-    damage: Math.round(spec.baseDamage * waveScale),
-    accuracy: Math.round(spec.baseAccuracy * (1 + Math.max(0, wave - 1) * 0.08)),
+    damage: Math.round(spec.baseDamage * dmgScale),
+    accuracy: Math.round(spec.baseAccuracy * accScale),
     isHeavy: spec.isHeavy,
     isBoss: spec.isBoss,
   };
@@ -717,14 +722,19 @@ function computeMaxSafeHit(profile: CompiledDefenseProfile): number {
 }
 
 /**
- * Evaluates internal Swarm EHP, Heavy/Boss EHP, Composite EHP, and S+/S/A/B/C/D Defense Tiers.
+ * Evaluates internal Swarm EHP, Heavy/Boss EHP, Composite EHP, and S+/S/A/B/C/D Defense Tiers
+ * against canonical Enemy Level attack profiles.
  */
 export function evaluateDefenseMetrics(
   profile: CompiledDefenseProfile,
-  referenceWave = 3
+  referenceEnemyLevel = 3,
+  heavyReferenceLevel?: number
 ): DefenseTierMetrics {
-  const swarmAtk = getScaledEnemyAttack('tabby_pellet', referenceWave);
-  const heavyAtk = getScaledEnemyAttack('boss_heavy', referenceWave);
+  const swarmAtk = getScaledEnemyAttack('tabby_pellet', referenceEnemyLevel);
+  const heavyAtk = getScaledEnemyAttack(
+    'boss_heavy',
+    heavyReferenceLevel ?? Math.max(referenceEnemyLevel + 2, 5)
+  );
   const wave1Scout = getScaledEnemyAttack('tabby_pellet', 1);
 
   const swarmMit = computeArmorMitigation(profile.armor, swarmAtk.damage, profile.armorCap);

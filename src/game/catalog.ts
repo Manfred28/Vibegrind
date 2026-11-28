@@ -1,6 +1,12 @@
 import {
+  getCooldownPowerScale,
+  getItemPowerScale,
+  getSoftPowerScale,
+  RarityRollSource,
+  rollRarityForSource,
+} from './progression';
+import {
   ModuleItem,
-  RARITY_META,
   Rarity,
   WeaponItem,
 } from './types';
@@ -144,8 +150,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Piercing Nose',
     shortCode: 'PRC',
-    summary: '+2 target pierce and +18% velocity on the next shot.',
+    summary: '+2 target pierce, +5% damage, and +18% velocity on the next shot.',
     cooldownDelta: 0.03,
+    damageMult: 1.05,
     pierceAdd: 2,
     speedMult: 1.18,
   },
@@ -247,70 +254,83 @@ export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
 export function createModuleItem(
   archetypeId: string,
   rarity: Rarity = 'standard',
-  rollAffix = true
+  rollAffix = true,
+  itemLevel = 1
 ): ModuleItem {
   const bp = MODULE_BLUEPRINTS[archetypeId] ?? MODULE_BLUEPRINTS.rivet_bolt;
-  const scale = RARITY_META[rarity].statScale;
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const totalScale = getItemPowerScale(safeLevel, rarity);
+  const softScale = getSoftPowerScale(safeLevel, rarity);
+  const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
-  // Scale >=1 damage multipliers upward; for <1 multicast multipliers, higher rarity reduces the per-shot penalty
+  // Scale >=1 damage multipliers upward; for <1 multicast multipliers, higher power reduces the per-shot penalty
   let scaledDamageMult: number | undefined;
   if (bp.damageMult !== undefined) {
     scaledDamageMult =
       bp.damageMult >= 1
-        ? Number((1 + (bp.damageMult - 1) * scale).toFixed(2))
-        : Number((1 - (1 - bp.damageMult) / scale).toFixed(2));
+        ? Number((1 + (bp.damageMult - 1) * softScale).toFixed(4))
+        : Number((1 - (1 - bp.damageMult) / softScale).toFixed(4));
   }
+
+  const scaledSpeedMult =
+    bp.speedMult !== undefined
+      ? bp.speedMult > 1
+        ? Number((1 + (bp.speedMult - 1) * softScale).toFixed(3))
+        : bp.speedMult
+      : undefined;
 
   const scaledTriggerDmgMult =
     bp.triggerDamageMult !== undefined
-      ? Number((bp.triggerDamageMult * (1 + (scale - 1) * 0.65)).toFixed(2))
+      ? Number((bp.triggerDamageMult * softScale).toFixed(3))
       : undefined;
+
+  // Cooldown scales monotonically with itemLevel & rarity:
+  // - Triggers & Multicasts shed cycle overhead
+  // - Rapid Breech (negative cooldownDelta) shaves slightly more cycle time at higher iLvl/rarity
+  let scaledCooldown = bp.cooldownDelta;
+  if (bp.kind === 'trigger' || bp.kind === 'multicast') {
+    scaledCooldown = Number(Math.max(0.015, bp.cooldownDelta * cdScale).toFixed(3));
+  } else if (bp.cooldownDelta < 0) {
+    scaledCooldown = Number(
+      Math.max(-0.14, bp.cooldownDelta * Math.min(2.2, softScale)).toFixed(3)
+    );
+  }
+
+  const bonusUtilityStep = Math.floor(Math.max(0, totalScale - 1) / 0.65);
 
   const item: ModuleItem = {
     id: nextUid('mod'),
     archetypeId: bp.archetypeId,
     kind: bp.kind,
     rarity,
+    itemLevel: safeLevel,
     name: bp.name,
     shortCode: bp.shortCode,
     summary: bp.summary,
-    cooldownDelta: bp.cooldownDelta,
+    cooldownDelta: scaledCooldown,
     projectileType: bp.projectileType,
-    baseDamage: bp.baseDamage ? Math.round(bp.baseDamage * scale) : undefined,
-    baseSpeed: bp.baseSpeed ? Math.round(bp.baseSpeed * (1 + (scale - 1) * 0.25)) : undefined,
+    baseDamage: bp.baseDamage ? Math.round(bp.baseDamage * totalScale) : undefined,
+    baseSpeed: bp.baseSpeed ? Math.round(bp.baseSpeed * (1 + (softScale - 1) * 0.25)) : undefined,
     bulletRadius: bp.bulletRadius,
     lifetime: bp.lifetime,
     baseSpreadDeg: bp.baseSpreadDeg,
     basePierce: bp.basePierce,
     baseBounces: bp.baseBounces,
     explosionRadius: bp.explosionRadius
-      ? Math.round(bp.explosionRadius * (1 + (scale - 1) * 0.2))
+      ? Math.round(bp.explosionRadius * (1 + (softScale - 1) * 0.2))
       : undefined,
     damageMult: scaledDamageMult,
-    speedMult: bp.speedMult,
-    pierceAdd: bp.pierceAdd
-      ? bp.pierceAdd + (rarity === 'mythic' ? 2 : rarity === 'ace' ? 1 : 0)
-      : undefined,
-    bounceAdd: bp.bounceAdd
-      ? bp.bounceAdd + (rarity === 'mythic' ? 2 : rarity === 'ace' ? 1 : 0)
-      : undefined,
-    homingAdd: bp.homingAdd ? Number((bp.homingAdd * scale).toFixed(1)) : undefined,
+    speedMult: scaledSpeedMult,
+    pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
+    bounceAdd: bp.bounceAdd ? bp.bounceAdd + bonusUtilityStep : undefined,
+    homingAdd: bp.homingAdd ? Number((bp.homingAdd * softScale).toFixed(2)) : undefined,
     spreadAddDeg: bp.spreadAddDeg,
-    castCount:
-      bp.castCount !== undefined
-        ? bp.castCount + (rarity === 'mythic' ? 1 : 0)
-        : undefined,
+    castCount: bp.castCount,
     castPattern: bp.castPattern,
     triggerEvent: bp.triggerEvent,
     triggerDelay: bp.triggerDelay,
     triggerDamageMult: scaledTriggerDmgMult,
   };
-
-  // Higher-rarity triggers & multicasts shed cooldown overhead
-  if (rarity !== 'standard' && (bp.kind === 'trigger' || bp.kind === 'multicast')) {
-    const reduction = rarity === 'mythic' ? 0.55 : rarity === 'ace' ? 0.72 : 0.85;
-    item.cooldownDelta = Number((bp.cooldownDelta * reduction).toFixed(3));
-  }
 
   // Roll crisp ARPG bonus affix for Brass+ items
   if (rollAffix && rarity !== 'standard') {
@@ -320,15 +340,15 @@ export function createModuleItem(
       item.cooldownDelta = Number((item.cooldownDelta - cdCut).toFixed(3));
       item.affixLabel = `Quick-Cycle (-${Math.round(cdCut * 1000)}ms)`;
     } else if (roll < 0.68) {
-      const dmgBoost = rarity === 'mythic' ? 0.28 : rarity === 'ace' ? 0.18 : 0.1;
+      const dmgBoost = rarity === 'mythic' ? 0.24 : rarity === 'ace' ? 0.16 : 0.09;
       if (item.baseDamage) {
         item.baseDamage = Math.round(item.baseDamage * (1 + dmgBoost));
       } else if (item.kind === 'trigger' && item.triggerDamageMult !== undefined) {
         item.triggerDamageMult = Number(
-          (item.triggerDamageMult * (1 + dmgBoost)).toFixed(2)
+          (item.triggerDamageMult * (1 + dmgBoost)).toFixed(3)
         );
       } else {
-        item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(2));
+        item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(3));
       }
       item.affixLabel = `Hot-Loaded (+${Math.round(dmgBoost * 100)}% Dmg)`;
     } else {
@@ -488,7 +508,8 @@ function rollWeaponSlotCount(rarity: Rarity): number {
 function rollRandomLockedSlots(
   bp: WeaponBlueprint,
   totalSlots: number,
-  rarity: Rarity
+  rarity: Rarity,
+  itemLevel: number
 ): Record<number, ModuleItem> {
   const maxAllowedLocks = Math.min(
     MAX_RANDOM_WEAPON_LOCKS,
@@ -570,7 +591,7 @@ function rollRandomLockedSlots(
       arch = pickPool[Math.floor(Math.random() * pickPool.length)];
     }
 
-    const mod = createModuleItem(arch, rarity, false);
+    const mod = createModuleItem(arch, rarity, false, itemLevel);
     lockedSlots[pos] = mod;
     if (mod.kind === 'projectile') {
       hasProjectileOrOpenAfter = true;
@@ -584,6 +605,7 @@ function rollRandomLockedSlots(
 export interface CreateWeaponOptions {
   forcedSlots?: number;
   forcedLockedSlots?: Record<number, ModuleItem>;
+  itemLevel?: number;
 }
 
 export function createWeaponItem(
@@ -592,60 +614,47 @@ export function createWeaponItem(
   options?: CreateWeaponOptions
 ): WeaponItem {
   const bp = WEAPON_BLUEPRINTS[archetypeId] ?? WEAPON_BLUEPRINTS.sopwith_rivet;
+  const safeLevel = Math.max(1, Math.floor(options?.itemLevel ?? 1));
   const totalSlots = options?.forcedSlots ?? rollWeaponSlotCount(rarity);
 
-  const dmgScale =
-    rarity === 'mythic' ? 1.32 : rarity === 'ace' ? 1.18 : rarity === 'brass' ? 1.08 : 1.0;
-  const cdScale =
-    rarity === 'mythic' ? 0.84 : rarity === 'ace' ? 0.9 : rarity === 'brass' ? 0.95 : 1.0;
+  const softScale = getSoftPowerScale(safeLevel, rarity);
+  const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
   const lockedSlots =
     options?.forcedLockedSlots !== undefined
       ? options.forcedLockedSlots
-      : rollRandomLockedSlots(bp, totalSlots, rarity);
+      : rollRandomLockedSlots(bp, totalSlots, rarity, safeLevel);
 
   return {
     id: nextUid('wpn'),
     archetypeId: bp.archetypeId,
     rarity,
+    itemLevel: safeLevel,
     name: bp.name,
     subtitle: bp.subtitle,
     totalSlots,
     baseStats: {
-      damageMult: Number((bp.damageMult * dmgScale).toFixed(2)),
-      cooldownMult: Number((bp.cooldownMult * cdScale).toFixed(2)),
+      damageMult: Number((bp.damageMult * softScale).toFixed(3)),
+      cooldownMult: Number((bp.cooldownMult * cdScale).toFixed(3)),
       velocityMult: Number(
-        (bp.velocityMult * (1 + (dmgScale - 1) * 0.35)).toFixed(2)
+        (bp.velocityMult * (1 + (softScale - 1) * 0.3)).toFixed(3)
       ),
       spreadDeg: bp.spreadDeg,
       overchargeBonus: Number(
-        (bp.overchargeBonus + (rarity === 'mythic' ? 0.2 : rarity === 'ace' ? 0.1 : 0)).toFixed(2)
+        (bp.overchargeBonus + Math.min(0.6, (softScale - 1) * 0.22)).toFixed(2)
       ),
     },
     lockedSlots,
   };
 }
 
-export function rollRarity(wave: number, minRarity?: Rarity): Rarity {
-  const order: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
-  const minIdx = minRarity ? order.indexOf(minRarity) : 0;
-
-  const r = Math.random();
-  const mythicChance = Math.min(0.28, 0.02 + Math.max(0, wave - 2) * 0.04);
-  const aceChance = Math.min(0.42, 0.1 + Math.max(0, wave - 1) * 0.06);
-  const brassChance = Math.min(0.45, 0.34 + wave * 0.03);
-
-  let pickedIdx = 0;
-  if (r < mythicChance) pickedIdx = 3;
-  else if (r < mythicChance + aceChance) pickedIdx = 2;
-  else if (r < mythicChance + aceChance + brassChance) pickedIdx = 1;
-  else pickedIdx = 0;
-
-  return order[Math.max(minIdx, pickedIdx)];
-}
-
-export function rollModuleDrop(wave: number, minRarity?: Rarity): ModuleItem {
-  const rarity = rollRarity(wave, minRarity);
+export function rollModuleDrop(
+  itemLevel: number,
+  source: RarityRollSource = 'regular',
+  minRarity?: Rarity
+): ModuleItem {
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const rarity = rollRarityForSource(source, minRarity);
   const roll = Math.random();
   let pool: string[];
   if (roll < 0.28) {
@@ -658,17 +667,22 @@ export function rollModuleDrop(wave: number, minRarity?: Rarity): ModuleItem {
     pool = ['rivet_bolt', 'flak_canister', 'incendiary_flare', 'arc_spark', 'sawtooth_disc'];
   }
   const arch = pool[Math.floor(Math.random() * pool.length)];
-  return createModuleItem(arch, rarity, true);
+  return createModuleItem(arch, rarity, true, safeLevel);
 }
 
-export function rollWeaponDrop(wave: number, minRarity?: Rarity): WeaponItem {
-  const rarity = rollRarity(wave, minRarity);
+export function rollWeaponDrop(
+  itemLevel: number,
+  source: RarityRollSource = 'regular',
+  minRarity?: Rarity
+): WeaponItem {
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const rarity = rollRarityForSource(source, minRarity);
   const pool =
-    wave >= 4
+    safeLevel >= 4
       ? ALL_WEAPON_ARCHETYPES
       : ['sopwith_rivet', 'brimstone_flak', 'valkyrie_seeker', 'galeforce_twin', 'sparkcoil_detonator'];
   const arch = pool[Math.floor(Math.random() * pool.length)];
-  return createWeaponItem(arch, rarity);
+  return createWeaponItem(arch, rarity, { itemLevel: safeLevel });
 }
 
 export interface StarterKit {
@@ -679,21 +693,22 @@ export interface StarterKit {
 }
 
 export function createStarterKit(): StarterKit {
-  // Single starter weapon with 3 fully customizable open slots (no locked modules)
+  // Single starter weapon with 3 fully customizable open slots (no locked modules) at iLvl 1
   const starterWeapon = createWeaponItem('sopwith_rivet', 'standard', {
     forcedSlots: 3,
     forcedLockedSlots: {},
+    itemLevel: 1,
   });
 
-  // Pre-seat a crisp 3-slot starter combo: Rivet Bolt -> On-Hit Detonator -> Arc Spark
-  const rivet = createModuleItem('rivet_bolt', 'standard', false);
-  const onHit = createModuleItem('on_hit_trigger', 'standard', false);
-  const arc = createModuleItem('arc_spark', 'standard', false);
+  // Pre-seat a crisp 3-slot starter combo: Rivet Bolt -> On-Hit Detonator -> Arc Spark (iLvl 1)
+  const rivet = createModuleItem('rivet_bolt', 'standard', false, 1);
+  const onHit = createModuleItem('on_hit_trigger', 'standard', false, 1);
+  const arc = createModuleItem('arc_spark', 'standard', false, 1);
 
   const cargo: ModuleItem[] = [
-    createModuleItem('on_kill_trigger', 'standard', false),
-    createModuleItem('twin_barrel', 'standard', false),
-    createModuleItem('flak_canister', 'standard', false),
+    createModuleItem('on_kill_trigger', 'standard', false, 1),
+    createModuleItem('twin_barrel', 'standard', false, 1),
+    createModuleItem('flak_canister', 'standard', false, 1),
   ];
 
   return {

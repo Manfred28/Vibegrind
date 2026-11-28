@@ -1,11 +1,16 @@
 import {
+  getItemLevelScale,
+  getItemPowerScale,
+  RarityRollSource,
+  rollRarityForSource,
+} from './progression';
+import {
   CubeSynergyId,
   CubeSynergyTrait,
   DefenseGridState,
   DefensiveRelicItem,
   PowerCubeItem,
   PowerCubeType,
-  RARITY_META,
   Rarity,
   RelicId,
   RelicRole,
@@ -85,10 +90,10 @@ export const SYNERGY_ROLL_CHANCE: Record<Rarity, number> = {
 
 /** Compensating base-stat multiplier for Plain High-Output cubes without a synergy trait. */
 export const PLAIN_CUBE_STAT_BOOST: Record<Rarity, number> = {
-  standard: 1.24,
-  brass: 1.24,
-  ace: 1.26,
-  mythic: 1.28,
+  standard: 1.25,
+  brass: 1.25,
+  ace: 1.25,
+  mythic: 1.25,
 };
 
 export interface CubeSynergyBlueprint extends CubeSynergyTrait {
@@ -260,45 +265,50 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
 };
 
 interface CubeSecondaryAffix {
-  label: string;
-  apply: (cube: PowerCubeItem) => void;
+  apply: (cube: PowerCubeItem, affixScale: number) => string;
 }
 
 const CUBE_AFFIXES: CubeSecondaryAffix[] = [
   {
-    label: '+14 Armor',
-    apply: (c) => {
-      c.armorAdd += 14;
+    apply: (c, s) => {
+      const val = Math.round(14 * s);
+      c.armorAdd += val;
+      return `+${val} Armor`;
     },
   },
   {
-    label: '+16 Evasion',
-    apply: (c) => {
-      c.evasionAdd += 16;
+    apply: (c, s) => {
+      const val = Math.round(16 * s);
+      c.evasionAdd += val;
+      return `+${val} Evasion`;
     },
   },
   {
-    label: '+9 Max ES',
-    apply: (c) => {
-      c.shieldAdd += 9;
+    apply: (c, s) => {
+      const val = Math.round(9 * s);
+      c.shieldAdd += val;
+      return `+${val} Max ES`;
     },
   },
   {
-    label: '+10 Max Hull',
-    apply: (c) => {
-      c.hullAdd += 10;
+    apply: (c, s) => {
+      const val = Math.round(10 * s);
+      c.hullAdd += val;
+      return `+${val} Max Hull`;
     },
   },
   {
-    label: '+12% ES Recharge',
-    apply: (c) => {
-      c.esRechargeRateMult += 0.12;
+    apply: (c, s) => {
+      const pct = Math.min(30, Math.round(10 * Math.pow(s, 0.5)));
+      c.esRechargeRateMult += pct / 100;
+      return `+${pct}% ES Recharge`;
     },
   },
   {
-    label: '-0.20s ES Delay',
-    apply: (c) => {
-      c.esRechargeDelayDelta -= 0.2;
+    apply: (c, s) => {
+      const sec = Number(Math.min(0.45, 0.18 * Math.pow(s, 0.4)).toFixed(2));
+      c.esRechargeDelayDelta -= sec;
+      return `-${sec.toFixed(2)}s ES Delay`;
     },
   },
 ];
@@ -307,6 +317,7 @@ export interface CreateCubeOptions {
   allowAffix?: boolean;
   /** Pass a specific CubeSynergyId to force it, `null` to force a Plain High-Output cube, or omit to roll by rarity. */
   synergyId?: CubeSynergyId | null;
+  itemLevel?: number;
 }
 
 export function createPowerCubeItem(
@@ -317,6 +328,7 @@ export function createPowerCubeItem(
   const opts: CreateCubeOptions =
     typeof options === 'boolean' ? { allowAffix: options } : options;
   const allowAffix = opts.allowAffix ?? true;
+  const safeLevel = Math.max(1, Math.floor(opts.itemLevel ?? 1));
 
   let resolvedSynergyId: CubeSynergyId | null;
   if (opts.synergyId !== undefined) {
@@ -333,9 +345,9 @@ export function createPowerCubeItem(
 
   const isPlainBoosted = resolvedSynergyId === null;
   const bp = CUBE_BLUEPRINTS[cubeType];
+  const totalScale = getItemPowerScale(safeLevel, rarity);
   const scale =
-    RARITY_META[rarity].statScale *
-    (isPlainBoosted ? PLAIN_CUBE_STAT_BOOST[rarity] : 1.0);
+    totalScale * (isPlainBoosted ? PLAIN_CUBE_STAT_BOOST[rarity] : 1.0);
 
   const armorAdd = Math.round(bp.baseArmor * scale);
   const evasionAdd = Math.round(bp.baseEvasion * scale);
@@ -364,6 +376,7 @@ export function createPowerCubeItem(
     id: makeDefenseUid(`cube_${cubeType}`),
     cubeType,
     rarity,
+    itemLevel: safeLevel,
     name: bp.name,
     shortCode: bp.shortCode,
     summary: bp.summaryForValue(primaryValue),
@@ -379,36 +392,26 @@ export function createPowerCubeItem(
   };
 
   if (allowAffix && (rarity === 'ace' || rarity === 'mythic')) {
+    const affixScale = Math.pow(getItemLevelScale(safeLevel), 0.75);
     const affix = CUBE_AFFIXES[Math.floor(Math.random() * CUBE_AFFIXES.length)];
-    affix.apply(cube);
-    cube.affixLabel = affix.label;
+    cube.affixLabel = affix.apply(cube, affixScale);
   }
 
   return cube;
 }
 
-const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
-
-function rollCubeRarity(wave: number, minRarity?: Rarity): Rarity {
-  const w = Math.max(1, wave);
-  const r = Math.random();
-  let rolled: Rarity = 'standard';
-  if (r < Math.min(0.14, 0.015 + w * 0.014)) rolled = 'mythic';
-  else if (r < Math.min(0.38, 0.09 + w * 0.036)) rolled = 'ace';
-  else if (r < Math.min(0.75, 0.34 + w * 0.055)) rolled = 'brass';
-
-  if (minRarity) {
-    const minIdx = RARITY_ORDER.indexOf(minRarity);
-    const curIdx = RARITY_ORDER.indexOf(rolled);
-    if (curIdx < minIdx) return minRarity;
-  }
-  return rolled;
-}
-
-export function rollPowerCubeDrop(wave: number, minRarity?: Rarity): PowerCubeItem {
+export function rollPowerCubeDrop(
+  itemLevel: number,
+  source: RarityRollSource = 'regular',
+  minRarity?: Rarity
+): PowerCubeItem {
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
   const cubeType = ALL_CUBE_TYPES[Math.floor(Math.random() * ALL_CUBE_TYPES.length)];
-  const rarity = rollCubeRarity(wave, minRarity);
-  return createPowerCubeItem(cubeType, rarity, { allowAffix: true });
+  const rarity = rollRarityForSource(source, minRarity);
+  return createPowerCubeItem(cubeType, rarity, {
+    allowAffix: true,
+    itemLevel: safeLevel,
+  });
 }
 
 // ==================== LEGENDARY DEFENSIVE RELICS (9 UNIQUE) ====================
@@ -572,38 +575,42 @@ export function createDefenseTestKit(
     () => null
   );
 
-  // Pre-slot 4 cubes demonstrating active synergy highlighting, a High-Output plain cube,
+  // Pre-slot 4 iLvl 3 showcase cubes demonstrating active synergy highlighting, a High-Output plain cube,
   // and one inactive synergy ready to be activated by slotting a Shield neighbor.
   if (cells.length >= 5) {
     cells[0] = createPowerCubeItem('evasion', 'brass', {
       allowAffix: false,
       synergyId: 'wingtip_slipstream', // ACTIVE in corner #1
+      itemLevel: 3,
     });
     cells[1] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
       synergyId: 'riveted_seam', // ACTIVE next to Armor in #3
+      itemLevel: 3,
     });
     cells[2] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
       synergyId: null, // Plain High-Output cube!
+      itemLevel: 3,
     });
     cells[4] = createPowerCubeItem('hull', 'ace', {
       allowAffix: false,
       synergyId: 'cross_spar_anchor', // Needs Shield adjacent to light up!
+      itemLevel: 3,
     });
   }
 
   const cubeCargo: PowerCubeItem[] = [
-    createPowerCubeItem('shield', 'ace', { allowAffix: false, synergyId: 'aegis_conductor' }),
-    createPowerCubeItem('shield', 'brass', { allowAffix: false, synergyId: 'capacitor_link' }),
-    createPowerCubeItem('shield', 'ace', { allowAffix: false, synergyId: 'tri_phase_coil' }),
-    createPowerCubeItem('armor', 'ace', { allowAffix: false, synergyId: 'bulkhead_core' }),
-    createPowerCubeItem('armor', 'brass', { allowAffix: false, synergyId: 'composite_brace' }),
-    createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: 'drafting_pair' }),
-    createPowerCubeItem('evasion', 'brass', { allowAffix: false, synergyId: 'featherweight_edge' }),
-    createPowerCubeItem('hull', 'ace', { allowAffix: false, synergyId: 'reinforced_frame' }),
-    createPowerCubeItem('hull', 'brass', { allowAffix: false, synergyId: null }),
-    createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: null }),
+    createPowerCubeItem('shield', 'ace', { allowAffix: false, synergyId: 'aegis_conductor', itemLevel: 3 }),
+    createPowerCubeItem('shield', 'brass', { allowAffix: false, synergyId: 'capacitor_link', itemLevel: 3 }),
+    createPowerCubeItem('shield', 'ace', { allowAffix: false, synergyId: 'tri_phase_coil', itemLevel: 3 }),
+    createPowerCubeItem('armor', 'ace', { allowAffix: false, synergyId: 'bulkhead_core', itemLevel: 3 }),
+    createPowerCubeItem('armor', 'brass', { allowAffix: false, synergyId: 'composite_brace', itemLevel: 3 }),
+    createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: 'drafting_pair', itemLevel: 3 }),
+    createPowerCubeItem('evasion', 'brass', { allowAffix: false, synergyId: 'featherweight_edge', itemLevel: 3 }),
+    createPowerCubeItem('hull', 'ace', { allowAffix: false, synergyId: 'reinforced_frame', itemLevel: 3 }),
+    createPowerCubeItem('hull', 'brass', { allowAffix: false, synergyId: null, itemLevel: 3 }),
+    createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: null, itemLevel: 3 }),
   ];
 
   const equippedRelics: Array<DefensiveRelicItem | null> = [

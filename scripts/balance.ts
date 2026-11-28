@@ -7,18 +7,23 @@ import {
 } from '../src/game/balanceAnalyzer';
 import {
   ALL_MODULE_ARCHETYPES,
+  ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
   MAX_RANDOM_WEAPON_LOCKS,
   MODULE_BLUEPRINTS,
+  rollModuleDrop,
   rollWeaponDrop,
 } from '../src/game/catalog';
 import { compileCastPlan } from '../src/game/chainCompiler';
 import {
+  ALL_CUBE_TYPES,
+  ALL_RELIC_IDS,
   BOSS_RELIC_DROP_CHANCE,
   createEmptyDefenseState,
   createPowerCubeItem,
   createRelicItem,
+  rollPowerCubeDrop,
 } from '../src/game/defenseCatalog';
 import {
   compileDefenseProfile,
@@ -26,14 +31,25 @@ import {
   computeEvadeChance,
   DefenseTierMetrics,
   evaluateDefenseMetrics,
+  getScaledEnemyAttack,
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
+import {
+  DropSource,
+  ENEMY_DROP_RATES,
+  getCanonicalEnemyHp,
+  getEnemyLevel,
+  getItemPowerScale,
+  RARITY_ORDER,
+  rollRarityForSource,
+} from '../src/game/progression';
 import {
   CompiledDefenseProfile,
   CubeSynergyId,
   DefenseGridState,
   ModuleItem,
   PowerCubeType,
+  RARITY_META,
   Rarity,
   RelicId,
   WeaponItem,
@@ -43,6 +59,7 @@ interface EvaluatedBuild {
   label: string;
   archetypes: string[];
   rarity: Rarity;
+  itemLevel: number;
   weapon: WeaponItem;
   metrics: ComboMetrics;
 }
@@ -53,13 +70,33 @@ interface AssertionResult {
   detail: string;
 }
 
+interface LootEconomySimResult {
+  runs: number;
+  regularKillsPerRun: number;
+  eliteKillsPerRun: number;
+  regularDropRate: number;
+  regularAvgDropsPerRun: number;
+  regularRarityPct: Record<Rarity, number>;
+  regularLegendaryCount: number;
+  eliteDropRate: number;
+  eliteAvgDropsPerRun: number;
+  eliteRarityPct: Record<Rarity, number>;
+  bossAvgGearDrops: number;
+  bossPrimaryAcePlusPct: number;
+  bossPrimaryRarityPct: Record<Rarity, number>;
+  bossBonusRarityPct: Record<Rarity, number>;
+  bossRelicDropPct: number;
+  totalGearDropsPerRun: number;
+}
+
 function buildOpenSlots(
   archetypes: string[],
-  rarity: Rarity
+  rarity: Rarity,
+  itemLevel = 1
 ): Record<number, ModuleItem | null> {
   const slots: Record<number, ModuleItem | null> = {};
   archetypes.forEach((arch, idx) => {
-    slots[idx] = createModuleItem(arch, rarity, false);
+    slots[idx] = createModuleItem(arch, rarity, false, itemLevel);
   });
   return slots;
 }
@@ -67,11 +104,13 @@ function buildOpenSlots(
 function makeOpenWeapon(
   archetypeId: string,
   rarity: Rarity,
-  totalSlots: number
+  totalSlots: number,
+  itemLevel = 1
 ): WeaponItem {
   return createWeaponItem(archetypeId, rarity, {
     forcedSlots: totalSlots,
     forcedLockedSlots: {},
+    itemLevel,
   });
 }
 
@@ -79,12 +118,13 @@ function evaluateArchetypeCombo(
   label: string,
   weapon: WeaponItem,
   archetypes: string[],
-  rarity: Rarity
+  rarity: Rarity,
+  itemLevel = weapon.itemLevel
 ): EvaluatedBuild {
-  const openSlots = buildOpenSlots(archetypes, rarity);
+  const openSlots = buildOpenSlots(archetypes, rarity, itemLevel);
   const plan = compileCastPlan(weapon, openSlots);
   const metrics = evaluateCastPlan(plan, weapon);
-  return { label, archetypes, rarity, weapon, metrics };
+  return { label, archetypes, rarity, itemLevel, weapon, metrics };
 }
 
 function formatComboCodes(archetypes: string[]): string {
@@ -93,19 +133,119 @@ function formatComboCodes(archetypes: string[]): string {
     .join(' → ');
 }
 
+function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
+  // Representative Waves 1-4 regular + elite spawns + Wave 5 Baron Boss
+  const regularMix: Array<{ kind: 'tabby_scout' | 'calico_bomber' | 'siamese_sniper'; count: number }> = [
+    { kind: 'tabby_scout', count: 13 },
+    { kind: 'calico_bomber', count: 9 },
+    { kind: 'siamese_sniper', count: 7 },
+  ];
+  const regularKillsPerRun = regularMix.reduce((s, e) => s + e.count, 0); // 29
+  const eliteKillsPerRun = 3;
+
+  const emptyCounts = (): Record<Rarity, number> => ({
+    standard: 0,
+    brass: 0,
+    ace: 0,
+    mythic: 0,
+  });
+
+  let regularDrops = 0;
+  const regularRarities = emptyCounts();
+  let eliteDrops = 0;
+  const eliteRarities = emptyCounts();
+  let bossGearDrops = 0;
+  let bossPrimaryDrops = 0;
+  const bossPrimaryRarities = emptyCounts();
+  let bossBonusDrops = 0;
+  const bossBonusRarities = emptyCounts();
+  let bossRelicDrops = 0;
+
+  for (let r = 0; r < runs; r += 1) {
+    // Regular mobs
+    for (const group of regularMix) {
+      const rate = ENEMY_DROP_RATES[group.kind];
+      for (let k = 0; k < group.count; k += 1) {
+        if (Math.random() < rate) {
+          regularDrops += 1;
+          const rar = rollRarityForSource('regular');
+          regularRarities[rar] += 1;
+        }
+      }
+    }
+
+    // Elites
+    for (let e = 0; e < eliteKillsPerRun; e += 1) {
+      if (Math.random() < ENEMY_DROP_RATES.elite) {
+        eliteDrops += 1;
+        const rar = rollRarityForSource('elite');
+        eliteRarities[rar] += 1;
+      }
+    }
+
+    // Wave 5 Boss
+    bossGearDrops += 1;
+    bossPrimaryDrops += 1;
+    const primaryRar = rollRarityForSource('boss');
+    bossPrimaryRarities[primaryRar] += 1;
+
+    if (Math.random() < ENEMY_DROP_RATES.boss_bonus) {
+      bossGearDrops += 1;
+      bossBonusDrops += 1;
+      const bonusRar = rollRarityForSource('boss_bonus');
+      bossBonusRarities[bonusRar] += 1;
+    }
+
+    if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
+      bossRelicDrops += 1;
+    }
+  }
+
+  const toPct = (counts: Record<Rarity, number>, denom: number): Record<Rarity, number> => ({
+    standard: denom > 0 ? Number(((counts.standard / denom) * 100).toFixed(1)) : 0,
+    brass: denom > 0 ? Number(((counts.brass / denom) * 100).toFixed(1)) : 0,
+    ace: denom > 0 ? Number(((counts.ace / denom) * 100).toFixed(1)) : 0,
+    mythic: denom > 0 ? Number(((counts.mythic / denom) * 100).toFixed(1)) : 0,
+  });
+
+  const bossPrimaryPct = toPct(bossPrimaryRarities, bossPrimaryDrops);
+
+  return {
+    runs,
+    regularKillsPerRun,
+    eliteKillsPerRun,
+    regularDropRate: regularDrops / (runs * regularKillsPerRun),
+    regularAvgDropsPerRun: regularDrops / runs,
+    regularRarityPct: toPct(regularRarities, regularDrops),
+    regularLegendaryCount: regularRarities.mythic,
+    eliteDropRate: eliteDrops / (runs * eliteKillsPerRun),
+    eliteAvgDropsPerRun: eliteDrops / runs,
+    eliteRarityPct: toPct(eliteRarities, eliteDrops),
+    bossAvgGearDrops: bossGearDrops / runs,
+    bossPrimaryAcePlusPct: Number((bossPrimaryPct.ace + bossPrimaryPct.mythic).toFixed(1)),
+    bossPrimaryRarityPct: bossPrimaryPct,
+    bossBonusRarityPct: toPct(bossBonusRarities, bossBonusDrops),
+    bossRelicDropPct: Number(((bossRelicDrops / runs) * 100).toFixed(2)),
+    totalGearDropsPerRun: (regularDrops + eliteDrops + bossGearDrops) / runs,
+  };
+}
+
 // ==================== 1. HARD INVARIANT ASSERTIONS ====================
 
-function runInvariantAssertions(): AssertionResult[] {
+function runInvariantAssertions(
+  lootSim: LootEconomySimResult
+): AssertionResult[] {
   const results: AssertionResult[] = [];
 
   // Assertion 1: -90% parent damage penalty strictly propagates to Depth 1 AND Depth 2 triggered children
   {
-    const wpn = makeOpenWeapon('sopwith_rivet', 'standard', 6); // 1.0x chassis
+    const wpn = makeOpenWeapon('sopwith_rivet', 'standard', 6, 1); // 1.0x chassis
     const minus90Mod: ModuleItem = {
       id: 'test_minus90',
       archetypeId: 'test_minus90',
       kind: 'modifier',
       rarity: 'standard',
+      itemLevel: 1,
       name: 'Test -90% Damper',
       shortCode: '-90%',
       summary: 'Synthetic -90% damage test modifier.',
@@ -228,8 +368,22 @@ function runInvariantAssertions(): AssertionResult[] {
     let firstViolation = '';
     for (let i = 0; i < 1000; i += 1) {
       const wave = 1 + (i % 10);
-      const wpn = rollWeaponDrop(wave);
+      const source: DropSource =
+        i % 10 === 0 ? 'boss' : i % 4 === 0 ? 'elite' : 'regular';
+      const expectedLevel = getEnemyLevel(
+        wave,
+        source === 'elite',
+        source === 'boss'
+      );
+      const wpn = rollWeaponDrop(expectedLevel, source);
       const lockKeys = Object.keys(wpn.lockedSlots).map(Number);
+
+      if (wpn.itemLevel !== expectedLevel) {
+        violations += 1;
+        if (!firstViolation) {
+          firstViolation = `Weapon iLvl mismatch: got ${wpn.itemLevel}, expected ${expectedLevel}`;
+        }
+      }
 
       if (lockKeys.length > MAX_RANDOM_WEAPON_LOCKS) {
         violations += 1;
@@ -238,6 +392,12 @@ function runInvariantAssertions(): AssertionResult[] {
 
       for (const pos of lockKeys) {
         const mod = wpn.lockedSlots[pos];
+        if (mod.itemLevel !== expectedLevel) {
+          violations += 1;
+          if (!firstViolation) {
+            firstViolation = `Locked module iLvl mismatch: got ${mod.itemLevel}, expected ${expectedLevel}`;
+          }
+        }
         if (mod.kind !== 'projectile') {
           let canFollowWithProj = false;
           for (let j = pos + 1; j < wpn.totalSlots; j += 1) {
@@ -341,12 +501,12 @@ function runInvariantAssertions(): AssertionResult[] {
 
   // Assertion 8: Armor & Evasion strictly never reach 100% + Boss Relic drop <= 10%
   {
-    const maxArmGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'armor', synergyId: null }), 'mythic');
+    const maxArmGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'armor', synergyId: null }), 'mythic', 7);
     const armProf = compileDefenseProfile(maxArmGrid, [createRelicItem('ironclad_bulwark')]);
     const armMit = computeArmorMitigation(armProf.armor, 10, armProf.armorCap);
     const extremeArmMit = computeArmorMitigation(999999, 1, 0.99);
 
-    const maxEvaGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'evasion', synergyId: null }), 'mythic');
+    const maxEvaGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'evasion', synergyId: null }), 'mythic', 7);
     const evaProf = compileDefenseProfile(maxEvaGrid, [createRelicItem('ghostwing_gyro')]);
     const evaChance = computeEvadeChance(evaProf.evasion, 10, evaProf.evasionCap);
     const extremeEva = computeEvadeChance(999999, 1, 0.99);
@@ -416,10 +576,11 @@ function runInvariantAssertions(): AssertionResult[] {
         { type: 'hull', synergyId: 'twin_keel_mount' }, // needs adj HUL, has none!
         { type: 'shield', synergyId: 'capacitor_link' }, // needs adj SHD, neighbors are HUL only!
       ],
-      'ace'
+      'ace',
+      3
     );
     const unactProf = compileDefenseProfile(unactivatedGrid, []);
-    const unactMetrics = evaluateDefenseMetrics(unactProf);
+    const unactMetrics = evaluateDefenseMetrics(unactProf, 3);
 
     // Properly arranged Synergy Grid (all 9 cubes satisfy their personal spatial rules!)
     const activatedGrid = makeDefenseGrid(
@@ -429,34 +590,19 @@ function runInvariantAssertions(): AssertionResult[] {
         { type: 'evasion', synergyId: 'wingtip_slipstream' }, // corner
         { type: 'armor', synergyId: 'riveted_seam' }, // adj to center armor
         { type: 'evasion', synergyId: 'wingtip_slipstream' }, // corner
-        { type: 'shield', synergyId: 'aegis_conductor' }, // adj to SHD (6) & HUL (7? wait: adj to 0 EVA, 4 ARM, 6 SHD -> make 0 SHD? Let's craft exact 9/9!)
+        { type: 'shield', synergyId: 'tri_phase_coil' }, // row 1: SHD, ARM, HUL
         { type: 'armor', synergyId: 'bulkhead_core' }, // interior
         { type: 'hull', synergyId: 'cross_spar_anchor' }, // adj to ARM (4) & SHD (8)
         { type: 'shield', synergyId: 'capacitor_link' }, // adj to SHD (3)
-        { type: 'hull', synergyId: 'twin_keel_mount' }, // adj to HUL? wait: cell 7 adj to 4,6,8
-        { type: 'shield', synergyId: 'tri_phase_coil' }, // row 2 has SHD, HUL, SHD -> use col 2: EVA, HUL, SHD (3 types!)
+        { type: 'hull', synergyId: 'reinforced_frame' }, // adj 3 cubes (4, 6, 8)
+        { type: 'shield', synergyId: 'aegis_conductor' }, // adj to HUL (5, 7)
       ],
-      'ace'
+      'ace',
+      3
     );
-    // Let's verify exact 9/9 spatial grid cleanly:
-    // R0: [0: EVA wingtip_slipstream (corner)] [1: ARM riveted_seam (adj 4 ARM)] [2: EVA wingtip_slipstream (corner)]
-    // R1: [3: SHD tri_phase_coil (row1: SHD,ARM,HUL)] [4: ARM bulkhead_core (interior)] [5: HUL cross_spar_anchor (adj 4 ARM, 8 SHD)]
-    // R2: [6: SHD capacitor_link (adj 3 SHD)] [7: HUL reinforced_frame (adj 4,6,8 -> 3 cubes!)] [8: SHD aegis_conductor (adj 5 HUL, 7 HUL)]
-    activatedGrid.cells[3] = createPowerCubeItem('shield', 'ace', {
-      allowAffix: false,
-      synergyId: 'tri_phase_coil',
-    });
-    activatedGrid.cells[7] = createPowerCubeItem('hull', 'ace', {
-      allowAffix: false,
-      synergyId: 'reinforced_frame',
-    });
-    activatedGrid.cells[8] = createPowerCubeItem('shield', 'ace', {
-      allowAffix: false,
-      synergyId: 'aegis_conductor',
-    });
 
     const actProf = compileDefenseProfile(activatedGrid, []);
-    const actMetrics = evaluateDefenseMetrics(actProf);
+    const actMetrics = evaluateDefenseMetrics(actProf, 3);
 
     // Plain High-Output 9-cube Ace Grid (zero synergy traits, boosted raw stats!)
     const plainGrid = makeDefenseGrid(
@@ -473,10 +619,11 @@ function runInvariantAssertions(): AssertionResult[] {
         { type: 'armor', synergyId: null },
         { type: 'evasion', synergyId: null },
       ],
-      'ace'
+      'ace',
+      3
     );
     const plainProf = compileDefenseProfile(plainGrid, []);
-    const plainMetrics = evaluateDefenseMetrics(plainProf);
+    const plainMetrics = evaluateDefenseMetrics(plainProf, 3);
 
     const ok =
       unactProf.activeSynergyCount === 0 &&
@@ -531,7 +678,8 @@ function runInvariantAssertions(): AssertionResult[] {
         { type: 'hull', synergyId: null }, // (3,2) Plain High-Output
         { type: 'evasion', synergyId: 'wingtip_slipstream' }, // (3,3) corner -> ACTIVE
       ],
-      'brass'
+      'brass',
+      3
     );
     const prof = compileDefenseProfile(grid4x4, []);
     const ok =
@@ -549,11 +697,303 @@ function runInvariantAssertions(): AssertionResult[] {
     });
   }
 
+  // Assertion 13: Item Level vs Rarity Strict Monotonicity across ALL 16 Modules, 6 Weapons, and 4 Power Cubes
+  // Rule: iLvl (L+1) Rarity R strictly beats BOTH iLvl L Rarity R AND iLvl L Rarity (R+1)
+  {
+    let checks = 0;
+    let violations = 0;
+    let firstViolation = '';
+
+    const modulePrimaryScore = (m: ModuleItem): number => {
+      if (m.kind === 'projectile') return m.baseDamage ?? 0;
+      if (m.kind === 'trigger') return m.triggerDamageMult ?? 0;
+      if (m.kind === 'multicast') return m.damageMult ?? 0;
+      // Modifiers: rapid_breech scales speedMult & negative cooldownDelta; all others scale damageMult
+      if (m.archetypeId === 'rapid_breech') {
+        return (m.speedMult ?? 1) - m.cooldownDelta * 4;
+      }
+      return m.damageMult ?? 1;
+    };
+
+    const sampleSynergyByType: Record<PowerCubeType, CubeSynergyId> = {
+      armor: 'riveted_seam',
+      evasion: 'wingtip_slipstream',
+      shield: 'capacitor_link',
+      hull: 'twin_keel_mount',
+    };
+
+    const cubePrimaryStat = (type: PowerCubeType, rarity: Rarity, level: number, plain: boolean): number => {
+      const c = createPowerCubeItem(type, rarity, {
+        allowAffix: false,
+        synergyId: plain ? null : sampleSynergyByType[type],
+        itemLevel: level,
+      });
+      return c.primaryValue;
+    };
+
+    for (let lvl = 1; lvl <= 7; lvl += 1) {
+      for (let rIdx = 0; rIdx < RARITY_ORDER.length - 1; rIdx += 1) {
+        const rLow = RARITY_ORDER[rIdx];
+        const rHigh = RARITY_ORDER[rIdx + 1];
+
+        // 16 Ordnance Modules
+        for (const arch of ALL_MODULE_ARCHETYPES) {
+          const baseItem = createModuleItem(arch, rLow, false, lvl);
+          const higherRarity = createModuleItem(arch, rHigh, false, lvl);
+          const higherLevel = createModuleItem(arch, rLow, false, lvl + 1);
+          const sBase = modulePrimaryScore(baseItem);
+          const sRar = modulePrimaryScore(higherRarity);
+          const sLvl = modulePrimaryScore(higherLevel);
+          checks += 1;
+          if (!(sLvl > sRar && sRar > sBase)) {
+            violations += 1;
+            if (!firstViolation) {
+              firstViolation = `Module ${arch} L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${sBase}, +Rar=${sRar}, +iLvl=${sLvl}`;
+            }
+          }
+        }
+
+        // 6 Weapon Chassis
+        for (const wArch of ALL_WEAPON_ARCHETYPES) {
+          const wBase = makeOpenWeapon(wArch, rLow, 4, lvl);
+          const wRar = makeOpenWeapon(wArch, rHigh, 4, lvl);
+          const wLvl = makeOpenWeapon(wArch, rLow, 4, lvl + 1);
+          checks += 1;
+          if (
+            !(
+              wLvl.baseStats.damageMult > wRar.baseStats.damageMult &&
+              wRar.baseStats.damageMult > wBase.baseStats.damageMult
+            )
+          ) {
+            violations += 1;
+            if (!firstViolation) {
+              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +iLvl=${wLvl.baseStats.damageMult}`;
+            }
+          }
+        }
+
+        // 4 Power Cube types (both Plain High-Output and Synergy-bearing)
+        for (const cType of ALL_CUBE_TYPES) {
+          for (const plain of [true, false]) {
+            const cBase = cubePrimaryStat(cType, rLow, lvl, plain);
+            const cRar = cubePrimaryStat(cType, rHigh, lvl, plain);
+            const cLvl = cubePrimaryStat(cType, rLow, lvl + 1, plain);
+            checks += 1;
+            if (!(cLvl > cRar && cRar > cBase)) {
+              violations += 1;
+              if (!firstViolation) {
+                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${cBase}, +Rar=${cRar}, +iLvl=${cLvl}`;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    results.push({
+      name: 'Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 26 item archetypes',
+      passed: violations === 0,
+      detail:
+        violations === 0
+          ? `${checks}/${checks} deterministic comparisons strictly monotonic (iLvl 1–8)`
+          : `${violations} violations (e.g. ${firstViolation})`,
+    });
+  }
+
+  // Assertion 14: Boss-Only Legendary Defensive Relics remain strictly timeless (no itemLevel)
+  {
+    let ok = true;
+    for (const relicId of ALL_RELIC_IDS) {
+      const a = createRelicItem(relicId);
+      const b = createRelicItem(relicId);
+      if (
+        'itemLevel' in a ||
+        a.rarity !== 'mythic' ||
+        a.summary !== b.summary ||
+        a.routeTag !== b.routeTag
+      ) {
+        ok = false;
+        break;
+      }
+    }
+    results.push({
+      name: 'Legendary Defensive Relics remain timeless (no itemLevel, invariant effects)',
+      passed: ok,
+      detail: `${ALL_RELIC_IDS.length}/${ALL_RELIC_IDS.length} Relics verified level-agnostic & Legendary`,
+    });
+  }
+
+  // Assertion 15: Enemy Level ↔ Item Level Coupling (Regular=W, Elite=W+1, Boss=W+2)
+  {
+    let ok = true;
+    let checkedDrops = 0;
+    for (let wave = 1; wave <= 10; wave += 1) {
+      const regLvl = getEnemyLevel(wave, false, false);
+      const eliteLvl = getEnemyLevel(wave, true, false);
+      const bossLvl = getEnemyLevel(wave, false, true);
+      if (regLvl !== wave || eliteLvl !== wave + 1 || bossLvl !== wave + 2) {
+        ok = false;
+      }
+
+      const pairs: Array<[number, DropSource]> = [
+        [regLvl, 'regular'],
+        [eliteLvl, 'elite'],
+        [bossLvl, 'boss'],
+      ];
+      for (const [lvl, src] of pairs) {
+        const w = rollWeaponDrop(lvl, src);
+        const m = rollModuleDrop(lvl, src);
+        const c = rollPowerCubeDrop(lvl, src);
+        checkedDrops += 3;
+        if (w.itemLevel !== lvl || m.itemLevel !== lvl || c.itemLevel !== lvl) {
+          ok = false;
+        }
+      }
+    }
+    results.push({
+      name: 'Enemy Level ↔ Item Level coupling: Regular=W, Elite=W+1, Boss=W+2 inherited by all gear drops',
+      passed: ok,
+      detail: `Waves 1–10 verified · ${checkedDrops}/${checkedDrops} rolled Weapons/Modules/Cubes matched enemy level`,
+    });
+  }
+
+  // Assertion 16: 10,000-Sortie Tight Loot Economy Monte Carlo Guardrails
+  {
+    const ok =
+      lootSim.regularDropRate >= 0.04 &&
+      lootSim.regularDropRate <= 0.07 &&
+      lootSim.regularLegendaryCount === 0 &&
+      lootSim.eliteDropRate >= 0.22 &&
+      lootSim.eliteDropRate <= 0.28 &&
+      lootSim.bossAvgGearDrops >= 1.25 &&
+      lootSim.bossAvgGearDrops <= 1.45 &&
+      lootSim.bossPrimaryAcePlusPct >= 70 &&
+      lootSim.bossRelicDropPct >= 6.5 &&
+      lootSim.bossRelicDropPct <= 9.5 &&
+      lootSim.totalGearDropsPerRun >= 2.8 &&
+      lootSim.totalGearDropsPerRun <= 4.6;
+
+    results.push({
+      name: '10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+)',
+      passed: ok,
+      detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}%, Boss=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace+, ${lootSim.bossRelicDropPct}% Relic), Total/5W=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
+    });
+  }
+
+  // Assertion 17: Multi-Level Offense & Defense Progression Sanity (Wave 1 Lv 1 -> Wave 10 Boss Lv 12)
+  {
+    // Wave 1 (Lv 1): Starter 3s Standard iLvl 1 vs Lv 1 Tabby (46 HP)
+    const w1Off = evaluateArchetypeCombo(
+      'W1 Starter',
+      makeOpenWeapon('sopwith_rivet', 'standard', 3, 1),
+      ['rivet_bolt', 'on_hit_trigger', 'arc_spark'],
+      'standard',
+      1
+    );
+    const w1TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 1) / Math.max(1, w1Off.metrics.singleTargetDps)).toFixed(2)
+    );
+
+    // Wave 5 Boss (Lv 7): Mid-Endgame 5s Ace iLvl 5 vs Lv 7 Baron (1,814 HP) + 9-cube Ace iLvl 5 Defense vs Lv 7 Heavy
+    const w5Off = evaluateArchetypeCombo(
+      'W5 Ace 5s',
+      makeOpenWeapon('brimstone_flak', 'ace', 5, 5),
+      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
+      'ace',
+      5
+    );
+    const w5BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 7) / Math.max(1, w5Off.metrics.singleTargetDps)).toFixed(1)
+    );
+    const w5DefGrid = makeDefenseGrid(
+      3,
+      3,
+      [
+        { type: 'evasion', synergyId: 'wingtip_slipstream' },
+        { type: 'armor', synergyId: 'riveted_seam' },
+        { type: 'evasion', synergyId: 'wingtip_slipstream' },
+        { type: 'shield', synergyId: 'tri_phase_coil' },
+        { type: 'armor', synergyId: 'bulkhead_core' },
+        { type: 'hull', synergyId: 'cross_spar_anchor' },
+        { type: 'shield', synergyId: 'capacitor_link' },
+        { type: 'hull', synergyId: 'reinforced_frame' },
+        { type: 'shield', synergyId: 'aegis_conductor' },
+      ],
+      'ace',
+      5
+    );
+    const w5DefMetrics = evaluateDefenseMetrics(compileDefenseProfile(w5DefGrid, []), 5, 7);
+    const w5BossHeavy = getScaledEnemyAttack('boss_heavy', 7);
+    const w5BossHeavyHits = Number((w5DefMetrics.heavyEhp / Math.max(1, w5BossHeavy.damage)).toFixed(1));
+
+    // Wave 10 Boss (Lv 12, Endless placeholder): Endgame 8s Legendary iLvl 10 vs Lv 12 Dreadnought (4,904 HP)
+    const w10Off = evaluateArchetypeCombo(
+      'W10 Leg 8s',
+      makeOpenWeapon('clockwork_rotary', 'mythic', 8, 10),
+      [
+        'heavy_brass',
+        'heavy_brass',
+        'whisker_seeker',
+        'sawtooth_disc',
+        'on_hit_trigger',
+        'heavy_brass',
+        'twin_barrel',
+        'incendiary_flare',
+      ],
+      'mythic',
+      10
+    );
+    const w10BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 12) / Math.max(1, w10Off.metrics.singleTargetDps)).toFixed(1)
+    );
+    const w10DefGrid = makeDefenseGrid(
+      3,
+      3,
+      [
+        { type: 'evasion', synergyId: 'wingtip_slipstream' },
+        { type: 'armor', synergyId: 'riveted_seam' },
+        { type: 'evasion', synergyId: 'wingtip_slipstream' },
+        { type: 'shield', synergyId: 'tri_phase_coil' },
+        { type: 'armor', synergyId: 'bulkhead_core' },
+        { type: 'hull', synergyId: 'cross_spar_anchor' },
+        { type: 'shield', synergyId: 'capacitor_link' },
+        { type: 'hull', synergyId: 'reinforced_frame' },
+        { type: 'shield', synergyId: 'aegis_conductor' },
+      ],
+      'mythic',
+      10
+    );
+    const w10DefProf = compileDefenseProfile(w10DefGrid, [
+      createRelicItem('tricore_regulator'),
+      createRelicItem('brass_aegis_fuse'),
+      createRelicItem('trench_coat_baffle'),
+    ]);
+    const w10DefMetrics = evaluateDefenseMetrics(w10DefProf, 10, 12);
+    const w10BossHeavy = getScaledEnemyAttack('boss_heavy', 12);
+    const w10BossHeavyHits = Number((w10DefMetrics.heavyEhp / Math.max(1, w10BossHeavy.damage)).toFixed(1));
+
+    const ok =
+      w1TabbyTtk <= 1.2 &&
+      w5BossTtk >= 4.0 &&
+      w5BossTtk <= 28.0 &&
+      w5BossHeavyHits >= 4.0 &&
+      w10BossTtk >= 1.5 &&
+      w10BossTtk <= 22.0 &&
+      w10BossHeavyHits >= 5.0;
+
+    results.push({
+      name: 'Multi-level Offense & Defense scaling sanity (Lv 1 Starter -> Lv 7 Baron -> Lv 12 Endless)',
+      passed: ok,
+      detail: `Lv1 Tabby=${w1TabbyTtk}s, Lv7 Baron=${w5BossTtk}s (${w5BossHeavyHits} heavy hits EHP), Lv12 Endless=${w10BossTtk}s (${w10BossHeavyHits} heavy hits EHP)`,
+    });
+  }
+
   return results;
 }
 
 interface EvaluatedDefenseBuild {
   label: string;
+  itemLevel: number;
   profile: CompiledDefenseProfile;
   metrics: DefenseTierMetrics;
 }
@@ -567,7 +1007,8 @@ function makeDefenseGrid(
   rows: number,
   cols: number,
   specs: Array<GridCellSpec | null>,
-  rarity: Rarity
+  rarity: Rarity,
+  itemLevel = 3
 ): DefenseGridState {
   return {
     rows,
@@ -577,6 +1018,7 @@ function makeDefenseGrid(
         ? createPowerCubeItem(s.type, rarity, {
             allowAffix: false,
             synergyId: s.synergyId,
+            itemLevel,
           })
         : null
     ),
@@ -599,18 +1041,21 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
   const specs: Array<{
     label: string;
     rarity: Rarity;
+    itemLevel: number;
     cells: Array<GridCellSpec | null>;
     relics: RelicId[];
   }> = [
     {
       label: 'Zero-Start Baseline (0 Cubes · 0 Relics)',
       rarity: 'standard',
+      itemLevel: 1,
       cells: Array(9).fill(null),
       relics: [],
     },
     {
-      label: 'Unactivated 9-Cube Synergy Grid (Ace · 0/9 Active)',
+      label: 'Unactivated 9-Cube Synergy Grid (Ace iLvl 3 · 0/9 Active)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'armor', synergyId: 'bulkhead_core' },
         { type: 'evasion', synergyId: 'wingtip_slipstream' },
@@ -625,8 +1070,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: [],
     },
     {
-      label: 'High-Output Plain Grid (9 Ace Plain · 0 Relics)',
+      label: 'High-Output Plain Grid (9 Ace Plain iLvl 3 · 0 Relics)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'armor', synergyId: null },
         { type: 'evasion', synergyId: null },
@@ -641,20 +1087,23 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: [],
     },
     {
-      label: 'Activated Hybrid Synergy Grid (9 Ace · 9/9 Active · 0 Relics)',
+      label: 'Activated Hybrid Synergy Grid (9 Ace iLvl 3 · 9/9 Active)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: activeHybridCells,
       relics: [],
     },
     {
-      label: 'Synergy Master Tri-Core (9 Ace · TriCore + Aegis + Baffle)',
+      label: 'Synergy Master Tri-Core (9 Ace iLvl 3 · TriCore + Aegis + Baffle)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: activeHybridCells,
       relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'],
     },
     {
-      label: 'Pure Armor Ironclad (9 Ace ARM · Bulwark + Baffle + Scarf)',
+      label: 'Pure Armor Ironclad (9 Ace ARM iLvl 3 · Bulwark + Baffle + Scarf)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'armor', synergyId: 'riveted_seam' },
         { type: 'armor', synergyId: 'riveted_seam' },
@@ -669,8 +1118,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['ironclad_bulwark', 'trench_coat_baffle', 'aces_silk_scarf'],
     },
     {
-      label: 'Evasion Ghostwing (6 EVA / 3 SHD Ace · Ghostwing + Dynamo + Scarf)',
+      label: 'Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 3 · Ghostwing + Dynamo + Scarf)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'evasion', synergyId: 'wingtip_slipstream' },
         { type: 'evasion', synergyId: 'drafting_pair' },
@@ -685,8 +1135,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['ghostwing_gyro', 'aether_dynamo', 'aces_silk_scarf'],
     },
     {
-      label: 'Pure Shield Dynamo (9 Ace SHD · Dynamo + Aegis + Siphon)',
+      label: 'Pure Shield Dynamo (9 Ace SHD iLvl 3 · Dynamo + Aegis + Siphon)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'shield', synergyId: 'capacitor_link' },
         { type: 'shield', synergyId: 'aegis_conductor' },
@@ -701,8 +1152,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['aether_dynamo', 'brass_aegis_fuse', 'clockwork_siphon'],
     },
     {
-      label: 'Hull Dreadnought (6 HUL / 3 ARM Ace · Rivets + Baffle + Scarf)',
+      label: 'Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 3 · Rivets + Baffle + Scarf)',
       rarity: 'ace',
+      itemLevel: 3,
       cells: [
         { type: 'hull', synergyId: 'twin_keel_mount' },
         { type: 'hull', synergyId: 'reinforced_frame' },
@@ -717,19 +1169,20 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['dreadnought_rivets', 'trench_coat_baffle', 'aces_silk_scarf'],
     },
     {
-      label: 'Endgame Legendary Synergy (9 Mythic · TriCore + Aegis + Baffle)',
+      label: 'Endgame Legendary Synergy (9 Mythic iLvl 7 · TriCore + Aegis + Baffle)',
       rarity: 'mythic',
+      itemLevel: 7,
       cells: activeHybridCells,
       relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'],
     },
   ];
 
   return specs.map((s) => {
-    const grid = makeDefenseGrid(3, 3, s.cells, s.rarity);
+    const grid = makeDefenseGrid(3, 3, s.cells, s.rarity, s.itemLevel);
     const relics = s.relics.map((id) => createRelicItem(id));
     const profile = compileDefenseProfile(grid, relics);
-    const metrics = evaluateDefenseMetrics(profile, 3);
-    return { label: s.label, profile, metrics };
+    const metrics = evaluateDefenseMetrics(profile, 3, 7);
+    return { label: s.label, itemLevel: s.itemLevel, profile, metrics };
   });
 }
 
@@ -740,62 +1193,71 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
     label: string;
     weaponArch: string;
     rarity: Rarity;
+    itemLevel: number;
     slots: number;
     combo: string[];
   }> = [
     {
-      label: 'Starter 3s · Rivet → On-Hit → Arc',
+      label: 'Starter 3s (iLvl 1) · Rivet → On-Hit → Arc',
       weaponArch: 'sopwith_rivet',
       rarity: 'standard',
+      itemLevel: 1,
       slots: 3,
       combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'],
     },
     {
-      label: 'Early 3s · Twin + Heavy + Flak',
+      label: 'Early 3s (iLvl 1) · Twin + Heavy + Flak',
       weaponArch: 'sopwith_rivet',
       rarity: 'standard',
+      itemLevel: 1,
       slots: 3,
       combo: ['twin_barrel', 'heavy_brass', 'flak_canister'],
     },
     {
-      label: 'Early 3s · Flak → On-Kill → Flak',
+      label: 'Early 3s (iLvl 1) · Flak → On-Kill → Flak',
       weaponArch: 'brimstone_flak',
       rarity: 'standard',
+      itemLevel: 1,
       slots: 3,
       combo: ['flak_canister', 'on_kill_trigger', 'flak_canister'],
     },
     {
-      label: 'Early 3s · Rivet → 0.45s Fuse → Sawtooth',
+      label: 'Early 3s (iLvl 1) · Rivet → 0.45s Fuse → Sawtooth',
       weaponArch: 'sopwith_rivet',
       rarity: 'standard',
+      itemLevel: 1,
       slots: 3,
       combo: ['rivet_bolt', 'fuse_timer_trigger', 'sawtooth_disc'],
     },
     {
-      label: 'Mid 4s · Homing + Tri-Fan + Arc',
+      label: 'Mid 4s (iLvl 3) · Homing + Tri-Fan + Arc',
       weaponArch: 'valkyrie_seeker',
       rarity: 'brass',
+      itemLevel: 3,
       slots: 4,
       combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'],
     },
     {
-      label: 'Mid 5s · Heavy + Rivet → On-Hit → Twin + Flak',
+      label: 'Mid 5s (iLvl 5) · Heavy + Rivet → On-Hit → Twin + Flak',
       weaponArch: 'brimstone_flak',
       rarity: 'ace',
+      itemLevel: 5,
       slots: 5,
       combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
     },
     {
-      label: 'Mid 5s · Pierce + Sawtooth → On-Kill → Nova + Flare',
+      label: 'Mid 5s (iLvl 5) · Pierce + Sawtooth → On-Kill → Nova + Flare',
       weaponArch: 'sparkcoil_detonator',
       rarity: 'ace',
+      itemLevel: 5,
       slots: 5,
       combo: ['piercing_nose', 'sawtooth_disc', 'on_kill_trigger', 'brass_nova', 'incendiary_flare'],
     },
     {
-      label: 'Endgame 8s Boss · Heavy ×2 + Homing + Saw → Hit → Heavy + Twin + Flare',
+      label: 'Endgame 8s Boss (iLvl 7) · Heavy ×2 + Homing + Saw → Hit → Heavy + Twin + Flare',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
+      itemLevel: 7,
       slots: 8,
       combo: [
         'heavy_brass',
@@ -809,9 +1271,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Endgame 8s Swarm · Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
+      label: 'Endgame 8s Swarm (iLvl 7) · Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
+      itemLevel: 7,
       slots: 8,
       combo: [
         'piercing_nose',
@@ -825,9 +1288,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Endgame 8s Stress · Nova + Arc → Hit → Nova + Arc → Hit → Saw',
+      label: 'Endgame 8s Stress (iLvl 7) · Nova + Arc → Hit → Nova + Arc → Hit → Saw',
       weaponArch: 'sparkcoil_detonator',
       rarity: 'mythic',
+      itemLevel: 7,
       slots: 8,
       combo: [
         'brass_nova',
@@ -845,9 +1309,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
   return specs.map((s) =>
     evaluateArchetypeCombo(
       s.label,
-      makeOpenWeapon(s.weaponArch, s.rarity, s.slots),
+      makeOpenWeapon(s.weaponArch, s.rarity, s.slots, s.itemLevel),
       s.combo,
-      s.rarity
+      s.rarity,
+      s.itemLevel
     )
   );
 }
@@ -989,9 +1454,9 @@ function sweepBeamSearch(
       const tailKind = MODULE_BLUEPRINTS[cand.seq[cand.seq.length - 1]].kind;
       const probeSeq =
         tailKind === 'projectile' ? cand.seq : [...cand.seq, 'flak_canister'];
-      const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, probeSeq.length);
+      const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, probeSeq.length, weapon.itemLevel);
       const metrics = evaluateCastPlan(
-        compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity)),
+        compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity, weapon.itemLevel)),
         probeWpn
       );
       return { cand, st: metrics.singleTargetDps, sw: metrics.swarmDps };
@@ -1041,22 +1506,25 @@ function renderBuildRow(b: EvaluatedBuild, rank?: number): string {
 function main(): void {
   const startMs = Date.now();
 
+  // 0. 10,000-Sortie Tight Loot Economy Monte Carlo
+  const lootSim = simulateTightLootEconomy(10000);
+
   // 1. Hard invariants
-  const assertions = runInvariantAssertions();
+  const assertions = runInvariantAssertions(lootSim);
   const allPassed = assertions.every((a) => a.passed);
 
   // 2. Curated benchmarks (Offense + Defense)
   const curated = runCuratedBenchmarks();
   const defenseBenchmarks = runDefenseBenchmarks();
 
-  // 3. Automated combinatorial discovery
-  const std3Weapon = makeOpenWeapon('sopwith_rivet', 'standard', 3);
+  // 3. Automated combinatorial discovery (Stage-matched iLvls: 3s=iLvl 1, 5s=iLvl 5, 8s=iLvl 7)
+  const std3Weapon = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
   const std3Pool = sweepExhaustive3Slot(std3Weapon, 'standard');
 
-  const ace5Weapon = makeOpenWeapon('valkyrie_seeker', 'ace', 5);
+  const ace5Weapon = makeOpenWeapon('valkyrie_seeker', 'ace', 5, 5);
   const ace5Pool = sweepBeamSearch(ace5Weapon, 'ace', 5, 75);
 
-  const leg8Weapon = makeOpenWeapon('clockwork_rotary', 'mythic', 8);
+  const leg8Weapon = makeOpenWeapon('clockwork_rotary', 'mythic', 8, 7);
   const leg8Pool = sweepBeamSearch(leg8Weapon, 'mythic', 8, 70);
 
   const sortST = (arr: EvaluatedBuild[]) =>
@@ -1153,19 +1621,73 @@ function main(): void {
     }
   }
 
+  // 6. Build Section 9: Item Level vs Rarity Power Ladder (iLvl 1-10)
+  const powerLadderRows: string[] = [];
+  for (let lvl = 1; lvl <= 10; lvl += 1) {
+    const cells = RARITY_ORDER.map((r) => {
+      const mult = getItemPowerScale(lvl, r).toFixed(2);
+      const rvt = createModuleItem('rivet_bolt', r, false, lvl).baseDamage ?? 0;
+      const arm = createPowerCubeItem('armor', r, { allowAffix: false, synergyId: null, itemLevel: lvl }).armorAdd;
+      return `**${mult}×** (${rvt} dmg · ${arm} ARM)`;
+    });
+    powerLadderRows.push(`| iLvl ${lvl} | ${cells.join(' | ')} |`);
+  }
+
+  // 7. Build Section 11: Multi-Stage Level Progression Matrix (Lv 1 -> Lv 12)
+  const stageRows = [
+    { wave: 'Wave 1', enemy: 'Tabby Scout (Regular)', lvl: getEnemyLevel(1, false, false), hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
+    { wave: 'Wave 3', enemy: 'Calico Bomber (Regular)', lvl: getEnemyLevel(3, false, false), hp: getCanonicalEnemyHp('calico_bomber', 3), atkKind: 'calico_bomb' as const, loadLabel: 'Mid 4s · Brass iLvl 3', wArch: 'valkyrie_seeker', rar: 'brass' as Rarity, slots: 4, iLvl: 3, combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
+    { wave: 'Wave 4', enemy: 'Siamese Sniper (Elite)', lvl: getEnemyLevel(4, true, false), hp: getCanonicalEnemyHp('siamese_sniper', 5, true), atkKind: 'siamese_needle' as const, loadLabel: 'Mid 5s · Ace iLvl 4', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 4, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 6, relics: [] as RelicId[] },
+    { wave: 'Wave 5', enemy: 'Baron von Whiskers (Boss)', lvl: getEnemyLevel(5, false, true), hp: getCanonicalEnemyHp('boss_zeppelin', 7), atkKind: 'boss_heavy' as const, loadLabel: 'Pre-Boss 5s · Ace iLvl 5', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 5, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 9, relics: [] as RelicId[] },
+    { wave: 'Wave 10 *(Endless Placeholder)*', enemy: 'Dreadnought Boss (Endless)', lvl: getEnemyLevel(10, false, true), hp: getCanonicalEnemyHp('boss_zeppelin', 12), atkKind: 'boss_heavy' as const, loadLabel: 'Endgame 8s · Leg iLvl 10', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 10, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
+  ].map((st) => {
+    const atk = getScaledEnemyAttack(st.atkKind, st.lvl);
+    const off = evaluateArchetypeCombo(
+      st.loadLabel,
+      makeOpenWeapon(st.wArch, st.rar, st.slots, st.iLvl),
+      st.combo,
+      st.rar,
+      st.iLvl
+    );
+    const ttk = (st.hp / Math.max(1, off.metrics.singleTargetDps)).toFixed(1);
+    const baseSpecs: GridCellSpec[] = [
+      { type: 'evasion', synergyId: 'wingtip_slipstream' },
+      { type: 'armor', synergyId: 'riveted_seam' },
+      { type: 'evasion', synergyId: 'wingtip_slipstream' },
+      { type: 'shield', synergyId: 'tri_phase_coil' },
+      { type: 'armor', synergyId: 'bulkhead_core' },
+      { type: 'hull', synergyId: 'cross_spar_anchor' },
+      { type: 'shield', synergyId: 'capacitor_link' },
+      { type: 'hull', synergyId: 'reinforced_frame' },
+      { type: 'shield', synergyId: 'aegis_conductor' },
+    ];
+    const sampleSpecs: Array<GridCellSpec | null> = baseSpecs.map((cell, idx) =>
+      idx < st.cubes ? cell : null
+    );
+    const defGrid = makeDefenseGrid(3, 3, sampleSpecs, st.rar, st.iLvl);
+    const defProf = compileDefenseProfile(defGrid, st.relics.map((id) => createRelicItem(id)));
+    const defM = evaluateDefenseMetrics(defProf, st.lvl, st.lvl);
+    const refEhp = st.atkKind === 'boss_heavy' || st.atkKind === 'siamese_needle' ? defM.heavyEhp : defM.swarmEhp;
+    return `| ${st.wave} | ${st.enemy} | **Lv ${st.lvl}** (drops iLvl ${st.lvl}) | ${st.hp} HP | ${atk.damage} dmg / ${atk.accuracy} acc | ${st.loadLabel} | **${ttk}s** (${off.metrics.singleTargetDps} DPS) | **${refEhp} EHP** (${st.cubes} cubes) |`;
+  });
+
   const elapsedMs = Date.now() - startMs;
+
+  const w3SwarmAtk = getScaledEnemyAttack('calico_bomb', 3);
+  const w5BossHeavyAtk = getScaledEnemyAttack('boss_heavy', 7);
 
   // Build Markdown Report
   const lines: string[] = [
     '# Winghound — Automated Balance & Theorycraft Report',
     '',
-    `> Generated automatically via \`npm run balance\` in **${elapsedMs}ms** · Evaluated **${std3Pool.length + ace5Pool.length + leg8Pool.length + curated.length}** builds directly through the production chain compiler.`,
+    `> Generated automatically via \`npm run balance\` in **${elapsedMs}ms** · Evaluated **${std3Pool.length + ace5Pool.length + leg8Pool.length + curated.length}** builds + **${lootSim.runs.toLocaleString()}** 5-wave loot sorties directly through the production compilers.`,
     '',
-    '## Benchmark Enemy HP Calibration',
-    `- **Wave 1 Tabby Scout**: ${BENCHMARK_HP.wave1Tabby} HP`,
-    `- **Wave 3 Calico Bomber**: ${BENCHMARK_HP.wave3Calico} HP`,
-    `- **Swarm Pack Model**: ${BENCHMARK_HP.swarmPackSize} enemies @ ${BENCHMARK_HP.swarmAvgEnemy} avg HP`,
-    `- **Wave 5 Boss (Baron von Whiskers)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
+    '## Benchmark Enemy Level & HP Calibration',
+    `- **Wave 1 Tabby Scout (Lv 1)**: ${BENCHMARK_HP.wave1Tabby} HP`,
+    `- **Wave 3 Calico Bomber (Lv 3)**: ${BENCHMARK_HP.wave3Calico} HP`,
+    `- **Swarm Pack Model (Lv 3)**: ${BENCHMARK_HP.swarmPackSize} enemies @ ${BENCHMARK_HP.swarmAvgEnemy} avg HP`,
+    `- **Wave 5 Boss — Baron von Whiskers (Lv 7)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
+    `- **Wave 10 Boss — Endless Dreadnought Placeholder (Lv 12)**: ${BENCHMARK_HP.wave10Boss} HP`,
     '',
     '## 1. Automated Regression Invariants',
     '',
@@ -1187,7 +1709,7 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- |',
     ...curated.map((b) => renderBuildRow(b)),
     '',
-    `## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · ${std3Pool.length} legal combos)`,
+    `## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · iLvl 1 · ${std3Pool.length} legal combos)`,
     '',
     '### Top Single-Target (Boss)',
     '| # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |',
@@ -1204,7 +1726,7 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...bot3.map((b, i) => renderBuildRow(b, i + 1)),
     '',
-    `## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · ${ace5Pool.length} beam candidates)`,
+    `## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 5 · ${ace5Pool.length} beam candidates)`,
     '',
     '### Top Single-Target (Boss)',
     '| # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |',
@@ -1216,7 +1738,7 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...top5SW.map((b, i) => renderBuildRow(b, i + 1)),
     '',
-    `## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · ${leg8Pool.length} beam candidates)`,
+    `## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 7 · ${leg8Pool.length} beam candidates)`,
     '',
     '### Top Single-Target (Boss)',
     '| # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |',
@@ -1250,7 +1772,7 @@ function main(): void {
     '',
     '## 8. Internal Defense Archetype Matrix (Effective HP & Defense Tiers)',
     '',
-    '> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Wave 3 Swarm pellets (18 dmg / 128 acc) and Wave 3 Heavy/Boss salvos (59 dmg / 203 acc).',
+    `> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Wave 3 Swarm salvos (${w3SwarmAtk.damage} dmg / ${w3SwarmAtk.accuracy} acc) and Wave 5 Boss Lv 7 Heavy salvos (${w5BossHeavyAtk.damage} dmg / ${w5BossHeavyAtk.accuracy} acc).`,
     '',
     '| Defense Loadout | Pool (Hull+ES) | ARM / EVA | Swarm EHP | Heavy/Boss EHP | Composite | Max Safe Hit | Synergies | Role |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -1259,6 +1781,34 @@ function main(): void {
       const m = d.metrics;
       return `| ${d.label} | ${p.maxHull}+${p.maxShield} | ${m.swarmArmorMitPct}% / ${m.swarmEvadePct}% | **${m.swarmEhp}** (${m.swarmTier}) | **${m.heavyEhp}** (${m.heavyTier}) | **${m.compositeEhp}** (${m.overallTier}) | ${m.maxSafeHit} | ${p.activeSynergyCount}/${p.totalSynergyCubes} Syn · ${p.plainCubeCount} Plain | ${m.archetypeRole} |`;
     }),
+    '',
+    '## 9. Item Level vs. Rarity Power Ladder (iLvl 1–10)',
+    '',
+    `> Scaling rule: **+20% compounding per iLvl** vs. **~14% per Rarity step** (${RARITY_ORDER.map((r) => `${RARITY_META[r].label} ${RARITY_META[r].statScale.toFixed(2)}×`).join(' / ')}). Every \`iLvl (L+1)\` item of rarity \`R\` strictly beats both \`iLvl L\` of rarity \`R\` (+20%) and \`iLvl L\` of rarity \`R+1\` (+5.2%–5.4%). Relics remain timeless (excluded from iLvl).`,
+    '',
+    '| Item Level | Standard (1.00×) | Brass-Forged (1.14×) | Ace-Grade (1.30×) | Legendary (1.48×) |',
+    '| --- | --- | --- | --- | --- |',
+    ...powerLadderRows,
+    '',
+    `## 10. Simulated 5-Wave Tight Loot Economy (${lootSim.runs.toLocaleString()} Sorties)`,
+    '',
+    `> Modeled across Waves 1–4 (${lootSim.regularKillsPerRun} regular mobs + ${lootSim.eliteKillsPerRun} Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **${lootSim.totalGearDropsPerRun.toFixed(2)}** (plus **${lootSim.bossRelicDropPct}%** chance for a timeless Boss Relic).`,
+    '',
+    '| Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    `| Regular Squadron (${lootSim.regularKillsPerRun} kills) | ${(lootSim.regularDropRate * 100).toFixed(2)}% | ${lootSim.regularAvgDropsPerRun.toFixed(2)} | ${lootSim.regularRarityPct.standard}% | ${lootSim.regularRarityPct.brass}% | ${lootSim.regularRarityPct.ace}% | ${lootSim.regularRarityPct.mythic}% | Wave N |`,
+    `| Elite Ace (${lootSim.eliteKillsPerRun} kills) | ${(lootSim.eliteDropRate * 100).toFixed(1)}% | ${lootSim.eliteAvgDropsPerRun.toFixed(2)} | ${lootSim.eliteRarityPct.standard}% | ${lootSim.eliteRarityPct.brass}% | ${lootSim.eliteRarityPct.ace}% | ${lootSim.eliteRarityPct.mythic}% | Wave N + 1 |`,
+    `| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | ${lootSim.bossPrimaryRarityPct.standard}% | ${lootSim.bossPrimaryRarityPct.brass}% | ${lootSim.bossPrimaryRarityPct.ace}% | ${lootSim.bossPrimaryRarityPct.mythic}% | Wave N + 2 |`,
+    `| Boss Bonus Spoil (35% roll) | 35.0% | ${(lootSim.bossAvgGearDrops - 1).toFixed(2)} | ${lootSim.bossBonusRarityPct.standard}% | ${lootSim.bossBonusRarityPct.brass}% | ${lootSim.bossBonusRarityPct.ace}% | ${lootSim.bossBonusRarityPct.mythic}% | Wave N + 2 |`,
+    `| Boss Timeless Relic Roll | ${lootSim.bossRelicDropPct}% | ${(lootSim.bossRelicDropPct / 100).toFixed(2)} | — | — | — | 100.0% | Timeless |`,
+    '',
+    '## 11. Level-Scaled Enemy, Boss & Multi-Stage Progression Matrix (Lv 1 → Lv 12)',
+    '',
+    '> Wave 10 (*Endless Escalation*) is currently a placeholder benchmark target validating long-term scaling curves before an Endless mode is implemented.',
+    '',
+    '| Stage | Enemy Benchmark | Level & Drop iLvl | Enemy HP | Scaled Attack | Stage-Matched Loadout | Offense TTK | Defense EHP |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...stageRows,
     '',
   ];
 
@@ -1274,7 +1824,10 @@ function main(): void {
     console.log(`  [${a.passed ? 'PASS' : 'FAIL'}] ${a.name} — ${a.detail}`);
   }
   console.log(
-    `\nEvaluated ${std3Pool.length} (3s) + ${ace5Pool.length} (5s) + ${leg8Pool.length} (8s) + ${curated.length} curated builds.`
+    `\nEvaluated ${std3Pool.length} (3s iLvl 1) + ${ace5Pool.length} (5s iLvl 5) + ${leg8Pool.length} (8s iLvl 7) + ${curated.length} curated builds.`
+  );
+  console.log(
+    `Tight Loot Economy (${lootSim.runs.toLocaleString()} runs): Mob=${(lootSim.regularDropRate * 100).toFixed(2)}%, Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}%, Boss=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace+), Total/5W=${lootSim.totalGearDropsPerRun.toFixed(2)}`
   );
   console.log(
     `Top 3s Boss : ${top3ST[0].label} -> ${top3ST[0].metrics.singleTargetDps} DPS (${top3ST[0].metrics.singleTier}, Boss ${top3ST[0].metrics.bossTtkSec}s)`
@@ -1288,7 +1841,7 @@ function main(): void {
   console.log(
     `Top 8s Swarm: ${top8SW[0].label} -> ${top8SW[0].metrics.swarmDps} DPS (${top8SW[0].metrics.swarmTier})`
   );
-  console.log('\nInternal Defense Benchmarks (Wave 3 EHP):');
+  console.log('\nInternal Defense Benchmarks (Wave 3 Swarm / Wave 5 Boss Lv 7 Heavy):');
   for (const d of defenseBenchmarks) {
     console.log(
       `  ${d.label}: Swarm=${d.metrics.swarmEhp} (${d.metrics.swarmTier}), Heavy=${d.metrics.heavyEhp} (${d.metrics.heavyTier}), Comp=${d.metrics.compositeEhp} (${d.metrics.overallTier})`

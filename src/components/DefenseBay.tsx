@@ -372,7 +372,7 @@ export function DefenseBay({
                     if (cube) {
                       if (cube.synergy) {
                         setHoveredDesc({
-                          title: `${cube.name} · ${cube.synergy.name}`,
+                          title: `${cube.name} · iLvl ${cube.itemLevel} · ${cube.synergy.name}`,
                           body: `${cube.synergy.conditionText} Reward: ${cube.synergy.bonusText}.`,
                           extra: isSynergyActive
                             ? `SYNERGY ACTIVE (+${Math.round((mult - 1) * 100)}% primary)${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`
@@ -381,7 +381,7 @@ export function DefenseBay({
                         });
                       } else {
                         setHoveredDesc({
-                          title: `${cube.name} (High-Output ${rarityMeta?.label})`,
+                          title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta?.label})`,
                           body: cube.summary,
                           extra: cube.affixLabel
                             ? `High-Output Plain Cube · Affix: ${cube.affixLabel}`
@@ -427,7 +427,7 @@ export function DefenseBay({
                       {isSynergyActive && (
                         <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041] shrink-0" />
                       )}
-                      {cube ? cube.shortCode : `#${idx + 1}`}
+                      {cube ? `${cube.shortCode} · iLvl ${cube.itemLevel}` : `#${idx + 1}`}
                     </span>
                     {cube && !readOnly && (
                       <button
@@ -576,7 +576,7 @@ export function DefenseBay({
                           {relic.name}
                         </div>
                         <div className="text-[10px] text-amber-300 mt-0.5">
-                          {relic.routeTag}
+                          {relic.routeTag} · Timeless
                         </div>
                       </div>
                     ) : (
@@ -814,13 +814,13 @@ export function DefenseBay({
                         setHoveredDesc(
                           cube.synergy
                             ? {
-                                title: `${cube.name} · ${cube.synergy.name}`,
+                                title: `${cube.name} · iLvl ${cube.itemLevel} · ${cube.synergy.name}`,
                                 body: `${cube.synergy.conditionText} Reward: ${cube.synergy.bonusText}.`,
                                 extra: cube.affixLabel,
                                 extraTone: 'gold',
                               }
                             : {
-                                title: `${cube.name} (High-Output ${rarityMeta.label})`,
+                                title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label})`,
                                 body: cube.summary,
                                 extra: cube.affixLabel ?? 'High-Output Plain Cube — boosted base stats.',
                                 extraTone: 'emerald',
@@ -848,7 +848,7 @@ export function DefenseBay({
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] mt-1">
-                        <span className={cubeMeta.textClass}>{cubeMeta.shortLabel}</span>
+                        <span className="font-mono-tabular text-[#D4A048]">iLvl {cube.itemLevel}</span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
                         <span className={rarityMeta.textClass}>{rarityMeta.label}</span>
                         {!cube.synergy && (
@@ -920,7 +920,7 @@ export function DefenseBay({
                       <div className="flex items-center gap-1.5 text-[11px] mt-1">
                         <span className="text-amber-300">{relic.routeTag}</span>
                         <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span className="text-emerald-300">Legendary Relic</span>
+                        <span className="text-emerald-300">Timeless Relic</span>
                       </div>
                       <p className="text-[11px] text-[#CBD5E1] mt-1.5 leading-snug">
                         {relic.summary}

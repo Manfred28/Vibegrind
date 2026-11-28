@@ -138,6 +138,8 @@ export function HudOverlay({
               {hud.isEndless ? `W${hud.wave}` : `W${hud.wave}/5`}
             </span>
             <span aria-hidden="true" className="text-[#64748B]">·</span>
+            <span className="text-amber-300 font-semibold">Lv {hud.waveEnemyLevel}</span>
+            <span aria-hidden="true" className="text-[#64748B]">·</span>
             <span className="hidden sm:inline">Hostiles {hud.enemiesRemaining}</span>
             <span className="sm:hidden">{hud.enemiesRemaining} left</span>
             <span aria-hidden="true" className="text-[#64748B]">·</span>
@@ -154,7 +156,7 @@ export function HudOverlay({
                   {hud.boss.name}
                 </span>
                 <span className="font-mono-tabular text-rose-300 shrink-0">
-                  P{hud.boss.phase}/3 · {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
+                  Lv {hud.boss.level} · P{hud.boss.phase}/3 · {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
                 </span>
               </div>
               <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
@@ -238,6 +240,10 @@ export function HudOverlay({
             <div className="flex items-center gap-2 min-w-0">
               <span className={`text-xs font-semibold truncate ${weaponMeta.textClass}`}>
                 {weapon.name}
+              </span>
+              <span aria-hidden="true" className="text-[#64748B] text-xs">·</span>
+              <span className="text-[11px] font-mono-tabular text-[#D4A048] shrink-0">
+                iLvl {weapon.itemLevel}
               </span>
               <span aria-hidden="true" className="text-[#64748B] text-xs">·</span>
               <span className="text-[11px] font-mono-tabular text-[#9AA5B8] shrink-0">
@@ -329,6 +335,14 @@ export function HudOverlay({
                         ? 'Cube'
                         : 'Module'}
                 </span>
+                {t.itemLevel !== undefined && (
+                  <>
+                    <span aria-hidden="true" className="text-[#64748B]">·</span>
+                    <span className="font-mono-tabular text-[#D4A048] shrink-0">
+                      iLvl {t.itemLevel}
+                    </span>
+                  </>
+                )}
                 <span aria-hidden="true" className="text-[#64748B]">·</span>
                 <span className="text-[#F4EFE6] truncate max-w-[150px] sm:max-w-none">
                   {t.label}

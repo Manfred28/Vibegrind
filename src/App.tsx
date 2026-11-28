@@ -51,6 +51,7 @@ const INITIAL_HUD: HudSnapshot = {
   hasSilkScarf: false,
   scarfCooldownSec: 0,
   wave: 1,
+  waveEnemyLevel: 1,
   isEndless: false,
   enemiesRemaining: 0,
   score: 0,
@@ -228,6 +229,7 @@ export default function App() {
               label: payload.weapon.name,
               rarity: payload.weapon.rarity,
               kind: 'weapon',
+              itemLevel: payload.weapon.itemLevel,
               timestamp: Date.now(),
             },
           ]);
@@ -240,6 +242,7 @@ export default function App() {
               label: payload.cube.name,
               rarity: payload.cube.rarity,
               kind: 'cube',
+              itemLevel: payload.cube.itemLevel,
               timestamp: Date.now(),
             },
           ]);
@@ -264,6 +267,7 @@ export default function App() {
               label: payload.module.name,
               rarity: payload.module.rarity,
               kind: 'module',
+              itemLevel: payload.module.itemLevel,
               timestamp: Date.now(),
             },
           ]);
