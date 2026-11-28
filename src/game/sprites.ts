@@ -7,6 +7,7 @@ export type UnitSpriteKey =
   | 'tabby_scout'
   | 'calico_bomber'
   | 'siamese_sniper'
+  | 'treasure_cat'
   | 'boss_zeppelin';
 
 export interface UnitSpriteAsset {
@@ -56,6 +57,12 @@ const UNIT_SPRITE_MANIFEST: Record<
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.64,
+  },
+  treasure_cat: {
+    src: './src/assets/images/cat_treasure_persian_1795865111285.jpg',
+    maxDim: 320,
+    pivotX: 0.5,
+    pivotY: 0.54,
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',

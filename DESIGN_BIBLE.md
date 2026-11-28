@@ -111,6 +111,7 @@ All generated unit sprites **must** follow this exact specification so they inte
 | Tabby Scout | `./src/assets/images/cat_tabby_scout_1795831762437.jpg` | 1:1 | Down (6:00) |
 | Calico Bomber | `./src/assets/images/cat_calico_bomber_1795831763663.jpg` | 1:1 | Down (6:00) |
 | Siamese Sniper | `./src/assets/images/cat_siamese_sniper_1795831764816.jpg` | 1:1 | Down (6:00) |
+| Gilded Persian (Treasure Cat) | `./src/assets/images/cat_treasure_persian_1795865111285.jpg` | 1:1 | Down (6:00) |
 | Baron von Whiskers | `./src/assets/images/cat_boss_baron_1795831768647.jpg` | 4:3 | Down (6:00) |
 
 ---

@@ -7,6 +7,7 @@ export type EnemyArchetypeKind =
   | 'tabby_scout'
   | 'calico_bomber'
   | 'siamese_sniper'
+  | 'treasure_cat'
   | 'boss_zeppelin';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
@@ -74,6 +75,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   tabby_scout: 52,
   calico_bomber: 120,
   siamese_sniper: 78,
+  treasure_cat: 420, // Chunky crossing loot smuggler: focus-fire check scaled per Boss Tier
   boss_zeppelin: 2400, // Lv 1 (W5 Baron): 2,400 HP; Lv 2 (W10): 4,920 HP; Lv 5 (W25): 42,386 HP
 };
 
@@ -162,9 +164,21 @@ export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, numb
 
 export function rollRarityForSource(
   source: RarityRollSource,
-  minRarity?: Rarity
+  minRarity?: Rarity,
+  luckBoost = 0
 ): Rarity {
-  const weights = SOURCE_RARITY_WEIGHTS[source];
+  const baseWeights = SOURCE_RARITY_WEIGHTS[source];
+  const luck = Math.max(0, Math.min(1, luckBoost));
+
+  // Optional modifier luck shifts a fraction of Standard weight upward into Brass/Ace
+  const shiftedStandard = baseWeights.standard * luck;
+  const weights: Record<Rarity, number> = {
+    standard: baseWeights.standard - shiftedStandard,
+    brass: baseWeights.brass + shiftedStandard * 0.72,
+    ace: baseWeights.ace + shiftedStandard * 0.25 + (source === 'elite' ? luck * 6 : 0),
+    mythic: baseWeights.mythic + shiftedStandard * 0.03 + (source === 'elite' ? luck * 2 : 0),
+  };
+
   const total =
     weights.standard + weights.brass + weights.ace + weights.mythic;
   let r = Math.random() * total;

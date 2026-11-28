@@ -345,6 +345,33 @@ export interface PickupToast {
   timestamp: number;
 }
 
+export type WaveModifierId =
+  | 'hold_the_line'
+  | 'treasure_cat'
+  | 'swarm'
+  | 'ace_squadron'
+  | 'flak_barrage';
+
+export interface WaveModifierHudInfo {
+  id: WaveModifierId;
+  name: string;
+  shortRule: string;
+  lootSummary: string;
+  accentHex: string;
+  /** 0..1 progress for Hold the Line beacon */
+  progress?: number;
+  /** Explicit non-color-only state label (e.g. HOLDING, PAUSED, SECURED, ACTIVE, ESCAPED) */
+  statusLabel?: string;
+  /** Escalation intensity tier (1..3) for Hold the Line */
+  intensityTier?: 1 | 2 | 3;
+  /** Treasure Cat HP percentage (0..100) while active */
+  treasureCatHpPct?: number;
+  /** Crossing direction arrow for Treasure Cat */
+  treasureCatDir?: 1 | -1;
+  /** Treasure Cat remaining crossing seconds estimate */
+  treasureCatEtaSec?: number;
+}
+
 export interface BossHudInfo {
   name: string;
   level: number;
@@ -383,6 +410,7 @@ export interface HudSnapshot {
   activeBlockIndex: number;
   dropsOnField: number;
   boss: BossHudInfo | null;
+  waveModifier: WaveModifierHudInfo | null;
   bossLootWindowSec: number; // > 0 when boss just died and player is scooping physical drops
   waveBannerText: string | null;
   lootCollectedCount: number;

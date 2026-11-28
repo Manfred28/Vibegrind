@@ -161,7 +161,7 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Top-Center: Boss Dreadnought Bar OR Wave Banner */}
+        {/* Top-Center: Boss Dreadnought Bar OR Active Wave Modifier OR Wave Banner */}
         <div className="flex-1 flex flex-col items-center max-w-[480px] min-w-0">
           {hud.boss && (
             <div className="w-full bg-[#151A24]/92 border border-rose-500/50 rounded-lg px-3 sm:px-4 py-2">
@@ -181,6 +181,116 @@ export function HudOverlay({
                   }}
                 />
               </div>
+            </div>
+          )}
+
+          {!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
+            <div
+              className="w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2"
+              style={{ borderColor: `${hud.waveModifier.accentHex}70` }}
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+                <span
+                  className="font-display font-semibold truncate"
+                  style={{ color: hud.waveModifier.accentHex }}
+                >
+                  {hud.waveModifier.name}
+                </span>
+                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#CBD5E1] shrink-0">
+                  {hud.waveModifier.lootSummary}
+                </span>
+              </div>
+
+              {hud.waveModifier.id === 'hold_the_line' &&
+                hud.waveModifier.progress !== undefined && (
+                  <div className="mt-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                      <span
+                        className={
+                          hud.waveModifier.statusLabel === 'HOLDING' ||
+                          hud.waveModifier.statusLabel === 'SECURED'
+                            ? 'text-emerald-300 font-semibold'
+                            : 'text-amber-300 font-semibold'
+                        }
+                      >
+                        {hud.waveModifier.statusLabel}
+                        {hud.waveModifier.intensityTier &&
+                          hud.waveModifier.statusLabel !== 'SECURED' && (
+                            <span className="text-[#9AA5B8] font-normal">
+                              {' '}· Intensity {hud.waveModifier.intensityTier}/3
+                            </span>
+                          )}
+                      </span>
+                      <span className="text-[#F4EFE6] font-semibold">
+                        {Math.round(hud.waveModifier.progress * 100)}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#1C2536] overflow-hidden">
+                      <div
+                        className={`h-full transition-[width] duration-75 ${
+                          hud.waveModifier.statusLabel === 'PAUSED'
+                            ? 'bg-amber-400'
+                            : 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                        }`}
+                        style={{
+                          width: `${Math.max(0, Math.min(100, hud.waveModifier.progress * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+              {hud.waveModifier.id === 'treasure_cat' && (
+                <div className="mt-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                    <span className="text-amber-300 font-semibold">
+                      {hud.waveModifier.statusLabel}
+                      {hud.waveModifier.treasureCatDir !== undefined &&
+                        hud.waveModifier.treasureCatHpPct !== undefined && (
+                          <span className="ml-1 text-[#F4EFE6]">
+                            {hud.waveModifier.treasureCatDir > 0 ? '→' : '←'}
+                          </span>
+                        )}
+                    </span>
+                    {hud.waveModifier.treasureCatHpPct !== undefined ? (
+                      <span className="text-[#F4EFE6]">
+                        HP {hud.waveModifier.treasureCatHpPct}%
+                        {hud.waveModifier.treasureCatEtaSec !== undefined && (
+                          <span className="text-[#9AA5B8]">
+                            {' '}· {hud.waveModifier.treasureCatEtaSec}s left
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span className="text-[#9AA5B8]">
+                        {hud.waveModifier.shortRule}
+                      </span>
+                    )}
+                  </div>
+                  {hud.waveModifier.treasureCatHpPct !== undefined && (
+                    <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#26202C] overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-75"
+                        style={{
+                          width: `${Math.max(0, Math.min(100, hud.waveModifier.treasureCatHpPct))}%`,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {hud.waveModifier.id !== 'hold_the_line' &&
+                hud.waveModifier.id !== 'treasure_cat' && (
+                  <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#9AA5B8]">
+                    <span className="truncate">{hud.waveModifier.shortRule}</span>
+                    {hud.waveModifier.statusLabel && (
+                      <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
+                        {hud.waveModifier.statusLabel}
+                      </span>
+                    )}
+                  </div>
+                )}
             </div>
           )}
 

@@ -66,6 +66,7 @@ const INITIAL_HUD: HudSnapshot = {
   activeBlockIndex: 0,
   dropsOnField: 0,
   boss: null,
+  waveModifier: null,
   bossLootWindowSec: 0,
   waveBannerText: null,
   lootCollectedCount: 0,

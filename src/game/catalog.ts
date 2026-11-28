@@ -738,10 +738,11 @@ export function createWeaponItem(
 export function rollModuleDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
-  minRarity?: Rarity
+  minRarity?: Rarity,
+  luckBoost = 0
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
-  const rarity = rollRarityForSource(source, minRarity);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost);
   const roll = Math.random();
   let pool: string[];
   if (roll < 0.28) {
@@ -767,10 +768,11 @@ export function rollModuleDrop(
 export function rollWeaponDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
-  minRarity?: Rarity
+  minRarity?: Rarity,
+  luckBoost = 0
 ): WeaponItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
-  const rarity = rollRarityForSource(source, minRarity);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost);
   const pool =
     safeLevel >= 2
       ? ALL_WEAPON_ARCHETYPES

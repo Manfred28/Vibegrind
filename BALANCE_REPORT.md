@@ -1,6 +1,6 @@
 # Winghound — Automated Balance & Theorycraft Report
 
-> Generated automatically via `npm run balance` in **750ms** · Evaluated **2862** builds + **10,000** 5-wave loot sorties directly through the production compilers.
+> Generated automatically via `npm run balance` in **751ms** · Evaluated **2862** builds + **10,000** 5-wave loot sorties directly through the production compilers.
 
 ## Benchmark Enemy Level & HP Calibration
 - **Campaign Tabby Scout (W1–5 · Lv 1)**: 52 HP
@@ -29,7 +29,7 @@
 | PASS | Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 27 item archetypes | 651/651 deterministic comparisons strictly monotonic (iLvl 1–8) |
 | PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 9/9 Relics verified level-agnostic & Legendary |
 | PASS | Boss-Tier Level ↔ iLvl coupling: W1–5=Lv 1, Endless W6–10=Lv 2, +1 every bossfight | Waves 1–25 verified (W1–5=Lv1, W6–10=Lv2, W21–25=Lv5) · 135/135 drops matched tier iLvl |
-| PASS | 10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+) | Mob=5.17% (0 Leg), Elite=24.8%, Boss=1.34 (73.3% Ace+, 8.03% Relic), Total/5W=3.59 |
+| PASS | 10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+) | Mob=5.26% (0 Leg), Elite=24.8%, Boss=1.35 (73.3% Ace+, 7.78% Relic), Total/5W=3.62 |
 | PASS | Harsh Level Scaling: Starter kit struggles vs Lv 5 & unmitigated Lv 5 is lethal, while mitigated Lv 5 holds | Lv1 Tabby=0.42s, Starter vs Lv5 Tabby=7.4s, Naked Lv5=0.51 heavy / 1.75 pellet hits, Lv2 Boss=13.8s, Lv5 Boss=16.3s (Mitigated=18.8 heavy hits) |
 | PASS | All 6 Projectile Archetypes carry distinct signature mechanics & Napalm radius cap <= 115px | RVT(Crit 22%), FLK(Airburst 68px+4shrap), FLR(Ignite 55%/s), ARC(Chain×2), SAW(Bounce+20%), NAP(Zone 92px · 0.32× -> iLvl12 103px) |
 | PASS | Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms | 2×HVY+NAP ST=105/SW=285 (Swarm Clear), Nova+HVY+NAP ST=78/SW=338 vs 2×HVY+RVT ST=134 & 2×HVY+SAW ST=131 |
@@ -203,15 +203,15 @@
 
 ## 10. Simulated 5-Wave Tight Loot Economy (10,000 Sorties)
 
-> Modeled across Waves 1–4 (29 regular mobs + 3 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **3.59** (plus **8.03%** chance for a timeless Boss Relic).
+> Modeled across Waves 1–4 (29 regular mobs + 3 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **3.62** (plus **7.78%** chance for a timeless Boss Relic).
 
 | Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Regular Squadron (29 kills) | 5.17% | 1.50 | 77.6% | 20.4% | 2% | 0% | Boss Tier |
-| Elite Ace (3 kills) | 24.8% | 0.75 | 27.3% | 55% | 15.4% | 2.2% | Boss Tier |
+| Regular Squadron (29 kills) | 5.26% | 1.52 | 78% | 20.1% | 1.8% | 0% | Boss Tier |
+| Elite Ace (3 kills) | 24.8% | 0.74 | 28.2% | 53.4% | 16.6% | 1.8% | Boss Tier |
 | Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.8% | 61.3% | 12% | Boss Tier |
-| Boss Bonus Spoil (35% roll) | 35.0% | 0.34 | 14.7% | 56.1% | 26.1% | 3.1% | Boss Tier |
-| Boss Timeless Relic Roll | 8.03% | 0.08 | — | — | — | 100.0% | Timeless |
+| Boss Bonus Spoil (35% roll) | 35.0% | 0.35 | 14.3% | 56.5% | 25.7% | 3.5% | Boss Tier |
+| Boss Timeless Relic Roll | 7.78% | 0.08 | — | — | — | 100.0% | Timeless |
 
 ## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)
 

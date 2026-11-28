@@ -408,11 +408,12 @@ export function createPowerCubeItem(
 export function rollPowerCubeDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
-  minRarity?: Rarity
+  minRarity?: Rarity,
+  luckBoost = 0
 ): PowerCubeItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const cubeType = ALL_CUBE_TYPES[Math.floor(Math.random() * ALL_CUBE_TYPES.length)];
-  const rarity = rollRarityForSource(source, minRarity);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost);
   return createPowerCubeItem(cubeType, rarity, {
     allowAffix: true,
     itemLevel: safeLevel,

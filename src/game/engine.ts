@@ -41,8 +41,11 @@ import {
   RunStats,
   TriggerBinding,
   VisualSettings,
+  WaveModifierHudInfo,
+  WaveModifierId,
   WeaponItem,
 } from './types';
+import { rollWaveModifier, WaveModifierSpec } from './waveModifiers';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
@@ -177,7 +180,51 @@ interface EnemyBullet {
   isBoss: boolean;
 }
 
-type EnemyKind = 'tabby_scout' | 'calico_bomber' | 'siamese_sniper' | 'boss_zeppelin';
+type EnemyKind =
+  | 'tabby_scout'
+  | 'calico_bomber'
+  | 'siamese_sniper'
+  | 'treasure_cat'
+  | 'boss_zeppelin';
+
+type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
+
+interface HoldZoneState {
+  x: number;
+  y: number;
+  radius: number;
+  progress: number; // 0..1
+  isPlayerInside: boolean;
+  completed: boolean;
+  intensityTier: 1 | 2 | 3;
+  reinforceTimer: number;
+  eliteSpawnedForTier3: boolean;
+}
+
+interface TreasureCatTracker {
+  spawned: boolean;
+  spawnDelay: number;
+  dir: 1 | -1;
+  status: 'incoming' | 'active' | 'defeated' | 'escaped';
+}
+
+interface SwarmEdgeWarning {
+  edge: SpawnEdge;
+  x: number;
+  y: number;
+  kind: EnemyKind;
+  isElite: boolean;
+  timer: number;
+  maxTimer: number;
+}
+
+interface FlakHazardZone {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+}
 
 interface EnemyUnit {
   id: number;
@@ -208,6 +255,11 @@ interface EnemyUnit {
   scoreValue: number;
   dropChance: number;
   isElite: boolean;
+  spawnEdge?: SpawnEdge;
+  entryGraceTimer?: number;
+  treasureDir?: 1 | -1;
+  treasureBaseY?: number;
+  sparkleTimer?: number;
 }
 
 interface LootDrop {
@@ -387,13 +439,30 @@ export class WinghoundEngine {
   private nextLootId = 1;
   private wave = 1;
   private isEndless = false;
-  private waveSpawnQueue: Array<{ kind: EnemyKind; delay: number; isElite?: boolean }> = [];
+  private waveSpawnQueue: Array<{
+    kind: EnemyKind;
+    delay: number;
+    isElite?: boolean;
+    edge?: SpawnEdge;
+  }> = [];
   private waveSpawnTimer = 0;
   private waveClearDelay = 0;
+  private waveClearGraceSec = 2.0;
   private waveBannerText: string | null = null;
   private waveBannerTimer = 0;
   private bossLootWindowSec = 0;
   private victoryEmittedForBoss = false;
+
+  // Random Wave Modifiers ("Sky Events") runtime state
+  private activeWaveModifier: WaveModifierSpec | null = null;
+  private lastWaveModifierId: WaveModifierId | null = null;
+  private campaignModifierCount = 0;
+  private holdZone: HoldZoneState | null = null;
+  private treasureTracker: TreasureCatTracker | null = null;
+  private swarmWarnings: SwarmEdgeWarning[] = [];
+  private flakZones: FlakHazardZone[] = [];
+  private flakCooldown = 0;
+  private modifierClearCrateAwarded = false;
 
   // Juice & Metrics
   private hitstopTimer = 0;
@@ -719,6 +788,16 @@ export class WinghoundEngine {
 
     this.wave = 1;
     this.isEndless = false;
+    this.activeWaveModifier = null;
+    this.lastWaveModifierId = null;
+    this.campaignModifierCount = 0;
+    this.holdZone = null;
+    this.treasureTracker = null;
+    this.swarmWarnings = [];
+    this.flakZones = [];
+    this.flakCooldown = 0;
+    this.modifierClearCrateAwarded = false;
+    this.waveClearGraceSec = 2.0;
     this.score = 0;
     this.kills = 0;
     this.lootCollectedCount = 0;
@@ -991,12 +1070,20 @@ export class WinghoundEngine {
     this.waveSpawnQueue = [];
     this.waveSpawnTimer = 0.4;
     this.waveClearDelay = 0;
+    this.waveClearGraceSec = 2.0;
+    this.holdZone = null;
+    this.treasureTracker = null;
+    this.swarmWarnings = [];
+    this.flakZones = [];
+    this.flakCooldown = 0;
+    this.modifierClearCrateAwarded = false;
 
     const isBossWave = waveNum % 5 === 0;
     const baseLevel = getEnemyLevel(waveNum, false, false);
     const bossLevel = getEnemyLevel(waveNum, false, true);
 
     if (isBossWave) {
+      this.activeWaveModifier = null;
       this.waveBannerText =
         waveNum === 5
           ? `Wave 5 · Baron von Whiskers (Lv ${bossLevel})`
@@ -1006,50 +1093,193 @@ export class WinghoundEngine {
       this.waveSpawnQueue.push({ kind: 'boss_zeppelin', delay: 0.9 });
       this.waveSpawnQueue.push({ kind: 'tabby_scout', delay: 3.0 });
       this.waveSpawnQueue.push({ kind: 'tabby_scout', delay: 0.6 });
+      return;
+    }
+
+    const modifier = rollWaveModifier(
+      waveNum,
+      this.lastWaveModifierId,
+      this.campaignModifierCount
+    );
+    this.activeWaveModifier = modifier;
+
+    if (modifier) {
+      this.lastWaveModifierId = modifier.id;
+      if (waveNum <= 4 && !this.isEndless) {
+        this.campaignModifierCount += 1;
+      }
+      this.waveBannerText = `${
+        this.isEndless ? `Wave ${waveNum}` : `Wave ${waveNum} of 5`
+      } · ${modifier.name} — ${modifier.bannerSubtitle}`;
+      this.waveBannerTimer = 2.6;
+      soundEngine.playWaveModifierAlert(
+        modifier.id === 'treasure_cat'
+          ? 'treasure'
+          : modifier.id === 'swarm'
+            ? 'swarm'
+            : 'event'
+      );
     } else {
       this.waveBannerText = this.isEndless
         ? `Escalation Wave ${waveNum} · Lv ${baseLevel}`
         : `Wave ${waveNum} of 5 · Lv ${baseLevel}`;
       this.waveBannerTimer = 2.0;
+    }
 
-      const baseCount = Math.min(18, 3 + waveNum * 2);
-      for (let i = 0; i < baseCount; i += 1) {
-        const r = Math.random();
-        let kind: EnemyKind = 'tabby_scout';
-        if (waveNum >= 2 && r > 0.68) kind = 'calico_bomber';
-        if (waveNum >= 3 && r > 0.82) kind = 'siamese_sniper';
-        const isElite = i === baseCount - 1 && waveNum >= 2;
+    const pickEnemyKind = (w: number): EnemyKind => {
+      const r = Math.random();
+      if (w >= 3 && r > 0.82) return 'siamese_sniper';
+      if (w >= 2 && r > 0.68) return 'calico_bomber';
+      return 'tabby_scout';
+    };
+
+    const baseCount = Math.min(18, 3 + waveNum * 2);
+    const delayBase = Math.max(0.42, 1.15 - waveNum * 0.07);
+
+    if (modifier?.id === 'hold_the_line') {
+      // Anchor Airspace Beacon in the lower-middle dodgeable sky pocket
+      this.holdZone = {
+        x: WORLD_W * 0.5 + (Math.random() - 0.5) * 180,
+        y: WORLD_H * 0.58 + (Math.random() - 0.5) * 44,
+        radius: 158,
+        progress: 0,
+        isPlayerInside: false,
+        completed: false,
+        intensityTier: 1,
+        reinforceTimer: 2.3,
+        eliteSpawnedForTier3: false,
+      };
+      // Small opening skirmish; reinforcement director escalates while beacon < 100%
+      const introCount = 4;
+      for (let i = 0; i < introCount; i += 1) {
         this.waveSpawnQueue.push({
-          kind,
-          delay: i === 0 ? 0.5 : Math.max(0.42, 1.15 - waveNum * 0.07),
-          isElite,
+          kind: i === introCount - 1 && waveNum >= 2 ? 'calico_bomber' : 'tabby_scout',
+          delay: i === 0 ? 0.5 : 0.75,
+          isElite: false,
         });
       }
+      return;
+    }
+
+    if (modifier?.id === 'treasure_cat') {
+      this.treasureTracker = {
+        spawned: false,
+        spawnDelay: 2.1,
+        dir: Math.random() < 0.5 ? 1 : -1,
+        status: 'incoming',
+      };
+    }
+
+    if (modifier?.id === 'flak_barrage') {
+      this.flakCooldown = 2.3;
+    }
+
+    const scaledCount = Math.min(
+      24,
+      Math.max(
+        baseCount,
+        Math.round(baseCount * (modifier ? modifier.enemyCountMult : 1.0))
+      )
+    );
+    const scaledDelay = Math.max(
+      0.34,
+      delayBase * (modifier ? modifier.spawnDelayMult : 1.0)
+    );
+
+    // Ace Squadron replaces multiple slots with Elite Aces spaced across the wave
+    const eliteIndices = new Set<number>();
+    if (modifier?.id === 'ace_squadron') {
+      const targetElites = waveNum >= 4 ? 3 : 2;
+      for (let eIdx = 0; eIdx < targetElites; eIdx += 1) {
+        const slot = Math.min(
+          scaledCount - 1,
+          Math.max(1, Math.round(((eIdx + 1) / (targetElites + 1)) * scaledCount))
+        );
+        eliteIndices.add(slot);
+      }
+    } else if (waveNum >= 2) {
+      eliteIndices.add(scaledCount - 1);
+    }
+
+    const pickSwarmEdge = (): SpawnEdge => {
+      const r = Math.random();
+      if (r < 0.30) return 'top';
+      if (r < 0.58) return 'left';
+      if (r < 0.86) return 'right';
+      return 'bottom';
+    };
+
+    for (let i = 0; i < scaledCount; i += 1) {
+      const kind = pickEnemyKind(waveNum);
+      this.waveSpawnQueue.push({
+        kind,
+        delay: i === 0 ? 0.5 : scaledDelay,
+        isElite: eliteIndices.has(i),
+        edge: modifier?.id === 'swarm' ? pickSwarmEdge() : 'top',
+      });
     }
   }
 
-  private spawnEnemy(kind: EnemyKind, isElite = false): void {
+  private spawnEnemy(
+    kind: EnemyKind,
+    isElite = false,
+    edge: SpawnEdge = 'top',
+    forcedPos?: { x: number; y: number }
+  ): void {
     const isBoss = kind === 'boss_zeppelin';
+    const isTreasure = kind === 'treasure_cat';
     const level = getEnemyLevel(this.wave, isElite, isBoss);
 
-    // All enemies enter cleanly from the top edge of the wide arena
     let x = 150 + Math.random() * (WORLD_W - 300);
     let y = -44;
     let targetX = x;
     let targetY = 120 + Math.random() * 125;
+    let treasureDir: 1 | -1 | undefined;
+    let treasureBaseY: number | undefined;
 
-    if (kind === 'calico_bomber') {
-      targetY = 105 + Math.random() * 105;
-    } else if (kind === 'siamese_sniper') {
-      targetY = 78 + Math.random() * 75;
+    if (isTreasure) {
+      treasureDir = this.treasureTracker?.dir ?? (Math.random() < 0.5 ? 1 : -1);
+      x = treasureDir > 0 ? -46 : WORLD_W + 46;
+      treasureBaseY = 152 + Math.random() * 76;
+      y = treasureBaseY;
+      targetX = treasureDir > 0 ? WORLD_W + 90 : -90;
+      targetY = treasureBaseY;
     } else if (isBoss) {
       x = WORLD_W * 0.5;
       y = -96;
       targetX = WORLD_W * 0.5;
       targetY = 146;
+    } else if (edge !== 'top') {
+      if (forcedPos) {
+        x = forcedPos.x;
+        y = forcedPos.y;
+      } else if (edge === 'left') {
+        x = -38;
+        y = 110 + Math.random() * (WORLD_H - 240);
+      } else if (edge === 'right') {
+        x = WORLD_W + 38;
+        y = 110 + Math.random() * (WORLD_H - 240);
+      } else {
+        x = 130 + Math.random() * (WORLD_W - 260);
+        y = WORLD_H + 38;
+      }
+      // Flankers steer into balanced combat lanes around the arena
+      targetX = Math.max(130, Math.min(WORLD_W - 130, x + (WORLD_W * 0.5 - x) * 0.45));
+      targetY =
+        edge === 'bottom'
+          ? 240 + Math.random() * 170
+          : Math.max(95, Math.min(WORLD_H - 180, y + (Math.random() - 0.5) * 80));
+    } else {
+      if (kind === 'calico_bomber') {
+        targetY = 105 + Math.random() * 105;
+      } else if (kind === 'siamese_sniper') {
+        targetY = 78 + Math.random() * 75;
+      }
     }
 
     const hp = getCanonicalEnemyHp(kind, level, isElite);
+    const modDropMult =
+      isBoss || isTreasure ? 1.0 : (this.activeWaveModifier?.dropChanceMult ?? 1.0);
     let radius = isElite ? 26 : 20;
     let scoreValue = isElite ? 350 : 120;
     let dropChance: number = isElite
@@ -1064,11 +1294,17 @@ export class WinghoundEngine {
       radius = isElite ? 25 : 20;
       scoreValue = isElite ? 450 : 210;
       dropChance = isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.siamese_sniper;
+    } else if (isTreasure) {
+      radius = 34;
+      scoreValue = 1600;
+      dropChance = ENEMY_DROP_RATES.boss_primary;
     } else if (isBoss) {
       radius = 66;
       scoreValue = 2500;
       dropChance = ENEMY_DROP_RATES.boss_primary;
     }
+
+    dropChance = Math.min(0.95, dropChance * modDropMult);
 
     this.enemies.push({
       id: this.nextEnemyId++,
@@ -1076,13 +1312,13 @@ export class WinghoundEngine {
       level,
       x,
       y,
-      vx: 0,
-      vy: 60,
+      vx: isTreasure ? (treasureDir ?? 1) * 54 : 0,
+      vy: isTreasure ? 0 : 60,
       angle: Math.PI / 2,
       radius,
       hp,
       maxHp: hp,
-      fireCooldown: isBoss ? 1.8 : 1.3 + Math.random() * 0.9,
+      fireCooldown: isBoss ? 1.8 : 1.35 + Math.random() * 0.9,
       stateTimer: 0,
       telegraphTimer: 0,
       telegraphAngle: Math.PI / 2,
@@ -1099,6 +1335,11 @@ export class WinghoundEngine {
       scoreValue,
       dropChance,
       isElite,
+      spawnEdge: edge,
+      entryGraceTimer: edge !== 'top' ? 0.65 : 0,
+      treasureDir,
+      treasureBaseY,
+      sparkleTimer: 0,
     });
   }
 
@@ -1124,6 +1365,7 @@ export class WinghoundEngine {
     this.updateClouds(dt);
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
+    this.updateWaveModifiers(dt);
     this.rebuildEnemySpatialGrid();
     this.updateEnemies(dt);
     this.updatePlayerBullets(dt);
@@ -1470,24 +1712,269 @@ export class WinghoundEngine {
     }
   }
 
+  private pickSafeSwarmSpawnPoint(edge: SpawnEdge): { x: number; y: number } {
+    const p = this.player;
+    let best = { x: WORLD_W * 0.5, y: -38 };
+    let bestDistSq = -1;
+
+    // Sample candidate edge positions and enforce a fair >=220px buffer from Barnaby
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      let cx = 0;
+      let cy = 0;
+      if (edge === 'top') {
+        cx = 120 + Math.random() * (WORLD_W - 240);
+        cy = -38;
+      } else if (edge === 'left') {
+        cx = -38;
+        cy = 96 + Math.random() * (WORLD_H - 200);
+      } else if (edge === 'right') {
+        cx = WORLD_W + 38;
+        cy = 96 + Math.random() * (WORLD_H - 200);
+      } else {
+        cx = 120 + Math.random() * (WORLD_W - 240);
+        cy = WORLD_H + 38;
+      }
+      const dSq = (cx - p.x) * (cx - p.x) + (cy - p.y) * (cy - p.y);
+      if (dSq >= 220 * 220) {
+        return { x: cx, y: cy };
+      }
+      if (dSq > bestDistSq) {
+        bestDistSq = dSq;
+        best = { x: cx, y: cy };
+      }
+    }
+    return best;
+  }
+
+  private spawnModifierBonusCrate(x: number, y: number, label = 'WAVE CACHE DROPPED!'): void {
+    const roll = Math.random();
+    const kind: 'weapon' | 'module' | 'cube' =
+      roll < 0.28 ? 'weapon' : roll < 0.64 ? 'module' : 'cube';
+    const level = getEnemyLevel(this.wave, false, false);
+    const luck = this.activeWaveModifier?.rarityLuckBoost ?? 0.3;
+    this.spawnPhysicalLoot(x, y, kind, level, 'elite', 'brass', luck);
+    this.spawnFloatingText(x, y - 24, label, '#34D399', 1.25);
+  }
+
   private updateWaveSpawner(dt: number): void {
     if (this.waveSpawnQueue.length > 0) {
       this.waveSpawnTimer -= dt;
       if (this.waveSpawnTimer <= 0) {
         const next = this.waveSpawnQueue.shift()!;
-        this.spawnEnemy(next.kind, next.isElite);
+        const edge = next.edge ?? 'top';
+        if (this.activeWaveModifier?.id === 'swarm') {
+          const pos = this.pickSafeSwarmSpawnPoint(edge);
+          this.swarmWarnings.push({
+            edge,
+            x: pos.x,
+            y: pos.y,
+            kind: next.kind,
+            isElite: Boolean(next.isElite),
+            timer: 0.9,
+            maxTimer: 0.9,
+          });
+        } else {
+          this.spawnEnemy(next.kind, next.isElite, edge);
+        }
         this.waveSpawnTimer = this.waveSpawnQueue[0]?.delay ?? 0;
       }
       return;
     }
 
-    // Check if wave is cleared (and not waiting on boss spoils window)
-    if (this.enemies.length === 0 && this.bossLootWindowSec <= 0) {
+    const holdIncomplete = Boolean(this.holdZone && !this.holdZone.completed);
+    const treasurePending = Boolean(this.treasureTracker && !this.treasureTracker.spawned);
+    const warningsPending = this.swarmWarnings.length > 0;
+
+    // Check if wave is cleared (and all active Sky Event objectives / boss spoils have resolved)
+    if (
+      this.enemies.length === 0 &&
+      this.bossLootWindowSec <= 0 &&
+      !holdIncomplete &&
+      !treasurePending &&
+      !warningsPending
+    ) {
+      // Award guaranteed clear cache for qualifying Sky Events (Swarm, Flak Barrage)
+      if (
+        this.activeWaveModifier?.guaranteedClearCrate &&
+        !this.modifierClearCrateAwarded
+      ) {
+        this.modifierClearCrateAwarded = true;
+        this.spawnModifierBonusCrate(
+          WORLD_W * 0.5,
+          WORLD_H * 0.48,
+          `${this.activeWaveModifier.name.toUpperCase()} — CACHE DROPPED!`
+        );
+        soundEngine.playBeaconSecured();
+        this.waveClearGraceSec = Math.max(this.waveClearGraceSec, 3.2);
+      }
+
       this.waveClearDelay += dt;
-      if (this.waveClearDelay >= 2.0) {
+      if (this.waveClearDelay >= this.waveClearGraceSec) {
         this.waveClearDelay = 0;
         this.wave += 1;
         this.setupWave(this.wave);
+      }
+    }
+  }
+
+  private updateWaveModifiers(dt: number): void {
+    // 1. 360° Swarm directional edge warnings -> spawn once 0.9s telegraph completes
+    for (let i = this.swarmWarnings.length - 1; i >= 0; i -= 1) {
+      const w = this.swarmWarnings[i];
+      w.timer -= dt;
+      if (w.timer <= 0) {
+        this.spawnEnemy(w.kind, w.isElite, w.edge, { x: w.x, y: w.y });
+        this.swarmWarnings.splice(i, 1);
+      }
+    }
+
+    // 2. Hold the Line Airspace Beacon & Escalating Reinforcement Director
+    if (this.holdZone) {
+      const hz = this.holdZone;
+      const dx = this.player.x - hz.x;
+      const dy = this.player.y - hz.y;
+      hz.isPlayerInside = dx * dx + dy * dy <= hz.radius * hz.radius;
+
+      if (!hz.completed) {
+        if (hz.isPlayerInside) {
+          // 18 seconds cumulative hold time to reach 100%; pauses cleanly when outside
+          hz.progress = Math.min(1, hz.progress + dt / 18.0);
+        }
+
+        const nextTier: 1 | 2 | 3 =
+          hz.progress >= 0.67 ? 3 : hz.progress >= 0.34 ? 2 : 1;
+        if (nextTier !== hz.intensityTier) {
+          hz.intensityTier = nextTier;
+          this.spawnFloatingText(
+            hz.x,
+            hz.y - hz.radius - 14,
+            `INTENSITY TIER ${nextTier}`,
+            nextTier === 3 ? '#FB7185' : '#F5B041',
+            1.15
+          );
+        }
+
+        // Escalating reinforcement trickle capped so combat stays intense and fair
+        hz.reinforceTimer -= dt;
+        const maxActive = 5 + hz.intensityTier * 2;
+        if (hz.reinforceTimer <= 0) {
+          if (this.enemies.length < maxActive) {
+            const burst = hz.intensityTier === 3 ? 2 : 1;
+            for (let b = 0; b < burst; b += 1) {
+              const r = Math.random();
+              let kind: EnemyKind = 'tabby_scout';
+              if (this.wave >= 3 && r > 0.78) kind = 'siamese_sniper';
+              else if (this.wave >= 2 && r > 0.56) kind = 'calico_bomber';
+
+              let spawnElite = false;
+              if (hz.intensityTier === 3 && !hz.eliteSpawnedForTier3) {
+                spawnElite = true;
+                hz.eliteSpawnedForTier3 = true;
+              } else if (hz.intensityTier >= 2 && Math.random() < 0.14) {
+                spawnElite = true;
+              }
+              this.spawnEnemy(kind, spawnElite, 'top');
+            }
+          }
+          hz.reinforceTimer =
+            hz.intensityTier === 1 ? 2.45 : hz.intensityTier === 2 ? 1.8 : 1.3;
+        }
+
+        if (hz.progress >= 1) {
+          hz.completed = true;
+          this.waveSpawnQueue = [];
+          this.spawnBlastRing(hz.x, hz.y, hz.radius * 1.15, '#34D399', true);
+          soundEngine.playBeaconSecured();
+          this.modifierClearCrateAwarded = true;
+          this.spawnModifierBonusCrate(hz.x, hz.y, 'LINE HELD — CACHE DROPPED!');
+          this.waveClearGraceSec = Math.max(this.waveClearGraceSec, 3.2);
+        }
+      }
+    }
+
+    // 3. Treasure Cat Delayed Side-Edge Entry
+    if (this.treasureTracker && !this.treasureTracker.spawned) {
+      this.treasureTracker.spawnDelay -= dt;
+      if (this.treasureTracker.spawnDelay <= 0) {
+        this.treasureTracker.spawned = true;
+        this.treasureTracker.status = 'active';
+        this.spawnEnemy('treasure_cat', false, 'top');
+        soundEngine.playWaveModifierAlert('treasure');
+        this.spawnFloatingText(
+          WORLD_W * 0.5,
+          122,
+          this.treasureTracker.dir > 0
+            ? 'GILDED PERSIAN ENTERING LEFT →'
+            : '← GILDED PERSIAN ENTERING RIGHT',
+          '#FDE047',
+          1.22
+        );
+      }
+    }
+
+    // 4. Flak Barrage Telegraphed Sky Blast Rings
+    if (this.activeWaveModifier?.id === 'flak_barrage') {
+      const combatActive = this.enemies.length > 0 || this.waveSpawnQueue.length > 0;
+      if (combatActive) {
+        this.flakCooldown -= dt;
+        if (this.flakCooldown <= 0) {
+          const ringCount = this.wave >= 4 ? 3 : 2;
+          const placed: Array<{ x: number; y: number }> = [];
+          for (let r = 0; r < ringCount; r += 1) {
+            let fx = 120 + Math.random() * (WORLD_W - 240);
+            let fy = 120 + Math.random() * (WORLD_H - 220);
+            if (r === 0) {
+              // First ring loosely brackets Barnaby's area with generous dodge margin
+              const ang = Math.random() * Math.PI * 2;
+              const dist = 36 + Math.random() * 64;
+              fx = Math.max(100, Math.min(WORLD_W - 100, this.player.x + Math.cos(ang) * dist));
+              fy = Math.max(100, Math.min(WORLD_H - 96, this.player.y + Math.sin(ang) * dist));
+            } else {
+              for (let tries = 0; tries < 6; tries += 1) {
+                const tx = 110 + Math.random() * (WORLD_W - 220);
+                const ty = 120 + Math.random() * (WORLD_H - 210);
+                const farEnough = placed.every(
+                  (pt) => Math.hypot(tx - pt.x, ty - pt.y) >= 165
+                );
+                if (farEnough) {
+                  fx = tx;
+                  fy = ty;
+                  break;
+                }
+              }
+            }
+            placed.push({ x: fx, y: fy });
+            this.flakZones.push({
+              x: fx,
+              y: fy,
+              radius: 74,
+              age: 0,
+              duration: 1.55,
+            });
+          }
+          this.flakCooldown = Math.max(2.75, 3.5 - this.wave * 0.06);
+        }
+      }
+    }
+
+    for (let i = this.flakZones.length - 1; i >= 0; i -= 1) {
+      const z = this.flakZones[i];
+      z.age += dt;
+      if (z.age >= z.duration) {
+        this.flakZones.splice(i, 1);
+        this.spawnBlastRing(z.x, z.y, z.radius, '#F97316', false);
+        this.spawnExplosionParticles(z.x, z.y, '#FB923C', 16);
+        soundEngine.playFlakDetonate();
+        this.shakeMagnitude = Math.max(this.shakeMagnitude, 3.6);
+
+        if (this.player.invulnTimer <= 0) {
+          const dist = Math.hypot(this.player.x - z.x, this.player.y - z.y);
+          if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.6) {
+            const waveLv = getEnemyLevel(this.wave, false, false);
+            const atk = getScaledEnemyAttack('calico_bomb', waveLv, false);
+            this.damagePlayer(atk.damage, atk.accuracy, atk.isHeavy, false);
+          }
+        }
       }
     }
   }
@@ -1519,14 +2006,62 @@ export class WinghoundEngine {
       const e = this.enemies[i];
       e.stateTimer += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.entryGraceTimer && e.entryGraceTimer > 0) {
+        e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
+      }
 
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
-      const distToP = Math.hypot(dxToP, dyToP) || 1;
+      const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
+      const canFire = (e.entryGraceTimer ?? 0) <= 0;
+
+      if (e.kind === 'treasure_cat') {
+        const dir = e.treasureDir ?? 1;
+        const cruiseSpeed = 54;
+        const baseY = e.treasureBaseY ?? 180;
+        e.vx = dir * cruiseSpeed;
+        const targetY = baseY + Math.sin(e.stateTimer * 2.1) * 26;
+        e.vy = (targetY - e.y) * 4.0;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.angle = Math.PI / 2 - dir * 0.12;
+
+        // Golden bullion coin sparkle trail
+        e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
+        if (e.sparkleTimer <= 0) {
+          e.sparkleTimer = 0.13;
+          this.spawnParticle(
+            e.x - dir * 16 + (Math.random() - 0.5) * 14,
+            e.y + (Math.random() - 0.5) * 14,
+            -dir * (24 + Math.random() * 24),
+            12 + Math.random() * 22,
+            2.4 + Math.random() * 1.8,
+            0.55 + Math.random() * 0.25,
+            Math.random() < 0.5 ? '#FDE047' : '#F5B041',
+            0.94
+          );
+        }
+
+        // Check clean off-screen escape (non-punitive: forfeits boss spoils only)
+        if ((dir > 0 && e.x > WORLD_W + 64) || (dir < 0 && e.x < -64)) {
+          this.enemies.splice(i, 1);
+          if (this.treasureTracker) {
+            this.treasureTracker.status = 'escaped';
+          }
+          this.spawnFloatingText(
+            WORLD_W * 0.5,
+            126,
+            'Treasure Cat Escaped!',
+            '#F59E0B',
+            1.18
+          );
+        }
+        continue;
+      }
 
       if (e.kind === 'tabby_scout') {
-        // Predictable top-entry descent into a calm horizontal sine patrol lane
+        // Predictable descent into a horizontal sine patrol lane (or 360° flank lane in Swarm)
         const desiredX = Math.max(
           70,
           Math.min(
@@ -1546,11 +2081,18 @@ export class WinghoundEngine {
           e.vx = nextVx;
           e.vy = nextVy;
         }
-        e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
-        e.y = Math.min(WORLD_H * 0.55, e.y + e.vy * dt);
+        e.x = isFlanker
+          ? e.x + e.vx * dt
+          : Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
+        e.y = isFlanker
+          ? Math.max(40, Math.min(WORLD_H - 50, e.y + e.vy * dt))
+          : Math.min(WORLD_H * 0.55, e.y + e.vy * dt);
+        if (isFlanker && e.stateTimer > 0.65) {
+          e.x = Math.max(40, Math.min(WORLD_W - 40, e.x));
+        }
         e.angle = angleToP;
 
-        if (e.y > 28) {
+        if (canFire && e.y > 28 && e.x > 24 && e.x < WORLD_W - 24 && e.y < WORLD_H - 24) {
           e.fireCooldown -= dt;
           if (e.fireCooldown <= 0.35 && e.telegraphTimer === 0) {
             e.telegraphTimer = 0.35;
@@ -1578,7 +2120,7 @@ export class WinghoundEngine {
           }
         }
       } else if (e.kind === 'calico_bomber') {
-        // Steady top-entry descent then predictable side-to-side bomber patrol
+        // Steady descent then predictable side-to-side bomber patrol
         const dy = e.targetY - e.y;
         e.vy = Math.abs(dy) > 4 ? Math.max(-75, Math.min(85, dy * 2.0)) : 0;
         const cruiseSpeed = 68;
@@ -1586,14 +2128,18 @@ export class WinghoundEngine {
           e.vx = e.orbitDir * cruiseSpeed;
           if (e.x < 110) e.orbitDir = 1;
           if (e.x > WORLD_W - 110) e.orbitDir = -1;
+        } else if (isFlanker) {
+          e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
         } else {
           e.vx *= 0.92;
         }
-        e.x = Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
+        e.x = isFlanker && e.stateTimer <= 0.75
+          ? e.x + e.vx * dt
+          : Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
         e.y += e.vy * dt;
         e.angle = Math.PI / 2;
 
-        if (e.y > 36) {
+        if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
           e.fireCooldown -= dt;
           if (e.fireCooldown <= 0) {
             // Second enemy type: crisp double projectile salvo with longer cooldown
@@ -1624,7 +2170,7 @@ export class WinghoundEngine {
           }
         }
       } else if (e.kind === 'siamese_sniper') {
-        // Enters from top to a fixed upper perch, stays steady while aiming, then shifts lane
+        // Enters to a perch, stays steady while aiming, then shifts lane
         if (e.telegraphTimer > 0) {
           e.vx *= 0.85;
           e.vy *= 0.85;
@@ -1634,11 +2180,15 @@ export class WinghoundEngine {
           e.vx = Math.max(-110, Math.min(110, dx * 2.1));
           e.vy = Math.max(-110, Math.min(110, dy * 2.1));
         }
-        e.x = Math.max(56, Math.min(WORLD_W - 56, e.x + e.vx * dt));
-        e.y = Math.min(WORLD_H * 0.42, e.y + e.vy * dt);
+        e.x = isFlanker && e.stateTimer <= 0.75
+          ? e.x + e.vx * dt
+          : Math.max(56, Math.min(WORLD_W - 56, e.x + e.vx * dt));
+        e.y = isFlanker
+          ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
+          : Math.min(WORLD_H * 0.42, e.y + e.vy * dt);
         e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToP;
 
-        if (e.y > 32) {
+        if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
           e.fireCooldown -= dt;
           if (e.fireCooldown <= 0.72 && e.telegraphTimer === 0) {
             e.telegraphTimer = 0.72;
@@ -2541,32 +3091,69 @@ export class WinghoundEngine {
       return;
     }
 
+    if (e.kind === 'treasure_cat') {
+      this.hitstopTimer = 0.055;
+      this.shakeMagnitude = 11;
+      this.spawnExplosionParticles(e.x, e.y, '#FDE047', 38);
+      this.spawnBlastRing(e.x, e.y, 88, '#F5B041', true);
+      soundEngine.playTreasureJackpot();
+      this.spawnFloatingText(e.x, e.y - 24, 'TREASURE CAT — BOSS SPOILS!', '#FDE047', 1.35);
+
+      if (this.treasureTracker) {
+        this.treasureTracker.status = 'defeated';
+      }
+
+      // Canonical Boss-level spoils: primary boss roll + 35% bonus 2nd drop + 8% Relic
+      const primaryRoll = Math.random();
+      const primaryKind: 'weapon' | 'module' | 'cube' =
+        primaryRoll < 0.3 ? 'weapon' : primaryRoll < 0.68 ? 'module' : 'cube';
+      this.spawnPhysicalLoot(e.x - 24, e.y + 8, primaryKind, e.level, 'boss');
+
+      if (Math.random() < ENEMY_DROP_RATES.boss_bonus) {
+        const altKinds = (['weapon', 'module', 'cube'] as const).filter(
+          (k) => k !== primaryKind
+        );
+        const bonusKind = altKinds[Math.floor(Math.random() * altKinds.length)];
+        this.spawnPhysicalLoot(e.x + 28, e.y + 14, bonusKind, e.level, 'boss_bonus');
+      }
+
+      if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
+        this.spawnPhysicalLoot(e.x, e.y + 42, 'relic', e.level, 'boss');
+      }
+
+      // Extra grace before wave advances so Barnaby can fly in and scoop the boss spoils
+      this.waveClearGraceSec = Math.max(this.waveClearGraceSec, 3.8);
+      return;
+    }
+
+    const luckBoost = this.activeWaveModifier?.rarityLuckBoost ?? 0;
+
     if (e.isElite) {
       this.hitstopTimer = 0.038;
       this.shakeMagnitude = 6.5;
       if (Math.random() < e.dropChance) {
         const roll = Math.random();
         if (roll < 0.4) {
-          this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'elite');
+          this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'elite', undefined, luckBoost);
         } else if (roll < 0.6) {
-          this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'elite');
+          this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'elite', undefined, luckBoost);
         } else {
-          this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'elite');
+          this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'elite', undefined, luckBoost);
         }
       }
       return;
     }
 
     // Standard cat drop roll (scarce physical drops on field — no vacuum!)
-    // Strictly inherits itemLevel = enemy.level and rolls on the lower-quality regular table.
+    // Strictly inherits itemLevel = enemy.level and applies active modifier rarity luck.
     if (Math.random() < e.dropChance) {
       const roll = Math.random();
       if (roll < 0.12) {
-        this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'regular');
+        this.spawnPhysicalLoot(e.x, e.y, 'weapon', e.level, 'regular', undefined, luckBoost);
       } else if (roll < 0.54) {
-        this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'regular');
+        this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'regular', undefined, luckBoost);
       } else {
-        this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'regular');
+        this.spawnPhysicalLoot(e.x, e.y, 'module', e.level, 'regular', undefined, luckBoost);
       }
     }
   }
@@ -2577,7 +3164,8 @@ export class WinghoundEngine {
     kind: 'weapon' | 'module' | 'cube' | 'relic',
     itemLevel: number,
     source: RarityRollSource,
-    minRarity?: Rarity
+    minRarity?: Rarity,
+    luckBoost = 0
   ): void {
     const cx = Math.max(52, Math.min(WORLD_W - 52, x));
     const cy = Math.max(52, Math.min(WORLD_H - 52, y));
@@ -2585,7 +3173,7 @@ export class WinghoundEngine {
     const driftSpeed = 10 + Math.random() * 8;
 
     if (kind === 'weapon') {
-      const weapon = rollWeaponDrop(itemLevel, source, minRarity);
+      const weapon = rollWeaponDrop(itemLevel, source, minRarity, luckBoost);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -2601,7 +3189,7 @@ export class WinghoundEngine {
         weapon,
       });
     } else if (kind === 'cube') {
-      const cube = rollPowerCubeDrop(itemLevel, source, minRarity);
+      const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -2632,7 +3220,7 @@ export class WinghoundEngine {
         relic,
       });
     } else {
-      const module = rollModuleDrop(itemLevel, source, minRarity);
+      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost);
       this.lootDrops.push({
         id: this.nextLootId++,
         x: cx,
@@ -3035,7 +3623,8 @@ export class WinghoundEngine {
       wave: this.wave,
       waveEnemyLevel,
       isEndless: this.isEndless,
-      enemiesRemaining: this.enemies.length + this.waveSpawnQueue.length,
+      enemiesRemaining:
+        this.enemies.length + this.waveSpawnQueue.length + this.swarmWarnings.length,
       score: this.score,
       kills: this.kills,
       activePlayerBullets: this.activePlayerBulletCount,
@@ -3060,10 +3649,91 @@ export class WinghoundEngine {
             phase: bossEntity.phase,
           }
         : null,
+      waveModifier: this.buildWaveModifierHud(),
       bossLootWindowSec: this.bossLootWindowSec,
       waveBannerText: this.waveBannerText,
       lootCollectedCount: this.lootCollectedCount,
     });
+  }
+
+  private buildWaveModifierHud(): WaveModifierHudInfo | null {
+    const mod = this.activeWaveModifier;
+    if (!mod) return null;
+
+    if (mod.id === 'hold_the_line' && this.holdZone) {
+      const hz = this.holdZone;
+      return {
+        id: mod.id,
+        name: mod.name,
+        shortRule: mod.shortRule,
+        lootSummary: mod.lootSummary,
+        accentHex: mod.accentHex,
+        progress: hz.progress,
+        statusLabel: hz.completed
+          ? 'SECURED'
+          : hz.isPlayerInside
+            ? 'HOLDING'
+            : 'PAUSED',
+        intensityTier: hz.intensityTier,
+      };
+    }
+
+    if (mod.id === 'treasure_cat' && this.treasureTracker) {
+      const tcat = this.enemies.find((e) => e.kind === 'treasure_cat');
+      const status = this.treasureTracker.status;
+      let etaSec: number | undefined;
+      if (tcat) {
+        const dir = tcat.treasureDir ?? 1;
+        const distLeft = dir > 0 ? Math.max(0, WORLD_W + 64 - tcat.x) : Math.max(0, tcat.x + 64);
+        etaSec = Math.max(1, Math.ceil(distLeft / 54));
+      }
+      return {
+        id: mod.id,
+        name: mod.name,
+        shortRule: mod.shortRule,
+        lootSummary: mod.lootSummary,
+        accentHex: mod.accentHex,
+        statusLabel:
+          status === 'incoming'
+            ? 'INCOMING'
+            : status === 'active'
+              ? 'INTERCEPT'
+              : status === 'defeated'
+                ? 'SPOILS DROPPED'
+                : 'ESCAPED',
+        treasureCatHpPct: tcat
+          ? Math.max(0, Math.ceil((tcat.hp / tcat.maxHp) * 100))
+          : undefined,
+        treasureCatDir: this.treasureTracker.dir,
+        treasureCatEtaSec: etaSec,
+      };
+    }
+
+    if (mod.id === 'ace_squadron') {
+      const elitesLeft =
+        this.enemies.filter((e) => e.isElite).length +
+        this.waveSpawnQueue.filter((q) => q.isElite).length;
+      return {
+        id: mod.id,
+        name: mod.name,
+        shortRule: mod.shortRule,
+        lootSummary: mod.lootSummary,
+        accentHex: mod.accentHex,
+        statusLabel: elitesLeft > 0 ? `${elitesLeft} Elites Left` : 'Elites Cleared',
+      };
+    }
+
+    return {
+      id: mod.id,
+      name: mod.name,
+      shortRule: mod.shortRule,
+      lootSummary: mod.lootSummary,
+      accentHex: mod.accentHex,
+      statusLabel:
+        mod.id === 'flak_barrage' && this.flakZones.length > 0
+          ? `${this.flakZones.length} Incoming`
+          : undefined,
+    };
   }
 
   // ==================== RENDERING ====================
@@ -3103,6 +3773,7 @@ export class WinghoundEngine {
     ctx.clip();
 
     this.renderSkyArena(ctx);
+    this.renderWaveModifierUnderLayer(ctx);
     this.renderFireZones(ctx);
     this.renderBlastRings(ctx);
     this.renderLootDrops(ctx);
@@ -3584,6 +4255,30 @@ export class WinghoundEngine {
         ctx.restore();
       }
 
+      // Golden bullion aura ring beneath the Gilded Persian Treasure Cat
+      if (e.kind === 'treasure_cat') {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        const pulse = 0.24 + Math.sin(this.totalTime * 6) * 0.08;
+        const glow = ctx.createRadialGradient(0, 0, 14, 0, 0, e.radius + 30);
+        glow.addColorStop(0, `rgba(253, 224, 71, ${pulse + 0.14})`);
+        glow.addColorStop(0.6, `rgba(245, 176, 65, ${pulse * 0.6})`);
+        glow.addColorStop(1, 'rgba(245, 176, 65, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(this.totalTime * 1.1);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       const sprite = this.atlas.units[e.kind];
       const flash = e.hitFlash > 0;
 
@@ -3596,6 +4291,8 @@ export class WinghoundEngine {
         ctx.rotate(e.angle);
         if (e.kind === 'boss_zeppelin') {
           this.drawBossZeppelin(ctx, e, flash);
+        } else if (e.kind === 'treasure_cat') {
+          this.drawTreasureCat(ctx, flash);
         } else if (e.kind === 'tabby_scout') {
           this.drawTabbyScout(ctx, e, flash);
         } else if (e.kind === 'calico_bomber') {
@@ -3607,28 +4304,201 @@ export class WinghoundEngine {
 
       ctx.restore();
 
-      // Compact HP bar & Enemy Level readout (Elites always display their +1 Lv; regular enemies show Lv on damage)
+      // Compact HP bar & Enemy Level readout
       if (e.kind !== 'boss_zeppelin') {
-        const bw = Math.max(40, e.radius * 1.9);
+        const isTreasure = e.kind === 'treasure_cat';
+        const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
         const bx = e.x - bw * 0.5;
-        const by = e.y - e.radius - 26;
-        if (e.hp < e.maxHp) {
-          ctx.fillStyle = 'rgba(11, 17, 30, 0.82)';
-          ctx.fillRect(bx, by, bw, 4.5);
-          ctx.fillStyle = e.isElite ? '#F59E0B' : '#FB3640';
-          ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4.5);
+        const by = e.y - e.radius - (isTreasure ? 32 : 26);
+        if (isTreasure || e.hp < e.maxHp) {
+          ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
+          ctx.fillRect(bx, by, bw, isTreasure ? 5.5 : 4.5);
+          ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
+          ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
         }
-        if (e.isElite || e.hp < e.maxHp) {
+        if (isTreasure || e.isElite || e.hp < e.maxHp) {
           ctx.font = '600 10px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
-          ctx.fillStyle = e.isElite ? '#F5B041' : 'rgba(226, 232, 240, 0.85)';
+          ctx.fillStyle = isTreasure
+            ? '#FDE047'
+            : e.isElite
+              ? '#F5B041'
+              : 'rgba(226, 232, 240, 0.85)';
           ctx.fillText(
-            e.isElite ? `ELITE Lv ${e.level}` : `Lv ${e.level}`,
+            isTreasure
+              ? `TREASURE Lv ${e.level}`
+              : e.isElite
+                ? `ELITE Lv ${e.level}`
+                : `Lv ${e.level}`,
             e.x,
             by - 4
           );
         }
       }
+    }
+  }
+
+  private renderWaveModifierUnderLayer(ctx: CanvasRenderingContext2D): void {
+    // 1. Hold the Line Airspace Beacon (strictly beneath enemies & enemy bullets)
+    if (this.holdZone) {
+      const hz = this.holdZone;
+      const activeColor = hz.completed
+        ? '#34D399'
+        : hz.isPlayerInside
+          ? '#34D399'
+          : '#F59E0B';
+
+      ctx.save();
+      ctx.translate(hz.x, hz.y);
+
+      // Subtle tinted floor wash inside the zone
+      const wash = ctx.createRadialGradient(0, 0, 12, 0, 0, hz.radius);
+      wash.addColorStop(
+        0,
+        hz.isPlayerInside || hz.completed
+          ? 'rgba(52, 211, 153, 0.14)'
+          : 'rgba(245, 158, 11, 0.08)'
+      );
+      wash.addColorStop(1, 'rgba(13, 21, 38, 0.02)');
+      ctx.fillStyle = wash;
+      ctx.beginPath();
+      ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer antique brass compass ring
+      ctx.strokeStyle = hz.isPlayerInside || hz.completed
+        ? 'rgba(52, 211, 153, 0.55)'
+        : 'rgba(212, 160, 72, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash(hz.isPlayerInside || hz.completed ? [] : [10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Radial progress arc (top 12 o'clock clockwise)
+      if (hz.progress > 0) {
+        ctx.strokeStyle = activeColor;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(
+          0,
+          0,
+          hz.radius - 6,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * Math.min(1, hz.progress)
+        );
+        ctx.stroke();
+      }
+
+      // Rotating brass compass ticks
+      ctx.save();
+      ctx.rotate(this.totalTime * (hz.isPlayerInside ? 0.55 : 0.14));
+      ctx.strokeStyle = 'rgba(212, 160, 72, 0.35)';
+      ctx.lineWidth = 1.4;
+      for (let t = 0; t < 8; t += 1) {
+        const a = (t / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (hz.radius - 16), Math.sin(a) * (hz.radius - 16));
+        ctx.lineTo(Math.cos(a) * (hz.radius - 24), Math.sin(a) * (hz.radius - 24));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Non-color-only zone status label at bottom of compass ring
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = activeColor;
+      const pct = Math.round(hz.progress * 100);
+      const statusText = hz.completed
+        ? 'BEACON SECURED · 100%'
+        : hz.isPlayerInside
+          ? `HOLDING · ${pct}%`
+          : `ENTER BEACON · ${pct}%`;
+      ctx.fillText(statusText, 0, hz.radius - 20);
+
+      ctx.restore();
+    }
+
+    // 2. Flak Barrage Telegraphed Artillery Blast Zones (under-layer)
+    for (const z of this.flakZones) {
+      const t = Math.max(0, Math.min(1, z.age / z.duration));
+      ctx.save();
+      ctx.translate(z.x, z.y);
+
+      // Soft crimson danger area
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.08 + t * 0.14})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expanding inner detonation fuse circle
+      ctx.fillStyle = `rgba(251, 54, 64, ${0.12 + t * 0.24})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius * t, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer dashed crosshair perimeter
+      ctx.strokeStyle = t > 0.72 ? '#FB3640' : 'rgba(249, 115, 22, 0.85)';
+      ctx.lineWidth = t > 0.72 ? 2.5 : 1.8;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Rotating vintage flak rangefinder reticle ticks
+      ctx.rotate(this.totalTime * 1.4);
+      ctx.strokeStyle = 'rgba(254, 215, 170, 0.65)';
+      ctx.lineWidth = 1.4;
+      for (let k = 0; k < 4; k += 1) {
+        const a = (k / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (z.radius - 10), Math.sin(a) * (z.radius - 10));
+        ctx.lineTo(Math.cos(a) * (z.radius + 4), Math.sin(a) * (z.radius + 4));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. 360° Swarm Directional Edge Chevrons (0.9s advance flank telegraph)
+    for (const w of this.swarmWarnings) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.totalTime * 18);
+      let wx = Math.max(24, Math.min(WORLD_W - 24, w.x));
+      let wy = Math.max(24, Math.min(WORLD_H - 24, w.y));
+      let rot = Math.PI / 2;
+      if (w.edge === 'top') {
+        wy = 22;
+        rot = Math.PI / 2;
+      } else if (w.edge === 'bottom') {
+        wy = WORLD_H - 22;
+        rot = -Math.PI / 2;
+      } else if (w.edge === 'left') {
+        wx = 22;
+        rot = 0;
+      } else {
+        wx = WORLD_W - 22;
+        rot = Math.PI;
+      }
+
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(rot);
+      ctx.fillStyle = w.isElite
+        ? `rgba(245, 158, 11, ${0.55 + pulse * 0.4})`
+        : `rgba(251, 113, 133, ${0.5 + pulse * 0.42})`;
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-7, -9);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-7, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -3695,6 +4565,11 @@ export class WinghoundEngine {
     } else if (e.kind === 'siamese_sniper') {
       drawH = e.isElite ? 114 : 96;
       drawW = drawH / aspect;
+    } else if (e.kind === 'treasure_cat') {
+      drawW = 118;
+      drawH = drawW * aspect;
+      // Plump Gilded Persian cruises upright with a subtle banking bob
+      rot = -(e.treasureDir ?? 1) * 0.1 + Math.sin(this.totalTime * 4.2) * 0.05;
     }
 
     ctx.rotate(rot);
@@ -3721,6 +4596,45 @@ export class WinghoundEngine {
       ctx.arc(0, oy + drawH * 0.86, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  private drawTreasureCat(ctx: CanvasRenderingContext2D, flash: boolean): void {
+    // Procedural fallback for Gilded Persian Treasure Cat (zero blank frames before sprite loads)
+    ctx.fillStyle = flash ? '#FFFFFF' : '#991B1B';
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-24, -10, 48, 20, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Overflowing leather bullion saddlebags
+    ctx.fillStyle = flash ? '#FFFFFF' : '#78350F';
+    ctx.beginPath();
+    ctx.arc(-6, -20, 9, 0, Math.PI * 2);
+    ctx.arc(-6, 20, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(-3, -20, 4.2, 0, Math.PI * 2);
+    ctx.arc(-3, 20, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Plump cream-and-gold Persian body
+    ctx.fillStyle = flash ? '#FFFFFF' : '#F3D299';
+    ctx.strokeStyle = '#16121A';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 22, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden monocle highlight
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(13, 5, 4.5, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   private drawTabbyScout(
