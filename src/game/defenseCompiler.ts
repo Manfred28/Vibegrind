@@ -15,9 +15,9 @@ import {
 // ==================== CANONICAL DEFENSE CONSTANTS ====================
 
 export const BASE_HULL_HP = 100;
-export const BASE_ES_RECHARGE_DELAY = 3.5; // seconds out of fire before ES starts regenerating
-export const MIN_ES_RECHARGE_DELAY = 0.8;
-export const BASE_ES_RECHARGE_RATIO = 0.24; // 24% of Max ES per second base
+export const BASE_ES_RECHARGE_DELAY = 3.8; // seconds out of fire before ES starts regenerating
+export const MIN_ES_RECHARGE_DELAY = 1.0;
+export const BASE_ES_RECHARGE_RATIO = 0.16; // 16% of Max ES per second base
 
 /** Hard caps strictly below 100% — invulnerability is mathematically impossible. */
 export const BASE_ARMOR_CAP = 0.85;
@@ -315,7 +315,7 @@ function evaluateSingleCubeSynergy(
         active: true,
         linkedCellIndices: [],
         primaryBonusPct: 0.36,
-        esRateMultAdd: 0.12,
+        esRateMultAdd: 0.08,
       };
     }
 
@@ -327,7 +327,7 @@ function evaluateSingleCubeSynergy(
         active: true,
         linkedCellIndices: matches.map((m) => m.idx),
         primaryBonusPct: 0.36,
-        esRateMultAdd: 0.18,
+        esRateMultAdd: 0.12,
       };
     }
 
@@ -567,7 +567,7 @@ export function compileDefenseProfile(
 
   if (hasAetherDynamo) {
     shield *= 1.28;
-    esRechargeRateMult += 0.5;
+    esRechargeRateMult += 0.35;
   }
 
   if (hasDreadnought) {

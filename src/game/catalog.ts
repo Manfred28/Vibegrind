@@ -563,6 +563,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
 export const ALL_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS);
 
 export const MAX_RANDOM_WEAPON_LOCKS = 3;
+export const LOCKED_SLOT_ILVL_BONUS = 1;
 
 function rollWeighted(entries: Array<[number, number]>): number {
   let total = 0;
@@ -617,10 +618,10 @@ function rollWeaponSlotCount(rarity: Rarity): number {
 
 /**
  * Rolls 0 to 3 locked innate modules on a dropped weapon.
- * Many weapons roll 0 locked modules (pure open frame where everything can be modified).
- * Guarantees every locked modifier, multicast, or trigger has at least one open slot
- * or locked projectile AFTER it (and every locked trigger can have a projectile BEFORE it),
- * so weapons never spawn with unusable locked slots at the end.
+ * Locked slots ALWAYS progress contiguously from the beginning (0, 1, 2...)
+ * and NEVER lock the penultimate or final slot (`maxAllowedLocks <= totalSlots - 2`),
+ * guaranteeing open trailing slots for player customization.
+ * Every riveted locked module receives a built-in +1 iLvl bonus above the weapon's own level.
  */
 function rollRandomLockedSlots(
   bp: WeaponBlueprint,
@@ -632,7 +633,7 @@ function rollRandomLockedSlots(
     MAX_RANDOM_WEAPON_LOCKS,
     Math.max(0, totalSlots - 2)
   );
-  // 3-slot weapons can have 0 or 1 lock; 4-slot up to 2; 5+ slot up to 3 max
+  // 3-slot weapons can lock slot 0; 4-slot up to 0..1; 5+ slot up to 0..2
   const lockCount = Math.min(
     maxAllowedLocks,
     rollWeighted([
@@ -646,74 +647,39 @@ function rollRandomLockedSlots(
   const lockedSlots: Record<number, ModuleItem> = {};
   if (lockCount <= 0) return lockedSlots;
 
-  const availablePositions = Array.from({ length: totalSlots }, (_, idx) => idx);
-  const chosenSet = new Set<number>();
-  for (let i = 0; i < lockCount; i += 1) {
-    const pickIdx = Math.floor(Math.random() * availablePositions.length);
-    chosenSet.add(availablePositions[pickIdx]);
-    availablePositions.splice(pickIdx, 1);
-  }
-
-  const allProjectiles = ALL_MODULE_ARCHETYPES.filter(
-    (id) => MODULE_BLUEPRINTS[id]?.kind === 'projectile'
-  );
-  const affinityProjectiles = bp.lockAffinityPool.filter(
-    (id) => MODULE_BLUEPRINTS[id]?.kind === 'projectile'
-  );
   const fullPool = [...bp.lockAffinityPool, ...ALL_MODULE_ARCHETYPES];
+  const boostedLevel = itemLevel + LOCKED_SLOT_ILVL_BONUS;
 
-  // Walk right-to-left so we strictly know whether an open slot or locked projectile follows
-  let hasProjectileOrOpenAfter = false;
-  let nextSlotIsTrigger = false;
+  let hasLockedProjectileBefore = false;
+  let prevWasTrigger = false;
 
-  for (let pos = totalSlots - 1; pos >= 0; pos -= 1) {
-    if (!chosenSet.has(pos)) {
-      // Open slot: player can always place a projectile here
-      hasProjectileOrOpenAfter = true;
-      nextSlotIsTrigger = false;
-      continue;
-    }
-
-    // Check if at least one open slot or earlier slot exists before `pos` for trigger validity
-    let hasOpenBefore = false;
-    for (let k = 0; k < pos; k += 1) {
-      if (!chosenSet.has(k)) {
-        hasOpenBefore = true;
-        break;
-      }
-    }
-
+  // Walk left-to-right across contiguous leading slots 0 .. lockCount - 1.
+  // Because lockCount <= totalSlots - 2, at least 2 open slots always follow.
+  for (let pos = 0; pos < lockCount; pos += 1) {
+    const allowTrigger = pos > 0 && hasLockedProjectileBefore && !prevWasTrigger;
     const useAffinity = Math.random() < 0.72;
     const rawPool = useAffinity ? bp.lockAffinityPool : fullPool;
 
-    let arch: string;
-    if (!hasProjectileOrOpenAfter) {
-      // End of weapon (or only locked non-projectiles after this): MUST lock a projectile!
-      const projPool =
-        useAffinity && affinityProjectiles.length > 0 ? affinityProjectiles : allProjectiles;
-      arch = projPool[Math.floor(Math.random() * projPool.length)];
-    } else {
-      // Can lock projectile, modifier, multicast, or (only if valid predecessor & non-adjacent) trigger
-      const allowTrigger = pos > 0 && hasOpenBefore && !nextSlotIsTrigger;
-      const validPool = rawPool.filter((id) => {
-        const kind = MODULE_BLUEPRINTS[id]?.kind;
-        if (!kind) return false;
-        if (kind === 'trigger' && !allowTrigger) return false;
-        return true;
-      });
-      const fallbackPool = allowTrigger
-        ? ALL_MODULE_ARCHETYPES
-        : ALL_MODULE_ARCHETYPES.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
-      const pickPool = validPool.length > 0 ? validPool : fallbackPool;
-      arch = pickPool[Math.floor(Math.random() * pickPool.length)];
-    }
+    const validPool = rawPool.filter((id) => {
+      const kind = MODULE_BLUEPRINTS[id]?.kind;
+      if (!kind) return false;
+      if (kind === 'trigger' && !allowTrigger) return false;
+      return true;
+    });
+    const fallbackPool = allowTrigger
+      ? ALL_MODULE_ARCHETYPES
+      : ALL_MODULE_ARCHETYPES.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
+    const pickPool = validPool.length > 0 ? validPool : fallbackPool;
+    const arch = pickPool[Math.floor(Math.random() * pickPool.length)];
 
-    const mod = createModuleItem(arch, rarity, false, itemLevel);
+    const mod = createModuleItem(arch, rarity, false, boostedLevel);
+    mod.affixLabel = `+${LOCKED_SLOT_ILVL_BONUS} iLvl Riveted`;
     lockedSlots[pos] = mod;
+
     if (mod.kind === 'projectile') {
-      hasProjectileOrOpenAfter = true;
+      hasLockedProjectileBefore = true;
     }
-    nextSlotIsTrigger = mod.kind === 'trigger';
+    prevWasTrigger = mod.kind === 'trigger';
   }
 
   return lockedSlots;

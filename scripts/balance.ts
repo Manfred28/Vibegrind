@@ -10,6 +10,7 @@ import {
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
+  LOCKED_SLOT_ILVL_BONUS,
   MAX_RANDOM_WEAPON_LOCKS,
   MODULE_BLUEPRINTS,
   rollModuleDrop,
@@ -362,7 +363,7 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 5: 1,000-sample weapon lock fuzz test (zero bricked trailing locks, <= 3 locks)
+  // Assertion 5: 1,000-sample weapon lock fuzz test (contiguous from slot 0, never penultimate/last, +1 iLvl bonus)
   {
     let violations = 0;
     let firstViolation = '';
@@ -376,7 +377,9 @@ function runInvariantAssertions(
         source === 'boss'
       );
       const wpn = rollWeaponDrop(expectedLevel, source);
-      const lockKeys = Object.keys(wpn.lockedSlots).map(Number);
+      const lockKeys = Object.keys(wpn.lockedSlots)
+        .map(Number)
+        .sort((a, b) => a - b);
 
       if (wpn.itemLevel !== expectedLevel) {
         violations += 1;
@@ -390,34 +393,40 @@ function runInvariantAssertions(
         if (!firstViolation) firstViolation = `Exceeds ${MAX_RANDOM_WEAPON_LOCKS} locks (${lockKeys.length})`;
       }
 
-      for (const pos of lockKeys) {
-        const mod = wpn.lockedSlots[pos];
-        if (mod.itemLevel !== expectedLevel) {
+      // Must progress strictly contiguously from slot 0 and never touch penultimate or last slot
+      for (let k = 0; k < lockKeys.length; k += 1) {
+        const pos = lockKeys[k];
+        if (pos !== k) {
           violations += 1;
           if (!firstViolation) {
-            firstViolation = `Locked module iLvl mismatch: got ${mod.itemLevel}, expected ${expectedLevel}`;
+            firstViolation = `Non-contiguous locks on ${wpn.name} (${wpn.totalSlots}s): [${lockKeys.join(',')}]`;
           }
         }
-        if (mod.kind !== 'projectile') {
-          let canFollowWithProj = false;
-          for (let j = pos + 1; j < wpn.totalSlots; j += 1) {
-            const after = wpn.lockedSlots[j];
-            if (!after || after.kind === 'projectile') {
-              canFollowWithProj = true;
-              break;
-            }
+        if (pos >= wpn.totalSlots - 2) {
+          violations += 1;
+          if (!firstViolation) {
+            firstViolation = `Locked penultimate/last slot ${pos} on ${wpn.totalSlots}-slot ${wpn.name}`;
           }
-          if (!canFollowWithProj) {
-            violations += 1;
-            if (!firstViolation) {
-              firstViolation = `${wpn.name} (${wpn.totalSlots}s) locked ${mod.kind} at slot ${pos} with no valid following slot`;
-            }
+        }
+
+        const mod = wpn.lockedSlots[pos];
+        if (mod.itemLevel !== expectedLevel + LOCKED_SLOT_ILVL_BONUS) {
+          violations += 1;
+          if (!firstViolation) {
+            firstViolation = `Locked module iLvl mismatch: got ${mod.itemLevel}, expected ${expectedLevel + LOCKED_SLOT_ILVL_BONUS}`;
           }
         }
         if (mod.kind === 'trigger') {
-          if (pos === 0 || pos === wpn.totalSlots - 1) {
+          let hasProjBefore = false;
+          for (let j = 0; j < pos; j += 1) {
+            if (wpn.lockedSlots[j]?.kind === 'projectile') {
+              hasProjBefore = true;
+              break;
+            }
+          }
+          if (pos === 0 || !hasProjBefore) {
             violations += 1;
-            if (!firstViolation) firstViolation = `Locked trigger at boundary slot ${pos}`;
+            if (!firstViolation) firstViolation = `Locked trigger at slot ${pos} without preceding locked projectile`;
           }
           if (wpn.lockedSlots[pos + 1]?.kind === 'trigger') {
             violations += 1;
@@ -428,7 +437,7 @@ function runInvariantAssertions(
     }
 
     results.push({
-      name: '1,000-sample weapon drop fuzzer: zero unusable trailing locks & <= 3 locks',
+      name: '1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +1 iLvl bonus',
       passed: violations === 0,
       detail: violations === 0 ? '1,000 / 1,000 dropped weapons valid' : `${violations} violations (e.g. ${firstViolation})`,
     });

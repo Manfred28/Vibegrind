@@ -870,6 +870,9 @@ export default function App() {
           onAssignRelicSlot={handleAssignRelicSlot}
           onUnequipRelicSlot={handleUnequipRelicSlot}
           onQuickEquipRelic={handleQuickEquipRelic}
+          visualSettings={visualSettings}
+          onToggleProjectileOutlines={handleToggleProjectileOutlines}
+          onChangePlayerOpacity={handleChangePlayerOpacity}
           onClose={handleCloseHangar}
           onLaunchSortie={
             phase === 'PREFLIGHT' ? handleLaunchFromPreflight : undefined

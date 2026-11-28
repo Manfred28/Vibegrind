@@ -81,15 +81,16 @@ export function TitleScreen({
           <button
             type="button"
             onClick={() => setShowVisuals((v) => !v)}
-            aria-label="Combat visual clarity settings"
+            aria-label="Bullet outlines and opacity settings"
             aria-expanded={showVisuals}
-            className={`flex items-center justify-center w-10 h-10 rounded-lg border transition-colors cursor-pointer ${
+            className={`flex items-center gap-2 h-10 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               showVisuals || hasCustomVisuals
-                ? 'bg-[#1B2435]/95 border-[#D4A048] text-[#F5B041]'
+                ? 'bg-[#1B2435]/95 border-emerald-400/80 text-emerald-300'
                 : 'bg-[#151A24]/85 border-[#D4A048]/35 text-[#F4EFE6] hover:border-[#D4A048] hover:text-[#F5B041]'
             }`}
           >
-            <Eye className="w-4 h-4" />
+            <Eye className="w-4 h-4 shrink-0" />
+            <span>Visuals</span>
           </button>
 
           {showVisuals && (
@@ -99,6 +100,7 @@ export function TitleScreen({
                 onToggleOutlines={onToggleProjectileOutlines}
                 onChangeOpacity={onChangePlayerOpacity}
                 compact
+                idPrefix="title"
               />
             </div>
           )}

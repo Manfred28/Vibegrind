@@ -229,16 +229,17 @@ export function HudOverlay({
           <button
             type="button"
             onClick={() => setShowVisuals((prev) => !prev)}
-            aria-label="Combat visual clarity settings"
+            aria-label="Bullet outlines and opacity settings"
             aria-expanded={showVisuals}
-            title="Visual Clarity (Outlines & Shot Opacity)"
-            className={`flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border transition-colors cursor-pointer ${
+            title="Bullet Outlines & Player Shot Opacity"
+            className={`min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-[#151A24]/92 border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               showVisuals || hasCustomVisuals
                 ? 'border-emerald-400/75 text-emerald-300'
                 : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
             }`}
           >
-            <Eye className="w-4 h-4" />
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Visuals</span>
           </button>
 
           <button
@@ -262,8 +263,8 @@ export function HudOverlay({
           {showVisuals && (
             <div className="absolute right-0 top-full mt-2 w-[272px] sm:w-[290px] rounded-xl bg-[#111622]/96 border border-[#D4A048]/45 shadow-2xl shadow-black/70 p-3.5 z-30">
               <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252D3D]">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F5B041]">
-                  Combat Visuals
+                <span className="text-xs font-semibold text-[#F5B041]">
+                  Bullet Visuals
                 </span>
                 <button
                   type="button"
@@ -278,6 +279,7 @@ export function HudOverlay({
                 onToggleOutlines={onToggleProjectileOutlines}
                 onChangeOpacity={onChangePlayerOpacity}
                 compact
+                idPrefix="hud"
               />
             </div>
           )}

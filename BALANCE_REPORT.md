@@ -1,6 +1,6 @@
 # Winghound — Automated Balance & Theorycraft Report
 
-> Generated automatically via `npm run balance` in **764ms** · Evaluated **2862** builds + **10,000** 5-wave loot sorties directly through the production compilers.
+> Generated automatically via `npm run balance` in **750ms** · Evaluated **2862** builds + **10,000** 5-wave loot sorties directly through the production compilers.
 
 ## Benchmark Enemy Level & HP Calibration
 - **Campaign Tabby Scout (W1–5 · Lv 1)**: 52 HP
@@ -18,19 +18,19 @@
 | PASS | Parent multicast penalty (Twin 0.85×) inherits into On-Hit child | D0=0.85x (14 dmg), D1=0.6375x (14 dmg, expected 14) |
 | PASS | Weapon chassis baseStats.damageMult (1.24×) does not double-compound | D0=20, D1=20, D2=20 (expected 20 at all 3 depths) |
 | PASS | Trailing modifiers/triggers never wrap and add 0 cooldown overhead | Clean=16 dmg @ 0.19s vs Trailing=16 dmg @ 0.19s (unused: 1,2,3) |
-| PASS | 1,000-sample weapon drop fuzzer: zero unusable trailing locks & <= 3 locks | 1,000 / 1,000 dropped weapons valid |
+| PASS | 1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +1 iLvl bonus | 1,000 / 1,000 dropped weapons valid |
 | PASS | Proj1 + Multicast + Trigger + Proj2 applies Multicast strictly forward to Proj2 (0 phantom primers) | Blocks=1, P1=1x (16 dmg), P2=2x (14 dmg), Matches [P1+Trig+Multi+P2]=true |
 | PASS | Orphaned [Multicast, Trigger, Proj2] flags Trigger unused with 0 Brass Primer & forwards Multicast | Blocks=1, Primary=2x Flak Canister, UnusedSlots=1 |
 | PASS | Defense hard caps strictly < 100% & Boss-only Relic drop <= 10% | MaxArm=90% (cap 90%), MaxEva=85% (cap 85%), BossRelic=8% |
 | PASS | PoE Evasion Entropy converges cleanly with zero unlucky hit streaks | Target=75.0% -> Observed=75.00%, MaxConsecutiveHits=1 |
-| PASS | Activated Cube Synergies beat unactivated grids & High-Output Plain builds reach A/S tier | Unact(0/9)=1132 (B) < Plain(9H-O)=1698 (A) < Active(9/9)=2569 (S) |
+| PASS | Activated Cube Synergies beat unactivated grids & High-Output Plain builds reach A/S tier | Unact(0/9)=1028 (B) < Plain(9H-O)=1507 (A) < Active(9/9)=2187 (A) |
 | PASS | Zero-start Wave 1 pilot (0 Cubes, 0 Relics) survives >= 6 Tabby Scout hits | Hull=100, ES=0, Wave1HitsToDie=7.1 |
 | PASS | Extensible 4×4 Power Cube Grid evaluates spatial Cube Synergies accurately | 4×4 cells=16, ActiveSynergies=15/15, Plain=1 |
 | PASS | Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 27 item archetypes | 651/651 deterministic comparisons strictly monotonic (iLvl 1–8) |
 | PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 9/9 Relics verified level-agnostic & Legendary |
 | PASS | Boss-Tier Level ↔ iLvl coupling: W1–5=Lv 1, Endless W6–10=Lv 2, +1 every bossfight | Waves 1–25 verified (W1–5=Lv1, W6–10=Lv2, W21–25=Lv5) · 135/135 drops matched tier iLvl |
-| PASS | 10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+) | Mob=5.18% (0 Leg), Elite=25.5%, Boss=1.35 (73.9% Ace+, 7.48% Relic), Total/5W=3.62 |
-| PASS | Harsh Level Scaling: Starter kit struggles vs Lv 5 & unmitigated Lv 5 is lethal, while mitigated Lv 5 holds | Lv1 Tabby=0.42s, Starter vs Lv5 Tabby=7.4s, Naked Lv5=0.51 heavy / 1.75 pellet hits, Lv2 Boss=13.8s, Lv5 Boss=16.3s (Mitigated=22.6 heavy hits) |
+| PASS | 10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+) | Mob=5.17% (0 Leg), Elite=24.8%, Boss=1.34 (73.3% Ace+, 8.03% Relic), Total/5W=3.59 |
+| PASS | Harsh Level Scaling: Starter kit struggles vs Lv 5 & unmitigated Lv 5 is lethal, while mitigated Lv 5 holds | Lv1 Tabby=0.42s, Starter vs Lv5 Tabby=7.4s, Naked Lv5=0.51 heavy / 1.75 pellet hits, Lv2 Boss=13.8s, Lv5 Boss=16.3s (Mitigated=18.8 heavy hits) |
 | PASS | All 6 Projectile Archetypes carry distinct signature mechanics & Napalm radius cap <= 115px | RVT(Crit 22%), FLK(Airburst 68px+4shrap), FLR(Ignite 55%/s), ARC(Chain×2), SAW(Bounce+20%), NAP(Zone 92px · 0.32× -> iLvl12 103px) |
 | PASS | Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms | 2×HVY+NAP ST=105/SW=285 (Swarm Clear), Nova+HVY+NAP ST=78/SW=338 vs 2×HVY+RVT ST=134 & 2×HVY+SAW ST=131 |
 | PASS | Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag | Solo NAP=0.999s (1.00/s), Rapid+NAP=0.741s, Multi[ARC/NAP]=0.15s/0.969s (Fast=0.794s, Slow=1.126s), Trig[RVT→ARC vs RVT→NAP]=0.22s vs 0.643s |
@@ -174,15 +174,15 @@
 | Defense Loadout | Pool (Hull+ES) | ARM / EVA | Swarm EHP | Heavy/Boss EHP | Composite | Max Safe Hit | Synergies | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Zero-Start Baseline (0 Cubes · 0 Relics) | 100+0 | 0% / 0% | **100** (D) | **100** (D) | **100** (D) | 99 | 0/0 Syn · 0 Plain | Baseline |
-| Unactivated 9-Cube Synergy Grid (Ace iLvl 3 · 0/9 Active) | 220+128 | 47% / 44% | **1476** (B) | **868** (B) | **1132** (B) | 371 | 0/9 Syn · 0 Plain | Swarm Tank |
-| High-Output Plain Grid (9 Ace Plain iLvl 3 · 0 Relics) | 175+160 | 63% / 49% | **2515** (A) | **1146** (B) | **1698** (A) | 376 | 0/0 Syn · 9 Plain | Swarm Tank |
-| Activated Hybrid Synergy Grid (9 Ace iLvl 3 · 9/9 Active) | 301+282 | 59% / 43% | **3539** (S) | **1865** (A) | **2569** (S) | 620 | 9/9 Syn · 0 Plain | Swarm Tank |
-| Synergy Master Tri-Core (9 Ace iLvl 3 · TriCore + Aegis + Baffle) | 329+394 | 68% / 52% | **9951** (S+) | **4352** (S+) | **6581** (S+) | 1200 | 9/9 Syn · 0 Plain | Swarm Tank |
+| Unactivated 9-Cube Synergy Grid (Ace iLvl 3 · 0/9 Active) | 220+128 | 47% / 44% | **1341** (B) | **788** (B) | **1028** (B) | 371 | 0/9 Syn · 0 Plain | Swarm Tank |
+| High-Output Plain Grid (9 Ace Plain iLvl 3 · 0 Relics) | 175+160 | 63% / 49% | **2233** (A) | **1017** (B) | **1507** (A) | 376 | 0/0 Syn · 9 Plain | Swarm Tank |
+| Activated Hybrid Synergy Grid (9 Ace iLvl 3 · 9/9 Active) | 301+282 | 59% / 43% | **3012** (A) | **1588** (A) | **2187** (A) | 620 | 9/9 Syn · 0 Plain | Swarm Tank |
+| Synergy Master Tri-Core (9 Ace iLvl 3 · TriCore + Aegis + Baffle) | 329+394 | 68% / 52% | **8301** (S+) | **3630** (S) | **5489** (S+) | 1200 | 9/9 Syn · 0 Plain | Swarm Tank |
 | Pure Armor Ironclad (9 Ace ARM iLvl 3 · Bulwark + Baffle + Scarf) | 145+0 | 85% / 0% | **4075** (S) | **832** (B) | **1841** (A) | 301 | 9/9 Syn · 0 Plain | Swarm Tank |
-| Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 3 · Ghostwing + Dynamo + Scarf) | 100+170 | 0% / 79% | **2666** (A) | **2049** (A) | **2337** (A) | 269 | 9/9 Syn · 0 Plain | Balanced Defense |
+| Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 3 · Ghostwing + Dynamo + Scarf) | 100+170 | 0% / 79% | **2425** (A) | **1864** (A) | **2126** (A) | 269 | 9/9 Syn · 0 Plain | Balanced Defense |
 | Pure Shield Dynamo (9 Ace SHD iLvl 3 · Dynamo + Aegis + Siphon) | 100+1035 | 0% / 0% | **2961** (A) | **2881** (S) | **2921** (S) | 1200 | 9/9 Syn · 0 Plain | Boss / Heavy Tank |
 | Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 3 · Rivets + Baffle + Scarf) | 952+0 | 70% / 0% | **4085** (S) | **2201** (S) | **2999** (S) | 1283 | 9/9 Syn · 0 Plain | Swarm Tank |
-| Endgame Legendary Synergy (9 Mythic iLvl 7 · TriCore + Aegis + Baffle) | 584+782 | 81% / 69% | **50508** (S+) | **16439** (S+) | **28815** (S+) | 1200 | 9/9 Syn · 0 Plain | Swarm Tank |
+| Endgame Legendary Synergy (9 Mythic iLvl 7 · TriCore + Aegis + Baffle) | 584+782 | 81% / 69% | **41747** (S+) | **13588** (S+) | **23817** (S+) | 1200 | 9/9 Syn · 0 Plain | Swarm Tank |
 
 ## 9. Item Level vs. Rarity Power Ladder (iLvl 1–10)
 
@@ -203,15 +203,15 @@
 
 ## 10. Simulated 5-Wave Tight Loot Economy (10,000 Sorties)
 
-> Modeled across Waves 1–4 (29 regular mobs + 3 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **3.62** (plus **7.48%** chance for a timeless Boss Relic).
+> Modeled across Waves 1–4 (29 regular mobs + 3 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **3.59** (plus **8.03%** chance for a timeless Boss Relic).
 
 | Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Regular Squadron (29 kills) | 5.18% | 1.50 | 78.4% | 19.6% | 2% | 0% | Boss Tier |
-| Elite Ace (3 kills) | 25.5% | 0.76 | 27.5% | 54.3% | 16.1% | 2.2% | Boss Tier |
-| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.1% | 61.5% | 12.4% | Boss Tier |
-| Boss Bonus Spoil (35% roll) | 35.0% | 0.35 | 15.3% | 54.8% | 25.6% | 4.2% | Boss Tier |
-| Boss Timeless Relic Roll | 7.48% | 0.07 | — | — | — | 100.0% | Timeless |
+| Regular Squadron (29 kills) | 5.17% | 1.50 | 77.6% | 20.4% | 2% | 0% | Boss Tier |
+| Elite Ace (3 kills) | 24.8% | 0.75 | 27.3% | 55% | 15.4% | 2.2% | Boss Tier |
+| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.8% | 61.3% | 12% | Boss Tier |
+| Boss Bonus Spoil (35% roll) | 35.0% | 0.34 | 14.7% | 56.1% | 26.1% | 3.1% | Boss Tier |
+| Boss Timeless Relic Roll | 8.03% | 0.08 | — | — | — | 100.0% | Timeless |
 
 ## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)
 
@@ -221,6 +221,6 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Waves 1–4 | Tabby Scout (Campaign) | **Lv 1** (drops iLvl 1) | 52 HP | 14 dmg / 240 acc | Starter 3s · Std iLvl 1 | **0.4s** (124 DPS) | **100 EHP** (0 cubes) |
 | Wave 5 | Baron von Whiskers (Boss 1) | **Lv 1** (drops iLvl 1) | 2400 HP | 48 dmg / 340 acc | Campaign 4s · Brass iLvl 1 | **11.5s** (209 DPS) | **181 EHP** (3 cubes) |
-| Waves 6–10 | Dreadnought Mk.2 (Endless Boss 2) | **Lv 2** (drops iLvl 2) | 4920 HP | 68 dmg / 449 acc | Endless 5s · Ace iLvl 2 | **13.8s** (357 DPS) | **680 EHP** (6 cubes) |
-| Waves 11–15 | Dreadnought Mk.3 (Endless Boss 3) | **Lv 3** (drops iLvl 3) | 10086 HP | 97 dmg / 592 acc | Endless 6s · Ace iLvl 3 | **16.6s** (606 DPS) | **2383 EHP** (9 cubes) |
-| Waves 21–25 | Dreadnought Mk.5 (Endless Boss 5) | **Lv 5** (drops iLvl 5) | 42386 HP | 195 dmg / 1032 acc | Endgame 8s · Leg iLvl 5 | **16.3s** (2599 DPS) | **5193 EHP** (9 cubes) |
+| Waves 6–10 | Dreadnought Mk.2 (Endless Boss 2) | **Lv 2** (drops iLvl 2) | 4920 HP | 68 dmg / 449 acc | Endless 5s · Ace iLvl 2 | **13.8s** (357 DPS) | **633 EHP** (6 cubes) |
+| Waves 11–15 | Dreadnought Mk.3 (Endless Boss 3) | **Lv 3** (drops iLvl 3) | 10086 HP | 97 dmg / 592 acc | Endless 6s · Ace iLvl 3 | **16.6s** (606 DPS) | **2029 EHP** (9 cubes) |
+| Waves 21–25 | Dreadnought Mk.5 (Endless Boss 5) | **Lv 5** (drops iLvl 5) | 42386 HP | 195 dmg / 1032 acc | Endgame 8s · Leg iLvl 5 | **16.3s** (2599 DPS) | **4308 EHP** (9 cubes) |

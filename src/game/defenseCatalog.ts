@@ -147,7 +147,7 @@ export const CUBE_SYNERGY_BLUEPRINTS: Record<CubeSynergyId, CubeSynergyBlueprint
     name: 'Featherweight Edge',
     shortHint: 'Edge, No ARM',
     conditionText: 'Edge, no adjacent Armor',
-    bonusText: '+36% Evasion · +12% ES Rate',
+    bonusText: '+36% Evasion · +8% ES Rate',
   },
   capacitor_link: {
     id: 'capacitor_link',
@@ -155,7 +155,7 @@ export const CUBE_SYNERGY_BLUEPRINTS: Record<CubeSynergyId, CubeSynergyBlueprint
     name: 'Capacitor Link',
     shortHint: 'Adj. Shield',
     conditionText: 'Adjacent to Shield',
-    bonusText: '+36% ES · +18% Rate',
+    bonusText: '+36% ES · +12% Rate',
   },
   aegis_conductor: {
     id: 'aegis_conductor',
@@ -245,8 +245,8 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
     baseEvasion: 0,
     baseShield: 34,
     baseHull: 0,
-    baseEsRateMult: 0.06,
-    summaryForValue: (v) => `+${v} Max Shield · +6% Rate`,
+    baseEsRateMult: 0.04,
+    summaryForValue: (v) => `+${v} Max Shield · +4% Rate`,
   },
   hull: {
     name: 'Hull Frame',
@@ -303,7 +303,7 @@ const CUBE_AFFIXES: CubeSecondaryAffix[] = [
   },
   {
     apply: (c, s) => {
-      const pct = Math.min(30, Math.round(10 * Math.pow(s, 0.5)));
+      const pct = Math.min(20, Math.round(7 * Math.pow(s, 0.5)));
       c.esRechargeRateMult += pct / 100;
       return `+${pct}% ES Recharge`;
     },
@@ -453,7 +453,7 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'DYNA',
     role: 'route',
     routeTag: 'Shield',
-    summary: '+28% Max ES · +50% ES rate · Evade starts ES recharge',
+    summary: '+28% Max ES · +35% ES rate · Evade starts ES recharge',
   },
   tricore_regulator: {
     relicId: 'tricore_regulator',

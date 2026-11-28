@@ -10,10 +10,12 @@ import {
   PowerCubeItem,
   RARITY_META,
   SortieMode,
+  VisualSettings,
   WeaponItem,
 } from '../game/types';
 import { DefenseBay } from './DefenseBay';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { VisualClarityControls } from './VisualClarityControls';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -42,6 +44,9 @@ interface HangarModalProps {
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
+  visualSettings: VisualSettings;
+  onToggleProjectileOutlines: () => void;
+  onChangePlayerOpacity: (opacity: number) => void;
   onClose: () => void;
   onLaunchSortie?: () => void;
 }
@@ -143,6 +148,9 @@ export function HangarModal({
   onAssignRelicSlot,
   onUnequipRelicSlot,
   onQuickEquipRelic,
+  visualSettings,
+  onToggleProjectileOutlines,
+  onChangePlayerOpacity,
   onClose,
   onLaunchSortie,
 }: HangarModalProps) {
@@ -741,6 +749,17 @@ export function HangarModal({
               </section>
             </>
           )}
+        </div>
+
+        {/* COMPACT BULLET VISUALS FOOTER */}
+        <div className="px-5 sm:px-6 py-2.5 border-t border-[#242C3C] bg-[#0E131D]">
+          <VisualClarityControls
+            settings={visualSettings}
+            onToggleOutlines={onToggleProjectileOutlines}
+            onChangeOpacity={onChangePlayerOpacity}
+            layout="inline"
+            idPrefix="hangar"
+          />
         </div>
       </div>
     </div>
