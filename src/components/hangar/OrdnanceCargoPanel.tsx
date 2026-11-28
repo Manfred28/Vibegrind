@@ -1,0 +1,123 @@
+import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
+import { ItemLevelBadge } from '../ItemLevelBadge';
+import {
+  DragOrdnancePayload,
+  formatModuleStat,
+  KIND_ACCENTS,
+  KIND_LABELS,
+} from './moduleFormatting';
+
+interface OrdnanceCargoPanelProps {
+  cargo: ModuleItem[];
+  cargoFilter: 'all' | ModuleKind;
+  onChangeFilter: (filter: 'all' | ModuleKind) => void;
+  readOnly: boolean;
+  selectedCargoId: string | null;
+  onCargoClick: (mod: ModuleItem) => void;
+  onSetDragPayload: (payload: DragOrdnancePayload) => void;
+  onHoverModule: (mod: ModuleItem | null) => void;
+}
+
+export function OrdnanceCargoPanel({
+  cargo,
+  cargoFilter,
+  onChangeFilter,
+  readOnly,
+  selectedCargoId,
+  onCargoClick,
+  onSetDragPayload,
+  onHoverModule,
+}: OrdnanceCargoPanelProps) {
+  const filteredCargo =
+    cargoFilter === 'all'
+      ? cargo
+      : cargo.filter((m) => m.kind === cargoFilter);
+
+  return (
+    <section className="pt-5 border-t border-[#222A3A]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+        <div className="flex items-baseline gap-2">
+          <h3 className="text-sm font-semibold text-[#F4EFE6]">Cargo</h3>
+          <span className="text-xs font-mono-tabular text-[#64748B]">
+            {cargo.length}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0E131D] border border-[#252D3D]">
+          {(['all', 'projectile', 'modifier', 'multicast', 'trigger'] as const).map(
+            (f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => onChangeFilter(f)}
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  cargoFilter === f
+                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {f === 'all' ? 'All' : `${KIND_LABELS[f]}s`}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {filteredCargo.length === 0 ? (
+        <div className="py-6 text-center text-xs text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
+          No modules yet.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {filteredCargo.map((mod) => {
+            const meta = RARITY_META[mod.rarity];
+            const isSelected = selectedCargoId === mod.id;
+            return (
+              <div
+                key={mod.id}
+                draggable={!readOnly}
+                onDragStart={() =>
+                  onSetDragPayload({ source: 'cargo', moduleId: mod.id })
+                }
+                onClick={() => onCargoClick(mod)}
+                onMouseEnter={() => onHoverModule(mod)}
+                onMouseLeave={() => onHoverModule(null)}
+                className={`px-3 py-2.5 rounded-lg border transition-colors ${
+                  isSelected
+                    ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
+                    : 'bg-[#151B27] border-[#262F40] hover:border-[#D4A048]/65'
+                } ${readOnly ? 'opacity-85 cursor-default' : 'cursor-pointer'}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-semibold truncate ${
+                      mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
+                    }`}
+                  >
+                    {mod.name}
+                  </span>
+                  <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 mt-1 text-[11px]">
+                  <span className="font-mono-tabular text-[#CBD5E1] truncate">
+                    {formatModuleStat(mod)}
+                  </span>
+                  <span className={`shrink-0 text-[10px] ${KIND_ACCENTS[mod.kind]}`}>
+                    {KIND_LABELS[mod.kind]}
+                  </span>
+                </div>
+
+                {mod.affixLabel && (
+                  <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 truncate">
+                    {mod.affixLabel}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

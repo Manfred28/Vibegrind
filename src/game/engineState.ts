@@ -1,0 +1,1012 @@
+import { createEmptyDefenseState } from './defenseCatalog';
+import { BASE_HULL_HP, compileDefenseProfile } from './defenseCompiler';
+import type { EnemyBulletStyle } from './sprites';
+import type {
+  CastPlan,
+  CompiledDefenseProfile,
+  DefensiveRelicItem,
+  HudSnapshot,
+  ModuleItem,
+  PowerCubeItem,
+  ProjectileArchetype,
+  Rarity,
+  RelicId,
+  RunStats,
+  TriggerBinding,
+  WaveModifierId,
+  WeaponItem,
+} from './types';
+import type { WaveModifierSpec } from './waveModifiers';
+
+export const WORLD_W = 1280;
+export const WORLD_H = 720;
+
+export const PLAYER_BULLET_CAP = 2000;
+export const ENEMY_BULLET_CAP = 1200;
+export const PARTICLE_CAP = 1000;
+export const FLOATING_TEXT_CAP = 70;
+export const MAX_FIRE_ZONES = 24;
+export const MAX_ARC_BOLTS = 28;
+export const MAX_BLAST_RINGS = 24;
+export const NAPALM_TICK_INTERVAL = 0.25;
+export const NAPALM_OVERLAP_CAP = 1.45;
+export const MAX_SPAWNS_PER_FRAME = 140;
+
+export const CELL_SIZE = 64;
+export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
+export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
+
+/**
+ * Barnaby's core hitbox radius (fuselage + inner wing roots on the 70px sprite).
+ * Leaves outer canvas wingtips & scarf as a fair graze margin without feeling ghostly.
+ */
+export const PLAYER_HITBOX_RADIUS = 9.5;
+
+/**
+ * Enemy bullet collision radii aligned tightly to the painted solid bodies in sprites.ts
+ * (excluding only the soft feathered outer glow halo).
+ */
+export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
+  crimson_orb: 6.4,
+  amber_yarn: 7.2,
+  magenta_needle: 5.2,
+  boss_diamond: 6.6,
+};
+
+export interface PlayerBullet {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  speed: number;
+  baseSpeed: number;
+  radius: number;
+  damage: number;
+  baseDamage: number;
+  pierce: number;
+  bounces: number;
+  bounceStacks: number;
+  homing: number;
+  lifetime: number;
+  age: number;
+  explosionRadius: number;
+  projectileType: ProjectileArchetype;
+  isShrapnel: boolean;
+  critChance: number;
+  critMult: number;
+  accelMult: number;
+  proximityRadius: number;
+  shrapnelCount: number;
+  shrapnelDamageMult: number;
+  igniteDpsMult: number;
+  igniteDuration: number;
+  burningBonusMult: number;
+  chainJumps: number;
+  chainRange: number;
+  chainFalloff: number;
+  loneBonusMult: number;
+  bounceDamageRamp: number;
+  bounceSpeedRamp: number;
+  maxBounceStacks: number;
+  zoneRadius: number;
+  zoneDuration: number;
+  zoneDpsMult: number;
+  depth: number;
+  overchargeLevel: number;
+  triggers: TriggerBinding[];
+  timerFired: boolean;
+  lastHitEnemyId: number;
+}
+
+export interface FireZone {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  dps: number;
+  age: number;
+  duration: number;
+  overcharged: boolean;
+  seed: number;
+}
+
+export interface ArcBolt {
+  active: boolean;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  age: number;
+  maxAge: number;
+  overcharged: boolean;
+  seed: number;
+}
+
+export interface BlastRing {
+  active: boolean;
+  x: number;
+  y: number;
+  maxRadius: number;
+  age: number;
+  maxAge: number;
+  color: string;
+  isFriendly: boolean;
+}
+
+export interface EnemyBullet {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  radius: number;
+  lifetime: number;
+  style: EnemyBulletStyle;
+  damage: number;
+  accuracy: number;
+  isHeavy: boolean;
+  isBoss: boolean;
+}
+
+export type EnemyKind =
+  | 'tabby_scout'
+  | 'calico_bomber'
+  | 'siamese_sniper'
+  | 'treasure_cat'
+  | 'boss_zeppelin';
+
+export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
+
+export interface HoldZoneState {
+  x: number;
+  y: number;
+  radius: number;
+  progress: number; // 0..1
+  isPlayerInside: boolean;
+  completed: boolean;
+  intensityTier: 1 | 2 | 3;
+  reinforceTimer: number;
+  eliteSpawnedForTier3: boolean;
+}
+
+export interface TreasureCatTracker {
+  spawned: boolean;
+  spawnDelay: number;
+  dir: 1 | -1;
+  status: 'incoming' | 'active' | 'defeated' | 'escaped';
+}
+
+export interface SwarmEdgeWarning {
+  edge: SpawnEdge;
+  x: number;
+  y: number;
+  kind: EnemyKind;
+  isElite: boolean;
+  timer: number;
+  maxTimer: number;
+}
+
+export interface FlakHazardZone {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+}
+
+export interface WaveSpawnEntry {
+  kind: EnemyKind;
+  delay: number;
+  isElite?: boolean;
+  edge?: SpawnEdge;
+}
+
+export interface EnemyUnit {
+  id: number;
+  kind: EnemyKind;
+  level: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  fireCooldown: number;
+  stateTimer: number;
+  telegraphTimer: number;
+  telegraphAngle: number;
+  hitFlash: number;
+  igniteDps: number;
+  igniteTimer: number;
+  igniteTickAccum: number;
+  napalmTickAccum: number;
+  phase: 1 | 2 | 3;
+  spiralAngle: number;
+  orbitDir: number;
+  targetX: number;
+  targetY: number;
+  scoreValue: number;
+  dropChance: number;
+  isElite: boolean;
+  spawnEdge?: SpawnEdge;
+  entryGraceTimer?: number;
+  treasureDir?: 1 | -1;
+  treasureBaseY?: number;
+  sparkleTimer?: number;
+}
+
+export interface LootDrop {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  kind: 'weapon' | 'module' | 'cube' | 'relic';
+  rarity: Rarity;
+  itemLevel?: number;
+  label: string;
+  weapon?: WeaponItem;
+  module?: ModuleItem;
+  cube?: PowerCubeItem;
+  relic?: DefensiveRelicItem;
+}
+
+export interface Particle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  age: number;
+  maxAge: number;
+  color: string;
+  drag: number;
+}
+
+export interface FloatingText {
+  active: boolean;
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  age: number;
+  maxAge: number;
+  scale: number;
+}
+
+export interface CloudPuff {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  speed: number;
+  alpha: number;
+  warm: boolean;
+}
+
+export interface MoveTouchState {
+  id: number;
+  originX: number;
+  originY: number;
+  currX: number;
+  currY: number;
+  dx: number;
+  dy: number;
+}
+
+export interface AimTouchState {
+  id: number;
+  originX: number;
+  originY: number;
+  currX: number;
+  currY: number;
+  angle: number;
+  engaged: boolean;
+}
+
+export interface PlayerState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  aimAngle: number;
+  bank: number;
+  propAngle: number;
+  scarfPhase: number;
+  hp: number;
+  maxHp: number;
+  shield: number;
+  maxShield: number;
+  esDelayTimer: number;
+  evasionEntropy: number;
+  aegisCooldown: number;
+  scarfCooldown: number;
+  ghostwingBoostTimer: number;
+  siphonThrottleTimer: number;
+  shieldFlash: number;
+  evadeRingTimer: number;
+  invulnTimer: number;
+  fireTimer: number;
+  castBlockCursor: number;
+  hitFlash: number;
+}
+
+export interface ViewportMetrics {
+  viewScale: number;
+  viewOffsetX: number;
+  viewOffsetY: number;
+  dpr: number;
+}
+
+export type CollectedLootPayload =
+  | { kind: 'weapon'; weapon: WeaponItem }
+  | { kind: 'module'; module: ModuleItem }
+  | { kind: 'cube'; cube: PowerCubeItem }
+  | { kind: 'relic'; relic: DefensiveRelicItem };
+
+export interface EngineCallbacks {
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+  onLootCollected: (item: CollectedLootPayload) => void;
+  onGameOver: (stats: RunStats) => void;
+  onVictoryReady: (stats: RunStats) => void;
+}
+
+export interface EngineWorldState {
+  player: PlayerState;
+  castPlan: CastPlan | null;
+  defenseProfile: CompiledDefenseProfile;
+  ownedRelicIds: Set<RelicId>;
+
+  // Pre-allocated zero-GC pools
+  playerBullets: PlayerBullet[];
+  enemyBullets: EnemyBullet[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  fireZones: FireZone[];
+  arcBolts: ArcBolt[];
+  blastRings: BlastRing[];
+  activePlayerBulletCount: number;
+  activeEnemyBulletCount: number;
+  spawnsThisFrame: number;
+
+  // Spatial hash grid for enemies
+  enemyGrid: EnemyUnit[][];
+
+  // Active gameplay entities
+  enemies: EnemyUnit[];
+  lootDrops: LootDrop[];
+  clouds: CloudPuff[];
+
+  // Wave & Progression state
+  nextEnemyId: number;
+  nextLootId: number;
+  wave: number;
+  isEndless: boolean;
+  waveSpawnQueue: WaveSpawnEntry[];
+  waveSpawnTimer: number;
+  waveClearDelay: number;
+  waveClearGraceSec: number;
+  waveBannerText: string | null;
+  waveBannerTimer: number;
+  bossLootWindowSec: number;
+  victoryEmittedForBoss: boolean;
+
+  // Random Wave Modifiers ("Sky Events") runtime state
+  activeWaveModifier: WaveModifierSpec | null;
+  lastWaveModifierId: WaveModifierId | null;
+  campaignModifierCount: number;
+  holdZone: HoldZoneState | null;
+  treasureTracker: TreasureCatTracker | null;
+  swarmWarnings: SwarmEdgeWarning[];
+  flakZones: FlakHazardZone[];
+  flakCooldown: number;
+  modifierClearCrateAwarded: boolean;
+
+  // Juice, Visual Settings & Metrics
+  projectileOutlines: boolean;
+  playerProjectileOpacity: number;
+  autoAimTargetId: number;
+  hitstopTimer: number;
+  shakeMagnitude: number;
+  score: number;
+  kills: number;
+  lootCollectedCount: number;
+  peakBullets: number;
+  overchargeEvents: number;
+  bossesDefeated: number;
+  fpsSmoothed: number;
+  hudEmitAccum: number;
+  totalTime: number;
+}
+
+export function createInitialWorldState(): EngineWorldState {
+  const emptyDef = createEmptyDefenseState();
+  const defenseProfile = compileDefenseProfile(emptyDef.grid, emptyDef.equippedRelics);
+
+  const playerBullets: PlayerBullet[] = [];
+  for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
+    playerBullets.push({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      speed: 0,
+      baseSpeed: 0,
+      radius: 5,
+      damage: 10,
+      baseDamage: 10,
+      pierce: 0,
+      bounces: 0,
+      bounceStacks: 0,
+      homing: 0,
+      lifetime: 1,
+      age: 0,
+      explosionRadius: 0,
+      projectileType: 'rivet',
+      isShrapnel: false,
+      critChance: 0,
+      critMult: 1,
+      accelMult: 0,
+      proximityRadius: 0,
+      shrapnelCount: 0,
+      shrapnelDamageMult: 0,
+      igniteDpsMult: 0,
+      igniteDuration: 0,
+      burningBonusMult: 0,
+      chainJumps: 0,
+      chainRange: 0,
+      chainFalloff: 0.75,
+      loneBonusMult: 0,
+      bounceDamageRamp: 0,
+      bounceSpeedRamp: 0,
+      maxBounceStacks: 0,
+      zoneRadius: 0,
+      zoneDuration: 0,
+      zoneDpsMult: 0,
+      depth: 0,
+      overchargeLevel: 0,
+      triggers: [],
+      timerFired: false,
+      lastHitEnemyId: -1,
+    });
+  }
+
+  const fireZones: FireZone[] = [];
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+    fireZones.push({
+      active: false,
+      x: 0,
+      y: 0,
+      radius: 82,
+      dps: 14,
+      age: 0,
+      duration: 2.8,
+      overcharged: false,
+      seed: i * 1.37,
+    });
+  }
+
+  const arcBolts: ArcBolt[] = [];
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+    arcBolts.push({
+      active: false,
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      age: 0,
+      maxAge: 0.14,
+      overcharged: false,
+      seed: i * 2.13,
+    });
+  }
+
+  const blastRings: BlastRing[] = [];
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+    blastRings.push({
+      active: false,
+      x: 0,
+      y: 0,
+      maxRadius: 60,
+      age: 0,
+      maxAge: 0.24,
+      color: '#F59E0B',
+      isFriendly: true,
+    });
+  }
+
+  const enemyBullets: EnemyBullet[] = [];
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+    enemyBullets.push({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      radius: 5,
+      lifetime: 4,
+      style: 'crimson_orb',
+      damage: 14,
+      accuracy: 110,
+      isHeavy: false,
+      isBoss: false,
+    });
+  }
+
+  const particles: Particle[] = [];
+  for (let i = 0; i < PARTICLE_CAP; i += 1) {
+    particles.push({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 3,
+      age: 0,
+      maxAge: 0.4,
+      color: '#F5B041',
+      drag: 0.94,
+    });
+  }
+
+  const floatingTexts: FloatingText[] = [];
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
+    floatingTexts.push({
+      active: false,
+      x: 0,
+      y: 0,
+      vy: -38,
+      text: '',
+      color: '#F4EFE6',
+      age: 0,
+      maxAge: 1.1,
+      scale: 1,
+    });
+  }
+
+  const enemyGrid: EnemyUnit[][] = [];
+  for (let i = 0; i < GRID_COLS * GRID_ROWS; i += 1) {
+    enemyGrid.push([]);
+  }
+
+  const world: EngineWorldState = {
+    player: {
+      x: WORLD_W * 0.25,
+      y: WORLD_H * 0.5,
+      vx: 0,
+      vy: 0,
+      aimAngle: 0,
+      bank: 0,
+      propAngle: 0,
+      scarfPhase: 0,
+      hp: BASE_HULL_HP,
+      maxHp: BASE_HULL_HP,
+      shield: 0,
+      maxShield: 0,
+      esDelayTimer: 0,
+      evasionEntropy: 47,
+      aegisCooldown: 0,
+      scarfCooldown: 0,
+      ghostwingBoostTimer: 0,
+      siphonThrottleTimer: 0,
+      shieldFlash: 0,
+      evadeRingTimer: 0,
+      invulnTimer: 0,
+      fireTimer: 0,
+      castBlockCursor: 0,
+      hitFlash: 0,
+    },
+    castPlan: null,
+    defenseProfile,
+    ownedRelicIds: new Set<RelicId>(),
+    playerBullets,
+    enemyBullets,
+    particles,
+    floatingTexts,
+    fireZones,
+    arcBolts,
+    blastRings,
+    activePlayerBulletCount: 0,
+    activeEnemyBulletCount: 0,
+    spawnsThisFrame: 0,
+    enemyGrid,
+    enemies: [],
+    lootDrops: [],
+    clouds: [],
+    nextEnemyId: 1,
+    nextLootId: 1,
+    wave: 1,
+    isEndless: false,
+    waveSpawnQueue: [],
+    waveSpawnTimer: 0,
+    waveClearDelay: 0,
+    waveClearGraceSec: 2.0,
+    waveBannerText: null,
+    waveBannerTimer: 0,
+    bossLootWindowSec: 0,
+    victoryEmittedForBoss: false,
+    activeWaveModifier: null,
+    lastWaveModifierId: null,
+    campaignModifierCount: 0,
+    holdZone: null,
+    treasureTracker: null,
+    swarmWarnings: [],
+    flakZones: [],
+    flakCooldown: 0,
+    modifierClearCrateAwarded: false,
+    projectileOutlines: false,
+    playerProjectileOpacity: 1.0,
+    autoAimTargetId: -1,
+    hitstopTimer: 0,
+    shakeMagnitude: 0,
+    score: 0,
+    kills: 0,
+    lootCollectedCount: 0,
+    peakBullets: 0,
+    overchargeEvents: 0,
+    bossesDefeated: 0,
+    fpsSmoothed: 60,
+    hudEmitAccum: 0,
+    totalTime: 0,
+  };
+
+  initWorldClouds(world);
+  return world;
+}
+
+export function clearWorldPools(world: EngineWorldState): void {
+  for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) world.playerBullets[i].active = false;
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) world.enemyBullets[i].active = false;
+  for (let i = 0; i < PARTICLE_CAP; i += 1) world.particles[i].active = false;
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) world.floatingTexts[i].active = false;
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) world.fireZones[i].active = false;
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) world.arcBolts[i].active = false;
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) world.blastRings[i].active = false;
+  world.activePlayerBulletCount = 0;
+  world.activeEnemyBulletCount = 0;
+}
+
+export function initWorldClouds(world: EngineWorldState): void {
+  world.clouds = [];
+  for (let i = 0; i < 18; i += 1) {
+    world.clouds.push({
+      x: Math.random() * WORLD_W,
+      y: Math.random() * WORLD_H,
+      rx: 75 + Math.random() * 145,
+      ry: 28 + Math.random() * 52,
+      speed: 10 + Math.random() * 24,
+      alpha: 0.04 + Math.random() * 0.06,
+      warm: i % 3 === 0,
+    });
+  }
+}
+
+export function updateWorldClouds(world: EngineWorldState, dt: number): void {
+  // Scroll clouds top-to-bottom so the sky matches flying upward into incoming squadrons
+  for (const c of world.clouds) {
+    c.y += c.speed * 1.15 * dt;
+    if (c.y - c.ry > WORLD_H + 20) {
+      c.y = -c.ry - 20;
+      c.x = Math.random() * WORLD_W;
+    }
+  }
+}
+
+export function rebuildEnemySpatialGrid(world: EngineWorldState): void {
+  for (let i = 0; i < world.enemyGrid.length; i += 1) {
+    world.enemyGrid[i].length = 0;
+  }
+
+  for (const e of world.enemies) {
+    const minCol = Math.max(0, Math.floor((e.x - e.radius) / CELL_SIZE));
+    const maxCol = Math.min(GRID_COLS - 1, Math.floor((e.x + e.radius) / CELL_SIZE));
+    const minRow = Math.max(0, Math.floor((e.y - e.radius) / CELL_SIZE));
+    const maxRow = Math.min(GRID_ROWS - 1, Math.floor((e.y + e.radius) / CELL_SIZE));
+
+    for (let r = minRow; r <= maxRow; r += 1) {
+      const rowOff = r * GRID_COLS;
+      for (let c = minCol; c <= maxCol; c += 1) {
+        world.enemyGrid[rowOff + c].push(e);
+      }
+    }
+  }
+}
+
+export function findNearestEnemy(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  excludeId = -1
+): EnemyUnit | null {
+  let best: EnemyUnit | null = null;
+  let bestD2 = Infinity;
+  for (const e of world.enemies) {
+    if (e.hp <= 0 || e.id === excludeId) continue;
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = e;
+    }
+  }
+  return best;
+}
+
+export function spawnEnemyBullet(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  angle: number,
+  speed: number,
+  radius: number,
+  style: EnemyBulletStyle,
+  attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
+  lifetime = 6.5
+): void {
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+    const b = world.enemyBullets[i];
+    if (!b.active) {
+      b.active = true;
+      b.x = x;
+      b.y = y;
+      b.angle = angle;
+      b.vx = Math.cos(angle) * speed;
+      b.vy = Math.sin(angle) * speed;
+      b.radius = radius;
+      b.style = style;
+      b.damage = attack.damage;
+      b.accuracy = attack.accuracy;
+      b.isHeavy = attack.isHeavy;
+      b.isBoss = attack.isBoss;
+      b.lifetime = lifetime;
+      world.activeEnemyBulletCount += 1;
+      return;
+    }
+  }
+}
+
+export function clearEnemyBulletsNear(
+  world: EngineWorldState,
+  cx: number,
+  cy: number,
+  radius: number
+): void {
+  const r2 = radius * radius;
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+    const b = world.enemyBullets[i];
+    if (!b.active) continue;
+    const dx = b.x - cx;
+    const dy = b.y - cy;
+    if (dx * dx + dy * dy <= r2) {
+      b.active = false;
+      world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+      spawnParticle(world, b.x, b.y, 0, 0, 3, 0.22, '#FDA4AF', 0.9);
+    }
+  }
+}
+
+export function spawnParticle(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  vx: number,
+  vy: number,
+  size: number,
+  maxAge: number,
+  color: string,
+  drag = 0.93
+): void {
+  for (let i = 0; i < PARTICLE_CAP; i += 1) {
+    const pt = world.particles[i];
+    if (!pt.active) {
+      pt.active = true;
+      pt.x = x;
+      pt.y = y;
+      pt.vx = vx;
+      pt.vy = vy;
+      pt.size = size;
+      pt.age = 0;
+      pt.maxAge = maxAge;
+      pt.color = color;
+      pt.drag = drag;
+      return;
+    }
+  }
+}
+
+export function spawnExplosionParticles(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  color: string,
+  count: number
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 55 + Math.random() * 210;
+    spawnParticle(
+      world,
+      x,
+      y,
+      Math.cos(a) * spd,
+      Math.sin(a) * spd,
+      2.2 + Math.random() * 3.4,
+      0.24 + Math.random() * 0.34,
+      color,
+      0.92
+    );
+  }
+}
+
+export function spawnFloatingText(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  scale = 1
+): void {
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
+    const ft = world.floatingTexts[i];
+    if (!ft.active) {
+      ft.active = true;
+      ft.x = Math.max(90, Math.min(WORLD_W - 90, x));
+      ft.y = Math.max(40, Math.min(WORLD_H - 40, y));
+      ft.vy = -34;
+      ft.text = text;
+      ft.color = color;
+      ft.age = 0;
+      ft.maxAge = 1.25;
+      ft.scale = scale;
+      return;
+    }
+  }
+}
+
+export function spawnFireZone(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  radius: number,
+  dps: number,
+  duration: number,
+  overcharged: boolean
+): void {
+  let slot: FireZone | null = null;
+  let oldestIdx = 0;
+  let oldestAge = -1;
+
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+    const z = world.fireZones[i];
+    if (!z.active) {
+      slot = z;
+      break;
+    }
+    if (z.age > oldestAge) {
+      oldestAge = z.age;
+      oldestIdx = i;
+    }
+  }
+
+  if (!slot) {
+    slot = world.fireZones[oldestIdx];
+  }
+
+  slot.active = true;
+  slot.x = Math.max(24, Math.min(WORLD_W - 24, x));
+  slot.y = Math.max(24, Math.min(WORLD_H - 24, y));
+  slot.radius = Math.min(115, Math.max(48, radius));
+  slot.dps = dps;
+  slot.age = 0;
+  slot.duration = duration;
+  slot.overcharged = overcharged;
+  slot.seed = Math.random() * 100;
+}
+
+export function spawnArcBolt(
+  world: EngineWorldState,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  overcharged: boolean
+): void {
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+    const bolt = world.arcBolts[i];
+    if (!bolt.active) {
+      bolt.active = true;
+      bolt.x1 = x1;
+      bolt.y1 = y1;
+      bolt.x2 = x2;
+      bolt.y2 = y2;
+      bolt.age = 0;
+      bolt.maxAge = 0.14;
+      bolt.overcharged = overcharged;
+      bolt.seed = Math.random() * 100;
+      return;
+    }
+  }
+}
+
+export function spawnBlastRing(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  maxRadius: number,
+  color: string,
+  isFriendly: boolean
+): void {
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+    const ring = world.blastRings[i];
+    if (!ring.active) {
+      ring.active = true;
+      ring.x = x;
+      ring.y = y;
+      ring.maxRadius = maxRadius;
+      ring.age = 0;
+      ring.maxAge = 0.24;
+      ring.color = color;
+      ring.isFriendly = isFriendly;
+      return;
+    }
+  }
+}
+
+export function updateParticles(world: EngineWorldState, dt: number): void {
+  for (let i = 0; i < PARTICLE_CAP; i += 1) {
+    const pt = world.particles[i];
+    if (!pt.active) continue;
+    pt.age += dt;
+    if (pt.age >= pt.maxAge) {
+      pt.active = false;
+      continue;
+    }
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    const damp = Math.pow(pt.drag, dt * 60);
+    pt.vx *= damp;
+    pt.vy *= damp;
+  }
+}
+
+export function updateFloatingTexts(world: EngineWorldState, dt: number): void {
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
+    const ft = world.floatingTexts[i];
+    if (!ft.active) continue;
+    ft.age += dt;
+    if (ft.age >= ft.maxAge) {
+      ft.active = false;
+      continue;
+    }
+    ft.y += ft.vy * dt;
+  }
+}
+
+export function updateTransientFx(world: EngineWorldState, dt: number): void {
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+    const bolt = world.arcBolts[i];
+    if (!bolt.active) continue;
+    bolt.age += dt;
+    if (bolt.age >= bolt.maxAge) bolt.active = false;
+  }
+
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+    const ring = world.blastRings[i];
+    if (!ring.active) continue;
+    ring.age += dt;
+    if (ring.age >= ring.maxAge) ring.active = false;
+  }
+}

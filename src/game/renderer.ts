@@ -1,0 +1,952 @@
+import type { BiomeActConfig } from './biomes';
+import { CUBE_TYPE_META } from './defenseCatalog';
+import { ENEMY_ARCHETYPES } from './enemyRegistry';
+import {
+  ENEMY_BULLET_CAP,
+  EngineWorldState,
+  FLOATING_TEXT_CAP,
+  MAX_ARC_BOLTS,
+  MAX_BLAST_RINGS,
+  MAX_FIRE_ZONES,
+  PARTICLE_CAP,
+  PLAYER_BULLET_CAP,
+  PLAYER_HITBOX_RADIUS,
+  ViewportMetrics,
+  WORLD_H,
+  WORLD_W,
+} from './engineState';
+import type { InputSnapshotView } from './inputController';
+import type { SpriteAtlas } from './sprites';
+import { RARITY_META } from './types';
+import type { WaveModifierHandler } from './waveModifiers';
+
+export interface RenderRuntimeFlags {
+  running: boolean;
+  paused: boolean;
+}
+
+/**
+ * Pure Canvas 2D world renderer. Mutates zero simulation state and enforces strict
+ * depth-layer ordering (Sky -> Modifier Under-Layer -> Fire Zones -> Blast Rings ->
+ * Loot -> Enemies -> Player Bullets -> Arc Bolts -> Player -> Enemy Bullets ->
+ * Particles -> Floating Texts -> Reticle -> Border -> Touch Sticks).
+ */
+export function renderGameWorld(
+  ctx: CanvasRenderingContext2D,
+  canvasWidth: number,
+  canvasHeight: number,
+  world: EngineWorldState,
+  atlas: SpriteAtlas,
+  biome: BiomeActConfig,
+  viewport: ViewportMetrics,
+  input: InputSnapshotView,
+  flags: RenderRuntimeFlags,
+  activeModifierHandler: WaveModifierHandler | null
+): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  // Outer twilight sky bleed
+  ctx.fillStyle = biome.outerBleedHex;
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+  // Apply DPR + viewport fit + decaying camera shake
+  const shakeX =
+    world.shakeMagnitude > 0.1
+      ? (Math.random() - 0.5) * 2 * world.shakeMagnitude
+      : 0;
+  const shakeY =
+    world.shakeMagnitude > 0.1
+      ? (Math.random() - 0.5) * 2 * world.shakeMagnitude
+      : 0;
+
+  ctx.scale(viewport.dpr, viewport.dpr);
+  ctx.translate(
+    viewport.viewOffsetX + shakeX * viewport.viewScale,
+    viewport.viewOffsetY + shakeY * viewport.viewScale
+  );
+  ctx.scale(viewport.viewScale, viewport.viewScale);
+
+  // Clip to 1280x720 wide sky arena
+  ctx.beginPath();
+  ctx.rect(0, 0, WORLD_W, WORLD_H);
+  ctx.clip();
+
+  renderSkyArena(ctx, world, biome);
+  activeModifierHandler?.renderUnderLayer?.(world, ctx);
+  renderFireZones(ctx, world);
+  renderBlastRings(ctx, world);
+  renderLootDrops(ctx, world);
+  renderEnemies(ctx, world, atlas, input.usedTouchInput);
+  renderPlayerBullets(ctx, world, atlas);
+  renderArcBolts(ctx, world);
+  renderPlayer(ctx, world, atlas, input.focusActive);
+  renderEnemyBullets(ctx, world, atlas);
+  renderParticles(ctx, world);
+  renderFloatingTexts(ctx, world);
+  renderAimReticle(ctx, input, flags);
+
+  // Subtle brass arena perimeter line
+  ctx.strokeStyle = biome.borderStroke;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, WORLD_W - 2, WORLD_H - 2);
+
+  ctx.restore();
+
+  // Render screen-space floating virtual joysticks cleanly outside world clip
+  renderTouchSticks(ctx, viewport.dpr, input, flags);
+}
+
+function renderTouchSticks(
+  ctx: CanvasRenderingContext2D,
+  dpr: number,
+  input: InputSnapshotView,
+  flags: RenderRuntimeFlags
+): void {
+  if (!flags.running || flags.paused) return;
+  if (!input.moveTouch && !input.aimTouch) return;
+
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (input.moveTouch) {
+    const { originX, originY, currX, currY } = input.moveTouch;
+    ctx.strokeStyle = 'rgba(212, 160, 72, 0.45)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(originX, originY, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(245, 176, 65, 0.72)';
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(currX, currY, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (input.aimTouch) {
+    const { originX, originY, currX, currY } = input.aimTouch;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(originX, originY, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.72)';
+    ctx.strokeStyle = '#F0F9FF';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(currX, currY, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function renderSkyArena(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  biome: BiomeActConfig
+): void {
+  // Rich vintage dusk-cobalt to warm horizon gradient (60% calm dark canvas)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  for (const stop of biome.skyStops) {
+    skyGrad.addColorStop(stop.offset, stop.color);
+  }
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Faint aviation navigation chart grid lines
+  ctx.strokeStyle = biome.gridStroke;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 160; x < WORLD_W; x += 160) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, WORLD_H);
+  }
+  for (let y = 120; y < WORLD_H; y += 120) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(WORLD_W, y);
+  }
+  ctx.stroke();
+
+  // Subtle center compass rose ring
+  ctx.strokeStyle = biome.compassStroke;
+  ctx.beginPath();
+  ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 190, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Drifting twilight & warm golden cloud banks
+  for (const c of world.clouds) {
+    ctx.fillStyle = c.warm
+      ? `rgba(${biome.warmCloudRgb}, ${c.alpha})`
+      : `rgba(${biome.coolCloudRgb}, ${c.alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  for (const drop of world.lootDrops) {
+    const meta = RARITY_META[drop.rarity];
+    const remaining = drop.maxAge - drop.age;
+    const urgent = remaining <= 6;
+    const pulse = 1 + Math.sin(world.totalTime * (urgent ? 14 : 5)) * 0.14;
+
+    ctx.save();
+    ctx.translate(drop.x, drop.y);
+
+    // Urgency countdown arc in final 6s so players feel real risk-reward pressure!
+    if (urgent) {
+      const frac = Math.max(0, remaining / 6);
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = `${meta.hex}55`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (drop.kind === 'weapon') {
+      // Ornate hexagonal brass Weapon Chassis Crate
+      ctx.fillStyle = '#1B2230';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2 - Math.PI / 6;
+        const r = 13.5 * pulse;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Crossed barrel glyph inside
+      ctx.fillStyle = meta.hex;
+      ctx.fillRect(-6, -2, 12, 4);
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(-2, -5, 4, 10);
+    } else if (drop.kind === 'relic') {
+      // Gleaming emerald-rimmed octagonal Legendary Defensive Relic medallion
+      ctx.fillStyle = '#0F2520';
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        const r = 14.5 * pulse;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner golden crest
+      ctx.fillStyle = '#F5B041';
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(6.5, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-6.5, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (drop.kind === 'cube' && drop.cube) {
+      // Faceted square Power Cube crate tinted by defense pillar
+      const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
+      ctx.fillStyle = '#141B29';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2.1;
+      ctx.fillRect(-9.5, -9.5, 19, 19);
+      ctx.strokeRect(-9.5, -9.5, 19, 19);
+
+      // Inner beveled power core
+      ctx.fillStyle = cubeColor;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(-2, -2, 4, 4);
+    } else {
+      // Diamond brass blueprint canister for Ordnance Modules
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#18202E';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-8.5, -8.5, 17, 17);
+      ctx.strokeRect(-8.5, -8.5, 17, 17);
+      ctx.fillStyle = meta.hex;
+      ctx.fillRect(-3.5, -3.5, 7, 7);
+    }
+
+    ctx.restore();
+
+    // Crisp label beneath physical drops (scarce drops deserve clear iLvl + rarity readability)
+    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = meta.hex;
+    const lvlTag = drop.itemLevel !== undefined ? `iLvl ${drop.itemLevel} · ` : '';
+    const text =
+      drop.kind === 'weapon'
+        ? `WEAPON · ${lvlTag}${drop.label}`
+        : drop.kind === 'relic'
+          ? `RELIC · ${drop.label}`
+          : drop.kind === 'cube'
+            ? `CUBE · ${lvlTag}${drop.label}`
+            : `${lvlTag}${drop.label}`;
+    ctx.fillText(text, drop.x, drop.y + 30);
+  }
+}
+
+function renderPlayer(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas,
+  focus: boolean
+): void {
+  const p = world.player;
+
+  // Blink softly during post-hit invulnerability
+  if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+  } else {
+    ctx.save();
+  }
+
+  ctx.translate(p.x, p.y);
+
+  const barnabySprite = atlas.units.player_barnaby;
+  if (barnabySprite.ready) {
+    // Barnaby sprite is illustrated facing UP (12 o'clock) -> align to p.aimAngle
+    ctx.rotate(p.aimAngle + Math.PI / 2);
+    const bankSquash = 1 - Math.abs(p.bank) * 0.11;
+    ctx.scale(bankSquash, 1);
+
+    const drawW = 70;
+    const drawH = drawW * (barnabySprite.height / barnabySprite.width);
+    const ox = -drawW * barnabySprite.pivotX;
+    const oy = -drawH * barnabySprite.pivotY;
+
+    // Subtle spinning brass prop shimmer right ahead of Barnaby's nose
+    const propLen = 11 + Math.sin(p.propAngle) * 2.5;
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-propLen, oy + 4);
+    ctx.lineTo(propLen, oy + 4);
+    ctx.stroke();
+
+    ctx.drawImage(
+      p.hitFlash > 0 ? barnabySprite.hitFlash : barnabySprite.canvas,
+      ox,
+      oy,
+      drawW,
+      drawH
+    );
+  } else {
+    // Instant procedural fallback during initial image decode
+    ctx.rotate(p.aimAngle);
+
+    ctx.strokeStyle = '#F4EFE6';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.quadraticCurveTo(
+      -15,
+      Math.sin(p.scarfPhase) * 6,
+      -26,
+      Math.cos(p.scarfPhase * 1.2) * 8
+    );
+    ctx.stroke();
+
+    const wingSpan = 24 * (1 - Math.abs(p.bank) * 0.16);
+
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.moveTo(-14, -9);
+    ctx.lineTo(-22, -10);
+    ctx.lineTo(-22, 10);
+    ctx.lineTo(-14, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#B91C1C';
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-5, -wingSpan, 13, wingSpan * 2, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#F4EFE6';
+    ctx.beginPath();
+    ctx.arc(1.5, -wingSpan + 6.5, 3.2, 0, Math.PI * 2);
+    ctx.arc(1.5, wingSpan - 6.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#C68B36';
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(21, 0);
+    ctx.quadraticCurveTo(14, -6.5, -18, -4.5);
+    ctx.lineTo(-20, 0);
+    ctx.lineTo(-18, 4.5);
+    ctx.quadraticCurveTo(14, 6.5, 21, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#3B2820';
+    ctx.beginPath();
+    ctx.arc(-2, 0, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.ellipse(-3, -5.2, 3.2, 1.8, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(-3, 5.2, 3.2, 1.8, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(1.2, -2, 1.5, 0, Math.PI * 2);
+    ctx.arc(1.2, 2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(244, 239, 230, 0.65)';
+    ctx.lineWidth = 2.2;
+    const propLen = 10 + Math.sin(p.propAngle) * 2;
+    ctx.beginPath();
+    ctx.moveTo(22, -propLen);
+    ctx.lineTo(22, propLen);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Active Energy Shield cobalt shimmer ring around Barnaby's biplane
+  if (p.maxShield > 0 && p.shield > 0) {
+    const esFrac = Math.max(0.15, p.shield / p.maxShield);
+    const recharging = p.shield < p.maxShield && p.esDelayTimer <= 0;
+    const pulseAlpha =
+      p.shieldFlash > 0
+        ? 0.72
+        : recharging
+          ? 0.24 + Math.sin(world.totalTime * 9) * 0.1
+          : 0.14 + esFrac * 0.16;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = `rgba(56, 189, 248, ${pulseAlpha.toFixed(2)})`;
+    ctx.lineWidth = p.shieldFlash > 0 ? 2.8 : 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Crisp emerald slipstream burst when Evading an incoming shot
+  if (p.evadeRingTimer > 0) {
+    const prog = 1 - p.evadeRingTimer / 0.42;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, (1 - prog) * 0.8).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + prog * 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Bullet-hell Focus Mode hitbox indicator (exact PLAYER_HITBOX_RADIUS = 9.5px fuselage + inner wing-root core)
+  if (focus) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Subtle outer graze reference ring
+    ctx.strokeStyle = 'rgba(244, 239, 230, 0.55)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      PLAYER_HITBOX_RADIUS + 7,
+      world.totalTime * 2,
+      world.totalTime * 2 + Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Exact true-size collision boundary
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, PLAYER_HITBOX_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bright center pip for fine alignment
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function renderEnemies(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas,
+  usedTouchInput: boolean
+): void {
+  for (const e of world.enemies) {
+    const handler = ENEMY_ARCHETYPES[e.kind];
+
+    // Subtle brass target-lock ring when predictive auto-aim is actively tracking
+    if (usedTouchInput && e.id === world.autoAimTargetId) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 1.4);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Elite brass halo ring beneath ace felines
+    if (e.isElite && !handler.isBoss) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(-world.totalTime * 0.9);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Archetype underlay (sniper sightline telegraph, golden bullion aura, etc.)
+    handler.drawUnderlay?.(ctx, e, world.totalTime, world.projectileOutlines);
+
+    // Subtle glowing ember ring beneath Ignited cats (Incendiary Flare feedback)
+    if (e.igniteTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.25 + Math.sin(world.totalTime * 14 + e.id) * 0.1;
+      ctx.strokeStyle = `rgba(251, 146, 60, ${pulse + 0.3})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 6,
+        world.totalTime * 2.5,
+        world.totalTime * 2.5 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const sprite = atlas.units[e.kind];
+    const flash = e.hitFlash > 0;
+
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    if (sprite.ready) {
+      handler.drawSprite(ctx, e, sprite, flash, world.totalTime);
+    } else {
+      ctx.rotate(e.angle);
+      handler.drawProceduralFallback(ctx, e, flash);
+    }
+
+    ctx.restore();
+
+    // Compact HP bar & Enemy Level readout
+    if (!handler.isBoss) {
+      const isTreasure = e.kind === 'treasure_cat';
+      const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
+      const bx = e.x - bw * 0.5;
+      const by = e.y - e.radius - (isTreasure ? 32 : 26);
+      if (isTreasure || e.hp < e.maxHp) {
+        ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
+        ctx.fillRect(bx, by, bw, isTreasure ? 5.5 : 4.5);
+        ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
+      }
+      if (isTreasure || e.isElite || e.hp < e.maxHp) {
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isTreasure
+          ? '#FDE047'
+          : e.isElite
+            ? '#F5B041'
+            : 'rgba(226, 232, 240, 0.85)';
+        ctx.fillText(
+          isTreasure
+            ? `TREASURE Lv ${e.level}`
+            : e.isElite
+              ? `ELITE Lv ${e.level}`
+              : `Lv ${e.level}`,
+          e.x,
+          by - 4
+        );
+      }
+    }
+  }
+}
+
+function renderFireZones(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+    const z = world.fireZones[i];
+    if (!z.active) continue;
+
+    const fadeIn = Math.min(1, z.age / 0.16);
+    const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.45));
+    const env = fadeIn * fadeOut;
+    if (env <= 0.01) continue;
+
+    const wobble = 1 + Math.sin(world.totalTime * 5 + z.seed) * 0.025;
+    const r = z.radius * wobble;
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    // Soft translucent burnt-copper under-layer wash (never obscures enemy bullets above)
+    const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+    if (z.overcharged) {
+      grad.addColorStop(0, `rgba(16, 185, 129, ${0.26 * env * opacity})`);
+      grad.addColorStop(0.58, `rgba(217, 119, 6, ${0.15 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(234, 88, 12, ${0.28 * env * opacity})`);
+      grad.addColorStop(0.6, `rgba(194, 65, 12, ${0.14 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(154, 52, 18, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle inner flickering flame licks
+    ctx.fillStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${0.16 * env * opacity})`
+      : `rgba(251, 191, 36, ${0.15 * env * opacity})`;
+    for (let k = 0; k < 3; k += 1) {
+      const ang = z.seed + k * 2.094 + world.totalTime * (0.7 + k * 0.25);
+      const dist = r * (0.28 + 0.18 * Math.sin(world.totalTime * 3.2 + k + z.seed));
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp dashed antique-amber AoE boundary ring (remains softly legible even at 30% opacity)
+    const rimAlpha = Math.max(0.24, opacity * 0.54) * env;
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${rimAlpha})`
+      : `rgba(251, 191, 36, ${rimAlpha})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      r - 1,
+      world.totalTime * 0.35 + z.seed,
+      world.totalTime * 0.35 + z.seed + Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Optional subtle green friendly outline around ground/arena AoE footprint
+    if (world.projectileOutlines) {
+      ctx.strokeStyle = `rgba(74, 222, 128, ${0.56 * env * Math.max(0.45, opacity)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+function renderBlastRings(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+    const ring = world.blastRings[i];
+    if (!ring.active) continue;
+    const t = ring.age / ring.maxAge;
+    const r = ring.maxRadius * (0.32 + 0.68 * (1 - Math.pow(1 - t, 2)));
+    const baseAlpha =
+      Math.max(0, 1 - t) * (ring.isFriendly ? world.playerProjectileOpacity : 1);
+
+    ctx.save();
+    ctx.globalAlpha = baseAlpha * 0.72;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = 2.2 * (1 - t * 0.45);
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (world.projectileOutlines) {
+      ctx.globalAlpha = baseAlpha * 0.58;
+      ctx.strokeStyle = ring.isFriendly ? '#4ADE80' : '#F87171';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, r + 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function renderArcBolts(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+    const bolt = world.arcBolts[i];
+    if (!bolt.active) continue;
+
+    const alpha = Math.max(0, 1 - bolt.age / bolt.maxAge) * opacity;
+    const dx = bolt.x2 - bolt.x1;
+    const dy = bolt.y2 - bolt.y1;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const segs = 4;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const traceJagged = () => {
+      ctx.beginPath();
+      ctx.moveTo(bolt.x1, bolt.y1);
+      for (let s = 1; s < segs; s += 1) {
+        const frac = s / segs;
+        const jitter = Math.sin(bolt.seed + s * 4.7) * Math.min(14, dist * 0.14);
+        ctx.lineTo(
+          bolt.x1 + dx * frac + nx * jitter,
+          bolt.y1 + dy * frac + ny * jitter
+        );
+      }
+      ctx.lineTo(bolt.x2, bolt.y2);
+    };
+
+    if (world.projectileOutlines) {
+      ctx.globalAlpha = alpha * 0.52;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 4.6;
+      traceJagged();
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = bolt.overcharged ? '#6EE7B7' : '#38BDF8';
+    ctx.lineWidth = 2.6;
+    traceJagged();
+    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#F0F9FF';
+    ctx.lineWidth = 1.1;
+    traceJagged();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function renderPlayerBullets(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const normalSet = world.projectileOutlines
+    ? atlas.playerOutlined
+    : atlas.player;
+  const overchargeSet = world.projectileOutlines
+    ? atlas.playerOverchargedOutlined
+    : atlas.playerOvercharged;
+
+  ctx.save();
+  ctx.globalAlpha = world.playerProjectileOpacity;
+
+  for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
+    const b = world.playerBullets[i];
+    if (!b.active) continue;
+
+    if (b.isShrapnel) {
+      // Crisp tapered brass shrapnel splinter from Flak airburst
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath();
+      ctx.moveTo(5.5, 0);
+      ctx.lineTo(-3.5, -1.8);
+      ctx.lineTo(-3.5, 1.8);
+      ctx.closePath();
+      ctx.fill();
+      if (world.projectileOutlines) {
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.62)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
+
+    const stamp =
+      b.overchargeLevel > 0
+        ? overchargeSet[b.projectileType]
+        : normalSet[b.projectileType];
+    const half = stamp.width * 0.5;
+
+    if (b.projectileType === 'flak') {
+      // Circular stamp needs zero rotation matrix cost!
+      ctx.drawImage(stamp, b.x - half, b.y - half);
+    } else {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      if (b.projectileType === 'sawtooth') {
+        const spinRate = 16 + b.bounceStacks * 6;
+        ctx.rotate(b.age * spinRate);
+        if (b.bounceStacks > 0) {
+          // Subtle warm brass momentum halo showing active ricochet ramp stacks
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.3 + b.bounceStacks * 0.16})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 9.5 + b.bounceStacks * 0.8, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (b.projectileType === 'napalm') {
+        ctx.rotate(b.angle + Math.sin(b.age * 11) * 0.16);
+      } else {
+        ctx.rotate(b.angle);
+      }
+      ctx.drawImage(stamp, -half, -half);
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+function renderEnemyBullets(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const enemySet = world.projectileOutlines ? atlas.enemyOutlined : atlas.enemy;
+
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+    const b = world.enemyBullets[i];
+    if (!b.active) continue;
+
+    const stamp = enemySet[b.style];
+    const half = stamp.width * 0.5;
+
+    if (b.style === 'crimson_orb' || b.style === 'amber_yarn') {
+      ctx.drawImage(stamp, b.x - half, b.y - half);
+    } else {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+      ctx.drawImage(stamp, -half, -half);
+      ctx.restore();
+    }
+  }
+}
+
+function renderParticles(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  for (let i = 0; i < PARTICLE_CAP; i += 1) {
+    const pt = world.particles[i];
+    if (!pt.active) continue;
+    const alpha = Math.max(0, 1 - pt.age / pt.maxAge);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size * (0.4 + alpha * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function renderFloatingTexts(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  ctx.textAlign = 'center';
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
+    const ft = world.floatingTexts[i];
+    if (!ft.active) continue;
+    const alpha = Math.max(0, 1 - Math.pow(ft.age / ft.maxAge, 1.8));
+    ctx.globalAlpha = alpha;
+    ctx.font = `700 ${Math.round(13 * ft.scale)}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = 'rgba(11, 17, 30, 0.85)';
+    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function renderAimReticle(
+  ctx: CanvasRenderingContext2D,
+  input: InputSnapshotView,
+  flags: RenderRuntimeFlags
+): void {
+  if (!flags.running || flags.paused || !input.hasMouseMoved || input.usedTouchInput) {
+    return;
+  }
+  const x = input.mouseWorldX;
+  const y = input.mouseWorldY;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = 'rgba(212, 160, 72, 0.72)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-16, 0);
+  ctx.lineTo(-7, 0);
+  ctx.moveTo(7, 0);
+  ctx.lineTo(16, 0);
+  ctx.moveTo(0, -16);
+  ctx.lineTo(0, -7);
+  ctx.moveTo(0, 7);
+  ctx.lineTo(0, 16);
+  ctx.stroke();
+
+  ctx.fillStyle = '#F5B041';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
