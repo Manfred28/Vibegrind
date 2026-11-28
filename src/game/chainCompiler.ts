@@ -40,6 +40,20 @@ function createEmptyModifiers(): PendingModifiers {
   };
 }
 
+function isForwardModifierOrMulticast(item: ModuleItem): boolean {
+  return (
+    (item.kind === 'modifier' || item.kind === 'multicast') &&
+    (item.applyDirection ?? 'forward') === 'forward'
+  );
+}
+
+function isBackwardModifierOrMulticast(item: ModuleItem): boolean {
+  return (
+    (item.kind === 'modifier' || item.kind === 'multicast') &&
+    item.applyDirection === 'backward'
+  );
+}
+
 function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIndex: number): void {
   env.slotIndices.push(slotIndex);
   if (item.damageMult) env.damageMult *= item.damageMult;
@@ -60,12 +74,51 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   }
 }
 
+/**
+ * Extensibility hook: applies an explicit `applyDirection: 'backward'` modifier
+ * onto an already-compiled preceding projectile node. Standard forward modifiers
+ * never invoke this path.
+ */
+function applyBackwardModifierToNode(
+  node: CastNode,
+  item: ModuleItem,
+  slotIndex: number,
+  weapon: WeaponItem
+): void {
+  node.slotIndices.push(slotIndex);
+  if (item.damageMult) {
+    node.chainDamageMult = Number((node.chainDamageMult * item.damageMult).toFixed(4));
+    node.damage = Math.max(1, Math.round(node.damage * item.damageMult));
+  }
+  if (item.speedMult) {
+    node.speed = Math.max(180, Math.round(node.speed * item.speedMult));
+  }
+  if (item.pierceAdd) node.pierce += item.pierceAdd;
+  if (item.bounceAdd) node.bounces += item.bounceAdd;
+  if (item.homingAdd) node.homing += item.homingAdd;
+  if (item.spreadAddDeg) {
+    node.spreadDeg = Math.max(0, node.spreadDeg + item.spreadAddDeg);
+  }
+  if (item.kind === 'multicast' && item.castCount) {
+    node.count = Math.min(18, node.count * item.castCount);
+    if (item.castPattern === 'ring') {
+      node.pattern = 'ring';
+    } else if (node.pattern === 'single' && node.count > 1) {
+      node.pattern = item.castPattern ?? 'fan';
+    }
+  }
+  // Keep weapon reference acknowledged for future chassis-aware backward effects
+  void weapon;
+}
+
 function buildNodeFromProjectile(
   proj: ModuleItem,
   slotIndex: number,
   env: PendingModifiers,
   weapon: WeaponItem,
-  depth: number
+  depth: number,
+  inheritedDamageMult: number,
+  bonusPierceFromTrigger = 0
 ): CastNode {
   const baseDamage = proj.baseDamage ?? 14;
   const baseSpeed = proj.baseSpeed ?? 640;
@@ -73,20 +126,23 @@ function buildNodeFromProjectile(
   const baseLife = proj.lifetime ?? 1.3;
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
+  const chainDamageMult = Number((inheritedDamageMult * env.damageMult).toFixed(4));
+
   return {
     projectileType: proj.projectileType ?? 'rivet',
     projectileName: proj.name,
     damage: Math.max(
-      4,
-      Math.round(baseDamage * env.damageMult * weapon.baseStats.damageMult)
+      1,
+      Math.round(baseDamage * chainDamageMult * weapon.baseStats.damageMult)
     ),
+    chainDamageMult,
     speed: Math.max(
       180,
       Math.round(baseSpeed * env.speedMult * weapon.baseStats.velocityMult)
     ),
     radius: baseRadius,
     lifetime: baseLife,
-    pierce: (proj.basePierce ?? 0) + env.pierceAdd,
+    pierce: (proj.basePierce ?? 0) + env.pierceAdd + bonusPierceFromTrigger,
     bounces: (proj.baseBounces ?? 0) + env.bounceAdd,
     homing: env.homingAdd,
     spreadDeg: Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg),
@@ -99,29 +155,122 @@ function buildNodeFromProjectile(
   };
 }
 
-function buildFallbackPrimerNode(
-  env: PendingModifiers,
-  weapon: WeaponItem,
-  depth: number
-): CastNode {
+function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
   return {
     projectileType: 'rivet',
     projectileName: 'Brass Primer',
-    damage: Math.max(5, Math.round(10 * env.damageMult * weapon.baseStats.damageMult)),
-    speed: Math.round(620 * env.speedMult * weapon.baseStats.velocityMult),
+    damage: Math.max(1, Math.round(10 * weapon.baseStats.damageMult)),
+    chainDamageMult: 1,
+    speed: Math.round(620 * weapon.baseStats.velocityMult),
     radius: 4.5,
     lifetime: 1.15,
-    pierce: env.pierceAdd,
-    bounces: env.bounceAdd,
-    homing: env.homingAdd,
-    spreadDeg: weapon.baseStats.spreadDeg + env.spreadAddDeg,
+    pierce: 0,
+    bounces: 0,
+    homing: 0,
+    spreadDeg: weapon.baseStats.spreadDeg,
     explosionRadius: 0,
-    count: env.count,
-    pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
-    slotIndices: [...env.slotIndices],
-    depth,
+    count: 1,
+    pattern: 'single',
+    slotIndices: [],
+    depth: 0,
     triggers: [],
   };
+}
+
+function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
+  return Number(
+    ((triggerMod.triggerDamageMult ?? 1) * (triggerMod.damageMult ?? 1)).toFixed(4)
+  );
+}
+
+/**
+ * Looks ahead after a compiled projectile node.
+ * 1. Applies any explicitly backward-directed modifiers immediately following the projectile.
+ * 2. Scans forward across standard (forward) modifiers/multicasts to check if a Trigger
+ *    follows them:
+ *      [Proj 1] [Mod/Multicast...] [Trigger] [Mod/Multicast...] [Proj 2]
+ *    If a Trigger is found, resolves the Trigger internally onto `node` while forwarding
+ *    all intervening modifiers strictly onto the triggered child payload (`Proj 2`),
+ *    never modifying `Proj 1` backward and never synthesizing a phantom Brass Primer.
+ */
+function attachTrailingTriggerIfPresent(
+  node: CastNode,
+  items: IndexedModule[],
+  startIdx: number,
+  weapon: WeaponItem,
+  depth: number,
+  slotDepths: Record<number, number>,
+  slotBlockIndex: Record<number, number>,
+  unusedSlots: Record<number, boolean>,
+  blockIdx: number,
+  warnings: string[]
+): number {
+  let cursor = startIdx;
+
+  // Optional extensibility: consume explicit backward-applying modifiers first
+  while (cursor < items.length && isBackwardModifierOrMulticast(items[cursor].module)) {
+    const backEntry = items[cursor];
+    slotDepths[backEntry.slotIndex] = depth;
+    slotBlockIndex[backEntry.slotIndex] = blockIdx;
+    applyBackwardModifierToNode(node, backEntry.module, backEntry.slotIndex, weapon);
+    cursor += 1;
+  }
+
+  // Look ahead across any forward modifiers/multicasts to see if a Trigger follows
+  let scan = cursor;
+  while (scan < items.length && isForwardModifierOrMulticast(items[scan].module)) {
+    scan += 1;
+  }
+
+  if (scan >= items.length || items[scan].module.kind !== 'trigger') {
+    // No trigger follows — leave `cursor` untouched so forward modifiers apply to the next cycle
+    return cursor;
+  }
+
+  const interveningMods = items.slice(cursor, scan);
+  const trigEntry = items[scan];
+  slotDepths[trigEntry.slotIndex] = depth;
+  slotBlockIndex[trigEntry.slotIndex] = blockIdx;
+
+  const trigMult = getTriggerDamageMultiplier(trigEntry.module);
+  const childInheritedMult = node.chainDamageMult * trigMult;
+
+  const nested = parseTriggerPayload(
+    items,
+    scan + 1,
+    weapon,
+    depth + 1,
+    childInheritedMult,
+    trigEntry.module.pierceAdd ?? 0,
+    interveningMods,
+    slotDepths,
+    slotBlockIndex,
+    unusedSlots,
+    blockIdx,
+    warnings
+  );
+
+  if (nested.payload) {
+    const binding: TriggerBinding = {
+      event: trigEntry.module.triggerEvent ?? 'onHit',
+      delay: trigEntry.module.triggerDelay ?? 0.45,
+      damageMult: trigMult,
+      slotIndex: trigEntry.slotIndex,
+      triggerName: trigEntry.module.name,
+      payload: nested.payload,
+    };
+    node.triggers.push(binding);
+  } else {
+    unusedSlots[trigEntry.slotIndex] = true;
+    for (const m of interveningMods) {
+      unusedSlots[m.slotIndex] = true;
+    }
+    warnings.push(
+      `${trigEntry.module.name} at Slot ${trigEntry.slotIndex + 1} needs a projectile after it to fire.`
+    );
+  }
+
+  return nested.nextIdx;
 }
 
 function parseTriggerPayload(
@@ -129,21 +278,40 @@ function parseTriggerPayload(
   startIdx: number,
   weapon: WeaponItem,
   depth: number,
+  inheritedDamageMult: number,
+  bonusPierceFromTrigger: number,
+  forwardedMods: IndexedModule[],
   slotDepths: Record<number, number>,
   slotBlockIndex: Record<number, number>,
+  unusedSlots: Record<number, boolean>,
   blockIdx: number,
   warnings: string[]
 ): { payload: CastNode | null; nextIdx: number } {
-  if (startIdx >= items.length) {
-    return { payload: null, nextIdx: startIdx };
-  }
-
   if (depth > MAX_CHAIN_DEPTH) {
+    for (const m of forwardedMods) {
+      unusedSlots[m.slotIndex] = true;
+    }
+    for (let i = startIdx; i < items.length; i += 1) {
+      unusedSlots[items[i].slotIndex] = true;
+    }
     warnings.push(`Trigger depth exceeds cap (${MAX_CHAIN_DEPTH}); deeper slots ignored.`);
     return { payload: null, nextIdx: items.length };
   }
 
   const env = createEmptyModifiers();
+  for (const m of forwardedMods) {
+    slotDepths[m.slotIndex] = depth;
+    slotBlockIndex[m.slotIndex] = blockIdx;
+    applyModifierToEnvelope(env, m.module, m.slotIndex);
+  }
+
+  if (startIdx >= items.length) {
+    for (const sIdx of env.slotIndices) {
+      unusedSlots[sIdx] = true;
+    }
+    return { payload: null, nextIdx: startIdx };
+  }
+
   let cursor = startIdx;
 
   while (cursor < items.length) {
@@ -151,8 +319,18 @@ function parseTriggerPayload(
     slotDepths[entry.slotIndex] = depth;
     slotBlockIndex[entry.slotIndex] = blockIdx;
 
-    if (entry.module.kind === 'modifier' || entry.module.kind === 'multicast') {
+    if (isForwardModifierOrMulticast(entry.module)) {
       applyModifierToEnvelope(env, entry.module, entry.slotIndex);
+      cursor += 1;
+      continue;
+    }
+
+    if (isBackwardModifierOrMulticast(entry.module)) {
+      // No preceding projectile at this trigger depth -> unused
+      unusedSlots[entry.slotIndex] = true;
+      warnings.push(
+        `${entry.module.name} at Slot ${entry.slotIndex + 1} has no preceding projectile.`
+      );
       cursor += 1;
       continue;
     }
@@ -163,85 +341,48 @@ function parseTriggerPayload(
         entry.slotIndex,
         env,
         weapon,
-        depth
+        depth,
+        inheritedDamageMult,
+        bonusPierceFromTrigger
       );
       cursor += 1;
 
-      // Check if a chained trigger immediately follows this payload projectile!
-      if (cursor < items.length && items[cursor].module.kind === 'trigger') {
-        const trigEntry = items[cursor];
-        slotDepths[trigEntry.slotIndex] = depth;
-        slotBlockIndex[trigEntry.slotIndex] = blockIdx;
-        cursor += 1;
-
-        const nested = parseTriggerPayload(
-          items,
-          cursor,
-          weapon,
-          depth + 1,
-          slotDepths,
-          slotBlockIndex,
-          blockIdx,
-          warnings
-        );
-        cursor = nested.nextIdx;
-
-        if (nested.payload) {
-          const binding: TriggerBinding = {
-            event: trigEntry.module.triggerEvent ?? 'onHit',
-            delay: trigEntry.module.triggerDelay ?? 0.45,
-            slotIndex: trigEntry.slotIndex,
-            triggerName: trigEntry.module.name,
-            payload: nested.payload,
-          };
-          node.triggers.push(binding);
-        } else {
-          warnings.push(`${trigEntry.module.name} at Slot ${trigEntry.slotIndex + 1} needs a projectile after it.`);
-        }
-      }
+      // Resolve any chained trigger (including [Mod...] + [Trigger] before next payload)
+      cursor = attachTrailingTriggerIfPresent(
+        node,
+        items,
+        cursor,
+        weapon,
+        depth,
+        slotDepths,
+        slotBlockIndex,
+        unusedSlots,
+        blockIdx,
+        warnings
+      );
 
       return { payload: node, nextIdx: cursor };
     }
 
     if (entry.module.kind === 'trigger') {
-      // Trigger before any projectile at this depth: emit a lightweight primer carrying it
-      const primer = buildFallbackPrimerNode(env, weapon, depth);
-      cursor += 1;
-      const nested = parseTriggerPayload(
-        items,
-        cursor,
-        weapon,
-        depth + 1,
-        slotDepths,
-        slotBlockIndex,
-        blockIdx,
-        warnings
+      // Orphaned back-to-back trigger with no preceding projectile at this depth:
+      // NEVER invent a phantom Brass Primer. Mark the stray trigger unused and keep
+      // forwarding pending modifiers to the next real payload projectile.
+      unusedSlots[entry.slotIndex] = true;
+      warnings.push(
+        `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
       );
-      cursor = nested.nextIdx;
-
-      if (nested.payload) {
-        primer.triggers.push({
-          event: entry.module.triggerEvent ?? 'onHit',
-          delay: entry.module.triggerDelay ?? 0.45,
-          slotIndex: entry.slotIndex,
-          triggerName: entry.module.name,
-          payload: nested.payload,
-        });
-        return { payload: primer, nextIdx: cursor };
-      } else {
-        warnings.push(`${entry.module.name} at Slot ${entry.slotIndex + 1} has no following payload.`);
-        return { payload: null, nextIdx: cursor };
-      }
+      cursor += 1;
     }
   }
 
-  // Only modifiers existed after trigger with no projectile -> emit primer with those modifiers
+  // Only trailing modifiers existed after trigger with no projectile -> unused, do NOT wrap or invent payload
   if (env.slotIndices.length > 0) {
-    warnings.push('Trigger payload has modifiers without a projectile (using Brass Primer).');
-    return {
-      payload: buildFallbackPrimerNode(env, weapon, depth),
-      nextIdx: cursor,
-    };
+    for (const sIdx of env.slotIndices) {
+      unusedSlots[sIdx] = true;
+    }
+    const slotList = env.slotIndices.map((s) => `#${s + 1}`).join(', ');
+    warnings.push(`Unused modifier(s) at Slot ${slotList} — no projectile follows.`);
   }
 
   return { payload: null, nextIdx: cursor };
@@ -275,15 +416,19 @@ function formatNodeTree(node: CastNode): string {
   if (node.pierce > 0) tags.push(`+${node.pierce}P`);
   if (node.bounces > 0) tags.push(`+${node.bounces}B`);
   const tagText = tags.length > 0 ? ` [${tags.join(', ')}]` : '';
+  const multNote =
+    Math.abs(node.chainDamageMult - 1) >= 0.01
+      ? ` · ${node.chainDamageMult.toFixed(2)}×`
+      : '';
 
-  let str = `${countPrefix}${node.projectileName}${tagText} (${node.damage} dmg)`;
+  let str = `${countPrefix}${node.projectileName}${tagText} (${node.damage} dmg${multNote})`;
   for (const trig of node.triggers) {
     const label =
       trig.event === 'onHit'
-        ? 'On-Hit'
+        ? `On-Hit (${trig.damageMult.toFixed(2)}×)`
         : trig.event === 'onKill'
-          ? 'On-Kill'
-          : `${trig.delay.toFixed(2)}s Fuse`;
+          ? `On-Kill (${trig.damageMult.toFixed(2)}×)`
+          : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
     str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
   }
   return str;
@@ -292,24 +437,32 @@ function formatNodeTree(node: CastNode): string {
 /**
  * Compiles a WeaponItem + its open-slot assignments into a deterministic
  * left-to-right CastPlan executed at 60fps with zero runtime allocations.
+ *
+ * Key invariants:
+ *  - Modifiers & Multicasts strictly apply forward (never backward onto a prior projectile,
+ *    unless a future module explicitly sets `applyDirection: 'backward'`).
+ *  - `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` resolves `Trigger` internally onto
+ *    `Proj 1` while forwarding the intervening modifiers cleanly onto `Proj 2`.
+ *  - Zero mid-chain phantom `Brass Primer` shots; an orphaned Trigger with no preceding
+ *    projectile is marked unused while modifiers continue forward to the next projectile.
+ *  - Modifiers never wrap/loop around from the end of a weapon.
  */
 export function compileCastPlan(
   weapon: WeaponItem,
   openSlots: Record<number, ModuleItem | null>
 ): CastPlan {
   const ordered: IndexedModule[] = [];
-  let rawCooldownSum = 0;
 
   for (let i = 0; i < weapon.totalSlots; i += 1) {
     const mod = weapon.lockedSlots[i] ?? openSlots[i] ?? null;
     if (mod) {
       ordered.push({ slotIndex: i, module: mod });
-      rawCooldownSum += mod.cooldownDelta;
     }
   }
 
   const slotDepths: Record<number, number> = {};
   const slotBlockIndex: Record<number, number> = {};
+  const unusedSlots: Record<number, boolean> = {};
   const blocks: CastNode[] = [];
   const warnings: string[] = [];
 
@@ -322,8 +475,17 @@ export function compileCastPlan(
     slotDepths[entry.slotIndex] = 0;
     slotBlockIndex[entry.slotIndex] = blockIdx;
 
-    if (entry.module.kind === 'modifier' || entry.module.kind === 'multicast') {
+    if (isForwardModifierOrMulticast(entry.module)) {
       applyModifierToEnvelope(env, entry.module, entry.slotIndex);
+      cursor += 1;
+      continue;
+    }
+
+    if (isBackwardModifierOrMulticast(entry.module)) {
+      unusedSlots[entry.slotIndex] = true;
+      warnings.push(
+        `${entry.module.name} at Slot ${entry.slotIndex + 1} has no preceding projectile.`
+      );
       cursor += 1;
       continue;
     }
@@ -334,114 +496,63 @@ export function compileCastPlan(
         entry.slotIndex,
         env,
         weapon,
-        0
+        0,
+        1
       );
       env = createEmptyModifiers();
       cursor += 1;
 
-      // Attach trailing Trigger immediately after this projectile
-      if (cursor < ordered.length && ordered[cursor].module.kind === 'trigger') {
-        const trigEntry = ordered[cursor];
-        slotDepths[trigEntry.slotIndex] = 0;
-        slotBlockIndex[trigEntry.slotIndex] = blockIdx;
-        cursor += 1;
-
-        const nested = parseTriggerPayload(
-          ordered,
-          cursor,
-          weapon,
-          1,
-          slotDepths,
-          slotBlockIndex,
-          blockIdx,
-          warnings
-        );
-        cursor = nested.nextIdx;
-
-        if (nested.payload) {
-          node.triggers.push({
-            event: trigEntry.module.triggerEvent ?? 'onHit',
-            delay: trigEntry.module.triggerDelay ?? 0.45,
-            slotIndex: trigEntry.slotIndex,
-            triggerName: trigEntry.module.name,
-            payload: nested.payload,
-          });
-        } else {
-          warnings.push(
-            `${trigEntry.module.name} at Slot ${trigEntry.slotIndex + 1} needs a projectile after it to fire.`
-          );
-        }
-      }
+      cursor = attachTrailingTriggerIfPresent(
+        node,
+        ordered,
+        cursor,
+        weapon,
+        0,
+        slotDepths,
+        slotBlockIndex,
+        unusedSlots,
+        blockIdx,
+        warnings
+      );
 
       blocks.push(node);
       continue;
     }
 
     if (entry.module.kind === 'trigger') {
-      const primer = buildFallbackPrimerNode(env, weapon, 0);
-      env = createEmptyModifiers();
-      cursor += 1;
-
-      const nested = parseTriggerPayload(
-        ordered,
-        cursor,
-        weapon,
-        1,
-        slotDepths,
-        slotBlockIndex,
-        blockIdx,
-        warnings
+      // Orphaned top-level trigger with no preceding projectile:
+      // NEVER fabricate a phantom Brass Primer. Flag the trigger unused and preserve
+      // pending forward modifiers so they continue cleanly onto the next real projectile.
+      unusedSlots[entry.slotIndex] = true;
+      warnings.push(
+        `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
       );
-      cursor = nested.nextIdx;
-
-      if (nested.payload) {
-        primer.triggers.push({
-          event: entry.module.triggerEvent ?? 'onHit',
-          delay: entry.module.triggerDelay ?? 0.45,
-          slotIndex: entry.slotIndex,
-          triggerName: entry.module.name,
-          payload: nested.payload,
-        });
-        blocks.push(primer);
-      } else {
-        warnings.push(
-          `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile after it.`
-        );
-      }
+      cursor += 1;
     }
   }
 
-  // If trailing modifiers exist with no projectile after them:
-  // Apply them softly to the last cast block if one exists, or warn cleanly.
+  // Trailing modifiers/multicasts with no following projectile do NOT wrap or loop around.
   if (env.slotIndices.length > 0) {
-    if (blocks.length > 0) {
-      const last = blocks[blocks.length - 1];
-      last.damage = Math.max(4, Math.round(last.damage * env.damageMult));
-      last.speed = Math.max(180, Math.round(last.speed * env.speedMult));
-      last.pierce += env.pierceAdd;
-      last.bounces += env.bounceAdd;
-      last.homing += env.homingAdd;
-      last.spreadDeg = Math.max(0, last.spreadDeg + env.spreadAddDeg);
-      if (env.count > 1) {
-        last.count = Math.min(18, last.count * env.count);
-        last.pattern = env.pattern === 'ring' ? 'ring' : 'fan';
-      }
-      last.slotIndices.push(...env.slotIndices);
-      for (const sIdx of env.slotIndices) {
-        slotBlockIndex[sIdx] = blocks.length - 1;
-      }
-      warnings.push(
-        'Trailing modifier(s) wrapped onto your previous shot — place modifiers before a projectile for exact targeting.'
-      );
-    } else {
-      blocks.push(buildFallbackPrimerNode(env, weapon, 0));
-      warnings.push('No projectile slotted — firing fallback Brass Primer.');
+    for (const sIdx of env.slotIndices) {
+      unusedSlots[sIdx] = true;
     }
+    const slotList = env.slotIndices.map((s) => `#${s + 1}`).join(', ');
+    warnings.push(
+      `Trailing modifier(s) at Slot ${slotList} have no following projectile and will not fire.`
+    );
   }
 
   if (blocks.length === 0) {
-    blocks.push(buildFallbackPrimerNode(createEmptyModifiers(), weapon, 0));
-    warnings.push('Weapon has no projectiles — firing fallback Brass Primer.');
+    blocks.push(buildEmptyWeaponFallbackPrimer(weapon));
+    warnings.push('No projectile slotted — firing basic Brass Primer.');
+  }
+
+  // Only count cooldown deltas from active (used) slots so unused trailing/orphaned modules stay inert
+  let rawCooldownSum = 0;
+  for (const entry of ordered) {
+    if (!unusedSlots[entry.slotIndex]) {
+      rawCooldownSum += entry.module.cooldownDelta;
+    }
   }
 
   const baseCycle = Math.max(0.11, rawCooldownSum / Math.max(1, blocks.length));
@@ -471,6 +582,7 @@ export function compileCastPlan(
     estimatedBurst,
     slotDepths,
     slotBlockIndex,
+    unusedSlots,
     summaryLines,
     warnings,
   };

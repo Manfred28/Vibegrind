@@ -1,13 +1,18 @@
-import { ArrowRight, Lock, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Crosshair, Lock, Shield, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   CastPlan,
+  CompiledDefenseProfile,
+  DefenseGridState,
+  DefensiveRelicItem,
   ModuleItem,
   ModuleKind,
+  PowerCubeItem,
   RARITY_META,
   SortieMode,
   WeaponItem,
 } from '../game/types';
+import { DefenseBay } from './DefenseBay';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -17,11 +22,25 @@ interface HangarModalProps {
   openSlots: Record<number, ModuleItem | null>;
   cargo: ModuleItem[];
   castPlan: CastPlan;
+  defenseGrid: DefenseGridState;
+  cubeCargo: PowerCubeItem[];
+  equippedRelics: Array<DefensiveRelicItem | null>;
+  relicCargo: DefensiveRelicItem[];
+  defenseProfile: CompiledDefenseProfile;
+  useDefenseTestKit: boolean;
+  onToggleDefenseTestKit?: () => void;
   onSelectWeapon: (weaponId: string) => void;
   onAssignSlot: (slotIndex: number, moduleId: string) => void;
   onSwapSlots: (fromSlot: number, toSlot: number) => void;
   onUnequipSlot: (slotIndex: number) => void;
   onQuickEquipModule: (moduleId: string) => void;
+  onAssignCubeCell: (cellIndex: number, cubeId: string) => void;
+  onSwapCubeCells: (fromIndex: number, toIndex: number) => void;
+  onUnequipCubeCell: (cellIndex: number) => void;
+  onQuickEquipCube: (cubeId: string) => void;
+  onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
+  onUnequipRelicSlot: (slotIndex: number) => void;
+  onQuickEquipRelic: (relicId: string) => void;
   onClose: () => void;
   onLaunchSortie?: () => void;
 }
@@ -50,15 +69,30 @@ export function HangarModal({
   openSlots,
   cargo,
   castPlan,
+  defenseGrid,
+  cubeCargo,
+  equippedRelics,
+  relicCargo,
+  defenseProfile,
+  useDefenseTestKit,
+  onToggleDefenseTestKit,
   onSelectWeapon,
   onAssignSlot,
   onSwapSlots,
   onUnequipSlot,
   onQuickEquipModule,
+  onAssignCubeCell,
+  onSwapCubeCells,
+  onUnequipCubeCell,
+  onQuickEquipCube,
+  onAssignRelicSlot,
+  onUnequipRelicSlot,
+  onQuickEquipRelic,
   onClose,
   onLaunchSortie,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
+  const [activeBay, setActiveBay] = useState<'ordnance' | 'defense'>('ordnance');
   const [cargoFilter, setCargoFilter] = useState<'all' | ModuleKind>('all');
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedCargoId, setSelectedCargoId] = useState<string | null>(null);
@@ -178,12 +212,49 @@ export function HangarModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          {/* BAY SWITCHER + ACTION BUTTON */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#2B3446]">
+              <button
+                type="button"
+                onClick={() => setActiveBay('ordnance')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  activeBay === 'ordnance'
+                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>Ordnance Chain</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveBay('defense')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  activeBay === 'defense'
+                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Defense Bay</span>
+                {(cubeCargo.length > 0 || relicCargo.length > 0) && (
+                  <span
+                    className={`ml-0.5 text-[10px] font-mono-tabular ${
+                      activeBay === 'defense' ? 'text-[#0B111E]/80' : 'text-emerald-300'
+                    }`}
+                  >
+                    ({cubeCargo.length + relicCargo.length})
+                  </span>
+                )}
+              </button>
+            </div>
+
             {mode === 'preflight' && onLaunchSortie ? (
               <button
                 type="button"
                 onClick={onLaunchSortie}
-                className="px-5 py-2.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 Launch Sortie
               </button>
@@ -191,7 +262,7 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[42px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 Resume Flight
               </button>
@@ -205,10 +276,32 @@ export function HangarModal({
             <div className="px-4 py-3 rounded-lg bg-[#1C2230] border border-[#D4A048]/35 text-xs text-[#E2E8F0] flex items-center gap-2.5">
               <Lock className="w-4 h-4 text-[#D4A048] shrink-0" />
               <span>
-                Your loadout is locked for this sortie. Weapons and modules scooped in the sky are banked below and ready to equip after the boss or on your next flight.
+                Your loadout is locked for this sortie. Weapons, modules, cubes, and relics scooped in the sky are banked below and ready to equip after the boss or on your next flight.
               </span>
             </div>
           )}
+
+          {activeBay === 'defense' ? (
+            <DefenseBay
+              mode={mode}
+              readOnly={readOnly}
+              grid={defenseGrid}
+              cubeCargo={cubeCargo}
+              equippedRelics={equippedRelics}
+              relicCargo={relicCargo}
+              profile={defenseProfile}
+              useTestKit={useDefenseTestKit}
+              onToggleTestKit={onToggleDefenseTestKit}
+              onAssignCubeCell={onAssignCubeCell}
+              onSwapCubeCells={onSwapCubeCells}
+              onUnequipCubeCell={onUnequipCubeCell}
+              onQuickEquipCube={onQuickEquipCube}
+              onAssignRelicSlot={onAssignRelicSlot}
+              onUnequipRelicSlot={onUnequipRelicSlot}
+              onQuickEquipRelic={onQuickEquipRelic}
+            />
+          ) : (
+            <>
 
           {/* SECTION 1: WEAPON CHASSIS ARMORY */}
           <div className="rounded-lg bg-[#101520]/80 border border-[#242C3C] p-4">
@@ -372,6 +465,7 @@ export function HangarModal({
                   ((selectedCargoId !== null) ||
                     (selectedSlot !== null && selectedSlot !== idx));
                 const depth = castPlan.slotDepths[idx] ?? 0;
+                const isUnused = Boolean(slottedMod && castPlan.unusedSlots[idx]);
                 const modMeta = slottedMod ? RARITY_META[slottedMod.rarity] : null;
 
                 return (
@@ -400,16 +494,18 @@ export function HangarModal({
                             ? 'bg-[#222B3D] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
                             : isValidTapTarget
                               ? 'bg-[#1B2538] border-[#D4A048] cursor-pointer'
-                              : slottedMod
-                                ? 'bg-[#19202E] border-[#384357] hover:border-[#D4A048]/70 cursor-pointer'
-                                : 'bg-[#0F141F] border-dashed border-[#333D4F] hover:border-[#D4A048]/60 cursor-pointer'
+                              : isUnused
+                                ? 'bg-[#181820] border-amber-500/45 opacity-65 hover:opacity-100 cursor-pointer'
+                                : slottedMod
+                                  ? 'bg-[#19202E] border-[#384357] hover:border-[#D4A048]/70 cursor-pointer'
+                                  : 'bg-[#0F141F] border-dashed border-[#333D4F] hover:border-[#D4A048]/60 cursor-pointer'
                       }`}
                     >
                       {/* Slot top line */}
                       <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
                         <span className="text-[#9AA5B8]">
                           #{idx + 1}
-                          {depth > 0 && slottedMod ? ` · T${depth}` : ''}
+                          {depth > 0 && slottedMod && !isUnused ? ` · T${depth}` : ''}
                         </span>
                         {isLocked ? (
                           <span className="flex items-center gap-0.5 text-[#D4A048] font-semibold">
@@ -458,20 +554,28 @@ export function HangarModal({
                       )}
 
                       {/* Slot bottom stat chip (clean unboxed mono) */}
-                      <div className="text-[10px] font-mono-tabular text-[#9AA5B8] truncate">
-                        {slottedMod
-                          ? slottedMod.baseDamage
-                            ? `${slottedMod.baseDamage} dmg`
-                            : slottedMod.castCount
-                              ? `${slottedMod.castCount}× ${slottedMod.castPattern}`
-                              : slottedMod.triggerEvent
-                                ? slottedMod.triggerEvent === 'onHit'
-                                  ? 'Fires on Hit'
-                                  : slottedMod.triggerEvent === 'onKill'
-                                    ? 'Fires on Kill'
-                                    : '0.45s Detonate'
-                                : slottedMod.affixLabel ?? 'Modifier'
-                          : 'Click / Drop'}
+                      <div
+                        className={`text-[10px] font-mono-tabular truncate ${
+                          isUnused ? 'text-amber-300 font-medium' : 'text-[#9AA5B8]'
+                        }`}
+                      >
+                        {isUnused
+                          ? 'Unused · No Shot'
+                          : slottedMod
+                            ? slottedMod.baseDamage
+                              ? `${slottedMod.baseDamage} dmg`
+                              : slottedMod.castCount
+                                ? `${slottedMod.castCount}× · ${(slottedMod.damageMult ?? 1).toFixed(2)}× dmg`
+                                : slottedMod.triggerEvent
+                                  ? `${
+                                      slottedMod.triggerEvent === 'onHit'
+                                        ? 'Hit'
+                                        : slottedMod.triggerEvent === 'onKill'
+                                          ? 'Kill'
+                                          : '0.45s'
+                                    } · ${(slottedMod.triggerDamageMult ?? 1).toFixed(2)}× dmg`
+                                  : slottedMod.affixLabel ?? 'Modifier'
+                            : 'Click / Drop'}
                       </div>
                     </div>
 
@@ -623,6 +727,8 @@ export function HangarModal({
               </div>
             )}
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

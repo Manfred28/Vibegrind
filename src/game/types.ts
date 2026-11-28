@@ -89,6 +89,7 @@ export interface ModuleItem {
   baseBounces?: number;
   explosionRadius?: number;
   // Modifier stats
+  applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
   damageMult?: number;
   speedMult?: number;
   pierceAdd?: number;
@@ -101,6 +102,7 @@ export interface ModuleItem {
   // Trigger stats
   triggerEvent?: TriggerEvent;
   triggerDelay?: number; // seconds for onTimer
+  triggerDamageMult?: number; // payload damage multiplier applied by this trigger
 }
 
 export interface WeaponBaseStats {
@@ -126,6 +128,7 @@ export interface WeaponItem {
 export interface TriggerBinding {
   event: TriggerEvent;
   delay: number;
+  damageMult: number;
   slotIndex: number;
   triggerName: string;
   payload: CastNode;
@@ -135,6 +138,7 @@ export interface CastNode {
   projectileType: ProjectileArchetype;
   projectileName: string;
   damage: number;
+  chainDamageMult: number; // accumulated modifier/multicast/trigger multiplier inherited from parent chain
   speed: number;
   radius: number;
   lifetime: number;
@@ -160,15 +164,127 @@ export interface CastPlan {
   estimatedBurst: number;
   slotDepths: Record<number, number>; // slotIndex -> depth (0 primary, 1..3 trigger depth)
   slotBlockIndex: Record<number, number>;
+  unusedSlots: Record<number, boolean>;
   summaryLines: string[];
   warnings: string[];
+}
+
+export type PowerCubeType = 'armor' | 'evasion' | 'shield' | 'hull';
+
+export type RelicId =
+  | 'ironclad_bulwark'
+  | 'ghostwing_gyro'
+  | 'aether_dynamo'
+  | 'tricore_regulator'
+  | 'dreadnought_rivets'
+  | 'brass_aegis_fuse'
+  | 'trench_coat_baffle'
+  | 'clockwork_siphon'
+  | 'aces_silk_scarf';
+
+export type RelicRole = 'route' | 'standalone';
+
+export type CubeSynergyId =
+  | 'riveted_seam'
+  | 'bulkhead_core'
+  | 'composite_brace'
+  | 'wingtip_slipstream'
+  | 'drafting_pair'
+  | 'featherweight_edge'
+  | 'capacitor_link'
+  | 'aegis_conductor'
+  | 'tri_phase_coil'
+  | 'reinforced_frame'
+  | 'cross_spar_anchor'
+  | 'twin_keel_mount';
+
+export interface CubeSynergyTrait {
+  id: CubeSynergyId;
+  name: string;
+  shortHint: string;
+  conditionText: string;
+  bonusText: string;
+}
+
+export interface PowerCubeItem {
+  id: string;
+  cubeType: PowerCubeType;
+  rarity: Rarity;
+  name: string;
+  shortCode: string;
+  summary: string;
+  primaryValue: number;
+  isPlainBoosted: boolean;
+  synergy?: CubeSynergyTrait;
+  affixLabel?: string;
+  armorAdd: number;
+  evasionAdd: number;
+  shieldAdd: number;
+  hullAdd: number;
+  esRechargeRateMult: number; // additive bonus e.g. 0.08 => +8% ES recharge rate
+  esRechargeDelayDelta: number; // negative seconds reduce delay
+}
+
+export interface DefensiveRelicItem {
+  id: string;
+  relicId: RelicId;
+  rarity: 'mythic';
+  name: string;
+  shortCode: string;
+  role: RelicRole;
+  routeTag: string;
+  summary: string;
+}
+
+export interface DefenseGridState {
+  rows: number;
+  cols: number;
+  cells: Array<PowerCubeItem | null>;
+}
+
+export interface CellSynergyStatus {
+  cellIndex: number;
+  hasSynergy: boolean;
+  active: boolean;
+  trait?: CubeSynergyTrait;
+  linkedCellIndices: number[];
+}
+
+export interface CompiledDefenseProfile {
+  gridRows: number;
+  gridCols: number;
+  maxHull: number;
+  maxShield: number;
+  armor: number;
+  evasion: number;
+  armorCap: number; // strictly < 1.0 (0.85 base, 0.90 Ironclad)
+  evasionCap: number; // strictly < 1.0 (0.80 base, 0.85 Ghostwing)
+  esRechargeDelay: number; // seconds before ES begins recharging
+  esRechargeRate: number; // ES restored per second while recharging
+  hullRegenPerSec: number;
+  flatPostArmorDR: number;
+  moveSpeedMult: number;
+  pickupRadiusMult: number;
+  heavyHitDamageMult: number;
+  hasAegisFuse: boolean;
+  hasAetherDynamo: boolean;
+  hasGhostwingBurst: boolean;
+  hasClockworkSiphon: boolean;
+  hasSilkScarf: boolean;
+  cellMultipliers: number[];
+  cellSynergies: CellSynergyStatus[];
+  activeSynergyCount: number;
+  totalSynergyCubes: number;
+  plainCubeCount: number;
+  slottedCubeCount: number;
+  equippedRelics: DefensiveRelicItem[];
 }
 
 export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module';
+  kind: 'weapon' | 'module' | 'cube' | 'relic';
   timestamp: number;
 }
 
@@ -182,6 +298,18 @@ export interface BossHudInfo {
 export interface HudSnapshot {
   hp: number;
   maxHp: number;
+  shield: number;
+  maxShield: number;
+  shieldRecharging: boolean;
+  shieldDelayRemaining: number;
+  armor: number;
+  armorLightMitPct: number;
+  evasion: number;
+  evadePct: number;
+  hasAegisFuse: boolean;
+  aegisCooldownSec: number;
+  hasSilkScarf: boolean;
+  scarfCooldownSec: number;
   wave: number;
   isEndless: boolean;
   enemiesRemaining: number;

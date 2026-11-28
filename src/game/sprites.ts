@@ -2,11 +2,65 @@ import { ProjectileArchetype } from './types';
 
 export type EnemyBulletStyle = 'crimson_orb' | 'magenta_needle' | 'amber_yarn' | 'boss_diamond';
 
+export type UnitSpriteKey =
+  | 'player_barnaby'
+  | 'tabby_scout'
+  | 'calico_bomber'
+  | 'siamese_sniper'
+  | 'boss_zeppelin';
+
+export interface UnitSpriteAsset {
+  canvas: HTMLCanvasElement;
+  hitFlash: HTMLCanvasElement;
+  width: number;
+  height: number;
+  pivotX: number;
+  pivotY: number;
+  ready: boolean;
+}
+
 export interface SpriteAtlas {
   player: Record<ProjectileArchetype, HTMLCanvasElement>;
   playerOvercharged: Record<ProjectileArchetype, HTMLCanvasElement>;
   enemy: Record<EnemyBulletStyle, HTMLCanvasElement>;
+  units: Record<UnitSpriteKey, UnitSpriteAsset>;
 }
+
+const UNIT_SPRITE_MANIFEST: Record<
+  UnitSpriteKey,
+  { src: string; maxDim: number; pivotX: number; pivotY: number }
+> = {
+  player_barnaby: {
+    src: './src/assets/images/dog_barnaby_player_1795831769523.jpg',
+    maxDim: 256,
+    pivotX: 0.5,
+    pivotY: 0.42,
+  },
+  tabby_scout: {
+    src: './src/assets/images/cat_tabby_scout_1795831762437.jpg',
+    maxDim: 256,
+    pivotX: 0.5,
+    pivotY: 0.57,
+  },
+  calico_bomber: {
+    src: './src/assets/images/cat_calico_bomber_1795831763663.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.56,
+  },
+  siamese_sniper: {
+    src: './src/assets/images/cat_siamese_sniper_1795831764816.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.64,
+  },
+  boss_zeppelin: {
+    src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+};
 
 function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -14,6 +68,159 @@ function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D]
   c.height = size;
   const ctx = c.getContext('2d')!;
   return [c, ctx];
+}
+
+function makeRectCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, w);
+  c.height = Math.max(1, h);
+  const ctx = c.getContext('2d')!;
+  return [c, ctx];
+}
+
+/**
+ * Extracts a crisp transparent-background game sprite from a chroma-key green (#00FF00)
+ * illustration, applies anti-aliased edge feathering + green spill suppression, tight-crops
+ * the silhouette, and pre-bakes a matching pure-white hit-flash silhouette canvas.
+ */
+function processChromaKeySprite(
+  img: HTMLImageElement,
+  maxDim: number,
+  target: UnitSpriteAsset
+): void {
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!srcW || !srcH) return;
+
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+
+  const [workCanvas, workCtx] = makeRectCanvas(w, h);
+  workCtx.imageSmoothingEnabled = true;
+  workCtx.imageSmoothingQuality = 'high';
+  workCtx.drawImage(img, 0, 0, w, h);
+
+  const imageData = workCtx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+
+  // Pass 1: Green-excess chroma key + smooth feather + green spill suppression
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const maxRB = r > b ? r : b;
+    const greenExcess = g - maxRB;
+
+    if (greenExcess > 66) {
+      data[i + 3] = 0;
+    } else if (greenExcess > 16) {
+      const t = (greenExcess - 16) / 50;
+      data[i + 3] = Math.round(255 * (1 - t));
+      // Remove green spill from semi-transparent edge pixels
+      data[i + 1] = Math.min(g, maxRB);
+    } else if (greenExcess > 5) {
+      // Gently neutralize any faint green bounce on dark ink outlines
+      data[i + 1] = Math.min(g, maxRB + 3);
+    }
+  }
+
+  // Pass 2: 1px halo cleanup on opaque pixels touching transparent background + tight bounds
+  let minX = w;
+  let minY = h;
+  let maxX = 0;
+  let maxY = 0;
+
+  for (let y = 0; y < h; y += 1) {
+    const rowOff = y * w;
+    for (let x = 0; x < w; x += 1) {
+      const idx = (rowOff + x) * 4;
+      const a = data[idx + 3];
+      if (a <= 16) continue;
+
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+
+      // Check 4-neighbors for transparent background to kill any residual green fringe
+      const touchesBg =
+        (x > 0 && data[(idx - 4) + 3] < 48) ||
+        (x < w - 1 && data[(idx + 4) + 3] < 48) ||
+        (y > 0 && data[(idx - w * 4) + 3] < 48) ||
+        (y < h - 1 && data[(idx + w * 4) + 3] < 48);
+
+      if (touchesBg) {
+        const r = data[idx];
+        const b = data[idx + 2];
+        const maxRB = r > b ? r : b;
+        if (data[idx + 1] > maxRB) {
+          data[idx + 1] = maxRB;
+        }
+      }
+    }
+  }
+
+  if (maxX <= minX || maxY <= minY) return;
+
+  workCtx.putImageData(imageData, 0, 0);
+
+  const pad = 2;
+  const cropX = Math.max(0, minX - pad);
+  const cropY = Math.max(0, minY - pad);
+  const cropW = Math.min(w - cropX, maxX - minX + 1 + pad * 2);
+  const cropH = Math.min(h - cropY, maxY - minY + 1 + pad * 2);
+
+  const [trimmed, trimCtx] = makeRectCanvas(cropW, cropH);
+  trimCtx.drawImage(workCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+  // Pre-bake pure white hit-flash silhouette canvas (zero runtime composite cost)
+  const [flashCanvas, flashCtx] = makeRectCanvas(cropW, cropH);
+  flashCtx.drawImage(trimmed, 0, 0);
+  flashCtx.globalCompositeOperation = 'source-in';
+  flashCtx.fillStyle = '#FFFFFF';
+  flashCtx.fillRect(0, 0, cropW, cropH);
+  flashCtx.globalCompositeOperation = 'source-over';
+
+  target.canvas = trimmed;
+  target.hitFlash = flashCanvas;
+  target.width = cropW;
+  target.height = cropH;
+  target.ready = true;
+}
+
+function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
+  const units = {} as Record<UnitSpriteKey, UnitSpriteAsset>;
+  const keys = Object.keys(UNIT_SPRITE_MANIFEST) as UnitSpriteKey[];
+
+  for (const key of keys) {
+    const spec = UNIT_SPRITE_MANIFEST[key];
+    const [placeholder] = makeRectCanvas(2, 2);
+    const [placeholderFlash] = makeRectCanvas(2, 2);
+    const asset: UnitSpriteAsset = {
+      canvas: placeholder,
+      hitFlash: placeholderFlash,
+      width: 2,
+      height: 2,
+      pivotX: spec.pivotX,
+      pivotY: spec.pivotY,
+      ready: false,
+    };
+    units[key] = asset;
+
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      try {
+        processChromaKeySprite(img, spec.maxDim, asset);
+      } catch {
+        // Keep procedural fallback if canvas pixel read is blocked
+      }
+    };
+    img.src = spec.src;
+  }
+
+  return units;
 }
 
 function bakePlayerStamp(
@@ -128,7 +335,7 @@ function bakePlayerStamp(
 }
 
 function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
-  const size = 28;
+  const size = 30;
   const [c, ctx] = makeCanvas(size);
   const cx = size / 2;
   const cy = size / 2;
@@ -144,7 +351,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
     glow.addColorStop(1, 'rgba(217, 70, 239, 0)');
   } else if (style === 'amber_yarn') {
     glow.addColorStop(0, 'rgba(251, 146, 60, 0.95)');
-    glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.4)');
+    glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.42)');
     glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
@@ -161,57 +368,66 @@ function bakeEnemyStamp(style: EnemyBulletStyle): HTMLCanvasElement {
   ctx.translate(cx, cy);
 
   if (style === 'crimson_orb') {
+    // High-contrast crimson bell-orb shot
     ctx.fillStyle = '#FB3640';
     ctx.beginPath();
-    ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#450A0A';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
     ctx.fillStyle = '#FFF5F5';
     ctx.beginPath();
-    ctx.arc(0, 0, 3.1, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'magenta_needle') {
+    // Siamese razor-claw dart
     ctx.fillStyle = '#F0ABFC';
     ctx.beginPath();
-    ctx.moveTo(9, 0);
-    ctx.lineTo(-3, -3.8);
-    ctx.lineTo(-7, 0);
-    ctx.lineTo(-3, 3.8);
+    ctx.moveTo(9.5, 0);
+    ctx.lineTo(-3, -4);
+    ctx.lineTo(-7.5, 0);
+    ctx.lineTo(-3, 4);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.ellipse(1, 0, 4.5, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(1, 0, 4.6, 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (style === 'amber_yarn') {
-    ctx.fillStyle = '#F97316';
+    // Glowing tangled yarn-bomb orb (Calico Bomber signature!)
+    ctx.fillStyle = '#EA580C';
     ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#FEF08A';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(0, 0, 4.2, 0.4, 2.5);
+    ctx.arc(-1, 0, 4.6, 0.25, 2.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(1, 0, 4.4, 3.2, 5.5);
     ctx.stroke();
     ctx.fillStyle = '#FFFBEB';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
     ctx.fill();
   } else {
     // Boss high-visibility crimson diamond with bright ivory center
     ctx.fillStyle = '#F43F5E';
     ctx.beginPath();
-    ctx.moveTo(8, 0);
-    ctx.lineTo(0, -6);
-    ctx.lineTo(-8, 0);
-    ctx.lineTo(0, 6);
+    ctx.moveTo(8.5, 0);
+    ctx.lineTo(0, -6.2);
+    ctx.lineTo(-8.5, 0);
+    ctx.lineTo(0, 6.2);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.moveTo(4.2, 0);
-    ctx.lineTo(0, -3);
-    ctx.lineTo(-4.2, 0);
-    ctx.lineTo(0, 3);
+    ctx.moveTo(4.4, 0);
+    ctx.lineTo(0, -3.1);
+    ctx.lineTo(-4.4, 0);
+    ctx.lineTo(0, 3.1);
     ctx.closePath();
     ctx.fill();
   }
@@ -243,5 +459,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     boss_diamond: bakeEnemyStamp('boss_diamond'),
   };
 
-  return { player, playerOvercharged, enemy };
+  const units = createUnitSprites();
+
+  return { player, playerOvercharged, enemy, units };
 }

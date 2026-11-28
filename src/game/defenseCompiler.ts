@@ -1,0 +1,801 @@
+import {
+  CellSynergyStatus,
+  CompiledDefenseProfile,
+  DefenseGridState,
+  DefensiveRelicItem,
+  PowerCubeItem,
+  PowerCubeType,
+  RelicId,
+} from './types';
+
+// ==================== CANONICAL DEFENSE CONSTANTS ====================
+
+export const BASE_HULL_HP = 100;
+export const BASE_ES_RECHARGE_DELAY = 3.5; // seconds out of fire before ES starts regenerating
+export const MIN_ES_RECHARGE_DELAY = 0.8;
+export const BASE_ES_RECHARGE_RATIO = 0.24; // 24% of Max ES per second base
+
+/** Hard caps strictly below 100% — invulnerability is mathematically impossible. */
+export const BASE_ARMOR_CAP = 0.85;
+export const IRONCLAD_ARMOR_CAP = 0.9;
+export const BASE_EVASION_CAP = 0.8;
+export const GHOSTWING_EVASION_CAP = 0.85;
+export const ABSOLUTE_DEFENSE_CAP = 0.92;
+
+export const AEGIS_FUSE_COOLDOWN_SEC = 14;
+export const SILK_SCARF_COOLDOWN_SEC = 25;
+export const HEAVY_HIT_RAW_THRESHOLD = 28;
+export const IRONCLAD_FLAT_POST_ARMOR_DR = 12;
+export const TRICORE_SYNERGY_AMPLIFY = 1.35;
+
+// ==================== CANONICAL ENEMY ATTACK PROFILES ====================
+
+export type EnemyAttackKind =
+  | 'tabby_pellet'
+  | 'calico_bomb'
+  | 'siamese_needle'
+  | 'boss_spread'
+  | 'boss_heavy'
+  | 'body_collision';
+
+export interface EnemyAttackSpec {
+  baseDamage: number;
+  baseAccuracy: number;
+  isHeavy: boolean;
+  isBoss: boolean;
+}
+
+export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
+  tabby_pellet: {
+    baseDamage: 14,
+    baseAccuracy: 240,
+    isHeavy: false,
+    isBoss: false,
+  },
+  calico_bomb: {
+    baseDamage: 24,
+    baseAccuracy: 280,
+    isHeavy: false,
+    isBoss: false,
+  },
+  siamese_needle: {
+    baseDamage: 38,
+    baseAccuracy: 360,
+    isHeavy: true,
+    isBoss: false,
+  },
+  boss_spread: {
+    baseDamage: 22,
+    baseAccuracy: 310,
+    isHeavy: false,
+    isBoss: true,
+  },
+  boss_heavy: {
+    baseDamage: 46,
+    baseAccuracy: 350,
+    isHeavy: true,
+    isBoss: true,
+  },
+  body_collision: {
+    baseDamage: 32,
+    baseAccuracy: 300,
+    isHeavy: true,
+    isBoss: false,
+  },
+};
+
+export function getScaledEnemyAttack(
+  kind: EnemyAttackKind,
+  wave: number
+): { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean } {
+  const spec = ENEMY_ATTACK_SPECS[kind];
+  const waveScale = 1 + Math.max(0, wave - 1) * 0.14;
+  return {
+    damage: Math.round(spec.baseDamage * waveScale),
+    accuracy: Math.round(spec.baseAccuracy * (1 + Math.max(0, wave - 1) * 0.08)),
+    isHeavy: spec.isHeavy,
+    isBoss: spec.isBoss,
+  };
+}
+
+// ==================== PURE POE DEFENSE FORMULAS ====================
+
+/**
+ * Path of Exile diminishing-returns Armor formula:
+ *   mitigation = clamp(armor / (armor + 8 * rawDamage), 0, cap)
+ * Strictly capped below 100%. Strong against small rapid hits, weaker vs massive sniper/boss hits.
+ */
+export function computeArmorMitigation(
+  armor: number,
+  rawDamage: number,
+  armorCap = BASE_ARMOR_CAP
+): number {
+  const safeArmor = Math.max(0, armor);
+  const safeDmg = Math.max(1, rawDamage);
+  const safeCap = Math.min(ABSOLUTE_DEFENSE_CAP, Math.max(0, armorCap));
+  if (safeArmor <= 0) return 0;
+  return Math.min(safeCap, safeArmor / (safeArmor + 8 * safeDmg));
+}
+
+/**
+ * Path of Exile Evasion rating vs Enemy Accuracy formula:
+ *   evadeChance = clamp(evasion / (evasion + accuracy), 0, cap)
+ * Strictly capped below 100%.
+ */
+export function computeEvadeChance(
+  evasion: number,
+  enemyAccuracy: number,
+  evasionCap = BASE_EVASION_CAP
+): number {
+  const safeEv = Math.max(0, evasion);
+  const safeAcc = Math.max(1, enemyAccuracy);
+  const safeCap = Math.min(ABSOLUTE_DEFENSE_CAP, Math.max(0, evasionCap));
+  if (safeEv <= 0) return 0;
+  return Math.min(safeCap, safeEv / (safeEv + safeAcc));
+}
+
+/**
+ * Authentic PoE Deterministic Entropy step for Evasion.
+ * Eliminates frustrating RNG hit streaks while converging tightly to exact evadeChance.
+ */
+export function stepEvasionEntropy(
+  currentEntropy: number,
+  evadeChance: number
+): { hit: boolean; nextEntropy: number } {
+  const clampedEvade = Math.max(0, Math.min(ABSOLUTE_DEFENSE_CAP, evadeChance));
+  const hitChance = Math.max(1, Math.round((1 - clampedEvade) * 100));
+  const next = currentEntropy + hitChance;
+  if (next >= 100) {
+    return { hit: true, nextEntropy: next - 100 };
+  }
+  return { hit: false, nextEntropy: next };
+}
+
+/**
+ * Computes post-Armor & post-Relic hit damage for a single landed hit.
+ */
+export function computePostArmorDamage(
+  profile: CompiledDefenseProfile,
+  rawDamage: number,
+  isHeavy: boolean,
+  isBoss: boolean
+): number {
+  const mit = computeArmorMitigation(profile.armor, rawDamage, profile.armorCap);
+  let dmg = rawDamage * (1 - mit);
+  if (profile.flatPostArmorDR > 0) {
+    dmg = Math.max(1, dmg - profile.flatPostArmorDR);
+  }
+  if (isHeavy || isBoss || rawDamage >= HEAVY_HIT_RAW_THRESHOLD) {
+    dmg *= profile.heavyHitDamageMult;
+  }
+  return Math.max(1, Math.round(dmg));
+}
+
+// ==================== CUBE-OWNED SPATIAL SYNERGY EVALUATOR ====================
+
+interface NeighborEntry {
+  idx: number;
+  cube: PowerCubeItem;
+}
+
+function getOrthogonalNeighbors(
+  cells: Array<PowerCubeItem | null>,
+  r: number,
+  c: number,
+  rows: number,
+  cols: number
+): NeighborEntry[] {
+  const out: NeighborEntry[] = [];
+  const coords: Array<[number, number]> = [
+    [r - 1, c],
+    [r + 1, c],
+    [r, c - 1],
+    [r, c + 1],
+  ];
+  for (const [nr, nc] of coords) {
+    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+      const nIdx = nr * cols + nc;
+      const nb = cells[nIdx];
+      if (nb) out.push({ idx: nIdx, cube: nb });
+    }
+  }
+  return out;
+}
+
+interface SynergyEvalResult {
+  active: boolean;
+  linkedCellIndices: number[];
+  primaryBonusPct: number;
+  hullFlatAdd: number;
+  shieldFlatAdd: number;
+  armorPctAdd: number;
+  shieldPctAdd: number;
+  esRateMultAdd: number;
+  esDelayDelta: number;
+  hullRegenAdd: number;
+}
+
+const INACTIVE_SYNERGY: SynergyEvalResult = {
+  active: false,
+  linkedCellIndices: [],
+  primaryBonusPct: 0,
+  hullFlatAdd: 0,
+  shieldFlatAdd: 0,
+  armorPctAdd: 0,
+  shieldPctAdd: 0,
+  esRateMultAdd: 0,
+  esDelayDelta: 0,
+  hullRegenAdd: 0,
+};
+
+function evaluateSingleCubeSynergy(
+  cells: Array<PowerCubeItem | null>,
+  rows: number,
+  cols: number,
+  idx: number,
+  cube: PowerCubeItem
+): SynergyEvalResult {
+  const trait = cube.synergy;
+  if (!trait) return INACTIVE_SYNERGY;
+
+  const r = Math.floor(idx / cols);
+  const c = idx % cols;
+  const isCorner = (r === 0 || r === rows - 1) && (c === 0 || c === cols - 1);
+  const isEdge = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+  const isInterior = !isEdge;
+  const neighbors = getOrthogonalNeighbors(cells, r, c, rows, cols);
+
+  switch (trait.id) {
+    case 'riveted_seam': {
+      const matches = neighbors.filter((n) => n.cube.cubeType === 'armor');
+      if (matches.length === 0) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: matches.map((m) => m.idx),
+        primaryBonusPct: 0.38,
+      };
+    }
+
+    case 'bulkhead_core': {
+      if (!isInterior) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: [],
+        primaryBonusPct: 0.45,
+        hullFlatAdd: 16,
+      };
+    }
+
+    case 'composite_brace': {
+      const distinctTypes = new Set<PowerCubeType>(neighbors.map((n) => n.cube.cubeType));
+      if (distinctTypes.size < 2) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: neighbors.map((n) => n.idx),
+        primaryBonusPct: 0.35,
+        shieldPctAdd: 0.03,
+      };
+    }
+
+    case 'wingtip_slipstream': {
+      if (!isCorner) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: [],
+        primaryBonusPct: 0.42,
+      };
+    }
+
+    case 'drafting_pair': {
+      const matches = neighbors.filter((n) => n.cube.cubeType === 'evasion');
+      if (matches.length === 0) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: matches.map((m) => m.idx),
+        primaryBonusPct: 0.35,
+      };
+    }
+
+    case 'featherweight_edge': {
+      const hasAdjArmor = neighbors.some((n) => n.cube.cubeType === 'armor');
+      if (!isEdge || hasAdjArmor) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: [],
+        primaryBonusPct: 0.36,
+        esRateMultAdd: 0.12,
+      };
+    }
+
+    case 'capacitor_link': {
+      const matches = neighbors.filter((n) => n.cube.cubeType === 'shield');
+      if (matches.length === 0) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: matches.map((m) => m.idx),
+        primaryBonusPct: 0.36,
+        esRateMultAdd: 0.18,
+      };
+    }
+
+    case 'aegis_conductor': {
+      const matches = neighbors.filter(
+        (n) => n.cube.cubeType === 'shield' || n.cube.cubeType === 'hull'
+      );
+      if (matches.length < 2) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: matches.map((m) => m.idx),
+        primaryBonusPct: 0.44,
+        esDelayDelta: -0.35,
+      };
+    }
+
+    case 'tri_phase_coil': {
+      const rowTypes = new Set<PowerCubeType>();
+      const rowLinked: number[] = [];
+      for (let cc = 0; cc < cols; cc += 1) {
+        const cellIdx = r * cols + cc;
+        const item = cells[cellIdx];
+        if (item) {
+          rowTypes.add(item.cubeType);
+          if (cellIdx !== idx) rowLinked.push(cellIdx);
+        }
+      }
+      const colTypes = new Set<PowerCubeType>();
+      const colLinked: number[] = [];
+      for (let rr = 0; rr < rows; rr += 1) {
+        const cellIdx = rr * cols + c;
+        const item = cells[cellIdx];
+        if (item) {
+          colTypes.add(item.cubeType);
+          if (cellIdx !== idx) colLinked.push(cellIdx);
+        }
+      }
+      const rowOk = rowTypes.size >= 3;
+      const colOk = colTypes.size >= 3;
+      if (!rowOk && !colOk) return INACTIVE_SYNERGY;
+      const linkedSet = new Set<number>([
+        ...(rowOk ? rowLinked : []),
+        ...(colOk ? colLinked : []),
+      ]);
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: Array.from(linkedSet),
+        primaryBonusPct: 0.32,
+        hullFlatAdd: 14,
+      };
+    }
+
+    case 'reinforced_frame': {
+      if (neighbors.length < 3) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: neighbors.map((n) => n.idx),
+        primaryBonusPct: 0.45,
+        armorPctAdd: 0.12,
+      };
+    }
+
+    case 'cross_spar_anchor': {
+      const armorNeighbors = neighbors.filter((n) => n.cube.cubeType === 'armor');
+      const shieldNeighbors = neighbors.filter((n) => n.cube.cubeType === 'shield');
+      if (armorNeighbors.length === 0 || shieldNeighbors.length === 0) {
+        return INACTIVE_SYNERGY;
+      }
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: [
+          ...armorNeighbors.map((n) => n.idx),
+          ...shieldNeighbors.map((n) => n.idx),
+        ],
+        primaryBonusPct: 0.4,
+        shieldFlatAdd: 18,
+      };
+    }
+
+    case 'twin_keel_mount': {
+      const matches = neighbors.filter((n) => n.cube.cubeType === 'hull');
+      if (matches.length === 0) return INACTIVE_SYNERGY;
+      return {
+        ...INACTIVE_SYNERGY,
+        active: true,
+        linkedCellIndices: matches.map((m) => m.idx),
+        primaryBonusPct: 0.35,
+        hullRegenAdd: 0.8,
+      };
+    }
+  }
+}
+
+// ==================== EXTENSIBLE ROWS × COLS GRID COMPILER ====================
+
+/**
+ * Compiles any rows × cols Power Cube Grid + up to 3 Legendary Defensive Relics
+ * into a deterministic CompiledDefenseProfile.
+ * All grid synergies originate exclusively from individual Power Cubes' rolled traits.
+ */
+export function compileDefenseProfile(
+  grid: DefenseGridState,
+  relicSlots: Array<DefensiveRelicItem | null>
+): CompiledDefenseProfile {
+  const rows = Math.max(1, grid.rows);
+  const cols = Math.max(1, grid.cols);
+  const totalCells = rows * cols;
+  const cells = grid.cells;
+
+  // Deduplicate unique relics by relicId (max 1 copy of each unique relic active)
+  const equippedRelics: DefensiveRelicItem[] = [];
+  const relicSet = new Set<RelicId>();
+  for (const r of relicSlots) {
+    if (r && !relicSet.has(r.relicId)) {
+      relicSet.add(r.relicId);
+      equippedRelics.push(r);
+    }
+  }
+
+  const hasIronclad = relicSet.has('ironclad_bulwark');
+  const hasGhostwing = relicSet.has('ghostwing_gyro');
+  const hasAetherDynamo = relicSet.has('aether_dynamo');
+  const hasTriCore = relicSet.has('tricore_regulator');
+  const hasDreadnought = relicSet.has('dreadnought_rivets');
+  const hasAegisFuse = relicSet.has('brass_aegis_fuse');
+  const hasTrenchBaffle = relicSet.has('trench_coat_baffle');
+  const hasClockworkSiphon = relicSet.has('clockwork_siphon');
+  const hasSilkScarf = relicSet.has('aces_silk_scarf');
+
+  const synScale = hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0;
+
+  const cellMultipliers = new Array<number>(totalCells).fill(1);
+  const cellSynergies: CellSynergyStatus[] = Array.from({ length: totalCells }, (_, idx) => ({
+    cellIndex: idx,
+    hasSynergy: false,
+    active: false,
+    linkedCellIndices: [],
+  }));
+
+  let slottedCubeCount = 0;
+  let activeSynergyCount = 0;
+  let totalSynergyCubes = 0;
+  let plainCubeCount = 0;
+
+  let hull = BASE_HULL_HP;
+  let shield = 0;
+  let armor = 0;
+  let evasion = 0;
+  let armorGlobalPct = 0;
+  let shieldGlobalPct = 0;
+  let esRechargeRateMult = 1.0;
+  let esRechargeDelay = BASE_ES_RECHARGE_DELAY;
+  let hullRegenPerSec = 0;
+
+  // 1. Evaluate every slotted cube & its optional personal Synergy Trait
+  for (let idx = 0; idx < totalCells; idx += 1) {
+    const cube = cells[idx];
+    if (!cube) continue;
+    slottedCubeCount += 1;
+
+    if (cube.synergy) {
+      totalSynergyCubes += 1;
+      const ev = evaluateSingleCubeSynergy(cells, rows, cols, idx, cube);
+      cellSynergies[idx] = {
+        cellIndex: idx,
+        hasSynergy: true,
+        active: ev.active,
+        trait: cube.synergy,
+        linkedCellIndices: ev.linkedCellIndices,
+      };
+
+      const mult = ev.active ? 1 + ev.primaryBonusPct * synScale : 1;
+      cellMultipliers[idx] = Number(mult.toFixed(2));
+
+      armor += cube.armorAdd * (cube.cubeType === 'armor' ? mult : 1);
+      evasion += cube.evasionAdd * (cube.cubeType === 'evasion' ? mult : 1);
+      shield += cube.shieldAdd * (cube.cubeType === 'shield' ? mult : 1);
+      hull += cube.hullAdd * (cube.cubeType === 'hull' ? mult : 1);
+
+      if (ev.active) {
+        activeSynergyCount += 1;
+        hull += ev.hullFlatAdd * synScale;
+        shield += ev.shieldFlatAdd * synScale;
+        armorGlobalPct += ev.armorPctAdd * synScale;
+        shieldGlobalPct += ev.shieldPctAdd * synScale;
+        esRechargeRateMult += ev.esRateMultAdd * synScale;
+        esRechargeDelay += ev.esDelayDelta * synScale;
+        hullRegenPerSec += ev.hullRegenAdd * synScale;
+      }
+    } else {
+      plainCubeCount += 1;
+      cellMultipliers[idx] = 1;
+      armor += cube.armorAdd;
+      evasion += cube.evasionAdd;
+      shield += cube.shieldAdd;
+      hull += cube.hullAdd;
+    }
+
+    esRechargeRateMult += cube.esRechargeRateMult;
+    esRechargeDelay += cube.esRechargeDelayDelta;
+  }
+
+  // Apply cube-synergy percentage boosts (e.g. Reinforced Frame +12% Armor, Composite Brace +3% Max ES)
+  if (armorGlobalPct > 0) armor *= 1 + armorGlobalPct;
+  if (shieldGlobalPct > 0) shield *= 1 + shieldGlobalPct;
+
+  let flatPostArmorDR = 0;
+  const moveSpeedMult = 1.0;
+
+  // 2. Apply Legendary Relics in deterministic priority order:
+  //    (a) Synergy scaling -> (b) Conversions -> (c) Multipliers & disables -> (d) Cap overrides
+  if (hasTriCore && activeSynergyCount > 0) {
+    armor += activeSynergyCount * 12;
+    evasion += activeSynergyCount * 12;
+    shield += activeSynergyCount * 9;
+  }
+
+  if (hasIronclad) {
+    armor += evasion;
+    evasion = 0;
+    hull *= 1.25;
+    flatPostArmorDR += IRONCLAD_FLAT_POST_ARMOR_DR;
+  }
+
+  if (hasGhostwing) {
+    if (shield > 0) {
+      const convertedEs = shield * 0.5;
+      shield -= convertedEs;
+      evasion += convertedEs * 2.4;
+    }
+    evasion *= 1.25;
+  }
+
+  if (hasAetherDynamo) {
+    shield *= 1.28;
+    esRechargeRateMult += 0.5;
+  }
+
+  if (hasDreadnought) {
+    hull *= 1.55;
+    hullRegenPerSec += 2.5;
+    shield = 0;
+  }
+
+  const finalMaxHull = Math.max(40, Math.round(hull));
+  const finalMaxShield = Math.max(0, Math.round(shield));
+  const finalArmor = Math.max(0, Math.round(armor));
+  const finalEvasion = Math.max(0, Math.round(evasion));
+  const finalEsDelay = Math.max(
+    MIN_ES_RECHARGE_DELAY,
+    Number(esRechargeDelay.toFixed(2))
+  );
+  const finalEsRate =
+    finalMaxShield > 0
+      ? Number(
+          Math.max(4, finalMaxShield * BASE_ES_RECHARGE_RATIO * esRechargeRateMult).toFixed(1)
+        )
+      : 0;
+
+  const armorCap = Math.min(
+    ABSOLUTE_DEFENSE_CAP,
+    hasIronclad ? IRONCLAD_ARMOR_CAP : BASE_ARMOR_CAP
+  );
+  const evasionCap = Math.min(
+    ABSOLUTE_DEFENSE_CAP,
+    hasGhostwing ? GHOSTWING_EVASION_CAP : BASE_EVASION_CAP
+  );
+
+  return {
+    gridRows: rows,
+    gridCols: cols,
+    maxHull: finalMaxHull,
+    maxShield: finalMaxShield,
+    armor: finalArmor,
+    evasion: finalEvasion,
+    armorCap,
+    evasionCap,
+    esRechargeDelay: finalEsDelay,
+    esRechargeRate: finalEsRate,
+    hullRegenPerSec: Number(hullRegenPerSec.toFixed(2)),
+    flatPostArmorDR: Math.round(flatPostArmorDR),
+    moveSpeedMult: Number(moveSpeedMult.toFixed(3)),
+    pickupRadiusMult: hasSilkScarf ? 1.35 : 1.0,
+    heavyHitDamageMult: hasTrenchBaffle ? 0.78 : 1.0,
+    hasAegisFuse,
+    hasAetherDynamo,
+    hasGhostwingBurst: hasGhostwing,
+    hasClockworkSiphon,
+    hasSilkScarf,
+    cellMultipliers,
+    cellSynergies,
+    activeSynergyCount,
+    totalSynergyCubes,
+    plainCubeCount,
+    slottedCubeCount,
+    equippedRelics,
+  };
+}
+
+// ==================== INTERNAL EFFECTIVE HP & DEFENSE TIER ENGINE ====================
+// Note: Used internally by automated balance & regression analysis (not player-facing UI).
+
+export type DefensePowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
+
+export interface DefenseTierMetrics {
+  swarmEhp: number;
+  heavyEhp: number;
+  compositeEhp: number;
+  maxSafeHit: number;
+  wave1ScoutHitsToDie: number;
+  swarmArmorMitPct: number;
+  heavyArmorMitPct: number;
+  swarmEvadePct: number;
+  heavyEvadePct: number;
+  swarmTier: DefensePowerTier;
+  heavyTier: DefensePowerTier;
+  overallTier: DefensePowerTier;
+  archetypeRole: 'Swarm Tank' | 'Boss / Heavy Tank' | 'Balanced Defense' | 'Baseline';
+}
+
+const DEFENSE_TIER_BANDS = {
+  swarm: { sPlus: 6800, s: 3200, a: 1550, b: 850, c: 340 },
+  heavy: { sPlus: 4000, s: 2050, a: 1150, b: 680, c: 280 },
+  composite: { sPlus: 5200, s: 2550, a: 1350, b: 780, c: 310 },
+} as const;
+
+function gradeEhp(
+  ehp: number,
+  bands: { sPlus: number; s: number; a: number; b: number; c: number }
+): DefensePowerTier {
+  if (ehp >= bands.sPlus) return 'S+';
+  if (ehp >= bands.s) return 'S';
+  if (ehp >= bands.a) return 'A';
+  if (ehp >= bands.b) return 'B';
+  if (ehp >= bands.c) return 'C';
+  return 'D';
+}
+
+function estimateEffectivePool(
+  profile: CompiledDefenseProfile,
+  windowSec = 12,
+  isSwarm = false
+): number {
+  const basePool = profile.maxHull + profile.maxShield;
+  const hullSustain = profile.hullRegenPerSec * windowSec * 0.75;
+
+  let esSustain = 0;
+  if (profile.maxShield > 0 && profile.esRechargeRate > 0) {
+    const effectiveDelay = profile.hasAetherDynamo
+      ? Math.max(0.5, profile.esRechargeDelay * 0.45)
+      : profile.esRechargeDelay;
+    const activeRechargeSec = Math.max(0, windowSec - effectiveDelay * 1.9);
+    esSustain = Math.min(
+      profile.maxShield * 1.65,
+      activeRechargeSec * profile.esRechargeRate * 0.52
+    );
+  }
+
+  // Clockwork Siphon provides modest chance-based sustain in Swarms (25% chance * ~1.1 kills/s)
+  const siphonBonus =
+    profile.hasClockworkSiphon && isSwarm
+      ? (Math.max(3, profile.maxShield * 0.03) + 1) * 0.25 * 10
+      : 0;
+
+  // Brass Aegis Fuse absorbs ~1 overflow burst & gives 1.0s invulnerability pulse when ES exists
+  const aegisBonus = profile.hasAegisFuse && profile.maxShield > 0 ? 38 : 0;
+
+  // Ace's Silk Scarf negates 1 hit every 25s (~0.48 hits over 12s)
+  const scarfBonus = profile.hasSilkScarf ? 18 : 0;
+
+  return basePool + hullSustain + esSustain + siphonBonus + aegisBonus + scarfBonus;
+}
+
+function computeMaxSafeHit(profile: CompiledDefenseProfile): number {
+  const pool = profile.maxHull + profile.maxShield;
+  let lo = 1;
+  let hi = 2000;
+  for (let i = 0; i < 16; i += 1) {
+    const mid = (lo + hi) * 0.5;
+    const post = computePostArmorDamage(profile, mid, mid >= HEAVY_HIT_RAW_THRESHOLD, true);
+    const survives =
+      profile.hasAegisFuse && profile.maxShield > 0
+        ? post < profile.maxShield + 9999 && mid < 1200
+        : post < pool;
+    if (survives) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(lo);
+}
+
+/**
+ * Evaluates internal Swarm EHP, Heavy/Boss EHP, Composite EHP, and S+/S/A/B/C/D Defense Tiers.
+ */
+export function evaluateDefenseMetrics(
+  profile: CompiledDefenseProfile,
+  referenceWave = 3
+): DefenseTierMetrics {
+  const swarmAtk = getScaledEnemyAttack('tabby_pellet', referenceWave);
+  const heavyAtk = getScaledEnemyAttack('boss_heavy', referenceWave);
+  const wave1Scout = getScaledEnemyAttack('tabby_pellet', 1);
+
+  const swarmMit = computeArmorMitigation(profile.armor, swarmAtk.damage, profile.armorCap);
+  const heavyMit = computeArmorMitigation(profile.armor, heavyAtk.damage, profile.armorCap);
+
+  const swarmPost = computePostArmorDamage(profile, swarmAtk.damage, false, false);
+  const heavyPost = computePostArmorDamage(profile, heavyAtk.damage, true, true);
+  const w1Post = computePostArmorDamage(profile, wave1Scout.damage, false, false);
+
+  const swarmEvade = computeEvadeChance(
+    profile.evasion,
+    swarmAtk.accuracy,
+    profile.evasionCap
+  );
+  const heavyEvade = computeEvadeChance(
+    profile.evasion,
+    heavyAtk.accuracy,
+    profile.evasionCap
+  );
+  const w1Evade = computeEvadeChance(
+    profile.evasion,
+    wave1Scout.accuracy,
+    profile.evasionCap
+  );
+
+  const mobilityFactor = 1 + (profile.moveSpeedMult - 1) * 0.5;
+
+  const swarmPool = estimateEffectivePool(profile, 12, true) * mobilityFactor;
+  const heavyPool = estimateEffectivePool(profile, 12, false) * mobilityFactor;
+
+  const swarmTakeRatio = (swarmPost / swarmAtk.damage) * (1 - swarmEvade);
+  const heavyTakeRatio = (heavyPost / heavyAtk.damage) * (1 - heavyEvade);
+
+  const swarmEhp = Math.round(swarmPool / Math.max(0.04, swarmTakeRatio));
+  const heavyEhp = Math.round(heavyPool / Math.max(0.05, heavyTakeRatio));
+  const compositeEhp = Math.round(Math.sqrt(swarmEhp * heavyEhp));
+
+  const wave1HitsPerLand = (profile.maxHull + profile.maxShield) / Math.max(1, w1Post);
+  const wave1ScoutHitsToDie = Number(
+    (wave1HitsPerLand / Math.max(0.15, 1 - w1Evade)).toFixed(1)
+  );
+
+  const swarmTier = gradeEhp(swarmEhp, DEFENSE_TIER_BANDS.swarm);
+  const heavyTier = gradeEhp(heavyEhp, DEFENSE_TIER_BANDS.heavy);
+  const overallTier = gradeEhp(compositeEhp, DEFENSE_TIER_BANDS.composite);
+
+  const swNorm = swarmEhp / DEFENSE_TIER_BANDS.swarm.a;
+  const hvNorm = heavyEhp / DEFENSE_TIER_BANDS.heavy.a;
+
+  let archetypeRole: DefenseTierMetrics['archetypeRole'] = 'Balanced Defense';
+  if (profile.slottedCubeCount === 0 && profile.equippedRelics.length === 0) {
+    archetypeRole = 'Baseline';
+  } else if (swNorm > hvNorm * 1.24) {
+    archetypeRole = 'Swarm Tank';
+  } else if (hvNorm > swNorm * 1.22) {
+    archetypeRole = 'Boss / Heavy Tank';
+  }
+
+  return {
+    swarmEhp,
+    heavyEhp,
+    compositeEhp,
+    maxSafeHit: computeMaxSafeHit(profile),
+    wave1ScoutHitsToDie,
+    swarmArmorMitPct: Math.round(swarmMit * 100),
+    heavyArmorMitPct: Math.round(heavyMit * 100),
+    swarmEvadePct: Math.round(swarmEvade * 100),
+    heavyEvadePct: Math.round(heavyEvade * 100),
+    swarmTier,
+    heavyTier,
+    overallTier,
+    archetypeRole,
+  };
+}

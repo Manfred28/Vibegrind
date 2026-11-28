@@ -42,46 +42,97 @@ export function HudOverlay({
   onToggleTouchFocus,
   onFinishBossLootEarly,
 }: HudOverlayProps) {
-  const hullState =
-    hud.hp <= 1 ? 'CRITICAL' : hud.hp <= 2 ? 'DAMAGED' : 'STABLE';
+  const hpPct = hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
+  const esPct =
+    hud.maxShield > 0
+      ? Math.max(0, Math.min(100, (hud.shield / hud.maxShield) * 100))
+      : 0;
   const hullStateColor =
-    hud.hp <= 1
+    hpPct <= 25
       ? 'text-rose-400'
-      : hud.hp <= 2
+      : hpPct <= 55
         ? 'text-amber-300'
-        : 'text-emerald-300';
+        : 'text-[#F4EFE6]';
 
   const weaponMeta = RARITY_META[weapon.rarity];
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5 select-none">
-      {/* TOP BAR: Hull/Wave Left · Boss Bar Center · >=44px Action Buttons Right */}
+      {/* TOP BAR: Airframe Defense Left · Boss Bar Center · >=44px Action Buttons Right */}
       <div className="flex items-start justify-between gap-2 sm:gap-4">
-        {/* Top-Left Cluster: Hull Integrity + Wave + Score */}
-        <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[164px] sm:min-w-[230px]">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[11px] sm:text-xs font-medium text-[#CBD5E1]">
-              Hull
-            </span>
-            <span className={`text-[11px] sm:text-xs font-mono-tabular font-semibold ${hullStateColor}`}>
-              {hud.hp}/{hud.maxHp}
-              <span className="hidden sm:inline"> · {hullState}</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-1 sm:gap-1.5 mb-1.5 sm:mb-2">
-            {Array.from({ length: hud.maxHp }).map((_, idx) => (
+        {/* Top-Left Cluster: Energy Shield + Hull HP + Armor/Evasion + Wave/Score */}
+        <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[176px] sm:min-w-[248px]">
+          {/* Energy Shield Bar (shown whenever airframe has Max ES > 0) */}
+          {hud.maxShield > 0 && (
+            <div className="mb-1.5">
+              <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px] sm:text-[11px]">
+                <span className="font-medium text-sky-300">
+                  Shield
+                  {hud.shieldRecharging && (
+                    <span className="ml-1 text-sky-200 animate-pulse">↑</span>
+                  )}
+                </span>
+                <span className="font-mono-tabular font-semibold text-sky-200">
+                  {hud.shield}/{hud.maxShield}
+                </span>
+              </div>
+              <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#182538] overflow-hidden">
+                <div
+                  className={`h-full transition-[width] duration-75 ${
+                    hud.shieldRecharging
+                      ? 'bg-gradient-to-r from-sky-400 to-cyan-200'
+                      : 'bg-sky-400'
+                  }`}
+                  style={{ width: `${esPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Continuous Scalable Hull HP Bar */}
+          <div className="mb-1.5">
+            <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px] sm:text-[11px]">
+              <span className="font-medium text-[#CBD5E1]">Hull</span>
+              <span className={`font-mono-tabular font-semibold ${hullStateColor}`}>
+                {hud.hp}/{hud.maxHp}
+              </span>
+            </div>
+            <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
               <div
-                key={idx}
-                className={`h-1.5 sm:h-2 flex-1 rounded-xs transition-colors ${
-                  idx < hud.hp
-                    ? hud.hp <= 2
-                      ? 'bg-rose-500'
-                      : 'bg-[#D4A048]'
-                    : 'bg-[#263043]'
+                className={`h-full transition-[width] duration-75 ${
+                  hpPct <= 25
+                    ? 'bg-rose-500'
+                    : hpPct <= 55
+                      ? 'bg-amber-400'
+                      : 'bg-gradient-to-r from-rose-600 to-amber-500'
                 }`}
+                style={{ width: `${hpPct}%` }}
               />
-            ))}
+            </div>
           </div>
+
+          {/* Compact Armor / Evasion / Active Relic Cooldowns Strip */}
+          {(hud.armor > 0 || hud.evasion > 0 || hud.hasAegisFuse || hud.hasSilkScarf) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-tabular mb-1.5">
+              {hud.armor > 0 && (
+                <span className="text-amber-300">ARM {hud.armorLightMitPct}%</span>
+              )}
+              {hud.evasion > 0 && (
+                <span className="text-emerald-300">EVA {hud.evadePct}%</span>
+              )}
+              {hud.hasAegisFuse && (
+                <span className={hud.aegisCooldownSec <= 0 ? 'text-sky-300' : 'text-[#64748B]'}>
+                  {hud.aegisCooldownSec <= 0 ? 'AEGIS' : `AEGIS ${Math.ceil(hud.aegisCooldownSec)}s`}
+                </span>
+              )}
+              {hud.hasSilkScarf && (
+                <span className={hud.scarfCooldownSec <= 0 ? 'text-emerald-300' : 'text-[#64748B]'}>
+                  {hud.scarfCooldownSec <= 0 ? 'SCARF' : `SCARF ${Math.ceil(hud.scarfCooldownSec)}s`}
+                </span>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#CBD5E1] font-mono-tabular">
             <span className="text-[#F4EFE6] font-semibold">
               {hud.isEndless ? `W${hud.wave}` : `W${hud.wave}/5`}
@@ -270,7 +321,13 @@ export function HudOverlay({
                 className="bg-[#111622]/92 border border-[#D4A048]/35 rounded-md px-2.5 py-1 text-[11px] sm:text-xs flex items-center gap-1.5"
               >
                 <span className={`font-semibold ${meta.textClass}`}>
-                  {t.kind === 'weapon' ? 'Weapon' : 'Module'}
+                  {t.kind === 'weapon'
+                    ? 'Weapon'
+                    : t.kind === 'relic'
+                      ? 'Relic'
+                      : t.kind === 'cube'
+                        ? 'Cube'
+                        : 'Module'}
                 </span>
                 <span aria-hidden="true" className="text-[#64748B]">·</span>
                 <span className="text-[#F4EFE6] truncate max-w-[150px] sm:max-w-none">

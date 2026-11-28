@@ -161,6 +161,42 @@ class SoundEngine {
     osc.stop(now + 0.3);
   }
 
+  public playEvade(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.09);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  public playShieldAbsorb(broke: boolean): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = broke ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(broke ? 680 : 620, now);
+    osc.frequency.exponentialRampToValueAtTime(broke ? 170 : 340, now + (broke ? 0.24 : 0.11));
+    gain.gain.setValueAtTime(broke ? 0.24 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (broke ? 0.26 : 0.12));
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + (broke ? 0.28 : 0.14));
+  }
+
   public playLootPickup(rarity: Rarity, isWeapon: boolean): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;

@@ -1,15 +1,37 @@
 import { soundEngine } from './audio';
 import { rollModuleDrop, rollWeaponDrop } from './catalog';
 import { MAX_CHAIN_DEPTH } from './chainCompiler';
+import {
+  BOSS_RELIC_DROP_CHANCE,
+  CUBE_TYPE_META,
+  createEmptyDefenseState,
+  rollPowerCubeDrop,
+  rollRelicDrop,
+} from './defenseCatalog';
+import {
+  AEGIS_FUSE_COOLDOWN_SEC,
+  BASE_HULL_HP,
+  compileDefenseProfile,
+  computeArmorMitigation,
+  computeEvadeChance,
+  computePostArmorDamage,
+  getScaledEnemyAttack,
+  SILK_SCARF_COOLDOWN_SEC,
+  stepEvasionEntropy,
+} from './defenseCompiler';
 import { createSpriteAtlas, EnemyBulletStyle, SpriteAtlas } from './sprites';
 import {
   CastNode,
   CastPlan,
+  CompiledDefenseProfile,
+  DefensiveRelicItem,
   HudSnapshot,
   ModuleItem,
+  PowerCubeItem,
   ProjectileArchetype,
   RARITY_META,
   Rarity,
+  RelicId,
   RunStats,
   TriggerBinding,
   WeaponItem,
@@ -62,6 +84,10 @@ interface EnemyBullet {
   radius: number;
   lifetime: number;
   style: EnemyBulletStyle;
+  damage: number;
+  accuracy: number;
+  isHeavy: boolean;
+  isBoss: boolean;
 }
 
 type EnemyKind = 'tabby_scout' | 'calico_bomber' | 'siamese_sniper' | 'boss_zeppelin';
@@ -100,11 +126,13 @@ interface LootDrop {
   vy: number;
   age: number;
   maxAge: number;
-  kind: 'weapon' | 'module';
+  kind: 'weapon' | 'module' | 'cube' | 'relic';
   rarity: Rarity;
   label: string;
   weapon?: WeaponItem;
   module?: ModuleItem;
+  cube?: PowerCubeItem;
+  relic?: DefensiveRelicItem;
 }
 
 interface Particle {
@@ -142,9 +170,15 @@ interface CloudPuff {
   warm: boolean;
 }
 
+export type CollectedLootPayload =
+  | { kind: 'weapon'; weapon: WeaponItem }
+  | { kind: 'module'; module: ModuleItem }
+  | { kind: 'cube'; cube: PowerCubeItem }
+  | { kind: 'relic'; relic: DefensiveRelicItem };
+
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
-  onLootCollected: (item: { kind: 'weapon'; weapon: WeaponItem } | { kind: 'module'; module: ModuleItem }) => void;
+  onLootCollected: (item: CollectedLootPayload) => void;
   onGameOver: (stats: RunStats) => void;
   onVictoryReady: (stats: RunStats) => void;
 }
@@ -205,16 +239,31 @@ export class WinghoundEngine {
     bank: 0,
     propAngle: 0,
     scarfPhase: 0,
-    hp: 6,
-    maxHp: 6,
+    hp: BASE_HULL_HP,
+    maxHp: BASE_HULL_HP,
+    shield: 0,
+    maxShield: 0,
+    esDelayTimer: 0,
+    evasionEntropy: 47,
+    aegisCooldown: 0,
+    scarfCooldown: 0,
+    ghostwingBoostTimer: 0,
+    siphonThrottleTimer: 0,
+    shieldFlash: 0,
+    evadeRingTimer: 0,
     invulnTimer: 0,
     fireTimer: 0,
     castBlockCursor: 0,
     hitFlash: 0,
   };
 
-  // Compiled Weapon Chain
+  // Compiled Weapon Chain & Defense Profile
   private castPlan: CastPlan | null = null;
+  private defenseProfile: CompiledDefenseProfile = (() => {
+    const empty = createEmptyDefenseState();
+    return compileDefenseProfile(empty.grid, empty.equippedRelics);
+  })();
+  private ownedRelicIds = new Set<RelicId>();
 
   // Pre-allocated Fixed Pools
   private playerBullets: PlayerBullet[] = [];
@@ -317,6 +366,10 @@ export class WinghoundEngine {
         radius: 5,
         lifetime: 4,
         style: 'crimson_orb',
+        damage: 14,
+        accuracy: 110,
+        isHeavy: false,
+        isBoss: false,
       });
     }
 
@@ -401,6 +454,45 @@ export class WinghoundEngine {
     }
   }
 
+  public setDefenseProfile(
+    profile: CompiledDefenseProfile,
+    ownedRelics?: RelicId[]
+  ): void {
+    const prevMaxHp = Math.max(1, this.player.maxHp);
+    const prevMaxShield = this.player.maxShield;
+    const hpRatio = this.player.hp / prevMaxHp;
+
+    this.defenseProfile = profile;
+    if (ownedRelics) {
+      this.ownedRelicIds = new Set(ownedRelics);
+    }
+
+    // Scale current Hull proportionally when Max Hull changes mid-run (prevents free-heal exploits)
+    this.player.maxHp = profile.maxHull;
+    this.player.hp = Math.max(
+      1,
+      Math.min(profile.maxHull, Math.round(hpRatio * profile.maxHull))
+    );
+
+    // Energy Shield starts full if newly gained from 0, else scales cleanly
+    this.player.maxShield = profile.maxShield;
+    if (profile.maxShield <= 0) {
+      this.player.shield = 0;
+    } else if (prevMaxShield <= 0) {
+      this.player.shield = profile.maxShield;
+    } else {
+      const esRatio = this.player.shield / prevMaxShield;
+      this.player.shield = Math.min(
+        profile.maxShield,
+        Math.round(esRatio * profile.maxShield)
+      );
+    }
+
+    if (this.running) {
+      this.emitHudSnapshot();
+    }
+  }
+
   public setTouchFocus(active: boolean): void {
     this.touchFocusActive = active;
   }
@@ -414,8 +506,17 @@ export class WinghoundEngine {
     }
   }
 
-  public startNewRun(plan: CastPlan): void {
+  public startNewRun(
+    plan: CastPlan,
+    defenseProfile?: CompiledDefenseProfile,
+    ownedRelics?: RelicId[]
+  ): void {
     this.castPlan = plan;
+    if (defenseProfile) {
+      this.defenseProfile = defenseProfile;
+    }
+    this.ownedRelicIds = new Set(ownedRelics ?? []);
+
     this.clearPools();
     this.enemies = [];
     this.lootDrops = [];
@@ -426,8 +527,18 @@ export class WinghoundEngine {
     this.player.vy = 0;
     this.player.aimAngle = -Math.PI / 2;
     this.player.bank = 0;
-    this.player.hp = 6;
-    this.player.maxHp = 6;
+    this.player.maxHp = this.defenseProfile.maxHull;
+    this.player.hp = this.defenseProfile.maxHull;
+    this.player.maxShield = this.defenseProfile.maxShield;
+    this.player.shield = this.defenseProfile.maxShield;
+    this.player.esDelayTimer = 0;
+    this.player.evasionEntropy = Math.floor(Math.random() * 100);
+    this.player.aegisCooldown = 0;
+    this.player.scarfCooldown = 0;
+    this.player.ghostwingBoostTimer = 0;
+    this.player.siphonThrottleTimer = 0;
+    this.player.shieldFlash = 0;
+    this.player.evadeRingTimer = 0;
     this.player.invulnTimer = 1.4;
     this.player.fireTimer = 0.1;
     this.player.castBlockCursor = 0;
@@ -457,8 +568,13 @@ export class WinghoundEngine {
     this.isEndless = true;
     this.bossLootWindowSec = 0;
     this.victoryEmittedForBoss = false;
-    // Restore 2 hull integrity on entering Endless Escalation
-    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 2);
+    // Restore 35% Hull integrity & full Energy Shield on entering Endless Escalation
+    this.player.hp = Math.min(
+      this.player.maxHp,
+      Math.round(this.player.hp + this.player.maxHp * 0.35)
+    );
+    this.player.shield = this.player.maxShield;
+    this.player.esDelayTimer = 0;
     this.wave += 1;
     this.setupWave(this.wave);
     this.running = true;
@@ -759,18 +875,18 @@ export class WinghoundEngine {
     let hp = 46 * scale * eliteMult;
     let radius = isElite ? 26 : 20;
     let scoreValue = isElite ? 350 : 120;
-    let dropChance = isElite ? 0.75 : 0.15;
+    let dropChance = isElite ? 0.88 : 0.24;
 
     if (kind === 'calico_bomber') {
       hp = 102 * scale * eliteMult;
       radius = isElite ? 31 : 26;
       scoreValue = isElite ? 500 : 240;
-      dropChance = isElite ? 0.75 : 0.22;
+      dropChance = isElite ? 0.88 : 0.30;
     } else if (kind === 'siamese_sniper') {
       hp = 66 * scale * eliteMult;
       radius = isElite ? 25 : 20;
       scoreValue = isElite ? 450 : 210;
-      dropChance = isElite ? 0.75 : 0.19;
+      dropChance = isElite ? 0.88 : 0.28;
     } else if (kind === 'boss_zeppelin') {
       hp = Math.round(1450 * (1 + (this.wave - 5) * 0.35));
       radius = 66;
@@ -887,7 +1003,9 @@ export class WinghoundEngine {
       moveY = this.moveTouch.dy;
     }
 
-    const maxSpeed = focus ? 148 : 335;
+    const speedMult =
+      this.defenseProfile.moveSpeedMult * (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0);
+    const maxSpeed = (focus ? 148 : 335) * speedMult;
     const accel = 16;
     p.vx += (moveX * maxSpeed - p.vx) * Math.min(1, accel * dt);
     p.vy += (moveY * maxSpeed - p.vy) * Math.min(1, accel * dt);
@@ -939,6 +1057,33 @@ export class WinghoundEngine {
 
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+    if (p.shieldFlash > 0) p.shieldFlash = Math.max(0, p.shieldFlash - dt);
+    if (p.evadeRingTimer > 0) p.evadeRingTimer = Math.max(0, p.evadeRingTimer - dt);
+    if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
+    if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
+    if (p.ghostwingBoostTimer > 0) {
+      p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
+    }
+    if (p.siphonThrottleTimer > 0) {
+      p.siphonThrottleTimer = Math.max(0, p.siphonThrottleTimer - dt);
+    }
+
+    // Energy Shield recharge delay & regeneration
+    if (p.maxShield > 0 && p.shield < p.maxShield) {
+      if (p.esDelayTimer > 0) {
+        p.esDelayTimer = Math.max(0, p.esDelayTimer - dt);
+      } else if (this.defenseProfile.esRechargeRate > 0) {
+        p.shield = Math.min(
+          p.maxShield,
+          p.shield + this.defenseProfile.esRechargeRate * dt
+        );
+      }
+    }
+
+    // Passive Hull regeneration (Pure Hull Veins & Dreadnought Rivets)
+    if (this.defenseProfile.hullRegenPerSec > 0 && p.hp < p.maxHp && p.hp > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + this.defenseProfile.hullRegenPerSec * dt);
+    }
 
     // Subtle propeller exhaust puffs
     if (Math.random() < dt * 20) {
@@ -1087,6 +1232,7 @@ export class WinghoundEngine {
     speed: number,
     radius: number,
     style: EnemyBulletStyle,
+    attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
     lifetime = 6.5
   ): void {
     for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
@@ -1100,6 +1246,10 @@ export class WinghoundEngine {
         b.vy = Math.sin(angle) * speed;
         b.radius = radius;
         b.style = style;
+        b.damage = attack.damage;
+        b.accuracy = attack.accuracy;
+        b.isHeavy = attack.isHeavy;
+        b.isBoss = attack.isBoss;
         b.lifetime = lifetime;
         this.activeEnemyBulletCount += 1;
         return;
@@ -1202,13 +1352,15 @@ export class WinghoundEngine {
             e.telegraphTimer = 0;
             const base = angleToP;
             const spd = 165 + this.wave * 7;
+            const atk = getScaledEnemyAttack('tabby_pellet', this.wave);
             this.spawnEnemyBullet(
               e.x + Math.cos(base) * 18,
               e.y + Math.sin(base) * 18,
               base,
               spd,
               5.2,
-              'crimson_orb'
+              'crimson_orb',
+              atk
             );
           }
         }
@@ -1235,6 +1387,7 @@ export class WinghoundEngine {
             e.fireCooldown = Math.max(1.75, 2.75 - this.wave * 0.08);
             const base = angleToP;
             const spd = 155 + this.wave * 6;
+            const atk = getScaledEnemyAttack('calico_bomb', this.wave);
             const perpX = -Math.sin(base) * 13;
             const perpY = Math.cos(base) * 13;
             this.spawnEnemyBullet(
@@ -1243,7 +1396,8 @@ export class WinghoundEngine {
               base - 0.07,
               spd,
               5.8,
-              'amber_yarn'
+              'amber_yarn',
+              atk
             );
             this.spawnEnemyBullet(
               e.x - perpX,
@@ -1251,7 +1405,8 @@ export class WinghoundEngine {
               base + 0.07,
               spd,
               5.8,
-              'amber_yarn'
+              'amber_yarn',
+              atk
             );
           }
         }
@@ -1283,16 +1438,19 @@ export class WinghoundEngine {
             e.fireCooldown = Math.max(2.4, 3.35 - this.wave * 0.07);
             const base = e.telegraphAngle;
             e.telegraphTimer = 0;
-            const spd = 265 + this.wave * 8;
+            // High-velocity precision sniper needle (respect the 0.72s sightline!)
+            const spd = 490 + this.wave * 14;
+            const atk = getScaledEnemyAttack('siamese_needle', this.wave);
             if (e.isElite) {
-              for (const off of [-0.09, 0.09]) {
+              for (const off of [-0.075, 0.075]) {
                 this.spawnEnemyBullet(
                   e.x + Math.cos(base) * 20,
                   e.y + Math.sin(base) * 20,
                   base + off,
                   spd,
                   4.6,
-                  'magenta_needle'
+                  'magenta_needle',
+                  atk
                 );
               }
             } else {
@@ -1302,7 +1460,8 @@ export class WinghoundEngine {
                 base,
                 spd,
                 4.6,
-                'magenta_needle'
+                'magenta_needle',
+                atk
               );
             }
             // Predictable lane shift after firing
@@ -1317,7 +1476,13 @@ export class WinghoundEngine {
       if (p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.78 + 4.2;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
-          this.damagePlayer();
+          const ramAtk = getScaledEnemyAttack('body_collision', this.wave);
+          this.damagePlayer(
+            ramAtk.damage,
+            ramAtk.accuracy,
+            ramAtk.isHeavy,
+            e.kind === 'boss_zeppelin'
+          );
         }
       }
     }
@@ -1355,8 +1520,11 @@ export class WinghoundEngine {
 
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
+      const spreadAtk = getScaledEnemyAttack('boss_spread', this.wave);
+      const heavyAtk = getScaledEnemyAttack('boss_heavy', this.wave);
+
       if (e.phase === 1) {
-        // Sweeping 5-shot crimson arc from lower prow
+        // Sweeping 5-shot heavy diamond arc from lower prow
         e.fireCooldown = 1.05;
         e.spiralAngle += 0.28;
         const fan = 5;
@@ -1368,19 +1536,20 @@ export class WinghoundEngine {
             angleToP + offset + Math.sin(e.spiralAngle) * 0.14,
             175,
             5.8,
-            'boss_diamond'
+            'boss_diamond',
+            heavyAtk
           );
         }
       } else if (e.phase === 2) {
-        // Rotating 6-spoke ring + 1 aimed prow shot
+        // Rotating 6-spoke ring + 1 aimed heavy prow shot
         e.fireCooldown = 0.82;
         e.spiralAngle += 0.28;
         const spokes = 6;
         for (let s = 0; s < spokes; s += 1) {
           const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
-          this.spawnEnemyBullet(e.x, e.y + 10, a, 165, 5.5, 'amber_yarn');
+          this.spawnEnemyBullet(e.x, e.y + 10, a, 165, 5.5, 'amber_yarn', spreadAtk);
         }
-        this.spawnEnemyBullet(e.x, e.y + 34, angleToP, 225, 5.4, 'crimson_orb');
+        this.spawnEnemyBullet(e.x, e.y + 34, angleToP, 260, 5.4, 'crimson_orb', heavyAtk);
       } else {
         // Phase 3: Alternating 8-spoke curtain
         e.fireCooldown = 0.68;
@@ -1390,10 +1559,18 @@ export class WinghoundEngine {
           const a =
             (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) +
             (s / spokes) * Math.PI * 2;
-          const style: EnemyBulletStyle =
-            s % 2 === 0 ? 'boss_diamond' : 'magenta_needle';
-          const spd = s % 2 === 0 ? 165 : 210;
-          this.spawnEnemyBullet(e.x, e.y + 12, a, spd, 5.2, style);
+          const isHeavyShot = s % 2 === 0;
+          const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
+          const spd = isHeavyShot ? 175 : 235;
+          this.spawnEnemyBullet(
+            e.x,
+            e.y + 12,
+            a,
+            spd,
+            5.2,
+            style,
+            isHeavyShot ? heavyAtk : spreadAtk
+          );
         }
       }
     }
@@ -1573,6 +1750,23 @@ export class WinghoundEngine {
     this.kills += 1;
     this.score += e.scoreValue;
 
+    // Clockwork Siphon relic: 25% chance on kill to restore 3% Max ES (min 3) + 1 Hull HP (0.35s throttle)
+    if (
+      this.defenseProfile.hasClockworkSiphon &&
+      this.player.siphonThrottleTimer <= 0 &&
+      Math.random() < 0.25
+    ) {
+      this.player.siphonThrottleTimer = 0.35;
+      if (this.player.maxShield > 0 && this.player.shield < this.player.maxShield) {
+        const esGain = Math.max(3, Math.round(this.player.maxShield * 0.03));
+        this.player.shield = Math.min(this.player.maxShield, this.player.shield + esGain);
+      }
+      if (this.player.hp < this.player.maxHp) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+      }
+      this.spawnExplosionParticles(this.player.x, this.player.y, '#38BDF8', 5);
+    }
+
     const isBoss = e.kind === 'boss_zeppelin';
     soundEngine.playEnemyExplode(isBoss);
     this.spawnExplosionParticles(
@@ -1590,10 +1784,14 @@ export class WinghoundEngine {
       this.clearEnemyBulletsNear(WORLD_W * 0.5, WORLD_H * 0.5, 2000);
       this.spawnFloatingText(e.x, e.y - 24, 'DREADNOUGHT DOWN!', '#34D399', 1.45);
 
-      // Drop 1 guaranteed Ace/Mythic Weapon Crate + 2 high-rarity physical modules
-      this.spawnPhysicalLoot(e.x - 42, e.y + 12, 'weapon', 'ace');
-      this.spawnPhysicalLoot(e.x + 42, e.y + 12, 'module', 'ace');
-      this.spawnPhysicalLoot(e.x, e.y + 48, 'module', 'brass');
+      // Guaranteed Boss Spoils: Ace Weapon + Ace Module + Ace Power Cube
+      // Legendary Defensive Relics are rare boss-only chase drops (8% chance)
+      this.spawnPhysicalLoot(e.x - 52, e.y + 10, 'weapon', 'ace');
+      this.spawnPhysicalLoot(e.x + 52, e.y + 10, 'module', 'ace');
+      this.spawnPhysicalLoot(e.x - 24, e.y + 54, 'cube', 'ace');
+      if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
+        this.spawnPhysicalLoot(e.x + 24, e.y + 54, 'relic', 'mythic');
+      }
 
       // Give the player an 8-second physical collection window to fly & scoop the boss's drops!
       this.bossLootWindowSec = 8.0;
@@ -1607,7 +1805,10 @@ export class WinghoundEngine {
       this.hitstopTimer = 0.038;
       this.shakeMagnitude = 6.5;
       if (Math.random() < e.dropChance) {
-        if (Math.random() < 0.45) {
+        const roll = Math.random();
+        if (roll < 0.42) {
+          this.spawnPhysicalLoot(e.x, e.y, 'cube', 'brass');
+        } else if (roll < 0.62) {
           this.spawnPhysicalLoot(e.x, e.y, 'weapon', 'brass');
         } else {
           this.spawnPhysicalLoot(e.x, e.y, 'module', 'brass');
@@ -1617,16 +1818,23 @@ export class WinghoundEngine {
     }
 
     // Standard cat drop roll (physical drop on field — no vacuum!)
+    // Includes Power Cubes from Wave 1 so zero-start pilots immediately begin assembling their defense grid.
     if (Math.random() < e.dropChance) {
-      const dropKind = Math.random() < 0.16 ? 'weapon' : 'module';
-      this.spawnPhysicalLoot(e.x, e.y, dropKind);
+      const roll = Math.random();
+      if (roll < 0.12) {
+        this.spawnPhysicalLoot(e.x, e.y, 'weapon');
+      } else if (roll < 0.54) {
+        this.spawnPhysicalLoot(e.x, e.y, 'cube');
+      } else {
+        this.spawnPhysicalLoot(e.x, e.y, 'module');
+      }
     }
   }
 
   private spawnPhysicalLoot(
     x: number,
     y: number,
-    kind: 'weapon' | 'module',
+    kind: 'weapon' | 'module' | 'cube' | 'relic',
     minRarity?: Rarity
   ): void {
     const cx = Math.max(52, Math.min(WORLD_W - 52, x));
@@ -1648,6 +1856,36 @@ export class WinghoundEngine {
         rarity: weapon.rarity,
         label: weapon.name,
         weapon,
+      });
+    } else if (kind === 'cube') {
+      const cube = rollPowerCubeDrop(this.wave, minRarity);
+      this.lootDrops.push({
+        id: this.nextLootId++,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 24,
+        kind: 'cube',
+        rarity: cube.rarity,
+        label: cube.name,
+        cube,
+      });
+    } else if (kind === 'relic') {
+      const relic = rollRelicDrop(this.ownedRelicIds);
+      this.lootDrops.push({
+        id: this.nextLootId++,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 28,
+        kind: 'relic',
+        rarity: 'mythic',
+        label: relic.name,
+        relic,
       });
     } else {
       const module = rollModuleDrop(this.wave, minRarity);
@@ -1698,23 +1936,117 @@ export class WinghoundEngine {
         if (dx * dx + dy * dy <= rr * rr) {
           b.active = false;
           this.activeEnemyBulletCount = Math.max(0, this.activeEnemyBulletCount - 1);
-          this.damagePlayer();
+          this.damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
         }
       }
     }
   }
 
-  private damagePlayer(): void {
+  private handleOnEvadeRelics(): void {
     const p = this.player;
-    p.hp = Math.max(0, p.hp - 1);
-    p.invulnTimer = 1.25;
-    p.hitFlash = 0.28;
-    this.hitstopTimer = 0.055;
-    this.shakeMagnitude = 11;
+    if (this.defenseProfile.hasGhostwingBurst) {
+      p.ghostwingBoostTimer = 1.6;
+    }
+    if (this.defenseProfile.hasAetherDynamo && p.maxShield > 0) {
+      p.esDelayTimer = 0;
+    }
+  }
+
+  private damagePlayer(
+    rawDamage: number,
+    enemyAccuracy: number,
+    isHeavy: boolean,
+    isBoss: boolean
+  ): void {
+    const p = this.player;
+    const prof = this.defenseProfile;
+
+    // [1] Ace's Silk Scarf Auto-Evade (25s cooldown)
+    if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
+      p.scarfCooldown = SILK_SCARF_COOLDOWN_SEC;
+      p.evadeRingTimer = 0.42;
+      soundEngine.playEvade();
+      this.spawnFloatingText(p.x, p.y - 22, 'SCARF EVADE', '#34D399', 1.05);
+      this.spawnExplosionParticles(p.x, p.y, '#34D399', 10);
+      this.handleOnEvadeRelics();
+      return;
+    }
+
+    // [2] PoE Deterministic Entropy Evasion (strictly < 100%)
+    if (prof.evasion > 0) {
+      const evadeChance = computeEvadeChance(
+        prof.evasion,
+        enemyAccuracy,
+        prof.evasionCap
+      );
+      const step = stepEvasionEntropy(p.evasionEntropy, evadeChance);
+      p.evasionEntropy = step.nextEntropy;
+      if (!step.hit) {
+        p.evadeRingTimer = 0.34;
+        soundEngine.playEvade();
+        this.spawnFloatingText(p.x, p.y - 20, 'EVADE', '#34D399', 0.95);
+        this.spawnExplosionParticles(p.x, p.y, '#6EE7B7', 7);
+        this.handleOnEvadeRelics();
+        return;
+      }
+    }
+
+    // [3] PoE Armor Mitigation (hit-size sensitive, strictly < 100%) + Flat/Heavy reductions
+    const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
+
+    // Any landed hit resets the Energy Shield recharge delay timer
+    p.esDelayTimer = prof.esRechargeDelay;
+
+    let remainingDmg = postArmorDmg;
+
+    // [4] Energy Shield Buffer Absorb
+    if (p.shield > 0) {
+      const prevShield = p.shield;
+      const absorbed = Math.min(prevShield, remainingDmg);
+      p.shield = Math.max(0, prevShield - absorbed);
+      remainingDmg -= absorbed;
+      p.shieldFlash = 0.24;
+
+      const shieldBroke = prevShield > 0 && p.shield <= 0;
+      soundEngine.playShieldAbsorb(shieldBroke);
+      this.spawnExplosionParticles(p.x, p.y, '#38BDF8', shieldBroke ? 16 : 9);
+
+      // Brass Aegis Fuse: block all overflow damage on shield break + 1.0s safety pulse (14s CD)
+      if (shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
+        p.aegisCooldown = AEGIS_FUSE_COOLDOWN_SEC;
+        p.invulnTimer = 1.0;
+        this.shakeMagnitude = 7;
+        this.clearEnemyBulletsNear(p.x, p.y, 130);
+        this.spawnFloatingText(p.x, p.y - 24, 'AEGIS FUSE!', '#38BDF8', 1.15);
+        return;
+      }
+
+      // If shield absorbed the entire hit cleanly, give brief graze i-frame & cobalt readout
+      if (remainingDmg <= 0) {
+        p.invulnTimer = 0.35;
+        this.shakeMagnitude = Math.max(this.shakeMagnitude, 4.5);
+        this.spawnFloatingText(
+          p.x,
+          p.y - 18,
+          `-${Math.round(absorbed)} ES`,
+          '#38BDF8',
+          0.95
+        );
+        return;
+      }
+    }
+
+    // [5] Hull HP Loss + tactile impact juice
+    const hullLoss = Math.max(1, Math.round(remainingDmg));
+    p.hp = Math.max(0, p.hp - hullLoss);
+    p.invulnTimer = 0.55;
+    p.hitFlash = 0.24;
+    this.hitstopTimer = hullLoss >= 25 ? 0.05 : 0.028;
+    this.shakeMagnitude = Math.min(13, 5 + hullLoss * 0.22);
     soundEngine.playPlayerHit();
-    this.spawnExplosionParticles(p.x, p.y, '#FB3640', 18);
-    // Clear tight ring of bullets around player so a single graze doesn't double-kill
-    this.clearEnemyBulletsNear(p.x, p.y, 110);
+    this.spawnExplosionParticles(p.x, p.y, '#FB3640', 14);
+    this.spawnFloatingText(p.x, p.y - 20, `-${hullLoss}`, '#FB7185', 1.05);
+    this.clearEnemyBulletsNear(p.x, p.y, 85);
 
     if (p.hp <= 0) {
       this.running = false;
@@ -1741,11 +2073,11 @@ export class WinghoundEngine {
 
   /**
    * Strictly physical loot collection — NO wave-clear or map-wide vacuum.
-   * Players must fly through fire lanes within 42px to scoop drops before their 24s timer expires.
+   * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
    */
   private updateLootDrops(dt: number): void {
     const p = this.player;
-    const pickupRadius = 42;
+    const pickupRadius = 42 * this.defenseProfile.pickupRadiusMult;
     const pickupR2 = pickupRadius * pickupRadius;
 
     for (let i = this.lootDrops.length - 1; i >= 0; i -= 1) {
@@ -1766,17 +2098,28 @@ export class WinghoundEngine {
       if (dx * dx + dy * dy <= pickupR2) {
         this.lootDrops.splice(i, 1);
         this.lootCollectedCount += 1;
-        this.score += drop.kind === 'weapon' ? 150 : 60;
-        soundEngine.playLootPickup(drop.rarity, drop.kind === 'weapon');
+        this.score +=
+          drop.kind === 'relic' ? 250 : drop.kind === 'weapon' ? 150 : 65;
+        soundEngine.playLootPickup(
+          drop.rarity,
+          drop.kind === 'weapon' || drop.kind === 'relic'
+        );
 
         const meta = RARITY_META[drop.rarity];
-        const prefix = drop.kind === 'weapon' ? 'WEAPON: ' : '+ ';
+        const prefix =
+          drop.kind === 'weapon'
+            ? 'WEAPON: '
+            : drop.kind === 'relic'
+              ? 'RELIC: '
+              : drop.kind === 'cube'
+                ? 'CUBE: '
+                : '+ ';
         this.spawnFloatingText(
           drop.x,
           drop.y - 12,
           `${prefix}${drop.label}`,
           meta.hex,
-          drop.kind === 'weapon' ? 1.15 : 1.0
+          drop.kind === 'weapon' || drop.kind === 'relic' ? 1.15 : 1.0
         );
         this.spawnExplosionParticles(drop.x, drop.y, meta.hex, 12);
 
@@ -1784,6 +2127,11 @@ export class WinghoundEngine {
           this.callbacks.onLootCollected({ kind: 'weapon', weapon: drop.weapon });
         } else if (drop.kind === 'module' && drop.module) {
           this.callbacks.onLootCollected({ kind: 'module', module: drop.module });
+        } else if (drop.kind === 'cube' && drop.cube) {
+          this.callbacks.onLootCollected({ kind: 'cube', cube: drop.cube });
+        } else if (drop.kind === 'relic' && drop.relic) {
+          this.ownedRelicIds.add(drop.relic.relicId);
+          this.callbacks.onLootCollected({ kind: 'relic', relic: drop.relic });
         }
       }
     }
@@ -1906,9 +2254,36 @@ export class WinghoundEngine {
 
   private emitHudSnapshot(): void {
     const bossEntity = this.enemies.find((e) => e.kind === 'boss_zeppelin');
+    const refAtk = getScaledEnemyAttack('tabby_pellet', this.wave);
+    const lightMit = computeArmorMitigation(
+      this.defenseProfile.armor,
+      refAtk.damage,
+      this.defenseProfile.armorCap
+    );
+    const evadeChance = computeEvadeChance(
+      this.defenseProfile.evasion,
+      refAtk.accuracy,
+      this.defenseProfile.evasionCap
+    );
+
     this.callbacks.onHudUpdate({
-      hp: this.player.hp,
+      hp: Math.ceil(this.player.hp),
       maxHp: this.player.maxHp,
+      shield: Math.ceil(this.player.shield),
+      maxShield: this.player.maxShield,
+      shieldRecharging:
+        this.player.maxShield > 0 &&
+        this.player.shield < this.player.maxShield &&
+        this.player.esDelayTimer <= 0,
+      shieldDelayRemaining: Number(this.player.esDelayTimer.toFixed(1)),
+      armor: this.defenseProfile.armor,
+      armorLightMitPct: Math.round(lightMit * 100),
+      evasion: this.defenseProfile.evasion,
+      evadePct: Math.round(evadeChance * 100),
+      hasAegisFuse: this.defenseProfile.hasAegisFuse,
+      aegisCooldownSec: Number(this.player.aegisCooldown.toFixed(1)),
+      hasSilkScarf: this.defenseProfile.hasSilkScarf,
+      scarfCooldownSec: Number(this.player.scarfCooldown.toFixed(1)),
       wave: this.wave,
       isEndless: this.isEndless,
       enemiesRemaining: this.enemies.length + this.waveSpawnQueue.length,
@@ -2133,6 +2508,45 @@ export class WinghoundEngine {
         ctx.fillRect(-6, -2, 12, 4);
         ctx.fillStyle = '#FFFBEB';
         ctx.fillRect(-2, -5, 4, 10);
+      } else if (drop.kind === 'relic') {
+        // Gleaming emerald-rimmed octagonal Legendary Defensive Relic medallion
+        ctx.fillStyle = '#0F2520';
+        ctx.strokeStyle = '#34D399';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let k = 0; k < 8; k += 1) {
+          const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+          const r = 14.5 * pulse;
+          if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner golden crest
+        ctx.fillStyle = '#F5B041';
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(6.5, 0);
+        ctx.lineTo(0, 7);
+        ctx.lineTo(-6.5, 0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (drop.kind === 'cube' && drop.cube) {
+        // Faceted square Power Cube crate tinted by defense pillar
+        const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
+        ctx.fillStyle = '#141B29';
+        ctx.strokeStyle = meta.hex;
+        ctx.lineWidth = 2.1;
+        ctx.fillRect(-9.5, -9.5, 19, 19);
+        ctx.strokeRect(-9.5, -9.5, 19, 19);
+
+        // Inner beveled power core
+        ctx.fillStyle = cubeColor;
+        ctx.fillRect(-5, -5, 10, 10);
+        ctx.fillStyle = '#FFFBEB';
+        ctx.fillRect(-2, -2, 4, 4);
       } else {
         // Diamond brass blueprint canister for Ordnance Modules
         ctx.rotate(Math.PI / 4);
@@ -2147,16 +2561,25 @@ export class WinghoundEngine {
 
       ctx.restore();
 
-      // Small crisp label beneath Weapon crates or Ace/Mythic drops
-      if (drop.kind === 'weapon' || drop.rarity === 'ace' || drop.rarity === 'mythic') {
+      // Crisp label beneath Weapon crates, Relics, or Ace/Mythic drops
+      if (
+        drop.kind === 'weapon' ||
+        drop.kind === 'relic' ||
+        drop.rarity === 'ace' ||
+        drop.rarity === 'mythic'
+      ) {
         ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = meta.hex;
-        ctx.fillText(
-          drop.kind === 'weapon' ? `WEAPON · ${drop.label}` : drop.label,
-          drop.x,
-          drop.y + 30
-        );
+        const text =
+          drop.kind === 'weapon'
+            ? `WEAPON · ${drop.label}`
+            : drop.kind === 'relic'
+              ? `RELIC · ${drop.label}`
+              : drop.kind === 'cube'
+                ? `CUBE · ${drop.label}`
+                : drop.label;
+        ctx.fillText(text, drop.x, drop.y + 30);
       }
     }
   }
@@ -2177,98 +2600,154 @@ export class WinghoundEngine {
     }
 
     ctx.translate(p.x, p.y);
-    ctx.rotate(p.aimAngle);
 
-    // Flowing cream aviator scarf trailing from Barnaby's cockpit
-    ctx.strokeStyle = '#F4EFE6';
-    ctx.lineWidth = 3.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-4, 0);
-    ctx.quadraticCurveTo(
-      -15,
-      Math.sin(p.scarfPhase) * 6,
-      -26,
-      Math.cos(p.scarfPhase * 1.2) * 8
-    );
-    ctx.stroke();
+    const barnabySprite = this.atlas.units.player_barnaby;
+    if (barnabySprite.ready) {
+      // Barnaby sprite is illustrated facing UP (12 o'clock) -> align to p.aimAngle
+      ctx.rotate(p.aimAngle + Math.PI / 2);
+      const bankSquash = 1 - Math.abs(p.bank) * 0.11;
+      ctx.scale(bankSquash, 1);
 
-    const wingSpan = 24 * (1 - Math.abs(p.bank) * 0.16);
+      const drawW = 70;
+      const drawH = drawW * (barnabySprite.height / barnabySprite.width);
+      const ox = -drawW * barnabySprite.pivotX;
+      const oy = -drawH * barnabySprite.pivotY;
 
-    // Tail stabilizers
-    ctx.fillStyle = '#991B1B';
-    ctx.beginPath();
-    ctx.moveTo(-14, -9);
-    ctx.lineTo(-22, -10);
-    ctx.lineTo(-22, 10);
-    ctx.lineTo(-14, 9);
-    ctx.closePath();
-    ctx.fill();
+      // Subtle spinning brass prop shimmer right ahead of Barnaby's nose
+      const propLen = 11 + Math.sin(p.propAngle) * 2.5;
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-propLen, oy + 4);
+      ctx.lineTo(propLen, oy + 4);
+      ctx.stroke();
 
-    // Main crimson-and-brass twin biplane wing
-    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#B91C1C';
-    ctx.strokeStyle = '#D4A048';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-5, -wingSpan, 13, wingSpan * 2, 4);
-    ctx.fill();
-    ctx.stroke();
+      ctx.drawImage(
+        p.hitFlash > 0 ? barnabySprite.hitFlash : barnabySprite.canvas,
+        ox,
+        oy,
+        drawW,
+        drawH
+      );
+    } else {
+      // Instant procedural fallback during initial image decode
+      ctx.rotate(p.aimAngle);
 
-    // Cream aviation roundels on wingtips
-    ctx.fillStyle = '#F4EFE6';
-    ctx.beginPath();
-    ctx.arc(1.5, -wingSpan + 6.5, 3.2, 0, Math.PI * 2);
-    ctx.arc(1.5, wingSpan - 6.5, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.strokeStyle = '#F4EFE6';
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.quadraticCurveTo(
+        -15,
+        Math.sin(p.scarfPhase) * 6,
+        -26,
+        Math.cos(p.scarfPhase * 1.2) * 8
+      );
+      ctx.stroke();
 
-    // Riveted brass fuselage
-    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#C68B36';
-    ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(21, 0);
-    ctx.quadraticCurveTo(14, -6.5, -18, -4.5);
-    ctx.lineTo(-20, 0);
-    ctx.lineTo(-18, 4.5);
-    ctx.quadraticCurveTo(14, 6.5, 21, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      const wingSpan = 24 * (1 - Math.abs(p.bank) * 0.16);
 
-    // Barnaby the Dog Ace inside the open cockpit!
-    ctx.fillStyle = '#3B2820'; // leather cockpit rim & helmet
-    ctx.beginPath();
-    ctx.arc(-2, 0, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    // Flopping brown terrier ears
-    ctx.fillStyle = '#78350F';
-    ctx.beginPath();
-    ctx.ellipse(-3, -5.2, 3.2, 1.8, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(-3, 5.2, 3.2, 1.8, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    // Brass aviator goggles glinting forward
-    ctx.fillStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.arc(1.2, -2, 1.5, 0, Math.PI * 2);
-    ctx.arc(1.2, 2, 1.5, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = '#991B1B';
+      ctx.beginPath();
+      ctx.moveTo(-14, -9);
+      ctx.lineTo(-22, -10);
+      ctx.lineTo(-22, 10);
+      ctx.lineTo(-14, 9);
+      ctx.closePath();
+      ctx.fill();
 
-    // Spinning translucent propeller arc at nose
-    ctx.strokeStyle = 'rgba(244, 239, 230, 0.65)';
-    ctx.lineWidth = 2.2;
-    const propLen = 10 + Math.sin(p.propAngle) * 2;
-    ctx.beginPath();
-    ctx.moveTo(22, -propLen);
-    ctx.lineTo(22, propLen);
-    ctx.stroke();
+      ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#B91C1C';
+      ctx.strokeStyle = '#D4A048';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(-5, -wingSpan, 13, wingSpan * 2, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#F4EFE6';
+      ctx.beginPath();
+      ctx.arc(1.5, -wingSpan + 6.5, 3.2, 0, Math.PI * 2);
+      ctx.arc(1.5, wingSpan - 6.5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#C68B36';
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(21, 0);
+      ctx.quadraticCurveTo(14, -6.5, -18, -4.5);
+      ctx.lineTo(-20, 0);
+      ctx.lineTo(-18, 4.5);
+      ctx.quadraticCurveTo(14, 6.5, 21, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#3B2820';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350F';
+      ctx.beginPath();
+      ctx.ellipse(-3, -5.2, 3.2, 1.8, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(-3, 5.2, 3.2, 1.8, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(1.2, -2, 1.5, 0, Math.PI * 2);
+      ctx.arc(1.2, 2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(244, 239, 230, 0.65)';
+      ctx.lineWidth = 2.2;
+      const propLen = 10 + Math.sin(p.propAngle) * 2;
+      ctx.beginPath();
+      ctx.moveTo(22, -propLen);
+      ctx.lineTo(22, propLen);
+      ctx.stroke();
+    }
 
     ctx.restore();
+
+    // Active Energy Shield cobalt shimmer ring around Barnaby's biplane
+    if (p.maxShield > 0 && p.shield > 0) {
+      const esFrac = Math.max(0.15, p.shield / p.maxShield);
+      const recharging = p.shield < p.maxShield && p.esDelayTimer <= 0;
+      const pulseAlpha =
+        p.shieldFlash > 0
+          ? 0.72
+          : recharging
+            ? 0.24 + Math.sin(this.totalTime * 9) * 0.1
+            : 0.14 + esFrac * 0.16;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${pulseAlpha.toFixed(2)})`;
+      ctx.lineWidth = p.shieldFlash > 0 ? 2.8 : 1.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, 32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crisp emerald slipstream burst when Evading an incoming shot
+    if (p.evadeRingTimer > 0) {
+      const prog = 1 - p.evadeRingTimer / 0.42;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, (1 - prog) * 0.8).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22 + prog * 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Bullet-hell Focus Mode hitbox indicator (exact 4.2px core!)
     if (focus) {
       ctx.save();
       ctx.translate(p.x, p.y);
-      ctx.strokeStyle = 'rgba(244, 239, 230, 0.75)';
+      ctx.strokeStyle = 'rgba(244, 239, 230, 0.78)';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
@@ -2299,12 +2778,26 @@ export class WinghoundEngine {
         ctx.lineWidth = 1.6;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+        ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Sniper sightline telegraph drawn underneath planes
+      // Elite brass halo ring beneath ace felines
+      if (e.isElite && e.kind !== 'boss_zeppelin') {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(-this.totalTime * 0.9);
+        ctx.strokeStyle = 'rgba(245, 176, 65, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Sniper sightline telegraph drawn underneath cats
       if (e.kind === 'siamese_sniper' && e.telegraphTimer > 0) {
         ctx.save();
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.35 + (1 - e.telegraphTimer / 0.72) * 0.55})`;
@@ -2320,34 +2813,130 @@ export class WinghoundEngine {
         ctx.restore();
       }
 
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.rotate(e.angle);
-
+      const sprite = this.atlas.units[e.kind];
       const flash = e.hitFlash > 0;
 
-      if (e.kind === 'boss_zeppelin') {
-        this.drawBossZeppelin(ctx, e, flash);
-      } else if (e.kind === 'tabby_scout') {
-        this.drawTabbyScout(ctx, e, flash);
-      } else if (e.kind === 'calico_bomber') {
-        this.drawCalicoBomber(ctx, e, flash);
+      ctx.save();
+      ctx.translate(e.x, e.y);
+
+      if (sprite.ready) {
+        this.drawEnemyCatSprite(ctx, e, sprite, flash);
       } else {
-        this.drawSiameseSniper(ctx, e, flash);
+        ctx.rotate(e.angle);
+        if (e.kind === 'boss_zeppelin') {
+          this.drawBossZeppelin(ctx, e, flash);
+        } else if (e.kind === 'tabby_scout') {
+          this.drawTabbyScout(ctx, e, flash);
+        } else if (e.kind === 'calico_bomber') {
+          this.drawCalicoBomber(ctx, e, flash);
+        } else {
+          this.drawSiameseSniper(ctx, e, flash);
+        }
       }
 
       ctx.restore();
 
       // Compact HP bar for damaged enemies (excluding boss who has top HUD bar)
       if (e.kind !== 'boss_zeppelin' && e.hp < e.maxHp) {
-        const bw = e.radius * 1.7;
+        const bw = Math.max(40, e.radius * 1.9);
         const bx = e.x - bw * 0.5;
-        const by = e.y - e.radius - 11;
-        ctx.fillStyle = 'rgba(11, 17, 30, 0.78)';
-        ctx.fillRect(bx, by, bw, 4);
+        const by = e.y - e.radius - 26;
+        ctx.fillStyle = 'rgba(11, 17, 30, 0.82)';
+        ctx.fillRect(bx, by, bw, 4.5);
         ctx.fillStyle = e.isElite ? '#F59E0B' : '#FB3640';
-        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4);
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), 4.5);
       }
+    }
+  }
+
+  /**
+   * Renders canonical "Cats First, Planes Second" sprites (DESIGN_BIBLE.md §5).
+   * All enemy sprites are illustrated facing straight DOWN (6 o'clock = +PI/2),
+   * so rotating by (angle - PI/2) keeps every cat's face, ears, and goggles upright.
+   */
+  private drawEnemyCatSprite(
+    ctx: CanvasRenderingContext2D,
+    e: EnemyUnit,
+    sprite: SpriteAtlas['units'][EnemyKind],
+    flash: boolean
+  ): void {
+    const aspect = sprite.height / sprite.width;
+
+    if (e.kind === 'boss_zeppelin') {
+      ctx.rotate(e.angle - Math.PI / 2);
+      const drawW = 236;
+      const drawH = drawW * aspect;
+      const ox = -drawW * sprite.pivotX;
+      const oy = -drawH * sprite.pivotY;
+
+      // Subtle phase-reactive dreadnought pressure aura behind Baron
+      if (e.phase >= 2) {
+        const pulse = 0.22 + Math.sin(this.totalTime * (e.phase === 3 ? 11 : 6)) * 0.1;
+        const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 128);
+        glowGrad.addColorStop(
+          0,
+          e.phase === 3 ? `rgba(244, 63, 94, ${pulse})` : `rgba(245, 158, 11, ${pulse})`
+        );
+        glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(0, 4, 128, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.drawImage(
+        flash ? sprite.hitFlash : sprite.canvas,
+        ox,
+        oy,
+        drawW,
+        drawH
+      );
+      return;
+    }
+
+    let drawW = 78;
+    let drawH = drawW * aspect;
+    let rot = e.angle - Math.PI / 2;
+
+    if (e.kind === 'tabby_scout') {
+      drawW = e.isElite ? 94 : 78;
+      drawH = drawW * aspect;
+      // Gently clamp extreme rotation so Tabby's fierce pouncing face stays legible
+      const sway = Math.sin(this.totalTime * 5 + e.id) * 0.04;
+      rot += sway;
+    } else if (e.kind === 'calico_bomber') {
+      drawW = e.isElite ? 114 : 96;
+      drawH = drawW * aspect;
+      // Chunky loaf-bomber cruises upright facing downward with a gentle banking lean
+      rot = Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022));
+    } else if (e.kind === 'siamese_sniper') {
+      drawH = e.isElite ? 114 : 96;
+      drawW = drawH / aspect;
+    }
+
+    ctx.rotate(rot);
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+
+    ctx.drawImage(
+      flash ? sprite.hitFlash : sprite.canvas,
+      ox,
+      oy,
+      drawW,
+      drawH
+    );
+
+    // Tabby muzzle windup telegraph right under its brass collar prop
+    if (e.kind === 'tabby_scout' && e.telegraphTimer > 0) {
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, oy + drawH * 0.86, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, oy + drawH * 0.86, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -2359,7 +2948,6 @@ export class WinghoundEngine {
     const s = e.isElite ? 1.22 : 1.0;
     ctx.scale(s, s);
 
-    // Swept slate-and-orange tabby wings
     ctx.fillStyle = flash ? '#FFFFFF' : '#475569';
     ctx.strokeStyle = e.isElite ? '#F59E0B' : '#94A3B8';
     ctx.lineWidth = 1.4;
@@ -2372,13 +2960,11 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Fuselage with tiger stripes
     ctx.fillStyle = flash ? '#FFFFFF' : '#D97706';
     ctx.beginPath();
     ctx.ellipse(0, 0, 16, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pointed cat ears on cowling!
     ctx.fillStyle = flash ? '#FFFFFF' : '#F59E0B';
     ctx.beginPath();
     ctx.moveTo(6, -5);
@@ -2393,7 +2979,6 @@ export class WinghoundEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Glowing muzzle windup telegraph
     if (e.telegraphTimer > 0) {
       ctx.fillStyle = '#FDE047';
       ctx.beginPath();
@@ -2410,7 +2995,6 @@ export class WinghoundEngine {
     const s = e.isElite ? 1.18 : 1.0;
     ctx.scale(s, s);
 
-    // Heavy twin-engine wing
     ctx.fillStyle = flash ? '#FFFFFF' : '#334155';
     ctx.strokeStyle = e.isElite ? '#F59E0B' : '#CBD5E1';
     ctx.lineWidth = 1.6;
@@ -2419,7 +3003,6 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Patched calico hull (cream, charcoal, burnt amber)
     ctx.fillStyle = flash ? '#FFFFFF' : '#E2E8F0';
     ctx.beginPath();
     ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2);
@@ -2435,7 +3018,6 @@ export class WinghoundEngine {
       ctx.fill();
     }
 
-    // Twin brass cat ears on canopy
     ctx.fillStyle = flash ? '#FFFFFF' : '#B45309';
     ctx.beginPath();
     ctx.moveTo(10, -8);
@@ -2459,7 +3041,6 @@ export class WinghoundEngine {
     const s = e.isElite ? 1.18 : 1.0;
     ctx.scale(s, s);
 
-    // Sleek forward-swept dart fuselage
     ctx.fillStyle = flash ? '#FFFFFF' : '#F1E6D6';
     ctx.strokeStyle = '#7C2D12';
     ctx.lineWidth = 1.5;
@@ -2472,7 +3053,6 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Dark Siamese espresso nose mask & glowing eyes
     ctx.fillStyle = flash ? '#FFFFFF' : '#451A03';
     ctx.beginPath();
     ctx.moveTo(22, 0);
@@ -2493,7 +3073,6 @@ export class WinghoundEngine {
     e: EnemyUnit,
     flash: boolean
   ): void {
-    // Rear tail fins
     ctx.fillStyle = flash ? '#FFFFFF' : '#991B1B';
     ctx.strokeStyle = '#D4A048';
     ctx.lineWidth = 2;
@@ -2507,7 +3086,6 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Main riveted brass zeppelin hull
     const hullGrad = ctx.createLinearGradient(0, -48, 0, 48);
     hullGrad.addColorStop(0, flash ? '#FFFFFF' : '#E3B25E');
     hullGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#9B6B28');
@@ -2520,7 +3098,6 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Armored crimson rib bands
     ctx.strokeStyle = 'rgba(153, 27, 27, 0.8)';
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -2530,7 +3107,6 @@ export class WinghoundEngine {
     ctx.lineTo(14, 42);
     ctx.stroke();
 
-    // Twin armored cat ears on the zeppelin prow!
     ctx.fillStyle = flash ? '#FFFFFF' : '#B47B2B';
     ctx.strokeStyle = '#FDE68A';
     ctx.lineWidth = 2;
@@ -2549,7 +3125,6 @@ export class WinghoundEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Glowing feline visor eyes (shift brighter per boss phase)
     ctx.fillStyle =
       e.phase === 3 ? '#F43F5E' : e.phase === 2 ? '#FB923C' : '#FDE047';
     ctx.beginPath();
@@ -2557,7 +3132,6 @@ export class WinghoundEngine {
     ctx.ellipse(48, 11, 7, 4, 0.25, 0, Math.PI * 2);
     ctx.fill();
 
-    // Brass whiskers extending from prow
     ctx.strokeStyle = '#FDE68A';
     ctx.lineWidth = 1.6;
     ctx.beginPath();

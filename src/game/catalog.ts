@@ -37,6 +37,7 @@ interface ModuleBlueprint {
   castPattern?: ModuleItem['castPattern'];
   triggerEvent?: ModuleItem['triggerEvent'];
   triggerDelay?: number;
+  triggerDamageMult?: number;
 }
 
 export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
@@ -123,7 +124,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Heavy Brass',
     shortCode: 'HVY',
-    summary: '+48% projectile damage, slightly heavier muzzle speed.',
+    summary: '+48% next-shot damage, slightly heavier muzzle speed.',
     cooldownDelta: 0.04,
     damageMult: 1.48,
     speedMult: 0.86,
@@ -133,7 +134,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Whisker-Seeker',
     shortCode: 'HOM',
-    summary: 'Adds smooth target homing toward nearby feline aircraft.',
+    summary: 'Adds smooth target homing to the next shot.',
     cooldownDelta: 0.03,
     homingAdd: 4.4,
     damageMult: 1.05,
@@ -143,7 +144,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Piercing Nose',
     shortCode: 'PRC',
-    summary: '+2 target pierce and +18% velocity.',
+    summary: '+2 target pierce and +18% velocity on the next shot.',
     cooldownDelta: 0.03,
     pierceAdd: 2,
     speedMult: 1.18,
@@ -153,7 +154,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Ricochet Rim',
     shortCode: 'RIC',
-    summary: '+2 arena edge rebounds and +12% damage.',
+    summary: '+2 arena edge rebounds and +12% damage on the next shot.',
     cooldownDelta: 0.02,
     bounceAdd: 2,
     damageMult: 1.12,
@@ -163,7 +164,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Rapid Breech',
     shortCode: 'RPD',
-    summary: '-0.06s cycle time and +15% speed, +4° spread.',
+    summary: '-0.06s weapon cycle time and +15% speed (+4° spread) on the next shot.',
     cooldownDelta: -0.06,
     speedMult: 1.15,
     spreadAddDeg: 4,
@@ -175,10 +176,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Twin Barrel',
     shortCode: '2×',
-    summary: 'Splits the next shot into a crisp 2-round twin salvo.',
+    summary: 'Splits the next shot into a 2-round salvo (0.85× dmg per round, scales with rarity).',
     cooldownDelta: 0.05,
     castCount: 2,
     castPattern: 'fan',
+    damageMult: 0.85,
     spreadAddDeg: 10,
   },
   tri_fan: {
@@ -186,10 +188,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Tri-Fan',
     shortCode: '3×',
-    summary: 'Fans the next shot into a 3-round spread.',
+    summary: 'Fans the next shot into a 3-round spread (0.75× dmg per round, scales with rarity).',
     cooldownDelta: 0.09,
     castCount: 3,
     castPattern: 'fan',
+    damageMult: 0.75,
     spreadAddDeg: 20,
   },
   brass_nova: {
@@ -197,10 +200,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Brass Nova',
     shortCode: '6×',
-    summary: 'Erupts the next shot in a 6-way 360° radial ring.',
+    summary: 'Erupts the next shot in a 6-way 360° ring (0.65× dmg per round, scales with rarity).',
     cooldownDelta: 0.14,
     castCount: 6,
     castPattern: 'ring',
+    damageMult: 0.65,
     spreadAddDeg: 0,
   },
 
@@ -210,28 +214,31 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On-Hit Detonator',
     shortCode: 'HIT→',
-    summary: 'When the preceding shot hits a cat, casts everything after this slot.',
+    summary: 'Casts the following payload on every hit at 0.75× base payload damage (scales with rarity).',
     cooldownDelta: 0.06,
     triggerEvent: 'onHit',
+    triggerDamageMult: 0.75,
   },
   on_kill_trigger: {
     archetypeId: 'on_kill_trigger',
     kind: 'trigger',
     name: 'On-Kill Chain',
     shortCode: 'KIL→',
-    summary: 'When the preceding shot downs a cat, casts everything after this slot.',
+    summary: 'On a killing blow, fires the following payload toward the next cat at 2.20× base damage (scales with rarity).',
     cooldownDelta: 0.04,
     triggerEvent: 'onKill',
+    triggerDamageMult: 2.2,
   },
   fuse_timer_trigger: {
     archetypeId: 'fuse_timer_trigger',
     kind: 'trigger',
     name: '0.45s Fuse Timer',
     shortCode: 'T45→',
-    summary: 'After 0.45s in flight, detonates and casts everything after this slot.',
+    summary: 'After 0.45s in flight, fires the following payload at 1.00× base damage (scales with rarity).',
     cooldownDelta: 0.05,
     triggerEvent: 'onTimer',
     triggerDelay: 0.45,
+    triggerDamageMult: 1.0,
   },
 };
 
@@ -244,6 +251,20 @@ export function createModuleItem(
 ): ModuleItem {
   const bp = MODULE_BLUEPRINTS[archetypeId] ?? MODULE_BLUEPRINTS.rivet_bolt;
   const scale = RARITY_META[rarity].statScale;
+
+  // Scale >=1 damage multipliers upward; for <1 multicast multipliers, higher rarity reduces the per-shot penalty
+  let scaledDamageMult: number | undefined;
+  if (bp.damageMult !== undefined) {
+    scaledDamageMult =
+      bp.damageMult >= 1
+        ? Number((1 + (bp.damageMult - 1) * scale).toFixed(2))
+        : Number((1 - (1 - bp.damageMult) / scale).toFixed(2));
+  }
+
+  const scaledTriggerDmgMult =
+    bp.triggerDamageMult !== undefined
+      ? Number((bp.triggerDamageMult * (1 + (scale - 1) * 0.65)).toFixed(2))
+      : undefined;
 
   const item: ModuleItem = {
     id: nextUid('mod'),
@@ -265,9 +286,7 @@ export function createModuleItem(
     explosionRadius: bp.explosionRadius
       ? Math.round(bp.explosionRadius * (1 + (scale - 1) * 0.2))
       : undefined,
-    damageMult: bp.damageMult
-      ? Number((1 + (bp.damageMult - 1) * scale).toFixed(2))
-      : undefined,
+    damageMult: scaledDamageMult,
     speedMult: bp.speedMult,
     pierceAdd: bp.pierceAdd
       ? bp.pierceAdd + (rarity === 'mythic' ? 2 : rarity === 'ace' ? 1 : 0)
@@ -284,6 +303,7 @@ export function createModuleItem(
     castPattern: bp.castPattern,
     triggerEvent: bp.triggerEvent,
     triggerDelay: bp.triggerDelay,
+    triggerDamageMult: scaledTriggerDmgMult,
   };
 
   // Higher-rarity triggers & multicasts shed cooldown overhead
@@ -303,6 +323,10 @@ export function createModuleItem(
       const dmgBoost = rarity === 'mythic' ? 0.28 : rarity === 'ace' ? 0.18 : 0.1;
       if (item.baseDamage) {
         item.baseDamage = Math.round(item.baseDamage * (1 + dmgBoost));
+      } else if (item.kind === 'trigger' && item.triggerDamageMult !== undefined) {
+        item.triggerDamageMult = Number(
+          (item.triggerDamageMult * (1 + dmgBoost)).toFixed(2)
+        );
       } else {
         item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(2));
       }
@@ -457,7 +481,9 @@ function rollWeaponSlotCount(rarity: Rarity): number {
 /**
  * Rolls 0 to 3 locked innate modules on a dropped weapon.
  * Many weapons roll 0 locked modules (pure open frame where everything can be modified).
- * Never exceeds MAX_RANDOM_WEAPON_LOCKS (3) or leaves fewer than 1 open slot on 3+ slot weapons.
+ * Guarantees every locked modifier, multicast, or trigger has at least one open slot
+ * or locked projectile AFTER it (and every locked trigger can have a projectile BEFORE it),
+ * so weapons never spawn with unusable locked slots at the end.
  */
 function rollRandomLockedSlots(
   bp: WeaponBlueprint,
@@ -482,27 +508,74 @@ function rollRandomLockedSlots(
   const lockedSlots: Record<number, ModuleItem> = {};
   if (lockCount <= 0) return lockedSlots;
 
-  // Pick distinct slot positions favoring earlier positions slightly so combos anchor cleanly
   const availablePositions = Array.from({ length: totalSlots }, (_, idx) => idx);
-  const chosenPositions: number[] = [];
+  const chosenSet = new Set<number>();
   for (let i = 0; i < lockCount; i += 1) {
     const pickIdx = Math.floor(Math.random() * availablePositions.length);
-    chosenPositions.push(availablePositions[pickIdx]);
+    chosenSet.add(availablePositions[pickIdx]);
     availablePositions.splice(pickIdx, 1);
   }
-  chosenPositions.sort((a, b) => a - b);
 
-  // Pick locked modules cleanly (never roll extra loose affixes on locked chassis modules)
-  const pool = [...bp.lockAffinityPool, ...ALL_MODULE_ARCHETYPES];
-  for (const pos of chosenPositions) {
-    // Prefer a projectile or modifier/multicast in slot 0 rather than a bare trigger
-    const useAffinity = Math.random() < 0.72;
-    const sourcePool = useAffinity ? bp.lockAffinityPool : pool;
-    let arch = sourcePool[Math.floor(Math.random() * sourcePool.length)];
-    if (pos === 0 && MODULE_BLUEPRINTS[arch]?.kind === 'trigger') {
-      arch = bp.lockAffinityPool.find((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger') ?? 'rivet_bolt';
+  const allProjectiles = ALL_MODULE_ARCHETYPES.filter(
+    (id) => MODULE_BLUEPRINTS[id]?.kind === 'projectile'
+  );
+  const affinityProjectiles = bp.lockAffinityPool.filter(
+    (id) => MODULE_BLUEPRINTS[id]?.kind === 'projectile'
+  );
+  const fullPool = [...bp.lockAffinityPool, ...ALL_MODULE_ARCHETYPES];
+
+  // Walk right-to-left so we strictly know whether an open slot or locked projectile follows
+  let hasProjectileOrOpenAfter = false;
+  let nextSlotIsTrigger = false;
+
+  for (let pos = totalSlots - 1; pos >= 0; pos -= 1) {
+    if (!chosenSet.has(pos)) {
+      // Open slot: player can always place a projectile here
+      hasProjectileOrOpenAfter = true;
+      nextSlotIsTrigger = false;
+      continue;
     }
-    lockedSlots[pos] = createModuleItem(arch, rarity, false);
+
+    // Check if at least one open slot or earlier slot exists before `pos` for trigger validity
+    let hasOpenBefore = false;
+    for (let k = 0; k < pos; k += 1) {
+      if (!chosenSet.has(k)) {
+        hasOpenBefore = true;
+        break;
+      }
+    }
+
+    const useAffinity = Math.random() < 0.72;
+    const rawPool = useAffinity ? bp.lockAffinityPool : fullPool;
+
+    let arch: string;
+    if (!hasProjectileOrOpenAfter) {
+      // End of weapon (or only locked non-projectiles after this): MUST lock a projectile!
+      const projPool =
+        useAffinity && affinityProjectiles.length > 0 ? affinityProjectiles : allProjectiles;
+      arch = projPool[Math.floor(Math.random() * projPool.length)];
+    } else {
+      // Can lock projectile, modifier, multicast, or (only if valid predecessor & non-adjacent) trigger
+      const allowTrigger = pos > 0 && hasOpenBefore && !nextSlotIsTrigger;
+      const validPool = rawPool.filter((id) => {
+        const kind = MODULE_BLUEPRINTS[id]?.kind;
+        if (!kind) return false;
+        if (kind === 'trigger' && !allowTrigger) return false;
+        return true;
+      });
+      const fallbackPool = allowTrigger
+        ? ALL_MODULE_ARCHETYPES
+        : ALL_MODULE_ARCHETYPES.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
+      const pickPool = validPool.length > 0 ? validPool : fallbackPool;
+      arch = pickPool[Math.floor(Math.random() * pickPool.length)];
+    }
+
+    const mod = createModuleItem(arch, rarity, false);
+    lockedSlots[pos] = mod;
+    if (mod.kind === 'projectile') {
+      hasProjectileOrOpenAfter = true;
+    }
+    nextSlotIsTrigger = mod.kind === 'trigger';
   }
 
   return lockedSlots;

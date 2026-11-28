@@ -11,12 +11,22 @@ import { TitleScreen } from './components/TitleScreen';
 import { soundEngine } from './game/audio';
 import { createStarterKit } from './game/catalog';
 import { compileCastPlan } from './game/chainCompiler';
+import {
+  createDefenseTestKit,
+  createEmptyDefenseState,
+  RELIC_SLOT_COUNT,
+} from './game/defenseCatalog';
+import { BASE_HULL_HP, compileDefenseProfile } from './game/defenseCompiler';
 import { WinghoundEngine } from './game/engine';
 import {
+  DefenseGridState,
+  DefensiveRelicItem,
   GamePhase,
   HudSnapshot,
   ModuleItem,
   PickupToast,
+  PowerCubeItem,
+  RelicId,
   RunStats,
   SavedProgress,
   SortieMode,
@@ -26,8 +36,20 @@ import {
 const STORAGE_KEY = 'winghound_progress_v1';
 
 const INITIAL_HUD: HudSnapshot = {
-  hp: 6,
-  maxHp: 6,
+  hp: BASE_HULL_HP,
+  maxHp: BASE_HULL_HP,
+  shield: 0,
+  maxShield: 0,
+  shieldRecharging: false,
+  shieldDelayRemaining: 0,
+  armor: 0,
+  armorLightMitPct: 0,
+  evasion: 0,
+  evadePct: 0,
+  hasAegisFuse: false,
+  aegisCooldownSec: 0,
+  hasSilkScarf: false,
+  scarfCooldownSec: 0,
   wave: 1,
   isEndless: false,
   enemiesRemaining: 0,
@@ -107,6 +129,18 @@ export default function App() {
   );
   const [cargo, setCargo] = useState<ModuleItem[]>(starter.cargo);
 
+  // Defense Inventory (True zero-start by default; optional Preflight Test Kit)
+  const initialDefense = useMemo(() => createEmptyDefenseState(), []);
+  const [useDefenseTestKit, setUseDefenseTestKit] = useState<boolean>(false);
+  const [defenseGrid, setDefenseGrid] = useState<DefenseGridState>(initialDefense.grid);
+  const [cubeCargo, setCubeCargo] = useState<PowerCubeItem[]>(initialDefense.cubeCargo);
+  const [equippedRelics, setEquippedRelics] = useState<Array<DefensiveRelicItem | null>>(
+    initialDefense.equippedRelics
+  );
+  const [relicCargo, setRelicCargo] = useState<DefensiveRelicItem[]>(
+    initialDefense.relicCargo
+  );
+
   // Live throttled HUD & Toasts
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
@@ -121,6 +155,21 @@ export default function App() {
     return compileCastPlan(equippedWeapon, openSlots);
   }, [equippedWeapon, openSlots]);
 
+  const defenseProfile = useMemo(() => {
+    return compileDefenseProfile(defenseGrid, equippedRelics);
+  }, [defenseGrid, equippedRelics]);
+
+  const ownedRelicIds = useMemo<RelicId[]>(() => {
+    const ids = new Set<RelicId>();
+    for (const r of equippedRelics) {
+      if (r) ids.add(r.relicId);
+    }
+    for (const r of relicCargo) {
+      ids.add(r.relicId);
+    }
+    return Array.from(ids);
+  }, [equippedRelics, relicCargo]);
+
   // Sync mute state into SoundEngine on mount & toggle
   useEffect(() => {
     soundEngine.setMuted(saved.muted);
@@ -130,6 +179,11 @@ export default function App() {
   useEffect(() => {
     engineRef.current?.setCastPlan(castPlan);
   }, [castPlan]);
+
+  // Sync recompiled DefenseProfile immediately into the isolated 60fps engine
+  useEffect(() => {
+    engineRef.current?.setDefenseProfile(defenseProfile, ownedRelicIds);
+  }, [defenseProfile, ownedRelicIds]);
 
   // Sync touch focus toggle into engine & dynamically detect touch if user taps screen later
   useEffect(() => {
@@ -174,6 +228,30 @@ export default function App() {
               label: payload.weapon.name,
               rarity: payload.weapon.rarity,
               kind: 'weapon',
+              timestamp: Date.now(),
+            },
+          ]);
+        } else if (payload.kind === 'cube') {
+          setCubeCargo((prev) => [payload.cube, ...prev]);
+          setToasts((prev) => [
+            ...prev.slice(-4),
+            {
+              id,
+              label: payload.cube.name,
+              rarity: payload.cube.rarity,
+              kind: 'cube',
+              timestamp: Date.now(),
+            },
+          ]);
+        } else if (payload.kind === 'relic') {
+          setRelicCargo((prev) => [payload.relic, ...prev]);
+          setToasts((prev) => [
+            ...prev.slice(-4),
+            {
+              id,
+              label: payload.relic.name,
+              rarity: 'mythic',
+              kind: 'relic',
               timestamp: Date.now(),
             },
           ]);
@@ -228,22 +306,48 @@ export default function App() {
     });
   }, []);
 
-  const resetInventoryForFreshRun = useCallback(() => {
+  const resetInventoryForFreshRun = useCallback((withTestKit = false) => {
     const kit = createStarterKit();
     setWeapons(kit.weapons);
     setEquippedWeaponId(kit.equippedWeaponId);
     setOpenSlots(kit.openSlots);
     setCargo(kit.cargo);
+
+    const def = withTestKit ? createDefenseTestKit() : createEmptyDefenseState();
+    setDefenseGrid(def.grid);
+    setCubeCargo(def.cubeCargo);
+    setEquippedRelics(def.equippedRelics);
+    setRelicCargo(def.relicCargo);
+    setUseDefenseTestKit(withTestKit);
     setToasts([]);
-    return compileCastPlan(kit.weapons[0], kit.openSlots);
+
+    const freshPlan = compileCastPlan(kit.weapons[0], kit.openSlots);
+    const freshDefense = compileDefenseProfile(def.grid, def.equippedRelics);
+    const ownedIds: RelicId[] = [
+      ...def.equippedRelics.filter((r): r is DefensiveRelicItem => Boolean(r)),
+      ...def.relicCargo,
+    ].map((r) => r.relicId);
+    return { freshPlan, freshDefense, ownedIds };
+  }, []);
+
+  const handleToggleDefenseTestKit = useCallback(() => {
+    setUseDefenseTestKit((prev) => {
+      const next = !prev;
+      const bundle = next ? createDefenseTestKit() : createEmptyDefenseState();
+      setDefenseGrid(bundle.grid);
+      setCubeCargo(bundle.cubeCargo);
+      setEquippedRelics(bundle.equippedRelics);
+      setRelicCargo(bundle.relicCargo);
+      return next;
+    });
   }, []);
 
   const handleTakeOffFresh = useCallback(() => {
     soundEngine.unlock();
-    const freshPlan = resetInventoryForFreshRun();
+    const { freshPlan, freshDefense, ownedIds } = resetInventoryForFreshRun(false);
     setTouchFocus(false);
     setPhase('PLAYING');
-    engineRef.current?.startNewRun(freshPlan);
+    engineRef.current?.startNewRun(freshPlan, freshDefense, ownedIds);
   }, [resetInventoryForFreshRun]);
 
   const handleLaunchFromPreflight = useCallback(() => {
@@ -251,8 +355,8 @@ export default function App() {
     setToasts([]);
     setTouchFocus(false);
     setPhase('PLAYING');
-    engineRef.current?.startNewRun(castPlan);
-  }, [castPlan]);
+    engineRef.current?.startNewRun(castPlan, defenseProfile, ownedRelicIds);
+  }, [castPlan, defenseProfile, ownedRelicIds]);
 
   const handleOpenPreflight = useCallback(() => {
     soundEngine.unlock();
@@ -307,15 +411,15 @@ export default function App() {
   const handleRestartSortie = useCallback(() => {
     soundEngine.unlock();
     if (sortieMode === 'locked_loadout') {
-      // Keep collected weapons/modules across refits or let player configure pre-flight
+      // Keep collected weapons/modules/defenses across refits or let player configure pre-flight
       setHangarOrigin('title');
       setPhase('PREFLIGHT');
       engineRef.current?.setPaused(true);
       return;
     }
-    const freshPlan = resetInventoryForFreshRun();
+    const { freshPlan, freshDefense, ownedIds } = resetInventoryForFreshRun(false);
     setPhase('PLAYING');
-    engineRef.current?.startNewRun(freshPlan);
+    engineRef.current?.startNewRun(freshPlan, freshDefense, ownedIds);
   }, [resetInventoryForFreshRun, sortieMode]);
 
   const handleReturnTitle = useCallback(() => {
@@ -429,6 +533,120 @@ export default function App() {
       }
     },
     [equippedWeapon.lockedSlots, equippedWeapon.totalSlots, handleAssignSlot, openSlots]
+  );
+
+  // --- DEFENSE BAY MUTATIONS (POWER CUBE GRID & 3 LEGENDARY RELIC SLOTS) ---
+
+  const handleAssignCubeCell = useCallback(
+    (cellIndex: number, cubeId: string) => {
+      if (cellIndex < 0 || cellIndex >= defenseGrid.cells.length) return;
+      const incoming = cubeCargo.find((c) => c.id === cubeId);
+      if (!incoming) return;
+
+      const displaced = defenseGrid.cells[cellIndex];
+      setDefenseGrid((prev) => {
+        const nextCells = prev.cells.slice();
+        nextCells[cellIndex] = incoming;
+        return { ...prev, cells: nextCells };
+      });
+      setCubeCargo((prev) => {
+        const withoutIncoming = prev.filter((c) => c.id !== cubeId);
+        return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
+      });
+    },
+    [cubeCargo, defenseGrid.cells]
+  );
+
+  const handleSwapCubeCells = useCallback((fromIndex: number, toIndex: number) => {
+    setDefenseGrid((prev) => {
+      if (
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= prev.cells.length ||
+        toIndex >= prev.cells.length
+      ) {
+        return prev;
+      }
+      const nextCells = prev.cells.slice();
+      const tmp = nextCells[fromIndex];
+      nextCells[fromIndex] = nextCells[toIndex];
+      nextCells[toIndex] = tmp;
+      return { ...prev, cells: nextCells };
+    });
+  }, []);
+
+  const handleUnequipCubeCell = useCallback(
+    (cellIndex: number) => {
+      const existing = defenseGrid.cells[cellIndex];
+      if (!existing) return;
+      setDefenseGrid((prev) => {
+        const nextCells = prev.cells.slice();
+        nextCells[cellIndex] = null;
+        return { ...prev, cells: nextCells };
+      });
+      setCubeCargo((prev) => [existing, ...prev]);
+    },
+    [defenseGrid.cells]
+  );
+
+  const handleQuickEquipCube = useCallback(
+    (cubeId: string) => {
+      const emptyIdx = defenseGrid.cells.findIndex((c) => c === null);
+      if (emptyIdx !== -1) {
+        handleAssignCubeCell(emptyIdx, cubeId);
+      }
+    },
+    [defenseGrid.cells, handleAssignCubeCell]
+  );
+
+  const handleAssignRelicSlot = useCallback(
+    (slotIndex: number, relicItemId: string) => {
+      if (slotIndex < 0 || slotIndex >= RELIC_SLOT_COUNT) return;
+      const incoming = relicCargo.find((r) => r.id === relicItemId);
+      if (!incoming) return;
+
+      // Enforce unique relic rule: cannot equip duplicate relicId in another slot
+      const duplicateInOtherSlot = equippedRelics.some(
+        (r, idx) => idx !== slotIndex && r?.relicId === incoming.relicId
+      );
+      if (duplicateInOtherSlot) return;
+
+      const displaced = equippedRelics[slotIndex];
+      setEquippedRelics((prev) => {
+        const next = prev.slice();
+        next[slotIndex] = incoming;
+        return next;
+      });
+      setRelicCargo((prev) => {
+        const withoutIncoming = prev.filter((r) => r.id !== relicItemId);
+        return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
+      });
+    },
+    [equippedRelics, relicCargo]
+  );
+
+  const handleUnequipRelicSlot = useCallback(
+    (slotIndex: number) => {
+      const existing = equippedRelics[slotIndex];
+      if (!existing) return;
+      setEquippedRelics((prev) => {
+        const next = prev.slice();
+        next[slotIndex] = null;
+        return next;
+      });
+      setRelicCargo((prev) => [existing, ...prev]);
+    },
+    [equippedRelics]
+  );
+
+  const handleQuickEquipRelic = useCallback(
+    (relicItemId: string) => {
+      const emptySlot = equippedRelics.findIndex((r) => r === null);
+      if (emptySlot !== -1) {
+        handleAssignRelicSlot(emptySlot, relicItemId);
+      }
+    },
+    [equippedRelics, handleAssignRelicSlot]
   );
 
   // Global Keyboard Shortcuts (Tab / E for Hangar, Esc for Pause, Enter/Space on Title)
@@ -560,7 +778,7 @@ export default function App() {
         />
       )}
 
-      {/* Pre-Flight or Mid-Run Hangar & Ordnance Workbench */}
+      {/* Pre-Flight or Mid-Run Hangar & Ordnance/Defense Workbench */}
       {(phase === 'PREFLIGHT' || phase === 'HANGAR') && (
         <HangarModal
           mode={hangarModalMode}
@@ -570,11 +788,27 @@ export default function App() {
           openSlots={openSlots}
           cargo={cargo}
           castPlan={castPlan}
+          defenseGrid={defenseGrid}
+          cubeCargo={cubeCargo}
+          equippedRelics={equippedRelics}
+          relicCargo={relicCargo}
+          defenseProfile={defenseProfile}
+          useDefenseTestKit={useDefenseTestKit}
+          onToggleDefenseTestKit={
+            phase === 'PREFLIGHT' ? handleToggleDefenseTestKit : undefined
+          }
           onSelectWeapon={handleSelectWeapon}
           onAssignSlot={handleAssignSlot}
           onSwapSlots={handleSwapSlots}
           onUnequipSlot={handleUnequipSlot}
           onQuickEquipModule={handleQuickEquipModule}
+          onAssignCubeCell={handleAssignCubeCell}
+          onSwapCubeCells={handleSwapCubeCells}
+          onUnequipCubeCell={handleUnequipCubeCell}
+          onQuickEquipCube={handleQuickEquipCube}
+          onAssignRelicSlot={handleAssignRelicSlot}
+          onUnequipRelicSlot={handleUnequipRelicSlot}
+          onQuickEquipRelic={handleQuickEquipRelic}
           onClose={handleCloseHangar}
           onLaunchSortie={
             phase === 'PREFLIGHT' ? handleLaunchFromPreflight : undefined
