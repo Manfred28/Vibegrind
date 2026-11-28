@@ -1,107 +1,153 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Scope**: Mandatory reference for all visual assets, character/enemy models, UI styling, copywriting, and gameplay direction in *Winghound*. Every new sprite, boss, weapon, or feature **must** adhere to these pillars.
+> **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 
-### Quick Table of Contents
-1. [The Cardinal Rule: "Critters First, Craft Second"](#1-the-cardinal-rule-critters-first-craft-second)
-2. [Art Direction & Visual Style](#2-art-direction--visual-style)
-3. [Color Grammar & Bullet-Hell Readability (60–30–10)](#3-color-grammar--bullet-hell-readability-603010)
-4. [Canonical Roster ("Cats First, Planes Second")](#4-canonical-roster-cats-first-planes-second)
-5. [Asset Generation & Technical Sprite Pipeline](#5-asset-generation--technical-sprite-pipeline)
-6. [Core Gameplay & Progression Pillars](#6-core-gameplay--progression-pillars)
-7. [Ordnance Scaling & Automated Balance Governance](#7-ordnance-scaling--automated-balance-governance)
-8. [Airframe Defense Architecture (Path of Exile-Inspired)](#8-airframe-defense-architecture-path-of-exile-inspired)
-9. [Enemy Levels, Item Levels & Tightened Loot Economy](#9-enemy-levels-item-levels--tightened-loot-economy)
+### Table of Contents
+
+**Part I · North Star & Design Philosophy**
+1. [Core Design Pillars](#1-core-design-pillars)
+
+**Part II · Visual Identity, Roster & Combat Feel**
+2. [Critters First, Art Direction & Color Grammar (60–30–10)](#2-critters-first-art-direction--color-grammar-603010)
+3. [Visual Clarity, Telegraphing & Combat Feel](#3-visual-clarity-telegraphing--combat-feel)
+4. [Canonical Roster & Technical Sprite Pipeline](#4-canonical-roster--technical-sprite-pipeline)
+
+**Part III · Current Systems & Mechanical Rules**
+5. [Ordnance Chain Architecture, Cadence & Overcharge](#5-ordnance-chain-architecture-cadence--overcharge)
+6. [Airframe Defense Architecture (Path of Exile-Inspired)](#6-airframe-defense-architecture-path-of-exile-inspired)
+7. [Boss-Tier Levels, Item Levels & Tightened Loot Economy](#7-boss-tier-levels-item-levels--tightened-loot-economy)
+8. [Sky Events (Wave Modifiers) Design Rules](#8-sky-events-wave-modifiers-design-rules)
+
+**Part IV · Governance, Extensibility & Future Vision**
+9. [New-Content Fitness Gate (Balance & Weird-Interaction Checklist)](#9-new-content-fitness-gate-balance--weird-interaction-checklist)
+10. [Pluggable Architecture & Extension Seams](#10-pluggable-architecture--extension-seams)
+11. [Future Vision: Story Arcs, Meta-Progression & Endgame iLvl](#11-future-vision-story-arcs-meta-progression--endgame-ilvl)
 
 ---
 
-## 1. The Cardinal Rule: "Critters First, Craft Second"
+# Part I · North Star & Design Philosophy
 
-Winghound is **not** a generic airplane shooter with animal names slapped on. It is a **storybook aerial dogfight** where expressive animals are the literal silhouettes flying through the sky.
+## 1. Core Design Pillars
 
-- **70 / 30 Silhouette Split**: Every flying unit must read unmistakably as a **cat (enemy)** or **dog (player)** first (65–70% of visual mass), and as a vintage aircraft second (30–35%).
-- **Big Expressive Faces & Anatomy**: Pointed ears, whiskers, furrowed brows, aviator goggles, monocles, outstretched paws/toe-beans, puffed fur, and streaming tails are the primary focal read—never hide the animal inside a tiny cockpit dot.
-- **Strapped-On 1930s Aviation Gear**: Canvas wings, riveted brass collars, leather harnesses, wing-mounted props, yarn-bomb slings, and shoulder rifles are **buckled onto** the animal's body rather than enclosing it in a smooth metal fuselage.
-- **Boss Exception (Fused Dreadnought)**: Boss airships fuse a colossal, unmistakable aristocratic cat warlord (ears, glowing eyes, monocle, Pickelhaube helmet, curled brass mustache-whiskers) directly into the prow of a riveted brass dreadnought so the face still dominates the silhouette.
+Every decision in *Winghound*—from art silhouettes to loot curves and balance guardrails—serves five non-negotiable pillars:
+
+### 1.1 "Critters First, Craft Second" (Cats Over Planes)
+*Winghound* is **not** a generic airplane shooter with animal names slapped on. It is a **storybook aerial dogfight** where expressive dogs and cats are the literal silhouettes flying through the sky, with 1930s canvas wings and brass harnesses buckled onto them. See [Section 2](#2-critters-first-art-direction--color-grammar-603010) and [Section 4](#4-canonical-roster--technical-sprite-pipeline) for the concrete visual and breed rules.
+
+### 1.2 Combinatory Theorycrafting & "Controlled Game-Breaking"
+The ordered weapon-slot chain (combining chassis, locked innate modules, projectiles, modifiers, multicasts, and nested triggers) is the **meat of the game**.
+- **Balance is paramount, and so is joy**: Guardrails exist to stop boring single-button dominance, dead/useless modules, and 60fps meltdowns—*never* to sand off clever, explosive combinations.
+- **Break the game a little**: Players should regularly discover wild cascades (ricocheting sawtooth blades triggering arc chains, proximity flak blanketing formations, Overcharged emerald barrages) that feel genuinely unfair when assembled well.
+- **Systemic guardrails over blunt nerfs**: Prefer mechanical limiters that preserve fantasy while keeping encounters intact—such as Overcharge Compression for projectile-spam performance, dampened Napalm overlap caps (`1.45×`) so AoE specialists clear swarms without deleting bosses, and trigger cast-time drag on heavy payloads.
+
+### 1.3 Intentional Grind & Fair Progression Walls
+Grind is an **intended, respected part of *Winghound***.
+- It is completely fair for a player to hit a Boss Tier or future Campaign Arc wall, fail or plateau, and repeat sorties to farm higher-slot chassis, sharper module synergies, stronger Power Cubes, or chase Boss-only Relics.
+- Loot drops stay intentionally tight so each Brass-Forged, Ace-Grade, or Legendary crate feels earned and immediately tempting to test in the Hangar.
+- Never silently soften progression walls with charity drops or invisible pity damage; let better theorycrafting and gear upgrades be what breaks through a wall.
+
+### 1.4 Item Level as a Build-Churn Nudge
+Item Level (`+20%` compounding per level) deliberately outpaces Rarity steps (`~14%` per tier).
+- **Why**: Even if a pilot built a comfortable, effective combo at `iLvl 1`, finding a higher-`iLvl` chassis (with different locked slots) or a higher-`iLvl` projectile nudges them to experiment with new layouts and synergies rather than locking into one solved loadout from Wave 1 forever.
+- **Endgame Tension**: This churn nudge works brilliantly across campaign arcs, while its ideal behavior in deep endgame remains an explicitly tracked open design question (see [Section 11.3](#113-endgame-item-level-handling-open-design-question)).
+
+### 1.5 Physical Risk-Reward & Bullet-Hell Readability
+Power fantasy never comes at the cost of unreadable chaos.
+- **Physical Loot Pressure**: Zero map-wide loot vacuum—Barnaby must weave through fire to physically collect dropped crates before their countdown arcs expire.
+- **60fps Visual Legibility**: Incoming enemy danger always wins visual contrast over friendly fireworks, and fair telegraphs precede every high-threat hazard.
 
 ---
 
-## 2. Art Direction & Visual Style
+# Part II · Visual Identity, Roster & Combat Feel
 
-- **Medium**: 1930s hand-painted gouache & bold dark-ink linework (*Porco Rosso* meets classic illustrated pulp aviation posters).
-- **Linework**: Crisp, hand-inked dark exterior outlines (`#16121A` / `#1E1820`) around every unit so silhouettes pop cleanly against the twilight sky at 60fps.
-- **Materials**: Oil-stained brown leather, riveted antique brass, patched warm canvas, crimson lacquer, cream silk, and textured fur coats (stripes, calico patches, Siamese points, scruffy terrier tufts).
+## 2. Critters First, Art Direction & Color Grammar (60–30–10)
+
+### 2.1 The 70 / 30 Silhouette Contract
+- **70 / 30 Split**: Every flying unit must read unmistakably as a **cat (enemy)** or **dog (player)** first (`65–70%` of visual mass), and as a vintage aircraft second (`30–35%`).
+- **Expressive Anatomy**: Pointed ears, whiskers, furrowed brows, aviator goggles, monocles, outstretched paws/toe-beans, puffed fur, and streaming tails are the primary focal read—never hide the animal inside a tiny cockpit dot.
+- **Strapped-On 1930s Gear**: Canvas wings, riveted brass collars, leather harnesses, wing-mounted props, yarn-bomb slings, and shoulder rifles are **buckled onto** the animal's body rather than enclosing it in a smooth metal fuselage.
+- **Boss Exception (Fused Dreadnought)**: Boss airships fuse a colossal aristocratic cat warlord directly into the prow of a riveted brass dreadnought so the feline face still dominates the silhouette.
+
+### 2.2 Art Direction & Materials
+- **Medium**: 1930s hand-painted gouache & bold dark-ink linework (*Porco Rosso* meets illustrated pulp aviation posters).
+- **Linework**: Crisp hand-inked dark exterior outlines (`#16121A` / `#1E1820`) around every unit so silhouettes pop cleanly against the sky at 60fps.
+- **Materials**: Oil-stained brown leather, riveted antique brass, patched warm canvas, crimson lacquer, cream silk, and textured fur coats (stripes, calico patches, Siamese points, Persian fluff, scruffy terrier tufts).
 - **Strictly Banned Clichés**:
   - No neon cyberpunk cyan/magenta glow or sci-fi laser aesthetics.
   - No glossy 3D plastic/toy renders or smooth airbrushed gradients without ink structure.
-  - No cold realistic military jets, gray steel stealth silhouettes, or generic bullet-hell geometric ships.
+  - No cold realistic military jets, gray steel stealth silhouettes, or generic geometric bullet-hell ships.
 
----
-
-## 3. Color Grammar & Bullet-Hell Readability (60–30–10)
+### 2.3 Color Grammar & Layer Contrast (60–30–10)
 
 | Layer | Budget | Palette & Purpose |
 | --- | --- | --- |
-| **Sky Arena** | 60% | Calm dusk-cobalt to warm plum horizon (`#0D1526` → `#162138` → `#262335`), faint brass compass lines, and drifting twilight/warm-amber clouds. Never competes with bullets. |
-| **Critters & Craft** | 30% | Warm natural fur palettes (ginger tabby, white/rust/charcoal calico, cream/espresso Siamese, russet terrier) with antique brass (`#D4A048`) and deep crimson (`#991B1B`). |
-| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson/amber-yarn/magenta-claw cores with pure ivory centers (hitboxes aligned tightly to solid visual cores); player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby's Focus hitbox is a truthful cyan/white `9.5px` fuselage + inner wing-root core. Friendly ground/sky AoEs (Napalm fire zones & Flak airburst rings) render strictly on an under-layer beneath enemies and enemy bullets. |
-
-- **Combat Visual Clarity Controls (HUD, Pause & Title)**:
-  - **Subtle Projectile & AoE Outlines**: Toggleable shape-hugging subtle **green** outline on player projectiles, shrapnel, arcs, and friendly AoEs (Napalm zones, Flak blasts) plus subtle **red** outline on enemy projectiles—preserving each projectile's silhouette and hue identity.
-  - **Player Shot Opacity Slider (`30%`–`100%`)**: Dims player projectiles, arcs, and friendly fire zones down to `30%` minimum while keeping all incoming enemy bullets at `100%` contrast.
+| **Sky Arena** | 60% | Calm, low-contrast backdrop (e.g., Twilight Airspace `#0D1526` → `#162138` → `#262335`), faint brass compass lines, and drifting clouds. Never competes with bullets. Future biome arcs must preserve this calm low-contrast luminance envelope. |
+| **Critters & Craft** | 30% | Warm natural fur palettes (ginger tabby, white/rust/charcoal calico, cream/espresso Siamese, gilded cream Persian, russet terrier) paired with antique brass (`#D4A048`) and deep crimson (`#991B1B`). |
+| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson, amber-yarn, or magenta-claw cores with pure ivory centers; player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby's Focus hitbox is a truthful cyan/white `9.5px` core. |
 
 ---
 
-## 4. Canonical Roster ("Cats First, Planes Second")
+## 3. Visual Clarity, Telegraphing & Combat Feel
 
-### Player — Barnaby the Winghound
-- **Concept**: Plucky, scruffy russet-brown terrier ace strapped into a compact riveted crimson-and-brass twin-wing harness.
-- **Key Tells**: Forward-pointing terrier snout, floppy ears, dark leather aviator cap, gleaming amber goggles, billowing cream silk scarf trailing behind, spinning brass nose prop.
-- **Orientation**: Drawn top-down facing **UP (12 o'clock)**; starts at the bottom of the arena facing incoming airspace.
+### 3.1 Non-Negotiable Canvas Layer Order
+Every frame renders in a strict depth stack so friendly explosions never blind the player to lethal shots:
+1. Outer bleed & Sky Arena (Biome gradient, compass rings, parallax clouds)
+2. **Sky Event Under-Layer** (Hold the Line beacon ring, Flak Barrage danger reticles, 360° Swarm edge chevrons)
+3. **Friendly AoE Under-Layer** (Napalm lingering fire zones, Flak airburst shock rings)
+4. Physical Loot Crates (with countdown arc)
+5. Cat Enemies & Boss Dreadnoughts (with hit-flash silhouettes)
+6. Player Projectiles & Arc Lightning Bolts
+7. Barnaby (with Shield shimmer, Ace's Silk Scarf evade ring, and `9.5px` Focus hitbox)
+8. **Enemy Projectiles** (always above friendly AoEs and player shots)
+9. Particles, Floating Combat Text, Aim Reticle, Arena Border & Touch Sticks
 
-### Enemy 1 — Tabby Scout ("Ginger Pouncer")
-- **Concept**: Fierce orange striped tabby stretched forward in a flying superman-pounce pose with outstretched claws/toe-beans.
-- **Aviation Gear**: Leather aviator goggles, tiny brass propeller clipped to a crimson collar, compact riveted cream-and-slate monoplane wings buckled across its back, striped tail rudder.
-- **Behavior**: Enters from top edge into a predictable horizontal sine patrol lane; fires **1 basic aimed crimson shot** on a measured cooldown.
+### 3.2 Player Visual Clarity Controls
+Accessible live in the HUD, Pause Menu, and Title Screen (persisted locally):
+- **Subtle Projectile & AoE Outlines**: Toggleable shape-hugging subtle **green** outline on player projectiles, shrapnel, arcs, and friendly AoEs, paired with subtle **red** outline on enemy projectiles—preserving each shot's silhouette and hue identity.
+- **Player Shot Opacity Slider (`30%`–`100%`)**: Dims player projectiles, arcs, and friendly fire zones down to `30%` minimum while keeping all incoming enemy bullets at `100%` contrast.
 
-### Enemy 2 — Calico Bomber ("Chonk Carrier")
-- **Concept**: Plump, round, grumpy tri-color calico cat (white, burnt-orange, charcoal patches) flying like a furry loaf-blimp.
-- **Aviation Gear**: Leather flight cap & goggles, stubby riveted biplane wings strapped to its chunky flanks with twin brass wing props, glowing amber-red yarn bombs tucked into its harness.
-- **Behavior**: Descends from top edge and cruises steadily side-to-side; fires a **twin parallel yarn-bomb salvo** with deliberate cooldowns.
+### 3.3 Fair Telegraphing & Grace Windows
+- **Sniper Sightlines**: Siamese Snipers lock a crisp crimson laser-sight telegraph before releasing fast claw-needles.
+- **Flak Artillery Reticles**: Flak Barrage renders expanding inner detonation fuses (`1.55s` countdown) with rotated rangefinder crosshairs before detonating.
+- **360° Swarm Entry Warnings**: Off-screen flanking spawns project pulsing directional edge chevrons `0.9s` in advance, enforce a `>= 220px` distance buffer from Barnaby, and grant a `0.65s` entry grace timer before enemies can fire.
+- **Truthful Hitboxes**: Enemy bullet hitboxes align tightly to solid visual cores; Barnaby's Focus core is an honest `9.5px` radius.
 
-### Enemy 3 — Siamese Sniper ("Razor Dart")
-- **Concept**: Sleek, slender cream-and-espresso Siamese hunter diving like a dart with swept-back dark ears and icy-blue eyes.
-- **Aviation Gear**: Gleaming brass targeting monocle, crimson leather harness, narrow swept dart-wings, shoulder-mounted brass sniper barrel, whipping dark tail.
-- **Behavior**: Takes a steady upper-sky perch, locks a crisp crimson sightline telegraph, fires a fast claw-needle shot (twin on Elites), then shifts lanes.
-
-### Boss — Baron von Whiskers ("Dread-Cat Dirigible")
-- **Concept**: Colossal imperious aristocratic cat warlord fused atop an armored brass-and-crimson cat-eared zeppelin dreadnought.
-- **Aviation Gear**: Spiked brass Pickelhaube helmet, golden monocle, giant curled brass mustache-whiskers, twin triple-barrel flank turrets, crimson tail fins.
-- **Behavior**: 3-phase top-sky dreadnought encounter with fair phase-shift clears and guaranteed high-rarity spoils.
-
-### Guidelines for Future Cat Squadrons
-Any future enemy added to *Winghound* must follow the same breed-archetype pattern:
-- **Breed = Role Silhouette** (e.g., *Sphynx Interceptor* = hairless speedster with twin turbo-ear intakes; *Maine Coon Carrier* = massive fluffy fortress launching kitten drones; *Tuxedo Duelist* = monocled fencing ace).
+### 3.4 Tactile Audio, Controls & UI Cleanliness
+- **Synthesized WebAudio Feedback**: Zero-dependency procedural WebAudio cues differentiate firing cadence, hits, crits, explosions, boss phase shifts, crate pickups, beacon secures, and Sky Event alerts (with global mute toggle `M`).
+- **Desktop & Mobile Parity**: WASD/Arrows + Mouse/Auto-Aim + Shift Focus on desktop; floating multi-touch virtual move/aim sticks + predictive velocity-leading auto-aim + Focus toggle + tap-to-swap Hangar on touch devices.
+- **Clean Player-Facing UI**: No raw telemetry spam or cluttered EHP spreadsheets in the Hangar. Hard defense caps (`85%`/`90%` Armor, `80%`/`85%` Evasion) reveal cleanly on hover/focus in the Defense Bay; internal EHP and tier grades remain strictly in dev balance reports.
 
 ---
 
-## 5. Asset Generation & Technical Sprite Pipeline
+## 4. Canonical Roster & Technical Sprite Pipeline
 
-All generated unit sprites **must** follow this exact specification so they integrate cleanly into the HTML5 Canvas 2D engine at 60fps:
+### 4.1 Shipped Roster
 
+- **Barnaby the Winghound (Player)**: Plucky scruffy russet terrier ace strapped into a riveted crimson-and-brass twin-wing harness with amber goggles, billowing cream silk scarf, and spinning brass nose prop. Drawn facing **UP (12 o'clock)**.
+- **Tabby Scout ("Ginger Pouncer")**: Fierce orange striped tabby in a superman-pounce pose with riveted cream-and-slate monoplane wings and collar prop. Enters into readable sine patrol lanes; fires **1 aimed crimson shot** (`14` base dmg).
+- **Calico Bomber ("Chonk Carrier")**: Plump tri-color calico flying like a furry loaf-blimp with stubby biplane wings and twin props. Cruises steadily side-to-side; fires a **twin parallel yarn-bomb salvo** (`26` base dmg).
+- **Siamese Sniper ("Razor Dart")**: Sleek cream-and-espresso Siamese diving like a dart with a brass targeting monocle and shoulder sniper barrel. Perches high, locks a sightline telegraph, and fires a **fast heavy claw-needle** (`44` base dmg; twin on Elites).
+- **Gilded Persian ("Treasure Cat")**: Lavishly pampered cream-and-gold Persian smuggler strapped to an overloaded brass-and-velvet cargo harness overflowing with loot pouches. Drifts slowly from one side of the arena to the other during the *Treasure Cat* Sky Event—zero body-collision damage, chunky Boss-tier HP check (`420` base HP), non-punitive escape if missed, and canonical Boss-tier spoils if downed.
+- **Baron von Whiskers ("Dread-Cat Dirigible")**: Colossal aristocratic cat warlord in a spiked brass Pickelhaube helmet and golden monocle fused atop a brass-and-crimson cat-eared zeppelin dreadnought. 3-phase top-sky boss encounter (`24` spread / `48` heavy base dmg) with phase-shift bullet clears and guaranteed high-rarity spoils.
+
+### 4.2 Guidelines for Future Cat Squadrons
+Every future enemy added across new campaign arcs must follow **Breed = Role Silhouette**:
+- *Sphynx Interceptor*: Hairless high-speed flanker with twin turbo-ear intakes.
+- *Maine Coon Carrier*: Massive fluffy fortress launching miniature kitten drones.
+- *Tuxedo Duelist*: Monocled fencing ace weaving sweeping curved volleys.
+- *Scottish Fold Mortar*: Compact round artillery cat lobbing telegraphed high-arc shells.
+
+### 4.3 Technical Sprite Pipeline
 1. **Orientation Contract**:
-   - **Enemies & Bosses**: Top-down overhead sprite facing straight **DOWN (6 o'clock)** so the cat's face, ears, goggles, and whiskers face Barnaby right-side up. Rendered with `ctx.rotate(enemy.angle - Math.PI / 2)`.
-   - **Player (Barnaby)**: Top-down overhead sprite facing straight **UP (12 o'clock)**. Rendered with `ctx.rotate(player.aimAngle + Math.PI / 2)`.
+   - **Enemies & Bosses**: Top-down overhead sprite facing straight **DOWN (6 o'clock)** so the cat's face, ears, goggles, and whiskers face Barnaby right-side up (`ctx.rotate(enemy.angle - Math.PI / 2)`).
+   - **Player (Barnaby)**: Top-down overhead sprite facing straight **UP (12 o'clock)** (`ctx.rotate(player.aimAngle + Math.PI / 2)`).
 2. **Chroma-Key Isolation Rule**:
-   - Generate on a **completely flat, solid, uniform pure chroma-key green (`#00FF00`)** background with zero cast shadows, no sky, no clouds, no gradient, and generous edge margins.
-   - **Zero Green Inside Subject**: Explicitly forbid green anywhere on the animal or gear (always use amber/gold or icy-blue eyes, never green eyes or green scarves).
-3. **Runtime Alpha Extraction (`src/game/sprites.ts`)**:
-   - Loaded via **relative paths** (`./src/assets/images/...`) so both local dev and GitHub Pages subfolder deployments resolve cleanly.
-   - Processed once at load time through green-excess chroma-keying + edge green-despill + tight bounding-box crop + pre-baked pure-white hit-flash silhouette canvas.
-   - Procedural Canvas fallbacks remain wired so zero frames ever render blank before load completion.
-
-### Canonical Asset Registry
+   - Generate on a **flat, solid, uniform pure chroma-key green (`#00FF00`)** background with zero cast shadows, no sky, no clouds, no gradient, and generous margins.
+   - **Zero Green Inside Subject**: Never place green on fur, eyes, scarves, or brass gear (always use amber/gold or icy-blue eyes).
+3. **Runtime Alpha Extraction**:
+   - Loaded via relative asset paths (`./src/assets/images/...`) for clean local and subfolder deployments.
+   - Processed once at load time via green-excess chroma-keying + edge green-despill + tight bounding-box crop + pre-baked pure-white hit-flash silhouette canvas. Procedural Canvas fallbacks always remain wired so zero frames render blank.
 
 | Unit / Slot | File Path (Relative) | Aspect | Facing |
 | --- | --- | --- | --- |
@@ -116,61 +162,224 @@ All generated unit sprites **must** follow this exact specification so they inte
 
 ---
 
-## 6. Core Gameplay & Progression Pillars
+# Part III · Current Systems & Mechanical Rules
 
-- **Weapon Chassis + Ordered Ordnance Chain**: First-class weapon chassis (`Standard` → `Brass-Forged` → `Ace-Grade` → `Legendary`) define slot count (3–8 slots; 3–4 common, 8 rare below Legendary), base stats, and `0–3` randomly locked innate modules. Starter weapon is a single 3-slot Open Frame (`Sopwith Twin-Rivet Mk.I`); dropped weapons carry only their locked modules (never loose pre-attached modifiers).
-- **Physical Loot Pressure**: No automatic wave-clear or map-wide loot vacuum—Barnaby must physically fly through danger to snatch dropped crates before their countdown arcs expire.
-- **Readable Escalation**: Player spawns at the bottom facing up; cat squadrons enter from the top in readable lanes with fair early projectile volume (Tabby: 1 shot, Calico: 2 shots) scaling into bullet-hell curtains by Wave 5.
-- **Desktop & Mobile Parity**: WASD/Arrows + Mouse/Auto-Aim + Shift Focus on desktop; floating virtual move/aim sticks + predictive velocity-lead auto-aim + bottom-right Focus toggle + tap-to-swap Hangar on touch devices.
+## 5. Ordnance Chain Architecture, Cadence & Overcharge
 
----
+### 5.1 Weapon Chassis & Locked Slots
+- **Chassis Tiers**: `Standard` → `Brass-Forged` → `Ace-Grade` → `Legendary` define slot count (`3–8` slots; `3–4` common, `8` rare below Legendary), base stat multipliers (`damageMult`, `cadenceMult`, `velocityMult`, `spreadDeg`, `overchargeBonus`), and `0–3` contiguous leading locked innate modules.
+- **Starter & Drop Integrity**: Starter weapon is a 3-slot Open Frame (`Sopwith Twin-Rivet Mk.I`). Dropped weapons carry only their locked modules (never loose pre-attached gear) and never lock a modifier, multicast, or trigger without a valid following open slot or locked projectile (`+1` iLvl / power incentive is validated by a 1,000-sample fuzzer).
 
-## 7. Ordnance Scaling & Automated Balance Governance
+### 5.2 Deterministic Left-to-Right Chain Compilation
+- **Strict Forward Semantics**: Modifiers and multicasts strictly apply forward (never backward unless a future module explicitly sets `applyDirection: 'backward'`). Trailing modifiers never wrap around the weapon and add zero cooldown overhead.
+- **Intervening Modifiers Before Triggers**: `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` attaches `Trigger` cleanly onto `Proj 1` while forwarding the intervening modifiers strictly onto `Proj 2`—with zero phantom mid-chain `Brass Primer` shots.
+- **Parent-to-Child Multiplier Inheritance**: Every projectile carries its accumulated `chainDamageMult` into triggered children (`child.chainDamageMult = parent.chainDamageMult × triggerMult × childModifiers`), capped at `MAX_CHAIN_DEPTH = 3`. Chassis `baseStats.damageMult` applies cleanly **once** per projectile (never double-compounded).
+- **Unified Weapon Cadence & Trigger Drag**: Each compiled cast block computes its own `castInterval` from the projectile's base cast time, modifier rate multipliers, and weapon `cadenceMult` (`0.065s` floor; Napalm raw floor `0.38s`). Triggered heavy child payloads contribute `55%` of their excess cast time above `0.20s` as **trigger cast-time drag** onto the parent block, keeping fast primers from bypassing slow heavy-payload cast times for free.
 
-- **Parent-to-Child Multiplier Inheritance**: Every projectile carries its accumulated `chainDamageMult` (from upstream modifiers, multicasts, and triggers) into every child projectile it triggers (`child.chainDamageMult = parent.chainDamageMult × triggerMult × childModifiers`). Weapon chassis `baseStats.damageMult` applies cleanly **once** per projectile.
-- **Strict Left-to-Right Forward Rules**: Modifiers and multicasts strictly apply forward (never backward onto a preceding projectile unless a future module explicitly sets `applyDirection: 'backward'`). Intervening `[Modifier/Multicast] + [Trigger]` between two projectiles resolves `Trigger` internally onto the preceding projectile while forwarding the modifier strictly onto the triggered projectile, with zero mid-chain phantom `Brass Primer` shots and zero end-of-weapon wrap-around. Dropped weapons never lock a modifier, multicast, or trigger without a following open slot or locked projectile.
-- **Six Distinct Projectile Identities**:
-  - **Rivet Bolt (`RVT`)**: Accelerating marksman slug (`+18%` speed over `0.35s`, `1.8°` spread) with a `22%` Deadeye Crit chance (`1.65×` damage).
-  - **Flak Canister (`FLK`)**: Proximity-fused airburst shell (`34px` fuse, `68px` radial blast) that sprays `4` short-range non-triggering brass shrapnel splinters (`30%` dmg each).
-  - **Incendiary Flare (`FLR`)**: Fast precision flare that applies non-stacking **Ignite** (`3.0s`, `55%` hit dmg/s; highest burn wins & refreshes) and deals `+20%` Flare-Up direct damage vs. already-burning cats.
-  - **Arc Spark (`ARC`)**: Ultra-fast magneto-bolt chaining jagged lightning to up to `2` nearby cats (`145px`, `0.75×` falloff, non-triggering) or discharging `+15%` Static Overload against lone targets.
-  - **Sawtooth Disc (`SAW`)**: Armor-piercing ricochet blade (`2` pierce, `3` bounces) that clears its enemy hit-lock on wall bounce and ramps `+20%` damage + `+12%` speed per bounce (max `3` stacks).
-  - **Napalm Canister (`NAP`)**: AoE-leaning fuel drum with low direct hit (`13` base) that bursts on impact or fuse expiry into an `84px` lingering fire zone (`3.0s`, `165%` dmg/s, `0.25s` ticks; radius soft-capped at `115px`). Overlapping zones per enemy evaluate the top 3 clouds with **dampened multicast overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)` so multicast blankets lanes in swarms without melting lone bosses.
-- **Two Role Categories + S–D Grading**: All combinations are evaluated across **Single-Target (Boss)** (1 target, `0%` On-Kill uptime, realistic spread hit-rate, non-stacking Ignite & `1.45×` Napalm overlap cap) and **Swarm (Wave Clear)** (5-cat formation, pierce, airburst/shrapnel, chain lightning, multi-lane Napalm coverage, and kill-rate-scaled On-Kill procs) and graded `S+ / S / A / B / C / D` per slot bracket (`3-slot`, `4–5-slot`, `6–8-slot`).
-- **Mandatory Dev Check (`npm run balance`)**: Whenever new modules, triggers, multipliers, weapon chassis, Power Cubes, or Relics are added or tuned, run `npm run balance` to execute regression invariants, refresh `BALANCE_REPORT.md`, and inspect meta health and outliers before shipping.
+### 5.3 Overcharge Compression (60fps "Controlled Game-Breaking")
+- The simulation enforces fixed zero-GC object pools (`2,000` player bullets, `140` max player spawns/frame).
+- When a deep multicast/trigger cascade exceeds either the per-frame spawn budget or active pool, **Overcharge Compression** kicks in automatically instead of dropping damage or tanking FPS:
+  - Remaining requested projectiles are compressed into the available budget (or folded into an active nearby projectile) with full damage preserved **plus** the chassis' `overchargeBonus`.
+  - Compressed shots visually ignite in **emerald Overcharge** (scaling up to level 4), rewarding players for pushing wild cascades while locking 60fps performance.
 
----
+### 5.4 Six Canonical Projectile Identities
 
-## 8. Airframe Defense Architecture (Path of Exile-Inspired)
-
-- **Three Defense Pillars + Scalable Hull (Hover-Only Cap Display)**:
-  - **Hull HP**: `100` base Hull HP, scaling via Hull cubes, active cube synergies, and relics; enemy attacks scale directly with **Enemy Level** (`1.18^(Lv-1)` damage and accuracy) from base Lv 1 profiles (`Tabby 14`, `Calico 24`, `Siamese Sniper 38`, `Baron 16/32` → `~43/86` at Wave 5 Lv 7).
-  - **Armor**: PoE hit-size formula `clamp(armor / (armor + 8 × dmg), 0, cap)` (`85%` base cap, `90%` max with *Ironclad Bulwark*, revealed cleanly on hover in Defense Bay).
-  - **Evasion**: PoE deterministic entropy counter `clamp(evasion / (evasion + accuracy), 0, cap)` (`80%` base cap, `85%` max with *Ghostwing Gyroscope*, revealed cleanly on hover in Defense Bay).
-  - **Energy Shield**: Regenerating HP buffer absorbing post-Armor hits first and recharging after a delay out of fire (`3.5s` base).
-- **Zero-Start Progression + Opt-In Preflight Test Kit**: Normal sorties always start from `0` Power Cubes and `0` Legendary Relics (earned via physical sky drops starting Wave 1). Preflight offers a non-default `Test Kit` toggle (pre-loaded with `iLvl 3` showcase cubes) for rapid experimentation.
-- **Extensible Power Cube Matrix (`rows × cols`, starting `3×3`) — Cube-Owned Synergies**:
-  - No global grid line rules: spatial synergy traits belong directly to individual Power Cubes (rarity-scaled roll chance `25%–85%` across 12 grid-size-agnostic spatial traits covering adjacency, corners, interior cells, edges, and row/column type variety), illuminating in gold when active.
-  - Cubes that roll **without** a synergy trait become **High-Output Plain Cubes** (`+25%` stronger raw base stats), keeping placement-free or mono-stat stacking genuinely viable alongside spatial synergy puzzles.
-- **3 Legendary Defensive Relic Slots (Boss-Only Rare Drops)**: Curated catalog of 9 unique relics (5 route keystones + 4 standalone safeguards; max 1 copy equipped per unique relic; `0%` from standard/elite enemies and `8%` chance on Boss kills for long-term chase pacing; *Ace's Silk Scarf* auto-evade on `25s` cooldown; *Clockwork Siphon* 25%-chance modest kill restore).
-- **Internal EHP & Defense Tiers**: Swarm EHP, Heavy/Boss EHP, Max Safe Hit, and `S+ / S / A / B / C / D` Defense Tiers are tracked **internally** in `defenseCompiler.ts` and `BALANCE_REPORT.md` (not displayed in player-facing Hangar UI).
+| Code | Projectile | Signature Role & Guardrail |
+| --- | --- | --- |
+| `RVT` | **Rivet Bolt** | Accelerating precision slug (`+18%` speed over `0.35s`, `1.8°` spread) with `22%` Deadeye Crit (`1.65×` dmg). Single-target & trigger primer backbone. |
+| `FLK` | **Flak Canister** | Proximity-fused airburst shell (`34px` fuse, `68px` radial blast) spraying `4` short-range non-triggering shrapnel splinters (`30%` dmg each). |
+| `FLR` | **Incendiary Flare** | Fast flare applying non-stacking **Ignite** (`3.0s`, `55%` hit dmg/s; strongest burn wins & refreshes) + `+20%` Flare-Up bonus vs. burning targets. |
+| `ARC` | **Arc Spark** | Ultra-fast magneto-bolt chaining jagged lightning to `2` nearby cats (`145px`, `0.75×` falloff, non-triggering) or `+15%` Static Overload vs. lone targets. |
+| `SAW` | **Sawtooth Disc** | Piercing ricochet blade (`2` pierce, `3` wall bounces) clearing enemy hit-lock per bounce and ramping `+20%` dmg + `+12%` speed per bounce (max `3` stacks). |
+| `NAP` | **Napalm Canister** | Fuel drum bursting into a lingering fire zone (`3.0s`, `0.25s` ticks, soft-capped at `115px` radius). Overlapping zones per enemy evaluate the top 3 clouds with **dampened overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)`—blanketing swarms without melting lone bosses. |
 
 ---
 
-## 9. Enemy Levels, Item Levels & Tightened Loot Economy
+## 6. Airframe Defense Architecture (Path of Exile-Inspired)
 
-- **Direct Enemy Level ↔ Item Level Coupling**:
-  - Regular squadron enemies spawn at **Wave Level** (`Wave N → Lv N`), Elite Aces spawn at **`Wave N + 1`**, and Boss Dreadnoughts spawn at **`Wave N + 2`** (e.g., Wave 5 *Baron von Whiskers* spawns at **`Lv 7`**).
-  - Enemy HP (`1.25^(Lv-1)` across campaign Lv 1–7, ramping `+65%/Lv` at Lv 8+ Endless tiers), Attack Damage (`1.18^(Lv-1)`), and Attack Accuracy (`1.18^(Lv-1)`) all derive from Enemy Level (`src/game/progression.ts`).
-  - Every dropped **Weapon Chassis** (including its locked innate modules), **Ordnance Module**, and **Power Cube** strictly inherits **`itemLevel = enemy.level`**.
-  - **Timeless Relics Exception**: Boss-only **Legendary Defensive Relics** are excluded from Item Level scaling and remain timeless rule-benders across all waves.
-- **Rarity vs. Item Level Power Ladder**:
-  - Rarity names remain canonical Winghound tiers: **`Standard` (`1.00×`)**, **`Brass-Forged` (`1.14×`)**, **`Ace-Grade` (`1.30×`)**, and **`Legendary` (`1.48×`)** (~14% per step).
-  - Item Level compounds at **`+20%` per level** (`1.20^(iLvl-1)`), guaranteeing that **`iLvl (L+1)` of Rarity `R`** is strictly stronger than **`iLvl L` of Rarity `R`** (`+20%`) **and** slightly stronger than **`iLvl L` of Rarity `R+1`** (`+5.2%–5.4%`) across all 27 scalable item archetypes (verified by `npm run balance`).
-- **Tightened Physical Loot Economy**:
-  - **Regular Squadron**: Low drop cadence (`4.5%` Tabby Scout, `5.5%` Siamese Sniper, `6.0%` Calico Bomber), heavily weighted toward `Standard` (`78%`) and `Brass-Forged` (`20%`), with `2%` `Ace-Grade` and **`0%` `Legendary`**.
-  - **Elite Aces (`Wave + 1` iLvl)**: `25%` drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
-  - **Boss Dreadnoughts (`Wave + 2` iLvl)**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`35%` chance for a 2nd bonus drop** (`15%` Standard / `55%` Brass / `26%` Ace / `4%` Legendary) + independent **`8%` chance** for a timeless Boss-only Legendary Relic.
-- **Endless Escalation *(Placeholder Endgame Mode)***:
-  - *Note*: **Endless Escalation** (waves past Wave 5) is currently a **placeholder** roadmap target rather than a playable mode. The level formulas and `BALANCE_REPORT.md` validate scaling cleanly through `Wave 10 / Lv 12` so future Endless waves plug in without rebalancing the core curve.
+- **Three Defense Pillars + Scalable Hull (Hard Caps Strictly `< 100%`)**:
+  - **Hull HP**: `100` base Hull HP, scaling via Hull cubes, synergies, and relics. A zero-cube Wave 1 pilot survives `>= 6` Tabby Scout hits (`7.1` hits) so pure dodging works early.
+  - **Armor**: PoE hit-size diminishing-returns formula `clamp(armor / (armor + 8 × dmg), 0, cap)` (`85%` base cap, `90%` with *Ironclad Bulwark*). Crushes rapid light pellets; scales cleanly against heavy sniper/boss hits.
+  - **Evasion**: PoE deterministic entropy counter `clamp(evasion / (evasion + accuracy), 0, cap)` (`80%` base cap, `85%` with *Ghostwing Gyroscope*). Eliminates unlucky multi-hit streaks while guaranteeing hits eventually land.
+  - **Energy Shield**: Regenerating HP buffer absorbing post-Armor hits first, beginning recharge at `16%/s` base after `3.8s` out of fire (`1.0s` minimum floor).
+- **Zero-Start Progression + Opt-In Test Kit**: Standard sorties begin with `0` Power Cubes and `0` Relics. Preflight offers a non-default `Test Kit` toggle (pre-loaded with `iLvl 3` showcase cubes) for sandbox testing.
+- **Extensible Power Cube Matrix (`rows × cols`, currently `3×3`, validated up to `4×4`)**:
+  - **Cube-Owned Spatial Synergies**: No hidden global board rules—synergy traits belong directly to dropped Power Cubes (`25%` Standard → `85%` Legendary roll chance across 12 grid-size-agnostic spatial traits) and glow gold when active.
+  - **High-Output Plain Cubes**: Cubes rolling *without* a synergy trait gain `+25%` stronger raw base stats, ensuring placement-free or mono-stat builds stay genuinely competitive (`A` tier) alongside spatial puzzle grids.
+- **3 Timeless Legendary Relic Slots (Boss-Only Rare Drops)**:
+  - Curated catalog of 9 unique rule-bending Relics (5 route keystones + 4 standalone safeguards; max 1 copy equipped per unique relic).
+  - `0%` drop rate from regular/elite enemies; `8%` independent roll on Boss defeats (`<= 10%` invariant) to anchor long-term chase pacing. Relics have **no Item Level** and never expire in value.
 
+---
+
+## 7. Boss-Tier Levels, Item Levels & Tightened Loot Economy
+
+### 7.1 5-Wave Boss-Tier Level Coupling
+Enemy Level and dropped Item Level are locked cleanly to **5-wave Boss Tiers** rather than fluctuating wave-by-wave:
+
+| Tier / Waves | Enemy & Drop Level | Scaling vs. Lv 1 (HP / Dmg / Acc) | Design Role |
+| --- | --- | --- | --- |
+| **Campaign (W1–W5)** | **Lv 1 (`iLvl 1`)** | `1.00×` / `1.00×` / `1.00×` | Onboarding through Baron von Whiskers; starter kit + `iLvl 1` Brass/Ace upgrades win cleanly. |
+| **Endless Tier 2 (W6–W10)** | **Lv 2 (`iLvl 2`)** | `2.05×` / `1.42×` / `1.32×` | Immediate post-Campaign check demanding upgraded chains & active defense layers. |
+| **Endless Tier 3 (W11–W15)** | **Lv 3 (`iLvl 3`)** | `4.20×` / `2.02×` / `1.74×` | Harsh mid-endless wall; rewards synergy grids and multi-block ordnance combos. |
+| **Endless Tier 5 (W21–W25)** | **Lv 5 (`iLvl 5`)** | `17.66×` / `4.07×` / `3.04×` | Unmitigated hulls are 1-shot by heavies; starter kits cannot brute-force; true gear + theorycraft test. |
+
+- **Formula**: `enemyLevel = floor((wave - 1) / 5) + 1`. Every Weapon Chassis (including its locked innate modules), Ordnance Module, and Power Cube strictly inherits `itemLevel = enemy.level`. Elites (`2.0×` HP, `1.18×` dmg, `1.15×` acc) and Bosses reward higher drop rates and rarities within their tier rather than jumping `iLvl` early.
+- **Harsh Per-Tier Scaling**: `HP = 2.05^(Lv - 1)`, `Damage = 1.42^(Lv - 1)`, `Accuracy = 1.32^(Lv - 1)`.
+- **Item Power Ladder**:
+  - Rarity multipliers: `Standard (1.00×)` → `Brass-Forged (1.14×)` → `Ace-Grade (1.30×)` → `Legendary (1.48×)` (`~14%` per step).
+  - Item Level compounds at `+20%` per level (`1.20^(iLvl - 1)`), with strictly monotonic sub-linear scaling (`power^0.25`) on multiplicative slots and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+1, R) > iLvl (L, R+1) > iLvl (L, R)` holds deterministically across all 27 scalable archetypes.
+
+### 7.2 Tightened Physical Loot Economy
+Across a 5-wave tier (~29 regular mobs, ~3 elites, 1 boss), pilots average `~3.6` gear drops total:
+- **Regular Squadron**: `4.5%` Tabby / `5.5%` Siamese / `6.0%` Calico (`78%` Standard / `20%` Brass / `2%` Ace / **`0%` Legendary**).
+- **Elite Aces**: `25%` drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
+- **Boss Dreadnoughts**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`35%` chance for a 2nd bonus drop** (`15%` Standard / `55%` Brass / `26%` Ace / `4%` Legendary) + independent **`8%` chance** for a timeless Boss-only Legendary Relic.
+
+---
+
+## 8. Sky Events (Wave Modifiers) Design Rules
+
+Sky Events inject mid-wave tactical variety, spatial pressure, and risk-reward loot spikes into non-boss waves.
+
+### 8.1 Pacing & Eligibility Rules
+- **Wave 1 is always clean**: Zero modifiers on Wave 1 so onboarding stays readable.
+- **Boss waves (`wave % 5 === 0`) are always pure**: Boss Dreadnoughts stand on their own without stacked modifier clutter.
+- **Middle Waves (`W2–W4`, `W6–W9`, …)**: `65%` roll chance per wave, never repeating the previous modifier back-to-back, with a campaign pity guarantee ensuring at least `2` distinct Sky Events fire across Waves 2–4.
+
+### 8.2 Shipped Sky Events Roster
+
+| Sky Event | Tactical Twist | Risk / Intensity | Loot Payoff |
+| --- | --- | --- | --- |
+| **Hold the Line** | Stay inside an airspace compass beacon for `18s` cumulative hold time (`3` escalating intensity tiers). | Escalating reinforcements + guaranteed Tier-3 Elite. | `+50%` drops, `0.32` luck boost, guaranteed Brass+ cache on 100%. |
+| **Treasure Cat** | Intercept the crossing **Gilded Persian** before it drifts off-screen. | `+25%` enemy count, faster spawns. | **Canonical Boss-tier spoils** from the Gilded Persian (no redundant global drop boost). |
+| **360° Swarm** | Hostiles flank from all 4 edges with `0.9s` advance chevrons & `>= 220px` player buffer. | `+30%` enemy count, brisker cadence (`0.82×` delay). | `+65%` drops, `0.35` luck boost, guaranteed Brass+ cache. |
+| **Ace Squadron** | Multiple veteran Elite Aces (`2` on W2–3, `3` on W4+) hunt in formation. | Higher burst damage & accuracy pressure. | Extra Elite drops, `+35%` drops, `0.30` luck boost. |
+| **Flak Barrage** | Anti-air artillery brackets the arena with `2–3` telegraphed blast rings (`1.55s` fuse). | Spatial denial + Calico-tier blast damage. | `+75%` drops, `0.40` luck boost, guaranteed Brass+ cache. |
+
+### 8.3 Non-Punitive vs. Punitive Modifier Separation
+- **Standard Sky Events are non-punitive**: Leaving the *Hold the Line* beacon pauses charge cleanly rather than draining it; letting the *Treasure Cat* escape simply forfeits its spoils without spawning penalty waves.
+- **Punitive / Decay Rules Belong to Separate Modifiers**: High-stakes fail-state mechanics (such as decaying capture progress, hull-drain storms, or bounty-escape ambushes) must always be designed as **distinct, explicitly telegraphed Sky Events** with commensurately higher loot payoffs—never hidden inside baseline events.
+
+---
+
+# Part IV · Governance, Extensibility & Future Vision
+
+## 9. New-Content Fitness Gate (Balance & Weird-Interaction Checklist)
+
+Because *Winghound*'s combinatory weapon chain and spatial defense grid multiply in complexity with every new piece, **every new projectile, modifier, trigger, chassis, cube trait, relic, enemy, or Sky Event must pass this 5-step gate before shipping**:
+
+1. **Distinct Role & Non-Overlap Check**
+   - What build archetype, tactical problem, or encounter shape does this unlock that existing items do not?
+   - Does it create a genuine *trade-off* (cast speed vs. area, single-target vs. swarm, risk vs. payoff) rather than strictly power-creeping an existing staple?
+2. **Weird-Interaction Audit (Combinatory Stress Test)**
+   - **Chain & Trigger Edge Cases**: Test with `[6-Way Nova]`, `[Tri-Fan]`, `[Heavy Payload]`, `[Pierce]`, `[Bounce]`, and nested `Depth 0 → 1 → 2` triggers (`On-Hit`, `On-Kill`, `Delayed Fuse`). Does a fast primer let a slow nuke bypass cast-time drag? Does an infinite loop or exponential `O(N²)` hit explosion occur?
+   - **Single-Target vs. Swarm Split**: If it has AoE, pierce, bounce, or DoT, verify it cannot collapse both Boss DPS and Swarm Clear into one unbeatable staple (apply overlap dampening or non-stacking rules where appropriate).
+   - **Overcharge & 60fps Stress**: Verify peak multicast + trigger combinations stay smoothly within the `2,000` bullet pool / `140` per-frame spawn cap and degrade gracefully into Overcharge Compression.
+   - **Defense & Hard-Cap Integrity**: Confirm no new Relic or Cube synergy can push Armor or Evasion to `100%`, bypass entropy, or create infinite invulnerability loops.
+   - **Locked-Slot Legality**: Confirm dropped chassis generation never creates dead/illegal locked combinations.
+3. **Automated Balance Lab (`npm run balance`)**
+   - Run `npm run balance` to execute all regression invariants (currently `20/20`) and regenerate `BALANCE_REPORT.md`.
+   - Add at least one new regression invariant for any brand-new mechanic (e.g., a new damage-over-time rule, trigger condition, or defense cap interaction).
+   - Review the **Balance Alerts** section (Overcharge saturation, dominant staple frequency, and unused module rates) so new content narrows—not widens—meta skew.
+4. **Critter Identity & Visual Readability Check**
+   - Units pass the 70/30 critter-first silhouette test, 1930s gouache + dark ink style, top-down orientation contract, and zero-green chroma-key isolation rule.
+   - Friendly AoEs and Sky Event indicators render strictly on under-layers beneath enemies and enemy bullets, and respect the outline toggle and player-shot opacity slider.
+5. **Loot Economy Alignment**
+   - Verify the addition does not dilute or flood the `~3.6` drops per 5-wave tier cadence or bypass Boss-only Relic scarcity (`<= 10%`).
+
+---
+
+## 10. Pluggable Architecture & Extension Seams
+
+The codebase is structured around explicit, data-driven registries so future content plugs in without modifying core simulation loops or UI shells:
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                       WINGHOUND EXTENSION SEAMS                         │
+├───────────────────────┬────────────────────────┬────────────────────────┤
+│  BIOMES / ACTS        │  ENEMIES & BOSSES      │  SKY EVENTS            │
+│  (biomes.ts)          │  (enemyRegistry.ts)    │  (waveModifiers.ts)    │
+│  • Sky palette & fog  │  • Spawn & scaling     │  • Wave setup & queue  │
+│  • Wave roster picker │  • AI & boss phases    │  • Per-frame hazards   │
+│  • Boss cadence/name  │  • Death / spoils hook │  • Clear-blocking flag │
+│  • Banner copy        │  • Sprite & fallback   │  • HUD & under-layer   │
+├───────────────────────┴────────────────────────┴────────────────────────┤
+│  ORDNANCE & DEFENSE COMPILERS                                           │
+│  • catalog.ts + chainCompiler.ts + ordnanceCombat.ts (projectiles/mods) │
+│  • defenseCatalog.ts + defenseCompiler.ts (N×M cube grids & relics)     │
+│  • progression.ts (tier level math, scaling curves & drop tables)       │
+├─────────────────────────────────────────────────────────────────────────┤
+│  VERIFICATION HARNESS                                                   │
+│  • balanceAnalyzer.ts + scripts/balance.ts (npm run balance invariants) │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Adding a Campaign Arc / Biome**: Register a new `BiomeActConfig` in `BIOME_ACT_REGISTRY` defining its calm 60%-budget sky stops, cloud RGBs, wave roster weights, cadence curves, and signature Boss Dreadnought.
+- **Adding a Cat Enemy or Boss**: Register a new `EnemyArchetypeHandler` in `ENEMY_ARCHETYPES`, add its base HP in `progression.ts` and attack profile in `defenseCompiler.ts`, and drop in its downward-facing chroma-key sprite.
+- **Adding a Sky Event**: Add metadata to `WAVE_MODIFIERS` and register one self-contained `WaveModifierHandler` in `WAVE_MODIFIER_HANDLERS` (handling setup, edge selection, per-frame hazards, HUD state, and under-layer rendering).
+- **Adding Projectiles, Modifiers, Triggers, Cubes, or Relics**: Declare blueprints in `catalog.ts` / `defenseCatalog.ts`, wire runtime effects in `ordnanceCombat.ts` / `defenseCompiler.ts`, and lock down invariants in `balanceAnalyzer.ts`.
+
+---
+
+## 11. Future Vision: Story Arcs, Meta-Progression & Endgame iLvl
+
+This section captures *Winghound*'s long-term product direction. Where final mechanics are not yet locked, each pillar lays out **hard design principles**, **candidate options**, and **open design questions** to guide future prototyping without prematurely constraining iteration.
+
+### 11.1 Story Arc Campaign: iLvl Progression, Target Farms & Staged Unlocks
+Long-term, *Winghound* splits into two distinct ways to fly: a structured **Story Arc Campaign** with escalating skies, repeatable target farms, and progressive item unlocks—and **Endless Escalation**, which keeps the full catalog unlocked from the first wave as a pure theorycrafting sandbox.
+
+- **Design Principles**:
+  - **Every Story Act is a distinct iLvl rung and mechanical chapter**: Advancing across Acts climbs the Boss-Tier Item Level ladder (`Act I → iLvl 1`, `Act II → iLvl 2`, `Act III → iLvl 3`, …), pairing each tier with a calm 60%-budget biome palette, 1–2 signature cat breeds, arc-flavored Sky Events, and a bespoke multi-phase Boss Dreadnought.
+  - **Intentional walls backed by repeatable target farms**: Players should expect to hit genuine difficulty walls between Acts and **intentionally replay earlier Acts, Bosses, or Sky Events** to target-farm missing chassis archetypes, higher-rarity synergy cubes, or Boss-specific Relics before pushing onward.
+  - **Staged Item Unlocks in Story Mode**: Not every weapon chassis, projectile, modifier, trigger, cube synergy, or Relic should be available on Wave 1 of the Story Campaign. Gating deeper combinatory toys behind Act clears, Boss defeats, and campaign milestones keeps early Hangar choices legible and makes every new Act feel like a fresh toolbox expansion.
+  - **Endless Mode stays fully unlocked**: In Endless, **all weapons, projectiles, modifiers, triggers, cubes, and Relics are unlocked from the start**, preserving an unrestricted high-ceiling theorycrafting playground without forcing veterans to re-unlock staples.
+
+| Story Act | Sky Biome & Feline Threat | iLvl Band | Staged Unlock Additions (Candidate) | Target-Farm Focus |
+| --- | --- | --- | --- | --- |
+| **Act I · Twilight Airspace** *(Shipped)* | Dusk cobalt-plum sky; Tabby, Calico, Siamese; **Baron von Whiskers** | `iLvl 1` | Core chassis (`3–5` slots), `RVT`, `FLK`, `FLR`, basic modifiers, `On-Hit` trigger, `3×3` cube matrix, starter Relics | Reliable starter chassis, Armor/Hull cubes, Baron's flagship Relics |
+| **Act II · Dawn Foundry Skies** *(Planned)* | Warm amber cloudsea; *Sphynx Interceptors*, *Scottish Fold Mortars*; Industrial Carrier Boss | `iLvl 2` | `SAW`, `ARC`, `Multi-Fan` / `Bounce` / `Pierce` modifiers, `Delayed Fuse` trigger, mid-tier `5–6` slot chassis | Ricochet & chain-lightning modules, Evasion/Shield cubes, Carrier Relics |
+| **Act III · Stormfront Alpine Peaks** *(Planned)* | Slate storm skies & wind/lightning Sky Events; *Maine Coon Carriers*, *Tuxedo Duelists*; Storm Dreadnought | `iLvl 3` | `NAP`, `6-Way Nova`, `On-Kill` trigger, rare `7–8` slot frames, `4×4` grid expansion milestone, high-risk punitive Sky Events | High-slot Legendary chassis, AoE/trigger capstone combos, Storm Boss Relics |
+| **Act IV+ · Imperial Cat-Capital** *(Planned)* | High-altitude crimson aurora; elite combined arms & multi-stage Armada Flagship | `iLvl 4+` | Pinnacle chassis archetypes, double-modifier Sky Events, chase Relics | Pinnacle target farms & Endgame transition |
+
+- **Candidate Target-Farm Structures**:
+  - *Option A — Sortie Flight Map*: A world map showing unlocked Story Acts, each listing its `iLvl` tier, Boss Dreadnought, weighted drop tags (e.g., "Higher Sawtooth & Evasion drop weight"), and Boss-specific Relic pool so players can deliberately pick where to grind.
+  - *Option B — Act Checkpoints + Boss Rematch Contracts*: Repeating an Act replays its 5-wave arc for full loot & Sky Events, while defeating an Act Boss unlocks a tighter high-risk Boss Rematch sortie for focused Relic farming.
+  - *Option C — Curated Sky Event Bounties*: Optional pre-flight toggles that guarantee a chosen Sky Event (like *Treasure Cat* or *Ace Squadron*) on an Act replay in exchange for heightened wave intensity.
+- **Open Questions**:
+  - Once an item archetype is unlocked in Story Mode (e.g., *Sawtooth Disc* in Act II), should it enter the global drop pool of all Acts (including Act I replays) or stay weighted toward Act II+ to keep each Act's target-farm identity sharp?
+  - Should Story unlocks be tied strictly to **Boss kills / Act clears**, or also include optional **achievement milestones** (e.g., securing a *Hold the Line* beacon or downing a *Gilded Persian*)?
+  - How much of an Act's locked drop table should be previewed in the Hangar/Codex so players know *what* they are farming toward without spoiling late-game surprises?
+
+### 11.2 Meta-Progression (Principles, Candidate Options & Open Questions)
+Meta-progression is a deliberate optional layer—worth introducing if it deepens the Story Arc loop and makes wall-farming feel rewarding without eroding core combat tension or physical loot risk.
+
+- **Design Principles**:
+  - **Never trivialize physical loot or intentional grind**: Permanent upgrades must never turn early waves into an autopilot stomp or make mid-sortie crates irrelevant.
+  - **Prefer horizontal breadth, unlocks, and structural capacity over raw flat DPS bloat**: Expanding *what* a pilot can theorycraft (`4×4` cube grids, new chassis classes, unlocked modifiers, target-farm contracts) ages far better than `+5% damage` stat trees.
+  - **Preserve replayable tension**: Even with full meta-unlocks, breaking into a new Story Act or deep Endless Tier must still demand sharp ordnance chains, active PoE defense layering, and clean dodging.
+- **Candidate Options**:
+  - *Option A — Persistent ARPG Hangar & Stash*: Story pilots keep collected weapons, modules, Power Cubes, and Relics between sorties, iteratively refining their loadout across repeatable target farms to crack the next Act Boss.
+  - *Option B — Structural Airframe Hub (Roguelite-Lite)*: Sorties remain self-contained gear runs, while salvaged brass (earned even on failed attempts) funds permanent structural unlocks—Story catalog unlocks, `3×3 → 3×4 → 4×4` Power Cube matrix expansion, extra Hangar loadout slots, or alternate starter frames.
+  - *Option C — Hybrid Story Stash + Fresh Endless Runs*: Story Mode uses a persistent Hangar stash with staged unlocks and Act target farms, while Endless Mode runs as a fresh zero-start roguelite with the entire catalog unlocked from Wave 1.
+- **Open Questions**:
+  - Does *Winghound*'s Story Campaign feel best with a **persistent ARPG stash** (Option A/C) where repeated Act farms directly build your Hangar, or as **session-reset runs** with structural meta-unlocks (Option B)?
+  - How should **failed sorties** reward time invested (e.g., keeping collected crates up to the wave reached, earning salvage toward unlocks, or keeping Boss drops only) so hitting a tough phase feels motivating rather than punishing?
+  - Should meta-progression unlock **QoL/agency levers** (like pinning 1 preferred Sky Event or rerolling a single locked chassis slot) rather than raw stats?
+
+### 11.3 Endgame Item Level Handling *(Open Design Question)*
+Item Level (`+20%/Lv`) has a clear mission across the Story Campaign: gently nudging pilots off comfortable builds to experiment with higher-`iLvl` chassis, different locked-slot puzzles, and newly unlocked modules. In deep endgame—once a player has assembled a beloved 8-slot Legendary chain or perfected a `4×4` cube grid—pure infinite `iLvl` replacement creates a classic ARPG tension that remains intentionally open for future iteration.
+
+- **Design Principles**:
+  - **Keep early/mid-campaign churn alive**: Higher Acts must meaningfully reward trying new drops instead of carrying one Wave 1 weapon through the entire Story.
+  - **Protect endgame combo attachment**: Once players invest deep grind into rare 8-slot chassis or intricate synergies, endgame shouldn't force them to constantly trash joy-sparking combos for blander stat sticks.
+  - **Keep loot drops exciting**: High-tier drops must always have a clear use—either as direct upgrades, build-around catalysts, or upgrade fuel.
+- **Candidate Options**:
+  - *Option A — Pinnacle `iLvl` Soft Cap + Horizontal Endgame Chase*: Story & Endgame `iLvl` caps at a clean pinnacle tier (e.g., `iLvl 5` or `iLvl 8`), after which endgame chase shifts to perfecting 8-slot locked-module rolls, `4×4` spatial synergy puzzles, rare Boss Relics, and high-risk/punitive Sky Events.
+  - *Option B — Costly Hangar Infusion / Reforge Sink*: Allow pilots to sacrifice a higher-`iLvl` drop (plus target-farmed salvage) to raise the `iLvl` of an older beloved chassis or module—keeping new high-`iLvl` drops valuable while rescuing dream theorycrafted builds.
+  - *Option C — Wide Pinnacle Tier Breakpoints*: New `iLvl` brackets step up only at major Story Act or deep Endless milestones (e.g., every 10–15 waves after the Story finale) rather than every 5 waves, giving pilots long stretches to enjoy and refine each build before the next churn wave.
+  - *Option D — Endless Prestige Ladder with Flattening `iLvl` Slope*: Past a pinnacle `iLvl`, enemy HP/damage keep climbing for leaderboard prestige while item power curves flatten, turning deep Endless into a pure build-craft and piloting benchmark.
+- **Open Questions**:
+  - At what exact Act or Endless Tier does `iLvl`-driven build churn stop feeling fresh and start feeling exhausting?
+  - Should **Weapon Chassis** (hardest to replace due to slot count + locked-module combinations) receive an infusion/upgrade path even if loose Ordnance Modules and Power Cubes remain strictly drop-replaced?
+  - Should endgame introduce **opt-in punitive or stacked Sky Events** (e.g., decaying *Hold the Line* + *Flak Barrage*) as the primary source of pinnacle `iLvl` drops or infusion materials?
