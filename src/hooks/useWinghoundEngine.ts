@@ -8,6 +8,7 @@ import {
 } from '../game/campaign';
 import { BASE_HULL_HP } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
+import type { PlaytestStageRecord } from '../game/playtestTypes';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -84,6 +85,12 @@ export interface UseWinghoundEngineParams {
   ) => Omit<PickupToast, 'id' | 'timestamp'>;
   clearStageLootLog: () => void;
   recordStageClear: (stage: StageConfig, stats: RunStats) => void;
+  getLoadoutTelemetryMeta: () => {
+    loadoutSummary: string;
+    weaponIlvl: number;
+    avgLoadoutIlvl: number;
+  };
+  onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
 
 export function useWinghoundEngine({
@@ -98,6 +105,8 @@ export function useWinghoundEngine({
   collectLootImmediate,
   clearStageLootLog,
   recordStageClear,
+  getLoadoutTelemetryMeta,
+  onRecordStageTelemetry,
 }: UseWinghoundEngineParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<WinghoundEngine | null>(null);
@@ -131,6 +140,11 @@ export function useWinghoundEngine({
   collectLootImmediateRef.current = collectLootImmediate;
   const recordStageClearRef = useRef(recordStageClear);
   recordStageClearRef.current = recordStageClear;
+  const getLoadoutMetaRef = useRef(getLoadoutTelemetryMeta);
+  getLoadoutMetaRef.current = getLoadoutTelemetryMeta;
+  const onRecordTelemetryRef = useRef(onRecordStageTelemetry);
+  onRecordTelemetryRef.current = onRecordStageTelemetry;
+  const telemetryLoggedForStageRef = useRef(false);
 
   // Sync visual clarity settings into engine immediately
   useEffect(() => {
@@ -181,12 +195,24 @@ export function useWinghoundEngine({
       },
       onGameOver: (stats) => {
         // Shot down mid-stage: all collected drops remain permanently in Hangar
+        if (!telemetryLoggedForStageRef.current) {
+          telemetryLoggedForStageRef.current = true;
+          onRecordTelemetryRef.current(
+            engine.buildStageTelemetry('death', getLoadoutMetaRef.current())
+          );
+        }
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('GAME_OVER');
       },
       onVictoryReady: (stats) => {
         // Stage cleared: record progression and unlock next stage/Act
+        if (!telemetryLoggedForStageRef.current) {
+          telemetryLoggedForStageRef.current = true;
+          onRecordTelemetryRef.current(
+            engine.buildStageTelemetry('clear', getLoadoutMetaRef.current())
+          );
+        }
         recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
         recordHighScores(stats);
@@ -232,6 +258,7 @@ export function useWinghoundEngine({
       setActiveStage(stage);
       setToasts([]);
       setTouchFocus(false);
+      telemetryLoggedForStageRef.current = false;
       setPhase('PLAYING');
       engineRef.current?.startStage(stage, castPlan, defenseProfile, ownedRelicIds);
     },
@@ -304,9 +331,19 @@ export function useWinghoundEngine({
   }, [phase]);
 
   const retreatToCampaignMap = useCallback(() => {
+    if (
+      !telemetryLoggedForStageRef.current &&
+      engineRef.current &&
+      (phase === 'PAUSED' || phase === 'PLAYING' || phase === 'HANGAR')
+    ) {
+      telemetryLoggedForStageRef.current = true;
+      onRecordTelemetryRef.current(
+        engineRef.current.buildStageTelemetry('retreat', getLoadoutMetaRef.current())
+      );
+    }
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
-  }, []);
+  }, [phase]);
 
   const returnTitle = useCallback(() => {
     setPhase('TITLE_MENU');

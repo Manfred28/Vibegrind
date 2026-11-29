@@ -5,6 +5,7 @@ import {
   Cpu,
   Crosshair,
   Crown,
+  Download,
   Info,
   Lock,
   Play,
@@ -12,6 +13,7 @@ import {
   Shield,
   Sliders,
   Sparkles,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -49,6 +51,10 @@ interface CampaignMapProps {
   onReturnTitle: () => void;
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
+  playtestRecordCount: number;
+  onExportPlaytestMd: () => void;
+  onExportPlaytestJson: () => void;
+  onClearPlaytestLog: () => void;
 }
 
 function DropBiasIcon({
@@ -90,6 +96,10 @@ export function CampaignMap({
   onReturnTitle,
   onResetCampaign,
   onDevJumpAct,
+  playtestRecordCount,
+  onExportPlaytestMd,
+  onExportPlaytestJson,
+  onClearPlaytestLog,
 }: CampaignMapProps) {
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -203,60 +213,101 @@ export function CampaignMap({
           </div>
         </header>
 
-        {/* DEVTOOL ACT SKIPPER & CAMPAIGN RESET DRAWER */}
+        {/* DEVTOOL ACT SKIPPER, PLAYTEST LOG & CAMPAIGN RESET DRAWER */}
         {showTools && (
-          <section className="rounded-xl bg-[#111723] border border-sky-500/40 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Dev Act Skipper · Loads a calibrated B-Tier Build for the chosen Act</span>
+          <section className="rounded-xl bg-[#111723] border border-sky-500/40 p-4 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Dev Act Skipper · Loads a calibrated B-Tier Build for the chosen Act</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[1, 2, 3, 4, 5].map((actNum) => {
+                    const preview = getActConfig(actNum);
+                    return (
+                      <button
+                        key={actNum}
+                        type="button"
+                        onClick={() => {
+                          onDevJumpAct(actNum);
+                          setShowTools(false);
+                          setConfirmReset(false);
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Jump Act {actNum}{' '}
+                        <span className="font-mono-tabular text-[#9AA5B8]">
+                          (Lv {preview.areaLevel})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {[1, 2, 3, 4, 5].map((actNum) => {
-                  const preview = getActConfig(actNum);
-                  return (
-                    <button
-                      key={actNum}
-                      type="button"
-                      onClick={() => {
-                        onDevJumpAct(actNum);
-                        setShowTools(false);
-                        setConfirmReset(false);
-                      }}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Jump Act {actNum}{' '}
-                      <span className="font-mono-tabular text-[#9AA5B8]">
-                        (Lv {preview.areaLevel})
-                      </span>
-                    </button>
-                  );
-                })}
+
+              <div className="flex items-center gap-2.5 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
+                {confirmReset && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleResetClick}
+                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    confirmReset
+                      ? 'bg-rose-600 border-rose-400 text-white hover:bg-rose-500'
+                      : 'bg-[#181D29] border-rose-500/45 text-rose-300 hover:border-rose-400'
+                  }`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{confirmReset ? 'Confirm Full Reset' : 'Reset Campaign'}</span>
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
-              {confirmReset && (
+            <div className="pt-3 border-t border-[#222B3D] flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-[#CBD5E1]">
+                <span className="font-semibold text-emerald-300">Playtest Log</span>
+                <span aria-hidden="true" className="text-[#475569] mx-1.5">·</span>
+                <span className="font-mono-tabular text-[#9AA5B8]">
+                  {playtestRecordCount} stage{playtestRecordCount === 1 ? '' : 's'} recorded
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
+                  disabled={playtestRecordCount === 0}
+                  onClick={onExportPlaytestMd}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] disabled:opacity-45 disabled:cursor-not-allowed border border-[#32405B] hover:border-emerald-400 text-xs font-semibold text-[#E2E8F0] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Cancel
+                  <Download className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Export Log (.md)</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={handleResetClick}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                  confirmReset
-                    ? 'bg-rose-600 border-rose-400 text-white hover:bg-rose-500'
-                    : 'bg-[#181D29] border-rose-500/45 text-rose-300 hover:border-rose-400'
-                }`}
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{confirmReset ? 'Confirm Full Reset' : 'Reset Campaign'}</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={playtestRecordCount === 0}
+                  onClick={onExportPlaytestJson}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] disabled:opacity-45 disabled:cursor-not-allowed border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5 text-sky-300" />
+                  <span>Export JSON</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={playtestRecordCount === 0}
+                  onClick={onClearPlaytestLog}
+                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#181D29] hover:bg-rose-950/40 disabled:opacity-45 disabled:cursor-not-allowed border border-[#2C3547] hover:border-rose-400/60 text-xs text-[#9AA5B8] hover:text-rose-300 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+              </div>
             </div>
           </section>
         )}
@@ -469,7 +520,8 @@ export function CampaignMap({
                 {selectedStage.finaleName}
               </span>{' '}
               ({Math.round(selectedStage.finalePlusOneChance * 100)}% chance for iLvl{' '}
-              {selectedStage.areaLevel + 1} chase spoils).
+              {selectedStage.areaLevel + 1} chase modules/cubes; weapons capped at Lv{' '}
+              {selectedStage.areaLevel}).
             </p>
 
             {/* Explicit Drop Bias & Loot Banking Rule Line */}

@@ -1,0 +1,1276 @@
+import fs from 'fs';
+import path from 'path';
+import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
+import {
+  buildDevBTierKitForAct,
+  getActConfig,
+  getUnlockedModuleIdsForAct,
+  pickDropCategoryForBias,
+  StageConfig,
+} from '../src/game/campaign';
+import { createModuleItem, createWeaponItem, rollModuleDrop, rollWeaponDrop } from '../src/game/catalog';
+import { compileCastPlan } from '../src/game/chainCompiler';
+import {
+  createEmptyDefenseState,
+  createPowerCubeItem,
+  rollPowerCubeDrop,
+  rollRelicDrop,
+} from '../src/game/defenseCatalog';
+import {
+  AEGIS_FUSE_COOLDOWN_SEC,
+  compileDefenseProfile,
+  computePostArmorDamage,
+  computeEvadeChance,
+  getScaledEnemyAttack,
+  SILK_SCARF_COOLDOWN_SEC,
+  stepEvasionEntropy,
+} from '../src/game/defenseCompiler';
+import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from '../src/game/enemyRegistry';
+import {
+  clearEnemyBulletsNear,
+  clearWorldPools,
+  createInitialWorldState,
+  ENEMY_BULLET_CAP,
+  EnemyKind,
+  EnemyUnit,
+  EngineWorldState,
+  PLAYER_HITBOX_RADIUS,
+  rebuildEnemySpatialGrid,
+  SpawnEdge,
+  WORLD_H,
+  WORLD_W,
+} from '../src/game/engineState';
+import {
+  emitCastNode,
+  updateFireZonesAndStatus,
+  updatePlayerBullets,
+} from '../src/game/ordnanceCombat';
+import {
+  computeStageAnomalyFlags,
+  formatPlaytestSummaryMarkdown,
+  PilotProfileId,
+  PlaytestStageRecord,
+} from '../src/game/playtestTypes';
+import {
+  getCanonicalEnemyHp,
+  getEnemyLevel,
+  getStageDropDiminishingMult,
+  getWaveDropDensityScale,
+  RarityRollSource,
+} from '../src/game/progression';
+import { Rarity, RelicId } from '../src/game/types';
+import {
+  rollWaveModifier,
+  WAVE_MODIFIER_HANDLERS,
+  WaveModifierContext,
+} from '../src/game/waveModifiers';
+
+// ==================== CLI CONFIG & SEEDED PRNG ====================
+
+type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
+
+interface PlaytestCliOptions {
+  actStart: number;
+  actEnd: number;
+  stageStart: number;
+  stageEnd: number;
+  profile: PilotProfileId;
+  gear: GearPreset;
+  maxStages: number;
+  maxDeaths: number;
+  maxSimSec: number;
+  stageTimeoutSec: number;
+  seed: number | null;
+  outDir: string;
+}
+
+interface PilotProfileConfig {
+  id: PilotProfileId;
+  reactionDelaySec: number;
+  aimJitterDeg: number;
+  dodgeThreatRadius: number;
+  lootChaseDist: number;
+  focusBulletThreshold: number;
+}
+
+const PILOT_PROFILES: Record<PilotProfileId, PilotProfileConfig> = {
+  human_casual: {
+    id: 'human_casual',
+    reactionDelaySec: 0.3,
+    aimJitterDeg: 7.0,
+    dodgeThreatRadius: 125,
+    lootChaseDist: 210,
+    focusBulletThreshold: 14,
+  },
+  human_avg: {
+    id: 'human_avg',
+    reactionDelaySec: 0.22,
+    aimJitterDeg: 4.5,
+    dodgeThreatRadius: 155,
+    lootChaseDist: 260,
+    focusBulletThreshold: 10,
+  },
+  human_ace: {
+    id: 'human_ace',
+    reactionDelaySec: 0.15,
+    aimJitterDeg: 2.5,
+    dodgeThreatRadius: 190,
+    lootChaseDist: 310,
+    focusBulletThreshold: 7,
+  },
+};
+
+function parseRange(raw: string, minVal: number, maxVal: number): [number, number] {
+  const trimmed = raw.trim();
+  if (trimmed.includes('-')) {
+    const [aStr, bStr] = trimmed.split('-');
+    const a = Math.max(minVal, Math.min(maxVal, parseInt(aStr, 10) || minVal));
+    const b = Math.max(a, Math.min(maxVal, parseInt(bStr, 10) || a));
+    return [a, b];
+  }
+  const single = Math.max(minVal, Math.min(maxVal, parseInt(trimmed, 10) || minVal));
+  return [single, single];
+}
+
+function parseArgs(argv: string[]): PlaytestCliOptions {
+  const opts: PlaytestCliOptions = {
+    actStart: 1,
+    actEnd: 3,
+    stageStart: 1,
+    stageEnd: 4,
+    profile: 'human_avg',
+    gear: 'act_matched_b',
+    maxStages: 12,
+    maxDeaths: 6,
+    maxSimSec: 900,
+    stageTimeoutSec: 180,
+    seed: 42,
+    outDir: 'playtest-logs',
+  };
+
+  for (const arg of argv) {
+    if (!arg.startsWith('--')) continue;
+    const eqIdx = arg.indexOf('=');
+    const key = eqIdx === -1 ? arg.slice(2) : arg.slice(2, eqIdx);
+    const val = eqIdx === -1 ? '' : arg.slice(eqIdx + 1);
+
+    if (key === 'acts' && val) {
+      [opts.actStart, opts.actEnd] = parseRange(val, 1, 6);
+    } else if (key === 'stages' && val) {
+      [opts.stageStart, opts.stageEnd] = parseRange(val, 1, 4);
+    } else if (key === 'profile' && (val === 'human_casual' || val === 'human_avg' || val === 'human_ace')) {
+      opts.profile = val;
+    } else if (key === 'gear' && (val === 'act_matched_b' || val === 'ilvl1_carry' || val === 'undergeared_minus1')) {
+      opts.gear = val;
+    } else if (key === 'max-stages' && val) {
+      opts.maxStages = Math.max(1, parseInt(val, 10) || 12);
+    } else if (key === 'max-deaths' && val) {
+      opts.maxDeaths = Math.max(1, parseInt(val, 10) || 6);
+    } else if (key === 'max-sim-sec' && val) {
+      opts.maxSimSec = Math.max(30, parseInt(val, 10) || 900);
+    } else if (key === 'stage-timeout-sec' && val) {
+      opts.stageTimeoutSec = Math.max(30, parseInt(val, 10) || 180);
+    } else if (key === 'seed' && val) {
+      opts.seed = val === 'random' ? null : parseInt(val, 10) || 42;
+    } else if (key === 'out' && val) {
+      opts.outDir = val;
+    }
+  }
+  return opts;
+}
+
+function installSeededRandom(seed: number): () => void {
+  const original = Math.random;
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return () => {
+    Math.random = original;
+  };
+}
+
+// ==================== LOADOUT PRESET BUILDER ====================
+
+function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
+  if (preset === 'ilvl1_carry') {
+    const weapon = createWeaponItem('sopwith_rivet', 'standard', {
+      forcedSlots: 3,
+      forcedLockedSlots: {},
+      itemLevel: 1,
+    });
+    const openSlots = {
+      0: createModuleItem('rivet_bolt', 'standard', false, 1),
+      1: createModuleItem('on_kill_trigger', 'standard', false, 1),
+      2: createModuleItem('flak_canister', 'standard', false, 1),
+    };
+    const defense = createEmptyDefenseState();
+    defense.grid.cells[0] = createPowerCubeItem('evasion', 'standard', {
+      allowAffix: false,
+      synergyId: 'wingtip_slipstream',
+      itemLevel: 1,
+    });
+    defense.grid.cells[4] = createPowerCubeItem('hull', 'standard', {
+      allowAffix: false,
+      synergyId: null,
+      itemLevel: 1,
+    });
+    const castPlan = compileCastPlan(weapon, openSlots);
+    const defenseProfile = compileDefenseProfile(defense.grid, []);
+    return {
+      castPlan,
+      defenseProfile,
+      ownedRelics: [] as RelicId[],
+      loadoutSummary: 'iLvl1 Carry (3s RVT→KILL→FLK · 2c)',
+      weaponIlvl: 1,
+      avgLoadoutIlvl: 1.0,
+    };
+  }
+
+  const kitAct =
+    preset === 'undergeared_minus1'
+      ? Math.max(1, stage.actNumber - 1)
+      : stage.actNumber;
+  const kit = buildDevBTierKitForAct(kitAct);
+  const weapon = kit.weapons[0];
+  const castPlan = compileCastPlan(weapon, kit.openSlots);
+  const equippedRelics = kit.equippedRelics.filter((r) => r !== null);
+  const defenseProfile = compileDefenseProfile(kit.defenseGrid, equippedRelics);
+  const modLevels = Object.values(kit.openSlots)
+    .filter((m) => m !== null)
+    .map((m) => m!.itemLevel);
+  const cubeLevels = kit.defenseGrid.cells
+    .filter((c) => c !== null)
+    .map((c) => c!.itemLevel);
+  const allLvls = [weapon.itemLevel, ...modLevels, ...cubeLevels];
+  const avgLoadoutIlvl =
+    allLvls.reduce((s, n) => s + n, 0) / Math.max(1, allLvls.length);
+
+  return {
+    castPlan,
+    defenseProfile,
+    ownedRelics: equippedRelics.map((r) => r.relicId),
+    loadoutSummary: `Act${kitAct} B-Tier (Lv${weapon.itemLevel}/${weapon.totalSlots}s · ${modLevels.length}m · ${cubeLevels.length}c)`,
+    weaponIlvl: weapon.itemLevel,
+    avgLoadoutIlvl: Number(avgLoadoutIlvl.toFixed(2)),
+  };
+}
+
+// ==================== HANDICAPPED HUMAN-LIKE PILOT AI ====================
+
+interface PerceptionFrame {
+  enemies: Array<{
+    id: number;
+    kind: EnemyKind;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    isBossOrMini: boolean;
+    isDashThreat: boolean;
+  }>;
+  bullets: Array<{ x: number; y: number; vx: number; vy: number; radius: number }>;
+  flak: Array<{ x: number; y: number; radius: number }>;
+  loot: Array<{ x: number; y: number }>;
+  holdZone: { x: number; y: number; radius: number; completed: boolean } | null;
+}
+
+class HandicappedPilotAI {
+  private profile: PilotProfileConfig;
+  private buffer: PerceptionFrame[] = [];
+  private maxBufferLen: number;
+  private aimJitterRad = 0;
+  private aimJitterTimer = 0;
+  private smoothedMoveX = 0;
+  private smoothedMoveY = 0;
+
+  constructor(profile: PilotProfileConfig) {
+    this.profile = profile;
+    this.maxBufferLen = Math.max(1, Math.round(profile.reactionDelaySec * 60));
+  }
+
+  public step(
+    world: EngineWorldState,
+    dt: number
+  ): { moveX: number; moveY: number; aimAngle: number; focus: boolean } {
+    // Capture current frame into delayed perception ring buffer
+    const snap: PerceptionFrame = {
+      enemies: world.enemies.map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        x: e.x,
+        y: e.y,
+        vx: e.vx,
+        vy: e.vy,
+        radius: e.radius,
+        isBossOrMini: Boolean(
+          ENEMY_ARCHETYPES[e.kind].isBoss || e.isMiniboss || e.kind === 'treasure_cat'
+        ),
+        isDashThreat: e.dashState === 'telegraph' || e.dashState === 'lunge',
+      })),
+      bullets: [],
+      flak: world.flakZones.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
+      loot: world.lootDrops.map((d) => ({ x: d.x, y: d.y })),
+      holdZone: world.holdZone
+        ? {
+            x: world.holdZone.x,
+            y: world.holdZone.y,
+            radius: world.holdZone.radius,
+            completed: world.holdZone.completed,
+          }
+        : null,
+    };
+
+    for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+      const b = world.enemyBullets[i];
+      if (!b.active) continue;
+      snap.bullets.push({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, radius: b.radius });
+    }
+
+    this.buffer.push(snap);
+    if (this.buffer.length > this.maxBufferLen) {
+      this.buffer.shift();
+    }
+    const perceived = this.buffer[0];
+    const p = world.player;
+
+    // 1. Compute human-handicapped dodging & positioning steering vector
+    let fx = 0;
+    let fy = 0;
+    let nearbyDangerBullets = 0;
+    const rThreat = this.profile.dodgeThreatRadius;
+
+    for (const b of perceived.bullets) {
+      // Closest-approach projection over the next 0.65s
+      const rx = p.x - b.x;
+      const ry = p.y - b.y;
+      const v2 = b.vx * b.vx + b.vy * b.vy;
+      const tClosest =
+        v2 > 1 ? Math.max(0, Math.min(0.65, (rx * b.vx + ry * b.vy) / v2)) : 0;
+      const cx = b.x + b.vx * tClosest;
+      const cy = b.y + b.vy * tClosest;
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < rThreat) {
+        nearbyDangerBullets += 1;
+        const weight = Math.pow((rThreat - dist) / rThreat, 1.8) * 3.8;
+        if (dist > 1) {
+          fx += (dx / dist) * weight;
+          fy += (dy / dist) * weight;
+        } else {
+          // Step perpendicular to bullet velocity if dead-center
+          const bMag = Math.hypot(b.vx, b.vy) || 1;
+          fx += (-b.vy / bMag) * weight;
+          fy += (b.vx / bMag) * weight;
+        }
+      }
+    }
+
+    // Avoid flak artillery detonation zones
+    for (const z of perceived.flak) {
+      const dx = p.x - z.x;
+      const dy = p.y - z.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const safeR = z.radius + 32;
+      if (dist < safeR) {
+        const w = ((safeR - dist) / safeR) * 5.2;
+        fx += (dx / dist) * w;
+        fy += (dy / dist) * w;
+      }
+    }
+
+    // Avoid direct collisions / melee Spidercat lunges
+    for (const e of perceived.enemies) {
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const avoidR = e.isDashThreat ? e.radius + 170 : e.radius + 105;
+      if (dist < avoidR) {
+        const w = ((avoidR - dist) / avoidR) * (e.isDashThreat ? 4.4 : 2.6);
+        fx += (dx / dist) * w;
+        fy += (dy / dist) * w;
+      }
+    }
+
+    // Hold-the-Line objective pull when safe
+    if (perceived.holdZone && !perceived.holdZone.completed) {
+      const dx = perceived.holdZone.x - p.x;
+      const dy = perceived.holdZone.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > perceived.holdZone.radius * 0.55) {
+        const pull = Math.min(1.5, dist / 140);
+        fx += (dx / Math.max(1, dist)) * pull;
+        fy += (dy / Math.max(1, dist)) * pull;
+      }
+    } else if (perceived.loot.length > 0 && nearbyDangerBullets < 4 && p.hp / Math.max(1, p.maxHp) > 0.35) {
+      // Opportunistic loot scoop within profile's comfort radius
+      let bestLoot = perceived.loot[0];
+      let bestD = Infinity;
+      for (const l of perceived.loot) {
+        const d = Math.hypot(l.x - p.x, l.y - p.y);
+        if (d < bestD) {
+          bestD = d;
+          bestLoot = l;
+        }
+      }
+      if (bestD <= this.profile.lootChaseDist) {
+        fx += ((bestLoot.x - p.x) / Math.max(1, bestD)) * 1.4;
+        fy += ((bestLoot.y - p.y) / Math.max(1, bestD)) * 1.4;
+      }
+    }
+
+    // Baseline combat positioning (lower-mid arena tracking primary threat)
+    const primaryTarget = this.pickTarget(perceived, p.x, p.y);
+    const homeX = primaryTarget
+      ? Math.max(160, Math.min(WORLD_W - 160, primaryTarget.x))
+      : WORLD_W * 0.5;
+    const homeY = WORLD_H * 0.78;
+    fx += Math.max(-1, Math.min(1, (homeX - p.x) / 280)) * 0.75;
+    fy += Math.max(-1, Math.min(1, (homeY - p.y) / 200)) * 0.75;
+
+    // Arena edge margins
+    if (p.x < 92) fx += ((92 - p.x) / 92) * 3.0;
+    if (p.x > WORLD_W - 92) fx -= ((p.x - (WORLD_W - 92)) / 92) * 3.0;
+    if (p.y < 145) fy += ((145 - p.y) / 145) * 2.5;
+    if (p.y > WORLD_H - 64) fy -= ((p.y - (WORLD_H - 64)) / 64) * 3.0;
+
+    const mag = Math.hypot(fx, fy);
+    const desiredX = mag > 0.12 ? fx / Math.max(1, mag) : 0;
+    const desiredY = mag > 0.12 ? fy / Math.max(1, mag) : 0;
+
+    // Slight thumb/keyboard smoothing
+    const blend = Math.min(1, dt * 11);
+    this.smoothedMoveX += (desiredX - this.smoothedMoveX) * blend;
+    this.smoothedMoveY += (desiredY - this.smoothedMoveY) * blend;
+
+    // 2. Aiming with periodic human angular jitter
+    this.aimJitterTimer -= dt;
+    if (this.aimJitterTimer <= 0) {
+      this.aimJitterTimer = 0.28 + Math.random() * 0.22;
+      const jitterDeg = (Math.random() * 2 - 1) * this.profile.aimJitterDeg;
+      this.aimJitterRad = (jitterDeg * Math.PI) / 180;
+    }
+
+    let aimAngle = -Math.PI / 2;
+    if (primaryTarget) {
+      const leadX = primaryTarget.x + primaryTarget.vx * 0.18;
+      const leadY = primaryTarget.y + primaryTarget.vy * 0.18;
+      aimAngle = Math.atan2(leadY - p.y, leadX - p.x) + this.aimJitterRad;
+    }
+
+    const focus = nearbyDangerBullets >= this.profile.focusBulletThreshold;
+    return {
+      moveX: this.smoothedMoveX,
+      moveY: this.smoothedMoveY,
+      aimAngle,
+      focus,
+    };
+  }
+
+  private pickTarget(frame: PerceptionFrame, px: number, py: number) {
+    let best = null as PerceptionFrame['enemies'][number] | null;
+    let bestScore = Infinity;
+    for (const e of frame.enemies) {
+      const dist = Math.hypot(e.x - px, e.y - py);
+      const priorityMult = e.isBossOrMini ? 0.72 : 1.0;
+      const score = dist * priorityMult;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  }
+}
+
+// ==================== HEADLESS STAGE SIMULATOR ====================
+
+function simulateStage(
+  stage: StageConfig,
+  opts: PlaytestCliOptions
+): PlaytestStageRecord {
+  const world = createInitialWorldState();
+  const biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
+  const loadout = buildStageLoadout(stage, opts.gear);
+  const pilot = new HandicappedPilotAI(PILOT_PROFILES[opts.profile]);
+
+  world.activeStage = stage;
+  world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.actNumber);
+  world.biomeRegularKinds = biome.regularEnemyKinds;
+  world.totalStageWaves = stage.totalWaves;
+  world.castPlan = loadout.castPlan;
+  world.defenseProfile = loadout.defenseProfile;
+  world.ownedRelicIds = new Set(loadout.ownedRelics);
+
+  clearWorldPools(world);
+  world.enemies = [];
+  world.lootDrops = [];
+
+  const p = world.player;
+  p.x = WORLD_W * 0.5;
+  p.y = WORLD_H * 0.82;
+  p.vx = 0;
+  p.vy = 0;
+  p.aimAngle = -Math.PI / 2;
+  p.maxHp = world.defenseProfile.maxHull;
+  p.hp = world.defenseProfile.maxHull;
+  p.maxShield = world.defenseProfile.maxShield;
+  p.shield = world.defenseProfile.maxShield;
+  p.esDelayTimer = 0;
+  p.evasionEntropy = Math.floor(Math.random() * 100);
+  p.invulnTimer = 1.4;
+  p.fireTimer = 0.1;
+  p.castBlockCursor = 0;
+
+  let outcome: PlaytestStageRecord['outcome'] | null = null;
+
+  const spawnPhysicalLoot = (
+    x: number,
+    y: number,
+    kind: 'weapon' | 'module' | 'cube' | 'relic',
+    itemLevel: number,
+    source: RarityRollSource,
+    minRarity?: Rarity,
+    luckBoost = 0
+  ) => {
+    const cx = Math.max(52, Math.min(WORLD_W - 52, x));
+    const cy = Math.max(52, Math.min(WORLD_H - 52, y));
+    const driftAngle = Math.random() * Math.PI * 2;
+    const driftSpeed = 10 + Math.random() * 8;
+    const allowedModules = world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
+    const areaCap = stage.areaLevel;
+    const dropId = world.nextLootId++;
+
+    if (kind === 'weapon') {
+      const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+      const weapon = rollWeaponDrop(clampedWeaponLevel, source, minRarity, luckBoost, allowedModules);
+      if (weapon.itemLevel > areaCap) {
+        world.stageWeaponIlvlViolation = true;
+      }
+      world.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'weapon',
+        itemLevel: weapon.itemLevel,
+        rarity: weapon.rarity,
+        label: weapon.name,
+        collected: false,
+      });
+      world.lootDrops.push({
+        id: dropId,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 26,
+        kind: 'weapon',
+        rarity: weapon.rarity,
+        itemLevel: weapon.itemLevel,
+        label: weapon.name,
+        weapon,
+      });
+    } else if (kind === 'cube') {
+      const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
+      world.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'cube',
+        itemLevel: cube.itemLevel,
+        rarity: cube.rarity,
+        label: cube.name,
+        collected: false,
+      });
+      world.lootDrops.push({
+        id: dropId,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 26,
+        kind: 'cube',
+        rarity: cube.rarity,
+        itemLevel: cube.itemLevel,
+        label: cube.name,
+        cube,
+      });
+    } else if (kind === 'relic') {
+      const relic = rollRelicDrop(world.ownedRelicIds);
+      world.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'relic',
+        itemLevel: areaCap,
+        rarity: 'mythic',
+        label: relic.name,
+        collected: false,
+      });
+      world.lootDrops.push({
+        id: dropId,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 30,
+        kind: 'relic',
+        rarity: 'mythic',
+        label: relic.name,
+        relic,
+      });
+    } else {
+      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
+      world.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'module',
+        itemLevel: module.itemLevel,
+        rarity: module.rarity,
+        label: module.name,
+        collected: false,
+      });
+      world.lootDrops.push({
+        id: dropId,
+        x: cx,
+        y: cy,
+        vx: Math.cos(driftAngle) * driftSpeed,
+        vy: Math.sin(driftAngle) * driftSpeed,
+        age: 0,
+        maxAge: 26,
+        kind: 'module',
+        rarity: module.rarity,
+        itemLevel: module.itemLevel,
+        label: module.name,
+        module,
+      });
+    }
+  };
+
+  const spawnEnemy = (
+    kind: EnemyKind,
+    isElite = false,
+    edge: SpawnEdge = 'top',
+    forcedPos?: { x: number; y: number },
+    isMiniboss = false,
+    minibossName?: string
+  ) => {
+    const handler = ENEMY_ARCHETYPES[kind];
+    const level = stage.areaLevel;
+    const init = handler.initSpawn({ world, edge, forcedPos });
+    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+    const modDropMult =
+      handler.usesFixedDropChance || isMiniboss
+        ? 1.0
+        : (world.activeWaveModifier?.dropChanceMult ?? 1.0);
+    const densityScale =
+      handler.usesFixedDropChance || isMiniboss ? 1.0 : getWaveDropDensityScale(world.wave);
+    const dropChance = Math.min(
+      0.95,
+      handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
+    );
+
+    world.enemies.push({
+      id: world.nextEnemyId++,
+      kind,
+      level,
+      x: init.x,
+      y: init.y,
+      vx: init.vx,
+      vy: init.vy,
+      angle: Math.PI / 2,
+      radius: handler.getRadius(isElite, isMiniboss),
+      hp,
+      maxHp: hp,
+      fireCooldown: handler.getInitialFireCooldown(),
+      stateTimer: 0,
+      telegraphTimer: 0,
+      telegraphAngle: Math.PI / 2,
+      hitFlash: 0,
+      igniteDps: 0,
+      igniteTimer: 0,
+      igniteTickAccum: 0,
+      napalmTickAccum: 0,
+      phase: 1,
+      spiralAngle: Math.random() * Math.PI * 2,
+      orbitDir: Math.random() < 0.5 ? 1 : -1,
+      targetX: init.targetX,
+      targetY: init.targetY,
+      scoreValue: handler.getScoreValue(isElite, isMiniboss),
+      dropChance,
+      isElite: isElite || isMiniboss,
+      isMiniboss,
+      minibossName,
+      spawnEdge: edge,
+      entryGraceTimer: edge !== 'top' ? 0.65 : 0,
+      treasureDir: init.treasureDir,
+      treasureBaseY: init.treasureBaseY,
+      sparkleTimer: 0,
+    });
+  };
+
+  const spawnModifierBonusCrate = (x: number, y: number) => {
+    const mod = world.activeWaveModifier;
+    const bias = stage.dropBias;
+    const baseLevel = stage.areaLevel;
+    const luck = mod?.rarityLuckBoost ?? 0.5;
+    const count = Math.max(1, mod?.bonusCrateCount ?? 1);
+    const minRarity = mod?.clearCrateMinRarity ?? 'brass';
+    for (let i = 0; i < count; i += 1) {
+      const kind = pickDropCategoryForBias(bias);
+      const dropLevel =
+        kind === 'weapon'
+          ? baseLevel
+          : Math.random() < 0.35
+            ? baseLevel + 1
+            : baseLevel;
+      spawnPhysicalLoot(x, y, kind, dropLevel, 'boss', minRarity, luck);
+    }
+  };
+
+  const damagePlayer = (
+    rawDamage: number,
+    enemyAccuracy: number,
+    isHeavy: boolean,
+    isBoss: boolean
+  ) => {
+    const prof = world.defenseProfile;
+    if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
+      world.stageEvades += 1;
+      p.scarfCooldown = SILK_SCARF_COOLDOWN_SEC;
+      if (prof.hasGhostwingBurst) p.ghostwingBoostTimer = 1.6;
+      if (prof.hasAetherDynamo && p.maxShield > 0) p.esDelayTimer = 0;
+      return;
+    }
+
+    if (prof.evasion > 0) {
+      const evadeChance = computeEvadeChance(prof.evasion, enemyAccuracy, prof.evasionCap);
+      const step = stepEvasionEntropy(p.evasionEntropy, evadeChance);
+      p.evasionEntropy = step.nextEntropy;
+      if (!step.hit) {
+        world.stageEvades += 1;
+        if (prof.hasGhostwingBurst) p.ghostwingBoostTimer = 1.6;
+        if (prof.hasAetherDynamo && p.maxShield > 0) p.esDelayTimer = 0;
+        return;
+      }
+    }
+
+    world.stageHitsTaken += 1;
+    const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
+    p.esDelayTimer = prof.esRechargeDelay;
+    let remainingDmg = postArmorDmg;
+
+    if (p.shield > 0) {
+      const prevShield = p.shield;
+      const absorbed = Math.min(prevShield, remainingDmg);
+      p.shield = Math.max(0, prevShield - absorbed);
+      remainingDmg -= absorbed;
+      const shieldBroke = prevShield > 0 && p.shield <= 0;
+      if (shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
+        p.aegisCooldown = AEGIS_FUSE_COOLDOWN_SEC;
+        p.invulnTimer = 1.0;
+        clearEnemyBulletsNear(world, p.x, p.y, 130);
+        return;
+      }
+      if (remainingDmg <= 0) {
+        p.invulnTimer = 0.35;
+        return;
+      }
+    }
+
+    const hullLoss = Math.max(1, Math.round(remainingDmg));
+    p.hp = Math.max(0, p.hp - hullLoss);
+    if (p.maxHp > 0) {
+      world.stageMinHullPct = Math.min(
+        world.stageMinHullPct,
+        Math.max(0, Math.round((p.hp / p.maxHp) * 100))
+      );
+    }
+    p.invulnTimer = 0.55;
+    clearEnemyBulletsNear(world, p.x, p.y, 85);
+
+    if (p.hp <= 0) {
+      outcome = 'death';
+    }
+  };
+
+  const enemyBehaviorCtx: EnemyBehaviorContext = {
+    world,
+    spawnEnemy,
+    spawnPhysicalLoot,
+  };
+
+  const modifierCtx: WaveModifierContext = {
+    world,
+    spawnEnemy,
+    spawnModifierBonusCrate,
+    damagePlayer,
+  };
+
+  const handleEnemyDeath = (e: EnemyUnit) => {
+    const idx = world.enemies.findIndex((u) => u.id === e.id);
+    if (idx === -1) return;
+    world.enemies.splice(idx, 1);
+    world.kills += 1;
+    world.score += e.scoreValue;
+
+    if (
+      world.defenseProfile.hasClockworkSiphon &&
+      p.siphonThrottleTimer <= 0 &&
+      Math.random() < 0.25
+    ) {
+      p.siphonThrottleTimer = 0.35;
+      if (p.maxShield > 0 && p.shield < p.maxShield) {
+        p.shield = Math.min(p.maxShield, p.shield + Math.max(3, Math.round(p.maxShield * 0.03)));
+      }
+      if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 1);
+    }
+
+    const handler = ENEMY_ARCHETYPES[e.kind];
+    if (handler.onDeath && handler.onDeath(e, enemyBehaviorCtx)) {
+      return;
+    }
+
+    const luckBoost = world.activeWaveModifier?.rarityLuckBoost ?? 0;
+    const stageDiminish = getStageDropDiminishingMult(world.stageRegularDropsSpawned);
+    const effectiveDropChance = e.dropChance * stageDiminish;
+
+    if (Math.random() < effectiveDropChance) {
+      world.waveRegularDropsSpawned += 1;
+      world.stageRegularDropsSpawned += 1;
+      const dropKind = pickDropCategoryForBias(stage.dropBias);
+      spawnPhysicalLoot(
+        e.x,
+        e.y,
+        dropKind,
+        e.level,
+        e.isElite ? 'elite' : 'regular',
+        undefined,
+        luckBoost
+      );
+    }
+  };
+
+  const setupWave = (waveNum: number) => {
+    world.waveSpawnQueue = [];
+    world.waveSpawnTimer = 0.4;
+    world.waveClearDelay = 0;
+    world.waveClearGraceSec = 2.0;
+    world.holdZone = null;
+    world.treasureTracker = null;
+    world.swarmWarnings = [];
+    world.flakZones = [];
+    world.flakCooldown = 0;
+    world.modifierClearCrateAwarded = false;
+    world.waveRegularDropsSpawned = 0;
+
+    const isFinaleWave = waveNum >= stage.totalWaves;
+    if (isFinaleWave) {
+      world.activeWaveModifier = null;
+      const escortKind = biome.regularEnemyKinds[0];
+      if (stage.isBossStage) {
+        world.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
+        world.waveSpawnQueue.push({ kind: escortKind, delay: 2.8, edge: 'left' });
+        world.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
+      } else {
+        world.waveSpawnQueue.push({
+          kind: stage.finaleEnemyKind,
+          delay: 0.85,
+          isMiniboss: true,
+          minibossName: stage.finaleName,
+        });
+        world.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left' });
+        world.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
+      }
+      return;
+    }
+
+    const modifier = rollWaveModifier(
+      waveNum,
+      world.lastWaveModifierId,
+      world.campaignModifierCount,
+      stage.totalWaves,
+      stage.actNumber,
+      world.stageModifierTriggered
+    );
+    world.activeWaveModifier = modifier;
+    const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
+    if (modifier && modHandler) {
+      world.lastWaveModifierId = modifier.id;
+      world.campaignModifierCount += 1;
+      world.stageModifierTriggered = true;
+      world.stageWaveEvents.push(modifier.id);
+    }
+    if (modHandler && modHandler.setupWave(modifierCtx, waveNum)) {
+      return;
+    }
+
+    const baseCount = biome.getWaveBaseCount(waveNum, stage.isBossStage);
+    const delayBase = biome.getWaveBaseDelay(waveNum, stage.isBossStage);
+    const scaledCount = Math.min(
+      24,
+      Math.max(baseCount, Math.round(baseCount * (modifier ? modifier.enemyCountMult : 1.0)))
+    );
+    const scaledDelay = Math.max(0.34, delayBase * (modifier ? modifier.spawnDelayMult : 1.0));
+
+    let eliteIndices: Set<number>;
+    if (modHandler?.selectEliteIndices) {
+      eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
+    } else {
+      eliteIndices = new Set<number>();
+      if (waveNum >= 2 || stage.isBossStage) eliteIndices.add(scaledCount - 1);
+      if (stage.isBossStage && waveNum >= 3 && scaledCount >= 6) {
+        eliteIndices.add(Math.floor(scaledCount * 0.5));
+      }
+    }
+
+    for (let i = 0; i < scaledCount; i += 1) {
+      const kind = biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
+      world.waveSpawnQueue.push({
+        kind,
+        delay: i === 0 ? 0.5 : scaledDelay,
+        isElite: eliteIndices.has(i),
+        edge: modHandler?.pickSpawnEdge ? modHandler.pickSpawnEdge() : 'top',
+      });
+    }
+  };
+
+  setupWave(1);
+  const dt = 1 / 60;
+  const maxSteps = Math.ceil(opts.stageTimeoutSec * 60);
+
+  for (let step = 0; step < maxSteps && outcome === null; step += 1) {
+    world.totalTime += dt;
+    world.stageElapsedSec += dt;
+    world.spawnsThisFrame = 0;
+
+    // Player movement & firing via HandicappedPilotAI
+    const ctrl = pilot.step(world, dt);
+    p.aimAngle = ctrl.aimAngle;
+    const speedMult =
+      world.defenseProfile.moveSpeedMult * (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0);
+    const maxSpeed = (ctrl.focus ? 148 : 335) * speedMult;
+    p.vx += (ctrl.moveX * maxSpeed - p.vx) * Math.min(1, 16 * dt);
+    p.vy += (ctrl.moveY * maxSpeed - p.vy) * Math.min(1, 16 * dt);
+    p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
+    p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
+
+    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
+    if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
+    if (p.ghostwingBoostTimer > 0) p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
+    if (p.siphonThrottleTimer > 0) p.siphonThrottleTimer = Math.max(0, p.siphonThrottleTimer - dt);
+
+    if (p.maxShield > 0 && p.shield < p.maxShield) {
+      if (p.esDelayTimer > 0) {
+        p.esDelayTimer = Math.max(0, p.esDelayTimer - dt);
+      } else if (world.defenseProfile.esRechargeRate > 0) {
+        p.shield = Math.min(p.maxShield, p.shield + world.defenseProfile.esRechargeRate * dt);
+      }
+    }
+    if (world.defenseProfile.hullRegenPerSec > 0 && p.hp < p.maxHp && p.hp > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + world.defenseProfile.hullRegenPerSec * dt);
+    }
+
+    p.fireTimer -= dt;
+    if (p.fireTimer <= 0 && world.castPlan && world.castPlan.blocks.length > 0) {
+      const blocks = world.castPlan.blocks;
+      const block = blocks[p.castBlockCursor % blocks.length];
+      const nextCursor = (p.castBlockCursor + 1) % blocks.length;
+      const wrapped = nextCursor === 0;
+      p.castBlockCursor = nextCursor;
+      p.fireTimer = Math.max(
+        0.06,
+        block.castInterval + (wrapped ? world.castPlan.cycleResetDelay : 0)
+      );
+      const noseX = p.x + Math.cos(p.aimAngle) * 20;
+      const noseY = p.y + Math.sin(p.aimAngle) * 20;
+      emitCastNode(world, block, noseX, noseY, p.aimAngle, ctrl.focus ? 0.55 : 0.8, -1);
+    }
+
+    // Wave spawner & modifier lifecycle
+    const modHandler = world.activeWaveModifier
+      ? WAVE_MODIFIER_HANDLERS[world.activeWaveModifier.id]
+      : null;
+
+    if (world.waveSpawnQueue.length > 0) {
+      world.waveSpawnTimer -= dt;
+      while (world.waveSpawnQueue.length > 0 && world.waveSpawnTimer <= 0) {
+        const next = world.waveSpawnQueue.shift()!;
+        const edge = next.edge ?? 'top';
+        const deferred = modHandler?.onQueuePop?.(modifierCtx, next) ?? false;
+        if (!deferred) {
+          spawnEnemy(next.kind, next.isElite, edge, undefined, next.isMiniboss, next.minibossName);
+        }
+        world.waveSpawnTimer = world.waveSpawnQueue[0]?.delay ?? 0;
+      }
+    } else {
+      const blocking = modHandler ? modHandler.isBlockingWaveClear(world) : false;
+      if (world.enemies.length === 0 && world.bossLootWindowSec <= 0 && !blocking) {
+        if (world.activeWaveModifier?.guaranteedClearCrate && !world.modifierClearCrateAwarded) {
+          world.modifierClearCrateAwarded = true;
+          spawnModifierBonusCrate(WORLD_W * 0.5, WORLD_H * 0.48);
+          world.waveClearGraceSec = Math.max(world.waveClearGraceSec, 3.2);
+        }
+        if (world.activeWaveModifier) world.activeWaveModifier = null;
+
+        world.waveClearDelay += dt;
+        if (world.waveClearDelay >= world.waveClearGraceSec) {
+          world.waveClearDelay = 0;
+          if (world.wave < world.totalStageWaves) {
+            world.wave += 1;
+            setupWave(world.wave);
+          } else {
+            outcome = 'clear';
+            break;
+          }
+        }
+      }
+    }
+
+    modHandler?.update(modifierCtx, dt);
+    rebuildEnemySpatialGrid(world);
+
+    // Update enemies
+    for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
+      const e = world.enemies[i];
+      e.stateTimer += dt;
+      if (e.entryGraceTimer && e.entryGraceTimer > 0) {
+        e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
+      }
+      const dxToP = p.x - e.x;
+      const dyToP = p.y - e.y;
+      const angleToP = Math.atan2(dyToP, dxToP);
+      const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
+      const canFire = (e.entryGraceTimer ?? 0) <= 0;
+      const handler = ENEMY_ARCHETYPES[e.kind];
+      const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, isFlanker, canFire);
+      if (res === 'remove') {
+        world.enemies.splice(i, 1);
+        continue;
+      }
+      if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
+        const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
+        if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
+          const ramAtk = getScaledEnemyAttack('body_collision', e.level, e.isElite);
+          damagePlayer(ramAtk.damage, ramAtk.accuracy, ramAtk.isHeavy, handler.isBoss);
+        }
+      }
+    }
+
+    updatePlayerBullets(world, dt, handleEnemyDeath);
+    updateFireZonesAndStatus(world, dt, handleEnemyDeath);
+
+    // Enemy bullets
+    for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+      const b = world.enemyBullets[i];
+      if (!b.active) continue;
+      b.lifetime -= dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.lifetime <= 0 || b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30) {
+        b.active = false;
+        world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+        continue;
+      }
+      if (p.invulnTimer <= 0) {
+        const dx = b.x - p.x;
+        const dy = b.y - p.y;
+        const rr = b.radius * 0.95 + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= rr * rr) {
+          b.active = false;
+          world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+          damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
+        }
+      }
+    }
+
+    // Loot pickups
+    const pickupR = 42 * world.defenseProfile.pickupRadiusMult;
+    const pickupR2 = pickupR * pickupR;
+    for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
+      const drop = world.lootDrops[i];
+      drop.age += dt;
+      if (drop.age >= drop.maxAge) {
+        world.lootDrops.splice(i, 1);
+        continue;
+      }
+      drop.x += drop.vx * dt;
+      drop.y += drop.vy * dt;
+      if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
+      if (drop.y < 34 || drop.y > WORLD_H - 34) drop.vy = -drop.vy;
+
+      const dx = p.x - drop.x;
+      const dy = p.y - drop.y;
+      if (dx * dx + dy * dy <= pickupR2) {
+        world.lootDrops.splice(i, 1);
+        world.lootCollectedCount += 1;
+        const tracked = world.stageDropsSpawned.find((d) => d.id === drop.id);
+        if (tracked) tracked.collected = true;
+      }
+    }
+
+    // Finale loot scoop window resolves cleanly into clear
+    if (world.bossLootWindowSec > 0) {
+      world.bossLootWindowSec = Math.max(0, world.bossLootWindowSec - dt);
+      if (world.bossLootWindowSec === 0) {
+        outcome = 'clear';
+        break;
+      }
+    }
+  }
+
+  const finalOutcome = outcome ?? 'timeout';
+  const dropsByKind = { weapon: 0, module: 0, cube: 0, relic: 0 };
+  let maxWeaponDropIlvl = 0;
+  let maxModuleCubeDropIlvl = 0;
+  let dropsCollectedTotal = 0;
+
+  for (const d of world.stageDropsSpawned) {
+    dropsByKind[d.kind] += 1;
+    if (d.collected) dropsCollectedTotal += 1;
+    if (d.kind === 'weapon') {
+      maxWeaponDropIlvl = Math.max(maxWeaponDropIlvl, d.itemLevel);
+    } else if (d.kind === 'module' || d.kind === 'cube') {
+      maxModuleCubeDropIlvl = Math.max(maxModuleCubeDropIlvl, d.itemLevel);
+    }
+  }
+
+  const endHullPct =
+    p.maxHp > 0 ? Math.max(0, Math.round((p.hp / p.maxHp) * 100)) : 0;
+
+  const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
+    timestampIso: new Date().toISOString(),
+    source: 'bot',
+    profile: opts.profile,
+    gearPreset: opts.gear,
+    stageId: stage.id,
+    stageCode: stage.code,
+    stageName: stage.name,
+    actNumber: stage.actNumber,
+    areaLevel: stage.areaLevel,
+    outcome: finalOutcome,
+    durationSec: Number(world.stageElapsedSec.toFixed(1)),
+    waveReached: world.wave,
+    totalWaves: stage.totalWaves,
+    kills: world.kills,
+    hitsTaken: world.stageHitsTaken,
+    evades: world.stageEvades,
+    minHullPct: Math.min(world.stageMinHullPct, endHullPct),
+    endHullPct,
+    waveEvents: [...world.stageWaveEvents],
+    dropsSpawnedTotal: world.stageDropsSpawned.length,
+    dropsCollectedTotal,
+    dropsByKind,
+    maxWeaponDropIlvl,
+    maxModuleCubeDropIlvl,
+    weaponIlvlViolation:
+      world.stageWeaponIlvlViolation || maxWeaponDropIlvl > stage.areaLevel,
+    loadoutSummary: loadout.loadoutSummary,
+    weaponIlvl: loadout.weaponIlvl,
+    avgLoadoutIlvl: loadout.avgLoadoutIlvl,
+  };
+
+  return {
+    ...baseRec,
+    flags: computeStageAnomalyFlags(baseRec),
+  };
+}
+
+// ==================== MAIN HARNESS WITH INCREMENTAL CHECKPOINTING ====================
+
+function main(): void {
+  const opts = parseArgs(process.argv.slice(2));
+  const restoreRandom =
+    opts.seed !== null ? installSeededRandom(opts.seed) : () => {};
+
+  const outDir = path.resolve(process.cwd(), opts.outDir);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const runId = `bot_${opts.profile}_${opts.gear}_acts${opts.actStart}-${opts.actEnd}_${stamp}`;
+  const ndjsonPath = path.join(outDir, `${runId}.ndjson`);
+  const summaryPath = path.join(outDir, `${runId}.summary.md`);
+
+  const plannedStages: StageConfig[] = [];
+  for (let a = opts.actStart; a <= opts.actEnd; a += 1) {
+    const act = getActConfig(a);
+    for (const st of act.stages) {
+      if (st.stageIndex >= opts.stageStart && st.stageIndex <= opts.stageEnd) {
+        plannedStages.push(st);
+      }
+    }
+  }
+
+  console.log(
+    `[Playtest] Starting ${runId} | profile=${opts.profile} | gear=${opts.gear} | stages=${plannedStages.length} | cutoffs: maxStages=${opts.maxStages}, maxDeaths=${opts.maxDeaths}, maxSimSec=${opts.maxSimSec}s`
+  );
+
+  const records: PlaytestStageRecord[] = [];
+  let totalDeaths = 0;
+  let totalSimSec = 0;
+  let cutoffReason: string | undefined;
+
+  const writeSummaryCheckpoint = (
+    status: 'IN_PROGRESS' | 'COMPLETED' | 'CUTOFF_REACHED'
+  ) => {
+    const md = formatPlaytestSummaryMarkdown(records, {
+      title: `Winghound Headless Bot Playtest (${opts.profile} · ${opts.gear})`,
+      runId,
+      status,
+      cutoffReason,
+      profile: opts.profile,
+      gearPreset: opts.gear,
+      seed: opts.seed ?? undefined,
+    });
+    const tmpPath = `${summaryPath}.tmp`;
+    fs.writeFileSync(tmpPath, md, 'utf8');
+    fs.renameSync(tmpPath, summaryPath);
+  };
+
+  try {
+    for (const stage of plannedStages) {
+      if (records.length >= opts.maxStages) {
+        cutoffReason = `Reached --max-stages=${opts.maxStages}`;
+        break;
+      }
+      if (totalDeaths >= opts.maxDeaths) {
+        cutoffReason = `Reached --max-deaths=${opts.maxDeaths}`;
+        break;
+      }
+      if (totalSimSec >= opts.maxSimSec) {
+        cutoffReason = `Reached --max-sim-sec=${opts.maxSimSec}s`;
+        break;
+      }
+
+      const rec = simulateStage(stage, opts);
+      records.push(rec);
+      totalSimSec += rec.durationSec;
+      if (rec.outcome === 'death' || rec.outcome === 'timeout') {
+        totalDeaths += 1;
+      }
+
+      // Incremental token/crash-safe checkpoint after EVERY stage
+      fs.appendFileSync(ndjsonPath, `${JSON.stringify(rec)}\n`, 'utf8');
+      writeSummaryCheckpoint('IN_PROGRESS');
+
+      const flagStr = rec.flags.length > 0 ? ` FLAGS=[${rec.flags.join(',')}]` : '';
+      const evStr = rec.waveEvents.length > 0 ? ` ev=${rec.waveEvents.join('+')}` : '';
+      console.log(
+        `  [${rec.stageCode} Lv${rec.areaLevel}] ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | W${rec.waveReached}/${rec.totalWaves} | hits=${rec.hitsTaken} minHP=${rec.minHullPct}% | drops=${rec.dropsSpawnedTotal} (maxWpnLv=${rec.maxWeaponDropIlvl})${evStr}${flagStr}`
+      );
+    }
+
+    writeSummaryCheckpoint(cutoffReason ? 'CUTOFF_REACHED' : 'COMPLETED');
+    console.log(`\n[Playtest] Saved NDJSON:  ${path.relative(process.cwd(), ndjsonPath)}`);
+    console.log(`[Playtest] Saved Summary: ${path.relative(process.cwd(), summaryPath)}`);
+    if (cutoffReason) {
+      console.log(`[Playtest] Cutoff: ${cutoffReason}`);
+    }
+  } finally {
+    restoreRandom();
+  }
+}
+
+main();

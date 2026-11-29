@@ -49,10 +49,14 @@ import {
   updatePlayerBullets,
 } from './ordnanceCombat';
 import {
+  computeStageAnomalyFlags,
+  PlaytestStageRecord,
+} from './playtestTypes';
+import {
   getCanonicalEnemyHp,
   getEnemyLevel,
+  getStageDropDiminishingMult,
   getWaveDropDensityScale,
-  getWaveDropDiminishingMult,
   RarityRollSource,
 } from './progression';
 import { renderGameWorld } from './renderer';
@@ -268,6 +272,7 @@ export class WinghoundEngine {
     w.activeWaveModifier = null;
     w.lastWaveModifierId = null;
     w.campaignModifierCount = 0;
+    w.stageModifierTriggered = false;
     w.holdZone = null;
     w.treasureTracker = null;
     w.swarmWarnings = [];
@@ -275,6 +280,14 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
+    w.stageRegularDropsSpawned = 0;
+    w.stageElapsedSec = 0;
+    w.stageHitsTaken = 0;
+    w.stageEvades = 0;
+    w.stageMinHullPct = 100;
+    w.stageWaveEvents = [];
+    w.stageDropsSpawned = [];
+    w.stageWeaponIlvlViolation = false;
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -343,6 +356,67 @@ export class WinghoundEngine {
       actNumber: st?.actNumber,
       stageIndex: st?.stageIndex,
       stageCleared,
+    };
+  }
+
+  public buildStageTelemetry(
+    outcome: PlaytestStageRecord['outcome'],
+    loadout: { loadoutSummary: string; weaponIlvl: number; avgLoadoutIlvl: number }
+  ): PlaytestStageRecord {
+    const w = this.world;
+    const st = w.activeStage ?? getStageConfig(1, 1);
+    const dropsByKind = { weapon: 0, module: 0, cube: 0, relic: 0 };
+    let maxWeaponDropIlvl = 0;
+    let maxModuleCubeDropIlvl = 0;
+    let dropsCollectedTotal = 0;
+
+    for (const d of w.stageDropsSpawned) {
+      dropsByKind[d.kind] += 1;
+      if (d.collected) dropsCollectedTotal += 1;
+      if (d.kind === 'weapon') {
+        maxWeaponDropIlvl = Math.max(maxWeaponDropIlvl, d.itemLevel);
+      } else if (d.kind === 'module' || d.kind === 'cube') {
+        maxModuleCubeDropIlvl = Math.max(maxModuleCubeDropIlvl, d.itemLevel);
+      }
+    }
+
+    const endHullPct =
+      w.player.maxHp > 0
+        ? Math.max(0, Math.round((w.player.hp / w.player.maxHp) * 100))
+        : 0;
+    const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
+      timestampIso: new Date().toISOString(),
+      source: 'human',
+      stageId: st.id,
+      stageCode: st.code,
+      stageName: st.name,
+      actNumber: st.actNumber,
+      areaLevel: st.areaLevel,
+      outcome,
+      durationSec: Number(w.stageElapsedSec.toFixed(1)),
+      waveReached: w.wave,
+      totalWaves: w.totalStageWaves,
+      kills: w.kills,
+      hitsTaken: w.stageHitsTaken,
+      evades: w.stageEvades,
+      minHullPct: Math.min(w.stageMinHullPct, endHullPct),
+      endHullPct,
+      waveEvents: [...w.stageWaveEvents],
+      dropsSpawnedTotal: w.stageDropsSpawned.length,
+      dropsCollectedTotal,
+      dropsByKind,
+      maxWeaponDropIlvl,
+      maxModuleCubeDropIlvl,
+      weaponIlvlViolation:
+        w.stageWeaponIlvlViolation || maxWeaponDropIlvl > st.areaLevel,
+      loadoutSummary: loadout.loadoutSummary,
+      weaponIlvl: loadout.weaponIlvl,
+      avgLoadoutIlvl: Number(loadout.avgLoadoutIlvl.toFixed(2)),
+    };
+
+    return {
+      ...baseRec,
+      flags: computeStageAnomalyFlags(baseRec),
     };
   }
 
@@ -460,7 +534,8 @@ export class WinghoundEngine {
       w.lastWaveModifierId,
       w.campaignModifierCount,
       totalWaves,
-      stage.actNumber
+      stage.actNumber,
+      w.stageModifierTriggered
     );
     w.activeWaveModifier = modifier;
     const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
@@ -468,6 +543,8 @@ export class WinghoundEngine {
     if (modifier && modHandler) {
       w.lastWaveModifierId = modifier.id;
       w.campaignModifierCount += 1;
+      w.stageModifierTriggered = true;
+      w.stageWaveEvents.push(modifier.id);
       w.waveBannerText = `${stage.code} · Wave ${waveNum}/${totalWaves} · ${modifier.name}`;
       w.waveBannerTimer = 2.1;
       soundEngine.playWaveModifierAlert(modHandler.alertTone);
@@ -587,6 +664,7 @@ export class WinghoundEngine {
   private update(dt: number): void {
     const w = this.world;
     w.totalTime += dt;
+    w.stageElapsedSec += dt;
     w.spawnsThisFrame = 0;
 
     if (w.shakeMagnitude > 0) {
@@ -744,7 +822,13 @@ export class WinghoundEngine {
 
     for (let i = 0; i < count; i += 1) {
       const kind = pickDropCategoryForBias(bias);
-      const dropLevel = Math.random() < 0.35 ? baseLevel + 1 : baseLevel;
+      // STRICT RULE: Weapons never roll above area/monster level; modules & cubes keep +1 chase chance
+      const dropLevel =
+        kind === 'weapon'
+          ? baseLevel
+          : Math.random() < 0.35
+            ? baseLevel + 1
+            : baseLevel;
       const offsetX = count === 1 ? 0 : (i - (count - 1) * 0.5) * 46;
       const offsetY = count === 1 ? 0 : (i % 2 === 0 ? -8 : 10);
       this.spawnPhysicalLoot(
@@ -915,8 +999,8 @@ export class WinghoundEngine {
     }
 
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
-    const waveDiminish = getWaveDropDiminishingMult(w.waveRegularDropsSpawned, w.wave);
-    const effectiveDropChance = e.dropChance * waveDiminish;
+    const stageDiminish = getStageDropDiminishingMult(w.stageRegularDropsSpawned);
+    const effectiveDropChance = e.dropChance * stageDiminish;
     const bias = w.activeStage?.dropBias ?? 'boss';
 
     if (e.isElite) {
@@ -924,6 +1008,7 @@ export class WinghoundEngine {
       w.shakeMagnitude = 6.5;
       if (Math.random() < effectiveDropChance) {
         w.waveRegularDropsSpawned += 1;
+        w.stageRegularDropsSpawned += 1;
         const dropKind = pickDropCategoryForBias(bias);
         this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'elite', undefined, luckBoost);
       }
@@ -932,6 +1017,7 @@ export class WinghoundEngine {
 
     if (Math.random() < effectiveDropChance) {
       w.waveRegularDropsSpawned += 1;
+      w.stageRegularDropsSpawned += 1;
       const dropKind = pickDropCategoryForBias(bias);
       this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'regular', undefined, luckBoost);
     }
@@ -952,11 +1038,32 @@ export class WinghoundEngine {
     const driftAngle = Math.random() * Math.PI * 2;
     const driftSpeed = 10 + Math.random() * 8;
     const allowedModules = w.allowedModuleIds.length > 0 ? w.allowedModuleIds : undefined;
+    const areaCap = w.activeStage?.areaLevel ?? itemLevel;
+    const dropId = w.nextLootId++;
 
     if (kind === 'weapon') {
-      const weapon = rollWeaponDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
+      // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
+      const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+      const weapon = rollWeaponDrop(
+        clampedWeaponLevel,
+        source,
+        minRarity,
+        luckBoost,
+        allowedModules
+      );
+      if (weapon.itemLevel > areaCap) {
+        w.stageWeaponIlvlViolation = true;
+      }
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'weapon',
+        itemLevel: weapon.itemLevel,
+        rarity: weapon.rarity,
+        label: weapon.name,
+        collected: false,
+      });
       w.lootDrops.push({
-        id: w.nextLootId++,
+        id: dropId,
         x: cx,
         y: cy,
         vx: Math.cos(driftAngle) * driftSpeed,
@@ -971,8 +1078,16 @@ export class WinghoundEngine {
       });
     } else if (kind === 'cube') {
       const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'cube',
+        itemLevel: cube.itemLevel,
+        rarity: cube.rarity,
+        label: cube.name,
+        collected: false,
+      });
       w.lootDrops.push({
-        id: w.nextLootId++,
+        id: dropId,
         x: cx,
         y: cy,
         vx: Math.cos(driftAngle) * driftSpeed,
@@ -987,8 +1102,16 @@ export class WinghoundEngine {
       });
     } else if (kind === 'relic') {
       const relic = rollRelicDrop(w.ownedRelicIds);
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'relic',
+        itemLevel: areaCap,
+        rarity: 'mythic',
+        label: relic.name,
+        collected: false,
+      });
       w.lootDrops.push({
-        id: w.nextLootId++,
+        id: dropId,
         x: cx,
         y: cy,
         vx: Math.cos(driftAngle) * driftSpeed,
@@ -1002,8 +1125,16 @@ export class WinghoundEngine {
       });
     } else {
       const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'module',
+        itemLevel: module.itemLevel,
+        rarity: module.rarity,
+        label: module.name,
+        collected: false,
+      });
       w.lootDrops.push({
-        id: w.nextLootId++,
+        id: dropId,
         x: cx,
         y: cy,
         vx: Math.cos(driftAngle) * driftSpeed,
@@ -1080,6 +1211,7 @@ export class WinghoundEngine {
 
     // [1] Ace's Silk Scarf Auto-Evade (25s cooldown)
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
+      w.stageEvades += 1;
       p.scarfCooldown = SILK_SCARF_COOLDOWN_SEC;
       p.evadeRingTimer = 0.42;
       soundEngine.playEvade();
@@ -1099,6 +1231,7 @@ export class WinghoundEngine {
       const step = stepEvasionEntropy(p.evasionEntropy, evadeChance);
       p.evasionEntropy = step.nextEntropy;
       if (!step.hit) {
+        w.stageEvades += 1;
         p.evadeRingTimer = 0.34;
         soundEngine.playEvade();
         spawnFloatingText(w, p.x, p.y - 20, 'EVADE', '#34D399', 0.95);
@@ -1107,6 +1240,8 @@ export class WinghoundEngine {
         return;
       }
     }
+
+    w.stageHitsTaken += 1;
 
     // [3] PoE Armor Mitigation (hit-size sensitive, strictly < 100%) + Flat/Heavy reductions
     const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
@@ -1157,6 +1292,12 @@ export class WinghoundEngine {
     // [5] Hull HP Loss + tactile impact juice
     const hullLoss = Math.max(1, Math.round(remainingDmg));
     p.hp = Math.max(0, p.hp - hullLoss);
+    if (p.maxHp > 0) {
+      w.stageMinHullPct = Math.min(
+        w.stageMinHullPct,
+        Math.max(0, Math.round((p.hp / p.maxHp) * 100))
+      );
+    }
     p.invulnTimer = 0.55;
     p.hitFlash = 0.24;
     w.hitstopTimer = hullLoss >= 25 ? 0.05 : 0.028;
@@ -1202,6 +1343,8 @@ export class WinghoundEngine {
       if (dx * dx + dy * dy <= pickupR2) {
         w.lootDrops.splice(i, 1);
         w.lootCollectedCount += 1;
+        const tracked = w.stageDropsSpawned.find((d) => d.id === drop.id);
+        if (tracked) tracked.collected = true;
         w.score += drop.kind === 'relic' ? 250 : drop.kind === 'weapon' ? 150 : 65;
         soundEngine.playLootPickup(
           drop.rarity,

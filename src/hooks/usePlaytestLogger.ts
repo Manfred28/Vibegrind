@@ -1,0 +1,92 @@
+import { useCallback, useState } from 'react';
+import {
+  formatPlaytestSummaryMarkdown,
+  PlaytestStageRecord,
+} from '../game/playtestTypes';
+
+const STORAGE_KEY = 'winghound_playtest_log_v1';
+const MAX_RECORDS = 40;
+
+function loadStoredRecords(): PlaytestStageRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PlaytestStageRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredRecords(records: PlaytestStageRecord[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function triggerDownload(filename: string, content: string, mimeType: string): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function usePlaytestLogger() {
+  const [records, setRecords] = useState<PlaytestStageRecord[]>(() =>
+    loadStoredRecords()
+  );
+
+  const recordStage = useCallback((record: PlaytestStageRecord) => {
+    setRecords((prev) => {
+      const next = [...prev, record].slice(-MAX_RECORDS);
+      saveStoredRecords(next);
+      return next;
+    });
+  }, []);
+
+  const clearRecords = useCallback(() => {
+    setRecords([]);
+    saveStoredRecords([]);
+  }, []);
+
+  const exportMarkdown = useCallback(() => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const md = formatPlaytestSummaryMarkdown(records, {
+      title: 'Winghound Human Playtest Log',
+      status: 'COMPLETED',
+    });
+    triggerDownload(
+      `winghound-playtest-${stamp}.md`,
+      md,
+      'text/markdown;charset=utf-8'
+    );
+  }, [records]);
+
+  const exportJson = useCallback(() => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    triggerDownload(
+      `winghound-playtest-${stamp}.json`,
+      JSON.stringify(records, null, 2),
+      'application/json;charset=utf-8'
+    );
+  }, [records]);
+
+  return {
+    records,
+    recordCount: records.length,
+    recordStage,
+    clearRecords,
+    exportMarkdown,
+    exportJson,
+  };
+}

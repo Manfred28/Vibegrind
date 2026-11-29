@@ -245,7 +245,7 @@ export function PowerCubeMatrix({
                 </div>
               )}
 
-              <div className="text-[10px] font-mono-tabular truncate">
+              <div className="text-[10px] font-mono-tabular leading-tight break-words">
                 {cube ? (
                   isSynergyActive ? (
                     <span className="text-[#F5B041] font-semibold">

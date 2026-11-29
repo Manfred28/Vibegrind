@@ -17,20 +17,19 @@ export type EnemyArchetypeKind =
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 
 /**
- * +20% compounding power per Item Level.
+ * +34% compounding power per Item Level.
  * Paired with uniform ~14% rarity steps (1.00 / 1.14 / 1.30 / 1.48):
- *   iLvl (L+1) Tier R is strictly stronger than iLvl L Tier R (+20%)
- *   AND slightly stronger than iLvl L Tier (R+1) (+5.2% to +5.4%).
+ *   iLvl (L+1) Tier R is strictly stronger than iLvl L Tier R (+34%)
+ *   AND clearly stronger than iLvl L Tier (R+1) (+17.5%), ensuring higher-iLvl upgrades
+ *   decisively outpace obsolete low-iLvl gear as Acts escalate.
  */
-export const ITEM_LEVEL_STEP = 1.2;
+export const ITEM_LEVEL_STEP = 1.34;
 
 /**
- * Enemy level (and dropped Item Level) is tied to 5-wave Boss Tiers:
- *   - Initial Campaign (Waves 1–5, through Wave 5 Baron Boss): Lv 1 (iLvl 1 territory)
- *   - Endless Tier 2   (Waves 6–10, through Boss Mk.2):        Lv 2 (iLvl 2 territory)
- *   - Each subsequent Boss defeat raises the tier by +1:       Lv 3 (W11–15), Lv 4 (W16–20), Lv 5 (W21–25)...
- * Every Weapon, Ordnance Module, and Power Cube dropped inherits itemLevel = enemy.level.
- * Elites and Bosses reward better drop rates & rarities within their tier rather than jumping iLvl early.
+ * Enemy level (and dropped Item Level) is tied to Campaign Acts (or 5-wave Endless Tiers):
+ *   - Act 1: Area Lv 1 (early game onboarding)
+ *   - Act 2: Area Lv 2 (early-mid transition)
+ *   - Act 3+: Area Lv 3+ (demands active gearing up; weapons strictly capped at monster level)
  */
 export function getEnemyLevel(
   wave: number,
@@ -41,7 +40,7 @@ export function getEnemyLevel(
   return Math.floor((safeWave - 1) / 5) + 1;
 }
 
-/** Flat compounding Item Level multiplier: 1.20^(iLvl - 1). */
+/** Flat compounding Item Level multiplier: 1.34^(iLvl - 1). */
 export function getItemLevelScale(itemLevel: number): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
   return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
@@ -57,12 +56,12 @@ export function getItemPowerScale(itemLevel: number, rarity: Rarity): number {
 
 /**
  * Strictly monotonic sub-linear curve for multiplicative slots
- * (Weapon chassis damageMult, Modifiers, Multicasts, Triggers).
+ * (Weapon chassis damageMult, Multicasts, Triggers).
  * Preserves `iLvl (L+1) Tier R > iLvl L Tier (R+1)` on every item
  * while preventing exponential runaway across stacked 5–8 slot chains.
  */
 export function getSoftPowerScale(itemLevel: number, rarity: Rarity): number {
-  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.25);
+  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.3);
 }
 
 /**
@@ -70,7 +69,7 @@ export function getSoftPowerScale(itemLevel: number, rarity: Rarity): number {
  * iLvl and rarity drops deliver noticeably meatier primary stats while staying bounded.
  */
 export function getModifierPowerScale(itemLevel: number, rarity: Rarity): number {
-  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.42);
+  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.46);
 }
 
 /**
@@ -96,29 +95,30 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
 };
 
 /**
- * Campaign per-Act HP escalation (1.88× per Area Level):
- * Tuned to stay brisk through Acts 1–5 while demanding higher-iLvl slot upgrades.
+ * Campaign per-Act HP escalation (2.35× per Area Level):
+ * Acts 1–2 remain forgiving early game, while Act 3+ (5.52× HP) punishes leftover iLvl 1 builds
+ * so players must actively upgrade Weapons, Ordnance Modules, and Power Cubes.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.88, lvl - 1);
+  return Math.pow(2.35, lvl - 1);
 }
 
 /**
- * Per-Act Damage escalation (1.45× per Area Level).
+ * Per-Act Damage escalation (1.62× per Area Level).
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.45, lvl - 1);
+  return Math.pow(1.62, lvl - 1);
 }
 
 /**
- * Enemy Accuracy scales at 1.45× per Area Level — matching Damage scaling so
- * a fixed Evasion or Armor rating smoothly loses % effectiveness at higher Acts.
+ * Enemy Accuracy scales at 1.62× per Area Level — matching Damage scaling so
+ * a fixed Evasion or Armor rating loses effectiveness meaningfully in higher Acts.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.45, lvl - 1);
+  return Math.pow(1.62, lvl - 1);
 }
 
 export function getCanonicalEnemyHp(
@@ -138,49 +138,49 @@ export function getCanonicalEnemyHp(
   return Math.round(base * scale * eliteMult);
 }
 
-// ==================== TIGHTENED LOOT ECONOMY ====================
+// ==================== TIGHTENED LOOT ECONOMY (~1–2 DROPS / STAGE) ====================
 
 export const ENEMY_DROP_RATES = {
-  tabby_scout: 0.05,
-  siamese_sniper: 0.06,
-  calico_bomber: 0.065,
-  spider_skitter: 0.055,
-  spider_weaver: 0.065,
-  spider_fang: 0.06,
-  elite: 0.28,
+  tabby_scout: 0.018,
+  siamese_sniper: 0.022,
+  calico_bomber: 0.024,
+  spider_skitter: 0.02,
+  spider_weaver: 0.024,
+  spider_fang: 0.022,
+  elite: 0.12,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
-  boss_bonus: 0.4,
+  boss_bonus: 0.25,
 } as const;
 
 /**
  * Normalizes regular/elite per-kill drop chance against Endless wave enemy density.
- * Campaign Waves 1–5 stay at 1.00× (~3–4 drops across the 5-wave act).
- * Endless Waves 6+ spawn 15–24 hostiles per wave (~2× campaign density), so we scale
- * per-kill drop rates down proportionally to prevent loot flooding from Endless W2 onward.
+ * Campaign stages (waves 1–4) stay at 1.00×; higher-density Endless waves taper proportionally.
  */
 export function getWaveDropDensityScale(waveNum: number): number {
   const w = Math.max(1, Math.floor(waveNum));
   if (w <= 5) return 1.0;
   const estWaveEnemies = Math.min(20, 3 + w * 2);
-  // W6 (~15 mobs): 0.56×, W7 (~17 mobs): 0.49×, W8+ (~18–20 mobs): 0.42–0.46×
   const endlessTierDecay = w >= 11 ? 0.88 : 1.0;
   return Number(Math.max(0.36, Math.min(0.62, (8.4 / estWaveEnemies) * endlessTierDecay)).toFixed(3));
 }
 
 /**
- * Soft per-wave diminishing returns for non-boss kill drops so long Endless or Hold the Line
- * waves never shower the sky with 5+ random drops. Bosses, Treasure Cat, and clear caches bypass this.
+ * Per-stage diminishing returns for non-finale kill drops so a typical stage yields
+ * ~0.4–0.85 random drops + 1.0 guaranteed Miniboss/Boss spoil = ~1.4–1.9 total drops/stage.
+ * Minibosses, Act Bosses, Treasure Cat, and event clear caches bypass this soft cap.
  */
-export function getWaveDropDiminishingMult(dropsSoFarThisWave: number, waveNum: number): number {
-  if (dropsSoFarThisWave <= 0) return 1.0;
-  if (waveNum <= 5) {
-    return dropsSoFarThisWave === 1 ? 0.85 : dropsSoFarThisWave === 2 ? 0.45 : 0.2;
-  }
-  // Tighter Endless soft cap: 1st drop full rate, 2nd drop halved, 3rd+ sharply tapered
-  if (dropsSoFarThisWave === 1) return 0.52;
-  if (dropsSoFarThisWave === 2) return 0.22;
+export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number {
+  if (dropsSoFarThisStage <= 0) return 1.0;
+  if (dropsSoFarThisStage === 1) return 0.35;
   return 0.08;
+}
+
+/**
+ * Legacy helper retained for balance telemetry compatibility; delegates to per-stage tapering.
+ */
+export function getWaveDropDiminishingMult(dropsSoFar: number, _waveNum = 1): number {
+  return getStageDropDiminishingMult(dropsSoFar);
 }
 
 export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, number>> = {

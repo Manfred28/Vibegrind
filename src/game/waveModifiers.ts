@@ -45,11 +45,11 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Hold the Line',
     shortRule: 'Stay inside beacon to charge',
     bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
-    lootSummary: '+75% Drops · High Luck · 2× Ace Caches',
-    dropChanceMult: 1.75,
-    rarityLuckBoost: 0.6,
+    lootSummary: '+45% Drops · High Luck · Ace Cache',
+    dropChanceMult: 1.45,
+    rarityLuckBoost: 0.65,
     guaranteedClearCrate: true,
-    bonusCrateCount: 2,
+    bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
     enemyCountMult: 1.0,
     spawnDelayMult: 0.88,
@@ -60,9 +60,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Treasure Cat',
     shortRule: 'Down the Gilded Persian & Elite escort before escape',
     bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
-    lootSummary: '2× Boss-Tier Spoils · High Relic Roll',
-    dropChanceMult: 1.35,
-    rarityLuckBoost: 0.5,
+    lootSummary: 'Ace+ Boss Spoil · Bonus Roll · High Relic',
+    dropChanceMult: 1.25,
+    rarityLuckBoost: 0.55,
     guaranteedClearCrate: false,
     bonusCrateCount: 0,
     clearCrateMinRarity: 'ace',
@@ -75,11 +75,11 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: '360° Swarm',
     shortRule: 'Simultaneous 4-corner ambushes from all edges',
     bannerSubtitle: 'Heavy squadrons converging from all four corners',
-    lootSummary: '+85% Drops · High Luck · 2× Caches',
-    dropChanceMult: 1.85,
-    rarityLuckBoost: 0.6,
+    lootSummary: '+50% Drops · High Luck · Brass+ Cache',
+    dropChanceMult: 1.5,
+    rarityLuckBoost: 0.62,
     guaranteedClearCrate: true,
-    bonusCrateCount: 2,
+    bonusCrateCount: 1,
     clearCrateMinRarity: 'brass',
     enemyCountMult: 1.65,
     spawnDelayMult: 0.72,
@@ -90,9 +90,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Ace Squadron',
     shortRule: 'Multiple Elite Aces incoming',
     bannerSubtitle: 'Veteran feline aces hunting in formation',
-    lootSummary: 'Extra Elites · +70% Drops · Ace Cache',
-    dropChanceMult: 1.7,
-    rarityLuckBoost: 0.55,
+    lootSummary: 'Extra Elites · +40% Drops · Ace Cache',
+    dropChanceMult: 1.4,
+    rarityLuckBoost: 0.6,
     guaranteedClearCrate: true,
     bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
@@ -105,11 +105,11 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Flak Barrage',
     shortRule: 'Weave through heavy anti-air artillery salvos',
     bannerSubtitle: 'Heavy anti-air artillery saturating the airspace',
-    lootSummary: '+100% Drops · Max Luck · 2× Ace Caches',
-    dropChanceMult: 2.0,
-    rarityLuckBoost: 0.72,
+    lootSummary: '+55% Drops · Max Luck · Ace Cache',
+    dropChanceMult: 1.55,
+    rarityLuckBoost: 0.78,
     guaranteedClearCrate: true,
-    bonusCrateCount: 2,
+    bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
     enemyCountMult: 1.15,
     spawnDelayMult: 0.92,
@@ -149,27 +149,31 @@ export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
     .map((id) => WAVE_MODIFIERS[id].name);
 }
 
+export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.12;
+
 /**
  * Selects a rare, high-reward Wave Event for eligible non-finale waves in Act 2+.
  * - Act 1: always null (events disabled).
  * - Miniboss/Boss finale waves: always null.
- * - Act 2+: 26% base chance per non-finale wave; never repeats back-to-back when >1 event unlocked.
+ * - Strict cap: at most ONE Wave Event per stage (`stageModifierAlreadyTriggered` guard).
+ * - Act 2+: 12% chance per eligible non-finale wave (~22–32% chance across a 3–4 wave stage).
  */
 export function rollWaveModifier(
   waveNum: number,
   lastModifierId: WaveModifierId | null,
   _campaignModCount: number,
   totalWaves = 4,
-  actNumber = 1
+  actNumber = 1,
+  stageModifierAlreadyTriggered = false
 ): WaveModifierSpec | null {
   if (actNumber <= 1) return null;
+  if (stageModifierAlreadyTriggered) return null;
   if (waveNum >= totalWaves) return null;
 
   const unlocked = getUnlockedWaveModifierIdsForAct(actNumber);
   if (unlocked.length === 0) return null;
 
-  // Lower chance (~26%) paired with substantially higher rewards when triggered
-  if (Math.random() >= 0.26) {
+  if (Math.random() >= WAVE_MODIFIER_TRIGGER_CHANCE) {
     return null;
   }
 

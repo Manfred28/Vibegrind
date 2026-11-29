@@ -8,7 +8,9 @@ import { EndModal } from './components/EndModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import { useCallback } from 'react';
 import { isStageUnlocked } from './game/campaign';
+import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
@@ -24,6 +26,35 @@ export default function App() {
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
+  const playtestLog = usePlaytestLogger();
+
+  const getLoadoutTelemetryMeta = useCallback(() => {
+    const slottedModules = [
+      ...Object.values(loadout.equippedWeapon.lockedSlots),
+      ...Object.values(loadout.openSlots),
+    ].filter((m): m is NonNullable<typeof m> => m !== null && m !== undefined);
+    const slottedCubes = loadout.defenseGrid.cells.filter((c) => c !== null);
+    const allLevels = [
+      loadout.equippedWeapon.itemLevel,
+      ...slottedModules.map((m) => m.itemLevel),
+      ...slottedCubes.map((c) => c.itemLevel),
+    ];
+    const avgLoadoutIlvl =
+      allLevels.reduce((s, n) => s + n, 0) / Math.max(1, allLevels.length);
+    const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
+    return {
+      loadoutSummary,
+      weaponIlvl: loadout.equippedWeapon.itemLevel,
+      avgLoadoutIlvl,
+    };
+  }, [
+    loadout.defenseGrid.cells,
+    loadout.equippedWeapon.itemLevel,
+    loadout.equippedWeapon.lockedSlots,
+    loadout.equippedWeapon.name,
+    loadout.equippedWeapon.totalSlots,
+    loadout.openSlots,
+  ]);
 
   const run = useWinghoundEngine({
     visualSettings,
@@ -37,6 +68,8 @@ export default function App() {
     collectLootImmediate: loadout.collectLootImmediate,
     clearStageLootLog: loadout.clearStageLootLog,
     recordStageClear: loadout.recordStageClear,
+    getLoadoutTelemetryMeta,
+    onRecordStageTelemetry: playtestLog.recordStage,
   });
 
   const canLaunchSelectedFromPreflight = isStageUnlocked(
@@ -102,6 +135,10 @@ export default function App() {
             onReturnTitle={run.returnTitle}
             onResetCampaign={loadout.resetCampaign}
             onDevJumpAct={loadout.applyDevActJump}
+            playtestRecordCount={playtestLog.recordCount}
+            onExportPlaytestMd={playtestLog.exportMarkdown}
+            onExportPlaytestJson={playtestLog.exportJson}
+            onClearPlaytestLog={playtestLog.clearRecords}
           />
         </div>
       )}

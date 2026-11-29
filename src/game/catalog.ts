@@ -610,14 +610,14 @@ export function createModuleItem(
   if (bp.damageMult !== undefined) {
     scaledDamageMult =
       bp.damageMult >= 1
-        ? Number(Math.min(2.35, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
+        ? Number(Math.min(2.85, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
         : Number((1 - (1 - bp.damageMult) / softScale).toFixed(4));
   }
 
   const scaledSpeedMult =
     bp.speedMult !== undefined
       ? bp.speedMult > 1
-        ? Number(Math.min(1.8, 1 + (bp.speedMult - 1) * modScale).toFixed(3))
+        ? Number(Math.min(2.0, 1 + (bp.speedMult - 1) * modScale).toFixed(3))
         : bp.speedMult
       : undefined;
 
@@ -706,24 +706,24 @@ export function createModuleItem(
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
     bounceAdd: bp.bounceAdd ? bp.bounceAdd + bonusUtilityStep : undefined,
-    homingAdd: bp.homingAdd ? Number(Math.min(9.5, bp.homingAdd * modScale).toFixed(2)) : undefined,
+    homingAdd: bp.homingAdd ? Number(Math.min(12.5, bp.homingAdd * modScale).toFixed(2)) : undefined,
     spreadAddDeg: bp.spreadAddDeg,
     spreadMult: bp.spreadMult,
     critChanceAdd: bp.critChanceAdd
-      ? Number(Math.min(0.65, bp.critChanceAdd * modScale).toFixed(4))
+      ? Number((0.8 - (0.8 - bp.critChanceAdd) / modScale).toFixed(4))
       : undefined,
     critMultAdd: bp.critMultAdd
-      ? Number(Math.min(1.4, bp.critMultAdd * modScale).toFixed(4))
+      ? Number(Math.min(1.85, bp.critMultAdd * modScale).toFixed(4))
       : undefined,
     lifetimeMult: bp.lifetimeMult
-      ? Number(Math.min(2.1, 1 + (bp.lifetimeMult - 1) * modScale).toFixed(3))
+      ? Number(Math.min(2.75, 1 + (bp.lifetimeMult - 1) * modScale).toFixed(3))
       : undefined,
     aoeMult: bp.aoeMult
-      ? Number(Math.min(1.65, 1 + (bp.aoeMult - 1) * modScale).toFixed(3))
+      ? Number(Math.min(1.95, 1 + (bp.aoeMult - 1) * modScale).toFixed(3))
       : undefined,
     forkCount: bp.forkCount,
     forkDamageMult: bp.forkDamageMult
-      ? Number(Math.min(0.95, bp.forkDamageMult * modScale).toFixed(4))
+      ? Number((0.95 - (0.95 - bp.forkDamageMult) / modScale).toFixed(4))
       : undefined,
     castCount: bp.castCount,
     castPattern: bp.castPattern,

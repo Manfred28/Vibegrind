@@ -49,11 +49,13 @@ import {
   getCanonicalEnemyHp,
   getEnemyLevel,
   getItemPowerScale,
+  getStageDropDiminishingMult,
   getWaveDropDensityScale,
   getWaveDropDiminishingMult,
   RARITY_ORDER,
   rollRarityForSource,
 } from '../src/game/progression';
+import { rollWaveModifier } from '../src/game/waveModifiers';
 import {
   CompiledDefenseProfile,
   CubeSynergyId,
@@ -145,14 +147,14 @@ function formatComboCodes(archetypes: string[]): string {
 }
 
 function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
-  // Representative Waves 1-4 regular + elite spawns + Wave 5 Baron Boss
+  // Representative Campaign Stage (~24 regular mobs + 2 elites with per-stage diminishing returns + 1 Finale)
   const regularMix: Array<{ kind: 'tabby_scout' | 'calico_bomber' | 'siamese_sniper'; count: number }> = [
-    { kind: 'tabby_scout', count: 13 },
-    { kind: 'calico_bomber', count: 9 },
-    { kind: 'siamese_sniper', count: 7 },
+    { kind: 'tabby_scout', count: 11 },
+    { kind: 'calico_bomber', count: 7 },
+    { kind: 'siamese_sniper', count: 6 },
   ];
-  const regularKillsPerRun = regularMix.reduce((s, e) => s + e.count, 0); // 29
-  const eliteKillsPerRun = 3;
+  const regularKillsPerRun = regularMix.reduce((s, e) => s + e.count, 0); // 24
+  const eliteKillsPerRun = 2;
 
   const emptyCounts = (): Record<Rarity, number> => ({
     standard: 0,
@@ -173,41 +175,48 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
   let bossRelicDrops = 0;
 
   for (let r = 0; r < runs; r += 1) {
-    // Regular mobs
+    let stageNonFinaleDrops = 0;
+
+    // Regular mobs with per-stage diminishing returns
     for (const group of regularMix) {
-      const rate = ENEMY_DROP_RATES[group.kind];
+      const baseRate = ENEMY_DROP_RATES[group.kind];
       for (let k = 0; k < group.count; k += 1) {
-        if (Math.random() < rate) {
+        const effRate = baseRate * getStageDropDiminishingMult(stageNonFinaleDrops);
+        if (Math.random() < effRate) {
           regularDrops += 1;
+          stageNonFinaleDrops += 1;
           const rar = rollRarityForSource('regular');
           regularRarities[rar] += 1;
         }
       }
     }
 
-    // Elites
+    // Elites with per-stage diminishing returns
     for (let e = 0; e < eliteKillsPerRun; e += 1) {
-      if (Math.random() < ENEMY_DROP_RATES.elite) {
+      const effRate = ENEMY_DROP_RATES.elite * getStageDropDiminishingMult(stageNonFinaleDrops);
+      if (Math.random() < effRate) {
         eliteDrops += 1;
+        stageNonFinaleDrops += 1;
         const rar = rollRarityForSource('elite');
         eliteRarities[rar] += 1;
       }
     }
 
-    // Wave 5 Boss
+    // Finale (1/4 Act Boss with 25% bonus + 8% Relic; 3/4 Miniboss with 1 guaranteed spoil)
+    const isActBossStage = r % 4 === 3;
     bossGearDrops += 1;
     bossPrimaryDrops += 1;
     const primaryRar = rollRarityForSource('boss');
     bossPrimaryRarities[primaryRar] += 1;
 
-    if (Math.random() < ENEMY_DROP_RATES.boss_bonus) {
+    if (isActBossStage && Math.random() < ENEMY_DROP_RATES.boss_bonus) {
       bossGearDrops += 1;
       bossBonusDrops += 1;
       const bonusRar = rollRarityForSource('boss_bonus');
       bossBonusRarities[bonusRar] += 1;
     }
 
-    if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
+    if (isActBossStage && Math.random() < BOSS_RELIC_DROP_CHANCE) {
       bossRelicDrops += 1;
     }
   }
@@ -236,7 +245,7 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
     bossPrimaryAcePlusPct: Number((bossPrimaryPct.ace + bossPrimaryPct.mythic).toFixed(1)),
     bossPrimaryRarityPct: bossPrimaryPct,
     bossBonusRarityPct: toPct(bossBonusRarities, bossBonusDrops),
-    bossRelicDropPct: Number(((bossRelicDrops / runs) * 100).toFixed(2)),
+    bossRelicDropPct: Number(((bossRelicDrops / Math.max(1, runs / 4)) * 100).toFixed(2)),
     totalGearDropsPerRun: (regularDrops + eliteDrops + bossGearDrops) / runs,
   };
 }
@@ -892,35 +901,35 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 16: 10,000-Sortie Tight Loot Economy Monte Carlo Guardrails
+  // Assertion 16: 10,000-Stage Tight Campaign Loot Economy (~1-2 total drops/stage)
   {
     const ok =
-      lootSim.regularDropRate >= 0.04 &&
-      lootSim.regularDropRate <= 0.07 &&
+      lootSim.regularDropRate >= 0.01 &&
+      lootSim.regularDropRate <= 0.025 &&
       lootSim.regularLegendaryCount === 0 &&
-      lootSim.eliteDropRate >= 0.22 &&
-      lootSim.eliteDropRate <= 0.28 &&
-      lootSim.bossAvgGearDrops >= 1.25 &&
-      lootSim.bossAvgGearDrops <= 1.45 &&
+      lootSim.eliteDropRate >= 0.06 &&
+      lootSim.eliteDropRate <= 0.14 &&
+      lootSim.bossAvgGearDrops >= 1.02 &&
+      lootSim.bossAvgGearDrops <= 1.25 &&
       lootSim.bossPrimaryAcePlusPct >= 70 &&
-      lootSim.bossRelicDropPct >= 6.5 &&
-      lootSim.bossRelicDropPct <= 9.5 &&
-      lootSim.totalGearDropsPerRun >= 2.8 &&
-      lootSim.totalGearDropsPerRun <= 4.6;
+      lootSim.bossRelicDropPct >= 6.0 &&
+      lootSim.bossRelicDropPct <= 10.0 &&
+      lootSim.totalGearDropsPerRun >= 1.25 &&
+      lootSim.totalGearDropsPerRun <= 2.1;
 
     results.push({
-      name: '10,000-sortie Tight Loot Economy: ~5% mobs (0% Leg), ~25% elites, 1–2 boss drops (high Ace+)',
+      name: '10,000-stage Tight Campaign Loot Economy: ~1–2 total drops/stage (0% mob Leg, per-stage diminishing)',
       passed: ok,
-      detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}%, Boss=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace+, ${lootSim.bossRelicDropPct}% Relic), Total/5W=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
+      detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}%, Finale=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace+, ${lootSim.bossRelicDropPct}% Act-Boss Relic), Total/Stage=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
     });
   }
 
-  // Assertion 17: Harsh Scaling Check — Starter iLvl 1 kit struggles severely vs Lv 5 & unmitigated Lv 5 hits are lethal,
-  // while stage-matched Lv 1 -> Lv 2 -> Lv 5 builds scale smoothly
+  // Assertion 17: Gear-Up Curve & Steeper Act Scaling — weak iLvl 1 combo falls off hard by Act 3 & Lv 5,
+  // while Act-matched Lv 1 -> Lv 2 -> Lv 3 -> Lv 5 builds scale smoothly
   {
-    // Campaign Lv 1 (W1–W5): Starter 3s Standard iLvl 1 vs Lv 1 Tabby (52 HP) & Boss (2,400 HP)
+    // Act 1 (Lv 1): Starter 3s Standard iLvl 1 basic combo vs Lv 1, Lv 3, and Lv 5 Tabby
     const starterOff = evaluateArchetypeCombo(
-      'W1 Starter',
+      'Act1 iLvl1 Basic',
       makeOpenWeapon('sopwith_rivet', 'standard', 3, 1),
       ['rivet_bolt', 'on_hit_trigger', 'arc_spark'],
       'standard',
@@ -929,18 +938,23 @@ function runInvariantAssertions(
     const lv1TabbyTtk = Number(
       (getCanonicalEnemyHp('tabby_scout', 1) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(2)
     );
+    const starterVsLv3TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 3) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
+    );
     const starterVsLv5TabbyTtk = Number(
       (getCanonicalEnemyHp('tabby_scout', 5) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
     );
 
-    // Unmitigated Starter Airframe (100 Hull, 0 Def) vs Lv 5 Heavy & Tabby
+    // Unmitigated Starter Airframe (100 Hull, 0 Def) vs Lv 3 & Lv 5 attacks
     const nakedProf = compileDefenseProfile(createEmptyDefenseState().grid, []);
+    const lv3HeavyAtk = getScaledEnemyAttack('boss_heavy', 3);
     const lv5HeavyAtk = getScaledEnemyAttack('boss_heavy', 5);
     const lv5TabbyAtk = getScaledEnemyAttack('tabby_pellet', 5);
+    const nakedLv3HeavyHits = Number((nakedProf.maxHull / Math.max(1, lv3HeavyAtk.damage)).toFixed(2));
     const nakedLv5HeavyHits = Number((nakedProf.maxHull / Math.max(1, lv5HeavyAtk.damage)).toFixed(2));
     const nakedLv5TabbyHits = Number((nakedProf.maxHull / Math.max(1, lv5TabbyAtk.damage)).toFixed(2));
 
-    // Endless Lv 2 (W6–W10): Mid 5s Ace iLvl 2 vs Lv 2 Boss Mk.2 (4,920 HP)
+    // Act 2 (Lv 2): Mid 5s Ace iLvl 2 vs Lv 2 Boss
     const lv2Off = evaluateArchetypeCombo(
       'Lv2 Ace 5s',
       makeOpenWeapon('brimstone_flak', 'ace', 5, 2),
@@ -952,7 +966,19 @@ function runInvariantAssertions(
       (getCanonicalEnemyHp('boss_zeppelin', 2) / Math.max(1, lv2Off.metrics.singleTargetDps)).toFixed(1)
     );
 
-    // Endless Lv 5 (W21–W25): Endgame 8s Ace/Leg iLvl 5 vs Lv 5 Boss (42,386 HP) + Mitigated 9-cube iLvl 5 Defense
+    // Act 3 (Lv 3): Geared 6s Ace iLvl 3 vs Lv 3 Tabby & Boss
+    const lv3Off = evaluateArchetypeCombo(
+      'Lv3 Ace 6s',
+      makeOpenWeapon('brimstone_flak', 'ace', 6, 3),
+      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'sawtooth_disc'],
+      'ace',
+      3
+    );
+    const lv3TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 3) / Math.max(1, lv3Off.metrics.singleTargetDps)).toFixed(2)
+    );
+
+    // Tier 5 (Lv 5): Endgame 8s Leg iLvl 5 vs Lv 5 Boss + Mitigated 9-cube iLvl 5 Defense
     const lv5Off = evaluateArchetypeCombo(
       'Lv5 Leg 8s',
       makeOpenWeapon('clockwork_rotary', 'mythic', 8, 5),
@@ -1001,19 +1027,22 @@ function runInvariantAssertions(
 
     const ok =
       lv1TabbyTtk <= 1.0 &&
-      starterVsLv5TabbyTtk >= 7.0 &&
-      nakedLv5HeavyHits <= 1.0 &&
-      nakedLv5TabbyHits <= 2.0 &&
-      lv2BossTtk >= 5.0 &&
-      lv2BossTtk <= 30.0 &&
+      starterVsLv3TabbyTtk >= 2.2 &&
+      lv3TabbyTtk <= 0.7 &&
+      starterVsLv5TabbyTtk >= 12.0 &&
+      nakedLv3HeavyHits <= 1.0 &&
+      nakedLv5HeavyHits <= 0.5 &&
+      nakedLv5TabbyHits <= 1.5 &&
+      lv2BossTtk >= 4.0 &&
+      lv2BossTtk <= 35.0 &&
       lv5BossTtk >= 3.0 &&
-      lv5BossTtk <= 35.0 &&
-      lv5MitigatedHeavyHits >= 6.0;
+      lv5BossTtk <= 45.0 &&
+      lv5MitigatedHeavyHits >= 5.0;
 
     results.push({
-      name: 'Harsh Level Scaling: Starter kit struggles vs Lv 5 & unmitigated Lv 5 is lethal, while mitigated Lv 5 holds',
+      name: 'Gear-Up Curve (2.35× HP / 1.62× Dmg / 1.34× iLvl): iLvl 1 falls off by Act 3 while geared builds hold',
       passed: ok,
-      detail: `Lv1 Tabby=${lv1TabbyTtk}s, Starter vs Lv5 Tabby=${starterVsLv5TabbyTtk}s, Naked Lv5=${nakedLv5HeavyHits} heavy / ${nakedLv5TabbyHits} pellet hits, Lv2 Boss=${lv2BossTtk}s, Lv5 Boss=${lv5BossTtk}s (Mitigated=${lv5MitigatedHeavyHits} heavy hits)`,
+      detail: `Lv1 Tabby=${lv1TabbyTtk}s, iLvl1 vs Act3 Tabby=${starterVsLv3TabbyTtk}s (Geared Lv3=${lv3TabbyTtk}s), iLvl1 vs Lv5 Tabby=${starterVsLv5TabbyTtk}s, Naked Lv3/5 Heavy=${nakedLv3HeavyHits}/${nakedLv5HeavyHits} hits, Lv2 Boss=${lv2BossTtk}s, Lv5 Boss=${lv5BossTtk}s (Mitigated=${lv5MitigatedHeavyHits} hits)`,
     });
   }
 
@@ -1171,31 +1200,44 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 21: High-iLvl Slot Scaling (iLvl 1 stays <= 7 slots; iLvl 5+ Legendary reaches 9–10 slots cleanly)
+  // Assertion 21: Strict iLvl Slot Progression (every +1 iLvl raises both floor & cap: L1=3, L2=3-4, L3=4-5, L5=6-7, L7+=8-10)
   {
-    let maxILvl1 = 0;
-    let saw9AtILvl3 = false;
-    let saw9Or10AtILvl5 = false;
+    let minL1 = 99;
+    let maxL1 = 0;
+    let minL3 = 99;
+    let maxL3 = 0;
+    let minL5 = 99;
+    let maxL5 = 0;
+    let saw9Or10AtL7 = false;
     let maxObserved = 0;
     for (let i = 0; i < 600; i += 1) {
       const s1 = rollWeaponSlotCount('mythic', 1);
-      if (s1 > maxILvl1) maxILvl1 = s1;
-      const s3 = rollWeaponSlotCount('mythic', 3);
-      if (s3 >= 9) saw9AtILvl3 = true;
-      const s5 = rollWeaponSlotCount('mythic', 5);
-      if (s5 >= 9) saw9Or10AtILvl5 = true;
-      if (s5 > maxObserved) maxObserved = s5;
+      minL1 = Math.min(minL1, s1);
+      maxL1 = Math.max(maxL1, s1);
+      const s3 = rollWeaponSlotCount('brass', 3);
+      minL3 = Math.min(minL3, s3);
+      maxL3 = Math.max(maxL3, s3);
+      const s5 = rollWeaponSlotCount('brass', 5);
+      minL5 = Math.min(minL5, s5);
+      maxL5 = Math.max(maxL5, s5);
+      const s7 = rollWeaponSlotCount('mythic', 7);
+      if (s7 >= 9) saw9Or10AtL7 = true;
+      if (s7 > maxObserved) maxObserved = s7;
     }
     const ok =
-      maxILvl1 <= 7 &&
-      saw9AtILvl3 &&
-      saw9Or10AtILvl5 &&
+      minL1 === 3 &&
+      maxL1 === 3 &&
+      minL3 === 4 &&
+      maxL3 === 5 &&
+      minL5 === 6 &&
+      maxL5 === 7 &&
+      saw9Or10AtL7 &&
       maxObserved === MAX_WEAPON_SLOTS;
 
     results.push({
-      name: 'High-iLvl Weapon Slot Scaling: iLvl 1 caps <= 7 slots; iLvl 5+ Pinnacle reaches 9–10 slots',
+      name: 'Strict iLvl Weapon Slot Ladder: L1=3s, L3=4–5s, L5=6–7s, L7+ Pinnacle reaches 9–10s',
       passed: ok,
-      detail: `iLvl1 Leg max=${maxILvl1}s, iLvl3 Leg saw 9s=${saw9AtILvl3}, iLvl5 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
+      detail: `L1=${minL1}-${maxL1}s, L3=${minL3}-${maxL3}s, L5=${minL5}-${maxL5}s, L7 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
     });
   }
 
@@ -1443,56 +1485,49 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 29: Compact Offset-Slot Weapon Archetypes obey lower slot caps & deliver strong chassis payoff
+  // Assertion 29: Unified iLvl Slot Bands Across Chassis Archetypes (no hidden slot penalties; frames differ by base stats)
   {
-    let maxBulldog = 0;
-    let maxSpitfire = 0;
-    let maxMonolith = 0;
-    let minAny = 99;
-    for (let i = 0; i < 400; i += 1) {
-      const b = rollWeaponSlotsForArchetype('bullpup_breech', 'mythic', 5);
-      const s = rollWeaponSlotsForArchetype('spitfire_micro', 'mythic', 5);
-      const m = rollWeaponSlotsForArchetype('monolith_rail', 'mythic', 5);
-      maxBulldog = Math.max(maxBulldog, b);
-      maxSpitfire = Math.max(maxSpitfire, s);
-      maxMonolith = Math.max(maxMonolith, m);
-      minAny = Math.min(minAny, b, s, m);
+    let minL3 = 99;
+    let maxL3 = 0;
+    let minL5 = 99;
+    let maxL5 = 0;
+    for (let i = 0; i < 300; i += 1) {
+      for (const arch of ['bullpup_breech', 'spitfire_micro', 'monolith_rail', 'sopwith_rivet']) {
+        const s3 = rollWeaponSlotsForArchetype(arch, 'brass', 3);
+        const s5 = rollWeaponSlotsForArchetype(arch, 'brass', 5);
+        minL3 = Math.min(minL3, s3);
+        maxL3 = Math.max(maxL3, s3);
+        minL5 = Math.min(minL5, s5);
+        maxL5 = Math.max(maxL5, s5);
+      }
     }
 
-    const compact4 = evaluateArchetypeCombo(
-      'Bulldog 4s',
-      makeOpenWeapon('bullpup_breech', 'ace', 4, 3),
-      ['heavy_brass', 'deadeye_lens', 'rivet_bolt', 'on_crit_trigger'],
-      'ace',
-      3
-    );
-    const compact4Full = evaluateArchetypeCombo(
+    const bulldog4 = evaluateArchetypeCombo(
       'Bulldog 4s RVT→HIT→SAW',
       makeOpenWeapon('bullpup_breech', 'ace', 4, 3),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
       'ace',
       3
     );
-    const std6 = evaluateArchetypeCombo(
-      'Sopwith 6s',
-      makeOpenWeapon('sopwith_rivet', 'ace', 6, 3),
-      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'sawtooth_disc', 'rapid_breech'],
+    const sopwith4 = evaluateArchetypeCombo(
+      'Sopwith 4s RVT→HIT→SAW',
+      makeOpenWeapon('sopwith_rivet', 'ace', 4, 3),
+      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
       'ace',
       3
     );
 
     const ok =
-      minAny >= 3 &&
-      maxBulldog <= 6 &&
-      maxSpitfire <= 7 &&
-      maxMonolith <= 5 &&
-      compact4.metrics.singleTargetDps > 0 &&
-      compact4Full.metrics.singleTargetDps >= std6.metrics.singleTargetDps * 0.9;
+      minL3 === 4 &&
+      maxL3 === 5 &&
+      minL5 === 6 &&
+      maxL5 === 7 &&
+      bulldog4.metrics.singleTargetDps > sopwith4.metrics.singleTargetDps;
 
     results.push({
-      name: 'Compact Offset-Slot Archetypes honor lower caps (5–7s) & compete with 6-slot standard frames',
+      name: 'Unified iLvl Slot Bands Across All Chassis Archetypes (L3=4–5s, L5=6–7s) with distinct frame DPS',
       passed: ok,
-      detail: `Caps[Bulldog=${maxBulldog}s<=6, Spitfire=${maxSpitfire}s<=7, Monolith=${maxMonolith}s<=5, min=${minAny}] · 4s Bulldog ST=${compact4Full.metrics.singleTargetDps} vs 6s Sopwith ST=${std6.metrics.singleTargetDps}`,
+      detail: `All frames: L3=${minL3}-${maxL3}s, L5=${minL5}-${maxL5}s · 4s Bulldog ST=${bulldog4.metrics.singleTargetDps} vs 4s Sopwith ST=${sopwith4.metrics.singleTargetDps}`,
     });
   }
 
@@ -1522,6 +1557,57 @@ function runInvariantAssertions(
       name: 'Endless Drop Density Normalization (W6+ throttled, W1–5 intact) & +15% Enemy Bullet Speed',
       passed: ok,
       detail: `Density[W1=${c1}, W4=${c4}, W6=${e6}, W7=${e7}, W12=${e12}] · EndlessDiminish[${dim0}→${dim1}→${dim2}] · BulletSpd=${ENEMY_BULLET_SPEED_MULT}×`,
+    });
+  }
+
+  // Assertion 31: Strict Monster-Level Weapon Cap & Max-1 Wave Event per Stage
+  {
+    let weaponCapViolations = 0;
+    for (let areaLv = 1; areaLv <= 5; areaLv += 1) {
+      for (let i = 0; i < 100; i += 1) {
+        const w = rollWeaponDrop(areaLv, i % 2 === 0 ? 'boss' : 'regular');
+        if (w.itemLevel > areaLv) weaponCapViolations += 1;
+      }
+    }
+
+    let act1Events = 0;
+    let maxEventsInAnyStage = 0;
+    let act2To4StagesWithEvent = 0;
+    const stagesPerAct = 500;
+    for (let act = 1; act <= 4; act += 1) {
+      for (let s = 0; s < stagesPerAct; s += 1) {
+        let stageTriggered = false;
+        let countThisStage = 0;
+        let lastMod: import('../src/game/types').WaveModifierId | null = null;
+        // 3 waves per stage (waves 1..2 eligible, wave 3 finale pure)
+        for (let w = 1; w <= 3; w += 1) {
+          const rolled = rollWaveModifier(w, lastMod, 0, 3, act, stageTriggered);
+          if (rolled) {
+            stageTriggered = true;
+            countThisStage += 1;
+            lastMod = rolled.id;
+          }
+        }
+        if (act === 1) act1Events += countThisStage;
+        if (countThisStage > maxEventsInAnyStage) maxEventsInAnyStage = countThisStage;
+        if (act >= 2 && countThisStage >= 1) act2To4StagesWithEvent += 1;
+      }
+    }
+    const act2To4EventPct = Number(
+      ((act2To4StagesWithEvent / (stagesPerAct * 3)) * 100).toFixed(1)
+    );
+
+    const ok =
+      weaponCapViolations === 0 &&
+      act1Events === 0 &&
+      maxEventsInAnyStage <= 1 &&
+      act2To4EventPct >= 14 &&
+      act2To4EventPct <= 36;
+
+    results.push({
+      name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ rare)',
+      passed: ok,
+      detail: `WeaponCapViolations=${weaponCapViolations}/500 · Act1Events=${act1Events} · MaxEvents/Stage=${maxEventsInAnyStage} · Act2–4 Stage Event Rate=${act2To4EventPct}%`,
     });
   }
 

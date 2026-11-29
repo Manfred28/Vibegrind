@@ -41,15 +41,17 @@ The ordered weapon-slot chain (combining chassis, locked innate modules, project
 - **Break the game a little**: Players should regularly discover wild cascades (ricocheting sawtooth blades triggering arc chains, proximity flak blanketing formations, Overcharged emerald barrages) that feel genuinely unfair when assembled well.
 - **Systemic guardrails over blunt nerfs**: Prefer mechanical limiters that preserve fantasy while keeping encounters intact—such as Overcharge Compression for projectile-spam performance, dampened Napalm overlap caps (`1.45×`) so AoE specialists clear swarms without deleting bosses, and trigger cast-time drag on heavy payloads.
 
-### 1.3 Intentional Grind & Fair Progression Walls
-Grind is an **intended, respected part of *Winghound***.
-- It is completely fair for a player to hit a Boss Tier or future Campaign Arc wall, fail or plateau, and repeat sorties to farm higher-slot chassis, sharper module synergies, stronger Power Cubes, or chase Boss-only Relics.
-- Loot drops stay intentionally tight so each Brass-Forged, Ace-Grade, or Legendary crate feels earned and immediately tempting to test in the Hangar.
-- Never silently soften progression walls with charity drops or invisible pity damage; let better theorycrafting and gear upgrades be what breaks through a wall.
+### 1.3 Intentional Grind, Gear-Up Curve & Fair Progression Walls
+Grind and active gearing up are **intended, respected parts of *Winghound***.
+- **Early Game vs. Gear-Up Wall**: Chapters/Acts 1 and 2 serve as a readable early game where modest gear and clean flying carry you through. By Act 3 and beyond, *Winghound* explicitly requires gearing up: leftover weak `iLvl 1` builds must visibly fall off in both damage and survivability so upgrading into current-Act weapons, modules, and Power Cubes matters.
+- It is completely fair for a player to hit a Boss Tier or Campaign Act wall, fail or plateau, and repeat stages to farm higher-slot chassis, sharper module synergies, stronger Power Cubes, or chase Boss-only Relics.
+- Loot drops stay intentionally tight (`~1–2` drops per stage total) so each Brass-Forged, Ace-Grade, or Legendary crate feels earned and immediately tempting to test in the Hangar.
+- Never silently soften progression walls with charity drops, inflated weapon `iLvl` leaps, or invisible pity damage; let better theorycrafting and Act-matched gear upgrades be what breaks through a wall.
 
-### 1.4 Item Level as a Build-Churn Nudge
-Item Level (`+20%` compounding per level) deliberately outpaces Rarity steps (`~14%` per tier).
-- **Why**: Even if a pilot built a comfortable, effective combo at `iLvl 1`, finding a higher-`iLvl` chassis (with different locked slots) or a higher-`iLvl` projectile nudges them to experiment with new layouts and synergies rather than locking into one solved loadout from Wave 1 forever.
+### 1.4 Item Level as a Build-Churn Nudge (and Strict Weapon Cap)
+Item Level (`+34%` compounding per level, `1.34^(iLvl - 1)`) deliberately outpaces Rarity steps (`~14%` per tier).
+- **Why**: Even if a pilot built a comfortable, effective combo at `iLvl 1`, advancing into higher Acts demands upgrading into higher-`iLvl` chassis (with higher slot floors and stronger multipliers) and higher-`iLvl` ordnance/cubes rather than carrying one weak `iLvl 1` combo into Act 3+.
+- **Strict Monster-Level Weapon Cap**: **No source—not even Minibosses, Act Bosses, Treasure Cats, or Wave Event caches—may ever drop a Weapon with `itemLevel > monsterLevel`.** Early extra weapon slots and premature chassis tiers trivialize content and make every other drop redundant. Modules and Power Cubes retain a small `+1 iLvl` chase roll on finale kills.
 - **Endgame Tension**: This churn nudge works brilliantly across campaign arcs, while its ideal behavior in deep endgame remains an explicitly tracked open design question (see [Section 11.3](#113-endgame-item-level-handling-open-design-question)).
 
 ### 1.5 Physical Risk-Reward & Bullet-Hell Readability
@@ -223,50 +225,54 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 
 ---
 
-## 7. Boss-Tier Levels, Item Levels & Tightened Loot Economy
+## 7. Campaign Act Levels, Item Levels & Tightened Loot Economy
 
-### 7.1 5-Wave Boss-Tier Level Coupling
-Enemy Level and dropped Item Level are locked cleanly to **5-wave Boss Tiers** rather than fluctuating wave-by-wave:
+### 7.1 Act / Boss-Tier Level Coupling & Gear-Up Curve
+Enemy Level and dropped Item Level stay consistent across each Campaign Act (`Act 1 = Lv 1`, `Act 2 = Lv 2`, `Act 3 = Lv 3`, …) and step up per 5-wave tier in Endless:
 
-| Tier / Waves | Enemy & Drop Level | Scaling vs. Lv 1 (HP / Dmg / Acc) | Design Role |
+| Act / Tier | Enemy & Weapon Cap Level | Scaling vs. Lv 1 (HP / Dmg / Acc) | Design Role |
 | --- | --- | --- | --- |
-| **Campaign (W1–W5)** | **Lv 1 (`iLvl 1`)** | `1.00×` / `1.00×` / `1.00×` | Onboarding through Baron von Whiskers; starter kit + `iLvl 1` Brass/Ace upgrades win cleanly. |
-| **Endless Tier 2 (W6–W10)** | **Lv 2 (`iLvl 2`)** | `2.05×` / `1.42×` / `1.32×` | Immediate post-Campaign check demanding upgraded chains & active defense layers. |
-| **Endless Tier 3 (W11–W15)** | **Lv 3 (`iLvl 3`)** | `4.20×` / `2.02×` / `1.74×` | Harsh mid-endless wall; rewards synergy grids and multi-block ordnance combos. |
-| **Endless Tier 5 (W21–W25)** | **Lv 5 (`iLvl 5`)** | `17.66×` / `4.07×` / `3.04×` | Unmitigated hulls are 1-shot by heavies; starter kits cannot brute-force; true gear + theorycraft test. |
+| **Act 1 / Tier 1** | **Lv 1 (`iLvl 1`)** | `1.00×` / `1.00×` / `1.00×` | Forgiving early game through Baron von Whiskers; starter kit + `iLvl 1` upgrades win cleanly. |
+| **Act 2 / Tier 2** | **Lv 2 (`iLvl 2`)** | `2.35×` / `1.62×` / `1.62×` | Early-mid ramp; `iLvl 1` gear still clears with skilled flying, while `iLvl 2` drops give a clear lift. |
+| **Act 3 / Tier 3** | **Lv 3 (`iLvl 3`)** | `5.52×` / `2.62×` / `2.62×` | True gear-up gate; leftover `iLvl 1` builds fall off hard and demand Act-matched weapons, modules & cubes. |
+| **Act 5 / Tier 5** | **Lv 5 (`iLvl 5`)** | `30.50×` / `6.89×` / `6.89×` | Unmitigated hulls are 1-shot by heavies; demands deep synergy grids, high-slot chains, and clean dodging. |
 
-- **Formula**: `enemyLevel = floor((wave - 1) / 5) + 1`. Every Weapon Chassis (including its locked innate modules), Ordnance Module, and Power Cube strictly inherits `itemLevel = enemy.level`. Elites (`2.0×` HP, `1.18×` dmg, `1.15×` acc) and Bosses reward higher drop rates and rarities within their tier rather than jumping `iLvl` early.
-- **Harsh Per-Tier Scaling**: `HP = 2.05^(Lv - 1)`, `Damage = 1.42^(Lv - 1)`, `Accuracy = 1.32^(Lv - 1)`.
+- **Strict Weapon iLvl Cap**: Every dropped Weapon Chassis strictly obeys `weapon.itemLevel <= monster.level` across **all** drop sources (regular mobs, elites, Minibosses, Act Bosses, Treasure Cat, and Wave Event bonus caches). Ordnance Modules and Power Cubes may roll a rare `+1 iLvl` chase bonus from Minibosses and Act Bosses (`15%` Miniboss / `35%` Act Boss).
+- **Steeper Per-Act Scaling**: `HP = 2.35^(Lv - 1)`, `Damage = 1.62^(Lv - 1)`, `Accuracy = 1.62^(Lv - 1)`.
 - **Item Power Ladder**:
   - Rarity multipliers: `Standard (1.00×)` → `Brass-Forged (1.14×)` → `Ace-Grade (1.30×)` → `Legendary (1.48×)` (`~14%` per step).
-  - Item Level compounds at `+20%` per level (`1.20^(iLvl - 1)`), with strictly monotonic sub-linear scaling (`power^0.25`) on multiplicative slots and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+1, R) > iLvl (L, R+1) > iLvl (L, R)` holds deterministically across all 27 scalable archetypes.
+  - Item Level compounds at `+34%` per level (`1.34^(iLvl - 1)`), with strictly monotonic sub-linear scaling (`power^0.30` on soft caps, `power^0.46` on ordnance modifiers) and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+1, R) > iLvl (L, R+1) > iLvl (L, R)` holds deterministically across all scalable archetypes.
 
-### 7.2 Tightened Physical Loot Economy
-Across a 5-wave tier (~29 regular mobs, ~3 elites, 1 boss), pilots average `~3.6` gear drops total:
-- **Regular Squadron**: `4.5%` Tabby / `5.5%` Siamese / `6.0%` Calico (`78%` Standard / `20%` Brass / `2%` Ace / **`0%` Legendary**).
-- **Elite Aces**: `25%` drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
-- **Boss Dreadnoughts**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`35%` chance for a 2nd bonus drop** (`15%` Standard / `55%` Brass / `26%` Ace / `4%` Legendary) + independent **`8%` chance** for a timeless Boss-only Legendary Relic.
+### 7.2 Tightened Campaign Loot Economy (~1–2 Drops per Stage Total)
+Across an average Campaign stage (~20–26 regular mobs, 1–2 elites, plus a Miniboss or Act Boss finale), pilots average **`~1.4–1.8` gear drops total** (strictly targeting `1–2` drops/stage):
+- **Regular Squadron**: `1.8%` Tabby / `2.0%` Spider Skitter / `2.2%` Siamese & Fang / `2.4%` Calico & Weaver (`78%` Standard / `20%` Brass / `2%` Ace / **`0%` Legendary**).
+- **Elite Aces**: `12%` base drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
+- **Per-Stage Non-Finale Diminishing Returns**: Non-finale drops inside a stage throttle smoothly (`1.0×` for 1st drop → `0.35×` for 2nd → `0.08×` for 3rd+) so dense waves never flood the screen with crates.
+- **Minibosses**: **1 guaranteed primary drop** (`0` bonus gear roll; weapons strictly capped at `monster.level`, modules/cubes `15%` chance for `+1 iLvl`).
+- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`25%` chance for a 2nd bonus drop** + independent **`8%` chance** for a timeless Boss-only Legendary Relic (weapons strictly capped at `monster.level`; modules/cubes `35%` chance for `+1 iLvl`).
 
 ---
 
 ## 8. Sky Events (Wave Modifiers) Design Rules
 
-Sky Events inject mid-wave tactical variety, spatial pressure, and risk-reward loot spikes into non-boss waves.
+Sky Events inject occasional mid-stage tactical variety, spatial pressure, and crisp risk-reward payoffs without turning every wave into modifier soup.
 
-### 8.1 Pacing & Eligibility Rules
-- **Wave 1 is always clean**: Zero modifiers on Wave 1 so onboarding stays readable.
-- **Boss waves (`wave % 5 === 0`) are always pure**: Boss Dreadnoughts stand on their own without stacked modifier clutter.
-- **Middle Waves (`W2–W4`, `W6–W9`, …)**: `65%` roll chance per wave, never repeating the previous modifier back-to-back, with a campaign pity guarantee ensuring at least `2` distinct Sky Events fire across Waves 2–4.
+### 8.1 Pacing, Act Unlocks & Strict Max-1-Per-Stage Rule
+- **Act 1 is clean**: Sky Events are disabled throughout Act 1 so early campaign onboarding stays focused on enemy patterns and core ordnance chains.
+- **Progressive Act Unlocks (Act 2+)**: Act 2 unlocks *Hold the Line* and *Treasure Cat*; Act 3 unlocks *Ace Squadron* and *Flak Barrage*; Act 4+ unlocks the full roster including *360° Swarm*.
+- **Strict Max 1 Per Stage**: A stage may **never** trigger more than **1 Sky Event total** (`stageModifierTriggered` latch). Once an event fires on any wave of a stage, all subsequent waves in that stage roll cleanly.
+- **Boss / Finale Waves are always pure**: Boss Dreadnoughts and Miniboss finales stand on their own without stacked modifier clutter.
+- **Rare Trigger Cadence**: Eligible non-finale waves in Act 2+ roll a **`12%`** chance to trigger an unlocked Sky Event (`~22–32%` of multi-wave stages contain one event), never repeating the previous event back-to-back.
 
 ### 8.2 Shipped Sky Events Roster
 
 | Sky Event | Tactical Twist | Risk / Intensity | Loot Payoff |
 | --- | --- | --- | --- |
-| **Hold the Line** | Stay inside an airspace compass beacon for `18s` cumulative hold time (`3` escalating intensity tiers). | Escalating reinforcements + guaranteed Tier-3 Elite. | `+50%` drops, `0.32` luck boost, guaranteed Brass+ cache on 100%. |
-| **Treasure Cat** | Intercept the crossing **Gilded Persian** before it drifts off-screen. | `+25%` enemy count, faster spawns. | **Canonical Boss-tier spoils** from the Gilded Persian (no redundant global drop boost). |
-| **360° Swarm** | Hostiles flank from all 4 edges with `0.9s` advance chevrons & `>= 220px` player buffer. | `+30%` enemy count, brisker cadence (`0.82×` delay). | `+65%` drops, `0.35` luck boost, guaranteed Brass+ cache. |
-| **Ace Squadron** | Multiple veteran Elite Aces (`2` on W2–3, `3` on W4+) hunt in formation. | Higher burst damage & accuracy pressure. | Extra Elite drops, `+35%` drops, `0.30` luck boost. |
-| **Flak Barrage** | Anti-air artillery brackets the arena with `2–3` telegraphed blast rings (`1.55s` fuse). | Spatial denial + Calico-tier blast damage. | `+75%` drops, `0.40` luck boost, guaranteed Brass+ cache. |
+| **Hold the Line** | Stay inside an airspace compass beacon for `18s` cumulative hold time (`3` escalating intensity tiers). | Escalating reinforcements + guaranteed Tier-3 Elite. | `+40%` wave drop chance, `0.32` luck boost, `1` guaranteed Brass+ cache on 100%. |
+| **Treasure Cat** | Intercept the crossing **Gilded Persian** before it drifts off-screen. | `+25%` enemy count, faster spawns. | Guaranteed Ace+ primary + 50% Brass+ second spoil + boosted Relic roll (weapons strictly capped at `monster.level`). |
+| **360° Swarm** | Hostiles flank from all 4 edges with `0.9s` advance chevrons & `>= 220px` player buffer. | `+30%` enemy count, brisker cadence (`0.82×` delay). | `+50%` wave drop chance, `0.35` luck boost, `1` guaranteed Brass+ cache. |
+| **Ace Squadron** | Multiple veteran Elite Aces (`2` on early waves, `3` on late waves) hunt in formation. | Higher burst damage & accuracy pressure. | Extra Elite drops, `+25%` wave drop chance, `0.30` luck boost. |
+| **Flak Barrage** | Anti-air artillery brackets the arena with `2–3` telegraphed blast rings (`1.55s` fuse). | Spatial denial + Calico-tier blast damage. | `+55%` wave drop chance, `0.40` luck boost, `1` guaranteed Brass+ cache. |
 
 ### 8.3 Non-Punitive vs. Punitive Modifier Separation
 - **Standard Sky Events are non-punitive**: Leaving the *Hold the Line* beacon pauses charge cleanly rather than draining it; letting the *Treasure Cat* escape simply forfeits its spoils without spawning penalty waves.
@@ -289,15 +295,18 @@ Because *Winghound*'s combinatory weapon chain and spatial defense grid multiply
    - **Overcharge & 60fps Stress**: Verify peak multicast + trigger combinations stay smoothly within the `2,000` bullet pool / `140` per-frame spawn cap and degrade gracefully into Overcharge Compression.
    - **Defense & Hard-Cap Integrity**: Confirm no new Relic or Cube synergy can push Armor or Evasion to `100%`, bypass entropy, or create infinite invulnerability loops.
    - **Locked-Slot Legality**: Confirm dropped chassis generation never creates dead/illegal locked combinations.
-3. **Automated Balance Lab (`npm run balance`)**
-   - Run `npm run balance` to execute all regression invariants (currently `20/20`) and regenerate `BALANCE_REPORT.md`.
+3. **Automated Balance Lab & Playtest Telemetry (`npm run balance` + `npm run playtest`)**
+   - Run `npm run balance` to execute all regression invariants and regenerate `BALANCE_REPORT.md`.
+   - Run `npm run playtest` (zero-cost local headless 60Hz simulator using the canonical `human_avg` handicapped pilot profile) with explicit cutoff goals (`--acts`, `--max-stages`, `--max-deaths`, `--max-sim-sec`) to verify live pacing, drops per stage, strict weapon `iLvl` caps, max-1 wave event adherence, and the Act 3 gear-up curve (`--gear=ilvl1_carry` vs `--gear=act_matched_b`). Every completed stage immediately appends to `.ndjson` and rewrites `.summary.md` so feedback remains usable even if a run stops early.
+   - Human playtests can also export matching Markdown/JSON session telemetry directly from the Campaign Map's `Dev / Reset` drawer.
+   - **Standing AI Tool Maintenance Rule**: *Whenever combat mechanics, enemies, loot economy, wave events, or progression systems change, AI agents must explicitly check whether `scripts/playtest.ts`, `scripts/balance.ts`, and `PlaytestStageRecord` (`src/game/playtestTypes.ts`) would benefit from revision or extension so automated feedback stays faithful to the real game.*
    - Add at least one new regression invariant for any brand-new mechanic (e.g., a new damage-over-time rule, trigger condition, or defense cap interaction).
    - Review the **Balance Alerts** section (Overcharge saturation, dominant staple frequency, and unused module rates) so new content narrows—not widens—meta skew.
 4. **Critter Identity & Visual Readability Check**
    - Units pass the 70/30 critter-first silhouette test, 1930s gouache + dark ink style, top-down orientation contract, and zero-green chroma-key isolation rule.
    - Friendly AoEs and Sky Event indicators render strictly on under-layers beneath enemies and enemy bullets, and respect the outline toggle and player-shot opacity slider.
 5. **Loot Economy Alignment**
-   - Verify the addition does not dilute or flood the `~3.6` drops per 5-wave tier cadence or bypass Boss-only Relic scarcity (`<= 10%`).
+   - Verify the addition preserves the `~1–2` drops per campaign stage cadence, enforces `weapon.itemLevel <= monster.level` on every drop path, honors max 1 Sky Event per stage, and maintains Boss-only Relic scarcity (`<= 10%`).
 
 ---
 
@@ -319,17 +328,19 @@ The codebase is structured around explicit, data-driven registries so future con
 │  ORDNANCE & DEFENSE COMPILERS                                           │
 │  • catalog.ts + chainCompiler.ts + ordnanceCombat.ts (projectiles/mods) │
 │  • defenseCatalog.ts + defenseCompiler.ts (N×M cube grids & relics)     │
-│  • progression.ts (tier level math, scaling curves & drop tables)       │
+│  • progression.ts (act level math, scaling curves & drop tables)        │
 ├─────────────────────────────────────────────────────────────────────────┤
-│  VERIFICATION HARNESS                                                   │
+│  VERIFICATION & PLAYTEST HARNESS                                        │
 │  • balanceAnalyzer.ts + scripts/balance.ts (npm run balance invariants) │
+│  • playtestTypes.ts + scripts/playtest.ts (npm run playtest 60Hz bot)   │
+│  • usePlaytestLogger.ts (in-game human telemetry export)                │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
 - **Adding a Campaign Arc / Biome**: Register a new `BiomeActConfig` in `BIOME_ACT_REGISTRY` defining its calm 60%-budget sky stops, cloud RGBs, wave roster weights, cadence curves, and signature Boss Dreadnought.
 - **Adding a Cat Enemy or Boss**: Register a new `EnemyArchetypeHandler` in `ENEMY_ARCHETYPES`, add its base HP in `progression.ts` and attack profile in `defenseCompiler.ts`, and drop in its downward-facing chroma-key sprite.
 - **Adding a Sky Event**: Add metadata to `WAVE_MODIFIERS` and register one self-contained `WaveModifierHandler` in `WAVE_MODIFIER_HANDLERS` (handling setup, edge selection, per-frame hazards, HUD state, and under-layer rendering).
-- **Adding Projectiles, Modifiers, Triggers, Cubes, or Relics**: Declare blueprints in `catalog.ts` / `defenseCatalog.ts`, wire runtime effects in `ordnanceCombat.ts` / `defenseCompiler.ts`, and lock down invariants in `balanceAnalyzer.ts`.
+- **Adding Projectiles, Modifiers, Triggers, Cubes, or Relics**: Declare blueprints in `catalog.ts` / `defenseCatalog.ts`, wire runtime effects in `ordnanceCombat.ts` / `defenseCompiler.ts`, lock down invariants in `balanceAnalyzer.ts` / `scripts/balance.ts`, and verify `scripts/playtest.ts` models any new player/enemy behavior faithfully.
 
 ---
 

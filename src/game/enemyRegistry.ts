@@ -132,7 +132,17 @@ function initStandardEdgeSpawn(
   return { x, y, vx: 0, vy: 60, targetX, targetY };
 }
 
-function rollFinaleDropLevel(e: EnemyUnit, world: EngineWorldState, isActBoss: boolean): number {
+function rollFinaleDropLevel(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  isActBoss: boolean,
+  kind: 'weapon' | 'module' | 'cube' | 'relic'
+): number {
+  // STRICT RULE: Weapons NEVER drop above monster level (extra slots trivialize content).
+  // Modules and Power Cubes keep a +1 iLvl chase roll on Miniboss/Boss kills.
+  if (kind === 'weapon' || kind === 'relic') {
+    return e.level;
+  }
   const plusOneChance =
     world.activeStage?.finalePlusOneChance ?? (isActBoss ? 0.45 : 0.25);
   return Math.random() < plusOneChance ? e.level + 1 : e.level;
@@ -148,7 +158,7 @@ function spawnCanonicalBossSpoils(
 ): void {
   const bias = ctx.world.activeStage?.dropBias ?? 'boss';
   const primaryKind = pickDropCategoryForBias(bias);
-  const primaryLevel = rollFinaleDropLevel(e, ctx.world, isActBoss);
+  const primaryLevel = rollFinaleDropLevel(e, ctx.world, isActBoss, primaryKind);
 
   ctx.spawnPhysicalLoot(
     e.x + primaryOffset.dx,
@@ -156,17 +166,18 @@ function spawnCanonicalBossSpoils(
     primaryKind,
     primaryLevel,
     isActBoss ? 'boss' : 'elite',
-    isActBoss ? 'brass' : 'brass',
+    'brass',
     isActBoss ? 0.25 : 0.3
   );
 
-  const bonusChance = isActBoss ? ENEMY_DROP_RATES.boss_bonus : 0.35;
-  if (Math.random() < bonusChance) {
+  // Minibosses drop 1 guaranteed spoil; Act Bosses have a modest 25% bonus spoil chance
+  const bonusChance = isActBoss ? ENEMY_DROP_RATES.boss_bonus : 0;
+  if (bonusChance > 0 && Math.random() < bonusChance) {
     const altKinds = (['weapon', 'module', 'cube'] as const).filter(
       (k) => k !== primaryKind
     );
     const bonusKind = altKinds[Math.floor(Math.random() * altKinds.length)];
-    const bonusLevel = rollFinaleDropLevel(e, ctx.world, isActBoss);
+    const bonusLevel = rollFinaleDropLevel(e, ctx.world, isActBoss, bonusKind);
     ctx.spawnPhysicalLoot(
       e.x + bonusOffset.dx,
       e.y + bonusOffset.dy,
@@ -1293,16 +1304,18 @@ const treasureCatHandler: EnemyArchetypeHandler = {
       world.treasureTracker.status = 'defeated';
     }
 
-    // 2× guaranteed Boss-tier spoils across distinct categories + high Relic roll
+    // 1 guaranteed Ace+ Boss spoil + 50% second Brass+ spoil + boosted Relic roll (weapons strictly capped at e.level)
     const bias = world.activeStage?.dropBias ?? 'boss';
     const firstKind = pickDropCategoryForBias(bias);
-    const altKinds = (['weapon', 'module', 'cube'] as const).filter((k) => k !== firstKind);
-    const secondKind = altKinds[Math.floor(Math.random() * altKinds.length)];
-    const firstLevel = rollFinaleDropLevel(e, world, true);
-    const secondLevel = rollFinaleDropLevel(e, world, true);
+    const firstLevel = rollFinaleDropLevel(e, world, true, firstKind);
+    ctx.spawnPhysicalLoot(e.x - 24, e.y + 8, firstKind, firstLevel, 'boss', 'ace', 0.45);
 
-    ctx.spawnPhysicalLoot(e.x - 28, e.y + 8, firstKind, firstLevel, 'boss', 'ace', 0.45);
-    ctx.spawnPhysicalLoot(e.x + 28, e.y + 14, secondKind, secondLevel, 'boss', 'brass', 0.45);
+    if (Math.random() < 0.5) {
+      const altKinds = (['weapon', 'module', 'cube'] as const).filter((k) => k !== firstKind);
+      const secondKind = altKinds[Math.floor(Math.random() * altKinds.length)];
+      const secondLevel = rollFinaleDropLevel(e, world, true, secondKind);
+      ctx.spawnPhysicalLoot(e.x + 28, e.y + 14, secondKind, secondLevel, 'boss', 'brass', 0.45);
+    }
 
     if (Math.random() < Math.min(0.95, BOSS_RELIC_DROP_CHANCE * 1.6)) {
       ctx.spawnPhysicalLoot(e.x, e.y + 42, 'relic', e.level, 'boss');

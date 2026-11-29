@@ -17,6 +17,7 @@ import type {
   WeaponItem,
 } from './types';
 import type { StageConfig } from './campaign';
+import type { StageDropTelemetry } from './playtestTypes';
 import type { WaveModifierSpec } from './waveModifiers';
 
 export const WORLD_W = 1280;
@@ -467,6 +468,7 @@ export interface EngineWorldState {
   activeWaveModifier: WaveModifierSpec | null;
   lastWaveModifierId: WaveModifierId | null;
   campaignModifierCount: number;
+  stageModifierTriggered: boolean;
   holdZone: HoldZoneState | null;
   treasureTracker: TreasureCatTracker | null;
   swarmWarnings: SwarmEdgeWarning[];
@@ -474,6 +476,16 @@ export interface EngineWorldState {
   flakCooldown: number;
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
+  stageRegularDropsSpawned: number;
+
+  // Stage-level telemetry (shared by in-game logger & headless bot)
+  stageElapsedSec: number;
+  stageHitsTaken: number;
+  stageEvades: number;
+  stageMinHullPct: number;
+  stageWaveEvents: WaveModifierId[];
+  stageDropsSpawned: StageDropTelemetry[];
+  stageWeaponIlvlViolation: boolean;
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -745,6 +757,7 @@ export function createInitialWorldState(): EngineWorldState {
     activeWaveModifier: null,
     lastWaveModifierId: null,
     campaignModifierCount: 0,
+    stageModifierTriggered: false,
     holdZone: null,
     treasureTracker: null,
     swarmWarnings: [],
@@ -752,6 +765,14 @@ export function createInitialWorldState(): EngineWorldState {
     flakCooldown: 0,
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
+    stageRegularDropsSpawned: 0,
+    stageElapsedSec: 0,
+    stageHitsTaken: 0,
+    stageEvades: 0,
+    stageMinHullPct: 100,
+    stageWaveEvents: [],
+    stageDropsSpawned: [],
+    stageWeaponIlvlViolation: false,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
