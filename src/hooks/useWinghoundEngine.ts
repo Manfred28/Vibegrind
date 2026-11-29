@@ -79,11 +79,10 @@ export interface UseWinghoundEngineParams {
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
   markCampaignActive: () => void;
-  recordPendingLoot: (
+  collectLootImmediate: (
     payload: CollectedLootPayload
   ) => Omit<PickupToast, 'id' | 'timestamp'>;
-  bankPendingStageLoot: () => CollectedLootPayload[];
-  discardPendingStageLoot: () => void;
+  clearStageLootLog: () => void;
   recordStageClear: (stage: StageConfig, stats: RunStats) => void;
 }
 
@@ -96,9 +95,8 @@ export function useWinghoundEngine({
   recordHighScores,
   toggleMute,
   markCampaignActive,
-  recordPendingLoot,
-  bankPendingStageLoot,
-  discardPendingStageLoot,
+  collectLootImmediate,
+  clearStageLootLog,
   recordStageClear,
 }: UseWinghoundEngineParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -124,18 +122,13 @@ export function useWinghoundEngine({
   const [touchFocus, setTouchFocus] = useState<boolean>(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
-  const [lastBankedLoot, setLastBankedLoot] = useState<CollectedLootPayload[]>([]);
   const [toasts, setToasts] = useState<PickupToast[]>([]);
 
   // Latest-callback refs for the isolated 60fps canvas engine
   const activeStageRef = useRef(activeStage);
   activeStageRef.current = activeStage;
-  const recordPendingLootRef = useRef(recordPendingLoot);
-  recordPendingLootRef.current = recordPendingLoot;
-  const bankPendingLootRef = useRef(bankPendingStageLoot);
-  bankPendingLootRef.current = bankPendingStageLoot;
-  const discardPendingLootRef = useRef(discardPendingStageLoot);
-  discardPendingLootRef.current = discardPendingStageLoot;
+  const collectLootImmediateRef = useRef(collectLootImmediate);
+  collectLootImmediateRef.current = collectLootImmediate;
   const recordStageClearRef = useRef(recordStageClear);
   recordStageClearRef.current = recordStageClear;
 
@@ -176,7 +169,7 @@ export function useWinghoundEngine({
       },
       onLootCollected: (payload) => {
         const id = toastIdRef.current++;
-        const toastMeta = recordPendingLootRef.current(payload);
+        const toastMeta = collectLootImmediateRef.current(payload);
         setToasts((prev) => [
           ...prev.slice(-4),
           {
@@ -187,17 +180,13 @@ export function useWinghoundEngine({
         ]);
       },
       onGameOver: (stats) => {
-        // Shot down mid-stage: discard unbanked stage spoils cleanly
-        discardPendingLootRef.current();
-        setLastBankedLoot([]);
+        // Shot down mid-stage: all collected drops remain permanently in Hangar
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('GAME_OVER');
       },
       onVictoryReady: (stats) => {
-        // Stage cleared: permanently bank all collected spoils and unlock next stage/Act
-        const banked = bankPendingLootRef.current();
-        setLastBankedLoot(banked);
+        // Stage cleared: record progression and unlock next stage/Act
         recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
         recordHighScores(stats);
@@ -231,17 +220,15 @@ export function useWinghoundEngine({
   const openCampaignMap = useCallback(() => {
     soundEngine.unlock();
     markCampaignActive();
-    discardPendingStageLoot();
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
-  }, [discardPendingStageLoot, markCampaignActive]);
+  }, [markCampaignActive]);
 
   const launchStage = useCallback(
     (stage: StageConfig) => {
       soundEngine.unlock();
       markCampaignActive();
-      discardPendingStageLoot();
-      setLastBankedLoot([]);
+      clearStageLootLog();
       setActiveStage(stage);
       setToasts([]);
       setTouchFocus(false);
@@ -250,8 +237,8 @@ export function useWinghoundEngine({
     },
     [
       castPlan,
+      clearStageLootLog,
       defenseProfile,
-      discardPendingStageLoot,
       markCampaignActive,
       ownedRelicIds,
     ]
@@ -317,17 +304,14 @@ export function useWinghoundEngine({
   }, [phase]);
 
   const retreatToCampaignMap = useCallback(() => {
-    discardPendingStageLoot();
-    setLastBankedLoot([]);
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
-  }, [discardPendingStageLoot]);
+  }, []);
 
   const returnTitle = useCallback(() => {
-    discardPendingStageLoot();
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
-  }, [discardPendingStageLoot]);
+  }, []);
 
   const finishBossLootEarly = useCallback(() => {
     engineRef.current?.finishBossLootWindowEarly();
@@ -433,7 +417,6 @@ export function useWinghoundEngine({
     touchFocus,
     hud,
     endStats,
-    lastBankedLoot,
     toasts,
     openCampaignMap,
     launchStage,

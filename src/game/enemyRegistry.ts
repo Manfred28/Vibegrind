@@ -287,18 +287,60 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
       }
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
-          ? Math.max(1.15, 1.65 - e.level * 0.06)
-          : Math.max(1.85, 2.85 - ctx.world.wave * 0.09);
+          ? Math.max(0.85, 1.2 - e.level * 0.05)
+          : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
         e.telegraphTimer = 0;
         const base = angleToPlayer;
-        const spd = (e.isMiniboss ? 210 : 165) + e.level * 8;
+        const spd = (e.isMiniboss ? 220 : 175) + e.level * 8;
         const atk = getScaledEnemyAttack('tabby_pellet', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          for (const off of [-0.22, 0, 0.22]) {
+          e.spiralAngle += 1;
+          if (Math.floor(e.spiralAngle) % 2 === 0) {
+            // 5-orb aimed fan
+            for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+              spawnEnemyBullet(
+                ctx.world,
+                e.x + Math.cos(base + off) * 24,
+                e.y + Math.sin(base + off) * 24,
+                base + off,
+                spd,
+                ENEMY_BULLET_RADII.crimson_orb,
+                'crimson_orb',
+                atk
+              );
+            }
+          } else {
+            // 8-way radial burst + aimed center orb
+            for (let s = 0; s < 8; s += 1) {
+              const a = base + (s / 8) * Math.PI * 2;
+              spawnEnemyBullet(
+                ctx.world,
+                e.x + Math.cos(a) * 20,
+                e.y + Math.sin(a) * 20,
+                a,
+                spd * 0.86,
+                ENEMY_BULLET_RADII.crimson_orb,
+                'crimson_orb',
+                atk
+              );
+            }
             spawnEnemyBullet(
               ctx.world,
-              e.x + Math.cos(base + off) * 24,
-              e.y + Math.sin(base + off) * 24,
+              e.x + Math.cos(base) * 24,
+              e.y + Math.sin(base) * 24,
+              base,
+              spd + 40,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              atk
+            );
+          }
+        } else if (e.isElite) {
+          for (const off of [-0.18, 0, 0.18]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base + off) * 20,
+              e.y + Math.sin(base + off) * 20,
               base + off,
               spd,
               ENEMY_BULLET_RADII.crimson_orb,
@@ -307,16 +349,18 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + Math.cos(base) * 18,
-            e.y + Math.sin(base) * 18,
-            base,
-            spd,
-            ENEMY_BULLET_RADII.crimson_orb,
-            'crimson_orb',
-            atk
-          );
+          for (const off of [-0.08, 0.08]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base + off) * 18,
+              e.y + Math.sin(base + off) * 18,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              atk
+            );
+          }
         }
       }
     }
@@ -413,19 +457,48 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
-          ? Math.max(1.25, 1.75 - e.level * 0.06)
-          : Math.max(1.75, 2.75 - ctx.world.wave * 0.08);
+          ? Math.max(0.95, 1.32 - e.level * 0.05)
+          : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
         const base = angleToPlayer;
-        const spd = (e.isMiniboss ? 185 : 155) + e.level * 6;
+        const spd = (e.isMiniboss ? 192 : 162) + e.level * 6;
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          // Ironclad Calico Heavy: 5-yarn spread fan
-          for (let k = -2; k <= 2; k += 1) {
+          // Ironclad Calico Heavy: 7-yarn wide fan + 6-way slow radial ring every 2nd volley
+          e.spiralAngle += 1;
+          for (let k = -3; k <= 3; k += 1) {
             spawnEnemyBullet(
               ctx.world,
-              e.x + k * 9,
+              e.x + k * 8,
               e.y + 18,
-              base + k * 0.16,
+              base + k * 0.15,
+              spd,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              atk
+            );
+          }
+          if (Math.floor(e.spiralAngle) % 2 === 0) {
+            for (let s = 0; s < 6; s += 1) {
+              const a = base + (s / 6) * Math.PI * 2 + 0.26;
+              spawnEnemyBullet(
+                ctx.world,
+                e.x,
+                e.y + 10,
+                a,
+                spd * 0.72,
+                ENEMY_BULLET_RADII.amber_yarn,
+                'amber_yarn',
+                atk
+              );
+            }
+          }
+        } else if (e.isElite) {
+          for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 14,
+              base + off,
               spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
@@ -433,28 +506,18 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
-          const perpX = -Math.sin(base) * 13;
-          const perpY = Math.cos(base) * 13;
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + perpX,
-            e.y + perpY,
-            base - 0.07,
-            spd,
-            ENEMY_BULLET_RADII.amber_yarn,
-            'amber_yarn',
-            atk
-          );
-          spawnEnemyBullet(
-            ctx.world,
-            e.x - perpX,
-            e.y - perpY,
-            base + 0.07,
-            spd,
-            ENEMY_BULLET_RADII.amber_yarn,
-            'amber_yarn',
-            atk
-          );
+          for (const off of [-0.14, 0, 0.14]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 12,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              atk
+            );
+          }
         }
       }
     }
@@ -535,27 +598,27 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
       }
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
-          ? Math.max(1.65, 2.2 - e.level * 0.06)
-          : Math.max(2.35, 3.3 - ctx.world.wave * 0.07);
+          ? Math.max(1.2, 1.6 - e.level * 0.05)
+          : Math.max(1.75, 2.45 - ctx.world.wave * 0.07);
         const base = e.telegraphAngle;
         e.telegraphTimer = 0;
         const spd = 490 + e.level * 12;
         const atk = getScaledEnemyAttack('siamese_needle', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          for (const off of [-0.12, 0, 0.12]) {
+          for (const off of [-0.22, -0.11, 0, 0.11, 0.22]) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 24,
               e.y + Math.sin(base) * 24,
               base + off,
-              spd,
+              off === 0 ? spd * 1.12 : spd,
               ENEMY_BULLET_RADII.magenta_needle,
               'magenta_needle',
               atk
             );
           }
         } else if (e.isElite) {
-          for (const off of [-0.075, 0.075]) {
+          for (const off of [-0.1, 0, 0.1]) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 20,
@@ -568,12 +631,23 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
+          // Staggered twin-speed needle lance
           spawnEnemyBullet(
             ctx.world,
             e.x + Math.cos(base) * 20,
             e.y + Math.sin(base) * 20,
             base,
             spd,
+            ENEMY_BULLET_RADII.magenta_needle,
+            'magenta_needle',
+            atk
+          );
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 14,
+            e.y + Math.sin(base) * 14,
+            base,
+            spd * 0.82,
             ENEMY_BULLET_RADII.magenta_needle,
             'magenta_needle',
             atk
@@ -752,6 +826,23 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
           e.vy *= 0.2;
         } else {
           // Execute a crisp evasive sidestep/back-hop dodge perpendicular to Barnaby's aim!
+          if (e.isMiniboss) {
+            const atk = getScaledEnemyAttack('spider_venom', e.level, true);
+            for (let s = 0; s < 5; s += 1) {
+              const a = angleToPlayer + (s / 5) * Math.PI * 2;
+              spawnEnemyBullet(
+                ctx.world,
+                e.x,
+                e.y,
+                a,
+                165,
+                ENEMY_BULLET_RADII.venom_orb,
+                'venom_orb',
+                atk,
+                3.6
+              );
+            }
+          }
           e.dashState = 'dodge';
           e.dashTimer = 0.44;
           const dodgeSide = Math.random() < 0.5 ? 1 : -1;
@@ -1013,20 +1104,20 @@ const spiderFangHandler: EnemyArchetypeHandler = {
       }
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
-          ? Math.max(1.55, 2.05 - e.level * 0.05)
-          : Math.max(2.25, 3.15 - ctx.world.wave * 0.07);
+          ? Math.max(1.25, 1.65 - e.level * 0.05)
+          : Math.max(2.05, 2.9 - ctx.world.wave * 0.07);
         const base = e.telegraphAngle;
         e.telegraphTimer = 0;
         const spd = 475 + e.level * 12;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          for (const off of [-0.14, 0, 0.14]) {
+          for (const off of [-0.24, -0.12, 0, 0.12, 0.24]) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 22,
               e.y + Math.sin(base) * 22,
               base + off,
-              spd,
+              off === 0 ? spd * 1.1 : spd,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
               atk
@@ -1202,14 +1293,20 @@ const treasureCatHandler: EnemyArchetypeHandler = {
       world.treasureTracker.status = 'defeated';
     }
 
-    spawnCanonicalBossSpoils(
-      e,
-      ctx,
-      { dx: -24, dy: 8 },
-      { dx: 28, dy: 14 },
-      { dx: 0, dy: 42 },
-      true
-    );
+    // 2× guaranteed Boss-tier spoils across distinct categories + high Relic roll
+    const bias = world.activeStage?.dropBias ?? 'boss';
+    const firstKind = pickDropCategoryForBias(bias);
+    const altKinds = (['weapon', 'module', 'cube'] as const).filter((k) => k !== firstKind);
+    const secondKind = altKinds[Math.floor(Math.random() * altKinds.length)];
+    const firstLevel = rollFinaleDropLevel(e, world, true);
+    const secondLevel = rollFinaleDropLevel(e, world, true);
+
+    ctx.spawnPhysicalLoot(e.x - 28, e.y + 8, firstKind, firstLevel, 'boss', 'ace', 0.45);
+    ctx.spawnPhysicalLoot(e.x + 28, e.y + 14, secondKind, secondLevel, 'boss', 'brass', 0.45);
+
+    if (Math.random() < Math.min(0.95, BOSS_RELIC_DROP_CHANCE * 1.6)) {
+      ctx.spawnPhysicalLoot(e.x, e.y + 42, 'relic', e.level, 'boss');
+    }
 
     world.waveClearGraceSec = Math.max(world.waveClearGraceSec, 3.8);
     return true;
@@ -1336,8 +1433,8 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
 
       if (e.phase === 1) {
-        // Upgraded Phase 1: brisker 5-diamond aimed fan alternating with bracket + double lance
-        e.fireCooldown = 0.86;
+        // Upgraded Phase 1: 7-diamond aimed fan alternating with 6-diamond bracket + 3-orb burst
+        e.fireCooldown = 0.72;
         e.spiralAngle += 1;
         const volleyNum = Math.floor(e.spiralAngle);
         const prowX = e.x;
@@ -1345,48 +1442,50 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
         const aimedAngle = Math.atan2(world.player.y - prowY, world.player.x - prowX);
 
         if (volleyNum % 2 === 0) {
-          const fan = 5;
+          const fan = 7;
           for (let k = 0; k < fan; k += 1) {
-            const offset = (k / (fan - 1) - 0.5) * 0.96;
+            const offset = (k / (fan - 1) - 0.5) * 1.18;
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimedAngle + offset,
-              215,
+              218,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
               heavyAtk
             );
           }
         } else {
-          for (const off of [-0.46, -0.18, 0.18, 0.46]) {
+          for (const off of [-0.54, -0.34, -0.16, 0.16, 0.34, 0.54]) {
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimedAngle + off,
-              198,
+              200,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
               heavyAtk
             );
           }
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            aimedAngle,
-            272,
-            ENEMY_BULLET_RADII.crimson_orb,
-            'crimson_orb',
-            heavyAtk
-          );
+          for (const off of [-0.14, 0, 0.14]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle + off,
+              275,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              heavyAtk
+            );
+          }
         }
       } else if (e.phase === 2) {
-        e.fireCooldown = 0.72;
+        e.fireCooldown = 0.6;
         e.spiralAngle += 0.28;
-        const spokes = 7;
+        const spokes = 9;
         for (let s = 0; s < spokes; s += 1) {
           const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
           spawnEnemyBullet(
@@ -1394,7 +1493,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             e.x,
             e.y + 10,
             a,
-            178,
+            182,
             ENEMY_BULLET_RADII.amber_yarn,
             'amber_yarn',
             spreadAtk
@@ -1414,7 +1513,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
           prowX,
           prowY,
           directAim,
-          278,
+          282,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
@@ -1425,22 +1524,22 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             leadAim,
-            255,
+            258,
             ENEMY_BULLET_RADII.boss_diamond,
             'boss_diamond',
             heavyAtk
           );
         }
       } else {
-        e.fireCooldown = 0.62;
+        e.fireCooldown = 0.52;
         e.spiralAngle += 0.34;
-        const spokes = 9;
+        const spokes = 11;
         for (let s = 0; s < spokes; s += 1) {
           const a =
             (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
           const isHeavyShot = s % 2 === 0;
           const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
-          const spd = isHeavyShot ? 190 : 250;
+          const spd = isHeavyShot ? 195 : 255;
           spawnEnemyBullet(
             world,
             e.x,
@@ -1460,7 +1559,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
           prowX,
           prowY,
           directAim,
-          290,
+          292,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
@@ -1471,7 +1570,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             directAim + off,
-            260,
+            264,
             ENEMY_BULLET_RADII.magenta_needle,
             'magenta_needle',
             spreadAtk

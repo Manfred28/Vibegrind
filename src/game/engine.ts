@@ -460,7 +460,7 @@ export class WinghoundEngine {
       w.lastWaveModifierId,
       w.campaignModifierCount,
       totalWaves,
-      stage.actNumber === 1 && stage.stageIndex === 1
+      stage.actNumber
     );
     w.activeWaveModifier = modifier;
     const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
@@ -735,11 +735,28 @@ export class WinghoundEngine {
     label = 'WAVE CACHE DROPPED!'
   ): void {
     const w = this.world;
+    const mod = w.activeWaveModifier;
     const bias = w.activeStage?.dropBias ?? 'boss';
-    const kind = pickDropCategoryForBias(bias);
-    const level = w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
-    const luck = w.activeWaveModifier?.rarityLuckBoost ?? 0.3;
-    this.spawnPhysicalLoot(x, y, kind, level, 'elite', 'brass', luck);
+    const baseLevel = w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
+    const luck = mod?.rarityLuckBoost ?? 0.5;
+    const count = Math.max(1, mod?.bonusCrateCount ?? 1);
+    const minRarity = mod?.clearCrateMinRarity ?? 'brass';
+
+    for (let i = 0; i < count; i += 1) {
+      const kind = pickDropCategoryForBias(bias);
+      const dropLevel = Math.random() < 0.35 ? baseLevel + 1 : baseLevel;
+      const offsetX = count === 1 ? 0 : (i - (count - 1) * 0.5) * 46;
+      const offsetY = count === 1 ? 0 : (i % 2 === 0 ? -8 : 10);
+      this.spawnPhysicalLoot(
+        x + offsetX,
+        y + offsetY,
+        kind,
+        dropLevel,
+        'boss',
+        minRarity,
+        luck
+      );
+    }
     spawnFloatingText(w, x, y - 24, label, '#34D399', 1.25);
   }
 

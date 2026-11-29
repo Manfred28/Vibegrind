@@ -481,8 +481,8 @@ export function CampaignMap({
                 />
                 <span className="text-[#E2E8F0]">{selectedStage.dropBiasDetail}</span>
               </span>
-              <span className="text-amber-300/90">
-                Spoils bank permanently when the stage is cleared.
+              <span className="text-emerald-300/90">
+                Drops are kept immediately and can be equipped mid-stage.
               </span>
             </div>
           </div>
@@ -575,6 +575,17 @@ export function CampaignMap({
                   : 'Locked (unlocks Act 2)'}
               </span>
             </div>
+          </div>
+
+          <div className="mt-2 pt-2 border-t border-[#1D2536] text-xs">
+            <span className="text-[#9AA5B8]">Rare Wave Events: </span>
+            <span className={act.actNumber <= 1 ? 'text-[#9AA5B8]' : 'text-amber-300'}>
+              {act.actNumber <= 1
+                ? 'Disabled in Act 1 (unlocks progressively from Act 2)'
+                : act.unlocks.waveEvents.length > 0
+                  ? `+${act.unlocks.waveEvents.join(', ')}`
+                  : 'All 5 Rare Events Active'}
+            </span>
           </div>
         </section>
       </div>

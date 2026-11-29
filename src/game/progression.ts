@@ -84,15 +84,15 @@ export function getCooldownPowerScale(itemLevel: number, rarity: Rarity): number
 // ==================== LEVEL-DRIVEN ENEMY SCALING ====================
 
 export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
-  tabby_scout: 52,
-  calico_bomber: 120,
-  siamese_sniper: 78,
-  spider_skitter: 58,
-  spider_weaver: 112,
-  spider_fang: 82,
-  treasure_cat: 860, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards
-  boss_zeppelin: 2950, // Upgraded Act 1 finale Baron von Whiskers
-  boss_arachne: 3250, // Act 2 finale Crystal Spidercat Matriarch
+  tabby_scout: 74,
+  calico_bomber: 158,
+  siamese_sniper: 104,
+  spider_skitter: 80,
+  spider_weaver: 150,
+  spider_fang: 110,
+  treasure_cat: 980, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards
+  boss_zeppelin: 3600, // Upgraded Act 1 finale Baron von Whiskers
+  boss_arachne: 3950, // Act 2 finale Crystal Spidercat Matriarch
 };
 
 /**
@@ -131,9 +131,10 @@ export function getCanonicalEnemyHp(
   const scale = getEnemyHpScale(enemyLevel);
   const isActBoss = kind === 'boss_zeppelin' || kind === 'boss_arachne';
   if (isMiniboss && !isActBoss) {
-    return Math.round(base * scale * 4.6);
+    // Substantially beefy Miniboss duels (~11.5× mob HP, floored at 950 base HP at Lv 1)
+    return Math.round(Math.max(base * 11.5, 950) * scale);
   }
-  const eliteMult = isElite && !isActBoss ? 2.0 : 1.0;
+  const eliteMult = isElite && !isActBoss ? 2.15 : 1.0;
   return Math.round(base * scale * eliteMult);
 }
 

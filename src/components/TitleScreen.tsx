@@ -182,7 +182,7 @@ export function TitleScreen({
           </svg>
 
           <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[42ch] mb-6">
-            Chart sorties across Twilight Airspace and the Cinder Caverns, bank loot on stage clears, and chain modules into sky-clearing builds.
+            Chart sorties across Twilight Airspace and the Cinder Caverns, keep every drop immediately, and chain modules into sky-clearing builds.
           </p>
 
           {/* Saved Campaign Status Line */}
@@ -227,7 +227,7 @@ export function TitleScreen({
             </div>
             <p className="mt-2 text-xs text-[#9AA5B8]">
               {sortieMode === 'open_bench'
-                ? 'Tune banked gear mid-flight; new stage drops unlock on clear.'
+                ? 'Swap weapons, modules, and newly looted drops mid-flight.'
                 : 'Lock your build before launch; inspect only mid-stage.'}
             </p>
           </div>

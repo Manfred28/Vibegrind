@@ -108,11 +108,8 @@ export function useSortieLoadout() {
     initialLoaded.state.relicCargo
   );
 
-  // Mid-stage Pending Loot Buffer — drops cannot be equipped until the stage is cleared.
-  // Dying or retreating cleanly discards this buffer, guaranteeing zero partial-state bugs.
-  const [pendingStageLoot, setPendingStageLoot] = useState<CollectedLootPayload[]>([]);
-  const pendingStageLootRef = useRef<CollectedLootPayload[]>([]);
-  pendingStageLootRef.current = pendingStageLoot;
+  // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
+  const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);
 
   const equippedWeapon = useMemo(() => {
     return weapons.find((w) => w.id === equippedWeaponId) ?? weapons[0];
@@ -134,13 +131,8 @@ export function useSortieLoadout() {
     for (const r of relicCargo) {
       ids.add(r.relicId);
     }
-    for (const pending of pendingStageLoot) {
-      if (pending.kind === 'relic') {
-        ids.add(pending.relic.relicId);
-      }
-    }
     return Array.from(ids);
-  }, [equippedRelics, relicCargo, pendingStageLoot]);
+  }, [equippedRelics, relicCargo]);
 
   // Persist campaign state automatically whenever saved campaign is active
   const isFirstRenderRef = useRef(true);
@@ -201,14 +193,15 @@ export function useSortieLoadout() {
     setSelectedStageId(cfg.id);
   }, []);
 
-  // --- PENDING STAGE LOOT LIFECYCLE (UN-EQUIPPABLE UNTIL STAGE CLEAR) ---
+  // --- IMMEDIATE LOOT COLLECTION (KEPT PERMANENTLY & EQUIPPABLE MID-STAGE) ---
 
-  const recordPendingLoot = useCallback(
+  const collectLootImmediate = useCallback(
     (payload: CollectedLootPayload): Omit<PickupToast, 'id' | 'timestamp'> => {
-      pendingStageLootRef.current = [...pendingStageLootRef.current, payload];
-      setPendingStageLoot(pendingStageLootRef.current);
+      setStageLootLog((prev) => [...prev, payload]);
+      setHasSavedCampaign(true);
 
       if (payload.kind === 'weapon') {
+        setWeapons((prev) => [payload.weapon, ...prev]);
         return {
           label: payload.weapon.name,
           rarity: payload.weapon.rarity,
@@ -217,6 +210,7 @@ export function useSortieLoadout() {
         };
       }
       if (payload.kind === 'cube') {
+        setCubeCargo((prev) => [payload.cube, ...prev]);
         return {
           label: payload.cube.name,
           rarity: payload.cube.rarity,
@@ -225,12 +219,14 @@ export function useSortieLoadout() {
         };
       }
       if (payload.kind === 'relic') {
+        setRelicCargo((prev) => [payload.relic, ...prev]);
         return {
           label: payload.relic.name,
           rarity: 'mythic',
           kind: 'relic',
         };
       }
+      setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
         rarity: payload.module.rarity,
@@ -241,43 +237,8 @@ export function useSortieLoadout() {
     []
   );
 
-  const bankPendingStageLoot = useCallback((): CollectedLootPayload[] => {
-    const banked = pendingStageLootRef.current;
-    pendingStageLootRef.current = [];
-    setPendingStageLoot([]);
-    if (banked.length === 0) return [];
-
-    const newWeapons: WeaponItem[] = [];
-    const newModules: ModuleItem[] = [];
-    const newCubes: PowerCubeItem[] = [];
-    const newRelics: DefensiveRelicItem[] = [];
-
-    for (const item of banked) {
-      if (item.kind === 'weapon') newWeapons.push(item.weapon);
-      else if (item.kind === 'module') newModules.push(item.module);
-      else if (item.kind === 'cube') newCubes.push(item.cube);
-      else if (item.kind === 'relic') newRelics.push(item.relic);
-    }
-
-    if (newWeapons.length > 0) {
-      setWeapons((prev) => [...newWeapons, ...prev]);
-    }
-    if (newModules.length > 0) {
-      setCargo((prev) => [...newModules, ...prev]);
-    }
-    if (newCubes.length > 0) {
-      setCubeCargo((prev) => [...newCubes, ...prev]);
-    }
-    if (newRelics.length > 0) {
-      setRelicCargo((prev) => [...newRelics, ...prev]);
-    }
-    setHasSavedCampaign(true);
-    return banked;
-  }, []);
-
-  const discardPendingStageLoot = useCallback(() => {
-    pendingStageLootRef.current = [];
-    setPendingStageLoot([]);
+  const clearStageLootLog = useCallback(() => {
+    setStageLootLog([]);
   }, []);
 
   const recordStageClear = useCallback((stage: StageConfig, stats: RunStats) => {
@@ -300,8 +261,7 @@ export function useSortieLoadout() {
   const resetCampaign = useCallback(() => {
     clearCampaignSave();
     const fresh = buildFreshCampaignState();
-    pendingStageLootRef.current = [];
-    setPendingStageLoot([]);
+    setStageLootLog([]);
     setHighestUnlockedAct(fresh.highestUnlockedAct);
     setClearedStageIds(fresh.clearedStageIds);
     setSelectedAct(fresh.selectedAct);
@@ -321,8 +281,7 @@ export function useSortieLoadout() {
 
   const applyDevActJump = useCallback((targetAct: number) => {
     const kit = buildDevBTierKitForAct(targetAct);
-    pendingStageLootRef.current = [];
-    setPendingStageLoot([]);
+    setStageLootLog([]);
     setHighestUnlockedAct(kit.highestUnlockedAct);
     setClearedStageIds(kit.clearedStageIds);
     setSelectedAct(kit.actNumber);
@@ -616,11 +575,10 @@ export function useSortieLoadout() {
     recordStageClear,
     resetCampaign,
     applyDevActJump,
-    // Pending stage loot buffer
-    pendingStageLoot,
-    recordPendingLoot,
-    bankPendingStageLoot,
-    discardPendingStageLoot,
+    // Stage drop log & immediate ingestion
+    stageLootLog,
+    collectLootImmediate,
+    clearStageLootLog,
     // Permanent inventory
     weapons,
     equippedWeapon,

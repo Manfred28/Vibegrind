@@ -1,6 +1,5 @@
-import { Crosshair, Lock, Package, Shield } from 'lucide-react';
+import { Crosshair, Lock, Shield } from 'lucide-react';
 import { useState } from 'react';
-import type { CollectedLootPayload } from '../game/engine';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -9,7 +8,6 @@ import {
   ModuleItem,
   ModuleKind,
   PowerCubeItem,
-  RARITY_META,
   SortieMode,
   VisualSettings,
   WeaponItem,
@@ -30,7 +28,6 @@ interface HangarModalProps {
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
   cargo: ModuleItem[];
-  pendingStageLoot: CollectedLootPayload[];
   castPlan: CastPlan;
   defenseGrid: DefenseGridState;
   cubeCargo: PowerCubeItem[];
@@ -71,7 +68,6 @@ export function HangarModal({
   equippedWeapon,
   openSlots,
   cargo,
-  pendingStageLoot,
   castPlan,
   defenseGrid,
   cubeCargo,
@@ -314,49 +310,7 @@ export function HangarModal({
           {readOnly && (
             <div className="px-3.5 py-2 rounded-lg bg-[#1A202E] border border-[#D4A048]/35 text-xs text-[#CBD5E1] flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
-              <span>Loadout locked in flight — collected stage spoils bank once the stage is cleared.</span>
-            </div>
-          )}
-
-          {/* Mid-Stage Pending Spoils Notice (Read-Only, Un-equippable until Stage Clear) */}
-          {isMidStageHangar && pendingStageLoot.length > 0 && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-[#151B28] border border-amber-500/40 text-xs space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-amber-300 flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    Stage Spoils Held ({pendingStageLoot.length}) — Equippable Once Stage Clears
-                  </span>
-                </span>
-                <span className="text-[#9AA5B8] text-[11px]">
-                  Lost if shot down
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-tabular text-[#CBD5E1]">
-                {pendingStageLoot.map((item, i) => {
-                  const rarity =
-                    item.kind === 'weapon'
-                      ? item.weapon.rarity
-                      : item.kind === 'module'
-                        ? item.module.rarity
-                        : item.kind === 'cube'
-                          ? item.cube.rarity
-                          : 'mythic';
-                  const name =
-                    item.kind === 'weapon'
-                      ? item.weapon.name
-                      : item.kind === 'module'
-                        ? item.module.name
-                        : item.kind === 'cube'
-                          ? item.cube.name
-                          : item.relic.name;
-                  return (
-                    <span key={i} className={RARITY_META[rarity].textClass}>
-                      {name}
-                    </span>
-                  );
-                })}
-              </div>
+              <span>Loadout locked in flight — collected drops are kept in Cargo.</span>
             </div>
           )}
 

@@ -34,9 +34,8 @@ export default function App() {
     recordHighScores,
     toggleMute,
     markCampaignActive: loadout.markCampaignActive,
-    recordPendingLoot: loadout.recordPendingLoot,
-    bankPendingStageLoot: loadout.bankPendingStageLoot,
-    discardPendingStageLoot: loadout.discardPendingStageLoot,
+    collectLootImmediate: loadout.collectLootImmediate,
+    clearStageLootLog: loadout.clearStageLootLog,
     recordStageClear: loadout.recordStageClear,
   });
 
@@ -147,7 +146,6 @@ export default function App() {
           equippedWeapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}
           cargo={loadout.cargo}
-          pendingStageLoot={loadout.pendingStageLoot}
           castPlan={loadout.castPlan}
           defenseGrid={loadout.defenseGrid}
           cubeCargo={loadout.cubeCargo}
@@ -190,8 +188,7 @@ export default function App() {
           variant={run.phase}
           stage={run.activeStage}
           stats={run.endStats}
-          bankedLoot={run.lastBankedLoot}
-          pendingLootCount={loadout.pendingStageLoot.length}
+          stageLoot={loadout.stageLootLog}
           visualSettings={visualSettings}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}

@@ -26,8 +26,12 @@ export interface WaveModifierSpec {
   dropChanceMult: number;
   /** 0..1 rarity luck boost shifting Standard rolls upward into Brass/Ace. */
   rarityLuckBoost: number;
-  /** Whether clearing the wave/objective drops 1 guaranteed Brass+ bonus crate. */
+  /** Whether clearing the wave/objective drops guaranteed bonus cache(s). */
   guaranteedClearCrate: boolean;
+  /** Number of bonus cache crates dropped on wave/objective clear (when guaranteedClearCrate is true). */
+  bonusCrateCount: number;
+  /** Minimum guaranteed rarity for the bonus clear cache(s). */
+  clearCrateMinRarity: 'brass' | 'ace';
   /** Multiplier applied to wave enemy count (1.0 = baseline). */
   enemyCountMult: number;
   /** Multiplier applied to spawn delay (<1.0 = brisker cadence). */
@@ -41,10 +45,12 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Hold the Line',
     shortRule: 'Stay inside beacon to charge',
     bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
-    lootSummary: '+25% Drops · Lucky · Cache',
-    dropChanceMult: 1.25,
-    rarityLuckBoost: 0.32,
+    lootSummary: '+75% Drops · High Luck · 2× Ace Caches',
+    dropChanceMult: 1.75,
+    rarityLuckBoost: 0.6,
     guaranteedClearCrate: true,
+    bonusCrateCount: 2,
+    clearCrateMinRarity: 'ace',
     enemyCountMult: 1.0,
     spawnDelayMult: 0.88,
     accentHex: '#34D399',
@@ -54,10 +60,12 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Treasure Cat',
     shortRule: 'Down the Gilded Persian & Elite escort before escape',
     bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
-    lootSummary: 'Boss-Tier Spoils',
-    dropChanceMult: 1.0,
-    rarityLuckBoost: 0,
+    lootSummary: '2× Boss-Tier Spoils · High Relic Roll',
+    dropChanceMult: 1.35,
+    rarityLuckBoost: 0.5,
     guaranteedClearCrate: false,
+    bonusCrateCount: 0,
+    clearCrateMinRarity: 'ace',
     enemyCountMult: 1.15,
     spawnDelayMult: 0.9,
     accentHex: '#F5B041',
@@ -67,10 +75,12 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: '360° Swarm',
     shortRule: 'Simultaneous 4-corner ambushes from all edges',
     bannerSubtitle: 'Heavy squadrons converging from all four corners',
-    lootSummary: '+35% Drops · Lucky · Cache',
-    dropChanceMult: 1.35,
-    rarityLuckBoost: 0.35,
+    lootSummary: '+85% Drops · High Luck · 2× Caches',
+    dropChanceMult: 1.85,
+    rarityLuckBoost: 0.6,
     guaranteedClearCrate: true,
+    bonusCrateCount: 2,
+    clearCrateMinRarity: 'brass',
     enemyCountMult: 1.65,
     spawnDelayMult: 0.72,
     accentHex: '#FB7185',
@@ -80,10 +90,12 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Ace Squadron',
     shortRule: 'Multiple Elite Aces incoming',
     bannerSubtitle: 'Veteran feline aces hunting in formation',
-    lootSummary: 'Extra Elites · +25% Drops · Lucky',
-    dropChanceMult: 1.25,
-    rarityLuckBoost: 0.3,
-    guaranteedClearCrate: false,
+    lootSummary: 'Extra Elites · +70% Drops · Ace Cache',
+    dropChanceMult: 1.7,
+    rarityLuckBoost: 0.55,
+    guaranteedClearCrate: true,
+    bonusCrateCount: 1,
+    clearCrateMinRarity: 'ace',
     enemyCountMult: 0.95,
     spawnDelayMult: 0.95,
     accentHex: '#F59E0B',
@@ -93,10 +105,12 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Flak Barrage',
     shortRule: 'Weave through heavy anti-air artillery salvos',
     bannerSubtitle: 'Heavy anti-air artillery saturating the airspace',
-    lootSummary: '+40% Drops · Lucky · Cache',
-    dropChanceMult: 1.4,
-    rarityLuckBoost: 0.4,
+    lootSummary: '+100% Drops · Max Luck · 2× Ace Caches',
+    dropChanceMult: 2.0,
+    rarityLuckBoost: 0.72,
     guaranteedClearCrate: true,
+    bonusCrateCount: 2,
+    clearCrateMinRarity: 'ace',
     enemyCountMult: 1.15,
     spawnDelayMult: 0.92,
     accentHex: '#F97316',
@@ -112,41 +126,55 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 ];
 
 /**
- * Selects a random wave modifier for non-boss Waves 2+.
- * - Wave 1: always clean baseline onboarding.
- * - Boss waves (multiples of 5): always pure Boss Dreadnought encounters.
- * - Waves 2–4: 65% base roll with a pity guarantee so at least 2 of the 3 campaign
- *   middle waves trigger a Sky Event.
- * - Never repeats the immediately preceding modifier back-to-back.
+ * Progressive Wave Event unlocks by Campaign Act:
+ *  - Act 1: Disabled (clean core combat & Miniboss/Boss pacing)
+ *  - Act 2: Unlocks 360° Swarm + Hold the Line
+ *  - Act 3: Adds Ace Squadron + Treasure Cat
+ *  - Act 4+: Adds Flak Barrage (full event pool)
+ */
+export function getUnlockedWaveModifierIdsForAct(actNumber: number): WaveModifierId[] {
+  const act = Math.max(1, Math.floor(actNumber));
+  if (act <= 1) return [];
+  if (act === 2) return ['swarm', 'hold_the_line'];
+  if (act === 3) return ['swarm', 'hold_the_line', 'ace_squadron', 'treasure_cat'];
+  return [...ALL_WAVE_MODIFIER_IDS];
+}
+
+export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
+  const act = Math.max(1, Math.floor(actNumber));
+  if (act <= 1) return [];
+  const prev = new Set(getUnlockedWaveModifierIdsForAct(act - 1));
+  return getUnlockedWaveModifierIdsForAct(act)
+    .filter((id) => !prev.has(id))
+    .map((id) => WAVE_MODIFIERS[id].name);
+}
+
+/**
+ * Selects a rare, high-reward Wave Event for eligible non-finale waves in Act 2+.
+ * - Act 1: always null (events disabled).
+ * - Miniboss/Boss finale waves: always null.
+ * - Act 2+: 26% base chance per non-finale wave; never repeats back-to-back when >1 event unlocked.
  */
 export function rollWaveModifier(
   waveNum: number,
   lastModifierId: WaveModifierId | null,
-  campaignModCount: number,
-  totalWaves = 5,
-  isFirstStage = false
+  _campaignModCount: number,
+  totalWaves = 4,
+  actNumber = 1
 ): WaveModifierSpec | null {
-  // Never trigger on Stage 1-1 wave 1 (clean onboarding) or on Miniboss/Boss finale waves
-  if (waveNum >= totalWaves) {
-    return null;
-  }
-  if (isFirstStage && waveNum <= 1) {
-    return null;
-  }
-  if (waveNum <= 1 && totalWaves >= 4) {
+  if (actNumber <= 1) return null;
+  if (waveNum >= totalWaves) return null;
+
+  const unlocked = getUnlockedWaveModifierIdsForAct(actNumber);
+  if (unlocked.length === 0) return null;
+
+  // Lower chance (~26%) paired with substantially higher rewards when triggered
+  if (Math.random() >= 0.26) {
     return null;
   }
 
-  let shouldTrigger = Math.random() < 0.56;
-  if (waveNum === totalWaves - 1 && campaignModCount === 0 && !isFirstStage) {
-    shouldTrigger = Math.random() < 0.8;
-  }
-
-  if (!shouldTrigger) {
-    return null;
-  }
-
-  const candidates = ALL_WAVE_MODIFIER_IDS.filter((id) => id !== lastModifierId);
+  const nonRepeating = unlocked.filter((id) => id !== lastModifierId);
+  const candidates = nonRepeating.length > 0 ? nonRepeating : unlocked;
   const picked = candidates[Math.floor(Math.random() * candidates.length)];
   return WAVE_MODIFIERS[picked];
 }

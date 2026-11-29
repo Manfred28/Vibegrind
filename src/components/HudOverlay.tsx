@@ -238,7 +238,7 @@ export function HudOverlay({
             onClick={onFinishBossLootEarly}
             className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
           >
-            Bank & Clear
+            Continue
           </button>
         </div>
       )}
@@ -517,7 +517,7 @@ export function HudOverlay({
         <div className="md:hidden flex items-center gap-1.5 text-[11px] font-mono-tabular text-[#CBD5E1]/90 bg-[#111622]/78 border border-[#333A48]/80 rounded-md px-2.5 py-1">
           <ItemLevelBadge level={weapon.itemLevel} size="xs" />
           <span aria-hidden="true" className="text-[#64748B]">·</span>
-          <span>Pending {hud.pendingStageLootCount}</span>
+          <span>Drops {hud.lootCollectedCount}</span>
           {hud.dropsOnField > 0 && (
             <>
               <span aria-hidden="true" className="text-[#64748B]">·</span>
@@ -558,11 +558,11 @@ export function HudOverlay({
           })}
 
           <div className="flex items-center gap-2">
-            {/* Desktop Pending Spoils Counter (reminds drops bank on clear) */}
+            {/* Desktop Drops Counter */}
             <div className="hidden md:flex bg-[#111622]/85 border border-[#333A48] rounded-md px-3 py-1.5 text-[11px] font-mono-tabular text-[#CBD5E1] items-center gap-2">
               <span>
-                Pending Spoils{' '}
-                <strong className="text-[#F4EFE6]">{hud.pendingStageLootCount}</strong>
+                Drops Kept{' '}
+                <strong className="text-[#F4EFE6]">{hud.lootCollectedCount}</strong>
               </span>
               {hud.dropsOnField > 0 && (
                 <>

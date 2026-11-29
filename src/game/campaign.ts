@@ -21,6 +21,7 @@ import {
   Rarity,
   WeaponItem,
 } from './types';
+import { getNewWaveModifierNamesForAct } from './waveModifiers';
 
 export type LootCategory = 'weapon' | 'module' | 'cube';
 
@@ -62,6 +63,7 @@ export interface ActUnlockSummary {
   triggers: string[];
   modifiers: string[];
   multicasts: string[];
+  waveEvents: string[];
 }
 
 export interface ActConfig {
@@ -77,21 +79,21 @@ export interface ActConfig {
 }
 
 // ==================== TIGHT ACT-GATED ORDNANCE UNLOCKS ====================
-// Act 1: Focused around the signature 3-slot On-Kill combo (Rivet Bolt -> On Kill -> Flak Canister).
-// Act 2: Tight +2 unlocks per category + Double Shot.
+// Act 1: Rivet/Flak On-Kill core + half of unchosen plan combo (Arc Spark) & modifier (Homing Seeker).
+// Act 2: Other half of unchosen combo (Incendiary Flare) & modifier (Rapid Fire) + Sawtooth, On Hit, Fuse, Ricochet, Deadeye, Double Shot.
 // Act 3+: Full ordnance catalog unlocked.
 
 export const ACT_1_UNLOCKS = {
-  projectiles: ['rivet_bolt', 'flak_canister'],
+  projectiles: ['rivet_bolt', 'flak_canister', 'arc_spark'],
   triggers: ['on_kill_trigger'],
-  modifiers: ['heavy_brass', 'piercing_nose'],
+  modifiers: ['heavy_brass', 'piercing_nose', 'whisker_seeker'],
   multicasts: [] as string[],
 };
 
 export const ACT_2_NEW_UNLOCKS = {
-  projectiles: ['sawtooth_disc', 'arc_spark'],
+  projectiles: ['incendiary_flare', 'sawtooth_disc'],
   triggers: ['on_hit_trigger', 'fuse_timer_trigger'],
-  modifiers: ['ricochet_rim', 'deadeye_lens'],
+  modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens'],
   multicasts: ['twin_barrel'],
 };
 
@@ -121,25 +123,28 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
   const act = Math.max(1, Math.floor(actNumber));
   const namesOf = (ids: string[]) =>
     ids.map((id) => MODULE_BLUEPRINTS[id]?.name ?? id);
+  const waveEvents = getNewWaveModifierNamesForAct(act);
 
   if (act === 1) {
     return {
       actNumber: 1,
-      headline: 'Act 1 Core Pool · Signature 3-Slot On-Kill Chain',
+      headline: 'Act 1 Core Pool · 3-Slot On-Kill Chains (No Wave Events)',
       projectiles: namesOf(ACT_1_UNLOCKS.projectiles),
       triggers: namesOf(ACT_1_UNLOCKS.triggers),
       modifiers: namesOf(ACT_1_UNLOCKS.modifiers),
       multicasts: [],
+      waveEvents: [],
     };
   }
   if (act === 2) {
     return {
       actNumber: 2,
-      headline: 'Act 2 Unlocks · +2 New Tools Per Class & Double Shot',
+      headline: 'Act 2 Unlocks · Cavern Ordnance, Double Shot & First Wave Events',
       projectiles: namesOf(ACT_2_NEW_UNLOCKS.projectiles),
       triggers: namesOf(ACT_2_NEW_UNLOCKS.triggers),
       modifiers: namesOf(ACT_2_NEW_UNLOCKS.modifiers),
       multicasts: namesOf(ACT_2_NEW_UNLOCKS.multicasts),
+      waveEvents,
     };
   }
 
@@ -160,12 +165,13 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
     actNumber: act,
     headline:
       act === 3
-        ? 'Act 3 Full Arsenal · Complete Ordnance Catalog Unlocked'
+        ? 'Act 3 Full Arsenal · Complete Ordnance Catalog + Rare Events'
         : `Act ${act} Escalation · Full Ordnance Catalog (iLvl ${act})`,
     projectiles: namesOf(act3Projectiles),
     triggers: namesOf(act3Triggers),
     modifiers: namesOf(act3Modifiers),
     multicasts: namesOf(act3Multicasts),
+    waveEvents,
   };
 }
 

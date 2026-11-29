@@ -9,8 +9,7 @@ interface EndModalProps {
   variant: 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   stage: StageConfig;
   stats: RunStats;
-  bankedLoot: CollectedLootPayload[];
-  pendingLootCount: number;
+  stageLoot: CollectedLootPayload[];
   visualSettings: VisualSettings;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
@@ -66,8 +65,7 @@ export function EndModal({
   variant,
   stage,
   stats,
-  bankedLoot,
-  pendingLootCount,
+  stageLoot,
   visualSettings,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
@@ -93,10 +91,10 @@ export function EndModal({
     variant === 'VICTORY'
       ? stage.isBossStage
         ? `${stage.finaleName} defeated · Act ${stage.actNumber + 1} unlocked!`
-        : `${stage.name} secured · Spoils banked to Hangar.`
+        : `${stage.name} secured · Drops kept in Hangar.`
       : variant === 'PAUSED'
         ? `Stage ${stage.code} · ${stage.name}`
-        : `Stage ${stage.code} failed · Unbanked drops lost, saved gear intact.`;
+        : `Stage ${stage.code} failed · All collected drops were kept in your Hangar.`;
 
   return (
     <div
@@ -149,23 +147,9 @@ export function EndModal({
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#9AA5B8]">
-              {variant === 'VICTORY' ? 'Spoils Banked' : 'Unbanked Spoils'}
-            </div>
-            <div
-              className={`text-lg font-mono-tabular font-semibold ${
-                variant === 'VICTORY'
-                  ? 'text-emerald-300'
-                  : variant === 'GAME_OVER'
-                    ? 'text-rose-300'
-                    : 'text-amber-300'
-              }`}
-            >
-              {variant === 'VICTORY'
-                ? bankedLoot.length
-                : variant === 'PAUSED'
-                  ? pendingLootCount
-                  : stats.lootCollected}
+            <div className="text-[11px] text-[#9AA5B8]">Drops Kept</div>
+            <div className="text-lg font-mono-tabular font-semibold text-emerald-300">
+              {stageLoot.length}
             </div>
           </div>
           <div>
@@ -182,24 +166,24 @@ export function EndModal({
           </div>
         </div>
 
-        {/* Banked Spoils Manifest on Stage Clear */}
-        {variant === 'VICTORY' && (
+        {/* Collected Drops Manifest on Stage Clear or Defeat */}
+        {(variant === 'VICTORY' || (variant === 'GAME_OVER' && stageLoot.length > 0)) && (
           <div className="mb-5">
             <div className="flex items-center justify-between gap-2 text-xs mb-2">
               <span className="font-semibold text-emerald-300 flex items-center gap-1.5">
                 <PackageCheck className="w-3.5 h-3.5" />
-                <span>Banked to Hangar ({bankedLoot.length})</span>
+                <span>Stage Drops Collected ({stageLoot.length})</span>
               </span>
-              <span className="text-[#9AA5B8]">Open Hangar to equip</span>
+              <span className="text-[#9AA5B8]">Kept in Hangar</span>
             </div>
 
-            {bankedLoot.length === 0 ? (
+            {stageLoot.length === 0 ? (
               <div className="text-xs text-[#64748B] py-2">
                 No drops collected during this stage.
               </div>
             ) : (
               <div className="max-h-[144px] overflow-y-auto space-y-1.5 pr-1">
-                {bankedLoot.map((item, idx) => {
+                {stageLoot.map((item, idx) => {
                   const formatted = formatLootItem(item);
                   const meta = RARITY_META[formatted.rarity];
                   return (
@@ -228,14 +212,6 @@ export function EndModal({
                 })}
               </div>
             )}
-          </div>
-        )}
-
-        {/* Pause Warning for Retreat */}
-        {variant === 'PAUSED' && pendingLootCount > 0 && (
-          <div className="mb-4 text-xs text-amber-300/90">
-            Retreating to the Campaign Map discards {pendingLootCount} unbanked stage{' '}
-            {pendingLootCount === 1 ? 'drop' : 'drops'}.
           </div>
         )}
 
