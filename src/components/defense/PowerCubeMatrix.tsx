@@ -137,8 +137,8 @@ export function PowerCubeMatrix({
                 ? `${cubeMeta!.bgClass} border-[#F5B041] ring-1 ring-[#F5B041]/55 cursor-pointer`
                 : isLinkedNeighbor
                   ? `${cubeMeta ? cubeMeta.bgClass : 'bg-[#151D2C]'} border-amber-300/75 cursor-pointer`
-                  : cube
-                    ? `${cubeMeta!.bgClass} ${cubeMeta!.borderClass} hover:border-[#D4A048] cursor-pointer`
+                  : cube && rarityMeta
+                    ? `${cubeMeta!.bgClass} ${rarityMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
                     : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer';
 
           return (
@@ -153,17 +153,18 @@ export function PowerCubeMatrix({
               onClick={() => onCellClick(idx)}
               onMouseEnter={() => {
                 onHoverCell(idx);
-                if (cube) {
+                if (cube && rarityMeta) {
                   if (cube.synergy) {
+                    const statusPrefix = isSynergyActive ? 'Active · ' : '';
                     onHoverLine({
-                      title: `${cube.name} · ${cube.synergy.name}`,
-                      detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+                      title: `${cube.name} (${rarityMeta.label})`,
+                      detail: `${statusPrefix}${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
                       accent: isSynergyActive ? 'gold' : 'muted',
                     });
                   } else {
                     onHoverLine({
-                      title: `${cube.name} (Plain +25%)`,
-                      detail: `${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+                      title: `${cube.name} (${rarityMeta.label})`,
+                      detail: `Plain +25% · ${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
                       accent: 'emerald',
                     });
                   }
@@ -219,7 +220,7 @@ export function PowerCubeMatrix({
                 )}
               </div>
 
-              {cube ? (
+              {cube && rarityMeta ? (
                 <div className="my-0.5">
                   <div className="flex items-center gap-1.5">
                     <CubeGlyph
@@ -234,8 +235,8 @@ export function PowerCubeMatrix({
                       +{Math.round(cube.primaryValue * mult)}
                     </span>
                   </div>
-                  <div className={`text-[10px] truncate ${rarityMeta!.textClass}`}>
-                    {cube.synergy ? cube.synergy.name : 'Plain +25%'}
+                  <div className={`text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
+                    {rarityMeta.label}
                   </div>
                 </div>
               ) : (
@@ -248,14 +249,16 @@ export function PowerCubeMatrix({
                 {cube ? (
                   isSynergyActive ? (
                     <span className="text-[#F5B041] font-semibold">
-                      Active +{Math.round((mult - 1) * 100)}%
+                      {cube.synergy!.shortHint} → +{Math.round((mult - 1) * 100)}%
                     </span>
                   ) : isSynergyInactive ? (
-                    <span className="text-[#94A3B8]">{cube.synergy!.shortHint}</span>
+                    <span className="text-[#CBD5E1]">
+                      {cube.synergy!.shortHint} → {cube.synergy!.bonusText}
+                    </span>
                   ) : cube.affixLabel ? (
-                    <span className="text-emerald-300">{cube.affixLabel}</span>
+                    <span className="text-emerald-300">Plain +25% · {cube.affixLabel}</span>
                   ) : (
-                    <span className="text-[#64748B]">{rarityMeta!.label}</span>
+                    <span className="text-[#9AA5B8]">Plain +25%</span>
                   )
                 ) : null}
               </div>

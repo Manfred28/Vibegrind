@@ -1,11 +1,14 @@
 import {
   getCooldownPowerScale,
   getItemPowerScale,
+  getModifierPowerScale,
   getSoftPowerScale,
   RarityRollSource,
   rollRarityForSource,
 } from './progression';
 import {
+  ModuleBonusStat,
+  ModuleBonusStatKey,
   ModuleItem,
   Rarity,
   WeaponItem,
@@ -386,11 +389,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: '6-Way Nova',
     shortCode: '6×',
-    summary: '6× Ring · 0.48× Dmg',
-    cooldownDelta: 0.18,
+    summary: '6× Ring · 0.36× Dmg',
+    cooldownDelta: 0.2,
     castCount: 6,
     castPattern: 'ring',
-    damageMult: 0.48,
+    damageMult: 0.36,
     spreadAddDeg: 0,
   },
 
@@ -410,7 +413,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On Kill',
     shortCode: 'KIL→',
-    summary: 'Casts next shot on kill (2.20×)',
+    summary: '2× burst on any kill (2.20×, up to 4×/shot)',
     cooldownDelta: 0.04,
     triggerEvent: 'onKill',
     triggerDamageMult: 2.2,
@@ -465,6 +468,129 @@ export const MODIFIER_AFFIX_CHANCE: Record<Rarity, number> = {
   mythic: 0.72,
 };
 
+const RARITY_RANK: Record<Rarity, number> = {
+  standard: 0,
+  brass: 1,
+  ace: 2,
+  mythic: 3,
+};
+
+/**
+ * Determines how many bonus secondary stats a Modifier rolls.
+ * Lower Item Levels are strictly capped to lower counts:
+ *  - iLvl 1:   0 on Standard, 0–1 on Brass+ (max 1)
+ *  - iLvl 2:   0–1 on Standard, 1 on Brass+ (max 1)
+ *  - iLvl 3–4: 1 on Standard, 1–2 on Brass/Ace, 2 on Legendary (max 2)
+ *  - iLvl 5+:  1–2 on Standard, 2 on Brass, 2–3 on Ace, 3 on Legendary (max 3)
+ */
+function rollModifierBonusStatCount(itemLevel: number, rarity: Rarity): number {
+  if (itemLevel <= 1) {
+    if (rarity === 'standard') return 0;
+    if (rarity === 'brass') return Math.random() < 0.7 ? 1 : 0;
+    if (rarity === 'ace') return Math.random() < 0.9 ? 1 : 0;
+    return 1;
+  }
+  if (itemLevel === 2) {
+    if (rarity === 'standard') return Math.random() < 0.45 ? 1 : 0;
+    return 1;
+  }
+  if (itemLevel <= 4) {
+    if (rarity === 'standard') return 1;
+    if (rarity === 'brass') return Math.random() < 0.4 ? 2 : 1;
+    if (rarity === 'ace') return Math.random() < 0.75 ? 2 : 1;
+    return 2;
+  }
+  // iLvl 5+
+  if (rarity === 'standard') return Math.random() < 0.45 ? 2 : 1;
+  if (rarity === 'brass') return 2;
+  if (rarity === 'ace') return Math.random() < 0.55 ? 3 : 2;
+  return 3;
+}
+
+/**
+ * Rolls 1–3 distinct secondary stats for a Modifier with roll ranges and value caps
+ * jointly defined by Item Level and Rarity.
+ */
+function rollModifierBonusStats(
+  item: ModuleItem,
+  itemLevel: number,
+  rarity: Rarity
+): ModuleBonusStat[] {
+  const count = rollModifierBonusStatCount(itemLevel, rarity);
+  if (count <= 0) return [];
+
+  const rarityRank = RARITY_RANK[rarity];
+  const lvlStep = Math.min(7, Math.max(0, itemLevel - 1));
+  // Joint iLvl + Rarity multiplier defining the roll floor and value ceiling
+  const capScale = 1 + lvlStep * 0.16 + rarityRank * 0.22;
+
+  const rollRange = (baseCap: number, hardMax: number): number => {
+    const ceiling = Math.min(hardMax, baseCap * capScale);
+    const floor = ceiling * 0.72;
+    return floor + Math.random() * (ceiling - floor);
+  };
+
+  const pool: ModuleBonusStatKey[] = [
+    'damageMult',
+    'attackSpeedMult',
+    'critChanceAdd',
+    'speedMult',
+    'aoeMult',
+    'pierceAdd',
+    'cooldownDelta',
+  ];
+
+  // Fisher-Yates shuffle to pick distinct stats
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+
+  const chosen = pool.slice(0, count);
+  const rolled: ModuleBonusStat[] = [];
+
+  for (const stat of chosen) {
+    if (stat === 'damageMult') {
+      const pct = Math.max(4, Math.round(rollRange(10, 32)));
+      const mult = 1 + pct / 100;
+      item.damageMult = Number(((item.damageMult ?? 1) * mult).toFixed(4));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
+    } else if (stat === 'attackSpeedMult') {
+      const pct = Math.max(3, Math.round(rollRange(7, 22)));
+      const mult = 1 + pct / 100;
+      item.attackSpeedMult = Number(((item.attackSpeedMult ?? 1) * mult).toFixed(3));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Rate` });
+    } else if (stat === 'critChanceAdd') {
+      const pct = Math.max(3, Math.round(rollRange(6, 20)));
+      item.critChanceAdd = Number(Math.min(0.65, (item.critChanceAdd ?? 0) + pct / 100).toFixed(4));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Crit` });
+    } else if (stat === 'speedMult') {
+      const pct = Math.max(5, Math.round(rollRange(9, 28)));
+      const mult = 1 + pct / 100;
+      item.speedMult = Number(((item.speedMult ?? 1) * mult).toFixed(3));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Spd` });
+    } else if (stat === 'aoeMult') {
+      const pct = Math.max(5, Math.round(rollRange(8, 24)));
+      const mult = 1 + pct / 100;
+      item.aoeMult = Number(((item.aoeMult ?? 1) * mult).toFixed(3));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
+    } else if (stat === 'pierceAdd') {
+      const pierce = itemLevel >= 5 && rarityRank >= 2 ? 2 : 1;
+      item.pierceAdd = (item.pierceAdd ?? 0) + pierce;
+      rolled.push({ stat, value: pierce, label: `+${pierce} Pierce` });
+    } else if (stat === 'cooldownDelta') {
+      const ms = Math.max(8, Math.round(rollRange(14, 38)));
+      const sec = ms / 1000;
+      item.cooldownDelta = Number(Math.max(-0.14, item.cooldownDelta - sec).toFixed(3));
+      rolled.push({ stat, value: -sec, label: `-${ms}ms Cycle` });
+    }
+  }
+
+  return rolled;
+}
+
 export function createModuleItem(
   archetypeId: string,
   rarity: Rarity = 'standard',
@@ -475,6 +601,8 @@ export function createModuleItem(
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const totalScale = getItemPowerScale(safeLevel, rarity);
   const softScale = getSoftPowerScale(safeLevel, rarity);
+  const modScale =
+    bp.kind === 'modifier' ? getModifierPowerScale(safeLevel, rarity) : softScale;
   const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
   // Scale >=1 damage multipliers upward; for <1 multicast multipliers, higher power reduces the per-shot penalty
@@ -482,14 +610,14 @@ export function createModuleItem(
   if (bp.damageMult !== undefined) {
     scaledDamageMult =
       bp.damageMult >= 1
-        ? Number((1 + (bp.damageMult - 1) * softScale).toFixed(4))
+        ? Number(Math.min(2.35, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
         : Number((1 - (1 - bp.damageMult) / softScale).toFixed(4));
   }
 
   const scaledSpeedMult =
     bp.speedMult !== undefined
       ? bp.speedMult > 1
-        ? Number((1 + (bp.speedMult - 1) * softScale).toFixed(3))
+        ? Number(Math.min(1.8, 1 + (bp.speedMult - 1) * modScale).toFixed(3))
         : bp.speedMult
       : undefined;
 
@@ -500,7 +628,7 @@ export function createModuleItem(
 
   // Cooldown scales monotonically with itemLevel & rarity:
   // - Triggers & Multicasts shed cycle overhead
-  // - Rapid Breech (negative cooldownDelta) shaves slightly more cycle time at higher iLvl/rarity
+  // - Rapid Breech (negative cooldownDelta) stays untouched on its existing softScale curve
   let scaledCooldown = bp.cooldownDelta;
   if (bp.kind === 'trigger' || bp.kind === 'multicast') {
     scaledCooldown = Number(Math.max(0.015, bp.cooldownDelta * cdScale).toFixed(3));
@@ -517,7 +645,7 @@ export function createModuleItem(
         : bp.attackSpeedMult
       : undefined;
 
-  const bonusUtilityStep = Math.floor(Math.max(0, totalScale - 1) / 0.65);
+  const bonusUtilityStep = Math.floor(Math.max(0, totalScale - 1) / 0.55);
 
   const item: ModuleItem = {
     id: nextUid('mod'),
@@ -578,24 +706,24 @@ export function createModuleItem(
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
     bounceAdd: bp.bounceAdd ? bp.bounceAdd + bonusUtilityStep : undefined,
-    homingAdd: bp.homingAdd ? Number((bp.homingAdd * softScale).toFixed(2)) : undefined,
+    homingAdd: bp.homingAdd ? Number(Math.min(9.5, bp.homingAdd * modScale).toFixed(2)) : undefined,
     spreadAddDeg: bp.spreadAddDeg,
     spreadMult: bp.spreadMult,
     critChanceAdd: bp.critChanceAdd
-      ? Number(Math.min(0.65, bp.critChanceAdd * softScale).toFixed(4))
+      ? Number(Math.min(0.65, bp.critChanceAdd * modScale).toFixed(4))
       : undefined,
     critMultAdd: bp.critMultAdd
-      ? Number((bp.critMultAdd * softScale).toFixed(4))
+      ? Number(Math.min(1.4, bp.critMultAdd * modScale).toFixed(4))
       : undefined,
     lifetimeMult: bp.lifetimeMult
-      ? Number((1 + (bp.lifetimeMult - 1) * softScale).toFixed(3))
+      ? Number(Math.min(2.1, 1 + (bp.lifetimeMult - 1) * modScale).toFixed(3))
       : undefined,
     aoeMult: bp.aoeMult
-      ? Number((1 + (bp.aoeMult - 1) * softScale).toFixed(3))
+      ? Number(Math.min(1.65, 1 + (bp.aoeMult - 1) * modScale).toFixed(3))
       : undefined,
     forkCount: bp.forkCount,
     forkDamageMult: bp.forkDamageMult
-      ? Number(Math.min(0.95, bp.forkDamageMult * softScale).toFixed(4))
+      ? Number(Math.min(0.95, bp.forkDamageMult * modScale).toFixed(4))
       : undefined,
     castCount: bp.castCount,
     castPattern: bp.castPattern,
@@ -604,12 +732,13 @@ export function createModuleItem(
     triggerDamageMult: scaledTriggerDmgMult,
   };
 
-  // Roll rare bonus extra-stat affix for Brass+ items (modifiers roll slightly rarer)
-  const affixChance =
-    bp.kind === 'modifier'
-      ? MODIFIER_AFFIX_CHANCE[rarity]
-      : MODULE_AFFIX_CHANCE[rarity];
-  if (rollAffix && affixChance > 0 && Math.random() < affixChance) {
+  if (rollAffix && bp.kind === 'modifier') {
+    const bonusStats = rollModifierBonusStats(item, safeLevel, rarity);
+    if (bonusStats.length > 0) {
+      item.bonusStats = bonusStats;
+      item.affixLabel = bonusStats.map((s) => s.label).join(' · ');
+    }
+  } else if (rollAffix && MODULE_AFFIX_CHANCE[rarity] > 0 && Math.random() < MODULE_AFFIX_CHANCE[rarity]) {
     const roll = Math.random();
     if (roll < 0.34) {
       const cdCut = rarity === 'mythic' ? 0.04 : rarity === 'ace' ? 0.03 : 0.02;
@@ -767,18 +896,16 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'splitting_fork',
     ],
   },
-  // --- COMPACT / OFFSET-SLOT ARCHETYPES (Fewer slots, major chassis power compensation) ---
+  // --- SPECIALIZED CHASSIS ARCHETYPES (Full iLvl slot parity, no lower-slot penalties) ---
   bullpup_breech: {
     archetypeId: 'bullpup_breech',
     name: 'Bulldog Hand-Cannon',
-    subtitle: 'Compact -2s · Heavy Punch',
-    damageMult: 1.72,
-    cadenceMult: 0.96,
-    velocityMult: 1.18,
+    subtitle: 'Heavy Punch',
+    damageMult: 1.28,
+    cadenceMult: 0.88,
+    velocityMult: 1.12,
     spreadDeg: 2.0,
-    overchargeBonus: 0.4,
-    slotOffset: -2,
-    maxSlotsCap: 6,
+    overchargeBonus: 0.25,
     lockAffinityPool: [
       'heavy_brass',
       'deadeye_lens',
@@ -790,15 +917,13 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   },
   spitfire_micro: {
     archetypeId: 'spitfire_micro',
-    name: 'Spitfire Micro-Repeater',
-    subtitle: 'Compact -1s · Hyper Rate',
-    damageMult: 1.06,
-    cadenceMult: 1.48,
-    velocityMult: 1.24,
-    spreadDeg: 2.5,
-    overchargeBonus: 0.3,
-    slotOffset: -1,
-    maxSlotsCap: 7,
+    name: 'Spitfire Repeater',
+    subtitle: 'Hyper Rate',
+    damageMult: 0.94,
+    cadenceMult: 1.28,
+    velocityMult: 1.18,
+    spreadDeg: 2.8,
+    overchargeBonus: 0.22,
     lockAffinityPool: [
       'rapid_breech',
       'arc_spark',
@@ -811,14 +936,12 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   monolith_rail: {
     archetypeId: 'monolith_rail',
     name: 'Monolith Rail-Bore',
-    subtitle: 'Compact -2s · Precision',
-    damageMult: 1.56,
-    cadenceMult: 1.24,
-    velocityMult: 1.45,
-    spreadDeg: 1.0,
-    overchargeBonus: 0.45,
-    slotOffset: -2,
-    maxSlotsCap: 5,
+    subtitle: 'Precision',
+    damageMult: 1.22,
+    cadenceMult: 1.02,
+    velocityMult: 1.38,
+    spreadDeg: 1.2,
+    overchargeBonus: 0.28,
     lockAffinityPool: [
       'sniper_choke',
       'deadeye_lens',
@@ -854,57 +977,50 @@ function rollWeighted(entries: Array<[number, number]>): number {
 }
 
 /**
- * Rolls weapon slot count (3 to 10) scaled by both Rarity and Item Level:
- *  - iLvl 1 (Act I):    Std 3–4 · Brass 3–5 · Ace 4–6 · Leg 5–7
- *  - iLvl 2 (Tier 2):   Std 3–5 · Brass 4–6 · Ace 4–7 · Leg 6–8
- *  - iLvl 3–4 (Mid):    Std 4–5 · Brass 4–6 · Ace 5–8 · Leg 6–9 (rare 9-slot unlocks)
- *  - iLvl 5+ (Pinnacle):Std 4–6 · Brass 5–7 · Ace 6–9 · Leg 7–10 (rare 9–10 pinnacle frames)
+ * Strict Item Level weapon slot progression where every +1 iLvl raises both floor & cap:
+ *  - iLvl 1:  3 slots (always 3)
+ *  - iLvl 2:  3–4 slots
+ *  - iLvl 3:  4–5 slots
+ *  - iLvl 4:  5–6 slots
+ *  - iLvl 5:  6–7 slots
+ *  - iLvl 6:  7–8 slots
+ *  - iLvl 7+: 8–10 slots (floor 8, rare 9–10 on Ace/Legendary)
+ * Rarity nudges probability toward the upper slot within the iLvl band without exceeding it.
  */
 export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
 
-  if (lvl <= 1) {
-    if (rarity === 'standard') return rollWeighted([[3, 70], [4, 30]]);
-    if (rarity === 'brass') return rollWeighted([[3, 32], [4, 48], [5, 20]]);
-    if (rarity === 'ace') return rollWeighted([[4, 35], [5, 45], [6, 20]]);
-    return rollWeighted([[5, 25], [6, 48], [7, 27]]);
-  }
+  if (lvl <= 1) return 3;
 
-  if (lvl === 2) {
-    if (rarity === 'standard') return rollWeighted([[3, 45], [4, 42], [5, 13]]);
-    if (rarity === 'brass') return rollWeighted([[4, 45], [5, 40], [6, 15]]);
-    if (rarity === 'ace') return rollWeighted([[4, 15], [5, 38], [6, 32], [7, 15]]);
-    return rollWeighted([[6, 30], [7, 45], [8, 25]]);
-  }
+  const rollBand = (low: number, high: number): number => {
+    if (rarity === 'standard') return rollWeighted([[low, 75], [high, 25]]);
+    if (rarity === 'brass') return rollWeighted([[low, 50], [high, 50]]);
+    if (rarity === 'ace') return rollWeighted([[low, 25], [high, 75]]);
+    return high;
+  };
 
-  if (lvl <= 4) {
-    if (rarity === 'standard') return rollWeighted([[4, 65], [5, 35]]);
-    if (rarity === 'brass') return rollWeighted([[4, 30], [5, 45], [6, 25]]);
-    if (rarity === 'ace') return rollWeighted([[5, 22], [6, 38], [7, 28], [8, 12]]);
-    return rollWeighted([[6, 15], [7, 32], [8, 36], [9, 17]]);
-  }
+  if (lvl === 2) return rollBand(3, 4);
+  if (lvl === 3) return rollBand(4, 5);
+  if (lvl === 4) return rollBand(5, 6);
+  if (lvl === 5) return rollBand(6, 7);
+  if (lvl === 6) return rollBand(7, 8);
 
-  // Pinnacle iLvl 5+: unlocks 9-slot Ace & 9–10-slot Legendary chassis
-  if (rarity === 'standard') return rollWeighted([[4, 35], [5, 45], [6, 20]]);
-  if (rarity === 'brass') return rollWeighted([[5, 40], [6, 42], [7, 18]]);
-  if (rarity === 'ace') return rollWeighted([[6, 25], [7, 38], [8, 25], [9, 12]]);
-  return rollWeighted([[7, 16], [8, 32], [9, 32], [10, 20]]);
+  // iLvl 7+: pinnacle 8–10 slot chassis
+  if (rarity === 'standard') return rollWeighted([[8, 85], [9, 15]]);
+  if (rarity === 'brass') return rollWeighted([[8, 60], [9, 40]]);
+  if (rarity === 'ace') return rollWeighted([[8, 25], [9, 55], [10, 20]]);
+  return rollWeighted([[9, 40], [10, 60]]);
 }
 
 /**
- * Resolves weapon slot count applying any compact/offset archetype adjustments
- * (always clamped cleanly to [3, maxSlotsCap ?? MAX_WEAPON_SLOTS]).
+ * Resolves weapon slot count directly from Item Level and Rarity (no negative slot offsets).
  */
 export function rollWeaponSlotsForArchetype(
-  archetypeId: string,
+  _archetypeId: string,
   rarity: Rarity,
   itemLevel = 1
 ): number {
-  const bp = WEAPON_BLUEPRINTS[archetypeId];
-  const baseSlots = rollWeaponSlotCount(rarity, itemLevel);
-  const offset = bp?.slotOffset ?? 0;
-  const maxCap = Math.min(MAX_WEAPON_SLOTS, bp?.maxSlotsCap ?? MAX_WEAPON_SLOTS);
-  return Math.max(3, Math.min(maxCap, baseSlots + offset));
+  return Math.max(3, Math.min(MAX_WEAPON_SLOTS, rollWeaponSlotCount(rarity, itemLevel)));
 }
 
 /**
@@ -1119,16 +1235,15 @@ export function createStarterKit(): StarterKit {
     itemLevel: 1,
   });
 
-  // Pre-seat a crisp 3-slot starter combo: Rivet Bolt -> On-Hit Detonator -> Arc Spark (iLvl 1)
+  // Start cleanly with a single slotted attack (Slot 1: Rivet Bolt; Slots 2–3 open for player builds)
   const rivet = createModuleItem('rivet_bolt', 'standard', false, 1);
-  const onHit = createModuleItem('on_hit_trigger', 'standard', false, 1);
-  const arc = createModuleItem('arc_spark', 'standard', false, 1);
 
   const cargo: ModuleItem[] = [
+    createModuleItem('on_hit_trigger', 'standard', false, 1),
     createModuleItem('on_kill_trigger', 'standard', false, 1),
     createModuleItem('twin_barrel', 'standard', false, 1),
     createModuleItem('flak_canister', 'standard', false, 1),
-    createModuleItem('napalm_canister', 'standard', false, 1),
+    createModuleItem('arc_spark', 'standard', false, 1),
   ];
 
   return {
@@ -1136,8 +1251,8 @@ export function createStarterKit(): StarterKit {
     equippedWeaponId: starterWeapon.id,
     openSlots: {
       0: rivet,
-      1: onHit,
-      2: arc,
+      1: null,
+      2: null,
     },
     cargo,
   };

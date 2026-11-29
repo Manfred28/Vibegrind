@@ -10,7 +10,7 @@ import {
 export const MAX_CHAIN_DEPTH = 3;
 export const BASE_CYCLE_RESET_SEC = 0.03;
 const TRIGGER_DRAG_REF_SEC = 0.2;
-const TRIGGER_DRAG_RATIO = 0.55;
+const TRIGGER_DRAG_RATIO = 0.35;
 
 interface IndexedModule {
   slotIndex: number;
@@ -458,7 +458,7 @@ function attachTrailingTriggerIfPresent(
     };
     node.triggers.push(binding);
 
-    // Propagate trigger overhead + 55% of heavy child payload cast-time drag onto parent block
+    // Propagate trigger overhead + 35% of heavy child payload cast-time drag onto parent block
     const cadenceMult = getWeaponCadenceMult(weapon);
     const childRawCast = nested.payload.castInterval * cadenceMult;
     const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO;
@@ -647,7 +647,7 @@ function formatNodeTree(node: CastNode): string {
       trig.event === 'onHit'
         ? `On-Hit (${trig.damageMult.toFixed(2)}×)`
         : trig.event === 'onKill'
-          ? `On-Kill (${trig.damageMult.toFixed(2)}×)`
+          ? `On-Kill 2× (${trig.damageMult.toFixed(2)}×)`
           : trig.event === 'onCrit'
             ? `On-Crit (${trig.damageMult.toFixed(2)}×)`
             : trig.event === 'onExpire'

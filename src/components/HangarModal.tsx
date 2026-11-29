@@ -96,11 +96,28 @@ export function HangarModal({
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedCargoId, setSelectedCargoId] = useState<string | null>(null);
   const [hoveredModule, setHoveredModule] = useState<ModuleItem | null>(null);
+  const [pinnedInspectModule, setPinnedInspectModule] =
+    useState<ModuleItem | null>(null);
   const [dragPayload, setDragPayload] = useState<DragOrdnancePayload>(null);
 
+  const handleSelectWeapon = (weaponId: string) => {
+    setSelectedSlot(null);
+    setSelectedCargoId(null);
+    setPinnedInspectModule(null);
+    onSelectWeapon(weaponId);
+  };
+
   const handleSlotClick = (slotIndex: number) => {
+    const slotted =
+      equippedWeapon.lockedSlots[slotIndex] ?? openSlots[slotIndex] ?? null;
+    setPinnedInspectModule(slotted);
+
     if (readOnly) return;
-    if (equippedWeapon.lockedSlots[slotIndex]) return;
+    if (equippedWeapon.lockedSlots[slotIndex]) {
+      setSelectedSlot(null);
+      setSelectedCargoId(null);
+      return;
+    }
 
     if (selectedCargoId) {
       onAssignSlot(slotIndex, selectedCargoId);
@@ -123,6 +140,7 @@ export function HangarModal({
   };
 
   const handleCargoClick = (mod: ModuleItem) => {
+    setPinnedInspectModule(mod);
     if (readOnly) return;
     if (selectedSlot !== null && !equippedWeapon.lockedSlots[selectedSlot]) {
       onAssignSlot(selectedSlot, mod.id);
@@ -155,6 +173,14 @@ export function HangarModal({
     setSelectedSlot(null);
     setSelectedCargoId(null);
   };
+
+  const inspectedModule: ModuleItem | null =
+    hoveredModule ??
+    (selectedCargoId
+      ? cargo.find((m) => m.id === selectedCargoId) ?? null
+      : selectedSlot !== null
+        ? (equippedWeapon.lockedSlots[selectedSlot] ?? openSlots[selectedSlot] ?? null)
+        : pinnedInspectModule);
 
   const defenseCargoCount = cubeCargo.length + relicCargo.length;
 
@@ -286,7 +312,7 @@ export function HangarModal({
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}
                 readOnly={readOnly}
-                onSelectWeapon={onSelectWeapon}
+                onSelectWeapon={handleSelectWeapon}
               />
 
               <OrdnanceChainBench
@@ -296,7 +322,7 @@ export function HangarModal({
                 readOnly={readOnly}
                 selectedSlot={selectedSlot}
                 selectedCargoId={selectedCargoId}
-                hoveredModule={hoveredModule}
+                inspectedModule={inspectedModule}
                 onSlotClick={handleSlotClick}
                 onDropOnSlot={handleDropOnSlot}
                 onSetDragPayload={setDragPayload}
@@ -305,6 +331,7 @@ export function HangarModal({
                 onClearSelection={() => {
                   setSelectedSlot(null);
                   setSelectedCargoId(null);
+                  setPinnedInspectModule(null);
                 }}
                 onHoverModule={setHoveredModule}
               />

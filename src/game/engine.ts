@@ -429,13 +429,13 @@ export class WinghoundEngine {
       w.waveBannerText = `${
         w.isEndless ? `Wave ${waveNum}` : `Wave ${waveNum} of 5`
       } · ${modifier.name} — ${modifier.bannerSubtitle}`;
-      w.waveBannerTimer = 2.6;
+      w.waveBannerTimer = 2.1;
       soundEngine.playWaveModifierAlert(modHandler.alertTone);
     } else {
       w.waveBannerText = w.isEndless
         ? `Escalation Wave ${waveNum} · Lv ${baseLevel}`
         : `Wave ${waveNum} of 5 · Lv ${baseLevel}`;
-      w.waveBannerTimer = 2.0;
+      w.waveBannerTimer = 1.8;
     }
 
     // Allow Sky Event handler to take full control of wave composition (e.g., Hold the Line)
@@ -705,7 +705,7 @@ export class WinghoundEngine {
 
     if (w.waveSpawnQueue.length > 0) {
       w.waveSpawnTimer -= dt;
-      if (w.waveSpawnTimer <= 0) {
+      while (w.waveSpawnQueue.length > 0 && w.waveSpawnTimer <= 0) {
         const next = w.waveSpawnQueue.shift()!;
         const edge = next.edge ?? 'top';
         const deferred = modHandler?.onQueuePop?.(this.modifierCtx, next) ?? false;
@@ -731,6 +731,13 @@ export class WinghoundEngine {
         );
         soundEngine.playBeaconSecured();
         w.waveClearGraceSec = Math.max(w.waveClearGraceSec, 3.2);
+      }
+
+      // Immediately clear active wave modifier alert & banner once the wave is cleared
+      if (w.activeWaveModifier) {
+        w.activeWaveModifier = null;
+        w.waveBannerText = null;
+        w.waveBannerTimer = 0;
       }
 
       w.waveClearDelay += dt;
@@ -1264,7 +1271,10 @@ export class WinghoundEngine {
             phase: bossEntity.phase,
           }
         : null,
-      waveModifier: modHandler ? modHandler.getHudInfo(w) : null,
+      waveModifier:
+        modHandler && !modHandler.shouldHideHud?.(w)
+          ? modHandler.getHudInfo(w)
+          : null,
       bossLootWindowSec: w.bossLootWindowSec,
       waveBannerText: w.waveBannerText,
       lootCollectedCount: w.lootCollectedCount,

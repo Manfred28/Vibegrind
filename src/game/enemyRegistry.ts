@@ -600,6 +600,8 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
   },
 };
 
+export const TREASURE_CAT_SPEED = 102;
+
 const treasureCatHandler: EnemyArchetypeHandler = {
   kind: 'treasure_cat',
   isBoss: false,
@@ -617,7 +619,7 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     return {
       x,
       y: treasureBaseY,
-      vx: treasureDir * 54,
+      vx: treasureDir * TREASURE_CAT_SPEED,
       vy: 0,
       targetX: treasureDir > 0 ? WORLD_W + 90 : -90,
       targetY: treasureBaseY,
@@ -628,10 +630,10 @@ const treasureCatHandler: EnemyArchetypeHandler = {
 
   update(e, ctx, dt) {
     const dir = e.treasureDir ?? 1;
-    const cruiseSpeed = 54;
+    const cruiseSpeed = TREASURE_CAT_SPEED;
     const baseY = e.treasureBaseY ?? 180;
     e.vx = dir * cruiseSpeed;
-    const targetY = baseY + Math.sin(e.stateTimer * 2.1) * 26;
+    const targetY = baseY + Math.sin(e.stateTimer * 2.6) * 26;
     e.vy = (targetY - e.y) * 4.0;
     e.x += e.vx * dt;
     e.y += e.vy * dt;
@@ -659,6 +661,8 @@ const treasureCatHandler: EnemyArchetypeHandler = {
       if (ctx.world.treasureTracker) {
         ctx.world.treasureTracker.status = 'escaped';
       }
+      ctx.world.waveBannerText = null;
+      ctx.world.waveBannerTimer = 0;
       spawnFloatingText(
         ctx.world,
         WORLD_W * 0.5,
@@ -676,6 +680,8 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     const world = ctx.world;
     world.hitstopTimer = 0.055;
     world.shakeMagnitude = 11;
+    world.waveBannerText = null;
+    world.waveBannerTimer = 0;
     spawnExplosionParticles(world, e.x, e.y, '#FDE047', 38);
     spawnBlastRing(world, e.x, e.y, 88, '#F5B041', true);
     soundEngine.playTreasureJackpot();
@@ -832,26 +838,58 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
 
       if (e.phase === 1) {
-        // Sweeping 5-shot heavy diamond arc from lower prow
-        e.fireCooldown = 1.05;
-        e.spiralAngle += 0.28;
-        const fan = 5;
-        for (let k = 0; k < fan; k += 1) {
-          const offset = (k / (fan - 1) - 0.5) * 1.15;
+        // Phase 1: Alternating true center-aimed 5-diamond fan & bracket + high-speed center lance
+        // Guarantees a stationary player must actively dodge every volley.
+        e.fireCooldown = 0.96;
+        e.spiralAngle += 1;
+        const volleyNum = Math.floor(e.spiralAngle);
+        const prowX = e.x;
+        const prowY = e.y + 42;
+        const aimedAngle = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+
+        if (volleyNum % 2 === 0) {
+          const fan = 5;
+          for (let k = 0; k < fan; k += 1) {
+            const offset = (k / (fan - 1) - 0.5) * 1.02;
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle + offset,
+              205,
+              ENEMY_BULLET_RADII.boss_diamond,
+              'boss_diamond',
+              heavyAtk
+            );
+          }
+        } else {
+          // 4-shot flanking bracket + fast direct aimed lance down center
+          for (const off of [-0.46, -0.17, 0.17, 0.46]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle + off,
+              190,
+              ENEMY_BULLET_RADII.boss_diamond,
+              'boss_diamond',
+              heavyAtk
+            );
+          }
           spawnEnemyBullet(
             world,
-            e.x,
-            e.y + 42,
-            angleToPlayer + offset + Math.sin(e.spiralAngle) * 0.14,
-            175,
-            ENEMY_BULLET_RADII.boss_diamond,
-            'boss_diamond',
+            prowX,
+            prowY,
+            aimedAngle,
+            260,
+            ENEMY_BULLET_RADII.crimson_orb,
+            'crimson_orb',
             heavyAtk
           );
         }
       } else if (e.phase === 2) {
-        // Rotating 6-spoke ring + 1 aimed heavy prow shot
-        e.fireCooldown = 0.82;
+        // Phase 2: Rotating 6-spoke ring + twin aimed/lead prow shots
+        e.fireCooldown = 0.8;
         e.spiralAngle += 0.28;
         const spokes = 6;
         for (let s = 0; s < spokes; s += 1) {
@@ -861,24 +899,45 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             e.x,
             e.y + 10,
             a,
-            165,
+            170,
             ENEMY_BULLET_RADII.amber_yarn,
             'amber_yarn',
             spreadAtk
           );
         }
+        const prowX = e.x;
+        const prowY = e.y + 34;
+        const directAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+        const leadDist = Math.hypot(world.player.x - prowX, world.player.y - prowY);
+        const leadTime = Math.min(0.65, leadDist / 285);
+        const leadAim = Math.atan2(
+          world.player.y + world.player.vy * leadTime * 0.55 - prowY,
+          world.player.x + world.player.vx * leadTime * 0.55 - prowX
+        );
         spawnEnemyBullet(
           world,
-          e.x,
-          e.y + 34,
-          angleToPlayer,
-          260,
+          prowX,
+          prowY,
+          directAim,
+          268,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
         );
+        if (Math.abs(leadAim - directAim) > 0.05) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            leadAim,
+            245,
+            ENEMY_BULLET_RADII.boss_diamond,
+            'boss_diamond',
+            heavyAtk
+          );
+        }
       } else {
-        // Phase 3: Alternating 8-spoke curtain
+        // Phase 3: Alternating 8-spoke curtain + relentless aimed crimson prow fire
         e.fireCooldown = 0.68;
         e.spiralAngle += 0.34;
         const spokes = 8;
@@ -887,7 +946,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
           const isHeavyShot = s % 2 === 0;
           const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
-          const spd = isHeavyShot ? 175 : 235;
+          const spd = isHeavyShot ? 180 : 240;
           spawnEnemyBullet(
             world,
             e.x,
@@ -898,6 +957,33 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             style,
             isHeavyShot ? heavyAtk : spreadAtk
           );
+        }
+        const prowX = e.x;
+        const prowY = e.y + 34;
+        const directAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+        spawnEnemyBullet(
+          world,
+          prowX,
+          prowY,
+          directAim,
+          280,
+          ENEMY_BULLET_RADII.crimson_orb,
+          'crimson_orb',
+          heavyAtk
+        );
+        if (Math.floor(e.spiralAngle / 0.34) % 2 === 0) {
+          for (const off of [-0.18, 0.18]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              directAim + off,
+              250,
+              ENEMY_BULLET_RADII.magenta_needle,
+              'magenta_needle',
+              spreadAtk
+            );
+          }
         }
       }
     }

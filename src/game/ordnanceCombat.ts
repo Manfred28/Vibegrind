@@ -193,6 +193,7 @@ export function emitCastNode(
     slot.triggers = node.triggers;
     slot.timerFired = false;
     slot.expireFired = false;
+    slot.onKillProcs = 0;
     slot.lastHitEnemyId = ignoreEnemyId;
 
     if (node.projectileType === 'mine') {
@@ -229,6 +230,48 @@ function fireExpireTriggers(
     if (trig.event === 'onExpire') {
       fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId);
     }
+  }
+}
+
+const MAX_ON_KILL_PROCS_PER_BULLET = 4;
+
+/**
+ * Fires On-Kill triggers whenever the parent bullet secures a kill (direct, pierce,
+ * splash detonation, or Arc chain jump), emitting a 2-shot burst per kill up to
+ * MAX_ON_KILL_PROCS_PER_BULLET procs per parent bullet.
+ */
+function triggerBulletOnKill(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  victim: EnemyUnit
+): void {
+  if (
+    b.isShrapnel ||
+    b.triggers.length === 0 ||
+    b.onKillProcs >= MAX_ON_KILL_PROCS_PER_BULLET
+  ) {
+    return;
+  }
+  for (const trig of b.triggers) {
+    if (trig.event !== 'onKill') continue;
+    if (b.onKillProcs >= MAX_ON_KILL_PROCS_PER_BULLET) break;
+    b.onKillProcs += 1;
+
+    const primaryTarget = findNearestEnemy(world, victim.x, victim.y, victim.id);
+    const primaryAim = primaryTarget
+      ? Math.atan2(primaryTarget.y - victim.y, primaryTarget.x - victim.x)
+      : b.angle;
+    const secondaryTarget = primaryTarget
+      ? findNearestEnemy(world, primaryTarget.x, primaryTarget.y, primaryTarget.id)
+      : null;
+    const secondaryAim =
+      secondaryTarget && secondaryTarget.id !== victim.id
+        ? Math.atan2(secondaryTarget.y - victim.y, secondaryTarget.x - victim.x)
+        : primaryAim + 0.24;
+
+    fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id);
+    fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id);
+    spawnExplosionParticles(world, victim.x, victim.y, '#F5B041', 6);
   }
 }
 
@@ -312,6 +355,7 @@ function spawnForkChildren(
     slot.triggers = [];
     slot.timerFired = true;
     slot.expireFired = true;
+    slot.onKillProcs = 0;
     slot.lastHitEnemyId = hitEnemy.id;
   }
 }
@@ -420,6 +464,7 @@ function detonateFlakAirburst(
       slot.triggers = [];
       slot.timerFired = true;
       slot.expireFired = true;
+      slot.onKillProcs = 0;
       slot.lastHitEnemyId = directHitEnemyId;
     }
   }
@@ -632,9 +677,14 @@ function applyBulletHit(
     e.igniteTimer = Math.max(e.igniteTimer, b.igniteDuration);
   }
 
+  const handleBulletKill = (victim: EnemyUnit): void => {
+    triggerBulletOnKill(world, b, victim);
+    onEnemyDeath(victim);
+  };
+
   // 4. Arc Spark: True Chain Lightning Jumps (or +15% Static Overload vs lone target)
   if (!b.isShrapnel && b.chainJumps > 0 && b.chainRange > 0) {
-    const jumped = performArcChainLightning(world, b, e, hitDamage, onEnemyDeath);
+    const jumped = performArcChainLightning(world, b, e, hitDamage, handleBulletKill);
     if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
       const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
       e.hp -= overload;
@@ -650,16 +700,16 @@ function applyBulletHit(
   // 5. Payload Detonations (Flak, Napalm, Clockwork Sky-Mine, Magneto-Snare, or fallback splash)
   let detonatedPayload = false;
   if (!b.isShrapnel && b.proximityRadius > 0) {
-    detonateFlakAirburst(world, b, e.id, true, onEnemyDeath);
+    detonateFlakAirburst(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.zoneRadius > 0) {
-    detonateNapalmCanister(world, b, e.id, true, onEnemyDeath);
+    detonateNapalmCanister(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
-    detonateSkyMine(world, b, e.id, onEnemyDeath);
+    detonateSkyMine(world, b, e.id, handleBulletKill);
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.vortexRadius > 0) {
-    deployMagnetoVortex(world, b, e.id, onEnemyDeath);
+    deployMagnetoVortex(world, b, e.id, handleBulletKill);
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.explosionRadius > 0) {
     const splashR2 = b.explosionRadius * b.explosionRadius;
@@ -673,7 +723,7 @@ function applyBulletHit(
         other.hp -= splashDmg;
         other.hitFlash = 0.07;
         if (other.hp <= 0) {
-          onEnemyDeath(other);
+          handleBulletKill(other);
         }
       }
     }
@@ -701,20 +751,9 @@ function applyBulletHit(
     fireExpireTriggers(world, b, hitAim, -1);
   }
 
-  // 8. Check Kill + On-Kill triggers!
+  // 8. Check Direct Kill + On-Kill triggers!
   if (e.hp <= 0) {
-    if (!b.isShrapnel && b.triggers.length > 0) {
-      for (const trig of b.triggers) {
-        if (trig.event === 'onKill') {
-          const nextTarget = findNearestEnemy(world, e.x, e.y, e.id);
-          const aim = nextTarget
-            ? Math.atan2(nextTarget.y - e.y, nextTarget.x - e.x)
-            : b.angle;
-          fireTriggerPayload(world, trig, e.x, e.y, aim, e.id);
-        }
-      }
-    }
-    onEnemyDeath(e);
+    handleBulletKill(e);
   }
 }
 
@@ -729,15 +768,19 @@ export function updatePlayerBullets(
 
     b.age += dt;
     if (b.age >= b.lifetime) {
+      const handleDetKill = (victim: EnemyUnit): void => {
+        triggerBulletOnKill(world, b, victim);
+        onEnemyDeath(victim);
+      };
       // Airburst Flak, Napalm, Sky-Mine & Magneto-Snare detonate cleanly at fuse end!
       if (!b.isShrapnel && b.proximityRadius > 0) {
-        detonateFlakAirburst(world, b, -1, false, onEnemyDeath);
+        detonateFlakAirburst(world, b, -1, false, handleDetKill);
       } else if (!b.isShrapnel && b.zoneRadius > 0) {
-        detonateNapalmCanister(world, b, -1, false, onEnemyDeath);
+        detonateNapalmCanister(world, b, -1, false, handleDetKill);
       } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
-        detonateSkyMine(world, b, -1, onEnemyDeath);
+        detonateSkyMine(world, b, -1, handleDetKill);
       } else if (!b.isShrapnel && b.vortexRadius > 0) {
-        deployMagnetoVortex(world, b, -1, onEnemyDeath);
+        deployMagnetoVortex(world, b, -1, handleDetKill);
       }
       fireExpireTriggers(world, b, b.angle, -1);
       releasePlayerBullet(world, b);
@@ -903,7 +946,10 @@ export function updatePlayerBullets(
         const pr = b.mineTriggerRadius + e.radius;
         if (dx * dx + dy * dy <= pr * pr) {
           const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
-          detonateSkyMine(world, b, -1, onEnemyDeath);
+          detonateSkyMine(world, b, -1, (victim) => {
+            triggerBulletOnKill(world, b, victim);
+            onEnemyDeath(victim);
+          });
           if (b.triggers.length > 0) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
@@ -928,7 +974,10 @@ export function updatePlayerBullets(
         const pr = b.proximityRadius + e.radius;
         if (dx * dx + dy * dy <= pr * pr) {
           const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
-          detonateFlakAirburst(world, b, -1, false, onEnemyDeath);
+          detonateFlakAirburst(world, b, -1, false, (victim) => {
+            triggerBulletOnKill(world, b, victim);
+            onEnemyDeath(victim);
+          });
           if (b.triggers.length > 0) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {

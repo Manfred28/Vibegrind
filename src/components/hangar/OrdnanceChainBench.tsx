@@ -15,7 +15,7 @@ interface OrdnanceChainBenchProps {
   readOnly: boolean;
   selectedSlot: number | null;
   selectedCargoId: string | null;
-  hoveredModule: ModuleItem | null;
+  inspectedModule: ModuleItem | null;
   onSlotClick: (slotIndex: number) => void;
   onDropOnSlot: (targetSlot: number) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
@@ -32,7 +32,7 @@ export function OrdnanceChainBench({
   readOnly,
   selectedSlot,
   selectedCargoId,
-  hoveredModule,
+  inspectedModule,
   onSlotClick,
   onDropOnSlot,
   onSetDragPayload,
@@ -154,17 +154,17 @@ export function OrdnanceChainBench({
                 }}
                 className={`relative ${
                   equippedWeapon.totalSlots >= 9 ? 'w-[112px]' : 'w-[124px]'
-                } min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
+                } min-h-[96px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
                   isLocked
-                    ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-not-allowed'
+                    ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
                     : isSelected
                       ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
                       : isValidTapTarget
                         ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
                         : isUnused
                           ? 'bg-[#171720] border-amber-500/45 opacity-65 hover:opacity-100 cursor-pointer'
-                          : slottedMod
-                            ? 'bg-[#161D2B] border-[#333E52] hover:border-[#D4A048]/70 cursor-pointer'
+                          : slottedMod && modMeta
+                            ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
                             : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
@@ -196,24 +196,22 @@ export function OrdnanceChainBench({
                 </div>
 
                 {/* Slot Center */}
-                {slottedMod ? (
+                {slottedMod && modMeta ? (
                   <div className="my-1">
                     <div
                       className={`text-xs font-semibold leading-tight truncate ${
                         slottedMod.rarity === 'standard'
                           ? 'text-[#F4EFE6]'
-                          : modMeta?.textClass
+                          : modMeta.textClass
                       }`}
                     >
                       {slottedMod.name}
                     </div>
-                    <div className="flex items-center gap-1.5 mt-1">
+                    <div className="flex items-center gap-1 mt-1">
                       <ItemLevelBadge level={slottedMod.itemLevel} size="xs" />
-                      {slottedMod.affixLabel && (
-                        <span className="text-[9px] font-mono-tabular text-emerald-300 truncate">
-                          {slottedMod.affixLabel}
-                        </span>
-                      )}
+                      <span className={`text-[9px] font-medium truncate ${modMeta.textClass}`}>
+                        {modMeta.label}
+                      </span>
                     </div>
                   </div>
                 ) : (
@@ -264,24 +262,51 @@ export function OrdnanceChainBench({
           </div>
         ))}
 
-        {hoveredModule && (
-          <div className="pt-1.5 mt-1.5 border-t border-[#1F2736] text-[11px] text-[#9AA5B8] flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-[#F4EFE6]">
-              {hoveredModule.name}
-            </span>
-            <span className="font-mono-tabular text-[#CBD5E1]">
-              {hoveredModule.summary}
-            </span>
-            {hoveredModule.affixLabel && (
-              <>
-                <span aria-hidden="true" className="text-[#475569]">·</span>
-                <span className="text-emerald-300 font-mono-tabular">
-                  {hoveredModule.affixLabel}
-                </span>
-              </>
-            )}
-          </div>
-        )}
+        {/* Always-rendered fixed-height inspector strip (prevents hover layout shift / flicker) */}
+        <div className="pt-2 mt-2 border-t border-[#1F2736] min-h-[44px] flex flex-col justify-center">
+          {inspectedModule ? (
+            (() => {
+              const inspectedMeta = RARITY_META[inspectedModule.rarity];
+              const bonusText =
+                inspectedModule.bonusStats && inspectedModule.bonusStats.length > 0
+                  ? inspectedModule.bonusStats.map((b) => b.label).join(' · ')
+                  : inspectedModule.affixLabel;
+              return (
+                <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                  <span
+                    className={`font-semibold ${
+                      inspectedModule.rarity === 'standard'
+                        ? 'text-[#F4EFE6]'
+                        : inspectedMeta.textClass
+                    }`}
+                  >
+                    {inspectedModule.name}
+                  </span>
+                  <span className={`text-[10px] font-medium ${inspectedMeta.textClass}`}>
+                    {inspectedMeta.label}
+                  </span>
+                  <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span className="font-mono-tabular text-[#CBD5E1]">
+                    {inspectedModule.summary}
+                  </span>
+                  {bonusText && (
+                    <>
+                      <span aria-hidden="true" className="text-[#475569]">·</span>
+                      <span className="text-emerald-300 font-mono-tabular">
+                        {bonusText}
+                      </span>
+                    </>
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <div className="text-[11px] text-[#64748B]">
+              Hover or tap any slot or cargo module to inspect full stats.
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

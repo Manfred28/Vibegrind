@@ -77,6 +77,21 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
   },
 };
 
+export type ModuleBonusStatKey =
+  | 'damageMult'
+  | 'attackSpeedMult'
+  | 'critChanceAdd'
+  | 'speedMult'
+  | 'aoeMult'
+  | 'pierceAdd'
+  | 'cooldownDelta';
+
+export interface ModuleBonusStat {
+  stat: ModuleBonusStatKey;
+  value: number;
+  label: string;
+}
+
 export interface ModuleItem {
   id: string;
   archetypeId: string;
@@ -87,6 +102,7 @@ export interface ModuleItem {
   shortCode: string;
   summary: string;
   affixLabel?: string;
+  bonusStats?: ModuleBonusStat[];
   cooldownDelta: number; // seconds added/subtracted to block cast interval
   attackSpeedMult?: number; // projectile innate speed or modifier cast-rate multiplier (1.0 = baseline)
   // Projectile stats

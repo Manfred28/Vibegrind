@@ -5,6 +5,7 @@ import {
   DefenseGridState,
   DefensiveRelicItem,
   PowerCubeItem,
+  RARITY_META,
 } from '../game/types';
 import {
   DefenseCargoTab,
@@ -15,6 +16,34 @@ import { DefenseCargoPanel } from './defense/DefenseCargoPanel';
 import { DefenseStatsStrip } from './defense/DefenseStatsStrip';
 import { PowerCubeMatrix } from './defense/PowerCubeMatrix';
 import { RelicRackPanel } from './defense/RelicRackPanel';
+
+function buildCubeInspectLine(
+  cube: PowerCubeItem,
+  isSynergyActive?: boolean
+): DefenseHoveredLine {
+  const rarityLabel = RARITY_META[cube.rarity].label;
+  if (cube.synergy) {
+    const statusPrefix = isSynergyActive ? 'Active · ' : '';
+    return {
+      title: `${cube.name} (${rarityLabel})`,
+      detail: `${statusPrefix}${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+      accent: isSynergyActive ? 'gold' : 'muted',
+    };
+  }
+  return {
+    title: `${cube.name} (${rarityLabel})`,
+    detail: `Plain +25% · ${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+    accent: 'emerald',
+  };
+}
+
+function buildRelicInspectLine(relic: DefensiveRelicItem): DefenseHoveredLine {
+  return {
+    title: `${relic.name} (${relic.routeTag})`,
+    detail: relic.summary,
+    accent: 'emerald',
+  };
+}
 
 interface DefenseBayProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -62,19 +91,31 @@ export function DefenseBay({
   const [selectedRelicId, setSelectedRelicId] = useState<string | null>(null);
   const [hoveredCellIndex, setHoveredCellIndex] = useState<number | null>(null);
   const [hoveredLine, setHoveredLine] = useState<DefenseHoveredLine | null>(null);
+  const [pinnedLine, setPinnedLine] = useState<DefenseHoveredLine | null>(null);
   const [dragCube, setDragCube] = useState<DragCubePayload>(null);
 
+  const activeHighlightCell = hoveredCellIndex ?? selectedCell;
   const linkedHighlightSet = new Set<number>();
-  if (hoveredCellIndex !== null) {
-    const hoveredStatus = profile.cellSynergies[hoveredCellIndex];
-    if (hoveredStatus?.active) {
-      for (const linkIdx of hoveredStatus.linkedCellIndices) {
+  if (activeHighlightCell !== null) {
+    const activeStatus = profile.cellSynergies[activeHighlightCell];
+    if (activeStatus?.active) {
+      for (const linkIdx of activeStatus.linkedCellIndices) {
         linkedHighlightSet.add(linkIdx);
       }
     }
   }
 
   const handleCellClick = (index: number) => {
+    const cellCube = grid.cells[index];
+    if (cellCube) {
+      const synStatus = profile.cellSynergies[index];
+      setPinnedLine(
+        buildCubeInspectLine(cellCube, Boolean(synStatus?.hasSynergy && synStatus.active))
+      );
+    } else {
+      setPinnedLine(null);
+    }
+
     if (readOnly) return;
     setSelectedRelicSlot(null);
     setSelectedRelicId(null);
@@ -100,6 +141,7 @@ export function DefenseBay({
   };
 
   const handleCargoCubeClick = (cube: PowerCubeItem) => {
+    setPinnedLine(buildCubeInspectLine(cube, false));
     if (readOnly) return;
     setSelectedRelicSlot(null);
     setSelectedRelicId(null);
@@ -135,6 +177,8 @@ export function DefenseBay({
   };
 
   const handleRelicSlotClick = (slotIdx: number) => {
+    const relic = equippedRelics[slotIdx];
+    setPinnedLine(relic ? buildRelicInspectLine(relic) : null);
     if (readOnly) return;
     setSelectedCell(null);
     setSelectedCubeId(null);
@@ -155,6 +199,7 @@ export function DefenseBay({
   };
 
   const handleCargoRelicClick = (relic: DefensiveRelicItem) => {
+    setPinnedLine(buildRelicInspectLine(relic));
     if (readOnly) return;
     setSelectedCell(null);
     setSelectedCubeId(null);
@@ -174,6 +219,34 @@ export function DefenseBay({
 
     setSelectedRelicId(relic.id);
   };
+
+  const selectedInspectLine: DefenseHoveredLine | null = (() => {
+    if (selectedCubeId) {
+      const cube = cubeCargo.find((c) => c.id === selectedCubeId);
+      if (cube) return buildCubeInspectLine(cube, false);
+    }
+    if (selectedCell !== null) {
+      const cube = grid.cells[selectedCell];
+      if (cube) {
+        const synStatus = profile.cellSynergies[selectedCell];
+        return buildCubeInspectLine(
+          cube,
+          Boolean(synStatus?.hasSynergy && synStatus.active)
+        );
+      }
+    }
+    if (selectedRelicId) {
+      const relic = relicCargo.find((r) => r.id === selectedRelicId);
+      if (relic) return buildRelicInspectLine(relic);
+    }
+    if (selectedRelicSlot !== null) {
+      const relic = equippedRelics[selectedRelicSlot];
+      if (relic) return buildRelicInspectLine(relic);
+    }
+    return null;
+  })();
+
+  const inspectedLine = hoveredLine ?? selectedInspectLine ?? pinnedLine;
 
   return (
     <div className="space-y-6">
@@ -220,6 +293,7 @@ export function DefenseBay({
           onClearSelection={() => {
             setSelectedCell(null);
             setSelectedCubeId(null);
+            setPinnedLine(null);
           }}
           onHoverCell={setHoveredCellIndex}
           onHoverLine={setHoveredLine}
@@ -240,7 +314,7 @@ export function DefenseBay({
           <DefenseStatsStrip
             profile={profile}
             areaLevel={areaLevel}
-            hoveredLine={hoveredLine}
+            inspectedLine={inspectedLine}
           />
         </div>
       </div>

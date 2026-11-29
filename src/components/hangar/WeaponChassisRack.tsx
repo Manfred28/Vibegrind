@@ -43,10 +43,10 @@ export function WeaponChassisRack({
               type="button"
               disabled={readOnly}
               onClick={() => onSelectWeapon(wpn.id)}
-              className={`text-left px-3.5 py-2.5 rounded-lg transition-colors flex flex-col gap-1.5 ${
+              className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors flex flex-col gap-1.5 ${
                 isEquipped
-                  ? 'bg-[#1D2536] border border-[#F5B041] ring-1 ring-[#F5B041]/30'
-                  : 'bg-[#151B27] border border-[#283142] opacity-80 hover:opacity-100 hover:border-[#475569]'
+                  ? 'bg-[#1D2536] border-[#F5B041] ring-1 ring-[#F5B041]/30'
+                  : `bg-[#151B27] ${meta.borderClass} opacity-85 hover:opacity-100 hover:border-[#F5B041]/75`
               } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -60,21 +60,24 @@ export function WeaponChassisRack({
                   </span>
                   <ItemLevelBadge level={wpn.itemLevel} />
                 </div>
-                {isEquipped && (
-                  <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041] shrink-0">
-                    Active
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className={`text-[10px] font-medium ${meta.textClass}`}>
+                    {meta.label}
                   </span>
-                )}
+                  {isEquipped && (
+                    <>
+                      <span aria-hidden="true" className="text-[#475569] text-[10px]">·</span>
+                      <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041]">
+                        Active
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#9AA5B8]">
                 <span>
-                  {wpn.totalSlots}s
-                  {wpn.slotOffset !== undefined && wpn.slotOffset < 0 && (
-                    <span className="text-amber-300"> ({wpn.slotOffset})</span>
-                  )}
-                  {' · '}
-                  {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                  {wpn.totalSlots}s · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                   {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
                 </span>
                 <span className="text-[#64748B] font-sans truncate">

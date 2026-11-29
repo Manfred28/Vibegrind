@@ -1,5 +1,6 @@
 import { soundEngine } from './audio';
 import { getScaledEnemyAttack } from './defenseCompiler';
+import { TREASURE_CAT_SPEED } from './enemyRegistry';
 import {
   EnemyKind,
   EngineWorldState,
@@ -38,7 +39,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   hold_the_line: {
     id: 'hold_the_line',
     name: 'Hold the Line',
-    shortRule: 'Hold tight beacon under heavy pincer assault',
+    shortRule: 'Stay inside beacon to charge',
     bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
     lootSummary: '+25% Drops · Lucky · Cache',
     dropChanceMult: 1.25,
@@ -51,27 +52,27 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   treasure_cat: {
     id: 'treasure_cat',
     name: 'Treasure Cat',
-    shortRule: 'Down the Gilded Persian before escape',
-    bannerSubtitle: 'Intercept the crossing Gilded Persian for boss spoils',
+    shortRule: 'Down the Gilded Persian & Elite escort before escape',
+    bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
     lootSummary: 'Boss-Tier Spoils',
     dropChanceMult: 1.0,
     rarityLuckBoost: 0,
     guaranteedClearCrate: false,
-    enemyCountMult: 1.25,
+    enemyCountMult: 1.15,
     spawnDelayMult: 0.9,
     accentHex: '#F5B041',
   },
   swarm: {
     id: 'swarm',
     name: '360° Swarm',
-    shortRule: 'Hostiles flanking from all edges',
-    bannerSubtitle: 'Squadrons converging from every bearing',
+    shortRule: 'Simultaneous 4-corner ambushes from all edges',
+    bannerSubtitle: 'Heavy squadrons converging from all four corners',
     lootSummary: '+35% Drops · Lucky · Cache',
     dropChanceMult: 1.35,
     rarityLuckBoost: 0.35,
     guaranteedClearCrate: true,
-    enemyCountMult: 1.3,
-    spawnDelayMult: 0.82,
+    enemyCountMult: 1.65,
+    spawnDelayMult: 0.72,
     accentHex: '#FB7185',
   },
   ace_squadron: {
@@ -189,6 +190,8 @@ export interface WaveModifierHandler {
   update: (ctx: WaveModifierContext, dt: number) => void;
   /** Whether the modifier still has an unresolved objective/telegraph blocking wave clear. */
   isBlockingWaveClear: (world: EngineWorldState) => boolean;
+  /** Optional check to dismiss the HUD card immediately once the modifier objective resolves. */
+  shouldHideHud?: (world: EngineWorldState) => boolean;
   /** Builds the live HUD badge/progress snapshot for HudOverlay. */
   getHudInfo: (world: EngineWorldState) => WaveModifierHudInfo;
   /** Renders modifier ground/sky-plane telegraphs strictly beneath enemies & bullets. */
@@ -347,6 +350,8 @@ const holdTheLineHandler: WaveModifierHandler = {
       if (hz.progress >= 1) {
         hz.completed = true;
         world.waveSpawnQueue = [];
+        world.waveBannerText = null;
+        world.waveBannerTimer = 0;
         spawnBlastRing(world, hz.x, hz.y, hz.radius * 1.2, '#34D399', true);
         soundEngine.playBeaconSecured();
         world.modifierClearCrateAwarded = true;
@@ -358,6 +363,10 @@ const holdTheLineHandler: WaveModifierHandler = {
 
   isBlockingWaveClear(world) {
     return Boolean(world.holdZone && !world.holdZone.completed);
+  },
+
+  shouldHideHud(world) {
+    return Boolean(world.holdZone?.completed);
   },
 
   getHudInfo(world) {
@@ -495,14 +504,31 @@ const treasureCatModifierHandler: WaveModifierHandler = {
         world.treasureTracker.spawned = true;
         world.treasureTracker.status = 'active';
         ctx.spawnEnemy('treasure_cat', false, 'top');
+
+        // Spawn 1–3 random Elite bodyguards flanking the Gilded Persian's entry lane
+        const escortCount = 1 + Math.floor(Math.random() * 3);
+        const dir = world.treasureTracker.dir;
+        const entryEdge: SpawnEdge = dir > 0 ? 'left' : 'right';
+        const escortPool: EnemyKind[] =
+          world.wave >= 3
+            ? ['tabby_scout', 'calico_bomber', 'siamese_sniper']
+            : ['tabby_scout', 'calico_bomber'];
+
+        for (let g = 0; g < escortCount; g += 1) {
+          const kind = escortPool[Math.floor(Math.random() * escortPool.length)];
+          const fx = dir > 0 ? -36 - g * 24 : WORLD_W + 36 + g * 24;
+          const fy = 128 + g * 72 + (Math.random() - 0.5) * 28;
+          ctx.spawnEnemy(kind, true, entryEdge, { x: fx, y: fy });
+        }
+
         soundEngine.playWaveModifierAlert('treasure');
         spawnFloatingText(
           world,
           WORLD_W * 0.5,
           122,
-          world.treasureTracker.dir > 0
-            ? 'GILDED PERSIAN ENTERING LEFT →'
-            : '← GILDED PERSIAN ENTERING RIGHT',
+          dir > 0
+            ? `GILDED PERSIAN + ${escortCount} ELITE ESCORT →`
+            : `← GILDED PERSIAN + ${escortCount} ELITE ESCORT`,
           '#FDE047',
           1.22
         );
@@ -512,6 +538,11 @@ const treasureCatModifierHandler: WaveModifierHandler = {
 
   isBlockingWaveClear(world) {
     return Boolean(world.treasureTracker && !world.treasureTracker.spawned);
+  },
+
+  shouldHideHud(world) {
+    const st = world.treasureTracker?.status;
+    return st === 'defeated' || st === 'escaped';
   },
 
   getHudInfo(world) {
@@ -534,7 +565,7 @@ const treasureCatModifierHandler: WaveModifierHandler = {
       const dir = tcat.treasureDir ?? 1;
       const distLeft =
         dir > 0 ? Math.max(0, WORLD_W + 64 - tcat.x) : Math.max(0, tcat.x + 64);
-      etaSec = Math.max(1, Math.ceil(distLeft / 54));
+      etaSec = Math.max(1, Math.ceil(distLeft / TREASURE_CAT_SPEED));
     }
 
     return {
@@ -560,20 +591,50 @@ const treasureCatModifierHandler: WaveModifierHandler = {
   },
 };
 
+const ALL_FOUR_EDGES: SpawnEdge[] = ['top', 'right', 'bottom', 'left'];
+
 const swarmModifierHandler: WaveModifierHandler = {
   spec: WAVE_MODIFIERS.swarm,
   alertTone: 'swarm',
 
-  setupWave() {
-    return false;
+  setupWave({ world }, waveNum) {
+    // High-density simultaneous 4-corner / 4-edge swarm bursts
+    const burstCount = Math.min(8, 4 + Math.floor(waveNum * 0.6));
+    const perBurst = 4; // Simultaneous spawn across all 4 flanks every salvo!
+    const totalEnemies = Math.min(32, burstCount * perBurst);
+    const interBurstDelay = Math.max(1.35, 2.25 - waveNum * 0.08);
+    const eliteSlots = new Set<number>([
+      Math.max(4, Math.floor(totalEnemies * 0.55)),
+      totalEnemies - 1,
+    ]);
+
+    const pickKind = (): EnemyKind => {
+      const r = Math.random();
+      if (waveNum >= 3 && r > 0.78) return 'siamese_sniper';
+      if (waveNum >= 2 && r > 0.52) return 'calico_bomber';
+      return 'tabby_scout';
+    };
+
+    let idx = 0;
+    for (let b = 0; b < burstCount && idx < totalEnemies; b += 1) {
+      // Rotate edge ordering per burst so all 4 flanks light up simultaneously
+      const startEdgeOffset = b % 4;
+      for (let k = 0; k < perBurst && idx < totalEnemies; k += 1) {
+        const edge = ALL_FOUR_EDGES[(startEdgeOffset + k) % 4];
+        world.waveSpawnQueue.push({
+          kind: pickKind(),
+          delay: k === 0 ? (b === 0 ? 0.35 : interBurstDelay) : 0,
+          isElite: eliteSlots.has(idx),
+          edge,
+        });
+        idx += 1;
+      }
+    }
+    return true;
   },
 
   pickSpawnEdge(): SpawnEdge {
-    const r = Math.random();
-    if (r < 0.3) return 'top';
-    if (r < 0.58) return 'left';
-    if (r < 0.86) return 'right';
-    return 'bottom';
+    return ALL_FOUR_EDGES[Math.floor(Math.random() * ALL_FOUR_EDGES.length)];
   },
 
   onQueuePop({ world }, entry) {

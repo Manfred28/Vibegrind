@@ -62,6 +62,14 @@ export function getSoftPowerScale(itemLevel: number, rarity: Rarity): number {
 }
 
 /**
+ * Stronger monotonic scaling curve for ordnance Modifiers ("stat sticks") so higher
+ * iLvl and rarity drops deliver noticeably meatier primary stats while staying bounded.
+ */
+export function getModifierPowerScale(itemLevel: number, rarity: Rarity): number {
+  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.42);
+}
+
+/**
  * Strictly decreasing cycle-time multiplier for Weapon chassis & Trigger overhead.
  * Floored cleanly at 0.72x so high-iLvl chains stay crisp and readable at 60fps.
  */
@@ -75,7 +83,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   tabby_scout: 52,
   calico_bomber: 120,
   siamese_sniper: 78,
-  treasure_cat: 420, // Chunky crossing loot smuggler: focus-fire check scaled per Boss Tier
+  treasure_cat: 860, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards
   boss_zeppelin: 2400, // Lv 1 (W5 Baron): 2,400 HP; Lv 2 (W10): 4,920 HP; Lv 5 (W25): 42,386 HP
 };
 

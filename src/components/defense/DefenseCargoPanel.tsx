@@ -113,15 +113,15 @@ export function DefenseCargoPanel({
                       onHoverLine(
                         cube.synergy
                           ? {
-                              title: `${cube.name} · ${cube.synergy.name}`,
-                              detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}`,
+                              title: `${cube.name} (${rarityMeta.label})`,
+                              detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
                               accent: 'gold',
                             }
                           : {
-                              title: `${cube.name} (Plain +25%)`,
+                              title: `${cube.name} (${rarityMeta.label})`,
                               detail: cube.affixLabel
-                                ? `${cube.summary} · ${cube.affixLabel}`
-                                : cube.summary,
+                                ? `Plain +25% · ${cube.summary} · ${cube.affixLabel}`
+                                : `Plain +25% · ${cube.summary}`,
                               accent: 'emerald',
                             }
                       )
@@ -130,10 +130,8 @@ export function DefenseCargoPanel({
                     className={`px-3 py-2.5 rounded-lg border transition-colors ${
                       isSelected
                         ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
-                        : cube.synergy
-                          ? 'bg-[#151B27] border-[#393424] hover:border-[#F5B041]/80'
-                          : 'bg-[#151B27] border-[#262F40] hover:border-[#D4A048]/65'
-                    } ${readOnly ? 'opacity-85 cursor-default' : 'cursor-pointer'}`}
+                        : `bg-[#151B27] ${rarityMeta.borderClass} hover:border-[#F5B041]/80`
+                    } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#F4EFE6] truncate flex items-center gap-1.5">
@@ -159,22 +157,27 @@ export function DefenseCargoPanel({
                       </div>
                     </div>
 
-                    {cube.synergy ? (
-                      <div className="mt-1.5 flex items-center gap-1 text-[10px] font-mono-tabular text-[#CBD5E1] truncate">
-                        <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
-                        <span className="text-[#F5B041] truncate">
-                          {cube.synergy.shortHint}
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                      {cube.synergy ? (
+                        <div className="flex items-center gap-1 font-mono-tabular text-[#CBD5E1] min-w-0">
+                          <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
+                          <span className="text-[#F5B041] truncate">
+                            {cube.synergy.shortHint}
+                          </span>
+                          <span aria-hidden="true" className="text-[#475569]">→</span>
+                          <span className="text-emerald-300 shrink-0">
+                            {cube.synergy.bonusText}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="font-mono-tabular text-[#9AA5B8]">
+                          Plain +25%
                         </span>
-                        <span aria-hidden="true" className="text-[#475569]">→</span>
-                        <span className="text-emerald-300 truncate">
-                          {cube.synergy.bonusText}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="mt-1 text-[10px] font-mono-tabular text-[#9AA5B8]">
-                        Plain +25%
-                      </div>
-                    )}
+                      )}
+                      <span className={`shrink-0 font-medium ${rarityMeta.textClass}`}>
+                        {rarityMeta.label}
+                      </span>
+                    </div>
 
                     {cube.affixLabel && (
                       <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 truncate">
@@ -210,7 +213,7 @@ export function DefenseCargoPanel({
                       isSelected
                         ? 'bg-[#1D2B27] border-emerald-400 ring-1 ring-emerald-400'
                         : 'bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-400'
-                    } ${readOnly ? 'opacity-85 cursor-default' : 'cursor-pointer'}`}
+                    } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#F4EFE6] truncate">

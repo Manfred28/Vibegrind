@@ -920,11 +920,38 @@ function renderPlayerBullets(
       continue;
     }
 
-    const stamp =
-      b.overchargeLevel > 0
-        ? overchargeSet[b.projectileType]
-        : normalSet[b.projectileType];
+    const isOvercharged = b.overchargeLevel > 0;
+    const stamp = isOvercharged
+      ? overchargeSet[b.projectileType]
+      : normalSet[b.projectileType];
     const half = stamp.width * 0.5;
+
+    if (isOvercharged) {
+      // Keep Overcharged mega-shots clearly visible even when player projectile opacity is dialed down
+      const ocAlpha = Math.max(0.84, world.playerProjectileOpacity);
+      const ringR = Math.max(10, b.radius * 1.45) + Math.min(3, b.overchargeLevel) * 1.6;
+      const pulse = 0.88 + Math.sin(world.totalTime * 18 + i) * 0.12;
+      ctx.save();
+      ctx.globalAlpha = ocAlpha;
+      ctx.translate(b.x, b.y);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.92)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const prevAlpha = ctx.globalAlpha;
+    if (isOvercharged) {
+      ctx.globalAlpha = Math.max(0.86, world.playerProjectileOpacity);
+    }
 
     if (b.projectileType === 'flak') {
       // Circular stamp needs zero rotation matrix cost!
@@ -966,6 +993,10 @@ function renderPlayerBullets(
       }
       ctx.drawImage(stamp, -half, -half);
       ctx.restore();
+    }
+
+    if (isOvercharged) {
+      ctx.globalAlpha = prevAlpha;
     }
   }
 

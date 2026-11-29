@@ -72,6 +72,10 @@ export function OrdnanceCargoPanel({
           {filteredCargo.map((mod) => {
             const meta = RARITY_META[mod.rarity];
             const isSelected = selectedCargoId === mod.id;
+            const bonusText =
+              mod.bonusStats && mod.bonusStats.length > 0
+                ? mod.bonusStats.map((b) => b.label).join(' · ')
+                : mod.affixLabel;
             return (
               <div
                 key={mod.id}
@@ -85,8 +89,8 @@ export function OrdnanceCargoPanel({
                 className={`px-3 py-2.5 rounded-lg border transition-colors ${
                   isSelected
                     ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
-                    : 'bg-[#151B27] border-[#262F40] hover:border-[#D4A048]/65'
-                } ${readOnly ? 'opacity-85 cursor-default' : 'cursor-pointer'}`}
+                    : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
+                } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
@@ -103,14 +107,18 @@ export function OrdnanceCargoPanel({
                   <span className="font-mono-tabular text-[#CBD5E1] truncate">
                     {formatModuleStat(mod)}
                   </span>
-                  <span className={`shrink-0 text-[10px] ${KIND_ACCENTS[mod.kind]}`}>
-                    {KIND_LABELS[mod.kind]}
+                  <span className="shrink-0 text-[10px] flex items-center gap-1">
+                    <span className={meta.textClass}>{meta.label}</span>
+                    <span aria-hidden="true" className="text-[#475569]">·</span>
+                    <span className={KIND_ACCENTS[mod.kind]}>
+                      {KIND_LABELS[mod.kind]}
+                    </span>
                   </span>
                 </div>
 
-                {mod.affixLabel && (
+                {bonusText && (
                   <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 truncate">
-                    {mod.affixLabel}
+                    {bonusText}
                   </div>
                 )}
               </div>

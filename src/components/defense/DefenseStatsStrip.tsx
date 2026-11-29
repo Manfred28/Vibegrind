@@ -11,13 +11,13 @@ import { DefenseHoveredLine } from './CubeGlyph';
 interface DefenseStatsStripProps {
   profile: CompiledDefenseProfile;
   areaLevel?: number;
-  hoveredLine: DefenseHoveredLine | null;
+  inspectedLine: DefenseHoveredLine | null;
 }
 
 export function DefenseStatsStrip({
   profile,
   areaLevel = 1,
-  hoveredLine,
+  inspectedLine,
 }: DefenseStatsStripProps) {
   const [hoveredStatTip, setHoveredStatTip] = useState<'armor' | 'evasion' | null>(
     null
@@ -162,23 +162,30 @@ export function DefenseStatsStrip({
         </div>
       </div>
 
-      {hoveredLine && (
-        <div className="mt-3 pt-2.5 border-t border-[#1F2736] text-[11px] flex flex-wrap items-center gap-1.5">
-          <span className="font-semibold text-[#F4EFE6]">{hoveredLine.title}</span>
-          <span aria-hidden="true" className="text-[#475569]">·</span>
-          <span
-            className={`font-mono-tabular ${
-              hoveredLine.accent === 'gold'
-                ? 'text-[#F5B041]'
-                : hoveredLine.accent === 'emerald'
-                  ? 'text-emerald-300'
-                  : 'text-[#9AA5B8]'
-            }`}
-          >
-            {hoveredLine.detail}
-          </span>
-        </div>
-      )}
+      {/* Always-rendered fixed-height inspector footer (prevents hover layout shift / flicker) */}
+      <div className="mt-3 pt-2.5 border-t border-[#1F2736] min-h-[44px] flex flex-col justify-center">
+        {inspectedLine ? (
+          <div className="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+            <span className="font-semibold text-[#F4EFE6]">{inspectedLine.title}</span>
+            <span aria-hidden="true" className="text-[#475569]">·</span>
+            <span
+              className={`font-mono-tabular ${
+                inspectedLine.accent === 'gold'
+                  ? 'text-[#F5B041]'
+                  : inspectedLine.accent === 'emerald'
+                    ? 'text-emerald-300'
+                    : 'text-[#CBD5E1]'
+              }`}
+            >
+              {inspectedLine.detail}
+            </span>
+          </div>
+        ) : (
+          <div className="text-[11px] text-[#64748B]">
+            Hover or tap any cube or relic to inspect synergy rules and stats.
+          </div>
+        )}
+      </div>
     </section>
   );
 }

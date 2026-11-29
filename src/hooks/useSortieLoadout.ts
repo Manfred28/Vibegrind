@@ -159,7 +159,10 @@ export function useSortieLoadout() {
       if (!target) return;
 
       // Preserve currently slotted open modules into matching open slots of the new chassis;
-      // overflow modules return safely to Cargo Hold!
+      // when moving from a chassis with locked slots into a chassis with more open slots,
+      // place transferred modules at the tail end so the newly unlocked leading slots stay
+      // open and easy to fill or replace. Overflow modules return safely to Cargo Hold.
+      const prevLockedCount = Object.keys(equippedWeapon.lockedSlots).length;
       const seated: ModuleItem[] = [];
       for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
         if (!equippedWeapon.lockedSlots[i] && openSlots[i]) {
@@ -167,18 +170,29 @@ export function useSortieLoadout() {
         }
       }
 
-      const nextOpen: Record<number, ModuleItem | null> = {};
-      const overflow: ModuleItem[] = [];
-      let cursor = 0;
-
+      const openTargetIndices: number[] = [];
       for (let i = 0; i < target.totalSlots; i += 1) {
-        if (target.lockedSlots[i]) continue;
-        if (cursor < seated.length) {
-          nextOpen[i] = seated[cursor];
-          cursor += 1;
-        } else {
-          nextOpen[i] = null;
+        if (!target.lockedSlots[i]) {
+          openTargetIndices.push(i);
         }
+      }
+
+      const nextOpen: Record<number, ModuleItem | null> = {};
+      for (const idx of openTargetIndices) {
+        nextOpen[idx] = null;
+      }
+
+      const overflow: ModuleItem[] = [];
+      const startOffset =
+        prevLockedCount > 0 && openTargetIndices.length > seated.length
+          ? openTargetIndices.length - seated.length
+          : 0;
+
+      let cursor = 0;
+      for (let pos = startOffset; pos < openTargetIndices.length; pos += 1) {
+        if (cursor >= seated.length) break;
+        nextOpen[openTargetIndices[pos]] = seated[cursor];
+        cursor += 1;
       }
       while (cursor < seated.length) {
         overflow.push(seated[cursor]);

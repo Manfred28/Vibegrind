@@ -119,6 +119,7 @@ export interface PlayerBullet {
   triggers: TriggerBinding[];
   timerFired: boolean;
   expireFired: boolean;
+  onKillProcs: number;
   lastHitEnemyId: number;
 }
 
@@ -535,6 +536,7 @@ export function createInitialWorldState(): EngineWorldState {
       triggers: [],
       timerFired: false,
       expireFired: false,
+      onKillProcs: 0,
       lastHitEnemyId: -1,
     });
   }

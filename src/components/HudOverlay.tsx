@@ -70,10 +70,178 @@ export function HudOverlay({
 
   const weaponMeta = RARITY_META[weapon.rarity];
 
+  const hasEncounterStrip = Boolean(
+    hud.boss ||
+      (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
+      hud.bossLootWindowSec > 0 ||
+      (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss)
+  );
+
+  const encounterStrip = (
+    <>
+      {hud.boss && (
+        <div className="w-full bg-[#151A24]/92 border border-rose-500/50 rounded-lg px-3 sm:px-4 py-2">
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
+            <span className="font-display font-semibold text-[#F4EFE6] truncate">
+              {hud.boss.name}
+            </span>
+            <span className="font-mono-tabular text-rose-300 shrink-0">
+              Lv {hud.boss.level} · P{hud.boss.phase}/3 ·{' '}
+              {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
+            </span>
+          </div>
+          <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-[width] duration-75"
+              style={{
+                width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
+        <div
+          className="w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2"
+          style={{ borderColor: `${hud.waveModifier.accentHex}70` }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+            <span
+              className="font-display font-semibold truncate"
+              style={{ color: hud.waveModifier.accentHex }}
+            >
+              {hud.waveModifier.name}
+            </span>
+            <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#CBD5E1] shrink-0">
+              {hud.waveModifier.lootSummary}
+            </span>
+          </div>
+
+          {hud.waveModifier.id === 'hold_the_line' &&
+            hud.waveModifier.progress !== undefined && (
+              <div className="mt-1">
+                <div className="text-[10px] sm:text-[11px] text-[#CBD5E1] mb-1 truncate">
+                  {hud.waveModifier.shortRule}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                  <span
+                    className={
+                      hud.waveModifier.statusLabel === 'HOLDING' ||
+                      hud.waveModifier.statusLabel === 'SECURED'
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-amber-300 font-semibold'
+                    }
+                  >
+                    {hud.waveModifier.statusLabel}
+                    {hud.waveModifier.intensityTier &&
+                      hud.waveModifier.statusLabel !== 'SECURED' && (
+                        <span className="text-[#9AA5B8] font-normal">
+                          {' '}· Intensity {hud.waveModifier.intensityTier}/3
+                        </span>
+                      )}
+                  </span>
+                  <span className="text-[#F4EFE6] font-semibold">
+                    {Math.round(hud.waveModifier.progress * 100)}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#1C2536] overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.waveModifier.statusLabel === 'PAUSED'
+                        ? 'bg-amber-400'
+                        : 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                    }`}
+                    style={{
+                      width: `${Math.max(0, Math.min(100, hud.waveModifier.progress * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+          {hud.waveModifier.id === 'treasure_cat' && (
+            <div className="mt-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                <span className="text-amber-300 font-semibold">
+                  {hud.waveModifier.statusLabel}
+                  {hud.waveModifier.treasureCatDir !== undefined &&
+                    hud.waveModifier.treasureCatHpPct !== undefined && (
+                      <span className="ml-1 text-[#F4EFE6]">
+                        {hud.waveModifier.treasureCatDir > 0 ? '→' : '←'}
+                      </span>
+                    )}
+                </span>
+                {hud.waveModifier.treasureCatHpPct !== undefined ? (
+                  <span className="text-[#F4EFE6]">
+                    HP {hud.waveModifier.treasureCatHpPct}%
+                    {hud.waveModifier.treasureCatEtaSec !== undefined && (
+                      <span className="text-[#9AA5B8]">
+                        {' '}· {hud.waveModifier.treasureCatEtaSec}s left
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-[#9AA5B8]">
+                    {hud.waveModifier.shortRule}
+                  </span>
+                )}
+              </div>
+              {hud.waveModifier.treasureCatHpPct !== undefined && (
+                <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#26202C] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-75"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, hud.waveModifier.treasureCatHpPct))}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {hud.waveModifier.id !== 'hold_the_line' &&
+            hud.waveModifier.id !== 'treasure_cat' && (
+              <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#9AA5B8]">
+                <span className="truncate">{hud.waveModifier.shortRule}</span>
+                {hud.waveModifier.statusLabel && (
+                  <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
+                    {hud.waveModifier.statusLabel}
+                  </span>
+                )}
+              </div>
+            )}
+        </div>
+      )}
+
+      {hud.bossLootWindowSec > 0 && (
+        <div className="pointer-events-auto mt-1.5 flex items-center gap-2.5 bg-[#151A24]/95 border border-emerald-400/60 rounded-lg px-3 py-1.5 text-xs">
+          <span className="text-emerald-300 font-semibold font-mono-tabular">
+            Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
+          </span>
+          <button
+            type="button"
+            onClick={onFinishBossLootEarly}
+            className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Finish
+          </button>
+        </div>
+      )}
+
+      {hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss && (
+        <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
+          {hud.waveBannerText}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-5 select-none">
-      {/* TOP BAR: Airframe Defense Left · Boss Bar Center · >=44px Action Buttons Right */}
-      <div className="flex items-start justify-between gap-2 sm:gap-4">
+      {/* TOP STACK: Row 1 (Defense Left · Desktop Center · Actions Right) + Row 2 (Mobile Encounter Bar) */}
+      <div className="flex flex-col">
+        <div className="flex items-start justify-between gap-2 sm:gap-4">
         {/* Top-Left Cluster: Energy Shield + Hull HP + Armor/Evasion + Wave/Score */}
         <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[176px] sm:min-w-[248px]">
           {/* Energy Shield Bar (shown whenever airframe has Max ES > 0) */}
@@ -163,159 +331,9 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Top-Center: Boss Dreadnought Bar OR Active Wave Modifier OR Wave Banner */}
-        <div className="flex-1 flex flex-col items-center max-w-[480px] min-w-0">
-          {hud.boss && (
-            <div className="w-full bg-[#151A24]/92 border border-rose-500/50 rounded-lg px-3 sm:px-4 py-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
-                <span className="font-display font-semibold text-[#F4EFE6] truncate">
-                  {hud.boss.name}
-                </span>
-                <span className="font-mono-tabular text-rose-300 shrink-0">
-                  Lv {hud.boss.level} · P{hud.boss.phase}/3 · {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
-                </span>
-              </div>
-              <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-[width] duration-75"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
-            <div
-              className="w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2"
-              style={{ borderColor: `${hud.waveModifier.accentHex}70` }}
-            >
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
-                <span
-                  className="font-display font-semibold truncate"
-                  style={{ color: hud.waveModifier.accentHex }}
-                >
-                  {hud.waveModifier.name}
-                </span>
-                <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#CBD5E1] shrink-0">
-                  {hud.waveModifier.lootSummary}
-                </span>
-              </div>
-
-              {hud.waveModifier.id === 'hold_the_line' &&
-                hud.waveModifier.progress !== undefined && (
-                  <div className="mt-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
-                      <span
-                        className={
-                          hud.waveModifier.statusLabel === 'HOLDING' ||
-                          hud.waveModifier.statusLabel === 'SECURED'
-                            ? 'text-emerald-300 font-semibold'
-                            : 'text-amber-300 font-semibold'
-                        }
-                      >
-                        {hud.waveModifier.statusLabel}
-                        {hud.waveModifier.intensityTier &&
-                          hud.waveModifier.statusLabel !== 'SECURED' && (
-                            <span className="text-[#9AA5B8] font-normal">
-                              {' '}· Intensity {hud.waveModifier.intensityTier}/3
-                            </span>
-                          )}
-                      </span>
-                      <span className="text-[#F4EFE6] font-semibold">
-                        {Math.round(hud.waveModifier.progress * 100)}%
-                      </span>
-                    </div>
-                    <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#1C2536] overflow-hidden">
-                      <div
-                        className={`h-full transition-[width] duration-75 ${
-                          hud.waveModifier.statusLabel === 'PAUSED'
-                            ? 'bg-amber-400'
-                            : 'bg-gradient-to-r from-emerald-500 to-teal-300'
-                        }`}
-                        style={{
-                          width: `${Math.max(0, Math.min(100, hud.waveModifier.progress * 100))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-              {hud.waveModifier.id === 'treasure_cat' && (
-                <div className="mt-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
-                    <span className="text-amber-300 font-semibold">
-                      {hud.waveModifier.statusLabel}
-                      {hud.waveModifier.treasureCatDir !== undefined &&
-                        hud.waveModifier.treasureCatHpPct !== undefined && (
-                          <span className="ml-1 text-[#F4EFE6]">
-                            {hud.waveModifier.treasureCatDir > 0 ? '→' : '←'}
-                          </span>
-                        )}
-                    </span>
-                    {hud.waveModifier.treasureCatHpPct !== undefined ? (
-                      <span className="text-[#F4EFE6]">
-                        HP {hud.waveModifier.treasureCatHpPct}%
-                        {hud.waveModifier.treasureCatEtaSec !== undefined && (
-                          <span className="text-[#9AA5B8]">
-                            {' '}· {hud.waveModifier.treasureCatEtaSec}s left
-                          </span>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="text-[#9AA5B8]">
-                        {hud.waveModifier.shortRule}
-                      </span>
-                    )}
-                  </div>
-                  {hud.waveModifier.treasureCatHpPct !== undefined && (
-                    <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#26202C] overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-75"
-                        style={{
-                          width: `${Math.max(0, Math.min(100, hud.waveModifier.treasureCatHpPct))}%`,
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {hud.waveModifier.id !== 'hold_the_line' &&
-                hud.waveModifier.id !== 'treasure_cat' && (
-                  <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#9AA5B8]">
-                    <span className="truncate">{hud.waveModifier.shortRule}</span>
-                    {hud.waveModifier.statusLabel && (
-                      <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
-                        {hud.waveModifier.statusLabel}
-                      </span>
-                    )}
-                  </div>
-                )}
-            </div>
-          )}
-
-          {hud.bossLootWindowSec > 0 && (
-            <div className="pointer-events-auto mt-1.5 flex items-center gap-2.5 bg-[#151A24]/95 border border-emerald-400/60 rounded-lg px-3 py-1.5 text-xs">
-              <span className="text-emerald-300 font-semibold font-mono-tabular">
-                Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
-              </span>
-              <button
-                type="button"
-                onClick={onFinishBossLootEarly}
-                className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Finish
-              </button>
-            </div>
-          )}
-
-          {hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss && (
-            <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
-              {hud.waveBannerText}
-            </div>
-          )}
+        {/* Desktop Top-Center: Boss Dreadnought Bar OR Active Wave Modifier OR Wave Banner */}
+        <div className="hidden sm:flex flex-1 flex-col items-center max-w-[480px] min-w-0">
+          {encounterStrip}
         </div>
 
         {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile) */}
@@ -396,6 +414,14 @@ export function HudOverlay({
             </div>
           )}
         </div>
+        </div>
+
+        {/* Mobile Row 2: Full-width Boss Bar / Wave Modifier / Wave Banner (never squeezed to 0px) */}
+        {hasEncounterStrip && (
+          <div className="sm:hidden mt-1.5 w-full flex flex-col items-center gap-1">
+            {encounterStrip}
+          </div>
+        )}
       </div>
 
       {/* BOTTOM BAR: Live Weapon Chain Strip (Desktop) + Touch Focus Toggle & Loot Notices */}
@@ -482,6 +508,14 @@ export function HudOverlay({
               <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span className="text-amber-300 font-semibold">
                 {hud.dropsOnField} in sky
+              </span>
+            </>
+          )}
+          {hud.overchargeEvents > 0 && (
+            <>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="text-emerald-300 font-semibold">
+                OC ×{hud.overchargeEvents}
               </span>
             </>
           )}
