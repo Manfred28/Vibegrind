@@ -1,0 +1,583 @@
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ChevronRight,
+  Cpu,
+  Crosshair,
+  Crown,
+  Info,
+  Lock,
+  Play,
+  RotateCcw,
+  Shield,
+  Sliders,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
+import { useState } from 'react';
+import {
+  getActConfig,
+  getStageById,
+  isStageUnlocked,
+  StageConfig,
+} from '../game/campaign';
+import {
+  CastPlan,
+  CompiledDefenseProfile,
+  DropBias,
+  RARITY_META,
+  WeaponItem,
+} from '../game/types';
+import { ItemLevelBadge } from './ItemLevelBadge';
+
+interface CampaignMapProps {
+  highestUnlockedAct: number;
+  clearedStageIds: string[];
+  selectedAct: number;
+  selectedStageId: string;
+  totalClears: number;
+  totalKills: number;
+  equippedWeapon: WeaponItem;
+  castPlan: CastPlan;
+  defenseProfile: CompiledDefenseProfile;
+  cargoCount: number;
+  defenseCargoCount: number;
+  onSelectAct: (actNumber: number) => void;
+  onSelectStage: (stageId: string) => void;
+  onLaunchStage: (stage: StageConfig) => void;
+  onOpenHangar: () => void;
+  onReturnTitle: () => void;
+  onResetCampaign: () => void;
+  onDevJumpAct: (targetAct: number) => void;
+}
+
+function DropBiasIcon({
+  bias,
+  className,
+}: {
+  bias: DropBias;
+  className?: string;
+}) {
+  if (bias === 'weapon') return <Crosshair className={className} />;
+  if (bias === 'module') return <Cpu className={className} />;
+  if (bias === 'defense') return <Shield className={className} />;
+  return <Crown className={className} />;
+}
+
+function dropBiasTextClass(bias: DropBias): string {
+  if (bias === 'weapon') return 'text-amber-300';
+  if (bias === 'module') return 'text-sky-300';
+  if (bias === 'defense') return 'text-emerald-300';
+  return 'text-rose-300';
+}
+
+export function CampaignMap({
+  highestUnlockedAct,
+  clearedStageIds,
+  selectedAct,
+  selectedStageId,
+  totalClears,
+  totalKills,
+  equippedWeapon,
+  castPlan,
+  defenseProfile,
+  cargoCount,
+  defenseCargoCount,
+  onSelectAct,
+  onSelectStage,
+  onLaunchStage,
+  onOpenHangar,
+  onReturnTitle,
+  onResetCampaign,
+  onDevJumpAct,
+}: CampaignMapProps) {
+  const [showTools, setShowTools] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [hoveredBiasStageId, setHoveredBiasStageId] = useState<string | null>(null);
+
+  const act = getActConfig(selectedAct);
+  const selectedStageRaw = getStageById(selectedStageId);
+  const selectedStage =
+    selectedStageRaw.actNumber === act.actNumber
+      ? selectedStageRaw
+      : act.stages[0];
+
+  const selectedUnlocked = isStageUnlocked(
+    selectedStage,
+    highestUnlockedAct,
+    clearedStageIds
+  );
+  const selectedCleared = clearedStageIds.includes(selectedStage.id);
+
+  // Show unlocked acts plus the next locked Act as a visible goal (min 3 tabs shown)
+  const visibleActCount = Math.max(3, highestUnlockedAct + 1);
+  const visibleActs = Array.from({ length: visibleActCount }, (_, idx) => idx + 1);
+
+  const isCavernAct = act.biomeId === 'cinder_caverns';
+  const accentText = isCavernAct ? 'text-purple-300' : 'text-[#F5B041]';
+  const accentBorder = isCavernAct ? 'border-purple-400/60' : 'border-[#D4A048]/60';
+  const accentSoftBg = isCavernAct ? 'bg-purple-950/25' : 'bg-amber-950/20';
+
+  const weaponMeta = RARITY_META[equippedWeapon.rarity];
+  const totalUnstashedCargo = cargoCount + defenseCargoCount;
+
+  const handleResetClick = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
+    setShowTools(false);
+    onResetCampaign();
+  };
+
+  return (
+    <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
+      {/* Subtle biome atmospheric top wash */}
+      <div
+        className="pointer-events-none fixed inset-0"
+        style={{
+          background: isCavernAct
+            ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.08), transparent 48%)'
+            : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.07), transparent 48%)',
+        }}
+      />
+
+      <div className="relative z-10 max-w-[1160px] mx-auto px-4 sm:px-8 py-5 sm:py-7 flex flex-col gap-5">
+        {/* TOP NAVIGATION HEADER */}
+        <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#222B3C]">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onReturnTitle}
+              aria-label="Back to Title Screen"
+              className="flex items-center justify-center w-11 h-11 rounded-lg bg-[#141A26] border border-[#2A3448] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#9AA5B8]">
+                <span>Campaign Chart</span>
+                <span aria-hidden="true">·</span>
+                <span>{totalClears} Clears</span>
+                <span aria-hidden="true">·</span>
+                <span>{totalKills.toLocaleString()} Hostiles Downed</span>
+              </div>
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4EFE6] leading-tight">
+                {act.name}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenHangar}
+              className="min-h-[44px] px-4 py-2 rounded-lg bg-[#151C2A] hover:bg-[#1C2538] border border-[#D4A048]/55 hover:border-[#F5B041] text-sm font-semibold text-[#F4EFE6] flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Wrench className="w-4 h-4 text-[#D4A048]" />
+              <span>Hangar</span>
+              {totalUnstashedCargo > 0 && (
+                <span className="text-xs font-mono-tabular text-emerald-300">
+                  ({totalUnstashedCargo})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowTools((prev) => !prev);
+                setConfirmReset(false);
+              }}
+              aria-expanded={showTools}
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                showTools
+                  ? 'bg-[#1D2536] border-sky-400/70 text-sky-300'
+                  : 'bg-[#131924] border-[#2A3448] hover:border-[#475569] text-[#CBD5E1]'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Dev / Reset</span>
+            </button>
+          </div>
+        </header>
+
+        {/* DEVTOOL ACT SKIPPER & CAMPAIGN RESET DRAWER */}
+        {showTools && (
+          <section className="rounded-xl bg-[#111723] border border-sky-500/40 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Dev Act Skipper · Loads a calibrated B-Tier Build for the chosen Act</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 4, 5].map((actNum) => {
+                  const preview = getActConfig(actNum);
+                  return (
+                    <button
+                      key={actNum}
+                      type="button"
+                      onClick={() => {
+                        onDevJumpAct(actNum);
+                        setShowTools(false);
+                        setConfirmReset(false);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Jump Act {actNum}{' '}
+                      <span className="font-mono-tabular text-[#9AA5B8]">
+                        (Lv {preview.areaLevel})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
+              {confirmReset && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleResetClick}
+                className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  confirmReset
+                    ? 'bg-rose-600 border-rose-400 text-white hover:bg-rose-500'
+                    : 'bg-[#181D29] border-rose-500/45 text-rose-300 hover:border-rose-400'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{confirmReset ? 'Confirm Full Reset' : 'Reset Campaign'}</span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ACT TABS ROW */}
+        <nav
+          aria-label="Campaign Acts"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {visibleActs.map((actNum) => {
+              const cfg = getActConfig(actNum);
+              const unlocked = actNum <= highestUnlockedAct;
+              const isSelected = actNum === act.actNumber;
+              const actStagesCleared = cfg.stages.filter((s) =>
+                clearedStageIds.includes(s.id)
+              ).length;
+              const isEven = cfg.biomeId === 'cinder_caverns';
+
+              return (
+                <button
+                  key={actNum}
+                  type="button"
+                  disabled={!unlocked}
+                  onClick={() => onSelectAct(actNum)}
+                  className={`min-h-[44px] px-4 py-2 rounded-lg border text-left transition-colors flex items-center gap-2.5 ${
+                    !unlocked
+                      ? 'bg-[#0E131E] border-[#1F2736] text-[#64748B] cursor-not-allowed'
+                      : isSelected
+                        ? isEven
+                          ? 'bg-purple-950/45 border-purple-400 text-[#F4EFE6] cursor-pointer'
+                          : 'bg-amber-950/35 border-[#F5B041] text-[#F4EFE6] cursor-pointer'
+                        : 'bg-[#131924] border-[#283246] hover:border-[#475569] text-[#CBD5E1] cursor-pointer'
+                  }`}
+                >
+                  {!unlocked && <Lock className="w-3.5 h-3.5 text-[#64748B] shrink-0" />}
+                  <div>
+                    <div className="text-xs font-semibold leading-tight flex items-center gap-1.5">
+                      <span>Act {actNum}</span>
+                      <span className="font-mono-tabular text-[11px] opacity-80">
+                        Lv {cfg.areaLevel}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#9AA5B8] leading-tight mt-0.5">
+                      {cfg.biomeId === 'cinder_caverns'
+                        ? 'Cinder Caverns'
+                        : 'Twilight Airspace'}
+                      {unlocked && (
+                        <span className="font-mono-tabular"> · {actStagesCleared}/4</span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="text-xs font-mono-tabular text-[#9AA5B8]">
+            <span>{act.themeLabel}</span>
+            <span aria-hidden="true"> · </span>
+            <span className={accentText}>Area Level {act.areaLevel}</span>
+          </div>
+        </nav>
+
+        {/* 4-STAGE FLIGHT ROUTE (X-1 -> X-2 -> X-3 -> X-4 BOSS) */}
+        <section aria-label="Act Stages">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {act.stages.map((stage, idx) => {
+              const unlocked = isStageUnlocked(
+                stage,
+                highestUnlockedAct,
+                clearedStageIds
+              );
+              const cleared = clearedStageIds.includes(stage.id);
+              const isSelected = stage.id === selectedStage.id;
+              const showingBiasTooltip = hoveredBiasStageId === stage.id;
+
+              return (
+                <div key={stage.id} className="relative flex items-stretch">
+                  <button
+                    type="button"
+                    onClick={() => onSelectStage(stage.id)}
+                    className={`w-full text-left rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 cursor-pointer ${
+                      isSelected
+                        ? `${accentSoftBg} ${accentBorder} ring-1 ${
+                            isCavernAct ? 'ring-purple-400/35' : 'ring-[#F5B041]/35'
+                          }`
+                        : unlocked
+                          ? 'bg-[#131926] border-[#263044] hover:border-[#4B5A76]'
+                          : 'bg-[#0E131D]/90 border-[#1E2534] opacity-70 hover:opacity-90'
+                    }`}
+                  >
+                    {/* Stage Top Row: Code + Explicit Status */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tabular text-xs font-bold text-[#9AA5B8]">
+                        STAGE {stage.code}
+                      </span>
+
+                      <span
+                        className={`flex items-center gap-1 text-[11px] font-semibold ${
+                          cleared
+                            ? 'text-emerald-300'
+                            : unlocked
+                              ? accentText
+                              : 'text-[#64748B]'
+                        }`}
+                      >
+                        {cleared ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Cleared</span>
+                          </>
+                        ) : unlocked ? (
+                          <>
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Ready</span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="w-3 h-3" />
+                            <span>Locked</span>
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Stage Name & Emphasized Mob / Finale */}
+                    <div>
+                      <h2 className="font-display text-base font-bold text-[#F4EFE6] leading-snug">
+                        {stage.name}
+                      </h2>
+                      <p className="text-xs text-[#9AA5B8] mt-1 leading-snug">
+                        {stage.isBossStage
+                          ? `3 intense waves · Boss: ${stage.finaleName}`
+                          : `Focus: ${stage.emphasisLabel} · Miniboss`}
+                      </p>
+                    </div>
+
+                    {/* Bottom Row: Soft Drop Bias Icon + Hover Info */}
+                    <div className="pt-2.5 border-t border-[#222B3D] flex items-center justify-between gap-2 text-xs">
+                      <div
+                        className="relative flex items-center gap-1.5"
+                        onMouseEnter={() => setHoveredBiasStageId(stage.id)}
+                        onMouseLeave={() => setHoveredBiasStageId(null)}
+                      >
+                        <DropBiasIcon
+                          bias={stage.dropBias}
+                          className={`w-3.5 h-3.5 shrink-0 ${dropBiasTextClass(stage.dropBias)}`}
+                        />
+                        <span
+                          className={`font-semibold ${dropBiasTextClass(stage.dropBias)}`}
+                        >
+                          {stage.dropBiasLabel}
+                        </span>
+                        <Info className="w-3 h-3 text-[#64748B]" />
+
+                        {showingBiasTooltip && (
+                          <div className="pointer-events-none absolute left-0 bottom-full mb-2 w-[230px] z-30 rounded-lg bg-[#0B101B] border border-[#3B4863] px-3 py-2 text-[11px] text-[#E2E8F0] shadow-xl shadow-black/75 leading-snug">
+                            {stage.dropBiasDetail}
+                          </div>
+                        )}
+                      </div>
+
+                      <span className="font-mono-tabular text-[11px] text-[#9AA5B8] shrink-0">
+                        {stage.totalWaves}W · Lv {stage.areaLevel}
+                      </span>
+                    </div>
+                  </button>
+
+                  {idx < 3 && (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="hidden lg:block w-4 h-4 text-[#475569] self-center -mr-2.5 ml-0.5 shrink-0"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* SELECTED STAGE BRIEFING + LAUNCH PANEL */}
+        <section className="rounded-xl bg-[#121825] border border-[#283348] p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <div className="lg:col-span-8 space-y-3">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className={`font-mono-tabular text-xs font-bold ${accentText}`}>
+                STAGE {selectedStage.code}
+              </span>
+              <h3 className="font-display text-xl font-bold text-[#F4EFE6]">
+                {selectedStage.name}
+              </h3>
+              <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+                Area Lv {selectedStage.areaLevel}
+              </span>
+              {selectedCleared && (
+                <span className="text-xs font-semibold text-emerald-300">
+                  · Cleared (Repeatable for Drops)
+                </span>
+              )}
+            </div>
+
+            <p className="text-sm text-[#CBD5E1] leading-relaxed">
+              {selectedStage.subtitle}. Face{' '}
+              <span className="text-[#F4EFE6] font-medium">
+                {selectedStage.preFinaleWaves}{' '}
+                {selectedStage.isBossStage ? 'intense combat waves' : 'combat waves'}
+              </span>{' '}
+              followed by{' '}
+              <span className={selectedStage.isBossStage ? 'text-rose-300 font-semibold' : `${accentText} font-semibold`}>
+                {selectedStage.finaleName}
+              </span>{' '}
+              ({Math.round(selectedStage.finalePlusOneChance * 100)}% chance for iLvl{' '}
+              {selectedStage.areaLevel + 1} chase spoils).
+            </p>
+
+            {/* Explicit Drop Bias & Loot Banking Rule Line */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#9AA5B8]">
+              <span className="flex items-center gap-1.5">
+                <DropBiasIcon
+                  bias={selectedStage.dropBias}
+                  className={`w-3.5 h-3.5 ${dropBiasTextClass(selectedStage.dropBias)}`}
+                />
+                <span className="text-[#E2E8F0]">{selectedStage.dropBiasDetail}</span>
+              </span>
+              <span className="text-amber-300/90">
+                Spoils bank permanently when the stage is cleared.
+              </span>
+            </div>
+          </div>
+
+          {/* Right: Current Loadout Snapshot + Launch CTA */}
+          <div className="lg:col-span-4 flex flex-col gap-3 lg:border-l lg:border-[#242E42] lg:pl-5">
+            <div className="text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#9AA5B8]">Equipped Chassis</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className={`font-semibold truncate ${weaponMeta.textClass}`}>
+                    {equippedWeapon.name}
+                  </span>
+                  <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2 font-mono-tabular text-[#CBD5E1]">
+                <span className="text-[#9AA5B8] font-sans">Airframe</span>
+                <span>
+                  {defenseProfile.maxHull} HP
+                  {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
+                  {castPlan.blocks.length} blk
+                </span>
+              </div>
+            </div>
+
+            {selectedUnlocked ? (
+              <button
+                type="button"
+                onClick={() => onLaunchStage(selectedStage)}
+                className={`min-h-[48px] w-full px-5 py-3 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/35 ${
+                  isCavernAct
+                    ? 'bg-purple-400 hover:bg-purple-300 text-[#0B111E]'
+                    : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
+                }`}
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Launch Stage {selectedStage.code}</span>
+              </button>
+            ) : (
+              <div className="min-h-[48px] w-full px-4 py-3 rounded-lg bg-[#0F141F] border border-[#242D3E] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 text-center">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Clear the previous stage to unlock {selectedStage.code}</span>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ACT UNLOCKS STRIP */}
+        <section className="rounded-xl bg-[#0F1420] border border-[#212A3B] px-4 py-3.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+            <span className={`text-xs font-semibold ${accentText}`}>
+              {act.unlocks.headline}
+            </span>
+            <span className="text-[11px] font-mono-tabular text-[#64748B]">
+              Act {act.actNumber} Drop Pool
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div>
+              <span className="text-[#9AA5B8]">Projectiles: </span>
+              <span className="text-[#E2E8F0]">
+                {act.unlocks.projectiles.length > 0
+                  ? act.unlocks.projectiles.join(', ')
+                  : 'All unlocked'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#9AA5B8]">Triggers: </span>
+              <span className="text-sky-300">
+                {act.unlocks.triggers.length > 0
+                  ? act.unlocks.triggers.join(', ')
+                  : 'All unlocked'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#9AA5B8]">Modifiers: </span>
+              <span className="text-emerald-300">
+                {act.unlocks.modifiers.length > 0
+                  ? act.unlocks.modifiers.join(', ')
+                  : 'All unlocked'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#9AA5B8]">Multicast: </span>
+              <span className="text-amber-300">
+                {act.unlocks.multicasts.length > 0
+                  ? act.unlocks.multicasts.join(', ')
+                  : 'Locked (unlocks Act 2)'}
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

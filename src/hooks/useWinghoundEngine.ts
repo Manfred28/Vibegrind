@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../game/audio';
+import {
+  getNextStageConfig,
+  getStageById,
+  getStageConfig,
+  StageConfig,
+} from '../game/campaign';
 import { BASE_HULL_HP } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import {
@@ -13,7 +19,6 @@ import {
   SortieMode,
   VisualSettings,
 } from '../game/types';
-import type { FreshRunLoadout } from './useSortieLoadout';
 
 const INITIAL_HUD: HudSnapshot = {
   hp: BASE_HULL_HP,
@@ -31,6 +36,9 @@ const INITIAL_HUD: HudSnapshot = {
   hasSilkScarf: false,
   scarfCooldownSec: 0,
   wave: 1,
+  totalWaves: 3,
+  stageId: 'act1-1',
+  stageLabel: '1-1 · Cloudline Patrol',
   waveEnemyLevel: 1,
   isEndless: false,
   enemiesRemaining: 0,
@@ -49,6 +57,7 @@ const INITIAL_HUD: HudSnapshot = {
   bossLootWindowSec: 0,
   waveBannerText: null,
   lootCollectedCount: 0,
+  pendingStageLootCount: 0,
 };
 
 const INITIAL_STATS: RunStats = {
@@ -66,12 +75,16 @@ export interface UseWinghoundEngineParams {
   castPlan: CastPlan;
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
+  selectedStageId: string;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
-  resetInventoryForFreshRun: (withTestKit?: boolean) => FreshRunLoadout;
-  ingestLootDrop: (
+  markCampaignActive: () => void;
+  recordPendingLoot: (
     payload: CollectedLootPayload
   ) => Omit<PickupToast, 'id' | 'timestamp'>;
+  bankPendingStageLoot: () => CollectedLootPayload[];
+  discardPendingStageLoot: () => void;
+  recordStageClear: (stage: StageConfig, stats: RunStats) => void;
 }
 
 export function useWinghoundEngine({
@@ -79,22 +92,27 @@ export function useWinghoundEngine({
   castPlan,
   defenseProfile,
   ownedRelicIds,
+  selectedStageId,
   recordHighScores,
   toggleMute,
-  resetInventoryForFreshRun,
-  ingestLootDrop,
+  markCampaignActive,
+  recordPendingLoot,
+  bankPendingStageLoot,
+  discardPendingStageLoot,
+  recordStageClear,
 }: UseWinghoundEngineParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<WinghoundEngine | null>(null);
   const toastIdRef = useRef(1);
-  const ingestLootRef = useRef(ingestLootDrop);
-  ingestLootRef.current = ingestLootDrop;
 
   const [sortieMode, setSortieMode] = useState<SortieMode>('open_bench');
   const [phase, setPhase] = useState<GamePhase>('TITLE_MENU');
-  const [hangarOrigin, setHangarOrigin] = useState<'title' | 'playing' | 'victory'>(
-    'playing'
+  const [activeStage, setActiveStage] = useState<StageConfig>(() =>
+    getStageById(selectedStageId)
   );
+  const [hangarOrigin, setHangarOrigin] = useState<
+    'campaign_map' | 'playing' | 'victory' | 'game_over'
+  >('campaign_map');
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -106,7 +124,20 @@ export function useWinghoundEngine({
   const [touchFocus, setTouchFocus] = useState<boolean>(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
+  const [lastBankedLoot, setLastBankedLoot] = useState<CollectedLootPayload[]>([]);
   const [toasts, setToasts] = useState<PickupToast[]>([]);
+
+  // Latest-callback refs for the isolated 60fps canvas engine
+  const activeStageRef = useRef(activeStage);
+  activeStageRef.current = activeStage;
+  const recordPendingLootRef = useRef(recordPendingLoot);
+  recordPendingLootRef.current = recordPendingLoot;
+  const bankPendingLootRef = useRef(bankPendingStageLoot);
+  bankPendingLootRef.current = bankPendingStageLoot;
+  const discardPendingLootRef = useRef(discardPendingStageLoot);
+  discardPendingLootRef.current = discardPendingStageLoot;
+  const recordStageClearRef = useRef(recordStageClear);
+  recordStageClearRef.current = recordStageClear;
 
   // Sync visual clarity settings into engine immediately
   useEffect(() => {
@@ -145,7 +176,7 @@ export function useWinghoundEngine({
       },
       onLootCollected: (payload) => {
         const id = toastIdRef.current++;
-        const toastMeta = ingestLootRef.current(payload);
+        const toastMeta = recordPendingLootRef.current(payload);
         setToasts((prev) => [
           ...prev.slice(-4),
           {
@@ -156,11 +187,18 @@ export function useWinghoundEngine({
         ]);
       },
       onGameOver: (stats) => {
+        // Shot down mid-stage: discard unbanked stage spoils cleanly
+        discardPendingLootRef.current();
+        setLastBankedLoot([]);
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('GAME_OVER');
       },
       onVictoryReady: (stats) => {
+        // Stage cleared: permanently bank all collected spoils and unlock next stage/Act
+        const banked = bankPendingLootRef.current();
+        setLastBankedLoot(banked);
+        recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('VICTORY');
@@ -190,26 +228,47 @@ export function useWinghoundEngine({
     return () => window.clearInterval(timer);
   }, [toasts.length]);
 
-  const takeOffFresh = useCallback(() => {
+  const openCampaignMap = useCallback(() => {
     soundEngine.unlock();
-    const { freshPlan, freshDefense, ownedIds } = resetInventoryForFreshRun(false);
-    setToasts([]);
-    setTouchFocus(false);
-    setPhase('PLAYING');
-    engineRef.current?.startNewRun(freshPlan, freshDefense, ownedIds);
-  }, [resetInventoryForFreshRun]);
+    markCampaignActive();
+    discardPendingStageLoot();
+    engineRef.current?.setPaused(true);
+    setPhase('CAMPAIGN_MAP');
+  }, [discardPendingStageLoot, markCampaignActive]);
 
-  const launchFromPreflight = useCallback(() => {
-    soundEngine.unlock();
-    setToasts([]);
-    setTouchFocus(false);
-    setPhase('PLAYING');
-    engineRef.current?.startNewRun(castPlan, defenseProfile, ownedRelicIds);
-  }, [castPlan, defenseProfile, ownedRelicIds]);
+  const launchStage = useCallback(
+    (stage: StageConfig) => {
+      soundEngine.unlock();
+      markCampaignActive();
+      discardPendingStageLoot();
+      setLastBankedLoot([]);
+      setActiveStage(stage);
+      setToasts([]);
+      setTouchFocus(false);
+      setPhase('PLAYING');
+      engineRef.current?.startStage(stage, castPlan, defenseProfile, ownedRelicIds);
+    },
+    [
+      castPlan,
+      defenseProfile,
+      discardPendingStageLoot,
+      markCampaignActive,
+      ownedRelicIds,
+    ]
+  );
 
-  const openPreflight = useCallback(() => {
+  const launchNextStage = useCallback(() => {
+    const next = getNextStageConfig(activeStage);
+    launchStage(next);
+  }, [activeStage, launchStage]);
+
+  const retryActiveStage = useCallback(() => {
+    launchStage(activeStage);
+  }, [activeStage, launchStage]);
+
+  const openHangarFromMap = useCallback(() => {
     soundEngine.unlock();
-    setHangarOrigin('title');
+    setHangarOrigin('campaign_map');
     setPhase('PREFLIGHT');
     engineRef.current?.setPaused(true);
   }, []);
@@ -220,19 +279,26 @@ export function useWinghoundEngine({
     engineRef.current?.setPaused(true);
   }, []);
 
-  const openHangarFromVictory = useCallback(() => {
-    setHangarOrigin('victory');
-    setPhase('HANGAR');
-    engineRef.current?.setPaused(true);
-  }, []);
+  const openHangarFromEnd = useCallback(
+    (origin: 'victory' | 'game_over') => {
+      setHangarOrigin(origin);
+      setPhase('HANGAR');
+      engineRef.current?.setPaused(true);
+    },
+    []
+  );
 
   const closeHangar = useCallback(() => {
     if (hangarOrigin === 'victory') {
       setPhase('VICTORY');
       return;
     }
-    if (hangarOrigin === 'title') {
-      setPhase('TITLE_MENU');
+    if (hangarOrigin === 'game_over') {
+      setPhase('GAME_OVER');
+      return;
+    }
+    if (hangarOrigin === 'campaign_map') {
+      setPhase('CAMPAIGN_MAP');
       return;
     }
     setPhase('PLAYING');
@@ -250,32 +316,18 @@ export function useWinghoundEngine({
     }
   }, [phase]);
 
-  const continueEndless = useCallback(() => {
-    soundEngine.unlock();
-    setPhase('PLAYING');
-    engineRef.current?.setCastPlan(castPlan);
-    engineRef.current?.continueEndless();
-  }, [castPlan]);
-
-  const restartSortie = useCallback(() => {
-    soundEngine.unlock();
-    if (sortieMode === 'locked_loadout') {
-      // Keep collected weapons/modules/defenses across refits or let player configure pre-flight
-      setHangarOrigin('title');
-      setPhase('PREFLIGHT');
-      engineRef.current?.setPaused(true);
-      return;
-    }
-    const { freshPlan, freshDefense, ownedIds } = resetInventoryForFreshRun(false);
-    setToasts([]);
-    setPhase('PLAYING');
-    engineRef.current?.startNewRun(freshPlan, freshDefense, ownedIds);
-  }, [resetInventoryForFreshRun, sortieMode]);
+  const retreatToCampaignMap = useCallback(() => {
+    discardPendingStageLoot();
+    setLastBankedLoot([]);
+    engineRef.current?.setPaused(true);
+    setPhase('CAMPAIGN_MAP');
+  }, [discardPendingStageLoot]);
 
   const returnTitle = useCallback(() => {
+    discardPendingStageLoot();
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
-  }, []);
+  }, [discardPendingStageLoot]);
 
   const finishBossLootEarly = useCallback(() => {
     engineRef.current?.finishBossLootWindowEarly();
@@ -285,7 +337,7 @@ export function useWinghoundEngine({
     setTouchFocus((prev) => !prev);
   }, []);
 
-  // Global Keyboard Shortcuts (Tab / E for Hangar, Esc for Pause, Enter/Space on Title)
+  // Global Keyboard Shortcuts (Tab / E for Hangar, Esc for Pause/Close, Enter on Title)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyM') {
@@ -296,11 +348,18 @@ export function useWinghoundEngine({
       if (phase === 'TITLE_MENU') {
         if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
-          if (sortieMode === 'locked_loadout') {
-            openPreflight();
-          } else {
-            takeOffFresh();
-          }
+          openCampaignMap();
+        }
+        return;
+      }
+
+      if (phase === 'CAMPAIGN_MAP') {
+        if (e.code === 'Tab' || e.code === 'KeyE') {
+          e.preventDefault();
+          openHangarFromMap();
+        } else if (e.code === 'Escape') {
+          e.preventDefault();
+          returnTitle();
         }
         return;
       }
@@ -319,18 +378,10 @@ export function useWinghoundEngine({
         return;
       }
 
-      if (phase === 'HANGAR') {
+      if (phase === 'HANGAR' || phase === 'PREFLIGHT') {
         if (e.code === 'Tab' || e.code === 'KeyE' || e.code === 'Escape') {
           e.preventDefault();
           closeHangar();
-        }
-        return;
-      }
-
-      if (phase === 'PREFLIGHT') {
-        if (e.code === 'Escape') {
-          e.preventDefault();
-          setPhase('TITLE_MENU');
         }
         return;
       }
@@ -348,11 +399,11 @@ export function useWinghoundEngine({
   }, [
     closeHangar,
     hud.bossLootWindowSec,
+    openCampaignMap,
+    openHangarFromMap,
     openHangarMidRun,
-    openPreflight,
     phase,
-    sortieMode,
-    takeOffFresh,
+    returnTitle,
     toggleMute,
     togglePause,
   ]);
@@ -360,32 +411,40 @@ export function useWinghoundEngine({
   const hangarModalMode: 'preflight' | 'mid_run_open' | 'mid_run_locked' =
     phase === 'PREFLIGHT'
       ? 'preflight'
-      : hangarOrigin === 'victory'
+      : hangarOrigin === 'victory' || hangarOrigin === 'game_over'
         ? 'mid_run_open'
         : sortieMode === 'locked_loadout'
           ? 'mid_run_locked'
           : 'mid_run_open';
+
+  // Ensure initial stage matches selectedStageId if campaign was reset/dev-jumped while on map
+  const currentSelectedStage = getStageById(selectedStageId) ?? getStageConfig(1, 1);
 
   return {
     canvasRef,
     sortieMode,
     setSortieMode,
     phase,
+    activeStage,
+    currentSelectedStage,
     hangarModalMode,
+    isMidStageHangar: hangarOrigin === 'playing',
     isTouchDevice,
     touchFocus,
     hud,
     endStats,
+    lastBankedLoot,
     toasts,
-    takeOffFresh,
-    launchFromPreflight,
-    openPreflight,
+    openCampaignMap,
+    launchStage,
+    launchNextStage,
+    retryActiveStage,
+    openHangarFromMap,
     openHangarMidRun,
-    openHangarFromVictory,
+    openHangarFromEnd,
     closeHangar,
     togglePause,
-    continueEndless,
-    restartSortie,
+    retreatToCampaignMap,
     returnTitle,
     finishBossLootEarly,
     toggleTouchFocus,

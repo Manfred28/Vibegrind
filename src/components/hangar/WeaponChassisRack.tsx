@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import { RARITY_META, WeaponItem } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 
@@ -6,6 +7,7 @@ interface WeaponChassisRackProps {
   equippedWeapon: WeaponItem;
   readOnly: boolean;
   onSelectWeapon: (weaponId: string) => void;
+  onScrapWeapon?: (weaponId: string) => void;
 }
 
 export function WeaponChassisRack({
@@ -13,6 +15,7 @@ export function WeaponChassisRack({
   equippedWeapon,
   readOnly,
   onSelectWeapon,
+  onScrapWeapon,
 }: WeaponChassisRackProps) {
   return (
     <section>
@@ -37,16 +40,28 @@ export function WeaponChassisRack({
           const isEquipped = wpn.id === equippedWeapon.id;
           const meta = RARITY_META[wpn.rarity];
           const lockedCount = Object.keys(wpn.lockedSlots).length;
+          const canScrap =
+            !readOnly && !isEquipped && weapons.length > 1 && Boolean(onScrapWeapon);
+
           return (
-            <button
+            <div
               key={wpn.id}
-              type="button"
-              disabled={readOnly}
-              onClick={() => onSelectWeapon(wpn.id)}
+              role="button"
+              tabIndex={readOnly ? -1 : 0}
+              aria-disabled={readOnly}
+              onClick={() => {
+                if (!readOnly) onSelectWeapon(wpn.id);
+              }}
+              onKeyDown={(e) => {
+                if (!readOnly && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  onSelectWeapon(wpn.id);
+                }
+              }}
               className={`text-left px-3.5 py-2.5 rounded-lg border transition-colors flex flex-col gap-1.5 ${
                 isEquipped
                   ? 'bg-[#1D2536] border-[#F5B041] ring-1 ring-[#F5B041]/30'
-                  : `bg-[#151B27] ${meta.borderClass} opacity-85 hover:opacity-100 hover:border-[#F5B041]/75`
+                  : `bg-[#151B27] ${meta.borderClass} opacity-90 hover:opacity-100 hover:border-[#F5B041]/75`
               } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -72,6 +87,20 @@ export function WeaponChassisRack({
                       </span>
                     </>
                   )}
+                  {canScrap && (
+                    <button
+                      type="button"
+                      aria-label={`Scrap ${wpn.name}`}
+                      title="Scrap unequipped weapon"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onScrapWeapon?.(wpn.id);
+                      }}
+                      className="ml-0.5 p-1 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -84,7 +113,7 @@ export function WeaponChassisRack({
                   {lockedCount > 0 ? `${lockedCount} locked` : wpn.subtitle}
                 </span>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

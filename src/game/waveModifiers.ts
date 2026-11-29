@@ -122,19 +122,24 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 export function rollWaveModifier(
   waveNum: number,
   lastModifierId: WaveModifierId | null,
-  campaignModCount: number
+  campaignModCount: number,
+  totalWaves = 5,
+  isFirstStage = false
 ): WaveModifierSpec | null {
-  if (waveNum <= 1 || waveNum % 5 === 0) {
+  // Never trigger on Stage 1-1 wave 1 (clean onboarding) or on Miniboss/Boss finale waves
+  if (waveNum >= totalWaves) {
+    return null;
+  }
+  if (isFirstStage && waveNum <= 1) {
+    return null;
+  }
+  if (waveNum <= 1 && totalWaves >= 4) {
     return null;
   }
 
-  let shouldTrigger = Math.random() < 0.65;
-
-  // Guarantee at least 2 distinct Sky Events across Waves 2–4 of the opening campaign
-  if (waveNum === 3 && campaignModCount === 0) {
-    shouldTrigger = true;
-  } else if (waveNum === 4 && campaignModCount < 2) {
-    shouldTrigger = true;
+  let shouldTrigger = Math.random() < 0.56;
+  if (waveNum === totalWaves - 1 && campaignModCount === 0 && !isFirstStage) {
+    shouldTrigger = Math.random() < 0.8;
   }
 
   if (!shouldTrigger) {
@@ -254,11 +259,12 @@ const holdTheLineHandler: WaveModifierHandler = {
       tier3ElitesSpawned: 0,
     };
     // Brisk opening skirmish; pincer reinforcement director escalates intensely while beacon < 100%
+    const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
     const introCount = 5;
     for (let i = 0; i < introCount; i += 1) {
-      let kind: EnemyKind = 'tabby_scout';
-      if (i === introCount - 1 && waveNum >= 3) kind = 'siamese_sniper';
-      else if (i >= introCount - 2 && waveNum >= 2) kind = 'calico_bomber';
+      let kind: EnemyKind = lightKind;
+      if (i === introCount - 1 && waveNum >= 2) kind = sniperKind;
+      else if (i >= introCount - 2) kind = heavyKind;
       const edge: SpawnEdge = i === 1 ? 'left' : i === 2 ? 'right' : 'top';
       world.waveSpawnQueue.push({
         kind,
@@ -308,13 +314,14 @@ const holdTheLineHandler: WaveModifierHandler = {
           const burst = hz.intensityTier === 3 ? 3 : hz.intensityTier === 2 ? 2 : 2;
           const room = Math.max(1, maxActive - world.enemies.length);
           const count = Math.min(burst, room);
+          const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
           for (let b = 0; b < count; b += 1) {
             const r = Math.random();
-            let kind: EnemyKind = 'tabby_scout';
+            let kind: EnemyKind = lightKind;
             const sniperThresh = hz.intensityTier === 3 ? 0.64 : hz.intensityTier === 2 ? 0.72 : 0.8;
             const bomberThresh = hz.intensityTier === 3 ? 0.36 : hz.intensityTier === 2 ? 0.46 : 0.58;
-            if (world.wave >= 3 && r > sniperThresh) kind = 'siamese_sniper';
-            else if (world.wave >= 2 && r > bomberThresh) kind = 'calico_bomber';
+            if (r > sniperThresh) kind = sniperKind;
+            else if (r > bomberThresh) kind = heavyKind;
 
             let spawnElite = false;
             if (hz.intensityTier === 2 && !hz.eliteSpawnedForTier2) {
@@ -509,10 +516,7 @@ const treasureCatModifierHandler: WaveModifierHandler = {
         const escortCount = 1 + Math.floor(Math.random() * 3);
         const dir = world.treasureTracker.dir;
         const entryEdge: SpawnEdge = dir > 0 ? 'left' : 'right';
-        const escortPool: EnemyKind[] =
-          world.wave >= 3
-            ? ['tabby_scout', 'calico_bomber', 'siamese_sniper']
-            : ['tabby_scout', 'calico_bomber'];
+        const escortPool: EnemyKind[] = [...world.biomeRegularKinds];
 
         for (let g = 0; g < escortCount; g += 1) {
           const kind = escortPool[Math.floor(Math.random() * escortPool.length)];
@@ -608,11 +612,12 @@ const swarmModifierHandler: WaveModifierHandler = {
       totalEnemies - 1,
     ]);
 
+    const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
     const pickKind = (): EnemyKind => {
       const r = Math.random();
-      if (waveNum >= 3 && r > 0.78) return 'siamese_sniper';
-      if (waveNum >= 2 && r > 0.52) return 'calico_bomber';
-      return 'tabby_scout';
+      if (r > 0.76) return sniperKind;
+      if (r > 0.48) return heavyKind;
+      return lightKind;
     };
 
     let idx = 0;
@@ -848,7 +853,8 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
         if (world.player.invulnTimer <= 0) {
           const dist = Math.hypot(world.player.x - z.x, world.player.y - z.y);
           if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.65) {
-            const waveLv = getEnemyLevel(world.wave, false, false);
+            const waveLv =
+              world.activeStage?.areaLevel ?? getEnemyLevel(world.wave, false, false);
             // Heavy anti-air shell impact (scales crisply with Area Level)
             const atk = getScaledEnemyAttack('body_collision', waveLv, false);
             ctx.damagePlayer(atk.damage, atk.accuracy, true, false);

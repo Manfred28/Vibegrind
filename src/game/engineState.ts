@@ -16,6 +16,7 @@ import type {
   WaveModifierId,
   WeaponItem,
 } from './types';
+import type { StageConfig } from './campaign';
 import type { WaveModifierSpec } from './waveModifiers';
 
 export const WORLD_W = 1280;
@@ -54,6 +55,9 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   amber_yarn: 7.2,
   magenta_needle: 5.2,
   boss_diamond: 6.6,
+  venom_orb: 6.2,
+  silk_bolus: 7.0,
+  crystal_fang: 5.4,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -193,8 +197,12 @@ export type EnemyKind =
   | 'tabby_scout'
   | 'calico_bomber'
   | 'siamese_sniper'
+  | 'spider_skitter'
+  | 'spider_weaver'
+  | 'spider_fang'
   | 'treasure_cat'
-  | 'boss_zeppelin';
+  | 'boss_zeppelin'
+  | 'boss_arachne';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -240,6 +248,8 @@ export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
   isElite?: boolean;
+  isMiniboss?: boolean;
+  minibossName?: string;
   edge?: SpawnEdge;
 }
 
@@ -272,6 +282,14 @@ export interface EnemyUnit {
   scoreValue: number;
   dropChance: number;
   isElite: boolean;
+  isMiniboss?: boolean;
+  minibossName?: string;
+  escortRespawnTimer?: number;
+  dashState?: 'approach' | 'telegraph' | 'lunge' | 'dodge';
+  dashTimer?: number;
+  dashVx?: number;
+  dashVy?: number;
+  dashChainLeft?: number;
   spawnEdge?: SpawnEdge;
   entryGraceTimer?: number;
   treasureDir?: 1 | -1;
@@ -428,9 +446,13 @@ export interface EngineWorldState {
   clouds: CloudPuff[];
 
   // Wave & Progression state
+  activeStage: StageConfig | null;
+  allowedModuleIds: string[];
+  biomeRegularKinds: [EnemyKind, EnemyKind, EnemyKind];
   nextEnemyId: number;
   nextLootId: number;
   wave: number;
+  totalStageWaves: number;
   isEndless: boolean;
   waveSpawnQueue: WaveSpawnEntry[];
   waveSpawnTimer: number;
@@ -704,9 +726,13 @@ export function createInitialWorldState(): EngineWorldState {
     enemies: [],
     lootDrops: [],
     clouds: [],
+    activeStage: null,
+    allowedModuleIds: [],
+    biomeRegularKinds: ['tabby_scout', 'calico_bomber', 'siamese_sniper'],
     nextEnemyId: 1,
     nextLootId: 1,
     wave: 1,
+    totalStageWaves: 3,
     isEndless: false,
     waveSpawnQueue: [],
     waveSpawnTimer: 0,

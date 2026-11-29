@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react';
 import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import {
@@ -14,6 +15,7 @@ interface OrdnanceCargoPanelProps {
   readOnly: boolean;
   selectedCargoId: string | null;
   onCargoClick: (mod: ModuleItem) => void;
+  onScrapModule?: (moduleId: string) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
   onHoverModule: (mod: ModuleItem | null) => void;
 }
@@ -25,6 +27,7 @@ export function OrdnanceCargoPanel({
   readOnly,
   selectedCargoId,
   onCargoClick,
+  onScrapModule,
   onSetDragPayload,
   onHoverModule,
 }: OrdnanceCargoPanelProps) {
@@ -65,7 +68,7 @@ export function OrdnanceCargoPanel({
 
       {filteredCargo.length === 0 ? (
         <div className="py-6 text-center text-xs text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
-          No modules yet.
+          No banked modules yet. Clear stages to collect ordnance drops.
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -92,7 +95,7 @@ export function OrdnanceCargoPanel({
                     : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
                   <span
                     className={`text-xs font-semibold truncate ${
                       mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
@@ -100,7 +103,24 @@ export function OrdnanceCargoPanel({
                   >
                     {mod.name}
                   </span>
-                  <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                    {!readOnly && onScrapModule && (
+                      <button
+                        type="button"
+                        aria-label={`Scrap ${mod.name}`}
+                        title="Scrap module"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onHoverModule(null);
+                          onScrapModule(mod.id);
+                        }}
+                        className="p-0.5 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 mt-1 text-[11px]">

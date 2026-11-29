@@ -7,8 +7,12 @@ export type EnemyArchetypeKind =
   | 'tabby_scout'
   | 'calico_bomber'
   | 'siamese_sniper'
+  | 'spider_skitter'
+  | 'spider_weaver'
+  | 'spider_fang'
   | 'treasure_cat'
-  | 'boss_zeppelin';
+  | 'boss_zeppelin'
+  | 'boss_arachne';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 
@@ -83,69 +87,69 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   tabby_scout: 52,
   calico_bomber: 120,
   siamese_sniper: 78,
+  spider_skitter: 58,
+  spider_weaver: 112,
+  spider_fang: 82,
   treasure_cat: 860, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards
-  boss_zeppelin: 2400, // Lv 1 (W5 Baron): 2,400 HP; Lv 2 (W10): 4,920 HP; Lv 5 (W25): 42,386 HP
+  boss_zeppelin: 2950, // Upgraded Act 1 finale Baron von Whiskers
+  boss_arachne: 3250, // Act 2 finale Crystal Spidercat Matriarch
 };
 
 /**
- * Harsh per-tier HP escalation (2.05× per Boss Tier / Enemy Level):
- *   - Lv 1 (W1–W5):   1.00×  (tuned for iLvl 1 starter -> Brass/Ace 3–4s kits)
- *   - Lv 2 (W6–W10):  2.05×  (immediately demands post-Campaign upgrades)
- *   - Lv 5 (W21–W25): 17.66× (Tabby 918 HP, Calico 2,119 HP, Boss 42,386 HP — impossible to brute-force with starter kit)
+ * Campaign per-Act HP escalation (1.88× per Area Level):
+ * Tuned to stay brisk through Acts 1–5 while demanding higher-iLvl slot upgrades.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(2.05, lvl - 1);
+  return Math.pow(1.88, lvl - 1);
 }
 
 /**
- * Harsh per-tier Damage escalation (1.42× per Level):
- *   - Lv 1 stays fair for dodging on a zero-cube starter hull (7.1 Tabby hits / 2.1 Boss Heavies)
- *   - Lv 3–5 punishes unmitigated hulls severely (1-shots on Lv 5 Heavies/Calicos) while PoE Armor/Evasion/ES grids hold steady
+ * Per-Act Damage escalation (1.45× per Area Level).
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.42, lvl - 1);
+  return Math.pow(1.45, lvl - 1);
 }
 
 /**
- * Enemy Accuracy scales at 1.42× per Area Level — matching Damage scaling so
- * a fixed Evasion or Armor rating smoothly loses % effectiveness at higher Area Levels
- * (e.g., 50% at Area Lv 1 -> 41% Lv 2 -> 33% Lv 3 -> 26% Lv 4 -> 20% Lv 5).
+ * Enemy Accuracy scales at 1.45× per Area Level — matching Damage scaling so
+ * a fixed Evasion or Armor rating smoothly loses % effectiveness at higher Acts.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.42, lvl - 1);
+  return Math.pow(1.45, lvl - 1);
 }
 
 export function getCanonicalEnemyHp(
   kind: EnemyArchetypeKind,
   enemyLevel: number,
-  isElite = false
+  isElite = false,
+  isMiniboss = false
 ): number {
   const base = ENEMY_BASE_HP[kind];
   const scale = getEnemyHpScale(enemyLevel);
-  const eliteMult = isElite && kind !== 'boss_zeppelin' ? 2.0 : 1.0;
+  const isActBoss = kind === 'boss_zeppelin' || kind === 'boss_arachne';
+  if (isMiniboss && !isActBoss) {
+    return Math.round(base * scale * 4.6);
+  }
+  const eliteMult = isElite && !isActBoss ? 2.0 : 1.0;
   return Math.round(base * scale * eliteMult);
 }
 
 // ==================== TIGHTENED LOOT ECONOMY ====================
 
-/**
- * Tightened physical drop chances per defeated enemy.
- * Across Waves 1–4 (~29 regular mobs + 3 elites) + Wave 5 Boss:
- *   - Regular mobs: ~1.5 drops total (mostly Standard/Brass, 0% Legendary)
- *   - Elites:       ~0.75 drops total (+1 iLvl, mostly Brass/Ace)
- *   - Boss:         1 guaranteed primary drop (+2 iLvl, 74% Ace/Legendary!)
- *                   + 35% chance for 2nd bonus drop (~1.35 gear drops) + 8% Relic
- */
 export const ENEMY_DROP_RATES = {
-  tabby_scout: 0.045,
-  siamese_sniper: 0.055,
-  calico_bomber: 0.06,
-  elite: 0.25,
+  tabby_scout: 0.05,
+  siamese_sniper: 0.06,
+  calico_bomber: 0.065,
+  spider_skitter: 0.055,
+  spider_weaver: 0.065,
+  spider_fang: 0.06,
+  elite: 0.28,
+  miniboss_primary: 1.0,
   boss_primary: 1.0,
-  boss_bonus: 0.35,
+  boss_bonus: 0.4,
 } as const;
 
 /**

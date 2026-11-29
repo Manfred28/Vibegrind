@@ -1034,7 +1034,8 @@ function rollRandomLockedSlots(
   bp: WeaponBlueprint,
   totalSlots: number,
   rarity: Rarity,
-  itemLevel: number
+  itemLevel: number,
+  allowedModuleIds?: string[]
 ): Record<number, ModuleItem> {
   const maxAllowedLocks = getMaxRandomWeaponLocks(totalSlots);
   const lockWeights: Array<[number, number]> =
@@ -1057,7 +1058,15 @@ function rollRandomLockedSlots(
   const lockedSlots: Record<number, ModuleItem> = {};
   if (lockCount <= 0) return lockedSlots;
 
-  const fullPool = [...bp.lockAffinityPool, ...ALL_MODULE_ARCHETYPES];
+  const allowedSet =
+    allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
+  const globalPool = allowedSet
+    ? ALL_MODULE_ARCHETYPES.filter((id) => allowedSet.has(id))
+    : ALL_MODULE_ARCHETYPES;
+  const affinityPool = allowedSet
+    ? bp.lockAffinityPool.filter((id) => allowedSet.has(id))
+    : bp.lockAffinityPool;
+  const fullPool = [...affinityPool, ...globalPool];
   const boostedLevel = itemLevel + LOCKED_SLOT_ILVL_BONUS;
 
   let hasLockedProjectileBefore = false;
@@ -1067,8 +1076,8 @@ function rollRandomLockedSlots(
   // Because lockCount <= totalSlots - 2, at least 2 open slots always follow.
   for (let pos = 0; pos < lockCount; pos += 1) {
     const allowTrigger = pos > 0 && hasLockedProjectileBefore && !prevWasTrigger;
-    const useAffinity = Math.random() < 0.72;
-    const rawPool = useAffinity ? bp.lockAffinityPool : fullPool;
+    const useAffinity = affinityPool.length > 0 && Math.random() < 0.72;
+    const rawPool = useAffinity ? affinityPool : fullPool;
 
     const validPool = rawPool.filter((id) => {
       const kind = MODULE_BLUEPRINTS[id]?.kind;
@@ -1077,9 +1086,9 @@ function rollRandomLockedSlots(
       return true;
     });
     const fallbackPool = allowTrigger
-      ? ALL_MODULE_ARCHETYPES
-      : ALL_MODULE_ARCHETYPES.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
-    const pickPool = validPool.length > 0 ? validPool : fallbackPool;
+      ? globalPool
+      : globalPool.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
+    const pickPool = validPool.length > 0 ? validPool : fallbackPool.length > 0 ? fallbackPool : ['rivet_bolt'];
     const arch = pickPool[Math.floor(Math.random() * pickPool.length)];
 
     const mod = createModuleItem(arch, rarity, false, boostedLevel);
@@ -1099,6 +1108,7 @@ export interface CreateWeaponOptions {
   forcedSlots?: number;
   forcedLockedSlots?: Record<number, ModuleItem>;
   itemLevel?: number;
+  allowedModuleIds?: string[];
 }
 
 export function createWeaponItem(
@@ -1117,7 +1127,7 @@ export function createWeaponItem(
   const lockedSlots =
     options?.forcedLockedSlots !== undefined
       ? options.forcedLockedSlots
-      : rollRandomLockedSlots(bp, totalSlots, rarity, safeLevel);
+      : rollRandomLockedSlots(bp, totalSlots, rarity, safeLevel, options?.allowedModuleIds);
 
   const scaledCadence = Number((bp.cadenceMult / cdScale).toFixed(3));
   const scaledCooldown = Number((1 / scaledCadence).toFixed(3));
@@ -1151,48 +1161,69 @@ export function rollModuleDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
   minRarity?: Rarity,
-  luckBoost = 0
+  luckBoost = 0,
+  allowedModuleIds?: string[]
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost);
-  const roll = Math.random();
-  let pool: string[];
-  if (roll < 0.26) {
-    pool = [
-      'on_hit_trigger',
-      'on_kill_trigger',
-      'fuse_timer_trigger',
-      'on_crit_trigger',
-      'on_expire_trigger',
-    ];
-  } else if (roll < 0.44) {
-    pool = ['twin_barrel', 'tri_fan', 'brass_nova'];
-  } else if (roll < 0.74) {
-    pool = [
-      'heavy_brass',
-      'whisker_seeker',
-      'piercing_nose',
-      'ricochet_rim',
-      'rapid_breech',
-      'deadeye_lens',
-      'sniper_choke',
-      'heavy_drift',
-      'splitting_fork',
-    ];
-  } else {
-    pool = [
-      'rivet_bolt',
-      'flak_canister',
-      'incendiary_flare',
-      'arc_spark',
-      'sawtooth_disc',
-      'napalm_canister',
-      'gyro_glaive',
-      'clockwork_mine',
-      'magneto_snare',
-    ];
+  const allowedSet =
+    allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
+
+  const filterAllowed = (ids: string[]) =>
+    allowedSet ? ids.filter((id) => allowedSet.has(id)) : ids;
+
+  const triggers = filterAllowed([
+    'on_hit_trigger',
+    'on_kill_trigger',
+    'fuse_timer_trigger',
+    'on_crit_trigger',
+    'on_expire_trigger',
+  ]);
+  const multicasts = filterAllowed(['twin_barrel', 'tri_fan', 'brass_nova']);
+  const modifiers = filterAllowed([
+    'heavy_brass',
+    'whisker_seeker',
+    'piercing_nose',
+    'ricochet_rim',
+    'rapid_breech',
+    'deadeye_lens',
+    'sniper_choke',
+    'heavy_drift',
+    'splitting_fork',
+  ]);
+  const projectiles = filterAllowed([
+    'rivet_bolt',
+    'flak_canister',
+    'incendiary_flare',
+    'arc_spark',
+    'sawtooth_disc',
+    'napalm_canister',
+    'gyro_glaive',
+    'clockwork_mine',
+    'magneto_snare',
+  ]);
+
+  // Weight only categories that actually have unlocked modules in this Act
+  const buckets: Array<{ weight: number; pool: string[] }> = [];
+  if (triggers.length > 0) buckets.push({ weight: 26, pool: triggers });
+  if (multicasts.length > 0) buckets.push({ weight: 18, pool: multicasts });
+  if (modifiers.length > 0) buckets.push({ weight: 30, pool: modifiers });
+  if (projectiles.length > 0) buckets.push({ weight: 26, pool: projectiles });
+
+  let chosenPool = projectiles.length > 0 ? projectiles : ['rivet_bolt'];
+  if (buckets.length > 0) {
+    const totalWeight = buckets.reduce((acc, b) => acc + b.weight, 0);
+    let r = Math.random() * totalWeight;
+    for (const bucket of buckets) {
+      r -= bucket.weight;
+      if (r <= 0) {
+        chosenPool = bucket.pool;
+        break;
+      }
+    }
   }
-  const arch = pool[Math.floor(Math.random() * pool.length)];
+
+  const arch = chosenPool[Math.floor(Math.random() * chosenPool.length)];
   return createModuleItem(arch, rarity, true, safeLevel);
 }
 
@@ -1200,7 +1231,8 @@ export function rollWeaponDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
   minRarity?: Rarity,
-  luckBoost = 0
+  luckBoost = 0,
+  allowedModuleIds?: string[]
 ): WeaponItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost);
@@ -1217,7 +1249,7 @@ export function rollWeaponDrop(
           'spitfire_micro',
         ];
   const arch = pool[Math.floor(Math.random() * pool.length)];
-  return createWeaponItem(arch, rarity, { itemLevel: safeLevel });
+  return createWeaponItem(arch, rarity, { itemLevel: safeLevel, allowedModuleIds });
 }
 
 export interface StarterKit {
@@ -1235,16 +1267,8 @@ export function createStarterKit(): StarterKit {
     itemLevel: 1,
   });
 
-  // Start cleanly with a single slotted attack (Slot 1: Rivet Bolt; Slots 2–3 open for player builds)
+  // Fresh campaign start: single slotted Rivet Bolt + completely empty cargo inventory
   const rivet = createModuleItem('rivet_bolt', 'standard', false, 1);
-
-  const cargo: ModuleItem[] = [
-    createModuleItem('on_hit_trigger', 'standard', false, 1),
-    createModuleItem('on_kill_trigger', 'standard', false, 1),
-    createModuleItem('twin_barrel', 'standard', false, 1),
-    createModuleItem('flak_canister', 'standard', false, 1),
-    createModuleItem('arc_spark', 'standard', false, 1),
-  ];
 
   return {
     weapons: [starterWeapon],
@@ -1254,6 +1278,6 @@ export function createStarterKit(): StarterKit {
       1: null,
       2: null,
     },
-    cargo,
+    cargo: [],
   };
 }

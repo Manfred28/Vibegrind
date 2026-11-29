@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
-import { RunStats, SavedProgress, VisualSettings } from '../game/types';
+import {
+  CampaignSaveState,
+  RunStats,
+  SavedProgress,
+  VisualSettings,
+} from '../game/types';
 
 const STORAGE_KEY = 'winghound_progress_v1';
+const CAMPAIGN_STORAGE_KEY = 'winghound_campaign_v2';
 
 function clampPlayerOpacity(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1.0;
@@ -36,6 +42,72 @@ function loadSavedProgress(): SavedProgress {
 function saveProgress(progress: SavedProgress): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Ignore storage quota / iframe restrictions
+  }
+}
+
+export function loadCampaignSave(): CampaignSaveState | null {
+  try {
+    const raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CampaignSaveState>;
+    if (
+      parsed.version !== 2 ||
+      !Array.isArray(parsed.weapons) ||
+      parsed.weapons.length === 0 ||
+      typeof parsed.equippedWeaponId !== 'string' ||
+      !parsed.defenseGrid ||
+      !Array.isArray(parsed.defenseGrid.cells)
+    ) {
+      return null;
+    }
+
+    return {
+      version: 2,
+      highestUnlockedAct:
+        typeof parsed.highestUnlockedAct === 'number' &&
+        Number.isFinite(parsed.highestUnlockedAct)
+          ? Math.max(1, Math.floor(parsed.highestUnlockedAct))
+          : 1,
+      clearedStageIds: Array.isArray(parsed.clearedStageIds)
+        ? parsed.clearedStageIds.filter((s): s is string => typeof s === 'string')
+        : [],
+      selectedAct:
+        typeof parsed.selectedAct === 'number' && Number.isFinite(parsed.selectedAct)
+          ? Math.max(1, Math.floor(parsed.selectedAct))
+          : 1,
+      selectedStageId:
+        typeof parsed.selectedStageId === 'string' ? parsed.selectedStageId : 'act1-1',
+      weapons: parsed.weapons,
+      equippedWeaponId: parsed.equippedWeaponId,
+      openSlots: parsed.openSlots ?? {},
+      cargo: Array.isArray(parsed.cargo) ? parsed.cargo : [],
+      defenseGrid: parsed.defenseGrid,
+      cubeCargo: Array.isArray(parsed.cubeCargo) ? parsed.cubeCargo : [],
+      equippedRelics: Array.isArray(parsed.equippedRelics)
+        ? parsed.equippedRelics
+        : [null, null, null],
+      relicCargo: Array.isArray(parsed.relicCargo) ? parsed.relicCargo : [],
+      totalClears: typeof parsed.totalClears === 'number' ? parsed.totalClears : 0,
+      totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCampaignState(state: CampaignSaveState): void {
+  try {
+    window.localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota / iframe restrictions
+  }
+}
+
+export function clearCampaignSave(): void {
+  try {
+    window.localStorage.removeItem(CAMPAIGN_STORAGE_KEY);
   } catch {
     // Ignore storage quota / iframe restrictions
   }

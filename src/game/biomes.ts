@@ -7,12 +7,11 @@ export interface SkyGradientStop {
 
 /**
  * Self-contained Biome / Campaign Act descriptor.
- * Plugging in a new Act (e.g., Dawn Cloudsea, Industrial Stormfront, Alpine Dusk)
- * requires only adding a BiomeActConfig entry to BIOME_ACT_REGISTRY.
  */
 export interface BiomeActConfig {
-  id: string;
+  id: 'twilight_airspace' | 'cinder_caverns';
   name: string;
+  style: 'sky' | 'cavern';
   outerBleedHex: string;
   skyStops: ReadonlyArray<SkyGradientStop>;
   gridStroke: string;
@@ -21,16 +20,34 @@ export interface BiomeActConfig {
   warmCloudRgb: string;
   coolCloudRgb: string;
   bossWaveInterval: number;
+  bossKind: 'boss_zeppelin' | 'boss_arachne';
   bossName: string;
-  pickWaveEnemyKind: (waveNum: number) => EnemyKind;
-  getWaveBaseCount: (waveNum: number) => number;
-  getWaveBaseDelay: (waveNum: number) => number;
-  getBossBannerText: (waveNum: number, bossLevel: number) => string;
+  /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
+  regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
+  pickWaveEnemyKind: (waveNum: number, emphasisKind?: EnemyKind) => EnemyKind;
+  getWaveBaseCount: (waveNum: number, isBossStage?: boolean) => number;
+  getWaveBaseDelay: (waveNum: number, isBossStage?: boolean) => number;
+  getBossBannerText: (waveNum: number, bossLevel: number, bossName?: string) => string;
+}
+
+function pickWithEmphasis(
+  regulars: [EnemyKind, EnemyKind, EnemyKind],
+  waveNum: number,
+  emphasisKind?: EnemyKind
+): EnemyKind {
+  if (emphasisKind && Math.random() < 0.62) {
+    return emphasisKind;
+  }
+  const r = Math.random();
+  if (waveNum >= 3 && r > 0.72) return regulars[2];
+  if (waveNum >= 2 && r > 0.48) return regulars[1];
+  return regulars[0];
 }
 
 export const DEFAULT_BIOME_ACT: BiomeActConfig = {
   id: 'twilight_airspace',
   name: 'Twilight Airspace',
+  style: 'sky',
   outerBleedHex: '#090E1A',
   skyStops: [
     { offset: 0, color: '#0D1526' },
@@ -42,22 +59,62 @@ export const DEFAULT_BIOME_ACT: BiomeActConfig = {
   borderStroke: 'rgba(212, 160, 72, 0.28)',
   warmCloudRgb: '217, 152, 82',
   coolCloudRgb: '148, 175, 214',
-  bossWaveInterval: 5,
+  bossWaveInterval: 4,
+  bossKind: 'boss_zeppelin',
   bossName: 'Baron von Whiskers · Brass Dreadnought',
-  pickWaveEnemyKind: (waveNum: number): EnemyKind => {
-    const r = Math.random();
-    if (waveNum >= 3 && r > 0.82) return 'siamese_sniper';
-    if (waveNum >= 2 && r > 0.68) return 'calico_bomber';
-    return 'tabby_scout';
-  },
-  getWaveBaseCount: (waveNum: number): number => Math.min(18, 3 + waveNum * 2),
-  getWaveBaseDelay: (waveNum: number): number => Math.max(0.42, 1.15 - waveNum * 0.07),
-  getBossBannerText: (waveNum: number, bossLevel: number): string =>
-    waveNum === 5
-      ? `Wave 5 · Baron von Whiskers (Lv ${bossLevel})`
-      : `Wave ${waveNum} · Dreadnought Mk.${Math.floor(waveNum / 5)} (Lv ${bossLevel})`,
+  regularEnemyKinds: ['tabby_scout', 'calico_bomber', 'siamese_sniper'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['tabby_scout', 'calico_bomber', 'siamese_sniper'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(16, 7 + waveNum * 2)
+      : Math.min(13, 4 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.42, (isBossStage ? 0.92 : 1.08) - waveNum * 0.08),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Baron von Whiskers'} · Lv ${bossLevel}`,
 };
 
-export const BIOME_ACT_REGISTRY: Record<string, BiomeActConfig> = {
-  [DEFAULT_BIOME_ACT.id]: DEFAULT_BIOME_ACT,
+export const CINDER_CAVERNS_BIOME: BiomeActConfig = {
+  id: 'cinder_caverns',
+  name: 'Cinder Caverns',
+  style: 'cavern',
+  outerBleedHex: '#0A0714',
+  skyStops: [
+    { offset: 0, color: '#0D091A' },
+    { offset: 0.58, color: '#18102B' },
+    { offset: 1, color: '#261530' },
+  ],
+  gridStroke: 'rgba(192, 132, 252, 0.05)',
+  compassStroke: 'rgba(192, 132, 252, 0.065)',
+  borderStroke: 'rgba(192, 132, 252, 0.3)',
+  warmCloudRgb: '245, 158, 86',
+  coolCloudRgb: '168, 85, 247',
+  bossWaveInterval: 4,
+  bossKind: 'boss_arachne',
+  bossName: 'Arachne von Silk · Crystal Matriarch',
+  regularEnemyKinds: ['spider_skitter', 'spider_weaver', 'spider_fang'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['spider_skitter', 'spider_weaver', 'spider_fang'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(17, 8 + waveNum * 2)
+      : Math.min(14, 5 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.4, (isBossStage ? 0.88 : 1.02) - waveNum * 0.08),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Arachne von Silk'} · Lv ${bossLevel}`,
+};
+
+export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
+  twilight_airspace: DEFAULT_BIOME_ACT,
+  cinder_caverns: CINDER_CAVERNS_BIOME,
 };

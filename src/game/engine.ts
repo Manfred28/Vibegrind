@@ -1,5 +1,11 @@
 import { soundEngine } from './audio';
-import { BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
+import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
+import {
+  getStageConfig,
+  getUnlockedModuleIdsForAct,
+  pickDropCategoryForBias,
+  StageConfig,
+} from './campaign';
 import { rollModuleDrop, rollWeaponDrop } from './catalog';
 import { rollPowerCubeDrop, rollRelicDrop } from './defenseCatalog';
 import {
@@ -209,12 +215,19 @@ export class WinghoundEngine {
     }
   }
 
-  public startNewRun(
+  public startStage(
+    stage: StageConfig,
     plan: CastPlan,
     defenseProfile?: CompiledDefenseProfile,
     ownedRelics?: RelicId[]
   ): void {
     const w = this.world;
+    this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
+    w.activeStage = stage;
+    w.allowedModuleIds = getUnlockedModuleIdsForAct(stage.actNumber);
+    w.biomeRegularKinds = this.biome.regularEnemyKinds;
+    w.totalStageWaves = stage.totalWaves;
+
     w.castPlan = plan;
     if (defenseProfile) {
       w.defenseProfile = defenseProfile;
@@ -280,13 +293,20 @@ export class WinghoundEngine {
     this.emitHudSnapshot();
   }
 
+  public startNewRun(
+    plan: CastPlan,
+    defenseProfile?: CompiledDefenseProfile,
+    ownedRelics?: RelicId[]
+  ): void {
+    this.startStage(getStageConfig(1, 1), plan, defenseProfile, ownedRelics);
+  }
+
   public continueEndless(): void {
     const w = this.world;
     const p = w.player;
     w.isEndless = true;
     w.bossLootWindowSec = 0;
     w.victoryEmittedForBoss = false;
-    // Restore 35% Hull integrity & full Energy Shield on entering Endless Escalation
     p.hp = Math.min(p.maxHp, Math.round(p.hp + p.maxHp * 0.35));
     p.shield = p.maxShield;
     p.esDelayTimer = 0;
@@ -303,12 +323,13 @@ export class WinghoundEngine {
       w.bossLootWindowSec = 0;
       w.victoryEmittedForBoss = true;
       this.paused = true;
-      this.callbacks.onVictoryReady(this.getRunStats());
+      this.callbacks.onVictoryReady(this.getRunStats(true));
     }
   }
 
-  public getRunStats(): RunStats {
+  public getRunStats(stageCleared = false): RunStats {
     const w = this.world;
+    const st = w.activeStage;
     return {
       waveReached: w.wave,
       kills: w.kills,
@@ -317,6 +338,11 @@ export class WinghoundEngine {
       peakBullets: w.peakBullets,
       overchargeEvents: w.overchargeEvents,
       bossesDefeated: w.bossesDefeated,
+      stageId: st?.id,
+      stageName: st ? `${st.code} ${st.name}` : undefined,
+      actNumber: st?.actNumber,
+      stageIndex: st?.stageIndex,
+      stageCleared,
     };
   }
 
@@ -386,6 +412,7 @@ export class WinghoundEngine {
 
   private setupWave(waveNum: number): void {
     const w = this.world;
+    const stage = w.activeStage ?? getStageConfig(1, 1);
     w.waveSpawnQueue = [];
     w.waveSpawnTimer = 0.4;
     w.waveClearDelay = 0;
@@ -398,53 +425,63 @@ export class WinghoundEngine {
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
-    const isBossWave = waveNum % this.biome.bossWaveInterval === 0;
-    const baseLevel = getEnemyLevel(waveNum, false, false);
-    const bossLevel = getEnemyLevel(waveNum, false, true);
+    const totalWaves = stage.totalWaves;
+    const areaLevel = stage.areaLevel;
+    const isFinaleWave = waveNum >= totalWaves;
 
-    if (isBossWave) {
+    if (isFinaleWave) {
       w.activeWaveModifier = null;
-      w.waveBannerText = this.biome.getBossBannerText(waveNum, bossLevel);
-      w.waveBannerTimer = 2.8;
       soundEngine.playBossHorn();
-      w.waveSpawnQueue.push({ kind: 'boss_zeppelin', delay: 0.9 });
-      w.waveSpawnQueue.push({ kind: 'tabby_scout', delay: 3.0 });
-      w.waveSpawnQueue.push({ kind: 'tabby_scout', delay: 0.6 });
+      const escortKind = this.biome.regularEnemyKinds[0];
+
+      if (stage.isBossStage) {
+        w.waveBannerText = `${stage.finaleName} · Lv ${areaLevel}`;
+        w.waveBannerTimer = 2.8;
+        w.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 2.8, edge: 'left' });
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
+      } else {
+        w.waveBannerText = `Miniboss · ${stage.finaleName} (Lv ${areaLevel})`;
+        w.waveBannerTimer = 2.6;
+        w.waveSpawnQueue.push({
+          kind: stage.finaleEnemyKind,
+          delay: 0.85,
+          isMiniboss: true,
+          minibossName: stage.finaleName,
+        });
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left' });
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
+      }
       return;
     }
 
     const modifier = rollWaveModifier(
       waveNum,
       w.lastWaveModifierId,
-      w.campaignModifierCount
+      w.campaignModifierCount,
+      totalWaves,
+      stage.actNumber === 1 && stage.stageIndex === 1
     );
     w.activeWaveModifier = modifier;
     const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
 
     if (modifier && modHandler) {
       w.lastWaveModifierId = modifier.id;
-      if (waveNum <= 4 && !w.isEndless) {
-        w.campaignModifierCount += 1;
-      }
-      w.waveBannerText = `${
-        w.isEndless ? `Wave ${waveNum}` : `Wave ${waveNum} of 5`
-      } · ${modifier.name} — ${modifier.bannerSubtitle}`;
+      w.campaignModifierCount += 1;
+      w.waveBannerText = `${stage.code} · Wave ${waveNum}/${totalWaves} · ${modifier.name}`;
       w.waveBannerTimer = 2.1;
       soundEngine.playWaveModifierAlert(modHandler.alertTone);
     } else {
-      w.waveBannerText = w.isEndless
-        ? `Escalation Wave ${waveNum} · Lv ${baseLevel}`
-        : `Wave ${waveNum} of 5 · Lv ${baseLevel}`;
+      w.waveBannerText = `${stage.code} ${stage.name} · Wave ${waveNum}/${totalWaves} · Lv ${areaLevel}`;
       w.waveBannerTimer = 1.8;
     }
 
-    // Allow Sky Event handler to take full control of wave composition (e.g., Hold the Line)
     if (modHandler && modHandler.setupWave(this.modifierCtx, waveNum)) {
       return;
     }
 
-    const baseCount = this.biome.getWaveBaseCount(waveNum);
-    const delayBase = this.biome.getWaveBaseDelay(waveNum);
+    const baseCount = this.biome.getWaveBaseCount(waveNum, stage.isBossStage);
+    const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
 
     const scaledCount = Math.min(
       24,
@@ -463,13 +500,16 @@ export class WinghoundEngine {
       eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
     } else {
       eliteIndices = new Set<number>();
-      if (waveNum >= 2) {
+      if (waveNum >= 2 || stage.isBossStage) {
         eliteIndices.add(scaledCount - 1);
+      }
+      if (stage.isBossStage && waveNum >= 3 && scaledCount >= 6) {
+        eliteIndices.add(Math.floor(scaledCount * 0.5));
       }
     }
 
     for (let i = 0; i < scaledCount; i += 1) {
-      const kind = this.biome.pickWaveEnemyKind(waveNum);
+      const kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
       w.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.5 : scaledDelay,
@@ -483,23 +523,26 @@ export class WinghoundEngine {
     kind: EnemyKind,
     isElite = false,
     edge: SpawnEdge = 'top',
-    forcedPos?: { x: number; y: number }
+    forcedPos?: { x: number; y: number },
+    isMiniboss = false,
+    minibossName?: string
   ): void {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
-    const level = getEnemyLevel(w.wave, isElite, handler.isBoss);
+    const level =
+      w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, isElite, handler.isBoss);
     const init = handler.initSpawn({ world: w, edge, forcedPos });
 
-    const hp = getCanonicalEnemyHp(kind, level, isElite);
-    const modDropMult = handler.usesFixedDropChance
-      ? 1.0
-      : (w.activeWaveModifier?.dropChanceMult ?? 1.0);
-    const densityScale = handler.usesFixedDropChance
-      ? 1.0
-      : getWaveDropDensityScale(w.wave);
+    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+    const modDropMult =
+      handler.usesFixedDropChance || isMiniboss
+        ? 1.0
+        : (w.activeWaveModifier?.dropChanceMult ?? 1.0);
+    const densityScale =
+      handler.usesFixedDropChance || isMiniboss ? 1.0 : getWaveDropDensityScale(w.wave);
     const dropChance = Math.min(
       0.95,
-      handler.getBaseDropChance(isElite) * modDropMult * densityScale
+      handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
     );
 
     w.enemies.push({
@@ -511,7 +554,7 @@ export class WinghoundEngine {
       vx: init.vx,
       vy: init.vy,
       angle: Math.PI / 2,
-      radius: handler.getRadius(isElite),
+      radius: handler.getRadius(isElite, isMiniboss),
       hp,
       maxHp: hp,
       fireCooldown: handler.getInitialFireCooldown(),
@@ -528,9 +571,11 @@ export class WinghoundEngine {
       orbitDir: Math.random() < 0.5 ? 1 : -1,
       targetX: init.targetX,
       targetY: init.targetY,
-      scoreValue: handler.getScoreValue(isElite),
+      scoreValue: handler.getScoreValue(isElite, isMiniboss),
       dropChance,
-      isElite,
+      isElite: isElite || isMiniboss,
+      isMiniboss,
+      minibossName,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
       treasureDir: init.treasureDir,
@@ -573,13 +618,13 @@ export class WinghoundEngine {
     updateTransientFx(w, dt);
     updateFloatingTexts(w, dt);
 
-    // Boss physical loot collection grace window
+    // Boss / Miniboss physical loot collection grace window
     if (w.bossLootWindowSec > 0) {
       w.bossLootWindowSec = Math.max(0, w.bossLootWindowSec - dt);
       if (w.bossLootWindowSec === 0 && !w.victoryEmittedForBoss) {
         w.victoryEmittedForBoss = true;
         this.paused = true;
-        this.callbacks.onVictoryReady(this.getRunStats());
+        this.callbacks.onVictoryReady(this.getRunStats(true));
       }
     }
 
@@ -690,10 +735,9 @@ export class WinghoundEngine {
     label = 'WAVE CACHE DROPPED!'
   ): void {
     const w = this.world;
-    const roll = Math.random();
-    const kind: 'weapon' | 'module' | 'cube' =
-      roll < 0.28 ? 'weapon' : roll < 0.64 ? 'module' : 'cube';
-    const level = getEnemyLevel(w.wave, false, false);
+    const bias = w.activeStage?.dropBias ?? 'boss';
+    const kind = pickDropCategoryForBias(bias);
+    const level = w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
     const luck = w.activeWaveModifier?.rarityLuckBoost ?? 0.3;
     this.spawnPhysicalLoot(x, y, kind, level, 'elite', 'brass', luck);
     spawnFloatingText(w, x, y - 24, label, '#34D399', 1.25);
@@ -710,7 +754,14 @@ export class WinghoundEngine {
         const edge = next.edge ?? 'top';
         const deferred = modHandler?.onQueuePop?.(this.modifierCtx, next) ?? false;
         if (!deferred) {
-          this.spawnEnemy(next.kind, next.isElite, edge);
+          this.spawnEnemy(
+            next.kind,
+            next.isElite,
+            edge,
+            undefined,
+            next.isMiniboss,
+            next.minibossName
+          );
         }
         w.waveSpawnTimer = w.waveSpawnQueue[0]?.delay ?? 0;
       }
@@ -719,9 +770,11 @@ export class WinghoundEngine {
 
     const modifierBlocking = modHandler ? modHandler.isBlockingWaveClear(w) : false;
 
-    // Check if wave is cleared (and all active Sky Event objectives / boss spoils have resolved)
     if (w.enemies.length === 0 && w.bossLootWindowSec <= 0 && !modifierBlocking) {
-      // Award guaranteed clear cache for qualifying Sky Events (Swarm, Flak Barrage)
+      // If finale wave already resolved and emitted victory, stop advancing
+      if (w.victoryEmittedForBoss) {
+        return;
+      }
       if (w.activeWaveModifier?.guaranteedClearCrate && !w.modifierClearCrateAwarded) {
         w.modifierClearCrateAwarded = true;
         this.spawnModifierBonusCrate(
@@ -733,7 +786,6 @@ export class WinghoundEngine {
         w.waveClearGraceSec = Math.max(w.waveClearGraceSec, 3.2);
       }
 
-      // Immediately clear active wave modifier alert & banner once the wave is cleared
       if (w.activeWaveModifier) {
         w.activeWaveModifier = null;
         w.waveBannerText = null;
@@ -743,8 +795,15 @@ export class WinghoundEngine {
       w.waveClearDelay += dt;
       if (w.waveClearDelay >= w.waveClearGraceSec) {
         w.waveClearDelay = 0;
-        w.wave += 1;
-        this.setupWave(w.wave);
+        if (w.wave < w.totalStageWaves) {
+          w.wave += 1;
+          this.setupWave(w.wave);
+        } else {
+          // Safeguard if finale cleared without triggering loot window
+          w.victoryEmittedForBoss = true;
+          this.paused = true;
+          this.callbacks.onVictoryReady(this.getRunStats(true));
+        }
       }
     }
   }
@@ -841,68 +900,23 @@ export class WinghoundEngine {
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
     const waveDiminish = getWaveDropDiminishingMult(w.waveRegularDropsSpawned, w.wave);
     const effectiveDropChance = e.dropChance * waveDiminish;
+    const bias = w.activeStage?.dropBias ?? 'boss';
 
     if (e.isElite) {
       w.hitstopTimer = 0.038;
       w.shakeMagnitude = 6.5;
       if (Math.random() < effectiveDropChance) {
         w.waveRegularDropsSpawned += 1;
-        const roll = Math.random();
-        if (roll < 0.4) {
-          this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'elite', undefined, luckBoost);
-        } else if (roll < 0.6) {
-          this.spawnPhysicalLoot(
-            e.x,
-            e.y,
-            'weapon',
-            e.level,
-            'elite',
-            undefined,
-            luckBoost
-          );
-        } else {
-          this.spawnPhysicalLoot(
-            e.x,
-            e.y,
-            'module',
-            e.level,
-            'elite',
-            undefined,
-            luckBoost
-          );
-        }
+        const dropKind = pickDropCategoryForBias(bias);
+        this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'elite', undefined, luckBoost);
       }
       return;
     }
 
-    // Standard cat drop roll (scarce physical drops on field — no vacuum!)
-    // Strictly inherits itemLevel = enemy.level and applies active modifier rarity luck.
     if (Math.random() < effectiveDropChance) {
       w.waveRegularDropsSpawned += 1;
-      const roll = Math.random();
-      if (roll < 0.12) {
-        this.spawnPhysicalLoot(
-          e.x,
-          e.y,
-          'weapon',
-          e.level,
-          'regular',
-          undefined,
-          luckBoost
-        );
-      } else if (roll < 0.54) {
-        this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'regular', undefined, luckBoost);
-      } else {
-        this.spawnPhysicalLoot(
-          e.x,
-          e.y,
-          'module',
-          e.level,
-          'regular',
-          undefined,
-          luckBoost
-        );
-      }
+      const dropKind = pickDropCategoryForBias(bias);
+      this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'regular', undefined, luckBoost);
     }
   }
 
@@ -920,9 +934,10 @@ export class WinghoundEngine {
     const cy = Math.max(52, Math.min(WORLD_H - 52, y));
     const driftAngle = Math.random() * Math.PI * 2;
     const driftSpeed = 10 + Math.random() * 8;
+    const allowedModules = w.allowedModuleIds.length > 0 ? w.allowedModuleIds : undefined;
 
     if (kind === 'weapon') {
-      const weapon = rollWeaponDrop(itemLevel, source, minRarity, luckBoost);
+      const weapon = rollWeaponDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
       w.lootDrops.push({
         id: w.nextLootId++,
         x: cx,
@@ -969,7 +984,7 @@ export class WinghoundEngine {
         relic,
       });
     } else {
-      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost);
+      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
       w.lootDrops.push({
         id: w.nextLootId++,
         x: cx,
@@ -1214,8 +1229,12 @@ export class WinghoundEngine {
   private emitHudSnapshot(): void {
     const w = this.world;
     const p = w.player;
-    const bossEntity = w.enemies.find((e) => ENEMY_ARCHETYPES[e.kind].isBoss);
-    const waveEnemyLevel = getEnemyLevel(w.wave, false, false);
+    const bossEntity = w.enemies.find(
+      (e) => ENEMY_ARCHETYPES[e.kind].isBoss || e.isMiniboss
+    );
+    const stage = w.activeStage;
+    const waveEnemyLevel =
+      stage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
     const refAtk = getScaledEnemyAttack('tabby_pellet', waveEnemyLevel);
     const lightMit = computeArmorMitigation(
       w.defenseProfile.armor,
@@ -1246,6 +1265,9 @@ export class WinghoundEngine {
       hasSilkScarf: w.defenseProfile.hasSilkScarf,
       scarfCooldownSec: Number(p.scarfCooldown.toFixed(1)),
       wave: w.wave,
+      totalWaves: w.totalStageWaves,
+      stageId: stage?.id ?? 'act1-1',
+      stageLabel: stage ? `${stage.code} ${stage.name}` : '1-1 Cloudline Patrol',
       waveEnemyLevel,
       isEndless: w.isEndless,
       enemiesRemaining:
@@ -1264,11 +1286,14 @@ export class WinghoundEngine {
       dropsOnField: w.lootDrops.length,
       boss: bossEntity
         ? {
-            name: this.biome.bossName,
+            name: bossEntity.isMiniboss
+              ? (bossEntity.minibossName ?? stage?.finaleName ?? 'Miniboss')
+              : (stage?.finaleName ?? this.biome.bossName),
             level: bossEntity.level,
             hp: Math.max(0, bossEntity.hp),
             maxHp: bossEntity.maxHp,
             phase: bossEntity.phase,
+            isMiniboss: Boolean(bossEntity.isMiniboss),
           }
         : null,
       waveModifier:
@@ -1278,6 +1303,7 @@ export class WinghoundEngine {
       bossLootWindowSec: w.bossLootWindowSec,
       waveBannerText: w.waveBannerText,
       lootCollectedCount: w.lootCollectedCount,
+      pendingStageLootCount: w.lootCollectedCount,
     });
   }
 }

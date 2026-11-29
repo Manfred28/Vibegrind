@@ -1,4 +1,5 @@
 import { soundEngine } from './audio';
+import { pickDropCategoryForBias } from './campaign';
 import { BOSS_RELIC_DROP_CHANCE } from './defenseCatalog';
 import { getScaledEnemyAttack } from './defenseCompiler';
 import {
@@ -43,7 +44,9 @@ export interface EnemyBehaviorContext {
     kind: EnemyKind,
     isElite?: boolean,
     edge?: SpawnEdge,
-    forcedPos?: { x: number; y: number }
+    forcedPos?: { x: number; y: number },
+    isMiniboss?: boolean,
+    minibossName?: string
   ) => void;
   spawnPhysicalLoot: (
     x: number,
@@ -56,23 +59,16 @@ export interface EnemyBehaviorContext {
   ) => void;
 }
 
-/**
- * Self-contained Enemy & Boss Archetype Registry contract.
- * Adding a new enemy or boss requires adding a single handler entry to ENEMY_ARCHETYPES
- * (plus its sprite entry in sprites.ts and HP scaling in progression.ts).
- */
 export interface EnemyArchetypeHandler {
   kind: EnemyKind;
   isBoss: boolean;
-  /** Whether the unit bypasses modifier drop-chance multipliers (e.g., Boss / Treasure Cat). */
   usesFixedDropChance: boolean;
   dealsBodyCollisionDamage: boolean;
-  getRadius: (isElite: boolean) => number;
-  getScoreValue: (isElite: boolean) => number;
-  getBaseDropChance: (isElite: boolean) => number;
+  getRadius: (isElite: boolean, isMiniboss?: boolean) => number;
+  getScoreValue: (isElite: boolean, isMiniboss?: boolean) => number;
+  getBaseDropChance: (isElite: boolean, isMiniboss?: boolean) => number;
   getInitialFireCooldown: () => number;
   initSpawn: (ctx: EnemySpawnContext) => EnemySpawnInit;
-  /** Advances movement & weapon patterns. Return 'remove' to despawn without death rewards. */
   update: (
     e: EnemyUnit,
     ctx: EnemyBehaviorContext,
@@ -81,12 +77,7 @@ export interface EnemyArchetypeHandler {
     isFlanker: boolean,
     canFire: boolean
   ) => 'keep' | 'remove';
-  /**
-   * Optional custom death handler (Bosses, Treasure Cat, splitters).
-   * Return true if death rewards/state were fully handled; false falls through to standard/elite rolls.
-   */
   onDeath?: (e: EnemyUnit, ctx: EnemyBehaviorContext) => boolean;
-  /** Optional underlay drawn directly below the unit (e.g., sniper sightline, bullion aura). */
   drawUnderlay?: (
     ctx: CanvasRenderingContext2D,
     e: EnemyUnit,
@@ -131,7 +122,6 @@ function initStandardEdgeSpawn(
       x = 130 + Math.random() * (WORLD_W - 260);
       y = WORLD_H + 38;
     }
-    // Flankers steer into balanced combat lanes around the arena
     targetX = Math.max(130, Math.min(WORLD_W - 130, x + (WORLD_W * 0.5 - x) * 0.45));
     targetY =
       edge === 'bottom'
@@ -142,43 +132,51 @@ function initStandardEdgeSpawn(
   return { x, y, vx: 0, vy: 60, targetX, targetY };
 }
 
+function rollFinaleDropLevel(e: EnemyUnit, world: EngineWorldState, isActBoss: boolean): number {
+  const plusOneChance =
+    world.activeStage?.finalePlusOneChance ?? (isActBoss ? 0.45 : 0.25);
+  return Math.random() < plusOneChance ? e.level + 1 : e.level;
+}
+
 function spawnCanonicalBossSpoils(
   e: EnemyUnit,
   ctx: EnemyBehaviorContext,
   primaryOffset: { dx: number; dy: number },
   bonusOffset: { dx: number; dy: number },
-  relicOffset: { dx: number; dy: number }
+  relicOffset: { dx: number; dy: number },
+  isActBoss = true
 ): void {
-  // Tightened Boss Spoils:
-  //  - 1 guaranteed high-iLvl primary drop (itemLevel = unit.level, 74% Ace/Legendary!)
-  //  - 35% chance for a 2nd bonus drop from a different gear category
-  //  - Independent 8% Boss-only chase roll for a timeless Legendary Defensive Relic
-  const primaryRoll = Math.random();
-  const primaryKind: 'weapon' | 'module' | 'cube' =
-    primaryRoll < 0.3 ? 'weapon' : primaryRoll < 0.68 ? 'module' : 'cube';
+  const bias = ctx.world.activeStage?.dropBias ?? 'boss';
+  const primaryKind = pickDropCategoryForBias(bias);
+  const primaryLevel = rollFinaleDropLevel(e, ctx.world, isActBoss);
+
   ctx.spawnPhysicalLoot(
     e.x + primaryOffset.dx,
     e.y + primaryOffset.dy,
     primaryKind,
-    e.level,
-    'boss'
+    primaryLevel,
+    isActBoss ? 'boss' : 'elite',
+    isActBoss ? 'brass' : 'brass',
+    isActBoss ? 0.25 : 0.3
   );
 
-  if (Math.random() < ENEMY_DROP_RATES.boss_bonus) {
+  const bonusChance = isActBoss ? ENEMY_DROP_RATES.boss_bonus : 0.35;
+  if (Math.random() < bonusChance) {
     const altKinds = (['weapon', 'module', 'cube'] as const).filter(
       (k) => k !== primaryKind
     );
     const bonusKind = altKinds[Math.floor(Math.random() * altKinds.length)];
+    const bonusLevel = rollFinaleDropLevel(e, ctx.world, isActBoss);
     ctx.spawnPhysicalLoot(
       e.x + bonusOffset.dx,
       e.y + bonusOffset.dy,
       bonusKind,
-      e.level,
+      bonusLevel,
       'boss_bonus'
     );
   }
 
-  if (Math.random() < BOSS_RELIC_DROP_CHANCE) {
+  if (isActBoss && Math.random() < BOSS_RELIC_DROP_CHANCE) {
     ctx.spawnPhysicalLoot(
       e.x + relicOffset.dx,
       e.y + relicOffset.dy,
@@ -189,31 +187,76 @@ function spawnCanonicalBossSpoils(
   }
 }
 
+function handleMinibossDeathIfApplicable(
+  e: EnemyUnit,
+  ctx: EnemyBehaviorContext
+): boolean {
+  if (!e.isMiniboss) return false;
+  const world = ctx.world;
+  world.hitstopTimer = 0.055;
+  world.shakeMagnitude = 11;
+  world.bossesDefeated += 1;
+  clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+  spawnBlastRing(world, e.x, e.y, 92, '#F5B041', true);
+  spawnFloatingText(
+    world,
+    e.x,
+    e.y - 24,
+    `${(e.minibossName ?? 'MINIBOSS').toUpperCase()} DOWN!`,
+    '#34D399',
+    1.35
+  );
+
+  spawnCanonicalBossSpoils(
+    e,
+    ctx,
+    { dx: -24, dy: 12 },
+    { dx: 30, dy: 18 },
+    { dx: 0, dy: 44 },
+    false
+  );
+
+  // Give player a crisp 6.5s physical scoop window before stage clear banks spoils
+  world.bossLootWindowSec = 6.5;
+  world.victoryEmittedForBoss = false;
+  world.waveBannerText = 'Target Eliminated — Scoop Stage Spoils!';
+  world.waveBannerTimer = 3.6;
+  return true;
+}
+
+// ==================== ACT 1: SKY ARMADA ====================
+
 const tabbyScoutHandler: EnemyArchetypeHandler = {
   kind: 'tabby_scout',
   isBoss: false,
   usesFixedDropChance: false,
   dealsBodyCollisionDamage: true,
-  getRadius: (isElite) => (isElite ? 26 : 20),
-  getScoreValue: (isElite) => (isElite ? 350 : 120),
-  getBaseDropChance: (isElite) =>
-    isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.tabby_scout,
-  getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 26 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1200 : isElite ? 350 : 120),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.tabby_scout,
+  getInitialFireCooldown: () => 1.3 + Math.random() * 0.8,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 120 + Math.random() * 125),
+    initStandardEdgeSpawn(edge, forcedPos, 120 + Math.random() * 120),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
     const desiredX = Math.max(
       70,
       Math.min(
         WORLD_W - 70,
-        e.targetX + Math.sin(e.stateTimer * 1.05 * e.orbitDir) * 135
+        e.targetX +
+          Math.sin(e.stateTimer * (e.isMiniboss ? 1.35 : 1.05) * e.orbitDir) *
+            (e.isMiniboss ? 200 : 135)
       )
     );
     const desiredY = e.targetY + Math.sin(e.stateTimer * 0.7) * 18;
     const nextVx = (desiredX - e.x) * 2.2;
     const nextVy = (desiredY - e.y) * 2.4;
-    const maxSpd = 128;
+    const maxSpd = e.isMiniboss ? 175 : 128;
     const mag = Math.hypot(nextVx, nextVy);
     if (mag > maxSpd) {
       e.vx = (nextVx / mag) * maxSpd;
@@ -243,32 +286,51 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       }
       if (e.fireCooldown <= 0) {
-        // First enemy type: 1 basic aimed projectile with calmer cooldown
-        e.fireCooldown = Math.max(1.85, 2.9 - ctx.world.wave * 0.09);
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(1.15, 1.65 - e.level * 0.06)
+          : Math.max(1.85, 2.85 - ctx.world.wave * 0.09);
         e.telegraphTimer = 0;
         const base = angleToPlayer;
-        const spd = 165 + e.level * 7;
-        const atk = getScaledEnemyAttack('tabby_pellet', e.level, e.isElite);
-        spawnEnemyBullet(
-          ctx.world,
-          e.x + Math.cos(base) * 18,
-          e.y + Math.sin(base) * 18,
-          base,
-          spd,
-          ENEMY_BULLET_RADII.crimson_orb,
-          'crimson_orb',
-          atk
-        );
+        const spd = (e.isMiniboss ? 210 : 165) + e.level * 8;
+        const atk = getScaledEnemyAttack('tabby_pellet', e.level, e.isElite || Boolean(e.isMiniboss));
+        if (e.isMiniboss) {
+          for (const off of [-0.22, 0, 0.22]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base + off) * 24,
+              e.y + Math.sin(base + off) * 24,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              atk
+            );
+          }
+        } else {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 18,
+            e.y + Math.sin(base) * 18,
+            base,
+            spd,
+            ENEMY_BULLET_RADII.crimson_orb,
+            'crimson_orb',
+            atk
+          );
+        }
       }
     }
     return 'keep';
   },
 
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    const drawW = e.isElite ? 94 : 78;
+    const drawW = e.isMiniboss ? 128 : e.isElite ? 94 : 78;
     const drawH = drawW * aspect;
-    // Gently clamp extreme rotation so Tabby's fierce pouncing face stays legible
     const rot = e.angle - Math.PI / 2 + Math.sin(totalTime * 5 + e.id) * 0.04;
     ctx.rotate(rot);
 
@@ -276,11 +338,10 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
 
-    // Tabby muzzle windup telegraph right under its brass collar prop
     if (e.telegraphTimer > 0) {
       ctx.fillStyle = '#FDE047';
       ctx.beginPath();
-      ctx.arc(0, oy + drawH * 0.86, 5.2, 0, Math.PI * 2);
+      ctx.arc(0, oy + drawH * 0.86, e.isMiniboss ? 7 : 5.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
@@ -290,11 +351,10 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
   },
 
   drawProceduralFallback(ctx, e, flash) {
-    const s = e.isElite ? 1.22 : 1.0;
+    const s = e.isMiniboss ? 1.5 : e.isElite ? 1.22 : 1.0;
     ctx.scale(s, s);
-
     ctx.fillStyle = flash ? '#FFFFFF' : '#475569';
-    ctx.strokeStyle = e.isElite ? '#F59E0B' : '#94A3B8';
+    ctx.strokeStyle = e.isElite || e.isMiniboss ? '#F59E0B' : '#94A3B8';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(4, -20);
@@ -309,27 +369,6 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
     ctx.beginPath();
     ctx.ellipse(0, 0, 16, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.fillStyle = flash ? '#FFFFFF' : '#F59E0B';
-    ctx.beginPath();
-    ctx.moveTo(6, -5);
-    ctx.lineTo(13, -11);
-    ctx.lineTo(12, -2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(6, 5);
-    ctx.lineTo(13, 11);
-    ctx.lineTo(12, 2);
-    ctx.closePath();
-    ctx.fill();
-
-    if (e.telegraphTimer > 0) {
-      ctx.fillStyle = '#FDE047';
-      ctx.beginPath();
-      ctx.arc(17, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
   },
 };
 
@@ -338,19 +377,22 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
   isBoss: false,
   usesFixedDropChance: false,
   dealsBodyCollisionDamage: true,
-  getRadius: (isElite) => (isElite ? 31 : 26),
-  getScoreValue: (isElite) => (isElite ? 500 : 240),
-  getBaseDropChance: (isElite) =>
-    isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.calico_bomber,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 40 : isElite ? 31 : 26),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1400 : isElite ? 500 : 240),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.calico_bomber,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
   initSpawn: ({ edge, forcedPos }) =>
     initStandardEdgeSpawn(edge, forcedPos, 105 + Math.random() * 105),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    // Steady descent then predictable side-to-side bomber patrol
     const dy = e.targetY - e.y;
     e.vy = Math.abs(dy) > 4 ? Math.max(-75, Math.min(85, dy * 2.0)) : 0;
-    const cruiseSpeed = 68;
+    const cruiseSpeed = e.isMiniboss ? 92 : 68;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
       if (e.x < 110) e.orbitDir = 1;
@@ -370,43 +412,63 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
     if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0) {
-        // Second enemy type: crisp double projectile salvo with longer cooldown
-        e.fireCooldown = Math.max(1.75, 2.75 - ctx.world.wave * 0.08);
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(1.25, 1.75 - e.level * 0.06)
+          : Math.max(1.75, 2.75 - ctx.world.wave * 0.08);
         const base = angleToPlayer;
-        const spd = 155 + e.level * 6;
-        const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite);
-        const perpX = -Math.sin(base) * 13;
-        const perpY = Math.cos(base) * 13;
-        spawnEnemyBullet(
-          ctx.world,
-          e.x + perpX,
-          e.y + perpY,
-          base - 0.07,
-          spd,
-          ENEMY_BULLET_RADII.amber_yarn,
-          'amber_yarn',
-          atk
-        );
-        spawnEnemyBullet(
-          ctx.world,
-          e.x - perpX,
-          e.y - perpY,
-          base + 0.07,
-          spd,
-          ENEMY_BULLET_RADII.amber_yarn,
-          'amber_yarn',
-          atk
-        );
+        const spd = (e.isMiniboss ? 185 : 155) + e.level * 6;
+        const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
+        if (e.isMiniboss) {
+          // Ironclad Calico Heavy: 5-yarn spread fan
+          for (let k = -2; k <= 2; k += 1) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + k * 9,
+              e.y + 18,
+              base + k * 0.16,
+              spd,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              atk
+            );
+          }
+        } else {
+          const perpX = -Math.sin(base) * 13;
+          const perpY = Math.cos(base) * 13;
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + perpX,
+            e.y + perpY,
+            base - 0.07,
+            spd,
+            ENEMY_BULLET_RADII.amber_yarn,
+            'amber_yarn',
+            atk
+          );
+          spawnEnemyBullet(
+            ctx.world,
+            e.x - perpX,
+            e.y - perpY,
+            base + 0.07,
+            spd,
+            ENEMY_BULLET_RADII.amber_yarn,
+            'amber_yarn',
+            atk
+          );
+        }
       }
     }
     return 'keep';
   },
 
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
   drawSprite(ctx, e, sprite, flash) {
     const aspect = sprite.height / sprite.width;
-    const drawW = e.isElite ? 114 : 96;
+    const drawW = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
     const drawH = drawW * aspect;
-    // Chunky loaf-bomber cruises upright facing downward with a gentle banking lean
     const rot = Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022));
     ctx.rotate(rot);
 
@@ -416,44 +478,11 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
   },
 
   drawProceduralFallback(ctx, e, flash) {
-    const s = e.isElite ? 1.18 : 1.0;
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
     ctx.scale(s, s);
-
-    ctx.fillStyle = flash ? '#FFFFFF' : '#334155';
-    ctx.strokeStyle = e.isElite ? '#F59E0B' : '#CBD5E1';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-8, -28, 16, 56, 5);
-    ctx.fill();
-    ctx.stroke();
-
     ctx.fillStyle = flash ? '#FFFFFF' : '#E2E8F0';
     ctx.beginPath();
     ctx.ellipse(0, 0, 22, 13, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (!flash) {
-      ctx.fillStyle = '#B45309';
-      ctx.beginPath();
-      ctx.arc(-5, -5, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#1E293B';
-      ctx.beginPath();
-      ctx.arc(5, 5, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = flash ? '#FFFFFF' : '#B45309';
-    ctx.beginPath();
-    ctx.moveTo(10, -8);
-    ctx.lineTo(19, -15);
-    ctx.lineTo(18, -4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(10, 8);
-    ctx.lineTo(19, 15);
-    ctx.lineTo(18, 4);
-    ctx.closePath();
     ctx.fill();
   },
 };
@@ -463,24 +492,28 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
   isBoss: false,
   usesFixedDropChance: false,
   dealsBodyCollisionDamage: true,
-  getRadius: (isElite) => (isElite ? 25 : 20),
-  getScoreValue: (isElite) => (isElite ? 450 : 210),
-  getBaseDropChance: (isElite) =>
-    isElite ? ENEMY_DROP_RATES.elite : ENEMY_DROP_RATES.siamese_sniper,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1350 : isElite ? 450 : 210),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.siamese_sniper,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
   initSpawn: ({ edge, forcedPos }) =>
     initStandardEdgeSpawn(edge, forcedPos, 78 + Math.random() * 75),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    // Enters to a perch, stays steady while aiming, then shifts lane
     if (e.telegraphTimer > 0) {
       e.vx *= 0.85;
       e.vy *= 0.85;
     } else {
       const dx = e.targetX - e.x;
       const dy = e.targetY - e.y;
-      e.vx = Math.max(-110, Math.min(110, dx * 2.1));
-      e.vy = Math.max(-110, Math.min(110, dy * 2.1));
+      const spdCap = e.isMiniboss ? 165 : 110;
+      e.vx = Math.max(-spdCap, Math.min(spdCap, dx * 2.2));
+      e.vy = Math.max(-spdCap, Math.min(spdCap, dy * 2.2));
     }
     e.x =
       isFlanker && e.stateTimer <= 0.75
@@ -501,13 +534,27 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       }
       if (e.fireCooldown <= 0) {
-        e.fireCooldown = Math.max(2.4, 3.35 - ctx.world.wave * 0.07);
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(1.65, 2.2 - e.level * 0.06)
+          : Math.max(2.35, 3.3 - ctx.world.wave * 0.07);
         const base = e.telegraphAngle;
         e.telegraphTimer = 0;
-        // High-velocity precision sniper needle (respect the 0.72s sightline!)
         const spd = 490 + e.level * 12;
-        const atk = getScaledEnemyAttack('siamese_needle', e.level, e.isElite);
-        if (e.isElite) {
+        const atk = getScaledEnemyAttack('siamese_needle', e.level, e.isElite || Boolean(e.isMiniboss));
+        if (e.isMiniboss) {
+          for (const off of [-0.12, 0, 0.12]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 24,
+              e.y + Math.sin(base) * 24,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.magenta_needle,
+              'magenta_needle',
+              atk
+            );
+          }
+        } else if (e.isElite) {
           for (const off of [-0.075, 0.075]) {
             spawnEnemyBullet(
               ctx.world,
@@ -532,11 +579,14 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
             atk
           );
         }
-        // Predictable lane shift after firing
         e.targetX = 140 + Math.random() * (WORLD_W - 280);
       }
     }
     return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
   },
 
   drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
@@ -545,7 +595,7 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
     ctx.strokeStyle = projectileOutlines
       ? `rgba(248, 113, 113, ${0.5 + (1 - e.telegraphTimer / 0.72) * 0.45})`
       : `rgba(244, 63, 94, ${0.35 + (1 - e.telegraphTimer / 0.72) * 0.55})`;
-    ctx.lineWidth = projectileOutlines ? 2.2 : 1.8;
+    ctx.lineWidth = e.isMiniboss ? 2.6 : projectileOutlines ? 2.2 : 1.8;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.moveTo(e.x, e.y);
@@ -559,7 +609,7 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash) {
     const aspect = sprite.height / sprite.width;
-    const drawH = e.isElite ? 114 : 96;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
     const drawW = drawH / aspect;
     ctx.rotate(e.angle - Math.PI / 2);
 
@@ -569,12 +619,9 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
   },
 
   drawProceduralFallback(ctx, e, flash) {
-    const s = e.isElite ? 1.18 : 1.0;
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
     ctx.scale(s, s);
-
     ctx.fillStyle = flash ? '#FFFFFF' : '#F1E6D6';
-    ctx.strokeStyle = '#7C2D12';
-    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(22, 0);
     ctx.lineTo(-10, -18);
@@ -582,23 +629,489 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
     ctx.lineTo(-10, 18);
     ctx.closePath();
     ctx.fill();
+  },
+};
+
+// ==================== ACT 2: CAVERN SPIDERCATS ====================
+
+/**
+ * Skitter-Cat: Melee dash-and-dodge hunter!
+ * Approaches mid-range -> glowing 0.55s dash telegraph -> rapid melee lunge ->
+ * nimble perpendicular evasive dodge step before resetting.
+ * Miniboss (Brood-Skitter Matron) chains 2 consecutive lunges and trails venom droplets!
+ */
+const spiderSkitterHandler: EnemyArchetypeHandler = {
+  kind: 'spider_skitter',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1300 : isElite ? 380 : 140),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.spider_skitter,
+  getInitialFireCooldown: () => 1.0 + Math.random() * 0.7,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 130 + Math.random() * 140),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const p = ctx.world.player;
+    if (!e.dashState) {
+      e.dashState = 'approach';
+      e.dashTimer = 1.05 + Math.random() * 0.55;
+      e.dashChainLeft = 0;
+    }
+
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    if (e.dashState === 'approach') {
+      // Skitter toward striking range (~230px) with slight lateral zig-zag
+      const perpX = -dy / dist;
+      const perpY = dx / dist;
+      const zig = Math.sin(e.stateTimer * 5.2 + e.id) * 65 * e.orbitDir;
+      const chaseSpeed = e.isMiniboss ? 170 : 145;
+      const desiredVx = (dx / dist) * chaseSpeed + perpX * zig;
+      const desiredVy = (dy / dist) * chaseSpeed + perpY * zig;
+      e.vx += (desiredVx - e.vx) * Math.min(1, 5.5 * dt);
+      e.vy += (desiredVy - e.vy) * Math.min(1, 5.5 * dt);
+      e.angle = angleToPlayer;
+      e.dashTimer = (e.dashTimer ?? 1) - dt;
+
+      if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 240)) {
+        e.dashState = 'telegraph';
+        e.dashTimer = e.isMiniboss ? 0.48 : 0.56;
+        e.telegraphTimer = e.dashTimer;
+        e.telegraphAngle = angleToPlayer;
+        e.dashChainLeft = e.isMiniboss ? 1 : 0;
+        e.vx *= 0.25;
+        e.vy *= 0.25;
+      }
+    } else if (e.dashState === 'telegraph') {
+      e.vx *= 0.84;
+      e.vy *= 0.84;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer);
+      // Track player slightly during first half of telegraph, then lock lane cleanly
+      if (e.dashTimer > 0.28) {
+        e.telegraphAngle = angleToPlayer;
+      }
+      e.angle = e.telegraphAngle;
+
+      if (e.dashTimer <= 0) {
+        e.dashState = 'lunge';
+        e.dashTimer = e.isMiniboss ? 0.44 : 0.38;
+        const lungeSpeed = e.isMiniboss ? 560 : e.isElite ? 520 : 480;
+        e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
+        e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
+        e.vx = e.dashVx;
+        e.vy = e.dashVy;
+        e.fireCooldown = 0.14;
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#C084FC', 8);
+      }
+    } else if (e.dashState === 'lunge') {
+      e.vx = e.dashVx ?? 0;
+      e.vy = e.dashVy ?? 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = e.telegraphAngle;
+
+      // Miniboss & Elites shed venomous droplets along the lunge trail
+      if (e.isMiniboss || e.isElite) {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          e.fireCooldown = e.isMiniboss ? 0.13 : 0.22;
+          const atk = getScaledEnemyAttack('spider_venom', e.level, e.isElite || Boolean(e.isMiniboss));
+          const backAngle = e.telegraphAngle + Math.PI + (Math.random() - 0.5) * 0.7;
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y,
+            backAngle,
+            105,
+            ENEMY_BULLET_RADII.venom_orb,
+            'venom_orb',
+            atk,
+            3.2
+          );
+        }
+      }
+
+      if (e.dashTimer <= 0) {
+        if ((e.dashChainLeft ?? 0) > 0) {
+          // Brood-Skitter Matron chains a second quick telegraph + lunge!
+          e.dashChainLeft = (e.dashChainLeft ?? 1) - 1;
+          e.dashState = 'telegraph';
+          e.dashTimer = 0.36;
+          e.telegraphTimer = 0.36;
+          e.telegraphAngle = angleToPlayer;
+          e.vx *= 0.2;
+          e.vy *= 0.2;
+        } else {
+          // Execute a crisp evasive sidestep/back-hop dodge perpendicular to Barnaby's aim!
+          e.dashState = 'dodge';
+          e.dashTimer = 0.44;
+          const dodgeSide = Math.random() < 0.5 ? 1 : -1;
+          const perpAngle = angleToPlayer + dodgeSide * (Math.PI * 0.58);
+          const dodgeSpd = e.isMiniboss ? 310 : 285;
+          e.dashVx = Math.cos(perpAngle) * dodgeSpd;
+          e.dashVy = Math.sin(perpAngle) * dodgeSpd;
+          e.orbitDir = dodgeSide;
+          spawnParticle(ctx.world, e.x, e.y, -e.dashVx * 0.2, -e.dashVy * 0.2, 4.5, 0.26, '#E879F9', 0.9);
+        }
+      }
+    } else {
+      // 'dodge' evasive sidestep decays smoothly before resuming approach
+      e.vx = (e.dashVx ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.44);
+      e.vy = (e.dashVy ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.44);
+      e.angle = angleToPlayer;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      if (e.dashTimer <= 0) {
+        e.dashState = 'approach';
+        e.dashTimer = e.isMiniboss ? 0.78 : 1.25 + Math.random() * 0.55;
+      }
+    }
+
+    e.x = isFlanker && e.stateTimer <= 0.65
+      ? e.x + e.vx * dt
+      : Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dt));
+    e.y = isFlanker && e.stateTimer <= 0.65
+      ? e.y + e.vy * dt
+      : Math.max(36, Math.min(WORLD_H - 42, e.y + e.vy * dt));
+
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, totalTime) {
+    if (e.dashState !== 'telegraph' || e.telegraphTimer <= 0) return;
+    const progress = 1 - Math.min(1, e.telegraphTimer / 0.56);
+    ctx.save();
+    ctx.strokeStyle = `rgba(244, 63, 94, ${0.42 + progress * 0.5})`;
+    ctx.lineWidth = e.isMiniboss ? 4 : 2.8;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 235,
+      e.y + Math.sin(e.telegraphAngle) * 235
+    );
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    ctx.fillStyle = flash ? '#FFFFFF' : '#451A03';
+    // Pulsing pounce halo
+    const pulse = 1 + Math.sin(totalTime * 22) * 0.1;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(22, 0);
-    ctx.lineTo(6, -6);
-    ctx.lineTo(6, 6);
-    ctx.closePath();
-    ctx.fill();
+    ctx.arc(e.x, e.y, (e.radius + 8) * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  },
 
-    ctx.fillStyle = '#38BDF8';
+  drawSprite(ctx, e, sprite, flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 124 : e.isElite ? 92 : 76;
+    const drawH = drawW * aspect;
+    const skitterWobble =
+      e.dashState === 'lunge' ? 0 : Math.sin(totalTime * 16 + e.id) * 0.08;
+    ctx.rotate(e.angle - Math.PI / 2 + skitterWobble);
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.2 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#581C87';
     ctx.beginPath();
-    ctx.arc(11, -2.5, 1.7, 0, Math.PI * 2);
-    ctx.arc(11, 2.5, 1.7, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 15, 11, 0, 0, Math.PI * 2);
     ctx.fill();
   },
 };
+
+/**
+ * Crystal-Web Weaver: Mid-range cavern artillery spidercat knitting luminous silk-orb arcs.
+ * NOTE: The generated spider_weaver sprite faces UP in raw pixels, so we rotate by `Math.PI`!
+ */
+const spiderWeaverHandler: EnemyArchetypeHandler = {
+  kind: 'spider_weaver',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 40 : isElite ? 30 : 25),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1450 : isElite ? 520 : 250),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.spider_weaver,
+  getInitialFireCooldown: () => 1.3 + Math.random() * 0.85,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 112 + Math.random() * 105),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const dy = e.targetY - e.y;
+    e.vy = Math.abs(dy) > 4 ? Math.max(-72, Math.min(82, dy * 1.9)) : 0;
+    const cruiseSpeed = e.isMiniboss ? 90 : 66;
+    if (Math.abs(dy) < 28) {
+      e.vx = e.orbitDir * cruiseSpeed;
+      if (e.x < 105) e.orbitDir = 1;
+      if (e.x > WORLD_W - 105) e.orbitDir = -1;
+    } else if (isFlanker) {
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+    } else {
+      e.vx *= 0.92;
+    }
+    e.x =
+      isFlanker && e.stateTimer <= 0.75
+        ? e.x + e.vx * dt
+        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+    e.angle = angleToPlayer;
+
+    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(1.35, 1.85 - e.level * 0.05)
+          : Math.max(1.9, 2.85 - ctx.world.wave * 0.08);
+        const atk = getScaledEnemyAttack('spider_web', e.level, e.isElite || Boolean(e.isMiniboss));
+        const spd = (e.isMiniboss ? 170 : 148) + e.level * 6;
+        if (e.isMiniboss) {
+          // Spore-Weaver Alpha: 8-way rotating crystal-silk ring + aimed center bolus
+          e.spiralAngle += 0.35;
+          for (let s = 0; s < 8; s += 1) {
+            const a = e.spiralAngle + (s / 8) * Math.PI * 2;
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y,
+              a,
+              spd,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              atk
+            );
+          }
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y,
+            angleToPlayer,
+            spd + 45,
+            ENEMY_BULLET_RADII.venom_orb,
+            'venom_orb',
+            atk
+          );
+        } else {
+          // 3-shot luminous crystal-web fan (5-shot for Elites)
+          const count = e.isElite ? 5 : 3;
+          const span = e.isElite ? 0.72 : 0.44;
+          for (let k = 0; k < count; k += 1) {
+            const off = (k / (count - 1) - 0.5) * span;
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 10,
+              angleToPlayer + off,
+              spd,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              atk
+            );
+          }
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 148 : e.isElite ? 112 : 94;
+    const drawH = drawW * aspect;
+    // Raw spider_weaver art faces UP -> rotate +Math.PI/2 from angle (i.e. 180° flip vs south-facing sprites)
+    ctx.rotate(e.angle + Math.PI / 2);
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#7E22CE';
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
+/**
+ * Gloom-Fang Ambusher: Agile cavern stalker with violet crystal laser lock & lance bolts.
+ */
+const spiderFangHandler: EnemyArchetypeHandler = {
+  kind: 'spider_fang',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1400 : isElite ? 470 : 220),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.spider_fang,
+  getInitialFireCooldown: () => 1.25 + Math.random() * 0.85,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 84 + Math.random() * 84),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    if (e.telegraphTimer > 0) {
+      e.vx *= 0.85;
+      e.vy *= 0.85;
+    } else {
+      const dx = e.targetX - e.x;
+      const dy = e.targetY - e.y;
+      const cap = e.isMiniboss ? 185 : 135;
+      e.vx = Math.max(-cap, Math.min(cap, dx * 2.4));
+      e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
+    }
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.y = isFlanker
+      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
+      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
+    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
+
+    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0.68 && e.telegraphTimer === 0) {
+        e.telegraphTimer = 0.68;
+        e.telegraphAngle = angleToPlayer;
+      }
+      if (e.telegraphTimer > 0) {
+        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      }
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(1.55, 2.05 - e.level * 0.05)
+          : Math.max(2.25, 3.15 - ctx.world.wave * 0.07);
+        const base = e.telegraphAngle;
+        e.telegraphTimer = 0;
+        const spd = 475 + e.level * 12;
+        const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
+        if (e.isMiniboss) {
+          for (const off of [-0.14, 0, 0.14]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 22,
+              e.y + Math.sin(base) * 22,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.crystal_fang,
+              'crystal_fang',
+              atk
+            );
+          }
+        } else if (e.isElite) {
+          for (const off of [-0.08, 0.08]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 20,
+              e.y + Math.sin(base) * 20,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.crystal_fang,
+              'crystal_fang',
+              atk
+            );
+          }
+        } else {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 20,
+            e.y + Math.sin(base) * 20,
+            base,
+            spd,
+            ENEMY_BULLET_RADII.crystal_fang,
+            'crystal_fang',
+            atk
+          );
+        }
+        e.targetX = 120 + Math.random() * (WORLD_W - 240);
+        e.targetY = 74 + Math.random() * 145;
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
+    if (e.telegraphTimer <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = projectileOutlines
+      ? `rgba(232, 121, 249, ${0.5 + (1 - e.telegraphTimer / 0.68) * 0.45})`
+      : `rgba(192, 132, 252, ${0.38 + (1 - e.telegraphTimer / 0.68) * 0.55})`;
+    ctx.lineWidth = e.isMiniboss ? 2.6 : 2.0;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 760,
+      e.y + Math.sin(e.telegraphAngle) * 760
+    );
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawH = e.isMiniboss ? 142 : e.isElite ? 110 : 92;
+    const drawW = drawH / aspect;
+    ctx.rotate(e.angle - Math.PI / 2);
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#A21CAF';
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-10, -16);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-10, 16);
+    ctx.closePath();
+    ctx.fill();
+  },
+};
+
+// ==================== TREASURE CAT ====================
 
 export const TREASURE_CAT_SPEED = 102;
 
@@ -639,7 +1152,6 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     e.y += e.vy * dt;
     e.angle = Math.PI / 2 - dir * 0.12;
 
-    // Golden bullion coin sparkle trail
     e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
     if (e.sparkleTimer <= 0) {
       e.sparkleTimer = 0.13;
@@ -656,7 +1168,6 @@ const treasureCatHandler: EnemyArchetypeHandler = {
       );
     }
 
-    // Check clean off-screen escape (non-punitive: forfeits boss spoils only)
     if ((dir > 0 && e.x > WORLD_W + 64) || (dir < 0 && e.x < -64)) {
       if (ctx.world.treasureTracker) {
         ctx.world.treasureTracker.status = 'escaped';
@@ -691,16 +1202,15 @@ const treasureCatHandler: EnemyArchetypeHandler = {
       world.treasureTracker.status = 'defeated';
     }
 
-    // Canonical Boss-level spoils: primary boss roll + 35% bonus 2nd drop + 8% Relic
     spawnCanonicalBossSpoils(
       e,
       ctx,
       { dx: -24, dy: 8 },
       { dx: 28, dy: 14 },
-      { dx: 0, dy: 42 }
+      { dx: 0, dy: 42 },
+      true
     );
 
-    // Extra grace before wave advances so Barnaby can fly in and scoop the boss spoils
     world.waveClearGraceSec = Math.max(world.waveClearGraceSec, 3.8);
     return true;
   },
@@ -732,7 +1242,6 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawW = 118;
     const drawH = drawW * aspect;
-    // Plump Gilded Persian cruises upright with a subtle banking bob
     const rot = -(e.treasureDir ?? 1) * 0.1 + Math.sin(totalTime * 4.2) * 0.05;
     ctx.rotate(rot);
 
@@ -742,43 +1251,16 @@ const treasureCatHandler: EnemyArchetypeHandler = {
   },
 
   drawProceduralFallback(ctx, _e, flash) {
-    ctx.fillStyle = flash ? '#FFFFFF' : '#991B1B';
-    ctx.strokeStyle = '#F5B041';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(-24, -10, 48, 20, 6);
-    ctx.fill();
-    ctx.stroke();
-
-    // Overflowing leather bullion saddlebags
-    ctx.fillStyle = flash ? '#FFFFFF' : '#78350F';
-    ctx.beginPath();
-    ctx.arc(-6, -20, 9, 0, Math.PI * 2);
-    ctx.arc(-6, 20, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FDE047';
-    ctx.beginPath();
-    ctx.arc(-3, -20, 4.2, 0, Math.PI * 2);
-    ctx.arc(-3, 20, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Plump cream-and-gold Persian body
     ctx.fillStyle = flash ? '#FFFFFF' : '#F3D299';
-    ctx.strokeStyle = '#16121A';
-    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(2, 0, 22, 16, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    // Golden monocle highlight
-    ctx.strokeStyle = '#FDE047';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(13, 5, 4.5, 0, Math.PI * 2);
-    ctx.stroke();
   },
 };
+
+// ==================== ACT 1 BOSS: BARON VON WHISKERS ====================
+
+const BOSS_ESCORT_RESPAWN_SEC = 14.0;
 
 const bossZeppelinHandler: EnemyArchetypeHandler = {
   kind: 'boss_zeppelin',
@@ -786,9 +1268,9 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
   usesFixedDropChance: true,
   dealsBodyCollisionDamage: true,
   getRadius: () => 66,
-  getScoreValue: () => 2500,
+  getScoreValue: () => 2800,
   getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
-  getInitialFireCooldown: () => 1.8,
+  getInitialFireCooldown: () => 1.5,
 
   initSpawn() {
     return {
@@ -801,7 +1283,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
     };
   },
 
-  update(e, ctx, dt, angleToPlayer) {
+  update(e, ctx, dt) {
     const world = ctx.world;
     const hpRatio = e.hp / e.maxHp;
     const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
@@ -811,24 +1293,40 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       soundEngine.playBossHorn();
       world.shakeMagnitude = 9;
       spawnFloatingText(world, e.x, e.y + 72, `Phase ${e.phase}!`, '#F5B041', 1.3);
-      // Brief bullet clear near player on phase shift for fair cadence
       clearEnemyBulletsNear(world, world.player.x, world.player.y, 180);
       if (e.phase === 2) {
-        ctx.spawnEnemy('tabby_scout', false);
-        ctx.spawnEnemy('tabby_scout', false);
+        // Initial Phase 2 escort wingmen; subsequent respawns run on a cooldown timer once cleared
+        ctx.spawnEnemy('tabby_scout', false, 'left');
+        ctx.spawnEnemy('tabby_scout', false, 'right');
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
       }
     }
 
-    // Majestic predictable top-sky horizontal patrol facing downward toward Barnaby
-    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.52) * 300;
-    const desiredY = 146 + Math.sin(e.stateTimer * 1.04) * 22;
+    // Timer-based escort respawns during Phase 2 & 3 ONLY once previous escorts are killed
+    if (e.phase >= 2) {
+      const activeEscorts = world.enemies.filter((u) => u.id !== e.id && !ENEMY_ARCHETYPES[u.kind].isBoss).length;
+      if (activeEscorts === 0) {
+        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
+        if (e.escortRespawnTimer <= 0) {
+          ctx.spawnEnemy('tabby_scout', false, 'left');
+          ctx.spawnEnemy(e.phase === 3 ? 'calico_bomber' : 'tabby_scout', false, 'right');
+          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+          spawnFloatingText(world, e.x, e.y + 64, 'WINGMAN ESCORTS INBOUND!', '#F59E0B', 1.1);
+        }
+      } else {
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.58) * 315;
+    const desiredY = 146 + Math.sin(e.stateTimer * 1.1) * 22;
     const prevX = e.x;
     const prevY = e.y;
-    e.x += (desiredX - e.x) * Math.min(1, 1.8 * dt);
-    e.y += (desiredY - e.y) * Math.min(1, 1.8 * dt);
+    e.x += (desiredX - e.x) * Math.min(1, 2.0 * dt);
+    e.y += (desiredY - e.y) * Math.min(1, 2.0 * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
     e.vy = (e.y - prevY) / Math.max(0.001, dt);
-    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.52) * 0.08;
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.58) * 0.08;
 
     if (e.y < 60) return 'keep';
 
@@ -838,9 +1336,8 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
 
       if (e.phase === 1) {
-        // Phase 1: Alternating true center-aimed 5-diamond fan & bracket + high-speed center lance
-        // Guarantees a stationary player must actively dodge every volley.
-        e.fireCooldown = 0.96;
+        // Upgraded Phase 1: brisker 5-diamond aimed fan alternating with bracket + double lance
+        e.fireCooldown = 0.86;
         e.spiralAngle += 1;
         const volleyNum = Math.floor(e.spiralAngle);
         const prowX = e.x;
@@ -850,27 +1347,26 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
         if (volleyNum % 2 === 0) {
           const fan = 5;
           for (let k = 0; k < fan; k += 1) {
-            const offset = (k / (fan - 1) - 0.5) * 1.02;
+            const offset = (k / (fan - 1) - 0.5) * 0.96;
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimedAngle + offset,
-              205,
+              215,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
               heavyAtk
             );
           }
         } else {
-          // 4-shot flanking bracket + fast direct aimed lance down center
-          for (const off of [-0.46, -0.17, 0.17, 0.46]) {
+          for (const off of [-0.46, -0.18, 0.18, 0.46]) {
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimedAngle + off,
-              190,
+              198,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
               heavyAtk
@@ -881,17 +1377,16 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             aimedAngle,
-            260,
+            272,
             ENEMY_BULLET_RADII.crimson_orb,
             'crimson_orb',
             heavyAtk
           );
         }
       } else if (e.phase === 2) {
-        // Phase 2: Rotating 6-spoke ring + twin aimed/lead prow shots
-        e.fireCooldown = 0.8;
+        e.fireCooldown = 0.72;
         e.spiralAngle += 0.28;
-        const spokes = 6;
+        const spokes = 7;
         for (let s = 0; s < spokes; s += 1) {
           const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
           spawnEnemyBullet(
@@ -899,7 +1394,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             e.x,
             e.y + 10,
             a,
-            170,
+            178,
             ENEMY_BULLET_RADII.amber_yarn,
             'amber_yarn',
             spreadAtk
@@ -909,44 +1404,43 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
         const prowY = e.y + 34;
         const directAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
         const leadDist = Math.hypot(world.player.x - prowX, world.player.y - prowY);
-        const leadTime = Math.min(0.65, leadDist / 285);
+        const leadTime = Math.min(0.65, leadDist / 290);
         const leadAim = Math.atan2(
-          world.player.y + world.player.vy * leadTime * 0.55 - prowY,
-          world.player.x + world.player.vx * leadTime * 0.55 - prowX
+          world.player.y + world.player.vy * leadTime * 0.6 - prowY,
+          world.player.x + world.player.vx * leadTime * 0.6 - prowX
         );
         spawnEnemyBullet(
           world,
           prowX,
           prowY,
           directAim,
-          268,
+          278,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
         );
-        if (Math.abs(leadAim - directAim) > 0.05) {
+        if (Math.abs(leadAim - directAim) > 0.04) {
           spawnEnemyBullet(
             world,
             prowX,
             prowY,
             leadAim,
-            245,
+            255,
             ENEMY_BULLET_RADII.boss_diamond,
             'boss_diamond',
             heavyAtk
           );
         }
       } else {
-        // Phase 3: Alternating 8-spoke curtain + relentless aimed crimson prow fire
-        e.fireCooldown = 0.68;
+        e.fireCooldown = 0.62;
         e.spiralAngle += 0.34;
-        const spokes = 8;
+        const spokes = 9;
         for (let s = 0; s < spokes; s += 1) {
           const a =
             (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
           const isHeavyShot = s % 2 === 0;
           const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
-          const spd = isHeavyShot ? 180 : 240;
+          const spd = isHeavyShot ? 190 : 250;
           spawnEnemyBullet(
             world,
             e.x,
@@ -966,24 +1460,22 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
           prowX,
           prowY,
           directAim,
-          280,
+          290,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
         );
-        if (Math.floor(e.spiralAngle / 0.34) % 2 === 0) {
-          for (const off of [-0.18, 0.18]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              directAim + off,
-              250,
-              ENEMY_BULLET_RADII.magenta_needle,
-              'magenta_needle',
-              spreadAtk
-            );
-          }
+        for (const off of [-0.18, 0.18]) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            directAim + off,
+            260,
+            ENEMY_BULLET_RADII.magenta_needle,
+            'magenta_needle',
+            spreadAtk
+          );
         }
       }
     }
@@ -995,7 +1487,6 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
     world.hitstopTimer = 0.065;
     world.shakeMagnitude = 14;
     world.bossesDefeated += 1;
-    // Clear remaining enemy bullets on boss destruction for celebratory spoils scoop!
     clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
     spawnFloatingText(world, e.x, e.y - 24, 'DREADNOUGHT DOWN!', '#34D399', 1.45);
 
@@ -1004,10 +1495,10 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       ctx,
       { dx: -28, dy: 14 },
       { dx: 36, dy: 22 },
-      { dx: 0, dy: 56 }
+      { dx: 0, dy: 56 },
+      true
     );
 
-    // Give the player an 8-second physical collection window to fly & scoop the boss's drops!
     world.bossLootWindowSec = 8.0;
     world.victoryEmittedForBoss = false;
     world.waveBannerText = 'Zeppelin Down — Fly to Collect Spoils!';
@@ -1023,7 +1514,6 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
-    // Subtle phase-reactive dreadnought pressure aura behind Baron
     if (e.phase >= 2) {
       const pulse = 0.22 + Math.sin(totalTime * (e.phase === 3 ? 11 : 6)) * 0.1;
       const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 128);
@@ -1042,76 +1532,271 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
   },
 
   drawProceduralFallback(ctx, e, flash) {
-    ctx.fillStyle = flash ? '#FFFFFF' : '#991B1B';
-    ctx.strokeStyle = '#D4A048';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-58, -14);
-    ctx.lineTo(-88, -46);
-    ctx.lineTo(-78, 0);
-    ctx.lineTo(-88, 46);
-    ctx.lineTo(-58, 14);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    const hullGrad = ctx.createLinearGradient(0, -48, 0, 48);
-    hullGrad.addColorStop(0, flash ? '#FFFFFF' : '#E3B25E');
-    hullGrad.addColorStop(0.5, flash ? '#FFFFFF' : '#9B6B28');
-    hullGrad.addColorStop(1, flash ? '#FFFFFF' : '#523412');
-    ctx.fillStyle = hullGrad;
+    ctx.fillStyle = flash ? '#FFFFFF' : '#9B6B28';
     ctx.strokeStyle = '#FDE68A';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.ellipse(0, 0, 74, 44, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(153, 27, 27, 0.8)';
-    ctx.lineWidth = 4;
+    ctx.fillStyle = e.phase === 3 ? '#F43F5E' : '#FDE047';
     ctx.beginPath();
-    ctx.moveTo(-26, -40);
-    ctx.lineTo(-26, 40);
-    ctx.moveTo(14, -42);
-    ctx.lineTo(14, 42);
-    ctx.stroke();
-
-    ctx.fillStyle = flash ? '#FFFFFF' : '#B47B2B';
-    ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(32, -26);
-    ctx.lineTo(54, -52);
-    ctx.lineTo(56, -16);
-    ctx.closePath();
+    ctx.arc(48, -10, 5, 0, Math.PI * 2);
+    ctx.arc(48, 10, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(32, 26);
-    ctx.lineTo(54, 52);
-    ctx.lineTo(56, 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  },
+};
 
-    ctx.fillStyle =
-      e.phase === 3 ? '#F43F5E' : e.phase === 2 ? '#FB923C' : '#FDE047';
-    ctx.beginPath();
-    ctx.ellipse(48, -11, 7, 4, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(48, 11, 7, 4, 0.25, 0, Math.PI * 2);
-    ctx.fill();
+// ==================== ACT 2 BOSS: ARACHNE VON SILK ====================
 
-    ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 1.6;
+const bossArachneHandler: EnemyArchetypeHandler = {
+  kind: 'boss_arachne',
+  isBoss: true,
+  usesFixedDropChance: true,
+  dealsBodyCollisionDamage: true,
+  getRadius: () => 68,
+  getScoreValue: () => 3400,
+  getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
+  getInitialFireCooldown: () => 1.5,
+
+  initSpawn() {
+    return {
+      x: WORLD_W * 0.5,
+      y: -96,
+      vx: 0,
+      vy: 64,
+      targetX: WORLD_W * 0.5,
+      targetY: 150,
+    };
+  },
+
+  update(e, ctx, dt) {
+    const world = ctx.world;
+    const hpRatio = e.hp / e.maxHp;
+    const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
+
+    if (nextPhase !== e.phase) {
+      e.phase = nextPhase;
+      soundEngine.playBossHorn();
+      world.shakeMagnitude = 10;
+      spawnFloatingText(world, e.x, e.y + 72, `Brood Phase ${e.phase}!`, '#C084FC', 1.3);
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 185);
+      if (e.phase === 2) {
+        ctx.spawnEnemy('spider_skitter', false, 'left');
+        ctx.spawnEnemy('spider_skitter', false, 'right');
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    // Timer-based Skitter-Cat hatchling respawns once previous hatchlings are cleared
+    if (e.phase >= 2) {
+      const activeBrood = world.enemies.filter((u) => u.id !== e.id && !ENEMY_ARCHETYPES[u.kind].isBoss).length;
+      if (activeBrood === 0) {
+        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
+        if (e.escortRespawnTimer <= 0) {
+          ctx.spawnEnemy('spider_skitter', false, 'left');
+          ctx.spawnEnemy('spider_skitter', false, 'right');
+          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+          spawnFloatingText(world, e.x, e.y + 64, 'HATCHLINGS EMERGING!', '#E879F9', 1.1);
+        }
+      } else {
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    // Figure-eight cavern loom glide across the upper cavern vault
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.64) * 330;
+    const desiredY = 152 + Math.sin(e.stateTimer * 1.28) * 32;
+    const prevX = e.x;
+    const prevY = e.y;
+    e.x += (desiredX - e.x) * Math.min(1, 2.2 * dt);
+    e.y += (desiredY - e.y) * Math.min(1, 2.2 * dt);
+    e.vx = (e.x - prevX) / Math.max(0.001, dt);
+    e.vy = (e.y - prevY) / Math.max(0.001, dt);
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.64) * 0.1;
+
+    if (e.y < 60) return 'keep';
+
+    e.fireCooldown -= dt;
+    if (e.fireCooldown <= 0) {
+      const spreadAtk = getScaledEnemyAttack('spider_web', e.level);
+      const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
+      const prowX = e.x;
+      const prowY = e.y + 38;
+      const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+
+      if (e.phase === 1) {
+        // Sweeping crystal-web curtain alternating with 3-fang amethyst lance volley
+        e.fireCooldown = 0.84;
+        e.spiralAngle += 1;
+        if (Math.floor(e.spiralAngle) % 2 === 0) {
+          const count = 7;
+          for (let k = 0; k < count; k += 1) {
+            const off = (k / (count - 1) - 0.5) * 1.25;
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              185,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              spreadAtk
+            );
+          }
+        } else {
+          for (const off of [-0.18, 0, 0.18]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              285,
+              ENEMY_BULLET_RADII.crystal_fang,
+              'crystal_fang',
+              heavyAtk
+            );
+          }
+        }
+      } else if (e.phase === 2) {
+        // Rotating 8-spoke silk loom ring + lead-aimed crystal fangs
+        e.fireCooldown = 0.72;
+        e.spiralAngle += 0.3;
+        for (let s = 0; s < 8; s += 1) {
+          const a = e.spiralAngle + (s / 8) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            e.x,
+            e.y + 10,
+            a,
+            174,
+            ENEMY_BULLET_RADII.silk_bolus,
+            'silk_bolus',
+            spreadAtk
+          );
+        }
+        const leadDist = Math.hypot(world.player.x - prowX, world.player.y - prowY);
+        const leadTime = Math.min(0.6, leadDist / 300);
+        const leadAim = Math.atan2(
+          world.player.y + world.player.vy * leadTime * 0.55 - prowY,
+          world.player.x + world.player.vx * leadTime * 0.55 - prowX
+        );
+        spawnEnemyBullet(
+          world,
+          prowX,
+          prowY,
+          aimed,
+          295,
+          ENEMY_BULLET_RADII.crystal_fang,
+          'crystal_fang',
+          heavyAtk
+        );
+        spawnEnemyBullet(
+          world,
+          prowX,
+          prowY,
+          leadAim,
+          255,
+          ENEMY_BULLET_RADII.venom_orb,
+          'venom_orb',
+          heavyAtk
+        );
+      } else {
+        // Phase 3: Double-helix web spiral + relentless venom/crystal prow bursts
+        e.fireCooldown = 0.62;
+        e.spiralAngle += 0.36;
+        const spokes = 10;
+        for (let s = 0; s < spokes; s += 1) {
+          const a =
+            (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
+          const isFang = s % 2 === 0;
+          const style: EnemyBulletStyle = isFang ? 'crystal_fang' : 'silk_bolus';
+          spawnEnemyBullet(
+            world,
+            e.x,
+            e.y + 12,
+            a,
+            isFang ? 245 : 178,
+            ENEMY_BULLET_RADII[style],
+            style,
+            isFang ? heavyAtk : spreadAtk
+          );
+        }
+        for (const off of [-0.15, 0, 0.15]) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            aimed + off,
+            285,
+            ENEMY_BULLET_RADII.venom_orb,
+            'venom_orb',
+            heavyAtk
+          );
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    const world = ctx.world;
+    world.hitstopTimer = 0.065;
+    world.shakeMagnitude = 14;
+    world.bossesDefeated += 1;
+    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    spawnExplosionParticles(world, e.x, e.y, '#C084FC', 46);
+    spawnBlastRing(world, e.x, e.y, 130, '#E879F9', true);
+    spawnFloatingText(world, e.x, e.y - 24, 'MATRIARCH VANQUISHED!', '#34D399', 1.45);
+
+    spawnCanonicalBossSpoils(
+      e,
+      ctx,
+      { dx: -28, dy: 14 },
+      { dx: 36, dy: 22 },
+      { dx: 0, dy: 56 },
+      true
+    );
+
+    world.bossLootWindowSec = 8.0;
+    world.victoryEmittedForBoss = false;
+    world.waveBannerText = 'Web-Loom Vault Cleared — Collect Spoils!';
+    world.waveBannerTimer = 4.0;
+    return true;
+  },
+
+  drawSprite(ctx, e, sprite, flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const drawW = 248;
+    const drawH = drawW * aspect;
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+
+    if (e.phase >= 2) {
+      const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 ? 11 : 6)) * 0.1;
+      const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 134);
+      glowGrad.addColorStop(
+        0,
+        e.phase === 3 ? `rgba(232, 121, 249, ${pulse})` : `rgba(168, 85, 247, ${pulse})`
+      );
+      glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(0, 4, 134, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, _e, flash) {
+    ctx.fillStyle = flash ? '#FFFFFF' : '#581C87';
+    ctx.strokeStyle = '#E879F9';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(64, -10);
-    ctx.lineTo(78, -22);
-    ctx.moveTo(66, -4);
-    ctx.lineTo(82, -10);
-    ctx.moveTo(64, 10);
-    ctx.lineTo(78, 22);
-    ctx.moveTo(66, 4);
-    ctx.lineTo(82, 10);
+    ctx.ellipse(0, 0, 64, 52, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   },
 };
@@ -1120,6 +1805,10 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   tabby_scout: tabbyScoutHandler,
   calico_bomber: calicoBomberHandler,
   siamese_sniper: siameseSniperHandler,
+  spider_skitter: spiderSkitterHandler,
+  spider_weaver: spiderWeaverHandler,
+  spider_fang: spiderFangHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
+  boss_arachne: bossArachneHandler,
 };

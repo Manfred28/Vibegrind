@@ -1,54 +1,118 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildDevBTierKitForAct,
+  getNextStageConfig,
+  getStageById,
+  StageConfig,
+} from '../game/campaign';
 import { createStarterKit } from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
 import {
-  createDefenseTestKit,
   createEmptyDefenseState,
   RELIC_SLOT_COUNT,
 } from '../game/defenseCatalog';
 import { compileDefenseProfile } from '../game/defenseCompiler';
 import type { CollectedLootPayload } from '../game/engine';
 import {
-  CastPlan,
-  CompiledDefenseProfile,
+  CampaignSaveState,
   DefenseGridState,
   DefensiveRelicItem,
   ModuleItem,
   PickupToast,
   PowerCubeItem,
   RelicId,
+  RunStats,
   WeaponItem,
 } from '../game/types';
+import {
+  clearCampaignSave,
+  loadCampaignSave,
+  saveCampaignState,
+} from './useSavedProgress';
 
-export interface FreshRunLoadout {
-  freshPlan: CastPlan;
-  freshDefense: CompiledDefenseProfile;
-  ownedIds: RelicId[];
+function buildFreshCampaignState(): CampaignSaveState {
+  const starter = createStarterKit();
+  const defense = createEmptyDefenseState();
+  return {
+    version: 2,
+    highestUnlockedAct: 1,
+    clearedStageIds: [],
+    selectedAct: 1,
+    selectedStageId: 'act1-1',
+    weapons: starter.weapons,
+    equippedWeaponId: starter.equippedWeaponId,
+    openSlots: starter.openSlots,
+    cargo: starter.cargo,
+    defenseGrid: defense.grid,
+    cubeCargo: defense.cubeCargo,
+    equippedRelics: defense.equippedRelics,
+    relicCargo: defense.relicCargo,
+    totalClears: 0,
+    totalKills: 0,
+  };
 }
 
 export function useSortieLoadout() {
-  // Starter Weapons & Ordnance Inventory
-  const starter = useMemo(() => createStarterKit(), []);
-  const [weapons, setWeapons] = useState<WeaponItem[]>(starter.weapons);
+  const initialLoaded = useMemo(() => {
+    const existing = loadCampaignSave();
+    return {
+      hadSave: existing !== null,
+      state: existing ?? buildFreshCampaignState(),
+    };
+  }, []);
+
+  const [hasSavedCampaign, setHasSavedCampaign] = useState<boolean>(
+    initialLoaded.hadSave
+  );
+
+  // Campaign progression state
+  const [highestUnlockedAct, setHighestUnlockedAct] = useState<number>(
+    initialLoaded.state.highestUnlockedAct
+  );
+  const [clearedStageIds, setClearedStageIds] = useState<string[]>(
+    initialLoaded.state.clearedStageIds
+  );
+  const [selectedAct, setSelectedAct] = useState<number>(
+    initialLoaded.state.selectedAct
+  );
+  const [selectedStageId, setSelectedStageId] = useState<string>(
+    initialLoaded.state.selectedStageId
+  );
+  const [totalClears, setTotalClears] = useState<number>(
+    initialLoaded.state.totalClears
+  );
+  const [totalKills, setTotalKills] = useState<number>(
+    initialLoaded.state.totalKills
+  );
+
+  // Permanent Campaign Inventory (auto-saved to localStorage)
+  const [weapons, setWeapons] = useState<WeaponItem[]>(initialLoaded.state.weapons);
   const [equippedWeaponId, setEquippedWeaponId] = useState<string>(
-    starter.equippedWeaponId
+    initialLoaded.state.equippedWeaponId
   );
   const [openSlots, setOpenSlots] = useState<Record<number, ModuleItem | null>>(
-    starter.openSlots
+    initialLoaded.state.openSlots
   );
-  const [cargo, setCargo] = useState<ModuleItem[]>(starter.cargo);
+  const [cargo, setCargo] = useState<ModuleItem[]>(initialLoaded.state.cargo);
 
-  // Defense Inventory (True zero-start by default; optional Preflight Test Kit)
-  const initialDefense = useMemo(() => createEmptyDefenseState(), []);
-  const [useDefenseTestKit, setUseDefenseTestKit] = useState<boolean>(false);
-  const [defenseGrid, setDefenseGrid] = useState<DefenseGridState>(initialDefense.grid);
-  const [cubeCargo, setCubeCargo] = useState<PowerCubeItem[]>(initialDefense.cubeCargo);
+  const [defenseGrid, setDefenseGrid] = useState<DefenseGridState>(
+    initialLoaded.state.defenseGrid
+  );
+  const [cubeCargo, setCubeCargo] = useState<PowerCubeItem[]>(
+    initialLoaded.state.cubeCargo
+  );
   const [equippedRelics, setEquippedRelics] = useState<
     Array<DefensiveRelicItem | null>
-  >(initialDefense.equippedRelics);
+  >(initialLoaded.state.equippedRelics);
   const [relicCargo, setRelicCargo] = useState<DefensiveRelicItem[]>(
-    initialDefense.relicCargo
+    initialLoaded.state.relicCargo
   );
+
+  // Mid-stage Pending Loot Buffer — drops cannot be equipped until the stage is cleared.
+  // Dying or retreating cleanly discards this buffer, guaranteeing zero partial-state bugs.
+  const [pendingStageLoot, setPendingStageLoot] = useState<CollectedLootPayload[]>([]);
+  const pendingStageLootRef = useRef<CollectedLootPayload[]>([]);
+  pendingStageLootRef.current = pendingStageLoot;
 
   const equippedWeapon = useMemo(() => {
     return weapons.find((w) => w.id === equippedWeaponId) ?? weapons[0];
@@ -70,51 +134,81 @@ export function useSortieLoadout() {
     for (const r of relicCargo) {
       ids.add(r.relicId);
     }
+    for (const pending of pendingStageLoot) {
+      if (pending.kind === 'relic') {
+        ids.add(pending.relic.relicId);
+      }
+    }
     return Array.from(ids);
-  }, [equippedRelics, relicCargo]);
+  }, [equippedRelics, relicCargo, pendingStageLoot]);
 
-  const resetInventoryForFreshRun = useCallback(
-    (withTestKit = false): FreshRunLoadout => {
-      const kit = createStarterKit();
-      setWeapons(kit.weapons);
-      setEquippedWeaponId(kit.equippedWeaponId);
-      setOpenSlots(kit.openSlots);
-      setCargo(kit.cargo);
-
-      const def = withTestKit ? createDefenseTestKit() : createEmptyDefenseState();
-      setDefenseGrid(def.grid);
-      setCubeCargo(def.cubeCargo);
-      setEquippedRelics(def.equippedRelics);
-      setRelicCargo(def.relicCargo);
-      setUseDefenseTestKit(withTestKit);
-
-      const freshPlan = compileCastPlan(kit.weapons[0], kit.openSlots);
-      const freshDefense = compileDefenseProfile(def.grid, def.equippedRelics);
-      const ownedIds: RelicId[] = [
-        ...def.equippedRelics.filter((r): r is DefensiveRelicItem => Boolean(r)),
-        ...def.relicCargo,
-      ].map((r) => r.relicId);
-      return { freshPlan, freshDefense, ownedIds };
-    },
-    []
-  );
-
-  const toggleDefenseTestKit = useCallback(() => {
-    setUseDefenseTestKit((prev) => {
-      const next = !prev;
-      const bundle = next ? createDefenseTestKit() : createEmptyDefenseState();
-      setDefenseGrid(bundle.grid);
-      setCubeCargo(bundle.cubeCargo);
-      setEquippedRelics(bundle.equippedRelics);
-      setRelicCargo(bundle.relicCargo);
-      return next;
+  // Persist campaign state automatically whenever saved campaign is active
+  const isFirstRenderRef = useRef(true);
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (!hasSavedCampaign) return;
+    saveCampaignState({
+      version: 2,
+      highestUnlockedAct,
+      clearedStageIds,
+      selectedAct,
+      selectedStageId,
+      weapons,
+      equippedWeaponId,
+      openSlots,
+      cargo,
+      defenseGrid,
+      cubeCargo,
+      equippedRelics,
+      relicCargo,
+      totalClears,
+      totalKills,
     });
+  }, [
+    hasSavedCampaign,
+    highestUnlockedAct,
+    clearedStageIds,
+    selectedAct,
+    selectedStageId,
+    weapons,
+    equippedWeaponId,
+    openSlots,
+    cargo,
+    defenseGrid,
+    cubeCargo,
+    equippedRelics,
+    relicCargo,
+    totalClears,
+    totalKills,
+  ]);
+
+  const markCampaignActive = useCallback(() => {
+    setHasSavedCampaign(true);
   }, []);
 
-  const ingestLootDrop = useCallback(
+  const selectAct = useCallback((actNumber: number) => {
+    const clamped = Math.max(1, Math.floor(actNumber));
+    setSelectedAct(clamped);
+    setSelectedStageId(`act${clamped}-1`);
+  }, []);
+
+  const selectStage = useCallback((stageId: string) => {
+    const cfg = getStageById(stageId);
+    setSelectedAct(cfg.actNumber);
+    setSelectedStageId(cfg.id);
+  }, []);
+
+  // --- PENDING STAGE LOOT LIFECYCLE (UN-EQUIPPABLE UNTIL STAGE CLEAR) ---
+
+  const recordPendingLoot = useCallback(
     (payload: CollectedLootPayload): Omit<PickupToast, 'id' | 'timestamp'> => {
+      pendingStageLootRef.current = [...pendingStageLootRef.current, payload];
+      setPendingStageLoot(pendingStageLootRef.current);
+
       if (payload.kind === 'weapon') {
-        setWeapons((prev) => [payload.weapon, ...prev]);
         return {
           label: payload.weapon.name,
           rarity: payload.weapon.rarity,
@@ -123,7 +217,6 @@ export function useSortieLoadout() {
         };
       }
       if (payload.kind === 'cube') {
-        setCubeCargo((prev) => [payload.cube, ...prev]);
         return {
           label: payload.cube.name,
           rarity: payload.cube.rarity,
@@ -132,14 +225,12 @@ export function useSortieLoadout() {
         };
       }
       if (payload.kind === 'relic') {
-        setRelicCargo((prev) => [payload.relic, ...prev]);
         return {
           label: payload.relic.name,
           rarity: 'mythic',
           kind: 'relic',
         };
       }
-      setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
         rarity: payload.module.rarity,
@@ -150,6 +241,103 @@ export function useSortieLoadout() {
     []
   );
 
+  const bankPendingStageLoot = useCallback((): CollectedLootPayload[] => {
+    const banked = pendingStageLootRef.current;
+    pendingStageLootRef.current = [];
+    setPendingStageLoot([]);
+    if (banked.length === 0) return [];
+
+    const newWeapons: WeaponItem[] = [];
+    const newModules: ModuleItem[] = [];
+    const newCubes: PowerCubeItem[] = [];
+    const newRelics: DefensiveRelicItem[] = [];
+
+    for (const item of banked) {
+      if (item.kind === 'weapon') newWeapons.push(item.weapon);
+      else if (item.kind === 'module') newModules.push(item.module);
+      else if (item.kind === 'cube') newCubes.push(item.cube);
+      else if (item.kind === 'relic') newRelics.push(item.relic);
+    }
+
+    if (newWeapons.length > 0) {
+      setWeapons((prev) => [...newWeapons, ...prev]);
+    }
+    if (newModules.length > 0) {
+      setCargo((prev) => [...newModules, ...prev]);
+    }
+    if (newCubes.length > 0) {
+      setCubeCargo((prev) => [...newCubes, ...prev]);
+    }
+    if (newRelics.length > 0) {
+      setRelicCargo((prev) => [...newRelics, ...prev]);
+    }
+    setHasSavedCampaign(true);
+    return banked;
+  }, []);
+
+  const discardPendingStageLoot = useCallback(() => {
+    pendingStageLootRef.current = [];
+    setPendingStageLoot([]);
+  }, []);
+
+  const recordStageClear = useCallback((stage: StageConfig, stats: RunStats) => {
+    setHasSavedCampaign(true);
+    setClearedStageIds((prev) =>
+      prev.includes(stage.id) ? prev : [...prev, stage.id]
+    );
+    setTotalClears((prev) => prev + 1);
+    setTotalKills((prev) => prev + stats.kills);
+
+    if (stage.isBossStage) {
+      setHighestUnlockedAct((prev) => Math.max(prev, stage.actNumber + 1));
+    }
+
+    const nextStage = getNextStageConfig(stage);
+    setSelectedAct(nextStage.actNumber);
+    setSelectedStageId(nextStage.id);
+  }, []);
+
+  const resetCampaign = useCallback(() => {
+    clearCampaignSave();
+    const fresh = buildFreshCampaignState();
+    pendingStageLootRef.current = [];
+    setPendingStageLoot([]);
+    setHighestUnlockedAct(fresh.highestUnlockedAct);
+    setClearedStageIds(fresh.clearedStageIds);
+    setSelectedAct(fresh.selectedAct);
+    setSelectedStageId(fresh.selectedStageId);
+    setTotalClears(0);
+    setTotalKills(0);
+    setWeapons(fresh.weapons);
+    setEquippedWeaponId(fresh.equippedWeaponId);
+    setOpenSlots(fresh.openSlots);
+    setCargo(fresh.cargo);
+    setDefenseGrid(fresh.defenseGrid);
+    setCubeCargo(fresh.cubeCargo);
+    setEquippedRelics(fresh.equippedRelics);
+    setRelicCargo(fresh.relicCargo);
+    setHasSavedCampaign(false);
+  }, []);
+
+  const applyDevActJump = useCallback((targetAct: number) => {
+    const kit = buildDevBTierKitForAct(targetAct);
+    pendingStageLootRef.current = [];
+    setPendingStageLoot([]);
+    setHighestUnlockedAct(kit.highestUnlockedAct);
+    setClearedStageIds(kit.clearedStageIds);
+    setSelectedAct(kit.actNumber);
+    setSelectedStageId(kit.selectedStageId);
+    setWeapons(kit.weapons);
+    setEquippedWeaponId(kit.equippedWeaponId);
+    setOpenSlots(kit.openSlots);
+    setCargo(kit.cargo);
+    setDefenseGrid(kit.defenseGrid);
+    setCubeCargo(kit.cubeCargo);
+    setEquippedRelics(kit.equippedRelics);
+    setRelicCargo(kit.relicCargo);
+    setHasSavedCampaign(true);
+  }, []);
+
   // --- WEAPON & ORDNANCE BENCH MUTATIONS ---
 
   const selectWeapon = useCallback(
@@ -158,10 +346,6 @@ export function useSortieLoadout() {
       const target = weapons.find((w) => w.id === nextWeaponId);
       if (!target) return;
 
-      // Preserve currently slotted open modules into matching open slots of the new chassis;
-      // when moving from a chassis with locked slots into a chassis with more open slots,
-      // place transferred modules at the tail end so the newly unlocked leading slots stay
-      // open and easy to fill or replace. Overflow modules return safely to Cargo Hold.
       const prevLockedCount = Object.keys(equippedWeapon.lockedSlots).length;
       const seated: ModuleItem[] = [];
       for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
@@ -204,6 +388,7 @@ export function useSortieLoadout() {
       if (overflow.length > 0) {
         setCargo((prev) => [...overflow, ...prev]);
       }
+      setHasSavedCampaign(true);
     },
     [equippedWeapon, openSlots, weapons]
   );
@@ -224,6 +409,7 @@ export function useSortieLoadout() {
         const withoutIncoming = prev.filter((m) => m.id !== moduleId);
         return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
       });
+      setHasSavedCampaign(true);
     },
     [cargo, equippedWeapon.lockedSlots, openSlots]
   );
@@ -241,6 +427,7 @@ export function useSortieLoadout() {
         [fromSlot]: prev[toSlot] ?? null,
         [toSlot]: prev[fromSlot] ?? null,
       }));
+      setHasSavedCampaign(true);
     },
     [equippedWeapon.lockedSlots]
   );
@@ -256,6 +443,7 @@ export function useSortieLoadout() {
         [slotIndex]: null,
       }));
       setCargo((prev) => [existing, ...prev]);
+      setHasSavedCampaign(true);
     },
     [equippedWeapon.lockedSlots, openSlots]
   );
@@ -271,6 +459,29 @@ export function useSortieLoadout() {
     },
     [assignSlot, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
   );
+
+  // --- SCRAP ACTIONS ---
+  // BACKLOG: Scrap currently removes obsolete lower-iLvl items for clean cargo management.
+  // Future expansion: grant crafting scrap/alloy currency, bench rerolls, or salvage bonuses.
+
+  const scrapWeapon = useCallback(
+    (weaponId: string) => {
+      if (weaponId === equippedWeapon.id || weapons.length <= 1) return;
+      setWeapons((prev) => prev.filter((w) => w.id !== weaponId));
+      setHasSavedCampaign(true);
+    },
+    [equippedWeapon.id, weapons.length]
+  );
+
+  const scrapModule = useCallback((moduleId: string) => {
+    setCargo((prev) => prev.filter((m) => m.id !== moduleId));
+    setHasSavedCampaign(true);
+  }, []);
+
+  const scrapCube = useCallback((cubeId: string) => {
+    setCubeCargo((prev) => prev.filter((c) => c.id !== cubeId));
+    setHasSavedCampaign(true);
+  }, []);
 
   // --- DEFENSE BAY MUTATIONS (POWER CUBE GRID & 3 LEGENDARY RELIC SLOTS) ---
 
@@ -290,6 +501,7 @@ export function useSortieLoadout() {
         const withoutIncoming = prev.filter((c) => c.id !== cubeId);
         return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
       });
+      setHasSavedCampaign(true);
     },
     [cubeCargo, defenseGrid.cells]
   );
@@ -310,6 +522,7 @@ export function useSortieLoadout() {
       nextCells[toIndex] = tmp;
       return { ...prev, cells: nextCells };
     });
+    setHasSavedCampaign(true);
   }, []);
 
   const unequipCubeCell = useCallback(
@@ -322,6 +535,7 @@ export function useSortieLoadout() {
         return { ...prev, cells: nextCells };
       });
       setCubeCargo((prev) => [existing, ...prev]);
+      setHasSavedCampaign(true);
     },
     [defenseGrid.cells]
   );
@@ -342,7 +556,6 @@ export function useSortieLoadout() {
       const incoming = relicCargo.find((r) => r.id === relicItemId);
       if (!incoming) return;
 
-      // Enforce unique relic rule: cannot equip duplicate relicId in another slot
       const duplicateInOtherSlot = equippedRelics.some(
         (r, idx) => idx !== slotIndex && r?.relicId === incoming.relicId
       );
@@ -358,6 +571,7 @@ export function useSortieLoadout() {
         const withoutIncoming = prev.filter((r) => r.id !== relicItemId);
         return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
       });
+      setHasSavedCampaign(true);
     },
     [equippedRelics, relicCargo]
   );
@@ -372,6 +586,7 @@ export function useSortieLoadout() {
         return next;
       });
       setRelicCargo((prev) => [existing, ...prev]);
+      setHasSavedCampaign(true);
     },
     [equippedRelics]
   );
@@ -387,6 +602,26 @@ export function useSortieLoadout() {
   );
 
   return {
+    // Campaign state
+    hasSavedCampaign,
+    highestUnlockedAct,
+    clearedStageIds,
+    selectedAct,
+    selectedStageId,
+    totalClears,
+    totalKills,
+    markCampaignActive,
+    selectAct,
+    selectStage,
+    recordStageClear,
+    resetCampaign,
+    applyDevActJump,
+    // Pending stage loot buffer
+    pendingStageLoot,
+    recordPendingLoot,
+    bankPendingStageLoot,
+    discardPendingStageLoot,
+    // Permanent inventory
     weapons,
     equippedWeapon,
     openSlots,
@@ -398,15 +633,15 @@ export function useSortieLoadout() {
     relicCargo,
     defenseProfile,
     ownedRelicIds,
-    useDefenseTestKit,
-    resetInventoryForFreshRun,
-    toggleDefenseTestKit,
-    ingestLootDrop,
+    // Bench mutations + Scrap
     selectWeapon,
     assignSlot,
     swapSlots,
     unequipSlot,
     quickEquipModule,
+    scrapWeapon,
+    scrapModule,
+    scrapCube,
     assignCubeCell,
     swapCubeCells,
     unequipCubeCell,

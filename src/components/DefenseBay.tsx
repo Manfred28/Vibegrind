@@ -1,4 +1,3 @@
-import { FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import {
   CompiledDefenseProfile,
@@ -46,7 +45,6 @@ function buildRelicInspectLine(relic: DefensiveRelicItem): DefenseHoveredLine {
 }
 
 interface DefenseBayProps {
-  mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
   readOnly: boolean;
   areaLevel: number;
   grid: DefenseGridState;
@@ -54,19 +52,17 @@ interface DefenseBayProps {
   equippedRelics: Array<DefensiveRelicItem | null>;
   relicCargo: DefensiveRelicItem[];
   profile: CompiledDefenseProfile;
-  useTestKit: boolean;
-  onToggleTestKit?: () => void;
   onAssignCubeCell: (cellIndex: number, cubeId: string) => void;
   onSwapCubeCells: (fromIndex: number, toIndex: number) => void;
   onUnequipCubeCell: (cellIndex: number) => void;
   onQuickEquipCube: (cubeId: string) => void;
+  onScrapCube?: (cubeId: string) => void;
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
 }
 
 export function DefenseBay({
-  mode,
   readOnly,
   areaLevel,
   grid,
@@ -74,12 +70,11 @@ export function DefenseBay({
   equippedRelics,
   relicCargo,
   profile,
-  useTestKit,
-  onToggleTestKit,
   onAssignCubeCell,
   onSwapCubeCells,
   onUnequipCubeCell,
   onQuickEquipCube,
+  onScrapCube,
   onAssignRelicSlot,
   onUnequipRelicSlot,
   onQuickEquipRelic,
@@ -160,6 +155,13 @@ export function DefenseBay({
     }
 
     setSelectedCubeId(cube.id);
+  };
+
+  const handleScrapCube = (cubeId: string) => {
+    if (selectedCubeId === cubeId) {
+      setSelectedCubeId(null);
+    }
+    onScrapCube?.(cubeId);
   };
 
   const handleDropOnCell = (targetIdx: number) => {
@@ -250,32 +252,6 @@ export function DefenseBay({
 
   return (
     <div className="space-y-6">
-      {/* PREFLIGHT TEST KIT TOGGLE */}
-      {mode === 'preflight' && onToggleTestKit && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#0E131D] border border-[#252E40]">
-          <div className="flex items-center gap-2 text-xs">
-            <FlaskConical className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
-            <span className="font-semibold text-[#F4EFE6]">Test Kit</span>
-            <span aria-hidden="true" className="text-[#475569]">·</span>
-            <span className="text-[#9AA5B8]">
-              {useTestKit ? 'Sample cubes & relics loaded' : 'Zero-start'}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleTestKit}
-            aria-pressed={useTestKit}
-            className={`min-h-[36px] px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              useTestKit
-                ? 'bg-[#D4A048] border-[#F5B041] text-[#0B111E]'
-                : 'bg-[#151B27] border-[#333E52] text-[#CBD5E1] hover:border-[#D4A048]/70'
-            }`}
-          >
-            {useTestKit ? 'Reset to 0' : 'Load Sample'}
-          </button>
-        </div>
-      )}
-
       {/* TOP WORKBENCH: Power Grid + Relics & Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <PowerCubeMatrix
@@ -330,6 +306,7 @@ export function DefenseBay({
         selectedCubeId={selectedCubeId}
         selectedRelicId={selectedRelicId}
         onCargoCubeClick={handleCargoCubeClick}
+        onScrapCube={onScrapCube ? handleScrapCube : undefined}
         onCargoRelicClick={handleCargoRelicClick}
         onSetDragCube={setDragCube}
         onHoverLine={setHoveredLine}

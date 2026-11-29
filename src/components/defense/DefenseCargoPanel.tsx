@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react';
+import { Star, Trash2 } from 'lucide-react';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import {
   CompiledDefenseProfile,
@@ -24,6 +24,7 @@ interface DefenseCargoPanelProps {
   selectedCubeId: string | null;
   selectedRelicId: string | null;
   onCargoCubeClick: (cube: PowerCubeItem) => void;
+  onScrapCube?: (cubeId: string) => void;
   onCargoRelicClick: (relic: DefensiveRelicItem) => void;
   onSetDragCube: (payload: DragCubePayload) => void;
   onHoverLine: (line: DefenseHoveredLine | null) => void;
@@ -39,6 +40,7 @@ export function DefenseCargoPanel({
   selectedCubeId,
   selectedRelicId,
   onCargoCubeClick,
+  onScrapCube,
   onCargoRelicClick,
   onSetDragCube,
   onHoverLine,
@@ -91,7 +93,7 @@ export function DefenseCargoPanel({
 
       {filteredCubes.length === 0 && (!showRelicsInCargo || relicCargo.length === 0) ? (
         <div className="py-6 text-center text-xs text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
-          No cubes or relics yet.
+          No banked cubes or relics yet. Clear stages to earn defense drops.
         </div>
       ) : (
         <div className="space-y-3">
@@ -133,7 +135,7 @@ export function DefenseCargoPanel({
                         : `bg-[#151B27] ${rarityMeta.borderClass} hover:border-[#F5B041]/80`
                     } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="text-xs font-semibold text-[#F4EFE6] truncate flex items-center gap-1.5">
                         <CubeGlyph
                           type={cube.cubeType}
@@ -149,11 +151,26 @@ export function DefenseCargoPanel({
                           {cube.name}
                         </span>
                       </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <ItemLevelBadge level={cube.itemLevel} size="xs" />
                         <span className="text-xs font-mono-tabular font-bold text-[#F5B041]">
                           +{cube.primaryValue}
                         </span>
+                        {!readOnly && onScrapCube && (
+                          <button
+                            type="button"
+                            aria-label={`Scrap ${cube.name}`}
+                            title="Scrap power cube"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onHoverLine(null);
+                              onScrapCube(cube.id);
+                            }}
+                            className="p-0.5 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     </div>
 

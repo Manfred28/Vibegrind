@@ -21,12 +21,15 @@ export type SortieMode = 'open_bench' | 'locked_loadout';
 
 export type GamePhase =
   | 'TITLE_MENU'
+  | 'CAMPAIGN_MAP'
   | 'PREFLIGHT'
   | 'PLAYING'
   | 'HANGAR'
   | 'PAUSED'
   | 'VICTORY'
   | 'GAME_OVER';
+
+export type DropBias = 'weapon' | 'module' | 'defense' | 'boss';
 
 export interface RarityMeta {
   id: Rarity;
@@ -428,6 +431,7 @@ export interface BossHudInfo {
   hp: number;
   maxHp: number;
   phase: 1 | 2 | 3;
+  isMiniboss?: boolean;
 }
 
 export interface HudSnapshot {
@@ -446,6 +450,9 @@ export interface HudSnapshot {
   hasSilkScarf: boolean;
   scarfCooldownSec: number;
   wave: number;
+  totalWaves: number;
+  stageId: string;
+  stageLabel: string;
   waveEnemyLevel: number;
   isEndless: boolean;
   enemiesRemaining: number;
@@ -461,9 +468,10 @@ export interface HudSnapshot {
   dropsOnField: number;
   boss: BossHudInfo | null;
   waveModifier: WaveModifierHudInfo | null;
-  bossLootWindowSec: number; // > 0 when boss just died and player is scooping physical drops
+  bossLootWindowSec: number; // > 0 when boss/miniboss just died and player is scooping physical drops
   waveBannerText: string | null;
   lootCollectedCount: number;
+  pendingStageLootCount: number;
 }
 
 export interface RunStats {
@@ -474,6 +482,29 @@ export interface RunStats {
   peakBullets: number;
   overchargeEvents: number;
   bossesDefeated: number;
+  stageId?: string;
+  stageName?: string;
+  actNumber?: number;
+  stageIndex?: number;
+  stageCleared?: boolean;
+}
+
+export interface CampaignSaveState {
+  version: 2;
+  highestUnlockedAct: number;
+  clearedStageIds: string[];
+  selectedAct: number;
+  selectedStageId: string;
+  weapons: WeaponItem[];
+  equippedWeaponId: string;
+  openSlots: Record<number, ModuleItem | null>;
+  cargo: ModuleItem[];
+  defenseGrid: DefenseGridState;
+  cubeCargo: PowerCubeItem[];
+  equippedRelics: Array<DefensiveRelicItem | null>;
+  relicCargo: DefensiveRelicItem[];
+  totalClears: number;
+  totalKills: number;
 }
 
 export interface VisualSettings {

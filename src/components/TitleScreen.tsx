@@ -1,4 +1,4 @@
-import { Eye, Volume2, VolumeX } from 'lucide-react';
+import { Eye, Map, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { SavedProgress, SortieMode, VisualSettings } from '../game/types';
 import { VisualClarityControls } from './VisualClarityControls';
@@ -6,8 +6,11 @@ import { VisualClarityControls } from './VisualClarityControls';
 interface TitleScreenProps {
   sortieMode: SortieMode;
   onChangeSortieMode: (mode: SortieMode) => void;
-  onTakeOff: () => void;
-  onOpenPreflight: () => void;
+  hasSavedCampaign: boolean;
+  highestUnlockedAct: number;
+  clearedStageCount: number;
+  onEnterCampaign: () => void;
+  onResetAndStartCampaign: () => void;
   saved: SavedProgress;
   muted: boolean;
   isTouchDevice: boolean;
@@ -22,8 +25,11 @@ const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jp
 export function TitleScreen({
   sortieMode,
   onChangeSortieMode,
-  onTakeOff,
-  onOpenPreflight,
+  hasSavedCampaign,
+  highestUnlockedAct,
+  clearedStageCount,
+  onEnterCampaign,
+  onResetAndStartCampaign,
   saved,
   muted,
   isTouchDevice,
@@ -33,6 +39,7 @@ export function TitleScreen({
   onChangePlayerOpacity,
 }: TitleScreenProps) {
   const [showVisuals, setShowVisuals] = useState(false);
+  const [confirmNewCampaign, setConfirmNewCampaign] = useState(false);
   const hasCustomVisuals =
     visualSettings.projectileOutlines || visualSettings.playerProjectileOpacity < 0.99;
 
@@ -71,8 +78,6 @@ export function TitleScreen({
       <div className="absolute top-6 right-7 z-20 flex items-center gap-2.5">
         {saved.bestScore > 0 && (
           <div className="hidden sm:flex items-center gap-2 text-xs text-[#E5DEC9]/80 font-mono-tabular mr-1.5">
-            <span>Best Wave {saved.bestWave}</span>
-            <span aria-hidden="true">·</span>
             <span>High Score {saved.bestScore.toLocaleString()}</span>
           </div>
         )}
@@ -116,13 +121,13 @@ export function TitleScreen({
         </button>
       </div>
 
-      {/* Left Focal Anchor: Bespoke SVG Title Lockup + Launch Controls */}
+      {/* Left Focal Anchor: Bespoke SVG Title Lockup + Campaign Launch Controls */}
       <div className="relative z-10 h-full overflow-y-auto flex flex-col justify-between px-6 sm:px-14 py-7 sm:py-10 max-w-[600px]">
         {/* Top quiet aviation logbook line */}
         <div className="flex items-center gap-2.5 text-xs tracking-wide text-[#D4A048]/90">
           <span>360° Bullet-Hell</span>
           <span aria-hidden="true">·</span>
-          <span>Modular Chains</span>
+          <span>Modular Ordnance Campaign</span>
         </div>
 
         {/* Center Title Lockup & Actions */}
@@ -141,7 +146,6 @@ export function TitleScreen({
                 <stop offset="100%" stopColor="#A97428" />
               </linearGradient>
             </defs>
-            {/* Vintage wing rules above emblem */}
             <path
               d="M 8 24 L 164 24 L 178 16 L 282 16 L 296 24 L 452 24"
               fill="none"
@@ -164,7 +168,6 @@ export function TitleScreen({
               WINGHOUND
             </text>
 
-            {/* Bottom riveted horizon rule */}
             <line
               x1="6"
               y1="108"
@@ -178,14 +181,25 @@ export function TitleScreen({
             <circle cx="440" cy="108" r="2.2" fill="#D4A048" />
           </svg>
 
-          <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[42ch] mb-7">
-            Weave through bullet curtains, scoop dropped weapons, and chain modules into sky-clearing combos.
+          <p className="text-[15px] leading-relaxed text-[#E2E8F0]/90 max-w-[42ch] mb-6">
+            Chart sorties across Twilight Airspace and the Cinder Caverns, bank loot on stage clears, and chain modules into sky-clearing builds.
           </p>
 
-          {/* Sortie Mode Selector */}
+          {/* Saved Campaign Status Line */}
+          {hasSavedCampaign && (
+            <div className="mb-5 text-xs font-mono-tabular text-[#CBD5E1] flex items-center gap-2">
+              <span className="text-emerald-300 font-semibold">Saved Logbook</span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span>Act {highestUnlockedAct} Unlocked</span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span>{clearedStageCount} Stages Cleared</span>
+            </div>
+          )}
+
+          {/* Mid-Stage Hangar Rule Selector */}
           <div className="mb-7">
             <div className="text-xs font-medium text-[#9AA5B8] mb-2">
-              Loadout Mode
+              Mid-Stage Bench Rule
             </div>
             <div className="inline-flex items-center p-1 rounded-lg bg-[#151A24]/90 border border-[#D4A048]/25">
               <button
@@ -213,28 +227,42 @@ export function TitleScreen({
             </div>
             <p className="mt-2 text-xs text-[#9AA5B8]">
               {sortieMode === 'open_bench'
-                ? 'Tab mid-flight to swap weapons and chains.'
-                : 'Configure before takeoff; loot banks for refits.'}
+                ? 'Tune banked gear mid-flight; new stage drops unlock on clear.'
+                : 'Lock your build before launch; inspect only mid-stage.'}
             </p>
           </div>
 
-          {/* Primary Launch CTA + Secondary Pre-Flight Hangar link */}
-          <div className="flex flex-wrap items-center gap-3.5">
+          {/* Primary Campaign CTA + Optional Reset */}
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={sortieMode === 'locked_loadout' ? onOpenPreflight : onTakeOff}
-              className="px-7 py-3.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] active:translate-y-[1px] text-[#0B111E] font-semibold text-sm tracking-wide transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-black/35"
+              onClick={onEnterCampaign}
+              className="min-h-[48px] px-7 py-3 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] active:translate-y-[1px] text-[#0B111E] font-semibold text-sm tracking-wide flex items-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-black/35"
             >
-              {sortieMode === 'locked_loadout' ? 'Prepare Loadout' : 'Take Off'}
+              <Map className="w-4 h-4" />
+              <span>{hasSavedCampaign ? 'Continue Campaign' : 'Start Campaign'}</span>
             </button>
 
-            {sortieMode === 'open_bench' && (
+            {hasSavedCampaign && (
               <button
                 type="button"
-                onClick={onOpenPreflight}
-                className="px-5 py-3.5 rounded-lg bg-[#151A24]/90 hover:bg-[#1D2432] border border-[#D4A048]/35 hover:border-[#D4A048]/70 text-[#F4EFE6] font-medium text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => {
+                  if (!confirmNewCampaign) {
+                    setConfirmNewCampaign(true);
+                    return;
+                  }
+                  setConfirmNewCampaign(false);
+                  onResetAndStartCampaign();
+                }}
+                onMouseLeave={() => setConfirmNewCampaign(false)}
+                className={`min-h-[48px] px-4 py-3 rounded-lg border font-medium text-sm flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  confirmNewCampaign
+                    ? 'bg-rose-600/90 border-rose-400 text-white'
+                    : 'bg-[#151A24]/90 hover:bg-[#1D2432] border-[#333A48] hover:border-rose-400/60 text-[#CBD5E1]'
+                }`}
               >
-                Hangar
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{confirmNewCampaign ? 'Confirm Reset' : 'New Campaign'}</span>
               </button>
             )}
           </div>

@@ -1,14 +1,25 @@
 import { ProjectileArchetype } from './types';
 
-export type EnemyBulletStyle = 'crimson_orb' | 'magenta_needle' | 'amber_yarn' | 'boss_diamond';
+export type EnemyBulletStyle =
+  | 'crimson_orb'
+  | 'magenta_needle'
+  | 'amber_yarn'
+  | 'boss_diamond'
+  | 'venom_orb'
+  | 'silk_bolus'
+  | 'crystal_fang';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
   | 'tabby_scout'
   | 'calico_bomber'
   | 'siamese_sniper'
+  | 'spider_skitter'
+  | 'spider_weaver'
+  | 'spider_fang'
   | 'treasure_cat'
-  | 'boss_zeppelin';
+  | 'boss_zeppelin'
+  | 'boss_arachne';
 
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
@@ -66,6 +77,30 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  spider_skitter: {
+    src: './src/assets/images/spider_skitter_cat_1795944669194.jpg',
+    maxDim: 256,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  spider_weaver: {
+    src: './src/assets/images/spider_weaver_cat_1795944669742.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  spider_fang: {
+    src: './src/assets/images/spider_fang_cat_1795944670751.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.56,
+  },
+  boss_arachne: {
+    src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -496,19 +531,19 @@ function traceEnemyShapePath(
   ctx: CanvasRenderingContext2D,
   style: EnemyBulletStyle
 ): void {
-  if (style === 'crimson_orb') {
+  if (style === 'crimson_orb' || style === 'venom_orb') {
     ctx.beginPath();
     ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
-  } else if (style === 'magenta_needle') {
+  } else if (style === 'magenta_needle' || style === 'crystal_fang') {
     ctx.beginPath();
-    ctx.moveTo(9.5, 0);
-    ctx.lineTo(-3, -4);
-    ctx.lineTo(-7.5, 0);
-    ctx.lineTo(-3, 4);
+    ctx.moveTo(9.8, 0);
+    ctx.lineTo(-3, -4.1);
+    ctx.lineTo(-7.8, 0);
+    ctx.lineTo(-3, 4.1);
     ctx.closePath();
-  } else if (style === 'amber_yarn') {
+  } else if (style === 'amber_yarn' || style === 'silk_bolus') {
     ctx.beginPath();
-    ctx.arc(0, 0, 7.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
   } else {
     ctx.beginPath();
     ctx.moveTo(8.5, 0);
@@ -538,6 +573,18 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0, 'rgba(251, 146, 60, 0.95)');
     glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.42)');
     glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  } else if (style === 'venom_orb') {
+    glow.addColorStop(0, 'rgba(251, 113, 133, 0.95)');
+    glow.addColorStop(0.52, 'rgba(245, 158, 11, 0.44)');
+    glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  } else if (style === 'silk_bolus') {
+    glow.addColorStop(0, 'rgba(232, 121, 249, 0.92)');
+    glow.addColorStop(0.55, 'rgba(168, 85, 247, 0.44)');
+    glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+  } else if (style === 'crystal_fang') {
+    glow.addColorStop(0, 'rgba(244, 114, 182, 0.95)');
+    glow.addColorStop(0.55, 'rgba(192, 38, 211, 0.46)');
+    glow.addColorStop(1, 'rgba(192, 38, 211, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
     glow.addColorStop(0.55, 'rgba(225, 29, 72, 0.45)');
@@ -553,7 +600,6 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
   ctx.translate(cx, cy);
 
   if (style === 'crimson_orb') {
-    // High-contrast crimson bell-orb shot
     ctx.fillStyle = '#FB3640';
     traceEnemyShapePath(ctx, style);
     ctx.fill();
@@ -564,8 +610,18 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'venom_orb') {
+    ctx.fillStyle = '#F43F5E';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
   } else if (style === 'magenta_needle') {
-    // Siamese razor-claw dart
     ctx.fillStyle = '#F0ABFC';
     traceEnemyShapePath(ctx, style);
     ctx.fill();
@@ -573,8 +629,22 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.ellipse(1, 0, 4.6, 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'crystal_fang') {
+    ctx.fillStyle = '#E879F9';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#581C87';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(6.5, 0);
+    ctx.lineTo(-1, -2);
+    ctx.lineTo(-4.5, 0);
+    ctx.lineTo(-1, 2);
+    ctx.closePath();
+    ctx.fill();
   } else if (style === 'amber_yarn') {
-    // Glowing tangled yarn-bomb orb (Calico Bomber signature!)
     ctx.fillStyle = '#EA580C';
     traceEnemyShapePath(ctx, style);
     ctx.fill();
@@ -590,8 +660,23 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'silk_bolus') {
+    ctx.fillStyle = '#A855F7';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#F5D0FE';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(5, 0);
+    ctx.moveTo(0, -5);
+    ctx.lineTo(0, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    // Boss high-visibility crimson diamond with bright ivory center
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
     ctx.fill();
@@ -605,7 +690,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.fill();
   }
 
-  // Optional subtle shape-hugging hostile red outline (preserves yarn/needle/diamond identity)
+  // Optional subtle shape-hugging hostile red outline
   if (outlined) {
     traceEnemyShapePath(ctx, style);
     ctx.strokeStyle = 'rgba(248, 113, 113, 0.74)';
@@ -647,6 +732,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     magenta_needle: bakeEnemyStamp('magenta_needle', false),
     amber_yarn: bakeEnemyStamp('amber_yarn', false),
     boss_diamond: bakeEnemyStamp('boss_diamond', false),
+    venom_orb: bakeEnemyStamp('venom_orb', false),
+    silk_bolus: bakeEnemyStamp('silk_bolus', false),
+    crystal_fang: bakeEnemyStamp('crystal_fang', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -654,6 +742,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     magenta_needle: bakeEnemyStamp('magenta_needle', true),
     amber_yarn: bakeEnemyStamp('amber_yarn', true),
     boss_diamond: bakeEnemyStamp('boss_diamond', true),
+    venom_orb: bakeEnemyStamp('venom_orb', true),
+    silk_bolus: bakeEnemyStamp('silk_bolus', true),
+    crystal_fang: bakeEnemyStamp('crystal_fang', true),
   };
 
   const units = createUnitSprites();

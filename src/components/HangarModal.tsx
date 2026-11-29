@@ -1,5 +1,6 @@
-import { Crosshair, Lock, Shield } from 'lucide-react';
+import { Crosshair, Lock, Package, Shield } from 'lucide-react';
 import { useState } from 'react';
+import type { CollectedLootPayload } from '../game/engine';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -8,6 +9,7 @@ import {
   ModuleItem,
   ModuleKind,
   PowerCubeItem,
+  RARITY_META,
   SortieMode,
   VisualSettings,
   WeaponItem,
@@ -21,25 +23,28 @@ import { VisualClarityControls } from './VisualClarityControls';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
+  isMidStageHangar: boolean;
   sortieMode: SortieMode;
   areaLevel: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
   cargo: ModuleItem[];
+  pendingStageLoot: CollectedLootPayload[];
   castPlan: CastPlan;
   defenseGrid: DefenseGridState;
   cubeCargo: PowerCubeItem[];
   equippedRelics: Array<DefensiveRelicItem | null>;
   relicCargo: DefensiveRelicItem[];
   defenseProfile: CompiledDefenseProfile;
-  useDefenseTestKit: boolean;
-  onToggleDefenseTestKit?: () => void;
   onSelectWeapon: (weaponId: string) => void;
   onAssignSlot: (slotIndex: number, moduleId: string) => void;
   onSwapSlots: (fromSlot: number, toSlot: number) => void;
   onUnequipSlot: (slotIndex: number) => void;
   onQuickEquipModule: (moduleId: string) => void;
+  onScrapWeapon: (weaponId: string) => void;
+  onScrapModule: (moduleId: string) => void;
+  onScrapCube: (cubeId: string) => void;
   onAssignCubeCell: (cellIndex: number, cubeId: string) => void;
   onSwapCubeCells: (fromIndex: number, toIndex: number) => void;
   onUnequipCubeCell: (cellIndex: number) => void;
@@ -51,6 +56,7 @@ interface HangarModalProps {
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
   onClose: () => void;
+  launchLabel?: string;
   onLaunchSortie?: () => void;
 }
 
@@ -59,24 +65,27 @@ const PILOT_PORTRAIT_URL =
 
 export function HangarModal({
   mode,
+  isMidStageHangar,
   areaLevel,
   weapons,
   equippedWeapon,
   openSlots,
   cargo,
+  pendingStageLoot,
   castPlan,
   defenseGrid,
   cubeCargo,
   equippedRelics,
   relicCargo,
   defenseProfile,
-  useDefenseTestKit,
-  onToggleDefenseTestKit,
   onSelectWeapon,
   onAssignSlot,
   onSwapSlots,
   onUnequipSlot,
   onQuickEquipModule,
+  onScrapWeapon,
+  onScrapModule,
+  onScrapCube,
   onAssignCubeCell,
   onSwapCubeCells,
   onUnequipCubeCell,
@@ -88,6 +97,7 @@ export function HangarModal({
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
   onClose,
+  launchLabel,
   onLaunchSortie,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
@@ -105,6 +115,16 @@ export function HangarModal({
     setSelectedCargoId(null);
     setPinnedInspectModule(null);
     onSelectWeapon(weaponId);
+  };
+
+  const handleScrapModule = (moduleId: string) => {
+    if (selectedCargoId === moduleId) {
+      setSelectedCargoId(null);
+    }
+    if (pinnedInspectModule?.id === moduleId) {
+      setPinnedInspectModule(null);
+    }
+    onScrapModule(moduleId);
   };
 
   const handleSlotClick = (slotIndex: number) => {
@@ -212,10 +232,12 @@ export function HangarModal({
               </h2>
               <span className="text-xs text-[#9AA5B8]">
                 {mode === 'preflight'
-                  ? 'Pre-Flight'
+                  ? 'Campaign Base'
                   : mode === 'mid_run_locked'
-                    ? 'Locked'
-                    : 'Mid-Flight'}
+                    ? 'Locked in Flight'
+                    : isMidStageHangar
+                      ? 'Mid-Stage Bench'
+                      : 'Post-Stage Refit'}
               </span>
             </div>
           </div>
@@ -257,13 +279,23 @@ export function HangarModal({
               </button>
             </div>
 
+            {mode === 'preflight' && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Back to Map
+              </button>
+            )}
+
             {mode === 'preflight' && onLaunchSortie ? (
               <button
                 type="button"
                 onClick={onLaunchSortie}
                 className="min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
-                Launch
+                {launchLabel ?? 'Launch'}
               </button>
             ) : (
               <button
@@ -271,7 +303,7 @@ export function HangarModal({
                 onClick={onClose}
                 className="min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
-                Resume
+                {isMidStageHangar ? 'Resume' : 'Done'}
               </button>
             )}
           </div>
@@ -282,13 +314,54 @@ export function HangarModal({
           {readOnly && (
             <div className="px-3.5 py-2 rounded-lg bg-[#1A202E] border border-[#D4A048]/35 text-xs text-[#CBD5E1] flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
-              <span>Loadout locked in flight — collected gear banks for after the boss.</span>
+              <span>Loadout locked in flight — collected stage spoils bank once the stage is cleared.</span>
+            </div>
+          )}
+
+          {/* Mid-Stage Pending Spoils Notice (Read-Only, Un-equippable until Stage Clear) */}
+          {isMidStageHangar && pendingStageLoot.length > 0 && (
+            <div className="px-3.5 py-2.5 rounded-lg bg-[#151B28] border border-amber-500/40 text-xs space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Stage Spoils Held ({pendingStageLoot.length}) — Equippable Once Stage Clears
+                  </span>
+                </span>
+                <span className="text-[#9AA5B8] text-[11px]">
+                  Lost if shot down
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono-tabular text-[#CBD5E1]">
+                {pendingStageLoot.map((item, i) => {
+                  const rarity =
+                    item.kind === 'weapon'
+                      ? item.weapon.rarity
+                      : item.kind === 'module'
+                        ? item.module.rarity
+                        : item.kind === 'cube'
+                          ? item.cube.rarity
+                          : 'mythic';
+                  const name =
+                    item.kind === 'weapon'
+                      ? item.weapon.name
+                      : item.kind === 'module'
+                        ? item.module.name
+                        : item.kind === 'cube'
+                          ? item.cube.name
+                          : item.relic.name;
+                  return (
+                    <span key={i} className={RARITY_META[rarity].textClass}>
+                      {name}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           )}
 
           {activeBay === 'defense' ? (
             <DefenseBay
-              mode={mode}
               readOnly={readOnly}
               areaLevel={areaLevel}
               grid={defenseGrid}
@@ -296,12 +369,11 @@ export function HangarModal({
               equippedRelics={equippedRelics}
               relicCargo={relicCargo}
               profile={defenseProfile}
-              useTestKit={useDefenseTestKit}
-              onToggleTestKit={onToggleDefenseTestKit}
               onAssignCubeCell={onAssignCubeCell}
               onSwapCubeCells={onSwapCubeCells}
               onUnequipCubeCell={onUnequipCubeCell}
               onQuickEquipCube={onQuickEquipCube}
+              onScrapCube={onScrapCube}
               onAssignRelicSlot={onAssignRelicSlot}
               onUnequipRelicSlot={onUnequipRelicSlot}
               onQuickEquipRelic={onQuickEquipRelic}
@@ -313,6 +385,7 @@ export function HangarModal({
                 equippedWeapon={equippedWeapon}
                 readOnly={readOnly}
                 onSelectWeapon={handleSelectWeapon}
+                onScrapWeapon={onScrapWeapon}
               />
 
               <OrdnanceChainBench
@@ -343,6 +416,7 @@ export function HangarModal({
                 readOnly={readOnly}
                 selectedCargoId={selectedCargoId}
                 onCargoClick={handleCargoClick}
+                onScrapModule={handleScrapModule}
                 onSetDragPayload={setDragPayload}
                 onHoverModule={setHoveredModule}
               />

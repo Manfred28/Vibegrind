@@ -38,6 +38,11 @@ export type EnemyAttackKind =
   | 'tabby_pellet'
   | 'calico_bomb'
   | 'siamese_needle'
+  | 'spider_lunge'
+  | 'spider_venom'
+  | 'spider_web'
+  | 'spider_fang'
+  | 'arachne_heavy'
   | 'boss_spread'
   | 'boss_heavy'
   | 'body_collision';
@@ -67,6 +72,36 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     baseAccuracy: 560,
     isHeavy: true,
     isBoss: false,
+  },
+  spider_lunge: {
+    baseDamage: 28,
+    baseAccuracy: 490,
+    isHeavy: true,
+    isBoss: false,
+  },
+  spider_venom: {
+    baseDamage: 16,
+    baseAccuracy: 430,
+    isHeavy: false,
+    isBoss: false,
+  },
+  spider_web: {
+    baseDamage: 22,
+    baseAccuracy: 450,
+    isHeavy: false,
+    isBoss: false,
+  },
+  spider_fang: {
+    baseDamage: 42,
+    baseAccuracy: 550,
+    isHeavy: true,
+    isBoss: false,
+  },
+  arachne_heavy: {
+    baseDamage: 46,
+    baseAccuracy: 530,
+    isHeavy: true,
+    isBoss: true,
   },
   boss_spread: {
     baseDamage: 24,

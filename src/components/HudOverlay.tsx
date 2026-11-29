@@ -80,19 +80,33 @@ export function HudOverlay({
   const encounterStrip = (
     <>
       {hud.boss && (
-        <div className="w-full bg-[#151A24]/92 border border-rose-500/50 rounded-lg px-3 sm:px-4 py-2">
+        <div
+          className={`w-full bg-[#151A24]/92 border rounded-lg px-3 sm:px-4 py-2 ${
+            hud.boss.isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
             <span className="font-display font-semibold text-[#F4EFE6] truncate">
+              {hud.boss.isMiniboss ? 'Miniboss · ' : ''}
               {hud.boss.name}
             </span>
-            <span className="font-mono-tabular text-rose-300 shrink-0">
-              Lv {hud.boss.level} · P{hud.boss.phase}/3 ·{' '}
+            <span
+              className={`font-mono-tabular shrink-0 ${
+                hud.boss.isMiniboss ? 'text-amber-300' : 'text-rose-300'
+              }`}
+            >
+              Lv {hud.boss.level}
+              {!hud.boss.isMiniboss ? ` · P${hud.boss.phase}/3` : ''} ·{' '}
               {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
             </span>
           </div>
           <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-rose-600 to-amber-400 transition-[width] duration-75"
+              className={`h-full transition-[width] duration-75 ${
+                hud.boss.isMiniboss
+                  ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                  : 'bg-gradient-to-r from-rose-600 to-amber-400'
+              }`}
               style={{
                 width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
               }}
@@ -217,14 +231,14 @@ export function HudOverlay({
       {hud.bossLootWindowSec > 0 && (
         <div className="pointer-events-auto mt-1.5 flex items-center gap-2.5 bg-[#151A24]/95 border border-emerald-400/60 rounded-lg px-3 py-1.5 text-xs">
           <span className="text-emerald-300 font-semibold font-mono-tabular">
-            Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
+            Scoop Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
           </span>
           <button
             type="button"
             onClick={onFinishBossLootEarly}
             className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
           >
-            Finish
+            Bank & Clear
           </button>
         </div>
       )}
@@ -242,181 +256,184 @@ export function HudOverlay({
       {/* TOP STACK: Row 1 (Defense Left · Desktop Center · Actions Right) + Row 2 (Mobile Encounter Bar) */}
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-2 sm:gap-4">
-        {/* Top-Left Cluster: Energy Shield + Hull HP + Armor/Evasion + Wave/Score */}
-        <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[176px] sm:min-w-[248px]">
-          {/* Energy Shield Bar (shown whenever airframe has Max ES > 0) */}
-          {hud.maxShield > 0 && (
+          {/* Top-Left Cluster: Stage + Energy Shield + Hull HP + Armor/Evasion + Wave/Score */}
+          <div className="bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 min-w-[184px] sm:min-w-[260px]">
+            <div className="flex items-center justify-between gap-2 text-[10px] sm:text-[11px] font-mono-tabular text-[#9AA5B8] mb-1">
+              <span className="text-[#F4EFE6] font-semibold truncate max-w-[160px] sm:max-w-[190px]">
+                {hud.stageLabel}
+              </span>
+              <span className="text-amber-300 shrink-0">Lv {hud.waveEnemyLevel}</span>
+            </div>
+
+            {/* Energy Shield Bar (shown whenever airframe has Max ES > 0) */}
+            {hud.maxShield > 0 && (
+              <div className="mb-1.5">
+                <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px] sm:text-[11px]">
+                  <span className="font-medium text-sky-300">
+                    Shield
+                    {hud.shieldRecharging && (
+                      <span className="ml-1 text-sky-200 animate-pulse">↑</span>
+                    )}
+                  </span>
+                  <span className="font-mono-tabular font-semibold text-sky-200">
+                    {hud.shield}/{hud.maxShield}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#182538] overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.shieldRecharging
+                        ? 'bg-gradient-to-r from-sky-400 to-cyan-200'
+                        : 'bg-sky-400'
+                    }`}
+                    style={{ width: `${esPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Continuous Scalable Hull HP Bar */}
             <div className="mb-1.5">
               <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px] sm:text-[11px]">
-                <span className="font-medium text-sky-300">
-                  Shield
-                  {hud.shieldRecharging && (
-                    <span className="ml-1 text-sky-200 animate-pulse">↑</span>
-                  )}
-                </span>
-                <span className="font-mono-tabular font-semibold text-sky-200">
-                  {hud.shield}/{hud.maxShield}
+                <span className="font-medium text-[#CBD5E1]">Hull</span>
+                <span className={`font-mono-tabular font-semibold ${hullStateColor}`}>
+                  {hud.hp}/{hud.maxHp}
                 </span>
               </div>
-              <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#182538] overflow-hidden">
+              <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
                 <div
                   className={`h-full transition-[width] duration-75 ${
-                    hud.shieldRecharging
-                      ? 'bg-gradient-to-r from-sky-400 to-cyan-200'
-                      : 'bg-sky-400'
+                    hpPct <= 25
+                      ? 'bg-rose-500'
+                      : hpPct <= 55
+                        ? 'bg-amber-400'
+                        : 'bg-gradient-to-r from-rose-600 to-amber-500'
                   }`}
-                  style={{ width: `${esPct}%` }}
+                  style={{ width: `${hpPct}%` }}
                 />
               </div>
             </div>
-          )}
 
-          {/* Continuous Scalable Hull HP Bar */}
-          <div className="mb-1.5">
-            <div className="flex items-center justify-between gap-2 mb-0.5 text-[10px] sm:text-[11px]">
-              <span className="font-medium text-[#CBD5E1]">Hull</span>
-              <span className={`font-mono-tabular font-semibold ${hullStateColor}`}>
-                {hud.hp}/{hud.maxHp}
-              </span>
-            </div>
-            <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
-              <div
-                className={`h-full transition-[width] duration-75 ${
-                  hpPct <= 25
-                    ? 'bg-rose-500'
-                    : hpPct <= 55
-                      ? 'bg-amber-400'
-                      : 'bg-gradient-to-r from-rose-600 to-amber-500'
-                }`}
-                style={{ width: `${hpPct}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Compact Armor / Evasion / Active Relic Cooldowns Strip */}
-          {(hud.armor > 0 || hud.evasion > 0 || hud.hasAegisFuse || hud.hasSilkScarf) && (
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-tabular mb-1.5">
-              {hud.armor > 0 && (
-                <span className="text-amber-300">ARM {hud.armorLightMitPct}%</span>
-              )}
-              {hud.evasion > 0 && (
-                <span className="text-emerald-300">EVA {hud.evadePct}%</span>
-              )}
-              {hud.hasAegisFuse && (
-                <span className={hud.aegisCooldownSec <= 0 ? 'text-sky-300' : 'text-[#64748B]'}>
-                  {hud.aegisCooldownSec <= 0 ? 'AEGIS' : `AEGIS ${Math.ceil(hud.aegisCooldownSec)}s`}
-                </span>
-              )}
-              {hud.hasSilkScarf && (
-                <span className={hud.scarfCooldownSec <= 0 ? 'text-emerald-300' : 'text-[#64748B]'}>
-                  {hud.scarfCooldownSec <= 0 ? 'SCARF' : `SCARF ${Math.ceil(hud.scarfCooldownSec)}s`}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#CBD5E1] font-mono-tabular">
-            <span className="text-[#F4EFE6] font-semibold">
-              {hud.isEndless ? `W${hud.wave}` : `W${hud.wave}/5`}
-            </span>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="text-amber-300 font-semibold">
-              <span className="hidden sm:inline">Area </span>Lv {hud.waveEnemyLevel}
-            </span>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="hidden sm:inline">Hostiles {hud.enemiesRemaining}</span>
-            <span className="sm:hidden">{hud.enemiesRemaining} left</span>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="text-[#F5B041]">{hud.score.toLocaleString()}</span>
-          </div>
-        </div>
-
-        {/* Desktop Top-Center: Boss Dreadnought Bar OR Active Wave Modifier OR Wave Banner */}
-        <div className="hidden sm:flex flex-1 flex-col items-center max-w-[480px] min-w-0">
-          {encounterStrip}
-        </div>
-
-        {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile) */}
-        <div className="pointer-events-auto relative flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenHangar}
-            className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg bg-[#151A24]/92 border border-[#D4A048]/45 hover:border-[#D4A048] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {sortieMode === 'locked_loadout' ? (
-              <Lock className="w-3.5 h-3.5 text-[#D4A048]" />
-            ) : (
-              <Wrench className="w-3.5 h-3.5 text-[#D4A048]" />
-            )}
-            <span>
-              {sortieMode === 'locked_loadout' ? 'Inspect' : 'Hangar'}
-            </span>
-            {!isTouchDevice && (
-              <span className="hidden sm:inline text-[#9AA5B8]">(Tab)</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowVisuals((prev) => !prev)}
-            aria-label="Bullet outlines and opacity settings"
-            aria-expanded={showVisuals}
-            title="Bullet Outlines & Player Shot Opacity"
-            className={`min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-[#151A24]/92 border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              showVisuals || hasCustomVisuals
-                ? 'border-emerald-400/75 text-emerald-300'
-                : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Visuals</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
-          <button
-            type="button"
-            onClick={onTogglePause}
-            aria-label="Pause game"
-            className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
-          >
-            <Pause className="w-4 h-4" />
-          </button>
-
-          {showVisuals && (
-            <div className="absolute right-0 top-full mt-2 w-[272px] sm:w-[290px] rounded-xl bg-[#111622]/96 border border-[#D4A048]/45 shadow-2xl shadow-black/70 p-3.5 z-30">
-              <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252D3D]">
-                <span className="text-xs font-semibold text-[#F5B041]">
-                  Bullet Visuals
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowVisuals(false)}
-                  className="text-[11px] text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
-                >
-                  Done
-                </button>
+            {/* Compact Armor / Evasion / Active Relic Cooldowns Strip */}
+            {(hud.armor > 0 || hud.evasion > 0 || hud.hasAegisFuse || hud.hasSilkScarf) && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-tabular mb-1.5">
+                {hud.armor > 0 && (
+                  <span className="text-amber-300">ARM {hud.armorLightMitPct}%</span>
+                )}
+                {hud.evasion > 0 && (
+                  <span className="text-emerald-300">EVA {hud.evadePct}%</span>
+                )}
+                {hud.hasAegisFuse && (
+                  <span className={hud.aegisCooldownSec <= 0 ? 'text-sky-300' : 'text-[#64748B]'}>
+                    {hud.aegisCooldownSec <= 0 ? 'AEGIS' : `AEGIS ${Math.ceil(hud.aegisCooldownSec)}s`}
+                  </span>
+                )}
+                {hud.hasSilkScarf && (
+                  <span className={hud.scarfCooldownSec <= 0 ? 'text-emerald-300' : 'text-[#64748B]'}>
+                    {hud.scarfCooldownSec <= 0 ? 'SCARF' : `SCARF ${Math.ceil(hud.scarfCooldownSec)}s`}
+                  </span>
+                )}
               </div>
-              <VisualClarityControls
-                settings={visualSettings}
-                onToggleOutlines={onToggleProjectileOutlines}
-                onChangeOpacity={onChangePlayerOpacity}
-                compact
-                idPrefix="hud"
-              />
+            )}
+
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-[#CBD5E1] font-mono-tabular">
+              <span className="text-[#F4EFE6] font-semibold">
+                W{hud.wave}/{hud.totalWaves}
+              </span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="hidden sm:inline">Hostiles {hud.enemiesRemaining}</span>
+              <span className="sm:hidden">{hud.enemiesRemaining} left</span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="text-[#F5B041]">{hud.score.toLocaleString()}</span>
             </div>
-          )}
-        </div>
+          </div>
+
+          {/* Desktop Top-Center: Boss/Miniboss Bar OR Active Wave Modifier OR Wave Banner */}
+          <div className="hidden sm:flex flex-1 flex-col items-center max-w-[480px] min-w-0">
+            {encounterStrip}
+          </div>
+
+          {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile) */}
+          <div className="pointer-events-auto relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenHangar}
+              className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-lg bg-[#151A24]/92 border border-[#D4A048]/45 hover:border-[#D4A048] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {sortieMode === 'locked_loadout' ? (
+                <Lock className="w-3.5 h-3.5 text-[#D4A048]" />
+              ) : (
+                <Wrench className="w-3.5 h-3.5 text-[#D4A048]" />
+              )}
+              <span>
+                {sortieMode === 'locked_loadout' ? 'Inspect' : 'Hangar'}
+              </span>
+              {!isTouchDevice && (
+                <span className="hidden sm:inline text-[#9AA5B8]">(Tab)</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowVisuals((prev) => !prev)}
+              aria-label="Bullet outlines and opacity settings"
+              aria-expanded={showVisuals}
+              title="Bullet Outlines & Player Shot Opacity"
+              className={`min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-[#151A24]/92 border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                showVisuals || hasCustomVisuals
+                  ? 'border-emerald-400/75 text-emerald-300'
+                  : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Visuals</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onTogglePause}
+              aria-label="Pause game"
+              className="flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-[#151A24]/92 border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+            >
+              <Pause className="w-4 h-4" />
+            </button>
+
+            {showVisuals && (
+              <div className="absolute right-0 top-full mt-2 w-[272px] sm:w-[290px] rounded-xl bg-[#111622]/96 border border-[#D4A048]/45 shadow-2xl shadow-black/70 p-3.5 z-30">
+                <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252D3D]">
+                  <span className="text-xs font-semibold text-[#F5B041]">
+                    Bullet Visuals
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowVisuals(false)}
+                    className="text-[11px] text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+                <VisualClarityControls
+                  settings={visualSettings}
+                  onToggleOutlines={onToggleProjectileOutlines}
+                  onChangeOpacity={onChangePlayerOpacity}
+                  compact
+                  idPrefix="hud"
+                />
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Mobile Row 2: Full-width Boss Bar / Wave Modifier / Wave Banner (never squeezed to 0px) */}
+        {/* Mobile Row 2: Full-width Boss/Miniboss Bar / Wave Modifier / Wave Banner */}
         {hasEncounterStrip && (
           <div className="sm:hidden mt-1.5 w-full flex flex-col items-center gap-1">
             {encounterStrip}
@@ -424,9 +441,9 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* BOTTOM BAR: Live Weapon Chain Strip (Desktop) + Touch Focus Toggle & Loot Notices */}
+      {/* BOTTOM BAR: Live Weapon Chain Strip (Desktop) + Touch Focus Toggle & Pending Spoils */}
       <div className="flex items-end justify-between gap-3">
-        {/* Bottom-Left: Full Weapon Chain Strip on desktop/tablet; unobtrusive compact indicator on small phones */}
+        {/* Bottom-Left: Full Weapon Chain Strip on desktop/tablet */}
         <div className="hidden md:block bg-[#111622]/88 border border-[#D4A048]/30 rounded-lg px-3.5 py-2.5 max-w-[580px]">
           <div className="flex items-center justify-between gap-3 mb-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -481,9 +498,7 @@ export function HudOverlay({
                       {mod ? mod.shortCode : '—'}
                     </span>
                     {depth > 0 && mod && (
-                      <span className="text-[8px] text-sky-300">
-                        T{depth}
-                      </span>
+                      <span className="text-[8px] text-sky-300">T{depth}</span>
                     )}
                   </div>
                   {mod && (
@@ -498,11 +513,11 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Mobile Left-Zone Quiet Status Strip (never blocks left-thumb virtual joystick!) */}
+        {/* Mobile Left-Zone Quiet Status Strip */}
         <div className="md:hidden flex items-center gap-1.5 text-[11px] font-mono-tabular text-[#CBD5E1]/90 bg-[#111622]/78 border border-[#333A48]/80 rounded-md px-2.5 py-1">
           <ItemLevelBadge level={weapon.itemLevel} size="xs" />
           <span aria-hidden="true" className="text-[#64748B]">·</span>
-          <span>Loot {hud.lootCollectedCount}</span>
+          <span>Pending {hud.pendingStageLootCount}</span>
           {hud.dropsOnField > 0 && (
             <>
               <span aria-hidden="true" className="text-[#64748B]">·</span>
@@ -511,17 +526,9 @@ export function HudOverlay({
               </span>
             </>
           )}
-          {hud.overchargeEvents > 0 && (
-            <>
-              <span aria-hidden="true" className="text-[#64748B]">·</span>
-              <span className="text-emerald-300 font-semibold">
-                OC ×{hud.overchargeEvents}
-              </span>
-            </>
-          )}
         </div>
 
-        {/* Bottom-Right: Pickup Toasts + Touch Focus Toggle Button */}
+        {/* Bottom-Right: Pickup Toasts + Pending Spoils Counter + Touch Focus Toggle */}
         <div className="flex flex-col items-end gap-2 max-w-[320px]">
           {toasts.slice(-2).map((t) => {
             const meta = RARITY_META[t.rarity];
@@ -551,14 +558,17 @@ export function HudOverlay({
           })}
 
           <div className="flex items-center gap-2">
-            {/* Desktop Loot Counter */}
+            {/* Desktop Pending Spoils Counter (reminds drops bank on clear) */}
             <div className="hidden md:flex bg-[#111622]/85 border border-[#333A48] rounded-md px-3 py-1.5 text-[11px] font-mono-tabular text-[#CBD5E1] items-center gap-2">
-              <span>Collected {hud.lootCollectedCount}</span>
+              <span>
+                Pending Spoils{' '}
+                <strong className="text-[#F4EFE6]">{hud.pendingStageLootCount}</strong>
+              </span>
               {hud.dropsOnField > 0 && (
                 <>
                   <span aria-hidden="true" className="text-[#64748B]">·</span>
                   <span className="text-amber-300 font-semibold">
-                    {hud.dropsOnField} Unclaimed in Sky
+                    {hud.dropsOnField} Unclaimed
                   </span>
                 </>
               )}

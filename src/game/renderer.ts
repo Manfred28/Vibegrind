@@ -186,7 +186,7 @@ function renderSkyArena(
   ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 190, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Drifting twilight & warm golden cloud banks
+  // Drifting twilight clouds or cavern crystal mist
   for (const c of world.clouds) {
     ctx.fillStyle = c.warm
       ? `rgba(${biome.warmCloudRgb}, ${c.alpha})`
@@ -194,6 +194,34 @@ function renderSkyArena(
     ctx.beginPath();
     ctx.ellipse(c.x, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Subtle Cinder Caverns crystalline ceiling/wall facets along extreme edges (preserves 60% dark arena clarity)
+  if (biome.style === 'cavern') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(88, 28, 135, 0.14)';
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.16)';
+    ctx.lineWidth = 1;
+    const clusters = [
+      [84, 0, 48, 34],
+      [340, 0, 62, 26],
+      [940, 0, 58, 30],
+      [1190, 0, 52, 36],
+      [110, WORLD_H, 54, -28],
+      [1160, WORLD_H, 60, -32],
+    ];
+    for (const [cx, cy, w, h] of clusters) {
+      ctx.beginPath();
+      ctx.moveTo(cx - w, cy);
+      ctx.lineTo(cx - w * 0.25, cy + h);
+      ctx.lineTo(cx + w * 0.15, cy + h * 0.6);
+      ctx.lineTo(cx + w * 0.55, cy + h * 0.92);
+      ctx.lineTo(cx + w, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 }
 
@@ -535,8 +563,26 @@ function renderEnemies(
       ctx.restore();
     }
 
-    // Elite brass halo ring beneath ace felines
-    if (e.isElite && !handler.isBoss) {
+    // Miniboss double gold-crimson crown ring OR Elite brass halo ring
+    if (e.isMiniboss && !handler.isBoss) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 0.85);
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(-world.totalTime * 1.6);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.82)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.isElite && !handler.isBoss) {
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(-world.totalTime * 0.9);
@@ -549,7 +595,7 @@ function renderEnemies(
       ctx.restore();
     }
 
-    // Archetype underlay (sniper sightline telegraph, golden bullion aura, etc.)
+    // Archetype underlay (sniper sightline telegraph, lunge vector, golden bullion aura, etc.)
     handler.drawUnderlay?.(ctx, e, world.totalTime, world.projectileOutlines);
 
     // Subtle glowing ember ring beneath Ignited cats (Incendiary Flare feedback)
@@ -587,8 +633,8 @@ function renderEnemies(
 
     ctx.restore();
 
-    // Compact HP bar & Enemy Level readout
-    if (!handler.isBoss) {
+    // Compact HP bar & Enemy Level readout (Act Bosses & Minibosses use the top HUD Boss bar)
+    if (!handler.isBoss && !e.isMiniboss) {
       const isTreasure = e.kind === 'treasure_cat';
       const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
       const bx = e.x - bw * 0.5;
@@ -1017,7 +1063,12 @@ function renderEnemyBullets(
     const stamp = enemySet[b.style];
     const half = stamp.width * 0.5;
 
-    if (b.style === 'crimson_orb' || b.style === 'amber_yarn') {
+    if (
+      b.style === 'crimson_orb' ||
+      b.style === 'amber_yarn' ||
+      b.style === 'venom_orb' ||
+      b.style === 'silk_bolus'
+    ) {
       ctx.drawImage(stamp, b.x - half, b.y - half);
     } else {
       ctx.save();
