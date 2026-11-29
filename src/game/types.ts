@@ -8,9 +8,12 @@ export type ProjectileArchetype =
   | 'flare'
   | 'arc'
   | 'sawtooth'
-  | 'napalm';
+  | 'napalm'
+  | 'glaive'
+  | 'mine'
+  | 'vortex';
 
-export type TriggerEvent = 'onHit' | 'onKill' | 'onTimer';
+export type TriggerEvent = 'onHit' | 'onKill' | 'onTimer' | 'onCrit' | 'onExpire';
 
 export type MulticastPattern = 'single' | 'fan' | 'ring';
 
@@ -117,6 +120,16 @@ export interface ModuleItem {
   zoneDuration?: number;
   zoneDpsMult?: number;
   zoneTickInterval?: number;
+  // Boomerang / Sky-Mine / Gravity Vortex signature mechanics
+  returnApexSec?: number;
+  returnDamageBonus?: number;
+  mineArmDelay?: number;
+  mineTriggerRadius?: number;
+  vortexRadius?: number;
+  vortexDuration?: number;
+  vortexPullSpeed?: number;
+  vortexDpsMult?: number;
+  vortexBossBonusMult?: number;
   // Modifier stats
   applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
   damageMult?: number;
@@ -125,6 +138,13 @@ export interface ModuleItem {
   bounceAdd?: number;
   homingAdd?: number; // rad/s turn rate
   spreadAddDeg?: number;
+  spreadMult?: number;
+  critChanceAdd?: number;
+  critMultAdd?: number;
+  lifetimeMult?: number;
+  aoeMult?: number;
+  forkCount?: number;
+  forkDamageMult?: number;
   // Multicast stats
   castCount?: number;
   castPattern?: MulticastPattern;
@@ -151,6 +171,8 @@ export interface WeaponItem {
   name: string;
   subtitle: string;
   totalSlots: number;
+  /** Optional chassis slot offset relative to standard frames (e.g. -1 or -2 for compact heavy-stat frames). */
+  slotOffset?: number;
   baseStats: WeaponBaseStats;
   /** Fixed innate modules riveted into specific slot indices (cannot be removed or moved). */
   lockedSlots: Record<number, ModuleItem>;
@@ -199,6 +221,18 @@ export interface CastNode {
   zoneDuration: number;
   zoneDpsMult: number;
   zoneTickInterval: number;
+  returnApexSec: number;
+  returnDamageBonus: number;
+  mineArmDelay: number;
+  mineTriggerRadius: number;
+  vortexRadius: number;
+  vortexDuration: number;
+  vortexPullSpeed: number;
+  vortexDpsMult: number;
+  vortexBossBonusMult: number;
+  spreadMult: number;
+  forkCount: number;
+  forkDamageMult: number;
   count: number;
   pattern: MulticastPattern;
   slotIndices: number[];

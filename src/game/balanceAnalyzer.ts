@@ -2,7 +2,7 @@ import { getCanonicalEnemyHp } from './progression';
 import { CastNode, CastPlan, WeaponItem } from './types';
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
-export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot';
+export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot' | '9-10-slot';
 
 /**
  * Canonical enemy HP benchmarks derived directly from progression.ts Boss-Tier Level scaling:
@@ -56,7 +56,8 @@ export interface ComboMetrics {
 export function getSlotBracket(totalSlots: number): SlotBracket {
   if (totalSlots <= 3) return '3-slot';
   if (totalSlots <= 5) return '4-5-slot';
-  return '6-8-slot';
+  if (totalSlots <= 8) return '6-8-slot';
+  return '9-10-slot';
 }
 
 function getSingleTargetContactFactor(node: CastNode): number {
@@ -65,18 +66,24 @@ function getSingleTargetContactFactor(node: CastNode): number {
     factor = 1.0;
   } else if (node.pattern === 'ring') {
     // 360° nova hits only a slice of its ring against a single boss unless homing curves rounds back
-    factor = 0.3;
+    factor = 0.28;
   } else if (node.count <= 3) {
-    factor = node.spreadDeg > 28 ? 0.72 : 0.82;
+    factor = node.spreadDeg <= 10 ? 0.94 : node.spreadDeg > 28 ? 0.72 : 0.82;
   } else {
-    factor = 0.6;
+    factor = node.spreadDeg <= 12 ? 0.86 : 0.6;
+  }
+
+  // Sniper Choke compresses fan spreads cleanly onto a single boss (never collapses 360° ring)
+  if (node.pattern !== 'ring' && node.count > 1 && node.spreadMult > 0 && node.spreadMult < 0.88) {
+    const chokeLift = 1 - node.spreadMult;
+    factor = factor + (0.96 - factor) * chokeLift;
   }
 
   if (node.homing > 0) {
     const homingLift = Math.min(1, node.homing / 5.5);
     factor = factor + (0.94 - factor) * homingLift * 0.85;
   } else if (node.bounces > 0 && node.pattern === 'ring') {
-    factor = Math.min(0.55, factor + 0.08 * Math.min(2, node.bounces));
+    factor = Math.min(0.52, factor + 0.07 * Math.min(2, node.bounces));
   }
 
   return Math.max(0.15, Math.min(1.0, factor));
@@ -102,7 +109,7 @@ function getSwarmContactFactor(node: CastNode): number {
   return Math.max(0.25, Math.min(1.0, factor));
 }
 
-/** Mirrors engine.ts Napalm top-3 overlapping zone cap: min(top1 * 1.45, top1 + top2 * 0.30 + top3 * 0.15) */
+/** Mirrors engine.ts Napalm/Vortex top-3 overlapping zone cap: min(top1 * 1.45, top1 + top2 * 0.30 + top3 * 0.15) */
 export const NAPALM_OVERLAP_CAP = 1.45;
 
 interface SingleTargetEval {
@@ -112,6 +119,8 @@ interface SingleTargetEval {
   maxIgniteDps: number;
   /** Overlapping Napalm fire zone DPS contributions on a single boss target */
   napalmZoneDpsEntries: Array<{ dps: number; activeZones: number }>;
+  /** Overlapping Magneto-Snare vortex DPS contributions on a single boss target (with Boss Crush Pulse) */
+  vortexZoneDpsEntries: Array<{ dps: number; activeZones: number }>;
 }
 
 interface SwarmEval {
@@ -119,14 +128,16 @@ interface SwarmEval {
   projectilesPerCast: number;
   /** Active Napalm zone entries across a 5-cat swarm formation */
   napalmSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
+  /** Active Magneto-Snare vortex entries across a 5-cat swarm formation */
+  vortexSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
 }
 
 function getDirectHitSignatureMult(node: CastNode, isSingleTarget: boolean): number {
   let mult = 1.0;
 
-  // 1. Rivet Bolt: Deadeye Crit (e.g., 22% chance for 1.65x -> 1.143x expected)
+  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
   if (node.critChance > 0 && node.critMult > 1) {
-    mult *= 1 + node.critChance * (node.critMult - 1);
+    mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
   }
 
   // 3. Incendiary Flare: +20% Flare-Up direct damage vs already-burning targets
@@ -157,7 +168,6 @@ function evaluateNodeSingleTarget(
   let perHitDmg = node.damage * sigMult;
 
   // 5. Sawtooth Disc: wall bounce clears hit-lock & ramps +20% dmg/bounce (capped at maxBounceStacks)
-  // Realistic single-boss rebound re-hit probability (~0.24 baseline, up to ~0.42 with extra bounces/homing)
   if (node.bounceDamageRamp > 0 && node.bounces > 0) {
     const bounceRehitChance = Math.min(
       0.42,
@@ -165,6 +175,18 @@ function evaluateNodeSingleTarget(
     );
     const avgBounceMult = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 3, 1.25);
     perHitDmg += node.damage * bounceRehitChance * avgBounceMult;
+  }
+
+  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~72% boss alignment)
+  const glaiveReturnHits = node.returnApexSec > 0 ? 0.72 : 0;
+  if (glaiveReturnHits > 0) {
+    perHitDmg += node.damage * sigMult * glaiveReturnHits * (1 + node.returnDamageBonus);
+  }
+
+  // Splitting Fork: ±24° daughters mostly miss a lone boss unless Homing or Bounce brings them back
+  if (node.forkCount > 0 && node.forkDamageMult > 0) {
+    const forkSingleRehit = node.homing > 0 ? 0.52 : node.bounces > 0 ? 0.22 : 0.06;
+    perHitDmg += node.damage * sigMult * node.forkCount * node.forkDamageMult * forkSingleRehit;
   }
 
   let damage = directHits * perHitDmg;
@@ -179,9 +201,9 @@ function evaluateNodeSingleTarget(
   // 6. Napalm Canister: lingering fire zone (detonates on hit or fuse; multicast zones overlap on boss)
   const napalmZoneDpsEntries: Array<{ dps: number; activeZones: number }> = [];
   if (node.zoneRadius > 0 && node.zoneDpsMult > 0 && node.zoneDuration > 0) {
-    // Zones spawned per second on/near the boss (direct hits + proximity fuse bursts)
     const bossZoneHitRate = Math.min(1, contact + 0.12);
-    const activeZones = node.count * bossZoneHitRate * parentProcScale * cyclesPerSec * node.zoneDuration;
+    const activeZones =
+      node.count * bossZoneHitRate * parentProcScale * cyclesPerSec * node.zoneDuration;
     if (activeZones > 0) {
       napalmZoneDpsEntries.push({
         dps: node.damage * node.zoneDpsMult,
@@ -190,13 +212,55 @@ function evaluateNodeSingleTarget(
     }
   }
 
+  // 9. Magneto-Snare: magnetic vortex shock zone (Bosses resist pull, take +20% Crush Pulse; dampened overlap)
+  const vortexZoneDpsEntries: Array<{ dps: number; activeZones: number }> = [];
+  if (node.vortexRadius > 0 && node.vortexDpsMult > 0 && node.vortexDuration > 0) {
+    const bossVortexHitRate = Math.min(1, contact + 0.15);
+    const activeZones = Math.min(
+      6,
+      node.count * bossVortexHitRate * parentProcScale * cyclesPerSec * node.vortexDuration
+    );
+    if (activeZones > 0) {
+      vortexZoneDpsEntries.push({
+        dps: node.damage * node.vortexDpsMult * (1 + node.vortexBossBonusMult),
+        activeZones,
+      });
+    }
+  }
+
+  const isDetonatingOrReturning =
+    node.proximityRadius > 0 ||
+    node.zoneRadius > 0 ||
+    node.mineTriggerRadius > 0 ||
+    node.vortexRadius > 0 ||
+    node.returnApexSec > 0;
+  const totalDirectEvents = directHits * (1 + glaiveReturnHits);
+
   for (const trig of node.triggers) {
     let procCount = 0;
     if (trig.event === 'onHit') {
-      procCount = directHits;
+      procCount = totalDirectEvents;
+    } else if (trig.event === 'onCrit') {
+      procCount = totalDirectEvents * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
-      // 0.45s Fuse detonates mid-flight for every parent projectile regardless of hit
-      procCount = node.count;
+      // Mid-flight fuse: ring shots flying away from boss only connect if child has homing
+      const align =
+        node.pattern === 'ring'
+          ? trig.payload.homing > 0
+            ? Math.min(1, contact + 0.35)
+            : Math.max(contact, 0.32)
+          : 1.0;
+      procCount = node.count * align;
+    } else if (trig.event === 'onExpire') {
+      // Detonating/returning projectiles always expire in-arena; straight rounds expire on impact
+      const baseExpiry = isDetonatingOrReturning ? node.count : directHits;
+      const align =
+        node.pattern === 'ring' && isDetonatingOrReturning
+          ? trig.payload.homing > 0
+            ? Math.min(1, contact + 0.35)
+            : Math.max(contact, 0.32)
+          : 1.0;
+      procCount = baseExpiry * align;
     } else if (trig.event === 'onKill') {
       // Single-Target / Boss sustained DPS: On-Kill does not proc during the fight
       procCount = 0;
@@ -214,6 +278,7 @@ function evaluateNodeSingleTarget(
         maxIgniteDps = child.maxIgniteDps;
       }
       napalmZoneDpsEntries.push(...child.napalmZoneDpsEntries);
+      vortexZoneDpsEntries.push(...child.vortexZoneDpsEntries);
     }
   }
 
@@ -222,6 +287,7 @@ function evaluateNodeSingleTarget(
     projectilesPerCast: projectiles,
     maxIgniteDps,
     napalmZoneDpsEntries,
+    vortexZoneDpsEntries,
   };
 }
 
@@ -240,12 +306,13 @@ function evaluateNodeSwarm(
     1 + node.pierce * 0.55
   );
 
-  // Radial airburst/blast splash (Flak 68px airburst @ 62% splash; Napalm small 46px burst @ 45%)
+  // Radial airburst/blast splash (Sky-Mine full 1.0x blast; Flak 62% airburst; Napalm 48% pop)
   const isFlak = node.projectileType === 'flak';
-  const splashScale = isFlak ? 0.62 : 0.48;
+  const isMine = node.projectileType === 'mine';
+  const splashScale = isMine ? 0.92 : isFlak ? 0.62 : 0.48;
   const splashExtraTargets =
     node.explosionRadius > 0
-      ? Math.min(3.2, (node.explosionRadius / 45) * 1.35)
+      ? Math.min(3.4, (node.explosionRadius / 45) * 1.35)
       : 0;
   const splashMult = 1 + splashExtraTargets * splashScale;
 
@@ -264,11 +331,10 @@ function evaluateNodeSwarm(
       jumpSum += fall;
       fall *= node.chainFalloff;
     }
-    // ~85% average availability of nearby cats within 145px chain radius
     arcChainMult += jumpSum * 0.85;
   }
 
-  // 5. Sawtooth Disc: bounces back across lanes with +22% damage ramp per bounce
+  // 5. Sawtooth Disc: bounces back across lanes with +20% damage ramp per bounce
   let bounceSwarmMult = 1.0;
   if (node.bounceDamageRamp > 0 && node.bounces > 0) {
     const expectedReboundPasses = Math.min(2.0, node.bounces * 0.24);
@@ -276,15 +342,31 @@ function evaluateNodeSwarm(
     bounceSwarmMult = 1 + expectedReboundPasses * avgBounceDmg * 0.42;
   }
 
+  // 7. Gyro-Glaive: outbound + return sweep across pack (+25% Return Cut on return pass)
+  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.82 : 0;
+  const glaiveSwarmMult =
+    glaiveReturnFactor > 0 ? 1 + glaiveReturnFactor * (1 + node.returnDamageBonus) : 1.0;
+
   // 3. Incendiary Flare: Ignite ticks ~1.6s on average before a swarm cat dies
   const flareSwarmBurnMult =
     node.igniteDpsMult > 0 ? node.igniteDpsMult * Math.min(1.6, node.igniteDuration) : 0;
 
+  // Splitting Fork: 2 angled daughter rounds reliably cleave flanking swarm cats (depth-1)
+  const forkSwarmBonus =
+    node.forkCount > 0 && node.forkDamageMult > 0
+      ? node.forkCount *
+        0.82 *
+        node.forkDamageMult *
+        sigMult *
+        Math.min(3.0, 1 + node.pierce * 0.45)
+      : 0;
+
   const damagePerContactedRound =
     node.damage *
-    (sigMult * pierceTargets * splashMult * arcChainMult * bounceSwarmMult +
+    (sigMult * pierceTargets * splashMult * arcChainMult * bounceSwarmMult * glaiveSwarmMult +
       shrapnelBonus +
-      flareSwarmBurnMult);
+      flareSwarmBurnMult +
+      forkSwarmBonus);
 
   let damage = contactedRounds * damagePerContactedRound;
   let projectiles = node.count;
@@ -292,7 +374,6 @@ function evaluateNodeSwarm(
   // 6. Napalm Canister: blankets multiple lanes across a 5-cat formation
   const napalmSwarmDpsEntries: SwarmEval['napalmSwarmDpsEntries'] = [];
   if (node.zoneRadius > 0 && node.zoneDpsMult > 0 && node.zoneDuration > 0) {
-    // Single 84px-radius (168px-wide) cloud covers ~2.7 cats in formation; multicast fans blanket up to all 5 cats
     const radiusCoverage = Math.min(3.5, (node.zoneRadius / 36) * 1.15);
     const spreadCoverage = Math.min(
       BENCHMARK_HP.swarmPackSize,
@@ -308,19 +389,49 @@ function evaluateNodeSwarm(
     }
   }
 
+  // 9. Magneto-Snare: wide 118px magnetic vortex actively pulls non-boss cats inward (high pack coverage)
+  const vortexSwarmDpsEntries: SwarmEval['vortexSwarmDpsEntries'] = [];
+  if (node.vortexRadius > 0 && node.vortexDpsMult > 0 && node.vortexDuration > 0) {
+    const radiusCoverage = Math.min(4.6, (node.vortexRadius / 30) * 1.12);
+    const spreadCoverage = Math.min(
+      BENCHMARK_HP.swarmPackSize,
+      radiusCoverage * (1 + Math.min(1.5, (node.count - 1) * 0.45))
+    );
+    const activeZones = Math.min(
+      6,
+      node.count * contact * parentProcScale * cyclesPerSec * node.vortexDuration
+    );
+    if (activeZones > 0) {
+      vortexSwarmDpsEntries.push({
+        dps: node.damage * node.vortexDpsMult,
+        expectedCoveredCats: spreadCoverage,
+        activeZones,
+      });
+    }
+  }
+
+  const isDetonatingOrReturning =
+    node.proximityRadius > 0 ||
+    node.zoneRadius > 0 ||
+    node.mineTriggerRadius > 0 ||
+    node.vortexRadius > 0 ||
+    node.returnApexSec > 0;
+  const hitEvents = contactedRounds * pierceTargets * (1 + glaiveReturnFactor);
+
   for (const trig of node.triggers) {
     let procCount = 0;
 
     if (trig.event === 'onHit') {
-      // On-Hit triggers on every direct/pierced impact (never from shrapnel, arc jumps, or DoT ticks)
-      procCount = contactedRounds * pierceTargets;
+      procCount = hitEvents;
+    } else if (trig.event === 'onCrit') {
+      procCount = hitEvents * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
-      // 0.45s Fuse triggers once per parent projectile in flight
       procCount = node.count;
+    } else if (trig.event === 'onExpire') {
+      procCount = isDetonatingOrReturning ? node.count : contactedRounds;
     } else if (trig.event === 'onKill') {
-      // Expected kills generated by this parent volley across average Wave 3-4 enemies
       const expectedKills = Math.min(
-        contactedRounds * pierceTargets,
+        hitEvents,
         damage / BENCHMARK_HP.swarmAvgEnemy
       );
       procCount = expectedKills;
@@ -335,6 +446,7 @@ function evaluateNodeSwarm(
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
       napalmSwarmDpsEntries.push(...child.napalmSwarmDpsEntries);
+      vortexSwarmDpsEntries.push(...child.vortexSwarmDpsEntries);
     }
   }
 
@@ -342,19 +454,19 @@ function evaluateNodeSwarm(
     damagePerCast: damage,
     projectilesPerCast: projectiles,
     napalmSwarmDpsEntries,
+    vortexSwarmDpsEntries,
   };
 }
 
 /**
- * Evaluates dampened Napalm Fire Zone overlap on a single target (boss).
+ * Evaluates dampened overlapping zone DPS on a single target (boss).
  * Mirrors engine.ts: top1 + top2 * 0.30 + top3 * 0.15, strictly capped at top1 * 1.45.
  */
-function computeDampenedSingleTargetNapalmDps(
+function computeDampenedSingleTargetZoneDps(
   entries: Array<{ dps: number; activeZones: number }>
 ): number {
   if (entries.length === 0) return 0;
 
-  // Expand fractional active zones into sorted zone instances (top 3 strongest overlapping zones)
   const sorted = entries.slice().sort((a, b) => b.dps - a.dps);
   const top1Dps = sorted[0].dps;
   let totalZones = 0;
@@ -378,17 +490,17 @@ function computeDampenedSingleTargetNapalmDps(
   const z2 = slots[1] ?? 0;
   const z3 = slots[2] ?? 0;
   const rawOverlap = z1 + z2 * 0.3 + z3 * 0.15;
-  // Strictly enforce engine.ts 1.45x top-zone cap regardless of multicast/fire rate
   return Math.min(top1Dps * NAPALM_OVERLAP_CAP, rawOverlap);
 }
 
 /**
- * Evaluates Napalm Fire Zone DPS across a 5-cat swarm formation.
+ * Evaluates lingering AoE zone DPS across a 5-cat swarm formation.
  * Multiple lanes benefit from wider coverage, while each individual cat is still
  * subject to the 1.45x overlap cap so swarm clear scales strongly without breaking.
  */
-function computeSwarmNapalmDps(
-  entries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>
+function computeSwarmZoneDps(
+  entries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>,
+  dwellEfficiency = 0.88
 ): number {
   if (entries.length === 0) return 0;
   const sorted = entries.slice().sort((a, b) => b.dps - a.dps);
@@ -398,25 +510,19 @@ function computeSwarmNapalmDps(
     sorted.reduce((mx, e) => Math.max(mx, e.expectedCoveredCats), 0)
   );
   const totalZones = sorted.reduce((sum, e) => sum + e.activeZones, 0);
-  // Average zones overlapping per covered cat
   const zonesPerCat = totalZones / Math.max(1, maxCats);
   const perCatOverlapMult =
     zonesPerCat <= 1
       ? Math.min(1, zonesPerCat)
-      : Math.min(NAPALM_OVERLAP_CAP, 1 + Math.min(1, zonesPerCat - 1) * 0.3 + Math.max(0, Math.min(1, zonesPerCat - 2)) * 0.15);
-  // Swarm enemies patrol through lingering lane fire zones (~88% dwell efficiency)
-  return topDps * perCatOverlapMult * maxCats * 0.88;
+      : Math.min(
+          NAPALM_OVERLAP_CAP,
+          1 +
+            Math.min(1, zonesPerCat - 1) * 0.3 +
+            Math.max(0, Math.min(1, zonesPerCat - 2)) * 0.15
+        );
+  return topDps * perCatOverlapMult * maxCats * dwellEfficiency;
 }
 
-/**
- * Calibrated DPS thresholds per slot bracket so early 3-slot combos and endgame
- * 8-slot Legendary builds are each graded accurately against their intended game stage.
- *
- * Reference Boss HP (Wave 5 Baron von Whiskers): 1,814 HP (Lv 7)
- *   - 3-slot Standard A-tier (~115-165 ST DPS) -> ~11-16s boss TTK
- *   - 4-5-slot Mid A-tier (~210-340 ST DPS)    -> ~5.3-8.6s boss TTK
- *   - 6-8-slot Endgame A-tier (~520-950 DPS)   -> scales into Endless Escalation
- */
 const TIER_THRESHOLDS: Record<
   SlotBracket,
   {
@@ -435,6 +541,10 @@ const TIER_THRESHOLDS: Record<
   '6-8-slot': {
     single: { sPlus: 1600, s: 950, a: 520, b: 300, c: 170 },
     swarm: { sPlus: 4200, s: 2400, a: 1250, b: 680, c: 360 },
+  },
+  '9-10-slot': {
+    single: { sPlus: 3800, s: 2200, a: 1200, b: 680, c: 380 },
+    swarm: { sPlus: 9500, s: 5400, a: 2800, b: 1500, c: 800 },
   },
 };
 
@@ -474,10 +584,12 @@ export function evaluateCastPlan(
   let stProjPerCycle = 0;
   let maxSingleIgniteDps = 0;
   const allSingleNapalmZones: Array<{ dps: number; activeZones: number }> = [];
+  const allSingleVortexZones: Array<{ dps: number; activeZones: number }> = [];
 
   let swarmDamagePerCycle = 0;
   let swarmProjPerCycle = 0;
   const allSwarmNapalmZones: SwarmEval['napalmSwarmDpsEntries'] = [];
+  const allSwarmVortexZones: SwarmEval['vortexSwarmDpsEntries'] = [];
 
   for (const blk of plan.blocks) {
     const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1);
@@ -487,20 +599,29 @@ export function evaluateCastPlan(
       maxSingleIgniteDps = st.maxIgniteDps;
     }
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
+    allSingleVortexZones.push(...st.vortexZoneDpsEntries);
 
     const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1);
     swarmDamagePerCycle += sw.damagePerCast;
     swarmProjPerCycle += sw.projectilesPerCast;
     allSwarmNapalmZones.push(...sw.napalmSwarmDpsEntries);
+    allSwarmVortexZones.push(...sw.vortexSwarmDpsEntries);
   }
 
-  const singleNapalmDps = computeDampenedSingleTargetNapalmDps(allSingleNapalmZones);
-  const swarmNapalmDps = computeSwarmNapalmDps(allSwarmNapalmZones);
+  const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones);
+  const singleVortexDps = computeDampenedSingleTargetZoneDps(allSingleVortexZones);
+  const swarmNapalmDps = computeSwarmZoneDps(allSwarmNapalmZones, 0.88);
+  const swarmVortexDps = computeSwarmZoneDps(allSwarmVortexZones, 0.94);
 
   const singleTargetDps = Math.round(
-    stDamagePerCycle * cyclesPerSec + maxSingleIgniteDps + singleNapalmDps
+    stDamagePerCycle * cyclesPerSec +
+      maxSingleIgniteDps +
+      singleNapalmDps +
+      singleVortexDps
   );
-  const swarmDps = Math.round(swarmDamagePerCycle * cyclesPerSec + swarmNapalmDps);
+  const swarmDps = Math.round(
+    swarmDamagePerCycle * cyclesPerSec + swarmNapalmDps + swarmVortexDps
+  );
   const projectilesPerSec = Math.round(
     Math.max(stProjPerCycle, swarmProjPerCycle) * cyclesPerSec
   );
@@ -527,7 +648,6 @@ export function evaluateCastPlan(
   const overallTier =
     TIER_RANK[singleTier] >= TIER_RANK[swarmTier] ? singleTier : swarmTier;
 
-  // Determine natural build role based on normalized ratio against bracket A-tier baselines
   const stNorm = singleTargetDps / thresholds.single.a;
   const swNorm = swarmDps / thresholds.swarm.a;
   let primaryRole: ComboMetrics['primaryRole'] = 'Balanced';

@@ -3,37 +3,49 @@ import { useState } from 'react';
 import {
   computeArmorMitigation,
   computeEvadeChance,
+  getScaledEnemyAttack,
 } from '../../game/defenseCompiler';
 import { CompiledDefenseProfile } from '../../game/types';
 import { DefenseHoveredLine } from './CubeGlyph';
 
 interface DefenseStatsStripProps {
   profile: CompiledDefenseProfile;
+  areaLevel?: number;
   hoveredLine: DefenseHoveredLine | null;
 }
 
 export function DefenseStatsStrip({
   profile,
+  areaLevel = 1,
   hoveredLine,
 }: DefenseStatsStripProps) {
   const [hoveredStatTip, setHoveredStatTip] = useState<'armor' | 'evasion' | null>(
     null
   );
 
+  const safeAreaLevel = Math.max(1, Math.floor(areaLevel));
+  const lightAtk = getScaledEnemyAttack('tabby_pellet', safeAreaLevel);
+  const heavyAtk = getScaledEnemyAttack('boss_heavy', safeAreaLevel);
+
   const lightMitPct = Math.round(
-    computeArmorMitigation(profile.armor, 14, profile.armorCap) * 100
+    computeArmorMitigation(profile.armor, lightAtk.damage, profile.armorCap) * 100
   );
   const heavyMitPct = Math.round(
-    computeArmorMitigation(profile.armor, 42, profile.armorCap) * 100
+    computeArmorMitigation(profile.armor, heavyAtk.damage, profile.armorCap) * 100
   );
   const waveEvadePct = Math.round(
-    computeEvadeChance(profile.evasion, 240, profile.evasionCap) * 100
+    computeEvadeChance(profile.evasion, lightAtk.accuracy, profile.evasionCap) * 100
   );
 
   return (
     <section className="pt-4 border-t border-[#222A3A] flex-1 flex flex-col justify-between">
       <div>
-        <h3 className="text-sm font-semibold text-[#F4EFE6] mb-3">Defense</h3>
+        <div className="flex items-baseline justify-between gap-2 mb-3">
+          <h3 className="text-sm font-semibold text-[#F4EFE6]">Defense</h3>
+          <span className="text-[11px] font-mono-tabular text-amber-300/90">
+            vs Area Lv {safeAreaLevel}
+          </span>
+        </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-xs">
           {/* Hull */}
@@ -70,7 +82,7 @@ export function DefenseStatsStrip({
             )}
           </div>
 
-          {/* Armor (Cap revealed on hover) */}
+          {/* Armor (Area Level scaling & Cap revealed on hover) */}
           <div
             tabIndex={0}
             onMouseEnter={() => setHoveredStatTip('armor')}
@@ -88,7 +100,7 @@ export function DefenseStatsStrip({
                 role="tooltip"
                 className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-20 rounded-md bg-[#0B111E] border border-amber-500/60 px-2.5 py-1.5 shadow-xl text-[11px] font-mono-tabular text-amber-300"
               >
-                Cap {Math.round(profile.armorCap * 100)}% · Stronger vs light hits
+                Cap {Math.round(profile.armorCap * 100)}% · Area Lv {safeAreaLevel} ({lightAtk.damage}/{heavyAtk.damage} dmg) · Drops at higher Area Lv
               </div>
             )}
             <div className="flex items-center justify-between">
@@ -109,7 +121,7 @@ export function DefenseStatsStrip({
             )}
           </div>
 
-          {/* Evasion (Cap revealed on hover) */}
+          {/* Evasion (Area Level scaling & Cap revealed on hover) */}
           <div
             tabIndex={0}
             onMouseEnter={() => setHoveredStatTip('evasion')}
@@ -127,7 +139,7 @@ export function DefenseStatsStrip({
                 role="tooltip"
                 className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-20 rounded-md bg-[#0B111E] border border-emerald-500/60 px-2.5 py-1.5 shadow-xl text-[11px] font-mono-tabular text-emerald-300"
               >
-                Cap {Math.round(profile.evasionCap * 100)}% · Entropy dodge
+                Cap {Math.round(profile.evasionCap * 100)}% · vs Area Lv {safeAreaLevel} ({lightAtk.accuracy} acc) · Drops at higher Area Lv
               </div>
             )}
             <div className="flex items-center justify-between">
@@ -139,7 +151,7 @@ export function DefenseStatsStrip({
               </span>
             </div>
             <div className="text-[11px] font-mono-tabular text-[#9AA5B8] mt-1">
-              ~{waveEvadePct}% evade
+              ~{waveEvadePct}% evade (Lv {safeAreaLevel})
             </div>
             {profile.moveSpeedMult > 1 && (
               <div className="text-[10px] font-mono-tabular text-emerald-300/90 mt-0.5">

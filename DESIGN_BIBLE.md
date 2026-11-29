@@ -167,31 +167,42 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 ## 5. Ordnance Chain Architecture, Cadence & Overcharge
 
 ### 5.1 Weapon Chassis & Locked Slots
-- **Chassis Tiers**: `Standard` → `Brass-Forged` → `Ace-Grade` → `Legendary` define slot count (`3–8` slots; `3–4` common, `8` rare below Legendary), base stat multipliers (`damageMult`, `cadenceMult`, `velocityMult`, `spreadDeg`, `overchargeBonus`), and `0–3` contiguous leading locked innate modules.
-- **Starter & Drop Integrity**: Starter weapon is a 3-slot Open Frame (`Sopwith Twin-Rivet Mk.I`). Dropped weapons carry only their locked modules (never loose pre-attached gear) and never lock a modifier, multicast, or trigger without a valid following open slot or locked projectile (`+1` iLvl / power incentive is validated by a 1,000-sample fuzzer).
+- **Chassis Tiers & High-iLvl Slot Scaling**: `Standard` → `Brass-Forged` → `Ace-Grade` → `Legendary` define base stat multipliers (`damageMult`, `cadenceMult`, `velocityMult`, `spreadDeg`, `overchargeBonus`), `0–3` contiguous leading locked innate modules (up to `4` locks on `9–10` slot Pinnacle frames, always keeping `>= 2` open trailing slots), and **iLvl-scaled slot budgets**:
+  - `iLvl 1`: `3–7` slots (clean early onboarding; `3–4` common).
+  - `iLvl 2`: `4–8` slots (`8` rare on Ace/Legendary).
+  - `iLvl 3–4`: `4–9` slots (`9` rare Pinnacle roll on Ace/Legendary).
+  - `iLvl 5+`: `5–10` slots (`9–10` rare Pinnacle rolls on Ace/Legendary; `MAX_WEAPON_SLOTS = 10`).
+- **Starter & Drop Integrity**: Starter weapon is a 3-slot Open Frame (`Sopwith Twin-Rivet Mk.I`). Dropped weapons carry only their locked modules (never loose pre-attached gear) and never lock a modifier, multicast, or trigger without a valid following open slot or locked projectile (`+1` iLvl bonus validated by a 1,000-sample fuzzer across `iLvl 1–5+`).
 
 ### 5.2 Deterministic Left-to-Right Chain Compilation
 - **Strict Forward Semantics**: Modifiers and multicasts strictly apply forward (never backward unless a future module explicitly sets `applyDirection: 'backward'`). Trailing modifiers never wrap around the weapon and add zero cooldown overhead.
 - **Intervening Modifiers Before Triggers**: `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` attaches `Trigger` cleanly onto `Proj 1` while forwarding the intervening modifiers strictly onto `Proj 2`—with zero phantom mid-chain `Brass Primer` shots.
 - **Parent-to-Child Multiplier Inheritance**: Every projectile carries its accumulated `chainDamageMult` into triggered children (`child.chainDamageMult = parent.chainDamageMult × triggerMult × childModifiers`), capped at `MAX_CHAIN_DEPTH = 3`. Chassis `baseStats.damageMult` applies cleanly **once** per projectile (never double-compounded).
-- **Unified Weapon Cadence & Trigger Drag**: Each compiled cast block computes its own `castInterval` from the projectile's base cast time, modifier rate multipliers, and weapon `cadenceMult` (`0.065s` floor; Napalm raw floor `0.38s`). Triggered heavy child payloads contribute `55%` of their excess cast time above `0.20s` as **trigger cast-time drag** onto the parent block, keeping fast primers from bypassing slow heavy-payload cast times for free.
+- **Unified Weapon Cadence & Trigger Drag**: Each compiled cast block computes its own `castInterval` from the projectile's base cast time, modifier rate multipliers, and weapon `cadenceMult` (`0.065s` floor; Napalm raw floor `0.38s`, Magneto-Snare `0.26s`, Clockwork Sky-Mine `0.24s`). Triggered heavy child payloads contribute `55%` of their excess cast time above `0.20s` as **trigger cast-time drag** onto the parent block, keeping fast primers from bypassing slow heavy-payload cast times for free.
 
 ### 5.3 Overcharge Compression (60fps "Controlled Game-Breaking")
-- The simulation enforces fixed zero-GC object pools (`2,000` player bullets, `140` max player spawns/frame).
+- The simulation enforces fixed zero-GC object pools (`2,000` player bullets, `140` max player spawns/frame, `24` Napalm fire zones, `6` Magneto-Snare vortices, and `18` active hovering Sky-Mines).
 - When a deep multicast/trigger cascade exceeds either the per-frame spawn budget or active pool, **Overcharge Compression** kicks in automatically instead of dropping damage or tanking FPS:
   - Remaining requested projectiles are compressed into the available budget (or folded into an active nearby projectile) with full damage preserved **plus** the chassis' `overchargeBonus`.
   - Compressed shots visually ignite in **emerald Overcharge** (scaling up to level 4), rewarding players for pushing wild cascades while locking 60fps performance.
 
-### 5.4 Six Canonical Projectile Identities
+### 5.4 Canonical Ordnance Catalog (9 Projectiles · 5 Triggers · 9 Modifiers · 3 Multicasts)
 
 | Code | Projectile | Signature Role & Guardrail |
 | --- | --- | --- |
-| `RVT` | **Rivet Bolt** | Accelerating precision slug (`+18%` speed over `0.35s`, `1.8°` spread) with `22%` Deadeye Crit (`1.65×` dmg). Single-target & trigger primer backbone. |
+| `RVT` | **Rivet Bolt** | Accelerating precision slug (`+18%` speed over `0.35s`, `1.8°` spread) with `22%` Deadeye Crit (`1.65×` dmg). Single-target & crit-trigger primer backbone. |
 | `FLK` | **Flak Canister** | Proximity-fused airburst shell (`34px` fuse, `68px` radial blast) spraying `4` short-range non-triggering shrapnel splinters (`30%` dmg each). |
 | `FLR` | **Incendiary Flare** | Fast flare applying non-stacking **Ignite** (`3.0s`, `55%` hit dmg/s; strongest burn wins & refreshes) + `+20%` Flare-Up bonus vs. burning targets. |
 | `ARC` | **Arc Spark** | Ultra-fast magneto-bolt chaining jagged lightning to `2` nearby cats (`145px`, `0.75×` falloff, non-triggering) or `+15%` Static Overload vs. lone targets. |
 | `SAW` | **Sawtooth Disc** | Piercing ricochet blade (`2` pierce, `3` wall bounces) clearing enemy hit-lock per bounce and ramping `+20%` dmg + `+12%` speed per bounce (max `3` stacks). |
-| `NAP` | **Napalm Canister** | Fuel drum bursting into a lingering fire zone (`3.0s`, `0.25s` ticks, soft-capped at `115px` radius). Overlapping zones per enemy evaluate the top 3 clouds with **dampened overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)`—blanketing swarms without melting lone bosses. |
+| `NAP` | **Napalm Canister** | Heavy fuel drum bursting into a lingering fire zone (`3.0s`, `0.25s` ticks, soft-capped at `115px` radius) with **dampened overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)`. |
+| `GLV` | **Gyro-Glaive** | Returning brass boomerang (`2` pierce) decelerating to apex (`0.56s`), clearing hit-lock **once**, and reversing back for **`+25%` Return Cut** damage. |
+| `MNE` | **Clockwork Sky-Mine** | Hovering proximity mine (`0.42s` arm delay, `3.6s` fuse, `48px` sensor, `76px` blast). Hard-capped at `18` live mines (oldest auto-detonates cleanly); proximity rings render strictly on the under-layer. |
+| `VTX` | **Magneto-Snare** | Gravity grouping orb deploying a `118px` magnetic vortex (`2.4s`, `0.30s` shock ticks, max `6` active) pulling non-boss cats smoothly inward while dealing **`+30%` Boss Crush Pulse** (dampened `1.45×` overlap) on the under-layer. |
+
+**Triggers (5)**: `On Hit` (`HIT→`, `0.90×`, `+0.05s`, aims directly at impact vector), `0.45s Fuse` (`FUSE→`, `1.00×`, `+0.05s`), `On Kill` (`KILL→`, `2.20×`, `+0.05s`), `On Crit` (`CRT→`, `2.35×`, `+0.03s`, pairs with *Rivet Bolt* & *Deadeye Lens*), and `On Expire` (`EXP→`, `1.15×`, `+0.06s`, fires once on canister/mine/vortex detonation or projectile fuse expiry).
+
+**Modifiers (9) & Multicasts (3)**: `Heavy Payload` (`HVY`), `Rapid Fire` (`RPD`), `Piercing Fin` (`PRC`), `Ricochet Rim` (`BNC`), `Homing Gyro` (`HOM`), `Deadeye Lens` (`CRT`, `+28%` crit / `+0.55×` mult / `-5°`), `Sniper Choke` (`CHK`, `-14°` / `0.42×` fan spread / `+28%` spd / `+16%` dmg), `Heavy Drift` (`DRF`, `-36%` spd / `+50%` life / `+32%` dmg / `+26%` AoE), `Splitting Fork` (`FRK`, depth-1 split into `2` `±24°` daughters at `58%` dmg), plus `Twin Barrel` (`2×`, `0.85×`), `Triple Fan` (`3×`, `0.74×`), and `6-Way Nova` (`6×`, `0.48×`, `+0.18s`).
 
 ---
 

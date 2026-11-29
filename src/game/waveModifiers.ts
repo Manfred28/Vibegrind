@@ -38,14 +38,14 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   hold_the_line: {
     id: 'hold_the_line',
     name: 'Hold the Line',
-    shortRule: 'Stay inside beacon to charge',
-    bannerSubtitle: 'Hold airspace beacon while waves intensify',
-    lootSummary: '+50% Drops · Lucky · Cache',
-    dropChanceMult: 1.5,
+    shortRule: 'Hold tight beacon under heavy pincer assault',
+    bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
+    lootSummary: '+25% Drops · Lucky · Cache',
+    dropChanceMult: 1.25,
     rarityLuckBoost: 0.32,
     guaranteedClearCrate: true,
     enemyCountMult: 1.0,
-    spawnDelayMult: 0.92,
+    spawnDelayMult: 0.88,
     accentHex: '#34D399',
   },
   treasure_cat: {
@@ -66,8 +66,8 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: '360° Swarm',
     shortRule: 'Hostiles flanking from all edges',
     bannerSubtitle: 'Squadrons converging from every bearing',
-    lootSummary: '+65% Drops · Lucky · Cache',
-    dropChanceMult: 1.65,
+    lootSummary: '+35% Drops · Lucky · Cache',
+    dropChanceMult: 1.35,
     rarityLuckBoost: 0.35,
     guaranteedClearCrate: true,
     enemyCountMult: 1.3,
@@ -79,8 +79,8 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Ace Squadron',
     shortRule: 'Multiple Elite Aces incoming',
     bannerSubtitle: 'Veteran feline aces hunting in formation',
-    lootSummary: 'Extra Elites · +35% Drops · Lucky',
-    dropChanceMult: 1.35,
+    lootSummary: 'Extra Elites · +25% Drops · Lucky',
+    dropChanceMult: 1.25,
     rarityLuckBoost: 0.3,
     guaranteedClearCrate: false,
     enemyCountMult: 0.95,
@@ -90,10 +90,10 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   flak_barrage: {
     id: 'flak_barrage',
     name: 'Flak Barrage',
-    shortRule: 'Evade telegraphed sky blasts',
-    bannerSubtitle: 'Anti-air artillery bracketing the airspace',
-    lootSummary: '+75% Drops · Lucky · Cache',
-    dropChanceMult: 1.75,
+    shortRule: 'Weave through heavy anti-air artillery salvos',
+    bannerSubtitle: 'Heavy anti-air artillery saturating the airspace',
+    lootSummary: '+40% Drops · Lucky · Cache',
+    dropChanceMult: 1.4,
     rarityLuckBoost: 0.4,
     guaranteedClearCrate: true,
     enemyCountMult: 1.15,
@@ -237,25 +237,31 @@ const holdTheLineHandler: WaveModifierHandler = {
   alertTone: 'event',
 
   setupWave({ world }, waveNum) {
-    // Anchor Airspace Beacon in the lower-middle dodgeable sky pocket
+    // Tighter contested Airspace Beacon in lower-middle dodgeable sky pocket
     world.holdZone = {
-      x: WORLD_W * 0.5 + (Math.random() - 0.5) * 180,
+      x: WORLD_W * 0.5 + (Math.random() - 0.5) * 190,
       y: WORLD_H * 0.58 + (Math.random() - 0.5) * 44,
-      radius: 158,
+      radius: 130,
       progress: 0,
       isPlayerInside: false,
       completed: false,
       intensityTier: 1,
-      reinforceTimer: 2.3,
-      eliteSpawnedForTier3: false,
+      reinforceTimer: 1.65,
+      eliteSpawnedForTier2: false,
+      tier3ElitesSpawned: 0,
     };
-    // Small opening skirmish; reinforcement director escalates while beacon < 100%
-    const introCount = 4;
+    // Brisk opening skirmish; pincer reinforcement director escalates intensely while beacon < 100%
+    const introCount = 5;
     for (let i = 0; i < introCount; i += 1) {
+      let kind: EnemyKind = 'tabby_scout';
+      if (i === introCount - 1 && waveNum >= 3) kind = 'siamese_sniper';
+      else if (i >= introCount - 2 && waveNum >= 2) kind = 'calico_bomber';
+      const edge: SpawnEdge = i === 1 ? 'left' : i === 2 ? 'right' : 'top';
       world.waveSpawnQueue.push({
-        kind: i === introCount - 1 && waveNum >= 2 ? 'calico_bomber' : 'tabby_scout',
-        delay: i === 0 ? 0.5 : 0.75,
+        kind,
+        delay: i === 0 ? 0.35 : 0.48,
         isElite: false,
+        edge,
       });
     }
     return true;
@@ -272,7 +278,7 @@ const holdTheLineHandler: WaveModifierHandler = {
 
     if (!hz.completed) {
       if (hz.isPlayerInside) {
-        // 18 seconds cumulative hold time to reach 100%; pauses cleanly when outside
+        // 18 seconds cumulative hold time to reach 100%; pauses cleanly when outside (non-punitive)
         hz.progress = Math.min(1, hz.progress + dt / 18.0);
       }
 
@@ -280,46 +286,68 @@ const holdTheLineHandler: WaveModifierHandler = {
         hz.progress >= 0.67 ? 3 : hz.progress >= 0.34 ? 2 : 1;
       if (nextTier !== hz.intensityTier) {
         hz.intensityTier = nextTier;
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, nextTier === 3 ? 6 : 3.5);
         spawnFloatingText(
           world,
           hz.x,
           hz.y - hz.radius - 14,
-          `INTENSITY TIER ${nextTier}`,
-          nextTier === 3 ? '#FB7185' : '#F5B041',
-          1.15
+          nextTier === 3 ? 'INTENSITY TIER 3 — ALL FLANKS!' : `INTENSITY TIER ${nextTier}`,
+          nextTier === 3 ? '#FB3640' : '#F5B041',
+          1.2
         );
       }
 
-      // Escalating reinforcement trickle capped so combat stays intense and fair
+      // Extreme escalating pincer reinforcement director (capped so stepping out stays fair)
       hz.reinforceTimer -= dt;
-      const maxActive = 5 + hz.intensityTier * 2;
+      const maxActive = 7 + hz.intensityTier * 3; // T1=10, T2=13, T3=16
       if (hz.reinforceTimer <= 0) {
         if (world.enemies.length < maxActive) {
-          const burst = hz.intensityTier === 3 ? 2 : 1;
-          for (let b = 0; b < burst; b += 1) {
+          const burst = hz.intensityTier === 3 ? 3 : hz.intensityTier === 2 ? 2 : 2;
+          const room = Math.max(1, maxActive - world.enemies.length);
+          const count = Math.min(burst, room);
+          for (let b = 0; b < count; b += 1) {
             const r = Math.random();
             let kind: EnemyKind = 'tabby_scout';
-            if (world.wave >= 3 && r > 0.78) kind = 'siamese_sniper';
-            else if (world.wave >= 2 && r > 0.56) kind = 'calico_bomber';
+            const sniperThresh = hz.intensityTier === 3 ? 0.64 : hz.intensityTier === 2 ? 0.72 : 0.8;
+            const bomberThresh = hz.intensityTier === 3 ? 0.36 : hz.intensityTier === 2 ? 0.46 : 0.58;
+            if (world.wave >= 3 && r > sniperThresh) kind = 'siamese_sniper';
+            else if (world.wave >= 2 && r > bomberThresh) kind = 'calico_bomber';
 
             let spawnElite = false;
-            if (hz.intensityTier === 3 && !hz.eliteSpawnedForTier3) {
+            if (hz.intensityTier === 2 && !hz.eliteSpawnedForTier2) {
               spawnElite = true;
-              hz.eliteSpawnedForTier3 = true;
-            } else if (hz.intensityTier >= 2 && Math.random() < 0.14) {
+              hz.eliteSpawnedForTier2 = true;
+            } else if (hz.intensityTier === 3 && hz.tier3ElitesSpawned < 2) {
+              spawnElite = true;
+              hz.tier3ElitesSpawned += 1;
+            } else if (hz.intensityTier === 3 && Math.random() < 0.22) {
+              spawnElite = true;
+            } else if (hz.intensityTier === 2 && Math.random() < 0.16) {
               spawnElite = true;
             }
-            ctx.spawnEnemy(kind, spawnElite, 'top');
+
+            // Pincer flank bearings escalate cleanly across tiers
+            let edge: SpawnEdge = 'top';
+            const edgeRoll = Math.random();
+            if (hz.intensityTier === 3) {
+              edge = edgeRoll < 0.42 ? 'top' : edgeRoll < 0.71 ? 'left' : 'right';
+            } else if (hz.intensityTier === 2) {
+              edge = edgeRoll < 0.56 ? 'top' : edgeRoll < 0.78 ? 'left' : 'right';
+            } else if (edgeRoll > 0.78) {
+              edge = edgeRoll < 0.89 ? 'left' : 'right';
+            }
+
+            ctx.spawnEnemy(kind, spawnElite, edge);
           }
         }
         hz.reinforceTimer =
-          hz.intensityTier === 1 ? 2.45 : hz.intensityTier === 2 ? 1.8 : 1.3;
+          hz.intensityTier === 1 ? 1.85 : hz.intensityTier === 2 ? 1.35 : 0.98;
       }
 
       if (hz.progress >= 1) {
         hz.completed = true;
         world.waveSpawnQueue = [];
-        spawnBlastRing(world, hz.x, hz.y, hz.radius * 1.15, '#34D399', true);
+        spawnBlastRing(world, hz.x, hz.y, hz.radius * 1.2, '#34D399', true);
         soundEngine.playBeaconSecured();
         world.modifierClearCrateAwarded = true;
         ctx.spawnModifierBonusCrate(hz.x, hz.y, 'LINE HELD — CACHE DROPPED!');
@@ -437,9 +465,9 @@ const holdTheLineHandler: WaveModifierHandler = {
     const statusText = hz.completed
       ? 'BEACON SECURED · 100%'
       : hz.isPlayerInside
-        ? `HOLDING · ${pct}%`
-        : `ENTER BEACON · ${pct}%`;
-    ctx.fillText(statusText, 0, hz.radius - 20);
+        ? `HOLDING · T${hz.intensityTier} · ${pct}%`
+        : `ENTER BEACON · T${hz.intensityTier} · ${pct}%`;
+    ctx.fillText(statusText, 0, hz.radius - 18);
 
     ctx.restore();
   },
@@ -681,7 +709,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
   alertTone: 'event',
 
   setupWave({ world }) {
-    world.flakCooldown = 2.3;
+    world.flakCooldown = 1.2;
     return false;
   },
 
@@ -691,29 +719,40 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
     if (combatActive) {
       world.flakCooldown -= dt;
       if (world.flakCooldown <= 0) {
-        const ringCount = world.wave >= 4 ? 3 : 2;
+        // Intense heavy anti-air artillery salvo: 5 rings W2–3, 6 rings W4–5, up to 8 rings Endless
+        const ringCount = Math.min(8, 4 + Math.floor((world.wave + 1) / 2));
         const placed: Array<{ x: number; y: number }> = [];
         for (let r = 0; r < ringCount; r += 1) {
-          let fx = 120 + Math.random() * (WORLD_W - 240);
-          let fy = 120 + Math.random() * (WORLD_H - 220);
+          let fx = 100 + Math.random() * (WORLD_W - 200);
+          let fy = 105 + Math.random() * (WORLD_H - 195);
+          let radius = 84 + Math.round(Math.random() * 24); // 84..108px heavy shells
+          let duration = radius >= 98 ? 1.4 : 1.2;
+
           if (r === 0) {
-            // First ring loosely brackets Barnaby's area with generous dodge margin
+            // Ring 0 leads Barnaby's active flight trajectory tightly
+            const leadX = world.player.x + world.player.vx * 0.42;
+            const leadY = world.player.y + world.player.vy * 0.42;
             const ang = Math.random() * Math.PI * 2;
-            const dist = 36 + Math.random() * 64;
-            fx = Math.max(
-              100,
-              Math.min(WORLD_W - 100, world.player.x + Math.cos(ang) * dist)
-            );
-            fy = Math.max(
-              100,
-              Math.min(WORLD_H - 96, world.player.y + Math.sin(ang) * dist)
-            );
+            const dist = 18 + Math.random() * 38;
+            fx = Math.max(96, Math.min(WORLD_W - 96, leadX + Math.cos(ang) * dist));
+            fy = Math.max(96, Math.min(WORLD_H - 92, leadY + Math.sin(ang) * dist));
+            radius = 90;
+            duration = 1.24;
+          } else if (r === 1) {
+            // Ring 1 brackets a nearby flanking escape corridor (forces deliberate weaving)
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 105 + Math.random() * 58;
+            fx = Math.max(96, Math.min(WORLD_W - 96, world.player.x + Math.cos(ang) * dist));
+            fy = Math.max(96, Math.min(WORLD_H - 92, world.player.y + Math.sin(ang) * dist));
+            radius = 86;
+            duration = 1.32;
           } else {
-            for (let tries = 0; tries < 6; tries += 1) {
-              const tx = 110 + Math.random() * (WORLD_W - 220);
-              const ty = 120 + Math.random() * (WORLD_H - 210);
+            // Carpet flak saturation across the combat sky with guaranteed dodge corridors
+            for (let tries = 0; tries < 8; tries += 1) {
+              const tx = 96 + Math.random() * (WORLD_W - 192);
+              const ty = 104 + Math.random() * (WORLD_H - 190);
               const farEnough = placed.every(
-                (pt) => Math.hypot(tx - pt.x, ty - pt.y) >= 165
+                (pt) => Math.hypot(tx - pt.x, ty - pt.y) >= 112
               );
               if (farEnough) {
                 fx = tx;
@@ -726,12 +765,12 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
           world.flakZones.push({
             x: fx,
             y: fy,
-            radius: 74,
+            radius,
             age: 0,
-            duration: 1.55,
+            duration,
           });
         }
-        world.flakCooldown = Math.max(2.75, 3.5 - world.wave * 0.06);
+        world.flakCooldown = Math.max(1.5, 2.2 - world.wave * 0.05);
       }
     }
 
@@ -740,17 +779,18 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
       z.age += dt;
       if (z.age >= z.duration) {
         world.flakZones.splice(i, 1);
-        spawnBlastRing(world, z.x, z.y, z.radius, '#F97316', false);
-        spawnExplosionParticles(world, z.x, z.y, '#FB923C', 16);
+        spawnBlastRing(world, z.x, z.y, z.radius, '#F97316', true);
+        spawnExplosionParticles(world, z.x, z.y, '#FB923C', 22);
         soundEngine.playFlakDetonate();
-        world.shakeMagnitude = Math.max(world.shakeMagnitude, 3.6);
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.2);
 
         if (world.player.invulnTimer <= 0) {
           const dist = Math.hypot(world.player.x - z.x, world.player.y - z.y);
-          if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.6) {
+          if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.65) {
             const waveLv = getEnemyLevel(world.wave, false, false);
-            const atk = getScaledEnemyAttack('calico_bomb', waveLv, false);
-            ctx.damagePlayer(atk.damage, atk.accuracy, atk.isHeavy, false);
+            // Heavy anti-air shell impact (scales crisply with Area Level)
+            const atk = getScaledEnemyAttack('body_collision', waveLv, false);
+            ctx.damagePlayer(atk.damage, atk.accuracy, true, false);
           }
         }
       }
@@ -780,36 +820,45 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
       ctx.save();
       ctx.translate(z.x, z.y);
 
-      // Soft crimson danger area
-      ctx.fillStyle = `rgba(249, 115, 22, ${0.08 + t * 0.14})`;
+      // Soft crimson-orange danger area
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.1 + t * 0.18})`;
       ctx.beginPath();
       ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
       ctx.fill();
 
       // Expanding inner detonation fuse circle
-      ctx.fillStyle = `rgba(251, 54, 64, ${0.12 + t * 0.24})`;
+      ctx.fillStyle = `rgba(251, 54, 64, ${0.14 + t * 0.3})`;
       ctx.beginPath();
       ctx.arc(0, 0, z.radius * t, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer dashed crosshair perimeter
-      ctx.strokeStyle = t > 0.72 ? '#FB3640' : 'rgba(249, 115, 22, 0.85)';
-      ctx.lineWidth = t > 0.72 ? 2.5 : 1.8;
+      // Outer dashed crosshair perimeter (turns hot crimson right before detonation)
+      ctx.strokeStyle = t > 0.72 ? '#FB3640' : 'rgba(249, 115, 22, 0.9)';
+      ctx.lineWidth = t > 0.72 ? 2.8 : 2.0;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Imminent detonation core flash
+      if (t > 0.78) {
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, z.radius * (1 - (t - 0.78) * 1.4), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       // Rotating vintage flak rangefinder reticle ticks
-      ctx.rotate(world.totalTime * 1.4);
-      ctx.strokeStyle = 'rgba(254, 215, 170, 0.65)';
-      ctx.lineWidth = 1.4;
+      ctx.rotate(world.totalTime * 1.8);
+      ctx.strokeStyle = 'rgba(254, 215, 170, 0.72)';
+      ctx.lineWidth = 1.5;
       for (let k = 0; k < 4; k += 1) {
         const a = (k / 4) * Math.PI * 2;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * (z.radius - 10), Math.sin(a) * (z.radius - 10));
-        ctx.lineTo(Math.cos(a) * (z.radius + 4), Math.sin(a) * (z.radius + 4));
+        ctx.moveTo(Math.cos(a) * (z.radius - 11), Math.sin(a) * (z.radius - 11));
+        ctx.lineTo(Math.cos(a) * (z.radius + 5), Math.sin(a) * (z.radius + 5));
         ctx.stroke();
       }
       ctx.restore();

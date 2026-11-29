@@ -26,6 +26,13 @@ interface PendingModifiers {
   bounceAdd: number;
   homingAdd: number;
   spreadAddDeg: number;
+  spreadMult: number;
+  critChanceAdd: number;
+  critMultAdd: number;
+  lifetimeMult: number;
+  aoeMult: number;
+  forkCount: number;
+  forkDamageMult: number;
   count: number;
   pattern: MulticastPattern;
   slotIndices: number[];
@@ -41,6 +48,13 @@ function createEmptyModifiers(): PendingModifiers {
     bounceAdd: 0,
     homingAdd: 0,
     spreadAddDeg: 0,
+    spreadMult: 1,
+    critChanceAdd: 0,
+    critMultAdd: 0,
+    lifetimeMult: 1,
+    aoeMult: 1,
+    forkCount: 0,
+    forkDamageMult: 0,
     count: 1,
     pattern: 'single',
     slotIndices: [],
@@ -55,7 +69,10 @@ function getWeaponCadenceMult(weapon: WeaponItem): number {
 }
 
 function getProjectileRawFloor(projectileType: CastNode['projectileType']): number {
-  return projectileType === 'napalm' ? 0.38 : 0.09;
+  if (projectileType === 'napalm') return 0.38;
+  if (projectileType === 'vortex') return 0.26;
+  if (projectileType === 'mine') return 0.24;
+  return 0.09;
 }
 
 function isForwardModifierOrMulticast(item: ModuleItem): boolean {
@@ -84,6 +101,16 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   if (item.bounceAdd) env.bounceAdd += item.bounceAdd;
   if (item.homingAdd) env.homingAdd += item.homingAdd;
   if (item.spreadAddDeg) env.spreadAddDeg += item.spreadAddDeg;
+  if (item.spreadMult && item.spreadMult > 0) env.spreadMult *= item.spreadMult;
+  if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd;
+  if (item.critMultAdd) env.critMultAdd += item.critMultAdd;
+  if (item.lifetimeMult && item.lifetimeMult > 0) env.lifetimeMult *= item.lifetimeMult;
+  if (item.aoeMult && item.aoeMult > 0) env.aoeMult *= item.aoeMult;
+  if (item.forkCount && item.forkCount > 0) {
+    // Cap fork split count at 3 even if stacked; keep best forkDamageMult
+    env.forkCount = Math.min(3, Math.max(env.forkCount, item.forkCount));
+    env.forkDamageMult = Math.max(env.forkDamageMult, item.forkDamageMult ?? 0.58);
+  }
 
   if (item.kind === 'multicast' && item.castCount) {
     // Stacking multicasts multiplies burst output cleanly (e.g., Twin + Tri-Fan = 6)
@@ -120,6 +147,29 @@ function applyBackwardModifierToNode(
   if (item.homingAdd) node.homing += item.homingAdd;
   if (item.spreadAddDeg) {
     node.spreadDeg = Math.max(0, node.spreadDeg + item.spreadAddDeg);
+  }
+  if (item.spreadMult && item.spreadMult > 0) {
+    node.spreadMult = Number((node.spreadMult * item.spreadMult).toFixed(3));
+    node.spreadDeg = Math.max(0, Number((node.spreadDeg * item.spreadMult).toFixed(1)));
+  }
+  if (item.critChanceAdd) {
+    node.critChance = Math.min(0.95, Number((node.critChance + item.critChanceAdd).toFixed(4)));
+    if (node.critMult <= 1) node.critMult = 1.65;
+  }
+  if (item.critMultAdd) {
+    node.critMult = Number(((node.critMult > 1 ? node.critMult : 1.55) + item.critMultAdd).toFixed(3));
+  }
+  if (item.lifetimeMult && item.lifetimeMult > 0) {
+    node.lifetime = Number((node.lifetime * item.lifetimeMult).toFixed(2));
+  }
+  if (item.aoeMult && item.aoeMult > 0) {
+    if (node.explosionRadius > 0) node.explosionRadius = Math.round(node.explosionRadius * item.aoeMult);
+    if (node.zoneRadius > 0) node.zoneRadius = Math.min(115, Math.round(node.zoneRadius * item.aoeMult));
+    if (node.vortexRadius > 0) node.vortexRadius = Math.min(165, Math.round(node.vortexRadius * item.aoeMult));
+  }
+  if (item.forkCount && item.forkCount > 0) {
+    node.forkCount = Math.min(3, Math.max(node.forkCount, item.forkCount));
+    node.forkDamageMult = Math.max(node.forkDamageMult, item.forkDamageMult ?? 0.58);
   }
   if (item.kind === 'multicast' && item.castCount) {
     node.count = Math.min(18, node.count * item.castCount);
@@ -171,6 +221,31 @@ function buildNodeFromProjectile(
     Number((rawCastSec / cadenceMult).toFixed(3))
   );
 
+  const resolvedCritChance = Math.min(
+    0.95,
+    Number(((proj.critChance ?? 0) + env.critChanceAdd).toFixed(4))
+  );
+  const baseCritMult = proj.critMult && proj.critMult > 1 ? proj.critMult : 1.55;
+  const resolvedCritMult =
+    resolvedCritChance > 0
+      ? Number((baseCritMult + env.critMultAdd).toFixed(3))
+      : 1;
+
+  const resolvedSpreadMult = Math.max(0.25, Number(env.spreadMult.toFixed(3)));
+  const rawSpread = Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg);
+  const resolvedSpreadDeg = Number((rawSpread * resolvedSpreadMult).toFixed(1));
+
+  const resolvedAoeMult = Math.min(1.85, Math.max(0.5, env.aoeMult));
+  const resolvedLifetime = Number(
+    Math.min(5.5, Math.max(0.25, baseLife * env.lifetimeMult)).toFixed(2)
+  );
+  const resolvedZoneRadius = proj.zoneRadius
+    ? Math.min(115, Math.round(proj.zoneRadius * resolvedAoeMult))
+    : 0;
+  const resolvedVortexRadius = proj.vortexRadius
+    ? Math.min(165, Math.round(proj.vortexRadius * resolvedAoeMult))
+    : 0;
+
   return {
     projectileType,
     projectileName: proj.name,
@@ -184,16 +259,21 @@ function buildNodeFromProjectile(
       Math.round(baseSpeed * env.speedMult * weapon.baseStats.velocityMult)
     ),
     radius: baseRadius,
-    lifetime: baseLife,
+    lifetime: resolvedLifetime,
     pierce: (proj.basePierce ?? 0) + env.pierceAdd + bonusPierceFromTrigger,
     bounces: (proj.baseBounces ?? 0) + env.bounceAdd,
     homing: env.homingAdd,
-    spreadDeg: Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg),
-    explosionRadius: proj.explosionRadius ?? 0,
-    critChance: proj.critChance ?? 0,
-    critMult: proj.critMult ?? 1,
+    spreadDeg: resolvedSpreadDeg,
+    spreadMult: resolvedSpreadMult,
+    explosionRadius: proj.explosionRadius
+      ? Math.round(proj.explosionRadius * resolvedAoeMult)
+      : 0,
+    critChance: resolvedCritChance,
+    critMult: resolvedCritMult,
     accelMult: proj.accelMult ?? 0,
-    proximityRadius: proj.proximityRadius ?? 0,
+    proximityRadius: proj.proximityRadius
+      ? Math.round(proj.proximityRadius * Math.min(1.4, resolvedAoeMult))
+      : 0,
     shrapnelCount: proj.shrapnelCount ?? 0,
     shrapnelDamageMult: proj.shrapnelDamageMult ?? 0,
     igniteDpsMult: proj.igniteDpsMult ?? 0,
@@ -206,10 +286,29 @@ function buildNodeFromProjectile(
     bounceDamageRamp: proj.bounceDamageRamp ?? 0,
     bounceSpeedRamp: proj.bounceSpeedRamp ?? 0,
     maxBounceStacks: proj.maxBounceStacks ?? 0,
-    zoneRadius: proj.zoneRadius ?? 0,
-    zoneDuration: proj.zoneDuration ?? 0,
+    zoneRadius: resolvedZoneRadius,
+    zoneDuration: proj.zoneDuration
+      ? Number((proj.zoneDuration * Math.min(1.5, Math.sqrt(env.lifetimeMult))).toFixed(2))
+      : 0,
     zoneDpsMult: proj.zoneDpsMult ?? 0,
     zoneTickInterval: proj.zoneTickInterval ?? 0.25,
+    returnApexSec: proj.returnApexSec
+      ? Number((proj.returnApexSec * Math.min(1.45, Math.sqrt(env.lifetimeMult))).toFixed(2))
+      : 0,
+    returnDamageBonus: proj.returnDamageBonus ?? 0,
+    mineArmDelay: proj.mineArmDelay ?? 0,
+    mineTriggerRadius: proj.mineTriggerRadius
+      ? Math.round(proj.mineTriggerRadius * Math.min(1.4, resolvedAoeMult))
+      : 0,
+    vortexRadius: resolvedVortexRadius,
+    vortexDuration: proj.vortexDuration
+      ? Number((proj.vortexDuration * Math.min(1.45, Math.sqrt(env.lifetimeMult))).toFixed(2))
+      : 0,
+    vortexPullSpeed: proj.vortexPullSpeed ?? 0,
+    vortexDpsMult: proj.vortexDpsMult ?? 0,
+    vortexBossBonusMult: proj.vortexBossBonusMult ?? 0,
+    forkCount: env.forkCount,
+    forkDamageMult: env.forkDamageMult,
     count: env.count,
     pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
     slotIndices: [...env.slotIndices, slotIndex],
@@ -233,6 +332,7 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     bounces: 0,
     homing: 0,
     spreadDeg: weapon.baseStats.spreadDeg,
+    spreadMult: 1,
     explosionRadius: 0,
     critChance: 0,
     critMult: 1,
@@ -254,6 +354,17 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     zoneDuration: 0,
     zoneDpsMult: 0,
     zoneTickInterval: 0.25,
+    returnApexSec: 0,
+    returnDamageBonus: 0,
+    mineArmDelay: 0,
+    mineTriggerRadius: 0,
+    vortexRadius: 0,
+    vortexDuration: 0,
+    vortexPullSpeed: 0,
+    vortexDpsMult: 0,
+    vortexBossBonusMult: 0,
+    forkCount: 0,
+    forkDamageMult: 0,
     count: 1,
     pattern: 'single',
     slotIndices: [],
@@ -516,6 +627,11 @@ function formatNodeTree(node: CastNode): string {
     tags.push(`Bounce +${Math.round(node.bounceDamageRamp * 100)}%`);
   }
   if (node.zoneRadius > 0) tags.push(`Fire Zone ${node.zoneRadius}px`);
+  if (node.returnApexSec > 0) tags.push(`Return +${Math.round(node.returnDamageBonus * 100)}%`);
+  if (node.mineTriggerRadius > 0) tags.push(`Mine ${node.explosionRadius}px`);
+  if (node.vortexRadius > 0) tags.push(`Vortex ${node.vortexRadius}px`);
+  if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
+  if (node.spreadMult < 0.85) tags.push('Choked');
   if (node.homing > 0) tags.push('Homing');
   if (node.pierce > 0) tags.push(`+${node.pierce}P`);
   if (node.bounces > 0) tags.push(`+${node.bounces}B`);
@@ -532,7 +648,11 @@ function formatNodeTree(node: CastNode): string {
         ? `On-Hit (${trig.damageMult.toFixed(2)}×)`
         : trig.event === 'onKill'
           ? `On-Kill (${trig.damageMult.toFixed(2)}×)`
-          : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
+          : trig.event === 'onCrit'
+            ? `On-Crit (${trig.damageMult.toFixed(2)}×)`
+            : trig.event === 'onExpire'
+              ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
+              : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
     str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
   }
   return str;

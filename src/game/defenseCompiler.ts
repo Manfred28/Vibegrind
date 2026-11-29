@@ -52,37 +52,37 @@ export interface EnemyAttackSpec {
 export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   tabby_pellet: {
     baseDamage: 14,
-    baseAccuracy: 240,
+    baseAccuracy: 420,
     isHeavy: false,
     isBoss: false,
   },
   calico_bomb: {
     baseDamage: 26,
-    baseAccuracy: 280,
+    baseAccuracy: 460,
     isHeavy: false,
     isBoss: false,
   },
   siamese_needle: {
     baseDamage: 44,
-    baseAccuracy: 360,
+    baseAccuracy: 560,
     isHeavy: true,
     isBoss: false,
   },
   boss_spread: {
     baseDamage: 24,
-    baseAccuracy: 300,
+    baseAccuracy: 480,
     isHeavy: false,
     isBoss: true,
   },
   boss_heavy: {
     baseDamage: 48,
-    baseAccuracy: 340,
+    baseAccuracy: 520,
     isHeavy: true,
     isBoss: true,
   },
   body_collision: {
     baseDamage: 34,
-    baseAccuracy: 280,
+    baseAccuracy: 460,
     isHeavy: true,
     isBoss: false,
   },
@@ -108,8 +108,9 @@ export function getScaledEnemyAttack(
 
 /**
  * Path of Exile diminishing-returns Armor formula:
- *   mitigation = clamp(armor / (armor + 8 * rawDamage), 0, cap)
- * Strictly capped below 100%. Strong against small rapid hits, weaker vs massive sniper/boss hits.
+ *   mitigation = clamp(armor / (armor + 10 * rawDamage), 0, cap)
+ * Strictly capped below 100%. Strong against small rapid hits, weaker vs massive sniper/boss hits,
+ * and naturally drops as Area Level raises incoming enemy damage.
  */
 export function computeArmorMitigation(
   armor: number,
@@ -120,7 +121,7 @@ export function computeArmorMitigation(
   const safeDmg = Math.max(1, rawDamage);
   const safeCap = Math.min(ABSOLUTE_DEFENSE_CAP, Math.max(0, armorCap));
   if (safeArmor <= 0) return 0;
-  return Math.min(safeCap, safeArmor / (safeArmor + 8 * safeDmg));
+  return Math.min(safeCap, safeArmor / (safeArmor + 10 * safeDmg));
 }
 
 /**
@@ -653,9 +654,9 @@ export interface DefenseTierMetrics {
 }
 
 const DEFENSE_TIER_BANDS = {
-  swarm: { sPlus: 6800, s: 3200, a: 1550, b: 850, c: 340 },
-  heavy: { sPlus: 4000, s: 2050, a: 1150, b: 680, c: 280 },
-  composite: { sPlus: 5200, s: 2550, a: 1350, b: 780, c: 310 },
+  swarm: { sPlus: 5200, s: 2500, a: 1150, b: 650, c: 280 },
+  heavy: { sPlus: 3200, s: 1650, a: 860, b: 520, c: 240 },
+  composite: { sPlus: 4000, s: 2000, a: 960, b: 580, c: 260 },
 } as const;
 
 function gradeEhp(

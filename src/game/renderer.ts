@@ -8,6 +8,7 @@ import {
   MAX_ARC_BOLTS,
   MAX_BLAST_RINGS,
   MAX_FIRE_ZONES,
+  MAX_VORTEX_ZONES,
   PARTICLE_CAP,
   PLAYER_BULLET_CAP,
   PLAYER_HITBOX_RADIUS,
@@ -74,7 +75,9 @@ export function renderGameWorld(
 
   renderSkyArena(ctx, world, biome);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
+  renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
+  renderMineProximityRings(ctx, world);
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world);
   renderEnemies(ctx, world, atlas, input.usedTouchInput);
@@ -618,6 +621,104 @@ function renderEnemies(
   }
 }
 
+function renderVortexZones(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    const z = world.vortexZones[i];
+    if (!z.active) continue;
+
+    const fadeIn = Math.min(1, z.age / 0.18);
+    const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.35));
+    const env = fadeIn * fadeOut;
+    if (env <= 0.01) continue;
+
+    const r = z.radius * (0.97 + Math.sin(world.totalTime * 6 + z.seed) * 0.03);
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    // Translucent magnetic cobalt under-layer wash (never obscures enemy shots above)
+    const grad = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+    if (z.overcharged) {
+      grad.addColorStop(0, `rgba(16, 185, 129, ${0.26 * env * opacity})`);
+      grad.addColorStop(0.55, `rgba(56, 189, 248, ${0.14 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(14, 116, 144, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(56, 189, 248, ${0.24 * env * opacity})`);
+      grad.addColorStop(0.58, `rgba(2, 132, 199, ${0.12 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(12, 74, 110, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Two rotating brass/cobalt magnetic coil arcs drawing the eye cleanly inward
+    const spin = world.totalTime * 2.1 + z.seed;
+    const arcAlpha = Math.max(0.22, opacity * 0.56) * env;
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${arcAlpha})`
+      : `rgba(125, 211, 252, ${arcAlpha})`;
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k += 1) {
+      const start = spin + k * ((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, start, start + 1.15);
+      ctx.stroke();
+    }
+
+    // Crisp outer dashed boundary ring
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${arcAlpha * 0.9})`
+      : `rgba(212, 160, 72, ${arcAlpha * 0.85})`;
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1, -spin * 0.4, -spin * 0.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (world.projectileOutlines) {
+      ctx.strokeStyle = `rgba(74, 222, 128, ${0.55 * env * Math.max(0.45, opacity)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+function renderMineProximityRings(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.activeMineCount <= 0) return;
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
+    const b = world.playerBullets[i];
+    if (!b.active || b.projectileType !== 'mine' || b.mineTriggerRadius <= 0) continue;
+
+    const armedPulse = b.mineArmed
+      ? 0.24 + Math.sin(world.totalTime * 7 + i) * 0.08
+      : 0.14;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.strokeStyle = b.mineArmed
+      ? `rgba(245, 176, 65, ${(armedPulse * Math.max(0.45, opacity)).toFixed(2)})`
+      : `rgba(148, 163, 184, ${(armedPulse * Math.max(0.4, opacity)).toFixed(2)})`;
+    ctx.lineWidth = 1.15;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.mineTriggerRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
 function renderFireZones(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
   const opacity = world.playerProjectileOpacity;
   for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
@@ -842,6 +943,22 @@ function renderPlayerBullets(
           ctx.arc(0, 0, 9.5 + b.bounceStacks * 0.8, 0, Math.PI * 2);
           ctx.stroke();
         }
+      } else if (b.projectileType === 'glaive') {
+        ctx.rotate(b.age * (b.hasReversed ? -20 : 18));
+        if (b.hasReversed) {
+          // Warm ivory-gold halo signifying active +25% Return Cut pass
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.58)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (b.projectileType === 'mine') {
+        const pulse = b.mineArmed ? 1 + Math.sin(b.age * 10) * 0.07 : 0.94;
+        ctx.scale(pulse, pulse);
+        ctx.rotate(b.age * 1.4);
+      } else if (b.projectileType === 'vortex') {
+        ctx.rotate(b.age * 9);
       } else if (b.projectileType === 'napalm') {
         ctx.rotate(b.angle + Math.sin(b.age * 11) * 0.16);
       } else {

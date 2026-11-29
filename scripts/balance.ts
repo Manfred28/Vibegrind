@@ -10,12 +10,20 @@ import {
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
+  getMaxRandomWeaponLocks,
   LOCKED_SLOT_ILVL_BONUS,
-  MAX_RANDOM_WEAPON_LOCKS,
+  MAX_WEAPON_SLOTS,
   MODULE_BLUEPRINTS,
   rollModuleDrop,
   rollWeaponDrop,
+  rollWeaponSlotCount,
+  rollWeaponSlotsForArchetype,
 } from '../src/game/catalog';
+import {
+  ENEMY_BULLET_SPEED_MULT,
+  MAX_ACTIVE_MINES,
+  MAX_VORTEX_ZONES,
+} from '../src/game/engineState';
 import { compileCastPlan } from '../src/game/chainCompiler';
 import {
   ALL_CUBE_TYPES,
@@ -41,6 +49,8 @@ import {
   getCanonicalEnemyHp,
   getEnemyLevel,
   getItemPowerScale,
+  getWaveDropDensityScale,
+  getWaveDropDiminishingMult,
   RARITY_ORDER,
   rollRarityForSource,
 } from '../src/game/progression';
@@ -256,10 +266,10 @@ function runInvariantAssertions(
     const openSlots: Record<number, ModuleItem | null> = {
       0: minus90Mod,
       1: createModuleItem('rivet_bolt', 'standard', false), // 16 base -> 0.10x => 2 dmg
-      2: createModuleItem('on_hit_trigger', 'standard', false), // 0.75x => child mult 0.075
-      3: createModuleItem('flak_canister', 'standard', false), // 22 base -> 0.075x => 2 dmg (raw 1.65)
-      4: createModuleItem('on_kill_trigger', 'standard', false), // 2.20x => grandchild mult 0.165
-      5: createModuleItem('sawtooth_disc', 'standard', false), // 22 base -> 0.165x => 4 dmg (raw 3.63)
+      2: createModuleItem('on_hit_trigger', 'standard', false), // 0.90x => child mult 0.09
+      3: createModuleItem('flak_canister', 'standard', false), // 22 base -> 0.09x => 2 dmg (raw 1.98)
+      4: createModuleItem('on_kill_trigger', 'standard', false), // 2.20x => grandchild mult 0.198
+      5: createModuleItem('sawtooth_disc', 'standard', false), // 22 base -> 0.198x => 4 dmg (raw 4.356)
     };
     const plan = compileCastPlan(wpn, openSlots);
     const d0 = plan.blocks[0];
@@ -269,8 +279,8 @@ function runInvariantAssertions(
     const ok =
       Boolean(d0 && d1 && d2) &&
       Math.abs(d0.chainDamageMult - 0.1) < 0.001 &&
-      Math.abs(d1!.chainDamageMult - 0.075) < 0.001 &&
-      Math.abs(d2!.chainDamageMult - 0.165) < 0.001 &&
+      Math.abs(d1!.chainDamageMult - 0.09) < 0.001 &&
+      Math.abs(d2!.chainDamageMult - 0.198) < 0.001 &&
       d0.damage === 2 &&
       d1!.damage === 2 &&
       d2!.damage === 4;
@@ -291,8 +301,8 @@ function runInvariantAssertions(
     );
     const d0 = plan.blocks[0];
     const d1 = d0?.triggers[0]?.payload;
-    const expectedD1Mult = 0.85 * 0.75; // 0.6375
-    const expectedD1Dmg = Math.round(22 * expectedD1Mult); // 14
+    const expectedD1Mult = 0.85 * 0.9; // 0.765
+    const expectedD1Dmg = Math.round(22 * expectedD1Mult); // 17
 
     const ok =
       Boolean(d0 && d1) &&
@@ -368,7 +378,7 @@ function runInvariantAssertions(
     let violations = 0;
     let firstViolation = '';
     for (let i = 0; i < 1000; i += 1) {
-      const wave = 1 + (i % 10);
+      const wave = 1 + (i % 25);
       const source: DropSource =
         i % 10 === 0 ? 'boss' : i % 4 === 0 ? 'elite' : 'regular';
       const expectedLevel = getEnemyLevel(
@@ -388,9 +398,14 @@ function runInvariantAssertions(
         }
       }
 
-      if (lockKeys.length > MAX_RANDOM_WEAPON_LOCKS) {
+      const maxLocks = getMaxRandomWeaponLocks(wpn.totalSlots);
+      if (lockKeys.length > maxLocks) {
         violations += 1;
-        if (!firstViolation) firstViolation = `Exceeds ${MAX_RANDOM_WEAPON_LOCKS} locks (${lockKeys.length})`;
+        if (!firstViolation) firstViolation = `Exceeds ${maxLocks} locks (${lockKeys.length}) on ${wpn.totalSlots}s weapon`;
+      }
+      if (wpn.totalSlots > MAX_WEAPON_SLOTS) {
+        violations += 1;
+        if (!firstViolation) firstViolation = `Exceeds ${MAX_WEAPON_SLOTS} max slots (${wpn.totalSlots})`;
       }
 
       // Must progress strictly contiguously from slot 0 and never touch penultimate or last slot
@@ -717,9 +732,15 @@ function runInvariantAssertions(
       if (m.kind === 'projectile') return m.baseDamage ?? 0;
       if (m.kind === 'trigger') return m.triggerDamageMult ?? 0;
       if (m.kind === 'multicast') return m.damageMult ?? 0;
-      // Modifiers: rapid_breech scales speedMult & negative cooldownDelta; all others scale damageMult
+      // Modifiers: rapid_breech scales speedMult & cooldownDelta; deadeye scales crit; fork scales forkDamageMult
       if (m.archetypeId === 'rapid_breech') {
         return (m.speedMult ?? 1) - m.cooldownDelta * 4;
+      }
+      if (m.archetypeId === 'deadeye_lens') {
+        return (m.critChanceAdd ?? 0) * 10 + (m.critMultAdd ?? 0);
+      }
+      if (m.archetypeId === 'splitting_fork') {
+        return m.forkDamageMult ?? 0;
       }
       return m.damageMult ?? 1;
     };
@@ -799,8 +820,10 @@ function runInvariantAssertions(
       }
     }
 
+    const totalScalableArchetypes =
+      ALL_MODULE_ARCHETYPES.length + ALL_WEAPON_ARCHETYPES.length + ALL_CUBE_TYPES.length;
     results.push({
-      name: 'Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all 27 item archetypes',
+      name: `Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all ${totalScalableArchetypes} item archetypes`,
       passed: violations === 0,
       detail:
         violations === 0
@@ -994,7 +1017,7 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 18: All 6 Projectile Archetypes have distinct signature mechanics & Napalm zoneRadius caps <= 115px
+  // Assertion 18: All 9 Projectile Archetypes have distinct signature mechanics & zone radii stay capped
   {
     const rvt = createModuleItem('rivet_bolt', 'standard', false, 1);
     const flk = createModuleItem('flak_canister', 'standard', false, 1);
@@ -1003,6 +1026,10 @@ function runInvariantAssertions(
     const saw = createModuleItem('sawtooth_disc', 'standard', false, 1);
     const nap = createModuleItem('napalm_canister', 'standard', false, 1);
     const napHigh = createModuleItem('napalm_canister', 'mythic', false, 12);
+    const glv = createModuleItem('gyro_glaive', 'standard', false, 1);
+    const mne = createModuleItem('clockwork_mine', 'standard', false, 1);
+    const vtx = createModuleItem('magneto_snare', 'standard', false, 1);
+    const vtxHigh = createModuleItem('magneto_snare', 'mythic', false, 12);
 
     const ok =
       (rvt.critChance ?? 0) > 0 &&
@@ -1020,12 +1047,20 @@ function runInvariantAssertions(
       (nap.zoneRadius ?? 0) === 92 &&
       (nap.attackSpeedMult ?? 1) === 0.32 &&
       (nap.zoneDpsMult ?? 0) >= 2.0 &&
-      (napHigh.zoneRadius ?? 0) <= 115;
+      (napHigh.zoneRadius ?? 0) <= 115 &&
+      (glv.returnApexSec ?? 0) > 0 &&
+      (glv.returnDamageBonus ?? 0) > 0 &&
+      (mne.mineTriggerRadius ?? 0) > 0 &&
+      (mne.mineArmDelay ?? 0) > 0 &&
+      (vtx.vortexRadius ?? 0) > 0 &&
+      (vtx.vortexPullSpeed ?? 0) > 0 &&
+      (vtx.vortexBossBonusMult ?? 0) > 0 &&
+      (vtxHigh.vortexRadius ?? 0) <= 165;
 
     results.push({
-      name: 'All 6 Projectile Archetypes carry distinct signature mechanics & Napalm radius cap <= 115px',
+      name: 'All 9 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold',
       passed: ok,
-      detail: `RVT(Crit ${Math.round((rvt.critChance ?? 0) * 100)}%), FLK(Airburst ${flk.explosionRadius}px+${flk.shrapnelCount}shrap), FLR(Ignite ${Math.round((flr.igniteDpsMult ?? 0) * 100)}%/s), ARC(Chain×${arc.chainJumps}), SAW(Bounce+${Math.round((saw.bounceDamageRamp ?? 0) * 100)}%), NAP(Zone ${nap.zoneRadius}px · ${nap.attackSpeedMult}× -> iLvl12 ${napHigh.zoneRadius}px)`,
+      detail: `RVT, FLK, FLR, ARC, SAW, NAP(${nap.zoneRadius}->${napHigh.zoneRadius}px), GLV(Return +${Math.round((glv.returnDamageBonus ?? 0) * 100)}%), MNE(Prox ${mne.mineTriggerRadius}px), VTX(Pull ${vtx.vortexRadius}->${vtxHigh.vortexRadius}px)`,
     });
   }
 
@@ -1133,6 +1168,360 @@ function runInvariantAssertions(
       name: 'Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag',
       passed: ok,
       detail: `Solo NAP=${soloNap.totalCycleDuration}s (${soloNapRate.toFixed(2)}/s), Rapid+NAP=${rapidNap.blocks[0].castInterval}s, Multi[ARC/NAP]=${multiBase.blocks[0]?.castInterval}s/${multiBase.blocks[1]?.castInterval}s (Fast=${multiFast.blocks[1]?.castInterval}s, Slow=${multiSlow.blocks[1]?.castInterval}s), Trig[RVT→ARC vs RVT→NAP]=${trigArc.blocks[0]?.castInterval}s vs ${trigNap.blocks[0]?.castInterval}s`,
+    });
+  }
+
+  // Assertion 21: High-iLvl Slot Scaling (iLvl 1 stays <= 7 slots; iLvl 5+ Legendary reaches 9–10 slots cleanly)
+  {
+    let maxILvl1 = 0;
+    let saw9AtILvl3 = false;
+    let saw9Or10AtILvl5 = false;
+    let maxObserved = 0;
+    for (let i = 0; i < 600; i += 1) {
+      const s1 = rollWeaponSlotCount('mythic', 1);
+      if (s1 > maxILvl1) maxILvl1 = s1;
+      const s3 = rollWeaponSlotCount('mythic', 3);
+      if (s3 >= 9) saw9AtILvl3 = true;
+      const s5 = rollWeaponSlotCount('mythic', 5);
+      if (s5 >= 9) saw9Or10AtILvl5 = true;
+      if (s5 > maxObserved) maxObserved = s5;
+    }
+    const ok =
+      maxILvl1 <= 7 &&
+      saw9AtILvl3 &&
+      saw9Or10AtILvl5 &&
+      maxObserved === MAX_WEAPON_SLOTS;
+
+    results.push({
+      name: 'High-iLvl Weapon Slot Scaling: iLvl 1 caps <= 7 slots; iLvl 5+ Pinnacle reaches 9–10 slots',
+      passed: ok,
+      detail: `iLvl1 Leg max=${maxILvl1}s, iLvl3 Leg saw 9s=${saw9AtILvl3}, iLvl5 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
+    });
+  }
+
+  // Assertion 22: Deadeye Lens + On-Crit trigger synergy (0 procs on 0% crit parent; strong lift with Deadeye)
+  {
+    const wpn4 = makeOpenWeapon('sopwith_rivet', 'standard', 4, 1);
+    const noCritTrigger = evaluateArchetypeCombo(
+      'Arc→Crit→Saw (0% crit)',
+      wpn4,
+      ['arc_spark', 'on_crit_trigger', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const bareArc = evaluateArchetypeCombo(
+      'Bare Arc',
+      wpn4,
+      ['arc_spark'],
+      'standard',
+      1
+    );
+    const deadeyeCritTrigger = evaluateArchetypeCombo(
+      'Deadeye+Rivet→Crit→Saw',
+      wpn4,
+      ['deadeye_lens', 'rivet_bolt', 'on_crit_trigger', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const bareDeadeyeRivet = evaluateArchetypeCombo(
+      'Deadeye+Rivet',
+      wpn4,
+      ['deadeye_lens', 'rivet_bolt'],
+      'standard',
+      1
+    );
+    const ok =
+      noCritTrigger.metrics.singleTargetDps <= bareArc.metrics.singleTargetDps &&
+      deadeyeCritTrigger.metrics.singleTargetDps > bareDeadeyeRivet.metrics.singleTargetDps * 1.2;
+
+    results.push({
+      name: 'Deadeye Lens + On-Crit synergy: 0% crit parent gains nothing; Deadeye+Rivet→Crit spikes cleanly',
+      passed: ok,
+      detail: `Arc(0%crit)→CRT→SAW=${noCritTrigger.metrics.singleTargetDps} vs Bare Arc=${bareArc.metrics.singleTargetDps} · Deadeye+RVT→CRT→SAW=${deadeyeCritTrigger.metrics.singleTargetDps} vs Deadeye+RVT=${bareDeadeyeRivet.metrics.singleTargetDps}`,
+    });
+  }
+
+  // Assertion 23: Sniper Choke tightens fan spreads cleanly on single target without collapsing 6-Way Nova
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const unchokedFan = evaluateArchetypeCombo(
+      'Tri-Fan+Rivet',
+      wpn3,
+      ['tri_fan', 'rivet_bolt'],
+      'standard',
+      1
+    );
+    const chokedFan = evaluateArchetypeCombo(
+      'Choke+Tri-Fan+Rivet',
+      wpn3,
+      ['sniper_choke', 'tri_fan', 'rivet_bolt'],
+      'standard',
+      1
+    );
+    const chokedNovaPlan = compileCastPlan(
+      wpn3,
+      buildOpenSlots(['sniper_choke', 'brass_nova', 'rivet_bolt'], 'standard', 1)
+    );
+    const ok =
+      chokedFan.metrics.singleTargetDps > unchokedFan.metrics.singleTargetDps * 1.15 &&
+      chokedNovaPlan.blocks[0].pattern === 'ring';
+
+    results.push({
+      name: 'Sniper Choke tightens Triple Fan Boss DPS (+15%+) without collapsing 6-Way Nova ring',
+      passed: ok,
+      detail: `Tri+RVT=${unchokedFan.metrics.singleTargetDps} -> Choke+Tri+RVT=${chokedFan.metrics.singleTargetDps} ST DPS · Choke+Nova pattern=${chokedNovaPlan.blocks[0].pattern}`,
+    });
+  }
+
+  // Assertion 24: Heavy Drift extends lifetime & AoE while respecting Napalm 115px hard cap
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const driftNapPlan = compileCastPlan(
+      wpn3,
+      buildOpenSlots(['heavy_drift', 'heavy_drift', 'napalm_canister'], 'mythic', 5)
+    );
+    const baseNapPlan = compileCastPlan(
+      wpn3,
+      buildOpenSlots(['napalm_canister'], 'mythic', 5)
+    );
+    const driftNode = driftNapPlan.blocks[0];
+    const baseNode = baseNapPlan.blocks[0];
+    const ok =
+      driftNode.speed < baseNode.speed * 0.6 &&
+      driftNode.lifetime > baseNode.lifetime * 1.5 &&
+      driftNode.zoneRadius <= 115;
+
+    results.push({
+      name: 'Heavy Drift slows rounds, extends lifetime, and strictly obeys Napalm 115px cap',
+      passed: ok,
+      detail: `Speed ${baseNode.speed}->${driftNode.speed}, Life ${baseNode.lifetime.toFixed(2)}s->${driftNode.lifetime.toFixed(2)}s, Zone ${driftNode.zoneRadius}px (<=115px)`,
+    });
+  }
+
+  // Assertion 25: Splitting Fork specializes in Swarm clear & Magneto-Snare respects dampened overlap + caps
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const forkRvt = evaluateArchetypeCombo(
+      'Fork+Rivet',
+      wpn3,
+      ['splitting_fork', 'rivet_bolt'],
+      'standard',
+      1
+    );
+    const bareRvt = evaluateArchetypeCombo(
+      'Bare Rivet',
+      wpn3,
+      ['rivet_bolt'],
+      'standard',
+      1
+    );
+    const novaVtx = evaluateArchetypeCombo(
+      'Nova+Heavy+Vortex',
+      wpn3,
+      ['brass_nova', 'heavy_brass', 'magneto_snare'],
+      'standard',
+      1
+    );
+    const ok =
+      forkRvt.metrics.swarmDps > bareRvt.metrics.swarmDps * 1.45 &&
+      MAX_VORTEX_ZONES === 6 &&
+      MAX_ACTIVE_MINES === 18 &&
+      novaVtx.metrics.swarmDps > novaVtx.metrics.singleTargetDps * 1.6;
+
+    results.push({
+      name: 'Splitting Fork spikes Swarm clear & Magneto-Snare/Sky-Mine caps hold (6 vortices / 18 mines)',
+      passed: ok,
+      detail: `Fork+RVT SW=${forkRvt.metrics.swarmDps} vs Bare=${bareRvt.metrics.swarmDps} · Nova+VTX ST=${novaVtx.metrics.singleTargetDps}/SW=${novaVtx.metrics.swarmDps} · Caps=${MAX_VORTEX_ZONES}/${MAX_ACTIVE_MINES}`,
+    });
+  }
+
+  // Assertion 26: On-Expire trigger pairs cleanly with Sky-Mine & Gyro-Glaive and obeys trigger cast-time drag
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const mineExpireFlak = evaluateArchetypeCombo(
+      'Mine→Expire→Flak',
+      wpn3,
+      ['clockwork_mine', 'on_expire_trigger', 'flak_canister'],
+      'standard',
+      1
+    );
+    const bareMine = evaluateArchetypeCombo(
+      'Bare Mine',
+      wpn3,
+      ['clockwork_mine'],
+      'standard',
+      1
+    );
+    const expArcPlan = compileCastPlan(
+      wpn3,
+      buildOpenSlots(['gyro_glaive', 'on_expire_trigger', 'arc_spark'], 'standard', 1)
+    );
+    const expNapPlan = compileCastPlan(
+      wpn3,
+      buildOpenSlots(['gyro_glaive', 'on_expire_trigger', 'napalm_canister'], 'standard', 1)
+    );
+    const ok =
+      mineExpireFlak.metrics.swarmDps > bareMine.metrics.swarmDps * 1.25 &&
+      expNapPlan.blocks[0].castInterval > expArcPlan.blocks[0].castInterval * 1.4;
+
+    results.push({
+      name: 'On-Expire trigger amplifies Sky-Mine & Glaive payoffs while enforcing heavy trigger cast-time drag',
+      passed: ok,
+      detail: `MNE→EXP→FLK SW=${mineExpireFlak.metrics.swarmDps} vs Bare MNE=${bareMine.metrics.swarmDps} · GLV→EXP→ARC ${expArcPlan.blocks[0].castInterval}s vs NAP ${expNapPlan.blocks[0].castInterval}s`,
+    });
+  }
+
+  // Assertion 27: Outlier Rebalance Check — 6-Way Nova tuned down on Boss ST; On-Hit competitive vs Fuse
+  {
+    const wpn3 = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const novaSaw = evaluateArchetypeCombo(
+      'Nova+Heavy+Saw',
+      wpn3,
+      ['brass_nova', 'heavy_brass', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const chokeTriSaw = evaluateArchetypeCombo(
+      'Choke+Tri+Saw',
+      wpn3,
+      ['sniper_choke', 'tri_fan', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const hitCombo = evaluateArchetypeCombo(
+      'Rivet→Hit→Saw',
+      wpn3,
+      ['rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const fuseCombo = evaluateArchetypeCombo(
+      'Rivet→Fuse→Saw',
+      wpn3,
+      ['rivet_bolt', 'fuse_timer_trigger', 'sawtooth_disc'],
+      'standard',
+      1
+    );
+    const ok =
+      chokeTriSaw.metrics.singleTargetDps > novaSaw.metrics.singleTargetDps &&
+      hitCombo.metrics.singleTargetDps >= fuseCombo.metrics.singleTargetDps * 0.95;
+
+    results.push({
+      name: 'Outlier Rebalance: Choked Tri-Fan beats 6-Way Nova on Boss ST & buffed On-Hit rivals Fuse',
+      passed: ok,
+      detail: `Choke+Tri+SAW=${chokeTriSaw.metrics.singleTargetDps} > Nova+HVY+SAW=${novaSaw.metrics.singleTargetDps} · RVT→HIT→SAW=${hitCombo.metrics.singleTargetDps} vs RVT→FUSE→SAW=${fuseCombo.metrics.singleTargetDps}`,
+    });
+  }
+
+  // Assertion 28: Area-Level Defense Decay — fixed Armor & Evasion ratings drop cleanly as Area Lv rises
+  {
+    const refEva = 420; // 50% evade vs Area Lv 1 Tabby (420 acc)
+    const refArm = 140; // 50% light mit vs Area Lv 1 Tabby (14 dmg * 10 = 140)
+    const evaByLv: number[] = [];
+    const armByLv: number[] = [];
+    for (let lv = 1; lv <= 5; lv += 1) {
+      const atk = getScaledEnemyAttack('tabby_pellet', lv);
+      evaByLv.push(Math.round(computeEvadeChance(refEva, atk.accuracy) * 100));
+      armByLv.push(Math.round(computeArmorMitigation(refArm, atk.damage) * 100));
+    }
+    const ok =
+      evaByLv[0] === 50 &&
+      armByLv[0] === 50 &&
+      evaByLv[0] > evaByLv[1] &&
+      evaByLv[1] > evaByLv[2] &&
+      evaByLv[2] > evaByLv[3] &&
+      evaByLv[3] > evaByLv[4] &&
+      armByLv[0] > armByLv[1] &&
+      armByLv[1] > armByLv[2] &&
+      armByLv[2] > armByLv[3] &&
+      armByLv[3] > armByLv[4];
+
+    results.push({
+      name: 'Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→5',
+      passed: ok,
+      detail: `EVA 420: ${evaByLv.map((v, i) => `Lv${i + 1}=${v}%`).join(' → ')} · ARM 140: ${armByLv.map((v, i) => `Lv${i + 1}=${v}%`).join(' → ')}`,
+    });
+  }
+
+  // Assertion 29: Compact Offset-Slot Weapon Archetypes obey lower slot caps & deliver strong chassis payoff
+  {
+    let maxBulldog = 0;
+    let maxSpitfire = 0;
+    let maxMonolith = 0;
+    let minAny = 99;
+    for (let i = 0; i < 400; i += 1) {
+      const b = rollWeaponSlotsForArchetype('bullpup_breech', 'mythic', 5);
+      const s = rollWeaponSlotsForArchetype('spitfire_micro', 'mythic', 5);
+      const m = rollWeaponSlotsForArchetype('monolith_rail', 'mythic', 5);
+      maxBulldog = Math.max(maxBulldog, b);
+      maxSpitfire = Math.max(maxSpitfire, s);
+      maxMonolith = Math.max(maxMonolith, m);
+      minAny = Math.min(minAny, b, s, m);
+    }
+
+    const compact4 = evaluateArchetypeCombo(
+      'Bulldog 4s',
+      makeOpenWeapon('bullpup_breech', 'ace', 4, 3),
+      ['heavy_brass', 'deadeye_lens', 'rivet_bolt', 'on_crit_trigger'],
+      'ace',
+      3
+    );
+    const compact4Full = evaluateArchetypeCombo(
+      'Bulldog 4s RVT→HIT→SAW',
+      makeOpenWeapon('bullpup_breech', 'ace', 4, 3),
+      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
+      'ace',
+      3
+    );
+    const std6 = evaluateArchetypeCombo(
+      'Sopwith 6s',
+      makeOpenWeapon('sopwith_rivet', 'ace', 6, 3),
+      ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'sawtooth_disc', 'rapid_breech'],
+      'ace',
+      3
+    );
+
+    const ok =
+      minAny >= 3 &&
+      maxBulldog <= 6 &&
+      maxSpitfire <= 7 &&
+      maxMonolith <= 5 &&
+      compact4.metrics.singleTargetDps > 0 &&
+      compact4Full.metrics.singleTargetDps >= std6.metrics.singleTargetDps * 0.9;
+
+    results.push({
+      name: 'Compact Offset-Slot Archetypes honor lower caps (5–7s) & compete with 6-slot standard frames',
+      passed: ok,
+      detail: `Caps[Bulldog=${maxBulldog}s<=6, Spitfire=${maxSpitfire}s<=7, Monolith=${maxMonolith}s<=5, min=${minAny}] · 4s Bulldog ST=${compact4Full.metrics.singleTargetDps} vs 6s Sopwith ST=${std6.metrics.singleTargetDps}`,
+    });
+  }
+
+  // Assertion 30: Endless Wave Drop Normalization & +15% Enemy Bullet Speed
+  {
+    const c1 = getWaveDropDensityScale(1);
+    const c4 = getWaveDropDensityScale(4);
+    const e6 = getWaveDropDensityScale(6);
+    const e7 = getWaveDropDensityScale(7);
+    const e12 = getWaveDropDensityScale(12);
+    const dim0 = getWaveDropDiminishingMult(0, 7);
+    const dim1 = getWaveDropDiminishingMult(1, 7);
+    const dim2 = getWaveDropDiminishingMult(2, 7);
+
+    const ok =
+      c1 === 1 &&
+      c4 === 1 &&
+      e6 < 0.65 &&
+      e7 < e6 &&
+      e12 <= e7 &&
+      dim0 === 1 &&
+      dim1 < 0.6 &&
+      dim2 < dim1 &&
+      ENEMY_BULLET_SPEED_MULT === 1.15;
+
+    results.push({
+      name: 'Endless Drop Density Normalization (W6+ throttled, W1–5 intact) & +15% Enemy Bullet Speed',
+      passed: ok,
+      detail: `Density[W1=${c1}, W4=${c4}, W6=${e6}, W7=${e7}, W12=${e12}] · EndlessDiminish[${dim0}→${dim1}→${dim2}] · BulletSpd=${ENEMY_BULLET_SPEED_MULT}×`,
     });
   }
 
@@ -1452,6 +1841,30 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
+      label: 'Mid 4s (iLvl 3) · Deadeye + Rivet → On-Crit → Sawtooth (Crit Sniper)',
+      weaponArch: 'sopwith_rivet',
+      rarity: 'brass',
+      itemLevel: 3,
+      slots: 4,
+      combo: ['deadeye_lens', 'rivet_bolt', 'on_crit_trigger', 'sawtooth_disc'],
+    },
+    {
+      label: 'Mid 4s (iLvl 3) · Choke + Tri-Fan + Gyro-Glaive (Return Cut)',
+      weaponArch: 'valkyrie_seeker',
+      rarity: 'brass',
+      itemLevel: 3,
+      slots: 4,
+      combo: ['sniper_choke', 'tri_fan', 'heavy_brass', 'gyro_glaive'],
+    },
+    {
+      label: 'Mid 5s (iLvl 5) · Drift + Magneto-Snare → On-Expire → Twin + Sky-Mine',
+      weaponArch: 'brimstone_flak',
+      rarity: 'ace',
+      itemLevel: 5,
+      slots: 5,
+      combo: ['heavy_drift', 'magneto_snare', 'on_expire_trigger', 'twin_barrel', 'clockwork_mine'],
+    },
+    {
       label: 'Endgame 8s Stress (iLvl 7) · Nova + Arc → Hit → Nova + Arc → Hit → Saw',
       weaponArch: 'sparkcoil_detonator',
       rarity: 'mythic',
@@ -1465,6 +1878,25 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
         'arc_spark',
         'on_hit_trigger',
         'tri_fan',
+        'sawtooth_disc',
+      ],
+    },
+    {
+      label: 'Pinnacle 10s Boss (iLvl 7) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw',
+      weaponArch: 'clockwork_rotary',
+      rarity: 'mythic',
+      itemLevel: 7,
+      slots: 10,
+      combo: [
+        'deadeye_lens',
+        'sniper_choke',
+        'tri_fan',
+        'rivet_bolt',
+        'on_crit_trigger',
+        'heavy_brass',
+        'twin_barrel',
+        'gyro_glaive',
+        'on_expire_trigger',
         'sawtooth_disc',
       ],
     },

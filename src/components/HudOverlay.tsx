@@ -152,7 +152,9 @@ export function HudOverlay({
               {hud.isEndless ? `W${hud.wave}` : `W${hud.wave}/5`}
             </span>
             <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="text-amber-300 font-semibold">Lv {hud.waveEnemyLevel}</span>
+            <span className="text-amber-300 font-semibold">
+              <span className="hidden sm:inline">Area </span>Lv {hud.waveEnemyLevel}
+            </span>
             <span aria-hidden="true" className="text-[#64748B]">·</span>
             <span className="hidden sm:inline">Hostiles {hud.enemiesRemaining}</span>
             <span className="sm:hidden">{hud.enemiesRemaining} left</span>

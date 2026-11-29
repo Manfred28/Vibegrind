@@ -7,8 +7,10 @@ import {
   findNearestEnemy,
   GRID_COLS,
   GRID_ROWS,
+  MAX_ACTIVE_MINES,
   MAX_FIRE_ZONES,
   MAX_SPAWNS_PER_FRAME,
+  MAX_VORTEX_ZONES,
   NAPALM_OVERLAP_CAP,
   NAPALM_TICK_INTERVAL,
   PLAYER_BULLET_CAP,
@@ -18,6 +20,8 @@ import {
   spawnExplosionParticles,
   spawnFireZone,
   spawnParticle,
+  spawnVortexZone,
+  VORTEX_TICK_INTERVAL,
   WORLD_H,
   WORLD_W,
 } from './engineState';
@@ -37,6 +41,9 @@ function releasePlayerBullet(world: EngineWorldState, b: PlayerBullet): void {
   if (b.active) {
     b.active = false;
     world.activePlayerBulletCount = Math.max(0, world.activePlayerBulletCount - 1);
+    if (b.projectileType === 'mine') {
+      world.activeMineCount = Math.max(0, world.activeMineCount - 1);
+    }
   }
 }
 
@@ -87,17 +94,39 @@ export function emitCastNode(
   }
 
   const totalSpreadRad = ((node.spreadDeg * spreadScale) * Math.PI) / 180;
+  const fanFloorScale = Math.max(0.28, Math.min(1, node.spreadMult || 1));
 
   for (let i = 0; i < maxEmittable; i += 1) {
     let angle = baseAngle;
     if (node.pattern === 'ring' && maxEmittable > 1) {
       angle = baseAngle + (i / maxEmittable) * Math.PI * 2;
     } else if (maxEmittable > 1) {
-      const fanSpan = Math.max(totalSpreadRad, 0.16 * Math.min(maxEmittable - 1, 4));
+      const fanSpan = Math.max(
+        totalSpreadRad,
+        0.16 * fanFloorScale * Math.min(maxEmittable - 1, 4)
+      );
       const t = i / (maxEmittable - 1) - 0.5;
       angle = baseAngle + t * fanSpan;
     } else if (totalSpreadRad > 0) {
       angle = baseAngle + (Math.random() - 0.5) * totalSpreadRad;
+    }
+
+    // Enforce hard MAX_ACTIVE_MINES cap by scheduling oldest live mine for immediate fuse detonation
+    if (node.projectileType === 'mine') {
+      let liveMines = 0;
+      let oldestMine: PlayerBullet | null = null;
+      for (let m = 0; m < PLAYER_BULLET_CAP; m += 1) {
+        const cand = world.playerBullets[m];
+        if (cand.active && cand.projectileType === 'mine' && cand.age < cand.lifetime) {
+          liveMines += 1;
+          if (!oldestMine || cand.age > oldestMine.age) {
+            oldestMine = cand;
+          }
+        }
+      }
+      if (liveMines >= MAX_ACTIVE_MINES && oldestMine) {
+        oldestMine.age = oldestMine.lifetime;
+      }
     }
 
     const slot = acquirePlayerBullet(world);
@@ -108,6 +137,7 @@ export function emitCastNode(
     slot.x = originX;
     slot.y = originY;
     slot.angle = angle;
+    slot.launchAngle = angle;
     slot.speed = node.speed;
     slot.baseSpeed = node.speed;
     slot.vx = Math.cos(angle) * node.speed;
@@ -144,11 +174,30 @@ export function emitCastNode(
     slot.zoneRadius = node.zoneRadius;
     slot.zoneDuration = node.zoneDuration;
     slot.zoneDpsMult = node.zoneDpsMult;
+    slot.returnApexSec = node.returnApexSec;
+    slot.returnDamageBonus = node.returnDamageBonus;
+    slot.hasReversed = false;
+    slot.mineArmDelay = node.mineArmDelay;
+    slot.mineTriggerRadius = node.mineTriggerRadius;
+    slot.mineArmed = false;
+    slot.vortexRadius = node.vortexRadius;
+    slot.vortexDuration = node.vortexDuration;
+    slot.vortexPullSpeed = node.vortexPullSpeed;
+    slot.vortexDpsMult = node.vortexDpsMult;
+    slot.vortexBossBonusMult = node.vortexBossBonusMult;
+    slot.forkCount = node.forkCount;
+    slot.forkDamageMult = node.forkDamageMult;
+    slot.forkDepth = 0;
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
     slot.triggers = node.triggers;
     slot.timerFired = false;
+    slot.expireFired = false;
     slot.lastHitEnemyId = ignoreEnemyId;
+
+    if (node.projectileType === 'mine') {
+      world.activeMineCount += 1;
+    }
   }
 
   if (world.activePlayerBulletCount > world.peakBullets) {
@@ -166,6 +215,105 @@ function fireTriggerPayload(
 ): void {
   emitCastNode(world, trig.payload, x, y, angle, 1.0, ignoreEnemyId);
   soundEngine.playTriggerCascade(trig.payload.depth);
+}
+
+function fireExpireTriggers(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  angle: number,
+  ignoreEnemyId: number
+): void {
+  if (b.expireFired || b.isShrapnel || b.triggers.length === 0) return;
+  b.expireFired = true;
+  for (const trig of b.triggers) {
+    if (trig.event === 'onExpire') {
+      fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId);
+    }
+  }
+}
+
+function spawnForkChildren(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  hitEnemy: EnemyUnit
+): void {
+  if (b.isShrapnel || b.forkCount <= 0 || b.forkDepth >= 1) return;
+  const count = Math.min(2, b.forkCount);
+  const childDmg = Math.max(2, Math.round(b.damage * Math.max(0.25, b.forkDamageMult)));
+  const remainingLife = Math.max(0.35, (b.lifetime - b.age) * 0.85);
+  const spreadOffset = 0.42; // ±24° crisp angled split
+
+  for (let f = 0; f < count; f += 1) {
+    if (world.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
+    const slot = acquirePlayerBullet(world);
+    if (!slot) break;
+    world.spawnsThisFrame += 1;
+
+    const dirSign = f === 0 ? -1 : 1;
+    const childAngle = b.angle + dirSign * spreadOffset;
+    const childSpd = Math.max(260, b.speed);
+
+    slot.active = true;
+    slot.x = b.x;
+    slot.y = b.y;
+    slot.angle = childAngle;
+    slot.launchAngle = childAngle;
+    slot.speed = childSpd;
+    slot.baseSpeed = childSpd;
+    slot.vx = Math.cos(childAngle) * childSpd;
+    slot.vy = Math.sin(childAngle) * childSpd;
+    slot.radius = Math.max(3.5, b.radius * 0.85);
+    slot.damage = childDmg;
+    slot.baseDamage = childDmg;
+    slot.pierce = Math.max(0, b.pierce);
+    slot.bounces = Math.max(0, b.bounces);
+    slot.bounceStacks = 0;
+    slot.homing = b.homing;
+    slot.lifetime = remainingLife;
+    slot.age = 0;
+    slot.explosionRadius = b.explosionRadius * 0.75;
+    slot.projectileType = b.projectileType === 'mine' ? 'rivet' : b.projectileType;
+    slot.isShrapnel = false;
+    slot.critChance = b.critChance;
+    slot.critMult = b.critMult;
+    slot.accelMult = 0;
+    slot.proximityRadius = 0;
+    slot.shrapnelCount = 0;
+    slot.shrapnelDamageMult = 0;
+    slot.igniteDpsMult = b.igniteDpsMult;
+    slot.igniteDuration = b.igniteDuration;
+    slot.burningBonusMult = b.burningBonusMult;
+    slot.chainJumps = Math.max(0, b.chainJumps - 1);
+    slot.chainRange = b.chainRange;
+    slot.chainFalloff = b.chainFalloff;
+    slot.loneBonusMult = b.loneBonusMult;
+    slot.bounceDamageRamp = b.bounceDamageRamp;
+    slot.bounceSpeedRamp = b.bounceSpeedRamp;
+    slot.maxBounceStacks = b.maxBounceStacks;
+    slot.zoneRadius = 0;
+    slot.zoneDuration = 0;
+    slot.zoneDpsMult = 0;
+    slot.returnApexSec = 0;
+    slot.returnDamageBonus = 0;
+    slot.hasReversed = false;
+    slot.mineArmDelay = 0;
+    slot.mineTriggerRadius = 0;
+    slot.mineArmed = false;
+    slot.vortexRadius = 0;
+    slot.vortexDuration = 0;
+    slot.vortexPullSpeed = 0;
+    slot.vortexDpsMult = 0;
+    slot.vortexBossBonusMult = 0;
+    slot.forkCount = 0;
+    slot.forkDamageMult = 0;
+    slot.forkDepth = b.forkDepth + 1; // Strict depth-1 recursion guard
+    slot.depth = b.depth;
+    slot.overchargeLevel = b.overchargeLevel;
+    slot.triggers = [];
+    slot.timerFired = true;
+    slot.expireFired = true;
+    slot.lastHitEnemyId = hitEnemy.id;
+  }
 }
 
 function detonateFlakAirburst(
@@ -217,6 +365,7 @@ function detonateFlakAirburst(
       slot.x = b.x;
       slot.y = b.y;
       slot.angle = shardAngle;
+      slot.launchAngle = shardAngle;
       slot.speed = shardSpd;
       slot.baseSpeed = shardSpd;
       slot.vx = Math.cos(shardAngle) * shardSpd;
@@ -252,10 +401,25 @@ function detonateFlakAirburst(
       slot.zoneRadius = 0;
       slot.zoneDuration = 0;
       slot.zoneDpsMult = 0;
+      slot.returnApexSec = 0;
+      slot.returnDamageBonus = 0;
+      slot.hasReversed = false;
+      slot.mineArmDelay = 0;
+      slot.mineTriggerRadius = 0;
+      slot.mineArmed = false;
+      slot.vortexRadius = 0;
+      slot.vortexDuration = 0;
+      slot.vortexPullSpeed = 0;
+      slot.vortexDpsMult = 0;
+      slot.vortexBossBonusMult = 0;
+      slot.forkCount = 0;
+      slot.forkDamageMult = 0;
+      slot.forkDepth = 1;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
       slot.triggers = [];
       slot.timerFired = true;
+      slot.expireFired = true;
       slot.lastHitEnemyId = directHitEnemyId;
     }
   }
@@ -299,6 +463,76 @@ function detonateNapalmCanister(
   spawnBlastRing(world, b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true);
   spawnExplosionParticles(world, b.x, b.y, '#FB923C', 10);
   soundEngine.playNapalmIgnite();
+}
+
+function detonateSkyMine(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  directHitEnemyId: number,
+  onEnemyDeath: (e: EnemyUnit) => void
+): void {
+  const rad = Math.max(54, b.explosionRadius);
+  const blastDmg = Math.max(4, Math.round(b.damage));
+
+  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
+    const other = world.enemies[i];
+    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+    const dx = other.x - b.x;
+    const dy = other.y - b.y;
+    const effR = rad + other.radius * 0.48;
+    if (dx * dx + dy * dy <= effR * effR) {
+      other.hp -= blastDmg;
+      other.hitFlash = 0.08;
+      if (other.hp <= 0) {
+        onEnemyDeath(other);
+      }
+    }
+  }
+
+  spawnBlastRing(world, b.x, b.y, rad, '#F59E0B', true);
+  spawnExplosionParticles(world, b.x, b.y, '#FBBF24', 13);
+  soundEngine.playAirburstPop();
+}
+
+function deployMagnetoVortex(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  directHitEnemyId: number,
+  onEnemyDeath: (e: EnemyUnit) => void
+): void {
+  const popRad = Math.max(40, b.vortexRadius * 0.52);
+  const popDmg = Math.max(2, Math.round(b.damage * 0.55));
+
+  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
+    const other = world.enemies[i];
+    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+    const dx = other.x - b.x;
+    const dy = other.y - b.y;
+    const effR = popRad + other.radius * 0.4;
+    if (dx * dx + dy * dy <= effR * effR) {
+      other.hp -= popDmg;
+      other.hitFlash = 0.06;
+      if (other.hp <= 0) {
+        onEnemyDeath(other);
+      }
+    }
+  }
+
+  const vortexDps = Math.max(4, b.damage * Math.max(0.5, b.vortexDpsMult));
+  spawnVortexZone(
+    world,
+    b.x,
+    b.y,
+    b.vortexRadius,
+    vortexDps,
+    b.vortexPullSpeed,
+    b.vortexBossBonusMult,
+    b.vortexDuration,
+    b.overchargeLevel > 0
+  );
+  spawnBlastRing(world, b.x, b.y, b.vortexRadius * 0.88, '#38BDF8', true);
+  spawnExplosionParticles(world, b.x, b.y, '#7DD3FC', 10);
+  soundEngine.playTriggerCascade(Math.min(3, b.depth + 1));
 }
 
 function performArcChainLightning(
@@ -359,7 +593,7 @@ function applyBulletHit(
   let hitDamage = b.damage;
   let isCrit = false;
 
-  // 1. Rivet Bolt: Precision Deadeye Crit (22% chance for 1.65×)
+  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
   if (!b.isShrapnel && b.critChance > 0 && Math.random() < b.critChance) {
     isCrit = true;
     hitDamage = Math.round(hitDamage * b.critMult);
@@ -408,14 +642,26 @@ function applyBulletHit(
     }
   }
 
-  // 5. Flak Canister: Airburst concussion blast + 4 forward shrapnel splinters
+  // Aim vector toward struck target for reliable boss/single-target trigger delivery
+  const dxAim = e.x - b.x;
+  const dyAim = e.y - b.y;
+  const hitAim = dxAim * dxAim + dyAim * dyAim > 4 ? Math.atan2(dyAim, dxAim) : b.angle;
+
+  // 5. Payload Detonations (Flak, Napalm, Clockwork Sky-Mine, Magneto-Snare, or fallback splash)
+  let detonatedPayload = false;
   if (!b.isShrapnel && b.proximityRadius > 0) {
     detonateFlakAirburst(world, b, e.id, true, onEnemyDeath);
+    detonatedPayload = true;
   } else if (!b.isShrapnel && b.zoneRadius > 0) {
-    // 6. Napalm Canister: Compact ignition burst + Lingering Fire Zone
     detonateNapalmCanister(world, b, e.id, true, onEnemyDeath);
+    detonatedPayload = true;
+  } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
+    detonateSkyMine(world, b, e.id, onEnemyDeath);
+    detonatedPayload = true;
+  } else if (!b.isShrapnel && b.vortexRadius > 0) {
+    deployMagnetoVortex(world, b, e.id, onEnemyDeath);
+    detonatedPayload = true;
   } else if (!b.isShrapnel && b.explosionRadius > 0) {
-    // Generic fallback splash (if ever used)
     const splashR2 = b.explosionRadius * b.explosionRadius;
     const splashDmg = Math.round(hitDamage * 0.55);
     for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
@@ -434,16 +680,28 @@ function applyBulletHit(
     spawnExplosionParticles(world, b.x, b.y, '#FB923C', 10);
   }
 
-  // Fire On-Hit triggers (only for primary/triggered shots, never micro-shrapnel)
+  // 6. Splitting Fork: spawn 2 angled daughter rounds on first impact (strict depth-1 guard)
+  if (!b.isShrapnel && b.forkCount > 0 && b.forkDepth < 1) {
+    spawnForkChildren(world, b, e);
+  }
+
+  // 7. Fire On-Hit & On-Crit triggers (never micro-shrapnel)
   if (!b.isShrapnel && b.triggers.length > 0) {
     for (const trig of b.triggers) {
       if (trig.event === 'onHit') {
-        fireTriggerPayload(world, trig, b.x, b.y, b.angle, e.id);
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1);
+      } else if (trig.event === 'onCrit' && isCrit) {
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1);
       }
     }
   }
 
-  // Check Kill + On-Kill triggers!
+  // Fire On-Expire once if this impact detonated a canister/mine/vortex (or consumed last pierce)
+  if (detonatedPayload || b.pierce <= 0) {
+    fireExpireTriggers(world, b, hitAim, -1);
+  }
+
+  // 8. Check Kill + On-Kill triggers!
   if (e.hp <= 0) {
     if (!b.isShrapnel && b.triggers.length > 0) {
       for (const trig of b.triggers) {
@@ -471,18 +729,64 @@ export function updatePlayerBullets(
 
     b.age += dt;
     if (b.age >= b.lifetime) {
-      // Airburst Flak & Napalm Canister detonate cleanly at fuse end!
+      // Airburst Flak, Napalm, Sky-Mine & Magneto-Snare detonate cleanly at fuse end!
       if (!b.isShrapnel && b.proximityRadius > 0) {
         detonateFlakAirburst(world, b, -1, false, onEnemyDeath);
       } else if (!b.isShrapnel && b.zoneRadius > 0) {
         detonateNapalmCanister(world, b, -1, false, onEnemyDeath);
+      } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
+        detonateSkyMine(world, b, -1, onEnemyDeath);
+      } else if (!b.isShrapnel && b.vortexRadius > 0) {
+        deployMagnetoVortex(world, b, -1, onEnemyDeath);
       }
+      fireExpireTriggers(world, b, b.angle, -1);
       releasePlayerBullet(world, b);
       continue;
     }
 
-    // Rivet Bolt smooth muzzle acceleration ramp
-    if (b.accelMult > 0 && b.age <= 0.4) {
+    // Gyro-Glaive: smooth outbound deceleration, single apex reversal (+25% Return Cut), and return sweep
+    if (b.returnApexSec > 0) {
+      if (!b.hasReversed) {
+        if (b.age >= b.returnApexSec) {
+          b.hasReversed = true;
+          b.angle = b.angle + Math.PI;
+          b.lastHitEnemyId = -1; // Allow single clean return cut through targets hit outbound
+          if (b.returnDamageBonus > 0) {
+            b.damage = Math.max(2, Math.round(b.damage * (1 + b.returnDamageBonus)));
+          }
+          b.speed = b.baseSpeed * 0.45;
+          spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
+        } else {
+          const t = Math.min(1, b.age / b.returnApexSec);
+          b.speed = b.baseSpeed * Math.max(0.08, 1 - 0.92 * t * t);
+        }
+      } else {
+        const retT = Math.min(
+          1,
+          (b.age - b.returnApexSec) / Math.max(0.25, b.returnApexSec * 0.85)
+        );
+        b.speed = b.baseSpeed * (0.45 + 0.73 * retT);
+      }
+      b.vx = Math.cos(b.angle) * b.speed;
+      b.vy = Math.sin(b.angle) * b.speed;
+    } else if (b.mineTriggerRadius > 0) {
+      // Clockwork Sky-Mine: launch forward, brake into hover, arm after delay
+      b.speed *= Math.exp(-5.4 * dt);
+      if (b.speed < 4) b.speed = 0;
+      if (!b.mineArmed && b.age >= b.mineArmDelay) {
+        b.mineArmed = true;
+      }
+      if (b.mineArmed && b.homing > 0 && world.enemies.length > 0) {
+        const target = findNearestEnemy(world, b.x, b.y, -1);
+        if (target) {
+          b.angle = Math.atan2(target.y - b.y, target.x - b.x);
+          b.speed = Math.min(92, 34 + b.homing * 14);
+        }
+      }
+      b.vx = Math.cos(b.angle) * b.speed;
+      b.vy = Math.sin(b.angle) * b.speed;
+    } else if (b.accelMult > 0 && b.age <= 0.4) {
+      // Rivet Bolt smooth muzzle acceleration ramp
       const t = Math.min(1, b.age / 0.35);
       b.speed = b.baseSpeed * (1 + b.accelMult * t);
       b.vx = Math.cos(b.angle) * b.speed;
@@ -500,8 +804,8 @@ export function updatePlayerBullets(
       }
     }
 
-    // Smooth homing toward nearest cat aircraft
-    if (b.homing > 0 && world.enemies.length > 0) {
+    // Smooth homing toward nearest cat aircraft (standard non-mine projectiles)
+    if (b.homing > 0 && b.mineTriggerRadius <= 0 && world.enemies.length > 0) {
       const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId);
       if (target) {
         const desired = Math.atan2(target.y - b.y, target.x - b.x);
@@ -580,9 +884,34 @@ export function updatePlayerBullets(
         b.lastHitEnemyId = e.id;
         applyBulletHit(world, b, e, onEnemyDeath);
 
-        if (b.pierce > 0) {
+        if (b.pierce > 0 && b.mineTriggerRadius <= 0) {
           b.pierce -= 1;
         } else {
+          consumed = true;
+          break;
+        }
+      }
+    }
+
+    // Clockwork Sky-Mine proximity sensor detonation once armed
+    if (!consumed && !b.isShrapnel && b.mineArmed && b.mineTriggerRadius > 0) {
+      for (let eIdx = 0; eIdx < world.enemies.length; eIdx += 1) {
+        const e = world.enemies[eIdx];
+        if (e.hp <= 0) continue;
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const pr = b.mineTriggerRadius + e.radius;
+        if (dx * dx + dy * dy <= pr * pr) {
+          const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
+          detonateSkyMine(world, b, -1, onEnemyDeath);
+          if (b.triggers.length > 0) {
+            for (const trig of b.triggers) {
+              if (trig.event === 'onHit') {
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1);
+              }
+            }
+          }
+          fireExpireTriggers(world, b, proxAim, -1);
           consumed = true;
           break;
         }
@@ -598,14 +927,16 @@ export function updatePlayerBullets(
         const dy = b.y - e.y;
         const pr = b.proximityRadius + e.radius;
         if (dx * dx + dy * dy <= pr * pr) {
+          const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
           detonateFlakAirburst(world, b, -1, false, onEnemyDeath);
           if (b.triggers.length > 0) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
-                fireTriggerPayload(world, trig, b.x, b.y, b.angle, -1);
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1);
               }
             }
           }
+          fireExpireTriggers(world, b, proxAim, -1);
           consumed = true;
           break;
         }
@@ -619,8 +950,9 @@ export function updatePlayerBullets(
 }
 
 /**
- * Advances lingering Napalm fire zones and target-sticking Flare Ignite DoTs.
- * Enforces the dampened overlap formula per enemy: 100% strongest + 30% 2nd + 15% 3rd (capped at 1.45×).
+ * Advances lingering Napalm fire zones, Magneto-Snare vortex gravity fields, and target-sticking Flare Ignite DoTs.
+ * Enforces the dampened overlap formula per enemy for Napalm (100% + 30% + 15%, capped at 1.45×)
+ * and smooth non-boss gravity grouping + Boss Crush Pulse (+20%) for Magneto-Snare vortices.
  */
 export function updateFireZonesAndStatus(
   world: EngineWorldState,
@@ -653,6 +985,111 @@ export function updateFireZonesAndStatus(
         z.overcharged ? 'rgba(52, 211, 153, 0.7)' : 'rgba(251, 191, 36, 0.65)',
         0.96
       );
+    }
+  }
+
+  // Advance Magneto-Snare Vortex Zones (max 6 concurrent; dampened overlap per enemy prevents boss stacking)
+  let anyActiveVortex = false;
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    const vz = world.vortexZones[i];
+    if (!vz.active) continue;
+    vz.age += dt;
+    if (vz.age >= vz.duration) {
+      vz.active = false;
+      continue;
+    }
+    anyActiveVortex = true;
+
+    // Subtle inward magnetic coil spark
+    if (Math.random() < dt * 5) {
+      const a = Math.random() * Math.PI * 2;
+      const r = vz.radius * (0.55 + Math.random() * 0.4);
+      const px = vz.x + Math.cos(a) * r;
+      const py = vz.y + Math.sin(a) * r;
+      spawnParticle(
+        world,
+        px,
+        py,
+        -Math.cos(a) * 52 - Math.sin(a) * 32,
+        -Math.sin(a) * 52 + Math.cos(a) * 32,
+        1.8,
+        0.32,
+        vz.overcharged ? 'rgba(110, 231, 183, 0.72)' : 'rgba(125, 211, 252, 0.72)',
+        0.95
+      );
+    }
+
+    // Smooth gravity pull on non-boss enemies inside radius
+    for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
+      const e = world.enemies[ei];
+      if (e.hp <= 0 || e.kind === 'boss_zeppelin') continue;
+      const dx = vz.x - e.x;
+      const dy = vz.y - e.y;
+      const hitR = vz.radius + e.radius * 0.5;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= hitR * hitR && d2 > 196) {
+        const dist = Math.sqrt(d2);
+        const pullFactor = 0.45 + 0.55 * Math.min(1, dist / vz.radius);
+        const step = Math.min(dist - 12, vz.pullSpeed * pullFactor * dt);
+        e.x = Math.max(28, Math.min(WORLD_W - 28, e.x + (dx / dist) * step));
+        e.y = Math.max(28, Math.min(WORLD_H - 28, e.y + (dy / dist) * step));
+      }
+    }
+  }
+
+  // Periodic dampened magnetic shock ticks across active vortices (+bossBonusMult Crush Pulse vs Bosses)
+  if (anyActiveVortex) {
+    let vortexTickTriggered = false;
+    for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+      const vz = world.vortexZones[i];
+      if (!vz.active) continue;
+      vz.tickAccum += dt;
+      if (vz.tickAccum >= VORTEX_TICK_INTERVAL) {
+        vz.tickAccum -= VORTEX_TICK_INTERVAL;
+        vortexTickTriggered = true;
+      }
+    }
+    if (vortexTickTriggered) {
+      for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
+        const e = world.enemies[ei];
+        if (e.hp <= 0) continue;
+        let top1 = 0;
+        let top2 = 0;
+        let top3 = 0;
+        for (let vi = 0; vi < MAX_VORTEX_ZONES; vi += 1) {
+          const vz = world.vortexZones[vi];
+          if (!vz.active) continue;
+          const dx = e.x - vz.x;
+          const dy = e.y - vz.y;
+          const hitR = vz.radius + e.radius * 0.55;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            const bossMult = e.kind === 'boss_zeppelin' ? 1 + vz.bossBonusMult : 1;
+            const d = vz.dps * bossMult;
+            if (d >= top1) {
+              top3 = top2;
+              top2 = top1;
+              top1 = d;
+            } else if (d >= top2) {
+              top3 = top2;
+              top2 = d;
+            } else if (d > top3) {
+              top3 = d;
+            }
+          }
+        }
+        if (top1 > 0) {
+          const effectiveDps = Math.min(
+            top1 * NAPALM_OVERLAP_CAP,
+            top1 + top2 * 0.3 + top3 * 0.15
+          );
+          const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
+          e.hp -= tickDmg;
+          e.hitFlash = Math.max(e.hitFlash, 0.035);
+          if (e.hp <= 0) {
+            onEnemyDeath(e);
+          }
+        }
+      }
     }
   }
 

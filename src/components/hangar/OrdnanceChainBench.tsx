@@ -152,7 +152,9 @@ export function OrdnanceChainBench({
                     onUnequipSlot(idx);
                   }
                 }}
-                className={`relative w-[124px] min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
+                className={`relative ${
+                  equippedWeapon.totalSlots >= 9 ? 'w-[112px]' : 'w-[124px]'
+                } min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
                   isLocked
                     ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-not-allowed'
                     : isSelected

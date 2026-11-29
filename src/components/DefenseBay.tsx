@@ -19,6 +19,7 @@ import { RelicRackPanel } from './defense/RelicRackPanel';
 interface DefenseBayProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
   readOnly: boolean;
+  areaLevel: number;
   grid: DefenseGridState;
   cubeCargo: PowerCubeItem[];
   equippedRelics: Array<DefensiveRelicItem | null>;
@@ -38,6 +39,7 @@ interface DefenseBayProps {
 export function DefenseBay({
   mode,
   readOnly,
+  areaLevel,
   grid,
   cubeCargo,
   equippedRelics,
@@ -235,7 +237,11 @@ export function DefenseBay({
             onHoverLine={setHoveredLine}
           />
 
-          <DefenseStatsStrip profile={profile} hoveredLine={hoveredLine} />
+          <DefenseStatsStrip
+            profile={profile}
+            areaLevel={areaLevel}
+            hoveredLine={hoveredLine}
+          />
         </div>
       </div>
 

@@ -263,6 +263,25 @@ function tracePlayerShapePath(
     const hh = overcharged ? 5.6 : 4.8;
     ctx.beginPath();
     ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 3.2);
+  } else if (type === 'glaive') {
+    // 1930s twin-curved brass boomerang crescent
+    const r = overcharged ? 10.5 : 8.8;
+    ctx.beginPath();
+    ctx.moveTo(r, 0);
+    ctx.quadraticCurveTo(r * 0.2, -r * 0.88, -r * 0.85, -r * 0.65);
+    ctx.quadraticCurveTo(-r * 0.2, -r * 0.12, -r * 0.85, r * 0.65);
+    ctx.quadraticCurveTo(r * 0.2, r * 0.88, r, 0);
+    ctx.closePath();
+  } else if (type === 'mine') {
+    // Riveted spherical sky-mine with 4 perimeter contact lugs
+    const r = overcharged ? 8.0 : 6.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+  } else if (type === 'vortex') {
+    // Copper-wound magnetic dynamo orb
+    const r = overcharged ? 8.4 : 7.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
   } else {
     const r = overcharged ? 9.5 : 8;
     ctx.beginPath();
@@ -308,6 +327,18 @@ function bakePlayerStamp(
     glow.addColorStop(0, 'rgba(226, 232, 240, 0.85)');
     glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.4)');
     glow.addColorStop(1, 'rgba(212, 160, 72, 0)');
+  } else if (type === 'glaive') {
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
+    glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.44)');
+    glow.addColorStop(1, 'rgba(212, 160, 72, 0)');
+  } else if (type === 'mine') {
+    glow.addColorStop(0, 'rgba(245, 158, 11, 0.88)');
+    glow.addColorStop(0.55, 'rgba(180, 83, 9, 0.36)');
+    glow.addColorStop(1, 'rgba(180, 83, 9, 0)');
+  } else if (type === 'vortex') {
+    glow.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
+    glow.addColorStop(0.5, 'rgba(56, 189, 248, 0.4)');
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
   } else {
     glow.addColorStop(0, 'rgba(252, 211, 77, 0.9)');
     glow.addColorStop(0.5, 'rgba(217, 119, 6, 0.35)');
@@ -384,6 +415,58 @@ function bakePlayerStamp(
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.arc(hw + 1.2, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'glaive') {
+    // Antique brass crescent boomerang with ivory bevel edge
+    ctx.fillStyle = overcharged ? '#6EE7B7' : '#D4A048';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(1.5, 0, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'mine') {
+    // Clockwork Sky-Mine: gunmetal brass casing, 4 contact prongs, warm amber fuse core
+    const r = overcharged ? 8.0 : 6.6;
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (r - 1), Math.sin(a) * (r - 1));
+      ctx.lineTo(Math.cos(a) * (r + 3.2), Math.sin(a) * (r + 3.2));
+      ctx.stroke();
+    }
+    ctx.fillStyle = overcharged ? '#10B981' : '#334155';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'vortex') {
+    // Magneto-Snare: copper-wound dynamo sphere with cobalt electric core
+    const r = overcharged ? 8.4 : 7.0;
+    ctx.fillStyle = overcharged ? '#34D399' : '#0284C7';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.92, r * 0.42, 0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.92, r * 0.42, -0.55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#F0F9FF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.7, 0, Math.PI * 2);
     ctx.fill();
   } else {
     // Sawtooth steel disc
@@ -543,6 +626,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     'arc',
     'sawtooth',
     'napalm',
+    'glaive',
+    'mine',
+    'vortex',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;

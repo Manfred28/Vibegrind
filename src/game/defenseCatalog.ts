@@ -221,7 +221,7 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   armor: {
     name: 'Armor Plate',
     shortCode: 'ARM',
-    baseArmor: 54,
+    baseArmor: 52,
     baseEvasion: 0,
     baseShield: 0,
     baseHull: 0,
@@ -232,7 +232,7 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
     name: 'Evasion Gyro',
     shortCode: 'EVA',
     baseArmor: 0,
-    baseEvasion: 58,
+    baseEvasion: 52,
     baseShield: 0,
     baseHull: 0,
     baseEsRateMult: 0,

@@ -26,9 +26,12 @@ export const ENEMY_BULLET_CAP = 1200;
 export const PARTICLE_CAP = 1000;
 export const FLOATING_TEXT_CAP = 70;
 export const MAX_FIRE_ZONES = 24;
+export const MAX_VORTEX_ZONES = 6;
+export const MAX_ACTIVE_MINES = 18;
 export const MAX_ARC_BOLTS = 28;
 export const MAX_BLAST_RINGS = 24;
 export const NAPALM_TICK_INTERVAL = 0.25;
+export const VORTEX_TICK_INTERVAL = 0.3;
 export const NAPALM_OVERLAP_CAP = 1.45;
 export const MAX_SPAWNS_PER_FRAME = 140;
 
@@ -52,6 +55,9 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   magenta_needle: 5.2,
   boss_diamond: 6.6,
 };
+
+/** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
+export const ENEMY_BULLET_SPEED_MULT = 1.15;
 
 export interface PlayerBullet {
   active: boolean;
@@ -93,10 +99,26 @@ export interface PlayerBullet {
   zoneRadius: number;
   zoneDuration: number;
   zoneDpsMult: number;
+  returnApexSec: number;
+  returnDamageBonus: number;
+  hasReversed: boolean;
+  launchAngle: number;
+  mineArmDelay: number;
+  mineTriggerRadius: number;
+  mineArmed: boolean;
+  vortexRadius: number;
+  vortexDuration: number;
+  vortexPullSpeed: number;
+  vortexDpsMult: number;
+  vortexBossBonusMult: number;
+  forkCount: number;
+  forkDamageMult: number;
+  forkDepth: number;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
   timerFired: boolean;
+  expireFired: boolean;
   lastHitEnemyId: number;
 }
 
@@ -108,6 +130,21 @@ export interface FireZone {
   dps: number;
   age: number;
   duration: number;
+  overcharged: boolean;
+  seed: number;
+}
+
+export interface VortexZone {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  dps: number;
+  pullSpeed: number;
+  bossBonusMult: number;
+  age: number;
+  duration: number;
+  tickAccum: number;
   overcharged: boolean;
   seed: number;
 }
@@ -169,7 +206,8 @@ export interface HoldZoneState {
   completed: boolean;
   intensityTier: 1 | 2 | 3;
   reinforceTimer: number;
-  eliteSpawnedForTier3: boolean;
+  eliteSpawnedForTier2: boolean;
+  tier3ElitesSpawned: number;
 }
 
 export interface TreasureCatTracker {
@@ -372,10 +410,12 @@ export interface EngineWorldState {
   particles: Particle[];
   floatingTexts: FloatingText[];
   fireZones: FireZone[];
+  vortexZones: VortexZone[];
   arcBolts: ArcBolt[];
   blastRings: BlastRing[];
   activePlayerBulletCount: number;
   activeEnemyBulletCount: number;
+  activeMineCount: number;
   spawnsThisFrame: number;
 
   // Spatial hash grid for enemies
@@ -410,6 +450,7 @@ export interface EngineWorldState {
   flakZones: FlakHazardZone[];
   flakCooldown: number;
   modifierClearCrateAwarded: boolean;
+  waveRegularDropsSpawned: number;
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -474,10 +515,26 @@ export function createInitialWorldState(): EngineWorldState {
       zoneRadius: 0,
       zoneDuration: 0,
       zoneDpsMult: 0,
+      returnApexSec: 0,
+      returnDamageBonus: 0,
+      hasReversed: false,
+      launchAngle: 0,
+      mineArmDelay: 0,
+      mineTriggerRadius: 0,
+      mineArmed: false,
+      vortexRadius: 0,
+      vortexDuration: 0,
+      vortexPullSpeed: 0,
+      vortexDpsMult: 0,
+      vortexBossBonusMult: 0,
+      forkCount: 0,
+      forkDamageMult: 0,
+      forkDepth: 0,
       depth: 0,
       overchargeLevel: 0,
       triggers: [],
       timerFired: false,
+      expireFired: false,
       lastHitEnemyId: -1,
     });
   }
@@ -494,6 +551,24 @@ export function createInitialWorldState(): EngineWorldState {
       duration: 2.8,
       overcharged: false,
       seed: i * 1.37,
+    });
+  }
+
+  const vortexZones: VortexZone[] = [];
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    vortexZones.push({
+      active: false,
+      x: 0,
+      y: 0,
+      radius: 118,
+      dps: 14,
+      pullSpeed: 145,
+      bossBonusMult: 0.2,
+      age: 0,
+      duration: 2.2,
+      tickAccum: 0,
+      overcharged: false,
+      seed: i * 1.91,
     });
   }
 
@@ -616,10 +691,12 @@ export function createInitialWorldState(): EngineWorldState {
     particles,
     floatingTexts,
     fireZones,
+    vortexZones,
     arcBolts,
     blastRings,
     activePlayerBulletCount: 0,
     activeEnemyBulletCount: 0,
+    activeMineCount: 0,
     spawnsThisFrame: 0,
     enemyGrid,
     enemies: [],
@@ -646,6 +723,7 @@ export function createInitialWorldState(): EngineWorldState {
     flakZones: [],
     flakCooldown: 0,
     modifierClearCrateAwarded: false,
+    waveRegularDropsSpawned: 0,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
@@ -672,10 +750,12 @@ export function clearWorldPools(world: EngineWorldState): void {
   for (let i = 0; i < PARTICLE_CAP; i += 1) world.particles[i].active = false;
   for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) world.floatingTexts[i].active = false;
   for (let i = 0; i < MAX_FIRE_ZONES; i += 1) world.fireZones[i].active = false;
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) world.vortexZones[i].active = false;
   for (let i = 0; i < MAX_ARC_BOLTS; i += 1) world.arcBolts[i].active = false;
   for (let i = 0; i < MAX_BLAST_RINGS; i += 1) world.blastRings[i].active = false;
   world.activePlayerBulletCount = 0;
   world.activeEnemyBulletCount = 0;
+  world.activeMineCount = 0;
 }
 
 export function initWorldClouds(world: EngineWorldState): void {
@@ -756,6 +836,7 @@ export function spawnEnemyBullet(
   attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
   lifetime = 6.5
 ): void {
+  const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) {
@@ -763,8 +844,8 @@ export function spawnEnemyBullet(
       b.x = x;
       b.y = y;
       b.angle = angle;
-      b.vx = Math.cos(angle) * speed;
-      b.vy = Math.sin(angle) * speed;
+      b.vx = Math.cos(angle) * effectiveSpeed;
+      b.vy = Math.sin(angle) * effectiveSpeed;
       b.radius = radius;
       b.style = style;
       b.damage = attack.damage;
@@ -912,6 +993,51 @@ export function spawnFireZone(
   slot.dps = dps;
   slot.age = 0;
   slot.duration = duration;
+  slot.overcharged = overcharged;
+  slot.seed = Math.random() * 100;
+}
+
+export function spawnVortexZone(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  radius: number,
+  dps: number,
+  pullSpeed: number,
+  bossBonusMult: number,
+  duration: number,
+  overcharged: boolean
+): void {
+  let slot: VortexZone | null = null;
+  let oldestIdx = 0;
+  let oldestAge = -1;
+
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    const z = world.vortexZones[i];
+    if (!z.active) {
+      slot = z;
+      break;
+    }
+    if (z.age > oldestAge) {
+      oldestAge = z.age;
+      oldestIdx = i;
+    }
+  }
+
+  if (!slot) {
+    slot = world.vortexZones[oldestIdx];
+  }
+
+  slot.active = true;
+  slot.x = Math.max(48, Math.min(WORLD_W - 48, x));
+  slot.y = Math.max(48, Math.min(WORLD_H - 48, y));
+  slot.radius = Math.min(165, Math.max(72, radius));
+  slot.dps = dps;
+  slot.pullSpeed = pullSpeed;
+  slot.bossBonusMult = bossBonusMult;
+  slot.age = 0;
+  slot.duration = duration;
+  slot.tickAccum = 0;
   slot.overcharged = overcharged;
   slot.seed = Math.random() * 100;
 }

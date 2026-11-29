@@ -93,6 +93,7 @@ export default function App() {
         <HangarModal
           mode={run.hangarModalMode}
           sortieMode={run.sortieMode}
+          areaLevel={run.phase === 'PREFLIGHT' ? 1 : run.hud.waveEnemyLevel}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}

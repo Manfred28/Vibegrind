@@ -69,10 +69,15 @@ export function WeaponChassisRack({
 
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#9AA5B8]">
                 <span>
-                  {wpn.totalSlots}s · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                  {wpn.totalSlots}s
+                  {wpn.slotOffset !== undefined && wpn.slotOffset < 0 && (
+                    <span className="text-amber-300"> ({wpn.slotOffset})</span>
+                  )}
+                  {' · '}
+                  {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                   {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
                 </span>
-                <span className="text-[#64748B] font-sans">
+                <span className="text-[#64748B] font-sans truncate">
                   {lockedCount > 0 ? `${lockedCount} locked` : wpn.subtitle}
                 </span>
               </div>

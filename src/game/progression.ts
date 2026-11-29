@@ -100,9 +100,14 @@ export function getEnemyDamageScale(enemyLevel: number): number {
   return Math.pow(1.42, lvl - 1);
 }
 
+/**
+ * Enemy Accuracy scales at 1.42× per Area Level — matching Damage scaling so
+ * a fixed Evasion or Armor rating smoothly loses % effectiveness at higher Area Levels
+ * (e.g., 50% at Area Lv 1 -> 41% Lv 2 -> 33% Lv 3 -> 26% Lv 4 -> 20% Lv 5).
+ */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.32, lvl - 1);
+  return Math.pow(1.42, lvl - 1);
 }
 
 export function getCanonicalEnemyHp(
@@ -134,6 +139,36 @@ export const ENEMY_DROP_RATES = {
   boss_primary: 1.0,
   boss_bonus: 0.35,
 } as const;
+
+/**
+ * Normalizes regular/elite per-kill drop chance against Endless wave enemy density.
+ * Campaign Waves 1–5 stay at 1.00× (~3–4 drops across the 5-wave act).
+ * Endless Waves 6+ spawn 15–24 hostiles per wave (~2× campaign density), so we scale
+ * per-kill drop rates down proportionally to prevent loot flooding from Endless W2 onward.
+ */
+export function getWaveDropDensityScale(waveNum: number): number {
+  const w = Math.max(1, Math.floor(waveNum));
+  if (w <= 5) return 1.0;
+  const estWaveEnemies = Math.min(20, 3 + w * 2);
+  // W6 (~15 mobs): 0.56×, W7 (~17 mobs): 0.49×, W8+ (~18–20 mobs): 0.42–0.46×
+  const endlessTierDecay = w >= 11 ? 0.88 : 1.0;
+  return Number(Math.max(0.36, Math.min(0.62, (8.4 / estWaveEnemies) * endlessTierDecay)).toFixed(3));
+}
+
+/**
+ * Soft per-wave diminishing returns for non-boss kill drops so long Endless or Hold the Line
+ * waves never shower the sky with 5+ random drops. Bosses, Treasure Cat, and clear caches bypass this.
+ */
+export function getWaveDropDiminishingMult(dropsSoFarThisWave: number, waveNum: number): number {
+  if (dropsSoFarThisWave <= 0) return 1.0;
+  if (waveNum <= 5) {
+    return dropsSoFarThisWave === 1 ? 0.85 : dropsSoFarThisWave === 2 ? 0.45 : 0.2;
+  }
+  // Tighter Endless soft cap: 1st drop full rate, 2nd drop halved, 3rd+ sharply tapered
+  if (dropsSoFarThisWave === 1) return 0.52;
+  if (dropsSoFarThisWave === 2) return 0.22;
+  return 0.08;
+}
 
 export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, number>> = {
   regular: {

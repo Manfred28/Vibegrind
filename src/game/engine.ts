@@ -45,6 +45,8 @@ import {
 import {
   getCanonicalEnemyHp,
   getEnemyLevel,
+  getWaveDropDensityScale,
+  getWaveDropDiminishingMult,
   RarityRollSource,
 } from './progression';
 import { renderGameWorld } from './renderer';
@@ -259,6 +261,7 @@ export class WinghoundEngine {
     w.flakZones = [];
     w.flakCooldown = 0;
     w.modifierClearCrateAwarded = false;
+    w.waveRegularDropsSpawned = 0;
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -393,6 +396,7 @@ export class WinghoundEngine {
     w.flakZones = [];
     w.flakCooldown = 0;
     w.modifierClearCrateAwarded = false;
+    w.waveRegularDropsSpawned = 0;
 
     const isBossWave = waveNum % this.biome.bossWaveInterval === 0;
     const baseLevel = getEnemyLevel(waveNum, false, false);
@@ -490,7 +494,13 @@ export class WinghoundEngine {
     const modDropMult = handler.usesFixedDropChance
       ? 1.0
       : (w.activeWaveModifier?.dropChanceMult ?? 1.0);
-    const dropChance = Math.min(0.95, handler.getBaseDropChance(isElite) * modDropMult);
+    const densityScale = handler.usesFixedDropChance
+      ? 1.0
+      : getWaveDropDensityScale(w.wave);
+    const dropChance = Math.min(
+      0.95,
+      handler.getBaseDropChance(isElite) * modDropMult * densityScale
+    );
 
     w.enemies.push({
       id: w.nextEnemyId++,
@@ -822,11 +832,14 @@ export class WinghoundEngine {
     }
 
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
+    const waveDiminish = getWaveDropDiminishingMult(w.waveRegularDropsSpawned, w.wave);
+    const effectiveDropChance = e.dropChance * waveDiminish;
 
     if (e.isElite) {
       w.hitstopTimer = 0.038;
       w.shakeMagnitude = 6.5;
-      if (Math.random() < e.dropChance) {
+      if (Math.random() < effectiveDropChance) {
+        w.waveRegularDropsSpawned += 1;
         const roll = Math.random();
         if (roll < 0.4) {
           this.spawnPhysicalLoot(e.x, e.y, 'cube', e.level, 'elite', undefined, luckBoost);
@@ -857,7 +870,8 @@ export class WinghoundEngine {
 
     // Standard cat drop roll (scarce physical drops on field — no vacuum!)
     // Strictly inherits itemLevel = enemy.level and applies active modifier rarity luck.
-    if (Math.random() < e.dropChance) {
+    if (Math.random() < effectiveDropChance) {
+      w.waveRegularDropsSpawned += 1;
       const roll = Math.random();
       if (roll < 0.12) {
         this.spawnPhysicalLoot(

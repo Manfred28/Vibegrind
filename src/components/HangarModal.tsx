@@ -22,6 +22,7 @@ import { VisualClarityControls } from './VisualClarityControls';
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
   sortieMode: SortieMode;
+  areaLevel: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
@@ -58,6 +59,7 @@ const PILOT_PORTRAIT_URL =
 
 export function HangarModal({
   mode,
+  areaLevel,
   weapons,
   equippedWeapon,
   openSlots,
@@ -262,6 +264,7 @@ export function HangarModal({
             <DefenseBay
               mode={mode}
               readOnly={readOnly}
+              areaLevel={areaLevel}
               grid={defenseGrid}
               cubeCargo={cubeCargo}
               equippedRelics={equippedRelics}
