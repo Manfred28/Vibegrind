@@ -471,7 +471,7 @@ function runInvariantAssertions(
     }
 
     results.push({
-      name: '1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +1 iLvl bonus',
+      name: '1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +2 iLvl bonus',
       passed: violations === 0,
       detail: violations === 0 ? '1,000 / 1,000 dropped weapons valid' : `${violations} violations (e.g. ${firstViolation})`,
     });
@@ -780,58 +780,64 @@ function runInvariantAssertions(
       return c.primaryValue;
     };
 
-    for (let lvl = 1; lvl <= 7; lvl += 1) {
+    const sampleLevels = [1, 4, 7, 10, 14, 21, 30, 41, 55];
+    for (const lvl of sampleLevels) {
       for (let rIdx = 0; rIdx < RARITY_ORDER.length - 1; rIdx += 1) {
         const rLow = RARITY_ORDER[rIdx];
         const rHigh = RARITY_ORDER[rIdx + 1];
 
-        // 16 Ordnance Modules
+        // Ordnance Modules: +1 iLvl strictly beats +0 within rarity, and +5 iLvl strictly beats +1 Rarity
         for (const arch of ALL_MODULE_ARCHETYPES) {
           const baseItem = createModuleItem(arch, rLow, false, lvl);
+          const plusOne = createModuleItem(arch, rLow, false, lvl + 1);
           const higherRarity = createModuleItem(arch, rHigh, false, lvl);
-          const higherLevel = createModuleItem(arch, rLow, false, lvl + 1);
+          const plusFive = createModuleItem(arch, rLow, false, lvl + 5);
           const sBase = modulePrimaryScore(baseItem);
+          const sPlus1 = modulePrimaryScore(plusOne);
           const sRar = modulePrimaryScore(higherRarity);
-          const sLvl = modulePrimaryScore(higherLevel);
+          const sPlus5 = modulePrimaryScore(plusFive);
           checks += 1;
-          if (!(sLvl > sRar && sRar > sBase)) {
+          if (!(sPlus5 > sRar && sRar > sBase && sPlus1 > sBase)) {
             violations += 1;
             if (!firstViolation) {
-              firstViolation = `Module ${arch} L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${sBase}, +Rar=${sRar}, +iLvl=${sLvl}`;
+              firstViolation = `Module ${arch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +5iLvl=${sPlus5}`;
             }
           }
         }
 
-        // 6 Weapon Chassis
+        // Weapon Chassis
         for (const wArch of ALL_WEAPON_ARCHETYPES) {
           const wBase = makeOpenWeapon(wArch, rLow, 4, lvl);
+          const wPlus1 = makeOpenWeapon(wArch, rLow, 4, lvl + 1);
           const wRar = makeOpenWeapon(wArch, rHigh, 4, lvl);
-          const wLvl = makeOpenWeapon(wArch, rLow, 4, lvl + 1);
+          const wPlus5 = makeOpenWeapon(wArch, rLow, 4, lvl + 5);
           checks += 1;
           if (
             !(
-              wLvl.baseStats.damageMult > wRar.baseStats.damageMult &&
-              wRar.baseStats.damageMult > wBase.baseStats.damageMult
+              wPlus5.baseStats.damageMult > wRar.baseStats.damageMult &&
+              wRar.baseStats.damageMult > wBase.baseStats.damageMult &&
+              wPlus1.baseStats.damageMult > wBase.baseStats.damageMult
             )
           ) {
             violations += 1;
             if (!firstViolation) {
-              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +iLvl=${wLvl.baseStats.damageMult}`;
+              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +1=${wPlus1.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +5iLvl=${wPlus5.baseStats.damageMult}`;
             }
           }
         }
 
-        // 4 Power Cube types (both Plain High-Output and Synergy-bearing)
+        // Power Cube types (both Plain High-Output and Synergy-bearing)
         for (const cType of ALL_CUBE_TYPES) {
           for (const plain of [true, false]) {
             const cBase = cubePrimaryStat(cType, rLow, lvl, plain);
+            const cPlus1 = cubePrimaryStat(cType, rLow, lvl + 1, plain);
             const cRar = cubePrimaryStat(cType, rHigh, lvl, plain);
-            const cLvl = cubePrimaryStat(cType, rLow, lvl + 1, plain);
+            const cPlus5 = cubePrimaryStat(cType, rLow, lvl + 5, plain);
             checks += 1;
-            if (!(cLvl > cRar && cRar > cBase)) {
+            if (!(cPlus5 > cRar && cRar > cBase && cPlus1 > cBase)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 1} (${rLow}/${rHigh}): base=${cBase}, +Rar=${cRar}, +iLvl=${cLvl}`;
+                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${cBase}, +1=${cPlus1}, +Rar=${cRar}, +5iLvl=${cPlus5}`;
               }
             }
           }
@@ -842,11 +848,11 @@ function runInvariantAssertions(
     const totalScalableArchetypes =
       ALL_MODULE_ARCHETYPES.length + ALL_WEAPON_ARCHETYPES.length + ALL_CUBE_TYPES.length;
     results.push({
-      name: `Item Level vs Rarity monotonicity: iLvl(L+1, R) > iLvl(L, R+1) > iLvl(L, R) across all ${totalScalableArchetypes} item archetypes`,
+      name: `10× Item Level vs Rarity monotonicity: iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all ${totalScalableArchetypes} archetypes`,
       passed: violations === 0,
       detail:
         violations === 0
-          ? `${checks}/${checks} deterministic comparisons strictly monotonic (iLvl 1–8)`
+          ? `${checks}/${checks} deterministic comparisons strictly monotonic (iLvl 1–60)`
           : `${violations} violations (e.g. ${firstViolation})`,
     });
   }
@@ -874,16 +880,18 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 15: Boss-Tier Enemy Level ↔ Item Level Coupling (W1-5 = Lv 1, W6-10 = Lv 2, +1 per boss)
+  // Assertion 15: 10× Tier Level ↔ Item Level Coupling (W1-5 = Lv 1..10, W6-10 = Lv 11..20, W21-25 = Lv 41..50)
   {
     let ok = true;
     let checkedDrops = 0;
+    const expectedOffsets = [1, 3, 5, 7, 10];
     for (let wave = 1; wave <= 25; wave += 1) {
-      const expectedTier = Math.floor((wave - 1) / 5) + 1;
+      const expectedLvl =
+        Math.floor((wave - 1) / 5) * 10 + expectedOffsets[(wave - 1) % 5];
       const regLvl = getEnemyLevel(wave, false, false);
       const eliteLvl = getEnemyLevel(wave, true, false);
       const bossLvl = getEnemyLevel(wave, false, true);
-      if (regLvl !== expectedTier || eliteLvl !== expectedTier || bossLvl !== expectedTier) {
+      if (regLvl !== expectedLvl || eliteLvl !== expectedLvl || bossLvl !== expectedLvl) {
         ok = false;
       }
 
@@ -905,9 +913,9 @@ function runInvariantAssertions(
       }
     }
     results.push({
-      name: 'Boss-Tier Level ↔ iLvl coupling: W1–5=Lv 1, Endless W6–10=Lv 2, +1 every bossfight',
+      name: '10× Act/Tier Level ↔ iLvl coupling: W1–5=Lv 1–10, W6–10=Lv 11–20, W21–25=Lv 41–50',
       passed: ok,
-      detail: `Waves 1–25 verified (W1–5=Lv1, W6–10=Lv2, W21–25=Lv5) · ${checkedDrops}/${checkedDrops} drops matched tier iLvl`,
+      detail: `Waves 1–25 verified (W1=Lv1, W5=Lv10, W6=Lv11, W10=Lv20, W25=Lv50) · ${checkedDrops}/${checkedDrops} drops matched tier iLvl`,
     });
   }
 
@@ -934,10 +942,9 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 17: Gear-Up Curve & Steeper Act Scaling — weak iLvl 1 combo falls off hard by Act 3 & Lv 5,
-  // while Act-matched Lv 1 -> Lv 2 -> Lv 3 -> Lv 5 builds scale smoothly
+  // Assertion 17: Gear-Up Curve on 10× Scale — weak iLvl 1 combo falls off hard by Act 3 (Lv 21+) & Act 5 (Lv 41+),
+  // while Act-matched builds (iLvl 1 -> 17 -> 27 -> 47) scale smoothly
   {
-    // Act 1 (Lv 1): Starter 3s Standard iLvl 1 basic combo vs Lv 1, Lv 3, and Lv 5 Tabby
     const starterOff = evaluateArchetypeCombo(
       'Act1 iLvl1 Basic',
       makeOpenWeapon('sopwith_rivet', 'standard', 3, 1),
@@ -948,50 +955,50 @@ function runInvariantAssertions(
     const lv1TabbyTtk = Number(
       (getCanonicalEnemyHp('tabby_scout', 1) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(2)
     );
-    const starterVsLv3TabbyTtk = Number(
-      (getCanonicalEnemyHp('tabby_scout', 3) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
+    const starterVsAct3TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 21) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
     );
-    const starterVsLv5TabbyTtk = Number(
-      (getCanonicalEnemyHp('tabby_scout', 5) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
+    const starterVsAct5TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 41) / Math.max(1, starterOff.metrics.singleTargetDps)).toFixed(1)
     );
 
-    // Unmitigated Starter Airframe (100 Hull, 0 Def) vs Lv 3 & Lv 5 attacks
+    // Unmitigated Starter Airframe (100 Hull, 0 Def) vs Act 3 (Lv 30) & Act 5 (Lv 50) boss heavies
     const nakedProf = compileDefenseProfile(createEmptyDefenseState().grid, []);
-    const lv3HeavyAtk = getScaledEnemyAttack('boss_heavy', 3);
-    const lv5HeavyAtk = getScaledEnemyAttack('boss_heavy', 5);
-    const lv5TabbyAtk = getScaledEnemyAttack('tabby_pellet', 5);
-    const nakedLv3HeavyHits = Number((nakedProf.maxHull / Math.max(1, lv3HeavyAtk.damage)).toFixed(2));
-    const nakedLv5HeavyHits = Number((nakedProf.maxHull / Math.max(1, lv5HeavyAtk.damage)).toFixed(2));
-    const nakedLv5TabbyHits = Number((nakedProf.maxHull / Math.max(1, lv5TabbyAtk.damage)).toFixed(2));
+    const act3HeavyAtk = getScaledEnemyAttack('boss_heavy', 30);
+    const act5HeavyAtk = getScaledEnemyAttack('boss_heavy', 50);
+    const act5TabbyAtk = getScaledEnemyAttack('tabby_pellet', 41);
+    const nakedAct3HeavyHits = Number((nakedProf.maxHull / Math.max(1, act3HeavyAtk.damage)).toFixed(2));
+    const nakedAct5HeavyHits = Number((nakedProf.maxHull / Math.max(1, act5HeavyAtk.damage)).toFixed(2));
+    const nakedAct5TabbyHits = Number((nakedProf.maxHull / Math.max(1, act5TabbyAtk.damage)).toFixed(2));
 
-    // Act 2 (Lv 2): Mid 5s Ace iLvl 2 vs Lv 2 Boss
-    const lv2Off = evaluateArchetypeCombo(
-      'Lv2 Ace 5s',
-      makeOpenWeapon('brimstone_flak', 'ace', 5, 2),
+    // Act 2 Boss (Lv 20): Mid 5s Ace iLvl 17 vs Lv 20 Boss
+    const act2Off = evaluateArchetypeCombo(
+      'Act2 Ace 5s (iLvl 17)',
+      makeOpenWeapon('brimstone_flak', 'ace', 5, 17),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
       'ace',
-      2
+      17
     );
-    const lv2BossTtk = Number(
-      (getCanonicalEnemyHp('boss_zeppelin', 2) / Math.max(1, lv2Off.metrics.singleTargetDps)).toFixed(1)
+    const act2BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 20) / Math.max(1, act2Off.metrics.singleTargetDps)).toFixed(1)
     );
 
-    // Act 3 (Lv 3): Geared 6s Ace iLvl 3 vs Lv 3 Tabby & Boss
-    const lv3Off = evaluateArchetypeCombo(
-      'Lv3 Ace 6s',
-      makeOpenWeapon('brimstone_flak', 'ace', 6, 3),
+    // Act 3 (Lv 21): Geared 6s Ace iLvl 27 vs Lv 21 Tabby
+    const act3Off = evaluateArchetypeCombo(
+      'Act3 Ace 6s (iLvl 27)',
+      makeOpenWeapon('brimstone_flak', 'ace', 6, 27),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'sawtooth_disc'],
       'ace',
-      3
+      27
     );
-    const lv3TabbyTtk = Number(
-      (getCanonicalEnemyHp('tabby_scout', 3) / Math.max(1, lv3Off.metrics.singleTargetDps)).toFixed(2)
+    const act3TabbyTtk = Number(
+      (getCanonicalEnemyHp('tabby_scout', 21) / Math.max(1, act3Off.metrics.singleTargetDps)).toFixed(2)
     );
 
-    // Tier 5 (Lv 5): Endgame 8s Leg iLvl 5 vs Lv 5 Boss + Mitigated 9-cube iLvl 5 Defense
-    const lv5Off = evaluateArchetypeCombo(
-      'Lv5 Leg 8s',
-      makeOpenWeapon('clockwork_rotary', 'mythic', 8, 5),
+    // Act 5 (Lv 50): Endgame 8s Leg iLvl 47 vs Lv 50 Boss + Mitigated 9-cube iLvl 47 Defense
+    const act5Off = evaluateArchetypeCombo(
+      'Act5 Leg 8s (iLvl 47)',
+      makeOpenWeapon('clockwork_rotary', 'mythic', 8, 47),
       [
         'heavy_brass',
         'heavy_brass',
@@ -1003,12 +1010,12 @@ function runInvariantAssertions(
         'incendiary_flare',
       ],
       'mythic',
-      5
+      47
     );
-    const lv5BossTtk = Number(
-      (getCanonicalEnemyHp('boss_zeppelin', 5) / Math.max(1, lv5Off.metrics.singleTargetDps)).toFixed(1)
+    const act5BossTtk = Number(
+      (getCanonicalEnemyHp('boss_zeppelin', 50) / Math.max(1, act5Off.metrics.singleTargetDps)).toFixed(1)
     );
-    const lv5DefGrid = makeDefenseGrid(
+    const act5DefGrid = makeDefenseGrid(
       3,
       3,
       [
@@ -1023,36 +1030,36 @@ function runInvariantAssertions(
         { type: 'shield', synergyId: 'aegis_conductor' },
       ],
       'ace',
-      5
+      47
     );
-    const lv5DefProf = compileDefenseProfile(lv5DefGrid, [
+    const act5DefProf = compileDefenseProfile(act5DefGrid, [
       createRelicItem('tricore_regulator'),
       createRelicItem('brass_aegis_fuse'),
       createRelicItem('trench_coat_baffle'),
     ]);
-    const lv5DefMetrics = evaluateDefenseMetrics(lv5DefProf, 5, 5);
-    const lv5MitigatedHeavyHits = Number(
-      (lv5DefMetrics.heavyEhp / Math.max(1, lv5HeavyAtk.damage)).toFixed(1)
+    const act5DefMetrics = evaluateDefenseMetrics(act5DefProf, 47, 50);
+    const act5MitigatedHeavyHits = Number(
+      (act5DefMetrics.heavyEhp / Math.max(1, act5HeavyAtk.damage)).toFixed(1)
     );
 
     const ok =
       lv1TabbyTtk <= 1.0 &&
-      starterVsLv3TabbyTtk >= 2.2 &&
-      lv3TabbyTtk <= 0.7 &&
-      starterVsLv5TabbyTtk >= 12.0 &&
-      nakedLv3HeavyHits <= 1.0 &&
-      nakedLv5HeavyHits <= 0.5 &&
-      nakedLv5TabbyHits <= 1.5 &&
-      lv2BossTtk >= 4.0 &&
-      lv2BossTtk <= 35.0 &&
-      lv5BossTtk >= 3.0 &&
-      lv5BossTtk <= 45.0 &&
-      lv5MitigatedHeavyHits >= 5.0;
+      starterVsAct3TabbyTtk >= 2.2 &&
+      act3TabbyTtk <= 0.7 &&
+      starterVsAct5TabbyTtk >= 12.0 &&
+      nakedAct3HeavyHits <= 1.0 &&
+      nakedAct5HeavyHits <= 0.5 &&
+      nakedAct5TabbyHits <= 1.5 &&
+      act2BossTtk >= 4.0 &&
+      act2BossTtk <= 35.0 &&
+      act5BossTtk >= 2.0 &&
+      act5BossTtk <= 45.0 &&
+      act5MitigatedHeavyHits >= 5.0;
 
     results.push({
-      name: 'Gear-Up Curve (2.35× HP / 1.62× Dmg / 1.34× iLvl): iLvl 1 falls off by Act 3 while geared builds hold',
+      name: '10× Gear-Up Curve (2.32× HP / 1.58× Dmg / 1.37× iLvl per 10 Lv): iLvl 1 falls off by Act 3 while geared builds hold',
       passed: ok,
-      detail: `Lv1 Tabby=${lv1TabbyTtk}s, iLvl1 vs Act3 Tabby=${starterVsLv3TabbyTtk}s (Geared Lv3=${lv3TabbyTtk}s), iLvl1 vs Lv5 Tabby=${starterVsLv5TabbyTtk}s, Naked Lv3/5 Heavy=${nakedLv3HeavyHits}/${nakedLv5HeavyHits} hits, Lv2 Boss=${lv2BossTtk}s, Lv5 Boss=${lv5BossTtk}s (Mitigated=${lv5MitigatedHeavyHits} hits)`,
+      detail: `Lv1 Tabby=${lv1TabbyTtk}s, iLvl1 vs Lv21 Tabby=${starterVsAct3TabbyTtk}s (Geared Lv27=${act3TabbyTtk}s), iLvl1 vs Lv41 Tabby=${starterVsAct5TabbyTtk}s, Naked Lv30/50 Heavy=${nakedAct3HeavyHits}/${nakedAct5HeavyHits} hits, Lv20 Boss=${act2BossTtk}s, Lv50 Boss=${act5BossTtk}s (Mitigated=${act5MitigatedHeavyHits} hits)`,
     });
   }
 
@@ -1210,44 +1217,44 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 21: Strict iLvl Slot Progression (every +1 iLvl raises both floor & cap: L1=3, L2=3-4, L3=4-5, L5=6-7, L7+=8-10)
+  // Assertion 21: Strict Act-Band iLvl Slot Progression (L1-10=3s, L11-20=3-4s, L21-30=4-5s, L41-50=6-7s, L61+=8-10s)
   {
-    let minL1 = 99;
-    let maxL1 = 0;
-    let minL3 = 99;
-    let maxL3 = 0;
-    let minL5 = 99;
-    let maxL5 = 0;
-    let saw9Or10AtL7 = false;
+    let minL10 = 99;
+    let maxL10 = 0;
+    let minL25 = 99;
+    let maxL25 = 0;
+    let minL45 = 99;
+    let maxL45 = 0;
+    let saw9Or10AtL65 = false;
     let maxObserved = 0;
     for (let i = 0; i < 600; i += 1) {
-      const s1 = rollWeaponSlotCount('mythic', 1);
-      minL1 = Math.min(minL1, s1);
-      maxL1 = Math.max(maxL1, s1);
-      const s3 = rollWeaponSlotCount('brass', 3);
-      minL3 = Math.min(minL3, s3);
-      maxL3 = Math.max(maxL3, s3);
-      const s5 = rollWeaponSlotCount('brass', 5);
-      minL5 = Math.min(minL5, s5);
-      maxL5 = Math.max(maxL5, s5);
-      const s7 = rollWeaponSlotCount('mythic', 7);
-      if (s7 >= 9) saw9Or10AtL7 = true;
-      if (s7 > maxObserved) maxObserved = s7;
+      const s10 = rollWeaponSlotCount('mythic', 10);
+      minL10 = Math.min(minL10, s10);
+      maxL10 = Math.max(maxL10, s10);
+      const s25 = rollWeaponSlotCount('brass', 25);
+      minL25 = Math.min(minL25, s25);
+      maxL25 = Math.max(maxL25, s25);
+      const s45 = rollWeaponSlotCount('brass', 45);
+      minL45 = Math.min(minL45, s45);
+      maxL45 = Math.max(maxL45, s45);
+      const s65 = rollWeaponSlotCount('mythic', 65);
+      if (s65 >= 9) saw9Or10AtL65 = true;
+      if (s65 > maxObserved) maxObserved = s65;
     }
     const ok =
-      minL1 === 3 &&
-      maxL1 === 3 &&
-      minL3 === 4 &&
-      maxL3 === 5 &&
-      minL5 === 6 &&
-      maxL5 === 7 &&
-      saw9Or10AtL7 &&
+      minL10 === 3 &&
+      maxL10 === 3 &&
+      minL25 === 4 &&
+      maxL25 === 5 &&
+      minL45 === 6 &&
+      maxL45 === 7 &&
+      saw9Or10AtL65 &&
       maxObserved === MAX_WEAPON_SLOTS;
 
     results.push({
-      name: 'Strict iLvl Weapon Slot Ladder: L1=3s, L3=4–5s, L5=6–7s, L7+ Pinnacle reaches 9–10s',
+      name: 'Strict 10× Act-Band Weapon Slot Ladder: L1–10=3s, L21–30=4–5s, L41–50=6–7s, L61+ Pinnacle reaches 9–10s',
       passed: ok,
-      detail: `L1=${minL1}-${maxL1}s, L3=${minL3}-${maxL3}s, L5=${minL5}-${maxL5}s, L7 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
+      detail: `L10=${minL10}-${maxL10}s, L25=${minL25}-${maxL25}s, L45=${minL45}-${maxL45}s, L65 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
     });
   }
 
@@ -1465,13 +1472,14 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 28: Area-Level Defense Decay — fixed Armor & Evasion ratings drop cleanly as Area Lv rises
+  // Assertion 28: Area-Level Defense Decay — fixed Armor & Evasion ratings drop cleanly across Area Lv 1 -> 11 -> 21 -> 31 -> 41
   {
     const refEva = 420; // 50% evade vs Area Lv 1 Tabby (420 acc)
     const refArm = 140; // 50% light mit vs Area Lv 1 Tabby (14 dmg * 10 = 140)
+    const probeLvs = [1, 11, 21, 31, 41];
     const evaByLv: number[] = [];
     const armByLv: number[] = [];
-    for (let lv = 1; lv <= 5; lv += 1) {
+    for (const lv of probeLvs) {
       const atk = getScaledEnemyAttack('tabby_pellet', lv);
       evaByLv.push(Math.round(computeEvadeChance(refEva, atk.accuracy) * 100));
       armByLv.push(Math.round(computeArmorMitigation(refArm, atk.damage) * 100));
@@ -1489,55 +1497,55 @@ function runInvariantAssertions(
       armByLv[3] > armByLv[4];
 
     results.push({
-      name: 'Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→5',
+      name: 'Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→41',
       passed: ok,
-      detail: `EVA 420: ${evaByLv.map((v, i) => `Lv${i + 1}=${v}%`).join(' → ')} · ARM 140: ${armByLv.map((v, i) => `Lv${i + 1}=${v}%`).join(' → ')}`,
+      detail: `EVA 420: ${evaByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')} · ARM 140: ${armByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')}`,
     });
   }
 
-  // Assertion 29: Unified iLvl Slot Bands Across Chassis Archetypes (no hidden slot penalties; frames differ by base stats)
+  // Assertion 29: Unified Act-Band Slot Bands Across Chassis Archetypes (L25=4–5s, L45=6–7s) with distinct frame DPS
   {
-    let minL3 = 99;
-    let maxL3 = 0;
-    let minL5 = 99;
-    let maxL5 = 0;
+    let minL25 = 99;
+    let maxL25 = 0;
+    let minL45 = 99;
+    let maxL45 = 0;
     for (let i = 0; i < 300; i += 1) {
       for (const arch of ['bullpup_breech', 'spitfire_micro', 'monolith_rail', 'sopwith_rivet']) {
-        const s3 = rollWeaponSlotsForArchetype(arch, 'brass', 3);
-        const s5 = rollWeaponSlotsForArchetype(arch, 'brass', 5);
-        minL3 = Math.min(minL3, s3);
-        maxL3 = Math.max(maxL3, s3);
-        minL5 = Math.min(minL5, s5);
-        maxL5 = Math.max(maxL5, s5);
+        const s25 = rollWeaponSlotsForArchetype(arch, 'brass', 25);
+        const s45 = rollWeaponSlotsForArchetype(arch, 'brass', 45);
+        minL25 = Math.min(minL25, s25);
+        maxL25 = Math.max(maxL25, s25);
+        minL45 = Math.min(minL45, s45);
+        maxL45 = Math.max(maxL45, s45);
       }
     }
 
     const bulldog4 = evaluateArchetypeCombo(
       'Bulldog 4s RVT→HIT→SAW',
-      makeOpenWeapon('bullpup_breech', 'ace', 4, 3),
+      makeOpenWeapon('bullpup_breech', 'ace', 4, 25),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
       'ace',
-      3
+      25
     );
     const sopwith4 = evaluateArchetypeCombo(
       'Sopwith 4s RVT→HIT→SAW',
-      makeOpenWeapon('sopwith_rivet', 'ace', 4, 3),
+      makeOpenWeapon('sopwith_rivet', 'ace', 4, 25),
       ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'sawtooth_disc'],
       'ace',
-      3
+      25
     );
 
     const ok =
-      minL3 === 4 &&
-      maxL3 === 5 &&
-      minL5 === 6 &&
-      maxL5 === 7 &&
+      minL25 === 4 &&
+      maxL25 === 5 &&
+      minL45 === 6 &&
+      maxL45 === 7 &&
       bulldog4.metrics.singleTargetDps > sopwith4.metrics.singleTargetDps;
 
     results.push({
-      name: 'Unified iLvl Slot Bands Across All Chassis Archetypes (L3=4–5s, L5=6–7s) with distinct frame DPS',
+      name: 'Unified iLvl Slot Bands Across All Chassis Archetypes (L25=4–5s, L45=6–7s) with distinct frame DPS',
       passed: ok,
-      detail: `All frames: L3=${minL3}-${maxL3}s, L5=${minL5}-${maxL5}s · 4s Bulldog ST=${bulldog4.metrics.singleTargetDps} vs 4s Sopwith ST=${sopwith4.metrics.singleTargetDps}`,
+      detail: `All frames: L25=${minL25}-${maxL25}s, L45=${minL45}-${maxL45}s · 4s Bulldog ST=${bulldog4.metrics.singleTargetDps} vs 4s Sopwith ST=${sopwith4.metrics.singleTargetDps}`,
     });
   }
 
@@ -1573,8 +1581,8 @@ function runInvariantAssertions(
   // Assertion 31: Strict Monster-Level Weapon Cap & Max-1 Wave Event per Stage
   {
     let weaponCapViolations = 0;
-    for (let areaLv = 1; areaLv <= 5; areaLv += 1) {
-      for (let i = 0; i < 100; i += 1) {
+    for (const areaLv of [1, 4, 7, 10, 14, 20, 24, 30, 40, 50]) {
+      for (let i = 0; i < 50; i += 1) {
         const w = rollWeaponDrop(areaLv, i % 2 === 0 ? 'boss' : 'regular');
         if (w.itemLevel > areaLv) weaponCapViolations += 1;
       }
@@ -1635,7 +1643,7 @@ function runInvariantAssertions(
       stageCode: '3-2',
       stageName: 'Flak Corridor',
       actNumber: 3,
-      areaLevel: 3,
+      areaLevel: 24,
       outcome: 'clear' as const,
       durationSec: 65,
       waveReached: 3,
@@ -1647,12 +1655,12 @@ function runInvariantAssertions(
       endHullPct: 75,
       dropsCollectedTotal: 4,
       dropsByKind: { weapon: 1, module: 2, cube: 1, relic: 0 },
-      maxWeaponDropIlvl: 3,
-      maxModuleCubeDropIlvl: 3,
+      maxWeaponDropIlvl: 24,
+      maxModuleCubeDropIlvl: 25,
       weaponIlvlViolation: false,
       loadoutSummary: 'test',
-      weaponIlvl: 3,
-      avgLoadoutIlvl: 3,
+      weaponIlvl: 24,
+      avgLoadoutIlvl: 24,
     };
 
     const clean4Flags = computeStageAnomalyFlags({
@@ -1755,9 +1763,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: [],
     },
     {
-      label: 'Unactivated 9-Cube Synergy Grid (Ace iLvl 3 · 0/9 Active)',
+      label: 'Unactivated 9-Cube Synergy Grid (Ace iLvl 25 · 0/9 Active)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'armor', synergyId: 'bulkhead_core' },
         { type: 'evasion', synergyId: 'wingtip_slipstream' },
@@ -1772,9 +1780,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: [],
     },
     {
-      label: 'High-Output Plain Grid (9 Ace Plain iLvl 3 · 0 Relics)',
+      label: 'High-Output Plain Grid (9 Ace Plain iLvl 25 · 0 Relics)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'armor', synergyId: null },
         { type: 'evasion', synergyId: null },
@@ -1789,23 +1797,23 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: [],
     },
     {
-      label: 'Activated Hybrid Synergy Grid (9 Ace iLvl 3 · 9/9 Active)',
+      label: 'Activated Hybrid Synergy Grid (9 Ace iLvl 25 · 9/9 Active)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: activeHybridCells,
       relics: [],
     },
     {
-      label: 'Synergy Master Tri-Core (9 Ace iLvl 3 · TriCore + Aegis + Baffle)',
+      label: 'Synergy Master Tri-Core (9 Ace iLvl 25 · TriCore + Aegis + Baffle)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: activeHybridCells,
       relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'],
     },
     {
-      label: 'Pure Armor Ironclad (9 Ace ARM iLvl 3 · Bulwark + Baffle + Scarf)',
+      label: 'Pure Armor Ironclad (9 Ace ARM iLvl 25 · Bulwark + Baffle + Scarf)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'armor', synergyId: 'riveted_seam' },
         { type: 'armor', synergyId: 'riveted_seam' },
@@ -1820,9 +1828,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['ironclad_bulwark', 'trench_coat_baffle', 'aces_silk_scarf'],
     },
     {
-      label: 'Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 3 · Ghostwing + Dynamo + Scarf)',
+      label: 'Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 25 · Ghostwing + Dynamo + Scarf)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'evasion', synergyId: 'wingtip_slipstream' },
         { type: 'evasion', synergyId: 'drafting_pair' },
@@ -1837,9 +1845,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['ghostwing_gyro', 'aether_dynamo', 'aces_silk_scarf'],
     },
     {
-      label: 'Pure Shield Dynamo (9 Ace SHD iLvl 3 · Dynamo + Aegis + Siphon)',
+      label: 'Pure Shield Dynamo (9 Ace SHD iLvl 25 · Dynamo + Aegis + Siphon)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'shield', synergyId: 'capacitor_link' },
         { type: 'shield', synergyId: 'aegis_conductor' },
@@ -1854,9 +1862,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['aether_dynamo', 'brass_aegis_fuse', 'clockwork_siphon'],
     },
     {
-      label: 'Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 3 · Rivets + Baffle + Scarf)',
+      label: 'Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 25 · Rivets + Baffle + Scarf)',
       rarity: 'ace',
-      itemLevel: 3,
+      itemLevel: 25,
       cells: [
         { type: 'hull', synergyId: 'twin_keel_mount' },
         { type: 'hull', synergyId: 'reinforced_frame' },
@@ -1871,9 +1879,9 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
       relics: ['dreadnought_rivets', 'trench_coat_baffle', 'aces_silk_scarf'],
     },
     {
-      label: 'Endgame Legendary Synergy (9 Mythic iLvl 7 · TriCore + Aegis + Baffle)',
+      label: 'Endgame Legendary Synergy (9 Mythic iLvl 65 · TriCore + Aegis + Baffle)',
       rarity: 'mythic',
-      itemLevel: 7,
+      itemLevel: 65,
       cells: activeHybridCells,
       relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'],
     },
@@ -1883,7 +1891,7 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
     const grid = makeDefenseGrid(3, 3, s.cells, s.rarity, s.itemLevel);
     const relics = s.relics.map((id) => createRelicItem(id));
     const profile = compileDefenseProfile(grid, relics);
-    const metrics = evaluateDefenseMetrics(profile, 3, 3);
+    const metrics = evaluateDefenseMetrics(profile, 25, 30);
     return { label: s.label, itemLevel: s.itemLevel, profile, metrics };
   });
 }
@@ -1940,42 +1948,42 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       combo: ['rivet_bolt', 'fuse_timer_trigger', 'sawtooth_disc'],
     },
     {
-      label: 'Mid 4s (iLvl 3) · Homing + Tri-Fan + Arc',
+      label: 'Mid 4s (iLvl 25) · Homing + Tri-Fan + Arc',
       weaponArch: 'valkyrie_seeker',
       rarity: 'brass',
-      itemLevel: 3,
+      itemLevel: 25,
       slots: 4,
       combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'],
     },
     {
-      label: 'Mid 5s (iLvl 5) · Heavy + Rivet → On-Hit → Twin + Flak',
+      label: 'Mid 5s (iLvl 45) · Heavy + Rivet → On-Hit → Twin + Flak',
       weaponArch: 'brimstone_flak',
       rarity: 'ace',
-      itemLevel: 5,
+      itemLevel: 45,
       slots: 5,
       combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'],
     },
     {
-      label: 'Mid 5s (iLvl 5) · Tri-Fan + Heavy + Napalm → On-Kill → Flare',
+      label: 'Mid 5s (iLvl 45) · Tri-Fan + Heavy + Napalm → On-Kill → Flare',
       weaponArch: 'brimstone_flak',
       rarity: 'ace',
-      itemLevel: 5,
+      itemLevel: 45,
       slots: 5,
       combo: ['tri_fan', 'heavy_brass', 'napalm_canister', 'on_kill_trigger', 'incendiary_flare'],
     },
     {
-      label: 'Mid 5s (iLvl 5) · Pierce + Sawtooth → On-Kill → Nova + Flare',
+      label: 'Mid 5s (iLvl 45) · Pierce + Sawtooth → On-Kill → Nova + Flare',
       weaponArch: 'sparkcoil_detonator',
       rarity: 'ace',
-      itemLevel: 5,
+      itemLevel: 45,
       slots: 5,
       combo: ['piercing_nose', 'sawtooth_disc', 'on_kill_trigger', 'brass_nova', 'incendiary_flare'],
     },
     {
-      label: 'Endgame 8s Boss (iLvl 7) · Heavy ×2 + Homing + Saw → Hit → Heavy + Twin + Flare',
+      label: 'Endgame 8s Boss (iLvl 65) · Heavy ×2 + Homing + Saw → Hit → Heavy + Twin + Flare',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
-      itemLevel: 7,
+      itemLevel: 65,
       slots: 8,
       combo: [
         'heavy_brass',
@@ -1989,10 +1997,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Endgame 8s Swarm (iLvl 7) · Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
+      label: 'Endgame 8s Swarm (iLvl 65) · Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
-      itemLevel: 7,
+      itemLevel: 65,
       slots: 8,
       combo: [
         'piercing_nose',
@@ -2006,34 +2014,34 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Mid 4s (iLvl 3) · Deadeye + Rivet → On-Crit → Sawtooth (Crit Sniper)',
+      label: 'Mid 4s (iLvl 25) · Deadeye + Rivet → On-Crit → Sawtooth (Crit Sniper)',
       weaponArch: 'sopwith_rivet',
       rarity: 'brass',
-      itemLevel: 3,
+      itemLevel: 25,
       slots: 4,
       combo: ['deadeye_lens', 'rivet_bolt', 'on_crit_trigger', 'sawtooth_disc'],
     },
     {
-      label: 'Mid 4s (iLvl 3) · Choke + Tri-Fan + Gyro-Glaive (Return Cut)',
+      label: 'Mid 4s (iLvl 25) · Choke + Tri-Fan + Gyro-Glaive (Return Cut)',
       weaponArch: 'valkyrie_seeker',
       rarity: 'brass',
-      itemLevel: 3,
+      itemLevel: 25,
       slots: 4,
       combo: ['sniper_choke', 'tri_fan', 'heavy_brass', 'gyro_glaive'],
     },
     {
-      label: 'Mid 5s (iLvl 5) · Drift + Magneto-Snare → On-Expire → Twin + Sky-Mine',
+      label: 'Mid 5s (iLvl 45) · Drift + Magneto-Snare → On-Expire → Twin + Sky-Mine',
       weaponArch: 'brimstone_flak',
       rarity: 'ace',
-      itemLevel: 5,
+      itemLevel: 45,
       slots: 5,
       combo: ['heavy_drift', 'magneto_snare', 'on_expire_trigger', 'twin_barrel', 'clockwork_mine'],
     },
     {
-      label: 'Endgame 8s Stress (iLvl 7) · Nova + Arc → Hit → Nova + Arc → Hit → Saw',
+      label: 'Endgame 8s Stress (iLvl 65) · Nova + Arc → Hit → Nova + Arc → Hit → Saw',
       weaponArch: 'sparkcoil_detonator',
       rarity: 'mythic',
-      itemLevel: 7,
+      itemLevel: 65,
       slots: 8,
       combo: [
         'brass_nova',
@@ -2047,10 +2055,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Pinnacle 10s Boss (iLvl 7) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw',
+      label: 'Pinnacle 10s Boss (iLvl 65) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
-      itemLevel: 7,
+      itemLevel: 65,
       slots: 10,
       combo: [
         'deadeye_lens',
@@ -2278,14 +2286,14 @@ function main(): void {
   const curated = runCuratedBenchmarks();
   const defenseBenchmarks = runDefenseBenchmarks();
 
-  // 3. Automated combinatorial discovery (Stage-matched iLvls: 3s=iLvl 1, 5s=iLvl 5, 8s=iLvl 7)
+  // 3. Automated combinatorial discovery (Act-matched iLvls: 3s=iLvl 1, 5s=iLvl 45, 8s=iLvl 65)
   const std3Weapon = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
   const std3Pool = sweepExhaustive3Slot(std3Weapon, 'standard');
 
-  const ace5Weapon = makeOpenWeapon('valkyrie_seeker', 'ace', 5, 5);
+  const ace5Weapon = makeOpenWeapon('valkyrie_seeker', 'ace', 5, 45);
   const ace5Pool = sweepBeamSearch(ace5Weapon, 'ace', 5, 75);
 
-  const leg8Weapon = makeOpenWeapon('clockwork_rotary', 'mythic', 8, 7);
+  const leg8Weapon = makeOpenWeapon('clockwork_rotary', 'mythic', 8, 65);
   const leg8Pool = sweepBeamSearch(leg8Weapon, 'mythic', 8, 70);
 
   const sortST = (arr: EvaluatedBuild[]) =>
@@ -2382,9 +2390,9 @@ function main(): void {
     }
   }
 
-  // 6. Build Section 9: Item Level vs Rarity Power Ladder (iLvl 1-10)
+  // 6. Build Section 9: 10× Item Level vs Rarity Power Ladder (Milestones iLvl 1–70)
   const powerLadderRows: string[] = [];
-  for (let lvl = 1; lvl <= 10; lvl += 1) {
+  for (const lvl of [1, 5, 10, 15, 20, 30, 40, 50, 60, 70]) {
     const cells = RARITY_ORDER.map((r) => {
       const mult = getItemPowerScale(lvl, r).toFixed(2);
       const rvt = createModuleItem('rivet_bolt', r, false, lvl).baseDamage ?? 0;
@@ -2394,13 +2402,13 @@ function main(): void {
     powerLadderRows.push(`| iLvl ${lvl} | ${cells.join(' | ')} |`);
   }
 
-  // 7. Build Section 11: Multi-Stage Boss-Tier Progression Matrix (Lv 1 Campaign -> Lv 5 Endless)
+  // 7. Build Section 11: Multi-Stage 10× Progression Matrix (Act 1 Lv 1–10 -> Act 5 Lv 50)
   const stageRows = [
-    { wave: 'Waves 1–4', enemy: 'Tabby Scout (Campaign)', lvl: getEnemyLevel(1), hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
-    { wave: 'Wave 5', enemy: 'Baron von Whiskers (Boss 1)', lvl: getEnemyLevel(5), hp: getCanonicalEnemyHp('boss_zeppelin', 1), atkKind: 'boss_heavy' as const, loadLabel: 'Campaign 4s · Brass iLvl 1', wArch: 'valkyrie_seeker', rar: 'brass' as Rarity, slots: 4, iLvl: 1, combo: ['whisker_seeker', 'tri_fan', 'heavy_brass', 'arc_spark'], cubes: 3, relics: [] as RelicId[] },
-    { wave: 'Waves 6–10', enemy: 'Dreadnought Mk.2 (Endless Boss 2)', lvl: getEnemyLevel(10), hp: getCanonicalEnemyHp('boss_zeppelin', 2), atkKind: 'boss_heavy' as const, loadLabel: 'Endless 5s · Ace iLvl 2', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 2, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'flak_canister'], cubes: 6, relics: [] as RelicId[] },
-    { wave: 'Waves 11–15', enemy: 'Dreadnought Mk.3 (Endless Boss 3)', lvl: getEnemyLevel(15), hp: getCanonicalEnemyHp('boss_zeppelin', 3), atkKind: 'boss_heavy' as const, loadLabel: 'Endless 6s · Ace iLvl 3', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 6, iLvl: 3, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'flak_canister'], cubes: 9, relics: ['trench_coat_baffle'] as RelicId[] },
-    { wave: 'Waves 21–25', enemy: 'Dreadnought Mk.5 (Endless Boss 5)', lvl: getEnemyLevel(25), hp: getCanonicalEnemyHp('boss_zeppelin', 5), atkKind: 'boss_heavy' as const, loadLabel: 'Endgame 8s · Leg iLvl 5', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 5, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
+    { wave: 'Stage 1-1', enemy: 'Tabby Scout (Act 1 Start)', lvl: 1, hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
+    { wave: 'Stage 1-4', enemy: 'Baron von Whiskers (Act 1 Boss)', lvl: 10, hp: getCanonicalEnemyHp('boss_zeppelin', 10), atkKind: 'boss_heavy' as const, loadLabel: 'Act 1 3s · Brass iLvl 7', wArch: 'sopwith_rivet', rar: 'brass' as Rarity, slots: 3, iLvl: 7, combo: ['heavy_brass', 'piercing_nose', 'rivet_bolt'], cubes: 3, relics: [] as RelicId[] },
+    { wave: 'Stage 2-4', enemy: 'Arachne von Silk (Act 2 Boss)', lvl: 20, hp: getCanonicalEnemyHp('boss_arachne', 20), atkKind: 'arachne_heavy' as const, loadLabel: 'Act 2 4s · Brass iLvl 17', wArch: 'galeforce_twin', rar: 'brass' as Rarity, slots: 4, iLvl: 17, combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
+    { wave: 'Stage 3-4', enemy: 'Baron Mk.2 (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_zeppelin', 30), atkKind: 'boss_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'sawtooth_disc'], cubes: 6, relics: ['trench_coat_baffle'] as RelicId[] },
+    { wave: 'Stage 5-4', enemy: 'Baron Mk.3 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
   ].map((st) => {
     const atk = getScaledEnemyAttack(st.atkKind, st.lvl);
     const off = evaluateArchetypeCombo(
@@ -2428,14 +2436,14 @@ function main(): void {
     const defGrid = makeDefenseGrid(3, 3, sampleSpecs, st.rar, st.iLvl);
     const defProf = compileDefenseProfile(defGrid, st.relics.map((id) => createRelicItem(id)));
     const defM = evaluateDefenseMetrics(defProf, st.lvl, st.lvl);
-    const refEhp = st.atkKind === 'boss_heavy' ? defM.heavyEhp : defM.swarmEhp;
+    const refEhp = st.atkKind === 'tabby_pellet' ? defM.swarmEhp : defM.heavyEhp;
     return `| ${st.wave} | ${st.enemy} | **Lv ${st.lvl}** (drops iLvl ${st.lvl}) | ${st.hp} HP | ${atk.damage} dmg / ${atk.accuracy} acc | ${st.loadLabel} | **${ttk}s** (${off.metrics.singleTargetDps} DPS) | **${refEhp} EHP** (${st.cubes} cubes) |`;
   });
 
   const elapsedMs = Date.now() - startMs;
 
-  const lv3SwarmAtk = getScaledEnemyAttack('calico_bomb', 3);
-  const lv3BossHeavyAtk = getScaledEnemyAttack('boss_heavy', 3);
+  const lv3SwarmAtk = getScaledEnemyAttack('calico_bomb', 25);
+  const lv3BossHeavyAtk = getScaledEnemyAttack('boss_heavy', 30);
 
   // Build Markdown Report
   const lines: string[] = [
@@ -2444,12 +2452,12 @@ function main(): void {
     `> Generated automatically via \`npm run balance\` in **${elapsedMs}ms** · Evaluated **${std3Pool.length + ace5Pool.length + leg8Pool.length + curated.length}** builds + **${lootSim.runs.toLocaleString()}** 5-wave loot sorties directly through the production compilers.`,
     '',
     '## Benchmark Enemy Level & HP Calibration',
-    `- **Campaign Tabby Scout (W1–5 · Lv 1)**: ${BENCHMARK_HP.wave1Tabby} HP`,
-    `- **Campaign Calico Bomber (W2–4 · Lv 1)**: ${BENCHMARK_HP.wave3Calico} HP`,
+    `- **Stage 1-1 Tabby Scout (Lv 1)**: ${BENCHMARK_HP.wave1Tabby} HP`,
+    `- **Stage 1-1 Calico Bomber (Lv 1)**: ${BENCHMARK_HP.wave3Calico} HP`,
     `- **Swarm Pack Model (Lv 1)**: ${BENCHMARK_HP.swarmPackSize} enemies @ ${BENCHMARK_HP.swarmAvgEnemy} avg HP`,
-    `- **Wave 5 Boss — Baron von Whiskers (Lv 1)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
-    `- **Wave 10 Boss — Endless Dreadnought Mk.2 (Lv 2)**: ${BENCHMARK_HP.wave10Boss} HP`,
-    `- **Wave 25 Boss — Endless Dreadnought Mk.5 (Lv 5)**: ${BENCHMARK_HP.lv5Boss} HP`,
+    `- **Stage 1-4 Boss — Baron von Whiskers (Lv 10)**: ${BENCHMARK_HP.wave5Boss} HP (**Single-Target** benchmark)`,
+    `- **Stage 2-4 Boss — Dreadnought / Matriarch Tier (Lv 20)**: ${BENCHMARK_HP.wave10Boss} HP`,
+    `- **Stage 5-4 Boss — Endgame Tier (Lv 50)**: ${BENCHMARK_HP.lv5Boss} HP`,
     '',
     '## 1. Automated Regression Invariants',
     '',
@@ -2488,7 +2496,7 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...bot3.map((b, i) => renderBuildRow(b, i + 1)),
     '',
-    `## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 5 · ${ace5Pool.length} beam candidates)`,
+    `## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 45 · ${ace5Pool.length} beam candidates)`,
     '',
     '### Top Single-Target (Boss)',
     '| # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |',
@@ -2500,7 +2508,7 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...top5SW.map((b, i) => renderBuildRow(b, i + 1)),
     '',
-    `## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 7 · ${leg8Pool.length} beam candidates)`,
+    `## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 65 · ${leg8Pool.length} beam candidates)`,
     '',
     '### Top Single-Target (Boss)',
     '| # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |',
@@ -2534,7 +2542,7 @@ function main(): void {
     '',
     '## 8. Internal Defense Archetype Matrix (Effective HP & Defense Tiers)',
     '',
-    `> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Endless Tier 3 Swarm salvos (${lv3SwarmAtk.damage} dmg / ${lv3SwarmAtk.accuracy} acc) and Tier 3 Boss Heavy salvos (${lv3BossHeavyAtk.damage} dmg / ${lv3BossHeavyAtk.accuracy} acc).`,
+    `> Internal balance telemetry only (not displayed in player UI). Benchmarks evaluated against Act 3 Lv 25 Swarm salvos (${lv3SwarmAtk.damage} dmg / ${lv3SwarmAtk.accuracy} acc) and Act 3 Lv 30 Boss Heavy salvos (${lv3BossHeavyAtk.damage} dmg / ${lv3BossHeavyAtk.accuracy} acc).`,
     '',
     '| Defense Loadout | Pool (Hull+ES) | ARM / EVA | Swarm EHP | Heavy/Boss EHP | Composite | Max Safe Hit | Synergies | Role |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -2544,9 +2552,9 @@ function main(): void {
       return `| ${d.label} | ${p.maxHull}+${p.maxShield} | ${m.swarmArmorMitPct}% / ${m.swarmEvadePct}% | **${m.swarmEhp}** (${m.swarmTier}) | **${m.heavyEhp}** (${m.heavyTier}) | **${m.compositeEhp}** (${m.overallTier}) | ${m.maxSafeHit} | ${p.activeSynergyCount}/${p.totalSynergyCubes} Syn · ${p.plainCubeCount} Plain | ${m.archetypeRole} |`;
     }),
     '',
-    '## 9. Item Level vs. Rarity Power Ladder (iLvl 1–10)',
+    '## 9. 10× Item Level vs. Rarity Power Ladder (Milestones iLvl 1–70)',
     '',
-    `> Scaling rule: **+20% compounding per iLvl** vs. **~14% per Rarity step** (${RARITY_ORDER.map((r) => `${RARITY_META[r].label} ${RARITY_META[r].statScale.toFixed(2)}×`).join(' / ')}). Every \`iLvl (L+1)\` item of rarity \`R\` strictly beats both \`iLvl L\` of rarity \`R\` (+20%) and \`iLvl L\` of rarity \`R+1\` (+5.2%–5.4%). Relics remain timeless (excluded from iLvl).`,
+    `> Scaling rule: **+3.2% compounding per iLvl (~+37% per 10-level Act)** vs. **~14% per Rarity step** (${RARITY_ORDER.map((r) => `${RARITY_META[r].label} ${RARITY_META[r].statScale.toFixed(2)}×`).join(' / ')}). Every \`iLvl (L+1)\` strictly beats \`iLvl L\`, and every \`iLvl (L+5)\` (+17.1%) strictly beats \`+1 Rarity\` (+14%). Relics remain timeless (excluded from iLvl).`,
     '',
     '| Item Level | Standard (1.00×) | Brass-Forged (1.14×) | Ace-Grade (1.30×) | Legendary (1.48×) |',
     '| --- | --- | --- | --- | --- |',

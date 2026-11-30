@@ -34,7 +34,7 @@ function buildFreshCampaignState(): CampaignSaveState {
   const starter = createStarterKit();
   const defense = createEmptyDefenseState();
   return {
-    version: 2,
+    version: 3,
     highestUnlockedAct: 1,
     clearedStageIds: [],
     selectedAct: 1,
@@ -143,7 +143,7 @@ export function useSortieLoadout() {
     }
     if (!hasSavedCampaign) return;
     saveCampaignState({
-      version: 2,
+      version: 3,
       highestUnlockedAct,
       clearedStageIds,
       selectedAct,

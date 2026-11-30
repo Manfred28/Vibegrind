@@ -16,20 +16,49 @@ export type EnemyArchetypeKind =
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 
-/**
- * +34% compounding power per Item Level.
- * Paired with uniform ~14% rarity steps (1.00 / 1.14 / 1.30 / 1.48):
- *   iLvl (L+1) Tier R is strictly stronger than iLvl L Tier R (+34%)
- *   AND clearly stronger than iLvl L Tier (R+1) (+17.5%), ensuring higher-iLvl upgrades
- *   decisively outpace obsolete low-iLvl gear as Acts escalate.
- */
-export const ITEM_LEVEL_STEP = 1.34;
+export const LEVELS_PER_ACT = 10;
+export const STAGE_LEVEL_OFFSETS = [1, 4, 7, 10] as const;
 
 /**
- * Enemy level (and dropped Item Level) is tied to Campaign Acts (or 5-wave Endless Tiers):
- *   - Act 1: Area Lv 1 (early game onboarding)
- *   - Act 2: Area Lv 2 (early-mid transition)
- *   - Act 3+: Area Lv 3+ (demands active gearing up; weapons strictly capped at monster level)
+ * Returns the fixed stepped Area Level for a Campaign stage:
+ *   Act 1 -> Lv 1, 4, 7, 10
+ *   Act 2 -> Lv 11, 14, 17, 20
+ *   Act 3 -> Lv 21, 24, 27, 30
+ *   Act N -> (N - 1) * 10 + [1, 4, 7, 10]
+ */
+export function getStageAreaLevel(
+  actNumber: number,
+  stageIndex: 1 | 2 | 3 | 4
+): number {
+  const act = Math.max(1, Math.floor(actNumber));
+  return (act - 1) * LEVELS_PER_ACT + STAGE_LEVEL_OFFSETS[stageIndex - 1];
+}
+
+export function getActLevelRange(actNumber: number): { min: number; max: number } {
+  const act = Math.max(1, Math.floor(actNumber));
+  return {
+    min: (act - 1) * LEVELS_PER_ACT + 1,
+    max: act * LEVELS_PER_ACT,
+  };
+}
+
+/**
+ * +3.2% compounding power per Item Level (~+37% per 10 levels / full Act).
+ * Paired with uniform ~14% rarity steps (1.00 / 1.14 / 1.30 / 1.48):
+ *   - Every +1 iLvl is strictly stronger within the same Rarity (+3.2%)
+ *   - Every +5 iLvl (+17.1%) strictly beats +1 Rarity (+14%), allowing great mid-Act
+ *     Ace/Legendary drops to stay valuable for 1–2 stages before the next Act (+10 iLvl)
+ *     decisively forces gear churn.
+ */
+export const ITEM_LEVEL_STEP = 1.032;
+
+const ENDLESS_WAVE_LEVEL_OFFSETS = [1, 3, 5, 7, 10] as const;
+
+/**
+ * Enemy level (and dropped Item Level) mapped onto the 10-levels-per-Act ladder:
+ *   - Waves 1–5 (Act 1 / Tier 1): Lv 1, 3, 5, 7, 10 (Baron at Lv 10)
+ *   - Waves 6–10 (Act 2 / Tier 2): Lv 11, 13, 15, 17, 20 (Boss 2 at Lv 20)
+ *   - Waves 11–15 (Act 3 / Tier 3): Lv 21, 23, 25, 27, 30 (Boss 3 at Lv 30)
  */
 export function getEnemyLevel(
   wave: number,
@@ -37,10 +66,12 @@ export function getEnemyLevel(
   _isBoss = false
 ): number {
   const safeWave = Math.max(1, Math.floor(wave));
-  return Math.floor((safeWave - 1) / 5) + 1;
+  const tier = Math.floor((safeWave - 1) / 5);
+  const offset = ENDLESS_WAVE_LEVEL_OFFSETS[(safeWave - 1) % 5];
+  return tier * LEVELS_PER_ACT + offset;
 }
 
-/** Flat compounding Item Level multiplier: 1.34^(iLvl - 1). */
+/** Flat compounding Item Level multiplier: 1.03^(iLvl - 1) (~1.344× per 10 levels). */
 export function getItemLevelScale(itemLevel: number): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
   return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
@@ -57,7 +88,7 @@ export function getItemPowerScale(itemLevel: number, rarity: Rarity): number {
 /**
  * Strictly monotonic sub-linear curve for multiplicative slots
  * (Weapon chassis damageMult, Multicasts, Triggers).
- * Preserves `iLvl (L+1) Tier R > iLvl L Tier (R+1)` on every item
+ * Preserves `iLvl (L+5) Tier R > iLvl L Tier (R+1)` and `iLvl (L+1) > iLvl L`
  * while preventing exponential runaway across stacked 5–8 slot chains.
  */
 export function getSoftPowerScale(itemLevel: number, rarity: Rarity): number {
@@ -83,42 +114,42 @@ export function getCooldownPowerScale(itemLevel: number, rarity: Rarity): number
 // ==================== LEVEL-DRIVEN ENEMY SCALING ====================
 
 export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
-  tabby_scout: 74,
-  calico_bomber: 158,
-  siamese_sniper: 104,
-  spider_skitter: 80,
-  spider_weaver: 150,
-  spider_fang: 110,
-  treasure_cat: 980, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards
-  boss_zeppelin: 3600, // Upgraded Act 1 finale Baron von Whiskers
-  boss_arachne: 3950, // Act 2 finale Crystal Spidercat Matriarch
+  tabby_scout: 62,
+  calico_bomber: 118,
+  siamese_sniper: 80,
+  spider_skitter: 66,
+  spider_weaver: 122,
+  spider_fang: 86,
+  treasure_cat: 760, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards (debuts Act 2 Lv 11+)
+  boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4) & Lv 30 Act 3 (~16,990 HP)
+  boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
 };
 
 /**
- * Campaign per-Act HP escalation (2.35× per Area Level):
- * Acts 1–2 remain forgiving early game, while Act 3+ (5.52× HP) punishes leftover iLvl 1 builds
- * so players must actively upgrade Weapons, Ordnance Modules, and Power Cubes.
+ * Continuous per-level HP escalation (2.32× per 10 levels / ~+8.8% per single level):
+ * Stages ramp smoothly inside each Act (1-1 Lv 1 = 1.00× -> 1-4 Lv 10 = 2.13×),
+ * while Act 3 (Lv 21–30, 5.38×–11.48× HP) decisively punishes leftover iLvl 1 builds.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(2.35, lvl - 1);
+  return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
 }
 
 /**
- * Per-Act Damage escalation (1.62× per Area Level).
+ * Continuous per-level Damage escalation (1.58× per 10 levels / ~+4.7% per single level).
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.62, lvl - 1);
+  return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
 }
 
 /**
- * Enemy Accuracy scales at 1.62× per Area Level — matching Damage scaling so
- * a fixed Evasion or Armor rating loses effectiveness meaningfully in higher Acts.
+ * Enemy Accuracy scales at 1.58× per 10 levels — matching Damage scaling so
+ * a fixed Evasion or Armor rating loses effectiveness smoothly as Area Level rises.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.62, lvl - 1);
+  return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
 }
 
 export function getCanonicalEnemyHp(
@@ -131,8 +162,8 @@ export function getCanonicalEnemyHp(
   const scale = getEnemyHpScale(enemyLevel);
   const isActBoss = kind === 'boss_zeppelin' || kind === 'boss_arachne';
   if (isMiniboss && !isActBoss) {
-    // Substantially beefy Miniboss duels (~11.5× mob HP, floored at 950 base HP at Lv 1)
-    return Math.round(Math.max(base * 11.5, 950) * scale);
+    // Substantially beefy Miniboss duels (~8.2× mob HP, floored at 660 base HP at Lv 1)
+    return Math.round(Math.max(base * 8.2, 660) * scale);
   }
   const eliteMult = isElite && !isActBoss ? 2.15 : 1.0;
   return Math.round(base * scale * eliteMult);

@@ -139,13 +139,23 @@ function rollFinaleDropLevel(
   kind: 'weapon' | 'module' | 'cube' | 'relic'
 ): number {
   // STRICT RULE: Weapons NEVER drop above monster level (extra slots trivialize content).
-  // Modules and Power Cubes keep a +1 iLvl chase roll on Miniboss/Boss kills.
+  // Modules and Power Cubes keep a +1 (Miniboss) or +1..+2 (Act Boss) iLvl chase roll.
   if (kind === 'weapon' || kind === 'relic') {
     return e.level;
   }
-  const plusOneChance =
+  const chaseChance =
     world.activeStage?.finalePlusOneChance ?? (isActBoss ? 0.45 : 0.25);
-  return Math.random() < plusOneChance ? e.level + 1 : e.level;
+  const maxBonus =
+    world.activeStage?.finaleChaseBonusMax ?? (isActBoss ? 2 : 1);
+  const roll = Math.random();
+  if (roll >= chaseChance) {
+    return e.level;
+  }
+  if (maxBonus >= 2 && roll < chaseChance / 3) {
+    // 1/3 of chase rolls (15% of Act Boss kills) grant +2 iLvl; remaining 2/3 (30%) grant +1 iLvl
+    return e.level + 2;
+  }
+  return e.level + 1;
 }
 
 function spawnCanonicalBossSpoils(

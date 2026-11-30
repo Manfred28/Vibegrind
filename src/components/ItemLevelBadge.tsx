@@ -19,13 +19,15 @@ export function ItemLevelBadge({
   const safeLevel = Math.max(1, Math.floor(level));
 
   const tierStyle =
-    safeLevel >= 7
+    safeLevel >= 61
       ? 'bg-[#3C1F16] border-[#FBBF24] text-[#FFFBEB] shadow-[0_0_8px_rgba(251,191,36,0.28)]'
-      : safeLevel >= 5
+      : safeLevel >= 41
         ? 'bg-[#332412] border-[#F59E0B]/85 text-[#FDE68A]'
-        : safeLevel >= 3
+        : safeLevel >= 21
           ? 'bg-[#282115] border-[#D4A048]/75 text-[#FCD34D]'
-          : 'bg-[#1D2434] border-[#64748B]/70 text-[#E2E8F0]';
+          : safeLevel >= 11
+            ? 'bg-[#23222B] border-[#A78BFA]/65 text-[#E9D5FF]'
+            : 'bg-[#1D2434] border-[#64748B]/70 text-[#E2E8F0]';
 
   const sizeStyle =
     size === 'xs'

@@ -11,7 +11,11 @@ import {
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
 } from './defenseCatalog';
-import { EnemyArchetypeKind } from './progression';
+import {
+  EnemyArchetypeKind,
+  getActLevelRange,
+  getStageAreaLevel,
+} from './progression';
 import {
   DefenseGridState,
   DefensiveRelicItem,
@@ -33,7 +37,7 @@ export interface StageConfig {
   name: string;
   subtitle: string;
   biomeId: 'twilight_airspace' | 'cinder_caverns';
-  /** Consistent Area Level across the entire Act (Act N -> Area Lv N). */
+  /** Stepped Area Level within the Act's 10-level band (offsets +1, +4, +7, +10). */
   areaLevel: number;
   isBossStage: boolean;
   /** Number of combat waves before the finale wave (sub-stage: 2–3, boss stage: 3). */
@@ -52,8 +56,10 @@ export interface StageConfig {
   dropBias: DropBias;
   dropBiasLabel: string;
   dropBiasDetail: string;
-  /** Chance for finale Miniboss/Boss drops to roll +1 iLvl above areaLevel. */
+  /** Chance for finale Miniboss/Boss modules & cubes to roll chase bonus iLvl above areaLevel. */
   finalePlusOneChance: number;
+  /** Maximum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +2 on Act Bosses). */
+  finaleChaseBonusMax: 1 | 2;
 }
 
 export interface ActUnlockSummary {
@@ -71,7 +77,10 @@ export interface ActConfig {
   name: string;
   themeLabel: string;
   biomeId: 'twilight_airspace' | 'cinder_caverns';
+  /** Starting Area Level of the Act (e.g. 1, 11, 21). */
   areaLevel: number;
+  minAreaLevel: number;
+  maxAreaLevel: number;
   isEscalatedRepeat: boolean;
   accentHex: string;
   stages: [StageConfig, StageConfig, StageConfig, StageConfig];
@@ -161,12 +170,13 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
     (id) => !ACT_2_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'multicast'
   );
 
+  const range = getActLevelRange(act);
   return {
     actNumber: act,
     headline:
       act === 3
-        ? 'Act 3 Full Arsenal · Complete Ordnance Catalog + Rare Events'
-        : `Act ${act} Escalation · Full Ordnance Catalog (iLvl ${act})`,
+        ? `Act 3 Full Arsenal · Complete Ordnance Catalog (Lv ${range.min}–${range.max})`
+        : `Act ${act} Escalation · Full Ordnance Catalog (Lv ${range.min}–${range.max})`,
     projectiles: namesOf(act3Projectiles),
     triggers: namesOf(act3Triggers),
     modifiers: namesOf(act3Modifiers),
@@ -202,6 +212,7 @@ export function getActConfig(actNumber: number): ActConfig {
   const isCavern = act % 2 === 0;
   const isEscalatedRepeat = act >= 3;
   const rankSuffix = act >= 3 ? ` · Mk.${Math.ceil(act / 2)}` : '';
+  const levelRange = getActLevelRange(act);
 
   if (!isCavern) {
     // Odd Acts: Twilight Airspace (Baron von Whiskers' Sky Armada)
@@ -214,7 +225,7 @@ export function getActConfig(actNumber: number): ActConfig {
         name: 'Cloudline Patrol',
         subtitle: 'Tabby Scout sweeps & agile intercepts',
         biomeId: 'twilight_airspace',
-        areaLevel: act,
+        areaLevel: getStageAreaLevel(act, 1),
         isBossStage: false,
         preFinaleWaves: 2,
         totalWaves: 3,
@@ -226,6 +237,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Weapons',
         dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
       },
       {
         id: `act${act}-2`,
@@ -235,7 +247,7 @@ export function getActConfig(actNumber: number): ActConfig {
         name: 'Flak Corridor',
         subtitle: 'Heavy Calico bomber formations',
         biomeId: 'twilight_airspace',
-        areaLevel: act,
+        areaLevel: getStageAreaLevel(act, 2),
         isBossStage: false,
         preFinaleWaves: 2,
         totalWaves: 3,
@@ -247,6 +259,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Modules',
         dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
       },
       {
         id: `act${act}-3`,
@@ -256,7 +269,7 @@ export function getActConfig(actNumber: number): ActConfig {
         name: 'Sniper Ridge',
         subtitle: 'High-altitude Siamese marksman pickets',
         biomeId: 'twilight_airspace',
-        areaLevel: act,
+        areaLevel: getStageAreaLevel(act, 3),
         isBossStage: false,
         preFinaleWaves: 3,
         totalWaves: 4,
@@ -268,6 +281,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Defense',
         dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
       },
       {
         id: `act${act}-4`,
@@ -277,7 +291,7 @@ export function getActConfig(actNumber: number): ActConfig {
         name: 'Dreadnought Bastion',
         subtitle: '3 intense waves guarding the flagship',
         biomeId: 'twilight_airspace',
-        areaLevel: act,
+        areaLevel: getStageAreaLevel(act, 4),
         isBossStage: true,
         preFinaleWaves: 3,
         totalWaves: 4,
@@ -286,8 +300,9 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Baron von Whiskers${rankSuffix}`,
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
-        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1 iLvl chance · Relic chance',
+        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
         finalePlusOneChance: 0.45,
+        finaleChaseBonusMax: 2,
       },
     ];
 
@@ -296,7 +311,9 @@ export function getActConfig(actNumber: number): ActConfig {
       name: isEscalatedRepeat ? `Act ${act}: Twilight Airspace${rankSuffix}` : 'Act 1: Twilight Airspace',
       themeLabel: 'Ironclaw Sky Armada',
       biomeId: 'twilight_airspace',
-      areaLevel: act,
+      areaLevel: levelRange.min,
+      minAreaLevel: levelRange.min,
+      maxAreaLevel: levelRange.max,
       isEscalatedRepeat,
       accentHex: '#F59E0B',
       stages,
@@ -314,7 +331,7 @@ export function getActConfig(actNumber: number): ActConfig {
       name: 'Silk Chasm',
       subtitle: 'Melee Skitter-Cats darting from cave ledges',
       biomeId: 'cinder_caverns',
-      areaLevel: act,
+      areaLevel: getStageAreaLevel(act, 1),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
@@ -326,6 +343,7 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBiasLabel: '+Weapons',
       dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMax: 1,
     },
     {
       id: `act${act}-2`,
@@ -335,7 +353,7 @@ export function getActConfig(actNumber: number): ActConfig {
       name: 'Quartz Shafts',
       subtitle: 'Crystal-Web Weavers knitting luminous nets',
       biomeId: 'cinder_caverns',
-      areaLevel: act,
+      areaLevel: getStageAreaLevel(act, 2),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
@@ -347,6 +365,7 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBiasLabel: '+Modules',
       dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMax: 1,
     },
     {
       id: `act${act}-3`,
@@ -356,7 +375,7 @@ export function getActConfig(actNumber: number): ActConfig {
       name: 'Obsidian Spire',
       subtitle: 'Gloom-Fang Ambushers lining crystal shots',
       biomeId: 'cinder_caverns',
-      areaLevel: act,
+      areaLevel: getStageAreaLevel(act, 3),
       isBossStage: false,
       preFinaleWaves: 3,
       totalWaves: 4,
@@ -368,6 +387,7 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBiasLabel: '+Defense',
       dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMax: 1,
     },
     {
       id: `act${act}-4`,
@@ -377,7 +397,7 @@ export function getActConfig(actNumber: number): ActConfig {
       name: 'The Web-Loom Vault',
       subtitle: '3 intense waves guarding the Matriarch lair',
       biomeId: 'cinder_caverns',
-      areaLevel: act,
+      areaLevel: getStageAreaLevel(act, 4),
       isBossStage: true,
       preFinaleWaves: 3,
       totalWaves: 4,
@@ -386,8 +406,9 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleName: `Arachne von Silk${rankSuffix}`,
       dropBias: 'boss',
       dropBiasLabel: 'Boss Spoils',
-      dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1 iLvl chance · Relic chance',
+      dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
       finalePlusOneChance: 0.45,
+      finaleChaseBonusMax: 2,
     },
   ];
 
@@ -396,7 +417,9 @@ export function getActConfig(actNumber: number): ActConfig {
     name: isEscalatedRepeat ? `Act ${act}: Cinder Caverns${rankSuffix}` : 'Act 2: Cinder Caverns',
     themeLabel: 'Cavern Spidercat Brood',
     biomeId: 'cinder_caverns',
-    areaLevel: act,
+    areaLevel: levelRange.min,
+    minAreaLevel: levelRange.min,
+    maxAreaLevel: levelRange.max,
     isEscalatedRepeat,
     accentHex: '#C084FC',
     stages,
@@ -463,7 +486,8 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
     clearedStageIds.push(`act${a}-1`, `act${a}-2`, `act${a}-3`, `act${a}-4`);
   }
 
-  const gearLevel = Math.max(1, act === 1 ? 1 : act);
+  // Mid-Act representative gear level (exact midpoint of the Act's 10-level band: Lv 5, 15, 25, 35...)
+  const gearLevel = (act - 1) * 10 + 5;
   const mainRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
   const modRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
   const cubeRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
@@ -474,119 +498,119 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
   let weapon: WeaponItem;
 
   if (act === 1) {
-    // Realistic mid/late Act 1 B-tier: iLvl 1 3-slot Heavy -> Piercing -> Rivet Bolt
+    // Realistic mid-Act 1 B-tier: iLvl 5 3-slot Heavy -> Piercing -> Brass Rivet Bolt
     weapon = createWeaponItem('sopwith_rivet', 'brass', {
       forcedSlots: 3,
       forcedLockedSlots: {},
-      itemLevel: 1,
+      itemLevel: gearLevel,
     });
-    openSlots[0] = createModuleItem('heavy_brass', 'standard', false, 1);
-    openSlots[1] = createModuleItem('piercing_nose', 'standard', false, 1);
-    openSlots[2] = createModuleItem('rivet_bolt', 'standard', false, 1);
+    openSlots[0] = createModuleItem('heavy_brass', 'standard', false, gearLevel);
+    openSlots[1] = createModuleItem('piercing_nose', 'standard', false, gearLevel);
+    openSlots[2] = createModuleItem('rivet_bolt', 'brass', false, gearLevel);
     cargo.push(
-      createModuleItem('arc_spark', 'standard', false, 1),
-      createModuleItem('flak_canister', 'standard', false, 1),
-      createModuleItem('on_kill_trigger', 'standard', false, 1)
+      createModuleItem('arc_spark', 'standard', false, gearLevel),
+      createModuleItem('flak_canister', 'standard', false, gearLevel),
+      createModuleItem('on_kill_trigger', 'standard', false, gearLevel)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', 'standard', {
       allowAffix: false,
       synergyId: 'wingtip_slipstream',
-      itemLevel: 1,
+      itemLevel: gearLevel,
     });
-    defense.grid.cells[1] = createPowerCubeItem('armor', 'standard', {
+    defense.grid.cells[1] = createPowerCubeItem('shield', 'standard', {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 1,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', 'standard', {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 1,
+      itemLevel: gearLevel,
     });
   } else if (act === 2) {
-    // Realistic Act 2 B-tier: iLvl 2 4-slot Brass Gale-Force Twin (Act 1+2 pool)
+    // Realistic Act 2 B-tier: iLvl 15 4-slot Brass Gale-Force Twin (Act 1+2 pool)
     weapon = createWeaponItem('galeforce_twin', 'brass', {
       forcedSlots: 4,
       forcedLockedSlots: {},
-      itemLevel: 2,
+      itemLevel: gearLevel,
     });
-    openSlots[0] = createModuleItem('twin_barrel', modRarity, false, 2);
-    openSlots[1] = createModuleItem('rivet_bolt', modRarity, false, 2);
-    openSlots[2] = createModuleItem('on_hit_trigger', modRarity, false, 2);
-    openSlots[3] = createModuleItem('arc_spark', modRarity, false, 2);
+    openSlots[0] = createModuleItem('twin_barrel', modRarity, false, gearLevel);
+    openSlots[1] = createModuleItem('rivet_bolt', modRarity, false, gearLevel);
+    openSlots[2] = createModuleItem('on_hit_trigger', modRarity, false, gearLevel);
+    openSlots[3] = createModuleItem('arc_spark', modRarity, false, gearLevel);
     cargo.push(
-      createModuleItem('sawtooth_disc', 'brass', false, 2),
-      createModuleItem('ricochet_rim', 'brass', false, 2),
-      createModuleItem('deadeye_lens', 'brass', false, 2),
-      createModuleItem('flak_canister', 'brass', false, 2)
+      createModuleItem('sawtooth_disc', 'brass', false, gearLevel),
+      createModuleItem('ricochet_rim', 'brass', false, gearLevel),
+      createModuleItem('deadeye_lens', 'brass', false, gearLevel),
+      createModuleItem('flak_canister', 'brass', false, gearLevel)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', cubeRarity, {
       allowAffix: false,
       synergyId: 'wingtip_slipstream',
-      itemLevel: 2,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[1] = createPowerCubeItem('armor', cubeRarity, {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 2,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[3] = createPowerCubeItem('shield', cubeRarity, {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 2,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', cubeRarity, {
       allowAffix: false,
       synergyId: 'cross_spar_anchor',
-      itemLevel: 2,
+      itemLevel: gearLevel,
     });
   } else if (act === 3) {
     // Realistic Act 3 B-tier ("some, not excessive, gearing up from A2 boss"):
-    // 5-slot Brass iLvl 3 weapon + 5 Brass cubes (no guaranteed Boss Relic yet)
+    // 5-slot Brass iLvl 27 weapon + 5 Brass cubes (no guaranteed Boss Relic yet)
     weapon = createWeaponItem('sparkcoil_detonator', 'brass', {
       forcedSlots: 5,
       forcedLockedSlots: {},
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
-    openSlots[0] = createModuleItem('twin_barrel', 'brass', false, 3);
-    openSlots[1] = createModuleItem('rivet_bolt', 'brass', false, 3);
-    openSlots[2] = createModuleItem('on_hit_trigger', 'brass', false, 3);
-    openSlots[3] = createModuleItem('heavy_brass', 'brass', false, 3);
-    openSlots[4] = createModuleItem('arc_spark', 'brass', false, 3);
+    openSlots[0] = createModuleItem('twin_barrel', 'brass', false, gearLevel);
+    openSlots[1] = createModuleItem('rivet_bolt', 'brass', false, gearLevel);
+    openSlots[2] = createModuleItem('on_hit_trigger', 'brass', false, gearLevel);
+    openSlots[3] = createModuleItem('heavy_brass', 'brass', false, gearLevel);
+    openSlots[4] = createModuleItem('arc_spark', 'brass', false, gearLevel);
     cargo.push(
-      createModuleItem('tri_fan', 'brass', false, 3),
-      createModuleItem('sawtooth_disc', 'brass', false, 3),
-      createModuleItem('incendiary_flare', 'brass', false, 3),
-      createModuleItem('deadeye_lens', 'brass', false, 3),
-      createModuleItem('sniper_choke', 'brass', false, 3)
+      createModuleItem('tri_fan', 'brass', false, gearLevel),
+      createModuleItem('sawtooth_disc', 'brass', false, gearLevel),
+      createModuleItem('incendiary_flare', 'brass', false, gearLevel),
+      createModuleItem('deadeye_lens', 'brass', false, gearLevel),
+      createModuleItem('sniper_choke', 'brass', false, gearLevel)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', 'brass', {
       allowAffix: false,
       synergyId: 'wingtip_slipstream',
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[1] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
       synergyId: 'riveted_seam',
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[2] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[3] = createPowerCubeItem('shield', 'brass', {
       allowAffix: false,
       synergyId: null,
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', 'brass', {
       allowAffix: false,
       synergyId: 'cross_spar_anchor',
-      itemLevel: 3,
+      itemLevel: gearLevel,
     });
   } else {
-    // Act 4–6 B-tier: scales slot count along strict iLvl ladder (Act 4=6s, Act 5=7s, Act 6=8s)
+    // Act 4–6 B-tier: scales slot count along strict Act-band ladder (Act 4=6s, Act 5=7s, Act 6=8s)
     const slots = Math.min(8, act + 2);
     weapon = createWeaponItem('sparkcoil_detonator', mainRarity, {
       forcedSlots: slots,

@@ -8,7 +8,7 @@ import {
 } from '../game/types';
 
 const STORAGE_KEY = 'winghound_progress_v1';
-const CAMPAIGN_STORAGE_KEY = 'winghound_campaign_v2';
+const CAMPAIGN_STORAGE_KEY = 'winghound_campaign_v3';
 
 function clampPlayerOpacity(raw: unknown): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1.0;
@@ -53,7 +53,7 @@ export function loadCampaignSave(): CampaignSaveState | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CampaignSaveState>;
     if (
-      parsed.version !== 2 ||
+      parsed.version !== 3 ||
       !Array.isArray(parsed.weapons) ||
       parsed.weapons.length === 0 ||
       typeof parsed.equippedWeaponId !== 'string' ||
@@ -64,7 +64,7 @@ export function loadCampaignSave(): CampaignSaveState | null {
     }
 
     return {
-      version: 2,
+      version: 3,
       highestUnlockedAct:
         typeof parsed.highestUnlockedAct === 'number' &&
         Number.isFinite(parsed.highestUnlockedAct)

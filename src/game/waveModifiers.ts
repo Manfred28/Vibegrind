@@ -277,22 +277,22 @@ const holdTheLineHandler: WaveModifierHandler = {
   alertTone: 'event',
 
   setupWave({ world }, waveNum) {
-    // Tighter contested Airspace Beacon in lower-middle dodgeable sky pocket
+    // Contested Airspace Beacon in lower-middle dodgeable sky pocket
     world.holdZone = {
       x: WORLD_W * 0.5 + (Math.random() - 0.5) * 190,
       y: WORLD_H * 0.58 + (Math.random() - 0.5) * 44,
-      radius: 130,
+      radius: 148,
       progress: 0,
       isPlayerInside: false,
       completed: false,
       intensityTier: 1,
-      reinforceTimer: 1.65,
+      reinforceTimer: 1.9,
       eliteSpawnedForTier2: false,
       tier3ElitesSpawned: 0,
     };
-    // Brisk opening skirmish; pincer reinforcement director escalates intensely while beacon < 100%
+    // Brisk opening skirmish; pincer reinforcement director escalates cleanly while beacon < 100%
     const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
-    const introCount = 5;
+    const introCount = 4;
     for (let i = 0; i < introCount; i += 1) {
       let kind: EnemyKind = lightKind;
       if (i === introCount - 1 && waveNum >= 2) kind = sniperKind;
@@ -300,7 +300,7 @@ const holdTheLineHandler: WaveModifierHandler = {
       const edge: SpawnEdge = i === 1 ? 'left' : i === 2 ? 'right' : 'top';
       world.waveSpawnQueue.push({
         kind,
-        delay: i === 0 ? 0.35 : 0.48,
+        delay: i === 0 ? 0.35 : 0.55,
         isElite: false,
         edge,
       });
@@ -319,8 +319,8 @@ const holdTheLineHandler: WaveModifierHandler = {
 
     if (!hz.completed) {
       if (hz.isPlayerInside) {
-        // 18 seconds cumulative hold time to reach 100%; pauses cleanly when outside (non-punitive)
-        hz.progress = Math.min(1, hz.progress + dt / 18.0);
+        // 14.5 seconds cumulative hold time to reach 100%; pauses cleanly when outside (non-punitive)
+        hz.progress = Math.min(1, hz.progress + dt / 14.5);
       }
 
       const nextTier: 1 | 2 | 3 =
@@ -338,20 +338,20 @@ const holdTheLineHandler: WaveModifierHandler = {
         );
       }
 
-      // Extreme escalating pincer reinforcement director (capped so stepping out stays fair)
+      // Escalating pincer reinforcement director (capped so weaving inside/out stays fair)
       hz.reinforceTimer -= dt;
-      const maxActive = 7 + hz.intensityTier * 3; // T1=10, T2=13, T3=16
+      const maxActive = 5 + hz.intensityTier * 2; // T1=7, T2=9, T3=11
       if (hz.reinforceTimer <= 0) {
         if (world.enemies.length < maxActive) {
-          const burst = hz.intensityTier === 3 ? 3 : hz.intensityTier === 2 ? 2 : 2;
+          const burst = 2;
           const room = Math.max(1, maxActive - world.enemies.length);
           const count = Math.min(burst, room);
           const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
           for (let b = 0; b < count; b += 1) {
             const r = Math.random();
             let kind: EnemyKind = lightKind;
-            const sniperThresh = hz.intensityTier === 3 ? 0.64 : hz.intensityTier === 2 ? 0.72 : 0.8;
-            const bomberThresh = hz.intensityTier === 3 ? 0.36 : hz.intensityTier === 2 ? 0.46 : 0.58;
+            const sniperThresh = hz.intensityTier === 3 ? 0.72 : hz.intensityTier === 2 ? 0.78 : 0.85;
+            const bomberThresh = hz.intensityTier === 3 ? 0.44 : hz.intensityTier === 2 ? 0.52 : 0.62;
             if (r > sniperThresh) kind = sniperKind;
             else if (r > bomberThresh) kind = heavyKind;
 
@@ -359,12 +359,12 @@ const holdTheLineHandler: WaveModifierHandler = {
             if (hz.intensityTier === 2 && !hz.eliteSpawnedForTier2) {
               spawnElite = true;
               hz.eliteSpawnedForTier2 = true;
-            } else if (hz.intensityTier === 3 && hz.tier3ElitesSpawned < 2) {
+            } else if (hz.intensityTier === 3 && hz.tier3ElitesSpawned < 1) {
               spawnElite = true;
               hz.tier3ElitesSpawned += 1;
-            } else if (hz.intensityTier === 3 && Math.random() < 0.22) {
+            } else if (hz.intensityTier === 3 && Math.random() < 0.14) {
               spawnElite = true;
-            } else if (hz.intensityTier === 2 && Math.random() < 0.16) {
+            } else if (hz.intensityTier === 2 && Math.random() < 0.08) {
               spawnElite = true;
             }
 
@@ -372,18 +372,18 @@ const holdTheLineHandler: WaveModifierHandler = {
             let edge: SpawnEdge = 'top';
             const edgeRoll = Math.random();
             if (hz.intensityTier === 3) {
-              edge = edgeRoll < 0.42 ? 'top' : edgeRoll < 0.71 ? 'left' : 'right';
+              edge = edgeRoll < 0.5 ? 'top' : edgeRoll < 0.75 ? 'left' : 'right';
             } else if (hz.intensityTier === 2) {
-              edge = edgeRoll < 0.56 ? 'top' : edgeRoll < 0.78 ? 'left' : 'right';
-            } else if (edgeRoll > 0.78) {
-              edge = edgeRoll < 0.89 ? 'left' : 'right';
+              edge = edgeRoll < 0.64 ? 'top' : edgeRoll < 0.82 ? 'left' : 'right';
+            } else if (edgeRoll > 0.82) {
+              edge = edgeRoll < 0.91 ? 'left' : 'right';
             }
 
             ctx.spawnEnemy(kind, spawnElite, edge);
           }
         }
         hz.reinforceTimer =
-          hz.intensityTier === 1 ? 1.85 : hz.intensityTier === 2 ? 1.35 : 0.98;
+          hz.intensityTier === 1 ? 2.2 : hz.intensityTier === 2 ? 1.75 : 1.35;
       }
 
       if (hz.progress >= 1) {

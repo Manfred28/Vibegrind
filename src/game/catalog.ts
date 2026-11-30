@@ -659,7 +659,9 @@ export function createModuleItem(
     cooldownDelta: scaledCooldown,
     attackSpeedMult: scaledAttackSpeedMult,
     projectileType: bp.projectileType,
-    baseDamage: bp.baseDamage ? Math.round(bp.baseDamage * totalScale) : undefined,
+    baseDamage: bp.baseDamage
+      ? Number((bp.baseDamage * totalScale).toFixed(1))
+      : undefined,
     baseSpeed: bp.baseSpeed ? Math.round(bp.baseSpeed * (1 + (softScale - 1) * 0.25)) : undefined,
     bulletRadius: bp.bulletRadius,
     lifetime: bp.lifetime,
@@ -958,7 +960,7 @@ export const ALL_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS);
 export const MAX_WEAPON_SLOTS = 10;
 export const MAX_RANDOM_WEAPON_LOCKS = 3;
 export const MAX_PINNACLE_WEAPON_LOCKS = 4;
-export const LOCKED_SLOT_ILVL_BONUS = 1;
+export const LOCKED_SLOT_ILVL_BONUS = 2;
 
 export function getMaxRandomWeaponLocks(totalSlots: number): number {
   const cap = totalSlots >= 9 ? MAX_PINNACLE_WEAPON_LOCKS : MAX_RANDOM_WEAPON_LOCKS;
@@ -977,20 +979,20 @@ function rollWeighted(entries: Array<[number, number]>): number {
 }
 
 /**
- * Strict Item Level weapon slot progression where every +1 iLvl raises both floor & cap:
- *  - iLvl 1:  3 slots (always 3)
- *  - iLvl 2:  3–4 slots
- *  - iLvl 3:  4–5 slots
- *  - iLvl 4:  5–6 slots
- *  - iLvl 5:  6–7 slots
- *  - iLvl 6:  7–8 slots
- *  - iLvl 7+: 8–10 slots (floor 8, rare 9–10 on Ace/Legendary)
- * Rarity nudges probability toward the upper slot within the iLvl band without exceeding it.
+ * Strict Act-band Item Level weapon slot progression on the 10-levels-per-Act ladder:
+ *  - iLvl 1–10  (Act 1):  3 slots (always 3)
+ *  - iLvl 11–20 (Act 2):  3–4 slots
+ *  - iLvl 21–30 (Act 3):  4–5 slots
+ *  - iLvl 31–40 (Act 4):  5–6 slots
+ *  - iLvl 41–50 (Act 5):  6–7 slots
+ *  - iLvl 51–60 (Act 6):  7–8 slots
+ *  - iLvl 61+   (Act 7+): 8–10 slots (floor 8, rare 9–10 on Ace/Legendary)
+ * Rarity nudges probability toward the upper slot within the Act band without exceeding it.
  */
 export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
 
-  if (lvl <= 1) return 3;
+  if (lvl <= 10) return 3;
 
   const rollBand = (low: number, high: number): number => {
     if (rarity === 'standard') return rollWeighted([[low, 75], [high, 25]]);
@@ -999,13 +1001,13 @@ export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
     return high;
   };
 
-  if (lvl === 2) return rollBand(3, 4);
-  if (lvl === 3) return rollBand(4, 5);
-  if (lvl === 4) return rollBand(5, 6);
-  if (lvl === 5) return rollBand(6, 7);
-  if (lvl === 6) return rollBand(7, 8);
+  if (lvl <= 20) return rollBand(3, 4);
+  if (lvl <= 30) return rollBand(4, 5);
+  if (lvl <= 40) return rollBand(5, 6);
+  if (lvl <= 50) return rollBand(6, 7);
+  if (lvl <= 60) return rollBand(7, 8);
 
-  // iLvl 7+: pinnacle 8–10 slot chassis
+  // iLvl 61+ (Act 7+): pinnacle 8–10 slot chassis
   if (rarity === 'standard') return rollWeighted([[8, 85], [9, 15]]);
   if (rarity === 'brass') return rollWeighted([[8, 60], [9, 40]]);
   if (rarity === 'ace') return rollWeighted([[8, 25], [9, 55], [10, 20]]);
@@ -1237,7 +1239,7 @@ export function rollWeaponDrop(
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost);
   const pool =
-    safeLevel >= 2
+    safeLevel >= 11
       ? ALL_WEAPON_ARCHETYPES
       : [
           'sopwith_rivet',

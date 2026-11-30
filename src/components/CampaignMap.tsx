@@ -238,7 +238,7 @@ export function CampaignMap({
                       >
                         Jump Act {actNum}{' '}
                         <span className="font-mono-tabular text-[#9AA5B8]">
-                          (Lv {preview.areaLevel})
+                          (Lv {preview.minAreaLevel}–{preview.maxAreaLevel})
                         </span>
                       </button>
                     );
@@ -348,7 +348,7 @@ export function CampaignMap({
                     <div className="text-xs font-semibold leading-tight flex items-center gap-1.5">
                       <span>Act {actNum}</span>
                       <span className="font-mono-tabular text-[11px] opacity-80">
-                        Lv {cfg.areaLevel}
+                        Lv {cfg.minAreaLevel}–{cfg.maxAreaLevel}
                       </span>
                     </div>
                     <div className="text-[11px] text-[#9AA5B8] leading-tight mt-0.5">
@@ -368,7 +368,9 @@ export function CampaignMap({
           <div className="text-xs font-mono-tabular text-[#9AA5B8]">
             <span>{act.themeLabel}</span>
             <span aria-hidden="true"> · </span>
-            <span className={accentText}>Area Level {act.areaLevel}</span>
+            <span className={accentText}>
+              Area Levels {act.minAreaLevel}–{act.maxAreaLevel}
+            </span>
           </div>
         </nav>
 
@@ -520,8 +522,10 @@ export function CampaignMap({
                 {selectedStage.finaleName}
               </span>{' '}
               ({Math.round(selectedStage.finalePlusOneChance * 100)}% chance for iLvl{' '}
-              {selectedStage.areaLevel + 1} chase modules/cubes; weapons capped at Lv{' '}
-              {selectedStage.areaLevel}).
+              {selectedStage.finaleChaseBonusMax >= 2
+                ? `${selectedStage.areaLevel + 1}–${selectedStage.areaLevel + 2}`
+                : selectedStage.areaLevel + 1}{' '}
+              chase modules/cubes; weapons capped at Lv {selectedStage.areaLevel}).
             </p>
 
             {/* Explicit Drop Bias & Loot Banking Rule Line */}

@@ -78,13 +78,13 @@ export function computeStageAnomalyFlags(
   if (
     rec.outcome === 'clear' &&
     rec.actNumber >= 3 &&
-    rec.avgLoadoutIlvl <= rec.areaLevel - 1.5
+    rec.avgLoadoutIlvl <= rec.areaLevel - 12
   ) {
     flags.push('UNDERGEARED_PASS');
   }
   if (
     (rec.outcome === 'death' || rec.outcome === 'timeout') &&
-    rec.avgLoadoutIlvl >= rec.areaLevel - 0.25 &&
+    rec.avgLoadoutIlvl >= rec.areaLevel - 5 &&
     rec.waveReached <= Math.max(1, rec.totalWaves - 1)
   ) {
     flags.push('PROGRESSION_WALL');

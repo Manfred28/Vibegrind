@@ -5,12 +5,11 @@ export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot' | '9-10-slot';
 
 /**
- * Canonical enemy HP benchmarks derived directly from progression.ts Boss-Tier Level scaling:
- *   - Wave 1–5 Campaign (Lv 1 / iLvl 1 territory):
- *       Tabby Scout: 52 HP · Siamese Sniper: 78 HP · Calico Bomber: 120 HP
- *       Baron von Whiskers (Wave 5 Boss): 2,400 HP
- *   - Endless Tier 2 (Waves 6–10, Lv 2): Boss Mk.2: 4,920 HP
- *   - Endless Tier 5 (Waves 21–25, Lv 5): Tabby 918 HP · Boss Mk.5: 42,386 HP
+ * Canonical enemy HP benchmarks derived directly from progression.ts 10-levels-per-Act scaling:
+ *   - Stage 1-1 Campaign (Lv 1): Tabby Scout 74 HP · Siamese Sniper 104 HP · Calico Bomber 158 HP
+ *   - Stage 1-4 / Wave 5 Boss — Baron von Whiskers (Lv 10): ~3,775 HP
+ *   - Stage 2-4 / Wave 10 Boss (Lv 20): ~8,871 HP
+ *   - Stage 5-4 / Wave 25 Boss (Lv 50): ~115,127 HP
  */
 export const BENCHMARK_HP = {
   wave1Tabby: getCanonicalEnemyHp('tabby_scout', 1, false),
@@ -22,9 +21,9 @@ export const BENCHMARK_HP = {
       3
   ),
   swarmPackSize: 5,
-  wave5Boss: getCanonicalEnemyHp('boss_zeppelin', 1, false),
-  wave10Boss: getCanonicalEnemyHp('boss_zeppelin', 2, false),
-  lv5Boss: getCanonicalEnemyHp('boss_zeppelin', 5, false),
+  wave5Boss: getCanonicalEnemyHp('boss_zeppelin', 10, false),
+  wave10Boss: getCanonicalEnemyHp('boss_zeppelin', 20, false),
+  lv5Boss: getCanonicalEnemyHp('boss_zeppelin', 50, false),
 } as const;
 
 export interface ComboMetrics {

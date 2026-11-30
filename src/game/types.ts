@@ -490,7 +490,7 @@ export interface RunStats {
 }
 
 export interface CampaignSaveState {
-  version: 2;
+  version: 3;
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedAct: number;

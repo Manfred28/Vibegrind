@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.4.0` (`2026-11-29`)  
+> **Game Balance Version**: `1.5.0` (`2026-11-30`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 
@@ -51,9 +51,9 @@ Grind and active gearing up are **intended, respected parts of *Winghound***.
 - Never silently soften progression walls with charity drops, inflated weapon `iLvl` leaps, or invisible pity damage; let better theorycrafting and Act-matched gear upgrades be what breaks through a wall.
 
 ### 1.4 Item Level as a Build-Churn Nudge (and Strict Weapon Cap)
-Item Level (`+34%` compounding per level, `1.34^(iLvl - 1)`) deliberately outpaces Rarity steps (`~14%` per tier).
-- **Why**: Even if a pilot built a comfortable, effective combo at `iLvl 1`, advancing into higher Acts demands upgrading into higher-`iLvl` chassis (with higher slot floors and stronger multipliers) and higher-`iLvl` ordnance/cubes rather than carrying one weak `iLvl 1` combo into Act 3+.
-- **Strict Monster-Level Weapon Cap**: **No source—not even Minibosses, Act Bosses, Treasure Cats, or Wave Event caches—may ever drop a Weapon with `itemLevel > monsterLevel`.** Early extra weapon slots and premature chassis tiers trivialize content and make every other drop redundant. Modules and Power Cubes retain a small `+1 iLvl` chase roll on finale kills.
+Item Level scales on a 10-levels-per-Act ladder (`+3.2%` compounding per level, `1.032^(iLvl - 1)`, `~+37%` per full 10-level Act) paired with uniform `~14%` Rarity steps.
+- **Why**: Every `+5 iLvl` (`+17.1%`) strictly outpaces `+1 Rarity` (`~14%`). Great mid-Act Ace or Legendary finds remain rewarding for 1–2 stages, while advancing into the next Act (`+10 iLvl`) decisively forces item churn into higher-`iLvl` chassis, ordnance, and Power Cubes rather than carrying an `iLvl 1` combo into Act 3+.
+- **Strict Monster-Level Weapon Cap**: **No source—not even Minibosses, Act Bosses, Treasure Cats, or Wave Event caches—may ever drop a Weapon with `itemLevel > monsterLevel`.** Early extra weapon slots and premature chassis tiers trivialize content and make every other drop redundant. Modules and Power Cubes retain a capped `+1` (Miniboss) or `+1–2 iLvl` (Act Boss) chase roll on finale kills.
 - **Endgame Tension**: This churn nudge works brilliantly across campaign arcs, while its ideal behavior in deep endgame remains an explicitly tracked open design question (see [Section 11.3](#113-endgame-item-level-handling-open-design-question)).
 
 ### 1.5 Physical Risk-Reward & Bullet-Hell Readability
@@ -229,29 +229,29 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 
 ## 7. Campaign Act Levels, Item Levels & Tightened Loot Economy
 
-### 7.1 Act / Boss-Tier Level Coupling & Gear-Up Curve
-Enemy Level and dropped Item Level stay consistent across each Campaign Act (`Act 1 = Lv 1`, `Act 2 = Lv 2`, `Act 3 = Lv 3`, …) and step up per 5-wave tier in Endless:
+### 7.1 10× Act Level Bands, Stepped Stages & Gear-Up Curve
+Each Campaign Act spans a 10-level band (`Act 1 = Lv 1–10`, `Act 2 = Lv 11–20`, `Act 3 = Lv 21–30`, …) with its four stages stepping smoothly at fixed offsets `+1, +4, +7, +10`:
 
-| Act / Tier | Enemy & Weapon Cap Level | Scaling vs. Lv 1 (HP / Dmg / Acc) | Design Role |
+| Act / Tier | Stage Area Levels | Scaling Across Act vs. Lv 1 (HP / Dmg & Acc) | Design Role |
 | --- | --- | --- | --- |
-| **Act 1 / Tier 1** | **Lv 1 (`iLvl 1`)** | `1.00×` / `1.00×` / `1.00×` | Forgiving early game through Baron von Whiskers; starter kit + `iLvl 1` upgrades win cleanly. |
-| **Act 2 / Tier 2** | **Lv 2 (`iLvl 2`)** | `2.35×` / `1.62×` / `1.62×` | Early-mid ramp; `iLvl 1` gear still clears with skilled flying, while `iLvl 2` drops give a clear lift. |
-| **Act 3 / Tier 3** | **Lv 3 (`iLvl 3`)** | `5.52×` / `2.62×` / `2.62×` | True gear-up gate; leftover `iLvl 1` builds fall off hard and demand Act-matched weapons, modules & cubes. |
-| **Act 5 / Tier 5** | **Lv 5 (`iLvl 5`)** | `30.50×` / `6.89×` / `6.89×` | Unmitigated hulls are 1-shot by heavies; demands deep synergy grids, high-slot chains, and clean dodging. |
+| **Act 1 (`1-1`..`1-4`)** | **Lv 1, 4, 7, 10** | `1.00× → 2.13×` / `1.00× → 1.51×` | Gradual early onboarding through Lv 10 Baron von Whiskers; starter kit + Act 1 upgrades win cleanly. |
+| **Act 2 (`2-1`..`2-4`)** | **Lv 11, 14, 17, 20** | `2.32× → 4.95×` / `1.58× → 2.38×` | Mid-early ramp; Act 1 gear clears early caverns while Lv 20 Arachne rewards Act 2 4-slot & Lv 14–17 drops. |
+| **Act 3 (`3-1`..`3-4`)** | **Lv 21, 24, 27, 30** | `5.38× → 11.48×` / `2.50× → 3.77×` | True gear-up gate; leftover `iLvl 1` builds fail decisively and demand Act 2/3 weapons, modules & cubes. |
+| **Act 5 (`5-1`..`5-4`)** | **Lv 41, 44, 47, 50** | `28.97× → 61.81×` / `6.23× → 9.41×` | Unmitigated hulls are 1-shot by heavies; demands deep synergy grids, high-slot chains, and clean dodging. |
 
-- **Strict Weapon iLvl Cap**: Every dropped Weapon Chassis strictly obeys `weapon.itemLevel <= monster.level` across **all** drop sources (regular mobs, elites, Minibosses, Act Bosses, Treasure Cat, and Wave Event bonus caches). Ordnance Modules and Power Cubes may roll a rare `+1 iLvl` chase bonus from Minibosses and Act Bosses (`15%` Miniboss / `35%` Act Boss).
-- **Steeper Per-Act Scaling**: `HP = 2.35^(Lv - 1)`, `Damage = 1.62^(Lv - 1)`, `Accuracy = 1.62^(Lv - 1)`.
+- **Strict Weapon iLvl Cap**: Every dropped Weapon Chassis strictly obeys `weapon.itemLevel <= monster.level` across **all** drop sources (regular mobs, elites, Minibosses, Act Bosses, Treasure Cat, and Wave Event bonus caches). Weapon slot brackets unlock cleanly by Act band (`Lv 1–10: 3s`, `Lv 11–20: 3–4s`, `Lv 21–30: 4–5s`, `Lv 31–40: 5–6s`, `Lv 41–50: 6–7s`, `Lv 51–60: 7–8s`, `Lv 61+: 8–10s`).
+- **Continuous Per-Level Scaling**: `HP = 2.32^((Lv - 1)/10)`, `Damage = 1.58^((Lv - 1)/10)`, `Accuracy = 1.58^((Lv - 1)/10)` (with mob and Act Boss baselines calibrated for smooth intra-Act progression and fair finale climaxes).
 - **Item Power Ladder**:
   - Rarity multipliers: `Standard (1.00×)` → `Brass-Forged (1.14×)` → `Ace-Grade (1.30×)` → `Legendary (1.48×)` (`~14%` per step).
-  - Item Level compounds at `+34%` per level (`1.34^(iLvl - 1)`), with strictly monotonic sub-linear scaling (`power^0.30` on soft caps, `power^0.46` on ordnance modifiers) and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+1, R) > iLvl (L, R+1) > iLvl (L, R)` holds deterministically across all scalable archetypes.
+  - Item Level compounds at `+3.2%` per level (`1.032^(iLvl - 1)`, `~+37%` per 10 levels), with strictly monotonic sub-linear scaling (`power^0.30` on soft caps, `power^0.46` on ordnance modifiers) and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+5, R) > iLvl (L, R+1) > iLvl (L, R)` and `iLvl (L+1, R) > iLvl (L, R)` hold deterministically across all 39 scalable archetypes.
 
 ### 7.2 Tightened Campaign Loot Economy (~1–2 Drops per Stage Total)
 Across an average Campaign stage (~20–26 regular mobs, 1–2 elites, plus a Miniboss or Act Boss finale), pilots average **`~1.4–1.8` gear drops total** (strictly targeting `1–2` drops/stage):
 - **Regular Squadron**: `1.8%` Tabby / `2.0%` Spider Skitter / `2.2%` Siamese & Fang / `2.4%` Calico & Weaver (`78%` Standard / `20%` Brass / `2%` Ace / **`0%` Legendary**).
 - **Elite Aces**: `12%` base drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
 - **Per-Stage Non-Finale Diminishing Returns**: Non-finale drops inside a stage throttle smoothly (`1.0×` for 1st drop → `0.35×` for 2nd → `0.08×` for 3rd+) so dense waves never flood the screen with crates.
-- **Minibosses**: **1 guaranteed primary drop** (`0` bonus gear roll; weapons strictly capped at `monster.level`, modules/cubes `15%` chance for `+1 iLvl`).
-- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`25%` chance for a 2nd bonus drop** + independent **`8%` chance** for a timeless Boss-only Legendary Relic (weapons strictly capped at `monster.level`; modules/cubes `35%` chance for `+1 iLvl`).
+- **Minibosses**: **1 guaranteed primary drop** (`0` bonus gear roll; weapons strictly capped at `monster.level`, modules/cubes `25%` chance for `+1 iLvl`).
+- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`25%` chance for a 2nd bonus drop** + independent **`8%` chance** for a timeless Boss-only Legendary Relic (weapons strictly capped at `monster.level`; modules/cubes `45%` chase roll: `30%` for `+1 iLvl`, `15%` for `+2 iLvl`, capped at `+2` max).
 
 ---
 
