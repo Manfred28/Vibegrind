@@ -20,6 +20,10 @@ import {
   rollWeaponSlotsForArchetype,
 } from '../src/game/catalog';
 import {
+  getActConfig,
+  getUnlockedModuleIdsForAct,
+} from '../src/game/campaign';
+import {
   ENEMY_BULLET_SPEED_MULT,
   MAX_ACTIVE_MINES,
   MAX_VORTEX_ZONES,
@@ -761,6 +765,9 @@ function runInvariantAssertions(
       if (m.archetypeId === 'splitting_fork') {
         return m.forkDamageMult ?? 0;
       }
+      if (m.archetypeId === 'thermal_overpressure') {
+        return (m.burningBonusMult ?? 0) * 10 + (m.damageMult ?? 1);
+      }
       return m.damageMult ?? 1;
     };
 
@@ -1076,6 +1083,7 @@ function runInvariantAssertions(
     const mne = createModuleItem('clockwork_mine', 'standard', false, 1);
     const vtx = createModuleItem('magneto_snare', 'standard', false, 1);
     const vtxHigh = createModuleItem('magneto_snare', 'mythic', false, 12);
+    const mrt = createModuleItem('magma_mortar', 'standard', false, 1);
 
     const ok =
       (rvt.critChance ?? 0) > 0 &&
@@ -1101,12 +1109,15 @@ function runInvariantAssertions(
       (vtx.vortexRadius ?? 0) > 0 &&
       (vtx.vortexPullSpeed ?? 0) > 0 &&
       (vtx.vortexBossBonusMult ?? 0) > 0 &&
-      (vtxHigh.vortexRadius ?? 0) <= 165;
+      (vtxHigh.vortexRadius ?? 0) <= 165 &&
+      (mrt.slagSplitCount ?? 0) >= 3 &&
+      (mrt.scorchedBonusMult ?? 0) >= 0.2 &&
+      (mrt.scorchedDuration ?? 0) >= 3.0;
 
     results.push({
-      name: 'All 9 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold',
+      name: 'All 10 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold',
       passed: ok,
-      detail: `RVT, FLK, FLR, ARC, SAW, NAP(${nap.zoneRadius}->${napHigh.zoneRadius}px), GLV(Return +${Math.round((glv.returnDamageBonus ?? 0) * 100)}%), MNE(Prox ${mne.mineTriggerRadius}px), VTX(Pull ${vtx.vortexRadius}->${vtxHigh.vortexRadius}px)`,
+      detail: `RVT, FLK, FLR, ARC, SAW, NAP(${nap.zoneRadius}->${napHigh.zoneRadius}px), GLV(+${Math.round((glv.returnDamageBonus ?? 0) * 100)}%), MNE(${mne.mineTriggerRadius}px), VTX(${vtx.vortexRadius}->${vtxHigh.vortexRadius}px), MRT(${mrt.slagSplitCount} slag, +${Math.round((mrt.scorchedBonusMult ?? 0) * 100)}% Scorch)`,
     });
   }
 
@@ -1695,6 +1706,98 @@ function runInvariantAssertions(
       name: 'Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>3 clean / >4 event)',
       passed: ok,
       detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(4 clean=${clean4Flags.includes('LOOT_FLOOD')}, 4 ev=${event4Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')})`,
+    });
+  }
+
+  // Assertion 33: Act 3 Signature Kit — Magma Mortar + Thermal Overpressure synergy & Obsidian Core Mantle defense
+  {
+    const wpn4 = makeOpenWeapon('brimstone_flak', 'ace', 4, 24);
+    const bareMortar = evaluateArchetypeCombo(
+      'Bare Magma Mortar',
+      wpn4,
+      ['magma_mortar'],
+      'ace',
+      24
+    );
+    const scorchCombo = evaluateArchetypeCombo(
+      'Thermal+Mortar→Expire→Napalm',
+      wpn4,
+      ['thermal_overpressure', 'magma_mortar', 'on_expire_trigger', 'napalm_canister'],
+      'ace',
+      24
+    );
+    const ovpLow = createModuleItem('thermal_overpressure', 'standard', false, 1);
+    const ovpHigh = createModuleItem('thermal_overpressure', 'ace', false, 24);
+
+    const grid = makeDefenseGrid(
+      3,
+      3,
+      [
+        { type: 'armor', synergyId: 'riveted_seam' },
+        { type: 'hull', synergyId: 'reinforced_frame' },
+        { type: 'armor', synergyId: 'bulkhead_core' },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ],
+      'ace',
+      24
+    );
+    const baseProf = compileDefenseProfile(grid, []);
+    const mantleProf = compileDefenseProfile(grid, [createRelicItem('obsidian_core_mantle')]);
+
+    const ok =
+      scorchCombo.metrics.swarmDps > bareMortar.metrics.swarmDps * 1.45 &&
+      (ovpHigh.burningBonusMult ?? 0) > (ovpLow.burningBonusMult ?? 0) &&
+      mantleProf.hasCoreMantle &&
+      mantleProf.armor > baseProf.armor * 1.15 &&
+      mantleProf.maxHull > baseProf.maxHull * 1.15;
+
+    results.push({
+      name: 'Act 3 Signature Kit: Magma Mortar + Thermal Overpressure combo & Obsidian Core Mantle (+18% ARM/Hull)',
+      passed: ok,
+      detail: `Mortar SW=${bareMortar.metrics.swarmDps} -> Thermal+MRT→EXP→NAP SW=${scorchCombo.metrics.swarmDps} · OVP Burn +${Math.round((ovpLow.burningBonusMult ?? 0) * 100)}%→+${Math.round((ovpHigh.burningBonusMult ?? 0) * 100)}% · Mantle ARM ${baseProf.armor}→${mantleProf.armor}, Hull ${baseProf.maxHull}→${mantleProf.maxHull}`,
+    });
+  }
+
+  // Assertion 34: Act 3 Molten Core Biome, Magma Roster & Combo-Gated Module Unlock Ladder
+  {
+    const act1Mods = getUnlockedModuleIdsForAct(1);
+    const act2Mods = getUnlockedModuleIdsForAct(2);
+    const act3Mods = getUnlockedModuleIdsForAct(3);
+    const act4Mods = getUnlockedModuleIdsForAct(4);
+    const act3Cfg = getActConfig(3);
+
+    const ok =
+      act3Cfg.biomeId === 'molten_core' &&
+      act3Cfg.stages.length === 4 &&
+      act3Cfg.stages[0].areaLevel === 21 &&
+      act3Cfg.stages[3].areaLevel === 30 &&
+      act3Cfg.stages[3].finaleEnemyKind === 'boss_ignis' &&
+      !act2Mods.includes('magma_mortar') &&
+      !act2Mods.includes('thermal_overpressure') &&
+      !act2Mods.includes('napalm_canister') &&
+      act3Mods.includes('magma_mortar') &&
+      act3Mods.includes('thermal_overpressure') &&
+      act3Mods.includes('napalm_canister') &&
+      act3Mods.includes('clockwork_mine') &&
+      act3Mods.includes('tri_fan') &&
+      act3Mods.includes('on_expire_trigger') &&
+      act3Mods.includes('on_crit_trigger') &&
+      !act3Mods.includes('magneto_snare') &&
+      !act3Mods.includes('brass_nova') &&
+      act4Mods.length === ALL_MODULE_ARCHETYPES.length &&
+      act1Mods.length < act2Mods.length &&
+      act2Mods.length < act3Mods.length &&
+      act3Mods.length < act4Mods.length;
+
+    results.push({
+      name: 'Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder',
+      passed: ok,
+      detail: `Act 3=${act3Cfg.biomeId} (Lv ${act3Cfg.stages[0].areaLevel}–${act3Cfg.stages[3].areaLevel}, Boss=${act3Cfg.stages[3].finaleEnemyKind}) · Unlocks A1=${act1Mods.length} → A2=${act2Mods.length} → A3=${act3Mods.length} → A4=${act4Mods.length}/${ALL_MODULE_ARCHETYPES.length}`,
     });
   }
 
@@ -2407,7 +2510,7 @@ function main(): void {
     { wave: 'Stage 1-1', enemy: 'Tabby Scout (Act 1 Start)', lvl: 1, hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
     { wave: 'Stage 1-4', enemy: 'Baron von Whiskers (Act 1 Boss)', lvl: 10, hp: getCanonicalEnemyHp('boss_zeppelin', 10), atkKind: 'boss_heavy' as const, loadLabel: 'Act 1 3s · Brass iLvl 7', wArch: 'sopwith_rivet', rar: 'brass' as Rarity, slots: 3, iLvl: 7, combo: ['heavy_brass', 'piercing_nose', 'rivet_bolt'], cubes: 3, relics: [] as RelicId[] },
     { wave: 'Stage 2-4', enemy: 'Arachne von Silk (Act 2 Boss)', lvl: 20, hp: getCanonicalEnemyHp('boss_arachne', 20), atkKind: 'arachne_heavy' as const, loadLabel: 'Act 2 4s · Brass iLvl 17', wArch: 'galeforce_twin', rar: 'brass' as Rarity, slots: 4, iLvl: 17, combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
-    { wave: 'Stage 3-4', enemy: 'Baron Mk.2 (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_zeppelin', 30), atkKind: 'boss_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'twin_barrel', 'sawtooth_disc'], cubes: 6, relics: ['trench_coat_baffle'] as RelicId[] },
+    { wave: 'Stage 3-4', enemy: 'Ignis von Vulcan (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_ignis', 30), atkKind: 'ignis_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister'], cubes: 6, relics: ['trench_coat_baffle', 'obsidian_core_mantle'] as RelicId[] },
     { wave: 'Stage 5-4', enemy: 'Baron Mk.3 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
   ].map((st) => {
     const atk = getScaledEnemyAttack(st.atkKind, st.lvl);

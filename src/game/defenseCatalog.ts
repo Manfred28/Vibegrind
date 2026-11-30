@@ -420,7 +420,7 @@ export function rollPowerCubeDrop(
   });
 }
 
-// ==================== LEGENDARY DEFENSIVE RELICS (9 UNIQUE) ====================
+// ==================== LEGENDARY DEFENSIVE RELICS (10 UNIQUE) ====================
 
 export interface RelicBlueprint {
   relicId: RelicId;
@@ -503,6 +503,14 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     role: 'standalone',
     routeTag: 'Safeguard',
     summary: 'Auto-evade 1 hit every 25s · +35% pickup radius',
+  },
+  obsidian_core_mantle: {
+    relicId: 'obsidian_core_mantle',
+    name: 'Obsidian Core Mantle',
+    shortCode: 'CORE',
+    role: 'standalone',
+    routeTag: 'Safeguard',
+    summary: '+18% Armor & Max Hull · Heavy hit: 140px slag wave (16s CD)',
   },
 };
 
@@ -625,6 +633,7 @@ export function createDefenseTestKit(
     createRelicItem('trench_coat_baffle'),
     createRelicItem('clockwork_siphon'),
     createRelicItem('aces_silk_scarf'),
+    createRelicItem('obsidian_core_mantle'),
   ];
 
   return {

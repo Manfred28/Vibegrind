@@ -28,6 +28,8 @@ export const ABSOLUTE_DEFENSE_CAP = 0.92;
 
 export const AEGIS_FUSE_COOLDOWN_SEC = 14;
 export const SILK_SCARF_COOLDOWN_SEC = 25;
+export const CORE_MANTLE_COOLDOWN_SEC = 16;
+export const CORE_MANTLE_BLAST_RADIUS = 140;
 export const HEAVY_HIT_RAW_THRESHOLD = 28;
 export const IRONCLAD_FLAT_POST_ARMOR_DR = 12;
 export const TRICORE_SYNERGY_AMPLIFY = 1.35;
@@ -43,6 +45,11 @@ export type EnemyAttackKind =
   | 'spider_web'
   | 'spider_fang'
   | 'arachne_heavy'
+  | 'magma_spark'
+  | 'magma_glob'
+  | 'slag_lance'
+  | 'ignis_heavy'
+  | 'lava_fissure'
   | 'boss_spread'
   | 'boss_heavy'
   | 'body_collision';
@@ -100,6 +107,36 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   arachne_heavy: {
     baseDamage: 31,
     baseAccuracy: 360,
+    isHeavy: true,
+    isBoss: true,
+  },
+  magma_spark: {
+    baseDamage: 15,
+    baseAccuracy: 425,
+    isHeavy: false,
+    isBoss: false,
+  },
+  magma_glob: {
+    baseDamage: 22,
+    baseAccuracy: 440,
+    isHeavy: false,
+    isBoss: false,
+  },
+  slag_lance: {
+    baseDamage: 31,
+    baseAccuracy: 495,
+    isHeavy: true,
+    isBoss: false,
+  },
+  ignis_heavy: {
+    baseDamage: 32,
+    baseAccuracy: 365,
+    isHeavy: true,
+    isBoss: true,
+  },
+  lava_fissure: {
+    baseDamage: 29,
+    baseAccuracy: 370,
     isHeavy: true,
     isBoss: true,
   },
@@ -496,6 +533,7 @@ export function compileDefenseProfile(
   const hasTrenchBaffle = relicSet.has('trench_coat_baffle');
   const hasClockworkSiphon = relicSet.has('clockwork_siphon');
   const hasSilkScarf = relicSet.has('aces_silk_scarf');
+  const hasCoreMantle = relicSet.has('obsidian_core_mantle');
 
   const synScale = hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0;
 
@@ -612,6 +650,11 @@ export function compileDefenseProfile(
     shield = 0;
   }
 
+  if (hasCoreMantle) {
+    armor *= 1.18;
+    hull *= 1.18;
+  }
+
   const finalMaxHull = Math.max(40, Math.round(hull));
   const finalMaxShield = Math.max(0, Math.round(shield));
   const finalArmor = Math.max(0, Math.round(armor));
@@ -657,6 +700,7 @@ export function compileDefenseProfile(
     hasGhostwingBurst: hasGhostwing,
     hasClockworkSiphon,
     hasSilkScarf,
+    hasCoreMantle,
     cellMultipliers,
     cellSynergies,
     activeSynergyCount,
@@ -738,7 +782,10 @@ function estimateEffectivePool(
   // Ace's Silk Scarf negates 1 hit every 25s (~0.48 hits over 12s)
   const scarfBonus = profile.hasSilkScarf ? 18 : 0;
 
-  return basePool + hullSustain + esSustain + siphonBonus + aegisBonus + scarfBonus;
+  // Obsidian Core Mantle erupts a 140px bullet-clearing slag wave after taking a heavy hit (16s CD)
+  const coreMantleBonus = profile.hasCoreMantle ? 26 : 0;
+
+  return basePool + hullSustain + esSustain + siphonBonus + aegisBonus + scarfBonus + coreMantleBonus;
 }
 
 function computeMaxSafeHit(profile: CompiledDefenseProfile): number {

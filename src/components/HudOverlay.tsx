@@ -315,7 +315,7 @@ export function HudOverlay({
             </div>
 
             {/* Compact Armor / Evasion / Active Relic Cooldowns Strip */}
-            {(hud.armor > 0 || hud.evasion > 0 || hud.hasAegisFuse || hud.hasSilkScarf) && (
+            {(hud.armor > 0 || hud.evasion > 0 || hud.hasAegisFuse || hud.hasSilkScarf || hud.hasCoreMantle) && (
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono-tabular mb-1.5">
                 {hud.armor > 0 && (
                   <span className="text-amber-300">ARM {hud.armorLightMitPct}%</span>
@@ -331,6 +331,11 @@ export function HudOverlay({
                 {hud.hasSilkScarf && (
                   <span className={hud.scarfCooldownSec <= 0 ? 'text-emerald-300' : 'text-[#64748B]'}>
                     {hud.scarfCooldownSec <= 0 ? 'SCARF' : `SCARF ${Math.ceil(hud.scarfCooldownSec)}s`}
+                  </span>
+                )}
+                {hud.hasCoreMantle && (
+                  <span className={hud.coreMantleCooldownSec <= 0 ? 'text-orange-300' : 'text-[#64748B]'}>
+                    {hud.coreMantleCooldownSec <= 0 ? 'CORE' : `CORE ${Math.ceil(hud.coreMantleCooldownSec)}s`}
                   </span>
                 )}
               </div>

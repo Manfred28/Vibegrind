@@ -188,6 +188,10 @@ export function emitCastNode(
     slot.forkCount = node.forkCount;
     slot.forkDamageMult = node.forkDamageMult;
     slot.forkDepth = 0;
+    slot.slagSplitCount = node.slagSplitCount;
+    slot.slagDamageMult = node.slagDamageMult;
+    slot.scorchedDuration = node.scorchedDuration;
+    slot.scorchedBonusMult = node.scorchedBonusMult;
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
     slot.triggers = node.triggers;
@@ -350,6 +354,10 @@ function spawnForkChildren(
     slot.forkCount = 0;
     slot.forkDamageMult = 0;
     slot.forkDepth = b.forkDepth + 1; // Strict depth-1 recursion guard
+    slot.slagSplitCount = 0;
+    slot.slagDamageMult = 0;
+    slot.scorchedDuration = b.scorchedDuration;
+    slot.scorchedBonusMult = b.scorchedBonusMult;
     slot.depth = b.depth;
     slot.overchargeLevel = b.overchargeLevel;
     slot.triggers = [];
@@ -459,6 +467,10 @@ function detonateFlakAirburst(
       slot.forkCount = 0;
       slot.forkDamageMult = 0;
       slot.forkDepth = 1;
+      slot.slagSplitCount = 0;
+      slot.slagDamageMult = 0;
+      slot.scorchedDuration = 0;
+      slot.scorchedBonusMult = 0;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
       slot.triggers = [];
@@ -580,6 +592,123 @@ function deployMagnetoVortex(
   soundEngine.playTriggerCascade(Math.min(3, b.depth + 1));
 }
 
+function detonateMagmaMortar(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  directHitEnemyId: number,
+  wasDirectHit: boolean,
+  onEnemyDeath: (e: EnemyUnit) => void
+): void {
+  const rad = Math.max(48, b.explosionRadius);
+  const splashDmg = Math.max(3, Math.round(b.damage * (wasDirectHit ? 0.62 : 0.78)));
+
+  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
+    const other = world.enemies[i];
+    if (other.hp <= 0) continue;
+    const dx = other.x - b.x;
+    const dy = other.y - b.y;
+    const effR = rad + other.radius * 0.45;
+    if (other.id === directHitEnemyId || dx * dx + dy * dy <= effR * effR) {
+      if (b.scorchedDuration > 0 && b.scorchedBonusMult > 0) {
+        other.scorchedTimer = Math.max(other.scorchedTimer, b.scorchedDuration);
+        other.scorchedBonus = Math.max(other.scorchedBonus, b.scorchedBonusMult);
+      }
+      if (other.id !== directHitEnemyId) {
+        other.hp -= splashDmg;
+        other.hitFlash = 0.08;
+        if (other.hp <= 0) {
+          onEnemyDeath(other);
+        }
+      }
+    }
+  }
+
+  spawnBlastRing(world, b.x, b.y, rad, '#F97316', true);
+  spawnExplosionParticles(world, b.x, b.y, '#FB923C', 13);
+  soundEngine.playLavaBurst();
+
+  // Burst into bouncing molten slag embers (non-triggering, 1 wall bounce)
+  const count = Math.max(0, Math.min(5, b.slagSplitCount));
+  if (count > 0 && b.slagDamageMult > 0) {
+    const emberDmg = Math.max(2, Math.round(b.damage * b.slagDamageMult));
+    const baseRot = b.angle + Math.PI * 0.25;
+    for (let s = 0; s < count; s += 1) {
+      if (world.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
+      const slot = acquirePlayerBullet(world);
+      if (!slot) break;
+      world.spawnsThisFrame += 1;
+      const emberAngle = baseRot + (s / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+      const emberSpd = 460 + Math.random() * 85;
+
+      slot.active = true;
+      slot.x = b.x;
+      slot.y = b.y;
+      slot.angle = emberAngle;
+      slot.launchAngle = emberAngle;
+      slot.speed = emberSpd;
+      slot.baseSpeed = emberSpd;
+      slot.vx = Math.cos(emberAngle) * emberSpd;
+      slot.vy = Math.sin(emberAngle) * emberSpd;
+      slot.radius = 4.2;
+      slot.damage = emberDmg;
+      slot.baseDamage = emberDmg;
+      slot.pierce = 0;
+      slot.bounces = 1;
+      slot.bounceStacks = 0;
+      slot.homing = 0;
+      slot.lifetime = 0.45;
+      slot.age = 0;
+      slot.explosionRadius = 0;
+      slot.projectileType = 'flare';
+      slot.isShrapnel = true;
+      slot.critChance = 0;
+      slot.critMult = 1;
+      slot.accelMult = 0;
+      slot.proximityRadius = 0;
+      slot.shrapnelCount = 0;
+      slot.shrapnelDamageMult = 0;
+      slot.igniteDpsMult = 0;
+      slot.igniteDuration = 0;
+      slot.burningBonusMult = 0;
+      slot.chainJumps = 0;
+      slot.chainRange = 0;
+      slot.chainFalloff = 0.75;
+      slot.loneBonusMult = 0;
+      slot.bounceDamageRamp = 0;
+      slot.bounceSpeedRamp = 0;
+      slot.maxBounceStacks = 0;
+      slot.zoneRadius = 0;
+      slot.zoneDuration = 0;
+      slot.zoneDpsMult = 0;
+      slot.returnApexSec = 0;
+      slot.returnDamageBonus = 0;
+      slot.hasReversed = false;
+      slot.mineArmDelay = 0;
+      slot.mineTriggerRadius = 0;
+      slot.mineArmed = false;
+      slot.vortexRadius = 0;
+      slot.vortexDuration = 0;
+      slot.vortexPullSpeed = 0;
+      slot.vortexDpsMult = 0;
+      slot.vortexBossBonusMult = 0;
+      slot.forkCount = 0;
+      slot.forkDamageMult = 0;
+      slot.forkDepth = 1;
+      slot.slagSplitCount = 0;
+      slot.slagDamageMult = 0;
+      slot.scorchedDuration = 0;
+      slot.scorchedBonusMult = 0;
+      slot.depth = b.depth;
+      slot.overchargeLevel = b.overchargeLevel;
+      slot.triggers = [];
+      slot.timerFired = true;
+      slot.expireFired = true;
+      slot.onKillProcs = 0;
+      slot.lastHitEnemyId = directHitEnemyId;
+    }
+  }
+}
+
 function performArcChainLightning(
   world: EngineWorldState,
   b: PlayerBullet,
@@ -645,9 +774,9 @@ function applyBulletHit(
     soundEngine.playCritPing();
   }
 
-  // 2. Incendiary Flare: +20% Flare-Up bonus against already-burning targets
+  // 2. Thermal / Incendiary bonus against already-Burning or Scorched targets
   let flaredUp = false;
-  if (!b.isShrapnel && b.burningBonusMult > 0 && e.igniteTimer > 0) {
+  if (!b.isShrapnel && b.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
     flaredUp = true;
     hitDamage = Math.round(hitDamage * (1 + b.burningBonusMult));
   }
@@ -670,11 +799,15 @@ function applyBulletHit(
     );
   }
 
-  // 3. Incendiary Flare: Apply/refresh target-sticking Ignite DoT (highest burn wins)
+  // 3. Incendiary Flare / Magma Mortar: Apply/refresh Ignite DoT and Scorched fire-vulnerability
   if (!b.isShrapnel && b.igniteDpsMult > 0 && b.igniteDuration > 0 && e.hp > 0) {
     const igniteDps = hitDamage * b.igniteDpsMult;
     e.igniteDps = Math.max(e.igniteDps, igniteDps);
     e.igniteTimer = Math.max(e.igniteTimer, b.igniteDuration);
+  }
+  if (!b.isShrapnel && b.scorchedDuration > 0 && b.scorchedBonusMult > 0 && e.hp > 0) {
+    e.scorchedTimer = Math.max(e.scorchedTimer, b.scorchedDuration);
+    e.scorchedBonus = Math.max(e.scorchedBonus, b.scorchedBonusMult);
   }
 
   const handleBulletKill = (victim: EnemyUnit): void => {
@@ -710,6 +843,9 @@ function applyBulletHit(
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.vortexRadius > 0) {
     deployMagnetoVortex(world, b, e.id, handleBulletKill);
+    detonatedPayload = true;
+  } else if (!b.isShrapnel && b.slagSplitCount > 0) {
+    detonateMagmaMortar(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
   } else if (!b.isShrapnel && b.explosionRadius > 0) {
     const splashR2 = b.explosionRadius * b.explosionRadius;
@@ -781,6 +917,8 @@ export function updatePlayerBullets(
         detonateSkyMine(world, b, -1, handleDetKill);
       } else if (!b.isShrapnel && b.vortexRadius > 0) {
         deployMagnetoVortex(world, b, -1, handleDetKill);
+      } else if (!b.isShrapnel && b.slagSplitCount > 0) {
+        detonateMagmaMortar(world, b, -1, false, handleDetKill);
       }
       fireExpireTriggers(world, b, b.angle, -1);
       releasePlayerBullet(world, b);
@@ -1071,7 +1209,14 @@ export function updateFireZonesAndStatus(
     // Smooth gravity pull on non-boss enemies inside radius
     for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
       const e = world.enemies[ei];
-      if (e.hp <= 0 || e.kind === 'boss_zeppelin') continue;
+      if (
+        e.hp <= 0 ||
+        e.kind === 'boss_zeppelin' ||
+        e.kind === 'boss_arachne' ||
+        e.kind === 'boss_ignis'
+      ) {
+        continue;
+      }
       const dx = vz.x - e.x;
       const dy = vz.y - e.y;
       const hitR = vz.radius + e.radius * 0.5;
@@ -1112,7 +1257,11 @@ export function updateFireZonesAndStatus(
           const dy = e.y - vz.y;
           const hitR = vz.radius + e.radius * 0.55;
           if (dx * dx + dy * dy <= hitR * hitR) {
-            const bossMult = e.kind === 'boss_zeppelin' ? 1 + vz.bossBonusMult : 1;
+            const isActBoss =
+              e.kind === 'boss_zeppelin' ||
+              e.kind === 'boss_arachne' ||
+              e.kind === 'boss_ignis';
+            const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
             const d = vz.dps * bossMult;
             if (d >= top1) {
               top3 = top2;
@@ -1146,7 +1295,29 @@ export function updateFireZonesAndStatus(
     const e = world.enemies[i];
     if (e.hp <= 0) continue;
 
-    // 1. Incendiary Flare target-sticking Ignite ticks
+    // 0. Magma Mortar Scorched fire-vulnerability debuff timer
+    const scorchedMult = e.scorchedTimer > 0 ? 1 + e.scorchedBonus : 1;
+    if (e.scorchedTimer > 0) {
+      e.scorchedTimer = Math.max(0, e.scorchedTimer - dt);
+      if (Math.random() < dt * 4.5) {
+        spawnParticle(
+          world,
+          e.x + (Math.random() - 0.5) * e.radius * 1.1,
+          e.y + (Math.random() - 0.5) * e.radius * 0.9,
+          (Math.random() - 0.5) * 18,
+          -20 - Math.random() * 18,
+          2.0,
+          0.26,
+          '#F97316',
+          0.92
+        );
+      }
+      if (e.scorchedTimer <= 0) {
+        e.scorchedBonus = 0;
+      }
+    }
+
+    // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched!)
     if (e.igniteTimer > 0) {
       e.igniteTimer = Math.max(0, e.igniteTimer - dt);
       e.igniteTickAccum += dt;
@@ -1165,7 +1336,10 @@ export function updateFireZonesAndStatus(
       }
       if (e.igniteTickAccum >= NAPALM_TICK_INTERVAL) {
         e.igniteTickAccum -= NAPALM_TICK_INTERVAL;
-        const burnDmg = Math.max(1, Math.round(e.igniteDps * NAPALM_TICK_INTERVAL));
+        const burnDmg = Math.max(
+          1,
+          Math.round(e.igniteDps * scorchedMult * NAPALM_TICK_INTERVAL)
+        );
         e.hp -= burnDmg;
         e.hitFlash = Math.max(e.hitFlash, 0.035);
         if (e.hp <= 0) {
@@ -1179,7 +1353,7 @@ export function updateFireZonesAndStatus(
       }
     }
 
-    // 2. Napalm Lingering Fire Zone ticks with dampened overlap (100% + 30% + 15%, cap 1.45×)
+    // 2. Napalm Lingering Fire Zone ticks with dampened overlap (amplified by Scorched!)
     if (anyActiveZone) {
       e.napalmTickAccum += dt;
       if (e.napalmTickAccum >= NAPALM_TICK_INTERVAL) {
@@ -1210,10 +1384,9 @@ export function updateFireZonesAndStatus(
         }
 
         if (top1 > 0) {
-          const effectiveDps = Math.min(
-            top1 * NAPALM_OVERLAP_CAP,
-            top1 + top2 * 0.3 + top3 * 0.15
-          );
+          const effectiveDps =
+            Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
+            scorchedMult;
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
           e.hp -= zoneDmg;
           e.hitFlash = Math.max(e.hitFlash, 0.035);

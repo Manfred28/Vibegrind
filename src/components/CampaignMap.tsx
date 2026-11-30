@@ -124,9 +124,22 @@ export function CampaignMap({
   const visibleActs = Array.from({ length: visibleActCount }, (_, idx) => idx + 1);
 
   const isCavernAct = act.biomeId === 'cinder_caverns';
-  const accentText = isCavernAct ? 'text-purple-300' : 'text-[#F5B041]';
-  const accentBorder = isCavernAct ? 'border-purple-400/60' : 'border-[#D4A048]/60';
-  const accentSoftBg = isCavernAct ? 'bg-purple-950/25' : 'bg-amber-950/20';
+  const isVolcanicAct = act.biomeId === 'molten_core';
+  const accentText = isCavernAct
+    ? 'text-purple-300'
+    : isVolcanicAct
+      ? 'text-orange-300'
+      : 'text-[#F5B041]';
+  const accentBorder = isCavernAct
+    ? 'border-purple-400/60'
+    : isVolcanicAct
+      ? 'border-orange-400/60'
+      : 'border-[#D4A048]/60';
+  const accentSoftBg = isCavernAct
+    ? 'bg-purple-950/25'
+    : isVolcanicAct
+      ? 'bg-orange-950/25'
+      : 'bg-amber-950/20';
 
   const weaponMeta = RARITY_META[equippedWeapon.rarity];
   const totalUnstashedCargo = cargoCount + defenseCargoCount;
@@ -149,7 +162,9 @@ export function CampaignMap({
         style={{
           background: isCavernAct
             ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.08), transparent 48%)'
-            : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.07), transparent 48%)',
+            : isVolcanicAct
+              ? 'radial-gradient(ellipse at 50% -10%, rgba(249, 115, 22, 0.18), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(220, 38, 38, 0.1), transparent 48%)'
+              : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.07), transparent 48%)',
         }}
       />
 
@@ -325,7 +340,8 @@ export function CampaignMap({
               const actStagesCleared = cfg.stages.filter((s) =>
                 clearedStageIds.includes(s.id)
               ).length;
-              const isEven = cfg.biomeId === 'cinder_caverns';
+              const isCavernTab = cfg.biomeId === 'cinder_caverns';
+              const isVolcanicTab = cfg.biomeId === 'molten_core';
 
               return (
                 <button
@@ -337,9 +353,11 @@ export function CampaignMap({
                     !unlocked
                       ? 'bg-[#0E131E] border-[#1F2736] text-[#64748B] cursor-not-allowed'
                       : isSelected
-                        ? isEven
+                        ? isCavernTab
                           ? 'bg-purple-950/45 border-purple-400 text-[#F4EFE6] cursor-pointer'
-                          : 'bg-amber-950/35 border-[#F5B041] text-[#F4EFE6] cursor-pointer'
+                          : isVolcanicTab
+                            ? 'bg-orange-950/45 border-orange-400 text-[#F4EFE6] cursor-pointer'
+                            : 'bg-amber-950/35 border-[#F5B041] text-[#F4EFE6] cursor-pointer'
                         : 'bg-[#131924] border-[#283246] hover:border-[#475569] text-[#CBD5E1] cursor-pointer'
                   }`}
                 >
@@ -352,9 +370,11 @@ export function CampaignMap({
                       </span>
                     </div>
                     <div className="text-[11px] text-[#9AA5B8] leading-tight mt-0.5">
-                      {cfg.biomeId === 'cinder_caverns'
+                      {isCavernTab
                         ? 'Cinder Caverns'
-                        : 'Twilight Airspace'}
+                        : isVolcanicTab
+                          ? 'The Molten Core'
+                          : 'Twilight Airspace'}
                       {unlocked && (
                         <span className="font-mono-tabular"> · {actStagesCleared}/4</span>
                       )}
@@ -395,7 +415,11 @@ export function CampaignMap({
                     className={`w-full text-left rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 cursor-pointer ${
                       isSelected
                         ? `${accentSoftBg} ${accentBorder} ring-1 ${
-                            isCavernAct ? 'ring-purple-400/35' : 'ring-[#F5B041]/35'
+                            isCavernAct
+                              ? 'ring-purple-400/35'
+                              : isVolcanicAct
+                                ? 'ring-orange-400/35'
+                                : 'ring-[#F5B041]/35'
                           }`
                         : unlocked
                           ? 'bg-[#131926] border-[#263044] hover:border-[#4B5A76]'
@@ -572,7 +596,9 @@ export function CampaignMap({
                 className={`min-h-[48px] w-full px-5 py-3 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/35 ${
                   isCavernAct
                     ? 'bg-purple-400 hover:bg-purple-300 text-[#0B111E]'
-                    : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
+                    : isVolcanicAct
+                      ? 'bg-orange-400 hover:bg-orange-300 text-[#0B111E]'
+                      : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
                 }`}
               >
                 <Play className="w-4 h-4 fill-current" />

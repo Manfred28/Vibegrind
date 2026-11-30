@@ -13,7 +13,10 @@ import {
   computeArmorMitigation,
   computeEvadeChance,
   computePostArmorDamage,
+  CORE_MANTLE_BLAST_RADIUS,
+  CORE_MANTLE_COOLDOWN_SEC,
   getScaledEnemyAttack,
+  HEAVY_HIT_RAW_THRESHOLD,
   SILK_SCARF_COOLDOWN_SEC,
   stepEvasionEntropy,
 } from './defenseCompiler';
@@ -24,6 +27,7 @@ import {
   CollectedLootPayload,
   createInitialWorldState,
   ENEMY_BULLET_CAP,
+  ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
   EngineCallbacks,
@@ -31,6 +35,8 @@ import {
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   SpawnEdge,
+  spawnBlastRing,
+  spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFloatingText,
   spawnParticle,
@@ -257,6 +263,7 @@ export class WinghoundEngine {
     p.evasionEntropy = Math.floor(Math.random() * 100);
     p.aegisCooldown = 0;
     p.scarfCooldown = 0;
+    p.coreMantleCooldown = 0;
     p.ghostwingBoostTimer = 0;
     p.siphonThrottleTimer = 0;
     p.shieldFlash = 0;
@@ -278,6 +285,7 @@ export class WinghoundEngine {
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
+    w.lavaFissures = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
@@ -496,6 +504,7 @@ export class WinghoundEngine {
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
+    w.lavaFissures = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
@@ -643,6 +652,8 @@ export class WinghoundEngine {
       igniteTimer: 0,
       igniteTickAccum: 0,
       napalmTickAccum: 0,
+      scorchedTimer: 0,
+      scorchedBonus: 0,
       phase: 1,
       spiralAngle: Math.random() * Math.PI * 2,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
@@ -691,6 +702,7 @@ export class WinghoundEngine {
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     this.updateEnemyBullets(dt);
+    this.updateLavaFissures(dt);
     this.updateLootDrops(dt);
     updateParticles(w, dt);
     updateTransientFx(w, dt);
@@ -744,6 +756,9 @@ export class WinghoundEngine {
     if (p.evadeRingTimer > 0) p.evadeRingTimer = Math.max(0, p.evadeRingTimer - dt);
     if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
     if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
+    if (p.coreMantleCooldown > 0) {
+      p.coreMantleCooldown = Math.max(0, p.coreMantleCooldown - dt);
+    }
     if (p.ghostwingBoostTimer > 0) {
       p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
     }
@@ -1163,15 +1178,48 @@ export class WinghoundEngine {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
-      if (
-        b.lifetime <= 0 ||
-        b.x < -30 ||
-        b.x > WORLD_W + 30 ||
-        b.y < -30 ||
-        b.y > WORLD_H + 30
-      ) {
+      const expiredByFuse = b.lifetime <= 0;
+      const outOfBounds =
+        b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
+
+      if (expiredByFuse || outOfBounds) {
         b.active = false;
         w.activeEnemyBulletCount = Math.max(0, w.activeEnemyBulletCount - 1);
+
+        if (
+          expiredByFuse &&
+          !outOfBounds &&
+          b.splitCount &&
+          b.splitCount > 0 &&
+          b.splitStyle
+        ) {
+          const splitStyle = b.splitStyle;
+          const splitCount = b.splitCount;
+          const splitSpeed = b.splitSpeed && b.splitSpeed > 0 ? b.splitSpeed : 172;
+          const splitAtk = {
+            damage: Math.max(4, Math.round(b.damage * 0.72)),
+            accuracy: b.accuracy,
+            isHeavy: false,
+            isBoss: b.isBoss,
+          };
+          for (let s = 0; s < splitCount; s += 1) {
+            const a = b.angle + (s / splitCount) * Math.PI * 2;
+            spawnEnemyBullet(
+              w,
+              b.x,
+              b.y,
+              a,
+              splitSpeed,
+              ENEMY_BULLET_RADII[splitStyle],
+              splitStyle,
+              splitAtk,
+              4.2
+            );
+          }
+          spawnBlastRing(w, b.x, b.y, 44, '#F97316', false);
+          spawnExplosionParticles(w, b.x, b.y, '#FB923C', 7);
+          soundEngine.playLavaBurst();
+        }
         continue;
       }
 
@@ -1183,6 +1231,33 @@ export class WinghoundEngine {
           b.active = false;
           w.activeEnemyBulletCount = Math.max(0, w.activeEnemyBulletCount - 1);
           this.damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
+        }
+      }
+    }
+  }
+
+  private updateLavaFissures(dt: number): void {
+    const w = this.world;
+    if (w.lavaFissures.length === 0) return;
+    const p = w.player;
+
+    for (let i = w.lavaFissures.length - 1; i >= 0; i -= 1) {
+      const f = w.lavaFissures[i];
+      f.age += dt;
+      if (f.age >= f.duration) {
+        w.lavaFissures.splice(i, 1);
+        spawnBlastRing(w, f.x, f.y, f.radius, '#F97316', false);
+        spawnExplosionParticles(w, f.x, f.y, '#FB923C', 14);
+        soundEngine.playLavaBurst();
+        w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.5);
+
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - f.x;
+          const dy = p.y - f.y;
+          const hitR = f.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            this.damagePlayer(f.damage, f.accuracy, true, true);
+          }
         }
       }
     }
@@ -1242,6 +1317,20 @@ export class WinghoundEngine {
     }
 
     w.stageHitsTaken += 1;
+
+    // [2.5] Obsidian Core Mantle Safeguard: Heavy landed hit releases 140px slag wave (16s CD)
+    if (
+      prof.hasCoreMantle &&
+      p.coreMantleCooldown <= 0 &&
+      (isHeavy || isBoss || rawDamage >= HEAVY_HIT_RAW_THRESHOLD)
+    ) {
+      p.coreMantleCooldown = CORE_MANTLE_COOLDOWN_SEC;
+      clearEnemyBulletsNear(w, p.x, p.y, CORE_MANTLE_BLAST_RADIUS);
+      spawnBlastRing(w, p.x, p.y, CORE_MANTLE_BLAST_RADIUS, '#F97316', true);
+      spawnExplosionParticles(w, p.x, p.y, '#FB923C', 14);
+      spawnFloatingText(w, p.x, p.y - 26, 'CORE MANTLE!', '#FB923C', 1.15);
+      soundEngine.playLavaBurst();
+    }
 
     // [3] PoE Armor Mitigation (hit-size sensitive, strictly < 100%) + Flat/Heavy reductions
     const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
@@ -1424,6 +1513,8 @@ export class WinghoundEngine {
       aegisCooldownSec: Number(p.aegisCooldown.toFixed(1)),
       hasSilkScarf: w.defenseProfile.hasSilkScarf,
       scarfCooldownSec: Number(p.scarfCooldown.toFixed(1)),
+      hasCoreMantle: w.defenseProfile.hasCoreMantle,
+      coreMantleCooldownSec: Number(p.coreMantleCooldown.toFixed(1)),
       wave: w.wave,
       totalWaves: w.totalStageWaves,
       stageId: stage?.id ?? 'act1-1',

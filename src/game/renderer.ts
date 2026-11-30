@@ -75,6 +75,7 @@ export function renderGameWorld(
 
   renderSkyArena(ctx, world, biome);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
+  renderLavaFissures(ctx, world);
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
@@ -221,6 +222,103 @@ function renderSkyArena(
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
+  } else if (biome.style === 'volcanic') {
+    // Subtle recessed obsidian ledges + faint magma fissures along extreme arena edges (60% calm dark playfield)
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 16, 12, 0.42)';
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.2)';
+    ctx.lineWidth = 1.2;
+    const ledges = [
+      [120, 0, 76, 26],
+      [480, 0, 88, 22],
+      [840, 0, 82, 24],
+      [1170, 0, 72, 28],
+      [150, WORLD_H, 84, -24],
+      [1120, WORLD_H, 86, -26],
+    ];
+    for (const [cx, cy, w, h] of ledges) {
+      ctx.beginPath();
+      ctx.moveTo(cx - w, cy);
+      ctx.lineTo(cx - w * 0.4, cy + h * 0.85);
+      ctx.lineTo(cx + w * 0.08, cy + h);
+      ctx.lineTo(cx + w * 0.52, cy + h * 0.72);
+      ctx.lineTo(cx + w, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Faint recessed volcanic magma floor seams in corners
+    ctx.strokeStyle = 'rgba(234, 88, 12, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 145);
+    ctx.lineTo(54, 178);
+    ctx.lineTo(92, 166);
+    ctx.moveTo(WORLD_W, 520);
+    ctx.lineTo(WORLD_W - 62, 548);
+    ctx.lineTo(WORLD_W - 104, 532);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function renderLavaFissures(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.lavaFissures.length === 0) return;
+  for (const f of world.lavaFissures) {
+    const t = Math.max(0, Math.min(1, f.age / f.duration));
+    const urgent = t > 0.72;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+
+    // Subtle dark-molten under-layer wash (enemy bullets stay crisp above)
+    const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, f.radius);
+    grad.addColorStop(0, `rgba(251, 146, 60, ${(0.14 + t * 0.24).toFixed(2)})`);
+    grad.addColorStop(0.65, `rgba(234, 88, 12, ${(0.08 + t * 0.16).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(124, 45, 18, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Jagged fissure crack cross in center
+    ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.85)' : 'rgba(249, 115, 22, 0.58)';
+    ctx.lineWidth = urgent ? 2.2 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-f.radius * 0.45, -8);
+    ctx.lineTo(-8, 4);
+    ctx.lineTo(10, -5);
+    ctx.lineTo(f.radius * 0.45, 7);
+    ctx.moveTo(-6, -f.radius * 0.42);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-5, f.radius * 0.42);
+    ctx.stroke();
+
+    // Expanding inner pressure ring
+    ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.78)' : 'rgba(251, 146, 60, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(6, f.radius * t), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outer dashed boundary + non-color-only countdown arc
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.52)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#FB923C';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    ctx.stroke();
+
     ctx.restore();
   }
 }
@@ -613,6 +711,26 @@ function renderEnemies(
         e.radius + 6,
         world.totalTime * 2.5,
         world.totalTime * 2.5 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Scorched molten-crack halo beneath targets vulnerable to Fire DoTs (Magma Mortar feedback)
+    if (e.scorchedTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.35 + Math.sin(world.totalTime * 11 + e.id) * 0.14;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${pulse + 0.32})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 10,
+        -world.totalTime * 1.8,
+        -world.totalTime * 1.8 + Math.PI * 2
       );
       ctx.stroke();
       ctx.restore();
@@ -1034,6 +1152,8 @@ function renderPlayerBullets(
         ctx.rotate(b.age * 9);
       } else if (b.projectileType === 'napalm') {
         ctx.rotate(b.angle + Math.sin(b.age * 11) * 0.16);
+      } else if (b.projectileType === 'mortar') {
+        ctx.rotate(b.age * 7);
       } else {
         ctx.rotate(b.angle);
       }
@@ -1067,7 +1187,9 @@ function renderEnemyBullets(
       b.style === 'crimson_orb' ||
       b.style === 'amber_yarn' ||
       b.style === 'venom_orb' ||
-      b.style === 'silk_bolus'
+      b.style === 'silk_bolus' ||
+      b.style === 'magma_glob' ||
+      b.style === 'pyro_ring_orb'
     ) {
       ctx.drawImage(stamp, b.x - half, b.y - half);
     } else {

@@ -21,7 +21,10 @@ import {
   compileDefenseProfile,
   computePostArmorDamage,
   computeEvadeChance,
+  CORE_MANTLE_BLAST_RADIUS,
+  CORE_MANTLE_COOLDOWN_SEC,
   getScaledEnemyAttack,
+  HEAVY_HIT_RAW_THRESHOLD,
   SILK_SCARF_COOLDOWN_SEC,
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
@@ -31,11 +34,13 @@ import {
   clearWorldPools,
   createInitialWorldState,
   ENEMY_BULLET_CAP,
+  ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
+  spawnEnemyBullet,
   SpawnEdge,
   WORLD_H,
   WORLD_W,
@@ -313,7 +318,10 @@ class HandicappedPilotAI {
         isDashThreat: e.dashState === 'telegraph' || e.dashState === 'lunge',
       })),
       bullets: [],
-      flak: world.flakZones.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
+      flak: [
+        ...world.flakZones.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
+        ...world.lavaFissures.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
+      ],
       loot: world.lootDrops.map((d) => ({ x: d.x, y: d.y })),
       holdZone: world.holdZone
         ? {
@@ -524,8 +532,10 @@ function simulateStage(
   p.esDelayTimer = 0;
   p.evasionEntropy = Math.floor(Math.random() * 100);
   p.invulnTimer = 1.4;
+  p.coreMantleCooldown = 0;
   p.fireTimer = 0.1;
   p.castBlockCursor = 0;
+  world.lavaFissures = [];
 
   let outcome: PlaytestStageRecord['outcome'] | null = null;
 
@@ -692,6 +702,8 @@ function simulateStage(
       igniteTimer: 0,
       igniteTickAccum: 0,
       napalmTickAccum: 0,
+      scorchedTimer: 0,
+      scorchedBonus: 0,
       phase: 1,
       spiralAngle: Math.random() * Math.PI * 2,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
@@ -757,6 +769,14 @@ function simulateStage(
     }
 
     world.stageHitsTaken += 1;
+    if (
+      prof.hasCoreMantle &&
+      p.coreMantleCooldown <= 0 &&
+      (isHeavy || isBoss || rawDamage >= HEAVY_HIT_RAW_THRESHOLD)
+    ) {
+      p.coreMantleCooldown = CORE_MANTLE_COOLDOWN_SEC;
+      clearEnemyBulletsNear(world, p.x, p.y, CORE_MANTLE_BLAST_RADIUS);
+    }
     const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
     p.esDelayTimer = prof.esRechargeDelay;
     let remainingDmg = postArmorDmg;
@@ -861,6 +881,7 @@ function simulateStage(
     world.treasureTracker = null;
     world.swarmWarnings = [];
     world.flakZones = [];
+    world.lavaFissures = [];
     world.flakCooldown = 0;
     world.modifierClearCrateAwarded = false;
     world.waveRegularDropsSpawned = 0;
@@ -959,6 +980,9 @@ function simulateStage(
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
     if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
+    if (p.coreMantleCooldown > 0) {
+      p.coreMantleCooldown = Math.max(0, p.coreMantleCooldown - dt);
+    }
     if (p.ghostwingBoostTimer > 0) p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
     if (p.siphonThrottleTimer > 0) p.siphonThrottleTimer = Math.max(0, p.siphonThrottleTimer - dt);
 
@@ -1069,9 +1093,42 @@ function simulateStage(
       b.lifetime -= dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (b.lifetime <= 0 || b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30) {
+      const expiredByFuse = b.lifetime <= 0;
+      const outOfBounds = b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
+      if (expiredByFuse || outOfBounds) {
         b.active = false;
         world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+        if (
+          expiredByFuse &&
+          !outOfBounds &&
+          b.splitCount &&
+          b.splitCount > 0 &&
+          b.splitStyle
+        ) {
+          const splitStyle = b.splitStyle;
+          const splitCount = b.splitCount;
+          const splitSpeed = b.splitSpeed && b.splitSpeed > 0 ? b.splitSpeed : 172;
+          const splitAtk = {
+            damage: Math.max(4, Math.round(b.damage * 0.72)),
+            accuracy: b.accuracy,
+            isHeavy: false,
+            isBoss: b.isBoss,
+          };
+          for (let s = 0; s < splitCount; s += 1) {
+            const ang = b.angle + (s / splitCount) * Math.PI * 2;
+            spawnEnemyBullet(
+              world,
+              b.x,
+              b.y,
+              ang,
+              splitSpeed,
+              ENEMY_BULLET_RADII[splitStyle],
+              splitStyle,
+              splitAtk,
+              4.2
+            );
+          }
+        }
         continue;
       }
       if (p.invulnTimer <= 0) {
@@ -1082,6 +1139,21 @@ function simulateStage(
           b.active = false;
           world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
           damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
+        }
+      }
+    }
+
+    // Update Act 3 Volcanic Lava Fissures
+    for (let i = world.lavaFissures.length - 1; i >= 0; i -= 1) {
+      const f = world.lavaFissures[i];
+      f.age += dt;
+      if (f.age >= f.duration) {
+        world.lavaFissures.splice(i, 1);
+        const dx = p.x - f.x;
+        const dy = p.y - f.y;
+        const rr = f.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
+          damagePlayer(f.damage, f.accuracy, true, true);
         }
       }
     }

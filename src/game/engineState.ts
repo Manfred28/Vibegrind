@@ -59,6 +59,9 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   venom_orb: 6.2,
   silk_bolus: 7.0,
   crystal_fang: 5.4,
+  magma_glob: 7.6,
+  slag_shard: 5.4,
+  pyro_ring_orb: 6.4,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -119,6 +122,10 @@ export interface PlayerBullet {
   forkCount: number;
   forkDamageMult: number;
   forkDepth: number;
+  slagSplitCount: number;
+  slagDamageMult: number;
+  scorchedDuration: number;
+  scorchedBonusMult: number;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
@@ -192,6 +199,9 @@ export interface EnemyBullet {
   accuracy: number;
   isHeavy: boolean;
   isBoss: boolean;
+  splitStyle?: EnemyBulletStyle;
+  splitCount?: number;
+  splitSpeed?: number;
 }
 
 export type EnemyKind =
@@ -201,9 +211,13 @@ export type EnemyKind =
   | 'spider_skitter'
   | 'spider_weaver'
   | 'spider_fang'
+  | 'magma_lynx'
+  | 'magma_tortie'
+  | 'magma_caracal'
   | 'treasure_cat'
   | 'boss_zeppelin'
-  | 'boss_arachne';
+  | 'boss_arachne'
+  | 'boss_ignis';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -245,6 +259,16 @@ export interface FlakHazardZone {
   duration: number;
 }
 
+export interface LavaFissureHazard {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+  damage: number;
+  accuracy: number;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -275,6 +299,8 @@ export interface EnemyUnit {
   igniteTimer: number;
   igniteTickAccum: number;
   napalmTickAccum: number;
+  scorchedTimer: number;
+  scorchedBonus: number;
   phase: 1 | 2 | 3;
   spiralAngle: number;
   orbitDir: number;
@@ -388,6 +414,7 @@ export interface PlayerState {
   evasionEntropy: number;
   aegisCooldown: number;
   scarfCooldown: number;
+  coreMantleCooldown: number;
   ghostwingBoostTimer: number;
   siphonThrottleTimer: number;
   shieldFlash: number;
@@ -474,6 +501,7 @@ export interface EngineWorldState {
   swarmWarnings: SwarmEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
+  lavaFissures: LavaFissureHazard[];
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
@@ -565,6 +593,10 @@ export function createInitialWorldState(): EngineWorldState {
       forkCount: 0,
       forkDamageMult: 0,
       forkDepth: 0,
+      slagSplitCount: 0,
+      slagDamageMult: 0,
+      scorchedDuration: 0,
+      scorchedBonusMult: 0,
       depth: 0,
       overchargeLevel: 0,
       triggers: [],
@@ -653,6 +685,9 @@ export function createInitialWorldState(): EngineWorldState {
       accuracy: 110,
       isHeavy: false,
       isBoss: false,
+      splitStyle: undefined,
+      splitCount: 0,
+      splitSpeed: 0,
     });
   }
 
@@ -710,6 +745,7 @@ export function createInitialWorldState(): EngineWorldState {
       evasionEntropy: 47,
       aegisCooldown: 0,
       scarfCooldown: 0,
+      coreMantleCooldown: 0,
       ghostwingBoostTimer: 0,
       siphonThrottleTimer: 0,
       shieldFlash: 0,
@@ -763,6 +799,7 @@ export function createInitialWorldState(): EngineWorldState {
     swarmWarnings: [],
     flakZones: [],
     flakCooldown: 0,
+    lavaFissures: [],
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,
@@ -883,7 +920,8 @@ export function spawnEnemyBullet(
   radius: number,
   style: EnemyBulletStyle,
   attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
-  lifetime = 6.5
+  lifetime = 6.5,
+  splitSpec?: { style: EnemyBulletStyle; count: number; speed: number }
 ): void {
   const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
@@ -902,6 +940,9 @@ export function spawnEnemyBullet(
       b.isHeavy = attack.isHeavy;
       b.isBoss = attack.isBoss;
       b.lifetime = lifetime;
+      b.splitStyle = splitSpec?.style;
+      b.splitCount = splitSpec?.count ?? 0;
+      b.splitSpeed = splitSpec?.speed ?? 0;
       world.activeEnemyBulletCount += 1;
       return;
     }

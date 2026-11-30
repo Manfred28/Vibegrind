@@ -10,9 +10,13 @@ export type EnemyArchetypeKind =
   | 'spider_skitter'
   | 'spider_weaver'
   | 'spider_fang'
+  | 'magma_lynx'
+  | 'magma_tortie'
+  | 'magma_caracal'
   | 'treasure_cat'
   | 'boss_zeppelin'
-  | 'boss_arachne';
+  | 'boss_arachne'
+  | 'boss_ignis';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 
@@ -120,9 +124,13 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   spider_skitter: 66,
   spider_weaver: 122,
   spider_fang: 86,
+  magma_lynx: 70,
+  magma_tortie: 128,
+  magma_caracal: 90,
   treasure_cat: 760, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards (debuts Act 2 Lv 11+)
-  boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4) & Lv 30 Act 3 (~16,990 HP)
+  boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
+  boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)
 };
 
 /**
@@ -160,7 +168,8 @@ export function getCanonicalEnemyHp(
 ): number {
   const base = ENEMY_BASE_HP[kind];
   const scale = getEnemyHpScale(enemyLevel);
-  const isActBoss = kind === 'boss_zeppelin' || kind === 'boss_arachne';
+  const isActBoss =
+    kind === 'boss_zeppelin' || kind === 'boss_arachne' || kind === 'boss_ignis';
   if (isMiniboss && !isActBoss) {
     // Substantially beefy Miniboss duels (~8.2× mob HP, floored at 660 base HP at Lv 1)
     return Math.round(Math.max(base * 8.2, 660) * scale);
@@ -178,6 +187,9 @@ export const ENEMY_DROP_RATES = {
   spider_skitter: 0.02,
   spider_weaver: 0.024,
   spider_fang: 0.022,
+  magma_lynx: 0.02,
+  magma_tortie: 0.024,
+  magma_caracal: 0.022,
   elite: 0.12,
   miniboss_primary: 1.0,
   boss_primary: 1.0,

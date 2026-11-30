@@ -36,6 +36,8 @@ const INITIAL_HUD: HudSnapshot = {
   aegisCooldownSec: 0,
   hasSilkScarf: false,
   scarfCooldownSec: 0,
+  hasCoreMantle: false,
+  coreMantleCooldownSec: 0,
   wave: 1,
   totalWaves: 3,
   stageId: 'act1-1',

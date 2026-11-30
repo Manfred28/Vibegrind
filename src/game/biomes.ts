@@ -9,9 +9,9 @@ export interface SkyGradientStop {
  * Self-contained Biome / Campaign Act descriptor.
  */
 export interface BiomeActConfig {
-  id: 'twilight_airspace' | 'cinder_caverns';
+  id: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
   name: string;
-  style: 'sky' | 'cavern';
+  style: 'sky' | 'cavern' | 'volcanic';
   outerBleedHex: string;
   skyStops: ReadonlyArray<SkyGradientStop>;
   gridStroke: string;
@@ -20,7 +20,7 @@ export interface BiomeActConfig {
   warmCloudRgb: string;
   coolCloudRgb: string;
   bossWaveInterval: number;
-  bossKind: 'boss_zeppelin' | 'boss_arachne';
+  bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis';
   bossName: string;
   /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
   regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
@@ -114,7 +114,43 @@ export const CINDER_CAVERNS_BIOME: BiomeActConfig = {
     `${bossName ?? 'Arachne von Silk'} · Lv ${bossLevel}`,
 };
 
+export const MOLTEN_CORE_BIOME: BiomeActConfig = {
+  id: 'molten_core',
+  name: 'The Molten Core',
+  style: 'volcanic',
+  outerBleedHex: '#0B0706',
+  skyStops: [
+    { offset: 0, color: '#120B0A' },
+    { offset: 0.58, color: '#21100C' },
+    { offset: 1, color: '#2F130D' },
+  ],
+  gridStroke: 'rgba(249, 115, 22, 0.05)',
+  compassStroke: 'rgba(251, 146, 60, 0.07)',
+  borderStroke: 'rgba(249, 115, 22, 0.32)',
+  warmCloudRgb: '249, 115, 22',
+  coolCloudRgb: '120, 53, 15',
+  bossWaveInterval: 4,
+  bossKind: 'boss_ignis',
+  bossName: 'Ignis von Vulcan · Magma Juggernaut',
+  regularEnemyKinds: ['magma_lynx', 'magma_tortie', 'magma_caracal'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['magma_lynx', 'magma_tortie', 'magma_caracal'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(15, 7 + waveNum * 2)
+      : Math.min(16, 6 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.35, (isBossStage ? 0.78 : 0.86) - waveNum * 0.08),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Ignis von Vulcan'} · Lv ${bossLevel}`,
+};
+
 export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
   twilight_airspace: DEFAULT_BIOME_ACT,
   cinder_caverns: CINDER_CAVERNS_BIOME,
+  molten_core: MOLTEN_CORE_BIOME,
 };

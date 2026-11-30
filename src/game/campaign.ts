@@ -36,7 +36,7 @@ export interface StageConfig {
   code: string; // e.g. '1-1'
   name: string;
   subtitle: string;
-  biomeId: 'twilight_airspace' | 'cinder_caverns';
+  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
   /** Stepped Area Level within the Act's 10-level band (offsets +1, +4, +7, +10). */
   areaLevel: number;
   isBossStage: boolean;
@@ -47,7 +47,7 @@ export interface StageConfig {
   /** Primary mob emphasized in this sub-stage's spawns. */
   emphasisEnemyKind?: Exclude<
     EnemyArchetypeKind,
-    'treasure_cat' | 'boss_zeppelin' | 'boss_arachne'
+    'treasure_cat' | 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis'
   >;
   emphasisLabel: string;
   /** Finale threat kind (amplified mob for X-1..X-3, Act Boss for X-4). */
@@ -76,7 +76,7 @@ export interface ActConfig {
   actNumber: number;
   name: string;
   themeLabel: string;
-  biomeId: 'twilight_airspace' | 'cinder_caverns';
+  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
   /** Starting Area Level of the Act (e.g. 1, 11, 21). */
   areaLevel: number;
   minAreaLevel: number;
@@ -106,6 +106,13 @@ export const ACT_2_NEW_UNLOCKS = {
   multicasts: ['twin_barrel'],
 };
 
+export const ACT_3_NEW_UNLOCKS = {
+  projectiles: ['napalm_canister', 'clockwork_mine', 'magma_mortar'],
+  triggers: ['on_expire_trigger', 'on_crit_trigger'],
+  modifiers: ['heavy_drift', 'sniper_choke', 'thermal_overpressure'],
+  multicasts: ['tri_fan'],
+};
+
 const ACT_1_SET = new Set([
   ...ACT_1_UNLOCKS.projectiles,
   ...ACT_1_UNLOCKS.triggers,
@@ -121,10 +128,19 @@ const ACT_2_SET = new Set([
   ...ACT_2_NEW_UNLOCKS.multicasts,
 ]);
 
+const ACT_3_SET = new Set([
+  ...ACT_2_SET,
+  ...ACT_3_NEW_UNLOCKS.projectiles,
+  ...ACT_3_NEW_UNLOCKS.triggers,
+  ...ACT_3_NEW_UNLOCKS.modifiers,
+  ...ACT_3_NEW_UNLOCKS.multicasts,
+]);
+
 export function getUnlockedModuleIdsForAct(actNumber: number): string[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act === 1) return Array.from(ACT_1_SET);
   if (act === 2) return Array.from(ACT_2_SET);
+  if (act === 3) return Array.from(ACT_3_SET);
   return [...ALL_MODULE_ARCHETYPES];
 }
 
@@ -157,30 +173,42 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
     };
   }
 
-  const act3Projectiles = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_2_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'projectile'
+  const range = getActLevelRange(act);
+  if (act === 3) {
+    return {
+      actNumber: 3,
+      headline: `Act 3 Molten Combos · Thermal Ordnance & Triple Volley (Lv ${range.min}–${range.max})`,
+      projectiles: namesOf(ACT_3_NEW_UNLOCKS.projectiles),
+      triggers: namesOf(ACT_3_NEW_UNLOCKS.triggers),
+      modifiers: namesOf(ACT_3_NEW_UNLOCKS.modifiers),
+      multicasts: namesOf(ACT_3_NEW_UNLOCKS.multicasts),
+      waveEvents,
+    };
+  }
+
+  const act4Projectiles = ALL_MODULE_ARCHETYPES.filter(
+    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'projectile'
   );
-  const act3Triggers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_2_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'trigger'
+  const act4Triggers = ALL_MODULE_ARCHETYPES.filter(
+    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'trigger'
   );
-  const act3Modifiers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_2_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'modifier'
+  const act4Modifiers = ALL_MODULE_ARCHETYPES.filter(
+    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'modifier'
   );
-  const act3Multicasts = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_2_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'multicast'
+  const act4Multicasts = ALL_MODULE_ARCHETYPES.filter(
+    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'multicast'
   );
 
-  const range = getActLevelRange(act);
   return {
     actNumber: act,
     headline:
-      act === 3
-        ? `Act 3 Full Arsenal · Complete Ordnance Catalog (Lv ${range.min}–${range.max})`
+      act === 4
+        ? `Act 4 Full Arsenal · Complete Ordnance Catalog (Lv ${range.min}–${range.max})`
         : `Act ${act} Escalation · Full Ordnance Catalog (Lv ${range.min}–${range.max})`,
-    projectiles: namesOf(act3Projectiles),
-    triggers: namesOf(act3Triggers),
-    modifiers: namesOf(act3Modifiers),
-    multicasts: namesOf(act3Multicasts),
+    projectiles: namesOf(act4Projectiles),
+    triggers: namesOf(act4Triggers),
+    modifiers: namesOf(act4Modifiers),
+    multicasts: namesOf(act4Multicasts),
     waveEvents,
   };
 }
@@ -209,13 +237,13 @@ export function pickDropCategoryForBias(bias: DropBias): LootCategory {
 
 export function getActConfig(actNumber: number): ActConfig {
   const act = Math.max(1, Math.floor(actNumber));
-  const isCavern = act % 2 === 0;
-  const isEscalatedRepeat = act >= 3;
-  const rankSuffix = act >= 3 ? ` · Mk.${Math.ceil(act / 2)}` : '';
+  const biomeSlot = (act - 1) % 3;
+  const isEscalatedRepeat = act >= 4;
+  const rankSuffix = act >= 4 ? ` · Mk.${Math.ceil(act / 3)}` : '';
   const levelRange = getActLevelRange(act);
 
-  if (!isCavern) {
-    // Odd Acts: Twilight Airspace (Baron von Whiskers' Sky Armada)
+  if (biomeSlot === 0) {
+    // Act 1 (and Act 4, 7...): Twilight Airspace (Baron von Whiskers' Sky Armada)
     const stages: [StageConfig, StageConfig, StageConfig, StageConfig] = [
       {
         id: `act${act}-1`,
@@ -321,24 +349,131 @@ export function getActConfig(actNumber: number): ActConfig {
     };
   }
 
-  // Even Acts: Cinder Caverns (Cavern Spidercats)
+  if (biomeSlot === 1) {
+    // Act 2 (and Act 5, 8...): Cinder Caverns (Cavern Spidercats)
+    const stages: [StageConfig, StageConfig, StageConfig, StageConfig] = [
+      {
+        id: `act${act}-1`,
+        actNumber: act,
+        stageIndex: 1,
+        code: `${act}-1`,
+        name: 'Silk Chasm',
+        subtitle: 'Melee Skitter-Cats darting from cave ledges',
+        biomeId: 'cinder_caverns',
+        areaLevel: getStageAreaLevel(act, 1),
+        isBossStage: false,
+        preFinaleWaves: 2,
+        totalWaves: 3,
+        emphasisEnemyKind: 'spider_skitter',
+        emphasisLabel: 'Skitter-Cats',
+        finaleEnemyKind: 'spider_skitter',
+        finaleName: `Brood-Skitter Matron${rankSuffix}`,
+        dropBias: 'weapon',
+        dropBiasLabel: '+Weapons',
+        dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-2`,
+        actNumber: act,
+        stageIndex: 2,
+        code: `${act}-2`,
+        name: 'Quartz Shafts',
+        subtitle: 'Crystal-Web Weavers knitting luminous nets',
+        biomeId: 'cinder_caverns',
+        areaLevel: getStageAreaLevel(act, 2),
+        isBossStage: false,
+        preFinaleWaves: 2,
+        totalWaves: 3,
+        emphasisEnemyKind: 'spider_weaver',
+        emphasisLabel: 'Web Weavers',
+        finaleEnemyKind: 'spider_weaver',
+        finaleName: `Spore-Weaver Alpha${rankSuffix}`,
+        dropBias: 'module',
+        dropBiasLabel: '+Modules',
+        dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-3`,
+        actNumber: act,
+        stageIndex: 3,
+        code: `${act}-3`,
+        name: 'Obsidian Spire',
+        subtitle: 'Gloom-Fang Ambushers lining crystal shots',
+        biomeId: 'cinder_caverns',
+        areaLevel: getStageAreaLevel(act, 3),
+        isBossStage: false,
+        preFinaleWaves: 3,
+        totalWaves: 4,
+        emphasisEnemyKind: 'spider_fang',
+        emphasisLabel: 'Gloom-Fangs',
+        finaleEnemyKind: 'spider_fang',
+        finaleName: `Gloom-Fang Stalker${rankSuffix}`,
+        dropBias: 'defense',
+        dropBiasLabel: '+Defense',
+        dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-4`,
+        actNumber: act,
+        stageIndex: 4,
+        code: `${act}-4`,
+        name: 'The Web-Loom Vault',
+        subtitle: '3 intense waves guarding the Matriarch lair',
+        biomeId: 'cinder_caverns',
+        areaLevel: getStageAreaLevel(act, 4),
+        isBossStage: true,
+        preFinaleWaves: 3,
+        totalWaves: 4,
+        emphasisLabel: 'Spidercat Brood',
+        finaleEnemyKind: 'boss_arachne',
+        finaleName: `Arachne von Silk${rankSuffix}`,
+        dropBias: 'boss',
+        dropBiasLabel: 'Boss Spoils',
+        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+        finalePlusOneChance: 0.45,
+        finaleChaseBonusMax: 2,
+      },
+    ];
+
+    return {
+      actNumber: act,
+      name: isEscalatedRepeat ? `Act ${act}: Cinder Caverns${rankSuffix}` : 'Act 2: Cinder Caverns',
+      themeLabel: 'Cavern Spidercat Brood',
+      biomeId: 'cinder_caverns',
+      areaLevel: levelRange.min,
+      minAreaLevel: levelRange.min,
+      maxAreaLevel: levelRange.max,
+      isEscalatedRepeat,
+      accentHex: '#C084FC',
+      stages,
+      unlocks: getActUnlockSummary(act),
+    };
+  }
+
+  // Act 3 (and Act 6, 9...): The Molten Core (Magma-Armored Forge-Guard)
   const stages: [StageConfig, StageConfig, StageConfig, StageConfig] = [
     {
       id: `act${act}-1`,
       actNumber: act,
       stageIndex: 1,
       code: `${act}-1`,
-      name: 'Silk Chasm',
-      subtitle: 'Melee Skitter-Cats darting from cave ledges',
-      biomeId: 'cinder_caverns',
+      name: 'Magma Conduit',
+      subtitle: 'Ember Lynx raiders darting over lava vents',
+      biomeId: 'molten_core',
       areaLevel: getStageAreaLevel(act, 1),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
-      emphasisEnemyKind: 'spider_skitter',
-      emphasisLabel: 'Skitter-Cats',
-      finaleEnemyKind: 'spider_skitter',
-      finaleName: `Brood-Skitter Matron${rankSuffix}`,
+      emphasisEnemyKind: 'magma_lynx',
+      emphasisLabel: 'Ember Lynxes',
+      finaleEnemyKind: 'magma_lynx',
+      finaleName: `Cinder-Claw Stalker${rankSuffix}`,
       dropBias: 'weapon',
       dropBiasLabel: '+Weapons',
       dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
@@ -350,17 +485,17 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 2,
       code: `${act}-2`,
-      name: 'Quartz Shafts',
-      subtitle: 'Crystal-Web Weavers knitting luminous nets',
-      biomeId: 'cinder_caverns',
+      name: 'Slag Foundry',
+      subtitle: 'Furnace Tortie cruisers lobbing bursting magma mortars',
+      biomeId: 'molten_core',
       areaLevel: getStageAreaLevel(act, 2),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
-      emphasisEnemyKind: 'spider_weaver',
-      emphasisLabel: 'Web Weavers',
-      finaleEnemyKind: 'spider_weaver',
-      finaleName: `Spore-Weaver Alpha${rankSuffix}`,
+      emphasisEnemyKind: 'magma_tortie',
+      emphasisLabel: 'Furnace Torties',
+      finaleEnemyKind: 'magma_tortie',
+      finaleName: `Crucible Matron${rankSuffix}`,
       dropBias: 'module',
       dropBiasLabel: '+Modules',
       dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
@@ -372,17 +507,17 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 3,
       code: `${act}-3`,
-      name: 'Obsidian Spire',
-      subtitle: 'Gloom-Fang Ambushers lining crystal shots',
-      biomeId: 'cinder_caverns',
+      name: 'Obsidian Rift',
+      subtitle: 'Basalt Caracal snipers lining molten slag lances',
+      biomeId: 'molten_core',
       areaLevel: getStageAreaLevel(act, 3),
       isBossStage: false,
       preFinaleWaves: 3,
       totalWaves: 4,
-      emphasisEnemyKind: 'spider_fang',
-      emphasisLabel: 'Gloom-Fangs',
-      finaleEnemyKind: 'spider_fang',
-      finaleName: `Gloom-Fang Stalker${rankSuffix}`,
+      emphasisEnemyKind: 'magma_caracal',
+      emphasisLabel: 'Basalt Caracals',
+      finaleEnemyKind: 'magma_caracal',
+      finaleName: `Ash-Fang Sniper${rankSuffix}`,
       dropBias: 'defense',
       dropBiasLabel: '+Defense',
       dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
@@ -394,16 +529,16 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 4,
       code: `${act}-4`,
-      name: 'The Web-Loom Vault',
-      subtitle: '3 intense waves guarding the Matriarch lair',
-      biomeId: 'cinder_caverns',
+      name: 'The Mantle Crucible',
+      subtitle: '3 intense waves guarding the volcanic heart',
+      biomeId: 'molten_core',
       areaLevel: getStageAreaLevel(act, 4),
       isBossStage: true,
       preFinaleWaves: 3,
       totalWaves: 4,
-      emphasisLabel: 'Spidercat Brood',
-      finaleEnemyKind: 'boss_arachne',
-      finaleName: `Arachne von Silk${rankSuffix}`,
+      emphasisLabel: 'Magma Forge-Guard',
+      finaleEnemyKind: 'boss_ignis',
+      finaleName: `Ignis von Vulcan${rankSuffix}`,
       dropBias: 'boss',
       dropBiasLabel: 'Boss Spoils',
       dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
@@ -414,14 +549,14 @@ export function getActConfig(actNumber: number): ActConfig {
 
   return {
     actNumber: act,
-    name: isEscalatedRepeat ? `Act ${act}: Cinder Caverns${rankSuffix}` : 'Act 2: Cinder Caverns',
-    themeLabel: 'Cavern Spidercat Brood',
-    biomeId: 'cinder_caverns',
+    name: isEscalatedRepeat ? `Act ${act}: The Molten Core${rankSuffix}` : 'Act 3: The Molten Core',
+    themeLabel: 'Molten Core Forge-Guard',
+    biomeId: 'molten_core',
     areaLevel: levelRange.min,
     minAreaLevel: levelRange.min,
     maxAreaLevel: levelRange.max,
     isEscalatedRepeat,
-    accentHex: '#C084FC',
+    accentHex: '#F97316',
     stages,
     unlocks: getActUnlockSummary(act),
   };
@@ -578,11 +713,11 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
     openSlots[3] = createModuleItem('heavy_brass', 'brass', false, gearLevel);
     openSlots[4] = createModuleItem('arc_spark', 'brass', false, gearLevel);
     cargo.push(
-      createModuleItem('tri_fan', 'brass', false, gearLevel),
-      createModuleItem('sawtooth_disc', 'brass', false, gearLevel),
-      createModuleItem('incendiary_flare', 'brass', false, gearLevel),
-      createModuleItem('deadeye_lens', 'brass', false, gearLevel),
-      createModuleItem('sniper_choke', 'brass', false, gearLevel)
+      createModuleItem('magma_mortar', 'brass', false, gearLevel),
+      createModuleItem('thermal_overpressure', 'brass', false, gearLevel),
+      createModuleItem('napalm_canister', 'brass', false, gearLevel),
+      createModuleItem('on_expire_trigger', 'brass', false, gearLevel),
+      createModuleItem('tri_fan', 'brass', false, gearLevel)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', 'brass', {
       allowAffix: false,

@@ -67,6 +67,10 @@ interface ModuleBlueprint {
   vortexPullSpeed?: number;
   vortexDpsMult?: number;
   vortexBossBonusMult?: number;
+  slagSplitCount?: number;
+  slagDamageMult?: number;
+  scorchedDuration?: number;
+  scorchedBonusMult?: number;
   damageMult?: number;
   speedMult?: number;
   pierceAdd?: number;
@@ -259,8 +263,28 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     vortexDpsMult: 1.25,
     vortexBossBonusMult: 0.35,
   },
+  magma_mortar: {
+    archetypeId: 'magma_mortar',
+    kind: 'projectile',
+    name: 'Magma Mortar',
+    shortCode: 'MGM',
+    summary: '56px Slag Burst · 3 Embers · Scorches (+22% Burn) · 0.48× Rate',
+    cooldownDelta: 0.25,
+    attackSpeedMult: 0.48,
+    projectileType: 'mortar',
+    baseDamage: 24,
+    baseSpeed: 460,
+    bulletRadius: 7.8,
+    lifetime: 1.05,
+    baseSpreadDeg: 5,
+    explosionRadius: 56,
+    slagSplitCount: 3,
+    slagDamageMult: 0.42,
+    scorchedDuration: 3.0,
+    scorchedBonusMult: 0.22,
+  },
 
-  // --- MODIFIERS (9) ---
+  // --- MODIFIERS (10) ---
   heavy_brass: {
     archetypeId: 'heavy_brass',
     kind: 'modifier',
@@ -357,6 +381,17 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     cooldownDelta: 0.03,
     forkCount: 2,
     forkDamageMult: 0.68,
+  },
+  thermal_overpressure: {
+    archetypeId: 'thermal_overpressure',
+    kind: 'modifier',
+    name: 'Thermal Overpressure',
+    shortCode: 'OVP',
+    summary: '+30% vs Burning/Scorched · +22% AoE · -10% Spd',
+    cooldownDelta: 0.03,
+    burningBonusMult: 0.3,
+    aoeMult: 1.22,
+    speedMult: 0.9,
   },
 
   // --- MULTICASTS (3) ---
@@ -679,7 +714,11 @@ export function createModuleItem(
     shrapnelDamageMult: bp.shrapnelDamageMult,
     igniteDpsMult: bp.igniteDpsMult,
     igniteDuration: bp.igniteDuration,
-    burningBonusMult: bp.burningBonusMult,
+    burningBonusMult: bp.burningBonusMult
+      ? bp.kind === 'modifier'
+        ? Number(Math.min(0.85, bp.burningBonusMult * modScale).toFixed(4))
+        : bp.burningBonusMult
+      : undefined,
     chainJumps: bp.chainJumps,
     chainRange: bp.chainRange,
     chainFalloff: bp.chainFalloff,
@@ -704,6 +743,10 @@ export function createModuleItem(
     vortexPullSpeed: bp.vortexPullSpeed,
     vortexDpsMult: bp.vortexDpsMult,
     vortexBossBonusMult: bp.vortexBossBonusMult,
+    slagSplitCount: bp.slagSplitCount,
+    slagDamageMult: bp.slagDamageMult,
+    scorchedDuration: bp.scorchedDuration,
+    scorchedBonusMult: bp.scorchedBonusMult,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
@@ -816,8 +859,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'flak_canister',
       'napalm_canister',
       'clockwork_mine',
+      'magma_mortar',
       'heavy_brass',
       'heavy_drift',
+      'thermal_overpressure',
       'incendiary_flare',
       'on_kill_trigger',
       'on_expire_trigger',
@@ -914,6 +959,8 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'rivet_bolt',
       'flak_canister',
       'clockwork_mine',
+      'magma_mortar',
+      'thermal_overpressure',
       'sawtooth_disc',
     ],
   },
@@ -1192,6 +1239,7 @@ export function rollModuleDrop(
     'sniper_choke',
     'heavy_drift',
     'splitting_fork',
+    'thermal_overpressure',
   ]);
   const projectiles = filterAllowed([
     'rivet_bolt',
@@ -1203,6 +1251,7 @@ export function rollModuleDrop(
     'gyro_glaive',
     'clockwork_mine',
     'magneto_snare',
+    'magma_mortar',
   ]);
 
   // Weight only categories that actually have unlocked modules in this Act

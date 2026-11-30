@@ -31,6 +31,7 @@ interface PendingModifiers {
   critMultAdd: number;
   lifetimeMult: number;
   aoeMult: number;
+  burningBonusMultAdd: number;
   forkCount: number;
   forkDamageMult: number;
   count: number;
@@ -53,6 +54,7 @@ function createEmptyModifiers(): PendingModifiers {
     critMultAdd: 0,
     lifetimeMult: 1,
     aoeMult: 1,
+    burningBonusMultAdd: 0,
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,
@@ -72,6 +74,7 @@ function getProjectileRawFloor(projectileType: CastNode['projectileType']): numb
   if (projectileType === 'napalm') return 0.38;
   if (projectileType === 'vortex') return 0.26;
   if (projectileType === 'mine') return 0.24;
+  if (projectileType === 'mortar') return 0.24;
   return 0.09;
 }
 
@@ -106,6 +109,9 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   if (item.critMultAdd) env.critMultAdd += item.critMultAdd;
   if (item.lifetimeMult && item.lifetimeMult > 0) env.lifetimeMult *= item.lifetimeMult;
   if (item.aoeMult && item.aoeMult > 0) env.aoeMult *= item.aoeMult;
+  if (item.burningBonusMult && item.burningBonusMult > 0) {
+    env.burningBonusMultAdd += item.burningBonusMult;
+  }
   if (item.forkCount && item.forkCount > 0) {
     // Cap fork split count at 3 even if stacked; keep best forkDamageMult
     env.forkCount = Math.min(3, Math.max(env.forkCount, item.forkCount));
@@ -166,6 +172,9 @@ function applyBackwardModifierToNode(
     if (node.explosionRadius > 0) node.explosionRadius = Math.round(node.explosionRadius * item.aoeMult);
     if (node.zoneRadius > 0) node.zoneRadius = Math.min(115, Math.round(node.zoneRadius * item.aoeMult));
     if (node.vortexRadius > 0) node.vortexRadius = Math.min(165, Math.round(node.vortexRadius * item.aoeMult));
+  }
+  if (item.burningBonusMult && item.burningBonusMult > 0) {
+    node.burningBonusMult = Number((node.burningBonusMult + item.burningBonusMult).toFixed(4));
   }
   if (item.forkCount && item.forkCount > 0) {
     node.forkCount = Math.min(3, Math.max(node.forkCount, item.forkCount));
@@ -278,7 +287,7 @@ function buildNodeFromProjectile(
     shrapnelDamageMult: proj.shrapnelDamageMult ?? 0,
     igniteDpsMult: proj.igniteDpsMult ?? 0,
     igniteDuration: proj.igniteDuration ?? 0,
-    burningBonusMult: proj.burningBonusMult ?? 0,
+    burningBonusMult: Number(((proj.burningBonusMult ?? 0) + env.burningBonusMultAdd).toFixed(4)),
     chainJumps: proj.chainJumps ?? 0,
     chainRange: proj.chainRange ?? 0,
     chainFalloff: proj.chainFalloff ?? 0.75,
@@ -307,6 +316,10 @@ function buildNodeFromProjectile(
     vortexPullSpeed: proj.vortexPullSpeed ?? 0,
     vortexDpsMult: proj.vortexDpsMult ?? 0,
     vortexBossBonusMult: proj.vortexBossBonusMult ?? 0,
+    slagSplitCount: proj.slagSplitCount ?? 0,
+    slagDamageMult: proj.slagDamageMult ?? 0,
+    scorchedDuration: proj.scorchedDuration ?? 0,
+    scorchedBonusMult: proj.scorchedBonusMult ?? 0,
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
     count: env.count,
@@ -363,6 +376,10 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     vortexPullSpeed: 0,
     vortexDpsMult: 0,
     vortexBossBonusMult: 0,
+    slagSplitCount: 0,
+    slagDamageMult: 0,
+    scorchedDuration: 0,
+    scorchedBonusMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,
@@ -630,6 +647,8 @@ function formatNodeTree(node: CastNode): string {
   if (node.returnApexSec > 0) tags.push(`Return +${Math.round(node.returnDamageBonus * 100)}%`);
   if (node.mineTriggerRadius > 0) tags.push(`Mine ${node.explosionRadius}px`);
   if (node.vortexRadius > 0) tags.push(`Vortex ${node.vortexRadius}px`);
+  if (node.slagSplitCount > 0) tags.push(`Slag ×${node.slagSplitCount}`);
+  if (node.scorchedDuration > 0) tags.push(`Scorch ${node.scorchedDuration.toFixed(0)}s`);
   if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
   if (node.spreadMult < 0.85) tags.push('Choked');
   if (node.homing > 0) tags.push('Homing');

@@ -11,7 +11,8 @@ export type ProjectileArchetype =
   | 'napalm'
   | 'glaive'
   | 'mine'
-  | 'vortex';
+  | 'vortex'
+  | 'mortar';
 
 export type TriggerEvent = 'onHit' | 'onKill' | 'onTimer' | 'onCrit' | 'onExpire';
 
@@ -149,6 +150,11 @@ export interface ModuleItem {
   vortexPullSpeed?: number;
   vortexDpsMult?: number;
   vortexBossBonusMult?: number;
+  // Magma Mortar signature mechanics
+  slagSplitCount?: number;
+  slagDamageMult?: number;
+  scorchedDuration?: number;
+  scorchedBonusMult?: number;
   // Modifier stats
   applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
   damageMult?: number;
@@ -249,6 +255,10 @@ export interface CastNode {
   vortexPullSpeed: number;
   vortexDpsMult: number;
   vortexBossBonusMult: number;
+  slagSplitCount: number;
+  slagDamageMult: number;
+  scorchedDuration: number;
+  scorchedBonusMult: number;
   spreadMult: number;
   forkCount: number;
   forkDamageMult: number;
@@ -288,7 +298,8 @@ export type RelicId =
   | 'brass_aegis_fuse'
   | 'trench_coat_baffle'
   | 'clockwork_siphon'
-  | 'aces_silk_scarf';
+  | 'aces_silk_scarf'
+  | 'obsidian_core_mantle';
 
 export type RelicRole = 'route' | 'standalone';
 
@@ -380,6 +391,7 @@ export interface CompiledDefenseProfile {
   hasGhostwingBurst: boolean;
   hasClockworkSiphon: boolean;
   hasSilkScarf: boolean;
+  hasCoreMantle: boolean;
   cellMultipliers: number[];
   cellSynergies: CellSynergyStatus[];
   activeSynergyCount: number;
@@ -449,6 +461,8 @@ export interface HudSnapshot {
   aegisCooldownSec: number;
   hasSilkScarf: boolean;
   scarfCooldownSec: number;
+  hasCoreMantle: boolean;
+  coreMantleCooldownSec: number;
   wave: number;
   totalWaves: number;
   stageId: string;

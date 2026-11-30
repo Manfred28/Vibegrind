@@ -116,6 +116,8 @@ interface SingleTargetEval {
   projectilesPerCast: number;
   /** Highest non-stacking Ignite DPS produced by this node or its triggered children */
   maxIgniteDps: number;
+  /** Highest Scorched thermal amplification applied by this node or children */
+  maxScorchedBonus: number;
   /** Overlapping Napalm fire zone DPS contributions on a single boss target */
   napalmZoneDpsEntries: Array<{ dps: number; activeZones: number }>;
   /** Overlapping Magneto-Snare vortex DPS contributions on a single boss target (with Boss Crush Pulse) */
@@ -125,6 +127,7 @@ interface SingleTargetEval {
 interface SwarmEval {
   damagePerCast: number;
   projectilesPerCast: number;
+  maxScorchedBonus: number;
   /** Active Napalm zone entries across a 5-cat swarm formation */
   napalmSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
   /** Active Magneto-Snare vortex entries across a 5-cat swarm formation */
@@ -188,6 +191,11 @@ function evaluateNodeSingleTarget(
     perHitDmg += node.damage * sigMult * node.forkCount * node.forkDamageMult * forkSingleRehit;
   }
 
+  // 10. Magma Mortar: 3 bouncing slag embers can bank back into a wide boss (~28% rehit per ember)
+  if (node.slagSplitCount > 0 && node.slagDamageMult > 0) {
+    perHitDmg += node.damage * node.slagSplitCount * node.slagDamageMult * 0.28;
+  }
+
   let damage = directHits * perHitDmg;
   let projectiles = node.count;
 
@@ -195,6 +203,10 @@ function evaluateNodeSingleTarget(
   let maxIgniteDps =
     node.igniteDpsMult > 0 && directHits > 0
       ? node.damage * node.igniteDpsMult
+      : 0;
+  let maxScorchedBonus =
+    node.scorchedDuration > 0 && directHits > 0
+      ? node.scorchedBonusMult
       : 0;
 
   // 6. Napalm Canister: lingering fire zone (detonates on hit or fuse; multicast zones overlap on boss)
@@ -232,6 +244,7 @@ function evaluateNodeSingleTarget(
     node.zoneRadius > 0 ||
     node.mineTriggerRadius > 0 ||
     node.vortexRadius > 0 ||
+    node.slagSplitCount > 0 ||
     node.returnApexSec > 0;
   const totalDirectEvents = directHits * (1 + glaiveReturnHits);
 
@@ -276,6 +289,9 @@ function evaluateNodeSingleTarget(
       if (child.maxIgniteDps > maxIgniteDps) {
         maxIgniteDps = child.maxIgniteDps;
       }
+      if (child.maxScorchedBonus > maxScorchedBonus) {
+        maxScorchedBonus = child.maxScorchedBonus;
+      }
       napalmZoneDpsEntries.push(...child.napalmZoneDpsEntries);
       vortexZoneDpsEntries.push(...child.vortexZoneDpsEntries);
     }
@@ -285,6 +301,7 @@ function evaluateNodeSingleTarget(
     damagePerCast: damage,
     projectilesPerCast: projectiles,
     maxIgniteDps,
+    maxScorchedBonus,
     napalmZoneDpsEntries,
     vortexZoneDpsEntries,
   };
@@ -315,10 +332,14 @@ function evaluateNodeSwarm(
       : 0;
   const splashMult = 1 + splashExtraTargets * splashScale;
 
-  // 2. Flak Canister: 4 short-range non-triggering shrapnel splinters (~55% connect in a pack)
+  // 2. Flak Canister / 10. Magma Mortar: non-triggering shrapnel / bouncing slag embers
   const shrapnelBonus =
     node.shrapnelCount > 0 && node.shrapnelDamageMult > 0
       ? node.shrapnelCount * 0.55 * node.shrapnelDamageMult
+      : 0;
+  const slagEmberBonus =
+    node.slagSplitCount > 0 && node.slagDamageMult > 0
+      ? node.slagSplitCount * 0.68 * node.slagDamageMult
       : 0;
 
   // 4. Arc Spark: chains jagged lightning to up to 2 nearby cats with 0.75x falloff (non-triggering)
@@ -364,11 +385,13 @@ function evaluateNodeSwarm(
     node.damage *
     (sigMult * pierceTargets * splashMult * arcChainMult * bounceSwarmMult * glaiveSwarmMult +
       shrapnelBonus +
+      slagEmberBonus +
       flareSwarmBurnMult +
       forkSwarmBonus);
 
   let damage = contactedRounds * damagePerContactedRound;
   let projectiles = node.count;
+  let maxScorchedBonus = node.scorchedDuration > 0 && contactedRounds > 0 ? node.scorchedBonusMult : 0;
 
   // 6. Napalm Canister: blankets multiple lanes across a 5-cat formation
   const napalmSwarmDpsEntries: SwarmEval['napalmSwarmDpsEntries'] = [];
@@ -414,6 +437,7 @@ function evaluateNodeSwarm(
     node.zoneRadius > 0 ||
     node.mineTriggerRadius > 0 ||
     node.vortexRadius > 0 ||
+    node.slagSplitCount > 0 ||
     node.returnApexSec > 0;
   const hitEvents = contactedRounds * pierceTargets * (1 + glaiveReturnFactor);
 
@@ -444,6 +468,9 @@ function evaluateNodeSwarm(
       );
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
+      if (child.maxScorchedBonus > maxScorchedBonus) {
+        maxScorchedBonus = child.maxScorchedBonus;
+      }
       napalmSwarmDpsEntries.push(...child.napalmSwarmDpsEntries);
       vortexSwarmDpsEntries.push(...child.vortexSwarmDpsEntries);
     }
@@ -452,6 +479,7 @@ function evaluateNodeSwarm(
   return {
     damagePerCast: damage,
     projectilesPerCast: projectiles,
+    maxScorchedBonus,
     napalmSwarmDpsEntries,
     vortexSwarmDpsEntries,
   };
@@ -582,11 +610,13 @@ export function evaluateCastPlan(
   let stDamagePerCycle = 0;
   let stProjPerCycle = 0;
   let maxSingleIgniteDps = 0;
+  let maxSingleScorchedBonus = 0;
   const allSingleNapalmZones: Array<{ dps: number; activeZones: number }> = [];
   const allSingleVortexZones: Array<{ dps: number; activeZones: number }> = [];
 
   let swarmDamagePerCycle = 0;
   let swarmProjPerCycle = 0;
+  let maxSwarmScorchedBonus = 0;
   const allSwarmNapalmZones: SwarmEval['napalmSwarmDpsEntries'] = [];
   const allSwarmVortexZones: SwarmEval['vortexSwarmDpsEntries'] = [];
 
@@ -597,24 +627,32 @@ export function evaluateCastPlan(
     if (st.maxIgniteDps > maxSingleIgniteDps) {
       maxSingleIgniteDps = st.maxIgniteDps;
     }
+    if (st.maxScorchedBonus > maxSingleScorchedBonus) {
+      maxSingleScorchedBonus = st.maxScorchedBonus;
+    }
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
     allSingleVortexZones.push(...st.vortexZoneDpsEntries);
 
     const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1);
     swarmDamagePerCycle += sw.damagePerCast;
     swarmProjPerCycle += sw.projectilesPerCast;
+    if (sw.maxScorchedBonus > maxSwarmScorchedBonus) {
+      maxSwarmScorchedBonus = sw.maxScorchedBonus;
+    }
     allSwarmNapalmZones.push(...sw.napalmSwarmDpsEntries);
     allSwarmVortexZones.push(...sw.vortexSwarmDpsEntries);
   }
 
-  const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones);
+  const singleScorchMult = 1 + maxSingleScorchedBonus * 0.85;
+  const swarmScorchMult = 1 + maxSwarmScorchedBonus * 0.55;
+  const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones) * singleScorchMult;
   const singleVortexDps = computeDampenedSingleTargetZoneDps(allSingleVortexZones);
-  const swarmNapalmDps = computeSwarmZoneDps(allSwarmNapalmZones, 0.88);
+  const swarmNapalmDps = computeSwarmZoneDps(allSwarmNapalmZones, 0.88) * swarmScorchMult;
   const swarmVortexDps = computeSwarmZoneDps(allSwarmVortexZones, 0.94);
 
   const singleTargetDps = Math.round(
     stDamagePerCycle * cyclesPerSec +
-      maxSingleIgniteDps +
+      maxSingleIgniteDps * singleScorchMult +
       singleNapalmDps +
       singleVortexDps
   );

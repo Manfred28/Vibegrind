@@ -1923,6 +1923,755 @@ const bossArachneHandler: EnemyArchetypeHandler = {
   },
 };
 
+// ==================== ACT 3: MOLTEN CORE MAGMA-CATS ====================
+
+/**
+ * Ember Lynx: Fast magma-forged flanker strafing across upper-mid lanes and firing
+ * crisp 3-shard volcanic fans. Miniboss (Cinder-Claw Stalker) alternates 5-shard spreads
+ * with high-contrast radial ember rings.
+ */
+const magmaLynxHandler: EnemyArchetypeHandler = {
+  kind: 'magma_lynx',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1550 : isElite ? 450 : 175),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.magma_lynx,
+  getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 140),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const dy = e.targetY - e.y;
+    const dxTarget = e.targetX - e.x;
+    const strafeAmp = e.isMiniboss ? 230 : 185;
+    if (isFlanker && e.stateTimer < 0.85) {
+      e.vx = Math.max(-210, Math.min(210, dxTarget * 2.2));
+      e.vy = Math.max(-165, Math.min(165, dy * 2.0));
+    } else {
+      e.vx = Math.sin(e.stateTimer * (e.isMiniboss ? 3.0 : 2.5) + e.id) * strafeAmp * e.orbitDir;
+      e.vy = Math.max(-110, Math.min(130, dy * 1.9)) + Math.cos(e.stateTimer * 2.1 + e.id) * 28;
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.x + e.vx * dt
+        : Math.max(46, Math.min(WORLD_W - 46, e.x + e.vx * dt));
+    e.y =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.y + e.vy * dt
+        : Math.max(48, Math.min(WORLD_H * 0.56, e.y + e.vy * dt));
+    e.angle = angleToPlayer;
+
+    if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? 1.12
+          : Math.max(1.38, 2.05 - ctx.world.wave * 0.08);
+        const atk = getScaledEnemyAttack('magma_spark', e.level, e.isElite || Boolean(e.isMiniboss));
+        const spd = Math.min(315, (e.isMiniboss ? 245 : 220) + e.level * 2.6);
+
+        if (e.isMiniboss) {
+          e.spiralAngle += 1;
+          if (Math.floor(e.spiralAngle) % 2 === 0) {
+            for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+              spawnEnemyBullet(
+                ctx.world,
+                e.x,
+                e.y + 12,
+                angleToPlayer + off,
+                spd,
+                ENEMY_BULLET_RADII.slag_shard,
+                'slag_shard',
+                atk
+              );
+            }
+          } else {
+            const count = 8;
+            for (let k = 0; k < count; k += 1) {
+              const a = angleToPlayer + (k / count) * Math.PI * 2;
+              spawnEnemyBullet(
+                ctx.world,
+                e.x,
+                e.y + 8,
+                a,
+                190,
+                ENEMY_BULLET_RADII.pyro_ring_orb,
+                'pyro_ring_orb',
+                atk
+              );
+            }
+          }
+        } else {
+          const count = e.isElite ? 3 : 2;
+          const span = e.isElite ? 0.34 : 0.18;
+          for (let k = 0; k < count; k += 1) {
+            const off = count > 1 ? (k / (count - 1) - 0.5) * span : 0;
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 10,
+              angleToPlayer + off,
+              spd,
+              ENEMY_BULLET_RADII.slag_shard,
+              'slag_shard',
+              atk
+            );
+          }
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 128 : e.isElite ? 96 : 78;
+    const drawH = drawW * aspect;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#C2410C';
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(-14, -13);
+    ctx.lineTo(-8, 0);
+    ctx.lineTo(-14, 13);
+    ctx.closePath();
+    ctx.fill();
+  },
+};
+
+/**
+ * Furnace Tortie: Heavy obsidian-armored artillery cat that lobs timed Magma Globs
+ * which burst mid-arena into 5 radial pyro orbs. Miniboss (Crucible Matron) fires
+ * twin bursting mortar shells alternating with a rotating ember ring.
+ */
+const magmaTortieHandler: EnemyArchetypeHandler = {
+  kind: 'magma_tortie',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 42 : isElite ? 32 : 26),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1700 : isElite ? 560 : 280),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.magma_tortie,
+  getInitialFireCooldown: () => 1.35 + Math.random() * 0.75,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 100),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const dy = e.targetY - e.y;
+    e.vy = Math.abs(dy) > 4 ? Math.max(-68, Math.min(78, dy * 1.8)) : 0;
+    const cruiseSpeed = e.isMiniboss ? 86 : 62;
+    if (Math.abs(dy) < 28) {
+      e.vx = e.orbitDir * cruiseSpeed;
+      if (e.x < 110) e.orbitDir = 1;
+      if (e.x > WORLD_W - 110) e.orbitDir = -1;
+    } else if (isFlanker) {
+      e.vx = Math.max(-82, Math.min(82, (e.targetX - e.x) * 1.7));
+    } else {
+      e.vx *= 0.92;
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.75
+        ? e.x + e.vx * dt
+        : Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+    e.angle = angleToPlayer;
+
+    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? 1.55
+          : Math.max(2.15, 2.95 - ctx.world.wave * 0.08);
+        const atk = getScaledEnemyAttack('magma_glob', e.level, e.isElite || Boolean(e.isMiniboss));
+        const globSpd = Math.min(205, 148 + e.level * 1.8);
+        const splitSpec = {
+          style: 'pyro_ring_orb' as EnemyBulletStyle,
+          count: e.isMiniboss ? 6 : 5,
+          speed: 172,
+        };
+
+        if (e.isMiniboss) {
+          e.spiralAngle += 1;
+          for (const off of [-0.26, 0, 0.26]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 16,
+              angleToPlayer + off,
+              globSpd,
+              ENEMY_BULLET_RADII.magma_glob,
+              'magma_glob',
+              atk,
+              1.18,
+              splitSpec
+            );
+          }
+        } else if (e.isElite) {
+          for (const off of [-0.18, 0.18]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 14,
+              angleToPlayer + off,
+              globSpd,
+              ENEMY_BULLET_RADII.magma_glob,
+              'magma_glob',
+              atk,
+              1.22,
+              splitSpec
+            );
+          }
+        } else {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y + 12,
+            angleToPlayer,
+            globSpd,
+            ENEMY_BULLET_RADII.magma_glob,
+            'magma_glob',
+            atk,
+            1.25,
+            splitSpec
+          );
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
+    const drawH = drawW * aspect;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#7C2D12';
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
+/**
+ * Basalt Caracal: Volcanic marksman with blazing molten-amber laser telegraph firing
+ * high-velocity Slag Lances. Miniboss (Ash-Fang Sniper) fires 5-lance spreads.
+ */
+const magmaCaracalHandler: EnemyArchetypeHandler = {
+  kind: 'magma_caracal',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 21),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1600 : isElite ? 500 : 240),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.magma_caracal,
+  getInitialFireCooldown: () => 1.2 + Math.random() * 0.85,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 82 + Math.random() * 88),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    if (e.telegraphTimer > 0) {
+      e.vx *= 0.84;
+      e.vy *= 0.84;
+    } else {
+      const dx = e.targetX - e.x;
+      const dy = e.targetY - e.y;
+      const cap = e.isMiniboss ? 190 : 140;
+      e.vx = Math.max(-cap, Math.min(cap, dx * 2.4));
+      e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.y = isFlanker
+      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
+      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
+    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
+
+    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0.7 && e.telegraphTimer === 0) {
+        e.telegraphTimer = 0.7;
+        e.telegraphAngle = angleToPlayer;
+        soundEngine.playThermalCharge();
+      }
+      if (e.telegraphTimer > 0) {
+        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      }
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? 1.42
+          : Math.max(2.1, 2.95 - ctx.world.wave * 0.08);
+        const base = e.telegraphAngle;
+        e.telegraphTimer = 0;
+        const spd = Math.min(540, 425 + e.level * 3.8);
+        const atk = getScaledEnemyAttack('slag_lance', e.level, e.isElite || Boolean(e.isMiniboss));
+
+        if (e.isMiniboss) {
+          for (const off of [-0.22, -0.11, 0, 0.11, 0.22]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 22,
+              e.y + Math.sin(base) * 22,
+              base + off,
+              off === 0 ? spd * 1.08 : spd,
+              ENEMY_BULLET_RADII.slag_shard,
+              'slag_shard',
+              atk
+            );
+          }
+        } else if (e.isElite) {
+          for (const off of [-0.075, 0.075]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 20,
+              e.y + Math.sin(base) * 20,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.slag_shard,
+              'slag_shard',
+              atk
+            );
+          }
+        } else {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 20,
+            e.y + Math.sin(base) * 20,
+            base,
+            spd,
+            ENEMY_BULLET_RADII.slag_shard,
+            'slag_shard',
+            atk
+          );
+        }
+        e.targetX = 120 + Math.random() * (WORLD_W - 240);
+        e.targetY = 74 + Math.random() * 145;
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
+    if (e.telegraphTimer <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = projectileOutlines
+      ? 'rgba(253, 224, 71, 0.92)'
+      : 'rgba(251, 146, 60, 0.74)';
+    ctx.lineWidth = e.isMiniboss ? 3.2 : 2.1;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 950,
+      e.y + Math.sin(e.telegraphAngle) * 950
+    );
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
+    const drawW = drawH / aspect;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#9A3412';
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-10, -18);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-10, 18);
+    ctx.closePath();
+    ctx.fill();
+  },
+};
+
+// ==================== ACT 3 BOSS: IGNIS VON VULCAN ====================
+
+const bossIgnisHandler: EnemyArchetypeHandler = {
+  kind: 'boss_ignis',
+  isBoss: true,
+  usesFixedDropChance: true,
+  dealsBodyCollisionDamage: true,
+  getRadius: () => 70,
+  getScoreValue: () => 4200,
+  getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
+  getInitialFireCooldown: () => 1.5,
+
+  initSpawn() {
+    return {
+      x: WORLD_W * 0.5,
+      y: -96,
+      vx: 0,
+      vy: 62,
+      targetX: WORLD_W * 0.5,
+      targetY: 148,
+    };
+  },
+
+  update(e, ctx, dt) {
+    const world = ctx.world;
+    const hpRatio = e.hp / e.maxHp;
+    const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
+
+    if (nextPhase !== e.phase) {
+      e.phase = nextPhase;
+      soundEngine.playBossHorn();
+      world.shakeMagnitude = 11;
+      spawnFloatingText(
+        world,
+        e.x,
+        e.y + 74,
+        e.phase === 2 ? 'TECTONIC VENTING!' : 'CORE MELTDOWN!',
+        '#FB923C',
+        1.35
+      );
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 195);
+      if (e.phase === 2) {
+        ctx.spawnEnemy('magma_lynx', false, 'left');
+        ctx.spawnEnemy('magma_lynx', false, 'right');
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    // Timer-based Ember Lynx flanker respawns in Phase 2 & 3 once cleared
+    if (e.phase >= 2) {
+      const activeEscorts = world.enemies.filter(
+        (u) => u.id !== e.id && !ENEMY_ARCHETYPES[u.kind].isBoss
+      ).length;
+      if (activeEscorts === 0) {
+        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
+        if (e.escortRespawnTimer <= 0) {
+          ctx.spawnEnemy('magma_lynx', false, 'left');
+          ctx.spawnEnemy('magma_lynx', false, 'right');
+          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+          spawnFloatingText(world, e.x, e.y + 64, 'FORGE-GUARD INBOUND!', '#F97316', 1.1);
+        }
+      } else {
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.62) * 320;
+    const desiredY = 148 + Math.sin(e.stateTimer * 1.15) * 26;
+    const prevX = e.x;
+    const prevY = e.y;
+    e.x += (desiredX - e.x) * Math.min(1, 2.1 * dt);
+    e.y += (desiredY - e.y) * Math.min(1, 2.1 * dt);
+    e.vx = (e.x - prevX) / Math.max(0.001, dt);
+    e.vy = (e.y - prevY) / Math.max(0.001, dt);
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.62) * 0.08;
+
+    if (e.y < 60) return 'keep';
+
+    e.fireCooldown -= dt;
+    if (e.fireCooldown <= 0) {
+      const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
+      const globAtk = getScaledEnemyAttack('magma_glob', e.level);
+      const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
+      const fissureAtk = getScaledEnemyAttack('lava_fissure', e.level);
+      const prowX = e.x;
+      const prowY = e.y + 42;
+      const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+
+      if (e.phase === 1) {
+        // Phase 1 (Forge Barrage): Alternating 7-orb fan and twin bursting magma mortar shells + center lance
+        e.fireCooldown = 0.86;
+        e.spiralAngle += 1;
+        if (Math.floor(e.spiralAngle) % 2 === 0) {
+          const count = 7;
+          for (let k = 0; k < count; k += 1) {
+            const off = (k / (count - 1) - 0.5) * 1.22;
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              212,
+              ENEMY_BULLET_RADII.pyro_ring_orb,
+              'pyro_ring_orb',
+              spreadAtk
+            );
+          }
+        } else {
+          for (const off of [-0.28, 0.28]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              168,
+              ENEMY_BULLET_RADII.magma_glob,
+              'magma_glob',
+              globAtk,
+              1.25,
+              { style: 'pyro_ring_orb', count: 5, speed: 170 }
+            );
+          }
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            aimed,
+            290,
+            ENEMY_BULLET_RADII.slag_shard,
+            'slag_shard',
+            heavyAtk
+          );
+        }
+      } else if (e.phase === 2) {
+        // Phase 2 (Tectonic Venting): Rotating 8-spoke pyro ring + aimed lance + periodic telegraphed lava fissures
+        e.fireCooldown = 0.76;
+        e.spiralAngle += 0.32;
+        const volleyNum = Math.round(e.spiralAngle / 0.32);
+
+        for (let s = 0; s < 8; s += 1) {
+          const a = e.spiralAngle + (s / 8) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            e.x,
+            e.y + 12,
+            a,
+            184,
+            ENEMY_BULLET_RADII.pyro_ring_orb,
+            'pyro_ring_orb',
+            spreadAtk
+          );
+        }
+        spawnEnemyBullet(
+          world,
+          prowX,
+          prowY,
+          aimed,
+          296,
+          ENEMY_BULLET_RADII.slag_shard,
+          'slag_shard',
+          heavyAtk
+        );
+
+        // Telegraph 2 under-layer lava fissures every 3rd volley (capped at 4 concurrent)
+        if (volleyNum % 3 === 0 && world.lavaFissures.length <= 2) {
+          const leadX = Math.max(96, Math.min(WORLD_W - 96, world.player.x + world.player.vx * 0.45));
+          const leadY = Math.max(240, Math.min(WORLD_H - 76, world.player.y + world.player.vy * 0.45));
+          const flankSide = world.player.x > WORLD_W * 0.5 ? -1 : 1;
+          const flankX = Math.max(96, Math.min(WORLD_W - 96, leadX + flankSide * 190));
+          const flankY = Math.max(240, Math.min(WORLD_H - 76, leadY + (Math.random() - 0.5) * 110));
+          world.lavaFissures.push(
+            {
+              x: leadX,
+              y: leadY,
+              radius: 62,
+              age: 0,
+              duration: 1.5,
+              damage: fissureAtk.damage,
+              accuracy: fissureAtk.accuracy,
+            },
+            {
+              x: flankX,
+              y: flankY,
+              radius: 62,
+              age: 0,
+              duration: 1.5,
+              damage: fissureAtk.damage,
+              accuracy: fissureAtk.accuracy,
+            }
+          );
+          soundEngine.playThermalCharge();
+        }
+      } else {
+        // Phase 3 (Core Meltdown): Counter-rotating 10-spoke double-helix + 3-lance prow + tectonic fissures
+        e.fireCooldown = 0.66;
+        e.spiralAngle += 0.36;
+        const volleyNum = Math.round(e.spiralAngle / 0.36);
+
+        const spokes = 10;
+        for (let s = 0; s < spokes; s += 1) {
+          const a =
+            (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
+          const isLance = s % 2 === 0;
+          const style: EnemyBulletStyle = isLance ? 'slag_shard' : 'pyro_ring_orb';
+          spawnEnemyBullet(
+            world,
+            e.x,
+            e.y + 12,
+            a,
+            isLance ? 248 : 186,
+            ENEMY_BULLET_RADII[style],
+            style,
+            isLance ? heavyAtk : spreadAtk
+          );
+        }
+        for (const off of [-0.17, 0, 0.17]) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            aimed + off,
+            286,
+            ENEMY_BULLET_RADII.slag_shard,
+            'slag_shard',
+            heavyAtk
+          );
+        }
+
+        if (volleyNum % 3 === 0 && world.lavaFissures.length <= 2) {
+          const leadX = Math.max(96, Math.min(WORLD_W - 96, world.player.x + world.player.vx * 0.4));
+          const leadY = Math.max(240, Math.min(WORLD_H - 76, world.player.y + world.player.vy * 0.4));
+          const flankX = Math.max(
+            96,
+            Math.min(WORLD_W - 96, leadX + (world.player.x > WORLD_W * 0.5 ? -200 : 200))
+          );
+          const flankY = Math.max(240, Math.min(WORLD_H - 76, leadY - 60));
+          world.lavaFissures.push(
+            {
+              x: leadX,
+              y: leadY,
+              radius: 66,
+              age: 0,
+              duration: 1.4,
+              damage: fissureAtk.damage,
+              accuracy: fissureAtk.accuracy,
+            },
+            {
+              x: flankX,
+              y: flankY,
+              radius: 66,
+              age: 0,
+              duration: 1.4,
+              damage: fissureAtk.damage,
+              accuracy: fissureAtk.accuracy,
+            }
+          );
+          soundEngine.playThermalCharge();
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    const world = ctx.world;
+    world.hitstopTimer = 0.065;
+    world.shakeMagnitude = 15;
+    world.bossesDefeated += 1;
+    world.lavaFissures = [];
+    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    spawnExplosionParticles(world, e.x, e.y, '#F97316', 50);
+    spawnBlastRing(world, e.x, e.y, 140, '#FB923C', true);
+    spawnFloatingText(world, e.x, e.y - 24, 'VULCAN SHATTERED!', '#34D399', 1.45);
+
+    spawnCanonicalBossSpoils(
+      e,
+      ctx,
+      { dx: -28, dy: 14 },
+      { dx: 36, dy: 22 },
+      { dx: 0, dy: 56 },
+      true
+    );
+
+    world.bossLootWindowSec = 8.0;
+    world.victoryEmittedForBoss = false;
+    world.waveBannerText = 'Mantle Crucible Cleared — Collect Spoils!';
+    world.waveBannerTimer = 4.0;
+    return true;
+  },
+
+  drawSprite(ctx, e, sprite, flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const drawW = 250;
+    const drawH = drawW * aspect;
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+
+    if (e.phase >= 2) {
+      const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 ? 11 : 6)) * 0.1;
+      const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 136);
+      glowGrad.addColorStop(
+        0,
+        e.phase === 3 ? `rgba(249, 115, 22, ${pulse + 0.06})` : `rgba(234, 88, 12, ${pulse})`
+      );
+      glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(0, 4, 136, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    ctx.fillStyle = flash ? '#FFFFFF' : '#7C2D12';
+    ctx.strokeStyle = '#FB923C';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 72, 52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = e.phase === 3 ? '#FEF08A' : '#F97316';
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
 export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   tabby_scout: tabbyScoutHandler,
   calico_bomber: calicoBomberHandler,
@@ -1930,7 +2679,11 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   spider_skitter: spiderSkitterHandler,
   spider_weaver: spiderWeaverHandler,
   spider_fang: spiderFangHandler,
+  magma_lynx: magmaLynxHandler,
+  magma_tortie: magmaTortieHandler,
+  magma_caracal: magmaCaracalHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
   boss_arachne: bossArachneHandler,
+  boss_ignis: bossIgnisHandler,
 };

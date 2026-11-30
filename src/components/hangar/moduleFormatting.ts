@@ -28,25 +28,27 @@ export function formatModuleStat(mod: ModuleItem): string {
     if (rate && (mod.attackSpeedMult ?? 1) <= 0.72) {
       return `${mod.baseDamage} dmg · ${rate}`;
     }
-    const trait = mod.returnApexSec
-      ? 'Return'
-      : mod.mineTriggerRadius
-        ? 'Mine'
-        : mod.vortexRadius
-          ? 'Vortex'
-          : mod.critChance
-            ? `${Math.round(mod.critChance * 100)}% Crit`
-            : mod.zoneRadius
-              ? `${mod.zoneRadius}px Zone`
-              : mod.proximityRadius
-                ? 'Airburst'
-                : mod.igniteDuration
-                  ? 'Ignite'
-                  : mod.chainJumps
-                    ? `Chain ×${mod.chainJumps}`
-                    : mod.bounceDamageRamp
-                      ? 'Bounce+'
-                      : '';
+    const trait = mod.slagSplitCount
+      ? 'Scorch'
+      : mod.returnApexSec
+        ? 'Return'
+        : mod.mineTriggerRadius
+          ? 'Mine'
+          : mod.vortexRadius
+            ? 'Vortex'
+            : mod.critChance
+              ? `${Math.round(mod.critChance * 100)}% Crit`
+              : mod.zoneRadius
+                ? `${mod.zoneRadius}px Zone`
+                : mod.proximityRadius
+                  ? 'Airburst'
+                  : mod.igniteDuration
+                    ? 'Ignite'
+                    : mod.chainJumps
+                      ? `Chain ×${mod.chainJumps}`
+                      : mod.bounceDamageRamp
+                        ? 'Bounce+'
+                        : '';
     return trait ? `${mod.baseDamage} dmg · ${trait}` : `${mod.baseDamage} dmg`;
   }
 
@@ -78,6 +80,9 @@ export function formatModuleStat(mod: ModuleItem): string {
   if (mod.homingAdd) parts.push('Homing');
   if (mod.pierceAdd) parts.push(`+${mod.pierceAdd} Pierce`);
   if (mod.bounceAdd) parts.push(`+${mod.bounceAdd} Bounce`);
+  if (mod.burningBonusMult && mod.burningBonusMult > 0) {
+    parts.push(`+${Math.round(mod.burningBonusMult * 100)}% vs Burn`);
+  }
   if (parts.length < 2 && mod.aoeMult !== undefined && mod.aoeMult > 1.02) {
     parts.push(`+${Math.round((mod.aoeMult - 1) * 100)}% AoE`);
   }

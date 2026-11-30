@@ -1,6 +1,6 @@
 # Winghound — Automated Balance & Theorycraft Report
 
-> Generated automatically via `npm run balance` in **1197ms** · Evaluated **6406** builds + **10,000** 5-wave loot sorties directly through the production compilers.
+> Generated automatically via `npm run balance` in **4677ms** · Evaluated **7926** builds + **10,000** 5-wave loot sorties directly through the production compilers.
 
 ## Benchmark Enemy Level & HP Calibration
 - **Stage 1-1 Tabby Scout (Lv 1)**: 62 HP
@@ -26,12 +26,12 @@
 | PASS | Activated Cube Synergies beat unactivated grids & High-Output Plain builds reach A/S tier | Unact(0/9)=801 (B) < Plain(9H-O)=1248 (A) < Active(9/9)=1770 (A) |
 | PASS | Zero-start Wave 1 pilot (0 Cubes, 0 Relics) survives >= 6 Tabby Scout hits | Hull=100, ES=0, Wave1HitsToDie=7.1 |
 | PASS | Extensible 4×4 Power Cube Grid evaluates spatial Cube Synergies accurately | 4×4 cells=16, ActiveSynergies=15/15, Plain=1 |
-| PASS | 10× Item Level vs Rarity monotonicity: iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all 39 archetypes | 1161/1161 deterministic comparisons strictly monotonic (iLvl 1–60) |
-| PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 9/9 Relics verified level-agnostic & Legendary |
+| PASS | 10× Item Level vs Rarity monotonicity: iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all 41 archetypes | 1215/1215 deterministic comparisons strictly monotonic (iLvl 1–60) |
+| PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 10/10 Relics verified level-agnostic & Legendary |
 | PASS | 10× Act/Tier Level ↔ iLvl coupling: W1–5=Lv 1–10, W6–10=Lv 11–20, W21–25=Lv 41–50 | Waves 1–25 verified (W1=Lv1, W5=Lv10, W6=Lv11, W10=Lv20, W25=Lv50) · 135/135 drops matched tier iLvl |
-| PASS | 10,000-stage Tight Campaign Loot Economy: ~1–2 total drops/stage (0% mob Leg, per-stage diminishing) | Mob=1.81% (0 Leg), Elite=8.3%, Finale=1.06 (73.8% Ace+, 7.96% Act-Boss Relic), Total/Stage=1.66 |
+| PASS | 10,000-stage Tight Campaign Loot Economy: ~1–2 total drops/stage (0% mob Leg, per-stage diminishing) | Mob=1.83% (0 Leg), Elite=8.4%, Finale=1.06 (73.5% Ace+, 7.32% Act-Boss Relic), Total/Stage=1.67 |
 | PASS | 10× Gear-Up Curve (2.32× HP / 1.58× Dmg / 1.37× iLvl per 10 Lv): iLvl 1 falls off by Act 3 while geared builds hold | Lv1 Tabby=0.44s, iLvl1 vs Lv21 Tabby=2.4s (Geared Lv27=0.12s), iLvl1 vs Lv41 Tabby=12.7s, Naked Lv30/50 Heavy=0.88/0.35 hits, Lv20 Boss=8.4s, Lv50 Boss=3.2s (Mitigated=19 hits) |
-| PASS | All 9 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold | RVT, FLK, FLR, ARC, SAW, NAP(92->95px), GLV(Return +25%), MNE(Prox 50px), VTX(Pull 122->126px) |
+| PASS | All 10 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold | RVT, FLK, FLR, ARC, SAW, NAP(92->95px), GLV(+25%), MNE(50px), VTX(122->126px), MRT(3 slag, +22% Scorch) |
 | PASS | Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms | 2×HVY+NAP ST=105/SW=285 (Swarm Clear), Nova+HVY+NAP ST=44/SW=193 vs 2×HVY+RVT ST=134 & 2×HVY+SAW ST=131 |
 | PASS | Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag | Solo NAP=0.999s (1.00/s), Rapid+NAP=0.741s, Multi[ARC/NAP]=0.15s/0.969s (Fast=0.794s, Slow=1.126s), Trig[RVT→ARC vs RVT→NAP]=0.205s vs 0.474s |
 | PASS | Strict 10× Act-Band Weapon Slot Ladder: L1–10=3s, L21–30=4–5s, L41–50=6–7s, L61+ Pinnacle reaches 9–10s | L10=3-3s, L25=4-5s, L45=6-7s, L65 Leg max=10s (cap 10) |
@@ -44,13 +44,15 @@
 | PASS | Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→41 | EVA 420: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% · ARM 140: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% |
 | PASS | Unified iLvl Slot Bands Across All Chassis Archetypes (L25=4–5s, L45=6–7s) with distinct frame DPS | All frames: L25=4-5s, L45=6-7s · 4s Bulldog ST=1375 vs 4s Sopwith ST=1221 |
 | PASS | Endless Drop Density Normalization (W6+ throttled, W1–5 intact) & +15% Enemy Bullet Speed | Density[W1=1, W4=1, W6=0.56, W7=0.494, W12=0.37] · EndlessDiminish[1→0.35→0.08] · BulletSpd=1.15× |
-| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ rare) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=22.5% |
+| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ rare) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=23.3% |
 | PASS | Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>3 clean / >4 event) | A1=[] · A2=[hold_the_line,treasure_cat] · A3=[hold_the_line,treasure_cat,ace_squadron,flak_barrage] · Flood(4 clean=true, 4 ev=false, 5 ev=true) |
+| PASS | Act 3 Signature Kit: Magma Mortar + Thermal Overpressure combo & Obsidian Core Mantle (+18% ARM/Hull) | Mortar SW=494 -> Thermal+MRT→EXP→NAP SW=1486 · OVP Burn +30%→+47% · Mantle ARM 280→330, Hull 186→219 |
+| PASS | Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder | Act 3=molten_core (Lv 21–30, Boss=boss_ignis) · Unlocks A1=7 → A2=15 → A3=24 → A4=28/28 |
 
 ## 2. Automated Balance Alerts
 
 - **Alert**: On-Kill underperforms On-Hit in 3-slot Swarm (516 vs 575 DPS) — consider buffing On-Kill payload multiplier.
-- **Alert**: 107 explored mid/endgame builds saturate Overcharge (>350 proj/s); peak: GLV → KIL→ → 6× → PRC → MNE → KIL→ → 6× → ARC (1189/s).
+- **Alert**: 108 explored mid/endgame builds saturate Overcharge (>350 proj/s); peak: GLV → KIL→ → 6× → PRC → MNE → KIL→ → 6× → ARC (1189/s).
 - **Alert**: Unused module alert: "Homing Seeker" appeared in 0 / 120 top Single-Target & Swarm builds.
 - **Alert**: Dominant staple alert: "Piercing Tip" appears in 0/60 top ST and 50/60 top Swarm builds.
 
@@ -75,7 +77,7 @@
 | Endgame 8s Stress (iLvl 65) · Nova + Arc → Hit → Nova + Arc → Hit → Saw | **26208** (S+) | **464209** (S+) | 0.1s | 287/s | 3276/58026 | Swarm Clear |
 | Pinnacle 10s Boss (iLvl 65) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw | **701238** (S+) | **1479119** (S+) | 0s | 41/s | 70124/147912 | Balanced |
 
-## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · iLvl 1 · 3780 legal combos)
+## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · iLvl 1 · 5010 legal combos)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
@@ -110,7 +112,7 @@
 | 4 | 6× → 6× → FLR | **19** (D) | **80** (D) | 166.1s | 27/s | 6/27 | Swarm Clear |
 | 5 | 6× → 6× → ARC | **20** (D) | **100** (C) | 157.8s | 31/s | 7/33 | Swarm Clear |
 
-## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 45 · 1350 beam candidates)
+## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 45 · 1500 beam candidates)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
@@ -136,7 +138,7 @@
 | 7 | PRC → ARC → KIL→ → PRC → FLK | **716** (S+) | **303260** (S+) | 4.4s | 29/s | 143/60652 | Swarm Clear |
 | 8 | PRC → FLK → KIL→ → PRC → MNE | **575** (S+) | **293925** (S+) | 5.5s | 17/s | 115/58785 | Swarm Clear |
 
-## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 65 · 1260 beam candidates)
+## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 65 · 1400 beam candidates)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
@@ -167,25 +169,27 @@
 | Module | Kind | Top-60 ST | Top-60 Swarm | Status |
 | --- | --- | --- | --- | --- |
 | Rivet Bolt (`RVT`) | projectile | 23/60 | 0/60 | Boss Specialist |
-| Flak Canister (`FLK`) | projectile | 1/60 | 23/60 | Swarm Specialist |
+| Flak Canister (`FLK`) | projectile | 0/60 | 22/60 | Swarm Specialist |
 | Incendiary Flare (`FLR`) | projectile | 19/60 | 0/60 | Boss Specialist |
-| Arc Spark (`ARC`) | projectile | 6/60 | 4/60 | Healthy |
-| Sawtooth Disc (`SAW`) | projectile | 8/60 | 6/60 | Healthy |
+| Arc Spark (`ARC`) | projectile | 6/60 | 5/60 | Healthy |
+| Sawtooth Disc (`SAW`) | projectile | 8/60 | 5/60 | Boss Specialist |
 | Napalm Canister (`NAP`) | projectile | 5/60 | 2/60 | Boss Specialist |
 | Gyro-Glaive (`GLV`) | projectile | 0/60 | 33/60 | Swarm Specialist |
 | Clockwork Sky-Mine (`MNE`) | projectile | 0/60 | 45/60 | Swarm Specialist |
 | Magneto-Snare (`VTX`) | projectile | 5/60 | 0/60 | Boss Specialist |
-| Heavy Shot (`HVY`) | modifier | 41/60 | 6/60 | Boss Specialist |
+| Magma Mortar (`MGM`) | projectile | 1/60 | 1/60 | Healthy |
+| Heavy Shot (`HVY`) | modifier | 41/60 | 5/60 | Boss Specialist |
 | Homing Seeker (`HOM`) | modifier | 0/60 | 0/60 | Unused (Buff/Rework) |
 | Piercing Tip (`PRC`) | modifier | 0/60 | 50/60 | Dominant Staple |
 | Ricochet Rim (`RIC`) | modifier | 1/60 | 1/60 | Healthy |
 | Rapid Fire (`RPD`) | modifier | 18/60 | 3/60 | Boss Specialist |
-| Deadeye Lens (`CRT`) | modifier | 19/60 | 3/60 | Boss Specialist |
-| Sniper Choke (`CHK`) | modifier | 10/60 | 2/60 | Boss Specialist |
+| Deadeye Lens (`CRT`) | modifier | 18/60 | 3/60 | Boss Specialist |
+| Sniper Choke (`CHK`) | modifier | 10/60 | 3/60 | Boss Specialist |
 | Heavy Drift (`DRF`) | modifier | 10/60 | 7/60 | Healthy |
 | Splitting Fork (`FRK`) | modifier | 0/60 | 1/60 | Swarm Specialist |
+| Thermal Overpressure (`OVP`) | modifier | 0/60 | 1/60 | Swarm Specialist |
 | Double Shot (`2×`) | multicast | 0/60 | 3/60 | Swarm Specialist |
-| Triple Fan (`3×`) | multicast | 7/60 | 13/60 | Swarm Specialist |
+| Triple Fan (`3×`) | multicast | 7/60 | 11/60 | Swarm Specialist |
 | 6-Way Nova (`6×`) | multicast | 0/60 | 9/60 | Swarm Specialist |
 | On Hit (`HIT→`) | trigger | 0/60 | 2/60 | Swarm Specialist |
 | On Kill (`KIL→`) | trigger | 0/60 | 44/60 | Swarm Specialist |
@@ -229,15 +233,15 @@
 
 ## 10. Simulated 5-Wave Tight Loot Economy (10,000 Sorties)
 
-> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.66** (plus **7.96%** chance for a timeless Boss Relic).
+> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.67** (plus **7.32%** chance for a timeless Boss Relic).
 
 | Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Regular Squadron (24 kills) | 1.81% | 0.44 | 79.2% | 19.1% | 1.7% | 0% | Boss Tier |
-| Elite Ace (2 kills) | 8.3% | 0.17 | 25.6% | 54.7% | 17.2% | 2.5% | Boss Tier |
-| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.3% | 61.1% | 12.7% | Boss Tier |
-| Boss Bonus Spoil (35% roll) | 35.0% | 0.06 | 12.6% | 55.5% | 27.3% | 4.5% | Boss Tier |
-| Boss Timeless Relic Roll | 7.96% | 0.08 | — | — | — | 100.0% | Timeless |
+| Regular Squadron (24 kills) | 1.83% | 0.44 | 77.8% | 20.4% | 1.8% | 0% | Boss Tier |
+| Elite Ace (2 kills) | 8.4% | 0.17 | 28.1% | 53.9% | 16.3% | 1.7% | Boss Tier |
+| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.5% | 61.4% | 12.1% | Boss Tier |
+| Boss Bonus Spoil (35% roll) | 35.0% | 0.06 | 14.9% | 52.5% | 27.7% | 5% | Boss Tier |
+| Boss Timeless Relic Roll | 7.32% | 0.07 | — | — | — | 100.0% | Timeless |
 
 ## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)
 
@@ -248,5 +252,5 @@
 | Stage 1-1 | Tabby Scout (Act 1 Start) | **Lv 1** (drops iLvl 1) | 62 HP | 14 dmg / 420 acc | Starter 3s · Std iLvl 1 | **0.4s** (141 DPS) | **100 EHP** (0 cubes) |
 | Stage 1-4 | Baron von Whiskers (Act 1 Boss) | **Lv 10** (drops iLvl 10) | 3156 HP | 45 dmg / 528 acc | Act 1 3s · Brass iLvl 7 | **17.4s** (181 DPS) | **160 EHP** (3 cubes) |
 | Stage 2-4 | Arachne von Silk (Act 2 Boss) | **Lv 20** (drops iLvl 20) | 8659 HP | 74 dmg / 859 acc | Act 2 4s · Brass iLvl 17 | **17.6s** (491 DPS) | **290 EHP** (4 cubes) |
-| Stage 3-4 | Baron Mk.2 (Act 3 Boss) | **Lv 30** (drops iLvl 30) | 16989 HP | 113 dmg / 1319 acc | Act 3 5s · Ace iLvl 27 | **9.3s** (1820 DPS) | **964 EHP** (6 cubes) |
+| Stage 3-4 | Ignis von Vulcan (Act 3 Boss) | **Lv 30** (drops iLvl 30) | 22040 HP | 121 dmg / 1375 acc | Act 3 5s · Ace iLvl 27 | **13.3s** (1655 DPS) | **1174 EHP** (6 cubes) |
 | Stage 5-4 | Baron Mk.3 (Act 5 Boss) | **Lv 50** (drops iLvl 50) | 91444 HP | 282 dmg / 3292 acc | Act 5 8s · Leg iLvl 47 | **3.2s** (28779 DPS) | **6363 EHP** (9 cubes) |

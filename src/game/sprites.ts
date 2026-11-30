@@ -7,7 +7,10 @@ export type EnemyBulletStyle =
   | 'boss_diamond'
   | 'venom_orb'
   | 'silk_bolus'
-  | 'crystal_fang';
+  | 'crystal_fang'
+  | 'magma_glob'
+  | 'slag_shard'
+  | 'pyro_ring_orb';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -17,9 +20,13 @@ export type UnitSpriteKey =
   | 'spider_skitter'
   | 'spider_weaver'
   | 'spider_fang'
+  | 'magma_lynx'
+  | 'magma_tortie'
+  | 'magma_caracal'
   | 'treasure_cat'
   | 'boss_zeppelin'
-  | 'boss_arachne';
+  | 'boss_arachne'
+  | 'boss_ignis';
 
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
@@ -101,6 +108,30 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_arachne: {
     src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  magma_lynx: {
+    src: './src/assets/images/magma_lynx_cat_1796036791907.jpg',
+    maxDim: 256,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  magma_tortie: {
+    src: './src/assets/images/magma_tortie_cat_1796036795578.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  magma_caracal: {
+    src: './src/assets/images/magma_caracal_cat_1796036794153.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.58,
+  },
+  boss_ignis: {
+    src: './src/assets/images/boss_ignis_vulcan_1796036794978.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -317,6 +348,16 @@ function tracePlayerShapePath(
     const r = overcharged ? 8.4 : 7.0;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
+  } else if (type === 'mortar') {
+    // Heavy octagonal cast-iron slag crucible shell
+    const r = overcharged ? 8.8 : 7.4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
   } else {
     const r = overcharged ? 9.5 : 8;
     ctx.beginPath();
@@ -374,6 +415,10 @@ function bakePlayerStamp(
     glow.addColorStop(0, 'rgba(125, 211, 252, 0.92)');
     glow.addColorStop(0.5, 'rgba(56, 189, 248, 0.4)');
     glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  } else if (type === 'mortar') {
+    glow.addColorStop(0, 'rgba(253, 186, 116, 0.96)');
+    glow.addColorStop(0.52, 'rgba(249, 115, 22, 0.48)');
+    glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
   } else {
     glow.addColorStop(0, 'rgba(252, 211, 77, 0.9)');
     glow.addColorStop(0.5, 'rgba(217, 119, 6, 0.35)');
@@ -503,6 +548,22 @@ function bakePlayerStamp(
     ctx.beginPath();
     ctx.arc(0, 0, 2.7, 0, Math.PI * 2);
     ctx.fill();
+  } else if (type === 'mortar') {
+    // Heavy cast-iron slag crucible shell with glowing molten fissures
+    ctx.fillStyle = overcharged ? '#059669' : '#292524';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = overcharged ? '#A7F3D0' : '#FB923C';
+    ctx.lineWidth = 1.65;
+    ctx.stroke();
+    ctx.fillStyle = '#F97316';
+    ctx.beginPath();
+    ctx.arc(0, 0, overcharged ? 4.8 : 4.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Sawtooth steel disc
     ctx.fillStyle = overcharged ? '#6EE7B7' : '#E2E8F0';
@@ -531,10 +592,10 @@ function traceEnemyShapePath(
   ctx: CanvasRenderingContext2D,
   style: EnemyBulletStyle
 ): void {
-  if (style === 'crimson_orb' || style === 'venom_orb') {
+  if (style === 'crimson_orb' || style === 'venom_orb' || style === 'pyro_ring_orb') {
     ctx.beginPath();
     ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
-  } else if (style === 'magenta_needle' || style === 'crystal_fang') {
+  } else if (style === 'magenta_needle' || style === 'crystal_fang' || style === 'slag_shard') {
     ctx.beginPath();
     ctx.moveTo(9.8, 0);
     ctx.lineTo(-3, -4.1);
@@ -544,6 +605,9 @@ function traceEnemyShapePath(
   } else if (style === 'amber_yarn' || style === 'silk_bolus') {
     ctx.beginPath();
     ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+  } else if (style === 'magma_glob') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
   } else {
     ctx.beginPath();
     ctx.moveTo(8.5, 0);
@@ -585,6 +649,18 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0, 'rgba(244, 114, 182, 0.95)');
     glow.addColorStop(0.55, 'rgba(192, 38, 211, 0.46)');
     glow.addColorStop(1, 'rgba(192, 38, 211, 0)');
+  } else if (style === 'magma_glob') {
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
+    glow.addColorStop(0.52, 'rgba(249, 115, 22, 0.5)');
+    glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  } else if (style === 'slag_shard') {
+    glow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+    glow.addColorStop(0.55, 'rgba(251, 146, 60, 0.46)');
+    glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  } else if (style === 'pyro_ring_orb') {
+    glow.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
+    glow.addColorStop(0.55, 'rgba(239, 68, 68, 0.46)');
+    glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
     glow.addColorStop(0.55, 'rgba(225, 29, 72, 0.45)');
@@ -676,6 +752,51 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'magma_glob') {
+    // High-contrast molten slag mortar sphere: dark basalt rim + incandescent orange + white-gold core
+    ctx.fillStyle = '#F97316';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1C1917';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.1, 0.2, 2.7);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'slag_shard') {
+    // Crisp high-contrast yellow-white basalt-edged lance
+    ctx.fillStyle = '#FDE047';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#451A03';
+    ctx.lineWidth = 1.35;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(6.8, 0);
+    ctx.lineTo(-1, -1.9);
+    ctx.lineTo(-4.8, 0);
+    ctx.lineTo(-1, 1.9);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'pyro_ring_orb') {
+    // Incandescent amber-crimson orb with dark obsidian halo so it pops cleanly over molten floor
+    ctx.fillStyle = '#EF4444';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1C1917';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.3, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
@@ -714,6 +835,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     'glaive',
     'mine',
     'vortex',
+    'mortar',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
@@ -735,6 +857,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     venom_orb: bakeEnemyStamp('venom_orb', false),
     silk_bolus: bakeEnemyStamp('silk_bolus', false),
     crystal_fang: bakeEnemyStamp('crystal_fang', false),
+    magma_glob: bakeEnemyStamp('magma_glob', false),
+    slag_shard: bakeEnemyStamp('slag_shard', false),
+    pyro_ring_orb: bakeEnemyStamp('pyro_ring_orb', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -745,6 +870,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     venom_orb: bakeEnemyStamp('venom_orb', true),
     silk_bolus: bakeEnemyStamp('silk_bolus', true),
     crystal_fang: bakeEnemyStamp('crystal_fang', true),
+    magma_glob: bakeEnemyStamp('magma_glob', true),
+    slag_shard: bakeEnemyStamp('slag_shard', true),
+    pyro_ring_orb: bakeEnemyStamp('pyro_ring_orb', true),
   };
 
   const units = createUnitSprites();
