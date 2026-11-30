@@ -76,6 +76,7 @@ export function renderGameWorld(
   renderSkyArena(ctx, world, biome);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
   renderLavaFissures(ctx, world);
+  renderRuneSeals(ctx, world);
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
@@ -260,6 +261,60 @@ function renderSkyArena(
     ctx.lineTo(WORLD_W - 104, 532);
     ctx.stroke();
     ctx.restore();
+  } else if (biome.style === 'sanctum') {
+    // Charred gothic cathedral ruin ledges along extreme edges + subtle tarnished-brass summoning compass
+    ctx.save();
+    // Subtle tarnished-brass gothic octagon ring inside center compass
+    ctx.strokeStyle = 'rgba(217, 119, 6, 0.08)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      const rx = WORLD_W * 0.5 + Math.cos(a) * 155;
+      const ry = WORLD_H * 0.5 + Math.sin(a) * 155;
+      if (k === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    // Crumbling dark-stone gothic arch ledges framing top/bottom edges (60% calm dark playfield)
+    ctx.fillStyle = 'rgba(26, 12, 10, 0.55)';
+    ctx.strokeStyle = 'rgba(220, 38, 38, 0.22)';
+    ctx.lineWidth = 1.2;
+    const pillars = [
+      [110, 0, 74, 30],
+      [420, 0, 68, 22],
+      [860, 0, 68, 22],
+      [1170, 0, 74, 30],
+      [130, WORLD_H, 76, -26],
+      [1150, WORLD_H, 76, -26],
+    ];
+    for (const [cx, cy, w, h] of pillars) {
+      ctx.beginPath();
+      ctx.moveTo(cx - w, cy);
+      ctx.lineTo(cx - w * 0.72, cy + h);
+      ctx.lineTo(cx - w * 0.22, cy + h * 0.65);
+      ctx.lineTo(cx + w * 0.22, cy + h * 0.65);
+      ctx.lineTo(cx + w * 0.72, cy + h);
+      ctx.lineTo(cx + w, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Subtle glowing crimson cathedral floor cracks in outer corners
+    ctx.strokeStyle = 'rgba(220, 38, 38, 0.16)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, 210);
+    ctx.lineTo(44, 232);
+    ctx.lineTo(78, 218);
+    ctx.moveTo(WORLD_W, 470);
+    ctx.lineTo(WORLD_W - 48, 492);
+    ctx.lineTo(WORLD_W - 86, 476);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -317,6 +372,103 @@ function renderLavaFissures(
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(0, 0, f.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function renderRuneSeals(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.runeSeals.length === 0) return;
+  for (const s of world.runeSeals) {
+    const t = Math.max(0, Math.min(1, s.age / s.duration));
+    ctx.save();
+    ctx.translate(s.x, s.y);
+
+    if (s.isBoneCage) {
+      const armed = s.age >= 0.65;
+      const gate = s.gateAngle ?? 0;
+      const gateHalf = 0.49;
+
+      // Subtle dark interior tint
+      ctx.fillStyle = armed ? 'rgba(127, 29, 29, 0.12)' : 'rgba(127, 29, 29, 0.06)';
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two curved solid crimson-bone perimeter barrier arcs (leaving 2 wide 56° open exit gates!)
+      ctx.strokeStyle = armed ? '#FEF3C7' : 'rgba(254, 243, 199, 0.5)';
+      ctx.lineWidth = armed ? 6.5 : 3.2;
+      ctx.lineCap = 'round';
+      for (const base of [gate, gate + Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius, base + gateHalf, base + Math.PI - gateHalf);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = armed ? '#DC2626' : 'rgba(220, 38, 38, 0.45)';
+      ctx.lineWidth = armed ? 2.8 : 1.5;
+      for (const base of [gate, gate + Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius, base + gateHalf, base + Math.PI - gateHalf);
+        ctx.stroke();
+      }
+
+      // Bright emerald-gold safe exit gate chevrons so players instantly spot the two exits
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([5, 5]);
+      for (const g of [gate, gate + Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius, g - gateHalf * 0.82, g + gateHalf * 0.82);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+      continue;
+    }
+
+    // Standard Blood-Sigil Warlock delayed brimstone rune circle
+    const urgent = t > 0.72;
+    const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, s.radius);
+    grad.addColorStop(0, `rgba(220, 38, 38, ${(0.14 + t * 0.24).toFixed(2)})`);
+    grad.addColorStop(0.68, `rgba(153, 27, 27, ${(0.08 + t * 0.14).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(69, 10, 10, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating gothic inner rune triangle
+    ctx.save();
+    ctx.rotate(world.totalTime * 1.4);
+    ctx.strokeStyle = urgent ? 'rgba(254, 243, 199, 0.85)' : 'rgba(248, 113, 113, 0.56)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k += 1) {
+      const a = (k / 3) * Math.PI * 2;
+      const rx = Math.cos(a) * s.radius * 0.68;
+      const ry = Math.sin(a) * s.radius * 0.68;
+      if (k === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // Expanding inner pulse + crisp countdown arc
+    ctx.strokeStyle = urgent ? 'rgba(254, 243, 199, 0.85)' : 'rgba(220, 38, 38, 0.62)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(6, s.radius * t), 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = urgent ? '#FEF3C7' : '#F87171';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
@@ -736,6 +888,25 @@ function renderEnemies(
       ctx.restore();
     }
 
+    // Sundered crimson-ivory sigil ring beneath targets vulnerable to all damage (Soul-Shard Lance feedback)
+    if (e.sunderTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = 'rgba(253, 164, 175, 0.78)';
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 13,
+        world.totalTime * 2.1,
+        world.totalTime * 2.1 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const sprite = atlas.units[e.kind];
     const flash = e.hitFlash > 0;
 
@@ -1064,17 +1235,32 @@ function renderPlayerBullets(
     if (!b.active) continue;
 
     if (b.isShrapnel) {
-      // Crisp tapered brass shrapnel splinter from Flak airburst
+      // Crisp tapered splinter (crimson-ivory diamond for Soul-Shard Bone-Wisps, brass for Flak shrapnel)
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
-      ctx.fillStyle = '#FDE68A';
-      ctx.beginPath();
-      ctx.moveTo(5.5, 0);
-      ctx.lineTo(-3.5, -1.8);
-      ctx.lineTo(-3.5, 1.8);
-      ctx.closePath();
-      ctx.fill();
+      if (b.projectileType === 'soul_lance') {
+        ctx.fillStyle = '#FDA4AF';
+        ctx.beginPath();
+        ctx.moveTo(6.5, 0);
+        ctx.lineTo(0, -2.5);
+        ctx.lineTo(-4.8, 0);
+        ctx.lineTo(0, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(1, 0, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#FDE68A';
+        ctx.beginPath();
+        ctx.moveTo(5.5, 0);
+        ctx.lineTo(-3.5, -1.8);
+        ctx.lineTo(-3.5, 1.8);
+        ctx.closePath();
+        ctx.fill();
+      }
       if (world.projectileOutlines) {
         ctx.strokeStyle = 'rgba(74, 222, 128, 0.62)';
         ctx.lineWidth = 1.1;
@@ -1189,7 +1375,9 @@ function renderEnemyBullets(
       b.style === 'venom_orb' ||
       b.style === 'silk_bolus' ||
       b.style === 'magma_glob' ||
-      b.style === 'pyro_ring_orb'
+      b.style === 'pyro_ring_orb' ||
+      b.style === 'hell_ember' ||
+      b.style === 'crimson_bolt'
     ) {
       ctx.drawImage(stamp, b.x - half, b.y - half);
     } else {

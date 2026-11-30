@@ -1,7 +1,9 @@
 import { soundEngine } from './audio';
 import { MAX_CHAIN_DEPTH } from './chainCompiler';
+import { getScaledEnemyAttack } from './defenseCompiler';
 import {
   CELL_SIZE,
+  ENEMY_BULLET_RADII,
   EnemyUnit,
   EngineWorldState,
   findNearestEnemy,
@@ -17,6 +19,7 @@ import {
   PlayerBullet,
   spawnArcBolt,
   spawnBlastRing,
+  spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFireZone,
   spawnParticle,
@@ -192,6 +195,11 @@ export function emitCastNode(
     slot.slagDamageMult = node.slagDamageMult;
     slot.scorchedDuration = node.scorchedDuration;
     slot.scorchedBonusMult = node.scorchedBonusMult;
+    slot.sunderDuration = node.sunderDuration;
+    slot.sunderBonusMult = node.sunderBonusMult;
+    slot.wispCount = node.wispCount;
+    slot.wispDamageMult = node.wispDamageMult;
+    slot.bounceTriggersUsed = 0;
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
     slot.triggers = node.triggers;
@@ -235,6 +243,121 @@ function fireExpireTriggers(
       fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId);
     }
   }
+}
+
+function fireBounceTriggers(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  aimAngle: number
+): void {
+  if (b.isShrapnel || b.triggers.length === 0) return;
+  for (const trig of b.triggers) {
+    if (trig.event !== 'onBounce') continue;
+    const cap = Math.max(1, trig.maxBounceTriggers ?? 2);
+    if (b.bounceTriggersUsed >= cap) continue;
+    b.bounceTriggersUsed += 1;
+    const target = findNearestEnemy(world, b.x, b.y, -1);
+    const resolvedAim = target
+      ? Math.atan2(target.y - b.y, target.x - b.x)
+      : aimAngle;
+    fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1);
+    spawnExplosionParticles(world, b.x, b.y, '#F43F5E', 6);
+  }
+}
+
+function spawnSoulWisps(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  originX: number,
+  originY: number,
+  ignoreEnemyId: number
+): void {
+  const count = Math.max(0, Math.min(3, b.wispCount));
+  if (count <= 0 || b.wispDamageMult <= 0) return;
+  const wispDmg = Math.max(2, Math.round(b.damage * b.wispDamageMult));
+
+  for (let w = 0; w < count; w += 1) {
+    if (world.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
+    const slot = acquirePlayerBullet(world);
+    if (!slot) break;
+    world.spawnsThisFrame += 1;
+
+    const spreadAngle =
+      b.angle + (w === 0 ? -0.65 : 0.65) + (Math.random() - 0.5) * 0.25;
+    const wispSpd = 540 + Math.random() * 60;
+
+    slot.active = true;
+    slot.x = originX;
+    slot.y = originY;
+    slot.angle = spreadAngle;
+    slot.launchAngle = spreadAngle;
+    slot.speed = wispSpd;
+    slot.baseSpeed = wispSpd;
+    slot.vx = Math.cos(spreadAngle) * wispSpd;
+    slot.vy = Math.sin(spreadAngle) * wispSpd;
+    slot.radius = 3.8;
+    slot.damage = wispDmg;
+    slot.baseDamage = wispDmg;
+    slot.pierce = 0;
+    slot.bounces = 0;
+    slot.bounceStacks = 0;
+    slot.homing = 8.5;
+    slot.lifetime = 0.85;
+    slot.age = 0;
+    slot.explosionRadius = 0;
+    slot.projectileType = 'soul_lance';
+    slot.isShrapnel = true;
+    slot.critChance = 0;
+    slot.critMult = 1;
+    slot.accelMult = 0;
+    slot.proximityRadius = 0;
+    slot.shrapnelCount = 0;
+    slot.shrapnelDamageMult = 0;
+    slot.igniteDpsMult = 0;
+    slot.igniteDuration = 0;
+    slot.burningBonusMult = 0;
+    slot.chainJumps = 0;
+    slot.chainRange = 0;
+    slot.chainFalloff = 0.75;
+    slot.loneBonusMult = 0;
+    slot.bounceDamageRamp = 0;
+    slot.bounceSpeedRamp = 0;
+    slot.maxBounceStacks = 0;
+    slot.zoneRadius = 0;
+    slot.zoneDuration = 0;
+    slot.zoneDpsMult = 0;
+    slot.returnApexSec = 0;
+    slot.returnDamageBonus = 0;
+    slot.hasReversed = false;
+    slot.mineArmDelay = 0;
+    slot.mineTriggerRadius = 0;
+    slot.mineArmed = false;
+    slot.vortexRadius = 0;
+    slot.vortexDuration = 0;
+    slot.vortexPullSpeed = 0;
+    slot.vortexDpsMult = 0;
+    slot.vortexBossBonusMult = 0;
+    slot.forkCount = 0;
+    slot.forkDamageMult = 0;
+    slot.forkDepth = 1;
+    slot.slagSplitCount = 0;
+    slot.slagDamageMult = 0;
+    slot.scorchedDuration = 0;
+    slot.scorchedBonusMult = 0;
+    slot.sunderDuration = 0;
+    slot.sunderBonusMult = 0;
+    slot.wispCount = 0;
+    slot.wispDamageMult = 0;
+    slot.bounceTriggersUsed = 0;
+    slot.depth = b.depth;
+    slot.overchargeLevel = b.overchargeLevel;
+    slot.triggers = [];
+    slot.timerFired = true;
+    slot.expireFired = true;
+    slot.onKillProcs = 0;
+    slot.lastHitEnemyId = ignoreEnemyId;
+  }
+  spawnExplosionParticles(world, originX, originY, '#FFE4E6', 6);
 }
 
 const MAX_ON_KILL_PROCS_PER_BULLET = 4;
@@ -358,6 +481,11 @@ function spawnForkChildren(
     slot.slagDamageMult = 0;
     slot.scorchedDuration = b.scorchedDuration;
     slot.scorchedBonusMult = b.scorchedBonusMult;
+    slot.sunderDuration = b.sunderDuration;
+    slot.sunderBonusMult = b.sunderBonusMult;
+    slot.wispCount = 0;
+    slot.wispDamageMult = 0;
+    slot.bounceTriggersUsed = 0;
     slot.depth = b.depth;
     slot.overchargeLevel = b.overchargeLevel;
     slot.triggers = [];
@@ -471,6 +599,11 @@ function detonateFlakAirburst(
       slot.slagDamageMult = 0;
       slot.scorchedDuration = 0;
       slot.scorchedBonusMult = 0;
+      slot.sunderDuration = 0;
+      slot.sunderBonusMult = 0;
+      slot.wispCount = 0;
+      slot.wispDamageMult = 0;
+      slot.bounceTriggersUsed = 0;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
       slot.triggers = [];
@@ -698,6 +831,11 @@ function detonateMagmaMortar(
       slot.slagDamageMult = 0;
       slot.scorchedDuration = 0;
       slot.scorchedBonusMult = 0;
+      slot.sunderDuration = 0;
+      slot.sunderBonusMult = 0;
+      slot.wispCount = 0;
+      slot.wispDamageMult = 0;
+      slot.bounceTriggersUsed = 0;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
       slot.triggers = [];
@@ -741,7 +879,8 @@ function performArcChainLightning(
 
     visited.add(best.id);
     currentDmg = Math.max(2, Math.round(currentDmg * b.chainFalloff));
-    best.hp -= currentDmg;
+    const sunderAmp = best.sunderTimer > 0 ? 1 + best.sunderBonus : 1;
+    best.hp -= Math.max(2, Math.round(currentDmg * sunderAmp));
     best.hitFlash = 0.08;
     spawnArcBolt(world, fromX, fromY, best.x, best.y, b.overchargeLevel > 0);
     spawnExplosionParticles(world, best.x, best.y, '#38BDF8', 4);
@@ -781,9 +920,40 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + b.burningBonusMult));
   }
 
+  // 2b. Universal Sunder vulnerability (applied by Soul-Shard Lance)
+  if (e.sunderTimer > 0 && e.sunderBonus > 0) {
+    hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
+  }
+
   e.hp -= hitDamage;
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
+
+  // Rakan-hiss the Cursed (Act 4-1 Miniboss): emits 3 short-CD retaliatory spark-bolts when struck!
+  if (
+    e.kind === 'hell_imp' &&
+    e.isMiniboss &&
+    e.hp > 0 &&
+    (e.retaliationCooldown ?? 0) <= 0
+  ) {
+    e.retaliationCooldown = 1.15;
+    const sparkAtk = getScaledEnemyAttack('warlock_bolt', e.level, true);
+    const toPlayer = Math.atan2(world.player.y - e.y, world.player.x - e.x);
+    for (let s = -1; s <= 1; s += 1) {
+      spawnEnemyBullet(
+        world,
+        e.x,
+        e.y,
+        toPlayer + s * 0.42,
+        195,
+        ENEMY_BULLET_RADII.crimson_bolt,
+        'crimson_bolt',
+        { ...sparkAtk, damage: Math.round(sparkAtk.damage * 0.72) },
+        3.2
+      );
+    }
+    spawnExplosionParticles(world, e.x, e.y, '#FCA5A5', 6);
+  }
 
   if (isCrit) {
     spawnExplosionParticles(world, b.x, b.y, '#FEF08A', 9);
@@ -794,12 +964,12 @@ function applyBulletHit(
       world,
       b.x,
       b.y,
-      b.overchargeLevel > 0 ? '#34D399' : '#FCD34D',
+      b.overchargeLevel > 0 ? '#34D399' : b.projectileType === 'soul_lance' ? '#FDA4AF' : '#FCD34D',
       b.overchargeLevel > 0 ? 7 : 4
     );
   }
 
-  // 3. Incendiary Flare / Magma Mortar: Apply/refresh Ignite DoT and Scorched fire-vulnerability
+  // 3. Incendiary Flare / Magma Mortar / Soul-Shard Lance status debuffs
   if (!b.isShrapnel && b.igniteDpsMult > 0 && b.igniteDuration > 0 && e.hp > 0) {
     const igniteDps = hitDamage * b.igniteDpsMult;
     e.igniteDps = Math.max(e.igniteDps, igniteDps);
@@ -808,6 +978,10 @@ function applyBulletHit(
   if (!b.isShrapnel && b.scorchedDuration > 0 && b.scorchedBonusMult > 0 && e.hp > 0) {
     e.scorchedTimer = Math.max(e.scorchedTimer, b.scorchedDuration);
     e.scorchedBonus = Math.max(e.scorchedBonus, b.scorchedBonusMult);
+  }
+  if (!b.isShrapnel && b.sunderDuration > 0 && b.sunderBonusMult > 0 && e.hp > 0) {
+    e.sunderTimer = Math.max(e.sunderTimer, b.sunderDuration);
+    e.sunderBonus = Math.max(e.sunderBonus, b.sunderBonusMult);
   }
 
   const handleBulletKill = (victim: EnemyUnit): void => {
@@ -869,6 +1043,11 @@ function applyBulletHit(
   // 6. Splitting Fork: spawn 2 angled daughter rounds on first impact (strict depth-1 guard)
   if (!b.isShrapnel && b.forkCount > 0 && b.forkDepth < 1) {
     spawnForkChildren(world, b, e);
+  }
+
+  // 6b. Soul-Shard Lance Bone-Wisps on Crit or Direct Kill
+  if (!b.isShrapnel && b.wispCount > 0 && (isCrit || e.hp <= 0)) {
+    spawnSoulWisps(world, b, e.x, e.y, e.hp <= 0 ? e.id : -1);
   }
 
   // 7. Fire On-Hit & On-Crit triggers (never micro-shrapnel)
@@ -937,6 +1116,8 @@ export function updatePlayerBullets(
           }
           b.speed = b.baseSpeed * 0.45;
           spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
+          // Glaive return apex counts as a rebound event for On-Bounce triggers!
+          fireBounceTriggers(world, b, b.angle);
         } else {
           const t = Math.min(1, b.age / b.returnApexSec);
           b.speed = b.baseSpeed * Math.max(0.08, 1 - 0.92 * t * t);
@@ -1046,6 +1227,7 @@ export function updatePlayerBullets(
       } else {
         spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 4);
       }
+      fireBounceTriggers(world, b, b.angle);
     }
 
     // Spatial hash collision lookup (O(1) cell lookup!)
@@ -1213,7 +1395,8 @@ export function updateFireZonesAndStatus(
         e.hp <= 0 ||
         e.kind === 'boss_zeppelin' ||
         e.kind === 'boss_arachne' ||
-        e.kind === 'boss_ignis'
+        e.kind === 'boss_ignis' ||
+        e.kind === 'boss_purrdition'
       ) {
         continue;
       }
@@ -1260,7 +1443,8 @@ export function updateFireZonesAndStatus(
             const isActBoss =
               e.kind === 'boss_zeppelin' ||
               e.kind === 'boss_arachne' ||
-              e.kind === 'boss_ignis';
+              e.kind === 'boss_ignis' ||
+              e.kind === 'boss_purrdition';
             const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
             const d = vz.dps * bossMult;
             if (d >= top1) {
@@ -1276,10 +1460,10 @@ export function updateFireZonesAndStatus(
           }
         }
         if (top1 > 0) {
-          const effectiveDps = Math.min(
-            top1 * NAPALM_OVERLAP_CAP,
-            top1 + top2 * 0.3 + top3 * 0.15
-          );
+          const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
+          const effectiveDps =
+            Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
+            sunderMult;
           const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
           e.hp -= tickDmg;
           e.hitFlash = Math.max(e.hitFlash, 0.035);
@@ -1295,8 +1479,12 @@ export function updateFireZonesAndStatus(
     const e = world.enemies[i];
     if (e.hp <= 0) continue;
 
-    // 0. Magma Mortar Scorched fire-vulnerability debuff timer
+    // 0. Scorched fire-vulnerability, Sunder universal-vulnerability, & retaliation cooldown decay
     const scorchedMult = e.scorchedTimer > 0 ? 1 + e.scorchedBonus : 1;
+    const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
+    if ((e.retaliationCooldown ?? 0) > 0) {
+      e.retaliationCooldown = Math.max(0, (e.retaliationCooldown ?? 0) - dt);
+    }
     if (e.scorchedTimer > 0) {
       e.scorchedTimer = Math.max(0, e.scorchedTimer - dt);
       if (Math.random() < dt * 4.5) {
@@ -1316,8 +1504,14 @@ export function updateFireZonesAndStatus(
         e.scorchedBonus = 0;
       }
     }
+    if (e.sunderTimer > 0) {
+      e.sunderTimer = Math.max(0, e.sunderTimer - dt);
+      if (e.sunderTimer <= 0) {
+        e.sunderBonus = 0;
+      }
+    }
 
-    // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched!)
+    // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched & Sunder!)
     if (e.igniteTimer > 0) {
       e.igniteTimer = Math.max(0, e.igniteTimer - dt);
       e.igniteTickAccum += dt;
@@ -1338,7 +1532,7 @@ export function updateFireZonesAndStatus(
         e.igniteTickAccum -= NAPALM_TICK_INTERVAL;
         const burnDmg = Math.max(
           1,
-          Math.round(e.igniteDps * scorchedMult * NAPALM_TICK_INTERVAL)
+          Math.round(e.igniteDps * scorchedMult * sunderMult * NAPALM_TICK_INTERVAL)
         );
         e.hp -= burnDmg;
         e.hitFlash = Math.max(e.hitFlash, 0.035);
@@ -1353,7 +1547,7 @@ export function updateFireZonesAndStatus(
       }
     }
 
-    // 2. Napalm Lingering Fire Zone ticks with dampened overlap (amplified by Scorched!)
+    // 2. Napalm Lingering Fire Zone ticks with dampened overlap (amplified by Scorched & Sunder!)
     if (anyActiveZone) {
       e.napalmTickAccum += dt;
       if (e.napalmTickAccum >= NAPALM_TICK_INTERVAL) {
@@ -1386,7 +1580,8 @@ export function updateFireZonesAndStatus(
         if (top1 > 0) {
           const effectiveDps =
             Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
-            scorchedMult;
+            scorchedMult *
+            sunderMult;
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
           e.hp -= zoneDmg;
           e.hitFlash = Math.max(e.hitFlash, 0.035);

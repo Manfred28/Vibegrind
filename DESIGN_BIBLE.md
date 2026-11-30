@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.5.0` (`2026-11-30`)  
+> **Game Balance Version**: `1.6.0` (`2026-11-30`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 

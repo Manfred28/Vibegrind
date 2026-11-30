@@ -30,6 +30,7 @@ export const AEGIS_FUSE_COOLDOWN_SEC = 14;
 export const SILK_SCARF_COOLDOWN_SEC = 25;
 export const CORE_MANTLE_COOLDOWN_SEC = 16;
 export const CORE_MANTLE_BLAST_RADIUS = 140;
+export const SOUL_SHARD_KILL_ICD_SEC = 0.8;
 export const HEAVY_HIT_RAW_THRESHOLD = 28;
 export const IRONCLAD_FLAT_POST_ARMOR_DR = 12;
 export const TRICORE_SYNERGY_AMPLIFY = 1.35;
@@ -50,6 +51,13 @@ export type EnemyAttackKind =
   | 'slag_lance'
   | 'ignis_heavy'
   | 'lava_fissure'
+  | 'imp_ember'
+  | 'gargoyle_lance'
+  | 'warlock_bolt'
+  | 'warlock_rune'
+  | 'purrdition_nova'
+  | 'purrdition_hose'
+  | 'purrdition_heavy'
   | 'boss_spread'
   | 'boss_heavy'
   | 'body_collision';
@@ -137,6 +145,48 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   lava_fissure: {
     baseDamage: 29,
     baseAccuracy: 370,
+    isHeavy: true,
+    isBoss: true,
+  },
+  imp_ember: {
+    baseDamage: 16,
+    baseAccuracy: 430,
+    isHeavy: false,
+    isBoss: false,
+  },
+  gargoyle_lance: {
+    baseDamage: 23,
+    baseAccuracy: 445,
+    isHeavy: false,
+    isBoss: false,
+  },
+  warlock_bolt: {
+    baseDamage: 32,
+    baseAccuracy: 500,
+    isHeavy: true,
+    isBoss: false,
+  },
+  warlock_rune: {
+    baseDamage: 34,
+    baseAccuracy: 410,
+    isHeavy: true,
+    isBoss: false,
+  },
+  purrdition_nova: {
+    baseDamage: 20,
+    baseAccuracy: 375,
+    isHeavy: false,
+    isBoss: true,
+  },
+  purrdition_hose: {
+    baseDamage: 26,
+    baseAccuracy: 405,
+    isHeavy: false,
+    isBoss: true,
+  },
+  purrdition_heavy: {
+    baseDamage: 38,
+    baseAccuracy: 405,
     isHeavy: true,
     isBoss: true,
   },
@@ -534,6 +584,7 @@ export function compileDefenseProfile(
   const hasClockworkSiphon = relicSet.has('clockwork_siphon');
   const hasSilkScarf = relicSet.has('aces_silk_scarf');
   const hasCoreMantle = relicSet.has('obsidian_core_mantle');
+  const hasCrimsonSoulShard = relicSet.has('crimson_soul_shard');
 
   const synScale = hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0;
 
@@ -655,6 +706,15 @@ export function compileDefenseProfile(
     hull *= 1.18;
   }
 
+  if (hasCrimsonSoulShard) {
+    const convertedHull = hull * 0.15;
+    hull -= convertedHull;
+    if (!hasDreadnought) {
+      shield += convertedHull * 2.2;
+      esRechargeRateMult += 0.2;
+    }
+  }
+
   const finalMaxHull = Math.max(40, Math.round(hull));
   const finalMaxShield = Math.max(0, Math.round(shield));
   const finalArmor = Math.max(0, Math.round(armor));
@@ -701,6 +761,7 @@ export function compileDefenseProfile(
     hasClockworkSiphon,
     hasSilkScarf,
     hasCoreMantle,
+    hasCrimsonSoulShard,
     cellMultipliers,
     cellSynergies,
     activeSynergyCount,
@@ -785,7 +846,22 @@ function estimateEffectivePool(
   // Obsidian Core Mantle erupts a 140px bullet-clearing slag wave after taking a heavy hit (16s CD)
   const coreMantleBonus = profile.hasCoreMantle ? 26 : 0;
 
-  return basePool + hullSustain + esSustain + siphonBonus + aegisBonus + scarfBonus + coreMantleBonus;
+  // Crimson Soul-Shard restores 4% Hull & 4% ES on 20% of kills (0.8s ICD)
+  const soulShardBonus =
+    profile.hasCrimsonSoulShard && isSwarm
+      ? (profile.maxHull * 0.04 + profile.maxShield * 0.04) * 0.2 * 8
+      : 0;
+
+  return (
+    basePool +
+    hullSustain +
+    esSustain +
+    siphonBonus +
+    aegisBonus +
+    scarfBonus +
+    coreMantleBonus +
+    soulShardBonus
+  );
 }
 
 function computeMaxSafeHit(profile: CompiledDefenseProfile): number {

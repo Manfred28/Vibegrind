@@ -2672,6 +2672,948 @@ const bossIgnisHandler: EnemyArchetypeHandler = {
   },
 };
 
+// ==================== ACT 4: THE ASHEN SANCTUM (BRIMSTONE DEMON-CATS) ====================
+
+/**
+ * Brimstone Imp-Cat: Agile fluttering demon-cat pack striker with 0.58s telegraphed diagonal dashes
+ * and crimson-amber ember snaps. Miniboss (Rakan-hiss the Cursed) emits retaliatory spark-bolts when struck!
+ */
+const hellImpHandler: EnemyArchetypeHandler = {
+  kind: 'hell_imp',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1750 : isElite ? 480 : 185),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.hell_imp,
+  getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 128 + Math.random() * 130),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const p = ctx.world.player;
+    if (!e.dashState) {
+      e.dashState = 'approach';
+      e.dashTimer = 1.05 + Math.random() * 0.55;
+      e.dashChainLeft = 0;
+    }
+
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    if (e.dashState === 'approach') {
+      const perpX = -dy / dist;
+      const perpY = dx / dist;
+      const flutter = Math.sin(e.stateTimer * 6.4 + e.id) * 84 * e.orbitDir;
+      const chaseSpeed = e.isMiniboss ? 182 : 158;
+      const desiredVx = (dx / dist) * chaseSpeed + perpX * flutter;
+      const desiredVy = (dy / dist) * chaseSpeed + perpY * flutter;
+      e.vx += (desiredVx - e.vx) * Math.min(1, 6.2 * dt);
+      e.vy += (desiredVy - e.vy) * Math.min(1, 6.2 * dt);
+      e.angle = angleToPlayer;
+      e.dashTimer = (e.dashTimer ?? 1) - dt;
+
+      if (canFire && e.y > 38 && e.x > 38 && e.x < WORLD_W - 38 && (e.dashTimer <= 0 || dist < 245)) {
+        e.dashState = 'telegraph';
+        e.dashTimer = 0.58;
+        e.telegraphTimer = 0.58;
+        e.telegraphAngle = angleToPlayer + (Math.random() - 0.5) * 0.24;
+        e.dashChainLeft = e.isMiniboss ? 1 : 0;
+        e.vx *= 0.22;
+        e.vy *= 0.22;
+      }
+    } else if (e.dashState === 'telegraph') {
+      e.vx *= 0.84;
+      e.vy *= 0.84;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer);
+      e.angle = e.telegraphAngle;
+
+      if (e.dashTimer <= 0) {
+        e.dashState = 'lunge';
+        e.dashTimer = e.isMiniboss ? 0.4 : 0.34;
+        const lungeSpeed = e.isMiniboss ? 520 : e.isElite ? 485 : 445;
+        e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
+        e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
+        e.vx = e.dashVx;
+        e.vy = e.dashVy;
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#DC2626', 8);
+
+        // Snap a crisp ember burst at lunge launch
+        const atk = getScaledEnemyAttack('imp_ember', e.level, e.isElite || Boolean(e.isMiniboss));
+        const offsets = e.isMiniboss ? [-0.3, -0.15, 0, 0.15, 0.3] : e.isElite ? [-0.16, 0, 0.16] : [0];
+        for (const off of offsets) {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y,
+            angleToPlayer + off,
+            235,
+            ENEMY_BULLET_RADII.hell_ember,
+            'hell_ember',
+            atk,
+            3.8
+          );
+        }
+      }
+    } else if (e.dashState === 'lunge') {
+      e.vx = e.dashVx ?? 0;
+      e.vy = e.dashVy ?? 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = e.telegraphAngle;
+
+      if (e.dashTimer <= 0) {
+        if ((e.dashChainLeft ?? 0) > 0) {
+          e.dashChainLeft = (e.dashChainLeft ?? 1) - 1;
+          e.dashState = 'telegraph';
+          e.dashTimer = 0.42;
+          e.telegraphTimer = 0.42;
+          e.telegraphAngle = angleToPlayer;
+        } else {
+          e.dashState = 'dodge';
+          e.dashTimer = 0.42;
+          const side = Math.random() < 0.5 ? 1 : -1;
+          const perpAngle = angleToPlayer + side * Math.PI * 0.54;
+          const dodgeSpd = e.isMiniboss ? 305 : 270;
+          e.dashVx = Math.cos(perpAngle) * dodgeSpd;
+          e.dashVy = Math.sin(perpAngle) * dodgeSpd;
+          e.orbitDir = side;
+        }
+      }
+    } else {
+      e.vx = (e.dashVx ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.42);
+      e.vy = (e.dashVy ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.42);
+      e.angle = angleToPlayer;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      if (e.dashTimer <= 0) {
+        e.dashState = 'approach';
+        e.dashTimer = e.isMiniboss ? 0.78 : 1.2 + Math.random() * 0.55;
+      }
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.x + e.vx * dt
+        : Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dt));
+    e.y =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.y + e.vy * dt
+        : Math.max(36, Math.min(WORLD_H - 42, e.y + e.vy * dt));
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, totalTime) {
+    if (e.dashState !== 'telegraph' || e.telegraphTimer <= 0) return;
+    const prog = 1 - Math.min(1, e.telegraphTimer / 0.58);
+    ctx.save();
+    ctx.strokeStyle = `rgba(220, 38, 38, ${0.44 + prog * 0.5})`;
+    ctx.lineWidth = e.isMiniboss ? 3.8 : 2.6;
+    ctx.setLineDash([9, 5]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 235,
+      e.y + Math.sin(e.telegraphAngle) * 235
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const pulse = 1 + Math.sin(totalTime * 22) * 0.1;
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.78)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, (e.radius + 7) * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 124 : e.isElite ? 92 : 76;
+    const drawH = drawW * aspect;
+    const wobble = e.dashState === 'lunge' ? 0 : Math.sin(totalTime * 17 + e.id) * 0.08;
+    ctx.rotate(e.angle - Math.PI / 2 + wobble);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.2 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#B91C1C';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 16, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
+/**
+ * Ashen Gargoyle-Cat: Armored gothic stone-and-iron brute firing 4-shard Bone-Lance crescent sweeps.
+ * Miniboss (The Scratcher): shouts "AHHH... FRESH KIBBLE!" and chains 0.62s telegraphed cleaver hook-charges!
+ */
+const hellGargoyleHandler: EnemyArchetypeHandler = {
+  kind: 'hell_gargoyle',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 40 : isElite ? 31 : 26),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1900 : isElite ? 580 : 285),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.hell_gargoyle,
+  getInitialFireCooldown: () => 1.25 + Math.random() * 0.7,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 102),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    // Miniboss entrance callout ("AHHH... FRESH KIBBLE!")
+    if (e.isMiniboss && !e.dashState) {
+      e.dashState = 'approach';
+      e.dashTimer = 2.2;
+      spawnFloatingText(ctx.world, e.x, Math.max(85, e.y + 42), 'AHHH... FRESH KIBBLE!', '#FCA5A5', 1.32);
+      soundEngine.playCleaverSlash();
+    }
+
+    if (e.isMiniboss && e.dashState === 'telegraph') {
+      e.vx *= 0.82;
+      e.vy *= 0.82;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer);
+      if ((e.dashTimer ?? 0) > 0.31) {
+        e.telegraphAngle = angleToPlayer;
+      }
+      e.angle = e.telegraphAngle;
+      if ((e.dashTimer ?? 0) <= 0) {
+        e.dashState = 'lunge';
+        e.dashTimer = 0.44;
+        const chargeSpd = 535;
+        e.dashVx = Math.cos(e.telegraphAngle) * chargeSpd;
+        e.dashVy = Math.sin(e.telegraphAngle) * chargeSpd;
+        e.vx = e.dashVx;
+        e.vy = e.dashVy;
+        soundEngine.playCleaverSlash();
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#FEF3C7', 10);
+      }
+      e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+      e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
+      return 'keep';
+    }
+
+    if (e.isMiniboss && e.dashState === 'lunge') {
+      e.vx = e.dashVx ?? 0;
+      e.vy = e.dashVy ?? 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = e.telegraphAngle;
+      e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+      e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
+      if ((e.dashTimer ?? 0) <= 0) {
+        // Release 5-shard Bone-Lance crescent slash on hook-charge finish!
+        const atk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
+        for (let k = -2; k <= 2; k += 1) {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y,
+            angleToPlayer + k * 0.2,
+            245,
+            ENEMY_BULLET_RADII.bone_lance,
+            'bone_lance',
+            atk,
+            4.0
+          );
+        }
+        e.dashState = 'approach';
+        e.dashTimer = 2.6;
+        e.targetY = 128 + Math.random() * 90;
+      }
+      return 'keep';
+    }
+
+    const dy = e.targetY - e.y;
+    e.vy = Math.abs(dy) > 4 ? Math.max(-72, Math.min(82, dy * 1.9)) : 0;
+    const cruiseSpeed = e.isMiniboss ? 94 : 68;
+    if (Math.abs(dy) < 28) {
+      e.vx = e.orbitDir * cruiseSpeed;
+      if (e.x < 105) e.orbitDir = 1;
+      if (e.x > WORLD_W - 105) e.orbitDir = -1;
+    } else if (isFlanker) {
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+    } else {
+      e.vx *= 0.92;
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.75
+        ? e.x + e.vx * dt
+        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
+    e.y += e.vy * dt;
+    e.angle = angleToPlayer;
+
+    if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+      if (e.isMiniboss) {
+        e.dashTimer = (e.dashTimer ?? 2.4) - dt;
+        if (e.dashTimer <= 0) {
+          e.dashState = 'telegraph';
+          e.dashTimer = 0.62;
+          e.telegraphTimer = 0.62;
+          e.telegraphAngle = angleToPlayer;
+          return 'keep';
+        }
+      }
+
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? 1.55
+          : Math.max(2.0, 2.85 - ctx.world.wave * 0.08);
+        const atk = getScaledEnemyAttack('gargoyle_lance', e.level, e.isElite || Boolean(e.isMiniboss));
+        const spd = e.isMiniboss ? 236 : 210;
+        const count = e.isMiniboss ? 5 : e.isElite ? 5 : 4;
+        const span = e.isMiniboss ? 0.84 : 0.66;
+        for (let k = 0; k < count; k += 1) {
+          const off = (k / (count - 1) - 0.5) * span;
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(angleToPlayer + off) * 16,
+            e.y + Math.sin(angleToPlayer + off) * 16,
+            angleToPlayer + off,
+            spd,
+            ENEMY_BULLET_RADII.bone_lance,
+            'bone_lance',
+            atk,
+            4.2
+          );
+        }
+        if (e.isMiniboss) soundEngine.playCleaverSlash();
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e) {
+    if (!e.isMiniboss || e.dashState !== 'telegraph' || e.telegraphTimer <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.85)';
+    ctx.lineWidth = 4.2;
+    ctx.setLineDash([12, 6]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 280,
+      e.y + Math.sin(e.telegraphAngle) * 280
+    );
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawW = e.isMiniboss ? 152 : e.isElite ? 116 : 96;
+    const drawH = drawW * aspect;
+    const rot = e.dashState === 'lunge'
+      ? e.angle - Math.PI / 2
+      : Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022));
+    ctx.rotate(rot);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#57534E';
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  },
+};
+
+/**
+ * Blood-Sigil Warlock: Hooded Sphynx cultist firing Crimson Bolts & delayed Brimstone Rune-Burst circles.
+ * Miniboss (Arch-Tabby Mal-feline): conjures dual rune-ring seals + 5-bolt warlock volleys!
+ */
+const hellWarlockHandler: EnemyArchetypeHandler = {
+  kind: 'hell_warlock',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 21),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1850 : isElite ? 540 : 260),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.hell_warlock,
+  getInitialFireCooldown: () => 1.25 + Math.random() * 0.85,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 86 + Math.random() * 90),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    if (e.telegraphTimer > 0) {
+      e.vx *= 0.84;
+      e.vy *= 0.84;
+    } else {
+      const dx = e.targetX - e.x;
+      const dy = e.targetY - e.y;
+      const cap = e.isMiniboss ? 185 : 138;
+      e.vx = Math.max(-cap, Math.min(cap, dx * 2.3));
+      e.vy = Math.max(-cap, Math.min(cap, dy * 2.3));
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.y = isFlanker
+      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
+      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
+    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
+
+    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0.62 && e.telegraphTimer === 0) {
+        e.telegraphTimer = 0.62;
+        e.telegraphAngle = angleToPlayer;
+      }
+      if (e.telegraphTimer > 0) {
+        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      }
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = e.isMiniboss
+          ? 1.55
+          : Math.max(2.15, 2.95 - ctx.world.wave * 0.08);
+        const base = e.telegraphAngle;
+        e.telegraphTimer = 0;
+        const boltAtk = getScaledEnemyAttack('warlock_bolt', e.level, e.isElite || Boolean(e.isMiniboss));
+        const runeAtk = getScaledEnemyAttack('warlock_rune', e.level, e.isElite || Boolean(e.isMiniboss));
+        const spd = Math.min(480, 360 + e.level * 2.8);
+
+        if (e.isMiniboss) {
+          for (const off of [-0.26, -0.13, 0, 0.13, 0.26]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 20,
+              e.y + Math.sin(base) * 20,
+              base + off,
+              off === 0 ? spd * 1.06 : spd,
+              ENEMY_BULLET_RADII.crimson_bolt,
+              'crimson_bolt',
+              boltAtk,
+              4.0
+            );
+          }
+          // Arch-Tabby Mal-feline conjures dual brimstone rune-burst circles
+          if (ctx.world.runeSeals.length <= 2) {
+            const px = Math.max(96, Math.min(WORLD_W - 96, ctx.world.player.x + ctx.world.player.vx * 0.35));
+            const py = Math.max(220, Math.min(WORLD_H - 76, ctx.world.player.y + ctx.world.player.vy * 0.35));
+            const side = ctx.world.player.x > WORLD_W * 0.5 ? -1 : 1;
+            ctx.world.runeSeals.push(
+              {
+                x: px,
+                y: py,
+                radius: 62,
+                age: 0,
+                duration: 1.45,
+                damage: runeAtk.damage,
+                accuracy: runeAtk.accuracy,
+              },
+              {
+                x: Math.max(96, Math.min(WORLD_W - 96, px + side * 175)),
+                y: Math.max(220, Math.min(WORLD_H - 76, py - 45)),
+                radius: 58,
+                age: 0,
+                duration: 1.45,
+                damage: runeAtk.damage,
+                accuracy: runeAtk.accuracy,
+              }
+            );
+          }
+        } else {
+          const offsets = e.isElite ? [-0.1, 0, 0.1] : [-0.07, 0.07];
+          for (const off of offsets) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 18,
+              e.y + Math.sin(base) * 18,
+              base + off,
+              spd,
+              ENEMY_BULLET_RADII.crimson_bolt,
+              'crimson_bolt',
+              boltAtk,
+              3.8
+            );
+          }
+          // Every 2nd cast places 1 delayed brimstone rune circle under Barnaby (capped at 3 concurrent)
+          e.spiralAngle += 1;
+          if (Math.floor(e.spiralAngle) % 2 === 0 && ctx.world.runeSeals.length < 3) {
+            ctx.world.runeSeals.push({
+              x: Math.max(84, Math.min(WORLD_W - 84, ctx.world.player.x + ctx.world.player.vx * 0.3)),
+              y: Math.max(200, Math.min(WORLD_H - 72, ctx.world.player.y + ctx.world.player.vy * 0.3)),
+              radius: 56,
+              age: 0,
+              duration: 1.5,
+              damage: runeAtk.damage,
+              accuracy: runeAtk.accuracy,
+            });
+          }
+        }
+        e.targetX = 120 + Math.random() * (WORLD_W - 240);
+        e.targetY = 76 + Math.random() * 145;
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
+    if (e.telegraphTimer <= 0) return;
+    ctx.save();
+    ctx.strokeStyle = projectileOutlines
+      ? 'rgba(252, 165, 165, 0.92)'
+      : 'rgba(220, 38, 38, 0.72)';
+    ctx.lineWidth = e.isMiniboss ? 3.0 : 2.0;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(
+      e.x + Math.cos(e.telegraphAngle) * 760,
+      e.y + Math.sin(e.telegraphAngle) * 760
+    );
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash) {
+    const aspect = sprite.height / sprite.width;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
+    const drawW = drawH / aspect;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#7F1D1D';
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-10, -17);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-10, 17);
+    ctx.closePath();
+    ctx.fill();
+  },
+};
+
+// ==================== ACT 4 BOSS: LORD PURR-DITION · THE CRIMSON SOVEREIGN ====================
+
+const bossPurrditionHandler: EnemyArchetypeHandler = {
+  kind: 'boss_purrdition',
+  isBoss: true,
+  usesFixedDropChance: true,
+  dealsBodyCollisionDamage: true,
+  getRadius: () => 72,
+  getScoreValue: () => 5200,
+  getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
+  getInitialFireCooldown: () => 1.5,
+
+  initSpawn() {
+    return {
+      x: WORLD_W * 0.5,
+      y: -98,
+      vx: 0,
+      vy: 62,
+      targetX: WORLD_W * 0.5,
+      targetY: 146,
+    };
+  },
+
+  update(e, ctx, dt) {
+    const world = ctx.world;
+    const hpRatio = e.hp / e.maxHp;
+    const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
+
+    if (nextPhase !== e.phase) {
+      e.phase = nextPhase;
+      soundEngine.playBossHorn();
+      world.shakeMagnitude = 12;
+      spawnFloatingText(
+        world,
+        e.x,
+        e.y + 76,
+        e.phase === 2 ? 'CRIMSON LIGHTNING!' : 'BONE-CAGE SOVEREIGN!',
+        '#F87171',
+        1.38
+      );
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 200);
+      e.hoseTimer = 0;
+      e.telegraphTimer = 0;
+      if (e.phase === 2) {
+        ctx.spawnEnemy('hell_imp', false, 'left');
+        ctx.spawnEnemy('hell_imp', false, 'right');
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    // Timer-based Brimstone Imp-Cat flanker respawns in Phase 2 & 3
+    if (e.phase >= 2) {
+      const activeEscorts = world.enemies.filter(
+        (u) => u.id !== e.id && !ENEMY_ARCHETYPES[u.kind].isBoss
+      ).length;
+      if (activeEscorts === 0) {
+        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
+        if (e.escortRespawnTimer <= 0) {
+          ctx.spawnEnemy('hell_imp', false, 'left');
+          ctx.spawnEnemy('hell_imp', false, 'right');
+          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+          spawnFloatingText(world, e.x, e.y + 64, 'BRIMSTONE IMPS SUMMONED!', '#DC2626', 1.1);
+        }
+      } else {
+        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
+      }
+    }
+
+    // Smooth sovereign cruise (slows slightly during Crimson Lightning Hose telegraph/sweep)
+    const isHosing = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0;
+    const cruiseAmp = isHosing ? 140 : 310;
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.6) * cruiseAmp;
+    const desiredY = 146 + Math.sin(e.stateTimer * 1.1) * 24;
+    const prevX = e.x;
+    const prevY = e.y;
+    e.x += (desiredX - e.x) * Math.min(1, (isHosing ? 1.1 : 2.1) * dt);
+    e.y += (desiredY - e.y) * Math.min(1, 2.1 * dt);
+    e.vx = (e.x - prevX) / Math.max(0.001, dt);
+    e.vy = (e.y - prevY) / Math.max(0.001, dt);
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.6) * 0.07;
+
+    if (e.y < 60) return 'keep';
+
+    const prowX = e.x;
+    const prowY = e.y + 42;
+    const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+
+    // Handle active Crimson Lightning Hose 0.90s telegraph -> 0.85s 40° sweeping beam!
+    if (e.telegraphTimer > 0) {
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      if (e.telegraphTimer === 0) {
+        e.hoseTimer = 0.85;
+        e.fireCooldown = 0.02;
+        soundEngine.playCrimsonHose();
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 6);
+      }
+      return 'keep';
+    }
+
+    if ((e.hoseTimer ?? 0) > 0) {
+      e.hoseTimer = Math.max(0, (e.hoseTimer ?? 0) - dt);
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        e.fireCooldown = 0.085;
+        const progress = 1 - (e.hoseTimer ?? 0) / 0.85;
+        const sweepArc = 0.7; // ~40° arc
+        const dir = e.hoseSweepDir ?? 1;
+        const beamAngle =
+          (e.hoseBaseAngle ?? aimed) + (progress - 0.5) * sweepArc * dir;
+        const hoseAtk = getScaledEnemyAttack('purrdition_hose', e.level);
+        spawnEnemyBullet(
+          world,
+          prowX + Math.cos(beamAngle) * 26,
+          prowY + Math.sin(beamAngle) * 26,
+          beamAngle,
+          355,
+          ENEMY_BULLET_RADII.crimson_bolt,
+          'crimson_bolt',
+          hoseAtk,
+          3.4
+        );
+      }
+      if ((e.hoseTimer ?? 0) === 0) {
+        e.fireCooldown = 0.72;
+      }
+      return 'keep';
+    }
+
+    e.fireCooldown -= dt;
+    if (e.fireCooldown <= 0) {
+      const novaAtk = getScaledEnemyAttack('purrdition_nova', e.level);
+      const heavyAtk = getScaledEnemyAttack('purrdition_heavy', e.level);
+      const runeAtk = getScaledEnemyAttack('warlock_rune', e.level);
+
+      if (e.phase === 1) {
+        // Phase 1: Expanding 12-orb Crimson Fire-Nova alternating with 3-shard Bone-Lance bursts
+        e.fireCooldown = 0.88;
+        e.spiralAngle += 1;
+        if (Math.floor(e.spiralAngle) % 2 === 0) {
+          const spokes = 12;
+          const phaseRot = e.spiralAngle * 0.22;
+          for (let s = 0; s < spokes; s += 1) {
+            const a = phaseRot + (s / spokes) * Math.PI * 2;
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 12,
+              a,
+              186,
+              ENEMY_BULLET_RADII.hell_ember,
+              'hell_ember',
+              novaAtk
+            );
+          }
+        } else {
+          for (const off of [-0.18, 0, 0.18]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              282,
+              ENEMY_BULLET_RADII.bone_lance,
+              'bone_lance',
+              heavyAtk
+            );
+          }
+        }
+      } else if (e.phase === 2) {
+        // Phase 2: Alternates 10-orb Crimson Fire-Nova & 0.90s telegraphed Crimson Lightning Hose
+        e.spiralAngle += 1;
+        const step = Math.floor(e.spiralAngle) % 3;
+        if (step === 2) {
+          e.telegraphTimer = 0.9;
+          e.hoseBaseAngle = aimed;
+          e.hoseSweepDir = Math.random() < 0.5 ? 1 : -1;
+          e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
+          soundEngine.playThermalCharge();
+        } else {
+          e.fireCooldown = 0.78;
+          const spokes = 10;
+          for (let s = 0; s < spokes; s += 1) {
+            const a = e.spiralAngle * 0.28 + (s / spokes) * Math.PI * 2;
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 12,
+              a,
+              190,
+              ENEMY_BULLET_RADII.hell_ember,
+              'hell_ember',
+              novaAtk
+            );
+          }
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            aimed,
+            290,
+            ENEMY_BULLET_RADII.bone_lance,
+            'bone_lance',
+            heavyAtk
+          );
+        }
+      } else {
+        // Phase 3: Bone-Cage Seal (octagonal ring with 2 wide exit gates) + Fire-Nova + Crimson Hose
+        e.spiralAngle += 1;
+        const step = Math.floor(e.spiralAngle) % 4;
+        if (step === 1) {
+          // Cast Bone-Cage Seal around Barnaby if none active
+          const hasBoneCage = world.runeSeals.some((s) => s.isBoneCage);
+          if (!hasBoneCage) {
+            world.runeSeals.push({
+              x: Math.max(155, Math.min(WORLD_W - 155, world.player.x)),
+              y: Math.max(255, Math.min(WORLD_H - 135, world.player.y)),
+              radius: 132,
+              age: 0,
+              duration: 2.35,
+              damage: runeAtk.damage,
+              accuracy: runeAtk.accuracy,
+              isBoneCage: true,
+              gateAngle: Math.random() * Math.PI,
+            });
+            soundEngine.playCleaverSlash();
+          }
+          e.fireCooldown = 0.72;
+          for (const off of [-0.22, 0, 0.22]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              286,
+              ENEMY_BULLET_RADII.bone_lance,
+              'bone_lance',
+              heavyAtk
+            );
+          }
+        } else if (step === 3) {
+          e.telegraphTimer = 0.9;
+          e.hoseBaseAngle = aimed;
+          e.hoseSweepDir = Math.random() < 0.5 ? 1 : -1;
+          e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
+          soundEngine.playThermalCharge();
+        } else {
+          e.fireCooldown = 0.68;
+          const spokes = 12;
+          for (let s = 0; s < spokes; s += 1) {
+            const a = e.spiralAngle * 0.3 + (s / spokes) * Math.PI * 2;
+            const isLance = s % 3 === 0;
+            const style: EnemyBulletStyle = isLance ? 'bone_lance' : 'hell_ember';
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 12,
+              a,
+              isLance ? 240 : 188,
+              ENEMY_BULLET_RADII[style],
+              style,
+              isLance ? heavyAtk : novaAtk
+            );
+          }
+        }
+      }
+    }
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    const world = ctx.world;
+    world.hitstopTimer = 0.07;
+    world.shakeMagnitude = 16;
+    world.bossesDefeated += 1;
+    world.runeSeals = [];
+    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    spawnExplosionParticles(world, e.x, e.y, '#DC2626', 54);
+    spawnBlastRing(world, e.x, e.y, 150, '#F59E0B', true);
+    spawnFloatingText(
+      world,
+      WORLD_W * 0.5,
+      Math.max(110, e.y + 18),
+      'The Crimson Soul-Shard shatters — there is no Catnip Level...',
+      '#FEF3C7',
+      1.18
+    );
+
+    spawnCanonicalBossSpoils(
+      e,
+      ctx,
+      { dx: -28, dy: 14 },
+      { dx: 36, dy: 22 },
+      { dx: 0, dy: 56 },
+      true
+    );
+
+    world.bossLootWindowSec = 8.0;
+    world.victoryEmittedForBoss = false;
+    world.waveBannerText = 'Ashen Sanctum Cleared — Collect Spoils!';
+    world.waveBannerTimer = 4.2;
+    return true;
+  },
+
+  drawUnderlay(ctx, e, totalTime) {
+    if (e.telegraphTimer <= 0) return;
+    const prowX = e.x;
+    const prowY = e.y + 42;
+    const prog = 1 - Math.min(1, e.telegraphTimer / 0.9);
+    const sweepArc = 0.7;
+    const base = e.hoseBaseAngle ?? Math.PI / 2;
+    const startA = base - sweepArc * 0.5;
+    const endA = base + sweepArc * 0.5;
+
+    ctx.save();
+    // Translucent 40° Crimson Lightning Hose danger cone telegraph
+    ctx.fillStyle = `rgba(220, 38, 38, ${(0.08 + prog * 0.16).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(prowX, prowY);
+    ctx.arc(prowX, prowY, 640, startA, endA);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp outer arc lines + active leading sweep ray
+    ctx.strokeStyle = `rgba(252, 165, 165, ${(0.45 + prog * 0.5).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(prowX, prowY);
+    ctx.lineTo(prowX + Math.cos(startA) * 640, prowY + Math.sin(startA) * 640);
+    ctx.moveTo(prowX, prowY);
+    ctx.lineTo(prowX + Math.cos(endA) * 640, prowY + Math.sin(endA) * 640);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const chargeR = 14 + prog * 16 + Math.sin(totalTime * 28) * 3;
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+    ctx.beginPath();
+    ctx.arc(prowX, prowY, chargeR * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    ctx.rotate(e.angle - Math.PI / 2);
+    const drawW = 258;
+    const drawH = drawW * aspect;
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+
+    if (e.phase >= 2) {
+      const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 ? 12 : 6)) * 0.1;
+      const glowGrad = ctx.createRadialGradient(0, 4, 26, 0, 4, 142);
+      glowGrad.addColorStop(
+        0,
+        e.phase === 3 ? `rgba(220, 38, 38, ${pulse + 0.08})` : `rgba(185, 28, 28, ${pulse})`
+      );
+      glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glowGrad;
+      ctx.beginPath();
+      ctx.arc(0, 4, 142, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    ctx.fillStyle = flash ? '#FFFFFF' : '#7F1D1D';
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 74, 54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = e.phase === 3 ? '#FEF08A' : '#DC2626';
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fill();
+  },
+};
+
 export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   tabby_scout: tabbyScoutHandler,
   calico_bomber: calicoBomberHandler,
@@ -2682,8 +3624,12 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   magma_lynx: magmaLynxHandler,
   magma_tortie: magmaTortieHandler,
   magma_caracal: magmaCaracalHandler,
+  hell_imp: hellImpHandler,
+  hell_gargoyle: hellGargoyleHandler,
+  hell_warlock: hellWarlockHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
   boss_arachne: bossArachneHandler,
   boss_ignis: bossIgnisHandler,
+  boss_purrdition: bossPurrditionHandler,
 };

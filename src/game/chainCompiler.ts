@@ -320,6 +320,10 @@ function buildNodeFromProjectile(
     slagDamageMult: proj.slagDamageMult ?? 0,
     scorchedDuration: proj.scorchedDuration ?? 0,
     scorchedBonusMult: proj.scorchedBonusMult ?? 0,
+    sunderDuration: proj.sunderDuration ?? 0,
+    sunderBonusMult: proj.sunderBonusMult ?? 0,
+    wispCount: proj.wispCount ?? 0,
+    wispDamageMult: proj.wispDamageMult ?? 0,
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
     count: env.count,
@@ -380,6 +384,10 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     slagDamageMult: 0,
     scorchedDuration: 0,
     scorchedBonusMult: 0,
+    sunderDuration: 0,
+    sunderBonusMult: 0,
+    wispCount: 0,
+    wispDamageMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,
@@ -469,6 +477,7 @@ function attachTrailingTriggerIfPresent(
       event: trigEntry.module.triggerEvent ?? 'onHit',
       delay: trigEntry.module.triggerDelay ?? 0.45,
       damageMult: trigMult,
+      maxBounceTriggers: trigEntry.module.maxBounceTriggers,
       slotIndex: trigEntry.slotIndex,
       triggerName: trigEntry.module.name,
       payload: nested.payload,
@@ -649,6 +658,10 @@ function formatNodeTree(node: CastNode): string {
   if (node.vortexRadius > 0) tags.push(`Vortex ${node.vortexRadius}px`);
   if (node.slagSplitCount > 0) tags.push(`Slag ×${node.slagSplitCount}`);
   if (node.scorchedDuration > 0) tags.push(`Scorch ${node.scorchedDuration.toFixed(0)}s`);
+  if (node.sunderDuration > 0) {
+    tags.push(`Sunder +${Math.round(node.sunderBonusMult * 100)}%`);
+  }
+  if (node.wispCount > 0) tags.push(`Wisps ×${node.wispCount}`);
   if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
   if (node.spreadMult < 0.85) tags.push('Choked');
   if (node.homing > 0) tags.push('Homing');
@@ -671,7 +684,9 @@ function formatNodeTree(node: CastNode): string {
             ? `On-Crit (${trig.damageMult.toFixed(2)}×)`
             : trig.event === 'onExpire'
               ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
-              : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
+              : trig.event === 'onBounce'
+                ? `On-Bounce (${trig.damageMult.toFixed(2)}×)`
+                : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
     str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
   }
   return str;

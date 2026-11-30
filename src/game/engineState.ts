@@ -62,6 +62,9 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   magma_glob: 7.6,
   slag_shard: 5.4,
   pyro_ring_orb: 6.4,
+  hell_ember: 6.4,
+  bone_lance: 5.5,
+  crimson_bolt: 5.8,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -126,6 +129,11 @@ export interface PlayerBullet {
   slagDamageMult: number;
   scorchedDuration: number;
   scorchedBonusMult: number;
+  sunderDuration: number;
+  sunderBonusMult: number;
+  wispCount: number;
+  wispDamageMult: number;
+  bounceTriggersUsed: number;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
@@ -214,10 +222,14 @@ export type EnemyKind =
   | 'magma_lynx'
   | 'magma_tortie'
   | 'magma_caracal'
+  | 'hell_imp'
+  | 'hell_gargoyle'
+  | 'hell_warlock'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
-  | 'boss_ignis';
+  | 'boss_ignis'
+  | 'boss_purrdition';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -269,6 +281,18 @@ export interface LavaFissureHazard {
   accuracy: number;
 }
 
+export interface RuneSealHazard {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+  damage: number;
+  accuracy: number;
+  isBoneCage?: boolean;
+  gateAngle?: number;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -301,6 +325,12 @@ export interface EnemyUnit {
   napalmTickAccum: number;
   scorchedTimer: number;
   scorchedBonus: number;
+  sunderTimer: number;
+  sunderBonus: number;
+  retaliationCooldown?: number;
+  hoseTimer?: number;
+  hoseSweepDir?: number;
+  hoseBaseAngle?: number;
   phase: 1 | 2 | 3;
   spiralAngle: number;
   orbitDir: number;
@@ -415,6 +445,7 @@ export interface PlayerState {
   aegisCooldown: number;
   scarfCooldown: number;
   coreMantleCooldown: number;
+  soulShardCooldown: number;
   ghostwingBoostTimer: number;
   siphonThrottleTimer: number;
   shieldFlash: number;
@@ -502,6 +533,7 @@ export interface EngineWorldState {
   flakZones: FlakHazardZone[];
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
+  runeSeals: RuneSealHazard[];
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
@@ -597,6 +629,11 @@ export function createInitialWorldState(): EngineWorldState {
       slagDamageMult: 0,
       scorchedDuration: 0,
       scorchedBonusMult: 0,
+      sunderDuration: 0,
+      sunderBonusMult: 0,
+      wispCount: 0,
+      wispDamageMult: 0,
+      bounceTriggersUsed: 0,
       depth: 0,
       overchargeLevel: 0,
       triggers: [],
@@ -746,6 +783,7 @@ export function createInitialWorldState(): EngineWorldState {
       aegisCooldown: 0,
       scarfCooldown: 0,
       coreMantleCooldown: 0,
+      soulShardCooldown: 0,
       ghostwingBoostTimer: 0,
       siphonThrottleTimer: 0,
       shieldFlash: 0,
@@ -800,6 +838,7 @@ export function createInitialWorldState(): EngineWorldState {
     flakZones: [],
     flakCooldown: 0,
     lavaFissures: [],
+    runeSeals: [],
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,

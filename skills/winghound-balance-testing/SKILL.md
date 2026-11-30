@@ -1,16 +1,16 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.1.0
-last_revised_game_version: 1.5.0
+skill_version: 1.2.0
+last_revised_game_version: 1.6.0
 revision_staleness_threshold: 3
 last_revised_date: 2026-11-30
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.1.0`  
-> **Last Revised at Game Balance Version**: `1.5.0` (`2026-11-30`)  
+> **Skill Version**: `1.2.0`  
+> **Last Revised at Game Balance Version**: `1.6.0` (`2026-11-30`)  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
 ---
@@ -44,7 +44,7 @@ Every test run—whether via the fast Node 60Hz simulator (`npm run playtest`) o
 | **1. Critters First, 60–30–10 Clarity** | Mid-combat frames, dense bullet waves, friendly AoEs (Napalm/Vortex/Flak), Sky Event indicators, visual clarity toggles (`30–100%` player shot opacity, subtle green/red outlines). | Enemy shots always render *above* friendly AoEs/projectiles with crisp foreground contrast; 60% calm sky backdrop; zero green chroma-key fringe or missing sprites; HUD never blocks arena edges. | Friendly explosions blinding incoming lethal shots; unreadable bullets; broken sprite orientation or canvas scaling. |
 | **2. Combinatory Theorycrafting & Controlled Game-Breaking** | Static compiler sweep (`npm run balance`) + live multi-depth trigger chains under load. | Wild combos feel genuinely rewarding; systemic limiters hold (`2,000` bullet pool, `140` spawns/frame, Overcharge Compression at 60fps, `1.45×` Napalm/Vortex overlap cap, heavy trigger cast-time drag, `<100%` defense caps). | Single-module stacking dominating all slots; >2–3 dead modules at `0/120` top builds; frame drops `<50fps` or GC stalls under heavy cascades. |
 | **3. Intentional Grind & Fair Progression Walls** | Clear rates, stage durations, and `minHullPct` across `act_matched_b`, `undergeared_minus1`, and `ilvl1_carry` presets. | Smooth Act 1 onboarding; Act 2 clearable with A2 Boss serving as a fair gear check on unlucky drops; Act 3 requiring moderate (not brutal) gearing up from A2 Boss; `ilvl1_carry` failing decisively by Act 3. | Inverted difficulty (Act 1 harder than Act 3); Act 3 trivialized at `100%` min Hull; pre-finale waves harder than the Act Boss itself. |
-| **4. Item Level Churn + Strict Weapon Cap** | Dropped `itemLevel` across all sources (regular, elite, miniboss, act boss, treasure cat, event caches). | `weapon.itemLevel <= areaLevel` holds **100%** (0 violations); `iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R)` & `iLvl(L+1, R) > iLvl(L, R)` monotonic across all 39 scalable archetypes; Boss Relics timeless & `<= 10%` drop rate. | Any weapon dropping above `areaLevel`; premature high-slot chassis trivializing early Acts. |
+| **4. Item Level Churn + Strict Weapon Cap** | Dropped `itemLevel` across all sources (regular, elite, miniboss, act boss, treasure cat, event caches). | `weapon.itemLevel <= areaLevel` holds **100%** (0 violations); `iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R)` & `iLvl(L+1, R) > iLvl(L, R)` monotonic across all 43 scalable archetypes; Boss Relics timeless & `<= 10%` drop rate. | Any weapon dropping above `areaLevel`; premature high-slot chassis trivializing early Acts. |
 | **5. Physical Risk-Reward & Fair Telegraphing** | Crate pickup ratio, boss loot scoop window, early-hit deaths on flankers/snipers/flak/lungers. | Zero map-wide loot vacuum; pilot collects `~65–95%` of crates via calculated risk; boss scoop window (`6.5s+`) lets players grab spoils cleanly; zero unavoidable spawn hits (`>=220px` flank buffer, `0.65s` grace, clear sniper/flak/lunge telegraphs). | Crates routinely expiring unreachable; instant off-screen damage; boss stage ending before loot can be collected. |
 
 ---
@@ -59,11 +59,14 @@ Calibrate enemy scaling, wave density, and representative per-Act B-tier kits (`
 * **Act 2 (`2-1` → `2-4` Arachne von Silk · Area Lv 11, 14, 17, 20):**
   * **Target Feel**: Noticeable tactical step-up (Cinder Caverns melee Spider-Skitter lunges, Web Weavers, Gloom-Fangs). Desktop players with normal drops clear `2-1..2-3` reliably; **Act 2 Boss (`2-4` Lv 20 Arachne)** may require **1–2 farming runs if drops were unlucky** (`undergeared_minus1` should feel pressured/fail often on `2-4`, while `act_matched_b` at `iLvl 15` clears reliably with real hull tension `~25–75%` min HP).
   * **Mobile Awareness**: Touch virtual-stick dodging is inherently harder than desktop mouse+WASD—telegraphs on fast lungers (`spider_skitter`, `>= 0.54–0.62s`) and snipers must remain fair for `human_casual` / mobile play.
-* **Act 3 (`3-1` → `3-4` Escalated Twilight · Area Lv 21, 24, 27, 30):**
-  * **Target Feel**: Requires **some (but not excessive) gearing up from Act 2 Boss**—typically a handful of Act 2/3 upgrades (4–5 slot Brass/Ace chassis, `iLvl 15–25` modules & 4–5 cubes).
-  * **Verification**: `ilvl1_carry` **must** fail (`0%` clears, zero `UNDERGEARED_PASS`). `undergeared_minus1` (Act 2 `iLvl 15` gear entering Act 3) should be able to scrap through early Act 3 (`3-1`) with strong play but hit a clear wall before clearing the Act 3 Boss (`3-4` Lv 30). `act_matched_b` (`iLvl 25`) should clear Act 3 reliably **with genuine combat tension** (not finishing every stage untouched at `minHP = 100%`).
-* **Act 4+ / Deep Escalation (Area Lv 31+):**
-  * **Target Feel**: Demands full catalog theorycrafting, synergized Power Cube grids, high-slot chains, and earned Boss Relics (`1` Relic realistic by Act 4–5, `2` by Act 6+). Unmitigated hulls are 1-shot by heavies.
+* **Act 3 (`3-1` → `3-4` The Molten Core · Boss Ignis von Vulcan · Area Lv 21, 24, 27, 30):**
+  * **Target Feel**: Magma-armored cat squadron (`magma_imp`, `obsidian_tortie`, `slag_siamese`, `boss_ignis`) with delayed volcanic fissures and thermal Scorch combos (`Magma Mortar`, `Thermal Overpressure`, `Napalm Canister`, `Obsidian Core Mantle`). Requires **some (but not excessive) gearing up from Act 2 Boss**—typically a handful of Act 2/3 upgrades (4–5 slot Brass/Ace chassis, `iLvl 15–25` modules & 4–6 cubes).
+  * **Verification**: `ilvl1_carry` **must** fail (`0%` clears, zero `UNDERGEARED_PASS`). `undergeared_minus1` (Act 2 `iLvl 15` gear entering Act 3) should scrap through early Act 3 (`3-1`) with strong play but hit a clear wall before clearing `3-4` Ignis (`Lv 30`). `act_matched_b` (`iLvl 25`) clears Act 3 reliably with genuine hull tension.
+* **Act 4 (`4-1` → `4-4` The Ashen Sanctum · Boss Lord Purr-dition · Area Lv 31, 34, 37, 40):**
+  * **Target Feel**: Charred gothic cathedral ruins patrolled by Brimstone Demon-Cats (`hell_imp` / Rakan-hiss, `hell_gargoyle` / The Scratcher, `hell_warlock` / Arch-Tabby Mal-feline, `boss_purrdition` / Lord Purr-dition) with Crimson Lightning Hose sweeps, Bone-Cage exit-gate seals, and full-catalog endgame combos (`Soul-Shard Lance`, `On Bounce`, `Gyro-Glaive`, `Magneto-Snare`, `Splitting Fork`, `6-Way Nova`, `Crimson Soul-Shard` relic).
+  * **Verification**: `ilvl1_carry` fails decisively (`0%` clears). `undergeared_minus1` (Act 3 `iLvl 25` gear) faces steep pressure and should struggle/fail on `4-4` Purr-dition (`Lv 40`). `act_matched_b` (`iLvl 35`, 6-slot chassis, 7 cubes, 1 earned Relic) clears Act 4 reliably with tangible boss tension (`minHP ~20–75%`).
+* **Act 5+ / Deep Escalation (`Lv 41+` · 4-Biome Cycle `Mk.2`/`Mk.3`):**
+  * **Target Feel**: Cycles all 4 unique biomes (`(act - 1) % 4`) with `Mk.2`/`Mk.3` prestige tags; demands full catalog theorycrafting, synergized Power Cube grids, high-slot chains, and earned Boss Relics (`1` Relic realistic by Act 4–5, `2` by Act 6+). Unmitigated hulls are 1-shot by heavies.
 
 ---
 
@@ -147,3 +150,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | :--- | :--- | :--- | :--- |
 | `1.0.0` | `1.4.0` | `2026-11-29` | Initial codification of Winghound balance-testing values, Act 1–4 target progression curve, handicapped bot & browser-agent rules, event-aware `LOOT_FLOOD` thresholds (`>3` clean / `>4` event), and version-drift self-audit protocol (`>= 3` versions). |
 | `1.1.0` | `1.5.0` | `2026-11-30` | Self-audit for 10× gradual level scaling (`Act 1: Lv 1–10`, `Act 2: Lv 11–20`, `Act 3: Lv 21–30` with `+1, +4, +7, +10` stage steps); updated monotonicity rubric (`+5 iLvl > +1 Rarity`), `+1–2` max finale chase rolls, and rescaled `act_matched_b` & anomaly delta thresholds. |
+| `1.2.0` | `1.6.0` | `2026-11-30` | Added unique Act 3 (`The Molten Core`, Boss Ignis von Vulcan) & Act 4 (`The Ashen Sanctum`, Boss Lord Purr-dition) progression targets, Act 5+ 4-biome escalation cycle (`Mk.2`/`Mk.3`), `43` scalable archetype coverage (`Soul-Shard Lance`, `On Bounce`, `Magma Mortar`, `Thermal Overpressure`), and Rune Seal / Bone-Cage playtest fidelity. |

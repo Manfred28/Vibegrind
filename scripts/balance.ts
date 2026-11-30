@@ -1084,6 +1084,7 @@ function runInvariantAssertions(
     const vtx = createModuleItem('magneto_snare', 'standard', false, 1);
     const vtxHigh = createModuleItem('magneto_snare', 'mythic', false, 12);
     const mrt = createModuleItem('magma_mortar', 'standard', false, 1);
+    const sol = createModuleItem('soul_shard_lance', 'standard', false, 1);
 
     const ok =
       (rvt.critChance ?? 0) > 0 &&
@@ -1112,12 +1113,15 @@ function runInvariantAssertions(
       (vtxHigh.vortexRadius ?? 0) <= 165 &&
       (mrt.slagSplitCount ?? 0) >= 3 &&
       (mrt.scorchedBonusMult ?? 0) >= 0.2 &&
-      (mrt.scorchedDuration ?? 0) >= 3.0;
+      (mrt.scorchedDuration ?? 0) >= 3.0 &&
+      (sol.sunderBonusMult ?? 0) >= 0.18 &&
+      (sol.sunderDuration ?? 0) >= 3.5 &&
+      (sol.wispCount ?? 0) >= 2;
 
     results.push({
-      name: 'All 10 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold',
+      name: 'All 11 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold',
       passed: ok,
-      detail: `RVT, FLK, FLR, ARC, SAW, NAP(${nap.zoneRadius}->${napHigh.zoneRadius}px), GLV(+${Math.round((glv.returnDamageBonus ?? 0) * 100)}%), MNE(${mne.mineTriggerRadius}px), VTX(${vtx.vortexRadius}->${vtxHigh.vortexRadius}px), MRT(${mrt.slagSplitCount} slag, +${Math.round((mrt.scorchedBonusMult ?? 0) * 100)}% Scorch)`,
+      detail: `RVT, FLK, FLR, ARC, SAW, NAP(${nap.zoneRadius}->${napHigh.zoneRadius}px), GLV(+${Math.round((glv.returnDamageBonus ?? 0) * 100)}%), MNE(${mne.mineTriggerRadius}px), VTX(${vtx.vortexRadius}->${vtxHigh.vortexRadius}px), MRT(${mrt.slagSplitCount} slag, +${Math.round((mrt.scorchedBonusMult ?? 0) * 100)}% Scorch), SOL(+${Math.round((sol.sunderBonusMult ?? 0) * 100)}% Sunder, ${sol.wispCount} wisps)`,
     });
   }
 
@@ -1789,6 +1793,10 @@ function runInvariantAssertions(
       act3Mods.includes('on_crit_trigger') &&
       !act3Mods.includes('magneto_snare') &&
       !act3Mods.includes('brass_nova') &&
+      !act3Mods.includes('soul_shard_lance') &&
+      !act3Mods.includes('on_bounce_trigger') &&
+      act4Mods.includes('soul_shard_lance') &&
+      act4Mods.includes('on_bounce_trigger') &&
       act4Mods.length === ALL_MODULE_ARCHETYPES.length &&
       act1Mods.length < act2Mods.length &&
       act2Mods.length < act3Mods.length &&
@@ -1798,6 +1806,108 @@ function runInvariantAssertions(
       name: 'Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder',
       passed: ok,
       detail: `Act 3=${act3Cfg.biomeId} (Lv ${act3Cfg.stages[0].areaLevel}–${act3Cfg.stages[3].areaLevel}, Boss=${act3Cfg.stages[3].finaleEnemyKind}) · Unlocks A1=${act1Mods.length} → A2=${act2Mods.length} → A3=${act3Mods.length} → A4=${act4Mods.length}/${ALL_MODULE_ARCHETYPES.length}`,
+    });
+  }
+
+  // Assertion 35: Act 4 Signature Kit — Soul-Shard Lance + On-Bounce synergy & Crimson Soul-Shard relic
+  {
+    const wpn5 = makeOpenWeapon('valkyrie_seeker', 'ace', 5, 34);
+    const bareSaw = evaluateArchetypeCombo(
+      'Bare Sawtooth',
+      wpn5,
+      ['sawtooth_disc'],
+      'ace',
+      34
+    );
+    const bounceCombo = evaluateArchetypeCombo(
+      'Saw→Bounce→SoulLance',
+      wpn5,
+      ['ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'deadeye_lens', 'soul_shard_lance'],
+      'ace',
+      34
+    );
+    const nonBounceTrigger = evaluateArchetypeCombo(
+      'Rivet(0 bounce)→Bounce→Arc',
+      wpn5,
+      ['rivet_bolt', 'on_bounce_trigger', 'arc_spark'],
+      'ace',
+      34
+    );
+    const bareRivet = evaluateArchetypeCombo(
+      'Bare Rivet',
+      wpn5,
+      ['rivet_bolt'],
+      'ace',
+      34
+    );
+    const bncMod = createModuleItem('on_bounce_trigger', 'standard', false, 1);
+
+    const grid = makeDefenseGrid(
+      3,
+      3,
+      [
+        { type: 'shield', synergyId: 'capacitor_link' },
+        { type: 'armor', synergyId: 'riveted_seam' },
+        { type: 'shield', synergyId: 'capacitor_link' },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ],
+      'ace',
+      34
+    );
+    const baseProf = compileDefenseProfile(grid, []);
+    const soulProf = compileDefenseProfile(grid, [createRelicItem('crimson_soul_shard')]);
+
+    const ok =
+      (bncMod.maxBounceTriggers ?? 0) === 2 &&
+      bounceCombo.metrics.singleTargetDps > bareSaw.metrics.singleTargetDps * 1.45 &&
+      nonBounceTrigger.metrics.singleTargetDps <= bareRivet.metrics.singleTargetDps &&
+      soulProf.hasCrimsonSoulShard &&
+      soulProf.maxHull < baseProf.maxHull &&
+      soulProf.maxShield > baseProf.maxShield * 1.1 &&
+      soulProf.esRechargeRate > baseProf.esRechargeRate * 1.15 &&
+      ALL_RELIC_IDS.length === 11;
+
+    results.push({
+      name: 'Act 4 Signature Kit: Soul-Shard Lance + On-Bounce (cap 2) & Crimson Soul-Shard (Hull→ES +20% rate)',
+      passed: ok,
+      detail: `SAW ST=${bareSaw.metrics.singleTargetDps} → RIC+SAW→BNC→EYE+SOL ST=${bounceCombo.metrics.singleTargetDps} · 0-bounce RVT→BNC=${nonBounceTrigger.metrics.singleTargetDps} <= Bare=${bareRivet.metrics.singleTargetDps} · SoulShard Hull ${baseProf.maxHull}→${soulProf.maxHull}, ES ${baseProf.maxShield}→${soulProf.maxShield} (${ALL_RELIC_IDS.length} relics)`,
+    });
+  }
+
+  // Assertion 36: Act 4 Ashen Sanctum (Lv 31–40, Boss Purr-dition) & Act 5+ 4-Biome Escalation Cycle
+  {
+    const act4 = getActConfig(4);
+    const act5 = getActConfig(5);
+    const act6 = getActConfig(6);
+    const act7 = getActConfig(7);
+    const act8 = getActConfig(8);
+
+    const ok =
+      act4.biomeId === 'ashen_sanctum' &&
+      !act4.isEscalatedRepeat &&
+      act4.stages.length === 4 &&
+      act4.stages[0].areaLevel === 31 &&
+      act4.stages[3].areaLevel === 40 &&
+      act4.stages[3].finaleEnemyKind === 'boss_purrdition' &&
+      act5.biomeId === 'twilight_airspace' &&
+      act5.isEscalatedRepeat &&
+      act5.stages[0].areaLevel === 41 &&
+      act5.name.includes('Mk.2') &&
+      act6.biomeId === 'cinder_caverns' &&
+      act7.biomeId === 'molten_core' &&
+      act8.biomeId === 'ashen_sanctum' &&
+      act8.stages[3].finaleEnemyKind === 'boss_purrdition' &&
+      act8.name.includes('Mk.2');
+
+    results.push({
+      name: 'Act 4 Ashen Sanctum (Lv 31–40, Boss Purr-dition) & Act 5+ 4-Biome Cycle (Mk.2)',
+      passed: ok,
+      detail: `A4=${act4.biomeId}(Lv${act4.stages[0].areaLevel}–${act4.stages[3].areaLevel},${act4.stages[3].finaleEnemyKind}) · Cycle: A5=${act5.biomeId} → A6=${act6.biomeId} → A7=${act7.biomeId} → A8=${act8.biomeId}`,
     });
   }
 
@@ -2158,6 +2268,21 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
+      label: 'Act 4 Signature 6s (iLvl 37) · Deadeye + Sawtooth → On-Bounce → Twin + Soul-Shard Lance',
+      weaponArch: 'valkyrie_seeker',
+      rarity: 'ace',
+      itemLevel: 37,
+      slots: 6,
+      combo: [
+        'deadeye_lens',
+        'sawtooth_disc',
+        'on_bounce_trigger',
+        'heavy_brass',
+        'twin_barrel',
+        'soul_shard_lance',
+      ],
+    },
+    {
       label: 'Pinnacle 10s Boss (iLvl 65) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
@@ -2511,7 +2636,8 @@ function main(): void {
     { wave: 'Stage 1-4', enemy: 'Baron von Whiskers (Act 1 Boss)', lvl: 10, hp: getCanonicalEnemyHp('boss_zeppelin', 10), atkKind: 'boss_heavy' as const, loadLabel: 'Act 1 3s · Brass iLvl 7', wArch: 'sopwith_rivet', rar: 'brass' as Rarity, slots: 3, iLvl: 7, combo: ['heavy_brass', 'piercing_nose', 'rivet_bolt'], cubes: 3, relics: [] as RelicId[] },
     { wave: 'Stage 2-4', enemy: 'Arachne von Silk (Act 2 Boss)', lvl: 20, hp: getCanonicalEnemyHp('boss_arachne', 20), atkKind: 'arachne_heavy' as const, loadLabel: 'Act 2 4s · Brass iLvl 17', wArch: 'galeforce_twin', rar: 'brass' as Rarity, slots: 4, iLvl: 17, combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
     { wave: 'Stage 3-4', enemy: 'Ignis von Vulcan (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_ignis', 30), atkKind: 'ignis_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister'], cubes: 6, relics: ['trench_coat_baffle', 'obsidian_core_mantle'] as RelicId[] },
-    { wave: 'Stage 5-4', enemy: 'Baron Mk.3 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
+    { wave: 'Stage 4-4', enemy: 'Lord Purr-dition (Act 4 Boss)', lvl: 40, hp: getCanonicalEnemyHp('boss_purrdition', 40), atkKind: 'purrdition_heavy' as const, loadLabel: 'Act 4 6s · Ace iLvl 37', wArch: 'valkyrie_seeker', rar: 'ace' as Rarity, slots: 6, iLvl: 37, combo: ['deadeye_lens', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'twin_barrel', 'soul_shard_lance'], cubes: 7, relics: ['trench_coat_baffle', 'crimson_soul_shard'] as RelicId[] },
+    { wave: 'Stage 5-4', enemy: 'Baron Mk.2 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
   ].map((st) => {
     const atk = getScaledEnemyAttack(st.atkKind, st.lvl);
     const off = evaluateArchetypeCombo(

@@ -119,27 +119,34 @@ export function CampaignMap({
   );
   const selectedCleared = clearedStageIds.includes(selectedStage.id);
 
-  // Show unlocked acts plus the next locked Act as a visible goal (min 3 tabs shown)
-  const visibleActCount = Math.max(3, highestUnlockedAct + 1);
+  // Show unlocked acts plus the next locked Act as a visible goal (min 4 unique Campaign Acts shown)
+  const visibleActCount = Math.max(4, highestUnlockedAct + 1);
   const visibleActs = Array.from({ length: visibleActCount }, (_, idx) => idx + 1);
 
   const isCavernAct = act.biomeId === 'cinder_caverns';
   const isVolcanicAct = act.biomeId === 'molten_core';
+  const isSanctumAct = act.biomeId === 'ashen_sanctum';
   const accentText = isCavernAct
     ? 'text-purple-300'
     : isVolcanicAct
       ? 'text-orange-300'
-      : 'text-[#F5B041]';
+      : isSanctumAct
+        ? 'text-rose-300'
+        : 'text-[#F5B041]';
   const accentBorder = isCavernAct
     ? 'border-purple-400/60'
     : isVolcanicAct
       ? 'border-orange-400/60'
-      : 'border-[#D4A048]/60';
+      : isSanctumAct
+        ? 'border-red-500/65'
+        : 'border-[#D4A048]/60';
   const accentSoftBg = isCavernAct
     ? 'bg-purple-950/25'
     : isVolcanicAct
       ? 'bg-orange-950/25'
-      : 'bg-amber-950/20';
+      : isSanctumAct
+        ? 'bg-red-950/30'
+        : 'bg-amber-950/20';
 
   const weaponMeta = RARITY_META[equippedWeapon.rarity];
   const totalUnstashedCargo = cargoCount + defenseCargoCount;
@@ -164,7 +171,9 @@ export function CampaignMap({
             ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.08), transparent 48%)'
             : isVolcanicAct
               ? 'radial-gradient(ellipse at 50% -10%, rgba(249, 115, 22, 0.18), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(220, 38, 38, 0.1), transparent 48%)'
-              : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.07), transparent 48%)',
+              : isSanctumAct
+                ? 'radial-gradient(ellipse at 50% -10%, rgba(220, 38, 38, 0.2), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(217, 119, 6, 0.1), transparent 48%)'
+                : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.07), transparent 48%)',
         }}
       />
 
@@ -342,6 +351,7 @@ export function CampaignMap({
               ).length;
               const isCavernTab = cfg.biomeId === 'cinder_caverns';
               const isVolcanicTab = cfg.biomeId === 'molten_core';
+              const isSanctumTab = cfg.biomeId === 'ashen_sanctum';
 
               return (
                 <button
@@ -357,7 +367,9 @@ export function CampaignMap({
                           ? 'bg-purple-950/45 border-purple-400 text-[#F4EFE6] cursor-pointer'
                           : isVolcanicTab
                             ? 'bg-orange-950/45 border-orange-400 text-[#F4EFE6] cursor-pointer'
-                            : 'bg-amber-950/35 border-[#F5B041] text-[#F4EFE6] cursor-pointer'
+                            : isSanctumTab
+                              ? 'bg-red-950/50 border-red-400 text-[#F4EFE6] cursor-pointer'
+                              : 'bg-amber-950/35 border-[#F5B041] text-[#F4EFE6] cursor-pointer'
                         : 'bg-[#131924] border-[#283246] hover:border-[#475569] text-[#CBD5E1] cursor-pointer'
                   }`}
                 >
@@ -374,7 +386,9 @@ export function CampaignMap({
                         ? 'Cinder Caverns'
                         : isVolcanicTab
                           ? 'The Molten Core'
-                          : 'Twilight Airspace'}
+                          : isSanctumTab
+                            ? 'The Ashen Sanctum'
+                            : 'Twilight Airspace'}
                       {unlocked && (
                         <span className="font-mono-tabular"> · {actStagesCleared}/4</span>
                       )}
@@ -419,7 +433,9 @@ export function CampaignMap({
                               ? 'ring-purple-400/35'
                               : isVolcanicAct
                                 ? 'ring-orange-400/35'
-                                : 'ring-[#F5B041]/35'
+                                : isSanctumAct
+                                  ? 'ring-red-400/40'
+                                  : 'ring-[#F5B041]/35'
                           }`
                         : unlocked
                           ? 'bg-[#131926] border-[#263044] hover:border-[#4B5A76]'
@@ -598,7 +614,9 @@ export function CampaignMap({
                     ? 'bg-purple-400 hover:bg-purple-300 text-[#0B111E]'
                     : isVolcanicAct
                       ? 'bg-orange-400 hover:bg-orange-300 text-[#0B111E]'
-                      : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
+                      : isSanctumAct
+                        ? 'bg-rose-400 hover:bg-rose-300 text-[#0B111E]'
+                        : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
                 }`}
               >
                 <Play className="w-4 h-4 fill-current" />

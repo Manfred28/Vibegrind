@@ -18,6 +18,7 @@ import {
   getScaledEnemyAttack,
   HEAVY_HIT_RAW_THRESHOLD,
   SILK_SCARF_COOLDOWN_SEC,
+  SOUL_SHARD_KILL_ICD_SEC,
   stepEvasionEntropy,
 } from './defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
@@ -264,6 +265,7 @@ export class WinghoundEngine {
     p.aegisCooldown = 0;
     p.scarfCooldown = 0;
     p.coreMantleCooldown = 0;
+    p.soulShardCooldown = 0;
     p.ghostwingBoostTimer = 0;
     p.siphonThrottleTimer = 0;
     p.shieldFlash = 0;
@@ -286,6 +288,7 @@ export class WinghoundEngine {
     w.flakZones = [];
     w.flakCooldown = 0;
     w.lavaFissures = [];
+    w.runeSeals = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
@@ -505,6 +508,7 @@ export class WinghoundEngine {
     w.flakZones = [];
     w.flakCooldown = 0;
     w.lavaFissures = [];
+    w.runeSeals = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
@@ -654,6 +658,8 @@ export class WinghoundEngine {
       napalmTickAccum: 0,
       scorchedTimer: 0,
       scorchedBonus: 0,
+      sunderTimer: 0,
+      sunderBonus: 0,
       phase: 1,
       spiralAngle: Math.random() * Math.PI * 2,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
@@ -703,6 +709,7 @@ export class WinghoundEngine {
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     this.updateEnemyBullets(dt);
     this.updateLavaFissures(dt);
+    this.updateRuneSeals(dt);
     this.updateLootDrops(dt);
     updateParticles(w, dt);
     updateTransientFx(w, dt);
@@ -758,6 +765,9 @@ export class WinghoundEngine {
     if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
     if (p.coreMantleCooldown > 0) {
       p.coreMantleCooldown = Math.max(0, p.coreMantleCooldown - dt);
+    }
+    if (p.soulShardCooldown > 0) {
+      p.soulShardCooldown = Math.max(0, p.soulShardCooldown - dt);
     }
     if (p.ghostwingBoostTimer > 0) {
       p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
@@ -997,6 +1007,24 @@ export class WinghoundEngine {
         w.player.hp = Math.min(w.player.maxHp, w.player.hp + 1);
       }
       spawnExplosionParticles(w, w.player.x, w.player.y, '#38BDF8', 5);
+    }
+
+    // Crimson Soul-Shard relic: 20% chance on kill to restore 4% Hull & 4% ES (0.8s ICD)
+    if (
+      w.defenseProfile.hasCrimsonSoulShard &&
+      w.player.soulShardCooldown <= 0 &&
+      Math.random() < 0.2
+    ) {
+      w.player.soulShardCooldown = SOUL_SHARD_KILL_ICD_SEC;
+      if (w.player.hp < w.player.maxHp) {
+        const hpGain = Math.max(2, Math.round(w.player.maxHp * 0.04));
+        w.player.hp = Math.min(w.player.maxHp, w.player.hp + hpGain);
+      }
+      if (w.player.maxShield > 0 && w.player.shield < w.player.maxShield) {
+        const esGain = Math.max(3, Math.round(w.player.maxShield * 0.04));
+        w.player.shield = Math.min(w.player.maxShield, w.player.shield + esGain);
+      }
+      spawnExplosionParticles(w, w.player.x, w.player.y, '#F43F5E', 6);
     }
 
     const handler = ENEMY_ARCHETYPES[e.kind];
@@ -1257,6 +1285,65 @@ export class WinghoundEngine {
           const hitR = f.radius + PLAYER_HITBOX_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
             this.damagePlayer(f.damage, f.accuracy, true, true);
+          }
+        }
+      }
+    }
+  }
+
+  private updateRuneSeals(dt: number): void {
+    const w = this.world;
+    if (w.runeSeals.length === 0) return;
+    const p = w.player;
+
+    for (let i = w.runeSeals.length - 1; i >= 0; i -= 1) {
+      const s = w.runeSeals[i];
+      s.age += dt;
+
+      if (s.isBoneCage) {
+        // Active Bone-Cage perimeter burns if Barnaby crosses the wall outside the two 56° exit gates
+        if (s.age >= 0.65 && s.age < s.duration && p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dist - s.radius) <= 13 + PLAYER_HITBOX_RADIUS) {
+            const ang = Math.atan2(dy, dx);
+            const gate = s.gateAngle ?? 0;
+            const normDiff = (a: number, b: number) => {
+              let d = (a - b) % (Math.PI * 2);
+              if (d > Math.PI) d -= Math.PI * 2;
+              if (d < -Math.PI) d += Math.PI * 2;
+              return Math.abs(d);
+            };
+            const inGate =
+              normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
+            if (!inGate) {
+              this.damagePlayer(s.damage, s.accuracy, false, true);
+            }
+          }
+        }
+        if (s.age >= s.duration) {
+          w.runeSeals.splice(i, 1);
+          spawnBlastRing(w, s.x, s.y, s.radius, '#FEF3C7', false);
+          spawnExplosionParticles(w, s.x, s.y, '#DC2626', 10);
+        }
+        continue;
+      }
+
+      // Standard delayed brimstone rune circle detonation
+      if (s.age >= s.duration) {
+        w.runeSeals.splice(i, 1);
+        spawnBlastRing(w, s.x, s.y, s.radius, '#DC2626', false);
+        spawnExplosionParticles(w, s.x, s.y, '#F87171', 12);
+        soundEngine.playLavaBurst();
+        w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.0);
+
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            this.damagePlayer(s.damage, s.accuracy, true, false);
           }
         }
       }

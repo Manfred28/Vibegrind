@@ -420,7 +420,7 @@ export function rollPowerCubeDrop(
   });
 }
 
-// ==================== LEGENDARY DEFENSIVE RELICS (10 UNIQUE) ====================
+// ==================== LEGENDARY DEFENSIVE RELICS (11 UNIQUE) ====================
 
 export interface RelicBlueprint {
   relicId: RelicId;
@@ -511,6 +511,14 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     role: 'standalone',
     routeTag: 'Safeguard',
     summary: '+18% Armor & Max Hull · Heavy hit: 140px slag wave (16s CD)',
+  },
+  crimson_soul_shard: {
+    relicId: 'crimson_soul_shard',
+    name: 'Crimson Soul-Shard',
+    shortCode: 'SOUL',
+    role: 'route',
+    routeTag: 'Shield',
+    summary: '15% Max Hull → +2.2× Max ES · +20% ES rate · 20% on kill: +4% Hull & ES',
   },
 };
 
@@ -634,6 +642,7 @@ export function createDefenseTestKit(
     createRelicItem('clockwork_siphon'),
     createRelicItem('aces_silk_scarf'),
     createRelicItem('obsidian_core_mantle'),
+    createRelicItem('crimson_soul_shard'),
   ];
 
   return {

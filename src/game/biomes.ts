@@ -9,9 +9,9 @@ export interface SkyGradientStop {
  * Self-contained Biome / Campaign Act descriptor.
  */
 export interface BiomeActConfig {
-  id: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
+  id: 'twilight_airspace' | 'cinder_caverns' | 'molten_core' | 'ashen_sanctum';
   name: string;
-  style: 'sky' | 'cavern' | 'volcanic';
+  style: 'sky' | 'cavern' | 'volcanic' | 'sanctum';
   outerBleedHex: string;
   skyStops: ReadonlyArray<SkyGradientStop>;
   gridStroke: string;
@@ -20,7 +20,7 @@ export interface BiomeActConfig {
   warmCloudRgb: string;
   coolCloudRgb: string;
   bossWaveInterval: number;
-  bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis';
+  bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
   bossName: string;
   /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
   regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
@@ -149,8 +149,44 @@ export const MOLTEN_CORE_BIOME: BiomeActConfig = {
     `${bossName ?? 'Ignis von Vulcan'} · Lv ${bossLevel}`,
 };
 
+export const ASHEN_SANCTUM_BIOME: BiomeActConfig = {
+  id: 'ashen_sanctum',
+  name: 'The Ashen Sanctum',
+  style: 'sanctum',
+  outerBleedHex: '#0A0505',
+  skyStops: [
+    { offset: 0, color: '#140908' },
+    { offset: 0.56, color: '#220E0B' },
+    { offset: 1, color: '#30110E' },
+  ],
+  gridStroke: 'rgba(220, 38, 38, 0.055)',
+  compassStroke: 'rgba(217, 119, 6, 0.08)',
+  borderStroke: 'rgba(220, 38, 38, 0.34)',
+  warmCloudRgb: '220, 38, 38',
+  coolCloudRgb: '92, 46, 36',
+  bossWaveInterval: 4,
+  bossKind: 'boss_purrdition',
+  bossName: 'Lord Purr-dition · The Crimson Sovereign',
+  regularEnemyKinds: ['hell_imp', 'hell_gargoyle', 'hell_warlock'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['hell_imp', 'hell_gargoyle', 'hell_warlock'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(15, 7 + waveNum * 2)
+      : Math.min(16, 7 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.34, (isBossStage ? 0.76 : 0.84) - waveNum * 0.08),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Lord Purr-dition'} · Lv ${bossLevel}`,
+};
+
 export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
   twilight_airspace: DEFAULT_BIOME_ACT,
   cinder_caverns: CINDER_CAVERNS_BIOME,
   molten_core: MOLTEN_CORE_BIOME,
+  ashen_sanctum: ASHEN_SANCTUM_BIOME,
 };

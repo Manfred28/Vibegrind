@@ -26,6 +26,7 @@ import {
   getScaledEnemyAttack,
   HEAVY_HIT_RAW_THRESHOLD,
   SILK_SCARF_COOLDOWN_SEC,
+  SOUL_SHARD_KILL_ICD_SEC,
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from '../src/game/enemyRegistry';
@@ -160,7 +161,7 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     const val = eqIdx === -1 ? '' : arg.slice(eqIdx + 1);
 
     if (key === 'acts' && val) {
-      [opts.actStart, opts.actEnd] = parseRange(val, 1, 6);
+      [opts.actStart, opts.actEnd] = parseRange(val, 1, 8);
     } else if (key === 'stages' && val) {
       [opts.stageStart, opts.stageEnd] = parseRange(val, 1, 4);
     } else if (key === 'profile' && (val === 'human_casual' || val === 'human_avg' || val === 'human_ace')) {
@@ -280,6 +281,7 @@ interface PerceptionFrame {
   }>;
   bullets: Array<{ x: number; y: number; vx: number; vy: number; radius: number }>;
   flak: Array<{ x: number; y: number; radius: number }>;
+  boneCages: Array<{ x: number; y: number; radius: number; gateAngle: number; age: number }>;
   loot: Array<{ x: number; y: number }>;
   holdZone: { x: number; y: number; radius: number; completed: boolean } | null;
 }
@@ -321,7 +323,19 @@ class HandicappedPilotAI {
       flak: [
         ...world.flakZones.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
         ...world.lavaFissures.map((z) => ({ x: z.x, y: z.y, radius: z.radius })),
+        ...world.runeSeals
+          .filter((s) => !s.isBoneCage)
+          .map((s) => ({ x: s.x, y: s.y, radius: s.radius })),
       ],
+      boneCages: world.runeSeals
+        .filter((s) => s.isBoneCage)
+        .map((s) => ({
+          x: s.x,
+          y: s.y,
+          radius: s.radius,
+          gateAngle: s.gateAngle ?? 0,
+          age: s.age,
+        })),
       loot: world.lootDrops.map((d) => ({ x: d.x, y: d.y })),
       holdZone: world.holdZone
         ? {
@@ -379,7 +393,7 @@ class HandicappedPilotAI {
       }
     }
 
-    // Avoid flak artillery detonation zones
+    // Avoid flak artillery, lava fissures, and brimstone rune detonation zones
     for (const z of perceived.flak) {
       const dx = p.x - z.x;
       const dy = p.y - z.y;
@@ -389,6 +403,27 @@ class HandicappedPilotAI {
         const w = ((safeR - dist) / safeR) * 5.2;
         fx += (dx / dist) * w;
         fy += (dy / dist) * w;
+      }
+    }
+
+    // Navigate Act 4 Bone-Cage seals: stay away from burning bone ring or exit through nearest open gate
+    for (const c of perceived.boneCages) {
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (Math.abs(dist - c.radius) < 42) {
+        // Pick nearer of the two open exit gates (gateAngle and gateAngle + PI)
+        const g1x = c.x + Math.cos(c.gateAngle) * (c.radius + 26);
+        const g1y = c.y + Math.sin(c.gateAngle) * (c.radius + 26);
+        const g2x = c.x + Math.cos(c.gateAngle + Math.PI) * (c.radius + 26);
+        const g2y = c.y + Math.sin(c.gateAngle + Math.PI) * (c.radius + 26);
+        const d1 = Math.hypot(g1x - p.x, g1y - p.y);
+        const d2 = Math.hypot(g2x - p.x, g2y - p.y);
+        const tx = d1 <= d2 ? g1x : g2x;
+        const ty = d1 <= d2 ? g1y : g2y;
+        const td = Math.hypot(tx - p.x, ty - p.y) || 1;
+        fx += ((tx - p.x) / td) * 3.6;
+        fy += ((ty - p.y) / td) * 3.6;
       }
     }
 
@@ -533,9 +568,11 @@ function simulateStage(
   p.evasionEntropy = Math.floor(Math.random() * 100);
   p.invulnTimer = 1.4;
   p.coreMantleCooldown = 0;
+  p.soulShardCooldown = 0;
   p.fireTimer = 0.1;
   p.castBlockCursor = 0;
   world.lavaFissures = [];
+  world.runeSeals = [];
 
   let outcome: PlaytestStageRecord['outcome'] | null = null;
 
@@ -704,6 +741,8 @@ function simulateStage(
       napalmTickAccum: 0,
       scorchedTimer: 0,
       scorchedBonus: 0,
+      sunderTimer: 0,
+      sunderBonus: 0,
       phase: 1,
       spiralAngle: Math.random() * Math.PI * 2,
       orbitDir: Math.random() < 0.5 ? 1 : -1,
@@ -847,6 +886,20 @@ function simulateStage(
       if (p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + 1);
     }
 
+    if (
+      world.defenseProfile.hasCrimsonSoulShard &&
+      p.soulShardCooldown <= 0 &&
+      Math.random() < 0.2
+    ) {
+      p.soulShardCooldown = SOUL_SHARD_KILL_ICD_SEC;
+      if (p.hp > 0 && p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + Math.max(2, Math.round(p.maxHp * 0.04)));
+      }
+      if (p.maxShield > 0 && p.shield < p.maxShield) {
+        p.shield = Math.min(p.maxShield, p.shield + Math.max(3, Math.round(p.maxShield * 0.04)));
+      }
+    }
+
     const handler = ENEMY_ARCHETYPES[e.kind];
     if (handler.onDeath && handler.onDeath(e, enemyBehaviorCtx)) {
       return;
@@ -882,6 +935,7 @@ function simulateStage(
     world.swarmWarnings = [];
     world.flakZones = [];
     world.lavaFissures = [];
+    world.runeSeals = [];
     world.flakCooldown = 0;
     world.modifierClearCrateAwarded = false;
     world.waveRegularDropsSpawned = 0;
@@ -982,6 +1036,9 @@ function simulateStage(
     if (p.scarfCooldown > 0) p.scarfCooldown = Math.max(0, p.scarfCooldown - dt);
     if (p.coreMantleCooldown > 0) {
       p.coreMantleCooldown = Math.max(0, p.coreMantleCooldown - dt);
+    }
+    if (p.soulShardCooldown > 0) {
+      p.soulShardCooldown = Math.max(0, p.soulShardCooldown - dt);
     }
     if (p.ghostwingBoostTimer > 0) p.ghostwingBoostTimer = Math.max(0, p.ghostwingBoostTimer - dt);
     if (p.siphonThrottleTimer > 0) p.siphonThrottleTimer = Math.max(0, p.siphonThrottleTimer - dt);
@@ -1154,6 +1211,47 @@ function simulateStage(
         const rr = f.radius + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
           damagePlayer(f.damage, f.accuracy, true, true);
+        }
+      }
+    }
+
+    // Update Act 4 Brimstone Rune Seals & Bone-Cage Seals
+    for (let i = world.runeSeals.length - 1; i >= 0; i -= 1) {
+      const s = world.runeSeals[i];
+      s.age += dt;
+      if (s.isBoneCage) {
+        if (s.age >= 0.65 && s.age < s.duration && p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dist - s.radius) <= 13 + PLAYER_HITBOX_RADIUS) {
+            const ang = Math.atan2(dy, dx);
+            const gate = s.gateAngle ?? 0;
+            const normDiff = (a: number, b: number) => {
+              let d = (a - b) % (Math.PI * 2);
+              if (d > Math.PI) d -= Math.PI * 2;
+              if (d < -Math.PI) d += Math.PI * 2;
+              return Math.abs(d);
+            };
+            const inGate =
+              normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
+            if (!inGate) {
+              damagePlayer(s.damage, s.accuracy, false, true);
+            }
+          }
+        }
+        if (s.age >= s.duration) {
+          world.runeSeals.splice(i, 1);
+        }
+        continue;
+      }
+      if (s.age >= s.duration) {
+        world.runeSeals.splice(i, 1);
+        const dx = p.x - s.x;
+        const dy = p.y - s.y;
+        const rr = s.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
+          damagePlayer(s.damage, s.accuracy, true, false);
         }
       }
     }

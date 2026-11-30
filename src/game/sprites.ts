@@ -10,7 +10,10 @@ export type EnemyBulletStyle =
   | 'crystal_fang'
   | 'magma_glob'
   | 'slag_shard'
-  | 'pyro_ring_orb';
+  | 'pyro_ring_orb'
+  | 'hell_ember'
+  | 'bone_lance'
+  | 'crimson_bolt';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -23,10 +26,14 @@ export type UnitSpriteKey =
   | 'magma_lynx'
   | 'magma_tortie'
   | 'magma_caracal'
+  | 'hell_imp'
+  | 'hell_gargoyle'
+  | 'hell_warlock'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
-  | 'boss_ignis';
+  | 'boss_ignis'
+  | 'boss_purrdition';
 
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
@@ -132,6 +139,30 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_ignis: {
     src: './src/assets/images/boss_ignis_vulcan_1796036794978.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  hell_imp: {
+    src: './src/assets/images/hell_imp_cat_1796038182039.jpg',
+    maxDim: 256,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  hell_gargoyle: {
+    src: './src/assets/images/hell_gargoyle_cat_1796038184763.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  hell_warlock: {
+    src: './src/assets/images/hell_warlock_cat_1796038186390.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.56,
+  },
+  boss_purrdition: {
+    src: './src/assets/images/boss_purrdition_1796038186541.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -358,6 +389,16 @@ function tracePlayerShapePath(
       else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     }
     ctx.closePath();
+  } else if (type === 'soul_lance') {
+    // Crystalline crimson-ivory piercing lance
+    const len = overcharged ? 12.2 : 10.6;
+    const w = overcharged ? 4.3 : 3.6;
+    ctx.beginPath();
+    ctx.moveTo(len, 0);
+    ctx.lineTo(-1.5, -w);
+    ctx.lineTo(-len * 0.85, 0);
+    ctx.lineTo(-1.5, w);
+    ctx.closePath();
   } else {
     const r = overcharged ? 9.5 : 8;
     ctx.beginPath();
@@ -419,6 +460,10 @@ function bakePlayerStamp(
     glow.addColorStop(0, 'rgba(253, 186, 116, 0.96)');
     glow.addColorStop(0.52, 'rgba(249, 115, 22, 0.48)');
     glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  } else if (type === 'soul_lance') {
+    glow.addColorStop(0, 'rgba(255, 228, 230, 0.96)');
+    glow.addColorStop(0.5, 'rgba(244, 63, 94, 0.48)');
+    glow.addColorStop(1, 'rgba(225, 29, 72, 0)');
   } else {
     glow.addColorStop(0, 'rgba(252, 211, 77, 0.9)');
     glow.addColorStop(0.5, 'rgba(217, 119, 6, 0.35)');
@@ -564,6 +609,22 @@ function bakePlayerStamp(
     ctx.beginPath();
     ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
     ctx.fill();
+  } else if (type === 'soul_lance') {
+    // Faceted crimson-ivory soul crystal spear
+    ctx.fillStyle = overcharged ? '#34D399' : '#F43F5E';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#FFE4E6';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(7.4, 0);
+    ctx.lineTo(-1, -1.7);
+    ctx.lineTo(-6.2, 0);
+    ctx.lineTo(-1, 1.7);
+    ctx.closePath();
+    ctx.fill();
   } else {
     // Sawtooth steel disc
     ctx.fillStyle = overcharged ? '#6EE7B7' : '#E2E8F0';
@@ -592,16 +653,29 @@ function traceEnemyShapePath(
   ctx: CanvasRenderingContext2D,
   style: EnemyBulletStyle
 ): void {
-  if (style === 'crimson_orb' || style === 'venom_orb' || style === 'pyro_ring_orb') {
+  if (
+    style === 'crimson_orb' ||
+    style === 'venom_orb' ||
+    style === 'pyro_ring_orb' ||
+    style === 'hell_ember'
+  ) {
     ctx.beginPath();
     ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
-  } else if (style === 'magenta_needle' || style === 'crystal_fang' || style === 'slag_shard') {
+  } else if (
+    style === 'magenta_needle' ||
+    style === 'crystal_fang' ||
+    style === 'slag_shard' ||
+    style === 'bone_lance'
+  ) {
     ctx.beginPath();
     ctx.moveTo(9.8, 0);
     ctx.lineTo(-3, -4.1);
     ctx.lineTo(-7.8, 0);
     ctx.lineTo(-3, 4.1);
     ctx.closePath();
+  } else if (style === 'crimson_bolt') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.8, 0, Math.PI * 2);
   } else if (style === 'amber_yarn' || style === 'silk_bolus') {
     ctx.beginPath();
     ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
@@ -660,6 +734,18 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
   } else if (style === 'pyro_ring_orb') {
     glow.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
     glow.addColorStop(0.55, 'rgba(239, 68, 68, 0.46)');
+    glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  } else if (style === 'hell_ember') {
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
+    glow.addColorStop(0.52, 'rgba(220, 38, 38, 0.5)');
+    glow.addColorStop(1, 'rgba(185, 28, 28, 0)');
+  } else if (style === 'bone_lance') {
+    glow.addColorStop(0, 'rgba(254, 243, 199, 0.96)');
+    glow.addColorStop(0.52, 'rgba(251, 191, 36, 0.44)');
+    glow.addColorStop(1, 'rgba(217, 119, 6, 0)');
+  } else if (style === 'crimson_bolt') {
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    glow.addColorStop(0.48, 'rgba(248, 113, 113, 0.55)');
     glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
@@ -797,6 +883,50 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 3.3, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'hell_ember') {
+    // White-core crimson-amber hellfire orb with dark charcoal rim for high contrast over dark sanctum
+    ctx.fillStyle = '#DC2626';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1C1917';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'bone_lance') {
+    // Luminous ivory-gold gothic spearhead
+    ctx.fillStyle = '#FEF3C7';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#29150E';
+    ctx.lineWidth = 1.45;
+    ctx.stroke();
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath();
+    ctx.moveTo(6.6, 0);
+    ctx.lineTo(-1, -2.0);
+    ctx.lineTo(-4.8, 0);
+    ctx.lineTo(-1, 2.0);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'crimson_bolt') {
+    // Crackling scarlet-white warlock spark orb
+    ctx.fillStyle = '#EF4444';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#FCA5A5';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.0, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
@@ -836,6 +966,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     'mine',
     'vortex',
     'mortar',
+    'soul_lance',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
@@ -860,6 +991,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     magma_glob: bakeEnemyStamp('magma_glob', false),
     slag_shard: bakeEnemyStamp('slag_shard', false),
     pyro_ring_orb: bakeEnemyStamp('pyro_ring_orb', false),
+    hell_ember: bakeEnemyStamp('hell_ember', false),
+    bone_lance: bakeEnemyStamp('bone_lance', false),
+    crimson_bolt: bakeEnemyStamp('crimson_bolt', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -873,6 +1007,9 @@ export function createSpriteAtlas(): SpriteAtlas {
     magma_glob: bakeEnemyStamp('magma_glob', true),
     slag_shard: bakeEnemyStamp('slag_shard', true),
     pyro_ring_orb: bakeEnemyStamp('pyro_ring_orb', true),
+    hell_ember: bakeEnemyStamp('hell_ember', true),
+    bone_lance: bakeEnemyStamp('bone_lance', true),
+    crimson_bolt: bakeEnemyStamp('crimson_bolt', true),
   };
 
   const units = createUnitSprites();

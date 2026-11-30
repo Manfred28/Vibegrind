@@ -71,6 +71,11 @@ interface ModuleBlueprint {
   slagDamageMult?: number;
   scorchedDuration?: number;
   scorchedBonusMult?: number;
+  sunderDuration?: number;
+  sunderBonusMult?: number;
+  wispCount?: number;
+  wispDamageMult?: number;
+  maxBounceTriggers?: number;
   damageMult?: number;
   speedMult?: number;
   pierceAdd?: number;
@@ -283,6 +288,26 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     scorchedDuration: 3.0,
     scorchedBonusMult: 0.22,
   },
+  soul_shard_lance: {
+    archetypeId: 'soul_shard_lance',
+    kind: 'projectile',
+    name: 'Soul-Shard Lance',
+    shortCode: 'SOL',
+    summary: 'Pierce 1 · Sunders (+18% Dmg 3.5s) · 2 Bone-Wisps on Kill/Crit · 0.72× Rate',
+    cooldownDelta: 0.21,
+    attackSpeedMult: 0.72,
+    projectileType: 'soul_lance',
+    baseDamage: 22,
+    baseSpeed: 740,
+    bulletRadius: 6,
+    lifetime: 1.35,
+    baseSpreadDeg: 2.2,
+    basePierce: 1,
+    sunderDuration: 3.5,
+    sunderBonusMult: 0.18,
+    wispCount: 2,
+    wispDamageMult: 0.42,
+  },
 
   // --- MODIFIERS (10) ---
   heavy_brass: {
@@ -483,6 +508,17 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     cooldownDelta: 0.05,
     triggerEvent: 'onExpire',
     triggerDamageMult: 1.18,
+  },
+  on_bounce_trigger: {
+    archetypeId: 'on_bounce_trigger',
+    kind: 'trigger',
+    name: 'On Bounce',
+    shortCode: 'BNC→',
+    summary: 'Casts next shot on wall bounce or return apex (0.85×, max 2/shot)',
+    cooldownDelta: 0.05,
+    triggerEvent: 'onBounce',
+    triggerDamageMult: 0.85,
+    maxBounceTriggers: 2,
   },
 };
 
@@ -747,6 +783,11 @@ export function createModuleItem(
     slagDamageMult: bp.slagDamageMult,
     scorchedDuration: bp.scorchedDuration,
     scorchedBonusMult: bp.scorchedBonusMult,
+    sunderDuration: bp.sunderDuration,
+    sunderBonusMult: bp.sunderBonusMult,
+    wispCount: bp.wispCount,
+    wispDamageMult: bp.wispDamageMult,
+    maxBounceTriggers: bp.maxBounceTriggers,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
@@ -903,6 +944,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'deadeye_lens',
       'sniper_choke',
       'on_crit_trigger',
+      'on_bounce_trigger',
     ],
   },
   sparkcoil_detonator: {
@@ -918,9 +960,11 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'arc_spark',
       'magneto_snare',
       'clockwork_mine',
+      'soul_shard_lance',
       'on_hit_trigger',
       'fuse_timer_trigger',
       'on_expire_trigger',
+      'on_bounce_trigger',
       'brass_nova',
     ],
   },
@@ -937,8 +981,10 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'tri_fan',
       'on_kill_trigger',
       'on_crit_trigger',
+      'on_bounce_trigger',
       'sawtooth_disc',
       'gyro_glaive',
+      'soul_shard_lance',
       'piercing_nose',
       'splitting_fork',
     ],
@@ -997,7 +1043,9 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'piercing_nose',
       'rivet_bolt',
       'gyro_glaive',
+      'soul_shard_lance',
       'on_crit_trigger',
+      'on_bounce_trigger',
     ],
   },
 };
@@ -1227,6 +1275,7 @@ export function rollModuleDrop(
     'fuse_timer_trigger',
     'on_crit_trigger',
     'on_expire_trigger',
+    'on_bounce_trigger',
   ]);
   const multicasts = filterAllowed(['twin_barrel', 'tri_fan', 'brass_nova']);
   const modifiers = filterAllowed([
@@ -1252,6 +1301,7 @@ export function rollModuleDrop(
     'clockwork_mine',
     'magneto_snare',
     'magma_mortar',
+    'soul_shard_lance',
   ]);
 
   // Weight only categories that actually have unlocked modules in this Act

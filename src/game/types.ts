@@ -12,9 +12,16 @@ export type ProjectileArchetype =
   | 'glaive'
   | 'mine'
   | 'vortex'
-  | 'mortar';
+  | 'mortar'
+  | 'soul_lance';
 
-export type TriggerEvent = 'onHit' | 'onKill' | 'onTimer' | 'onCrit' | 'onExpire';
+export type TriggerEvent =
+  | 'onHit'
+  | 'onKill'
+  | 'onTimer'
+  | 'onCrit'
+  | 'onExpire'
+  | 'onBounce';
 
 export type MulticastPattern = 'single' | 'fan' | 'ring';
 
@@ -155,6 +162,13 @@ export interface ModuleItem {
   slagDamageMult?: number;
   scorchedDuration?: number;
   scorchedBonusMult?: number;
+  // Soul-Shard Lance signature mechanics
+  sunderDuration?: number;
+  sunderBonusMult?: number;
+  wispCount?: number;
+  wispDamageMult?: number;
+  // Trigger per-shot cap (e.g. On Bounce max 2)
+  maxBounceTriggers?: number;
   // Modifier stats
   applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
   damageMult?: number;
@@ -207,6 +221,7 @@ export interface TriggerBinding {
   event: TriggerEvent;
   delay: number;
   damageMult: number;
+  maxBounceTriggers?: number;
   slotIndex: number;
   triggerName: string;
   payload: CastNode;
@@ -259,6 +274,10 @@ export interface CastNode {
   slagDamageMult: number;
   scorchedDuration: number;
   scorchedBonusMult: number;
+  sunderDuration: number;
+  sunderBonusMult: number;
+  wispCount: number;
+  wispDamageMult: number;
   spreadMult: number;
   forkCount: number;
   forkDamageMult: number;
@@ -299,7 +318,8 @@ export type RelicId =
   | 'trench_coat_baffle'
   | 'clockwork_siphon'
   | 'aces_silk_scarf'
-  | 'obsidian_core_mantle';
+  | 'obsidian_core_mantle'
+  | 'crimson_soul_shard';
 
 export type RelicRole = 'route' | 'standalone';
 
@@ -392,6 +412,7 @@ export interface CompiledDefenseProfile {
   hasClockworkSiphon: boolean;
   hasSilkScarf: boolean;
   hasCoreMantle: boolean;
+  hasCrimsonSoulShard: boolean;
   cellMultipliers: number[];
   cellSynergies: CellSynergyStatus[];
   activeSynergyCount: number;

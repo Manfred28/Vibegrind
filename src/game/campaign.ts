@@ -36,7 +36,7 @@ export interface StageConfig {
   code: string; // e.g. '1-1'
   name: string;
   subtitle: string;
-  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
+  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core' | 'ashen_sanctum';
   /** Stepped Area Level within the Act's 10-level band (offsets +1, +4, +7, +10). */
   areaLevel: number;
   isBossStage: boolean;
@@ -47,7 +47,7 @@ export interface StageConfig {
   /** Primary mob emphasized in this sub-stage's spawns. */
   emphasisEnemyKind?: Exclude<
     EnemyArchetypeKind,
-    'treasure_cat' | 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis'
+    'treasure_cat' | 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition'
   >;
   emphasisLabel: string;
   /** Finale threat kind (amplified mob for X-1..X-3, Act Boss for X-4). */
@@ -76,8 +76,8 @@ export interface ActConfig {
   actNumber: number;
   name: string;
   themeLabel: string;
-  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core';
-  /** Starting Area Level of the Act (e.g. 1, 11, 21). */
+  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core' | 'ashen_sanctum';
+  /** Starting Area Level of the Act (e.g. 1, 11, 21, 31). */
   areaLevel: number;
   minAreaLevel: number;
   maxAreaLevel: number;
@@ -111,6 +111,13 @@ export const ACT_3_NEW_UNLOCKS = {
   triggers: ['on_expire_trigger', 'on_crit_trigger'],
   modifiers: ['heavy_drift', 'sniper_choke', 'thermal_overpressure'],
   multicasts: ['tri_fan'],
+};
+
+export const ACT_4_NEW_UNLOCKS = {
+  projectiles: ['gyro_glaive', 'magneto_snare', 'soul_shard_lance'],
+  triggers: ['on_bounce_trigger'],
+  modifiers: ['splitting_fork'],
+  multicasts: ['brass_nova'],
 };
 
 const ACT_1_SET = new Set([
@@ -186,29 +193,25 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
     };
   }
 
-  const act4Projectiles = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'projectile'
-  );
-  const act4Triggers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'trigger'
-  );
-  const act4Modifiers = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'modifier'
-  );
-  const act4Multicasts = ALL_MODULE_ARCHETYPES.filter(
-    (id) => !ACT_3_SET.has(id) && MODULE_BLUEPRINTS[id]?.kind === 'multicast'
-  );
+  if (act === 4) {
+    return {
+      actNumber: 4,
+      headline: `Act 4 Sanctum Combos · Soul-Shard & Bounce Arsenal (Lv ${range.min}–${range.max})`,
+      projectiles: namesOf(ACT_4_NEW_UNLOCKS.projectiles),
+      triggers: namesOf(ACT_4_NEW_UNLOCKS.triggers),
+      modifiers: namesOf(ACT_4_NEW_UNLOCKS.modifiers),
+      multicasts: namesOf(ACT_4_NEW_UNLOCKS.multicasts),
+      waveEvents,
+    };
+  }
 
   return {
     actNumber: act,
-    headline:
-      act === 4
-        ? `Act 4 Full Arsenal · Complete Ordnance Catalog (Lv ${range.min}–${range.max})`
-        : `Act ${act} Escalation · Full Ordnance Catalog (Lv ${range.min}–${range.max})`,
-    projectiles: namesOf(act4Projectiles),
-    triggers: namesOf(act4Triggers),
-    modifiers: namesOf(act4Modifiers),
-    multicasts: namesOf(act4Multicasts),
+    headline: `Act ${act} Escalation · Full 30-Module Ordnance Catalog (Lv ${range.min}–${range.max})`,
+    projectiles: [],
+    triggers: [],
+    modifiers: [],
+    multicasts: [],
     waveEvents,
   };
 }
@@ -237,9 +240,9 @@ export function pickDropCategoryForBias(bias: DropBias): LootCategory {
 
 export function getActConfig(actNumber: number): ActConfig {
   const act = Math.max(1, Math.floor(actNumber));
-  const biomeSlot = (act - 1) % 3;
-  const isEscalatedRepeat = act >= 4;
-  const rankSuffix = act >= 4 ? ` · Mk.${Math.ceil(act / 3)}` : '';
+  const biomeSlot = (act - 1) % 4;
+  const isEscalatedRepeat = act >= 5;
+  const rankSuffix = act >= 5 ? ` · Mk.${Math.ceil(act / 4)}` : '';
   const levelRange = getActLevelRange(act);
 
   if (biomeSlot === 0) {
@@ -456,24 +459,131 @@ export function getActConfig(actNumber: number): ActConfig {
     };
   }
 
-  // Act 3 (and Act 6, 9...): The Molten Core (Magma-Armored Forge-Guard)
+  if (biomeSlot === 2) {
+    // Act 3 (and Act 7, 11...): The Molten Core (Magma-Armored Forge-Guard)
+    const stages: [StageConfig, StageConfig, StageConfig, StageConfig] = [
+      {
+        id: `act${act}-1`,
+        actNumber: act,
+        stageIndex: 1,
+        code: `${act}-1`,
+        name: 'Magma Conduit',
+        subtitle: 'Ember Lynx raiders darting over lava vents',
+        biomeId: 'molten_core',
+        areaLevel: getStageAreaLevel(act, 1),
+        isBossStage: false,
+        preFinaleWaves: 2,
+        totalWaves: 3,
+        emphasisEnemyKind: 'magma_lynx',
+        emphasisLabel: 'Ember Lynxes',
+        finaleEnemyKind: 'magma_lynx',
+        finaleName: `Cinder-Claw Stalker${rankSuffix}`,
+        dropBias: 'weapon',
+        dropBiasLabel: '+Weapons',
+        dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-2`,
+        actNumber: act,
+        stageIndex: 2,
+        code: `${act}-2`,
+        name: 'Slag Foundry',
+        subtitle: 'Furnace Tortie cruisers lobbing bursting magma mortars',
+        biomeId: 'molten_core',
+        areaLevel: getStageAreaLevel(act, 2),
+        isBossStage: false,
+        preFinaleWaves: 2,
+        totalWaves: 3,
+        emphasisEnemyKind: 'magma_tortie',
+        emphasisLabel: 'Furnace Torties',
+        finaleEnemyKind: 'magma_tortie',
+        finaleName: `Crucible Matron${rankSuffix}`,
+        dropBias: 'module',
+        dropBiasLabel: '+Modules',
+        dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-3`,
+        actNumber: act,
+        stageIndex: 3,
+        code: `${act}-3`,
+        name: 'Obsidian Rift',
+        subtitle: 'Basalt Caracal snipers lining molten slag lances',
+        biomeId: 'molten_core',
+        areaLevel: getStageAreaLevel(act, 3),
+        isBossStage: false,
+        preFinaleWaves: 3,
+        totalWaves: 4,
+        emphasisEnemyKind: 'magma_caracal',
+        emphasisLabel: 'Basalt Caracals',
+        finaleEnemyKind: 'magma_caracal',
+        finaleName: `Ash-Fang Sniper${rankSuffix}`,
+        dropBias: 'defense',
+        dropBiasLabel: '+Defense',
+        dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+        finalePlusOneChance: 0.25,
+        finaleChaseBonusMax: 1,
+      },
+      {
+        id: `act${act}-4`,
+        actNumber: act,
+        stageIndex: 4,
+        code: `${act}-4`,
+        name: 'The Mantle Crucible',
+        subtitle: '3 intense waves guarding the volcanic heart',
+        biomeId: 'molten_core',
+        areaLevel: getStageAreaLevel(act, 4),
+        isBossStage: true,
+        preFinaleWaves: 3,
+        totalWaves: 4,
+        emphasisLabel: 'Magma Forge-Guard',
+        finaleEnemyKind: 'boss_ignis',
+        finaleName: `Ignis von Vulcan${rankSuffix}`,
+        dropBias: 'boss',
+        dropBiasLabel: 'Boss Spoils',
+        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+        finalePlusOneChance: 0.45,
+        finaleChaseBonusMax: 2,
+      },
+    ];
+
+    return {
+      actNumber: act,
+      name: isEscalatedRepeat ? `Act ${act}: The Molten Core${rankSuffix}` : 'Act 3: The Molten Core',
+      themeLabel: 'Molten Core Forge-Guard',
+      biomeId: 'molten_core',
+      areaLevel: levelRange.min,
+      minAreaLevel: levelRange.min,
+      maxAreaLevel: levelRange.max,
+      isEscalatedRepeat,
+      accentHex: '#F97316',
+      stages,
+      unlocks: getActUnlockSummary(act),
+    };
+  }
+
+  // Act 4 (and Act 8, 12...): The Ashen Sanctum (Brimstone Demon-Cat Cult)
   const stages: [StageConfig, StageConfig, StageConfig, StageConfig] = [
     {
       id: `act${act}-1`,
       actNumber: act,
       stageIndex: 1,
       code: `${act}-1`,
-      name: 'Magma Conduit',
-      subtitle: 'Ember Lynx raiders darting over lava vents',
-      biomeId: 'molten_core',
+      name: 'Cursed Cloister',
+      subtitle: 'Brimstone Imp-Cats fluttering through ruined nave arches',
+      biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 1),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
-      emphasisEnemyKind: 'magma_lynx',
-      emphasisLabel: 'Ember Lynxes',
-      finaleEnemyKind: 'magma_lynx',
-      finaleName: `Cinder-Claw Stalker${rankSuffix}`,
+      emphasisEnemyKind: 'hell_imp',
+      emphasisLabel: 'Brimstone Imps',
+      finaleEnemyKind: 'hell_imp',
+      finaleName: `Rakan-hiss the Cursed${rankSuffix}`,
       dropBias: 'weapon',
       dropBiasLabel: '+Weapons',
       dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
@@ -485,17 +595,17 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 2,
       code: `${act}-2`,
-      name: 'Slag Foundry',
-      subtitle: 'Furnace Tortie cruisers lobbing bursting magma mortars',
-      biomeId: 'molten_core',
+      name: 'The Meat-Hook Nave',
+      subtitle: 'Ashen Gargoyle-Cats unleashing ivory bone-lance sweeps',
+      biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 2),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
-      emphasisEnemyKind: 'magma_tortie',
-      emphasisLabel: 'Furnace Torties',
-      finaleEnemyKind: 'magma_tortie',
-      finaleName: `Crucible Matron${rankSuffix}`,
+      emphasisEnemyKind: 'hell_gargoyle',
+      emphasisLabel: 'Ashen Gargoyles',
+      finaleEnemyKind: 'hell_gargoyle',
+      finaleName: `The Scratcher${rankSuffix}`,
       dropBias: 'module',
       dropBiasLabel: '+Modules',
       dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
@@ -507,17 +617,17 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 3,
       code: `${act}-3`,
-      name: 'Obsidian Rift',
-      subtitle: 'Basalt Caracal snipers lining molten slag lances',
-      biomeId: 'molten_core',
+      name: 'Crimson Reliquary',
+      subtitle: 'Blood-Sigil Warlocks conjuring brimstone rune circles',
+      biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 3),
       isBossStage: false,
       preFinaleWaves: 3,
       totalWaves: 4,
-      emphasisEnemyKind: 'magma_caracal',
-      emphasisLabel: 'Basalt Caracals',
-      finaleEnemyKind: 'magma_caracal',
-      finaleName: `Ash-Fang Sniper${rankSuffix}`,
+      emphasisEnemyKind: 'hell_warlock',
+      emphasisLabel: 'Blood-Sigil Warlocks',
+      finaleEnemyKind: 'hell_warlock',
+      finaleName: `Arch-Tabby Mal-feline${rankSuffix}`,
       dropBias: 'defense',
       dropBiasLabel: '+Defense',
       dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
@@ -529,16 +639,16 @@ export function getActConfig(actNumber: number): ActConfig {
       actNumber: act,
       stageIndex: 4,
       code: `${act}-4`,
-      name: 'The Mantle Crucible',
-      subtitle: '3 intense waves guarding the volcanic heart',
-      biomeId: 'molten_core',
+      name: 'Throne of Purr-dition',
+      subtitle: '3 intense waves guarding the Crimson Sovereign',
+      biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 4),
       isBossStage: true,
       preFinaleWaves: 3,
       totalWaves: 4,
-      emphasisLabel: 'Magma Forge-Guard',
-      finaleEnemyKind: 'boss_ignis',
-      finaleName: `Ignis von Vulcan${rankSuffix}`,
+      emphasisLabel: 'Brimstone Legion',
+      finaleEnemyKind: 'boss_purrdition',
+      finaleName: `Lord Purr-dition${rankSuffix}`,
       dropBias: 'boss',
       dropBiasLabel: 'Boss Spoils',
       dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
@@ -549,14 +659,14 @@ export function getActConfig(actNumber: number): ActConfig {
 
   return {
     actNumber: act,
-    name: isEscalatedRepeat ? `Act ${act}: The Molten Core${rankSuffix}` : 'Act 3: The Molten Core',
-    themeLabel: 'Molten Core Forge-Guard',
-    biomeId: 'molten_core',
+    name: isEscalatedRepeat ? `Act ${act}: The Ashen Sanctum${rankSuffix}` : 'Act 4: The Ashen Sanctum',
+    themeLabel: 'Ashen Sanctum Demon-Cats',
+    biomeId: 'ashen_sanctum',
     areaLevel: levelRange.min,
     minAreaLevel: levelRange.min,
     maxAreaLevel: levelRange.max,
     isEscalatedRepeat,
-    accentHex: '#F97316',
+    accentHex: '#DC2626',
     stages,
     unlocks: getActUnlockSummary(act),
   };
@@ -752,63 +862,73 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
       forcedLockedSlots: {},
       itemLevel: gearLevel,
     });
-    const chainTemplate = [
-      'deadeye_lens',
-      'twin_barrel',
-      'rivet_bolt',
-      'on_hit_trigger',
-      'arc_spark',
-      'on_kill_trigger',
-      'flak_canister',
-      'heavy_brass',
-    ];
+    const chainTemplate =
+      slots <= 6
+        ? [
+            'deadeye_lens',
+            'twin_barrel',
+            'soul_shard_lance',
+            'on_hit_trigger',
+            'heavy_brass',
+            'arc_spark',
+          ]
+        : [
+            'deadeye_lens',
+            'twin_barrel',
+            'soul_shard_lance',
+            'on_hit_trigger',
+            'arc_spark',
+            'on_kill_trigger',
+            'heavy_brass',
+            'flak_canister',
+          ];
     for (let i = 0; i < slots; i += 1) {
-      openSlots[i] = createModuleItem(chainTemplate[i], modRarity, true, gearLevel);
+      openSlots[i] = createModuleItem(chainTemplate[i], modRarity, false, gearLevel);
     }
     cargo.push(
-      createModuleItem('tri_fan', modRarity, true, gearLevel),
-      createModuleItem('sawtooth_disc', modRarity, true, gearLevel),
-      createModuleItem('incendiary_flare', modRarity, true, gearLevel),
-      createModuleItem('on_crit_trigger', modRarity, true, gearLevel),
-      createModuleItem('sniper_choke', modRarity, true, gearLevel)
+      createModuleItem('gyro_glaive', modRarity, false, gearLevel),
+      createModuleItem('on_bounce_trigger', modRarity, false, gearLevel),
+      createModuleItem('splitting_fork', modRarity, false, gearLevel),
+      createModuleItem('magneto_snare', modRarity, false, gearLevel),
+      createModuleItem('brass_nova', modRarity, false, gearLevel)
     );
 
-    // 6-cube synergized defense matrix scaled to gearLevel
+    // 6-cube balanced B-tier defense matrix scaled to gearLevel
     defense.grid.cells[0] = createPowerCubeItem('evasion', cubeRarity, {
-      allowAffix: true,
+      allowAffix: false,
       synergyId: 'wingtip_slipstream',
       itemLevel: gearLevel,
     });
     defense.grid.cells[1] = createPowerCubeItem('armor', cubeRarity, {
-      allowAffix: true,
+      allowAffix: false,
       synergyId: 'riveted_seam',
       itemLevel: gearLevel,
     });
     defense.grid.cells[2] = createPowerCubeItem('armor', cubeRarity, {
-      allowAffix: true,
+      allowAffix: false,
       synergyId: null,
       itemLevel: gearLevel,
     });
     defense.grid.cells[3] = createPowerCubeItem('shield', cubeRarity, {
-      allowAffix: true,
-      synergyId: 'capacitor_link',
+      allowAffix: false,
+      synergyId: null,
       itemLevel: gearLevel,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', cubeRarity, {
-      allowAffix: true,
+      allowAffix: false,
       synergyId: 'cross_spar_anchor',
       itemLevel: gearLevel,
     });
-    defense.grid.cells[6] = createPowerCubeItem('shield', cubeRarity, {
-      allowAffix: true,
-      synergyId: 'capacitor_link',
+    defense.grid.cells[7] = createPowerCubeItem('hull', cubeRarity, {
+      allowAffix: false,
+      synergyId: 'twin_keel_mount',
       itemLevel: gearLevel,
     });
 
     // 1 defensive relic for Act 4–5, 2 relics for Act 6+
-    defense.equippedRelics[0] = createRelicItem('brass_aegis_fuse');
+    defense.equippedRelics[0] = createRelicItem('trench_coat_baffle');
     if (act >= 6) {
-      defense.equippedRelics[1] = createRelicItem('trench_coat_baffle');
+      defense.equippedRelics[1] = createRelicItem('brass_aegis_fuse');
     }
   }
 
