@@ -1,6 +1,8 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
+> **Game Balance Version**: `1.4.0` (`2026-11-29`)  
+> **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 
 ### Table of Contents
@@ -299,7 +301,7 @@ Because *Winghound*'s combinatory weapon chain and spatial defense grid multiply
    - Run `npm run balance` to execute all regression invariants and regenerate `BALANCE_REPORT.md`.
    - Run `npm run playtest` (zero-cost local headless 60Hz simulator using the canonical `human_avg` handicapped pilot profile) with explicit cutoff goals (`--acts`, `--max-stages`, `--max-deaths`, `--max-sim-sec`) to verify live pacing, drops per stage, strict weapon `iLvl` caps, max-1 wave event adherence, and the Act 3 gear-up curve (`--gear=ilvl1_carry` vs `--gear=act_matched_b`). Every completed stage immediately appends to `.ndjson` and rewrites `.summary.md` so feedback remains usable even if a run stops early.
    - Human playtests can also export matching Markdown/JSON session telemetry directly from the Campaign Map's `Dev / Reset` drawer.
-   - **Standing AI Tool Maintenance Rule**: *Whenever combat mechanics, enemies, loot economy, wave events, or progression systems change, AI agents must explicitly check whether `scripts/playtest.ts`, `scripts/balance.ts`, and `PlaytestStageRecord` (`src/game/playtestTypes.ts`) would benefit from revision or extension so automated feedback stays faithful to the real game.*
+   - **Standing AI Tool Maintenance & Skill Self-Audit Rule**: *Whenever combat mechanics, enemies, loot economy, wave events, or progression systems change, bump `Game Balance Version` above and follow `skills/winghound-balance-testing/SKILL.md` (including its `>= 3` version self-audit rule) to verify whether the skill, `scripts/playtest.ts`, `scripts/balance.ts`, and `PlaytestStageRecord` (`src/game/playtestTypes.ts`) should be extended so automated feedback stays faithful to the real game.*
    - Add at least one new regression invariant for any brand-new mechanic (e.g., a new damage-over-time rule, trigger condition, or defense cap interaction).
    - Review the **Balance Alerts** section (Overcharge saturation, dominant staple frequency, and unused module rates) so new content narrows—not widens—meta skew.
 4. **Critter Identity & Visual Readability Check**

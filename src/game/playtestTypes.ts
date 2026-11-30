@@ -67,7 +67,9 @@ export function computeStageAnomalyFlags(
   if (rec.waveEvents.length > 1 || (rec.actNumber <= 1 && rec.waveEvents.length > 0)) {
     flags.push('WAVE_EVENT_OVERFLOW');
   }
-  if (rec.dropsSpawnedTotal > 3) {
+  // Rare Sky Event stages naturally stack an event bonus cache + finale spoil (allow up to 4 drops)
+  const lootFloodThreshold = rec.waveEvents.length > 0 ? 4 : 3;
+  if (rec.dropsSpawnedTotal > lootFloodThreshold) {
     flags.push('LOOT_FLOOD');
   }
   if (rec.outcome === 'clear' && rec.dropsSpawnedTotal === 0) {

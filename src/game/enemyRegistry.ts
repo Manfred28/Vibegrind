@@ -769,7 +769,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
 
       if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 240)) {
         e.dashState = 'telegraph';
-        e.dashTimer = e.isMiniboss ? 0.48 : 0.56;
+        e.dashTimer = e.isMiniboss ? 0.54 : 0.62;
         e.telegraphTimer = e.dashTimer;
         e.telegraphAngle = angleToPlayer;
         e.dashChainLeft = e.isMiniboss ? 1 : 0;
@@ -782,7 +782,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
       // Track player slightly during first half of telegraph, then lock lane cleanly
-      if (e.dashTimer > 0.28) {
+      if (e.dashTimer > 0.31) {
         e.telegraphAngle = angleToPlayer;
       }
       e.angle = e.telegraphAngle;
@@ -790,7 +790,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
         e.dashTimer = e.isMiniboss ? 0.44 : 0.38;
-        const lungeSpeed = e.isMiniboss ? 560 : e.isElite ? 520 : 480;
+        const lungeSpeed = e.isMiniboss ? 520 : e.isElite ? 485 : 445;
         e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
         e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
         e.vx = e.dashVx;
@@ -1446,8 +1446,8 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
 
       if (e.phase === 1) {
-        // Upgraded Phase 1: 7-diamond aimed fan alternating with 6-diamond bracket + 3-orb burst
-        e.fireCooldown = 0.72;
+        // Phase 1: 7-diamond aimed spread fan alternating with 6-diamond bracket + 3-orb heavy burst
+        e.fireCooldown = 0.84;
         e.spiralAngle += 1;
         const volleyNum = Math.floor(e.spiralAngle);
         const prowX = e.x;
@@ -1463,10 +1463,10 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimedAngle + offset,
-              218,
+              212,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
-              heavyAtk
+              spreadAtk
             );
           }
         } else {
@@ -1476,10 +1476,10 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimedAngle + off,
-              200,
+              196,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
-              heavyAtk
+              spreadAtk
             );
           }
           for (const off of [-0.14, 0, 0.14]) {
@@ -1488,7 +1488,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimedAngle + off,
-              275,
+              268,
               ENEMY_BULLET_RADII.crimson_orb,
               'crimson_orb',
               heavyAtk
@@ -1496,9 +1496,9 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
           }
         }
       } else if (e.phase === 2) {
-        e.fireCooldown = 0.6;
+        e.fireCooldown = 0.7;
         e.spiralAngle += 0.28;
-        const spokes = 9;
+        const spokes = 8;
         for (let s = 0; s < spokes; s += 1) {
           const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
           spawnEnemyBullet(
@@ -1506,7 +1506,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             e.x,
             e.y + 10,
             a,
-            182,
+            180,
             ENEMY_BULLET_RADII.amber_yarn,
             'amber_yarn',
             spreadAtk
@@ -1526,7 +1526,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
           prowX,
           prowY,
           directAim,
-          282,
+          275,
           ENEMY_BULLET_RADII.crimson_orb,
           'crimson_orb',
           heavyAtk
@@ -1537,22 +1537,22 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             leadAim,
-            258,
+            252,
             ENEMY_BULLET_RADII.boss_diamond,
             'boss_diamond',
-            heavyAtk
+            spreadAtk
           );
         }
       } else {
-        e.fireCooldown = 0.52;
+        e.fireCooldown = 0.6;
         e.spiralAngle += 0.34;
-        const spokes = 11;
+        const spokes = 10;
         for (let s = 0; s < spokes; s += 1) {
           const a =
             (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
-          const isHeavyShot = s % 2 === 0;
+          const isHeavyShot = s % 3 === 0;
           const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
-          const spd = isHeavyShot ? 195 : 255;
+          const spd = isHeavyShot ? 195 : 248;
           spawnEnemyBullet(
             world,
             e.x,

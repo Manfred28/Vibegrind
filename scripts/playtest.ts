@@ -140,9 +140,9 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     stageEnd: 4,
     profile: 'human_avg',
     gear: 'act_matched_b',
-    maxStages: 12,
-    maxDeaths: 6,
-    maxSimSec: 900,
+    maxStages: 16,
+    maxDeaths: 8,
+    maxSimSec: 1800,
     stageTimeoutSec: 180,
     seed: 42,
     outDir: 'playtest-logs',
@@ -203,9 +203,9 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
       itemLevel: 1,
     });
     const openSlots = {
-      0: createModuleItem('rivet_bolt', 'standard', false, 1),
-      1: createModuleItem('on_kill_trigger', 'standard', false, 1),
-      2: createModuleItem('flak_canister', 'standard', false, 1),
+      0: createModuleItem('heavy_brass', 'standard', false, 1),
+      1: createModuleItem('piercing_nose', 'standard', false, 1),
+      2: createModuleItem('rivet_bolt', 'standard', false, 1),
     };
     const defense = createEmptyDefenseState();
     defense.grid.cells[0] = createPowerCubeItem('evasion', 'standard', {
@@ -224,7 +224,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
       castPlan,
       defenseProfile,
       ownedRelics: [] as RelicId[],
-      loadoutSummary: 'iLvl1 Carry (3s RVT→KILL→FLK · 2c)',
+      loadoutSummary: 'iLvl1 Carry (3s HVY→PRC→RVT · 2c)',
       weaponIlvl: 1,
       avgLoadoutIlvl: 1.0,
     };

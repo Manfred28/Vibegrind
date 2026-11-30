@@ -55,7 +55,11 @@ import {
   RARITY_ORDER,
   rollRarityForSource,
 } from '../src/game/progression';
-import { rollWaveModifier } from '../src/game/waveModifiers';
+import {
+  getUnlockedWaveModifierIdsForAct,
+  rollWaveModifier,
+} from '../src/game/waveModifiers';
+import { computeStageAnomalyFlags } from '../src/game/playtestTypes';
 import {
   CompiledDefenseProfile,
   CubeSynergyId,
@@ -285,14 +289,20 @@ function runInvariantAssertions(
     const d1 = d0?.triggers[0]?.payload;
     const d2 = d1?.triggers[0]?.payload;
 
+    const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.9;
+    const onKillMult = MODULE_BLUEPRINTS.on_kill_trigger.triggerDamageMult ?? 2.2;
+    const expectedD1Mult = 0.1 * onHitMult;
+    const expectedD2Mult = expectedD1Mult * onKillMult;
+    const expectedD2Dmg = Math.max(1, Math.round(22 * expectedD2Mult));
+
     const ok =
       Boolean(d0 && d1 && d2) &&
       Math.abs(d0.chainDamageMult - 0.1) < 0.001 &&
-      Math.abs(d1!.chainDamageMult - 0.09) < 0.001 &&
-      Math.abs(d2!.chainDamageMult - 0.198) < 0.001 &&
+      Math.abs(d1!.chainDamageMult - expectedD1Mult) < 0.001 &&
+      Math.abs(d2!.chainDamageMult - expectedD2Mult) < 0.001 &&
       d0.damage === 2 &&
       d1!.damage === 2 &&
-      d2!.damage === 4;
+      d2!.damage === expectedD2Dmg;
 
     results.push({
       name: 'Parent -90% penalty inherits across Depth 0 → 1 → 2',
@@ -1608,6 +1618,75 @@ function runInvariantAssertions(
       name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ rare)',
       passed: ok,
       detail: `WeaponCapViolations=${weaponCapViolations}/500 · Act1Events=${act1Events} · MaxEvents/Stage=${maxEventsInAnyStage} · Act2–4 Stage Event Rate=${act2To4EventPct}%`,
+    });
+  }
+
+  // Assertion 32: Canonical Act Sky Event Unlocks & Event-Aware LOOT_FLOOD Guardrail
+  {
+    const act1Unlocks = getUnlockedWaveModifierIdsForAct(1);
+    const act2Unlocks = getUnlockedWaveModifierIdsForAct(2);
+    const act3Unlocks = getUnlockedWaveModifierIdsForAct(3);
+    const act4Unlocks = getUnlockedWaveModifierIdsForAct(4);
+
+    const baseRec = {
+      timestampIso: new Date().toISOString(),
+      source: 'bot' as const,
+      stageId: 'act3-2',
+      stageCode: '3-2',
+      stageName: 'Flak Corridor',
+      actNumber: 3,
+      areaLevel: 3,
+      outcome: 'clear' as const,
+      durationSec: 65,
+      waveReached: 3,
+      totalWaves: 3,
+      kills: 24,
+      hitsTaken: 2,
+      evades: 3,
+      minHullPct: 75,
+      endHullPct: 75,
+      dropsCollectedTotal: 4,
+      dropsByKind: { weapon: 1, module: 2, cube: 1, relic: 0 },
+      maxWeaponDropIlvl: 3,
+      maxModuleCubeDropIlvl: 3,
+      weaponIlvlViolation: false,
+      loadoutSummary: 'test',
+      weaponIlvl: 3,
+      avgLoadoutIlvl: 3,
+    };
+
+    const clean4Flags = computeStageAnomalyFlags({
+      ...baseRec,
+      waveEvents: [],
+      dropsSpawnedTotal: 4,
+    });
+    const event4Flags = computeStageAnomalyFlags({
+      ...baseRec,
+      waveEvents: ['ace_squadron'],
+      dropsSpawnedTotal: 4,
+    });
+    const event5Flags = computeStageAnomalyFlags({
+      ...baseRec,
+      waveEvents: ['ace_squadron'],
+      dropsSpawnedTotal: 5,
+    });
+
+    const ok =
+      act1Unlocks.length === 0 &&
+      act2Unlocks.includes('hold_the_line') &&
+      act2Unlocks.includes('treasure_cat') &&
+      !act2Unlocks.includes('swarm') &&
+      act3Unlocks.includes('ace_squadron') &&
+      act3Unlocks.includes('flak_barrage') &&
+      act4Unlocks.includes('swarm') &&
+      clean4Flags.includes('LOOT_FLOOD') &&
+      !event4Flags.includes('LOOT_FLOOD') &&
+      event5Flags.includes('LOOT_FLOOD');
+
+    results.push({
+      name: 'Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>3 clean / >4 event)',
+      passed: ok,
+      detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(4 clean=${clean4Flags.includes('LOOT_FLOOD')}, 4 ev=${event4Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')})`,
     });
   }
 

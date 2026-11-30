@@ -464,9 +464,9 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
   }
 
   const gearLevel = Math.max(1, act === 1 ? 1 : act);
-  const mainRarity: Rarity = act === 1 ? 'standard' : act === 2 ? 'brass' : 'ace';
-  const modRarity: Rarity = act === 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
-  const cubeRarity: Rarity = act === 1 ? 'standard' : act === 2 ? 'brass' : 'ace';
+  const mainRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
+  const modRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
+  const cubeRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
 
   const defense = createEmptyDefenseState(DEFAULT_GRID_ROWS, DEFAULT_GRID_COLS);
   const openSlots: Record<number, ModuleItem | null> = {};
@@ -474,22 +474,28 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
   let weapon: WeaponItem;
 
   if (act === 1) {
-    // Solid Act 1 B-tier: iLvl 1 3-slot Rivet -> On Kill -> Flak Canister
+    // Realistic mid/late Act 1 B-tier: iLvl 1 3-slot Heavy -> Piercing -> Rivet Bolt
     weapon = createWeaponItem('sopwith_rivet', 'brass', {
       forcedSlots: 3,
       forcedLockedSlots: {},
       itemLevel: 1,
     });
-    openSlots[0] = createModuleItem('rivet_bolt', 'standard', false, 1);
-    openSlots[1] = createModuleItem('on_kill_trigger', 'standard', false, 1);
-    openSlots[2] = createModuleItem('flak_canister', 'standard', false, 1);
+    openSlots[0] = createModuleItem('heavy_brass', 'standard', false, 1);
+    openSlots[1] = createModuleItem('piercing_nose', 'standard', false, 1);
+    openSlots[2] = createModuleItem('rivet_bolt', 'standard', false, 1);
     cargo.push(
-      createModuleItem('heavy_brass', 'standard', true, 1),
-      createModuleItem('piercing_nose', 'standard', true, 1)
+      createModuleItem('arc_spark', 'standard', false, 1),
+      createModuleItem('flak_canister', 'standard', false, 1),
+      createModuleItem('on_kill_trigger', 'standard', false, 1)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', 'standard', {
       allowAffix: false,
       synergyId: 'wingtip_slipstream',
+      itemLevel: 1,
+    });
+    defense.grid.cells[1] = createPowerCubeItem('armor', 'standard', {
+      allowAffix: false,
+      synergyId: null,
       itemLevel: 1,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', 'standard', {
@@ -498,21 +504,21 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
       itemLevel: 1,
     });
   } else if (act === 2) {
-    // Solid Act 2 B-tier: iLvl 2 4-slot Brass Gale-Force Twin using Act 1+2 pool
+    // Realistic Act 2 B-tier: iLvl 2 4-slot Brass Gale-Force Twin (Act 1+2 pool)
     weapon = createWeaponItem('galeforce_twin', 'brass', {
       forcedSlots: 4,
       forcedLockedSlots: {},
       itemLevel: 2,
     });
-    openSlots[0] = createModuleItem('twin_barrel', modRarity, true, 2);
-    openSlots[1] = createModuleItem('arc_spark', modRarity, true, 2);
-    openSlots[2] = createModuleItem('on_hit_trigger', modRarity, true, 2);
-    openSlots[3] = createModuleItem('flak_canister', modRarity, true, 2);
+    openSlots[0] = createModuleItem('twin_barrel', modRarity, false, 2);
+    openSlots[1] = createModuleItem('rivet_bolt', modRarity, false, 2);
+    openSlots[2] = createModuleItem('on_hit_trigger', modRarity, false, 2);
+    openSlots[3] = createModuleItem('arc_spark', modRarity, false, 2);
     cargo.push(
-      createModuleItem('sawtooth_disc', 'brass', true, 2),
-      createModuleItem('ricochet_rim', 'brass', true, 2),
-      createModuleItem('deadeye_lens', 'brass', true, 2),
-      createModuleItem('on_kill_trigger', 'brass', true, 2)
+      createModuleItem('sawtooth_disc', 'brass', false, 2),
+      createModuleItem('ricochet_rim', 'brass', false, 2),
+      createModuleItem('deadeye_lens', 'brass', false, 2),
+      createModuleItem('flak_canister', 'brass', false, 2)
     );
     defense.grid.cells[0] = createPowerCubeItem('evasion', cubeRarity, {
       allowAffix: false,
@@ -521,21 +527,66 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
     });
     defense.grid.cells[1] = createPowerCubeItem('armor', cubeRarity, {
       allowAffix: false,
-      synergyId: 'riveted_seam',
+      synergyId: null,
       itemLevel: 2,
     });
-    defense.grid.cells[2] = createPowerCubeItem('armor', cubeRarity, {
+    defense.grid.cells[3] = createPowerCubeItem('shield', cubeRarity, {
       allowAffix: false,
       synergyId: null,
       itemLevel: 2,
     });
     defense.grid.cells[4] = createPowerCubeItem('hull', cubeRarity, {
       allowAffix: false,
-      synergyId: null,
+      synergyId: 'cross_spar_anchor',
       itemLevel: 2,
     });
+  } else if (act === 3) {
+    // Realistic Act 3 B-tier ("some, not excessive, gearing up from A2 boss"):
+    // 5-slot Brass iLvl 3 weapon + 5 Brass cubes (no guaranteed Boss Relic yet)
+    weapon = createWeaponItem('sparkcoil_detonator', 'brass', {
+      forcedSlots: 5,
+      forcedLockedSlots: {},
+      itemLevel: 3,
+    });
+    openSlots[0] = createModuleItem('twin_barrel', 'brass', false, 3);
+    openSlots[1] = createModuleItem('rivet_bolt', 'brass', false, 3);
+    openSlots[2] = createModuleItem('on_hit_trigger', 'brass', false, 3);
+    openSlots[3] = createModuleItem('heavy_brass', 'brass', false, 3);
+    openSlots[4] = createModuleItem('arc_spark', 'brass', false, 3);
+    cargo.push(
+      createModuleItem('tri_fan', 'brass', false, 3),
+      createModuleItem('sawtooth_disc', 'brass', false, 3),
+      createModuleItem('incendiary_flare', 'brass', false, 3),
+      createModuleItem('deadeye_lens', 'brass', false, 3),
+      createModuleItem('sniper_choke', 'brass', false, 3)
+    );
+    defense.grid.cells[0] = createPowerCubeItem('evasion', 'brass', {
+      allowAffix: false,
+      synergyId: 'wingtip_slipstream',
+      itemLevel: 3,
+    });
+    defense.grid.cells[1] = createPowerCubeItem('armor', 'brass', {
+      allowAffix: false,
+      synergyId: 'riveted_seam',
+      itemLevel: 3,
+    });
+    defense.grid.cells[2] = createPowerCubeItem('armor', 'brass', {
+      allowAffix: false,
+      synergyId: null,
+      itemLevel: 3,
+    });
+    defense.grid.cells[3] = createPowerCubeItem('shield', 'brass', {
+      allowAffix: false,
+      synergyId: null,
+      itemLevel: 3,
+    });
+    defense.grid.cells[4] = createPowerCubeItem('hull', 'brass', {
+      allowAffix: false,
+      synergyId: 'cross_spar_anchor',
+      itemLevel: 3,
+    });
   } else {
-    // Act 3–6 B-tier: scales slot count along strict iLvl ladder (Act 3=5s, Act 4=6s, Act 5=7s, Act 6=8s)
+    // Act 4–6 B-tier: scales slot count along strict iLvl ladder (Act 4=6s, Act 5=7s, Act 6=8s)
     const slots = Math.min(8, act + 2);
     weapon = createWeaponItem('sparkcoil_detonator', mainRarity, {
       forcedSlots: slots,
@@ -595,9 +646,9 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
       itemLevel: gearLevel,
     });
 
-    // 1 defensive relic for Act 3+, 2 relics for Act 5+
+    // 1 defensive relic for Act 4–5, 2 relics for Act 6+
     defense.equippedRelics[0] = createRelicItem('brass_aegis_fuse');
-    if (act >= 5) {
+    if (act >= 6) {
       defense.equippedRelics[1] = createRelicItem('trench_coat_baffle');
     }
   }

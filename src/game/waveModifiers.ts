@@ -45,9 +45,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Hold the Line',
     shortRule: 'Stay inside beacon to charge',
     bannerSubtitle: 'Hold airspace beacon against escalating pincer waves',
-    lootSummary: '+45% Drops · High Luck · Ace Cache',
-    dropChanceMult: 1.45,
-    rarityLuckBoost: 0.65,
+    lootSummary: '+25% Drops · Very High Luck · Ace Cache',
+    dropChanceMult: 1.25,
+    rarityLuckBoost: 0.75,
     guaranteedClearCrate: true,
     bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
@@ -61,8 +61,8 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     shortRule: 'Down the Gilded Persian & Elite escort before escape',
     bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
     lootSummary: 'Ace+ Boss Spoil · Bonus Roll · High Relic',
-    dropChanceMult: 1.25,
-    rarityLuckBoost: 0.55,
+    dropChanceMult: 1.15,
+    rarityLuckBoost: 0.68,
     guaranteedClearCrate: false,
     bonusCrateCount: 0,
     clearCrateMinRarity: 'ace',
@@ -75,14 +75,14 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: '360° Swarm',
     shortRule: 'Simultaneous 4-corner ambushes from all edges',
     bannerSubtitle: 'Heavy squadrons converging from all four corners',
-    lootSummary: '+50% Drops · High Luck · Brass+ Cache',
-    dropChanceMult: 1.5,
-    rarityLuckBoost: 0.62,
+    lootSummary: '+30% Drops · High Luck · Brass+ Cache',
+    dropChanceMult: 1.3,
+    rarityLuckBoost: 0.74,
     guaranteedClearCrate: true,
     bonusCrateCount: 1,
     clearCrateMinRarity: 'brass',
-    enemyCountMult: 1.65,
-    spawnDelayMult: 0.72,
+    enemyCountMult: 1.55,
+    spawnDelayMult: 0.76,
     accentHex: '#FB7185',
   },
   ace_squadron: {
@@ -90,9 +90,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Ace Squadron',
     shortRule: 'Multiple Elite Aces incoming',
     bannerSubtitle: 'Veteran feline aces hunting in formation',
-    lootSummary: 'Extra Elites · +40% Drops · Ace Cache',
-    dropChanceMult: 1.4,
-    rarityLuckBoost: 0.6,
+    lootSummary: 'Extra Elites · +15% Drops · High Luck · Ace Cache',
+    dropChanceMult: 1.15,
+    rarityLuckBoost: 0.72,
     guaranteedClearCrate: true,
     bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
@@ -105,9 +105,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Flak Barrage',
     shortRule: 'Weave through heavy anti-air artillery salvos',
     bannerSubtitle: 'Heavy anti-air artillery saturating the airspace',
-    lootSummary: '+55% Drops · Max Luck · Ace Cache',
-    dropChanceMult: 1.55,
-    rarityLuckBoost: 0.78,
+    lootSummary: '+35% Drops · Max Luck · Ace Cache',
+    dropChanceMult: 1.35,
+    rarityLuckBoost: 0.85,
     guaranteedClearCrate: true,
     bonusCrateCount: 1,
     clearCrateMinRarity: 'ace',
@@ -126,17 +126,17 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 ];
 
 /**
- * Progressive Wave Event unlocks by Campaign Act:
+ * Progressive Wave Event unlocks by Campaign Act (canonical DESIGN_BIBLE §8.1):
  *  - Act 1: Disabled (clean core combat & Miniboss/Boss pacing)
- *  - Act 2: Unlocks 360° Swarm + Hold the Line
- *  - Act 3: Adds Ace Squadron + Treasure Cat
- *  - Act 4+: Adds Flak Barrage (full event pool)
+ *  - Act 2: Unlocks Hold the Line + Treasure Cat
+ *  - Act 3: Adds Ace Squadron + Flak Barrage
+ *  - Act 4+: Adds 360° Swarm (full event pool)
  */
 export function getUnlockedWaveModifierIdsForAct(actNumber: number): WaveModifierId[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act <= 1) return [];
-  if (act === 2) return ['swarm', 'hold_the_line'];
-  if (act === 3) return ['swarm', 'hold_the_line', 'ace_squadron', 'treasure_cat'];
+  if (act === 2) return ['hold_the_line', 'treasure_cat'];
+  if (act === 3) return ['hold_the_line', 'treasure_cat', 'ace_squadron', 'flak_barrage'];
   return [...ALL_WAVE_MODIFIER_IDS];
 }
 

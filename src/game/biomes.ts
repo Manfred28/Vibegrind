@@ -71,10 +71,10 @@ export const DEFAULT_BIOME_ACT: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(18, 9 + waveNum * 2)
+      ? Math.min(16, 7 + waveNum * 2)
       : Math.min(15, 6 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.36, (isBossStage ? 0.78 : 0.9) - waveNum * 0.08),
+    Math.max(0.38, (isBossStage ? 0.84 : 0.9) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Baron von Whiskers'} · Lv ${bossLevel}`,
 };
@@ -106,10 +106,10 @@ export const CINDER_CAVERNS_BIOME: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(19, 10 + waveNum * 2)
-      : Math.min(16, 7 + waveNum * 2),
+      ? Math.min(17, 8 + waveNum * 2)
+      : Math.min(15, 6 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.34, (isBossStage ? 0.74 : 0.86) - waveNum * 0.08),
+    Math.max(0.36, (isBossStage ? 0.8 : 0.88) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Arachne von Silk'} · Lv ${bossLevel}`,
 };
