@@ -209,9 +209,13 @@ export function HangarModal({
 
   const defenseCargoCount = cubeCargo.length;
   const effectiveAct = Math.max(1, Math.ceil(areaLevel / 10));
+  const effectiveStageIndex = Math.min(
+    4,
+    Math.max(1, Math.round(((Math.max(1, areaLevel) - 1) % 10) / 3) + 1)
+  ) as 1 | 2 | 3 | 4;
   const actEval = useMemo(
-    () => evaluateBuildForAct(castPlan, equippedWeapon, effectiveAct),
-    [castPlan, equippedWeapon, effectiveAct]
+    () => evaluateBuildForAct(castPlan, equippedWeapon, effectiveAct, effectiveStageIndex),
+    [castPlan, equippedWeapon, effectiveAct, effectiveStageIndex]
   );
 
   return (

@@ -391,10 +391,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Heavy Drift',
     shortCode: 'DRF',
-    summary: '-32% Spd · +45% Life · +36% Dmg · +22% AoE',
-    cooldownDelta: 0.04,
-    speedMult: 0.68,
-    lifetimeMult: 1.45,
+    summary: '-55% Spd · +65% Life · +36% Dmg · +22% AoE · +75ms',
+    cooldownDelta: 0.075,
+    speedMult: 0.45,
+    lifetimeMult: 1.65,
     damageMult: 1.36,
     aoeMult: 1.22,
   },
@@ -606,7 +606,7 @@ function rollModifierBonusStats(
     'damageMult',
     'attackSpeedMult',
     'critChanceAdd',
-    'speedMult',
+    ...(item.archetypeId === 'heavy_drift' ? [] : (['speedMult'] as ModuleBonusStatKey[])),
     'aoeMult',
     'pierceAdd',
     'cooldownDelta',
@@ -648,7 +648,7 @@ function rollModifierBonusStats(
       item.aoeMult = Number(((item.aoeMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
     } else if (stat === 'pierceAdd') {
-      const pierce = itemLevel >= 5 && rarityRank >= 2 ? 2 : 1;
+      const pierce = 1;
       item.pierceAdd = (item.pierceAdd ?? 0) + pierce;
       rolled.push({ stat, value: pierce, label: `+${pierce} Pierce` });
     } else if (stat === 'cooldownDelta') {

@@ -50,7 +50,8 @@ export default function App() {
       const actEval = evaluateBuildForAct(
         loadout.castPlan,
         loadout.equippedWeapon,
-        stage.actNumber
+        stage.actNumber,
+        stage.stageIndex
       );
       const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
       return {

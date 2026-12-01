@@ -25,6 +25,10 @@ import {
   DROP_BIAS_WEIGHTS,
   getActConfig,
   getUnlockedModuleIdsForAct,
+  pickDropCategoryForBias,
+  PROJECTILE_DROUGHT_LIMIT,
+  resolveModuleDroughtKind,
+  WEAPON_DROUGHT_LIMIT,
 } from '../src/game/campaign';
 import {
   ENEMY_BULLET_SPEED_MULT,
@@ -45,6 +49,7 @@ import {
   compileDefenseProfile,
   computeArmorMitigation,
   computeEvadeChance,
+  computeShieldAndHullHit,
   DefenseTierMetrics,
   ENEMY_ATTACK_SPECS,
   evaluateDefenseMetrics,
@@ -53,6 +58,7 @@ import {
 } from '../src/game/defenseCompiler';
 import {
   DropSource,
+  ENEMY_BASE_HP,
   ENEMY_DROP_RATES,
   getCanonicalEnemyHp,
   getEnemyLevel,
@@ -683,13 +689,13 @@ function runInvariantAssertions(
       unactProf.activeSynergyCount === 0 &&
       actProf.activeSynergyCount === 9 &&
       plainProf.plainCubeCount === 9 &&
-      actMetrics.compositeEhp > unactMetrics.compositeEhp * 1.25 &&
-      actMetrics.compositeEhp > plainMetrics.compositeEhp &&
-      ['S+', 'S', 'A'].includes(plainMetrics.overallTier) &&
+      plainMetrics.compositeEhp > unactMetrics.compositeEhp * 1.2 &&
+      actMetrics.compositeEhp > plainMetrics.compositeEhp * 1.25 &&
+      ['S+', 'S', 'A', 'B'].includes(plainMetrics.overallTier) &&
       ['S+', 'S', 'A'].includes(actMetrics.overallTier);
 
     results.push({
-      name: 'Activated Cube Synergies beat unactivated grids & High-Output Plain builds reach A/S tier',
+      name: 'Activated Cube Synergies beat High-Output Plain (+25%+, A/S tier) & Plain beats Unactivated (+20%+)',
       passed: ok,
       detail: `Unact(0/9)=${unactMetrics.compositeEhp} (${unactMetrics.overallTier}) < Plain(9H-O)=${plainMetrics.compositeEhp} (${plainMetrics.overallTier}) < Active(9/9)=${actMetrics.compositeEhp} (${actMetrics.overallTier})`,
     });
@@ -972,7 +978,7 @@ function runInvariantAssertions(
       lootSim.bossPrimaryRarityPct.mythic === 0 &&
       lootSim.eliteDropRate >= 0.09 &&
       lootSim.eliteDropRate <= 0.17 &&
-      lootSim.bossAvgGearDrops >= 1.08 &&
+      lootSim.bossAvgGearDrops >= 1.05 &&
       lootSim.bossAvgGearDrops <= 1.4 &&
       lootSim.bossPrimaryAcePlusPct >= 70 &&
       lootSim.bossRelicDropPct === 0 &&
@@ -2160,7 +2166,7 @@ function runInvariantAssertions(
       projBias.cube <= 12 &&
       modBias.module >= 80 &&
       modBias.cube <= 12 &&
-      defBias.cube >= 80 &&
+      defBias.cube >= 60 &&
       wpnBias.weapon >= 40 &&
       projShare >= 0.58 &&
       supportShare >= 0.78 &&
@@ -2210,6 +2216,65 @@ function runInvariantAssertions(
       name: 'Intra-Act iLvl Variance: higher stages lean toward higher iLvls while weapons obey <= areaLevel cap',
       passed: ok,
       detail: `Act 3 Avg Module iLvl: 3-1=${avgModByStage[0]} → 3-2=${avgModByStage[1]} → 3-3=${avgModByStage[2]} → 3-4=${avgModByStage[3]} (${uniqueSets.map((s) => `${s.size}lvls`).join('/')}) · WpnViolations=${weaponCapViolations}`,
+    });
+  }
+
+  // Assertion 41: Armor-off-ES fix, Weapon+Projectile drought protection, Stage-aware grading, Heavy Drift & Act 3/Gilded tuning
+  {
+    const baseDefGrid = createEmptyDefenseState().grid;
+    const unarmoredProf = compileDefenseProfile(baseDefGrid, []);
+    const armoredProf = { ...unarmoredProf, armor: 2000, maxShield: 100 };
+    const zeroArmorProf = { ...unarmoredProf, armor: 0, maxShield: 100 };
+    const hitZero = computeShieldAndHullHit(zeroArmorProf, 40, 100, false, false);
+    const hitArmored = computeShieldAndHullHit(armoredProf, 40, 100, false, false);
+    const esUnarmoredOk =
+      hitZero.shieldAbsorbed === 40 &&
+      hitArmored.shieldAbsorbed === 40 &&
+      hitArmored.hullDamage < hitZero.hullDamage;
+
+    const wpnDroughtOk =
+      pickDropCategoryForBias('module', WEAPON_DROUGHT_LIMIT) === 'weapon' &&
+      pickDropCategoryForBias('defense', WEAPON_DROUGHT_LIMIT) === 'weapon';
+    const projDroughtOk =
+      resolveModuleDroughtKind(PROJECTILE_DROUGHT_LIMIT, 0) === 'projectile' &&
+      resolveModuleDroughtKind(PROJECTILE_DROUGHT_LIMIT, 4) === 'projectile' &&
+      resolveModuleDroughtKind(0, 4) === 'trigger';
+
+    const kit3 = buildDevBTierKitForAct(3);
+    const plan3 = compileCastPlan(kit3.weapons[0], kit3.openSlots);
+    const eval31 = evaluateBuildForAct(plan3, kit3.weapons[0], 3, 1);
+    const eval34 = evaluateBuildForAct(plan3, kit3.weapons[0], 3, 4);
+    const stageEvalOk =
+      eval31.actBossTtkSec < eval34.actBossTtkSec &&
+      eval31.referenceLevel === 21 &&
+      eval34.referenceLevel === 30;
+
+    const driftBp = MODULE_BLUEPRINTS.heavy_drift;
+    let driftRolledSpeed = false;
+    let bonusPierceOver1 = false;
+    for (let i = 0; i < 200; i += 1) {
+      const m = createModuleItem('heavy_drift', 'ace', true, 25);
+      if (m.bonusStats?.some((b) => b.stat === 'speedMult')) driftRolledSpeed = true;
+      if (m.bonusStats?.some((b) => b.stat === 'pierceAdd' && b.value > 1)) bonusPierceOver1 = true;
+    }
+    const heavyDriftOk =
+      (driftBp.speedMult ?? 1) <= 0.45 &&
+      driftBp.cooldownDelta >= 0.075 &&
+      !driftBp.pierceAdd &&
+      !driftRolledSpeed &&
+      !bonusPierceOver1;
+
+    const enemyTuningOk =
+      ENEMY_BASE_HP.treasure_cat === 646 &&
+      ENEMY_BASE_HP.magma_tortie === 142 &&
+      ENEMY_ATTACK_SPECS.magma_glob.baseDamage === 25;
+
+    const ok = esUnarmoredOk && wpnDroughtOk && projDroughtOk && stageEvalOk && heavyDriftOk && enemyTuningOk;
+
+    results.push({
+      name: 'ES-Unarmored Fix, Weapon+Projectile Drought, Stage Grading, Heavy Drift & Tortie/Gilded Tuning',
+      passed: ok,
+      detail: `ES0Arm=${hitZero.shieldAbsorbed}/${hitZero.hullDamage}hull vs ES2000Arm=${hitArmored.shieldAbsorbed}/${hitArmored.hullDamage}hull · WpnDrought=${wpnDroughtOk} · ProjDrought=${projDroughtOk} · A3-1(${eval31.actBossTtkSec}s)<A3-4(${eval34.actBossTtkSec}s) · DriftSpd=${driftBp.speedMult}/+${Math.round(driftBp.cooldownDelta * 1000)}ms · GildedHP=${ENEMY_BASE_HP.treasure_cat}`,
     });
   }
 

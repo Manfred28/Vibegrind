@@ -243,10 +243,10 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
     shortCode: 'SHD',
     baseArmor: 0,
     baseEvasion: 0,
-    baseShield: 34,
+    baseShield: 28,
     baseHull: 0,
-    baseEsRateMult: 0.04,
-    summaryForValue: (v) => `+${v} Max Shield · +4% Rate`,
+    baseEsRateMult: 0.03,
+    summaryForValue: (v) => `+${v} Max Shield · +3% Rate`,
   },
   hull: {
     name: 'Hull Frame',

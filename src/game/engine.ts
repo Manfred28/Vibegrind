@@ -4,6 +4,7 @@ import {
   getStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
+  resolveModuleDroughtKind,
   StageConfig,
 } from './campaign';
 import { createModuleItem, rollModuleDrop, rollWeaponDrop } from './catalog';
@@ -12,7 +13,7 @@ import {
   AEGIS_FUSE_COOLDOWN_SEC,
   computeArmorMitigation,
   computeEvadeChance,
-  computePostArmorDamage,
+  computeShieldAndHullHit,
   CORE_MANTLE_BLAST_RADIUS,
   CORE_MANTLE_COOLDOWN_SEC,
   getScaledEnemyAttack,
@@ -615,17 +616,21 @@ export class WinghoundEngine {
 
     const baseCount = this.biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
+    // Slight mob density ramp nearing the end of each Act (Stage 1..4: +0/+0/+1/+2)
+    const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+    const stageDelayMult = 1 - stageDensityBonus * 0.025;
+    const rawBase = baseCount + stageDensityBonus;
 
     const scaledCount = Math.min(
-      24,
+      25,
       Math.max(
-        baseCount,
-        Math.round(baseCount * (modifier ? modifier.enemyCountMult : 1.0))
+        rawBase,
+        Math.round(rawBase * (modifier ? modifier.enemyCountMult : 1.0))
       )
     );
     const scaledDelay = Math.max(
       0.34,
-      delayBase * (modifier ? modifier.spawnDelayMult : 1.0)
+      delayBase * stageDelayMult * (modifier ? modifier.spawnDelayMult : 1.0)
     );
 
     let eliteIndices: Set<number>;
@@ -918,7 +923,7 @@ export class WinghoundEngine {
     const minRarity = mod?.clearCrateMinRarity ?? 'brass';
 
     for (let i = 0; i < count; i += 1) {
-      const kind = pickDropCategoryForBias(bias);
+      const kind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
       // STRICT RULE: Weapons never roll above area/monster level; modules & cubes roll with intra-Act variance
       const dropLevel = w.activeStage
         ? rollStageDropItemLevel(
@@ -1158,7 +1163,7 @@ export class WinghoundEngine {
       if (Math.random() < effectiveDropChance) {
         w.waveRegularDropsSpawned += 1;
         w.stageRegularDropsSpawned += 1;
-        const dropKind = pickDropCategoryForBias(bias);
+        const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
         const dropLevel = w.activeStage
           ? rollStageDropItemLevel(
               w.activeStage.actNumber,
@@ -1177,7 +1182,7 @@ export class WinghoundEngine {
     if (Math.random() < effectiveDropChance) {
       w.waveRegularDropsSpawned += 1;
       w.stageRegularDropsSpawned += 1;
-      const dropKind = pickDropCategoryForBias(bias);
+      const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
       const dropLevel = w.activeStage
         ? rollStageDropItemLevel(
             w.activeStage.actNumber,
@@ -1252,6 +1257,7 @@ export class WinghoundEngine {
     const dropId = w.nextLootId++;
 
     if (kind === 'weapon') {
+      w.dropsSinceWeapon = 0;
       // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
       const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
       const weapon = rollWeaponDrop(
@@ -1287,6 +1293,7 @@ export class WinghoundEngine {
         weapon,
       });
     } else if (kind === 'cube') {
+      w.dropsSinceWeapon += 1;
       const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
       w.stageDropsSpawned.push({
         id: dropId,
@@ -1334,8 +1341,12 @@ export class WinghoundEngine {
         relic,
       });
     } else {
-      // Trigger drought protection: after 4 non-trigger module drops in a row, guarantee a Trigger on the 5th
-      const forceTrigger = w.moduleDropsSinceTrigger >= 4 ? 'trigger' : undefined;
+      w.dropsSinceWeapon += 1;
+      // Projectile + Trigger drought protection (priority to Projectile if both hit limit)
+      const forcedModuleKind = resolveModuleDroughtKind(
+        w.moduleDropsSinceProjectile,
+        w.moduleDropsSinceTrigger
+      );
       const stageBias = w.activeStage?.dropBias;
       const moduleKindBias =
         stageBias === 'projectile'
@@ -1349,14 +1360,13 @@ export class WinghoundEngine {
         minRarity,
         luckBoost,
         allowedModules,
-        forceTrigger,
+        forcedModuleKind,
         moduleKindBias
       );
-      if (module.kind === 'trigger') {
-        w.moduleDropsSinceTrigger = 0;
-      } else {
-        w.moduleDropsSinceTrigger += 1;
-      }
+      w.moduleDropsSinceProjectile =
+        module.kind === 'projectile' ? 0 : w.moduleDropsSinceProjectile + 1;
+      w.moduleDropsSinceTrigger =
+        module.kind === 'trigger' ? 0 : w.moduleDropsSinceTrigger + 1;
       w.stageDropsSpawned.push({
         id: dropId,
         kind: 'module',
@@ -1746,29 +1756,22 @@ export class WinghoundEngine {
       soundEngine.playLavaBurst();
     }
 
-    // [3] PoE Armor Mitigation (hit-size sensitive, strictly < 100%) + Flat/Heavy reductions
-    const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
-
     // Any landed hit resets the Energy Shield recharge delay timer
     p.esDelayTimer = prof.esRechargeDelay;
 
-    let remainingDmg = postArmorDmg;
+    // [3 & 4] Energy Shield absorbs raw unarmored damage FIRST; PoE Armor mitigates Hull overflow ONLY
+    const hit = computeShieldAndHullHit(prof, p.shield, rawDamage, isHeavy, isBoss);
 
-    // [4] Energy Shield Buffer Absorb
-    if (p.shield > 0) {
-      const prevShield = p.shield;
-      const absorbed = Math.min(prevShield, remainingDmg);
-      p.shield = Math.max(0, prevShield - absorbed);
-      remainingDmg -= absorbed;
-      w.stageDamageTakenShield += absorbed;
+    if (hit.shieldAbsorbed > 0) {
+      p.shield = Math.max(0, p.shield - hit.shieldAbsorbed);
+      w.stageDamageTakenShield += hit.shieldAbsorbed;
       p.shieldFlash = 0.24;
 
-      const shieldBroke = prevShield > 0 && p.shield <= 0;
-      soundEngine.playShieldAbsorb(shieldBroke);
-      spawnExplosionParticles(w, p.x, p.y, '#38BDF8', shieldBroke ? 16 : 9);
+      soundEngine.playShieldAbsorb(hit.shieldBroke);
+      spawnExplosionParticles(w, p.x, p.y, '#38BDF8', hit.shieldBroke ? 16 : 9);
 
       // Brass Aegis Fuse: block all overflow damage on shield break + 1.0s safety pulse (14s CD)
-      if (shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
+      if (hit.shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
         p.aegisCooldown = AEGIS_FUSE_COOLDOWN_SEC;
         p.invulnTimer = 1.0;
         w.shakeMagnitude = 7;
@@ -1778,14 +1781,14 @@ export class WinghoundEngine {
       }
 
       // If shield absorbed the entire hit cleanly, give brief graze i-frame & cobalt readout
-      if (remainingDmg <= 0) {
+      if (hit.hullDamage <= 0) {
         p.invulnTimer = 0.35;
         w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.5);
         spawnFloatingText(
           w,
           p.x,
           p.y - 18,
-          `-${Math.round(absorbed)} ES`,
+          `-${Math.round(hit.shieldAbsorbed)} ES`,
           '#38BDF8',
           0.95
         );
@@ -1793,8 +1796,8 @@ export class WinghoundEngine {
       }
     }
 
-    // [5] Hull HP Loss + tactile impact juice
-    const hullLoss = Math.max(1, Math.round(remainingDmg));
+    // [5] Hull HP Loss (Armor-mitigated overflow) + tactile impact juice
+    const hullLoss = Math.max(1, hit.hullDamage);
     w.stageDamageTakenHull += hullLoss;
     p.hp = Math.max(0, p.hp - hullLoss);
     if (p.maxHp > 0) {

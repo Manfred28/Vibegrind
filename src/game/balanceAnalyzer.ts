@@ -1,4 +1,4 @@
-import { getCanonicalEnemyHp } from './progression';
+import { getCanonicalEnemyHp, getStageAreaLevel } from './progression';
 import { CastNode, CastPlan, WeaponItem } from './types';
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
@@ -809,6 +809,8 @@ export function evaluateCastPlan(
 
 export interface ActBuildEvaluation {
   actNumber: number;
+  stageIndex?: 1 | 2 | 3 | 4;
+  referenceLevel: number;
   actBossHp: number;
   singleTargetDps: number;
   swarmDps: number;
@@ -830,20 +832,23 @@ function getActBossKind(actNumber: number): 'boss_zeppelin' | 'boss_arachne' | '
 
 /**
  * Evaluates a live player CastPlan + Weapon (with real iLvl, rarity, and rolled affixes)
- * directly against the selected Act's scaled Boss HP & Swarm clear benchmarks.
- * Target B-tier baseline: ~28s Act Boss TTK.
+ * directly against the selected Act (or specific Stage X-1..X-4) scaled Boss HP & Swarm benchmarks.
+ * Target B-tier baseline: ~28s reference Boss TTK at that stage's area level.
  */
 export function evaluateBuildForAct(
   plan: CastPlan,
   weapon: WeaponItem,
-  actNumber: number
+  actNumber: number,
+  stageIndex?: 1 | 2 | 3 | 4
 ): ActBuildEvaluation {
   const safeAct = Math.max(1, Math.floor(actNumber));
   const metrics = evaluateCastPlan(plan, weapon);
-  const bossLevel = safeAct * 10;
-  const actBossHp = getCanonicalEnemyHp(getActBossKind(safeAct), bossLevel, false);
+  const referenceLevel = stageIndex
+    ? getStageAreaLevel(safeAct, stageIndex)
+    : safeAct * 10;
+  const actBossHp = getCanonicalEnemyHp(getActBossKind(safeAct), referenceLevel, false);
 
-  // Target B-tier baseline = 28s Act Boss TTK; swarm pack benchmark = 2.0x single target
+  // Target B-tier baseline = 28s reference Boss TTK; swarm pack benchmark = 2.0x single target
   const targetSingleDps = Math.max(95, Math.round(actBossHp / 28));
   const targetSwarmDps = Math.round(targetSingleDps * 2.0);
   const singleRatio = metrics.singleTargetDps / targetSingleDps;
@@ -864,7 +869,7 @@ export function evaluateBuildForAct(
     verdictLabel = 'Strong';
   } else if (ratio >= 0.92) {
     tier = 'B';
-    verdictLabel = 'Act Ready';
+    verdictLabel = stageIndex && stageIndex < 4 ? 'Stage Ready' : 'Act Ready';
   } else if (ratio >= 0.62) {
     tier = 'C';
     verdictLabel = 'Tight';
@@ -872,6 +877,8 @@ export function evaluateBuildForAct(
 
   return {
     actNumber: safeAct,
+    stageIndex,
+    referenceLevel,
     actBossHp,
     singleTargetDps: metrics.singleTargetDps,
     swarmDps: metrics.swarmDps,

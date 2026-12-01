@@ -173,7 +173,7 @@ function applyBackwardModifierToNode(
     node.damage = Math.max(1, Math.round(node.damage * factor));
   }
   if (item.speedMult) {
-    node.speed = Math.max(180, Math.round(node.speed * item.speedMult));
+    node.speed = Math.max(115, Math.round(node.speed * item.speedMult));
   }
   if (item.pierceAdd) node.pierce += item.pierceAdd;
   if (item.bounceAdd) node.bounces += item.bounceAdd;
@@ -315,7 +315,7 @@ function buildNodeFromProjectile(
     ),
     chainDamageMult,
     speed: Math.max(
-      180,
+      115,
       Math.round(baseSpeed * env.speedMult * weapon.baseStats.velocityMult)
     ),
     radius: baseRadius,

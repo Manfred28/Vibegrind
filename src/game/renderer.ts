@@ -1962,6 +1962,43 @@ function renderEnemyBullets(
       ctx.lineTo(b.x - cos * 2 - nx * (halfW * 0.5), b.y - sin * 2 - ny * (halfW * 0.5));
       ctx.closePath();
       ctx.fill();
+    } else if (
+      fullDetail &&
+      (b.style === 'hell_ember' || b.style === 'bone_lance' || b.style === 'crimson_bolt')
+    ) {
+      // Gothic cathedral occult wakes for Act 4 Ashen Sanctum projectiles
+      const cos = Math.cos(b.angle);
+      const sin = Math.sin(b.angle);
+      const nx = -sin;
+      const ny = cos;
+      const tailLen = b.style === 'bone_lance' ? 24 : b.waveAmp > 0 ? 22 : 17;
+      const wag = Math.sin(world.totalTime * 24 + i * 2.1) * (b.style === 'bone_lance' ? 1.4 : 3.2);
+      const halfW = b.style === 'bone_lance' ? 4.4 : 3.8;
+
+      ctx.fillStyle =
+        b.style === 'bone_lance'
+          ? 'rgba(254, 243, 199, 0.42)'
+          : 'rgba(185, 28, 28, 0.58)';
+      ctx.beginPath();
+      ctx.moveTo(b.x - cos * 3 + nx * halfW, b.y - sin * 3 + ny * halfW);
+      ctx.lineTo(b.x - cos * tailLen + nx * wag, b.y - sin * tailLen + ny * wag);
+      ctx.lineTo(b.x - cos * 3 - nx * halfW, b.y - sin * 3 - ny * halfW);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle =
+        b.style === 'bone_lance'
+          ? 'rgba(220, 38, 38, 0.72)'
+          : 'rgba(252, 165, 165, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(b.x - cos * 2 + nx * (halfW * 0.48), b.y - sin * 2 + ny * (halfW * 0.48));
+      ctx.lineTo(
+        b.x - cos * (tailLen * 0.58) + nx * (wag * 0.5),
+        b.y - sin * (tailLen * 0.58) + ny * (wag * 0.5)
+      );
+      ctx.lineTo(b.x - cos * 2 - nx * (halfW * 0.48), b.y - sin * 2 - ny * (halfW * 0.48));
+      ctx.closePath();
+      ctx.fill();
     }
 
     const stamp = enemySet[b.style];

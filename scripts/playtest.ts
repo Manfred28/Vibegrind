@@ -7,6 +7,7 @@ import {
   getActConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
+  resolveModuleDroughtKind,
   StageConfig,
 } from '../src/game/campaign';
 import { createModuleItem, createWeaponItem, rollModuleDrop, rollWeaponDrop } from '../src/game/catalog';
@@ -20,8 +21,8 @@ import {
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
   compileDefenseProfile,
-  computePostArmorDamage,
   computeEvadeChance,
+  computeShieldAndHullHit,
   CORE_MANTLE_BLAST_RADIUS,
   CORE_MANTLE_COOLDOWN_SEC,
   getScaledEnemyAttack,
@@ -228,7 +229,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
     });
     const castPlan = compileCastPlan(weapon, openSlots);
     const defenseProfile = compileDefenseProfile(defense.grid, []);
-    const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber);
+    const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber, stage.stageIndex);
     return {
       castPlan,
       defenseProfile,
@@ -259,7 +260,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
   const allLvls = [weapon.itemLevel, ...modLevels, ...cubeLevels];
   const avgLoadoutIlvl =
     allLvls.reduce((s, n) => s + n, 0) / Math.max(1, allLvls.length);
-  const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber);
+  const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber, stage.stageIndex);
 
   return {
     castPlan,
@@ -608,6 +609,7 @@ function simulateStage(
     const dropId = world.nextLootId++;
 
     if (kind === 'weapon') {
+      world.dropsSinceWeapon = 0;
       const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
       const weapon = rollWeaponDrop(clampedWeaponLevel, source, minRarity, luckBoost, allowedModules);
       if (weapon.itemLevel > areaCap) {
@@ -636,6 +638,7 @@ function simulateStage(
         weapon,
       });
     } else if (kind === 'cube') {
+      world.dropsSinceWeapon += 1;
       const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
       world.stageDropsSpawned.push({
         id: dropId,
@@ -683,6 +686,11 @@ function simulateStage(
         relic,
       });
     } else {
+      world.dropsSinceWeapon += 1;
+      const forcedModuleKind = resolveModuleDroughtKind(
+        world.moduleDropsSinceProjectile,
+        world.moduleDropsSinceTrigger
+      );
       const moduleKindBias =
         stage.dropBias === 'projectile'
           ? 'projectile'
@@ -695,9 +703,13 @@ function simulateStage(
         minRarity,
         luckBoost,
         allowedModules,
-        undefined,
+        forcedModuleKind,
         moduleKindBias
       );
+      world.moduleDropsSinceProjectile =
+        module.kind === 'projectile' ? 0 : world.moduleDropsSinceProjectile + 1;
+      world.moduleDropsSinceTrigger =
+        module.kind === 'trigger' ? 0 : world.moduleDropsSinceTrigger + 1;
       world.stageDropsSpawned.push({
         id: dropId,
         kind: 'module',
@@ -797,7 +809,7 @@ function simulateStage(
     const count = Math.max(1, mod?.bonusCrateCount ?? 1);
     const minRarity = mod?.clearCrateMinRarity ?? 'brass';
     for (let i = 0; i < count; i += 1) {
-      const kind = pickDropCategoryForBias(bias);
+      const kind = pickDropCategoryForBias(bias, world.dropsSinceWeapon);
       const dropLevel =
         kind === 'weapon'
           ? baseLevel
@@ -845,30 +857,25 @@ function simulateStage(
       p.coreMantleCooldown = CORE_MANTLE_COOLDOWN_SEC;
       clearEnemyBulletsNear(world, p.x, p.y, CORE_MANTLE_BLAST_RADIUS);
     }
-    const postArmorDmg = computePostArmorDamage(prof, rawDamage, isHeavy, isBoss);
     p.esDelayTimer = prof.esRechargeDelay;
-    let remainingDmg = postArmorDmg;
+    const hit = computeShieldAndHullHit(prof, p.shield, rawDamage, isHeavy, isBoss);
 
-    if (p.shield > 0) {
-      const prevShield = p.shield;
-      const absorbed = Math.min(prevShield, remainingDmg);
-      p.shield = Math.max(0, prevShield - absorbed);
-      world.stageDamageTakenShield += absorbed;
-      remainingDmg -= absorbed;
-      const shieldBroke = prevShield > 0 && p.shield <= 0;
-      if (shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
+    if (hit.shieldAbsorbed > 0) {
+      p.shield = Math.max(0, p.shield - hit.shieldAbsorbed);
+      world.stageDamageTakenShield += hit.shieldAbsorbed;
+      if (hit.shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
         p.aegisCooldown = AEGIS_FUSE_COOLDOWN_SEC;
         p.invulnTimer = 1.0;
         clearEnemyBulletsNear(world, p.x, p.y, 130);
         return;
       }
-      if (remainingDmg <= 0) {
+      if (hit.hullDamage <= 0) {
         p.invulnTimer = 0.35;
         return;
       }
     }
 
-    const hullLoss = Math.max(1, Math.round(remainingDmg));
+    const hullLoss = Math.max(1, hit.hullDamage);
     p.hp = Math.max(0, p.hp - hullLoss);
     world.stageDamageTakenHull += hullLoss;
     if (p.maxHp > 0) {
@@ -943,7 +950,7 @@ function simulateStage(
     if (Math.random() < effectiveDropChance) {
       world.waveRegularDropsSpawned += 1;
       world.stageRegularDropsSpawned += 1;
-      const dropKind = pickDropCategoryForBias(stage.dropBias);
+      const dropKind = pickDropCategoryForBias(stage.dropBias, world.dropsSinceWeapon);
       const dropSrc: RarityRollSource = e.isElite ? 'elite' : 'regular';
       const dropLevel = rollStageDropItemLevel(
         stage.actNumber,
@@ -1025,11 +1032,17 @@ function simulateStage(
 
     const baseCount = biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = biome.getWaveBaseDelay(waveNum, stage.isBossStage);
+    const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+    const stageDelayMult = 1 - stageDensityBonus * 0.025;
+    const rawBase = baseCount + stageDensityBonus;
     const scaledCount = Math.min(
-      24,
-      Math.max(baseCount, Math.round(baseCount * (modifier ? modifier.enemyCountMult : 1.0)))
+      25,
+      Math.max(rawBase, Math.round(rawBase * (modifier ? modifier.enemyCountMult : 1.0)))
     );
-    const scaledDelay = Math.max(0.34, delayBase * (modifier ? modifier.spawnDelayMult : 1.0));
+    const scaledDelay = Math.max(
+      0.34,
+      delayBase * stageDelayMult * (modifier ? modifier.spawnDelayMult : 1.0)
+    );
 
     let eliteIndices: Set<number>;
     if (modHandler?.selectEliteIndices) {

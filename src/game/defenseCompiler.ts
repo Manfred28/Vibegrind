@@ -15,9 +15,9 @@ import {
 // ==================== CANONICAL DEFENSE CONSTANTS ====================
 
 export const BASE_HULL_HP = 100;
-export const BASE_ES_RECHARGE_DELAY = 3.8; // seconds out of fire before ES starts regenerating
-export const MIN_ES_RECHARGE_DELAY = 1.0;
-export const BASE_ES_RECHARGE_RATIO = 0.16; // 16% of Max ES per second base
+export const BASE_ES_RECHARGE_DELAY = 4.8; // seconds out of fire before ES starts regenerating
+export const MIN_ES_RECHARGE_DELAY = 1.4;
+export const BASE_ES_RECHARGE_RATIO = 0.11; // 11% of Max ES per second base
 
 /** Hard caps strictly below 100% — invulnerability is mathematically impossible. */
 export const BASE_ARMOR_CAP = 0.85;
@@ -125,7 +125,7 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: false,
   },
   magma_glob: {
-    baseDamage: 22,
+    baseDamage: 25,
     baseAccuracy: 440,
     isHeavy: false,
     isBoss: false,
@@ -281,7 +281,7 @@ export function stepEvasionEntropy(
 }
 
 /**
- * Computes post-Armor & post-Relic hit damage for a single landed hit.
+ * Computes post-Armor & post-Relic hit damage for a single landed hit against Hull.
  */
 export function computePostArmorDamage(
   profile: CompiledDefenseProfile,
@@ -298,6 +298,57 @@ export function computePostArmorDamage(
     dmg *= profile.heavyHitDamageMult;
   }
   return Math.max(1, Math.round(dmg));
+}
+
+export interface ShieldHullHitResolution {
+  shieldAbsorbed: number;
+  shieldBroke: boolean;
+  hullDamage: number;
+}
+
+/**
+ * Resolves a single landed hit against Energy Shield FIRST (NOT mitigated by Armor),
+ * then applies PoE Armor mitigation & flat post-armor DR exclusively to any overflow
+ * damage that reaches Hull (using full rawDamage as the Armor hit-size denominator).
+ */
+export function computeShieldAndHullHit(
+  profile: CompiledDefenseProfile,
+  currentShield: number,
+  rawDamage: number,
+  isHeavy: boolean,
+  isBoss: boolean
+): ShieldHullHitResolution {
+  const heavyMult =
+    isHeavy || isBoss || rawDamage >= HEAVY_HIT_RAW_THRESHOLD
+      ? profile.heavyHitDamageMult
+      : 1.0;
+  const incoming = Math.max(1, rawDamage * heavyMult);
+
+  const safeShield = Math.max(0, currentShield);
+  const shieldAbsorbed = safeShield > 0 ? Math.min(safeShield, incoming) : 0;
+  const shieldBroke = safeShield > 0 && safeShield - shieldAbsorbed <= 0.0001;
+  const overflowRaw = Math.max(0, incoming - shieldAbsorbed);
+
+  if (overflowRaw <= 0.0001) {
+    return {
+      shieldAbsorbed: Math.min(safeShield, Math.max(1, Math.round(shieldAbsorbed))),
+      shieldBroke,
+      hullDamage: 0,
+    };
+  }
+
+  // Armor applies ONLY to Hull damage, evaluated against the full raw hit magnitude
+  const mit = computeArmorMitigation(profile.armor, rawDamage, profile.armorCap);
+  let hullDmg = overflowRaw * (1 - mit);
+  if (profile.flatPostArmorDR > 0) {
+    hullDmg = Math.max(1, hullDmg - profile.flatPostArmorDR);
+  }
+
+  return {
+    shieldAbsorbed: safeShield > 0 ? safeShield : 0,
+    shieldBroke,
+    hullDamage: Math.max(1, Math.round(hullDmg)),
+  };
 }
 
 // ==================== CUBE-OWNED SPATIAL SYNERGY EVALUATOR ====================
@@ -811,30 +862,30 @@ function gradeEhp(
   return 'D';
 }
 
-function estimateEffectivePool(
+function estimateEffectivePools(
   profile: CompiledDefenseProfile,
   windowSec = 12,
   isSwarm = false
-): number {
-  const basePool = profile.maxHull + profile.maxShield;
+): { hullPool: number; shieldPool: number } {
   const hullSustain = profile.hullRegenPerSec * windowSec * 0.75;
 
   let esSustain = 0;
   if (profile.maxShield > 0 && profile.esRechargeRate > 0) {
     const effectiveDelay = profile.hasAetherDynamo
-      ? Math.max(0.5, profile.esRechargeDelay * 0.45)
+      ? Math.max(0.6, profile.esRechargeDelay * 0.5)
       : profile.esRechargeDelay;
     const activeRechargeSec = Math.max(0, windowSec - effectiveDelay * 1.9);
     esSustain = Math.min(
-      profile.maxShield * 1.65,
-      activeRechargeSec * profile.esRechargeRate * 0.52
+      profile.maxShield * 1.35,
+      activeRechargeSec * profile.esRechargeRate * 0.48
     );
   }
 
   // Clockwork Siphon provides modest chance-based sustain in Swarms (25% chance * ~1.1 kills/s)
-  const siphonBonus =
-    profile.hasClockworkSiphon && isSwarm
-      ? (Math.max(3, profile.maxShield * 0.03) + 1) * 0.25 * 10
+  const siphonHull = profile.hasClockworkSiphon && isSwarm ? 1 * 0.25 * 10 : 0;
+  const siphonEs =
+    profile.hasClockworkSiphon && isSwarm && profile.maxShield > 0
+      ? Math.max(3, profile.maxShield * 0.03) * 0.25 * 10
       : 0;
 
   // Brass Aegis Fuse absorbs ~1 overflow burst & gives 1.0s invulnerability pulse when ES exists
@@ -847,34 +898,41 @@ function estimateEffectivePool(
   const coreMantleBonus = profile.hasCoreMantle ? 26 : 0;
 
   // Crimson Soul-Shard restores 4% Hull & 4% ES on 20% of kills (0.8s ICD)
-  const soulShardBonus =
-    profile.hasCrimsonSoulShard && isSwarm
-      ? (profile.maxHull * 0.04 + profile.maxShield * 0.04) * 0.2 * 8
+  const soulShardHull =
+    profile.hasCrimsonSoulShard && isSwarm ? profile.maxHull * 0.04 * 0.2 * 8 : 0;
+  const soulShardEs =
+    profile.hasCrimsonSoulShard && isSwarm && profile.maxShield > 0
+      ? profile.maxShield * 0.04 * 0.2 * 8
       : 0;
 
-  return (
-    basePool +
-    hullSustain +
-    esSustain +
-    siphonBonus +
-    aegisBonus +
-    scarfBonus +
-    coreMantleBonus +
-    soulShardBonus
-  );
+  return {
+    hullPool:
+      profile.maxHull +
+      hullSustain +
+      siphonHull +
+      scarfBonus +
+      coreMantleBonus +
+      soulShardHull,
+    shieldPool: profile.maxShield + esSustain + siphonEs + aegisBonus + soulShardEs,
+  };
 }
 
 function computeMaxSafeHit(profile: CompiledDefenseProfile): number {
-  const pool = profile.maxHull + profile.maxShield;
   let lo = 1;
   let hi = 2000;
   for (let i = 0; i < 16; i += 1) {
     const mid = (lo + hi) * 0.5;
-    const post = computePostArmorDamage(profile, mid, mid >= HEAVY_HIT_RAW_THRESHOLD, true);
+    const hit = computeShieldAndHullHit(
+      profile,
+      profile.maxShield,
+      mid,
+      mid >= HEAVY_HIT_RAW_THRESHOLD,
+      true
+    );
     const survives =
       profile.hasAegisFuse && profile.maxShield > 0
-        ? post < profile.maxShield + 9999 && mid < 1200
-        : post < pool;
+        ? mid < 1200 && (hit.shieldBroke || hit.hullDamage < profile.maxHull)
+        : hit.hullDamage < profile.maxHull;
     if (survives) lo = mid;
     else hi = mid;
   }
@@ -884,6 +942,7 @@ function computeMaxSafeHit(profile: CompiledDefenseProfile): number {
 /**
  * Evaluates internal Swarm EHP, Heavy/Boss EHP, Composite EHP, and S+/S/A/B/C/D Defense Tiers
  * against canonical Enemy Level attack profiles.
+ * Armor mitigates Hull ONLY; Energy Shield is mitigated by Evasion & heavy-hit relics only.
  */
 export function evaluateDefenseMetrics(
   profile: CompiledDefenseProfile,
@@ -922,19 +981,29 @@ export function evaluateDefenseMetrics(
 
   const mobilityFactor = 1 + (profile.moveSpeedMult - 1) * 0.5;
 
-  const swarmPool = estimateEffectivePool(profile, 12, true) * mobilityFactor;
-  const heavyPool = estimateEffectivePool(profile, 12, false) * mobilityFactor;
+  const swarmPools = estimateEffectivePools(profile, 12, true);
+  const heavyPools = estimateEffectivePools(profile, 12, false);
 
-  const swarmTakeRatio = (swarmPost / swarmAtk.damage) * (1 - swarmEvade);
-  const heavyTakeRatio = (heavyPost / heavyAtk.damage) * (1 - heavyEvade);
+  // Armor applies strictly to Hull; Energy Shield takes unarmored damage (only Evasion & heavyMult apply)
+  const swarmHullTakeRatio = (swarmPost / swarmAtk.damage) * (1 - swarmEvade);
+  const heavyHullTakeRatio = (heavyPost / heavyAtk.damage) * (1 - heavyEvade);
+  const swarmEsTakeRatio = 1 - swarmEvade;
+  const heavyEsTakeRatio = profile.heavyHitDamageMult * (1 - heavyEvade);
 
-  const swarmEhp = Math.round(swarmPool / Math.max(0.04, swarmTakeRatio));
-  const heavyEhp = Math.round(heavyPool / Math.max(0.05, heavyTakeRatio));
+  const swarmEhp = Math.round(
+    (swarmPools.hullPool * mobilityFactor) / Math.max(0.04, swarmHullTakeRatio) +
+      (swarmPools.shieldPool * mobilityFactor) / Math.max(0.15, swarmEsTakeRatio)
+  );
+  const heavyEhp = Math.round(
+    (heavyPools.hullPool * mobilityFactor) / Math.max(0.05, heavyHullTakeRatio) +
+      (heavyPools.shieldPool * mobilityFactor) / Math.max(0.12, heavyEsTakeRatio)
+  );
   const compositeEhp = Math.round(Math.sqrt(swarmEhp * heavyEhp));
 
-  const wave1HitsPerLand = (profile.maxHull + profile.maxShield) / Math.max(1, w1Post);
+  const w1HitsOnEs = profile.maxShield / Math.max(1, wave1Scout.damage);
+  const w1HitsOnHull = profile.maxHull / Math.max(1, w1Post);
   const wave1ScoutHitsToDie = Number(
-    (wave1HitsPerLand / Math.max(0.15, 1 - w1Evade)).toFixed(1)
+    ((w1HitsOnEs + w1HitsOnHull) / Math.max(0.15, 1 - w1Evade)).toFixed(1)
   );
 
   const swarmTier = gradeEhp(swarmEhp, DEFENSE_TIER_BANDS.swarm);

@@ -129,12 +129,12 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   spider_weaver: 122,
   spider_fang: 86,
   magma_lynx: 70,
-  magma_tortie: 128,
+  magma_tortie: 142,
   magma_caracal: 90,
   hell_imp: 74,
   hell_gargoyle: 136,
   hell_warlock: 96,
-  treasure_cat: 760, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards (debuts Act 2 Lv 11+)
+  treasure_cat: 646, // Fast, chunky loot smuggler escorted by 1–3 Elite bodyguards (debuts Act 2 Lv 11+)
   boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
   boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)

@@ -398,6 +398,8 @@ export interface EnemyUnit {
   treasureDir?: 1 | -1;
   treasureBaseY?: number;
   sparkleTimer?: number;
+  blinkTargetX?: number;
+  blinkTargetY?: number;
 }
 
 export interface LootDrop {
@@ -587,6 +589,8 @@ export interface EngineWorldState {
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
+  dropsSinceWeapon: number;
+  moduleDropsSinceProjectile: number;
   moduleDropsSinceTrigger: number;
   scriptedTutorialDropSpawned: boolean;
 
@@ -913,6 +917,8 @@ export function createInitialWorldState(): EngineWorldState {
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,
+    dropsSinceWeapon: 0,
+    moduleDropsSinceProjectile: 0,
     moduleDropsSinceTrigger: 0,
     scriptedTutorialDropSpawned: false,
     stageElapsedSec: 0,

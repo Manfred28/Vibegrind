@@ -222,12 +222,19 @@ export const DROP_BIAS_WEIGHTS: Record<
   DropBias,
   { weapon: number; module: number; cube: number }
 > = {
-  weapon: { weapon: 42, module: 46, cube: 12 },
-  projectile: { weapon: 6, module: 84, cube: 10 },
-  module: { weapon: 6, module: 84, cube: 10 },
-  defense: { weapon: 6, module: 14, cube: 80 },
-  boss: { weapon: 16, module: 60, cube: 24 },
+  weapon: { weapon: 46, module: 46, cube: 8 },
+  projectile: { weapon: 8, module: 85, cube: 7 },
+  module: { weapon: 8, module: 85, cube: 7 },
+  defense: { weapon: 8, module: 26, cube: 66 },
+  boss: { weapon: 20, module: 64, cube: 16 },
 };
+
+/** Guaranteed weapon drop after 6 consecutive non-weapon drops across stages. */
+export const WEAPON_DROUGHT_LIMIT = 6;
+/** Guaranteed attack projectile module after 4 consecutive non-projectile module drops. */
+export const PROJECTILE_DROUGHT_LIMIT = 4;
+/** Guaranteed trigger module after 4 consecutive non-trigger module drops. */
+export const TRIGGER_DROUGHT_LIMIT = 4;
 
 export function getDropBiasBreakdown(bias: DropBias): {
   weaponPct: number;
@@ -256,7 +263,13 @@ export function formatDropBiasDetail(bias: DropBias): string {
   return `Drop weights: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
 }
 
-export function pickDropCategoryForBias(bias: DropBias): LootCategory {
+export function pickDropCategoryForBias(
+  bias: DropBias,
+  dropsSinceWeapon = 0
+): LootCategory {
+  if (dropsSinceWeapon >= WEAPON_DROUGHT_LIMIT) {
+    return 'weapon';
+  }
   const w = DROP_BIAS_WEIGHTS[bias];
   const total = w.weapon + w.module + w.cube;
   let r = Math.random() * total;
@@ -265,6 +278,20 @@ export function pickDropCategoryForBias(bias: DropBias): LootCategory {
   r -= w.module;
   if (r <= 0) return 'module';
   return 'cube';
+}
+
+export function resolveModuleDroughtKind(
+  moduleDropsSinceProjectile: number,
+  moduleDropsSinceTrigger: number
+): 'projectile' | 'trigger' | undefined {
+  const needProj = moduleDropsSinceProjectile >= PROJECTILE_DROUGHT_LIMIT;
+  const needTrig = moduleDropsSinceTrigger >= TRIGGER_DROUGHT_LIMIT;
+  if (needProj && needTrig) {
+    return moduleDropsSinceTrigger > moduleDropsSinceProjectile ? 'trigger' : 'projectile';
+  }
+  if (needProj) return 'projectile';
+  if (needTrig) return 'trigger';
+  return undefined;
 }
 
 // ==================== ACT & STAGE GENERATOR ====================
@@ -605,14 +632,14 @@ export function getActConfig(actNumber: number): ActConfig {
       stageIndex: 1,
       code: `${act}-1`,
       name: 'Cursed Cloister',
-      subtitle: 'Brimstone Imp-Cats fluttering through ruined nave arches',
+      subtitle: 'Brimstone Shrieker-Imps blinking through shadow rifts & ember crosses',
       biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 1),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
       emphasisEnemyKind: 'hell_imp',
-      emphasisLabel: 'Brimstone Imps',
+      emphasisLabel: 'Brimstone Blink-Imps',
       finaleEnemyKind: 'hell_imp',
       finaleName: `Rakan-hiss the Cursed${rankSuffix}`,
       dropBias: 'weapon',
@@ -627,14 +654,14 @@ export function getActConfig(actNumber: number): ActConfig {
       stageIndex: 2,
       code: `${act}-2`,
       name: 'The Meat-Hook Nave',
-      subtitle: 'Ashen Gargoyle-Cats unleashing ivory bone-lance sweeps',
+      subtitle: 'Iron-Maw Gargoyles hurling crossing bone-scythes & cathedral chain-hooks',
       biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 2),
       isBossStage: false,
       preFinaleWaves: 2,
       totalWaves: 3,
       emphasisEnemyKind: 'hell_gargoyle',
-      emphasisLabel: 'Ashen Gargoyles',
+      emphasisLabel: 'Iron-Maw Gargoyles',
       finaleEnemyKind: 'hell_gargoyle',
       finaleName: `The Scratcher${rankSuffix}`,
       dropBias: 'projectile',
@@ -649,14 +676,14 @@ export function getActConfig(actNumber: number): ActConfig {
       stageIndex: 3,
       code: `${act}-3`,
       name: 'Crimson Reliquary',
-      subtitle: 'Blood-Sigil Warlocks conjuring brimstone rune circles',
+      subtitle: 'Blood-Sigil Warlocks channeling pentagram seals & cursed blood-waves',
       biomeId: 'ashen_sanctum',
       areaLevel: getStageAreaLevel(act, 3),
       isBossStage: false,
       preFinaleWaves: 3,
       totalWaves: 4,
       emphasisEnemyKind: 'hell_warlock',
-      emphasisLabel: 'Blood-Sigil Warlocks',
+      emphasisLabel: 'Blood-Sigil Ritualists',
       finaleEnemyKind: 'hell_warlock',
       finaleName: `Arch-Tabby Mal-feline${rankSuffix}`,
       dropBias: 'defense',
