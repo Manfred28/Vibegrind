@@ -189,25 +189,25 @@ export function getCanonicalEnemyHp(
   return Math.round(base * scale * eliteMult);
 }
 
-// ==================== TIGHTENED LOOT ECONOMY (~1–2 DROPS / STAGE) ====================
+// ==================== LOOT ECONOMY (~1.9–2.3 DROPS / STAGE) & INTRA-ACT ILVL VARIANCE ====================
 
 export const ENEMY_DROP_RATES = {
-  tabby_scout: 0.018,
-  siamese_sniper: 0.022,
-  calico_bomber: 0.024,
-  spider_skitter: 0.02,
-  spider_weaver: 0.024,
-  spider_fang: 0.022,
-  magma_lynx: 0.02,
-  magma_tortie: 0.024,
-  magma_caracal: 0.022,
-  hell_imp: 0.02,
-  hell_gargoyle: 0.024,
-  hell_warlock: 0.022,
-  elite: 0.12,
+  tabby_scout: 0.023,
+  siamese_sniper: 0.027,
+  calico_bomber: 0.029,
+  spider_skitter: 0.025,
+  spider_weaver: 0.029,
+  spider_fang: 0.027,
+  magma_lynx: 0.025,
+  magma_tortie: 0.029,
+  magma_caracal: 0.027,
+  hell_imp: 0.025,
+  hell_gargoyle: 0.029,
+  hell_warlock: 0.027,
+  elite: 0.145,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
-  boss_bonus: 0.25,
+  boss_bonus: 0.34,
 } as const;
 
 /**
@@ -224,13 +224,61 @@ export function getWaveDropDensityScale(waveNum: number): number {
 
 /**
  * Per-stage diminishing returns for non-finale kill drops so a typical stage yields
- * ~0.4–0.85 random drops + 1.0 guaranteed Miniboss/Boss spoil = ~1.4–1.9 total drops/stage.
+ * ~0.8–1.2 random drops + 1.0 guaranteed Miniboss/Boss spoil = ~1.9–2.3 total drops/stage.
  * Minibosses, Act Bosses, Treasure Cat, and event clear caches bypass this soft cap.
  */
 export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number {
   if (dropsSoFarThisStage <= 0) return 1.0;
-  if (dropsSoFarThisStage === 1) return 0.35;
-  return 0.08;
+  if (dropsSoFarThisStage === 1) return 0.48;
+  return 0.16;
+}
+
+/**
+ * Rolls an Item Level with intra-Act variance inside the Act's 10-level band,
+ * with later stages (stageIndex 1 → 4) and tougher sources (regular → elite → boss)
+ * leaning progressively toward higher levels in the Act.
+ *
+ * STRICT INVARIANT: Weapons NEVER exceed the stage's areaLevel (monster level cap),
+ * rolling across `[max(actMin, areaLevel - 2), areaLevel]` weighted toward areaLevel.
+ * Modules and Power Cubes vary across `[max(actMin, areaLevel - 2), min(actMax, areaLevel + 2)]`
+ * (and Act Boss finale chases still permit up to `areaLevel + 2`).
+ */
+export function rollStageDropItemLevel(
+  actNumber: number,
+  stageIndex: 1 | 2 | 3 | 4,
+  areaLevel: number,
+  kind: 'weapon' | 'module' | 'cube' | 'relic',
+  source: RarityRollSource = 'regular',
+  allowBossChaseAboveAct = false
+): number {
+  const safeArea = Math.max(1, Math.floor(areaLevel));
+  if (kind === 'relic') return safeArea;
+
+  const { min: actMin, max: actMax } = getActLevelRange(actNumber);
+  // Higher stage index & tougher enemies push the triangular roll closer to the upper bound
+  const stageSkew = (stageIndex - 1) * 0.18; // 0.00, 0.18, 0.36, 0.54
+  const sourceSkew =
+    source === 'boss' ? 0.42 : source === 'boss_bonus' ? 0.3 : source === 'elite' ? 0.22 : 0;
+
+  if (kind === 'weapon') {
+    const low = Math.max(actMin, safeArea - 2);
+    const high = safeArea;
+    if (low >= high) return high;
+    // Skewed roll inside [low..high], strongly leaning toward areaLevel on later stages / elites / bosses
+    const u = Math.min(1, Math.pow(Math.random(), Math.max(0.32, 0.92 - stageSkew * 0.5 - sourceSkew * 0.55)));
+    return Math.max(low, Math.min(high, Math.round(low + u * (high - low))));
+  }
+
+  // Modules & Power Cubes: intra-Act variance around areaLevel
+  const low = Math.max(actMin, safeArea - (source === 'boss' ? 1 : 2));
+  const upperCap = allowBossChaseAboveAct ? safeArea + 2 : actMax;
+  const high = Math.min(upperCap, safeArea + 2);
+  if (low >= high) return high;
+
+  // Center-weighted triangular distribution shifted upward by stage progression & source tier
+  const tri = (Math.random() + Math.random()) * 0.5; // 0..1 peaking at 0.5
+  const shifted = Math.max(0, Math.min(1, tri + (stageSkew - 0.16) * 0.35 + sourceSkew * 0.32));
+  return Math.max(low, Math.min(high, Math.round(low + shifted * (high - low))));
 }
 
 /**

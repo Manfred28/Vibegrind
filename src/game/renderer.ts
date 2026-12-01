@@ -1925,10 +1925,44 @@ function renderEnemyBullets(
   atlas: SpriteAtlas
 ): void {
   const enemySet = world.projectileOutlines ? atlas.enemyOutlined : atlas.enemy;
+  const fullDetail = world.activeEnemyBulletCount <= 260;
 
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) continue;
+
+    // Live flickering flame wakes behind Act 3 Molten Core fireballs & flame-serpents!
+    if (
+      fullDetail &&
+      (b.style === 'pyro_ring_orb' || b.style === 'magma_glob' || b.style === 'slag_shard')
+    ) {
+      const cos = Math.cos(b.angle);
+      const sin = Math.sin(b.angle);
+      const nx = -sin;
+      const ny = cos;
+      const tailLen = b.style === 'magma_glob' ? 22 : b.waveAmp > 0 ? 20 : 15;
+      const wag = Math.sin(world.totalTime * 28 + i * 1.7) * 3.0;
+      const halfW = b.style === 'magma_glob' ? 5.2 : 3.6;
+
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.54)';
+      ctx.beginPath();
+      ctx.moveTo(b.x - cos * 3 + nx * halfW, b.y - sin * 3 + ny * halfW);
+      ctx.lineTo(b.x - cos * tailLen + nx * wag, b.y - sin * tailLen + ny * wag);
+      ctx.lineTo(b.x - cos * 3 - nx * halfW, b.y - sin * 3 - ny * halfW);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(b.x - cos * 2 + nx * (halfW * 0.5), b.y - sin * 2 + ny * (halfW * 0.5));
+      ctx.lineTo(
+        b.x - cos * (tailLen * 0.55) + nx * (wag * 0.5),
+        b.y - sin * (tailLen * 0.55) + ny * (wag * 0.5)
+      );
+      ctx.lineTo(b.x - cos * 2 - nx * (halfW * 0.5), b.y - sin * 2 - ny * (halfW * 0.5));
+      ctx.closePath();
+      ctx.fill();
+    }
 
     const stamp = enemySet[b.style];
     const half = stamp.width * 0.5;

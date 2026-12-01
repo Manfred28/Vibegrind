@@ -18,7 +18,11 @@ import {
   WORLD_H,
   WORLD_W,
 } from './engineState';
-import { ENEMY_DROP_RATES, RarityRollSource } from './progression';
+import {
+  ENEMY_DROP_RATES,
+  RarityRollSource,
+  rollStageDropItemLevel,
+} from './progression';
 import type { EnemyBulletStyle, SpriteAtlas } from './sprites';
 import type { Rarity } from './types';
 
@@ -140,22 +144,24 @@ function rollFinaleDropLevel(
   kind: 'weapon' | 'module' | 'cube' | 'relic'
 ): number {
   // STRICT RULE: Weapons NEVER drop above monster level (extra slots trivialize content).
-  // Modules and Power Cubes keep a +1 (Miniboss) or +1..+2 (Act Boss) iLvl chase roll.
+  // Modules and Power Cubes roll with intra-Act variance leaning high (+1..+2 chase on Bosses).
+  if (world.activeStage) {
+    return rollStageDropItemLevel(
+      world.activeStage.actNumber,
+      world.activeStage.stageIndex,
+      e.level,
+      kind,
+      'boss',
+      isActBoss
+    );
+  }
   if (kind === 'weapon' || kind === 'relic') {
     return e.level;
   }
-  const chaseChance =
-    world.activeStage?.finalePlusOneChance ?? (isActBoss ? 0.45 : 0.25);
-  const maxBonus =
-    world.activeStage?.finaleChaseBonusMax ?? (isActBoss ? 2 : 1);
+  const chaseChance = isActBoss ? 0.45 : 0.25;
   const roll = Math.random();
-  if (roll >= chaseChance) {
-    return e.level;
-  }
-  if (maxBonus >= 2 && roll < chaseChance / 3) {
-    // 1/3 of chase rolls (15% of Act Boss kills) grant +2 iLvl; remaining 2/3 (30%) grant +1 iLvl
-    return e.level + 2;
-  }
+  if (roll >= chaseChance) return e.level;
+  if (isActBoss && roll < chaseChance / 3) return e.level + 2;
   return e.level + 1;
 }
 
@@ -1954,19 +1960,19 @@ const bossArachneHandler: EnemyArchetypeHandler = {
   },
 };
 
-// ==================== ACT 3: MOLTEN CORE MAGMA-CATS ====================
+// ==================== ACT 3: MOLTEN CORE FLAME-CATS ====================
 
 /**
- * Ember Lynx: Fast magma-forged flanker strafing across upper-mid lanes and firing
- * crisp 3-shard volcanic fans. Miniboss (Cinder-Claw Stalker) alternates 5-shard spreads
- * with high-contrast radial ember rings.
+ * Cinder-Drake Lynx: Winged cat-dragon prowler that sweeps horizontally across upper-mid lanes
+ * and exhales a roaring sweeping jet / wall of fire! Miniboss (Cinder-Drake Alpha) glides wide
+ * across the cavern exhaling a blazing fire-wall curtain with weaveable gaps.
  */
 const magmaLynxHandler: EnemyArchetypeHandler = {
   kind: 'magma_lynx',
   isBoss: false,
   usesFixedDropChance: false,
   dealsBodyCollisionDamage: true,
-  getRadius: (isElite, isMiniboss) => (isMiniboss ? 34 : isElite ? 25 : 20),
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 35 : isElite ? 26 : 21),
   getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 1550 : isElite ? 450 : 175),
   getBaseDropChance: (isElite, isMiniboss) =>
     isMiniboss
@@ -1974,88 +1980,142 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_lynx,
-  getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
+  getInitialFireCooldown: () => 1.05 + Math.random() * 0.7,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 140),
+    initStandardEdgeSpawn(edge, forcedPos, 110 + Math.random() * 125),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
     const dy = e.targetY - e.y;
     const dxTarget = e.targetX - e.x;
-    const strafeAmp = e.isMiniboss ? 230 : 185;
-    if (isFlanker && e.stateTimer < 0.85) {
+    const isBreathing = (e.burstShotsLeft ?? 0) > 0;
+
+    // Rising ambient flame-wing embers
+    e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
+    if (e.sparkleTimer <= 0) {
+      e.sparkleTimer = isBreathing ? 0.05 : 0.14;
+      spawnParticle(
+        ctx.world,
+        e.x + (Math.random() - 0.5) * e.radius * 1.4,
+        e.y + (Math.random() - 0.5) * e.radius * 0.9,
+        -e.vx * 0.15 + (Math.random() - 0.5) * 32,
+        -28 - Math.random() * 35,
+        2.2 + Math.random() * 2.4,
+        0.26 + Math.random() * 0.18,
+        Math.random() < 0.5 ? '#FB923C' : '#FDE047',
+        0.92
+      );
+    }
+
+    if (isBreathing) {
+      // Sweeping cat-dragon glide while exhaling a fiery curtain/breath arc!
+      const sweepSpeed = e.isMiniboss ? 255 : e.isElite ? 205 : 175;
+      e.vx = (e.burstDir ?? e.orbitDir) * sweepSpeed;
+      e.vy = Math.sin(e.stateTimer * 5.2) * 32;
+    } else if (e.telegraphTimer > 0) {
+      // Brief crouched throat-charge hover before swooping breath
+      e.vx *= 0.85;
+      e.vy *= 0.85;
+    } else if (isFlanker && e.stateTimer < 0.85) {
       e.vx = Math.max(-210, Math.min(210, dxTarget * 2.2));
       e.vy = Math.max(-165, Math.min(165, dy * 2.0));
     } else {
-      e.vx = Math.sin(e.stateTimer * (e.isMiniboss ? 3.0 : 2.5) + e.id) * strafeAmp * e.orbitDir;
-      e.vy = Math.max(-110, Math.min(130, dy * 1.9)) + Math.cos(e.stateTimer * 2.1 + e.id) * 28;
+      const strafeAmp = e.isMiniboss ? 240 : 195;
+      e.vx = Math.sin(e.stateTimer * (e.isMiniboss ? 2.6 : 2.2) + e.id) * strafeAmp * e.orbitDir;
+      e.vy = Math.max(-110, Math.min(125, dy * 1.9)) + Math.cos(e.stateTimer * 1.9 + e.id) * 26;
     }
 
     e.x =
       isFlanker && e.stateTimer <= 0.65
         ? e.x + e.vx * dt
-        : Math.max(46, Math.min(WORLD_W - 46, e.x + e.vx * dt));
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    if (isBreathing && (e.x <= 60 || e.x >= WORLD_W - 60)) {
+      e.burstDir = -(e.burstDir ?? 1);
+    }
     e.y =
       isFlanker && e.stateTimer <= 0.65
         ? e.y + e.vy * dt
-        : Math.max(48, Math.min(WORLD_H * 0.56, e.y + e.vy * dt));
-    e.angle = angleToPlayer;
+        : Math.max(48, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
+    e.angle = isBreathing || e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = e.isMiniboss
-          ? 1.12
-          : Math.max(1.38, 2.05 - ctx.world.wave * 0.08);
-        const atk = getScaledEnemyAttack('magma_spark', e.level, e.isElite || Boolean(e.isMiniboss));
-        const spd = Math.min(315, (e.isMiniboss ? 245 : 220) + e.level * 2.6);
+      // Active Dragon-Breath sweep pulses
+      if ((e.burstShotsLeft ?? 0) > 0) {
+        e.burstTimer = (e.burstTimer ?? 0) - dt;
+        if (e.burstTimer <= 0) {
+          e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+          e.burstTimer = e.isMiniboss ? 0.13 : 0.16;
+          const atk = getScaledEnemyAttack('magma_spark', e.level, e.isElite || Boolean(e.isMiniboss));
+          const baseSpd = Math.min(285, (e.isMiniboss ? 215 : 196) + e.level * 2.1);
+          const muzzleX = e.x + Math.cos(e.telegraphAngle) * 18;
+          const muzzleY = e.y + Math.sin(e.telegraphAngle) * 18;
 
-        if (e.isMiniboss) {
-          e.spiralAngle += 1;
-          if (Math.floor(e.spiralAngle) % 2 === 0) {
-            for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+          if (e.isMiniboss) {
+            // Sweeping Cat-Dragon Fire Wall: dense blazing breath curtain + outer embers
+            const sweepOff = ((e.burstShotsLeft ?? 0) - 3) * 0.08 * (e.burstDir ?? 1);
+            for (const spread of [-0.22, 0, 0.22]) {
               spawnEnemyBullet(
                 ctx.world,
-                e.x,
-                e.y + 12,
-                angleToPlayer + off,
-                spd,
-                ENEMY_BULLET_RADII.slag_shard,
-                'slag_shard',
-                atk
+                muzzleX,
+                muzzleY,
+                e.telegraphAngle + sweepOff + spread,
+                baseSpd + (spread === 0 ? 28 : -10),
+                ENEMY_BULLET_RADII.pyro_ring_orb,
+                spread === 0 ? 'pyro_ring_orb' : 'slag_shard',
+                atk,
+                4.8
               );
             }
           } else {
-            const count = 8;
-            for (let k = 0; k < count; k += 1) {
-              const a = angleToPlayer + (k / count) * Math.PI * 2;
+            // Sweeping feline fire-breath jet (staggered flame orbs painting a wall of fire)
+            const totalPulses = e.isElite ? 4 : 3;
+            const pulseIdx = totalPulses - 1 - (e.burstShotsLeft ?? 0);
+            const fanOff = (pulseIdx / Math.max(1, totalPulses - 1) - 0.5) * 0.34 * (e.burstDir ?? 1);
+            spawnEnemyBullet(
+              ctx.world,
+              muzzleX,
+              muzzleY,
+              e.telegraphAngle + fanOff,
+              baseSpd + (pulseIdx % 2 === 0 ? 18 : -12),
+              ENEMY_BULLET_RADII.pyro_ring_orb,
+              'pyro_ring_orb',
+              atk,
+              4.6
+            );
+            if (e.isElite) {
               spawnEnemyBullet(
                 ctx.world,
-                e.x,
-                e.y + 8,
-                a,
-                190,
-                ENEMY_BULLET_RADII.pyro_ring_orb,
-                'pyro_ring_orb',
-                atk
+                muzzleX,
+                muzzleY,
+                e.telegraphAngle + fanOff + 0.16 * (e.burstDir ?? 1),
+                baseSpd - 16,
+                ENEMY_BULLET_RADII.slag_shard,
+                'slag_shard',
+                atk,
+                4.4
               );
             }
           }
-        } else {
-          const count = e.isElite ? 3 : 2;
-          const span = e.isElite ? 0.34 : 0.18;
-          for (let k = 0; k < count; k += 1) {
-            const off = count > 1 ? (k / (count - 1) - 0.5) * span : 0;
-            spawnEnemyBullet(
-              ctx.world,
-              e.x,
-              e.y + 10,
-              angleToPlayer + off,
-              spd,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              atk
-            );
-          }
+          spawnExplosionParticles(ctx.world, muzzleX, muzzleY, '#F97316', 3);
+        }
+      } else {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0.52 && e.telegraphTimer === 0) {
+          e.telegraphTimer = 0.52;
+          e.telegraphAngle = angleToPlayer;
+          e.burstDir = e.x > WORLD_W * 0.5 ? -1 : 1;
+          soundEngine.playThermalCharge();
+        }
+        if (e.telegraphTimer > 0) {
+          e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        }
+        if (e.fireCooldown <= 0) {
+          e.telegraphTimer = 0;
+          e.burstShotsLeft = e.isMiniboss ? 6 : e.isElite ? 4 : 3;
+          e.burstTimer = 0;
+          e.fireCooldown = e.isMiniboss
+            ? 2.15
+            : Math.max(2.35, 3.15 - ctx.world.wave * 0.08);
+          soundEngine.playLavaBurst();
         }
       }
     }
@@ -2066,9 +2126,53 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
+  drawUnderlay(ctx, e, totalTime) {
+    // Glowing volcanic flame aura beneath the winged fire-drake lynx
+    ctx.save();
+    const auraR = e.radius + 14 + Math.sin(totalTime * 11 + e.id) * 3;
+    const auraGrad = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, auraR);
+    auraGrad.addColorStop(0, 'rgba(251, 146, 60, 0.32)');
+    auraGrad.addColorStop(0.6, 'rgba(234, 88, 12, 0.14)');
+    auraGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fiery dragon-breath cone telegraph right before exhaling fire-wall!
+    if (e.telegraphTimer > 0) {
+      const charge = 1 - Math.min(1, e.telegraphTimer / 0.52);
+      const coneLen = (e.isMiniboss ? 220 : 150) * (0.45 + charge * 0.55);
+      const halfCone = e.isMiniboss ? 0.34 : 0.24;
+      ctx.translate(e.x, e.y);
+      ctx.rotate(e.telegraphAngle);
+      const coneGrad = ctx.createLinearGradient(0, 0, coneLen, 0);
+      coneGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.28 + charge * 0.32).toFixed(2)})`);
+      coneGrad.addColorStop(0.55, `rgba(249, 115, 22, ${(0.18 + charge * 0.22).toFixed(2)})`);
+      coneGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.arc(12, 0, coneLen, -halfCone, halfCone);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.45 + charge * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(12 + Math.cos(-halfCone) * coneLen, Math.sin(-halfCone) * coneLen);
+      ctx.moveTo(12, 0);
+      ctx.lineTo(12 + Math.cos(halfCone) * coneLen, Math.sin(halfCone) * coneLen);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   drawSprite(ctx, e, sprite, flash) {
     const aspect = sprite.height / sprite.width;
-    const drawW = e.isMiniboss ? 128 : e.isElite ? 96 : 78;
+    const drawW = e.isMiniboss ? 142 : e.isElite ? 106 : 86;
     const drawH = drawW * aspect;
     ctx.rotate(e.angle - Math.PI / 2);
     const ox = -drawW * sprite.pivotX;
@@ -2091,9 +2195,10 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
 };
 
 /**
- * Furnace Tortie: Heavy obsidian-armored artillery cat that lobs timed Magma Globs
- * which burst mid-arena into 5 radial pyro orbs. Miniboss (Crucible Matron) fires
- * twin bursting mortar shells alternating with a rotating ember ring.
+ * Furnace Tortie: Heavy volcanic caldera-cat that advances into mid-upper arena,
+ * heats up its erupting back-crater with a glowing 360° circular pressure telegraph,
+ * and pulses blazing radial fire-nova rings (alternating with splitting magma mortars
+ * and lava fissures on Elites/Miniboss Crucible Matron).
  */
 const magmaTortieHandler: EnemyArchetypeHandler = {
   kind: 'magma_tortie',
@@ -2108,68 +2213,147 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_tortie,
-  getInitialFireCooldown: () => 1.35 + Math.random() * 0.75,
+  getInitialFireCooldown: () => 1.4 + Math.random() * 0.75,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 100),
+    initStandardEdgeSpawn(edge, forcedPos, 138 + Math.random() * 115),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
     const dy = e.targetY - e.y;
-    e.vy = Math.abs(dy) > 4 ? Math.max(-68, Math.min(78, dy * 1.8)) : 0;
-    const cruiseSpeed = e.isMiniboss ? 86 : 62;
-    if (Math.abs(dy) < 28) {
-      e.vx = e.orbitDir * cruiseSpeed;
-      if (e.x < 110) e.orbitDir = 1;
-      if (e.x > WORLD_W - 110) e.orbitDir = -1;
-    } else if (isFlanker) {
-      e.vx = Math.max(-82, Math.min(82, (e.targetX - e.x) * 1.7));
+    const chargingNova = e.telegraphTimer > 0;
+
+    // Smoldering kiln-ember sparks venting from caldera back
+    e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
+    if (e.sparkleTimer <= 0) {
+      e.sparkleTimer = chargingNova ? 0.055 : 0.16;
+      const a = Math.random() * Math.PI * 2;
+      spawnParticle(
+        ctx.world,
+        e.x + Math.cos(a) * e.radius * 0.55,
+        e.y + Math.sin(a) * e.radius * 0.55,
+        Math.cos(a) * (chargingNova ? 48 : 22),
+        Math.sin(a) * (chargingNova ? 48 : 22) - 18,
+        2.5 + Math.random() * 2.5,
+        0.3 + Math.random() * 0.2,
+        Math.random() < 0.45 ? '#FEF08A' : '#F97316',
+        0.91
+      );
+    }
+
+    if (chargingNova) {
+      // Plants claws down while caldera glows red-hot before 360° nova eruption
+      e.vx *= 0.86;
+      e.vy *= 0.86;
     } else {
-      e.vx *= 0.92;
+      e.vy = Math.abs(dy) > 4 ? Math.max(-72, Math.min(82, dy * 1.85)) : 0;
+      const cruiseSpeed = e.isMiniboss ? 92 : 66;
+      if (Math.abs(dy) < 32) {
+        e.vx = e.orbitDir * cruiseSpeed;
+        if (e.x < 120) e.orbitDir = 1;
+        if (e.x > WORLD_W - 120) e.orbitDir = -1;
+      } else if (isFlanker) {
+        e.vx = Math.max(-88, Math.min(88, (e.targetX - e.x) * 1.7));
+      } else {
+        e.vx *= 0.92;
+      }
     }
 
     e.x =
       isFlanker && e.stateTimer <= 0.75
         ? e.x + e.vx * dt
-        : Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
-    e.y += e.vy * dt;
+        : Math.max(66, Math.min(WORLD_W - 66, e.x + e.vx * dt));
+    e.y = Math.max(54, Math.min(WORLD_H * 0.58, e.y + e.vy * dt));
     e.angle = angleToPlayer;
 
     if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
       e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = e.isMiniboss
-          ? 1.55
-          : Math.max(2.15, 2.95 - ctx.world.wave * 0.08);
-        const atk = getScaledEnemyAttack('magma_glob', e.level, e.isElite || Boolean(e.isMiniboss));
-        const globSpd = Math.min(205, 148 + e.level * 1.8);
-        const splitSpec = {
-          style: 'pyro_ring_orb' as EnemyBulletStyle,
-          count: e.isMiniboss ? 6 : 5,
-          speed: 172,
-        };
 
-        if (e.isMiniboss) {
-          e.spiralAngle += 1;
-          for (const off of [-0.26, 0, 0.26]) {
+      // Telegraph circular volcanic pressure ring 0.65s before 360° nova eruption
+      const nextIsNova = Math.floor(e.spiralAngle) % 2 === 0;
+      if (nextIsNova && e.fireCooldown <= 0.65 && e.telegraphTimer === 0) {
+        e.telegraphTimer = 0.65;
+        soundEngine.playThermalCharge();
+      }
+      if (e.telegraphTimer > 0) {
+        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      }
+
+      if (e.fireCooldown <= 0) {
+        e.telegraphTimer = 0;
+        e.fireCooldown = e.isMiniboss
+          ? 1.75
+          : Math.max(2.35, 3.15 - ctx.world.wave * 0.08);
+        const atk = getScaledEnemyAttack('magma_glob', e.level, e.isElite || Boolean(e.isMiniboss));
+        const volleyNum = Math.floor(e.spiralAngle);
+        e.spiralAngle += 1;
+
+        if (volleyNum % 2 === 0) {
+          // 360° Radial Caldera Fire-Nova burst!
+          const spokes = e.isMiniboss ? 12 : e.isElite ? 9 : 7;
+          const orbSpd = Math.min(225, (e.isMiniboss ? 178 : 162) + e.level * 1.4);
+          const rotOff = volleyNum * 0.24;
+          for (let s = 0; s < spokes; s += 1) {
+            const a = rotOff + (s / spokes) * Math.PI * 2;
             spawnEnemyBullet(
               ctx.world,
-              e.x,
-              e.y + 16,
-              angleToPlayer + off,
-              globSpd,
-              ENEMY_BULLET_RADII.magma_glob,
-              'magma_glob',
+              e.x + Math.cos(a) * 14,
+              e.y + Math.sin(a) * 14,
+              a,
+              orbSpd,
+              ENEMY_BULLET_RADII.pyro_ring_orb,
+              'pyro_ring_orb',
               atk,
-              1.18,
-              splitSpec
+              4.8
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.18, 0.18]) {
+          if (e.isMiniboss) {
+            // Second staggered inner ember ring for Crucible Matron
+            for (let s = 0; s < 8; s += 1) {
+              const a = rotOff + ((s + 0.5) / 8) * Math.PI * 2;
+              spawnEnemyBullet(
+                ctx.world,
+                e.x + Math.cos(a) * 10,
+                e.y + Math.sin(a) * 10,
+                a,
+                orbSpd * 0.72,
+                ENEMY_BULLET_RADII.magma_glob,
+                'magma_glob',
+                atk,
+                5.0
+              );
+            }
+          }
+          spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 92 : 66, '#F97316', false);
+          spawnExplosionParticles(ctx.world, e.x, e.y, '#FB923C', 14);
+          soundEngine.playLavaBurst();
+        } else {
+          // Alternating volcanic mortar lob + lava fissure eruption beneath Barnaby on Elites/Miniboss
+          const globSpd = Math.min(205, 148 + e.level * 1.8);
+          const splitSpec = {
+            style: 'pyro_ring_orb' as EnemyBulletStyle,
+            count: e.isMiniboss ? 6 : 5,
+            speed: 170,
+          };
+          if (e.isMiniboss) {
+            for (const off of [-0.28, 0.28]) {
+              spawnEnemyBullet(
+                ctx.world,
+                e.x,
+                e.y + 16,
+                angleToPlayer + off,
+                globSpd,
+                ENEMY_BULLET_RADII.magma_glob,
+                'magma_glob',
+                atk,
+                1.18,
+                splitSpec
+              );
+            }
+          } else {
             spawnEnemyBullet(
               ctx.world,
               e.x,
-              e.y + 14,
-              angleToPlayer + off,
+              e.y + 12,
+              angleToPlayer,
               globSpd,
               ENEMY_BULLET_RADII.magma_glob,
               'magma_glob',
@@ -2178,19 +2362,21 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
               splitSpec
             );
           }
-        } else {
-          spawnEnemyBullet(
-            ctx.world,
-            e.x,
-            e.y + 12,
-            angleToPlayer,
-            globSpd,
-            ENEMY_BULLET_RADII.magma_glob,
-            'magma_glob',
-            atk,
-            1.25,
-            splitSpec
-          );
+
+          if ((e.isElite || e.isMiniboss) && ctx.world.lavaFissures.length < 3) {
+            const fissAtk = getScaledEnemyAttack('lava_fissure', e.level, Boolean(e.isMiniboss));
+            const fx = Math.max(92, Math.min(WORLD_W - 92, ctx.world.player.x + ctx.world.player.vx * 0.35));
+            const fy = Math.max(190, Math.min(WORLD_H - 76, ctx.world.player.y + ctx.world.player.vy * 0.35));
+            ctx.world.lavaFissures.push({
+              x: fx,
+              y: fy,
+              radius: e.isMiniboss ? 62 : 52,
+              age: 0,
+              duration: 1.45,
+              damage: fissAtk.damage,
+              accuracy: fissAtk.accuracy,
+            });
+          }
         }
       }
     }
@@ -2201,9 +2387,41 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
+  drawUnderlay(ctx, e, totalTime) {
+    ctx.save();
+    // Ambient fiery furnace glow beneath the volcanic tortie
+    const baseR = e.radius + 16 + Math.sin(totalTime * 8 + e.id) * 3;
+    const baseGrad = ctx.createRadialGradient(e.x, e.y, 6, e.x, e.y, baseR);
+    baseGrad.addColorStop(0, 'rgba(239, 68, 68, 0.34)');
+    baseGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.16)');
+    baseGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    ctx.fillStyle = baseGrad;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, baseR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding circular 360° Nova pressure telegraph ring before eruption
+    if (e.telegraphTimer > 0) {
+      const charge = 1 - Math.min(1, e.telegraphTimer / 0.65);
+      const ringR = e.radius + 14 + charge * (e.isMiniboss ? 52 : 34);
+      ctx.fillStyle = `rgba(249, 115, 22, ${(0.08 + charge * 0.18).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, ringR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + charge * 0.45).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 3.0 : 2.1;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, ringR, totalTime * 2.4, totalTime * 2.4 + Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   drawSprite(ctx, e, sprite, flash) {
     const aspect = sprite.height / sprite.width;
-    const drawW = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
+    const drawW = e.isMiniboss ? 152 : e.isElite ? 118 : 98;
     const drawH = drawW * aspect;
     ctx.rotate(e.angle - Math.PI / 2);
     const ox = -drawW * sprite.pivotX;
@@ -2222,8 +2440,10 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
 };
 
 /**
- * Basalt Caracal: Volcanic marksman with blazing molten-amber laser telegraph firing
- * high-velocity Slag Lances. Miniboss (Ash-Fang Sniper) fires 5-lance spreads.
+ * Pyro-Caracal (Flame-Serpent Weaver): Replaces generic snipers with mystical wavy fire-magic!
+ * Channels twin opposing-phase sinusoidal Flame-Serpent Streams that snake gracefully down
+ * the arena in S-curves, forcing rhythmic lateral weaving. Miniboss (Solar-Mane Weaver)
+ * conjures twin helix flame-serpents alternating with a sweeping solar flame crescent.
  */
 const magmaCaracalHandler: EnemyArchetypeHandler = {
   kind: 'magma_caracal',
@@ -2238,18 +2458,38 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_caracal,
-  getInitialFireCooldown: () => 1.2 + Math.random() * 0.85,
+  getInitialFireCooldown: () => 1.15 + Math.random() * 0.75,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 82 + Math.random() * 88),
+    initStandardEdgeSpawn(edge, forcedPos, 88 + Math.random() * 92),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    if (e.telegraphTimer > 0) {
-      e.vx *= 0.84;
-      e.vy *= 0.84;
+    const castingRibbon = (e.burstShotsLeft ?? 0) > 0;
+
+    // Orbiting golden-orange spark motes from caracal flame-crescents
+    e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
+    if (e.sparkleTimer <= 0) {
+      e.sparkleTimer = castingRibbon ? 0.05 : 0.14;
+      const orbitA = e.stateTimer * 6 + e.id;
+      spawnParticle(
+        ctx.world,
+        e.x + Math.cos(orbitA) * (e.radius + 6),
+        e.y + Math.sin(orbitA) * (e.radius + 6),
+        (Math.random() - 0.5) * 24,
+        -24 - Math.random() * 24,
+        2.0 + Math.random() * 2.0,
+        0.26 + Math.random() * 0.16,
+        Math.random() < 0.5 ? '#FEF08A' : '#FB923C',
+        0.92
+      );
+    }
+
+    if (e.telegraphTimer > 0 || castingRibbon) {
+      e.vx *= 0.86;
+      e.vy *= 0.86;
     } else {
       const dx = e.targetX - e.x;
       const dy = e.targetY - e.y;
-      const cap = e.isMiniboss ? 190 : 140;
+      const cap = e.isMiniboss ? 195 : 148;
       e.vx = Math.max(-cap, Math.min(cap, dx * 2.4));
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
     }
@@ -2260,68 +2500,91 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
         : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
     e.y = isFlanker
       ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
-    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
+      : Math.max(48, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+    e.angle = e.telegraphTimer > 0 || castingRibbon ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0.7 && e.telegraphTimer === 0) {
-        e.telegraphTimer = 0.7;
-        e.telegraphAngle = angleToPlayer;
-        soundEngine.playThermalCharge();
-      }
-      if (e.telegraphTimer > 0) {
-        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-      }
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = e.isMiniboss
-          ? 1.42
-          : Math.max(2.1, 2.95 - ctx.world.wave * 0.08);
-        const base = e.telegraphAngle;
-        e.telegraphTimer = 0;
-        const spd = Math.min(540, 425 + e.level * 3.8);
-        const atk = getScaledEnemyAttack('slag_lance', e.level, e.isElite || Boolean(e.isMiniboss));
+      if ((e.burstShotsLeft ?? 0) > 0) {
+        e.burstTimer = (e.burstTimer ?? 0) - dt;
+        if (e.burstTimer <= 0) {
+          e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+          e.burstTimer = e.isMiniboss ? 0.15 : 0.19;
+          const base = e.telegraphAngle;
+          const spd = Math.min(280, (e.isMiniboss ? 215 : 200) + e.level * 1.9);
+          const atk = getScaledEnemyAttack('slag_lance', e.level, e.isElite || Boolean(e.isMiniboss));
+          const waveAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
+          const perpX = -Math.sin(base);
+          const perpY = Math.cos(base);
+          const pawOffset = 14;
+          const pulsePhase = (e.burstShotsLeft ?? 0) * 0.45;
 
-        if (e.isMiniboss) {
-          for (const off of [-0.22, -0.11, 0, 0.11, 0.22]) {
+          // Twin opposing-phase sinusoidal flame-serpents snaking from left & right fiery crescents!
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 18 + perpX * pawOffset,
+            e.y + Math.sin(base) * 18 + perpY * pawOffset,
+            base,
+            spd,
+            ENEMY_BULLET_RADII.pyro_ring_orb,
+            'pyro_ring_orb',
+            waveAtk,
+            5.2,
+            undefined,
+            { amp: 44, freq: 5.4, phase: pulsePhase }
+          );
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(base) * 18 - perpX * pawOffset,
+            e.y + Math.sin(base) * 18 - perpY * pawOffset,
+            base,
+            spd,
+            ENEMY_BULLET_RADII.pyro_ring_orb,
+            'pyro_ring_orb',
+            waveAtk,
+            5.2,
+            undefined,
+            { amp: 44, freq: 5.4, phase: pulsePhase + Math.PI }
+          );
+
+          // Miniboss also weaves a central blazing lance ember down the spine of the twin helix
+          if (e.isMiniboss && (e.burstShotsLeft ?? 0) % 2 === 0) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 22,
               e.y + Math.sin(base) * 22,
-              base + off,
-              off === 0 ? spd * 1.08 : spd,
+              base,
+              spd * 1.24,
               ENEMY_BULLET_RADII.slag_shard,
               'slag_shard',
-              atk
+              atk,
+              4.6
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.075, 0.075]) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base) * 20,
-              e.y + Math.sin(base) * 20,
-              base + off,
-              spd,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              atk
-            );
+
+          if ((e.burstShotsLeft ?? 0) === 0) {
+            // Relocate smoothly after finishing the wavy flame-ribbon weave
+            e.targetX = 120 + Math.random() * (WORLD_W - 240);
+            e.targetY = 74 + Math.random() * 145;
           }
-        } else {
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + Math.cos(base) * 20,
-            e.y + Math.sin(base) * 20,
-            base,
-            spd,
-            ENEMY_BULLET_RADII.slag_shard,
-            'slag_shard',
-            atk
-          );
         }
-        e.targetX = 120 + Math.random() * (WORLD_W - 240);
-        e.targetY = 74 + Math.random() * 145;
+      } else {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0.55 && e.telegraphTimer === 0) {
+          e.telegraphTimer = 0.55;
+          e.telegraphAngle = angleToPlayer;
+          soundEngine.playThermalCharge();
+        }
+        if (e.telegraphTimer > 0) {
+          e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        }
+        if (e.fireCooldown <= 0) {
+          e.telegraphTimer = 0;
+          e.burstShotsLeft = e.isMiniboss ? 5 : e.isElite ? 3 : 2;
+          e.burstTimer = 0;
+          e.fireCooldown = e.isMiniboss
+            ? 2.05
+            : Math.max(2.35, 3.15 - ctx.world.wave * 0.08);
+        }
       }
     }
     return 'keep';
@@ -2331,27 +2594,51 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
-  drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
-    if (e.telegraphTimer <= 0) return;
+  drawUnderlay(ctx, e, totalTime) {
     ctx.save();
-    ctx.strokeStyle = projectileOutlines
-      ? 'rgba(253, 224, 71, 0.92)'
-      : 'rgba(251, 146, 60, 0.74)';
-    ctx.lineWidth = e.isMiniboss ? 3.2 : 2.1;
-    ctx.setLineDash([12, 6]);
+    // Swirling golden-orange flame-weaver aura & orbiting fire crescents around the Pyro-Caracal
+    const spin = totalTime * 3.6 + e.id;
+    const ringR = e.radius + 11;
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.42)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(e.x, e.y);
-    ctx.lineTo(
-      e.x + Math.cos(e.telegraphAngle) * 950,
-      e.y + Math.sin(e.telegraphAngle) * 950
-    );
+    ctx.arc(e.x, e.y, ringR, spin, spin + 1.35);
     ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, ringR, spin + Math.PI, spin + Math.PI + 1.35);
+    ctx.stroke();
+
+    // Wavy sinusoidal preview ribbon right before launching twin flame-serpents!
+    if (e.telegraphTimer > 0) {
+      const charge = 1 - Math.min(1, e.telegraphTimer / 0.55);
+      const len = e.isMiniboss ? 290 : 210;
+      const cos = Math.cos(e.telegraphAngle);
+      const sin = Math.sin(e.telegraphAngle);
+      const nx = -sin;
+      const ny = cos;
+
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.35 + charge * 0.5).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 2.4 : 1.7;
+      for (const sign of [-1, 1]) {
+        ctx.beginPath();
+        for (let step = 0; step <= 14; step += 1) {
+          const t = step / 14;
+          const dist = 16 + t * len;
+          const wave = Math.sin(t * Math.PI * 2.5 - totalTime * 10) * 20 * sign * t;
+          const px = e.x + cos * dist + nx * wave;
+          const py = e.y + sin * dist + ny * wave;
+          if (step === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   },
 
   drawSprite(ctx, e, sprite, flash) {
     const aspect = sprite.height / sprite.width;
-    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
+    const drawH = e.isMiniboss ? 152 : e.isElite ? 116 : 98;
     const drawW = drawH / aspect;
     ctx.rotate(e.angle - Math.PI / 2);
     const ox = -drawW * sprite.pivotX;

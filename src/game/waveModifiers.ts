@@ -149,14 +149,14 @@ export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
     .map((id) => WAVE_MODIFIERS[id].name);
 }
 
-export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.18;
+export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.24;
 
 /**
  * Selects a high-reward Wave Event for eligible non-finale waves in Act 2+.
  * - Act 1: always null (events disabled).
  * - Miniboss/Boss finale waves: always null.
  * - Strict cap: at most ONE Wave Event per stage (`stageModifierAlreadyTriggered` guard).
- * - Act 2+: 18% chance per eligible non-finale wave (~33–45% chance across a 3–4 wave stage).
+ * - Act 2+: 24% chance per eligible non-finale wave (~42–56% chance across a 3–4 wave stage).
  */
 export function rollWaveModifier(
   waveNum: number,

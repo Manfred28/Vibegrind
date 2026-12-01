@@ -64,6 +64,7 @@ import {
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
   RarityRollSource,
+  rollStageDropItemLevel,
 } from '../src/game/progression';
 import { Rarity, RelicId } from '../src/game/types';
 import {
@@ -943,12 +944,21 @@ function simulateStage(
       world.waveRegularDropsSpawned += 1;
       world.stageRegularDropsSpawned += 1;
       const dropKind = pickDropCategoryForBias(stage.dropBias);
+      const dropSrc: RarityRollSource = e.isElite ? 'elite' : 'regular';
+      const dropLevel = rollStageDropItemLevel(
+        stage.actNumber,
+        stage.stageIndex,
+        e.level,
+        dropKind,
+        dropSrc,
+        false
+      );
       spawnPhysicalLoot(
         e.x,
         e.y,
         dropKind,
-        e.level,
-        e.isElite ? 'elite' : 'regular',
+        dropLevel,
+        dropSrc,
         undefined,
         luckBoost
       );
@@ -1214,6 +1224,17 @@ function simulateStage(
       const b = world.enemyBullets[i];
       if (!b.active) continue;
       b.lifetime -= dt;
+      if (b.waveAmp > 0 && b.waveFreq > 0) {
+        b.waveAge += dt;
+        const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
+        const perpX = -b.baseVy / baseSpd;
+        const perpY = b.baseVx / baseSpd;
+        const lateralVel =
+          Math.cos(b.waveAge * b.waveFreq + b.wavePhase) * b.waveAmp * b.waveFreq;
+        b.vx = b.baseVx + perpX * lateralVel;
+        b.vy = b.baseVy + perpY * lateralVel;
+        b.angle = Math.atan2(b.vy, b.vx);
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       const expiredByFuse = b.lifetime <= 0;

@@ -6,19 +6,16 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 1. Visuals & Art Polish
 
-### Custom Module Icons
-- **Goal**: Replace text-only module headers in the Hangar Chain Bench, Ordnance Cargo, and live HUD chain strip with bespoke aviation/brass iconography for every projectile, trigger, modifier, and multicast module.
-- **Details**: Distinct silhouettes per category (e.g., gear/spark for Triggers, bullet/shell/gyro for Projectiles, calipers/lens/magnet for Modifiers, fan/split-barrel for Multicasts) that read crisply at both 20px (HUD) and 32px (Hangar card).
-
-### Act 3 Enemy Visual & Pattern Overhaul ("More Cat, More Fire, Less Planes")
-- **Goal**: Rework Act 3 (*The Molten Core*) enemy art and attack silhouettes so they feel unmistakably feline and volcanic rather than reskinned aircraft with recycled sniper shots.
+### Enemy Animations
+- **Goal**: Bring enemy feline sprites to life with multi-frame or layered procedural animations rather than static rotated cutouts.
 - **Details**:
-  - Push silhouette and portrait designs toward fiery fantasy felines (ember-maned lynx, lava-plated panther, draconic magma-cat) with less plane fuselage hardware.
-  - Replace generic sniper/aimed-pellet patterns with creative elemental behaviors:
-    - **Wavy Flame Barrage**: Sinusoidal serpentine fire streams that force rhythmic lateral weaving.
-    - **Cat-Dragon Fire Wall**: A lounging/gliding magma drake-cat that sweeps across a lane and exhales a persistent wall of fire across the arena.
-    - **Radial Nova Cat**: An aggressive pressure feline that dives in and pulses 360° circular AoE rings (echoing Lord Purr-dition's pressure circles on a smaller skirmisher scale).
-  - Follow `/skills/winghound-enemy-design/SKILL.md` when authoring the updated Act 3 roster.
+  - Idle movement cycles (wingbeats on drake/imp/scout felines, leg skittering on spider-cats, flickering mane/tail flame cycles on Molten Core beasts).
+  - Readable attack windup, charge-glow, lunge-stretch, and firing recoil choreography tied directly to each archetype's telegraph and burst phases.
+  - Distinct death/shatter transitions per biome (feather/smoke burst, web dissolution, volcanic ash burst, brimstone banish).
+
+### Custom Modifier / Trigger / Multicast Module Icons
+- **Goal**: Extend the bespoke projectile SVG iconography in the Hangar Chain Bench, Ordnance Cargo, and live HUD chain strip to cover Triggers, Modifiers, and Multicasts as well.
+- **Details**: Distinct silhouettes per category (gear/spark/clockwork fuse for Triggers, calipers/lens/magnet for Modifiers, split-barrel/fan/nova for Multicasts) that read crisply at both 20px (HUD) and 32px (Hangar card).
 
 ---
 

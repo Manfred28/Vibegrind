@@ -74,8 +74,8 @@ export function computeStageAnomalyFlags(
   if (rec.waveEvents.length > 1 || (rec.actNumber <= 1 && rec.waveEvents.length > 0)) {
     flags.push('WAVE_EVENT_OVERFLOW');
   }
-  // Rare Sky Event stages naturally stack an event bonus cache + finale spoil (allow up to 4 drops)
-  const lootFloodThreshold = rec.waveEvents.length > 0 ? 4 : 3;
+  // Rare Sky Event stages naturally stack an event bonus cache + finale spoil (allow up to 5 drops; clean stages up to 4)
+  const lootFloodThreshold = rec.waveEvents.length > 0 ? 5 : 4;
   if (rec.dropsSpawnedTotal > lootFloodThreshold) {
     flags.push('LOOT_FLOOD');
   }
@@ -157,7 +157,7 @@ export function formatPlaytestSummaryMarkdown(
     lines.push('## Aggregate Metrics');
     lines.push('');
     lines.push(`- **Outcomes**: ${clears} clear / ${deaths} death / ${retreats} retreat / ${timeouts} timeout (${Math.round((clears / records.length) * 100)}% clear rate)`);
-    lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.0–2.0)`);
+    lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.8–2.4)`);
     lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s`);
     lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()}`);
     lines.push(`- **Total Damage Taken**: ${totalDamageTakenHull.toLocaleString()} Hull · ${totalDamageTakenShield.toLocaleString()} Shield`);

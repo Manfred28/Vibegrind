@@ -62,6 +62,7 @@ import {
   getWaveDropDiminishingMult,
   RARITY_ORDER,
   rollRarityForSource,
+  rollStageDropItemLevel,
 } from '../src/game/progression';
 import {
   getUnlockedWaveModifierIdsForAct,
@@ -961,25 +962,25 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 16: 10,000-Stage Tight Campaign Loot Economy (~1-2 total drops/stage, 0% tabled Relics/Legendaries)
+  // Assertion 16: 10,000-Stage Campaign Loot Economy (~1.8-2.4 total drops/stage, 0% tabled Relics/Legendaries)
   {
     const ok =
-      lootSim.regularDropRate >= 0.01 &&
-      lootSim.regularDropRate <= 0.025 &&
+      lootSim.regularDropRate >= 0.014 &&
+      lootSim.regularDropRate <= 0.032 &&
       lootSim.regularLegendaryCount === 0 &&
       lootSim.eliteRarityPct.mythic === 0 &&
       lootSim.bossPrimaryRarityPct.mythic === 0 &&
-      lootSim.eliteDropRate >= 0.06 &&
-      lootSim.eliteDropRate <= 0.14 &&
-      lootSim.bossAvgGearDrops >= 1.02 &&
-      lootSim.bossAvgGearDrops <= 1.25 &&
+      lootSim.eliteDropRate >= 0.09 &&
+      lootSim.eliteDropRate <= 0.17 &&
+      lootSim.bossAvgGearDrops >= 1.08 &&
+      lootSim.bossAvgGearDrops <= 1.4 &&
       lootSim.bossPrimaryAcePlusPct >= 70 &&
       lootSim.bossRelicDropPct === 0 &&
-      lootSim.totalGearDropsPerRun >= 1.25 &&
-      lootSim.totalGearDropsPerRun <= 2.1;
+      lootSim.totalGearDropsPerRun >= 1.55 &&
+      lootSim.totalGearDropsPerRun <= 2.45;
 
     results.push({
-      name: '10,000-stage Tight Campaign Loot Economy: ~1–2 drops/stage, 0% tabled Legendaries & 0% tabled Relics',
+      name: '10,000-stage Campaign Loot Economy: ~1.8–2.4 drops/stage, 0% tabled Legendaries & 0% tabled Relics',
       passed: ok,
       detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}% (0 Leg), Finale=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace, 0% Leg, ${lootSim.bossRelicDropPct}% Relic), Total/Stage=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
     });
@@ -1670,11 +1671,11 @@ function runInvariantAssertions(
       weaponCapViolations === 0 &&
       act1Events === 0 &&
       maxEventsInAnyStage <= 1 &&
-      act2To4EventPct >= 22 &&
-      act2To4EventPct <= 44;
+      act2To4EventPct >= 34 &&
+      act2To4EventPct <= 52;
 
     results.push({
-      name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~33%)',
+      name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~42%)',
       passed: ok,
       detail: `WeaponCapViolations=${weaponCapViolations}/500 · Act1Events=${act1Events} · MaxEvents/Stage=${maxEventsInAnyStage} · Act2–4 Stage Event Rate=${act2To4EventPct}%`,
     });
@@ -1714,20 +1715,20 @@ function runInvariantAssertions(
       avgLoadoutIlvl: 24,
     };
 
-    const clean4Flags = computeStageAnomalyFlags({
+    const clean5Flags = computeStageAnomalyFlags({
       ...baseRec,
       waveEvents: [],
-      dropsSpawnedTotal: 4,
-    });
-    const event4Flags = computeStageAnomalyFlags({
-      ...baseRec,
-      waveEvents: ['ace_squadron'],
-      dropsSpawnedTotal: 4,
+      dropsSpawnedTotal: 5,
     });
     const event5Flags = computeStageAnomalyFlags({
       ...baseRec,
       waveEvents: ['ace_squadron'],
       dropsSpawnedTotal: 5,
+    });
+    const event6Flags = computeStageAnomalyFlags({
+      ...baseRec,
+      waveEvents: ['ace_squadron'],
+      dropsSpawnedTotal: 6,
     });
 
     const ok =
@@ -1738,14 +1739,14 @@ function runInvariantAssertions(
       act3Unlocks.includes('ace_squadron') &&
       act3Unlocks.includes('flak_barrage') &&
       act4Unlocks.includes('swarm') &&
-      clean4Flags.includes('LOOT_FLOOD') &&
-      !event4Flags.includes('LOOT_FLOOD') &&
-      event5Flags.includes('LOOT_FLOOD');
+      clean5Flags.includes('LOOT_FLOOD') &&
+      !event5Flags.includes('LOOT_FLOOD') &&
+      event6Flags.includes('LOOT_FLOOD');
 
     results.push({
-      name: 'Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>3 clean / >4 event)',
+      name: 'Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>4 clean / >5 event)',
       passed: ok,
-      detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(4 clean=${clean4Flags.includes('LOOT_FLOOD')}, 4 ev=${event4Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')})`,
+      detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(5 clean=${clean5Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')}, 6 ev=${event6Flags.includes('LOOT_FLOOD')})`,
     });
   }
 
@@ -2173,6 +2174,42 @@ function runInvariantAssertions(
       name: 'Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo',
       passed: ok,
       detail: `ProjBias M${projBias.module}%/C${projBias.cube}% (${Math.round(projShare * 100)}% atk mods) · ModBias M${modBias.module}%/C${modBias.cube}% (${Math.round(supportShare * 100)}% support) · DefBias C${defBias.cube}% · SpiderLunge=${spiderBaseDmg}dmg · TutCombo=${tutorialPlan.blocks.length}blk/${tutorialPlan.blocks[0]?.triggers.length ?? 0}trig`,
+    });
+  }
+
+  // Assertion 40: Intra-Act Item Level Variance (higher stages lean higher, weapons strictly <= areaLevel)
+  {
+    const act3Stages = getActConfig(3).stages;
+    const samplesPerStage = 400;
+    const avgModByStage: number[] = [];
+    const uniqueSets: Set<number>[] = [];
+    let weaponCapViolations = 0;
+
+    for (const st of act3Stages) {
+      let sum = 0;
+      const uniq = new Set<number>();
+      for (let i = 0; i < samplesPerStage; i += 1) {
+        const modLvl = rollStageDropItemLevel(st.actNumber, st.stageIndex, st.areaLevel, 'module', 'regular', false);
+        sum += modLvl;
+        uniq.add(modLvl);
+        const wpnLvl = rollStageDropItemLevel(st.actNumber, st.stageIndex, st.areaLevel, 'weapon', i % 2 === 0 ? 'boss' : 'regular', false);
+        if (wpnLvl > st.areaLevel) weaponCapViolations += 1;
+      }
+      avgModByStage.push(Number((sum / samplesPerStage).toFixed(2)));
+      uniqueSets.push(uniq);
+    }
+
+    const ok =
+      weaponCapViolations === 0 &&
+      avgModByStage[0] < avgModByStage[1] &&
+      avgModByStage[1] < avgModByStage[2] &&
+      avgModByStage[2] < avgModByStage[3] &&
+      uniqueSets.every((s) => s.size >= 3);
+
+    results.push({
+      name: 'Intra-Act iLvl Variance: higher stages lean toward higher iLvls while weapons obey <= areaLevel cap',
+      passed: ok,
+      detail: `Act 3 Avg Module iLvl: 3-1=${avgModByStage[0]} → 3-2=${avgModByStage[1]} → 3-3=${avgModByStage[2]} → 3-4=${avgModByStage[3]} (${uniqueSets.map((s) => `${s.size}lvls`).join('/')}) · WpnViolations=${weaponCapViolations}`,
     });
   }
 

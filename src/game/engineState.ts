@@ -205,6 +205,8 @@ export interface EnemyBullet {
   y: number;
   vx: number;
   vy: number;
+  baseVx: number;
+  baseVy: number;
   angle: number;
   radius: number;
   lifetime: number;
@@ -216,6 +218,11 @@ export interface EnemyBullet {
   splitStyle?: EnemyBulletStyle;
   splitCount?: number;
   splitSpeed?: number;
+  /** Optional lateral sinusoidal wave motion (used by Act 3 Pyro-Caracal wavy flame streams). */
+  waveAmp: number;
+  waveFreq: number;
+  wavePhase: number;
+  waveAge: number;
 }
 
 export type EnemyKind =
@@ -383,6 +390,9 @@ export interface EnemyUnit {
   dashVy?: number;
   dashChainLeft?: number;
   hookCycleCount?: number;
+  burstShotsLeft?: number;
+  burstTimer?: number;
+  burstDir?: number;
   spawnEdge?: SpawnEdge;
   entryGraceTimer?: number;
   treasureDir?: 1 | -1;
@@ -765,6 +775,8 @@ export function createInitialWorldState(): EngineWorldState {
       y: 0,
       vx: 0,
       vy: 0,
+      baseVx: 0,
+      baseVy: 0,
       angle: 0,
       radius: 5,
       lifetime: 4,
@@ -776,6 +788,10 @@ export function createInitialWorldState(): EngineWorldState {
       splitStyle: undefined,
       splitCount: 0,
       splitSpeed: 0,
+      waveAmp: 0,
+      waveFreq: 0,
+      wavePhase: 0,
+      waveAge: 0,
     });
   }
 
@@ -1021,9 +1037,12 @@ export function spawnEnemyBullet(
   style: EnemyBulletStyle,
   attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
   lifetime = 6.5,
-  splitSpec?: { style: EnemyBulletStyle; count: number; speed: number }
+  splitSpec?: { style: EnemyBulletStyle; count: number; speed: number },
+  waveSpec?: { amp: number; freq: number; phase?: number }
 ): void {
   const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT;
+  const bvx = Math.cos(angle) * effectiveSpeed;
+  const bvy = Math.sin(angle) * effectiveSpeed;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) {
@@ -1031,8 +1050,10 @@ export function spawnEnemyBullet(
       b.x = x;
       b.y = y;
       b.angle = angle;
-      b.vx = Math.cos(angle) * effectiveSpeed;
-      b.vy = Math.sin(angle) * effectiveSpeed;
+      b.vx = bvx;
+      b.vy = bvy;
+      b.baseVx = bvx;
+      b.baseVy = bvy;
       b.radius = radius;
       b.style = style;
       b.damage = attack.damage;
@@ -1043,6 +1064,10 @@ export function spawnEnemyBullet(
       b.splitStyle = splitSpec?.style;
       b.splitCount = splitSpec?.count ?? 0;
       b.splitSpeed = splitSpec?.speed ?? 0;
+      b.waveAmp = waveSpec?.amp ?? 0;
+      b.waveFreq = waveSpec?.freq ?? 0;
+      b.wavePhase = waveSpec?.phase ?? 0;
+      b.waveAge = 0;
       world.activeEnemyBulletCount += 1;
       return;
     }

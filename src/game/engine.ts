@@ -65,6 +65,7 @@ import {
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
   RarityRollSource,
+  rollStageDropItemLevel,
 } from './progression';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
@@ -918,9 +919,17 @@ export class WinghoundEngine {
 
     for (let i = 0; i < count; i += 1) {
       const kind = pickDropCategoryForBias(bias);
-      // STRICT RULE: Weapons never roll above area/monster level; modules & cubes keep +1 chase chance
-      const dropLevel =
-        kind === 'weapon'
+      // STRICT RULE: Weapons never roll above area/monster level; modules & cubes roll with intra-Act variance
+      const dropLevel = w.activeStage
+        ? rollStageDropItemLevel(
+            w.activeStage.actNumber,
+            w.activeStage.stageIndex,
+            baseLevel,
+            kind,
+            'boss',
+            w.activeStage.isBossStage
+          )
+        : kind === 'weapon'
           ? baseLevel
           : Math.random() < 0.35
             ? baseLevel + 1
@@ -1150,7 +1159,17 @@ export class WinghoundEngine {
         w.waveRegularDropsSpawned += 1;
         w.stageRegularDropsSpawned += 1;
         const dropKind = pickDropCategoryForBias(bias);
-        this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'elite', undefined, luckBoost);
+        const dropLevel = w.activeStage
+          ? rollStageDropItemLevel(
+              w.activeStage.actNumber,
+              w.activeStage.stageIndex,
+              e.level,
+              dropKind,
+              'elite',
+              false
+            )
+          : e.level;
+        this.spawnPhysicalLoot(e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
       }
       return;
     }
@@ -1159,12 +1178,24 @@ export class WinghoundEngine {
       w.waveRegularDropsSpawned += 1;
       w.stageRegularDropsSpawned += 1;
       const dropKind = pickDropCategoryForBias(bias);
-      this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'regular', undefined, luckBoost);
+      const dropLevel = w.activeStage
+        ? rollStageDropItemLevel(
+            w.activeStage.actNumber,
+            w.activeStage.stageIndex,
+            e.level,
+            dropKind,
+            'regular',
+            false
+          )
+        : e.level;
+      this.spawnPhysicalLoot(e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);
     }
   }
 
   private spawnScriptedTutorialModule(x: number, y: number): void {
     const w = this.world;
+    // Count scripted pair toward stage regular drop diminishing so 1-1 doesn't flood with 4+ drops
+    w.stageRegularDropsSpawned += 1;
     const cx = Math.max(110, Math.min(WORLD_W - 110, x));
     const cy = Math.max(84, Math.min(WORLD_H - 120, y));
     // Drop a ready-to-chain starter combo: On-Kill Trigger + Arc Spark (pairs directly with Rivet Bolt!)
@@ -1361,6 +1392,18 @@ export class WinghoundEngine {
       if (!b.active) continue;
 
       b.lifetime -= dt;
+      if (b.waveAmp > 0 && b.waveFreq > 0) {
+        b.waveAge += dt;
+        const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
+        // Unit perpendicular vector to travel direction
+        const perpX = -b.baseVy / baseSpd;
+        const perpY = b.baseVx / baseSpd;
+        const lateralVel =
+          Math.cos(b.waveAge * b.waveFreq + b.wavePhase) * b.waveAmp * b.waveFreq;
+        b.vx = b.baseVx + perpX * lateralVel;
+        b.vy = b.baseVy + perpY * lateralVel;
+        b.angle = Math.atan2(b.vy, b.vx);
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
 
