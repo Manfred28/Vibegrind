@@ -20,6 +20,7 @@ interface HudOverlayProps {
   castPlan: CastPlan;
   sortieMode: SortieMode;
   muted: boolean;
+  autoAimEnabled: boolean;
   isTouchDevice: boolean;
   touchFocus: boolean;
   toasts: PickupToast[];
@@ -27,12 +28,15 @@ interface HudOverlayProps {
   onOpenHangar: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
+  onToggleAutoAim: () => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
   onToggleTouchFocus: () => void;
   onFinishBossLootEarly: () => void;
   showTutorial?: boolean;
   onSkipTutorial?: () => void;
+  showDefenseTutorial?: boolean;
+  onSkipDefenseTutorial?: () => void;
 }
 
 export function HudOverlay({
@@ -42,6 +46,7 @@ export function HudOverlay({
   castPlan,
   sortieMode,
   muted,
+  autoAimEnabled,
   isTouchDevice,
   touchFocus,
   toasts,
@@ -49,12 +54,15 @@ export function HudOverlay({
   onOpenHangar,
   onTogglePause,
   onToggleMute,
+  onToggleAutoAim,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
   onToggleTouchFocus,
   onFinishBossLootEarly,
   showTutorial = false,
   onSkipTutorial,
+  showDefenseTutorial = false,
+  onSkipDefenseTutorial,
 }: HudOverlayProps) {
   const [showVisuals, setShowVisuals] = useState(false);
   const hasCustomVisuals =
@@ -77,23 +85,30 @@ export function HudOverlay({
   const showTutorialBanner =
     showTutorial && hud.stageId === 'act1-1' && !hud.boss && hud.bossLootWindowSec <= 0;
 
+  const showDefenseTutorialBanner =
+    !showTutorialBanner &&
+    showDefenseTutorial &&
+    !hud.boss &&
+    hud.bossLootWindowSec <= 0;
+
   const tutorialStepText =
     hud.lootCollectedCount > 0
       ? isTouchDevice
-        ? 'Brass module collected! Tap Hangar to slot it in front of Rivet Bolt.'
-        : 'Brass module collected! Press Tab (or click Hangar) to slot it in front of Rivet Bolt.'
+        ? 'Combo drops collected! Tap Hangar to chain Rivet Bolt → On-Kill → Arc Spark.'
+        : 'Combo drops collected! Press Tab (or click Hangar) to chain Rivet Bolt → On-Kill → Arc Spark.'
       : hud.dropsOnField > 0
-        ? 'Scripted drop in the sky! Fly directly over the glowing crate to scoop it.'
+        ? 'Starter combo crates in the sky! Fly directly over both glowing crates to scoop them.'
         : isTouchDevice
-          ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first ordnance drop.'
-          : 'Fly with WASD / Arrows & aim with cursor. Down scouts to trigger your first ordnance drop.';
+          ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
+          : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
 
   const hasEncounterStrip = Boolean(
     hud.boss ||
       (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
       hud.bossLootWindowSec > 0 ||
       (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss) ||
-      showTutorialBanner
+      showTutorialBanner ||
+      showDefenseTutorialBanner
   );
 
   const encounterStrip = (
@@ -290,6 +305,28 @@ export function HudOverlay({
           )}
         </div>
       )}
+
+      {showDefenseTutorialBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-emerald-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300">
+              Defense Bay Briefing
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              Open Hangar → Defense to slot Power Cubes. Match each cube&apos;s slot placement bonus (corners, edges, center, or neighbors) to amplify Armor, Evasion, ES, or Hull!
+            </div>
+          </div>
+          {onSkipDefenseTutorial && (
+            <button
+              type="button"
+              onClick={onSkipDefenseTutorial}
+              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Skip
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 
@@ -411,6 +448,30 @@ export function HudOverlay({
 
             <button
               type="button"
+              onClick={onToggleAutoAim}
+              aria-pressed={autoAimEnabled}
+              title={
+                autoAimEnabled
+                  ? 'Auto-Aim Active (press Q to switch to manual cursor aim)'
+                  : 'Manual Aim (press Q to enable predictive Auto-Aim)'
+              }
+              className={`min-h-[44px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                autoAimEnabled
+                  ? 'border-[#F5B041]/85 text-[#F5B041] bg-[#241B0E]/82'
+                  : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                {autoAimEnabled ? 'Auto-Aim' : 'Aim'}
+              </span>
+              {!isTouchDevice && (
+                <span className="hidden md:inline text-[#9AA5B8]">(Q)</span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowVisuals((prev) => !prev)}
               aria-label="Bullet outlines and opacity settings"
               aria-expanded={showVisuals}
@@ -493,6 +554,12 @@ export function HudOverlay({
               </span>
             </div>
             <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+              {hud.webSlowed && (
+                <span className="text-purple-300 font-semibold">WEBBED</span>
+              )}
+              {autoAimEnabled && (
+                <span className="text-[#F5B041] font-semibold">AUTO</span>
+              )}
               {hud.focusActive && (
                 <span className="text-sky-300 font-semibold">FOCUS</span>
               )}

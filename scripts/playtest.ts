@@ -582,8 +582,10 @@ function simulateStage(
   p.soulShardCooldown = 0;
   p.fireTimer = 0.1;
   p.castBlockCursor = 0;
+  p.webSlowed = false;
   world.lavaFissures = [];
   world.runeSeals = [];
+  world.webSlowZones = [];
 
   let outcome: PlaytestStageRecord['outcome'] | null = null;
 
@@ -680,7 +682,21 @@ function simulateStage(
         relic,
       });
     } else {
-      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
+      const moduleKindBias =
+        stage.dropBias === 'projectile'
+          ? 'projectile'
+          : stage.dropBias === 'module'
+            ? 'support'
+            : undefined;
+      const module = rollModuleDrop(
+        itemLevel,
+        source,
+        minRarity,
+        luckBoost,
+        allowedModules,
+        undefined,
+        moduleKindBias
+      );
       world.stageDropsSpawned.push({
         id: dropId,
         kind: 'module',
@@ -950,6 +966,8 @@ function simulateStage(
     world.flakZones = [];
     world.lavaFissures = [];
     world.runeSeals = [];
+    world.webSlowZones = [];
+    p.webSlowed = false;
     world.flakCooldown = 0;
     world.modifierClearCrateAwarded = false;
     world.waveRegularDropsSpawned = 0;
@@ -1034,11 +1052,33 @@ function simulateStage(
     world.stageElapsedSec += dt;
     world.spawnsThisFrame = 0;
 
+    // Update sticky silk web slow zones before player movement
+    let insideWeb = false;
+    for (let i = world.webSlowZones.length - 1; i >= 0; i -= 1) {
+      const wz = world.webSlowZones[i];
+      wz.age += dt;
+      if (wz.age >= wz.telegraphSec + wz.duration) {
+        world.webSlowZones.splice(i, 1);
+        continue;
+      }
+      if (wz.age >= wz.telegraphSec) {
+        const dx = p.x - wz.x;
+        const dy = p.y - wz.y;
+        const effR = wz.radius + PLAYER_HITBOX_RADIUS * 0.5;
+        if (dx * dx + dy * dy <= effR * effR) {
+          insideWeb = true;
+        }
+      }
+    }
+    p.webSlowed = insideWeb;
+
     // Player movement & firing via HandicappedPilotAI
     const ctrl = pilot.step(world, dt);
     p.aimAngle = ctrl.aimAngle;
     const speedMult =
-      world.defenseProfile.moveSpeedMult * (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0);
+      world.defenseProfile.moveSpeedMult *
+      (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
+      (p.webSlowed ? 0.56 : 1.0);
     const maxSpeed = (ctrl.focus ? 148 : 335) * speedMult;
     p.vx += (ctrl.moveX * maxSpeed - p.vx) * Math.min(1, 16 * dt);
     p.vy += (ctrl.moveY * maxSpeed - p.vy) * Math.min(1, 16 * dt);
@@ -1148,8 +1188,20 @@ function simulateStage(
       if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
-          const ramAtk = getScaledEnemyAttack('body_collision', e.level, e.isElite);
-          damagePlayer(ramAtk.damage, ramAtk.accuracy, ramAtk.isHeavy, handler.isBoss);
+          const isSpiderLunge = e.kind === 'spider_skitter';
+          const ramAtk = getScaledEnemyAttack(
+            isSpiderLunge ? 'spider_lunge' : 'body_collision',
+            e.level,
+            e.isElite || Boolean(e.isMiniboss)
+          );
+          const lungeMult =
+            isSpiderLunge && e.phase === 2 ? (e.isMiniboss ? 1.4 : 1.25) : 1.0;
+          damagePlayer(
+            Math.round(ramAtk.damage * lungeMult),
+            ramAtk.accuracy,
+            ramAtk.isHeavy || (isSpiderLunge && Boolean(e.isMiniboss)),
+            handler.isBoss || Boolean(e.isMiniboss)
+          );
         }
       }
     }

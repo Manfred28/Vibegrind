@@ -46,6 +46,7 @@ import {
   computeArmorMitigation,
   computeEvadeChance,
   DefenseTierMetrics,
+  ENEMY_ATTACK_SPECS,
   evaluateDefenseMetrics,
   getScaledEnemyAttack,
   stepEvasionEntropy,
@@ -1982,11 +1983,16 @@ function runInvariantAssertions(
       buildOpenSlots(['heavy_drift', 'heavy_drift', 'heavy_drift', 'magneto_snare'], 'ace', 25)
     ).blocks[0];
 
-    // Drop bias weights across 4-stage Act (0-100 scale): Modules > Cubes > Weapons, Weapons avg <= 18%
-    const biases: Array<keyof typeof DROP_BIAS_WEIGHTS> = ['weapon', 'module', 'defense', 'boss'];
-    const avgWpn = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].weapon, 0) / biases.length;
-    const avgMod = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].module, 0) / biases.length;
-    const avgCube = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].cube, 0) / biases.length;
+    // Drop bias weights across alternating Odd/Even Act pair (8 stages): Modules > Cubes > Weapons, Weapons avg <= 18%
+    const act12Biases = [...getActConfig(1).stages, ...getActConfig(2).stages].map(
+      (st) => st.dropBias
+    );
+    const avgWpn =
+      act12Biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].weapon, 0) / act12Biases.length;
+    const avgMod =
+      act12Biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].module, 0) / act12Biases.length;
+    const avgCube =
+      act12Biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].cube, 0) / act12Biases.length;
 
     // Act-Aware Build Evaluator: same iLvl 1 build drops cleanly in tier from Act 1 to Act 3
     const starterPlan = compileCastPlan(
@@ -2109,6 +2115,64 @@ function runInvariantAssertions(
         issues.length === 0
           ? `${totalAudited}/${totalAudited} presets & benchmarks verified (0 unused slots, 0 warnings, 0 no-op triggers, 100% Act-unlocked & active cube synergies)`
           : `${issues.length} issue(s): ${issues.slice(0, 3).join(' | ')}`,
+    });
+  }
+
+  // Assertion 39: Targeted Drop Bias Strength (+Attack Mods / +Modules / +Defense),
+  // Buffed Act 2 Spider Lunge Threat, & Stage 1-1 Dual Scripted Tutorial Combo
+  {
+    const projBias = DROP_BIAS_WEIGHTS.projectile;
+    const modBias = DROP_BIAS_WEIGHTS.module;
+    const defBias = DROP_BIAS_WEIGHTS.defense;
+    const wpnBias = DROP_BIAS_WEIGHTS.weapon;
+
+    let projHits = 0;
+    let supportNonProjHits = 0;
+    const sampleCount = 240;
+    for (let i = 0; i < sampleCount; i += 1) {
+      if (
+        rollModuleDrop(10, 'elite', undefined, 0, undefined, undefined, 'projectile').kind ===
+        'projectile'
+      ) {
+        projHits += 1;
+      }
+      if (
+        rollModuleDrop(10, 'elite', undefined, 0, undefined, undefined, 'support').kind !==
+        'projectile'
+      ) {
+        supportNonProjHits += 1;
+      }
+    }
+    const projShare = projHits / sampleCount;
+    const supportShare = supportNonProjHits / sampleCount;
+
+    const starterWpn = makeOpenWeapon('sopwith_rivet', 'standard', 3, 1);
+    const tutorialPlan = compileCastPlan(
+      starterWpn,
+      buildOpenSlots(['rivet_bolt', 'on_kill_trigger', 'arc_spark'], 'brass', 1)
+    );
+    const tutUnused = Object.values(tutorialPlan.unusedSlots).filter(Boolean).length;
+    const spiderBaseDmg = ENEMY_ATTACK_SPECS.spider_lunge.baseDamage;
+
+    const ok =
+      projBias.module >= 80 &&
+      projBias.cube <= 12 &&
+      modBias.module >= 80 &&
+      modBias.cube <= 12 &&
+      defBias.cube >= 80 &&
+      wpnBias.weapon >= 40 &&
+      projShare >= 0.58 &&
+      supportShare >= 0.78 &&
+      spiderBaseDmg >= 40 &&
+      tutUnused === 0 &&
+      tutorialPlan.warnings.length === 0 &&
+      tutorialPlan.blocks.length === 1 &&
+      tutorialPlan.blocks[0].triggers.length === 1;
+
+    results.push({
+      name: 'Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo',
+      passed: ok,
+      detail: `ProjBias M${projBias.module}%/C${projBias.cube}% (${Math.round(projShare * 100)}% atk mods) · ModBias M${modBias.module}%/C${modBias.cube}% (${Math.round(supportShare * 100)}% support) · DefBias C${defBias.cube}% · SpiderLunge=${spiderBaseDmg}dmg · TutCombo=${tutorialPlan.blocks.length}blk/${tutorialPlan.blocks[0]?.triggers.length ?? 0}trig`,
     });
   }
 

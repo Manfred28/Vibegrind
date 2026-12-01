@@ -15,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -55,6 +56,8 @@ interface CampaignMapProps {
   onExportPlaytestMd: () => void;
   onExportPlaytestJson: () => void;
   onClearPlaytestLog: () => void;
+  showFarmingTip?: boolean;
+  onDismissFarmingTip?: () => void;
 }
 
 function DropBiasIcon({
@@ -65,6 +68,7 @@ function DropBiasIcon({
   className?: string;
 }) {
   if (bias === 'weapon') return <Crosshair className={className} />;
+  if (bias === 'projectile') return <Zap className={className} />;
   if (bias === 'module') return <Cpu className={className} />;
   if (bias === 'defense') return <Shield className={className} />;
   return <Crown className={className} />;
@@ -72,6 +76,7 @@ function DropBiasIcon({
 
 function dropBiasTextClass(bias: DropBias): string {
   if (bias === 'weapon') return 'text-amber-300';
+  if (bias === 'projectile') return 'text-orange-300';
   if (bias === 'module') return 'text-sky-300';
   if (bias === 'defense') return 'text-emerald-300';
   return 'text-rose-300';
@@ -100,6 +105,8 @@ export function CampaignMap({
   onExportPlaytestMd,
   onExportPlaytestJson,
   onClearPlaytestLog,
+  showFarmingTip = false,
+  onDismissFarmingTip,
 }: CampaignMapProps) {
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -428,6 +435,32 @@ export function CampaignMap({
           </div>
         </nav>
 
+        {/* REPEATABLE MODULE FARMING TIP (shown after clearing first +Modules stage 1-2) */}
+        {showFarmingTip && act.actNumber === 1 && (
+          <div className="rounded-xl bg-[#0F1B28] border border-sky-400/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
+                Flight Tip · Repeat Stages for Targeted Drops
+              </div>
+              <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
+                Need extra modifiers or new projectiles for your attack chain? Repeat cleared stages like{' '}
+                <strong className="text-sky-300">1-2 Flak Corridor (+Modules)</strong> or{' '}
+                <strong className="text-orange-300">1-1 Cloudline Patrol (+Attack Mods)</strong>{' '}
+                anytime to farm heavily weighted drops.
+              </p>
+            </div>
+            {onDismissFarmingTip && (
+              <button
+                type="button"
+                onClick={onDismissFarmingTip}
+                className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1A273B] hover:bg-[#243652] border border-sky-400/50 text-xs font-semibold text-sky-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Got it
+              </button>
+            )}
+          </div>
+        )}
+
         {/* 4-STAGE FLIGHT ROUTE (X-1 -> X-2 -> X-3 -> X-4 BOSS) */}
         <section aria-label="Act Stages">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -440,6 +473,8 @@ export function CampaignMap({
               const cleared = clearedStageIds.includes(stage.id);
               const isSelected = stage.id === selectedStage.id;
               const showingBiasTooltip = hoveredBiasStageId === stage.id;
+              const highlightFarmingNode =
+                showFarmingTip && stage.id === 'act1-2';
 
               return (
                 <div key={stage.id} className="relative flex items-stretch">
@@ -447,19 +482,21 @@ export function CampaignMap({
                     type="button"
                     onClick={() => onSelectStage(stage.id)}
                     className={`w-full text-left rounded-xl border p-4 transition-colors flex flex-col justify-between gap-3 cursor-pointer ${
-                      isSelected
-                        ? `${accentSoftBg} ${accentBorder} ring-1 ${
-                            isCavernAct
-                              ? 'ring-purple-400/35'
-                              : isVolcanicAct
-                                ? 'ring-orange-400/35'
-                                : isSanctumAct
-                                  ? 'ring-red-400/40'
-                                  : 'ring-[#F5B041]/35'
-                          }`
-                        : unlocked
-                          ? 'bg-[#131926] border-[#263044] hover:border-[#4B5A76]'
-                          : 'bg-[#0E131D]/90 border-[#1E2534] opacity-70 hover:opacity-90'
+                      highlightFarmingNode
+                        ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/50'
+                        : isSelected
+                          ? `${accentSoftBg} ${accentBorder} ring-1 ${
+                              isCavernAct
+                                ? 'ring-purple-400/35'
+                                : isVolcanicAct
+                                  ? 'ring-orange-400/35'
+                                  : isSanctumAct
+                                    ? 'ring-red-400/40'
+                                    : 'ring-[#F5B041]/35'
+                            }`
+                          : unlocked
+                            ? 'bg-[#131926] border-[#263044] hover:border-[#4B5A76]'
+                            : 'bg-[#0E131D]/90 border-[#1E2534] opacity-70 hover:opacity-90'
                     }`}
                   >
                     {/* Stage Top Row: Code + Explicit Status */}

@@ -33,6 +33,8 @@ interface EndModalProps {
   onExportStatsMd?: () => void;
   onExportStatsJson?: () => void;
   playtestRecordCount?: number;
+  showFarmingTip?: boolean;
+  onDismissFarmingTip?: () => void;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -92,6 +94,8 @@ export function EndModal({
   onExportStatsMd,
   onExportStatsJson,
   playtestRecordCount = 0,
+  showFarmingTip = false,
+  onDismissFarmingTip,
 }: EndModalProps) {
   const nextStage = getNextStageConfig(stage);
   const lootWeights = getDropBiasBreakdown(stage.dropBias);
@@ -206,10 +210,34 @@ export function EndModal({
             <span className="text-[#F5B041]">{stage.dropBiasLabel}</span>
           </span>
           <span className="font-mono-tabular text-[#9AA5B8]">
-            {lootWeights.modulePct}% Module · {lootWeights.cubePct}% Cube ·{' '}
-            {lootWeights.weaponPct}% Weapon
+            {lootWeights.modulePct}%{' '}
+            {stage.dropBias === 'projectile'
+              ? 'Attack Mod'
+              : stage.dropBias === 'module'
+                ? 'Mod/Trig'
+                : 'Module'}{' '}
+            · {lootWeights.cubePct}% Cube · {lootWeights.weaponPct}% Weapon
           </span>
         </div>
+
+        {/* Post-Clear Module Farming Tip (shown after clearing Stage 1-2) */}
+        {variant === 'VICTORY' && showFarmingTip && stage.id === 'act1-2' && (
+          <div className="mb-4 px-3 py-2.5 rounded-lg bg-[#0F1B28] border border-sky-400/50 text-xs text-[#E2E8F0] flex items-center justify-between gap-2.5">
+            <span className="leading-snug">
+              <strong className="text-sky-300">Farming Tip:</strong> Hit{' '}
+              <strong className="text-emerald-300">Repeat 1-2</strong> anytime to farm extra modifiers &amp; triggers for your weapon chain (or repeat <strong className="text-orange-300">1-1</strong> for Attack Projectiles).
+            </span>
+            {onDismissFarmingTip && (
+              <button
+                type="button"
+                onClick={onDismissFarmingTip}
+                className="shrink-0 px-2.5 py-1 rounded bg-[#1A273B] hover:bg-[#243652] border border-sky-400/40 text-[11px] font-semibold text-sky-200 cursor-pointer whitespace-nowrap"
+              >
+                Got it
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Collected Drops Manifest on Stage Clear or Defeat */}
         {(variant === 'VICTORY' || (variant === 'GAME_OVER' && stageLoot.length > 0)) && (

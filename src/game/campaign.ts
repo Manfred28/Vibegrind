@@ -215,16 +215,18 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
   };
 }
 
-// ==================== SOFT DROP BIAS ====================
+// ==================== STRONG TARGETED DROP BIAS ====================
+// Drops roll Category FIRST (Weapon vs Module vs Cube), then roll item/cube type within that category.
 
 export const DROP_BIAS_WEIGHTS: Record<
   DropBias,
   { weapon: number; module: number; cube: number }
 > = {
-  weapon: { weapon: 26, module: 50, cube: 24 },
-  module: { weapon: 8, module: 68, cube: 24 },
-  defense: { weapon: 8, module: 40, cube: 52 },
-  boss: { weapon: 16, module: 54, cube: 30 },
+  weapon: { weapon: 42, module: 46, cube: 12 },
+  projectile: { weapon: 6, module: 84, cube: 10 },
+  module: { weapon: 6, module: 84, cube: 10 },
+  defense: { weapon: 6, module: 14, cube: 80 },
+  boss: { weapon: 16, module: 60, cube: 24 },
 };
 
 export function getDropBiasBreakdown(bias: DropBias): {
@@ -244,6 +246,12 @@ export function formatDropBiasDetail(bias: DropBias): string {
   const { weaponPct, modulePct, cubePct } = getDropBiasBreakdown(bias);
   if (bias === 'boss') {
     return `Boss spoils: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons · 45% +1–2 iLvl chase`;
+  }
+  if (bias === 'projectile') {
+    return `Attack focus: ${modulePct}% Modules (heavily Attack Projectiles) · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
+  }
+  if (bias === 'module') {
+    return `Mod focus: ${modulePct}% Modules (Mods/Triggers/Multicast) · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
   }
   return `Drop weights: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
 }
@@ -287,9 +295,9 @@ export function getActConfig(actNumber: number): ActConfig {
         emphasisLabel: 'Tabby Scouts',
         finaleEnemyKind: 'tabby_scout',
         finaleName: `Ace Tabby Wing-Leader${rankSuffix}`,
-        dropBias: 'weapon',
-        dropBiasLabel: '+Weapons',
-        dropBiasDetail: formatDropBiasDetail('weapon'),
+        dropBias: 'projectile',
+        dropBiasLabel: '+Attack Mods',
+        dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -416,9 +424,9 @@ export function getActConfig(actNumber: number): ActConfig {
         emphasisLabel: 'Web Weavers',
         finaleEnemyKind: 'spider_weaver',
         finaleName: `Spore-Weaver Alpha${rankSuffix}`,
-        dropBias: 'module',
-        dropBiasLabel: '+Modules',
-        dropBiasDetail: formatDropBiasDetail('module'),
+        dropBias: 'projectile',
+        dropBiasLabel: '+Attack Mods',
+        dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -501,9 +509,9 @@ export function getActConfig(actNumber: number): ActConfig {
         emphasisLabel: 'Ember Lynxes',
         finaleEnemyKind: 'magma_lynx',
         finaleName: `Cinder-Claw Stalker${rankSuffix}`,
-        dropBias: 'weapon',
-        dropBiasLabel: '+Weapons',
-        dropBiasDetail: formatDropBiasDetail('weapon'),
+        dropBias: 'projectile',
+        dropBiasLabel: '+Attack Mods',
+        dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -629,9 +637,9 @@ export function getActConfig(actNumber: number): ActConfig {
       emphasisLabel: 'Ashen Gargoyles',
       finaleEnemyKind: 'hell_gargoyle',
       finaleName: `The Scratcher${rankSuffix}`,
-      dropBias: 'module',
-      dropBiasLabel: '+Modules',
-      dropBiasDetail: formatDropBiasDetail('module'),
+      dropBias: 'projectile',
+      dropBiasLabel: '+Attack Mods',
+      dropBiasDetail: formatDropBiasDetail('projectile'),
       finalePlusOneChance: 0.25,
       finaleChaseBonusMax: 1,
     },

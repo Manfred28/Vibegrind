@@ -1266,7 +1266,8 @@ export function rollModuleDrop(
   minRarity?: Rarity,
   luckBoost = 0,
   allowedModuleIds?: string[],
-  forceKind?: ModuleItem['kind']
+  forceKind?: ModuleItem['kind'],
+  moduleKindBias?: 'projectile' | 'support'
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost);
@@ -1329,12 +1330,19 @@ export function rollModuleDrop(
   }
 
   // Weight only categories that actually have unlocked modules in this Act.
-  // Triggers and Modifiers lead the module pool so chain-building is reliable from Act 1 onward.
+  // Dedicated '+Attack Mods' maps strongly weight Projectiles; '+Modules' maps favor Modifiers/Triggers/Multicasts.
+  const weights =
+    moduleKindBias === 'projectile'
+      ? { trigger: 12, modifier: 10, projectile: 72, multicast: 6 }
+      : moduleKindBias === 'support'
+        ? { trigger: 36, modifier: 42, projectile: 8, multicast: 14 }
+        : { trigger: 30, modifier: 30, projectile: 26, multicast: 14 };
+
   const buckets: Array<{ weight: number; pool: string[] }> = [];
-  if (triggers.length > 0) buckets.push({ weight: 32, pool: triggers });
-  if (modifiers.length > 0) buckets.push({ weight: 32, pool: modifiers });
-  if (projectiles.length > 0) buckets.push({ weight: 22, pool: projectiles });
-  if (multicasts.length > 0) buckets.push({ weight: 14, pool: multicasts });
+  if (triggers.length > 0) buckets.push({ weight: weights.trigger, pool: triggers });
+  if (modifiers.length > 0) buckets.push({ weight: weights.modifier, pool: modifiers });
+  if (projectiles.length > 0) buckets.push({ weight: weights.projectile, pool: projectiles });
+  if (multicasts.length > 0) buckets.push({ weight: weights.multicast, pool: multicasts });
 
   let chosenPool = projectiles.length > 0 ? projectiles : ['rivet_bolt'];
   if (buckets.length > 0) {

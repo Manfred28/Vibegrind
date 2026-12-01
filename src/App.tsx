@@ -8,7 +8,7 @@ import { EndModal } from './components/EndModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleScreen } from './components/TitleScreen';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import { isStageUnlocked, StageConfig } from './game/campaign';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
@@ -24,7 +24,10 @@ export default function App() {
     toggleMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
+    toggleAutoAim,
     markTutorialCompleted,
+    markDefenseTutorialCompleted,
+    dismissFarmingTip,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
@@ -68,12 +71,14 @@ export default function App() {
 
   const run = useWinghoundEngine({
     visualSettings,
+    autoAimEnabled: saved.autoAimEnabled,
     castPlan: loadout.castPlan,
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
     recordHighScores,
     toggleMute,
+    toggleAutoAim,
     markCampaignActive: loadout.markCampaignActive,
     collectLootImmediate: loadout.collectLootImmediate,
     clearStageLootLog: loadout.clearStageLootLog,
@@ -82,20 +87,40 @@ export default function App() {
     onRecordStageTelemetry: playtestLog.recordStage,
   });
 
-  const handleOpenHangarMidRun = useCallback(() => {
+  const slottedModuleCount =
+    Object.values(loadout.equippedWeapon.lockedSlots).filter(Boolean).length +
+    Object.values(loadout.openSlots).filter(Boolean).length;
+  const slottedCubeCount = loadout.defenseGrid.cells.filter(Boolean).length;
+
+  // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots a 2nd module (any slot/swap) or clears 1-1
+  useEffect(() => {
     if (
       !saved.tutorialCompleted &&
-      run.hud.stageId === 'act1-1' &&
-      run.hud.lootCollectedCount > 0
+      (slottedModuleCount >= 2 || loadout.clearedStageIds.includes('act1-1'))
     ) {
       markTutorialCompleted();
     }
-    run.openHangarMidRun();
   }, [
+    loadout.clearedStageIds,
     markTutorialCompleted,
-    run,
     saved.tutorialCompleted,
+    slottedModuleCount,
   ]);
+
+  // Reliably auto-clear Defense Bay tutorial once player slots their first Power Cube
+  useEffect(() => {
+    if (!saved.defenseTutorialCompleted && slottedCubeCount >= 1) {
+      markDefenseTutorialCompleted();
+    }
+  }, [
+    markDefenseTutorialCompleted,
+    saved.defenseTutorialCompleted,
+    slottedCubeCount,
+  ]);
+
+  const handleOpenHangarMidRun = useCallback(() => {
+    run.openHangarMidRun();
+  }, [run]);
 
   const canLaunchSelectedFromPreflight = isStageUnlocked(
     run.currentSelectedStage,
@@ -104,7 +129,17 @@ export default function App() {
   );
 
   const showStageOneTutorial =
-    !saved.tutorialCompleted && !loadout.clearedStageIds.includes('act1-1');
+    !saved.tutorialCompleted &&
+    slottedModuleCount < 2 &&
+    !loadout.clearedStageIds.includes('act1-1');
+
+  const showDefenseTutorial =
+    !saved.defenseTutorialCompleted &&
+    slottedCubeCount === 0 &&
+    (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0);
+
+  const showFarmingTip =
+    !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
@@ -167,6 +202,8 @@ export default function App() {
             onExportPlaytestMd={playtestLog.exportMarkdown}
             onExportPlaytestJson={playtestLog.exportJson}
             onClearPlaytestLog={playtestLog.clearRecords}
+            showFarmingTip={showFarmingTip}
+            onDismissFarmingTip={dismissFarmingTip}
           />
         </div>
       )}
@@ -182,6 +219,7 @@ export default function App() {
           castPlan={loadout.castPlan}
           sortieMode={run.sortieMode}
           muted={saved.muted}
+          autoAimEnabled={saved.autoAimEnabled}
           isTouchDevice={run.isTouchDevice}
           touchFocus={run.touchFocus}
           toasts={run.toasts}
@@ -189,12 +227,18 @@ export default function App() {
           onOpenHangar={handleOpenHangarMidRun}
           onTogglePause={run.togglePause}
           onToggleMute={toggleMute}
+          onToggleAutoAim={toggleAutoAim}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}
           onToggleTouchFocus={run.toggleTouchFocus}
           onFinishBossLootEarly={run.finishBossLootEarly}
           showTutorial={showStageOneTutorial}
           onSkipTutorial={markTutorialCompleted}
+          showDefenseTutorial={
+            showDefenseTutorial &&
+            (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
+          }
+          onSkipDefenseTutorial={markDefenseTutorialCompleted}
         />
       )}
 
@@ -244,6 +288,10 @@ export default function App() {
               ? () => run.launchStage(run.currentSelectedStage)
               : undefined
           }
+          showOrdnanceTutorial={showStageOneTutorial}
+          onSkipOrdnanceTutorial={markTutorialCompleted}
+          showDefenseTutorial={showDefenseTutorial}
+          onSkipDefenseTutorial={markDefenseTutorialCompleted}
         />
       )}
 
@@ -274,6 +322,8 @@ export default function App() {
           onExportStatsMd={playtestLog.exportMarkdown}
           onExportStatsJson={playtestLog.exportJson}
           playtestRecordCount={playtestLog.recordCount}
+          showFarmingTip={showFarmingTip}
+          onDismissFarmingTip={dismissFarmingTip}
         />
       )}
     </main>

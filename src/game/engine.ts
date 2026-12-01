@@ -211,6 +211,10 @@ export class WinghoundEngine {
     this.input.setTouchFocus(active);
   }
 
+  public setAutoAimEnabled(enabled: boolean): void {
+    this.input.setAutoAimEnabled(enabled);
+  }
+
   public setVisualSettings(settings: VisualSettings): void {
     this.world.projectileOutlines = Boolean(settings.projectileOutlines);
     this.world.playerProjectileOpacity = Math.max(
@@ -274,6 +278,7 @@ export class WinghoundEngine {
     p.fireTimer = 0.1;
     p.castBlockCursor = 0;
     p.hitFlash = 0;
+    p.webSlowed = false;
     w.autoAimTargetId = -1;
 
     w.wave = 1;
@@ -289,6 +294,7 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.lavaFissures = [];
     w.runeSeals = [];
+    w.webSlowZones = [];
     w.activeHooks = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
@@ -533,6 +539,8 @@ export class WinghoundEngine {
     const stage = w.activeStage ?? getStageConfig(1, 1);
     w.waveSpawnQueue = [];
     w.waveSpawnTimer = 0.4;
+    w.webSlowZones = [];
+    w.player.webSlowed = false;
     w.waveClearDelay = 0;
     w.waveClearGraceSec = 2.0;
     w.holdZone = null;
@@ -734,6 +742,7 @@ export class WinghoundEngine {
     }
 
     updateWorldClouds(w, dt);
+    this.updateWebSlowZones(dt);
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
     this.getActiveModifierHandler()?.update(this.modifierCtx, dt);
@@ -767,6 +776,30 @@ export class WinghoundEngine {
     }
   }
 
+  private updateWebSlowZones(dt: number): void {
+    const w = this.world;
+    const p = w.player;
+    p.webSlowed = false;
+    if (w.webSlowZones.length === 0) return;
+
+    for (let i = w.webSlowZones.length - 1; i >= 0; i -= 1) {
+      const z = w.webSlowZones[i];
+      z.age += dt;
+      if (z.age >= z.duration) {
+        w.webSlowZones.splice(i, 1);
+        continue;
+      }
+      if (z.age >= z.telegraphSec) {
+        const dx = p.x - z.x;
+        const dy = p.y - z.y;
+        const r = z.radius + PLAYER_HITBOX_RADIUS * 0.6;
+        if (dx * dx + dy * dy <= r * r) {
+          p.webSlowed = true;
+        }
+      }
+    }
+  }
+
   private updatePlayer(dt: number): void {
     const w = this.world;
     const p = w.player;
@@ -775,8 +808,11 @@ export class WinghoundEngine {
       dt
     );
 
+    const webSlowMult = p.webSlowed ? 0.56 : 1.0;
     const speedMult =
-      w.defenseProfile.moveSpeedMult * (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0);
+      w.defenseProfile.moveSpeedMult *
+      (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
+      webSlowMult;
     const maxSpeed = (focus ? 148 : 335) * speedMult;
     const accel = 16;
     p.vx += (moveX * maxSpeed - p.vx) * Math.min(1, accel * dt);
@@ -1006,12 +1042,26 @@ export class WinghoundEngine {
       if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
         const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
-          const ramAtk = getScaledEnemyAttack('body_collision', e.level, e.isElite);
+          const isSkitter = e.kind === 'spider_skitter';
+          const isEliteOrMini = e.isElite || Boolean(e.isMiniboss);
+          const ramAtk = getScaledEnemyAttack(
+            isSkitter ? 'spider_lunge' : 'body_collision',
+            e.level,
+            isEliteOrMini
+          );
+          const lungeBonus =
+            isSkitter && e.dashState === 'lunge'
+              ? e.isMiniboss
+                ? 1.4
+                : 1.25
+              : isSkitter && e.isMiniboss
+                ? 1.2
+                : 1.0;
           this.damagePlayer(
-            ramAtk.damage,
+            Math.round(ramAtk.damage * lungeBonus),
             ramAtk.accuracy,
             ramAtk.isHeavy,
-            handler.isBoss
+            handler.isBoss || Boolean(e.isMiniboss)
           );
         }
       }
@@ -1115,34 +1165,41 @@ export class WinghoundEngine {
 
   private spawnScriptedTutorialModule(x: number, y: number): void {
     const w = this.world;
-    const cx = Math.max(84, Math.min(WORLD_W - 84, x));
+    const cx = Math.max(110, Math.min(WORLD_W - 110, x));
     const cy = Math.max(84, Math.min(WORLD_H - 120, y));
-    const dropId = w.nextLootId++;
-    const module = createModuleItem('heavy_brass', 'brass', true, 1);
-    w.stageDropsSpawned.push({
-      id: dropId,
-      kind: 'module',
-      itemLevel: module.itemLevel,
-      rarity: module.rarity,
-      label: module.name,
-      collected: false,
-    });
-    w.lootDrops.push({
-      id: dropId,
-      x: cx,
-      y: cy,
-      vx: 0,
-      vy: 6,
-      age: 0,
-      maxAge: 36,
-      kind: 'module',
-      rarity: module.rarity,
-      itemLevel: module.itemLevel,
-      label: module.name,
-      module,
-    });
-    spawnFloatingText(w, cx, cy - 22, 'ORDNANCE DROP! FLY OVER TO SCOOP', '#F5B041', 1.12);
-    spawnExplosionParticles(w, cx, cy, '#F5B041', 12);
+    // Drop a ready-to-chain starter combo: On-Kill Trigger + Arc Spark (pairs directly with Rivet Bolt!)
+    const scriptedPair: Array<{ archetypeId: string; offsetX: number; offsetY: number }> = [
+      { archetypeId: 'on_kill_trigger', offsetX: -28, offsetY: -4 },
+      { archetypeId: 'arc_spark', offsetX: 28, offsetY: 6 },
+    ];
+    for (const spec of scriptedPair) {
+      const dropId = w.nextLootId++;
+      const module = createModuleItem(spec.archetypeId, 'brass', true, 1);
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'module',
+        itemLevel: module.itemLevel,
+        rarity: module.rarity,
+        label: module.name,
+        collected: false,
+      });
+      w.lootDrops.push({
+        id: dropId,
+        x: cx + spec.offsetX,
+        y: cy + spec.offsetY,
+        vx: spec.offsetX * 0.14,
+        vy: 6,
+        age: 0,
+        maxAge: 38,
+        kind: 'module',
+        rarity: module.rarity,
+        itemLevel: module.itemLevel,
+        label: module.name,
+        module,
+      });
+    }
+    spawnFloatingText(w, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
+    spawnExplosionParticles(w, cx, cy, '#F5B041', 14);
   }
 
   private spawnPhysicalLoot(
@@ -1248,13 +1305,21 @@ export class WinghoundEngine {
     } else {
       // Trigger drought protection: after 4 non-trigger module drops in a row, guarantee a Trigger on the 5th
       const forceTrigger = w.moduleDropsSinceTrigger >= 4 ? 'trigger' : undefined;
+      const stageBias = w.activeStage?.dropBias;
+      const moduleKindBias =
+        stageBias === 'projectile'
+          ? 'projectile'
+          : stageBias === 'module'
+            ? 'support'
+            : undefined;
       const module = rollModuleDrop(
         itemLevel,
         source,
         minRarity,
         luckBoost,
         allowedModules,
-        forceTrigger
+        forceTrigger,
+        moduleKindBias
       );
       if (module.kind === 'trigger') {
         w.moduleDropsSinceTrigger = 0;
@@ -1839,6 +1904,7 @@ export class WinghoundEngine {
       overchargeEvents: w.overchargeEvents,
       fps: Math.round(w.fpsSmoothed),
       focusActive: this.input.isFocusActive(),
+      webSlowed: p.webSlowed,
       activeBlockIndex: w.castPlan
         ? p.castBlockCursor % Math.max(1, w.castPlan.blocks.length)
         : 0,

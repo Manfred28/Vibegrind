@@ -37,7 +37,7 @@ export type GamePhase =
   | 'VICTORY'
   | 'GAME_OVER';
 
-export type DropBias = 'weapon' | 'module' | 'defense' | 'boss';
+export type DropBias = 'weapon' | 'projectile' | 'module' | 'defense' | 'boss';
 
 export interface RarityMeta {
   id: Rarity;
@@ -502,6 +502,7 @@ export interface HudSnapshot {
   overchargeEvents: number;
   fps: number;
   focusActive: boolean;
+  webSlowed: boolean;
   activeBlockIndex: number;
   dropsOnField: number;
   boss: BossHudInfo | null;
@@ -572,5 +573,8 @@ export interface SavedProgress {
   muted: boolean;
   projectileOutlines: boolean;
   playerProjectileOpacity: number;
+  autoAimEnabled: boolean;
   tutorialCompleted: boolean;
+  defenseTutorialCompleted: boolean;
+  farmingTipDismissed: boolean;
 }

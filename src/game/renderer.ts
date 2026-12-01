@@ -77,12 +77,13 @@ export function renderGameWorld(
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
   renderLavaFissures(ctx, world);
   renderRuneSeals(ctx, world);
+  renderWebSlowZones(ctx, world);
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world);
-  renderEnemies(ctx, world, atlas, input.usedTouchInput);
+  renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
@@ -537,6 +538,79 @@ function renderRuneSeals(
   }
 }
 
+function renderWebSlowZones(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.webSlowZones.length === 0) return;
+  for (const z of world.webSlowZones) {
+    const armed = z.age >= z.telegraphSec;
+    const fadeIn = Math.min(1, z.age / Math.max(0.15, z.telegraphSec));
+    const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.6));
+    const env = fadeIn * fadeOut;
+    if (env <= 0.01) continue;
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    if (!armed) {
+      // Crisp pre-stick violet silk telegraph ring
+      const t = z.age / Math.max(0.1, z.telegraphSec);
+      ctx.strokeStyle = `rgba(216, 180, 254, ${(0.35 + t * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius * (0.45 + 0.55 * t), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      continue;
+    }
+
+    // Translucent dark-violet under-layer wash (keeps enemy bullets bright above)
+    const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, z.radius);
+    grad.addColorStop(0, `rgba(168, 85, 247, ${(0.24 * env).toFixed(2)})`);
+    grad.addColorStop(0.68, `rgba(126, 34, 206, ${(0.14 * env).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp radial silver-violet cobweb spokes + concentric silk rings
+    const spokes = 8;
+    ctx.strokeStyle = `rgba(233, 213, 255, ${(0.42 * env).toFixed(2)})`;
+    ctx.lineWidth = 1.15;
+    for (let k = 0; k < spokes; k += 1) {
+      const a = z.seed + (k / spokes) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * z.radius, Math.sin(a) * z.radius);
+      ctx.stroke();
+    }
+    for (const frac of [0.36, 0.68, 0.96]) {
+      ctx.beginPath();
+      for (let k = 0; k <= spokes; k += 1) {
+        const a = z.seed + (k / spokes) * Math.PI * 2;
+        const rx = Math.cos(a) * z.radius * frac;
+        const ry = Math.sin(a) * z.radius * frac;
+        if (k === 0) ctx.moveTo(rx, ry);
+        else ctx.lineTo(rx, ry);
+      }
+      ctx.stroke();
+    }
+
+    // Subtle outer boundary ring
+    ctx.strokeStyle = `rgba(192, 132, 252, ${(0.55 * env).toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
 function renderEnemyHooks(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState
@@ -860,6 +934,24 @@ function renderPlayer(
     ctx.beginPath();
     ctx.arc(0, 0, 22 + prog * 28, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sticky silk web snare feedback around Barnaby while slowed inside an Act 2 web patch
+  if (p.webSlowed) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.78)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, world.totalTime * 1.4, world.totalTime * 1.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#E9D5FF';
+    ctx.fillText('WEBBED', 0, 38);
     ctx.restore();
   }
 
@@ -1539,7 +1631,13 @@ function renderAimReticle(
   input: InputSnapshotView,
   flags: RenderRuntimeFlags
 ): void {
-  if (!flags.running || flags.paused || !input.hasMouseMoved || input.usedTouchInput) {
+  if (
+    !flags.running ||
+    flags.paused ||
+    input.autoAimEnabled ||
+    !input.hasMouseMoved ||
+    input.usedTouchInput
+  ) {
     return;
   }
   const x = input.mouseWorldX;

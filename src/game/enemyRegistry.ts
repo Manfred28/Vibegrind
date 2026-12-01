@@ -8,6 +8,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
+  MAX_WEB_SLOW_ZONES,
   SpawnEdge,
   spawnBlastRing,
   spawnEnemyBullet,
@@ -769,7 +770,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       const perpX = -dy / dist;
       const perpY = dx / dist;
       const zig = Math.sin(e.stateTimer * 5.2 + e.id) * 65 * e.orbitDir;
-      const chaseSpeed = e.isMiniboss ? 170 : 145;
+      const chaseSpeed = e.isMiniboss ? 195 : 165;
       const desiredVx = (dx / dist) * chaseSpeed + perpX * zig;
       const desiredVy = (dy / dist) * chaseSpeed + perpY * zig;
       e.vx += (desiredVx - e.vx) * Math.min(1, 5.5 * dt);
@@ -777,9 +778,9 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.angle = angleToPlayer;
       e.dashTimer = (e.dashTimer ?? 1) - dt;
 
-      if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 320)) {
+      if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 340)) {
         e.dashState = 'telegraph';
-        e.dashTimer = e.isMiniboss ? 0.54 : 0.62;
+        e.dashTimer = e.isMiniboss ? 0.5 : 0.58;
         e.telegraphTimer = e.dashTimer;
         e.telegraphAngle = angleToPlayer;
         e.dashChainLeft = e.isMiniboss ? 1 : 0;
@@ -792,15 +793,15 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
       // Track player slightly during first half of telegraph, then lock lane cleanly
-      if (e.dashTimer > 0.31) {
+      if (e.dashTimer > 0.28) {
         e.telegraphAngle = angleToPlayer;
       }
       e.angle = e.telegraphAngle;
 
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
-        e.dashTimer = e.isMiniboss ? 0.66 : 0.62;
-        const lungeSpeed = e.isMiniboss ? 555 : e.isElite ? 515 : 475;
+        e.dashTimer = e.isMiniboss ? 0.68 : 0.64;
+        const lungeSpeed = e.isMiniboss ? 595 : e.isElite ? 545 : 505;
         e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
         e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
         e.vx = e.dashVx;
@@ -1042,6 +1043,36 @@ const spiderWeaverHandler: EnemyArchetypeHandler = {
               atk
             );
           }
+        }
+
+        // Sticky Silk Web Slow Zone: Weavers knit lingering cobweb patches near Barnaby's flight lane
+        e.hookCycleCount = (e.hookCycleCount ?? 0) + 1;
+        const shouldWeaveStickyZone =
+          e.isMiniboss || e.isElite || e.hookCycleCount % 2 === 0;
+        if (shouldWeaveStickyZone) {
+          const p = ctx.world.player;
+          const leadX = Math.max(
+            90,
+            Math.min(WORLD_W - 90, p.x + p.vx * 0.35 + (Math.random() - 0.5) * 34)
+          );
+          const leadY = Math.max(
+            110,
+            Math.min(WORLD_H - 90, p.y + p.vy * 0.35 + (Math.random() - 0.5) * 34)
+          );
+          if (ctx.world.webSlowZones.length >= MAX_WEB_SLOW_ZONES) {
+            ctx.world.webSlowZones.shift();
+          }
+          ctx.world.webSlowZones.push({
+            x: leadX,
+            y: leadY,
+            radius: e.isMiniboss ? 94 : e.isElite ? 82 : 74,
+            age: 0,
+            telegraphSec: 0.55,
+            duration: e.isMiniboss ? 6.5 : 5.5,
+            slowMult: 0.56,
+            seed: Math.random() * Math.PI * 2,
+          });
+          spawnExplosionParticles(ctx.world, leadX, leadY, '#C084FC', 6);
         }
       }
     }

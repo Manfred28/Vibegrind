@@ -10,6 +10,7 @@ import {
 
 export interface InputSnapshotView {
   readonly focusActive: boolean;
+  readonly autoAimEnabled: boolean;
   readonly hasMouseMoved: boolean;
   readonly usedTouchInput: boolean;
   readonly mouseWorldX: number;
@@ -40,6 +41,7 @@ export class InputController {
   private mouseWorldY = WORLD_H * 0.25;
   private hasMouseMoved = false;
   private touchFocusActive = false;
+  private autoAimEnabled = false;
   private usedTouchInput = false;
   private moveTouch: MoveTouchState | null = null;
   private aimTouch: AimTouchState | null = null;
@@ -100,6 +102,14 @@ export class InputController {
     this.touchFocusActive = active;
   }
 
+  public setAutoAimEnabled(enabled: boolean): void {
+    this.autoAimEnabled = enabled;
+  }
+
+  public isAutoAimEnabled(): boolean {
+    return this.autoAimEnabled;
+  }
+
   public clearActiveInputs(): void {
     this.heldKeys.clear();
     this.moveTouch = null;
@@ -117,6 +127,7 @@ export class InputController {
   public getView(): InputSnapshotView {
     return {
       focusActive: this.isFocusActive(),
+      autoAimEnabled: this.autoAimEnabled,
       hasMouseMoved: this.hasMouseMoved,
       usedTouchInput: this.usedTouchInput,
       mouseWorldX: this.mouseWorldX,
@@ -160,7 +171,7 @@ export class InputController {
 
     if (this.aimTouch && this.aimTouch.engaged) {
       p.aimAngle = this.aimTouch.angle;
-    } else if (this.hasMouseMoved && !this.usedTouchInput) {
+    } else if (!this.autoAimEnabled && this.hasMouseMoved && !this.usedTouchInput) {
       p.aimAngle = Math.atan2(this.mouseWorldY - p.y, this.mouseWorldX - p.x);
     } else if (world.enemies.length > 0) {
       const nearest = findNearestEnemy(world, p.x, p.y);

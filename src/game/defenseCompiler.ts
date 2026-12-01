@@ -89,8 +89,8 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: false,
   },
   spider_lunge: {
-    baseDamage: 24,
-    baseAccuracy: 450,
+    baseDamage: 40,
+    baseAccuracy: 470,
     isHeavy: true,
     isBoss: false,
   },

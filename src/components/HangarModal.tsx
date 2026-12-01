@@ -56,6 +56,10 @@ interface HangarModalProps {
   onClose: () => void;
   launchLabel?: string;
   onLaunchSortie?: () => void;
+  showOrdnanceTutorial?: boolean;
+  onSkipOrdnanceTutorial?: () => void;
+  showDefenseTutorial?: boolean;
+  onSkipDefenseTutorial?: () => void;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -96,6 +100,10 @@ export function HangarModal({
   onClose,
   launchLabel,
   onLaunchSortie,
+  showOrdnanceTutorial = false,
+  onSkipOrdnanceTutorial,
+  showDefenseTutorial = false,
+  onSkipDefenseTutorial,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense'>('ordnance');
@@ -321,25 +329,73 @@ export function HangarModal({
           )}
 
           {activeBay === 'defense' ? (
-            <DefenseBay
-              readOnly={readOnly}
-              areaLevel={areaLevel}
-              grid={defenseGrid}
-              cubeCargo={cubeCargo}
-              equippedRelics={equippedRelics}
-              relicCargo={relicCargo}
-              profile={defenseProfile}
-              onAssignCubeCell={onAssignCubeCell}
-              onSwapCubeCells={onSwapCubeCells}
-              onUnequipCubeCell={onUnequipCubeCell}
-              onQuickEquipCube={onQuickEquipCube}
-              onScrapCube={onScrapCube}
-              onAssignRelicSlot={onAssignRelicSlot}
-              onUnequipRelicSlot={onUnequipRelicSlot}
-              onQuickEquipRelic={onQuickEquipRelic}
-            />
+            <>
+              {showDefenseTutorial && (
+                <div className="px-3.5 py-2.5 rounded-lg bg-[#0F1B24] border border-emerald-400/45 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-emerald-300 mr-1.5">
+                      Defense Grid Tip:
+                    </span>
+                    <span>
+                      Each Power Cube can roll a slot placement bonus (corners, edges, center, or matching neighbors) — check its card to activate synergies, or slot Plain (+25%) cubes anywhere.
+                    </span>
+                  </div>
+                  {onSkipDefenseTutorial && (
+                    <button
+                      type="button"
+                      onClick={onSkipDefenseTutorial}
+                      className="shrink-0 px-2.5 py-1 rounded bg-[#1A2633] hover:bg-[#233446] border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Got it
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <DefenseBay
+                readOnly={readOnly}
+                areaLevel={areaLevel}
+                grid={defenseGrid}
+                cubeCargo={cubeCargo}
+                equippedRelics={equippedRelics}
+                relicCargo={relicCargo}
+                profile={defenseProfile}
+                onAssignCubeCell={onAssignCubeCell}
+                onSwapCubeCells={onSwapCubeCells}
+                onUnequipCubeCell={onUnequipCubeCell}
+                onQuickEquipCube={onQuickEquipCube}
+                onScrapCube={onScrapCube}
+                onAssignRelicSlot={onAssignRelicSlot}
+                onUnequipRelicSlot={onUnequipRelicSlot}
+                onQuickEquipRelic={onQuickEquipRelic}
+              />
+            </>
           ) : (
             <>
+              {showOrdnanceTutorial && cargo.length > 0 && (
+                <div className="px-3.5 py-2.5 rounded-lg bg-[#0F1926] border border-sky-400/45 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-sky-300 mr-1.5">
+                      Chain Briefing:
+                    </span>
+                    <span>
+                      Slots fire left-to-right! Try slotting{' '}
+                      <strong className="text-[#F4EFE6]">Rivet Bolt → On-Kill → Arc Spark</strong>{' '}
+                      (drag or click any slot to equip or swap).
+                    </span>
+                  </div>
+                  {onSkipOrdnanceTutorial && (
+                    <button
+                      type="button"
+                      onClick={onSkipOrdnanceTutorial}
+                      className="shrink-0 px-2.5 py-1 rounded bg-[#1A2538] hover:bg-[#24334C] border border-sky-400/40 text-[11px] font-semibold text-sky-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Got it
+                    </button>
+                  )}
+                </div>
+              )}
+
               <WeaponChassisRack
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}

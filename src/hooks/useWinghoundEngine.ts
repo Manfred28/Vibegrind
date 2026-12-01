@@ -53,6 +53,7 @@ const INITIAL_HUD: HudSnapshot = {
   overchargeEvents: 0,
   fps: 60,
   focusActive: false,
+  webSlowed: false,
   activeBlockIndex: 0,
   dropsOnField: 0,
   boss: null,
@@ -75,12 +76,14 @@ const INITIAL_STATS: RunStats = {
 
 export interface UseWinghoundEngineParams {
   visualSettings: VisualSettings;
+  autoAimEnabled: boolean;
   castPlan: CastPlan;
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
+  toggleAutoAim: () => void;
   markCampaignActive: () => void;
   collectLootImmediate: (
     payload: CollectedLootPayload
@@ -99,12 +102,14 @@ export interface UseWinghoundEngineParams {
 
 export function useWinghoundEngine({
   visualSettings,
+  autoAimEnabled,
   castPlan,
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
   recordHighScores,
   toggleMute,
+  toggleAutoAim,
   markCampaignActive,
   collectLootImmediate,
   clearStageLootLog,
@@ -154,6 +159,11 @@ export function useWinghoundEngine({
   useEffect(() => {
     engineRef.current?.setVisualSettings(visualSettings);
   }, [visualSettings]);
+
+  // Sync Auto-Aim preference into engine immediately
+  useEffect(() => {
+    engineRef.current?.setAutoAimEnabled(autoAimEnabled);
+  }, [autoAimEnabled]);
 
   // Sync recompiled CastPlan immediately into the isolated 60fps engine
   useEffect(() => {
@@ -234,6 +244,7 @@ export function useWinghoundEngine({
       projectileOutlines: visualSettings.projectileOutlines,
       playerProjectileOpacity: visualSettings.playerProjectileOpacity,
     });
+    engine.setAutoAimEnabled(autoAimEnabled);
     engineRef.current = engine;
     return () => {
       engine.destroy();
@@ -402,6 +413,9 @@ export function useWinghoundEngine({
         if (e.code === 'Tab' || e.code === 'KeyE') {
           e.preventDefault();
           openHangarMidRun();
+        } else if (e.code === 'KeyQ') {
+          e.preventDefault();
+          toggleAutoAim();
         } else if (e.code === 'Escape') {
           e.preventDefault();
           togglePause();
@@ -438,6 +452,7 @@ export function useWinghoundEngine({
     openHangarMidRun,
     phase,
     returnTitle,
+    toggleAutoAim,
     toggleMute,
     togglePause,
   ]);

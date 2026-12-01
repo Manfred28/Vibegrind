@@ -32,6 +32,7 @@ export const MAX_VORTEX_ZONES = 6;
 export const MAX_ACTIVE_MINES = 18;
 export const MAX_ARC_BOLTS = 28;
 export const MAX_BLAST_RINGS = 24;
+export const MAX_WEB_SLOW_ZONES = 6;
 export const NAPALM_TICK_INTERVAL = 0.25;
 export const VORTEX_TICK_INTERVAL = 0.3;
 export const NAPALM_OVERLAP_CAP = 1.45;
@@ -296,6 +297,17 @@ export interface RuneSealHazard {
   gateAngle?: number;
 }
 
+export interface WebSlowHazard {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  telegraphSec: number;
+  duration: number;
+  slowMult: number;
+  seed: number;
+}
+
 export interface EnemyHookState {
   id: number;
   ownerEnemyId: number;
@@ -475,6 +487,7 @@ export interface PlayerState {
   fireTimer: number;
   castBlockCursor: number;
   hitFlash: number;
+  webSlowed: boolean;
 }
 
 export interface ViewportMetrics {
@@ -555,6 +568,7 @@ export interface EngineWorldState {
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
   runeSeals: RuneSealHazard[];
+  webSlowZones: WebSlowHazard[];
   activeHooks: EnemyHookState[];
   nextHookId: number;
   modifierClearCrateAwarded: boolean;
@@ -823,6 +837,7 @@ export function createInitialWorldState(): EngineWorldState {
       fireTimer: 0,
       castBlockCursor: 0,
       hitFlash: 0,
+      webSlowed: false,
     },
     castPlan: null,
     defenseProfile,
@@ -870,6 +885,7 @@ export function createInitialWorldState(): EngineWorldState {
     flakCooldown: 0,
     lavaFissures: [],
     runeSeals: [],
+    webSlowZones: [],
     activeHooks: [],
     nextHookId: 1,
     modifierClearCrateAwarded: false,

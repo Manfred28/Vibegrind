@@ -22,7 +22,10 @@ function loadSavedProgress(): SavedProgress {
     muted: false,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
+    autoAimEnabled: false,
     tutorialCompleted: false,
+    defenseTutorialCompleted: false,
+    farmingTipDismissed: false,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -34,7 +37,10 @@ function loadSavedProgress(): SavedProgress {
       muted: Boolean(parsed.muted),
       projectileOutlines: Boolean(parsed.projectileOutlines),
       playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
+      autoAimEnabled: Boolean(parsed.autoAimEnabled),
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
+      defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
+      farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
     };
   } catch {
     return defaults;
@@ -168,10 +174,36 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleAutoAim = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, autoAimEnabled: !prev.autoAimEnabled };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const markTutorialCompleted = useCallback(() => {
     setSaved((prev) => {
       if (prev.tutorialCompleted) return prev;
       const next = { ...prev, tutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const markDefenseTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.defenseTutorialCompleted) return prev;
+      const next = { ...prev, defenseTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const dismissFarmingTip = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.farmingTipDismissed) return prev;
+      const next = { ...prev, farmingTipDismissed: true };
       saveProgress(next);
       return next;
     });
@@ -184,6 +216,9 @@ export function useSavedProgress() {
     toggleMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
+    toggleAutoAim,
     markTutorialCompleted,
+    markDefenseTutorialCompleted,
+    dismissFarmingTip,
   };
 }
