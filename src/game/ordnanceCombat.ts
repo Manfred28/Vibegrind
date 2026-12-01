@@ -146,6 +146,9 @@ export function emitCastNode(
     slot.active = true;
     slot.x = originX;
     slot.y = originY;
+    slot.originX = originX;
+    slot.originY = originY;
+    slot.vfxSeed = Math.random() * 100;
     slot.angle = angle;
     slot.launchAngle = angle;
     slot.speed = node.speed;
@@ -219,6 +222,25 @@ export function emitCastNode(
 
     if (node.projectileType === 'mine') {
       world.activeMineCount += 1;
+    } else if (
+      node.projectileType === 'arc' &&
+      world.activePlayerBulletCount < 240 &&
+      i < 3
+    ) {
+      // Crackling muzzle spark when firing Arc Spark lightning
+      const sparkA = angle + (Math.random() - 0.5) * 0.9;
+      const sparkSpd = 90 + Math.random() * 110;
+      spawnParticle(
+        world,
+        originX,
+        originY,
+        Math.cos(sparkA) * sparkSpd,
+        Math.sin(sparkA) * sparkSpd,
+        2.1,
+        0.14,
+        compressed ? '#6EE7B7' : '#7DD3FC',
+        0.9
+      );
     }
   }
 
@@ -298,6 +320,9 @@ function spawnSoulWisps(
     slot.active = true;
     slot.x = originX;
     slot.y = originY;
+    slot.originX = originX;
+    slot.originY = originY;
+    slot.vfxSeed = Math.random() * 100;
     slot.angle = spreadAngle;
     slot.launchAngle = spreadAngle;
     slot.speed = wispSpd;
@@ -437,6 +462,9 @@ function spawnForkChildren(
     slot.active = true;
     slot.x = b.x;
     slot.y = b.y;
+    slot.originX = b.x;
+    slot.originY = b.y;
+    slot.vfxSeed = Math.random() * 100;
     slot.angle = childAngle;
     slot.launchAngle = childAngle;
     slot.speed = childSpd;
@@ -557,6 +585,9 @@ function detonateFlakAirburst(
       slot.active = true;
       slot.x = b.x;
       slot.y = b.y;
+      slot.originX = b.x;
+      slot.originY = b.y;
+      slot.vfxSeed = Math.random() * 100;
       slot.angle = shardAngle;
       slot.launchAngle = shardAngle;
       slot.speed = shardSpd;
@@ -791,6 +822,9 @@ function detonateMagmaMortar(
       slot.active = true;
       slot.x = b.x;
       slot.y = b.y;
+      slot.originX = b.x;
+      slot.originY = b.y;
+      slot.vfxSeed = Math.random() * 100;
       slot.angle = emberAngle;
       slot.launchAngle = emberAngle;
       slot.speed = emberSpd;
@@ -1012,7 +1046,15 @@ function applyBulletHit(
     if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
       const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
       dealEnemyDamage(world, e, overload);
-      spawnExplosionParticles(world, e.x, e.y, '#38BDF8', 6);
+      spawnBlastRing(
+        world,
+        e.x,
+        e.y,
+        Math.max(22, e.radius + 12),
+        b.overchargeLevel > 0 ? '#6EE7B7' : '#38BDF8',
+        true
+      );
+      spawnExplosionParticles(world, e.x, e.y, '#7DD3FC', 7);
     }
   }
 
@@ -1210,6 +1252,71 @@ export function updatePlayerBullets(
 
     b.x += b.vx * dt;
     b.y += b.vy * dt;
+
+    // Subtle archetype-specific flight sparks (strictly gated for 60fps during bullet storms)
+    if (!b.isShrapnel && world.activePlayerBulletCount < 180) {
+      if (b.projectileType === 'flare' && Math.random() < dt * 16) {
+        spawnParticle(
+          world,
+          b.x - Math.cos(b.angle) * 7,
+          b.y - Math.sin(b.angle) * 7,
+          -b.vx * 0.14 + (Math.random() - 0.5) * 42,
+          -b.vy * 0.14 + (Math.random() - 0.5) * 42,
+          2.1,
+          0.22,
+          Math.random() < 0.45 ? '#FEF08A' : '#FB923C',
+          0.93
+        );
+      } else if (b.projectileType === 'napalm' && Math.random() < dt * 12) {
+        spawnParticle(
+          world,
+          b.x - Math.cos(b.angle) * 6,
+          b.y - Math.sin(b.angle) * 6,
+          (Math.random() - 0.5) * 32,
+          (Math.random() - 0.5) * 32,
+          2.2,
+          0.26,
+          '#EA580C',
+          0.94
+        );
+      } else if (b.projectileType === 'mortar' && Math.random() < dt * 14) {
+        spawnParticle(
+          world,
+          b.x + (Math.random() - 0.5) * 6,
+          b.y + (Math.random() - 0.5) * 6,
+          -b.vx * 0.1 + (Math.random() - 0.5) * 38,
+          -b.vy * 0.1 + (Math.random() - 0.5) * 38,
+          2.3,
+          0.28,
+          Math.random() < 0.4 ? '#FDE68A' : '#F97316',
+          0.93
+        );
+      } else if (b.projectileType === 'soul_lance' && Math.random() < dt * 13) {
+        spawnParticle(
+          world,
+          b.x - Math.cos(b.angle) * 8,
+          b.y - Math.sin(b.angle) * 8,
+          (Math.random() - 0.5) * 28,
+          (Math.random() - 0.5) * 28,
+          1.9,
+          0.24,
+          '#FDA4AF',
+          0.93
+        );
+      } else if (b.projectileType === 'arc' && Math.random() < dt * 11) {
+        spawnParticle(
+          world,
+          b.x + (Math.random() - 0.5) * 8,
+          b.y + (Math.random() - 0.5) * 8,
+          (Math.random() - 0.5) * 75,
+          (Math.random() - 0.5) * 75,
+          1.7,
+          0.14,
+          b.overchargeLevel > 0 ? '#6EE7B7' : '#BAE6FD',
+          0.88
+        );
+      }
+    }
 
     // Arena wall bounce or cull (Sawtooth Disc clears hit-lock & ramps damage/speed on bounce!)
     let bounced = false;

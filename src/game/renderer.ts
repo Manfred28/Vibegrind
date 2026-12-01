@@ -747,15 +747,36 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
       ctx.fillStyle = '#FFFBEB';
       ctx.fillRect(-2, -2, 4, 4);
     } else {
-      // Diamond brass blueprint canister for Ordnance Modules
+      // Diamond brass blueprint canister for Ordnance Modules (tinted with projectile hue for Attack Mods)
+      const projCoreColors: Record<string, string> = {
+        rivet: '#F5B041',
+        flak: '#F97316',
+        flare: '#FB923C',
+        arc: '#38BDF8',
+        sawtooth: '#E2E8F0',
+        napalm: '#EF4444',
+        glaive: '#FDE047',
+        mine: '#F59E0B',
+        vortex: '#0EA5E9',
+        mortar: '#EA580C',
+        soul_lance: '#FB7185',
+      };
+      const coreColor =
+        drop.module?.projectileType
+          ? (projCoreColors[drop.module.projectileType] ?? meta.hex)
+          : meta.hex;
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = '#18202E';
       ctx.strokeStyle = meta.hex;
       ctx.lineWidth = 2;
       ctx.fillRect(-8.5, -8.5, 17, 17);
       ctx.strokeRect(-8.5, -8.5, 17, 17);
-      ctx.fillStyle = meta.hex;
-      ctx.fillRect(-3.5, -3.5, 7, 7);
+      ctx.fillStyle = coreColor;
+      ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
+      if (drop.module?.kind === 'projectile') {
+        ctx.fillStyle = '#FFFBEB';
+        ctx.fillRect(-1.5, -1.5, 3, 3);
+      }
     }
 
     ctx.restore();
@@ -1253,6 +1274,17 @@ function renderMineProximityRings(
     ctx.arc(0, 0, b.mineTriggerRadius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (b.mineArmed) {
+      // Crisp 4-point clockwork range tick-marks on armed mines
+      ctx.rotate(world.totalTime * 0.55 + i);
+      ctx.beginPath();
+      for (let t = 0; t < 4; t += 1) {
+        const a = (t / 4) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * (b.mineTriggerRadius - 4), Math.sin(a) * (b.mineTriggerRadius - 4));
+        ctx.lineTo(Math.cos(a) * (b.mineTriggerRadius + 3), Math.sin(a) * (b.mineTriggerRadius + 3));
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -1368,54 +1400,214 @@ function renderArcBolts(ctx: CanvasRenderingContext2D, world: EngineWorldState):
     const bolt = world.arcBolts[i];
     if (!bolt.active) continue;
 
-    const alpha = Math.max(0, 1 - bolt.age / bolt.maxAge) * opacity;
+    const lifeFrac = Math.max(0, 1 - bolt.age / bolt.maxAge);
+    const alpha = lifeFrac * opacity;
     const dx = bolt.x2 - bolt.x1;
     const dy = bolt.y2 - bolt.y1;
     const dist = Math.hypot(dx, dy) || 1;
     const nx = -dy / dist;
     const ny = dx / dist;
-    const segs = 4;
+    const segs = Math.max(4, Math.min(7, Math.round(dist / 24)));
+    // Slight high-frequency crackle flicker while the chain arc dissipates
+    const flicker = Math.floor(world.totalTime * 30) * 1.9;
+
+    const ptsX: number[] = [bolt.x1];
+    const ptsY: number[] = [bolt.y1];
+    for (let s = 1; s < segs; s += 1) {
+      const frac = s / segs;
+      const jitter =
+        Math.sin(bolt.seed + flicker + s * 5.3) * Math.min(16, dist * 0.16);
+      ptsX.push(bolt.x1 + dx * frac + nx * jitter);
+      ptsY.push(bolt.y1 + dy * frac + ny * jitter);
+    }
+    ptsX.push(bolt.x2);
+    ptsY.push(bolt.y2);
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const traceJagged = () => {
+    const traceMain = () => {
       ctx.beginPath();
-      ctx.moveTo(bolt.x1, bolt.y1);
-      for (let s = 1; s < segs; s += 1) {
-        const frac = s / segs;
-        const jitter = Math.sin(bolt.seed + s * 4.7) * Math.min(14, dist * 0.14);
-        ctx.lineTo(
-          bolt.x1 + dx * frac + nx * jitter,
-          bolt.y1 + dy * frac + ny * jitter
-        );
+      ctx.moveTo(ptsX[0], ptsY[0]);
+      for (let s = 1; s < ptsX.length; s += 1) {
+        ctx.lineTo(ptsX[s], ptsY[s]);
       }
-      ctx.lineTo(bolt.x2, bolt.y2);
     };
+
+    // Secondary forked electric branch off midpoint
+    const midIdx = Math.max(1, Math.floor(segs * 0.5));
+    const branchSign = Math.sin(bolt.seed * 2.3) >= 0 ? 1 : -1;
+    const branchLen = Math.min(28, dist * 0.28);
+    const bx1 = ptsX[midIdx];
+    const by1 = ptsY[midIdx];
+    const bx2 = bx1 + (dx / dist) * (branchLen * 0.55) + nx * branchSign * (branchLen * 0.58);
+    const by2 = by1 + (dy / dist) * (branchLen * 0.55) + ny * branchSign * (branchLen * 0.58);
+    const bx3 = bx2 + (dx / dist) * (branchLen * 0.45) + nx * branchSign * (branchLen * 0.25);
+    const by3 = by2 + (dy / dist) * (branchLen * 0.45) + ny * branchSign * (branchLen * 0.25);
 
     if (world.projectileOutlines) {
       ctx.globalAlpha = alpha * 0.52;
       ctx.strokeStyle = '#4ADE80';
-      ctx.lineWidth = 4.6;
-      traceJagged();
+      ctx.lineWidth = 5.6;
+      traceMain();
       ctx.stroke();
     }
 
-    ctx.globalAlpha = alpha * 0.9;
-    ctx.strokeStyle = bolt.overcharged ? '#6EE7B7' : '#38BDF8';
-    ctx.lineWidth = 2.6;
-    traceJagged();
+    // Outer electric cobalt/emerald plasma aura
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.strokeStyle = bolt.overcharged ? '#34D399' : '#0EA5E9';
+    ctx.lineWidth = 6.0;
+    traceMain();
     ctx.stroke();
 
+    // Crisp mid electric lightning channel + side fork
+    ctx.globalAlpha = alpha * 0.94;
+    ctx.strokeStyle = bolt.overcharged ? '#6EE7B7' : '#38BDF8';
+    ctx.lineWidth = 2.6;
+    traceMain();
+    ctx.stroke();
+
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(bx1, by1);
+    ctx.lineTo(bx2, by2);
+    ctx.lineTo(bx3, by3);
+    ctx.stroke();
+
+    // Razor white-hot lightning core
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = '#F0F9FF';
-    ctx.lineWidth = 1.1;
-    traceJagged();
+    ctx.lineWidth = 1.25;
+    traceMain();
     ctx.stroke();
+
+    // Bright electric node flash at destination target
+    ctx.fillStyle = '#F0F9FF';
+    ctx.beginPath();
+    ctx.arc(bolt.x2, bolt.y2, 3.4 * lifeFrac, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }
+}
+
+/**
+ * Draws Arc Spark as actual crackling forked lightning in flight from the very first frame!
+ */
+function renderLiveArcLightning(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  b: EngineWorldState['playerBullets'][number],
+  index: number,
+  isOvercharged: boolean,
+  fullDetail: boolean
+): void {
+  const cos = Math.cos(b.angle);
+  const sin = Math.sin(b.angle);
+  const nx = -sin;
+  const ny = cos;
+
+  // Bolt length stretches smoothly out of the muzzle up to 44px (52px overcharged)
+  const traveled = Math.hypot(b.x - b.originX, b.y - b.originY);
+  const maxLen = isOvercharged ? 52 : 42;
+  const boltLen = Math.max(14, Math.min(maxLen, traveled + 12));
+  const tailX = b.x - cos * boltLen;
+  const tailY = b.y - sin * boltLen;
+
+  // Crisp ~28Hz deterministic lightning crackle jitter
+  const tick = Math.floor(world.totalTime * 28) * 3.7 + b.vfxSeed + index * 1.3;
+  const segs = fullDetail ? 5 : 3;
+
+  const px: number[] = [tailX];
+  const py: number[] = [tailY];
+  for (let s = 1; s < segs; s += 1) {
+    const frac = s / segs;
+    // Taper amplitude near tail and head so the spear tracks cleanly along its hitbox
+    const env = Math.sin(frac * Math.PI);
+    const amp = (isOvercharged ? 8.2 : 6.4) * env;
+    const jitter = Math.sin(tick + s * 6.1) * amp;
+    px.push(tailX + cos * (boltLen * frac) + nx * jitter);
+    py.push(tailY + sin * (boltLen * frac) + ny * jitter);
+  }
+  px.push(b.x + cos * 6);
+  py.push(b.y + sin * 6);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const traceShaft = () => {
+    ctx.beginPath();
+    ctx.moveTo(px[0], py[0]);
+    for (let s = 1; s < px.length; s += 1) {
+      ctx.lineTo(px[s], py[s]);
+    }
+  };
+
+  // Optional friendly green outline halo
+  if (world.projectileOutlines) {
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.58)';
+    ctx.lineWidth = isOvercharged ? 6.4 : 5.2;
+    traceShaft();
+    ctx.stroke();
+  }
+
+  // Outer electric aura
+  ctx.strokeStyle = isOvercharged ? 'rgba(52, 211, 153, 0.42)' : 'rgba(14, 165, 233, 0.42)';
+  ctx.lineWidth = isOvercharged ? 6.8 : 5.4;
+  traceShaft();
+  ctx.stroke();
+
+  // Primary electric cyan/emerald lightning shaft
+  ctx.strokeStyle = isOvercharged ? '#6EE7B7' : '#38BDF8';
+  ctx.lineWidth = isOvercharged ? 3.0 : 2.3;
+  traceShaft();
+  ctx.stroke();
+
+  // Live crackling side-fork spur off mid-bolt
+  if (fullDetail && px.length >= 4) {
+    const fi = 2;
+    const fSign = Math.sin(tick * 1.7) >= 0 ? 1 : -1;
+    const fLen = isOvercharged ? 15 : 11.5;
+    const fx1 = px[fi];
+    const fy1 = py[fi];
+    const fx2 = fx1 + cos * (fLen * 0.52) + nx * fSign * (fLen * 0.56);
+    const fy2 = fy1 + sin * (fLen * 0.52) + ny * fSign * (fLen * 0.56);
+    const fx3 = fx2 + cos * (fLen * 0.48) + nx * fSign * (fLen * 0.2);
+    const fy3 = fy2 + sin * (fLen * 0.48) + ny * fSign * (fLen * 0.2);
+
+    ctx.strokeStyle = isOvercharged ? '#A7F3D0' : '#7DD3FC';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(fx1, fy1);
+    ctx.lineTo(fx2, fy2);
+    ctx.lineTo(fx3, fy3);
+    ctx.stroke();
+  }
+
+  // White-hot lightning filament core
+  ctx.strokeStyle = '#F0F9FF';
+  ctx.lineWidth = isOvercharged ? 1.45 : 1.15;
+  traceShaft();
+  ctx.stroke();
+
+  // Brief muzzle Tesla discharge tether during the first 65ms of launch!
+  if (fullDetail && b.age < 0.065 && traveled > 10 && traveled < 130) {
+    const tetherAlpha = 1 - b.age / 0.065;
+    const midX = (b.originX + tailX) * 0.5 + nx * Math.sin(tick * 2.3) * 6;
+    const midY = (b.originY + tailY) * 0.5 + ny * Math.sin(tick * 2.3) * 6;
+    ctx.globalAlpha *= tetherAlpha * 0.72;
+    ctx.strokeStyle = isOvercharged ? '#6EE7B7' : '#7DD3FC';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(b.originX, b.originY);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(tailX, tailY);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 function renderPlayerBullets(
@@ -1429,6 +1621,7 @@ function renderPlayerBullets(
   const overchargeSet = world.projectileOutlines
     ? atlas.playerOverchargedOutlined
     : atlas.playerOvercharged;
+  const fullDetail = world.activePlayerBulletCount <= 420;
 
   ctx.save();
   ctx.globalAlpha = world.playerProjectileOpacity;
@@ -1438,29 +1631,47 @@ function renderPlayerBullets(
     if (!b.active) continue;
 
     if (b.isShrapnel) {
-      // Crisp tapered splinter (crimson-ivory diamond for Soul-Shard Bone-Wisps, brass for Flak shrapnel)
+      // Crisp tapered splinter (spectral comet tail for Bone-Wisps, hot amber slag for Mortar, brass for Flak)
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.angle);
       if (b.projectileType === 'soul_lance') {
+        if (fullDetail) {
+          ctx.strokeStyle = 'rgba(253, 164, 175, 0.55)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-4, 0);
+          ctx.lineTo(-16, 0);
+          ctx.stroke();
+        }
         ctx.fillStyle = '#FDA4AF';
         ctx.beginPath();
-        ctx.moveTo(6.5, 0);
-        ctx.lineTo(0, -2.5);
-        ctx.lineTo(-4.8, 0);
-        ctx.lineTo(0, 2.5);
+        ctx.moveTo(7.0, 0);
+        ctx.lineTo(0, -2.7);
+        ctx.lineTo(-5.2, 0);
+        ctx.lineTo(0, 2.7);
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.arc(1, 0, 1.3, 0, Math.PI * 2);
+        ctx.arc(1.2, 0, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (b.projectileType === 'flare') {
+        // Bouncing molten slag ember from Magma Mortar
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(0.8, 0, 1.8, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.fillStyle = '#FDE68A';
         ctx.beginPath();
-        ctx.moveTo(5.5, 0);
-        ctx.lineTo(-3.5, -1.8);
-        ctx.lineTo(-3.5, 1.8);
+        ctx.moveTo(6.2, 0);
+        ctx.lineTo(-4.0, -2.0);
+        ctx.lineTo(-4.0, 2.0);
         ctx.closePath();
         ctx.fill();
       }
@@ -1482,7 +1693,7 @@ function renderPlayerBullets(
     if (isOvercharged) {
       // Keep Overcharged mega-shots clearly visible even when player projectile opacity is dialed down
       const ocAlpha = Math.max(0.84, world.playerProjectileOpacity);
-      const ringR = Math.max(10, b.radius * 1.45) + Math.min(3, b.overchargeLevel) * 1.6;
+      const ringR = Math.max(11, b.radius * 1.5) + Math.min(3, b.overchargeLevel) * 1.6;
       const pulse = 0.88 + Math.sin(world.totalTime * 18 + i) * 0.12;
       ctx.save();
       ctx.globalAlpha = ocAlpha;
@@ -1506,49 +1717,199 @@ function renderPlayerBullets(
       ctx.globalAlpha = Math.max(0.86, world.playerProjectileOpacity);
     }
 
-    if (b.projectileType === 'flak') {
-      // Circular stamp needs zero rotation matrix cost!
-      ctx.drawImage(stamp, b.x - half, b.y - half);
-    } else {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      if (b.projectileType === 'sawtooth') {
-        const spinRate = 16 + b.bounceStacks * 6;
-        ctx.rotate(b.age * spinRate);
-        if (b.bounceStacks > 0) {
-          // Subtle warm brass momentum halo showing active ricochet ramp stacks
-          ctx.strokeStyle = `rgba(254, 240, 138, ${0.3 + b.bounceStacks * 0.16})`;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.arc(0, 0, 9.5 + b.bounceStacks * 0.8, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      } else if (b.projectileType === 'glaive') {
-        ctx.rotate(b.age * (b.hasReversed ? -20 : 18));
-        if (b.hasReversed) {
-          // Warm ivory-gold halo signifying active +25% Return Cut pass
-          ctx.strokeStyle = 'rgba(254, 240, 138, 0.58)';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      } else if (b.projectileType === 'mine') {
-        const pulse = b.mineArmed ? 1 + Math.sin(b.age * 10) * 0.07 : 0.94;
-        ctx.scale(pulse, pulse);
-        ctx.rotate(b.age * 1.4);
-      } else if (b.projectileType === 'vortex') {
-        ctx.rotate(b.age * 9);
+    // --- LIVE PER-ARCHETYPE IDENTITY TRAILS & LIGHTNING ---
+    if (b.projectileType === 'arc') {
+      // Actual crackling forked lightning from frame 1!
+      renderLiveArcLightning(ctx, world, b, i, isOvercharged, fullDetail);
+    } else if (fullDetail) {
+      const cos = Math.cos(b.angle);
+      const sin = Math.sin(b.angle);
+      if (b.projectileType === 'rivet') {
+        // Velocity-stretched brass-gold ballistic tracer tail (grows as accelMult ramps!)
+        const accelBoost = Math.min(1, b.age / 0.35);
+        const tailLen = 15 + accelBoost * 14;
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.55)'
+          : `rgba(253, 224, 71, ${(0.34 + accelBoost * 0.24).toFixed(2)})`;
+        ctx.lineWidth = 2.1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+        ctx.lineTo(b.x - cos * (6 + tailLen), b.y - sin * (6 + tailLen));
+        ctx.stroke();
+      } else if (b.projectileType === 'flare') {
+        // Flickering layered magnesium flame comet plume
+        const wag = Math.sin(world.totalTime * 34 + b.vfxSeed) * 3.2;
+        const nx = -sin;
+        const ny = cos;
+        const tailLen = 22 + Math.sin(world.totalTime * 26 + i) * 4;
+        ctx.fillStyle = isOvercharged
+          ? 'rgba(52, 211, 153, 0.55)'
+          : 'rgba(249, 115, 22, 0.62)';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4 + nx * 3.8, b.y - sin * 4 + ny * 3.8);
+        ctx.lineTo(b.x - cos * tailLen + nx * wag, b.y - sin * tailLen + ny * wag);
+        ctx.lineTo(b.x - cos * 4 - nx * 3.8, b.y - sin * 4 - ny * 3.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.82)';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4 + nx * 2.0, b.y - sin * 4 + ny * 2.0);
+        ctx.lineTo(
+          b.x - cos * (tailLen * 0.58) + nx * (wag * 0.5),
+          b.y - sin * (tailLen * 0.58) + ny * (wag * 0.5)
+        );
+        ctx.lineTo(b.x - cos * 4 - nx * 2.0, b.y - sin * 4 - ny * 2.0);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.projectileType === 'flak') {
+        // Subtle flak smoke wisp + sputtering fuse tail behind the artillery shell
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 8, b.y - sin * 8);
+        ctx.lineTo(b.x - cos * 20, b.y - sin * 20);
+        ctx.stroke();
       } else if (b.projectileType === 'napalm') {
-        ctx.rotate(b.angle + Math.sin(b.age * 11) * 0.16);
+        // Wavy burning oil-wick trail behind tumbling canister
+        const nx = -sin;
+        const ny = cos;
+        const w1 = Math.sin(world.totalTime * 22 + b.vfxSeed) * 3.5;
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(52, 211, 153, 0.58)'
+          : 'rgba(234, 88, 12, 0.65)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+        ctx.quadraticCurveTo(
+          b.x - cos * 14 + nx * w1,
+          b.y - sin * 14 + ny * w1,
+          b.x - cos * 22 - nx * (w1 * 0.6),
+          b.y - sin * 22 - ny * (w1 * 0.6)
+        );
+        ctx.stroke();
       } else if (b.projectileType === 'mortar') {
-        ctx.rotate(b.age * 7);
-      } else {
-        ctx.rotate(b.angle);
+        // Molten volcanic slag wake behind lobbed mortar bomb
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.5)';
+        ctx.lineWidth = 3.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+        ctx.lineTo(b.x - cos * 20, b.y - sin * 20);
+        ctx.stroke();
+      } else if (b.projectileType === 'soul_lance') {
+        // Luminous crimson-rose spectral wake ribbon streaming behind crystal javelin
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(52, 211, 153, 0.55)'
+          : 'rgba(244, 63, 94, 0.58)';
+        ctx.lineWidth = 3.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 7, b.y - sin * 7);
+        ctx.lineTo(b.x - cos * 30, b.y - sin * 30);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 228, 230, 0.78)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 5, b.y - sin * 5);
+        ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
+        ctx.stroke();
       }
-      ctx.drawImage(stamp, -half, -half);
-      ctx.restore();
     }
+
+    // --- PRE-BAKED HIGH-DETAIL STAMP + DYNAMIC ROTATION/MOTION ---
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    if (b.projectileType === 'sawtooth') {
+      const spinRate = 18 + b.bounceStacks * 7;
+      ctx.rotate(b.age * spinRate);
+      if (fullDetail) {
+        // High-RPM circular blade blur arcs (heats up golden-orange with ricochet stacks!)
+        const blurColor =
+          b.bounceStacks >= 2
+            ? 'rgba(251, 146, 60, 0.78)'
+            : b.bounceStacks === 1
+              ? 'rgba(254, 240, 138, 0.62)'
+              : 'rgba(226, 232, 240, 0.36)';
+        ctx.strokeStyle = blurColor;
+        ctx.lineWidth = b.bounceStacks > 0 ? 1.8 : 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.4 + b.bounceStacks * 0.6, 0, Math.PI * 0.75);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.4 + b.bounceStacks * 0.6, Math.PI, Math.PI * 1.75);
+        ctx.stroke();
+      }
+    } else if (b.projectileType === 'glaive') {
+      ctx.rotate(b.age * (b.hasReversed ? -22 : 19));
+      if (fullDetail) {
+        // Spinning brass/ivory aerodynamic boomerang slipstream arcs
+        ctx.strokeStyle = b.hasReversed
+          ? 'rgba(254, 240, 138, 0.78)'
+          : 'rgba(212, 160, 72, 0.44)';
+        ctx.lineWidth = b.hasReversed ? 2.0 : 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.2, 0.15, 1.45);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 12.2, Math.PI + 0.15, Math.PI + 1.45);
+        ctx.stroke();
+      }
+    } else if (b.projectileType === 'mine') {
+      const pulse = b.mineArmed ? 1 + Math.sin(b.age * 10) * 0.06 : 0.94;
+      ctx.scale(pulse, pulse);
+      ctx.rotate(b.age * 1.2);
+    } else if (b.projectileType === 'vortex') {
+      ctx.rotate(b.age * 10);
+      if (fullDetail) {
+        // Orbiting cyan magnetic flux arcs around travelling dynamo orb
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.72)'
+          : 'rgba(125, 211, 252, 0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.5, 0, 1.2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.5, Math.PI, Math.PI + 1.2);
+        ctx.stroke();
+      }
+    } else if (b.projectileType === 'napalm') {
+      ctx.rotate(b.angle + Math.sin(b.age * 12) * 0.24);
+    } else if (b.projectileType === 'mortar') {
+      // Subtle parabolic lob-height swell mid-flight so Mortar feels genuinely lofted!
+      const lifeFrac = Math.min(1, b.age / Math.max(0.2, b.lifetime));
+      const lobScale = 0.9 + Math.sin(lifeFrac * Math.PI) * 0.28;
+      ctx.scale(lobScale, lobScale);
+      ctx.rotate(b.age * 7.5);
+    } else {
+      ctx.rotate(b.angle);
+    }
+
+    ctx.drawImage(stamp, -half, -half);
+
+    // Armed Clockwork Sky-Mine pulsing crimson-amber detonator lamp overlay
+    if (b.projectileType === 'mine') {
+      const blink = b.mineArmed ? 0.55 + 0.45 * Math.sin(world.totalTime * 14 + i) : 0.35;
+      ctx.fillStyle = b.mineArmed
+        ? `rgba(244, 63, 94, ${blink.toFixed(2)})`
+        : 'rgba(148, 163, 184, 0.75)';
+      ctx.beginPath();
+      ctx.arc(0, 0, b.mineArmed ? 2.8 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      if (b.mineArmed && blink > 0.72) {
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
 
     if (isOvercharged) {
       ctx.globalAlpha = prevAlpha;

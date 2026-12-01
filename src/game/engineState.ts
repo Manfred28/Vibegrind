@@ -30,7 +30,7 @@ export const FLOATING_TEXT_CAP = 70;
 export const MAX_FIRE_ZONES = 24;
 export const MAX_VORTEX_ZONES = 6;
 export const MAX_ACTIVE_MINES = 18;
-export const MAX_ARC_BOLTS = 28;
+export const MAX_ARC_BOLTS = 44;
 export const MAX_BLAST_RINGS = 24;
 export const MAX_WEB_SLOW_ZONES = 6;
 export const NAPALM_TICK_INTERVAL = 0.25;
@@ -75,6 +75,9 @@ export interface PlayerBullet {
   active: boolean;
   x: number;
   y: number;
+  originX: number;
+  originY: number;
+  vfxSeed: number;
   vx: number;
   vy: number;
   angle: number;
@@ -617,6 +620,9 @@ export function createInitialWorldState(): EngineWorldState {
       active: false,
       x: 0,
       y: 0,
+      originX: 0,
+      originY: 0,
+      vfxSeed: 0,
       vx: 0,
       vy: 0,
       angle: 0,

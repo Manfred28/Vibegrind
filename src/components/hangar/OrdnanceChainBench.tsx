@@ -13,6 +13,7 @@ import {
   KIND_ACCENTS,
   KIND_LABELS,
 } from './moduleFormatting';
+import { ProjectileIcon } from './ProjectileIcon';
 
 interface OrdnanceChainBenchProps {
   equippedWeapon: WeaponItem;
@@ -232,25 +233,34 @@ export function OrdnanceChainBench({
                   )}
                 </div>
 
-                {/* Module Name + Always-Visible Full Core & Bonus Stats */}
+                {/* Module Name + Fitting Projectile Icon + Always-Visible Full Core & Bonus Stats */}
                 {slottedMod && modMeta && formatted ? (
                   <div className="flex-1 flex flex-col justify-between mt-1 gap-1.5">
-                    <div>
-                      <div
-                        className={`text-xs font-semibold leading-tight ${
-                          slottedMod.rarity === 'standard'
-                            ? 'text-[#F4EFE6]'
-                            : modMeta.textClass
-                        }`}
-                      >
-                        {slottedMod.name}
-                      </div>
-                      <div className="text-[10px] mt-0.5 flex items-center gap-1 text-[#9AA5B8]">
-                        <span className={KIND_ACCENTS[slottedMod.kind]}>
-                          {KIND_LABELS[slottedMod.kind]}
-                        </span>
-                        <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span className={modMeta.textClass}>{modMeta.label}</span>
+                    <div className="flex items-start gap-2">
+                      {slottedMod.projectileType && (
+                        <ProjectileIcon
+                          type={slottedMod.projectileType}
+                          size={28}
+                          className="mt-0.5"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`text-xs font-semibold leading-tight ${
+                            slottedMod.rarity === 'standard'
+                              ? 'text-[#F4EFE6]'
+                              : modMeta.textClass
+                          }`}
+                        >
+                          {slottedMod.name}
+                        </div>
+                        <div className="text-[10px] mt-0.5 flex items-center gap-1 text-[#9AA5B8]">
+                          <span className={KIND_ACCENTS[slottedMod.kind]}>
+                            {KIND_LABELS[slottedMod.kind]}
+                          </span>
+                          <span aria-hidden="true" className="text-[#475569]">·</span>
+                          <span className={modMeta.textClass}>{modMeta.label}</span>
+                        </div>
                       </div>
                     </div>
 
@@ -315,6 +325,12 @@ export function OrdnanceChainBench({
               const inspectedMeta = RARITY_META[inspectedModule.rarity];
               return (
                 <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                  {inspectedModule.projectileType && (
+                    <ProjectileIcon
+                      type={inspectedModule.projectileType}
+                      size={22}
+                    />
+                  )}
                   <span
                     className={`font-semibold ${
                       inspectedModule.rarity === 'standard'
