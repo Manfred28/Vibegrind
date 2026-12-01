@@ -895,16 +895,26 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
             'heavy_brass',
             'arc_spark',
           ]
-        : [
-            'deadeye_lens',
-            'twin_barrel',
-            'soul_shard_lance',
-            'on_hit_trigger',
-            'arc_spark',
-            'on_kill_trigger',
-            'heavy_brass',
-            'flak_canister',
-          ];
+        : slots === 7
+          ? [
+              'deadeye_lens',
+              'twin_barrel',
+              'soul_shard_lance',
+              'on_hit_trigger',
+              'sawtooth_disc',
+              'on_bounce_trigger',
+              'arc_spark',
+            ]
+          : [
+              'deadeye_lens',
+              'twin_barrel',
+              'soul_shard_lance',
+              'on_hit_trigger',
+              'heavy_brass',
+              'sawtooth_disc',
+              'on_bounce_trigger',
+              'arc_spark',
+            ];
     for (let i = 0; i < slots; i += 1) {
       openSlots[i] = createModuleItem(chainTemplate[i], modRarity, false, gearLevel);
     }

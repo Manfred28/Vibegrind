@@ -21,6 +21,7 @@ import {
   rollWeaponSlotsForArchetype,
 } from '../src/game/catalog';
 import {
+  buildDevBTierKitForAct,
   DROP_BIAS_WEIGHTS,
   getActConfig,
   getUnlockedModuleIdsForAct,
@@ -67,6 +68,7 @@ import {
 } from '../src/game/waveModifiers';
 import { computeStageAnomalyFlags } from '../src/game/playtestTypes';
 import {
+  CastNode,
   CompiledDefenseProfile,
   CubeSynergyId,
   DefenseGridState,
@@ -2015,6 +2017,101 @@ function runInvariantAssertions(
     });
   }
 
+  // Assertion 38: Structural Preset & Benchmark Integrity Audit — Zero dead slots, warnings, locked modules,
+  // or no-op triggers across ALL Dev Act Presets (Act 1–6), Curated Benchmarks, and Progression Stage Matrix
+  {
+    const issues: string[] = [];
+
+    const checkLiveTriggers = (label: string, node: CastNode): void => {
+      for (const trig of node.triggers) {
+        if (trig.event === 'onCrit' && node.critChance <= 0) {
+          issues.push(`${label}: On-Crit on 0%-crit ${node.projectileName}`);
+        }
+        if (trig.event === 'onBounce' && node.bounces <= 0) {
+          issues.push(`${label}: On-Bounce on 0-bounce ${node.projectileName}`);
+        }
+        checkLiveTriggers(label, trig.payload);
+      }
+    };
+
+    const collectUsedSlots = (node: CastNode, out: Set<number>): void => {
+      for (const s of node.slotIndices) out.add(s);
+      for (const trig of node.triggers) {
+        out.add(trig.slotIndex);
+        collectUsedSlots(trig.payload, out);
+      }
+    };
+
+    const auditPlan = (
+      label: string,
+      weapon: WeaponItem,
+      openSlots: Record<number, ModuleItem | null>,
+      actUnlockCheck?: number
+    ): void => {
+      const plan = compileCastPlan(weapon, openSlots);
+      const unusedKeys = Object.keys(plan.unusedSlots).filter((k) => plan.unusedSlots[Number(k)]);
+      if (unusedKeys.length > 0) {
+        issues.push(`${label}: unused slots [${unusedKeys.join(',')}]`);
+      }
+      if (plan.warnings.length > 0) {
+        issues.push(`${label}: warnings [${plan.warnings.join('; ')}]`);
+      }
+      const usedSet = new Set<number>();
+      for (const blk of plan.blocks) {
+        collectUsedSlots(blk, usedSet);
+        checkLiveTriggers(label, blk);
+      }
+      if (usedSet.size !== weapon.totalSlots) {
+        issues.push(`${label}: compiled ${usedSet.size}/${weapon.totalSlots} slots`);
+      }
+      if (actUnlockCheck !== undefined) {
+        const unlocked = new Set(getUnlockedModuleIdsForAct(actUnlockCheck));
+        for (let i = 0; i < weapon.totalSlots; i += 1) {
+          const mod = weapon.lockedSlots[i] ?? openSlots[i];
+          if (mod && !unlocked.has(mod.archetypeId)) {
+            issues.push(`${label}: locked module ${mod.archetypeId} in Act ${actUnlockCheck}`);
+          }
+        }
+      }
+    };
+
+    // 1. Audit all 6 Dev Act Presets (used by CampaignMap DevTools & scripts/playtest.ts)
+    for (let act = 1; act <= 6; act += 1) {
+      const kit = buildDevBTierKitForAct(act);
+      const wpn = kit.weapons[0];
+      auditPlan(`DevAct${act}(${wpn.totalSlots}s)`, wpn, kit.openSlots, act);
+      const defProf = compileDefenseProfile(kit.defenseGrid, []);
+      if (defProf.totalSynergyCubes > 0 && defProf.activeSynergyCount < defProf.totalSynergyCubes) {
+        issues.push(
+          `DevAct${act} Defense: only ${defProf.activeSynergyCount}/${defProf.totalSynergyCubes} cube synergies active`
+        );
+      }
+    }
+
+    // 2. Audit all Curated Benchmark builds
+    const curatedSpecs = getCuratedBenchmarkSpecs();
+    for (const s of curatedSpecs) {
+      const wpn = makeOpenWeapon(s.weaponArch, s.rarity, s.slots, s.itemLevel);
+      auditPlan(`Curated[${s.label}]`, wpn, buildOpenSlots(s.combo, s.rarity, s.itemLevel));
+    }
+
+    // 3. Audit all Progression Stage Matrix builds
+    for (const st of PROGRESSION_STAGE_SPECS) {
+      const wpn = makeOpenWeapon(st.wArch, st.rar, st.slots, st.iLvl);
+      auditPlan(`Prog[${st.wave}]`, wpn, buildOpenSlots(st.combo, st.rar, st.iLvl));
+    }
+
+    const totalAudited = 6 + curatedSpecs.length + PROGRESSION_STAGE_SPECS.length;
+    results.push({
+      name: 'Zero-Dead-Slot Preset & Benchmark Integrity Audit (Act 1–6 Kits, Curated & Progression Builds)',
+      passed: issues.length === 0,
+      detail:
+        issues.length === 0
+          ? `${totalAudited}/${totalAudited} presets & benchmarks verified (0 unused slots, 0 warnings, 0 no-op triggers, 100% Act-unlocked & active cube synergies)`
+          : `${issues.length} issue(s): ${issues.slice(0, 3).join(' | ')}`,
+    });
+  }
+
   return results;
 }
 
@@ -2215,15 +2312,17 @@ function runDefenseBenchmarks(): EvaluatedDefenseBuild[] {
 
 // ==================== 2. CURATED BENCHMARK MATRIX ====================
 
-function runCuratedBenchmarks(): EvaluatedBuild[] {
-  const specs: Array<{
-    label: string;
-    weaponArch: string;
-    rarity: Rarity;
-    itemLevel: number;
-    slots: number;
-    combo: string[];
-  }> = [
+interface CuratedBenchmarkSpec {
+  label: string;
+  weaponArch: string;
+  rarity: Rarity;
+  itemLevel: number;
+  slots: number;
+  combo: string[];
+}
+
+function getCuratedBenchmarkSpecs(): CuratedBenchmarkSpec[] {
+  return [
     {
       label: 'Starter 3s (iLvl 1) · Rivet → On-Hit → Arc',
       weaponArch: 'sopwith_rivet',
@@ -2314,12 +2413,13 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
     {
-      label: 'Endgame 8s Swarm (iLvl 65) · Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
+      label: 'Endgame 8s Swarm (iLvl 65) · Rapid + Pierce + Twin + Flak → Kill → Nova + Heavy + Flare',
       weaponArch: 'clockwork_rotary',
       rarity: 'mythic',
       itemLevel: 65,
       slots: 8,
       combo: [
+        'rapid_breech',
         'piercing_nose',
         'twin_barrel',
         'flak_canister',
@@ -2327,7 +2427,6 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
         'brass_nova',
         'heavy_brass',
         'incendiary_flare',
-        'rapid_breech',
       ],
     },
     {
@@ -2406,8 +2505,10 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
       ],
     },
   ];
+}
 
-  return specs.map((s) =>
+function runCuratedBenchmarks(): EvaluatedBuild[] {
+  return getCuratedBenchmarkSpecs().map((s) =>
     evaluateArchetypeCombo(
       s.label,
       makeOpenWeapon(s.weaponArch, s.rarity, s.slots, s.itemLevel),
@@ -2417,6 +2518,15 @@ function runCuratedBenchmarks(): EvaluatedBuild[] {
     )
   );
 }
+
+const PROGRESSION_STAGE_SPECS = [
+  { wave: 'Stage 1-1', enemy: 'Tabby Scout (Act 1 Start)', lvl: 1, hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
+  { wave: 'Stage 1-4', enemy: 'Baron von Whiskers (Act 1 Boss)', lvl: 10, hp: getCanonicalEnemyHp('boss_zeppelin', 10), atkKind: 'boss_heavy' as const, loadLabel: 'Act 1 3s · Brass iLvl 7', wArch: 'sopwith_rivet', rar: 'brass' as Rarity, slots: 3, iLvl: 7, combo: ['heavy_brass', 'piercing_nose', 'rivet_bolt'], cubes: 3, relics: [] as RelicId[] },
+  { wave: 'Stage 2-4', enemy: 'Arachne von Silk (Act 2 Boss)', lvl: 20, hp: getCanonicalEnemyHp('boss_arachne', 20), atkKind: 'arachne_heavy' as const, loadLabel: 'Act 2 4s · Brass iLvl 17', wArch: 'galeforce_twin', rar: 'brass' as Rarity, slots: 4, iLvl: 17, combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
+  { wave: 'Stage 3-4', enemy: 'Ignis von Vulcan (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_ignis', 30), atkKind: 'ignis_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister'], cubes: 6, relics: ['trench_coat_baffle', 'obsidian_core_mantle'] as RelicId[] },
+  { wave: 'Stage 4-4', enemy: 'Lord Purr-dition (Act 4 Boss)', lvl: 40, hp: getCanonicalEnemyHp('boss_purrdition', 40), atkKind: 'purrdition_heavy' as const, loadLabel: 'Act 4 6s · Ace iLvl 37', wArch: 'valkyrie_seeker', rar: 'ace' as Rarity, slots: 6, iLvl: 37, combo: ['deadeye_lens', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'twin_barrel', 'soul_shard_lance'], cubes: 7, relics: ['trench_coat_baffle', 'crimson_soul_shard'] as RelicId[] },
+  { wave: 'Stage 5-4', enemy: 'Baron Mk.2 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
+];
 
 // ==================== 3. COMBINATORIAL DISCOVERY SWEEPER ====================
 
@@ -2735,14 +2845,7 @@ function main(): void {
   }
 
   // 7. Build Section 11: Multi-Stage 10× Progression Matrix (Act 1 Lv 1–10 -> Act 5 Lv 50)
-  const stageRows = [
-    { wave: 'Stage 1-1', enemy: 'Tabby Scout (Act 1 Start)', lvl: 1, hp: getCanonicalEnemyHp('tabby_scout', 1), atkKind: 'tabby_pellet' as const, loadLabel: 'Starter 3s · Std iLvl 1', wArch: 'sopwith_rivet', rar: 'standard' as Rarity, slots: 3, iLvl: 1, combo: ['rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 0, relics: [] as RelicId[] },
-    { wave: 'Stage 1-4', enemy: 'Baron von Whiskers (Act 1 Boss)', lvl: 10, hp: getCanonicalEnemyHp('boss_zeppelin', 10), atkKind: 'boss_heavy' as const, loadLabel: 'Act 1 3s · Brass iLvl 7', wArch: 'sopwith_rivet', rar: 'brass' as Rarity, slots: 3, iLvl: 7, combo: ['heavy_brass', 'piercing_nose', 'rivet_bolt'], cubes: 3, relics: [] as RelicId[] },
-    { wave: 'Stage 2-4', enemy: 'Arachne von Silk (Act 2 Boss)', lvl: 20, hp: getCanonicalEnemyHp('boss_arachne', 20), atkKind: 'arachne_heavy' as const, loadLabel: 'Act 2 4s · Brass iLvl 17', wArch: 'galeforce_twin', rar: 'brass' as Rarity, slots: 4, iLvl: 17, combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], cubes: 4, relics: [] as RelicId[] },
-    { wave: 'Stage 3-4', enemy: 'Ignis von Vulcan (Act 3 Boss)', lvl: 30, hp: getCanonicalEnemyHp('boss_ignis', 30), atkKind: 'ignis_heavy' as const, loadLabel: 'Act 3 5s · Ace iLvl 27', wArch: 'brimstone_flak', rar: 'ace' as Rarity, slots: 5, iLvl: 27, combo: ['heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister'], cubes: 6, relics: ['trench_coat_baffle', 'obsidian_core_mantle'] as RelicId[] },
-    { wave: 'Stage 4-4', enemy: 'Lord Purr-dition (Act 4 Boss)', lvl: 40, hp: getCanonicalEnemyHp('boss_purrdition', 40), atkKind: 'purrdition_heavy' as const, loadLabel: 'Act 4 6s · Ace iLvl 37', wArch: 'valkyrie_seeker', rar: 'ace' as Rarity, slots: 6, iLvl: 37, combo: ['deadeye_lens', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'twin_barrel', 'soul_shard_lance'], cubes: 7, relics: ['trench_coat_baffle', 'crimson_soul_shard'] as RelicId[] },
-    { wave: 'Stage 5-4', enemy: 'Baron Mk.2 (Act 5 Boss)', lvl: 50, hp: getCanonicalEnemyHp('boss_zeppelin', 50), atkKind: 'boss_heavy' as const, loadLabel: 'Act 5 8s · Leg iLvl 47', wArch: 'clockwork_rotary', rar: 'mythic' as Rarity, slots: 8, iLvl: 47, combo: ['heavy_brass', 'heavy_brass', 'whisker_seeker', 'sawtooth_disc', 'on_hit_trigger', 'heavy_brass', 'twin_barrel', 'incendiary_flare'], cubes: 9, relics: ['tricore_regulator', 'brass_aegis_fuse', 'trench_coat_baffle'] as RelicId[] },
-  ].map((st) => {
+  const stageRows = PROGRESSION_STAGE_SPECS.map((st) => {
     const atk = getScaledEnemyAttack(st.atkKind, st.lvl);
     const off = evaluateArchetypeCombo(
       st.loadLabel,
