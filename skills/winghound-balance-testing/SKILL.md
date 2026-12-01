@@ -1,16 +1,16 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.2.0
-last_revised_game_version: 1.6.0
+skill_version: 1.3.0
+last_revised_game_version: 1.7.0
 revision_staleness_threshold: 3
-last_revised_date: 2026-11-30
+last_revised_date: 2026-12-01
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.2.0`  
-> **Last Revised at Game Balance Version**: `1.6.0` (`2026-11-30`)  
+> **Skill Version**: `1.3.0`  
+> **Last Revised at Game Balance Version**: `1.7.0` (`2026-12-01`)  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
 ---
@@ -95,18 +95,19 @@ When running an interactive headless-browser agent against the live Vite app:
 
 ## 5. Loot Economy & Sky Event Guardrails
 
-* **Baseline Drop Rate:** Target **`~1.0–2.0` total drops/stage** (`1.4–1.9` expected mean across regular + elite + guaranteed finale spoil).
+* **Baseline Drop Rate & Category Split:** Target **`~1.0–2.0` total drops/stage** (`1.4–1.9` expected mean) with **Modules (~53% avg) > Power Cubes (~32.5% avg) > Weapon Chassis (~14.5% avg)** plus 4-drop Trigger drought protection.
 * **Strict Weapon Cap:** `weapon.itemLevel <= areaLevel` on **every** drop source (regular, elite, miniboss, act boss, treasure cat, event bonus caches). Modules/Cubes retain capped `+1` (Miniboss) / `+1–2` (Act Boss) iLvl finale chase rolls.
-* **Boss Relic Scarcity:** `0%` from non-bosses; `<= 10%` (`8%` canonical) independent roll on Act Boss kills.
+* **Tabled Systems (`0%` Natural Drops):** Defensive Relics (`BOSS_RELIC_DROP_CHANCE = 0`) and Legendary (`mythic`) tier (`0%` drop weight; Ace-Grade ceiling) are tabled pending future single-relic and unique-effect reworks (`BACKLOG.md`).
 * **Sky Event Cadence & Unlocks:**
   * **Act 1:** Disabled (`0` events).
   * **Act 2:** `Hold the Line`, `Treasure Cat`.
   * **Act 3:** Adds `Ace Squadron`, `Flak Barrage`.
   * **Act 4+:** Adds `360° Swarm` (full roster).
-  * **Max 1 Event Per Stage** (`stageModifierTriggered` latch); finale waves are always pure; `~12%` per eligible wave (`~20–32%` of Act 2+ stages).
+  * **Max 1 Event Per Stage** (`stageModifierTriggered` latch); finale waves are always pure; `~18%` per eligible wave (`~30–38%` of Act 2+ stages).
 * **Event-Aware `LOOT_FLOOD` & Quality-Over-Quantity Rule:**
   * Clean stage (no Sky Event): `> 3` drops flags `LOOT_FLOOD`.
   * Rare Sky Event stage (`waveEvents.length > 0`): up to **4 drops** is acceptable (`> 4` flags `LOOT_FLOOD`). Prefer rewarding Sky Events via **higher rarity luck & Ace caches** rather than inflating raw drop quantity multipliers.
+* **Act-Aware Build Evaluator:** `evaluateBuildForAct(plan, weapon, actNumber)` grades builds (`D`–`S+`) against Act-scaled Boss HP (`28s` B-tier TTK baseline), and run telemetry (`PlaytestStageRecord`) records `damageDealt`, `damageTakenRaw/Hull/Shield`, `drops`, `buildTier`, and `buildDps`.
 
 ---
 
@@ -151,3 +152,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | `1.0.0` | `1.4.0` | `2026-11-29` | Initial codification of Winghound balance-testing values, Act 1–4 target progression curve, handicapped bot & browser-agent rules, event-aware `LOOT_FLOOD` thresholds (`>3` clean / `>4` event), and version-drift self-audit protocol (`>= 3` versions). |
 | `1.1.0` | `1.5.0` | `2026-11-30` | Self-audit for 10× gradual level scaling (`Act 1: Lv 1–10`, `Act 2: Lv 11–20`, `Act 3: Lv 21–30` with `+1, +4, +7, +10` stage steps); updated monotonicity rubric (`+5 iLvl > +1 Rarity`), `+1–2` max finale chase rolls, and rescaled `act_matched_b` & anomaly delta thresholds. |
 | `1.2.0` | `1.6.0` | `2026-11-30` | Added unique Act 3 (`The Molten Core`, Boss Ignis von Vulcan) & Act 4 (`The Ashen Sanctum`, Boss Lord Purr-dition) progression targets, Act 5+ 4-biome escalation cycle (`Mk.2`/`Mk.3`), `43` scalable archetype coverage (`Soul-Shard Lance`, `On Bounce`, `Magma Mortar`, `Thermal Overpressure`), and Rune Seal / Bone-Cage playtest fidelity. |
+| `1.3.0` | `1.7.0` | `2026-12-01` | Codified additive `+Dmg%` × true multiplicative `<1` penalty damage math, stackable Homing angular deflection cap, diminishing-returns Magneto-Snare vortex, reduced weapon drop weights (~14.5% avg) with trigger drought protection, `18%` wave event cadence, tabled Relics/Legendaries (`0%` drops), Act 2/4 enemy upgrades (longer Skitter dash, faster Rakan-hiss, Scratcher Claw-Chain Hook, Purr-dition Crimson Smash), Act-aware Build Evaluator, and full damage/drop telemetry export. |

@@ -9,7 +9,8 @@ import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { useCallback } from 'react';
-import { isStageUnlocked } from './game/campaign';
+import { evaluateBuildForAct } from './game/balanceAnalyzer';
+import { isStageUnlocked, StageConfig } from './game/campaign';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
@@ -23,38 +24,47 @@ export default function App() {
     toggleMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
+    markTutorialCompleted,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
   const playtestLog = usePlaytestLogger();
 
-  const getLoadoutTelemetryMeta = useCallback(() => {
-    const slottedModules = [
-      ...Object.values(loadout.equippedWeapon.lockedSlots),
-      ...Object.values(loadout.openSlots),
-    ].filter((m): m is NonNullable<typeof m> => m !== null && m !== undefined);
-    const slottedCubes = loadout.defenseGrid.cells.filter((c) => c !== null);
-    const allLevels = [
-      loadout.equippedWeapon.itemLevel,
-      ...slottedModules.map((m) => m.itemLevel),
-      ...slottedCubes.map((c) => c.itemLevel),
-    ];
-    const avgLoadoutIlvl =
-      allLevels.reduce((s, n) => s + n, 0) / Math.max(1, allLevels.length);
-    const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
-    return {
-      loadoutSummary,
-      weaponIlvl: loadout.equippedWeapon.itemLevel,
-      avgLoadoutIlvl,
-    };
-  }, [
-    loadout.defenseGrid.cells,
-    loadout.equippedWeapon.itemLevel,
-    loadout.equippedWeapon.lockedSlots,
-    loadout.equippedWeapon.name,
-    loadout.equippedWeapon.totalSlots,
-    loadout.openSlots,
-  ]);
+  const getLoadoutTelemetryMeta = useCallback(
+    (stage: StageConfig) => {
+      const slottedModules = [
+        ...Object.values(loadout.equippedWeapon.lockedSlots),
+        ...Object.values(loadout.openSlots),
+      ].filter((m): m is NonNullable<typeof m> => m !== null && m !== undefined);
+      const slottedCubes = loadout.defenseGrid.cells.filter((c) => c !== null);
+      const allLevels = [
+        loadout.equippedWeapon.itemLevel,
+        ...slottedModules.map((m) => m.itemLevel),
+        ...slottedCubes.map((c) => c.itemLevel),
+      ];
+      const avgLoadoutIlvl =
+        allLevels.reduce((s, n) => s + n, 0) / Math.max(1, allLevels.length);
+      const actEval = evaluateBuildForAct(
+        loadout.castPlan,
+        loadout.equippedWeapon,
+        stage.actNumber
+      );
+      const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
+      return {
+        loadoutSummary,
+        weaponIlvl: loadout.equippedWeapon.itemLevel,
+        avgLoadoutIlvl,
+        buildTier: actEval.tier,
+        buildDps: actEval.singleTargetDps,
+      };
+    },
+    [
+      loadout.castPlan,
+      loadout.defenseGrid.cells,
+      loadout.equippedWeapon,
+      loadout.openSlots,
+    ]
+  );
 
   const run = useWinghoundEngine({
     visualSettings,
@@ -72,11 +82,29 @@ export default function App() {
     onRecordStageTelemetry: playtestLog.recordStage,
   });
 
+  const handleOpenHangarMidRun = useCallback(() => {
+    if (
+      !saved.tutorialCompleted &&
+      run.hud.stageId === 'act1-1' &&
+      run.hud.lootCollectedCount > 0
+    ) {
+      markTutorialCompleted();
+    }
+    run.openHangarMidRun();
+  }, [
+    markTutorialCompleted,
+    run,
+    saved.tutorialCompleted,
+  ]);
+
   const canLaunchSelectedFromPreflight = isStageUnlocked(
     run.currentSelectedStage,
     loadout.highestUnlockedAct,
     loadout.clearedStageIds
   );
+
+  const showStageOneTutorial =
+    !saved.tutorialCompleted && !loadout.clearedStageIds.includes('act1-1');
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
@@ -127,7 +155,7 @@ export default function App() {
             castPlan={loadout.castPlan}
             defenseProfile={loadout.defenseProfile}
             cargoCount={loadout.cargo.length}
-            defenseCargoCount={loadout.cubeCargo.length + loadout.relicCargo.length}
+            defenseCargoCount={loadout.cubeCargo.length}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}
@@ -158,13 +186,15 @@ export default function App() {
           touchFocus={run.touchFocus}
           toasts={run.toasts}
           visualSettings={visualSettings}
-          onOpenHangar={run.openHangarMidRun}
+          onOpenHangar={handleOpenHangarMidRun}
           onTogglePause={run.togglePause}
           onToggleMute={toggleMute}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}
           onToggleTouchFocus={run.toggleTouchFocus}
           onFinishBossLootEarly={run.finishBossLootEarly}
+          showTutorial={showStageOneTutorial}
+          onSkipTutorial={markTutorialCompleted}
         />
       )}
 
@@ -241,6 +271,9 @@ export default function App() {
           onRetryStage={run.retryActiveStage}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
+          onExportStatsMd={playtestLog.exportMarkdown}
+          onExportStatsJson={playtestLog.exportJson}
+          playtestRecordCount={playtestLog.recordCount}
         />
       )}
     </main>

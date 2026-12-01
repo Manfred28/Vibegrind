@@ -220,6 +220,26 @@ export function CampaignMap({
 
             <button
               type="button"
+              disabled={playtestRecordCount === 0}
+              onClick={onExportPlaytestMd}
+              title={
+                playtestRecordCount > 0
+                  ? `Export ${playtestRecordCount} logged stage run(s) as Markdown`
+                  : 'Complete a stage to export run stats'
+              }
+              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#131924] hover:bg-[#1B2435] disabled:opacity-45 disabled:cursor-not-allowed border border-[#2A3448] hover:border-emerald-400/75 text-xs font-semibold text-[#CBD5E1] hover:text-[#F4EFE6] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Export Stats</span>
+              {playtestRecordCount > 0 && (
+                <span className="font-mono-tabular text-emerald-300">
+                  ({playtestRecordCount})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setShowTools((prev) => !prev);
                 setConfirmReset(false);

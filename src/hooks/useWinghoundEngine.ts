@@ -87,10 +87,12 @@ export interface UseWinghoundEngineParams {
   ) => Omit<PickupToast, 'id' | 'timestamp'>;
   clearStageLootLog: () => void;
   recordStageClear: (stage: StageConfig, stats: RunStats) => void;
-  getLoadoutTelemetryMeta: () => {
+  getLoadoutTelemetryMeta: (stage: StageConfig) => {
     loadoutSummary: string;
     weaponIlvl: number;
     avgLoadoutIlvl: number;
+    buildTier?: string;
+    buildDps?: number;
   };
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
@@ -200,7 +202,10 @@ export function useWinghoundEngine({
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           onRecordTelemetryRef.current(
-            engine.buildStageTelemetry('death', getLoadoutMetaRef.current())
+            engine.buildStageTelemetry(
+              'death',
+              getLoadoutMetaRef.current(activeStageRef.current)
+            )
           );
         }
         setEndStats(stats);
@@ -212,7 +217,10 @@ export function useWinghoundEngine({
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           onRecordTelemetryRef.current(
-            engine.buildStageTelemetry('clear', getLoadoutMetaRef.current())
+            engine.buildStageTelemetry(
+              'clear',
+              getLoadoutMetaRef.current(activeStageRef.current)
+            )
           );
         }
         recordStageClearRef.current(activeStageRef.current, stats);
@@ -340,7 +348,10 @@ export function useWinghoundEngine({
     ) {
       telemetryLoggedForStageRef.current = true;
       onRecordTelemetryRef.current(
-        engineRef.current.buildStageTelemetry('retreat', getLoadoutMetaRef.current())
+        engineRef.current.buildStageTelemetry(
+          'retreat',
+          getLoadoutMetaRef.current(activeStageRef.current)
+        )
       );
     }
     engineRef.current?.setPaused(true);

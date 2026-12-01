@@ -22,6 +22,7 @@ function loadSavedProgress(): SavedProgress {
     muted: false,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
+    tutorialCompleted: false,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -33,6 +34,7 @@ function loadSavedProgress(): SavedProgress {
       muted: Boolean(parsed.muted),
       projectileOutlines: Boolean(parsed.projectileOutlines),
       playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
+      tutorialCompleted: Boolean(parsed.tutorialCompleted),
     };
   } catch {
     return defaults;
@@ -166,6 +168,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.tutorialCompleted) return prev;
+      const next = { ...prev, tutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   return {
     saved,
     visualSettings,
@@ -173,5 +184,6 @@ export function useSavedProgress() {
     toggleMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
+    markTutorialCompleted,
   };
 }

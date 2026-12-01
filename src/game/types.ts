@@ -171,11 +171,13 @@ export interface ModuleItem {
   maxBounceTriggers?: number;
   // Modifier stats
   applyDirection?: 'forward' | 'backward'; // default 'forward' — strictly affects next projectile unless explicitly backward
-  damageMult?: number;
+  damageMult?: number; // >=1 contributes to additive +Dmg% pool; <1 applies as true multiplicative penalty
+  bonusDamageAdd?: number; // rolled additive +Dmg% affix (always summed into additive +Dmg% pool)
   speedMult?: number;
   pierceAdd?: number;
   bounceAdd?: number;
-  homingAdd?: number; // rad/s turn rate
+  homingAdd?: number; // rad/s gentle turn rate (stackable)
+  homingMaxTurnDeg?: number; // max total angular deflection per shot in degrees (stackable)
   spreadAddDeg?: number;
   spreadMult?: number;
   critChanceAdd?: number;
@@ -238,6 +240,7 @@ export interface CastNode {
   pierce: number;
   bounces: number;
   homing: number;
+  homingMaxTurnRad: number;
   spreadDeg: number;
   explosionRadius: number;
   // Resolved projectile signature parameters (0 when unused)
@@ -509,6 +512,14 @@ export interface HudSnapshot {
   pendingStageLootCount: number;
 }
 
+export interface RunDropSummary {
+  kind: 'weapon' | 'module' | 'cube' | 'relic';
+  itemLevel: number;
+  rarity: Rarity;
+  label: string;
+  collected: boolean;
+}
+
 export interface RunStats {
   waveReached: number;
   kills: number;
@@ -522,6 +533,14 @@ export interface RunStats {
   actNumber?: number;
   stageIndex?: number;
   stageCleared?: boolean;
+  durationSec?: number;
+  damageDealt?: number;
+  damageTakenRaw?: number;
+  damageTakenHull?: number;
+  damageTakenShield?: number;
+  hitsTaken?: number;
+  evades?: number;
+  drops?: RunDropSummary[];
 }
 
 export interface CampaignSaveState {
@@ -553,4 +572,5 @@ export interface SavedProgress {
   muted: boolean;
   projectileOutlines: boolean;
   playerProjectileOpacity: number;
+  tutorialCompleted: boolean;
 }

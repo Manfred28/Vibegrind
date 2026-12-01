@@ -79,7 +79,8 @@ function getSingleTargetContactFactor(node: CastNode): number {
   }
 
   if (node.homing > 0) {
-    const homingLift = Math.min(1, node.homing / 5.5);
+    const turnRad = node.homingMaxTurnRad > 0 ? node.homingMaxTurnRad : node.homing * 0.25;
+    const homingLift = Math.min(1, turnRad / (Math.PI * 0.5));
     factor = factor + (0.94 - factor) * homingLift * 0.85;
   } else if (node.bounces > 0 && node.pattern === 'ring') {
     factor = Math.min(0.52, factor + 0.07 * Math.min(2, node.bounces));
@@ -99,7 +100,9 @@ function getSwarmContactFactor(node: CastNode): number {
   }
 
   if (node.homing > 0) {
-    factor = Math.min(0.98, factor + 0.14);
+    const turnRad = node.homingMaxTurnRad > 0 ? node.homingMaxTurnRad : node.homing * 0.25;
+    const homingLift = Math.min(1, turnRad / (Math.PI * 0.45));
+    factor = Math.min(0.98, factor + 0.14 * homingLift);
   }
   if (node.bounces > 0) {
     factor = Math.min(0.98, factor + 0.06 * Math.min(2, node.bounces));
@@ -803,3 +806,82 @@ export function evaluateCastPlan(
     warnings: plan.warnings,
   };
 }
+
+export interface ActBuildEvaluation {
+  actNumber: number;
+  actBossHp: number;
+  singleTargetDps: number;
+  swarmDps: number;
+  targetSingleDps: number;
+  targetSwarmDps: number;
+  ratioToActTarget: number;
+  actBossTtkSec: number;
+  tier: PowerTier;
+  verdictLabel: string;
+  primaryRole: ComboMetrics['primaryRole'];
+}
+
+function getActBossKind(actNumber: number): 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' {
+  if (actNumber <= 1) return 'boss_zeppelin';
+  if (actNumber === 2) return 'boss_arachne';
+  if (actNumber === 3) return 'boss_ignis';
+  return 'boss_purrdition';
+}
+
+/**
+ * Evaluates a live player CastPlan + Weapon (with real iLvl, rarity, and rolled affixes)
+ * directly against the selected Act's scaled Boss HP & Swarm clear benchmarks.
+ * Target B-tier baseline: ~28s Act Boss TTK.
+ */
+export function evaluateBuildForAct(
+  plan: CastPlan,
+  weapon: WeaponItem,
+  actNumber: number
+): ActBuildEvaluation {
+  const safeAct = Math.max(1, Math.floor(actNumber));
+  const metrics = evaluateCastPlan(plan, weapon);
+  const bossLevel = safeAct * 10;
+  const actBossHp = getCanonicalEnemyHp(getActBossKind(safeAct), bossLevel, false);
+
+  // Target B-tier baseline = 28s Act Boss TTK; swarm pack benchmark = 2.0x single target
+  const targetSingleDps = Math.max(95, Math.round(actBossHp / 28));
+  const targetSwarmDps = Math.round(targetSingleDps * 2.0);
+  const singleRatio = metrics.singleTargetDps / targetSingleDps;
+  const swarmRatio = metrics.swarmDps / targetSwarmDps;
+  // Weighted blend: single-target boss throughput carries 65%, swarm clear 35%
+  const ratio = singleRatio * 0.65 + swarmRatio * 0.35;
+
+  let tier: PowerTier = 'D';
+  let verdictLabel = 'Underpowered';
+  if (ratio >= 2.8) {
+    tier = 'S+';
+    verdictLabel = 'Overkill';
+  } else if (ratio >= 1.95) {
+    tier = 'S';
+    verdictLabel = 'Dominant';
+  } else if (ratio >= 1.35) {
+    tier = 'A';
+    verdictLabel = 'Strong';
+  } else if (ratio >= 0.92) {
+    tier = 'B';
+    verdictLabel = 'Act Ready';
+  } else if (ratio >= 0.62) {
+    tier = 'C';
+    verdictLabel = 'Tight';
+  }
+
+  return {
+    actNumber: safeAct,
+    actBossHp,
+    singleTargetDps: metrics.singleTargetDps,
+    swarmDps: metrics.swarmDps,
+    targetSingleDps,
+    targetSwarmDps,
+    ratioToActTarget: Number(ratio.toFixed(2)),
+    actBossTtkSec: Number((actBossHp / Math.max(1, metrics.singleTargetDps)).toFixed(1)),
+    tier,
+    verdictLabel,
+    primaryRole: metrics.primaryRole,
+  };
+}
+

@@ -60,7 +60,7 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
     name: 'Treasure Cat',
     shortRule: 'Down the Gilded Persian & Elite escort before escape',
     bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
-    lootSummary: 'Ace+ Boss Spoil · Bonus Roll · High Relic',
+    lootSummary: 'Ace Spoil · Bonus Roll · Max Luck',
     dropChanceMult: 1.15,
     rarityLuckBoost: 0.68,
     guaranteedClearCrate: false,
@@ -149,14 +149,14 @@ export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
     .map((id) => WAVE_MODIFIERS[id].name);
 }
 
-export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.12;
+export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.18;
 
 /**
- * Selects a rare, high-reward Wave Event for eligible non-finale waves in Act 2+.
+ * Selects a high-reward Wave Event for eligible non-finale waves in Act 2+.
  * - Act 1: always null (events disabled).
  * - Miniboss/Boss finale waves: always null.
  * - Strict cap: at most ONE Wave Event per stage (`stageModifierAlreadyTriggered` guard).
- * - Act 2+: 12% chance per eligible non-finale wave (~22–32% chance across a 3–4 wave stage).
+ * - Act 2+: 18% chance per eligible non-finale wave (~33–45% chance across a 3–4 wave stage).
  */
 export function rollWaveModifier(
   waveNum: number,

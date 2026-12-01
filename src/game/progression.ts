@@ -240,6 +240,8 @@ export function getWaveDropDiminishingMult(dropsSoFar: number, _waveNum = 1): nu
   return getStageDropDiminishingMult(dropsSoFar);
 }
 
+// Legendary (mythic) tier is tabled to BACKLOG.md until unique tailored effects are built.
+// Natural drops currently cap at Ace-Grade ('ace').
 export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, number>> = {
   regular: {
     standard: 78,
@@ -250,20 +252,20 @@ export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, numb
   elite: {
     standard: 28,
     brass: 54,
-    ace: 16,
-    mythic: 2,
+    ace: 18,
+    mythic: 0,
   },
   boss: {
     standard: 0,
-    brass: 26,
-    ace: 62,
-    mythic: 12,
+    brass: 28,
+    ace: 72,
+    mythic: 0,
   },
   boss_bonus: {
     standard: 15,
-    brass: 55,
-    ace: 26,
-    mythic: 4,
+    brass: 57,
+    ace: 28,
+    mythic: 0,
   },
 };
 
@@ -275,13 +277,13 @@ export function rollRarityForSource(
   const baseWeights = SOURCE_RARITY_WEIGHTS[source];
   const luck = Math.max(0, Math.min(1, luckBoost));
 
-  // Optional modifier luck shifts a fraction of Standard weight upward into Brass/Ace
+  // Optional modifier luck shifts a fraction of Standard weight upward into Brass/Ace (mythic tabled)
   const shiftedStandard = baseWeights.standard * luck;
   const weights: Record<Rarity, number> = {
     standard: baseWeights.standard - shiftedStandard,
     brass: baseWeights.brass + shiftedStandard * 0.72,
-    ace: baseWeights.ace + shiftedStandard * 0.25 + (source === 'elite' ? luck * 6 : 0),
-    mythic: baseWeights.mythic + shiftedStandard * 0.03 + (source === 'elite' ? luck * 2 : 0),
+    ace: baseWeights.ace + shiftedStandard * 0.28 + (source === 'elite' ? luck * 8 : 0),
+    mythic: 0,
   };
 
   const total =
@@ -298,9 +300,11 @@ export function rollRarityForSource(
   }
 
   if (minRarity) {
-    const minIdx = RARITY_ORDER.indexOf(minRarity);
+    // Clamp natural minRarity ceiling to 'ace' while Legendary tier is tabled
+    const effectiveMin: Rarity = minRarity === 'mythic' ? 'ace' : minRarity;
+    const minIdx = RARITY_ORDER.indexOf(effectiveMin);
     const curIdx = RARITY_ORDER.indexOf(picked);
-    if (curIdx < minIdx) return minRarity;
+    if (curIdx < minIdx) return effectiveMin;
   }
 
   return picked;

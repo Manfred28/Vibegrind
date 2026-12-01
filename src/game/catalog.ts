@@ -81,6 +81,7 @@ interface ModuleBlueprint {
   pierceAdd?: number;
   bounceAdd?: number;
   homingAdd?: number;
+  homingMaxTurnDeg?: number;
   spreadAddDeg?: number;
   spreadMult?: number;
   critChanceAdd?: number;
@@ -253,7 +254,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Magneto-Snare',
     shortCode: 'VTX',
-    summary: '122px Gravity Vortex (2.4s) · +35% vs Boss · 0.52× Rate',
+    summary: '58px Gravity Well (2.4s · Slow Pull) · +35% vs Boss · 0.52× Rate',
     cooldownDelta: 0.24,
     attackSpeedMult: 0.52,
     projectileType: 'vortex',
@@ -262,9 +263,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     bulletRadius: 7.4,
     lifetime: 0.95,
     baseSpreadDeg: 4,
-    vortexRadius: 122,
+    vortexRadius: 58,
     vortexDuration: 2.4,
-    vortexPullSpeed: 155,
+    vortexPullSpeed: 52,
     vortexDpsMult: 1.25,
     vortexBossBonusMult: 0.35,
   },
@@ -325,10 +326,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Homing Seeker',
     shortCode: 'HOM',
-    summary: 'Target Homing · +14% Dmg',
+    summary: 'Gentle Homing (~22° curve · Stackable)',
     cooldownDelta: 0.02,
-    homingAdd: 4.6,
-    damageMult: 1.14,
+    homingAdd: 1.15,
+    homingMaxTurnDeg: 22,
   },
   piercing_nose: {
     archetypeId: 'piercing_nose',
@@ -425,11 +426,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Double Shot',
     shortCode: '2×',
-    summary: '2× Fan · 0.85× Dmg',
+    summary: '2× Fan · 0.80× Dmg',
     cooldownDelta: 0.05,
     castCount: 2,
     castPattern: 'fan',
-    damageMult: 0.85,
+    damageMult: 0.8,
     spreadAddDeg: 10,
   },
   tri_fan: {
@@ -437,11 +438,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Triple Fan',
     shortCode: '3×',
-    summary: '3× Fan · 0.75× Dmg',
+    summary: '3× Fan · 0.70× Dmg',
     cooldownDelta: 0.09,
     castCount: 3,
     castPattern: 'fan',
-    damageMult: 0.75,
+    damageMult: 0.7,
     spreadAddDeg: 20,
   },
   brass_nova: {
@@ -624,9 +625,8 @@ function rollModifierBonusStats(
 
   for (const stat of chosen) {
     if (stat === 'damageMult') {
-      const pct = Math.max(4, Math.round(rollRange(10, 32)));
-      const mult = 1 + pct / 100;
-      item.damageMult = Number(((item.damageMult ?? 1) * mult).toFixed(4));
+      const pct = Math.max(4, Math.round(rollRange(9, 26)));
+      item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + pct / 100).toFixed(4));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
     } else if (stat === 'attackSpeedMult') {
       const pct = Math.max(3, Math.round(rollRange(7, 22)));
@@ -676,13 +676,14 @@ export function createModuleItem(
     bp.kind === 'modifier' ? getModifierPowerScale(safeLevel, rarity) : softScale;
   const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
-  // Scale >=1 damage multipliers upward; for <1 multicast multipliers, higher power reduces the per-shot penalty
+  // Scale >=1 damage multipliers upward; keep <1 negative/multicast penalties strictly intact
+  // so multiplicative trade-offs stay meaningful at every Item Level.
   let scaledDamageMult: number | undefined;
   if (bp.damageMult !== undefined) {
     scaledDamageMult =
       bp.damageMult >= 1
-        ? Number(Math.min(2.85, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
-        : Number((1 - (1 - bp.damageMult) / softScale).toFixed(4));
+        ? Number(Math.min(2.6, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
+        : bp.damageMult;
   }
 
   const scaledSpeedMult =
@@ -773,7 +774,7 @@ export function createModuleItem(
     mineArmDelay: bp.mineArmDelay,
     mineTriggerRadius: bp.mineTriggerRadius,
     vortexRadius: bp.vortexRadius
-      ? Math.min(148, Math.round(bp.vortexRadius * (1 + (softScale - 1) * 0.14)))
+      ? Math.min(72, Math.round(bp.vortexRadius * (1 + (softScale - 1) * 0.1)))
       : undefined,
     vortexDuration: bp.vortexDuration,
     vortexPullSpeed: bp.vortexPullSpeed,
@@ -792,7 +793,12 @@ export function createModuleItem(
     speedMult: scaledSpeedMult,
     pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
     bounceAdd: bp.bounceAdd ? bp.bounceAdd + bonusUtilityStep : undefined,
-    homingAdd: bp.homingAdd ? Number(Math.min(12.5, bp.homingAdd * modScale).toFixed(2)) : undefined,
+    homingAdd: bp.homingAdd
+      ? Number(Math.min(1.85, bp.homingAdd * (1 + (modScale - 1) * 0.22)).toFixed(3))
+      : undefined,
+    homingMaxTurnDeg: bp.homingMaxTurnDeg
+      ? Math.min(28, Math.round(bp.homingMaxTurnDeg * (1 + (modScale - 1) * 0.14)))
+      : undefined,
     spreadAddDeg: bp.spreadAddDeg,
     spreadMult: bp.spreadMult,
     critChanceAdd: bp.critChanceAdd
@@ -839,7 +845,7 @@ export function createModuleItem(
           (item.triggerDamageMult * (1 + dmgBoost)).toFixed(3)
         );
       } else {
-        item.damageMult = Number(((item.damageMult ?? 1) * (1 + dmgBoost)).toFixed(3));
+        item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + dmgBoost).toFixed(3));
       }
       item.affixLabel = `+${Math.round(dmgBoost * 100)}% Bonus Dmg`;
     } else {
@@ -1259,7 +1265,8 @@ export function rollModuleDrop(
   source: RarityRollSource = 'regular',
   minRarity?: Rarity,
   luckBoost = 0,
-  allowedModuleIds?: string[]
+  allowedModuleIds?: string[],
+  forceKind?: ModuleItem['kind']
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost);
@@ -1304,12 +1311,30 @@ export function rollModuleDrop(
     'soul_shard_lance',
   ]);
 
-  // Weight only categories that actually have unlocked modules in this Act
+  if (forceKind === 'trigger' && triggers.length > 0) {
+    const arch = triggers[Math.floor(Math.random() * triggers.length)];
+    return createModuleItem(arch, rarity, true, safeLevel);
+  }
+  if (forceKind === 'modifier' && modifiers.length > 0) {
+    const arch = modifiers[Math.floor(Math.random() * modifiers.length)];
+    return createModuleItem(arch, rarity, true, safeLevel);
+  }
+  if (forceKind === 'multicast' && multicasts.length > 0) {
+    const arch = multicasts[Math.floor(Math.random() * multicasts.length)];
+    return createModuleItem(arch, rarity, true, safeLevel);
+  }
+  if (forceKind === 'projectile' && projectiles.length > 0) {
+    const arch = projectiles[Math.floor(Math.random() * projectiles.length)];
+    return createModuleItem(arch, rarity, true, safeLevel);
+  }
+
+  // Weight only categories that actually have unlocked modules in this Act.
+  // Triggers and Modifiers lead the module pool so chain-building is reliable from Act 1 onward.
   const buckets: Array<{ weight: number; pool: string[] }> = [];
-  if (triggers.length > 0) buckets.push({ weight: 26, pool: triggers });
-  if (multicasts.length > 0) buckets.push({ weight: 18, pool: multicasts });
-  if (modifiers.length > 0) buckets.push({ weight: 30, pool: modifiers });
-  if (projectiles.length > 0) buckets.push({ weight: 26, pool: projectiles });
+  if (triggers.length > 0) buckets.push({ weight: 32, pool: triggers });
+  if (modifiers.length > 0) buckets.push({ weight: 32, pool: modifiers });
+  if (projectiles.length > 0) buckets.push({ weight: 22, pool: projectiles });
+  if (multicasts.length > 0) buckets.push({ weight: 14, pool: multicasts });
 
   let chosenPool = projectiles.length > 0 ? projectiles : ['rivet_bolt'];
   if (buckets.length > 0) {

@@ -18,13 +18,15 @@ interface IndexedModule {
 }
 
 interface PendingModifiers {
-  damageMult: number;
+  additiveDamageBonus: number; // sum of positive +Dmg% bonuses (additive pool)
+  damagePenaltyMult: number; // product of <1 multiplicative penalties (e.g. Double Shot 0.80x)
   speedMult: number;
   attackSpeedMult: number;
   cooldownDeltaSum: number;
   pierceAdd: number;
   bounceAdd: number;
   homingAdd: number;
+  homingMaxTurnDeg: number;
   spreadAddDeg: number;
   spreadMult: number;
   critChanceAdd: number;
@@ -41,13 +43,15 @@ interface PendingModifiers {
 
 function createEmptyModifiers(): PendingModifiers {
   return {
-    damageMult: 1,
+    additiveDamageBonus: 0,
+    damagePenaltyMult: 1,
     speedMult: 1,
     attackSpeedMult: 1,
     cooldownDeltaSum: 0,
     pierceAdd: 0,
     bounceAdd: 0,
     homingAdd: 0,
+    homingMaxTurnDeg: 0,
     spreadAddDeg: 0,
     spreadMult: 1,
     critChanceAdd: 0,
@@ -61,6 +65,16 @@ function createEmptyModifiers(): PendingModifiers {
     pattern: 'single',
     slotIndices: [],
   };
+}
+
+/**
+ * Diminishing-returns AoE scaling curve specifically for Magneto-Snare Gravity Wells
+ * so stacked AoE items meaningfully grow the well without blanketing the arena.
+ */
+export function applyVortexAoeDiminishingReturns(aoeMult: number): number {
+  if (aoeMult <= 1) return aoeMult;
+  const extra = aoeMult - 1;
+  return 1 + extra / (1 + extra * 0.9);
 }
 
 function getWeaponCadenceMult(weapon: WeaponItem): number {
@@ -98,11 +112,21 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   if (item.attackSpeedMult && item.attackSpeedMult > 0) {
     env.attackSpeedMult *= item.attackSpeedMult;
   }
-  if (item.damageMult) env.damageMult *= item.damageMult;
+  if (item.damageMult !== undefined) {
+    if (item.damageMult >= 1) {
+      env.additiveDamageBonus += item.damageMult - 1;
+    } else if (item.damageMult > 0) {
+      env.damagePenaltyMult *= item.damageMult;
+    }
+  }
+  if (item.bonusDamageAdd) {
+    env.additiveDamageBonus += item.bonusDamageAdd;
+  }
   if (item.speedMult) env.speedMult *= item.speedMult;
   if (item.pierceAdd) env.pierceAdd += item.pierceAdd;
   if (item.bounceAdd) env.bounceAdd += item.bounceAdd;
   if (item.homingAdd) env.homingAdd += item.homingAdd;
+  if (item.homingMaxTurnDeg) env.homingMaxTurnDeg += item.homingMaxTurnDeg;
   if (item.spreadAddDeg) env.spreadAddDeg += item.spreadAddDeg;
   if (item.spreadMult && item.spreadMult > 0) env.spreadMult *= item.spreadMult;
   if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd;
@@ -141,9 +165,12 @@ function applyBackwardModifierToNode(
   weapon: WeaponItem
 ): void {
   node.slotIndices.push(slotIndex);
-  if (item.damageMult) {
-    node.chainDamageMult = Number((node.chainDamageMult * item.damageMult).toFixed(4));
-    node.damage = Math.max(1, Math.round(node.damage * item.damageMult));
+  if (item.damageMult !== undefined || item.bonusDamageAdd) {
+    const posAdd = (item.damageMult && item.damageMult >= 1 ? item.damageMult - 1 : 0) + (item.bonusDamageAdd ?? 0);
+    const pen = item.damageMult && item.damageMult < 1 ? item.damageMult : 1;
+    const factor = Math.max(0.1, (1 + posAdd) * pen);
+    node.chainDamageMult = Number((node.chainDamageMult * factor).toFixed(4));
+    node.damage = Math.max(1, Math.round(node.damage * factor));
   }
   if (item.speedMult) {
     node.speed = Math.max(180, Math.round(node.speed * item.speedMult));
@@ -151,6 +178,11 @@ function applyBackwardModifierToNode(
   if (item.pierceAdd) node.pierce += item.pierceAdd;
   if (item.bounceAdd) node.bounces += item.bounceAdd;
   if (item.homingAdd) node.homing += item.homingAdd;
+  if (item.homingMaxTurnDeg) {
+    node.homingMaxTurnRad = Number(
+      (node.homingMaxTurnRad + (item.homingMaxTurnDeg * Math.PI) / 180).toFixed(4)
+    );
+  }
   if (item.spreadAddDeg) {
     node.spreadDeg = Math.max(0, node.spreadDeg + item.spreadAddDeg);
   }
@@ -171,7 +203,12 @@ function applyBackwardModifierToNode(
   if (item.aoeMult && item.aoeMult > 0) {
     if (node.explosionRadius > 0) node.explosionRadius = Math.round(node.explosionRadius * item.aoeMult);
     if (node.zoneRadius > 0) node.zoneRadius = Math.min(115, Math.round(node.zoneRadius * item.aoeMult));
-    if (node.vortexRadius > 0) node.vortexRadius = Math.min(165, Math.round(node.vortexRadius * item.aoeMult));
+    if (node.vortexRadius > 0) {
+      node.vortexRadius = Math.min(
+        112,
+        Math.round(node.vortexRadius * applyVortexAoeDiminishingReturns(item.aoeMult))
+      );
+    }
   }
   if (item.burningBonusMult && item.burningBonusMult > 0) {
     node.burningBonusMult = Number((node.burningBonusMult + item.burningBonusMult).toFixed(4));
@@ -214,7 +251,12 @@ function buildNodeFromProjectile(
   const baseLife = proj.lifetime ?? 1.3;
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
-  const chainDamageMult = Number((inheritedDamageMult * env.damageMult).toFixed(4));
+  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties multiply base damage truly.
+  const envDamageMult = Math.max(
+    0.1,
+    (1 + env.additiveDamageBonus) * env.damagePenaltyMult
+  );
+  const chainDamageMult = Number((inheritedDamageMult * envDamageMult).toFixed(4));
 
   const projectileType = proj.projectileType ?? 'rivet';
   const projAttackSpeed = Math.max(0.15, proj.attackSpeedMult ?? 1.0);
@@ -252,8 +294,17 @@ function buildNodeFromProjectile(
     ? Math.min(115, Math.round(proj.zoneRadius * resolvedAoeMult))
     : 0;
   const resolvedVortexRadius = proj.vortexRadius
-    ? Math.min(165, Math.round(proj.vortexRadius * resolvedAoeMult))
+    ? Math.min(
+        112,
+        Math.round(proj.vortexRadius * applyVortexAoeDiminishingReturns(resolvedAoeMult))
+      )
     : 0;
+  const resolvedHomingMaxTurnRad =
+    env.homingMaxTurnDeg > 0
+      ? Number(((env.homingMaxTurnDeg * Math.PI) / 180).toFixed(4))
+      : env.homingAdd > 0
+        ? Number(((22 * Math.PI) / 180).toFixed(4))
+        : 0;
 
   return {
     projectileType,
@@ -272,6 +323,7 @@ function buildNodeFromProjectile(
     pierce: (proj.basePierce ?? 0) + env.pierceAdd + bonusPierceFromTrigger,
     bounces: (proj.baseBounces ?? 0) + env.bounceAdd,
     homing: env.homingAdd,
+    homingMaxTurnRad: resolvedHomingMaxTurnRad,
     spreadDeg: resolvedSpreadDeg,
     spreadMult: resolvedSpreadMult,
     explosionRadius: proj.explosionRadius
@@ -348,6 +400,7 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     pierce: 0,
     bounces: 0,
     homing: 0,
+    homingMaxTurnRad: 0,
     spreadDeg: weapon.baseStats.spreadDeg,
     spreadMult: 1,
     explosionRadius: 0,
@@ -400,9 +453,11 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
 }
 
 function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
-  return Number(
-    ((triggerMod.triggerDamageMult ?? 1) * (triggerMod.damageMult ?? 1)).toFixed(4)
-  );
+  const posAdd =
+    (triggerMod.damageMult && triggerMod.damageMult >= 1 ? triggerMod.damageMult - 1 : 0) +
+    (triggerMod.bonusDamageAdd ?? 0);
+  const pen = triggerMod.damageMult && triggerMod.damageMult < 1 ? triggerMod.damageMult : 1;
+  return Number(((triggerMod.triggerDamageMult ?? 1) * (1 + posAdd) * pen).toFixed(4));
 }
 
 /**

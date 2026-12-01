@@ -83,6 +83,7 @@ export function renderGameWorld(
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world);
   renderEnemies(ctx, world, atlas, input.usedTouchInput);
+  renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
   renderPlayer(ctx, world, atlas, input.focusActive);
@@ -430,6 +431,67 @@ function renderRuneSeals(
       continue;
     }
 
+    if (s.isCrimsonSmash) {
+      const urgent = t > 0.76;
+      const flash = t > 0.88 && Math.floor(world.totalTime * 28) % 2 === 0;
+
+      // High-impact crimson slam danger zone wash
+      const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, s.radius);
+      grad.addColorStop(
+        0,
+        flash ? 'rgba(254, 240, 138, 0.55)' : `rgba(220, 38, 38, ${(0.22 + t * 0.34).toFixed(2)})`
+      );
+      grad.addColorStop(0.65, `rgba(153, 27, 27, ${(0.14 + t * 0.24).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(69, 10, 10, 0.04)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Heavy outer hazard boundary + gothic impact crosshairs
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(248, 113, 113, 0.85)';
+      ctx.lineWidth = urgent ? 3.5 : 2.4;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.7)' : 'rgba(248, 113, 113, 0.45)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-s.radius * 0.85, 0);
+      ctx.lineTo(s.radius * 0.85, 0);
+      ctx.moveTo(0, -s.radius * 0.85);
+      ctx.lineTo(0, s.radius * 0.85);
+      ctx.stroke();
+
+      // Expanding pressure ring (fills out to radius as impact nears)
+      ctx.strokeStyle = flash ? '#FFFFFF' : urgent ? '#FEF08A' : '#EF4444';
+      ctx.lineWidth = urgent ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(8, s.radius * t), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Converging overhead slam shadow (shrinks inward toward impact center!)
+      const convergeR = Math.max(12, s.radius * (1 - t * 0.86));
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, convergeR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Solid outer countdown sweep arc
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#DC2626';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius + 4, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+      continue;
+    }
+
     // Standard Blood-Sigil Warlock delayed brimstone rune circle
     const urgent = t > 0.72;
     const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, s.radius);
@@ -471,6 +533,55 @@ function renderRuneSeals(
     ctx.arc(0, 0, s.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
     ctx.stroke();
 
+    ctx.restore();
+  }
+}
+
+function renderEnemyHooks(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.activeHooks.length === 0) return;
+  for (const h of world.activeHooks) {
+    const owner = world.enemies.find((e) => e.id === h.ownerEnemyId);
+    if (!owner) continue;
+
+    ctx.save();
+    // Taut iron chain connecting The Scratcher to the barbed claw
+    const pulling = h.state === 'pulling';
+    ctx.strokeStyle = pulling ? '#FCA5A5' : '#D6D3D1';
+    ctx.lineWidth = pulling ? 4.2 : 3.2;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(owner.x, owner.y);
+    ctx.lineTo(h.x, h.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.strokeStyle = pulling ? '#DC2626' : '#57534E';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(owner.x, owner.y);
+    ctx.lineTo(h.x, h.y);
+    ctx.stroke();
+
+    // Barbed steel claw head
+    const headAngle = Math.atan2(h.y - owner.y, h.x - owner.x);
+    ctx.translate(h.x, h.y);
+    ctx.rotate(headAngle);
+    ctx.fillStyle = pulling ? '#FEF3C7' : '#E7E5E4';
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(15, 0);
+    ctx.lineTo(-4, -12);
+    ctx.lineTo(2, -4);
+    ctx.lineTo(-10, 0);
+    ctx.lineTo(2, 4);
+    ctx.lineTo(-4, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 }

@@ -777,7 +777,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.angle = angleToPlayer;
       e.dashTimer = (e.dashTimer ?? 1) - dt;
 
-      if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 240)) {
+      if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 320)) {
         e.dashState = 'telegraph';
         e.dashTimer = e.isMiniboss ? 0.54 : 0.62;
         e.telegraphTimer = e.dashTimer;
@@ -799,8 +799,8 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
 
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
-        e.dashTimer = e.isMiniboss ? 0.44 : 0.38;
-        const lungeSpeed = e.isMiniboss ? 520 : e.isElite ? 485 : 445;
+        e.dashTimer = e.isMiniboss ? 0.66 : 0.62;
+        const lungeSpeed = e.isMiniboss ? 555 : e.isElite ? 515 : 475;
         e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
         e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
         e.vx = e.dashVx;
@@ -911,8 +911,8 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
     ctx.beginPath();
     ctx.moveTo(e.x, e.y);
     ctx.lineTo(
-      e.x + Math.cos(e.telegraphAngle) * 235,
-      e.y + Math.sin(e.telegraphAngle) * 235
+      e.x + Math.cos(e.telegraphAngle) * 340,
+      e.y + Math.sin(e.telegraphAngle) * 340
     );
     ctx.stroke();
     ctx.setLineDash([]);
@@ -2711,7 +2711,7 @@ const hellImpHandler: EnemyArchetypeHandler = {
       const perpX = -dy / dist;
       const perpY = dx / dist;
       const flutter = Math.sin(e.stateTimer * 6.4 + e.id) * 84 * e.orbitDir;
-      const chaseSpeed = e.isMiniboss ? 182 : 158;
+      const chaseSpeed = e.isMiniboss ? 242 : 162;
       const desiredVx = (dx / dist) * chaseSpeed + perpX * flutter;
       const desiredVy = (dy / dist) * chaseSpeed + perpY * flutter;
       e.vx += (desiredVx - e.vx) * Math.min(1, 6.2 * dt);
@@ -2719,11 +2719,11 @@ const hellImpHandler: EnemyArchetypeHandler = {
       e.angle = angleToPlayer;
       e.dashTimer = (e.dashTimer ?? 1) - dt;
 
-      if (canFire && e.y > 38 && e.x > 38 && e.x < WORLD_W - 38 && (e.dashTimer <= 0 || dist < 245)) {
+      if (canFire && e.y > 38 && e.x > 38 && e.x < WORLD_W - 38 && (e.dashTimer <= 0 || dist < (e.isMiniboss ? 310 : 255))) {
         e.dashState = 'telegraph';
-        e.dashTimer = 0.58;
-        e.telegraphTimer = 0.58;
-        e.telegraphAngle = angleToPlayer + (Math.random() - 0.5) * 0.24;
+        e.dashTimer = e.isMiniboss ? 0.5 : 0.58;
+        e.telegraphTimer = e.dashTimer;
+        e.telegraphAngle = angleToPlayer + (Math.random() - 0.5) * (e.isMiniboss ? 0.14 : 0.24);
         e.dashChainLeft = e.isMiniboss ? 1 : 0;
         e.vx *= 0.22;
         e.vy *= 0.22;
@@ -2737,8 +2737,8 @@ const hellImpHandler: EnemyArchetypeHandler = {
 
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
-        e.dashTimer = e.isMiniboss ? 0.4 : 0.34;
-        const lungeSpeed = e.isMiniboss ? 520 : e.isElite ? 485 : 445;
+        e.dashTimer = e.isMiniboss ? 0.48 : 0.36;
+        const lungeSpeed = e.isMiniboss ? 615 : e.isElite ? 495 : 455;
         e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
         e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
         e.vx = e.dashVx;
@@ -2772,28 +2772,28 @@ const hellImpHandler: EnemyArchetypeHandler = {
         if ((e.dashChainLeft ?? 0) > 0) {
           e.dashChainLeft = (e.dashChainLeft ?? 1) - 1;
           e.dashState = 'telegraph';
-          e.dashTimer = 0.42;
-          e.telegraphTimer = 0.42;
+          e.dashTimer = 0.38;
+          e.telegraphTimer = 0.38;
           e.telegraphAngle = angleToPlayer;
         } else {
           e.dashState = 'dodge';
-          e.dashTimer = 0.42;
+          e.dashTimer = 0.4;
           const side = Math.random() < 0.5 ? 1 : -1;
           const perpAngle = angleToPlayer + side * Math.PI * 0.54;
-          const dodgeSpd = e.isMiniboss ? 305 : 270;
+          const dodgeSpd = e.isMiniboss ? 350 : 275;
           e.dashVx = Math.cos(perpAngle) * dodgeSpd;
           e.dashVy = Math.sin(perpAngle) * dodgeSpd;
           e.orbitDir = side;
         }
       }
     } else {
-      e.vx = (e.dashVx ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.42);
-      e.vy = (e.dashVy ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.42);
+      e.vx = (e.dashVx ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.4);
+      e.vy = (e.dashVy ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.4);
       e.angle = angleToPlayer;
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       if (e.dashTimer <= 0) {
         e.dashState = 'approach';
-        e.dashTimer = e.isMiniboss ? 0.78 : 1.2 + Math.random() * 0.55;
+        e.dashTimer = e.isMiniboss ? 0.58 : 1.15 + Math.random() * 0.5;
       }
     }
 
@@ -2821,9 +2821,10 @@ const hellImpHandler: EnemyArchetypeHandler = {
     ctx.setLineDash([9, 5]);
     ctx.beginPath();
     ctx.moveTo(e.x, e.y);
+    const lineLen = e.isMiniboss ? 310 : 235;
     ctx.lineTo(
-      e.x + Math.cos(e.telegraphAngle) * 235,
-      e.y + Math.sin(e.telegraphAngle) * 235
+      e.x + Math.cos(e.telegraphAngle) * lineLen,
+      e.y + Math.sin(e.telegraphAngle) * lineLen
     );
     ctx.stroke();
     ctx.setLineDash([]);
@@ -2882,9 +2883,84 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
     // Miniboss entrance callout ("AHHH... FRESH KIBBLE!")
     if (e.isMiniboss && !e.dashState) {
       e.dashState = 'approach';
-      e.dashTimer = 2.2;
+      e.dashTimer = 1.9;
+      e.hookCycleCount = 0;
       spawnFloatingText(ctx.world, e.x, Math.max(85, e.y + 42), 'AHHH... FRESH KIBBLE!', '#FCA5A5', 1.32);
       soundEngine.playCleaverSlash();
+    }
+
+    // Miniboss Claw-Chain Hook telegraph -> launches tethered claw projectile that yanks Barnaby in!
+    if (e.isMiniboss && e.dashState === 'hook_telegraph') {
+      e.vx *= 0.8;
+      e.vy *= 0.8;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer);
+      if ((e.dashTimer ?? 0) > 0.3) {
+        e.telegraphAngle = angleToPlayer;
+      }
+      e.angle = e.telegraphAngle;
+      if ((e.dashTimer ?? 0) <= 0) {
+        e.dashState = 'hook_active';
+        e.dashTimer = 1.75;
+        const hookAtk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
+        const hookSpeed = 680;
+        ctx.world.activeHooks.push({
+          id: ctx.world.nextHookId++,
+          ownerEnemyId: e.id,
+          x: e.x + Math.cos(e.telegraphAngle) * 28,
+          y: e.y + Math.sin(e.telegraphAngle) * 28,
+          vx: Math.cos(e.telegraphAngle) * hookSpeed,
+          vy: Math.sin(e.telegraphAngle) * hookSpeed,
+          angle: e.telegraphAngle,
+          speed: hookSpeed,
+          maxRange: 560,
+          traveled: 0,
+          state: 'extending',
+          pullTimer: 0,
+          damage: Math.round(hookAtk.damage * 0.85),
+          accuracy: hookAtk.accuracy,
+        });
+        soundEngine.playCleaverSlash();
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#FCA5A5', 9);
+      }
+      e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+      e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
+      return 'keep';
+    }
+
+    if (e.isMiniboss && e.dashState === 'hook_active') {
+      e.vx *= 0.85;
+      e.vy *= 0.85;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = angleToPlayer;
+      const hasLiveHook = ctx.world.activeHooks.some((h) => h.ownerEnemyId === e.id);
+      if (!hasLiveHook || (e.dashTimer ?? 0) <= 0) {
+        const distToPlayer = Math.hypot(ctx.world.player.x - e.x, ctx.world.player.y - e.y);
+        if (distToPlayer < 230) {
+          // Punish a successful hook reel-in with a crisp 3-shard Bone-Lance cleaver swipe!
+          const atk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
+          for (let k = -1; k <= 1; k += 1) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y,
+              angleToPlayer + k * 0.24,
+              250,
+              ENEMY_BULLET_RADII.bone_lance,
+              'bone_lance',
+              atk,
+              3.8
+            );
+          }
+          soundEngine.playCleaverSlash();
+        }
+        e.dashState = 'approach';
+        e.dashTimer = 2.1;
+        e.targetY = 128 + Math.random() * 90;
+      }
+      e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+      e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
+      return 'keep';
     }
 
     if (e.isMiniboss && e.dashState === 'telegraph') {
@@ -2898,8 +2974,8 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
       e.angle = e.telegraphAngle;
       if ((e.dashTimer ?? 0) <= 0) {
         e.dashState = 'lunge';
-        e.dashTimer = 0.44;
-        const chargeSpd = 535;
+        e.dashTimer = 0.46;
+        const chargeSpd = 545;
         e.dashVx = Math.cos(e.telegraphAngle) * chargeSpd;
         e.dashVy = Math.sin(e.telegraphAngle) * chargeSpd;
         e.vx = e.dashVx;
@@ -2920,7 +2996,7 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
       e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
       e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
       if ((e.dashTimer ?? 0) <= 0) {
-        // Release 5-shard Bone-Lance crescent slash on hook-charge finish!
+        // Release 5-shard Bone-Lance crescent slash on cleaver-charge finish!
         const atk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
         for (let k = -2; k <= 2; k += 1) {
           spawnEnemyBullet(
@@ -2936,7 +3012,7 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
           );
         }
         e.dashState = 'approach';
-        e.dashTimer = 2.6;
+        e.dashTimer = 2.3;
         e.targetY = 128 + Math.random() * 90;
       }
       return 'keep';
@@ -2944,7 +3020,7 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
 
     const dy = e.targetY - e.y;
     e.vy = Math.abs(dy) > 4 ? Math.max(-72, Math.min(82, dy * 1.9)) : 0;
-    const cruiseSpeed = e.isMiniboss ? 94 : 68;
+    const cruiseSpeed = e.isMiniboss ? 102 : 68;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
       if (e.x < 105) e.orbitDir = 1;
@@ -2964,12 +3040,24 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
 
     if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
       if (e.isMiniboss) {
-        e.dashTimer = (e.dashTimer ?? 2.4) - dt;
+        e.dashTimer = (e.dashTimer ?? 2.2) - dt;
         if (e.dashTimer <= 0) {
-          e.dashState = 'telegraph';
-          e.dashTimer = 0.62;
-          e.telegraphTimer = 0.62;
-          e.telegraphAngle = angleToPlayer;
+          e.hookCycleCount = (e.hookCycleCount ?? 0) + 1;
+          const useHook = e.hookCycleCount % 2 === 1;
+          if (useHook) {
+            e.dashState = 'hook_telegraph';
+            e.dashTimer = 0.65;
+            e.telegraphTimer = 0.65;
+            e.telegraphAngle = angleToPlayer;
+            if (e.hookCycleCount === 1 || e.hookCycleCount % 4 === 1) {
+              spawnFloatingText(ctx.world, e.x, e.y - 34, 'CLAW HOOK!', '#FCA5A5', 1.15);
+            }
+          } else {
+            e.dashState = 'telegraph';
+            e.dashTimer = 0.62;
+            e.telegraphTimer = 0.62;
+            e.telegraphAngle = angleToPlayer;
+          }
           return 'keep';
         }
       }
@@ -3008,7 +3096,32 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
   },
 
   drawUnderlay(ctx, e) {
-    if (!e.isMiniboss || e.dashState !== 'telegraph' || e.telegraphTimer <= 0) return;
+    if (!e.isMiniboss || e.telegraphTimer <= 0) return;
+    if (e.dashState === 'hook_telegraph') {
+      const prog = 1 - Math.min(1, e.telegraphTimer / 0.65);
+      const endX = e.x + Math.cos(e.telegraphAngle) * 520;
+      const endY = e.y + Math.sin(e.telegraphAngle) * 520;
+      ctx.save();
+      ctx.strokeStyle = `rgba(248, 113, 113, ${0.48 + prog * 0.48})`;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([14, 7]);
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Glowing hook claw lock-on indicator along lane
+      const tipX = e.x + Math.cos(e.telegraphAngle) * (80 + prog * 180);
+      const tipY = e.y + Math.sin(e.telegraphAngle) * (80 + prog * 180);
+      ctx.strokeStyle = '#FEF3C7';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (e.dashState !== 'telegraph') return;
     ctx.save();
     ctx.strokeStyle = 'rgba(254, 243, 199, 0.85)';
     ctx.lineWidth = 4.2;
@@ -3016,8 +3129,8 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
     ctx.beginPath();
     ctx.moveTo(e.x, e.y);
     ctx.lineTo(
-      e.x + Math.cos(e.telegraphAngle) * 280,
-      e.y + Math.sin(e.telegraphAngle) * 280
+      e.x + Math.cos(e.telegraphAngle) * 300,
+      e.y + Math.sin(e.telegraphAngle) * 300
     );
     ctx.stroke();
     ctx.restore();
@@ -3401,7 +3514,7 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
           }
         }
       } else if (e.phase === 2) {
-        // Phase 2: Alternates 10-orb Crimson Fire-Nova & 0.90s telegraphed Crimson Lightning Hose
+        // Phase 2: Alternates Crimson Fire-Nova, telegraphed Crimson Smash AoE, & Crimson Lightning Hose
         e.spiralAngle += 1;
         const step = Math.floor(e.spiralAngle) % 3;
         if (step === 2) {
@@ -3411,6 +3524,22 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
           e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
           soundEngine.playThermalCharge();
         } else {
+          if (step === 1 && !world.runeSeals.some((s) => s.isCrimsonSmash)) {
+            const smashX = Math.max(170, Math.min(WORLD_W - 170, world.player.x + world.player.vx * 0.32));
+            const smashY = Math.max(250, Math.min(WORLD_H - 140, world.player.y + world.player.vy * 0.32));
+            world.runeSeals.push({
+              x: smashX,
+              y: smashY,
+              radius: 148,
+              age: 0,
+              duration: 1.55,
+              damage: Math.round(heavyAtk.damage * 1.45),
+              accuracy: heavyAtk.accuracy,
+              isCrimsonSmash: true,
+            });
+            spawnFloatingText(world, smashX, smashY - 28, 'CRIMSON SMASH!', '#FCA5A5', 1.24);
+            soundEngine.playThermalCharge();
+          }
           e.fireCooldown = 0.78;
           const spokes = 10;
           for (let s = 0; s < spokes; s += 1) {
@@ -3438,7 +3567,7 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
           );
         }
       } else {
-        // Phase 3: Bone-Cage Seal (octagonal ring with 2 wide exit gates) + Fire-Nova + Crimson Hose
+        // Phase 3: Bone-Cage Seal + Massive Crimson Smash AoE + Fire-Nova + Crimson Hose
         e.spiralAngle += 1;
         const step = Math.floor(e.spiralAngle) % 4;
         if (step === 1) {
@@ -3478,6 +3607,22 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
           e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
           soundEngine.playThermalCharge();
         } else {
+          if (step === 2 && !world.runeSeals.some((s) => s.isCrimsonSmash)) {
+            const smashX = Math.max(170, Math.min(WORLD_W - 170, world.player.x + world.player.vx * 0.28));
+            const smashY = Math.max(245, Math.min(WORLD_H - 140, world.player.y + world.player.vy * 0.28));
+            world.runeSeals.push({
+              x: smashX,
+              y: smashY,
+              radius: 156,
+              age: 0,
+              duration: 1.45,
+              damage: Math.round(heavyAtk.damage * 1.55),
+              accuracy: heavyAtk.accuracy,
+              isCrimsonSmash: true,
+            });
+            spawnFloatingText(world, smashX, smashY - 28, 'SOVEREIGN SMASH!', '#FEF08A', 1.28);
+            soundEngine.playThermalCharge();
+          }
           e.fireCooldown = 0.68;
           const spokes = 12;
           for (let s = 0; s < spokes; s += 1) {

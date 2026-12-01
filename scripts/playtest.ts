@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { evaluateBuildForAct } from '../src/game/balanceAnalyzer';
 import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
 import {
   buildDevBTierKitForAct,
@@ -226,6 +227,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
     });
     const castPlan = compileCastPlan(weapon, openSlots);
     const defenseProfile = compileDefenseProfile(defense.grid, []);
+    const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber);
     return {
       castPlan,
       defenseProfile,
@@ -233,6 +235,8 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
       loadoutSummary: 'iLvl1 Carry (3s HVY→PRC→RVT · 2c)',
       weaponIlvl: 1,
       avgLoadoutIlvl: 1.0,
+      buildTier: actEval.tier,
+      buildDps: actEval.singleTargetDps,
     };
   }
 
@@ -254,6 +258,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
   const allLvls = [weapon.itemLevel, ...modLevels, ...cubeLevels];
   const avgLoadoutIlvl =
     allLvls.reduce((s, n) => s + n, 0) / Math.max(1, allLvls.length);
+  const actEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber);
 
   return {
     castPlan,
@@ -262,6 +267,8 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
     loadoutSummary: `Act${kitAct} B-Tier (Lv${weapon.itemLevel}/${weapon.totalSlots}s · ${modLevels.length}m · ${cubeLevels.length}c)`,
     weaponIlvl: weapon.itemLevel,
     avgLoadoutIlvl: Number(avgLoadoutIlvl.toFixed(2)),
+    buildTier: actEval.tier,
+    buildDps: actEval.singleTargetDps,
   };
 }
 
@@ -317,7 +324,11 @@ class HandicappedPilotAI {
         isBossOrMini: Boolean(
           ENEMY_ARCHETYPES[e.kind].isBoss || e.isMiniboss || e.kind === 'treasure_cat'
         ),
-        isDashThreat: e.dashState === 'telegraph' || e.dashState === 'lunge',
+        isDashThreat:
+          e.dashState === 'telegraph' ||
+          e.dashState === 'lunge' ||
+          e.dashState === 'hook_telegraph' ||
+          e.dashState === 'hook_active',
       })),
       bullets: [],
       flak: [
@@ -808,6 +819,7 @@ function simulateStage(
     }
 
     world.stageHitsTaken += 1;
+    world.stageDamageTakenRaw += rawDamage;
     if (
       prof.hasCoreMantle &&
       p.coreMantleCooldown <= 0 &&
@@ -824,6 +836,7 @@ function simulateStage(
       const prevShield = p.shield;
       const absorbed = Math.min(prevShield, remainingDmg);
       p.shield = Math.max(0, prevShield - absorbed);
+      world.stageDamageTakenShield += absorbed;
       remainingDmg -= absorbed;
       const shieldBroke = prevShield > 0 && p.shield <= 0;
       if (shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
@@ -840,6 +853,7 @@ function simulateStage(
 
     const hullLoss = Math.max(1, Math.round(remainingDmg));
     p.hp = Math.max(0, p.hp - hullLoss);
+    world.stageDamageTakenHull += hullLoss;
     if (p.maxHp > 0) {
       world.stageMinHullPct = Math.min(
         world.stageMinHullPct,
@@ -1250,8 +1264,89 @@ function simulateStage(
         const dx = p.x - s.x;
         const dy = p.y - s.y;
         const rr = s.radius + PLAYER_HITBOX_RADIUS;
+        if (s.isCrimsonSmash) {
+          const emberAtk = {
+            damage: Math.max(6, Math.round(s.damage * 0.42)),
+            accuracy: s.accuracy,
+            isHeavy: false,
+            isBoss: true,
+          };
+          for (let k = 0; k < 8; k += 1) {
+            const ang = (k / 8) * Math.PI * 2 + Math.PI / 8;
+            spawnEnemyBullet(
+              world,
+              s.x,
+              s.y,
+              ang,
+              155,
+              ENEMY_BULLET_RADII.hell_ember,
+              'hell_ember',
+              emberAtk,
+              2.6
+            );
+          }
+        }
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
-          damagePlayer(s.damage, s.accuracy, true, false);
+          damagePlayer(s.damage, s.accuracy, true, Boolean(s.isCrimsonSmash));
+        }
+      }
+    }
+
+    // Update Act 4 Claw-Chain Hooks (The Scratcher)
+    for (let i = world.activeHooks.length - 1; i >= 0; i -= 1) {
+      const hook = world.activeHooks[i];
+      const owner = world.enemies.find((e) => e.id === hook.ownerEnemyId);
+      if (!owner) {
+        world.activeHooks.splice(i, 1);
+        continue;
+      }
+      if (hook.state === 'extending') {
+        const stepX = hook.vx * dt;
+        const stepY = hook.vy * dt;
+        hook.x += stepX;
+        hook.y += stepY;
+        hook.traveled += Math.hypot(stepX, stepY);
+        const distToPlayer = Math.hypot(hook.x - p.x, hook.y - p.y);
+        if (distToPlayer <= 18 + PLAYER_HITBOX_RADIUS) {
+          hook.state = 'pulling';
+          hook.pullTimer = 0.48;
+          if (p.invulnTimer <= 0) {
+            damagePlayer(hook.damage, hook.accuracy, false, true);
+          }
+        } else if (
+          hook.traveled >= hook.maxRange ||
+          hook.x < 18 ||
+          hook.x > WORLD_W - 18 ||
+          hook.y < 18 ||
+          hook.y > WORLD_H - 18
+        ) {
+          hook.state = 'retracting';
+        }
+      } else if (hook.state === 'pulling') {
+        hook.pullTimer -= dt;
+        const dx = owner.x - p.x;
+        const dy = owner.y - p.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist > owner.radius + 54) {
+          const pullStep = Math.min(dist - (owner.radius + 52), 420 * dt);
+          p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pullStep));
+          p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pullStep));
+        }
+        hook.x = p.x;
+        hook.y = p.y;
+        if (hook.pullTimer <= 0 || dist <= owner.radius + 58) {
+          world.activeHooks.splice(i, 1);
+        }
+      } else {
+        const dx = owner.x - hook.x;
+        const dy = owner.y - hook.y;
+        const dist = Math.hypot(dx, dy);
+        const stepDist = 660 * dt;
+        if (dist <= stepDist + 14) {
+          world.activeHooks.splice(i, 1);
+        } else {
+          hook.x += (dx / dist) * stepDist;
+          hook.y += (dy / dist) * stepDist;
         }
       }
     }
@@ -1325,6 +1420,10 @@ function simulateStage(
     waveReached: world.wave,
     totalWaves: stage.totalWaves,
     kills: world.kills,
+    damageDealt: Math.round(world.stageDamageDealt),
+    damageTakenRaw: Math.round(world.stageDamageTakenRaw),
+    damageTakenHull: Math.round(world.stageDamageTakenHull),
+    damageTakenShield: Math.round(world.stageDamageTakenShield),
     hitsTaken: world.stageHitsTaken,
     evades: world.stageEvades,
     minHullPct: Math.min(world.stageMinHullPct, endHullPct),
@@ -1333,6 +1432,14 @@ function simulateStage(
     dropsSpawnedTotal: world.stageDropsSpawned.length,
     dropsCollectedTotal,
     dropsByKind,
+    drops: world.stageDropsSpawned.map((d) => ({
+      id: d.id,
+      kind: d.kind,
+      label: d.label,
+      rarity: d.rarity,
+      itemLevel: d.itemLevel,
+      collected: d.collected,
+    })),
     maxWeaponDropIlvl,
     maxModuleCubeDropIlvl,
     weaponIlvlViolation:
@@ -1340,6 +1447,8 @@ function simulateStage(
     loadoutSummary: loadout.loadoutSummary,
     weaponIlvl: loadout.weaponIlvl,
     avgLoadoutIlvl: loadout.avgLoadoutIlvl,
+    buildTier: loadout.buildTier,
+    buildDps: loadout.buildDps,
   };
 
   return {

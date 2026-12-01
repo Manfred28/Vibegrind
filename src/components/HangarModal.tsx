@@ -1,5 +1,6 @@
 import { Crosshair, Lock, Shield } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -198,7 +199,12 @@ export function HangarModal({
         ? (equippedWeapon.lockedSlots[selectedSlot] ?? openSlots[selectedSlot] ?? null)
         : pinnedInspectModule);
 
-  const defenseCargoCount = cubeCargo.length + relicCargo.length;
+  const defenseCargoCount = cubeCargo.length;
+  const effectiveAct = Math.max(1, Math.ceil(areaLevel / 10));
+  const actEval = useMemo(
+    () => evaluateBuildForAct(castPlan, equippedWeapon, effectiveAct),
+    [castPlan, equippedWeapon, effectiveAct]
+  );
 
   return (
     <div
@@ -346,6 +352,7 @@ export function HangarModal({
                 equippedWeapon={equippedWeapon}
                 openSlots={openSlots}
                 castPlan={castPlan}
+                actEval={actEval}
                 readOnly={readOnly}
                 selectedSlot={selectedSlot}
                 selectedCargoId={selectedCargoId}

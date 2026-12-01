@@ -7,7 +7,6 @@ import {
 import {
   createEmptyDefenseState,
   createPowerCubeItem,
-  createRelicItem,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
 } from './defenseCatalog';
@@ -218,12 +217,36 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
 
 // ==================== SOFT DROP BIAS ====================
 
-const DROP_BIAS_WEIGHTS: Record<DropBias, { weapon: number; module: number; cube: number }> = {
-  weapon: { weapon: 55, module: 25, cube: 20 },
-  module: { weapon: 20, module: 55, cube: 25 },
-  defense: { weapon: 20, module: 25, cube: 55 },
-  boss: { weapon: 34, module: 33, cube: 33 },
+export const DROP_BIAS_WEIGHTS: Record<
+  DropBias,
+  { weapon: number; module: number; cube: number }
+> = {
+  weapon: { weapon: 26, module: 50, cube: 24 },
+  module: { weapon: 8, module: 68, cube: 24 },
+  defense: { weapon: 8, module: 40, cube: 52 },
+  boss: { weapon: 16, module: 54, cube: 30 },
 };
+
+export function getDropBiasBreakdown(bias: DropBias): {
+  weaponPct: number;
+  modulePct: number;
+  cubePct: number;
+} {
+  const w = DROP_BIAS_WEIGHTS[bias];
+  const total = Math.max(1, w.weapon + w.module + w.cube);
+  const weaponPct = Math.round((w.weapon / total) * 100);
+  const modulePct = Math.round((w.module / total) * 100);
+  const cubePct = Math.max(0, 100 - weaponPct - modulePct);
+  return { weaponPct, modulePct, cubePct };
+}
+
+export function formatDropBiasDetail(bias: DropBias): string {
+  const { weaponPct, modulePct, cubePct } = getDropBiasBreakdown(bias);
+  if (bias === 'boss') {
+    return `Boss spoils: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons · 45% +1–2 iLvl chase`;
+  }
+  return `Drop weights: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
+}
 
 export function pickDropCategoryForBias(bias: DropBias): LootCategory {
   const w = DROP_BIAS_WEIGHTS[bias];
@@ -266,7 +289,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Ace Tabby Wing-Leader${rankSuffix}`,
         dropBias: 'weapon',
         dropBiasLabel: '+Weapons',
-        dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+        dropBiasDetail: formatDropBiasDetail('weapon'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -288,7 +311,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Ironclad Calico Heavy${rankSuffix}`,
         dropBias: 'module',
         dropBiasLabel: '+Modules',
-        dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('module'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -310,7 +333,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Phantom Siamese Ace${rankSuffix}`,
         dropBias: 'defense',
         dropBiasLabel: '+Defense',
-        dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -331,7 +354,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Baron von Whiskers${rankSuffix}`,
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
-        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+        dropBiasDetail: formatDropBiasDetail('boss'),
         finalePlusOneChance: 0.45,
         finaleChaseBonusMax: 2,
       },
@@ -373,7 +396,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Brood-Skitter Matron${rankSuffix}`,
         dropBias: 'weapon',
         dropBiasLabel: '+Weapons',
-        dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+        dropBiasDetail: formatDropBiasDetail('weapon'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -395,7 +418,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Spore-Weaver Alpha${rankSuffix}`,
         dropBias: 'module',
         dropBiasLabel: '+Modules',
-        dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('module'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -417,7 +440,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Gloom-Fang Stalker${rankSuffix}`,
         dropBias: 'defense',
         dropBiasLabel: '+Defense',
-        dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -438,7 +461,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Arachne von Silk${rankSuffix}`,
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
-        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+        dropBiasDetail: formatDropBiasDetail('boss'),
         finalePlusOneChance: 0.45,
         finaleChaseBonusMax: 2,
       },
@@ -480,7 +503,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Cinder-Claw Stalker${rankSuffix}`,
         dropBias: 'weapon',
         dropBiasLabel: '+Weapons',
-        dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+        dropBiasDetail: formatDropBiasDetail('weapon'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -502,7 +525,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Crucible Matron${rankSuffix}`,
         dropBias: 'module',
         dropBiasLabel: '+Modules',
-        dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('module'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -524,7 +547,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Ash-Fang Sniper${rankSuffix}`,
         dropBias: 'defense',
         dropBiasLabel: '+Defense',
-        dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+        dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
         finaleChaseBonusMax: 1,
       },
@@ -545,7 +568,7 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleName: `Ignis von Vulcan${rankSuffix}`,
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
-        dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+        dropBiasDetail: formatDropBiasDetail('boss'),
         finalePlusOneChance: 0.45,
         finaleChaseBonusMax: 2,
       },
@@ -586,7 +609,7 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleName: `Rakan-hiss the Cursed${rankSuffix}`,
       dropBias: 'weapon',
       dropBiasLabel: '+Weapons',
-      dropBiasDetail: 'Soft drop bias: ~55% Weapons · 25% Modules · 20% Defense Cubes',
+      dropBiasDetail: formatDropBiasDetail('weapon'),
       finalePlusOneChance: 0.25,
       finaleChaseBonusMax: 1,
     },
@@ -608,7 +631,7 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleName: `The Scratcher${rankSuffix}`,
       dropBias: 'module',
       dropBiasLabel: '+Modules',
-      dropBiasDetail: 'Soft drop bias: ~55% Modules · 25% Defense Cubes · 20% Weapons',
+      dropBiasDetail: formatDropBiasDetail('module'),
       finalePlusOneChance: 0.25,
       finaleChaseBonusMax: 1,
     },
@@ -630,7 +653,7 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleName: `Arch-Tabby Mal-feline${rankSuffix}`,
       dropBias: 'defense',
       dropBiasLabel: '+Defense',
-      dropBiasDetail: 'Soft drop bias: ~55% Defense Cubes · 25% Modules · 20% Weapons',
+      dropBiasDetail: formatDropBiasDetail('defense'),
       finalePlusOneChance: 0.25,
       finaleChaseBonusMax: 1,
     },
@@ -651,7 +674,7 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleName: `Lord Purr-dition${rankSuffix}`,
       dropBias: 'boss',
       dropBiasLabel: 'Boss Spoils',
-      dropBiasDetail: 'Balanced high-rarity Boss spoils · 45% +1–2 iLvl chase · Relic chance',
+      dropBiasDetail: formatDropBiasDetail('boss'),
       finalePlusOneChance: 0.45,
       finaleChaseBonusMax: 2,
     },
@@ -925,11 +948,7 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
       itemLevel: gearLevel,
     });
 
-    // 1 defensive relic for Act 4–5, 2 relics for Act 6+
-    defense.equippedRelics[0] = createRelicItem('trench_coat_baffle');
-    if (act >= 6) {
-      defense.equippedRelics[1] = createRelicItem('brass_aegis_fuse');
-    }
+    // Relics are tabled to BACKLOG.md — Dev B-tier kits rely purely on Power Cubes.
   }
 
   return {

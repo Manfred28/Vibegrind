@@ -1,4 +1,5 @@
 import { ArrowRight, Lock, X } from 'lucide-react';
+import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import {
   CastPlan,
   ModuleItem,
@@ -6,12 +7,18 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
-import { DragOrdnancePayload, formatModuleStat } from './moduleFormatting';
+import {
+  DragOrdnancePayload,
+  formatModuleStatLines,
+  KIND_ACCENTS,
+  KIND_LABELS,
+} from './moduleFormatting';
 
 interface OrdnanceChainBenchProps {
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
   castPlan: CastPlan;
+  actEval?: ActBuildEvaluation;
   readOnly: boolean;
   selectedSlot: number | null;
   selectedCargoId: string | null;
@@ -25,10 +32,20 @@ interface OrdnanceChainBenchProps {
   onHoverModule: (mod: ModuleItem | null) => void;
 }
 
+const TIER_TEXT_CLASSES: Record<ActBuildEvaluation['tier'], string> = {
+  'S+': 'text-rose-300',
+  S: 'text-amber-300',
+  A: 'text-emerald-300',
+  B: 'text-sky-300',
+  C: 'text-slate-300',
+  D: 'text-rose-400',
+};
+
 export function OrdnanceChainBench({
   equippedWeapon,
   openSlots,
   castPlan,
+  actEval,
   readOnly,
   selectedSlot,
   selectedCargoId,
@@ -44,9 +61,23 @@ export function OrdnanceChainBench({
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-2">
           <h3 className="text-sm font-semibold text-[#F4EFE6]">Chain</h3>
           <span className="text-xs text-[#9AA5B8]">{equippedWeapon.name}</span>
+          {actEval && (
+            <>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span className="text-xs font-mono-tabular text-[#CBD5E1]">
+                Act {actEval.actNumber} Tier{' '}
+                <strong className={TIER_TEXT_CLASSES[actEval.tier]}>
+                  {actEval.tier}
+                </strong>{' '}
+                <span className="text-[#9AA5B8]">
+                  ({actEval.verdictLabel} · {actEval.singleTargetDps} DPS · ~{actEval.actBossTtkSec}s Boss)
+                </span>
+              </span>
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2.5 text-xs font-mono-tabular text-[#9AA5B8]">
           <span>
@@ -116,7 +147,7 @@ export function OrdnanceChainBench({
         </div>
       )}
 
-      {/* Horizontal Left-to-Right Slot Strip */}
+      {/* Horizontal Left-to-Right Slot Strip — Enlarged Cards with Always-Visible Stats */}
       <div className="flex flex-nowrap sm:flex-wrap items-stretch gap-2 overflow-x-auto pb-1.5 sm:pb-0 hangar-scroll">
         {Array.from({ length: equippedWeapon.totalSlots }).map((_, idx) => {
           const lockedMod = equippedWeapon.lockedSlots[idx];
@@ -131,6 +162,7 @@ export function OrdnanceChainBench({
           const depth = castPlan.slotDepths[idx] ?? 0;
           const isUnused = Boolean(slottedMod && castPlan.unusedSlots[idx]);
           const modMeta = slottedMod ? RARITY_META[slottedMod.rarity] : null;
+          const formatted = slottedMod ? formatModuleStatLines(slottedMod) : null;
 
           return (
             <div key={idx} className="flex items-center gap-1.5 shrink-0">
@@ -153,8 +185,8 @@ export function OrdnanceChainBench({
                   }
                 }}
                 className={`relative ${
-                  equippedWeapon.totalSlots >= 9 ? 'w-[112px]' : 'w-[124px]'
-                } min-h-[96px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
+                  equippedWeapon.totalSlots >= 9 ? 'w-[144px]' : 'w-[164px]'
+                } min-h-[124px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
                   isLocked
                     ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
                     : isSelected
@@ -162,20 +194,25 @@ export function OrdnanceChainBench({
                       : isValidTapTarget
                         ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
                         : isUnused
-                          ? 'bg-[#171720] border-amber-500/45 opacity-65 hover:opacity-100 cursor-pointer'
+                          ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
                           : slottedMod && modMeta
                             ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
                             : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
-                {/* Slot Top Line */}
+                {/* Compact Header: Slot #, Kind, iLvl, Remove/Lock */}
                 <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
-                  <span className="text-[#64748B]">
-                    #{idx + 1}
-                    {depth > 0 && slottedMod && !isUnused ? ` · T${depth}` : ''}
-                  </span>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="text-[#64748B]">
+                      #{idx + 1}
+                      {depth > 0 && slottedMod && !isUnused ? `·T${depth}` : ''}
+                    </span>
+                    {slottedMod && (
+                      <ItemLevelBadge level={slottedMod.itemLevel} size="xs" />
+                    )}
+                  </div>
                   {isLocked ? (
-                    <Lock className="w-3 h-3 text-[#D4A048]" />
+                    <Lock className="w-3 h-3 text-[#D4A048] shrink-0" />
                   ) : (
                     slottedMod &&
                     !readOnly && (
@@ -187,7 +224,7 @@ export function OrdnanceChainBench({
                           onUnequipSlot(idx);
                           if (selectedSlot === idx) onClearSelection();
                         }}
-                        className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer"
+                        className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer shrink-0"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -195,43 +232,52 @@ export function OrdnanceChainBench({
                   )}
                 </div>
 
-                {/* Slot Center */}
-                {slottedMod && modMeta ? (
-                  <div className="my-1">
-                    <div
-                      className={`text-xs font-semibold leading-tight truncate ${
-                        slottedMod.rarity === 'standard'
-                          ? 'text-[#F4EFE6]'
-                          : modMeta.textClass
-                      }`}
-                    >
-                      {slottedMod.name}
+                {/* Module Name + Always-Visible Full Core & Bonus Stats */}
+                {slottedMod && modMeta && formatted ? (
+                  <div className="flex-1 flex flex-col justify-between mt-1 gap-1.5">
+                    <div>
+                      <div
+                        className={`text-xs font-semibold leading-tight ${
+                          slottedMod.rarity === 'standard'
+                            ? 'text-[#F4EFE6]'
+                            : modMeta.textClass
+                        }`}
+                      >
+                        {slottedMod.name}
+                      </div>
+                      <div className="text-[10px] mt-0.5 flex items-center gap-1 text-[#9AA5B8]">
+                        <span className={KIND_ACCENTS[slottedMod.kind]}>
+                          {KIND_LABELS[slottedMod.kind]}
+                        </span>
+                        <span aria-hidden="true" className="text-[#475569]">·</span>
+                        <span className={modMeta.textClass}>{modMeta.label}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 mt-1">
-                      <ItemLevelBadge level={slottedMod.itemLevel} size="xs" />
-                      <span className={`text-[9px] font-medium truncate ${modMeta.textClass}`}>
-                        {modMeta.label}
-                      </span>
+
+                    <div className="space-y-0.5 pt-1 border-t border-[#222B3B]/80">
+                      {isUnused ? (
+                        <div className="text-[10px] font-mono-tabular text-amber-300 font-medium">
+                          Unused (needs projectile after)
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-[10px] font-mono-tabular text-[#CBD5E1] leading-snug">
+                            {formatted.coreLines.join(' · ')}
+                          </div>
+                          {formatted.bonusLines.length > 0 && (
+                            <div className="text-[10px] font-mono-tabular text-emerald-300 leading-snug">
+                              {formatted.bonusLines.join(' · ')}
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
                 ) : (
                   <div className="my-auto text-center text-[11px] text-[#475569]">
-                    Open
+                    Open Slot
                   </div>
                 )}
-
-                {/* Slot Bottom Stat */}
-                <div
-                  className={`text-[10px] font-mono-tabular truncate ${
-                    isUnused ? 'text-amber-300 font-medium' : 'text-[#9AA5B8]'
-                  }`}
-                >
-                  {isUnused
-                    ? 'Unused'
-                    : slottedMod
-                      ? formatModuleStat(slottedMod)
-                      : ''}
-                </div>
               </div>
 
               {idx < equippedWeapon.totalSlots - 1 && (
@@ -245,7 +291,7 @@ export function OrdnanceChainBench({
         })}
       </div>
 
-      {/* Compact Compiled Sequence & Hover Line */}
+      {/* Compact Compiled Sequence & Detail Line */}
       <div className="mt-3 px-3.5 py-2.5 rounded-lg bg-[#0D121C] border border-[#222B3B] space-y-1">
         {castPlan.summaryLines.map((line, i) => (
           <div
@@ -262,15 +308,11 @@ export function OrdnanceChainBench({
           </div>
         ))}
 
-        {/* Always-rendered fixed-height inspector strip (prevents hover layout shift / flicker) */}
-        <div className="pt-2 mt-2 border-t border-[#1F2736] min-h-[44px] flex flex-col justify-center">
+        {/* Fixed-height inspector description strip (for module rule details) */}
+        <div className="pt-1.5 mt-1.5 border-t border-[#1F2736] min-h-[34px] flex flex-col justify-center">
           {inspectedModule ? (
             (() => {
               const inspectedMeta = RARITY_META[inspectedModule.rarity];
-              const bonusText =
-                inspectedModule.bonusStats && inspectedModule.bonusStats.length > 0
-                  ? inspectedModule.bonusStats.map((b) => b.label).join(' · ')
-                  : inspectedModule.affixLabel;
               return (
                 <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
                   <span
@@ -282,28 +324,16 @@ export function OrdnanceChainBench({
                   >
                     {inspectedModule.name}
                   </span>
-                  <span className={`text-[10px] font-medium ${inspectedMeta.textClass}`}>
-                    {inspectedMeta.label}
-                  </span>
-                  <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
                   <span aria-hidden="true" className="text-[#475569]">·</span>
-                  <span className="font-mono-tabular text-[#CBD5E1]">
+                  <span className="text-[#CBD5E1]">
                     {inspectedModule.summary}
                   </span>
-                  {bonusText && (
-                    <>
-                      <span aria-hidden="true" className="text-[#475569]">·</span>
-                      <span className="text-emerald-300 font-mono-tabular">
-                        {bonusText}
-                      </span>
-                    </>
-                  )}
                 </div>
               );
             })()
           ) : (
             <div className="text-[11px] text-[#64748B]">
-              Hover or tap any slot or cargo module to inspect full stats.
+              Positive +Dmg% modifiers stack additively; multicast &amp; penalty multipliers remain multiplicative.
             </div>
           )}
         </div>

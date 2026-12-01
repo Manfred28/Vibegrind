@@ -3,6 +3,7 @@ import path from 'path';
 import {
   BENCHMARK_HP,
   ComboMetrics,
+  evaluateBuildForAct,
   evaluateCastPlan,
 } from '../src/game/balanceAnalyzer';
 import {
@@ -20,6 +21,7 @@ import {
   rollWeaponSlotsForArchetype,
 } from '../src/game/catalog';
 import {
+  DROP_BIAS_WEIGHTS,
   getActConfig,
   getUnlockedModuleIdsForAct,
 } from '../src/game/campaign';
@@ -315,7 +317,7 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 2: Parent multicast penalty (Twin Barrel 0.85x) inherits into triggered child
+  // Assertion 2: Parent multicast penalty (Twin Barrel 0.80x) inherits into triggered child
   {
     const wpn = makeOpenWeapon('sopwith_rivet', 'standard', 4);
     const plan = compileCastPlan(
@@ -324,17 +326,19 @@ function runInvariantAssertions(
     );
     const d0 = plan.blocks[0];
     const d1 = d0?.triggers[0]?.payload;
-    const expectedD1Mult = 0.85 * 0.9; // 0.765
-    const expectedD1Dmg = Math.round(22 * expectedD1Mult); // 17
+    const twinMult = MODULE_BLUEPRINTS.twin_barrel.damageMult ?? 0.8;
+    const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.9;
+    const expectedD1Mult = twinMult * onHitMult;
+    const expectedD1Dmg = Math.round(22 * expectedD1Mult);
 
     const ok =
       Boolean(d0 && d1) &&
-      Math.abs(d0.chainDamageMult - 0.85) < 0.001 &&
+      Math.abs(d0.chainDamageMult - twinMult) < 0.001 &&
       Math.abs(d1!.chainDamageMult - expectedD1Mult) < 0.001 &&
       d1!.damage === expectedD1Dmg;
 
     results.push({
-      name: 'Parent multicast penalty (Twin 0.85×) inherits into On-Hit child',
+      name: `Parent multicast penalty (Twin ${twinMult.toFixed(2)}×) inherits into On-Hit child`,
       passed: ok,
       detail: `D0=${d0?.chainDamageMult}x (${d0?.damage} dmg), D1=${d1?.chainDamageMult}x (${d1?.damage} dmg, expected ${expectedD1Dmg})`,
     });
@@ -546,14 +550,14 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 8: Armor & Evasion strictly never reach 100% + Boss Relic drop <= 10%
+  // Assertion 8: Armor & Evasion strictly never reach 100% + Tabled Relics drop rate === 0%
   {
-    const maxArmGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'armor', synergyId: null }), 'mythic', 7);
+    const maxArmGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'armor', synergyId: null }), 'ace', 7);
     const armProf = compileDefenseProfile(maxArmGrid, [createRelicItem('ironclad_bulwark')]);
     const armMit = computeArmorMitigation(armProf.armor, 10, armProf.armorCap);
     const extremeArmMit = computeArmorMitigation(999999, 1, 0.99);
 
-    const maxEvaGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'evasion', synergyId: null }), 'mythic', 7);
+    const maxEvaGrid = makeDefenseGrid(3, 3, Array(9).fill({ type: 'evasion', synergyId: null }), 'ace', 7);
     const evaProf = compileDefenseProfile(maxEvaGrid, [createRelicItem('ghostwing_gyro')]);
     const evaChance = computeEvadeChance(evaProf.evasion, 10, evaProf.evasionCap);
     const extremeEva = computeEvadeChance(999999, 1, 0.99);
@@ -565,13 +569,12 @@ function runInvariantAssertions(
       evaChance <= 0.85 &&
       evaChance < 1.0 &&
       extremeEva < 1.0 &&
-      BOSS_RELIC_DROP_CHANCE > 0 &&
-      BOSS_RELIC_DROP_CHANCE <= 0.1;
+      BOSS_RELIC_DROP_CHANCE === 0;
 
     results.push({
-      name: 'Defense hard caps strictly < 100% & Boss-only Relic drop <= 10%',
+      name: 'Defense hard caps strictly < 100% & Tabled Boss Relics drop rate = 0%',
       passed: ok,
-      detail: `MaxArm=${Math.round(armMit * 100)}% (cap ${Math.round(armProf.armorCap * 100)}%), MaxEva=${Math.round(evaChance * 100)}% (cap ${Math.round(evaProf.evasionCap * 100)}%), BossRelic=${Math.round(BOSS_RELIC_DROP_CHANCE * 100)}%`,
+      detail: `MaxArm=${Math.round(armMit * 100)}% (cap ${Math.round(armProf.armorCap * 100)}%), MaxEva=${Math.round(evaChance * 100)}% (cap ${Math.round(evaProf.evasionCap * 100)}%), BossRelic=${Math.round(BOSS_RELIC_DROP_CHANCE * 100)}% (tabled)`,
     });
   }
 
@@ -768,7 +771,15 @@ function runInvariantAssertions(
       if (m.archetypeId === 'thermal_overpressure') {
         return (m.burningBonusMult ?? 0) * 10 + (m.damageMult ?? 1);
       }
+      if (m.archetypeId === 'whisker_seeker') {
+        return (m.homingAdd ?? 0) * 10 + (m.homingMaxTurnDeg ?? 0) * 0.1;
+      }
       return m.damageMult ?? 1;
+    };
+
+    const isConstantPenaltyModule = (arch: string): boolean => {
+      const bp = MODULE_BLUEPRINTS[arch];
+      return Boolean(bp && bp.damageMult !== undefined && bp.damageMult < 1);
     };
 
     const sampleSynergyByType: Record<PowerCubeType, CubeSynergyId> = {
@@ -793,21 +804,42 @@ function runInvariantAssertions(
         const rLow = RARITY_ORDER[rIdx];
         const rHigh = RARITY_ORDER[rIdx + 1];
 
-        // Ordnance Modules: +1 iLvl strictly beats +0 within rarity, and +5 iLvl strictly beats +1 Rarity
+        // Ordnance Modules:
+        // - Penalty-bearing (<1×) modules strictly preserve their multiplicative penalty across iLvl
+        //   while never regressing on utility/cooldown
+        // - All other modules obey strict +5 iLvl > +1 Rarity > Base & +1 iLvl > Base monotonicity
         for (const arch of ALL_MODULE_ARCHETYPES) {
           const baseItem = createModuleItem(arch, rLow, false, lvl);
           const plusOne = createModuleItem(arch, rLow, false, lvl + 1);
           const higherRarity = createModuleItem(arch, rHigh, false, lvl);
           const plusFive = createModuleItem(arch, rLow, false, lvl + 5);
-          const sBase = modulePrimaryScore(baseItem);
-          const sPlus1 = modulePrimaryScore(plusOne);
-          const sRar = modulePrimaryScore(higherRarity);
-          const sPlus5 = modulePrimaryScore(plusFive);
           checks += 1;
-          if (!(sPlus5 > sRar && sRar > sBase && sPlus1 > sBase)) {
-            violations += 1;
-            if (!firstViolation) {
-              firstViolation = `Module ${arch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +5iLvl=${sPlus5}`;
+          if (isConstantPenaltyModule(arch)) {
+            const penaltyIntact =
+              baseItem.damageMult === plusOne.damageMult &&
+              baseItem.damageMult === higherRarity.damageMult &&
+              baseItem.damageMult === plusFive.damageMult &&
+              (baseItem.damageMult ?? 1) < 1;
+            const utilNonRegressing =
+              plusFive.cooldownDelta <= baseItem.cooldownDelta &&
+              (plusFive.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
+              (plusFive.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
+            if (!(penaltyIntact && utilNonRegressing)) {
+              violations += 1;
+              if (!firstViolation) {
+                firstViolation = `Penalty module ${arch} L${lvl} eroded: base=${baseItem.damageMult}, +5=${plusFive.damageMult}`;
+              }
+            }
+          } else {
+            const sBase = modulePrimaryScore(baseItem);
+            const sPlus1 = modulePrimaryScore(plusOne);
+            const sRar = modulePrimaryScore(higherRarity);
+            const sPlus5 = modulePrimaryScore(plusFive);
+            if (!(sPlus5 > sRar && sRar > sBase && sPlus1 > sBase)) {
+              violations += 1;
+              if (!firstViolation) {
+                firstViolation = `Module ${arch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +5iLvl=${sPlus5}`;
+              }
             }
           }
         }
@@ -926,26 +958,27 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 16: 10,000-Stage Tight Campaign Loot Economy (~1-2 total drops/stage)
+  // Assertion 16: 10,000-Stage Tight Campaign Loot Economy (~1-2 total drops/stage, 0% tabled Relics/Legendaries)
   {
     const ok =
       lootSim.regularDropRate >= 0.01 &&
       lootSim.regularDropRate <= 0.025 &&
       lootSim.regularLegendaryCount === 0 &&
+      lootSim.eliteRarityPct.mythic === 0 &&
+      lootSim.bossPrimaryRarityPct.mythic === 0 &&
       lootSim.eliteDropRate >= 0.06 &&
       lootSim.eliteDropRate <= 0.14 &&
       lootSim.bossAvgGearDrops >= 1.02 &&
       lootSim.bossAvgGearDrops <= 1.25 &&
       lootSim.bossPrimaryAcePlusPct >= 70 &&
-      lootSim.bossRelicDropPct >= 6.0 &&
-      lootSim.bossRelicDropPct <= 10.0 &&
+      lootSim.bossRelicDropPct === 0 &&
       lootSim.totalGearDropsPerRun >= 1.25 &&
       lootSim.totalGearDropsPerRun <= 2.1;
 
     results.push({
-      name: '10,000-stage Tight Campaign Loot Economy: ~1–2 total drops/stage (0% mob Leg, per-stage diminishing)',
+      name: '10,000-stage Tight Campaign Loot Economy: ~1–2 drops/stage, 0% tabled Legendaries & 0% tabled Relics',
       passed: ok,
-      detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}%, Finale=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace+, ${lootSim.bossRelicDropPct}% Act-Boss Relic), Total/Stage=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
+      detail: `Mob=${(lootSim.regularDropRate * 100).toFixed(2)}% (0 Leg), Elite=${(lootSim.eliteDropRate * 100).toFixed(1)}% (0 Leg), Finale=${lootSim.bossAvgGearDrops.toFixed(2)} (${lootSim.bossPrimaryAcePlusPct}% Ace, 0% Leg, ${lootSim.bossRelicDropPct}% Relic), Total/Stage=${lootSim.totalGearDropsPerRun.toFixed(2)}`,
     });
   }
 
@@ -1107,10 +1140,10 @@ function runInvariantAssertions(
       (glv.returnDamageBonus ?? 0) > 0 &&
       (mne.mineTriggerRadius ?? 0) > 0 &&
       (mne.mineArmDelay ?? 0) > 0 &&
-      (vtx.vortexRadius ?? 0) > 0 &&
-      (vtx.vortexPullSpeed ?? 0) > 0 &&
+      (vtx.vortexRadius ?? 0) === 58 &&
+      (vtx.vortexPullSpeed ?? 0) === 52 &&
       (vtx.vortexBossBonusMult ?? 0) > 0 &&
-      (vtxHigh.vortexRadius ?? 0) <= 165 &&
+      (vtxHigh.vortexRadius ?? 0) <= 112 &&
       (mrt.slagSplitCount ?? 0) >= 3 &&
       (mrt.scorchedBonusMult ?? 0) >= 0.2 &&
       (mrt.scorchedDuration ?? 0) >= 3.0 &&
@@ -1634,11 +1667,11 @@ function runInvariantAssertions(
       weaponCapViolations === 0 &&
       act1Events === 0 &&
       maxEventsInAnyStage <= 1 &&
-      act2To4EventPct >= 14 &&
-      act2To4EventPct <= 36;
+      act2To4EventPct >= 22 &&
+      act2To4EventPct <= 44;
 
     results.push({
-      name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ rare)',
+      name: 'Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~33%)',
       passed: ok,
       detail: `WeaponCapViolations=${weaponCapViolations}/500 · Act1Events=${act1Events} · MaxEvents/Stage=${maxEventsInAnyStage} · Act2–4 Stage Event Rate=${act2To4EventPct}%`,
     });
@@ -1908,6 +1941,77 @@ function runInvariantAssertions(
       name: 'Act 4 Ashen Sanctum (Lv 31–40, Boss Purr-dition) & Act 5+ 4-Biome Cycle (Mk.2)',
       passed: ok,
       detail: `A4=${act4.biomeId}(Lv${act4.stages[0].areaLevel}–${act4.stages[3].areaLevel},${act4.stages[3].finaleEnemyKind}) · Cycle: A5=${act5.biomeId} → A6=${act6.biomeId} → A7=${act7.biomeId} → A8=${act8.biomeId}`,
+    });
+  }
+
+  // Assertion 37: v1.7.0 Balance Overhaul — Additive +Dmg% × True Multiplicative Penalties,
+  // Stackable Homing Angle Cap, Diminishing-Returns Gravity Well, Reduced Weapon Drop Weights & Act Build Evaluator
+  {
+    const wpn5 = makeOpenWeapon('sopwith_rivet', 'standard', 5, 1);
+    const addMultPlan = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['heavy_brass', 'heavy_brass', 'twin_barrel', 'rivet_bolt'], 'standard', 1)
+    );
+    const hvyBonus = (MODULE_BLUEPRINTS.heavy_brass.damageMult ?? 1.48) - 1;
+    const twinPen = MODULE_BLUEPRINTS.twin_barrel.damageMult ?? 0.8;
+    // Heavy (+48%) + Heavy (+48%) => additive pool 1.96×; Twin Barrel => multiplicative 0.80× => 1.568×
+    const expectedChainMult = (1 + hvyBonus * 2) * twinPen;
+    const actualChainMult = addMultPlan.blocks[0]?.chainDamageMult ?? 0;
+
+    // Stackable Homing Seeker angular turn budget (~22 deg for 1, ~44 deg for 2)
+    const hom1 = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['whisker_seeker', 'rivet_bolt'], 'standard', 1)
+    ).blocks[0];
+    const hom2 = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['whisker_seeker', 'whisker_seeker', 'rivet_bolt'], 'standard', 1)
+    ).blocks[0];
+    const hom1Deg = Math.round(((hom1?.homingMaxTurnRad ?? 0) * 180) / Math.PI);
+    const hom2Deg = Math.round(((hom2?.homingMaxTurnRad ?? 0) * 180) / Math.PI);
+
+    // Diminishing-returns Gravity Well radius (base 58px, stacks sub-linearly & stays <= 112px)
+    const vtxBase = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['magneto_snare'], 'standard', 1)
+    ).blocks[0];
+    const vtxBoosted = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['heavy_drift', 'heavy_drift', 'heavy_drift', 'magneto_snare'], 'ace', 25)
+    ).blocks[0];
+
+    // Drop bias weights across 4-stage Act (0-100 scale): Modules > Cubes > Weapons, Weapons avg <= 18%
+    const biases: Array<keyof typeof DROP_BIAS_WEIGHTS> = ['weapon', 'module', 'defense', 'boss'];
+    const avgWpn = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].weapon, 0) / biases.length;
+    const avgMod = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].module, 0) / biases.length;
+    const avgCube = biases.reduce((s, b) => s + DROP_BIAS_WEIGHTS[b].cube, 0) / biases.length;
+
+    // Act-Aware Build Evaluator: same iLvl 1 build drops cleanly in tier from Act 1 to Act 3
+    const starterPlan = compileCastPlan(
+      wpn5,
+      buildOpenSlots(['heavy_brass', 'rivet_bolt'], 'standard', 1)
+    );
+    const evalA1 = evaluateBuildForAct(starterPlan, wpn5, 1);
+    const evalA3 = evaluateBuildForAct(starterPlan, wpn5, 3);
+
+    const ok =
+      Math.abs(actualChainMult - expectedChainMult) < 0.005 &&
+      hom1Deg >= 18 &&
+      hom1Deg <= 25 &&
+      hom2Deg >= 38 &&
+      hom2Deg <= 50 &&
+      (vtxBase?.vortexRadius ?? 0) === 58 &&
+      (vtxBoosted?.vortexRadius ?? 0) > 58 &&
+      (vtxBoosted?.vortexRadius ?? 0) <= 112 &&
+      avgWpn <= 18 &&
+      avgMod > avgCube &&
+      avgCube > avgWpn &&
+      evalA1.ratioToActTarget > evalA3.ratioToActTarget * 2.5;
+
+    results.push({
+      name: 'v1.7.0 Overhaul: Additive +Dmg% × Mult Penalties, Stackable Homing Cap, Diminishing Vortex, Loot Weights & Act Evaluator',
+      passed: ok,
+      detail: `HVY+HVY+2×=${actualChainMult.toFixed(3)}× (exp ${expectedChainMult.toFixed(3)}×) · Homing=${hom1Deg}°/${hom2Deg}° · VTX=${vtxBase?.vortexRadius}→${vtxBoosted?.vortexRadius}px · AvgDrop W${avgWpn.toFixed(1)}%/M${avgMod.toFixed(1)}%/C${avgCube.toFixed(1)}% · Starter A1(${evalA1.tier} ${evalA1.ratioToActTarget}×)→A3(${evalA3.tier} ${evalA3.ratioToActTarget}×)`,
     });
   }
 

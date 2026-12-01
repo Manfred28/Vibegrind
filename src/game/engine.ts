@@ -6,7 +6,7 @@ import {
   pickDropCategoryForBias,
   StageConfig,
 } from './campaign';
-import { rollModuleDrop, rollWeaponDrop } from './catalog';
+import { createModuleItem, rollModuleDrop, rollWeaponDrop } from './catalog';
 import { rollPowerCubeDrop, rollRelicDrop } from './defenseCatalog';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
@@ -289,10 +289,16 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.lavaFissures = [];
     w.runeSeals = [];
+    w.activeHooks = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
+    w.scriptedTutorialDropSpawned = false;
     w.stageElapsedSec = 0;
+    w.stageDamageDealt = 0;
+    w.stageDamageTakenRaw = 0;
+    w.stageDamageTakenHull = 0;
+    w.stageDamageTakenShield = 0;
     w.stageHitsTaken = 0;
     w.stageEvades = 0;
     w.stageMinHullPct = 100;
@@ -367,12 +373,32 @@ export class WinghoundEngine {
       actNumber: st?.actNumber,
       stageIndex: st?.stageIndex,
       stageCleared,
+      durationSec: Number(w.stageElapsedSec.toFixed(1)),
+      damageDealt: Math.round(w.stageDamageDealt),
+      damageTakenRaw: Math.round(w.stageDamageTakenRaw),
+      damageTakenHull: Math.round(w.stageDamageTakenHull),
+      damageTakenShield: Math.round(w.stageDamageTakenShield),
+      hitsTaken: w.stageHitsTaken,
+      evades: w.stageEvades,
+      drops: w.stageDropsSpawned.map((d) => ({
+        kind: d.kind,
+        label: d.label,
+        rarity: d.rarity,
+        itemLevel: d.itemLevel,
+        collected: d.collected,
+      })),
     };
   }
 
   public buildStageTelemetry(
     outcome: PlaytestStageRecord['outcome'],
-    loadout: { loadoutSummary: string; weaponIlvl: number; avgLoadoutIlvl: number }
+    loadout: {
+      loadoutSummary: string;
+      weaponIlvl: number;
+      avgLoadoutIlvl: number;
+      buildTier?: string;
+      buildDps?: number;
+    }
   ): PlaytestStageRecord {
     const w = this.world;
     const st = w.activeStage ?? getStageConfig(1, 1);
@@ -408,6 +434,10 @@ export class WinghoundEngine {
       waveReached: w.wave,
       totalWaves: w.totalStageWaves,
       kills: w.kills,
+      damageDealt: Math.round(w.stageDamageDealt),
+      damageTakenRaw: Math.round(w.stageDamageTakenRaw),
+      damageTakenHull: Math.round(w.stageDamageTakenHull),
+      damageTakenShield: Math.round(w.stageDamageTakenShield),
       hitsTaken: w.stageHitsTaken,
       evades: w.stageEvades,
       minHullPct: Math.min(w.stageMinHullPct, endHullPct),
@@ -416,6 +446,7 @@ export class WinghoundEngine {
       dropsSpawnedTotal: w.stageDropsSpawned.length,
       dropsCollectedTotal,
       dropsByKind,
+      drops: w.stageDropsSpawned.map((d) => ({ ...d })),
       maxWeaponDropIlvl,
       maxModuleCubeDropIlvl,
       weaponIlvlViolation:
@@ -423,6 +454,8 @@ export class WinghoundEngine {
       loadoutSummary: loadout.loadoutSummary,
       weaponIlvl: loadout.weaponIlvl,
       avgLoadoutIlvl: Number(loadout.avgLoadoutIlvl.toFixed(2)),
+      buildTier: loadout.buildTier,
+      buildDps: loadout.buildDps,
     };
 
     return {
@@ -509,6 +542,7 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.lavaFissures = [];
     w.runeSeals = [];
+    w.activeHooks = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
@@ -705,6 +739,7 @@ export class WinghoundEngine {
     this.getActiveModifierHandler()?.update(this.modifierCtx, dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
+    this.updateEnemyHooks(dt);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     this.updateEnemyBullets(dt);
@@ -1041,6 +1076,18 @@ export class WinghoundEngine {
       return;
     }
 
+    // Guaranteed scripted Wave 1 drop on Stage 1-1 (persists even if player skips tutorial hints)
+    if (
+      w.activeStage?.id === 'act1-1' &&
+      w.wave === 1 &&
+      !w.scriptedTutorialDropSpawned &&
+      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+    ) {
+      w.scriptedTutorialDropSpawned = true;
+      this.spawnScriptedTutorialModule(e.x, e.y);
+      return;
+    }
+
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
     const stageDiminish = getStageDropDiminishingMult(w.stageRegularDropsSpawned);
     const effectiveDropChance = e.dropChance * stageDiminish;
@@ -1064,6 +1111,38 @@ export class WinghoundEngine {
       const dropKind = pickDropCategoryForBias(bias);
       this.spawnPhysicalLoot(e.x, e.y, dropKind, e.level, 'regular', undefined, luckBoost);
     }
+  }
+
+  private spawnScriptedTutorialModule(x: number, y: number): void {
+    const w = this.world;
+    const cx = Math.max(84, Math.min(WORLD_W - 84, x));
+    const cy = Math.max(84, Math.min(WORLD_H - 120, y));
+    const dropId = w.nextLootId++;
+    const module = createModuleItem('heavy_brass', 'brass', true, 1);
+    w.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'module',
+      itemLevel: module.itemLevel,
+      rarity: module.rarity,
+      label: module.name,
+      collected: false,
+    });
+    w.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: 0,
+      vy: 6,
+      age: 0,
+      maxAge: 36,
+      kind: 'module',
+      rarity: module.rarity,
+      itemLevel: module.itemLevel,
+      label: module.name,
+      module,
+    });
+    spawnFloatingText(w, cx, cy - 22, 'ORDNANCE DROP! FLY OVER TO SCOOP', '#F5B041', 1.12);
+    spawnExplosionParticles(w, cx, cy, '#F5B041', 12);
   }
 
   private spawnPhysicalLoot(
@@ -1167,7 +1246,21 @@ export class WinghoundEngine {
         relic,
       });
     } else {
-      const module = rollModuleDrop(itemLevel, source, minRarity, luckBoost, allowedModules);
+      // Trigger drought protection: after 4 non-trigger module drops in a row, guarantee a Trigger on the 5th
+      const forceTrigger = w.moduleDropsSinceTrigger >= 4 ? 'trigger' : undefined;
+      const module = rollModuleDrop(
+        itemLevel,
+        source,
+        minRarity,
+        luckBoost,
+        allowedModules,
+        forceTrigger
+      );
+      if (module.kind === 'trigger') {
+        w.moduleDropsSinceTrigger = 0;
+      } else {
+        w.moduleDropsSinceTrigger += 1;
+      }
       w.stageDropsSpawned.push({
         id: dropId,
         kind: 'module',
@@ -1330,6 +1423,53 @@ export class WinghoundEngine {
         continue;
       }
 
+      // Lord Purr-dition's massive Crimson Smash AoE slam!
+      if (s.isCrimsonSmash) {
+        if (s.age >= s.duration) {
+          w.runeSeals.splice(i, 1);
+          spawnBlastRing(w, s.x, s.y, s.radius, '#DC2626', false);
+          spawnBlastRing(w, s.x, s.y, s.radius * 0.62, '#FEF08A', false);
+          spawnExplosionParticles(w, s.x, s.y, '#EF4444', 20);
+          spawnExplosionParticles(w, s.x, s.y, '#FBBF24', 12);
+          soundEngine.playAirburstPop();
+          soundEngine.playLavaBurst();
+          w.shakeMagnitude = Math.max(w.shakeMagnitude, 12.0);
+          w.hitstopTimer = Math.max(w.hitstopTimer, 0.045);
+
+          // Scatter 8 slow radial embers from the impact crater
+          const emberAtk = {
+            damage: Math.max(6, Math.round(s.damage * 0.42)),
+            accuracy: s.accuracy,
+            isHeavy: false,
+            isBoss: true,
+          };
+          for (let k = 0; k < 8; k += 1) {
+            const a = (k / 8) * Math.PI * 2 + 0.2;
+            spawnEnemyBullet(
+              w,
+              s.x + Math.cos(a) * 18,
+              s.y + Math.sin(a) * 18,
+              a,
+              155,
+              ENEMY_BULLET_RADII.hell_ember,
+              'hell_ember',
+              emberAtk,
+              3.4
+            );
+          }
+
+          if (p.invulnTimer <= 0) {
+            const dx = p.x - s.x;
+            const dy = p.y - s.y;
+            const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+            if (dx * dx + dy * dy <= hitR * hitR) {
+              this.damagePlayer(s.damage, s.accuracy, true, true);
+            }
+          }
+        }
+        continue;
+      }
+
       // Standard delayed brimstone rune circle detonation
       if (s.age >= s.duration) {
         w.runeSeals.splice(i, 1);
@@ -1345,6 +1485,84 @@ export class WinghoundEngine {
           if (dx * dx + dy * dy <= hitR * hitR) {
             this.damagePlayer(s.damage, s.accuracy, true, false);
           }
+        }
+      }
+    }
+  }
+
+  private updateEnemyHooks(dt: number): void {
+    const w = this.world;
+    if (w.activeHooks.length === 0) return;
+    const p = w.player;
+
+    for (let i = w.activeHooks.length - 1; i >= 0; i -= 1) {
+      const h = w.activeHooks[i];
+      const owner = w.enemies.find((e) => e.id === h.ownerEnemyId && e.hp > 0);
+      if (!owner) {
+        w.activeHooks.splice(i, 1);
+        continue;
+      }
+
+      if (h.state === 'extending') {
+        const stepX = h.vx * dt;
+        const stepY = h.vy * dt;
+        h.x += stepX;
+        h.y += stepY;
+        h.traveled += Math.hypot(stepX, stepY);
+
+        const dxP = p.x - h.x;
+        const dyP = p.y - h.y;
+        const latchR = 16 + PLAYER_HITBOX_RADIUS;
+        if (dxP * dxP + dyP * dyP <= latchR * latchR) {
+          h.state = 'pulling';
+          h.pullTimer = 0.42;
+          if (p.invulnTimer <= 0) {
+            this.damagePlayer(h.damage, h.accuracy, false, false);
+          }
+          w.shakeMagnitude = Math.max(w.shakeMagnitude, 6.5);
+          soundEngine.playCleaverSlash();
+          spawnFloatingText(w, p.x, p.y - 24, 'HOOKED!', '#FCA5A5', 1.12);
+          spawnExplosionParticles(w, p.x, p.y, '#FCA5A5', 10);
+          continue;
+        }
+
+        if (
+          h.traveled >= h.maxRange ||
+          h.x < 16 ||
+          h.x > WORLD_W - 16 ||
+          h.y < 16 ||
+          h.y > WORLD_H - 16
+        ) {
+          h.state = 'retracting';
+        }
+      } else if (h.state === 'pulling') {
+        h.pullTimer -= dt;
+        const dxO = owner.x - p.x;
+        const dyO = owner.y - p.y;
+        const distO = Math.hypot(dxO, dyO) || 1;
+        const stopDist = owner.radius + 56;
+        if (distO > stopDist) {
+          const pullStep = Math.min(distO - stopDist, 540 * dt);
+          p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dxO / distO) * pullStep));
+          p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dyO / distO) * pullStep));
+          p.vx *= 0.65;
+          p.vy *= 0.65;
+        }
+        h.x = p.x;
+        h.y = p.y;
+        if (h.pullTimer <= 0 || distO <= stopDist + 4) {
+          w.activeHooks.splice(i, 1);
+        }
+      } else {
+        const dxO = owner.x - h.x;
+        const dyO = owner.y - h.y;
+        const distO = Math.hypot(dxO, dyO) || 1;
+        const retractStep = 860 * dt;
+        if (distO <= owner.radius + 14 || distO <= retractStep) {
+          w.activeHooks.splice(i, 1);
+        } else {
+          h.x += (dxO / distO) * retractStep;
+          h.y += (dyO / distO) * retractStep;
         }
       }
     }
@@ -1404,6 +1622,7 @@ export class WinghoundEngine {
     }
 
     w.stageHitsTaken += 1;
+    w.stageDamageTakenRaw += rawDamage;
 
     // [2.5] Obsidian Core Mantle Safeguard: Heavy landed hit releases 140px slag wave (16s CD)
     if (
@@ -1433,6 +1652,7 @@ export class WinghoundEngine {
       const absorbed = Math.min(prevShield, remainingDmg);
       p.shield = Math.max(0, prevShield - absorbed);
       remainingDmg -= absorbed;
+      w.stageDamageTakenShield += absorbed;
       p.shieldFlash = 0.24;
 
       const shieldBroke = prevShield > 0 && p.shield <= 0;
@@ -1467,6 +1687,7 @@ export class WinghoundEngine {
 
     // [5] Hull HP Loss + tactile impact juice
     const hullLoss = Math.max(1, Math.round(remainingDmg));
+    w.stageDamageTakenHull += hullLoss;
     p.hp = Math.max(0, p.hp - hullLoss);
     if (p.maxHp > 0) {
       w.stageMinHullPct = Math.min(

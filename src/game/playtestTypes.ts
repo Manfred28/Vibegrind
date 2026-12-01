@@ -34,6 +34,10 @@ export interface PlaytestStageRecord {
   waveReached: number;
   totalWaves: number;
   kills: number;
+  damageDealt?: number;
+  damageTakenRaw?: number;
+  damageTakenHull?: number;
+  damageTakenShield?: number;
   hitsTaken: number;
   evades: number;
   minHullPct: number;
@@ -47,12 +51,15 @@ export interface PlaytestStageRecord {
     cube: number;
     relic: number;
   };
+  drops?: StageDropTelemetry[];
   maxWeaponDropIlvl: number;
   maxModuleCubeDropIlvl: number;
   weaponIlvlViolation: boolean;
   loadoutSummary: string;
   weaponIlvl: number;
   avgLoadoutIlvl: number;
+  buildTier?: string;
+  buildDps?: number;
   flags: PlaytestAnomalyFlag[];
 }
 
@@ -131,6 +138,9 @@ export function formatPlaytestSummaryMarkdown(
       records.reduce((s, r) => s + r.dropsSpawnedTotal, 0) / records.length;
     const avgDuration =
       records.reduce((s, r) => s + r.durationSec, 0) / records.length;
+    const totalDamageDealt = records.reduce((s, r) => s + (r.damageDealt ?? 0), 0);
+    const totalDamageTakenHull = records.reduce((s, r) => s + (r.damageTakenHull ?? 0), 0);
+    const totalDamageTakenShield = records.reduce((s, r) => s + (r.damageTakenShield ?? 0), 0);
     const stagesWithEvents = records.filter((r) => r.waveEvents.length > 0).length;
     const maxWeaponExcess = records.reduce(
       (m, r) => Math.max(m, r.maxWeaponDropIlvl - r.areaLevel),
@@ -149,6 +159,8 @@ export function formatPlaytestSummaryMarkdown(
     lines.push(`- **Outcomes**: ${clears} clear / ${deaths} death / ${retreats} retreat / ${timeouts} timeout (${Math.round((clears / records.length) * 100)}% clear rate)`);
     lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.0–2.0)`);
     lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s`);
+    lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()}`);
+    lines.push(`- **Total Damage Taken**: ${totalDamageTakenHull.toLocaleString()} Hull · ${totalDamageTakenShield.toLocaleString()} Shield`);
     lines.push(`- **Stages With Wave Events**: ${stagesWithEvents}/${records.length} (${Math.round((stagesWithEvents / records.length) * 100)}%)`);
     lines.push(`- **Max Weapon Drop Excess Over Area Lv**: ${maxWeaponExcess > 0 ? `+${maxWeaponExcess} (VIOLATION)` : '0 (strict cap held)'}`);
     lines.push('');
@@ -166,19 +178,41 @@ export function formatPlaytestSummaryMarkdown(
 
     lines.push('## Stage-by-Stage Log');
     lines.push('');
-    lines.push('| Stage | Lv | Outcome | Time | Wave | Hits | Min HP | Drops (W/M/C/R) | Max Wpn iLvl | Events | Loadout | Flags |');
-    lines.push('| --- | ---: | --- | ---: | --- | ---: | ---: | --- | ---: | --- | --- | --- |');
+    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
+    lines.push('| --- | ---: | --- | ---: | ---: | --- | ---: | ---: | --- | --- | --- | --- |');
     for (const r of records) {
       const d = r.dropsByKind;
       const dropStr = `${r.dropsSpawnedTotal} (${d.weapon}/${d.module}/${d.cube}/${d.relic})`;
-      const evStr = r.waveEvents.length > 0 ? r.waveEvents.join(', ') : '-';
       const flagStr = r.flags.length > 0 ? r.flags.join(', ') : '-';
-      const maxWpn = r.maxWeaponDropIlvl > 0 ? `Lv ${r.maxWeaponDropIlvl}` : '-';
+      const dealtStr = r.damageDealt !== undefined ? r.damageDealt.toLocaleString() : '-';
+      const takenStr =
+        r.damageTakenHull !== undefined || r.damageTakenShield !== undefined
+          ? `${r.damageTakenHull ?? 0}H / ${r.damageTakenShield ?? 0}ES`
+          : '-';
+      const tierStr = r.buildTier
+        ? `${r.buildTier}${r.buildDps ? ` (${r.buildDps} DPS)` : ''}`
+        : '-';
       lines.push(
-        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${r.waveReached}/${r.totalWaves} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${maxWpn} | ${evStr} | ${r.loadoutSummary} | ${flagStr} |`
+        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
       );
     }
     lines.push('');
+
+    const stagesWithDropLists = records.filter((r) => r.drops && r.drops.length > 0);
+    if (stagesWithDropLists.length > 0) {
+      lines.push('## Detailed Stage Drops');
+      lines.push('');
+      for (const r of stagesWithDropLists) {
+        const items = (r.drops ?? [])
+          .map(
+            (d) =>
+              `${d.collected ? '[Scooped]' : '[Missed]'} ${d.kind} · ${d.label} (iLvl ${d.itemLevel} ${d.rarity})`
+          )
+          .join('; ');
+        lines.push(`- **${r.stageCode} ${r.stageName}** (${r.outcome}): ${items}`);
+      }
+      lines.push('');
+    }
   }
 
   lines.push('---');

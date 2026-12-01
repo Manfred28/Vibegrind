@@ -86,6 +86,8 @@ export interface PlayerBullet {
   bounces: number;
   bounceStacks: number;
   homing: number;
+  homingMaxTurnRad: number;
+  homingTurnUsedRad: number;
   lifetime: number;
   age: number;
   explosionRadius: number;
@@ -290,7 +292,25 @@ export interface RuneSealHazard {
   damage: number;
   accuracy: number;
   isBoneCage?: boolean;
+  isCrimsonSmash?: boolean;
   gateAngle?: number;
+}
+
+export interface EnemyHookState {
+  id: number;
+  ownerEnemyId: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  speed: number;
+  maxRange: number;
+  traveled: number;
+  state: 'extending' | 'pulling' | 'retracting';
+  pullTimer: number;
+  damage: number;
+  accuracy: number;
 }
 
 export interface WaveSpawnEntry {
@@ -342,11 +362,12 @@ export interface EnemyUnit {
   isMiniboss?: boolean;
   minibossName?: string;
   escortRespawnTimer?: number;
-  dashState?: 'approach' | 'telegraph' | 'lunge' | 'dodge';
+  dashState?: 'approach' | 'telegraph' | 'lunge' | 'dodge' | 'hook_telegraph' | 'hook_active';
   dashTimer?: number;
   dashVx?: number;
   dashVy?: number;
   dashChainLeft?: number;
+  hookCycleCount?: number;
   spawnEdge?: SpawnEdge;
   entryGraceTimer?: number;
   treasureDir?: 1 | -1;
@@ -534,12 +555,20 @@ export interface EngineWorldState {
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
   runeSeals: RuneSealHazard[];
+  activeHooks: EnemyHookState[];
+  nextHookId: number;
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
+  moduleDropsSinceTrigger: number;
+  scriptedTutorialDropSpawned: boolean;
 
   // Stage-level telemetry (shared by in-game logger & headless bot)
   stageElapsedSec: number;
+  stageDamageDealt: number;
+  stageDamageTakenRaw: number;
+  stageDamageTakenHull: number;
+  stageDamageTakenShield: number;
   stageHitsTaken: number;
   stageEvades: number;
   stageMinHullPct: number;
@@ -586,6 +615,8 @@ export function createInitialWorldState(): EngineWorldState {
       bounces: 0,
       bounceStacks: 0,
       homing: 0,
+      homingMaxTurnRad: 0,
+      homingTurnUsedRad: 0,
       lifetime: 1,
       age: 0,
       explosionRadius: 0,
@@ -665,9 +696,9 @@ export function createInitialWorldState(): EngineWorldState {
       active: false,
       x: 0,
       y: 0,
-      radius: 118,
+      radius: 58,
       dps: 14,
-      pullSpeed: 145,
+      pullSpeed: 52,
       bossBonusMult: 0.2,
       age: 0,
       duration: 2.2,
@@ -839,10 +870,18 @@ export function createInitialWorldState(): EngineWorldState {
     flakCooldown: 0,
     lavaFissures: [],
     runeSeals: [],
+    activeHooks: [],
+    nextHookId: 1,
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,
+    moduleDropsSinceTrigger: 0,
+    scriptedTutorialDropSpawned: false,
     stageElapsedSec: 0,
+    stageDamageDealt: 0,
+    stageDamageTakenRaw: 0,
+    stageDamageTakenHull: 0,
+    stageDamageTakenShield: 0,
     stageHitsTaken: 0,
     stageEvades: 0,
     stageMinHullPct: 100,
@@ -1160,7 +1199,7 @@ export function spawnVortexZone(
   slot.active = true;
   slot.x = Math.max(48, Math.min(WORLD_W - 48, x));
   slot.y = Math.max(48, Math.min(WORLD_H - 48, y));
-  slot.radius = Math.min(165, Math.max(72, radius));
+  slot.radius = Math.min(112, Math.max(42, radius));
   slot.dps = dps;
   slot.pullSpeed = pullSpeed;
   slot.bossBonusMult = bossBonusMult;

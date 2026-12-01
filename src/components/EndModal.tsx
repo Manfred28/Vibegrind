@@ -1,5 +1,16 @@
-import { ArrowRight, Map, PackageCheck, RotateCcw, Wrench } from 'lucide-react';
-import { getNextStageConfig, StageConfig } from '../game/campaign';
+import {
+  ArrowRight,
+  Download,
+  Map,
+  PackageCheck,
+  RotateCcw,
+  Wrench,
+} from 'lucide-react';
+import {
+  getDropBiasBreakdown,
+  getNextStageConfig,
+  StageConfig,
+} from '../game/campaign';
 import type { CollectedLootPayload } from '../game/engine';
 import { RARITY_META, RunStats, VisualSettings } from '../game/types';
 import { ItemLevelBadge } from './ItemLevelBadge';
@@ -19,6 +30,9 @@ interface EndModalProps {
   onRetryStage: () => void;
   onReturnMap: () => void;
   onReturnTitle: () => void;
+  onExportStatsMd?: () => void;
+  onExportStatsJson?: () => void;
+  playtestRecordCount?: number;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -75,8 +89,18 @@ export function EndModal({
   onRetryStage,
   onReturnMap,
   onReturnTitle,
+  onExportStatsMd,
+  onExportStatsJson,
+  playtestRecordCount = 0,
 }: EndModalProps) {
   const nextStage = getNextStageConfig(stage);
+  const lootWeights = getDropBiasBreakdown(stage.dropBias);
+  const damageDealt = stats.damageDealt ?? 0;
+  const hullTaken = stats.damageTakenHull ?? 0;
+  const shieldTaken = stats.damageTakenShield ?? 0;
+  const totalTaken = hullTaken + shieldTaken;
+  const hitsTaken = stats.hitsTaken ?? 0;
+  const durationSec = stats.durationSec ?? 0;
 
   const title =
     variant === 'VICTORY'
@@ -103,7 +127,7 @@ export function EndModal({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-[540px] max-h-[90vh] overflow-y-auto rounded-xl bg-[#141923] border border-[#D4A048]/45 p-6 shadow-2xl shadow-black/70">
+      <div className="w-full max-w-[580px] max-h-[90vh] overflow-y-auto rounded-xl bg-[#141923] border border-[#D4A048]/45 p-6 shadow-2xl shadow-black/70">
         <div className="flex items-center gap-4 mb-5">
           <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#D4A048]/60 bg-[#1D2432] shrink-0">
             <img
@@ -127,43 +151,64 @@ export function EndModal({
         </div>
 
         {/* Clean Tabular Run Telemetry */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-4 border-y border-[#262E3E] mb-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-4 border-y border-[#262E3E] mb-4">
           <div>
-            <div className="text-[11px] text-[#9AA5B8]">Stage</div>
-            <div className="text-lg font-mono-tabular font-semibold text-[#F4EFE6]">
-              {stage.code} · W{stats.waveReached}/{stage.totalWaves}
+            <div className="text-[11px] text-[#9AA5B8]">Stage & Time</div>
+            <div className="text-base font-mono-tabular font-semibold text-[#F4EFE6]">
+              {stage.code} · {durationSec.toFixed(1)}s
+            </div>
+            <div className="text-[10px] font-mono-tabular text-[#64748B]">
+              Wave {stats.waveReached}/{stage.totalWaves}
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#9AA5B8]">Score</div>
-            <div className="text-lg font-mono-tabular font-semibold text-[#F5B041]">
-              {stats.score.toLocaleString()}
+            <div className="text-[11px] text-[#9AA5B8]">Damage Dealt</div>
+            <div className="text-base font-mono-tabular font-semibold text-[#F5B041]">
+              {damageDealt.toLocaleString()}
+            </div>
+            <div className="text-[10px] font-mono-tabular text-[#64748B]">
+              {stats.kills} kills · {stats.score.toLocaleString()} pts
             </div>
           </div>
           <div>
-            <div className="text-[11px] text-[#9AA5B8]">Kills</div>
-            <div className="text-lg font-mono-tabular font-semibold text-[#F4EFE6]">
-              {stats.kills}
+            <div className="text-[11px] text-[#9AA5B8]">Damage Taken</div>
+            <div className="text-base font-mono-tabular font-semibold text-rose-300">
+              {totalTaken.toLocaleString()}
+            </div>
+            <div className="text-[10px] font-mono-tabular text-[#64748B]">
+              {hullTaken}H · {shieldTaken}ES · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-[#9AA5B8]">Drops Kept</div>
-            <div className="text-lg font-mono-tabular font-semibold text-emerald-300">
+            <div className="text-base font-mono-tabular font-semibold text-emerald-300">
               {stageLoot.length}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-[#9AA5B8]">Peak Shots</div>
-            <div className="text-lg font-mono-tabular font-semibold text-sky-300">
+            <div className="text-base font-mono-tabular font-semibold text-sky-300">
               {stats.peakBullets}
             </div>
           </div>
           <div>
             <div className="text-[11px] text-[#9AA5B8]">Overcharges</div>
-            <div className="text-lg font-mono-tabular font-semibold text-emerald-300">
+            <div className="text-base font-mono-tabular font-semibold text-emerald-300">
               {stats.overchargeEvents}
             </div>
           </div>
+        </div>
+
+        {/* Stage Loot Weight Readout (helps decide whether to repeat for drops) */}
+        <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-[#CBD5E1]">
+            Stage {stage.code} Loot Bias ·{' '}
+            <span className="text-[#F5B041]">{stage.dropBiasLabel}</span>
+          </span>
+          <span className="font-mono-tabular text-[#9AA5B8]">
+            {lootWeights.modulePct}% Module · {lootWeights.cubePct}% Cube ·{' '}
+            {lootWeights.weaponPct}% Weapon
+          </span>
         </div>
 
         {/* Collected Drops Manifest on Stage Clear or Defeat */}
@@ -249,6 +294,17 @@ export function EndModal({
             </button>
           )}
 
+          {variant === 'VICTORY' && (
+            <button
+              type="button"
+              onClick={onRetryStage}
+              className="min-h-[42px] px-4 py-2.5 rounded-lg bg-[#1D2432] hover:bg-[#273144] border border-emerald-400/45 text-sm font-medium text-emerald-200 hover:text-emerald-100 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Repeat {stage.code}</span>
+            </button>
+          )}
+
           {variant === 'GAME_OVER' && (
             <button
               type="button"
@@ -290,6 +346,40 @@ export function EndModal({
             </button>
           )}
         </div>
+
+        {/* Direct 1-Click Run Stats Export Bar */}
+        {(variant === 'VICTORY' || variant === 'GAME_OVER') &&
+          (onExportStatsMd || onExportStatsJson) && (
+            <div className="mt-4 pt-3 border-t border-[#222B3D] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono-tabular text-[#9AA5B8]">
+                Run Log · {playtestRecordCount} stage{playtestRecordCount === 1 ? '' : 's'}
+              </span>
+              <div className="flex items-center gap-2">
+                {onExportStatsMd && (
+                  <button
+                    type="button"
+                    disabled={playtestRecordCount === 0}
+                    onClick={onExportStatsMd}
+                    className="px-2.5 py-1.5 rounded-md bg-[#182030] hover:bg-[#222D44] disabled:opacity-40 border border-[#32405B] hover:border-emerald-400 text-[#E2E8F0] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3 h-3 text-emerald-300" />
+                    <span>Export Stats (.md)</span>
+                  </button>
+                )}
+                {onExportStatsJson && (
+                  <button
+                    type="button"
+                    disabled={playtestRecordCount === 0}
+                    onClick={onExportStatsJson}
+                    className="px-2.5 py-1.5 rounded-md bg-[#182030] hover:bg-[#222D44] disabled:opacity-40 border border-[#32405B] hover:border-sky-400 text-[#E2E8F0] font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-3 h-3 text-sky-300" />
+                    <span>JSON</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
       </div>
     </div>
   );

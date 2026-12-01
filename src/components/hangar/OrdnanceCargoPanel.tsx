@@ -3,7 +3,7 @@ import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import {
   DragOrdnancePayload,
-  formatModuleStat,
+  formatModuleStatLines,
   KIND_ACCENTS,
   KIND_LABELS,
 } from './moduleFormatting';
@@ -71,14 +71,11 @@ export function OrdnanceCargoPanel({
           No banked modules yet. Clear stages to collect ordnance drops.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {filteredCargo.map((mod) => {
             const meta = RARITY_META[mod.rarity];
             const isSelected = selectedCargoId === mod.id;
-            const bonusText =
-              mod.bonusStats && mod.bonusStats.length > 0
-                ? mod.bonusStats.map((b) => b.label).join(' · ')
-                : mod.affixLabel;
+            const formatted = formatModuleStatLines(mod);
             return (
               <div
                 key={mod.id}
@@ -89,22 +86,30 @@ export function OrdnanceCargoPanel({
                 onClick={() => onCargoClick(mod)}
                 onMouseEnter={() => onHoverModule(mod)}
                 onMouseLeave={() => onHoverModule(null)}
-                className={`px-3 py-2.5 rounded-lg border transition-colors ${
+                className={`px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-1.5 transition-colors ${
                   isSelected
                     ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
                     : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
+                {/* Compact single-line header */}
                 <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`text-xs font-semibold truncate ${
-                      mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
-                    }`}
-                  >
-                    {mod.name}
-                  </span>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`text-xs font-semibold truncate ${
+                        mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
+                      }`}
+                    >
+                      {mod.name}
+                    </span>
                     <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
+                    <span className={KIND_ACCENTS[mod.kind]}>
+                      {KIND_LABELS[mod.kind]}
+                    </span>
+                    <span aria-hidden="true" className="text-[#475569]">·</span>
+                    <span className={meta.textClass}>{meta.label}</span>
                     {!readOnly && onScrapModule && (
                       <button
                         type="button"
@@ -123,24 +128,17 @@ export function OrdnanceCargoPanel({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 mt-1 text-[11px]">
-                  <span className="font-mono-tabular text-[#CBD5E1] truncate">
-                    {formatModuleStat(mod)}
-                  </span>
-                  <span className="shrink-0 text-[10px] flex items-center gap-1">
-                    <span className={meta.textClass}>{meta.label}</span>
-                    <span aria-hidden="true" className="text-[#475569]">·</span>
-                    <span className={KIND_ACCENTS[mod.kind]}>
-                      {KIND_LABELS[mod.kind]}
-                    </span>
-                  </span>
-                </div>
-
-                {bonusText && (
-                  <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 truncate">
-                    {bonusText}
+                {/* Always-visible full core & rolled bonus stats */}
+                <div className="space-y-0.5 pt-1 border-t border-[#222B3B]/80">
+                  <div className="text-[11px] font-mono-tabular text-[#CBD5E1] leading-snug">
+                    {formatted.coreLines.join(' · ')}
                   </div>
-                )}
+                  {formatted.bonusLines.length > 0 && (
+                    <div className="text-[10px] font-mono-tabular text-emerald-300 leading-snug">
+                      {formatted.bonusLines.join(' · ')}
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}

@@ -31,6 +31,8 @@ interface HudOverlayProps {
   onChangePlayerOpacity: (opacity: number) => void;
   onToggleTouchFocus: () => void;
   onFinishBossLootEarly: () => void;
+  showTutorial?: boolean;
+  onSkipTutorial?: () => void;
 }
 
 export function HudOverlay({
@@ -51,6 +53,8 @@ export function HudOverlay({
   onChangePlayerOpacity,
   onToggleTouchFocus,
   onFinishBossLootEarly,
+  showTutorial = false,
+  onSkipTutorial,
 }: HudOverlayProps) {
   const [showVisuals, setShowVisuals] = useState(false);
   const hasCustomVisuals =
@@ -70,11 +74,26 @@ export function HudOverlay({
 
   const weaponMeta = RARITY_META[weapon.rarity];
 
+  const showTutorialBanner =
+    showTutorial && hud.stageId === 'act1-1' && !hud.boss && hud.bossLootWindowSec <= 0;
+
+  const tutorialStepText =
+    hud.lootCollectedCount > 0
+      ? isTouchDevice
+        ? 'Brass module collected! Tap Hangar to slot it in front of Rivet Bolt.'
+        : 'Brass module collected! Press Tab (or click Hangar) to slot it in front of Rivet Bolt.'
+      : hud.dropsOnField > 0
+        ? 'Scripted drop in the sky! Fly directly over the glowing crate to scoop it.'
+        : isTouchDevice
+          ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first ordnance drop.'
+          : 'Fly with WASD / Arrows & aim with cursor. Down scouts to trigger your first ordnance drop.';
+
   const hasEncounterStrip = Boolean(
     hud.boss ||
       (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
       hud.bossLootWindowSec > 0 ||
-      (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss)
+      (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss) ||
+      showTutorialBanner
   );
 
   const encounterStrip = (
@@ -246,6 +265,29 @@ export function HudOverlay({
       {hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss && (
         <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
           {hud.waveBannerText}
+        </div>
+      )}
+
+      {showTutorialBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-sky-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
+              Flight Briefing · Step{' '}
+              {hud.lootCollectedCount > 0 ? '3/3' : hud.dropsOnField > 0 ? '2/3' : '1/3'}
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              {tutorialStepText}
+            </div>
+          </div>
+          {onSkipTutorial && (
+            <button
+              type="button"
+              onClick={onSkipTutorial}
+              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Skip Tutorial
+            </button>
+          )}
         </div>
       )}
     </>

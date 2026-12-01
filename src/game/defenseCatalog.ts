@@ -20,8 +20,8 @@ export const DEFAULT_GRID_ROWS = 3;
 export const DEFAULT_GRID_COLS = 3;
 export const RELIC_SLOT_COUNT = 3;
 
-/** Boss-only Legendary Defensive Relic drop rate (<= 10% for long-term progression). */
-export const BOSS_RELIC_DROP_CHANCE = 0.08;
+/** Relics are tabled to BACKLOG.md (endgame 1-relic cap + scaling redesign). */
+export const BOSS_RELIC_DROP_CHANCE = 0;
 
 let nextDefenseUid = 1;
 function makeDefenseUid(prefix: string): string {
@@ -626,24 +626,8 @@ export function createDefenseTestKit(
     createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: null, itemLevel: 3 }),
   ];
 
-  const equippedRelics: Array<DefensiveRelicItem | null> = [
-    createRelicItem('tricore_regulator'),
-    null,
-    null,
-  ];
-
-  const relicCargo: DefensiveRelicItem[] = [
-    createRelicItem('ironclad_bulwark'),
-    createRelicItem('ghostwing_gyro'),
-    createRelicItem('aether_dynamo'),
-    createRelicItem('dreadnought_rivets'),
-    createRelicItem('brass_aegis_fuse'),
-    createRelicItem('trench_coat_baffle'),
-    createRelicItem('clockwork_siphon'),
-    createRelicItem('aces_silk_scarf'),
-    createRelicItem('obsidian_core_mantle'),
-    createRelicItem('crimson_soul_shard'),
-  ];
+  const equippedRelics: Array<DefensiveRelicItem | null> = [null, null, null];
+  const relicCargo: DefensiveRelicItem[] = [];
 
   return {
     grid: { rows, cols, cells },

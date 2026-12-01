@@ -50,6 +50,13 @@ function releasePlayerBullet(world: EngineWorldState, b: PlayerBullet): void {
   }
 }
 
+function dealEnemyDamage(world: EngineWorldState, enemy: EnemyUnit, dmg: number): void {
+  if (dmg <= 0 || enemy.hp <= 0) return;
+  const effective = Math.min(enemy.hp, dmg);
+  enemy.hp -= dmg;
+  world.stageDamageDealt += effective;
+}
+
 /**
  * Emits a compiled CastNode into the fixed PlayerBullet pool.
  * Implements Overcharge Compression whenever pool or per-frame spawn budget is saturated
@@ -153,6 +160,8 @@ export function emitCastNode(
     slot.bounces = node.bounces;
     slot.bounceStacks = 0;
     slot.homing = node.homing;
+    slot.homingMaxTurnRad = node.homingMaxTurnRad;
+    slot.homingTurnUsedRad = 0;
     slot.lifetime = node.lifetime;
     slot.age = 0;
     slot.explosionRadius = node.explosionRadius;
@@ -302,6 +311,8 @@ function spawnSoulWisps(
     slot.bounces = 0;
     slot.bounceStacks = 0;
     slot.homing = 8.5;
+    slot.homingMaxTurnRad = 0;
+    slot.homingTurnUsedRad = 0;
     slot.lifetime = 0.85;
     slot.age = 0;
     slot.explosionRadius = 0;
@@ -439,6 +450,8 @@ function spawnForkChildren(
     slot.bounces = Math.max(0, b.bounces);
     slot.bounceStacks = 0;
     slot.homing = b.homing;
+    slot.homingMaxTurnRad = b.homingMaxTurnRad;
+    slot.homingTurnUsedRad = 0;
     slot.lifetime = remainingLife;
     slot.age = 0;
     slot.explosionRadius = b.explosionRadius * 0.75;
@@ -515,7 +528,7 @@ function detonateFlakAirburst(
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
     if (dx * dx + dy * dy <= effR * effR || dx * dx + dy * dy <= splashR2) {
-      other.hp -= splashDmg;
+      dealEnemyDamage(world, other, splashDmg);
       other.hitFlash = 0.07;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -557,6 +570,8 @@ function detonateFlakAirburst(
       slot.bounces = 0;
       slot.bounceStacks = 0;
       slot.homing = 0;
+      slot.homingMaxTurnRad = 0;
+      slot.homingTurnUsedRad = 0;
       slot.lifetime = 0.25;
       slot.age = 0;
       slot.explosionRadius = 0;
@@ -632,7 +647,7 @@ function detonateNapalmCanister(
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
     if (dx * dx + dy * dy <= effR * effR) {
-      other.hp -= popDmg;
+      dealEnemyDamage(world, other, popDmg);
       other.hitFlash = 0.06;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -671,7 +686,7 @@ function detonateSkyMine(
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.48;
     if (dx * dx + dy * dy <= effR * effR) {
-      other.hp -= blastDmg;
+      dealEnemyDamage(world, other, blastDmg);
       other.hitFlash = 0.08;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -690,7 +705,7 @@ function deployMagnetoVortex(
   directHitEnemyId: number,
   onEnemyDeath: (e: EnemyUnit) => void
 ): void {
-  const popRad = Math.max(40, b.vortexRadius * 0.52);
+  const popRad = Math.max(28, b.vortexRadius * 0.52);
   const popDmg = Math.max(2, Math.round(b.damage * 0.55));
 
   for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
@@ -700,7 +715,7 @@ function deployMagnetoVortex(
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
     if (dx * dx + dy * dy <= effR * effR) {
-      other.hp -= popDmg;
+      dealEnemyDamage(world, other, popDmg);
       other.hitFlash = 0.06;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -747,7 +762,7 @@ function detonateMagmaMortar(
         other.scorchedBonus = Math.max(other.scorchedBonus, b.scorchedBonusMult);
       }
       if (other.id !== directHitEnemyId) {
-        other.hp -= splashDmg;
+        dealEnemyDamage(world, other, splashDmg);
         other.hitFlash = 0.08;
         if (other.hp <= 0) {
           onEnemyDeath(other);
@@ -789,6 +804,8 @@ function detonateMagmaMortar(
       slot.bounces = 1;
       slot.bounceStacks = 0;
       slot.homing = 0;
+      slot.homingMaxTurnRad = 0;
+      slot.homingTurnUsedRad = 0;
       slot.lifetime = 0.45;
       slot.age = 0;
       slot.explosionRadius = 0;
@@ -880,7 +897,7 @@ function performArcChainLightning(
     visited.add(best.id);
     currentDmg = Math.max(2, Math.round(currentDmg * b.chainFalloff));
     const sunderAmp = best.sunderTimer > 0 ? 1 + best.sunderBonus : 1;
-    best.hp -= Math.max(2, Math.round(currentDmg * sunderAmp));
+    dealEnemyDamage(world, best, Math.max(2, Math.round(currentDmg * sunderAmp)));
     best.hitFlash = 0.08;
     spawnArcBolt(world, fromX, fromY, best.x, best.y, b.overchargeLevel > 0);
     spawnExplosionParticles(world, best.x, best.y, '#38BDF8', 4);
@@ -925,7 +942,7 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
   }
 
-  e.hp -= hitDamage;
+  dealEnemyDamage(world, e, hitDamage);
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
 
@@ -994,7 +1011,7 @@ function applyBulletHit(
     const jumped = performArcChainLightning(world, b, e, hitDamage, handleBulletKill);
     if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
       const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
-      e.hp -= overload;
+      dealEnemyDamage(world, e, overload);
       spawnExplosionParticles(world, e.x, e.y, '#38BDF8', 6);
     }
   }
@@ -1030,7 +1047,7 @@ function applyBulletHit(
       const dx = other.x - b.x;
       const dy = other.y - b.y;
       if (dx * dx + dy * dy <= splashR2) {
-        other.hp -= splashDmg;
+        dealEnemyDamage(world, other, splashDmg);
         other.hitFlash = 0.07;
         if (other.hp <= 0) {
           handleBulletKill(other);
@@ -1166,18 +1183,28 @@ export function updatePlayerBullets(
       }
     }
 
-    // Smooth homing toward nearest cat aircraft (standard non-mine projectiles)
+    // Smooth homing toward nearest cat aircraft (stackable angular deflection cap per shot!)
     if (b.homing > 0 && b.mineTriggerRadius <= 0 && world.enemies.length > 0) {
-      const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId);
-      if (target) {
-        const desired = Math.atan2(target.y - b.y, target.x - b.x);
-        let diff = desired - b.angle;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        const maxTurn = b.homing * dt;
-        b.angle += Math.max(-maxTurn, Math.min(maxTurn, diff));
-        b.vx = Math.cos(b.angle) * b.speed;
-        b.vy = Math.sin(b.angle) * b.speed;
+      const hasBudgetCap = !b.isShrapnel && b.homingMaxTurnRad > 0;
+      const remainingBudget = hasBudgetCap
+        ? Math.max(0, b.homingMaxTurnRad - b.homingTurnUsedRad)
+        : Math.PI * 2;
+      if (remainingBudget > 0.001) {
+        const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId);
+        if (target) {
+          const desired = Math.atan2(target.y - b.y, target.x - b.x);
+          let diff = desired - b.angle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const maxTurn = Math.min(b.homing * dt, remainingBudget);
+          const appliedTurn = Math.max(-maxTurn, Math.min(maxTurn, diff));
+          b.angle += appliedTurn;
+          if (hasBudgetCap) {
+            b.homingTurnUsedRad += Math.abs(appliedTurn);
+          }
+          b.vx = Math.cos(b.angle) * b.speed;
+          b.vy = Math.sin(b.angle) * b.speed;
+        }
       }
     }
 
@@ -1465,7 +1492,7 @@ export function updateFireZonesAndStatus(
             Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
             sunderMult;
           const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
-          e.hp -= tickDmg;
+          dealEnemyDamage(world, e, tickDmg);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
           if (e.hp <= 0) {
             onEnemyDeath(e);
@@ -1534,7 +1561,7 @@ export function updateFireZonesAndStatus(
           1,
           Math.round(e.igniteDps * scorchedMult * sunderMult * NAPALM_TICK_INTERVAL)
         );
-        e.hp -= burnDmg;
+        dealEnemyDamage(world, e, burnDmg);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
         if (e.hp <= 0) {
           onEnemyDeath(e);
@@ -1583,7 +1610,7 @@ export function updateFireZonesAndStatus(
             scorchedMult *
             sunderMult;
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
-          e.hp -= zoneDmg;
+          dealEnemyDamage(world, e, zoneDmg);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
           if (e.hp <= 0) {
             onEnemyDeath(e);

@@ -14,7 +14,6 @@ import {
 import { DefenseCargoPanel } from './defense/DefenseCargoPanel';
 import { DefenseStatsStrip } from './defense/DefenseStatsStrip';
 import { PowerCubeMatrix } from './defense/PowerCubeMatrix';
-import { RelicRackPanel } from './defense/RelicRackPanel';
 
 function buildCubeInspectLine(
   cube: PowerCubeItem,
@@ -32,14 +31,6 @@ function buildCubeInspectLine(
   return {
     title: `${cube.name} (${rarityLabel})`,
     detail: `Plain +25% · ${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
-    accent: 'emerald',
-  };
-}
-
-function buildRelicInspectLine(relic: DefensiveRelicItem): DefenseHoveredLine {
-  return {
-    title: `${relic.name} (${relic.routeTag})`,
-    detail: relic.summary,
     accent: 'emerald',
   };
 }
@@ -67,23 +58,16 @@ export function DefenseBay({
   areaLevel,
   grid,
   cubeCargo,
-  equippedRelics,
-  relicCargo,
   profile,
   onAssignCubeCell,
   onSwapCubeCells,
   onUnequipCubeCell,
   onQuickEquipCube,
   onScrapCube,
-  onAssignRelicSlot,
-  onUnequipRelicSlot,
-  onQuickEquipRelic,
 }: DefenseBayProps) {
   const [cargoTab, setCargoTab] = useState<DefenseCargoTab>('all');
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
   const [selectedCubeId, setSelectedCubeId] = useState<string | null>(null);
-  const [selectedRelicSlot, setSelectedRelicSlot] = useState<number | null>(null);
-  const [selectedRelicId, setSelectedRelicId] = useState<string | null>(null);
   const [hoveredCellIndex, setHoveredCellIndex] = useState<number | null>(null);
   const [hoveredLine, setHoveredLine] = useState<DefenseHoveredLine | null>(null);
   const [pinnedLine, setPinnedLine] = useState<DefenseHoveredLine | null>(null);
@@ -112,8 +96,6 @@ export function DefenseBay({
     }
 
     if (readOnly) return;
-    setSelectedRelicSlot(null);
-    setSelectedRelicId(null);
 
     if (selectedCubeId) {
       onAssignCubeCell(index, selectedCubeId);
@@ -138,8 +120,6 @@ export function DefenseBay({
   const handleCargoCubeClick = (cube: PowerCubeItem) => {
     setPinnedLine(buildCubeInspectLine(cube, false));
     if (readOnly) return;
-    setSelectedRelicSlot(null);
-    setSelectedRelicId(null);
 
     if (selectedCell !== null) {
       onAssignCubeCell(selectedCell, cube.id);
@@ -178,50 +158,6 @@ export function DefenseBay({
     setSelectedCubeId(null);
   };
 
-  const handleRelicSlotClick = (slotIdx: number) => {
-    const relic = equippedRelics[slotIdx];
-    setPinnedLine(relic ? buildRelicInspectLine(relic) : null);
-    if (readOnly) return;
-    setSelectedCell(null);
-    setSelectedCubeId(null);
-
-    if (selectedRelicId) {
-      onAssignRelicSlot(slotIdx, selectedRelicId);
-      setSelectedRelicId(null);
-      setSelectedRelicSlot(null);
-      return;
-    }
-
-    if (selectedRelicSlot === slotIdx) {
-      setSelectedRelicSlot(null);
-    } else {
-      setSelectedRelicSlot(slotIdx);
-      setCargoTab('relics');
-    }
-  };
-
-  const handleCargoRelicClick = (relic: DefensiveRelicItem) => {
-    setPinnedLine(buildRelicInspectLine(relic));
-    if (readOnly) return;
-    setSelectedCell(null);
-    setSelectedCubeId(null);
-
-    if (selectedRelicSlot !== null) {
-      onAssignRelicSlot(selectedRelicSlot, relic.id);
-      setSelectedRelicSlot(null);
-      setSelectedRelicId(null);
-      return;
-    }
-
-    if (selectedRelicId === relic.id) {
-      onQuickEquipRelic(relic.id);
-      setSelectedRelicId(null);
-      return;
-    }
-
-    setSelectedRelicId(relic.id);
-  };
-
   const selectedInspectLine: DefenseHoveredLine | null = (() => {
     if (selectedCubeId) {
       const cube = cubeCargo.find((c) => c.id === selectedCubeId);
@@ -237,14 +173,6 @@ export function DefenseBay({
         );
       }
     }
-    if (selectedRelicId) {
-      const relic = relicCargo.find((r) => r.id === selectedRelicId);
-      if (relic) return buildRelicInspectLine(relic);
-    }
-    if (selectedRelicSlot !== null) {
-      const relic = equippedRelics[selectedRelicSlot];
-      if (relic) return buildRelicInspectLine(relic);
-    }
     return null;
   })();
 
@@ -252,8 +180,8 @@ export function DefenseBay({
 
   return (
     <div className="space-y-6">
-      {/* TOP WORKBENCH: Power Grid + Relics & Stats */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* TOP WORKBENCH: Power Grid + Airframe Defense Stats (Relics tabled to BACKLOG.md) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <PowerCubeMatrix
           readOnly={readOnly}
           grid={grid}
@@ -276,17 +204,6 @@ export function DefenseBay({
         />
 
         <div className="lg:col-span-6 space-y-5 flex flex-col">
-          <RelicRackPanel
-            readOnly={readOnly}
-            equippedRelics={equippedRelics}
-            profile={profile}
-            selectedRelicSlot={selectedRelicSlot}
-            selectedRelicId={selectedRelicId}
-            onRelicSlotClick={handleRelicSlotClick}
-            onUnequipRelicSlot={onUnequipRelicSlot}
-            onHoverLine={setHoveredLine}
-          />
-
           <DefenseStatsStrip
             profile={profile}
             areaLevel={areaLevel}
@@ -295,19 +212,15 @@ export function DefenseBay({
         </div>
       </div>
 
-      {/* DEFENSE CARGO */}
+      {/* DEFENSE CARGO (Power Cubes) */}
       <DefenseCargoPanel
         readOnly={readOnly}
         cargoTab={cargoTab}
         onChangeCargoTab={setCargoTab}
         cubeCargo={cubeCargo}
-        relicCargo={relicCargo}
-        profile={profile}
         selectedCubeId={selectedCubeId}
-        selectedRelicId={selectedRelicId}
         onCargoCubeClick={handleCargoCubeClick}
         onScrapCube={onScrapCube ? handleScrapCube : undefined}
-        onCargoRelicClick={handleCargoRelicClick}
         onSetDragCube={setDragCube}
         onHoverLine={setHoveredLine}
       />

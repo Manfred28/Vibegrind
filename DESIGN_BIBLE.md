@@ -1,8 +1,10 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.6.0` (`2026-11-30`)  
+> **Game Balance Version**: `1.7.0` (`2026-12-01`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
+> **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
+> **Development Backlog**: `BACKLOG.md`  
 > **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 
 ### Table of Contents
@@ -181,7 +183,7 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 ### 5.2 Deterministic Left-to-Right Chain Compilation
 - **Strict Forward Semantics**: Modifiers and multicasts strictly apply forward (never backward unless a future module explicitly sets `applyDirection: 'backward'`). Trailing modifiers never wrap around the weapon and add zero cooldown overhead.
 - **Intervening Modifiers Before Triggers**: `[Proj 1] [Mod/Multicast...] [Trigger] [Proj 2]` attaches `Trigger` cleanly onto `Proj 1` while forwarding the intervening modifiers strictly onto `Proj 2`—with zero phantom mid-chain `Brass Primer` shots.
-- **Parent-to-Child Multiplier Inheritance**: Every projectile carries its accumulated `chainDamageMult` into triggered children (`child.chainDamageMult = parent.chainDamageMult × triggerMult × childModifiers`), capped at `MAX_CHAIN_DEPTH = 3`. Chassis `baseStats.damageMult` applies cleanly **once** per projectile (never double-compounded).
+- **Parent-to-Child Multiplier Inheritance & Additive/Multiplicative Damage Formula**: Positive modifier `+Dmg%` bonuses (core positive damage mods + rolled bonus `+Dmg%` affixes) combine **additively** (`1 + Σ(+Dmg%)`), while negative/trade-off modifiers (`<1.0×` such as *Twin Barrel* `0.80×`, *Triple Fan* `0.70×`, *6-Way Nova* `0.48×`, *Piercing Tip* `0.96×`, *Ricochet Rim* `0.95×`) apply as **true multiplicative penalties** that never soften with Item Level. Every projectile carries its accumulated `chainDamageMult` into triggered children (`child.chainDamageMult = parent.chainDamageMult × triggerMult × (1 + ΣchildPosDmg%) × ΠchildPenaltyMults`), capped at `MAX_CHAIN_DEPTH = 3`. Chassis `baseStats.damageMult` applies cleanly **once** per projectile (never double-compounded).
 - **Unified Weapon Cadence & Trigger Drag**: Each compiled cast block computes its own `castInterval` from the projectile's base cast time, modifier rate multipliers, and weapon `cadenceMult` (`0.065s` floor; Napalm raw floor `0.38s`, Magneto-Snare `0.26s`, Clockwork Sky-Mine `0.24s`). Triggered heavy child payloads contribute `55%` of their excess cast time above `0.20s` as **trigger cast-time drag** onto the parent block, keeping fast primers from bypassing slow heavy-payload cast times for free.
 
 ### 5.3 Overcharge Compression (60fps "Controlled Game-Breaking")
@@ -202,11 +204,11 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | `NAP` | **Napalm Canister** | Heavy fuel drum bursting into a lingering fire zone (`3.0s`, `0.25s` ticks, soft-capped at `115px` radius) with **dampened overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)`. |
 | `GLV` | **Gyro-Glaive** | Returning brass boomerang (`2` pierce) decelerating to apex (`0.56s`), clearing hit-lock **once**, and reversing back for **`+25%` Return Cut** damage. |
 | `MNE` | **Clockwork Sky-Mine** | Hovering proximity mine (`0.42s` arm delay, `3.6s` fuse, `48px` sensor, `76px` blast). Hard-capped at `18` live mines (oldest auto-detonates cleanly); proximity rings render strictly on the under-layer. |
-| `VTX` | **Magneto-Snare** | Gravity grouping orb deploying a `118px` magnetic vortex (`2.4s`, `0.30s` shock ticks, max `6` active) pulling non-boss cats smoothly inward while dealing **`+30%` Boss Crush Pulse** (dampened `1.45×` overlap) on the under-layer. |
+| `VTX` | **Magneto-Snare** | Gravity grouping orb deploying a compact `58px` magnetic vortex (`2.4s`, gentle `52 px/s` pull, `0.30s` shock ticks, max `6` active) whose AoE scales with diminishing returns (cap `112px`), dealing **`+30%` Boss Crush Pulse** (dampened `1.45×` overlap) on the under-layer. |
 
-**Triggers (5)**: `On Hit` (`HIT→`, `0.90×`, `+0.05s`, aims directly at impact vector), `0.45s Fuse` (`FUSE→`, `1.00×`, `+0.05s`), `On Kill` (`KILL→`, `2.20×`, `+0.05s`), `On Crit` (`CRT→`, `2.35×`, `+0.03s`, pairs with *Rivet Bolt* & *Deadeye Lens*), and `On Expire` (`EXP→`, `1.15×`, `+0.06s`, fires once on canister/mine/vortex detonation or projectile fuse expiry).
+**Triggers (6)**: `On Hit` (`HIT→`, `0.90×`, `+0.05s`), `0.45s Fuse` (`FUSE→`, `1.00×`, `+0.05s`), `On Kill` (`KILL→`, `2.20×`, `+0.05s`), `On Crit` (`CRT→`, `2.35×`, `+0.03s`), `On Expire` (`EXP→`, `1.18×`, `+0.06s`), and `On Bounce` (`BNC→`, `0.85×`, max 2/shot).
 
-**Modifiers (9) & Multicasts (3)**: `Heavy Payload` (`HVY`), `Rapid Fire` (`RPD`), `Piercing Fin` (`PRC`), `Ricochet Rim` (`BNC`), `Homing Gyro` (`HOM`), `Deadeye Lens` (`CRT`, `+28%` crit / `+0.55×` mult / `-5°`), `Sniper Choke` (`CHK`, `-14°` / `0.42×` fan spread / `+28%` spd / `+16%` dmg), `Heavy Drift` (`DRF`, `-36%` spd / `+50%` life / `+32%` dmg / `+26%` AoE), `Splitting Fork` (`FRK`, depth-1 split into `2` `±24°` daughters at `58%` dmg), plus `Twin Barrel` (`2×`, `0.85×`), `Triple Fan` (`3×`, `0.74×`), and `6-Way Nova` (`6×`, `0.48×`, `+0.18s`).
+**Modifiers & Multicasts**: `Heavy Payload` (`HVY`), `Rapid Fire` (`RPD`), `Piercing Fin` (`PRC`, `0.96×`), `Ricochet Rim` (`BNC`, `0.95×`), `Homing Gyro` (`HOM`, gentle `~22°` angular deflection cap per module, stackable across multiple modules), `Deadeye Lens` (`CRT`), `Sniper Choke` (`CHK`), `Heavy Drift` (`DRF`), `Splitting Fork` (`FRK`), `Thermal Overpressure` (`OVP`), plus `Twin Barrel` (`2×`, `0.80×`), `Triple Fan` (`3×`, `0.70×`), and `6-Way Nova` (`6×`, `0.48×`, `+0.18s`).
 
 ---
 
@@ -221,9 +223,7 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 - **Extensible Power Cube Matrix (`rows × cols`, currently `3×3`, validated up to `4×4`)**:
   - **Cube-Owned Spatial Synergies**: No hidden global board rules—synergy traits belong directly to dropped Power Cubes (`25%` Standard → `85%` Legendary roll chance across 12 grid-size-agnostic spatial traits) and glow gold when active.
   - **High-Output Plain Cubes**: Cubes rolling *without* a synergy trait gain `+25%` stronger raw base stats, ensuring placement-free or mono-stat builds stay genuinely competitive (`A` tier) alongside spatial puzzle grids.
-- **3 Timeless Legendary Relic Slots (Boss-Only Rare Drops)**:
-  - Curated catalog of 9 unique rule-bending Relics (5 route keystones + 4 standalone safeguards; max 1 copy equipped per unique relic).
-  - `0%` drop rate from regular/elite enemies; `8%` independent roll on Boss defeats (`<= 10%` invariant) to anchor long-term chase pacing. Relics have **no Item Level** and never expire in value.
+- **Defensive Relics (Tabled — See `BACKLOG.md`)**: Relics are currently disabled in live drops (`BOSS_RELIC_DROP_CHANCE = 0`) and hidden from Defense Bay UI pending a single-slot endgame rework with proper Act scaling (existing save schemas remain intact).
 
 ---
 
@@ -246,12 +246,14 @@ Each Campaign Act spans a 10-level band (`Act 1 = Lv 1–10`, `Act 2 = Lv 11–2
   - Item Level compounds at `+3.2%` per level (`1.032^(iLvl - 1)`, `~+37%` per 10 levels), with strictly monotonic sub-linear scaling (`power^0.30` on soft caps, `power^0.46` on ordnance modifiers) and floored cooldown scaling (`>= 0.72×`) so `iLvl (L+5, R) > iLvl (L, R+1) > iLvl (L, R)` and `iLvl (L+1, R) > iLvl (L, R)` hold deterministically across all 39 scalable archetypes.
 
 ### 7.2 Tightened Campaign Loot Economy (~1–2 Drops per Stage Total)
-Across an average Campaign stage (~20–26 regular mobs, 1–2 elites, plus a Miniboss or Act Boss finale), pilots average **`~1.4–1.8` gear drops total** (strictly targeting `1–2` drops/stage):
-- **Regular Squadron**: `1.8%` Tabby / `2.0%` Spider Skitter / `2.2%` Siamese & Fang / `2.4%` Calico & Weaver (`78%` Standard / `20%` Brass / `2%` Ace / **`0%` Legendary**).
-- **Elite Aces**: `12%` base drop chance (`28%` Standard / `54%` Brass / `16%` Ace / `2%` Legendary).
+Across an average Campaign stage (~20–26 regular mobs, 1–2 elites, plus a Miniboss or Act Boss finale), pilots average **`~1.4–1.8` gear drops total** (strictly targeting `1–2` drops/stage), with **Modules (~53% avg) > Power Cubes (~32.5% avg) > Weapon Chassis (~14.5% avg)** and 4-drop Trigger drought protection so Ordnance chains stay exciting without weapon bloat:
+- **Legendary (`mythic`) Tier Tabled**: Natural drop weights for `mythic` are currently `0%` across all sources (Ace-Grade is the current ceiling; see `BACKLOG.md` for planned unique-effect Legendary rework).
+- **Stage 1-1 Scripted Onboarding Drop**: Wave 1 of Stage 1-1 always drops a guaranteed `iLvl 1` Brass-Forged *Heavy Shot* module even if the pilot skips the Flight Briefing tutorial.
+- **Regular Squadron**: `1.8%` Tabby / `2.0%` Spider Skitter / `2.2%` Siamese & Fang / `2.4%` Calico & Weaver (`78%` Standard / `20%` Brass / `2%` Ace).
+- **Elite Aces**: `12%` base drop chance (`28%` Standard / `54%` Brass / `18%` Ace).
 - **Per-Stage Non-Finale Diminishing Returns**: Non-finale drops inside a stage throttle smoothly (`1.0×` for 1st drop → `0.35×` for 2nd → `0.08×` for 3rd+) so dense waves never flood the screen with crates.
 - **Minibosses**: **1 guaranteed primary drop** (`0` bonus gear roll; weapons strictly capped at `monster.level`, modules/cubes `25%` chance for `+1 iLvl`).
-- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `62%` Ace / `12%` Legendary → `74%` Ace+) + **`25%` chance for a 2nd bonus drop** + independent **`8%` chance** for a timeless Boss-only Legendary Relic (weapons strictly capped at `monster.level`; modules/cubes `45%` chase roll: `30%` for `+1 iLvl`, `15%` for `+2 iLvl`, capped at `+2` max).
+- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `74%` Ace) + **`25%` chance for a 2nd bonus drop** (weapons strictly capped at `monster.level`; modules/cubes `45%` chase roll: `30%` for `+1 iLvl`, `15%` for `+2 iLvl`, capped at `+2` max).
 
 ---
 
@@ -264,7 +266,7 @@ Sky Events inject occasional mid-stage tactical variety, spatial pressure, and c
 - **Progressive Act Unlocks (Act 2+)**: Act 2 unlocks *Hold the Line* and *Treasure Cat*; Act 3 unlocks *Ace Squadron* and *Flak Barrage*; Act 4+ unlocks the full roster including *360° Swarm*.
 - **Strict Max 1 Per Stage**: A stage may **never** trigger more than **1 Sky Event total** (`stageModifierTriggered` latch). Once an event fires on any wave of a stage, all subsequent waves in that stage roll cleanly.
 - **Boss / Finale Waves are always pure**: Boss Dreadnoughts and Miniboss finales stand on their own without stacked modifier clutter.
-- **Rare Trigger Cadence**: Eligible non-finale waves in Act 2+ roll a **`12%`** chance to trigger an unlocked Sky Event (`~22–32%` of multi-wave stages contain one event), never repeating the previous event back-to-back.
+- **Trigger Cadence**: Eligible non-finale waves in Act 2+ roll an **`18%`** chance to trigger an unlocked Sky Event (`~32–36%` of multi-wave stages contain one event), never repeating the previous event back-to-back.
 
 ### 8.2 Shipped Sky Events Roster
 
