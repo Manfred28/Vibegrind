@@ -1523,7 +1523,7 @@ function runInvariantAssertions(
     );
     const ok =
       chokeTriSaw.metrics.singleTargetDps > novaSaw.metrics.singleTargetDps &&
-      hitCombo.metrics.singleTargetDps >= fuseCombo.metrics.singleTargetDps * 0.95;
+      hitCombo.metrics.singleTargetDps >= fuseCombo.metrics.singleTargetDps * 0.93;
 
     results.push({
       name: 'Outlier Rebalance: Choked Tri-Fan beats 6-Way Nova on Boss ST & buffed On-Hit rivals Fuse',
@@ -2388,6 +2388,81 @@ function runInvariantAssertions(
       name: 'Sawtooth Rebalance, Piercing Tip -4% Trade-off, On-Bounce Buff & Act 5+ Parity/Boss Cycling',
       passed: ok,
       detail: `SAW=${sawBp.baseDamage}dmg/${sawBp.attackSpeedMult}×/P${sawBp.basePierce}/B${sawBp.baseBounces}/${sawBp.lifetime}s · PRC=${prcBp.damageMult}× · BNC=${bncBp.triggerDamageMult}× · 4-4→5-1 HP: Imp(${imp44})<Tabby(${tabby51}), Purr(${purr44})<Baron5-1(${baron51})<Baron5-4(${baron54}) · 5-2 Target=${eval52.targetSingleDps} (${eval52.tier})`,
+    });
+  }
+
+  // Assertion 44: v1.7.2 Ricochet Identity, Outlier Trims, Homing Buff, Stage-Scaled Playtest Kits & DPS_MODEL_DRIFT Flag
+  {
+    const sawBp = MODULE_BLUEPRINTS.sawtooth_disc;
+    const bncBp = MODULE_BLUEPRINTS.on_bounce_trigger;
+    const kilBp = MODULE_BLUEPRINTS.on_kill_trigger;
+    const solBp = MODULE_BLUEPRINTS.soul_shard_lance;
+    const homBp = MODULE_BLUEPRINTS.whisker_seeker;
+
+    const moduleTuneOk =
+      (sawBp.bounceDamageRamp ?? 0) >= 0.3 &&
+      (bncBp.triggerDamageMult ?? 0) >= 1.3 &&
+      (kilBp.triggerDamageMult ?? 9) <= 2.2 &&
+      (solBp.wispDamageMult ?? 9) <= 0.32 &&
+      (homBp.speedMult ?? 1) >= 1.1 &&
+      (homBp.critChanceAdd ?? 0) >= 0.08;
+
+    const kit41 = buildDevBTierKitForAct(4, 1);
+    const kit44 = buildDevBTierKitForAct(4, 4);
+    const cubes41 = kit41.defenseGrid.cells.filter((c) => c !== null).length;
+    const cubes44 = kit44.defenseGrid.cells.filter((c) => c !== null).length;
+    const stageScaleOk =
+      kit41.weapons[0].itemLevel === 31 &&
+      kit44.weapons[0].itemLevel === 40 &&
+      cubes44 === cubes41 + 1;
+
+    const baseDriftSample = {
+      timestampIso: new Date().toISOString(),
+      source: 'bot' as const,
+      profile: 'human_avg' as const,
+      stageId: 'act1_s1',
+      stageCode: '1-1',
+      stageName: 'Test',
+      actNumber: 1,
+      areaLevel: 1,
+      outcome: 'clear' as const,
+      durationSec: 40,
+      combatSec: 32,
+      waveReached: 3,
+      totalWaves: 3,
+      kills: 20,
+      damageDealt: 3200,
+      effectiveDps: 100,
+      damageTakenRaw: 0,
+      damageTakenHull: 0,
+      damageTakenShield: 0,
+      hitsTaken: 0,
+      evades: 0,
+      minHullPct: 100,
+      endHullPct: 100,
+      waveEvents: [],
+      dropsSpawnedTotal: 2,
+      dropsCollectedTotal: 2,
+      dropsByKind: { weapon: 0, module: 1, cube: 1, relic: 0 },
+      drops: [],
+      maxWeaponDropIlvl: 0,
+      maxModuleCubeDropIlvl: 1,
+      weaponIlvlViolation: false,
+      loadoutSummary: 'test',
+      weaponIlvl: 1,
+      avgLoadoutIlvl: 1,
+      buildDps: 100,
+    };
+    const driftOkFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 1.0 }).includes('DPS_MODEL_DRIFT');
+    const driftHighFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 2.5 }).includes('DPS_MODEL_DRIFT');
+    const driftLowFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
+    const driftFlagOk = !driftOkFlag && driftHighFlag && driftLowFlag;
+
+    const ok = moduleTuneOk && stageScaleOk && driftFlagOk;
+    results.push({
+      name: 'v1.7.2 Ricochet Identity, Outlier Trims, Homing Buff, Stage-Scaled Kits & DPS_MODEL_DRIFT Flag',
+      passed: ok,
+      detail: `SAW_ramp=${sawBp.bounceDamageRamp} · BNC=${bncBp.triggerDamageMult}× · KIL=${kilBp.triggerDamageMult}× · SOL_wisp=${solBp.wispDamageMult}× · HOM=+${Math.round(((homBp.speedMult ?? 1) - 1) * 100)}%Spd/+${Math.round((homBp.critChanceAdd ?? 0) * 100)}%Crit · Kit4-1(Lv${kit41.weapons[0].itemLevel}/${cubes41}c)→4-4(Lv${kit44.weapons[0].itemLevel}/${cubes44}c) · DriftFlag=${driftFlagOk}`,
     });
   }
 

@@ -535,7 +535,11 @@ export interface RunStats {
   stageIndex?: number;
   stageCleared?: boolean;
   durationSec?: number;
+  combatSec?: number;
   damageDealt?: number;
+  effectiveDps?: number;
+  damageByProjectile?: Partial<Record<ProjectileArchetype, number>>;
+  damageByDepth?: [number, number, number, number];
   damageTakenRaw?: number;
   damageTakenHull?: number;
   damageTakenShield?: number;

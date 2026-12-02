@@ -144,7 +144,8 @@ export class WinghoundEngine {
       world: this.world,
       spawnEnemy: this.spawnEnemy.bind(this),
       spawnModifierBonusCrate: this.spawnModifierBonusCrate.bind(this),
-      damagePlayer: this.damagePlayer.bind(this),
+      damagePlayer: (raw, acc, heavy, boss) =>
+        this.damagePlayer(raw, acc, heavy, boss, 'flak_barrage'),
     };
 
     this.handleEnemyDeathBound = this.handleEnemyDeath.bind(this);
@@ -304,16 +305,24 @@ export class WinghoundEngine {
     w.scriptedTutorialDropSpawned = false;
     w.scriptedDefenseDropSpawned = false;
     w.stageElapsedSec = 0;
+    w.stageCombatElapsedSec = 0;
     w.stageDamageDealt = 0;
+    w.stageDamageByProjectile = {};
+    w.stageShotsByProjectile = {};
+    w.stageHitsByProjectile = {};
+    w.stageDamageByDepth = [0, 0, 0, 0];
+    w.stageDamageByCategory = { direct: 0, secondary: 0, dotZone: 0 };
     w.stageDamageTakenRaw = 0;
     w.stageDamageTakenHull = 0;
     w.stageDamageTakenShield = 0;
+    w.stageDamageTakenBySource = {};
     w.stageHitsTaken = 0;
     w.stageEvades = 0;
     w.stageMinHullPct = 100;
     w.stageWaveEvents = [];
     w.stageDropsSpawned = [];
     w.stageWeaponIlvlViolation = false;
+    w.mobTelegraphStaggerTimer = 0;
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -383,7 +392,14 @@ export class WinghoundEngine {
       stageIndex: st?.stageIndex,
       stageCleared,
       durationSec: Number(w.stageElapsedSec.toFixed(1)),
+      combatSec: Number(w.stageCombatElapsedSec.toFixed(1)),
       damageDealt: Math.round(w.stageDamageDealt),
+      effectiveDps:
+        w.stageCombatElapsedSec > 0.5
+          ? Math.round(w.stageDamageDealt / w.stageCombatElapsedSec)
+          : undefined,
+      damageByProjectile: { ...w.stageDamageByProjectile },
+      damageByDepth: [...w.stageDamageByDepth] as [number, number, number, number],
       damageTakenRaw: Math.round(w.stageDamageTakenRaw),
       damageTakenHull: Math.round(w.stageDamageTakenHull),
       damageTakenShield: Math.round(w.stageDamageTakenShield),
@@ -430,6 +446,15 @@ export class WinghoundEngine {
       w.player.maxHp > 0
         ? Math.max(0, Math.round((w.player.hp / w.player.maxHp) * 100))
         : 0;
+    const combatSec = Number(w.stageCombatElapsedSec.toFixed(1));
+    const effectiveDps =
+      w.stageCombatElapsedSec > 0.5
+        ? Math.round(w.stageDamageDealt / w.stageCombatElapsedSec)
+        : 0;
+    const dpsVsModelRatio =
+      loadout.buildDps && loadout.buildDps > 0 && combatSec >= 2
+        ? Number((effectiveDps / loadout.buildDps).toFixed(2))
+        : undefined;
     const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
       timestampIso: new Date().toISOString(),
       source: 'human',
@@ -440,13 +465,22 @@ export class WinghoundEngine {
       areaLevel: st.areaLevel,
       outcome,
       durationSec: Number(w.stageElapsedSec.toFixed(1)),
+      combatSec,
       waveReached: w.wave,
       totalWaves: w.totalStageWaves,
       kills: w.kills,
       damageDealt: Math.round(w.stageDamageDealt),
+      effectiveDps,
+      dpsVsModelRatio,
+      damageByProjectile: { ...w.stageDamageByProjectile },
+      shotsByProjectile: { ...w.stageShotsByProjectile },
+      hitsByProjectile: { ...w.stageHitsByProjectile },
+      damageByDepth: [...w.stageDamageByDepth] as [number, number, number, number],
+      damageByCategory: { ...w.stageDamageByCategory },
       damageTakenRaw: Math.round(w.stageDamageTakenRaw),
       damageTakenHull: Math.round(w.stageDamageTakenHull),
       damageTakenShield: Math.round(w.stageDamageTakenShield),
+      damageTakenBySource: { ...w.stageDamageTakenBySource },
       hitsTaken: w.stageHitsTaken,
       evades: w.stageEvades,
       minHullPct: Math.min(w.stageMinHullPct, endHullPct),
@@ -731,6 +765,12 @@ export class WinghoundEngine {
     const w = this.world;
     w.totalTime += dt;
     w.stageElapsedSec += dt;
+    if (w.enemies.length > 0) {
+      w.stageCombatElapsedSec += dt;
+    }
+    if (w.mobTelegraphStaggerTimer > 0) {
+      w.mobTelegraphStaggerTimer = Math.max(0, w.mobTelegraphStaggerTimer - dt);
+    }
     w.spawnsThisFrame = 0;
 
     if (w.shakeMagnitude > 0) {
@@ -1076,7 +1116,8 @@ export class WinghoundEngine {
             Math.round(ramAtk.damage * lungeBonus),
             ramAtk.accuracy,
             ramAtk.isHeavy,
-            handler.isBoss || Boolean(e.isMiniboss)
+            handler.isBoss || Boolean(e.isMiniboss),
+            isSkitter && e.dashState === 'lunge' ? 'spider_lunge' : `contact_${e.kind}`
           );
         }
       }
@@ -1531,7 +1572,13 @@ export class WinghoundEngine {
         if (dx * dx + dy * dy <= rr * rr) {
           b.active = false;
           w.activeEnemyBulletCount = Math.max(0, w.activeEnemyBulletCount - 1);
-          this.damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
+          this.damagePlayer(
+            b.damage,
+            b.accuracy,
+            b.isHeavy,
+            b.isBoss,
+            b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
+          );
         }
       }
     }
@@ -1557,7 +1604,7 @@ export class WinghoundEngine {
           const dy = p.y - f.y;
           const hitR = f.radius + PLAYER_HITBOX_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
-            this.damagePlayer(f.damage, f.accuracy, true, true);
+            this.damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
           }
         }
       }
@@ -1591,7 +1638,7 @@ export class WinghoundEngine {
             const inGate =
               normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
             if (!inGate) {
-              this.damagePlayer(s.damage, s.accuracy, false, true);
+              this.damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
             }
           }
         }
@@ -1643,7 +1690,7 @@ export class WinghoundEngine {
             const dy = p.y - s.y;
             const hitR = s.radius + PLAYER_HITBOX_RADIUS;
             if (dx * dx + dy * dy <= hitR * hitR) {
-              this.damagePlayer(s.damage, s.accuracy, true, true);
+              this.damagePlayer(s.damage, s.accuracy, true, true, 'crimson_smash');
             }
           }
         }
@@ -1663,7 +1710,7 @@ export class WinghoundEngine {
           const dy = p.y - s.y;
           const hitR = s.radius + PLAYER_HITBOX_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
-            this.damagePlayer(s.damage, s.accuracy, true, false);
+            this.damagePlayer(s.damage, s.accuracy, true, false, 'rune_seal');
           }
         }
       }
@@ -1697,7 +1744,7 @@ export class WinghoundEngine {
           h.state = 'pulling';
           h.pullTimer = 0.42;
           if (p.invulnTimer <= 0) {
-            this.damagePlayer(h.damage, h.accuracy, false, false);
+            this.damagePlayer(h.damage, h.accuracy, false, false, 'claw_hook');
           }
           w.shakeMagnitude = Math.max(w.shakeMagnitude, 6.5);
           soundEngine.playCleaverSlash();
@@ -1763,7 +1810,8 @@ export class WinghoundEngine {
     rawDamage: number,
     enemyAccuracy: number,
     isHeavy: boolean,
-    isBoss: boolean
+    isBoss: boolean,
+    sourceLabel = 'hazard'
   ): void {
     const w = this.world;
     const p = w.player;
@@ -1827,6 +1875,8 @@ export class WinghoundEngine {
     if (hit.shieldAbsorbed > 0) {
       p.shield = Math.max(0, p.shield - hit.shieldAbsorbed);
       w.stageDamageTakenShield += hit.shieldAbsorbed;
+      w.stageDamageTakenBySource[sourceLabel] =
+        (w.stageDamageTakenBySource[sourceLabel] ?? 0) + hit.shieldAbsorbed;
       p.shieldFlash = 0.24;
 
       soundEngine.playShieldAbsorb(hit.shieldBroke);
@@ -1861,6 +1911,8 @@ export class WinghoundEngine {
     // [5] Hull HP Loss (Armor-mitigated overflow) + tactile impact juice
     const hullLoss = Math.max(1, hit.hullDamage);
     w.stageDamageTakenHull += hullLoss;
+    w.stageDamageTakenBySource[sourceLabel] =
+      (w.stageDamageTakenBySource[sourceLabel] ?? 0) + hullLoss;
     p.hp = Math.max(0, p.hp - hullLoss);
     if (p.maxHp > 0) {
       w.stageMinHullPct = Math.min(

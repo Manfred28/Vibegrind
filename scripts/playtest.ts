@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { evaluateBuildForAct } from '../src/game/balanceAnalyzer';
+import { evaluateBuildForAct, evaluateCastPlan } from '../src/game/balanceAnalyzer';
 import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
 import {
   buildDevBTierKitForAct,
@@ -10,7 +10,13 @@ import {
   resolveModuleDroughtKind,
   StageConfig,
 } from '../src/game/campaign';
-import { createModuleItem, createWeaponItem, rollModuleDrop, rollWeaponDrop } from '../src/game/catalog';
+import {
+  createModuleItem,
+  createWeaponItem,
+  MODULE_BLUEPRINTS,
+  rollModuleDrop,
+  rollWeaponDrop,
+} from '../src/game/catalog';
 import { compileCastPlan } from '../src/game/chainCompiler';
 import {
   createEmptyDefenseState,
@@ -77,8 +83,10 @@ import {
 // ==================== CLI CONFIG & SEEDED PRNG ====================
 
 type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
+type PlaytestMode = 'campaign' | 'parity';
 
 interface PlaytestCliOptions {
+  mode: PlaytestMode;
   actStart: number;
   actEnd: number;
   stageStart: number;
@@ -143,6 +151,7 @@ function parseRange(raw: string, minVal: number, maxVal: number): [number, numbe
 
 function parseArgs(argv: string[]): PlaytestCliOptions {
   const opts: PlaytestCliOptions = {
+    mode: 'campaign',
     actStart: 1,
     actEnd: 3,
     stageStart: 1,
@@ -163,7 +172,9 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     const key = eqIdx === -1 ? arg.slice(2) : arg.slice(2, eqIdx);
     const val = eqIdx === -1 ? '' : arg.slice(eqIdx + 1);
 
-    if (key === 'acts' && val) {
+    if (key === 'mode' && (val === 'campaign' || val === 'parity')) {
+      opts.mode = val;
+    } else if (key === 'acts' && val) {
       [opts.actStart, opts.actEnd] = parseRange(val, 1, 8);
     } else if (key === 'stages' && val) {
       [opts.stageStart, opts.stageEnd] = parseRange(val, 1, 4);
@@ -246,7 +257,10 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
     preset === 'undergeared_minus1'
       ? Math.max(1, stage.actNumber - 1)
       : stage.actNumber;
-  const kit = buildDevBTierKitForAct(kitAct);
+  const kit = buildDevBTierKitForAct(
+    kitAct,
+    preset === 'act_matched_b' ? stage.stageIndex : undefined
+  );
   const weapon = kit.weapons[0];
   const castPlan = compileCastPlan(weapon, kit.openSlots);
   const equippedRelics = kit.equippedRelics.filter((r) => r !== null);
@@ -824,7 +838,8 @@ function simulateStage(
     rawDamage: number,
     enemyAccuracy: number,
     isHeavy: boolean,
-    isBoss: boolean
+    isBoss: boolean,
+    sourceLabel = 'hazard'
   ) => {
     const prof = world.defenseProfile;
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
@@ -849,6 +864,8 @@ function simulateStage(
 
     world.stageHitsTaken += 1;
     world.stageDamageTakenRaw += rawDamage;
+    world.stageDamageTakenBySource[sourceLabel] =
+      (world.stageDamageTakenBySource[sourceLabel] ?? 0) + rawDamage;
     if (
       prof.hasCoreMantle &&
       p.coreMantleCooldown <= 0 &&
@@ -902,7 +919,8 @@ function simulateStage(
     world,
     spawnEnemy,
     spawnModifierBonusCrate,
-    damagePlayer,
+    damagePlayer: (raw, acc, heavy, boss) =>
+      damagePlayer(raw, acc, heavy, boss, 'flak_barrage'),
   };
 
   const handleEnemyDeath = (e: EnemyUnit) => {
@@ -1073,6 +1091,12 @@ function simulateStage(
   for (let step = 0; step < maxSteps && outcome === null; step += 1) {
     world.totalTime += dt;
     world.stageElapsedSec += dt;
+    if (world.enemies.length > 0) {
+      world.stageCombatElapsedSec += dt;
+    }
+    if (world.mobTelegraphStaggerTimer > 0) {
+      world.mobTelegraphStaggerTimer = Math.max(0, world.mobTelegraphStaggerTimer - dt);
+    }
     world.spawnsThisFrame = 0;
 
     // Update sticky silk web slow zones before player movement
@@ -1223,7 +1247,8 @@ function simulateStage(
             Math.round(ramAtk.damage * lungeMult),
             ramAtk.accuracy,
             ramAtk.isHeavy || (isSpiderLunge && Boolean(e.isMiniboss)),
-            handler.isBoss || Boolean(e.isMiniboss)
+            handler.isBoss || Boolean(e.isMiniboss),
+            isSpiderLunge ? 'spider_lunge' : `contact_${e.kind}`
           );
         }
       }
@@ -1295,7 +1320,13 @@ function simulateStage(
         if (dx * dx + dy * dy <= rr * rr) {
           b.active = false;
           world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
-          damagePlayer(b.damage, b.accuracy, b.isHeavy, b.isBoss);
+          damagePlayer(
+            b.damage,
+            b.accuracy,
+            b.isHeavy,
+            b.isBoss,
+            b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
+          );
         }
       }
     }
@@ -1310,7 +1341,7 @@ function simulateStage(
         const dy = p.y - f.y;
         const rr = f.radius + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
-          damagePlayer(f.damage, f.accuracy, true, true);
+          damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
         }
       }
     }
@@ -1336,7 +1367,7 @@ function simulateStage(
             const inGate =
               normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
             if (!inGate) {
-              damagePlayer(s.damage, s.accuracy, false, true);
+              damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
             }
           }
         }
@@ -1373,7 +1404,13 @@ function simulateStage(
           }
         }
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
-          damagePlayer(s.damage, s.accuracy, true, Boolean(s.isCrimsonSmash));
+          damagePlayer(
+            s.damage,
+            s.accuracy,
+            true,
+            Boolean(s.isCrimsonSmash),
+            s.isCrimsonSmash ? 'crimson_smash' : 'rune_seal'
+          );
         }
       }
     }
@@ -1397,7 +1434,7 @@ function simulateStage(
           hook.state = 'pulling';
           hook.pullTimer = 0.48;
           if (p.invulnTimer <= 0) {
-            damagePlayer(hook.damage, hook.accuracy, false, true);
+            damagePlayer(hook.damage, hook.accuracy, false, true, 'claw_hook');
           }
         } else if (
           hook.traveled >= hook.maxRange ||
@@ -1491,6 +1528,38 @@ function simulateStage(
   const endHullPct =
     p.maxHp > 0 ? Math.max(0, Math.round((p.hp / p.maxHp) * 100)) : 0;
 
+  const combatSec = Number(world.stageCombatElapsedSec.toFixed(1));
+  const effectiveDps =
+    world.stageCombatElapsedSec > 0.25
+      ? Math.round(world.stageDamageDealt / world.stageCombatElapsedSec)
+      : 0;
+  const dpsVsModelRatio =
+    loadout.buildDps && loadout.buildDps > 0 && effectiveDps > 0
+      ? Number((effectiveDps / loadout.buildDps).toFixed(2))
+      : undefined;
+
+  const damageByProjectile: Record<string, number> = {};
+  for (const [k, v] of Object.entries(world.stageDamageByProjectile)) {
+    if (v > 0) damageByProjectile[k] = Math.round(v);
+  }
+  const shotsByProjectile: Record<string, number> = { ...world.stageShotsByProjectile };
+  const hitsByProjectile: Record<string, number> = { ...world.stageHitsByProjectile };
+  const damageByDepth: [number, number, number, number] = [
+    Math.round(world.stageDamageByDepth[0] ?? 0),
+    Math.round(world.stageDamageByDepth[1] ?? 0),
+    Math.round(world.stageDamageByDepth[2] ?? 0),
+    Math.round(world.stageDamageByDepth[3] ?? 0),
+  ];
+  const damageByCategory = {
+    direct: Math.round(world.stageDamageByCategory.direct),
+    secondary: Math.round(world.stageDamageByCategory.secondary),
+    dotZone: Math.round(world.stageDamageByCategory.dotZone),
+  };
+  const damageTakenBySource: Record<string, number> = {};
+  for (const [k, v] of Object.entries(world.stageDamageTakenBySource)) {
+    if (v > 0) damageTakenBySource[k] = Math.round(v);
+  }
+
   const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
     timestampIso: new Date().toISOString(),
     source: 'bot',
@@ -1503,13 +1572,22 @@ function simulateStage(
     areaLevel: stage.areaLevel,
     outcome: finalOutcome,
     durationSec: Number(world.stageElapsedSec.toFixed(1)),
+    combatSec,
     waveReached: world.wave,
     totalWaves: stage.totalWaves,
     kills: world.kills,
     damageDealt: Math.round(world.stageDamageDealt),
+    effectiveDps,
+    dpsVsModelRatio,
+    damageByProjectile,
+    shotsByProjectile,
+    hitsByProjectile,
+    damageByDepth,
+    damageByCategory,
     damageTakenRaw: Math.round(world.stageDamageTakenRaw),
     damageTakenHull: Math.round(world.stageDamageTakenHull),
     damageTakenShield: Math.round(world.stageDamageTakenShield),
+    damageTakenBySource,
     hitsTaken: world.stageHitsTaken,
     evades: world.stageEvades,
     minHullPct: Math.min(world.stageMinHullPct, endHullPct),
@@ -1543,12 +1621,366 @@ function simulateStage(
   };
 }
 
+// ==================== 60Hz PROJECTILE PARITY & MODEL-VS-REALITY DRIFT ARENA ====================
+
+interface ParityBenchmarkRow {
+  moduleId: string;
+  name: string;
+  archetype: string;
+  staticBossDps: number;
+  liveBossDps: number;
+  bossDriftPct: number;
+  bossHitsPerShot: number;
+  staticSwarmDps: number;
+  liveSwarmDps: number;
+  swarmDriftPct: number;
+  swarmHitsPerShot: number;
+  bossVsMedian: number;
+  swarmVsMedian: number;
+  alerts: string[];
+}
+
+function makeDummyEnemy(
+  id: number,
+  kind: EnemyKind,
+  x: number,
+  y: number,
+  radius: number,
+  hp: number
+): EnemyUnit {
+  return {
+    id,
+    kind,
+    level: 1,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    angle: Math.PI / 2,
+    radius,
+    hp,
+    maxHp: hp,
+    fireCooldown: 99,
+    stateTimer: 0,
+    telegraphTimer: 0,
+    telegraphAngle: Math.PI / 2,
+    hitFlash: 0,
+    igniteDps: 0,
+    igniteTimer: 0,
+    igniteTickAccum: 0,
+    napalmTickAccum: 0,
+    scorchedTimer: 0,
+    scorchedBonus: 0,
+    sunderTimer: 0,
+    sunderBonus: 0,
+    phase: 1,
+    spiralAngle: 0,
+    orbitDir: 1,
+    targetX: x,
+    targetY: y,
+    scoreValue: 0,
+    dropChance: 0,
+    isElite: false,
+    isMiniboss: false,
+    spawnEdge: 'top',
+    entryGraceTimer: 0,
+    treasureDir: 1,
+    treasureBaseY: y,
+    sparkleTimer: 0,
+  };
+}
+
+function simulateParityRange(
+  moduleId: string,
+  range: 'boss' | 'swarm',
+  durationSec: number,
+  aimJitterDeg: number
+): { liveDps: number; hitsPerShot: number; shots: number; hits: number; damage: number } {
+  const world = createInitialWorldState();
+  const weapon = createWeaponItem('sopwith_rivet', 'standard', {
+    forcedSlots: 3,
+    forcedLockedSlots: {},
+    itemLevel: 1,
+  });
+  const mod = createModuleItem(moduleId, 'standard', false, 1);
+  const castPlan = compileCastPlan(weapon, { 0: mod });
+  world.castPlan = castPlan;
+  clearWorldPools(world);
+  world.enemies = [];
+
+  const p = world.player;
+  const archetype = castPlan.blocks[0]?.projectileType ?? 'rivet';
+  const projSpeed = Math.max(200, castPlan.blocks[0]?.speed ?? 600);
+  const bossBaseY = 128;
+  const playerBaseY =
+    archetype === 'mine'
+      ? bossBaseY + 92
+      : archetype === 'glaive'
+        ? bossBaseY + 162
+        : bossBaseY + 260;
+
+  p.x = WORLD_W * 0.5;
+  p.y = playerBaseY;
+  p.aimAngle = -Math.PI / 2;
+  p.fireTimer = 0.02;
+  p.castBlockCursor = 0;
+
+  let nextId = 1;
+  const swarmAnchors = [
+    { ox: -150, oy: 175, phase: 0.0 },
+    { ox: -52, oy: 145, phase: 1.1 },
+    { ox: 52, oy: 145, phase: 2.2 },
+    { ox: 150, oy: 175, phase: 3.3 },
+    { ox: -95, oy: 235, phase: 4.4 },
+    { ox: 95, oy: 235, phase: 5.5 },
+  ];
+
+  const spawnSwarmSlot = (slotIdx: number, t: number): EnemyUnit => {
+    const a = swarmAnchors[slotIdx];
+    const x = WORLD_W * 0.5 + a.ox + Math.sin(t * 1.05 + a.phase) * 34;
+    const y = a.oy + Math.cos(t * 0.8 + a.phase) * 20;
+    const u = makeDummyEnemy(nextId++, 'tabby_scout', x, y, 22, 220);
+    u.orbitDir = slotIdx;
+    return u;
+  };
+
+  if (range === 'boss') {
+    // Standardized boss drifting near top wall (y ≈ 110..146px) — exact live fight geometry
+    world.enemies.push(makeDummyEnemy(nextId++, 'boss_zeppelin', WORLD_W * 0.5, bossBaseY, 52, 10_000_000));
+  } else {
+    for (let i = 0; i < swarmAnchors.length; i += 1) {
+      world.enemies.push(spawnSwarmSlot(i, 0));
+    }
+  }
+
+  let elapsed = 0;
+  const dt = 1 / 60;
+  const steps = Math.ceil(durationSec * 60);
+  let aimJitterTimer = 0;
+  let aimJitterRad = 0;
+
+  const handleDeath = (e: EnemyUnit) => {
+    const idx = world.enemies.findIndex((u) => u.id === e.id);
+    if (idx === -1) return;
+    if (range === 'boss') {
+      e.hp = e.maxHp;
+      return;
+    }
+    const slotIdx = e.orbitDir % swarmAnchors.length;
+    world.enemies[idx] = spawnSwarmSlot(slotIdx, elapsed);
+  };
+
+  for (let step = 0; step < steps; step += 1) {
+    elapsed += dt;
+    world.totalTime = elapsed;
+    world.spawnsThisFrame = 0;
+
+    // Move targets deterministically
+    if (range === 'boss') {
+      const b = world.enemies[0];
+      const nextX = WORLD_W * 0.5 + Math.sin(elapsed * 0.65) * 165;
+      const nextY = bossBaseY + Math.sin(elapsed * 1.0) * 18;
+      b.vx = (nextX - b.x) / dt;
+      b.vy = (nextY - b.y) / dt;
+      b.x = nextX;
+      b.y = nextY;
+      // Player tracks boss laterally at combat distance (mine/glaive hug closer)
+      const trackGain = archetype === 'mine' ? 0.92 : archetype === 'glaive' ? 0.8 : 0.65;
+      p.x = WORLD_W * 0.5 + (b.x - WORLD_W * 0.5) * trackGain + Math.sin(elapsed * 1.3) * 28;
+      p.y = playerBaseY + Math.cos(elapsed * 0.75) * 16;
+    } else {
+      for (const e of world.enemies) {
+        const a = swarmAnchors[e.orbitDir % swarmAnchors.length];
+        const targetX = WORLD_W * 0.5 + a.ox + Math.sin(elapsed * 1.05 + a.phase) * 34;
+        const targetY = a.oy + Math.cos(elapsed * 0.8 + a.phase) * 20;
+        // Blend toward formation anchor so Magneto-Snare vortex pull visibly clusters cats
+        e.vx = (targetX - e.x) * 3.0;
+        e.vy = (targetY - e.y) * 3.0;
+        e.x = Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
+        e.y = Math.max(60, Math.min(WORLD_H * 0.65, e.y + e.vy * dt));
+      }
+      const swarmPlayerY = archetype === 'mine' ? 275 : archetype === 'glaive' ? 355 : 425;
+      p.x = WORLD_W * 0.5 + Math.sin(elapsed * 0.9) * 105;
+      p.y = swarmPlayerY + Math.cos(elapsed * 0.7) * 18;
+    }
+
+    // Human-average speed-aware lead aiming toward nearest/center target
+    aimJitterTimer -= dt;
+    if (aimJitterTimer <= 0) {
+      aimJitterTimer = 0.32;
+      const deg = (Math.random() * 2 - 1) * aimJitterDeg;
+      aimJitterRad = (deg * Math.PI) / 180;
+    }
+    let aimTarget = world.enemies[0];
+    if (range === 'swarm' && world.enemies.length > 0) {
+      let bestDist = Infinity;
+      for (const e of world.enemies) {
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          aimTarget = e;
+        }
+      }
+    }
+    if (aimTarget) {
+      const dist = Math.hypot(aimTarget.x - p.x, aimTarget.y - p.y);
+      const leadSec = Math.min(0.45, dist / projSpeed) * 0.88;
+      const leadX = aimTarget.x + aimTarget.vx * leadSec;
+      const leadY = aimTarget.y + aimTarget.vy * leadSec;
+      p.aimAngle = Math.atan2(leadY - p.y, leadX - p.x) + aimJitterRad;
+    }
+
+    p.fireTimer -= dt;
+    if (p.fireTimer <= 0 && world.castPlan && world.castPlan.blocks.length > 0) {
+      const blocks = world.castPlan.blocks;
+      const block = blocks[p.castBlockCursor % blocks.length];
+      const nextCursor = (p.castBlockCursor + 1) % blocks.length;
+      const wrapped = nextCursor === 0;
+      p.castBlockCursor = nextCursor;
+      p.fireTimer = Math.max(
+        0.06,
+        block.castInterval + (wrapped ? world.castPlan.cycleResetDelay : 0)
+      );
+      const noseX = p.x + Math.cos(p.aimAngle) * 20;
+      const noseY = p.y + Math.sin(p.aimAngle) * 20;
+      emitCastNode(world, block, noseX, noseY, p.aimAngle, 0.75, -1);
+    }
+
+    rebuildEnemySpatialGrid(world);
+    updatePlayerBullets(world, dt, handleDeath);
+    updateFireZonesAndStatus(world, dt, handleDeath);
+  }
+
+  const totalShots = Object.values(world.stageShotsByProjectile).reduce((a, b) => a + b, 0);
+  const totalHits = Object.values(world.stageHitsByProjectile).reduce((a, b) => a + b, 0);
+  return {
+    liveDps: Math.round(world.stageDamageDealt / durationSec),
+    hitsPerShot: totalShots > 0 ? Number((totalHits / totalShots).toFixed(2)) : 0,
+    shots: totalShots,
+    hits: totalHits,
+    damage: Math.round(world.stageDamageDealt),
+  };
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) return 1;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+function runProjectileParityArena(opts: PlaytestCliOptions): void {
+  const durationSec = 20;
+  const jitterDeg = PILOT_PROFILES[opts.profile].aimJitterDeg;
+  const projModules = Object.entries(MODULE_BLUEPRINTS).filter(([, m]) => m.kind === 'projectile');
+  const weapon = createWeaponItem('sopwith_rivet', 'standard', {
+    forcedSlots: 3,
+    forcedLockedSlots: {},
+    itemLevel: 1,
+  });
+
+  const rawRows = projModules.map(([bpId, modSpec]) => {
+    const modItem = createModuleItem(bpId, 'standard', false, 1);
+    const plan = compileCastPlan(weapon, { 0: modItem });
+    const staticEval = evaluateCastPlan(plan, weapon);
+    const bossSim = simulateParityRange(bpId, 'boss', durationSec, jitterDeg);
+    const swarmSim = simulateParityRange(bpId, 'swarm', durationSec, jitterDeg);
+    const bossDriftPct =
+      staticEval.singleTargetDps > 0
+        ? Math.round(((bossSim.liveDps - staticEval.singleTargetDps) / staticEval.singleTargetDps) * 100)
+        : 0;
+    const swarmDriftPct =
+      staticEval.swarmDps > 0
+        ? Math.round(((swarmSim.liveDps - staticEval.swarmDps) / staticEval.swarmDps) * 100)
+        : 0;
+    return {
+      moduleId: bpId,
+      name: modSpec.name,
+      archetype: modSpec.projectileType ?? bpId,
+      staticBossDps: staticEval.singleTargetDps,
+      liveBossDps: bossSim.liveDps,
+      bossDriftPct,
+      bossHitsPerShot: bossSim.hitsPerShot,
+      staticSwarmDps: staticEval.swarmDps,
+      liveSwarmDps: swarmSim.liveDps,
+      swarmDriftPct,
+      swarmHitsPerShot: swarmSim.hitsPerShot,
+      bossVsMedian: 1,
+      swarmVsMedian: 1,
+      alerts: [] as string[],
+    };
+  });
+
+  const medBoss = Math.max(1, median(rawRows.map((r) => r.liveBossDps)));
+  const medSwarm = Math.max(1, median(rawRows.map((r) => r.liveSwarmDps)));
+
+  const rows: ParityBenchmarkRow[] = rawRows.map((r) => {
+    const bossVsMedian = Number((r.liveBossDps / medBoss).toFixed(2));
+    const swarmVsMedian = Number((r.liveSwarmDps / medSwarm).toFixed(2));
+    const alerts: string[] = [];
+    if (Math.abs(r.bossDriftPct) > 35) alerts.push(`BOSS_DRIFT(${r.bossDriftPct > 0 ? '+' : ''}${r.bossDriftPct}%)`);
+    if (Math.abs(r.swarmDriftPct) > 35) alerts.push(`SWARM_DRIFT(${r.swarmDriftPct > 0 ? '+' : ''}${r.swarmDriftPct}%)`);
+    if (bossVsMedian > 1.35 && swarmVsMedian > 1.35) alerts.push('DUAL_ROLE_OUTLIER');
+    if (bossVsMedian < 0.55 && swarmVsMedian < 0.55) alerts.push('UNDERPERFORMER');
+    return { ...r, bossVsMedian, swarmVsMedian, alerts };
+  });
+
+  rows.sort((a, b) => b.liveBossDps - a.liveBossDps);
+
+  const lines: string[] = [];
+  lines.push('# Winghound 60Hz Projectile Parity & Model-vs-Reality Drift Report');
+  lines.push('');
+  lines.push(
+    `- **Profile**: \`${opts.profile}\` (±${jitterDeg}° aim jitter) | **Duration**: ${durationSec}s per range | **Chassis**: Standard iLvl 1 Sopwith Riveter`
+  );
+  lines.push(
+    `- **Live Median Boss DPS**: ${Math.round(medBoss)} | **Live Median Swarm DPS**: ${Math.round(medSwarm)}`
+  );
+  lines.push('');
+  lines.push(
+    '| Projectile | Static Boss | Live Boss | Boss Drift | Boss Hits/Shot | Static Swarm | Live Swarm | Swarm Drift | Swarm Hits/Shot | Live Role (Boss/Swarm vs Med) | Alerts |'
+  );
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|');
+
+  for (const r of rows) {
+    const bDrift = `${r.bossDriftPct >= 0 ? '+' : ''}${r.bossDriftPct}%`;
+    const sDrift = `${r.swarmDriftPct >= 0 ? '+' : ''}${r.swarmDriftPct}%`;
+    const roleRatio = `${r.bossVsMedian.toFixed(2)}× / ${r.swarmVsMedian.toFixed(2)}×`;
+    const alertStr = r.alerts.length > 0 ? r.alerts.join(', ') : 'OK';
+    lines.push(
+      `| **${r.name}** (\`${r.archetype}\`) | ${r.staticBossDps} | ${r.liveBossDps} | ${bDrift} | ${r.bossHitsPerShot.toFixed(2)} | ${r.staticSwarmDps} | ${r.liveSwarmDps} | ${sDrift} | ${r.swarmHitsPerShot.toFixed(2)} | ${roleRatio} | ${alertStr} |`
+    );
+  }
+  lines.push('');
+  const alertCount = rows.filter((r) => r.alerts.length > 0).length;
+  lines.push(`**Parity Alerts**: ${alertCount} / ${rows.length} projectiles flagged.`);
+  lines.push('');
+
+  const report = lines.join('\n');
+  console.log(report);
+
+  const outDir = path.resolve(process.cwd(), opts.outDir);
+  fs.mkdirSync(outDir, { recursive: true });
+  const reportPath = path.join(outDir, 'parity-report.md');
+  fs.writeFileSync(reportPath, report, 'utf8');
+  console.log(`[Parity] Saved report: ${path.relative(process.cwd(), reportPath)}`);
+}
+
 // ==================== MAIN HARNESS WITH INCREMENTAL CHECKPOINTING ====================
 
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
   const restoreRandom =
     opts.seed !== null ? installSeededRandom(opts.seed) : () => {};
+
+  if (opts.mode === 'parity') {
+    try {
+      runProjectileParityArena(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
 
   const outDir = path.resolve(process.cwd(), opts.outDir);
   fs.mkdirSync(outDir, { recursive: true });
@@ -1622,8 +2054,12 @@ function main(): void {
 
       const flagStr = rec.flags.length > 0 ? ` FLAGS=[${rec.flags.join(',')}]` : '';
       const evStr = rec.waveEvents.length > 0 ? ` ev=${rec.waveEvents.join('+')}` : '';
+      const dpsStr =
+        rec.effectiveDps !== undefined
+          ? ` dps=${rec.effectiveDps}${rec.dpsVsModelRatio ? `(${Math.round(rec.dpsVsModelRatio * 100)}%)` : ''}`
+          : '';
       console.log(
-        `  [${rec.stageCode} Lv${rec.areaLevel}] ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | W${rec.waveReached}/${rec.totalWaves} | hits=${rec.hitsTaken} minHP=${rec.minHullPct}% | drops=${rec.dropsSpawnedTotal} (maxWpnLv=${rec.maxWeaponDropIlvl})${evStr}${flagStr}`
+        `  [${rec.stageCode} Lv${rec.areaLevel}] ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | W${rec.waveReached}/${rec.totalWaves} | hits=${rec.hitsTaken} minHP=${rec.minHullPct}%${dpsStr} | drops=${rec.dropsSpawnedTotal} (maxWpnLv=${rec.maxWeaponDropIlvl})${evStr}${flagStr}`
       );
     }
 

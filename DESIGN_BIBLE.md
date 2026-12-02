@@ -233,15 +233,15 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | `FLK` | **Flak Canister** | Proximity-fused airburst shell (`34px` fuse, `68px` radial blast) spraying `4` short-range non-triggering shrapnel splinters (`30%` dmg each). |
 | `FLR` | **Incendiary Flare** | Fast flare applying non-stacking **Ignite** (`3.0s`, `55%` hit dmg/s; strongest burn wins & refreshes) + `+20%` Flare-Up bonus vs. burning targets. |
 | `ARC` | **Arc Spark** | Ultra-fast magneto-bolt chaining jagged lightning to `2` nearby cats (`145px`, `0.75×` falloff, non-triggering) or `+15%` Static Overload vs. lone targets. |
-| `SAW` | **Sawtooth Disc** | Piercing ricochet blade (`1` pierce, `2` wall bounces, `1.75s` life, `0.56×` rate) clearing enemy hit-lock per bounce and ramping `+15%` dmg + `+10%` speed per bounce (max `2` stacks). |
+| `SAW` | **Sawtooth Disc** | Piercing ricochet blade (`1` pierce, `2` wall bounces, `1.75s` life, `0.56×` rate) clearing enemy hit-lock per bounce and ramping `+32%` dmg + `+10%` speed per bounce (max `2` stacks). |
 | `NAP` | **Napalm Canister** | Heavy fuel drum bursting into a lingering fire zone (`3.0s`, `0.25s` ticks, soft-capped at `115px` radius) with **dampened overlap** `min(top1 × 1.45, top1 + top2 × 0.30 + top3 × 0.15)`. |
 | `GLV` | **Gyro-Glaive** | Returning brass boomerang (`2` pierce) decelerating to apex (`0.56s`), clearing hit-lock **once**, and reversing back for **`+25%` Return Cut** damage. |
 | `MNE` | **Clockwork Sky-Mine** | Hovering proximity mine (`0.42s` arm delay, `3.6s` fuse, `48px` sensor, `76px` blast). Hard-capped at `18` live mines (oldest auto-detonates cleanly); proximity rings render strictly on the under-layer. |
 | `VTX` | **Magneto-Snare** | Gravity grouping orb deploying a compact `58px` magnetic vortex (`2.4s`, gentle `52 px/s` pull, `0.30s` shock ticks, max `6` active) whose AoE scales with diminishing returns (cap `112px`), dealing **`+30%` Boss Crush Pulse** (dampened `1.45×` overlap) on the under-layer. |
 
-**Triggers (6)**: `On Hit` (`HIT→`, `0.90×`, `+0.045s`), `0.45s Fuse` (`FUSE→`, `1.00×`, `+0.05s`), `On Kill` (`KILL→`, `2.65×`, `+0.04s`), `On Crit` (`CRT→`, `2.35×`, `+0.03s`), `On Expire` (`EXP→`, `1.18×`, `+0.05s`), and `On Bounce` (`BNC→`, `1.15×`, `+0.045s`, max 2/shot).
+**Triggers (6)**: `On Hit` (`HIT→`, `0.90×`, `+0.045s`), `0.45s Fuse` (`FUSE→`, `1.00×`, `+0.05s`), `On Kill` (`KILL→`, `2.15×`, `+0.04s`, max 3/shot), `On Crit` (`CRT→`, `2.35×`, `+0.03s`), `On Expire` (`EXP→`, `1.18×`, `+0.05s`), and `On Bounce` (`BNC→`, `1.32×`, `+0.035s`, max 2/shot).
 
-**Modifiers & Multicasts**: `Heavy Payload` (`HVY`), `Rapid Fire` (`RPD`), `Piercing Fin` (`PRC`, `0.96×`), `Ricochet Rim` (`BNC`, `0.95×`), `Homing Gyro` (`HOM`, gentle `~22°` angular deflection cap per module, stackable across multiple modules), `Deadeye Lens` (`CRT`), `Sniper Choke` (`CHK`), `Heavy Drift` (`DRF`), `Splitting Fork` (`FRK`), `Thermal Overpressure` (`OVP`), plus `Twin Barrel` (`2×`, `0.80×`), `Triple Fan` (`3×`, `0.70×`), and `6-Way Nova` (`6×`, `0.48×`, `+0.18s`).
+**Modifiers & Multicasts**: `Heavy Payload` (`HVY`), `Rapid Fire` (`RPD`), `Piercing Fin` (`PRC`, `0.96×`), `Ricochet Rim` (`BNC`, `0.95×`), `Homing Gyro` (`HOM`, gentle `~22°` stackable turn cap + `+10%` speed + `+8%` crit), `Deadeye Lens` (`CRT`), `Sniper Choke` (`CHK`), `Heavy Drift` (`DRF`), `Splitting Fork` (`FRK`), `Thermal Overpressure` (`OVP`), plus `Twin Barrel` (`2×`, `0.80×`), `Triple Fan` (`3×`, `0.70×`), and `6-Way Nova` (`6×`, `0.48×`, `+0.18s`).
 
 ---
 

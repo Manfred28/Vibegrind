@@ -824,15 +824,20 @@ export interface DevBTierKit {
  * Generates a realistic, solid B-tier loadout calibrated for entering `targetAct`.
  * Strictly obeys the Act's unlocked module pool, iLvl slot ladder, and defense scaling.
  */
-export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
+export function buildDevBTierKitForAct(
+  targetAct: number,
+  stageIndex?: 1 | 2 | 3 | 4
+): DevBTierKit {
   const act = Math.max(1, Math.min(6, Math.floor(targetAct)));
   const clearedStageIds: string[] = [];
   for (let a = 1; a < act; a += 1) {
     clearedStageIds.push(`act${a}-1`, `act${a}-2`, `act${a}-3`, `act${a}-4`);
   }
 
-  // Mid-Act representative gear level (exact midpoint of the Act's 10-level band: Lv 5, 15, 25, 35...)
-  const gearLevel = (act - 1) * 10 + 5;
+  // Stage-scaled gear level when stageIndex is supplied; otherwise mid-Act midpoint (Lv 5, 15, 25, 35...)
+  const gearLevel = stageIndex
+    ? getStageAreaLevel(act, stageIndex)
+    : (act - 1) * 10 + 5;
   const mainRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
   const modRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
   const cubeRarity: Rarity = act <= 1 ? 'standard' : act <= 3 ? 'brass' : 'ace';
@@ -1034,6 +1039,13 @@ export function buildDevBTierKitForAct(targetAct: number): DevBTierKit {
       synergyId: 'twin_keel_mount',
       itemLevel: gearLevel,
     });
+    if (stageIndex && stageIndex >= 3) {
+      defense.grid.cells[6] = createPowerCubeItem('shield', cubeRarity, {
+        allowAffix: false,
+        synergyId: 'capacitor_link',
+        itemLevel: gearLevel,
+      });
+    }
 
     // Relics are tabled to BACKLOG.md — Dev B-tier kits rely purely on Power Cubes.
   }

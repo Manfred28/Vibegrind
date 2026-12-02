@@ -28,7 +28,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from './engineState';
-import type { CastNode, TriggerBinding } from './types';
+import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
 function acquirePlayerBullet(world: EngineWorldState): PlayerBullet | null {
   for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
@@ -50,11 +50,30 @@ function releasePlayerBullet(world: EngineWorldState, b: PlayerBullet): void {
   }
 }
 
-function dealEnemyDamage(world: EngineWorldState, enemy: EnemyUnit, dmg: number): void {
+function dealEnemyDamage(
+  world: EngineWorldState,
+  enemy: EnemyUnit,
+  dmg: number,
+  archetype?: ProjectileArchetype,
+  depth = 0,
+  category: 'direct' | 'secondary' | 'dotZone' = 'direct',
+  countHit = false
+): void {
   if (dmg <= 0 || enemy.hp <= 0) return;
   const effective = Math.min(enemy.hp, dmg);
   enemy.hp -= dmg;
   world.stageDamageDealt += effective;
+  if (archetype) {
+    world.stageDamageByProjectile[archetype] =
+      (world.stageDamageByProjectile[archetype] ?? 0) + effective;
+    if (countHit) {
+      world.stageHitsByProjectile[archetype] =
+        (world.stageHitsByProjectile[archetype] ?? 0) + 1;
+    }
+  }
+  const dIdx = Math.max(0, Math.min(3, Math.floor(depth)));
+  world.stageDamageByDepth[dIdx] += effective;
+  world.stageDamageByCategory[category] += effective;
 }
 
 /**
@@ -169,7 +188,10 @@ export function emitCastNode(
     slot.age = 0;
     slot.explosionRadius = node.explosionRadius;
     slot.projectileType = node.projectileType;
+    slot.sourceArchetype = node.projectileType;
     slot.isShrapnel = false;
+    world.stageShotsByProjectile[node.projectileType] =
+      (world.stageShotsByProjectile[node.projectileType] ?? 0) + 1;
     slot.critChance = node.critChance;
     slot.critMult = node.critMult;
     slot.accelMult = node.accelMult;
@@ -342,6 +364,7 @@ function spawnSoulWisps(
     slot.age = 0;
     slot.explosionRadius = 0;
     slot.projectileType = 'soul_lance';
+    slot.sourceArchetype = b.sourceArchetype || 'soul_lance';
     slot.isShrapnel = true;
     slot.critChance = 0;
     slot.critMult = 1;
@@ -396,7 +419,7 @@ function spawnSoulWisps(
   spawnExplosionParticles(world, originX, originY, '#FFE4E6', 6);
 }
 
-const MAX_ON_KILL_PROCS_PER_BULLET = 4;
+const MAX_ON_KILL_PROCS_PER_BULLET = 3;
 
 /**
  * Fires On-Kill triggers whenever the parent bullet secures a kill (direct, pierce,
@@ -484,6 +507,7 @@ function spawnForkChildren(
     slot.age = 0;
     slot.explosionRadius = b.explosionRadius * 0.75;
     slot.projectileType = b.projectileType === 'mine' ? 'rivet' : b.projectileType;
+    slot.sourceArchetype = b.sourceArchetype;
     slot.isShrapnel = false;
     slot.critChance = b.critChance;
     slot.critMult = b.critMult;
@@ -556,7 +580,7 @@ function detonateFlakAirburst(
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
     if (dx * dx + dy * dy <= effR * effR || dx * dx + dy * dy <= splashR2) {
-      dealEnemyDamage(world, other, splashDmg);
+      dealEnemyDamage(world, other, splashDmg, b.sourceArchetype, b.depth, 'secondary', true);
       other.hitFlash = 0.07;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -607,6 +631,7 @@ function detonateFlakAirburst(
       slot.age = 0;
       slot.explosionRadius = 0;
       slot.projectileType = 'rivet';
+      slot.sourceArchetype = b.sourceArchetype || 'flak';
       slot.isShrapnel = true;
       slot.critChance = 0;
       slot.critMult = 1;
@@ -678,7 +703,7 @@ function detonateNapalmCanister(
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
     if (dx * dx + dy * dy <= effR * effR) {
-      dealEnemyDamage(world, other, popDmg);
+      dealEnemyDamage(world, other, popDmg, b.sourceArchetype, b.depth, 'secondary', true);
       other.hitFlash = 0.06;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -717,7 +742,7 @@ function detonateSkyMine(
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.48;
     if (dx * dx + dy * dy <= effR * effR) {
-      dealEnemyDamage(world, other, blastDmg);
+      dealEnemyDamage(world, other, blastDmg, b.sourceArchetype, b.depth, 'secondary', true);
       other.hitFlash = 0.08;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -746,7 +771,7 @@ function deployMagnetoVortex(
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
     if (dx * dx + dy * dy <= effR * effR) {
-      dealEnemyDamage(world, other, popDmg);
+      dealEnemyDamage(world, other, popDmg, b.sourceArchetype, b.depth, 'secondary', true);
       other.hitFlash = 0.06;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -793,7 +818,7 @@ function detonateMagmaMortar(
         other.scorchedBonus = Math.max(other.scorchedBonus, b.scorchedBonusMult);
       }
       if (other.id !== directHitEnemyId) {
-        dealEnemyDamage(world, other, splashDmg);
+        dealEnemyDamage(world, other, splashDmg, b.sourceArchetype, b.depth, 'secondary', true);
         other.hitFlash = 0.08;
         if (other.hp <= 0) {
           onEnemyDeath(other);
@@ -844,6 +869,7 @@ function detonateMagmaMortar(
       slot.age = 0;
       slot.explosionRadius = 0;
       slot.projectileType = 'flare';
+      slot.sourceArchetype = b.sourceArchetype || 'mortar';
       slot.isShrapnel = true;
       slot.critChance = 0;
       slot.critMult = 1;
@@ -931,7 +957,15 @@ function performArcChainLightning(
     visited.add(best.id);
     currentDmg = Math.max(2, Math.round(currentDmg * b.chainFalloff));
     const sunderAmp = best.sunderTimer > 0 ? 1 + best.sunderBonus : 1;
-    dealEnemyDamage(world, best, Math.max(2, Math.round(currentDmg * sunderAmp)));
+    dealEnemyDamage(
+      world,
+      best,
+      Math.max(2, Math.round(currentDmg * sunderAmp)),
+      b.sourceArchetype,
+      b.depth,
+      'secondary',
+      true
+    );
     best.hitFlash = 0.08;
     spawnArcBolt(world, fromX, fromY, best.x, best.y, b.overchargeLevel > 0);
     spawnExplosionParticles(world, best.x, best.y, '#38BDF8', 4);
@@ -976,7 +1010,15 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
   }
 
-  dealEnemyDamage(world, e, hitDamage);
+  dealEnemyDamage(
+    world,
+    e,
+    hitDamage,
+    b.sourceArchetype,
+    b.depth,
+    b.isShrapnel ? 'secondary' : 'direct',
+    true
+  );
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
 
@@ -1045,7 +1087,7 @@ function applyBulletHit(
     const jumped = performArcChainLightning(world, b, e, hitDamage, handleBulletKill);
     if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
       const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
-      dealEnemyDamage(world, e, overload);
+      dealEnemyDamage(world, e, overload, b.sourceArchetype, b.depth, 'secondary', false);
       spawnBlastRing(
         world,
         e.x,
@@ -1089,7 +1131,7 @@ function applyBulletHit(
       const dx = other.x - b.x;
       const dy = other.y - b.y;
       if (dx * dx + dy * dy <= splashR2) {
-        dealEnemyDamage(world, other, splashDmg);
+        dealEnemyDamage(world, other, splashDmg, b.sourceArchetype, b.depth, 'secondary', true);
         other.hitFlash = 0.07;
         if (other.hp <= 0) {
           handleBulletKill(other);
@@ -1428,18 +1470,25 @@ export function updatePlayerBullets(
         const pr = b.proximityRadius + e.radius;
         if (dx * dx + dy * dy <= pr * pr) {
           const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
-          detonateFlakAirburst(world, b, -1, false, (victim) => {
+          const proxPrimaryDmg = Math.max(2, Math.round(b.damage * 0.92));
+          dealEnemyDamage(world, e, proxPrimaryDmg, b.sourceArchetype, b.depth, 'direct', true);
+          e.hitFlash = 0.08;
+          if (e.hp <= 0) {
+            triggerBulletOnKill(world, b, e);
+            onEnemyDeath(e);
+          }
+          detonateFlakAirburst(world, b, e.id, false, (victim) => {
             triggerBulletOnKill(world, b, victim);
             onEnemyDeath(victim);
           });
           if (b.triggers.length > 0) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
-                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1);
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, e.id);
               }
             }
           }
-          fireExpireTriggers(world, b, proxAim, -1);
+          fireExpireTriggers(world, b, proxAim, e.id);
           consumed = true;
           break;
         }
@@ -1549,61 +1598,54 @@ export function updateFireZonesAndStatus(
   }
 
   // Periodic dampened magnetic shock ticks across active vortices (+bossBonusMult Crush Pulse vs Bosses)
+  // Uses a per-enemy accumulator so staggered vortices never multiply global tick frequency.
   if (anyActiveVortex) {
-    let vortexTickTriggered = false;
-    for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
-      const vz = world.vortexZones[i];
-      if (!vz.active) continue;
-      vz.tickAccum += dt;
-      if (vz.tickAccum >= VORTEX_TICK_INTERVAL) {
-        vz.tickAccum -= VORTEX_TICK_INTERVAL;
-        vortexTickTriggered = true;
-      }
-    }
-    if (vortexTickTriggered) {
-      for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
-        const e = world.enemies[ei];
-        if (e.hp <= 0) continue;
-        let top1 = 0;
-        let top2 = 0;
-        let top3 = 0;
-        for (let vi = 0; vi < MAX_VORTEX_ZONES; vi += 1) {
-          const vz = world.vortexZones[vi];
-          if (!vz.active) continue;
-          const dx = e.x - vz.x;
-          const dy = e.y - vz.y;
-          const hitR = vz.radius + e.radius * 0.55;
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            const isActBoss =
-              e.kind === 'boss_zeppelin' ||
-              e.kind === 'boss_arachne' ||
-              e.kind === 'boss_ignis' ||
-              e.kind === 'boss_purrdition';
-            const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
-            const d = vz.dps * bossMult;
-            if (d >= top1) {
-              top3 = top2;
-              top2 = top1;
-              top1 = d;
-            } else if (d >= top2) {
-              top3 = top2;
-              top2 = d;
-            } else if (d > top3) {
-              top3 = d;
-            }
+    for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
+      const e = world.enemies[ei];
+      if (e.hp <= 0) continue;
+      e.vortexTickAccum = (e.vortexTickAccum ?? 0) + dt;
+      if (e.vortexTickAccum < VORTEX_TICK_INTERVAL) continue;
+      e.vortexTickAccum -= VORTEX_TICK_INTERVAL;
+
+      let top1 = 0;
+      let top2 = 0;
+      let top3 = 0;
+      for (let vi = 0; vi < MAX_VORTEX_ZONES; vi += 1) {
+        const vz = world.vortexZones[vi];
+        if (!vz.active) continue;
+        const dx = e.x - vz.x;
+        const dy = e.y - vz.y;
+        const hitR = vz.radius + e.radius * 0.55;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          const isActBoss =
+            e.kind === 'boss_zeppelin' ||
+            e.kind === 'boss_arachne' ||
+            e.kind === 'boss_ignis' ||
+            e.kind === 'boss_purrdition';
+          const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
+          const d = vz.dps * bossMult;
+          if (d >= top1) {
+            top3 = top2;
+            top2 = top1;
+            top1 = d;
+          } else if (d >= top2) {
+            top3 = top2;
+            top2 = d;
+          } else if (d > top3) {
+            top3 = d;
           }
         }
-        if (top1 > 0) {
-          const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
-          const effectiveDps =
-            Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
-            sunderMult;
-          const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
-          dealEnemyDamage(world, e, tickDmg);
-          e.hitFlash = Math.max(e.hitFlash, 0.035);
-          if (e.hp <= 0) {
-            onEnemyDeath(e);
-          }
+      }
+      if (top1 > 0) {
+        const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
+        const effectiveDps =
+          Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
+          sunderMult;
+        const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
+        dealEnemyDamage(world, e, tickDmg, 'vortex', 0, 'dotZone', false);
+        e.hitFlash = Math.max(e.hitFlash, 0.035);
+        if (e.hp <= 0) {
+          onEnemyDeath(e);
         }
       }
     }
@@ -1668,7 +1710,7 @@ export function updateFireZonesAndStatus(
           1,
           Math.round(e.igniteDps * scorchedMult * sunderMult * NAPALM_TICK_INTERVAL)
         );
-        dealEnemyDamage(world, e, burnDmg);
+        dealEnemyDamage(world, e, burnDmg, 'flare', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
         if (e.hp <= 0) {
           onEnemyDeath(e);
@@ -1717,7 +1759,7 @@ export function updateFireZonesAndStatus(
             scorchedMult *
             sunderMult;
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
-          dealEnemyDamage(world, e, zoneDmg);
+          dealEnemyDamage(world, e, zoneDmg, 'napalm', 0, 'dotZone', false);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
           if (e.hp <= 0) {
             onEnemyDeath(e);

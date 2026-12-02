@@ -175,18 +175,19 @@ function evaluateNodeSingleTarget(
   // Base direct impact damage (Flak shrapnel skips directHitEnemyId in engine.ts so it does not double-hit a lone boss)
   let perHitDmg = node.damage * sigMult;
 
-  // 5. Sawtooth Disc: wall bounce clears hit-lock & ramps +20% dmg/bounce (capped at maxBounceStacks)
+  // 5. Sawtooth Disc: wall bounce clears hit-lock & ramps damage per bounce (scales with travel reach = speed * lifetime)
   if (node.bounceDamageRamp > 0 && node.bounces > 0) {
+    const travelReach = Math.min(1.4, Math.max(0.55, (node.speed * node.lifetime) / 950));
     const bounceRehitChance = Math.min(
-      0.42,
-      0.16 + Math.min(3, node.bounces) * 0.04 + (node.homing > 0 ? 0.12 : 0)
+      0.72,
+      (0.28 + Math.min(3, node.bounces) * 0.06 + (node.homing > 0 ? 0.14 : 0)) * travelReach
     );
-    const avgBounceMult = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 3, 1.25);
+    const avgBounceMult = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 2, 1.15);
     perHitDmg += node.damage * bounceRehitChance * avgBounceMult;
   }
 
-  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~72% boss alignment)
-  const glaiveReturnHits = node.returnApexSec > 0 ? 0.72 : 0;
+  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~78% boss alignment)
+  const glaiveReturnHits = node.returnApexSec > 0 ? 0.78 : 0;
   if (glaiveReturnHits > 0) {
     perHitDmg += node.damage * sigMult * glaiveReturnHits * (1 + node.returnDamageBonus);
   }
@@ -197,9 +198,9 @@ function evaluateNodeSingleTarget(
     perHitDmg += node.damage * sigMult * node.forkCount * node.forkDamageMult * forkSingleRehit;
   }
 
-  // 10. Magma Mortar: 3 bouncing slag embers can bank back into a wide boss (~28% rehit per ember)
+  // 10. Magma Mortar: 3 bouncing slag embers occasionally bank back into a lone boss (~7% rehit per ember)
   if (node.slagSplitCount > 0 && node.slagDamageMult > 0) {
-    perHitDmg += node.damage * node.slagSplitCount * node.slagDamageMult * 0.28;
+    perHitDmg += node.damage * node.slagSplitCount * node.slagDamageMult * 0.07;
   }
 
   // 11. Soul-Shard Lance: homing bone-wisps spawned on Crit connect reliably against Boss (~85%)
@@ -364,24 +365,24 @@ function evaluateNodeSwarm(
     1 + node.pierce * 0.55
   );
 
-  // Radial airburst/blast splash (Sky-Mine full 1.0x blast; Flak 62% airburst; Napalm 48% pop)
+  // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Flak 0.62x; Napalm/Mortar 0.48x)
   const isFlak = node.projectileType === 'flak';
   const isMine = node.projectileType === 'mine';
-  const splashScale = isMine ? 0.92 : isFlak ? 0.62 : 0.48;
+  const splashScale = isMine ? 0.85 : isFlak ? 0.62 : 0.48;
   const splashExtraTargets =
     node.explosionRadius > 0
-      ? Math.min(3.4, (node.explosionRadius / 45) * 1.35)
+      ? Math.min(2.2, Math.max(0.15, (node.explosionRadius - 22) / 68))
       : 0;
   const splashMult = 1 + splashExtraTargets * splashScale;
 
-  // 2. Flak Canister / 10. Magma Mortar: non-triggering shrapnel / bouncing slag embers
+  // 2. Flak Canister / 10. Magma Mortar: non-triggering shrapnel / bouncing slag embers (calibrated to 60Hz live hits)
   const shrapnelBonus =
     node.shrapnelCount > 0 && node.shrapnelDamageMult > 0
-      ? node.shrapnelCount * 0.55 * node.shrapnelDamageMult
+      ? node.shrapnelCount * 0.26 * node.shrapnelDamageMult
       : 0;
   const slagEmberBonus =
     node.slagSplitCount > 0 && node.slagDamageMult > 0
-      ? node.slagSplitCount * 0.68 * node.slagDamageMult
+      ? node.slagSplitCount * 0.32 * node.slagDamageMult
       : 0;
 
   // 4. Arc Spark: chains jagged lightning to up to 2 nearby cats with 0.75x falloff (non-triggering)
@@ -396,12 +397,13 @@ function evaluateNodeSwarm(
     arcChainMult += jumpSum * 0.85;
   }
 
-  // 5. Sawtooth Disc: bounces back across lanes with +20% damage ramp per bounce
+  // 5. Sawtooth Disc: bounces back across lanes with damage ramp per bounce (scales with travel reach)
   let bounceSwarmMult = 1.0;
   if (node.bounceDamageRamp > 0 && node.bounces > 0) {
-    const expectedReboundPasses = Math.min(2.0, node.bounces * 0.24);
-    const avgBounceDmg = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 3, 1.5);
-    bounceSwarmMult = 1 + expectedReboundPasses * avgBounceDmg * 0.42;
+    const travelReach = Math.min(1.4, Math.max(0.55, (node.speed * node.lifetime) / 950));
+    const expectedReboundPasses = Math.min(2.2, node.bounces * 0.28 * travelReach);
+    const avgBounceDmg = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 2, 1.3);
+    bounceSwarmMult = 1 + expectedReboundPasses * avgBounceDmg * 0.44;
   }
 
   // 7. Gyro-Glaive: outbound + return sweep across pack (+25% Return Cut on return pass)

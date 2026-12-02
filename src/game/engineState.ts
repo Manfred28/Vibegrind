@@ -96,6 +96,8 @@ export interface PlayerBullet {
   age: number;
   explosionRadius: number;
   projectileType: ProjectileArchetype;
+  /** Originating projectile archetype for accurate DPS attribution (e.g. Flak shrapnel -> 'flak'). */
+  sourceArchetype: ProjectileArchetype;
   isShrapnel: boolean;
   critChance: number;
   critMult: number;
@@ -365,6 +367,7 @@ export interface EnemyUnit {
   igniteTimer: number;
   igniteTickAccum: number;
   napalmTickAccum: number;
+  vortexTickAccum?: number;
   scorchedTimer: number;
   scorchedBonus: number;
   sunderTimer: number;
@@ -597,16 +600,25 @@ export interface EngineWorldState {
 
   // Stage-level telemetry (shared by in-game logger & headless bot)
   stageElapsedSec: number;
+  stageCombatElapsedSec: number;
   stageDamageDealt: number;
+  stageDamageByProjectile: Partial<Record<ProjectileArchetype, number>>;
+  stageShotsByProjectile: Partial<Record<ProjectileArchetype, number>>;
+  stageHitsByProjectile: Partial<Record<ProjectileArchetype, number>>;
+  stageDamageByDepth: [number, number, number, number];
+  stageDamageByCategory: { direct: number; secondary: number; dotZone: number };
   stageDamageTakenRaw: number;
   stageDamageTakenHull: number;
   stageDamageTakenShield: number;
+  stageDamageTakenBySource: Record<string, number>;
   stageHitsTaken: number;
   stageEvades: number;
   stageMinHullPct: number;
   stageWaveEvents: WaveModifierId[];
   stageDropsSpawned: StageDropTelemetry[];
   stageWeaponIlvlViolation: boolean;
+  /** Shared stagger cooldown preventing multiple non-boss mobs from starting sub-second telegraphs simultaneously. */
+  mobTelegraphStaggerTimer: number;
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -656,6 +668,7 @@ export function createInitialWorldState(): EngineWorldState {
       age: 0,
       explosionRadius: 0,
       projectileType: 'rivet',
+      sourceArchetype: 'rivet',
       isShrapnel: false,
       critChance: 0,
       critMult: 1,
@@ -924,16 +937,24 @@ export function createInitialWorldState(): EngineWorldState {
     scriptedTutorialDropSpawned: false,
     scriptedDefenseDropSpawned: false,
     stageElapsedSec: 0,
+    stageCombatElapsedSec: 0,
     stageDamageDealt: 0,
+    stageDamageByProjectile: {},
+    stageShotsByProjectile: {},
+    stageHitsByProjectile: {},
+    stageDamageByDepth: [0, 0, 0, 0],
+    stageDamageByCategory: { direct: 0, secondary: 0, dotZone: 0 },
     stageDamageTakenRaw: 0,
     stageDamageTakenHull: 0,
     stageDamageTakenShield: 0,
+    stageDamageTakenBySource: {},
     stageHitsTaken: 0,
     stageEvades: 0,
     stageMinHullPct: 100,
     stageWaveEvents: [],
     stageDropsSpawned: [],
     stageWeaponIlvlViolation: false,
+    mobTelegraphStaggerTimer: 0,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,

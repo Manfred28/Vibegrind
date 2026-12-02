@@ -1,4 +1,4 @@
-import type { Rarity, WaveModifierId } from './types';
+import type { ProjectileArchetype, Rarity, WaveModifierId } from './types';
 
 export type PilotProfileId = 'human_casual' | 'human_avg' | 'human_ace';
 
@@ -8,7 +8,8 @@ export type PlaytestAnomalyFlag =
   | 'LOOT_FLOOD'
   | 'LOOT_DROUGHT'
   | 'WEAPON_ILVL_VIOLATION'
-  | 'WAVE_EVENT_OVERFLOW';
+  | 'WAVE_EVENT_OVERFLOW'
+  | 'DPS_MODEL_DRIFT';
 
 export interface StageDropTelemetry {
   id: number;
@@ -17,6 +18,12 @@ export interface StageDropTelemetry {
   rarity: Rarity;
   label: string;
   collected: boolean;
+}
+
+export interface DamageCategoryBreakdown {
+  direct: number;
+  secondary: number;
+  dotZone: number;
 }
 
 export interface PlaytestStageRecord {
@@ -31,13 +38,22 @@ export interface PlaytestStageRecord {
   areaLevel: number;
   outcome: 'clear' | 'death' | 'retreat' | 'timeout';
   durationSec: number;
+  combatSec?: number;
   waveReached: number;
   totalWaves: number;
   kills: number;
   damageDealt?: number;
+  effectiveDps?: number;
+  dpsVsModelRatio?: number;
+  damageByProjectile?: Partial<Record<ProjectileArchetype, number>>;
+  shotsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
+  hitsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
+  damageByDepth?: [number, number, number, number];
+  damageByCategory?: DamageCategoryBreakdown;
   damageTakenRaw?: number;
   damageTakenHull?: number;
   damageTakenShield?: number;
+  damageTakenBySource?: Record<string, number>;
   hitsTaken: number;
   evades: number;
   minHullPct: number;
@@ -62,6 +78,20 @@ export interface PlaytestStageRecord {
   buildDps?: number;
   flags: PlaytestAnomalyFlag[];
 }
+
+const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
+  rivet: 'Rivet Bolt (RVT)',
+  flak: 'Flak Canister (FLK)',
+  flare: 'Incendiary Flare (FLR)',
+  arc: 'Arc Spark (ARC)',
+  sawtooth: 'Sawtooth Disc (SAW)',
+  napalm: 'Napalm Canister (NAP)',
+  glaive: 'Gyro-Glaive (GLV)',
+  mine: 'Clockwork Sky-Mine (MNE)',
+  vortex: 'Magneto-Snare (VTX)',
+  mortar: 'Magma Mortar (MGM)',
+  soul_lance: 'Soul-Shard Lance (SOL)',
+};
 
 export function computeStageAnomalyFlags(
   rec: Omit<PlaytestStageRecord, 'flags'>
@@ -95,6 +125,16 @@ export function computeStageAnomalyFlags(
     rec.waveReached <= Math.max(1, rec.totalWaves - 1)
   ) {
     flags.push('PROGRESSION_WALL');
+  }
+  if (
+    rec.combatSec !== undefined &&
+    rec.combatSec >= 15 &&
+    rec.buildDps !== undefined &&
+    rec.buildDps >= 50 &&
+    rec.dpsVsModelRatio !== undefined &&
+    (rec.dpsVsModelRatio >= 2.4 || rec.dpsVsModelRatio <= 0.18)
+  ) {
+    flags.push('DPS_MODEL_DRIFT');
   }
 
   return flags;
@@ -138,6 +178,7 @@ export function formatPlaytestSummaryMarkdown(
       records.reduce((s, r) => s + r.dropsSpawnedTotal, 0) / records.length;
     const avgDuration =
       records.reduce((s, r) => s + r.durationSec, 0) / records.length;
+    const totalCombatSec = records.reduce((s, r) => s + (r.combatSec ?? r.durationSec), 0);
     const totalDamageDealt = records.reduce((s, r) => s + (r.damageDealt ?? 0), 0);
     const totalDamageTakenHull = records.reduce((s, r) => s + (r.damageTakenHull ?? 0), 0);
     const totalDamageTakenShield = records.reduce((s, r) => s + (r.damageTakenShield ?? 0), 0);
@@ -154,12 +195,15 @@ export function formatPlaytestSummaryMarkdown(
       }
     }
 
+    const avgLiveDps =
+      totalCombatSec > 0 ? Math.round(totalDamageDealt / totalCombatSec) : 0;
+
     lines.push('## Aggregate Metrics');
     lines.push('');
     lines.push(`- **Outcomes**: ${clears} clear / ${deaths} death / ${retreats} retreat / ${timeouts} timeout (${Math.round((clears / records.length) * 100)}% clear rate)`);
     lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.8–2.4)`);
-    lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s`);
-    lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()}`);
+    lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s (Active Combat: ${(totalCombatSec / records.length).toFixed(1)}s/stage)`);
+    lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()} (Avg Live Combat DPS: **${avgLiveDps.toLocaleString()}**)`);
     lines.push(`- **Total Damage Taken**: ${totalDamageTakenHull.toLocaleString()} Hull · ${totalDamageTakenShield.toLocaleString()} Shield`);
     lines.push(`- **Stages With Wave Events**: ${stagesWithEvents}/${records.length} (${Math.round((stagesWithEvents / records.length) * 100)}%)`);
     lines.push(`- **Max Weapon Drop Excess Over Area Lv**: ${maxWeaponExcess > 0 ? `+${maxWeaponExcess} (VIOLATION)` : '0 (strict cap held)'}`);
@@ -178,13 +222,19 @@ export function formatPlaytestSummaryMarkdown(
 
     lines.push('## Stage-by-Stage Log');
     lines.push('');
-    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
-    lines.push('| --- | ---: | --- | ---: | ---: | --- | ---: | ---: | --- | --- | --- | --- |');
+    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Live DPS (vs Model) | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
+    lines.push('| --- | ---: | --- | ---: | ---: | --- | --- | ---: | ---: | --- | --- | --- | --- |');
     for (const r of records) {
       const d = r.dropsByKind;
       const dropStr = `${r.dropsSpawnedTotal} (${d.weapon}/${d.module}/${d.cube}/${d.relic})`;
       const flagStr = r.flags.length > 0 ? r.flags.join(', ') : '-';
       const dealtStr = r.damageDealt !== undefined ? r.damageDealt.toLocaleString() : '-';
+      const liveDpsStr =
+        r.effectiveDps !== undefined
+          ? r.dpsVsModelRatio !== undefined
+            ? `${r.effectiveDps.toLocaleString()} (${r.dpsVsModelRatio.toFixed(2)}×)`
+            : `${r.effectiveDps.toLocaleString()}`
+          : '-';
       const takenStr =
         r.damageTakenHull !== undefined || r.damageTakenShield !== undefined
           ? `${r.damageTakenHull ?? 0}H / ${r.damageTakenShield ?? 0}ES`
@@ -193,10 +243,102 @@ export function formatPlaytestSummaryMarkdown(
         ? `${r.buildTier}${r.buildDps ? ` (${r.buildDps} DPS)` : ''}`
         : '-';
       lines.push(
-        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
+        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${liveDpsStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
       );
     }
     lines.push('');
+
+    // Aggregate per-projectile DPS breakdown across the session
+    const dmgByProj = new Map<ProjectileArchetype, number>();
+    const shotsByProj = new Map<ProjectileArchetype, number>();
+    const hitsByProj = new Map<ProjectileArchetype, number>();
+    const depthTotals: [number, number, number, number] = [0, 0, 0, 0];
+    const catTotals: DamageCategoryBreakdown = { direct: 0, secondary: 0, dotZone: 0 };
+
+    for (const r of records) {
+      if (r.damageByProjectile) {
+        for (const [k, v] of Object.entries(r.damageByProjectile) as Array<[ProjectileArchetype, number]>) {
+          if (v > 0) dmgByProj.set(k, (dmgByProj.get(k) ?? 0) + v);
+        }
+      }
+      if (r.shotsByProjectile) {
+        for (const [k, v] of Object.entries(r.shotsByProjectile) as Array<[ProjectileArchetype, number]>) {
+          if (v > 0) shotsByProj.set(k, (shotsByProj.get(k) ?? 0) + v);
+        }
+      }
+      if (r.hitsByProjectile) {
+        for (const [k, v] of Object.entries(r.hitsByProjectile) as Array<[ProjectileArchetype, number]>) {
+          if (v > 0) hitsByProj.set(k, (hitsByProj.get(k) ?? 0) + v);
+        }
+      }
+      if (r.damageByDepth) {
+        for (let i = 0; i < 4; i += 1) depthTotals[i] += r.damageByDepth[i] ?? 0;
+      }
+      if (r.damageByCategory) {
+        catTotals.direct += r.damageByCategory.direct ?? 0;
+        catTotals.secondary += r.damageByCategory.secondary ?? 0;
+        catTotals.dotZone += r.damageByCategory.dotZone ?? 0;
+      }
+    }
+
+    if (dmgByProj.size > 0) {
+      const projTotalDmg = Array.from(dmgByProj.values()).reduce((s, v) => s + v, 0) || 1;
+      const sortedProjs = Array.from(dmgByProj.entries()).sort((a, b) => b[1] - a[1]);
+
+      lines.push('## Ordnance DPS Breakdown (Live Combat Telemetry)');
+      lines.push('');
+      lines.push('| Projectile Archetype | Total Dmg | Share | Shots Fired | Hits | Hits/Shot | Live DPS |');
+      lines.push('| --- | ---: | ---: | ---: | ---: | ---: | ---: |');
+      for (const [arch, dmg] of sortedProjs) {
+        const shots = shotsByProj.get(arch) ?? 0;
+        const hits = hitsByProj.get(arch) ?? 0;
+        const hitsPerShot = shots > 0 ? (hits / shots).toFixed(2) : '-';
+        const sharePct = ((dmg / projTotalDmg) * 100).toFixed(1);
+        const dps = totalCombatSec > 0 ? Math.round(dmg / totalCombatSec) : 0;
+        lines.push(
+          `| ${PROJECTILE_LABELS[arch] ?? arch} | ${Math.round(dmg).toLocaleString()} | ${sharePct}% | ${shots.toLocaleString()} | ${hits.toLocaleString()} | ${hitsPerShot} | ${dps.toLocaleString()} |`
+        );
+      }
+      lines.push('');
+
+      const depthSum = depthTotals[0] + depthTotals[1] + depthTotals[2] + depthTotals[3];
+      if (depthSum > 0) {
+        const dPct = (v: number) => `${((v / depthSum) * 100).toFixed(1)}%`;
+        lines.push(
+          `- **Trigger Depth Split**: Primary (D0) **${dPct(depthTotals[0])}** · Triggered D1 **${dPct(depthTotals[1])}** · D2 **${dPct(depthTotals[2])}** · D3 **${dPct(depthTotals[3])}**`
+        );
+      }
+      const catSum = catTotals.direct + catTotals.secondary + catTotals.dotZone;
+      if (catSum > 0) {
+        const cPct = (v: number) => `${((v / catSum) * 100).toFixed(1)}%`;
+        lines.push(
+          `- **Damage Category Split**: Direct Hits **${cPct(catTotals.direct)}** · Secondary (Splash/Shrapnel/Chain/Wisps) **${cPct(catTotals.secondary)}** · DoT & Ground Zones **${cPct(catTotals.dotZone)}**`
+        );
+      }
+      lines.push('');
+    }
+
+    // Aggregate incoming damage taken by hazard / attack source
+    const dmgTakenBySrc = new Map<string, number>();
+    for (const r of records) {
+      if (r.damageTakenBySource) {
+        for (const [src, v] of Object.entries(r.damageTakenBySource)) {
+          if (v > 0) dmgTakenBySrc.set(src, (dmgTakenBySrc.get(src) ?? 0) + v);
+        }
+      }
+    }
+    if (dmgTakenBySrc.size > 0) {
+      const totalTakenSrc = Array.from(dmgTakenBySrc.values()).reduce((s, v) => s + v, 0) || 1;
+      const sortedSrcs = Array.from(dmgTakenBySrc.entries()).sort((a, b) => b[1] - a[1]);
+      lines.push('## Incoming Damage Breakdown (By Source / Hazard)');
+      lines.push('');
+      lines.push('| Damage Source | Raw Incoming Dmg | Share |');
+      lines.push('| --- | ---: | ---: |');
+      for (const [src, dmg] of sortedSrcs) {
+        lines.push(`| \`${src}\` | ${Math.round(dmg).toLocaleString()} | ${((dmg / totalTakenSrc) * 100).toFixed(1)}% |`);
+      }
+      lines.push('');
+    }
 
     const stagesWithDropLists = records.filter((r) => r.drops && r.drops.length > 0);
     if (stagesWithDropLists.length > 0) {

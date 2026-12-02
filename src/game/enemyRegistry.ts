@@ -26,6 +26,33 @@ import {
 import type { EnemyBulletStyle, SpriteAtlas } from './sprites';
 import type { Rarity } from './types';
 
+/**
+ * Prevents multiple regular/elite mobs from launching sub-second telegraphs on the exact same frame.
+ * Minibosses and Act Bosses bypass this stagger so boss fights remain crisp and reactive.
+ */
+function tryClaimMobTelegraphWindow(
+  world: EngineWorldState,
+  enemy: EnemyUnit,
+  staggerSec = 0.36
+): boolean {
+  if (enemy.isMiniboss) return true;
+  if (world.mobTelegraphStaggerTimer > 0) return false;
+  let activeMobTelegraphs = 0;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const other = world.enemies[i];
+    if (other.id === enemy.id || other.hp <= 0 || other.isMiniboss) continue;
+    if (
+      other.dashState === 'telegraph' ||
+      other.dashState === 'hook_telegraph'
+    ) {
+      activeMobTelegraphs += 1;
+    }
+  }
+  if (activeMobTelegraphs >= 2) return false;
+  world.mobTelegraphStaggerTimer = staggerSec;
+  return true;
+}
+
 export interface EnemySpawnContext {
   world: EngineWorldState;
   edge: SpawnEdge;
@@ -863,13 +890,17 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 1) - dt;
 
       if (canFire && e.y > 40 && e.x > 40 && e.x < WORLD_W - 40 && (e.dashTimer <= 0 || dist < 340)) {
-        e.dashState = 'telegraph';
-        e.dashTimer = e.isMiniboss ? 0.42 : 0.46;
-        e.telegraphTimer = e.dashTimer;
-        e.telegraphAngle = angleToPlayer;
-        e.dashChainLeft = e.isMiniboss ? 1 : 0;
-        e.vx *= 0.25;
-        e.vy *= 0.25;
+        if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.36)) {
+          e.dashTimer = 0.28 + Math.random() * 0.22;
+        } else {
+          e.dashState = 'telegraph';
+          e.dashTimer = e.isMiniboss ? 0.42 : 0.46;
+          e.telegraphTimer = e.dashTimer;
+          e.telegraphAngle = angleToPlayer;
+          e.dashChainLeft = e.isMiniboss ? 1 : 0;
+          e.vx *= 0.25;
+          e.vy *= 0.25;
+        }
       }
     } else if (e.dashState === 'telegraph') {
       e.vx *= 0.84;
@@ -2452,7 +2483,7 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
               y: fy,
               radius: e.isMiniboss ? 62 : 52,
               age: 0,
-              duration: 1.08,
+              duration: e.isMiniboss ? 1.12 : 1.22,
               damage: fissAtk.damage,
               accuracy: fissAtk.accuracy,
             });
@@ -3154,17 +3185,21 @@ const hellImpHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 1) - dt;
 
       if (canFire && e.y > 42 && e.x > 42 && e.x < WORLD_W - 42 && e.dashTimer <= 0) {
-        e.dashState = 'telegraph';
-        e.dashTimer = e.isMiniboss ? 0.38 : 0.44;
-        e.telegraphTimer = e.dashTimer;
-        e.dashChainLeft = e.isMiniboss ? 1 : 0;
-        pickSafeBlinkDestination();
-        e.telegraphAngle = Math.atan2(
-          (e.blinkTargetY ?? e.y) - e.y,
-          (e.blinkTargetX ?? e.x) - e.x
-        );
-        e.vx *= 0.2;
-        e.vy *= 0.2;
+        if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.34)) {
+          e.dashTimer = 0.26 + Math.random() * 0.2;
+        } else {
+          e.dashState = 'telegraph';
+          e.dashTimer = e.isMiniboss ? 0.38 : 0.44;
+          e.telegraphTimer = e.dashTimer;
+          e.dashChainLeft = e.isMiniboss ? 1 : 0;
+          pickSafeBlinkDestination();
+          e.telegraphAngle = Math.atan2(
+            (e.blinkTargetY ?? e.y) - e.y,
+            (e.blinkTargetX ?? e.x) - e.x
+          );
+          e.vx *= 0.2;
+          e.vy *= 0.2;
+        }
       }
     } else if (e.dashState === 'telegraph') {
       e.vx *= 0.84;
@@ -3578,23 +3613,27 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
       if (canHook) {
         e.dashTimer = (e.dashTimer ?? 2.4) - dt;
         if (e.dashTimer <= 0) {
-          e.hookCycleCount = (e.hookCycleCount ?? 0) + 1;
-          const useHook = !e.isMiniboss || e.hookCycleCount % 2 === 1;
-          if (useHook) {
-            e.dashState = 'hook_telegraph';
-            e.dashTimer = e.isMiniboss ? 0.48 : 0.52;
-            e.telegraphTimer = e.dashTimer;
-            e.telegraphAngle = angleToPlayer;
-            if (e.isMiniboss && (e.hookCycleCount === 1 || e.hookCycleCount % 4 === 1)) {
-              spawnFloatingText(ctx.world, e.x, e.y - 34, 'CLAW HOOK!', '#FCA5A5', 1.15);
-            }
+          if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.38)) {
+            e.dashTimer = 0.32 + Math.random() * 0.2;
           } else {
-            e.dashState = 'telegraph';
-            e.dashTimer = 0.45;
-            e.telegraphTimer = 0.45;
-            e.telegraphAngle = angleToPlayer;
+            e.hookCycleCount = (e.hookCycleCount ?? 0) + 1;
+            const useHook = !e.isMiniboss || e.hookCycleCount % 2 === 1;
+            if (useHook) {
+              e.dashState = 'hook_telegraph';
+              e.dashTimer = e.isMiniboss ? 0.48 : 0.52;
+              e.telegraphTimer = e.dashTimer;
+              e.telegraphAngle = angleToPlayer;
+              if (e.isMiniboss && (e.hookCycleCount === 1 || e.hookCycleCount % 4 === 1)) {
+                spawnFloatingText(ctx.world, e.x, e.y - 34, 'CLAW HOOK!', '#FCA5A5', 1.15);
+              }
+            } else {
+              e.dashState = 'telegraph';
+              e.dashTimer = 0.45;
+              e.telegraphTimer = 0.45;
+              e.telegraphAngle = angleToPlayer;
+            }
+            return 'keep';
           }
-          return 'keep';
         }
       }
 
@@ -3891,7 +3930,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
                 y: py,
                 radius: 62,
                 age: 0,
-                duration: 1.06,
+                duration: 1.14,
                 damage: runeAtk.damage,
                 accuracy: runeAtk.accuracy,
               },
@@ -3900,7 +3939,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
                 y: Math.max(200, Math.min(WORLD_H - 72, py - 48)),
                 radius: 56,
                 age: 0,
-                duration: 1.06,
+                duration: 1.14,
                 damage: runeAtk.damage,
                 accuracy: runeAtk.accuracy,
               },
@@ -3909,7 +3948,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
                 y: Math.max(200, Math.min(WORLD_H - 72, py - 48)),
                 radius: 56,
                 age: 0,
-                duration: 1.06,
+                duration: 1.14,
                 damage: runeAtk.damage,
                 accuracy: runeAtk.accuracy,
               }
@@ -3924,7 +3963,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
                 y: py,
                 radius: 58,
                 age: 0,
-                duration: 1.08,
+                duration: 1.2,
                 damage: runeAtk.damage,
                 accuracy: runeAtk.accuracy,
               },
@@ -3933,7 +3972,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
                 y: Math.max(200, Math.min(WORLD_H - 72, py - 36)),
                 radius: 54,
                 age: 0,
-                duration: 1.08,
+                duration: 1.2,
                 damage: runeAtk.damage,
                 accuracy: runeAtk.accuracy,
               }
@@ -3945,7 +3984,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
             y: py,
             radius: 56,
             age: 0,
-            duration: 1.1,
+            duration: 1.24,
             damage: runeAtk.damage,
             accuracy: runeAtk.accuracy,
           });

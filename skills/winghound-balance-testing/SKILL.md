@@ -1,16 +1,16 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.3.0
-last_revised_game_version: 1.7.0
+skill_version: 1.4.0
+last_revised_game_version: 1.7.2
 revision_staleness_threshold: 3
-last_revised_date: 2026-12-01
+last_revised_date: 2026-12-02
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.3.0`  
-> **Last Revised at Game Balance Version**: `1.7.0` (`2026-12-01`)  
+> **Skill Version**: `1.4.0`  
+> **Last Revised at Game Balance Version**: `1.7.2` (`2026-12-02`)  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
 ---
@@ -79,9 +79,13 @@ Use the zero-token local 60Hz simulator as the primary fast feedback loop:
   * `human_avg` (`220ms` reaction delay, `4.5°` aim jitter, `155px` threat radius) — canonical primary balance benchmark.
   * `human_ace` (`150ms` reaction delay, `2.5°` aim jitter, `190px` threat radius) — skilled bullet-hell pilot ceiling check.
 * **Gear Presets:**
-  * `act_matched_b` — realistic mid/late-Act B-tier kit (strictly obeys Act unlocks and realistic Relic scarcity; never over-inflate Act 3 kits with free early Relics or full mythic affixes).
+  * `act_matched_b` — realistic stage-scaled B-tier kit (`buildDevBTierKitForAct(act, stageIndex)` scales gear iLvl across `X-1..X-4` and adds a 7th defense cube on late Act 4+ stages; strictly obeys Act unlocks and realistic Relic scarcity).
   * `undergeared_minus1` — prior-Act B-tier kit (tests Act transition steepness).
   * `ilvl1_carry` — solid 3-slot `iLvl 1` combo (tests Act 2 stretch & Act 3 hard gear wall).
+* **60Hz Projectile Parity & Model-vs-Reality Drift Arena (`npm run playtest:parity`):**
+  * Runs every projectile archetype head-to-head in the real 60Hz `ordnanceCombat.ts` physics engine across standardized **Boss Hover Range** (near top wall `y ≈ 128px`) and **Swarm Pack Range** (6 moving targets, `human_avg` `±4.5°` aim jitter).
+  * Compares live 60Hz DPS directly against `balanceAnalyzer.ts` static estimates and flags `BOSS_DRIFT` / `SWARM_DRIFT` (`> 35%`), `DUAL_ROLE_OUTLIER` (`> 1.35×` median in both Boss & Swarm), and `UNDERPERFORMER` (`< 0.55×` median in both).
+* **Granular DPS & Hazard Telemetry:** Every human and bot stage record tracks `combatSec`, `effectiveDps`, `dpsVsModelRatio`, per-projectile `damageByProjectile` / `shotsByProjectile` / `hitsByProjectile`, trigger-depth split (`D0..D3`), damage category split (`direct` / `secondary` / `dotZone`), and incoming `damageTakenBySource` (flagged by `DPS_MODEL_DRIFT` when live combat DPS diverges `>= 2.4×` or `<= 0.18×` from static model).
 * **Run Budgets & Checkpointing:** Always set explicit `--max-stages`, `--max-deaths`, `--max-sim-sec` (`>= 1600` for 4-Act runs), and a fixed `--seed` when A/B comparing patches.
 
 ### 4.2 Live Headless Browser Agent Rules (Playwright / Puppeteer)
@@ -122,6 +126,7 @@ Inspect both `BALANCE_REPORT.md` (`npm run balance`) and `playtest-logs/*.summar
 5. **Defense Pillar Imbalance:** Verify all 4 routes (Armor, Evasion, Energy Shield, Hull) plus **High-Output Plain Cube grids** stay viable (`A/S`-tier at Act 3+) without one pillar eclipsing all others or causing Act 3+ one-shot cliffs on Act-matched gear.
 6. **Overcharge & Boss Phase Integrity:** Monitor Overcharge-saturating builds (`> 350 proj/s`); ensure high burst cannot break boss phase transitions, skip escort clears, or cut off the finale loot scoop window.
 7. **Sky Event Death Spikes:** Compare death rates on Sky Event waves vs. clean waves; events should raise tension (`+1–2` extra hits), not cause `3×` sudden wipes (especially `Hold the Line` in melee-heavy biomes).
+8. **Model-vs-Reality Physics Drift:** Run `npm run playtest:parity` whenever projectile physics, AoE detonation, bounce/pierce/vortex logic, or `balanceAnalyzer.ts` math changes. Investigate any `> 35%` static-vs-live drift immediately — drift alerts catch both live engine exploits (e.g., staggered vortex tick multiplication, proximity shrapnel boss shotgunning) and unmodeled physics bonuses (e.g., top-wall Sawtooth double-taps).
 
 ---
 
@@ -133,7 +138,10 @@ Run this exact sequence after any combat, progression, loot, or enemy tuning cha
 # 1. Verify all static invariants & regenerate BALANCE_REPORT.md
 npm run balance
 
-# 2. Run the 5-scenario live 60Hz playtest matrix
+# 2. Verify 60Hz Projectile Parity & Model-vs-Reality Drift across all 11 projectiles
+npm run playtest:parity
+
+# 3. Run the 5-scenario live 60Hz playtest matrix
 npm run playtest -- --acts=1-4 --profile=human_avg --gear=act_matched_b --max-stages=16 --max-deaths=16 --seed=42
 npm run playtest -- --acts=1-3 --profile=human_avg --gear=ilvl1_carry --max-stages=12 --max-deaths=12 --seed=42
 npm run playtest -- --acts=2-4 --profile=human_avg --gear=undergeared_minus1 --max-stages=12 --max-deaths=12 --seed=42
@@ -153,3 +161,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | `1.1.0` | `1.5.0` | `2026-11-30` | Self-audit for 10× gradual level scaling (`Act 1: Lv 1–10`, `Act 2: Lv 11–20`, `Act 3: Lv 21–30` with `+1, +4, +7, +10` stage steps); updated monotonicity rubric (`+5 iLvl > +1 Rarity`), `+1–2` max finale chase rolls, and rescaled `act_matched_b` & anomaly delta thresholds. |
 | `1.2.0` | `1.6.0` | `2026-11-30` | Added unique Act 3 (`The Molten Core`, Boss Ignis von Vulcan) & Act 4 (`The Ashen Sanctum`, Boss Lord Purr-dition) progression targets, Act 5+ 4-biome escalation cycle (`Mk.2`/`Mk.3`), `43` scalable archetype coverage (`Soul-Shard Lance`, `On Bounce`, `Magma Mortar`, `Thermal Overpressure`), and Rune Seal / Bone-Cage playtest fidelity. |
 | `1.3.0` | `1.7.0` | `2026-12-01` | Codified additive `+Dmg%` × true multiplicative `<1` penalty damage math, stackable Homing angular deflection cap, diminishing-returns Magneto-Snare vortex, reduced weapon drop weights (~14.5% avg) with trigger drought protection, `18%` wave event cadence, tabled Relics/Legendaries (`0%` drops), Act 2/4 enemy upgrades (longer Skitter dash, faster Rakan-hiss, Scratcher Claw-Chain Hook, Purr-dition Crimson Smash), Act-aware Build Evaluator, and full damage/drop telemetry export. |
+| `1.4.0` | `1.7.2` | `2026-12-02` | Added 60Hz Projectile Parity & Model-vs-Reality Drift Arena (`npm run playtest:parity`), granular per-projectile/trigger-depth/damage-category/incoming-hazard telemetry with `DPS_MODEL_DRIFT` flag, stage-scaled `buildDevBTierKitForAct(act, stageIndex)` presets, Wave 2 non-boss telegraph staggering, and fixed live Magneto-Snare multi-vortex tick-rate & Flak proximity-shrapnel boss shotgun bugs surfaced by parity testing. |
