@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { RELIC_SLOT_COUNT } from '../../game/defenseCatalog';
 import { CompiledDefenseProfile, DefensiveRelicItem } from '../../game/types';
 import { DefenseHoveredLine } from './CubeGlyph';
+import { RelicIcon } from './RelicIcon';
 
 interface RelicRackPanelProps {
   readOnly: boolean;
@@ -82,14 +83,17 @@ export function RelicRackPanel({
               </div>
 
               {relic ? (
-                <>
-                  <div className="text-xs font-semibold text-[#F4EFE6] leading-tight my-0.5 truncate">
-                    {relic.name}
+                <div className="flex items-start gap-2 my-0.5">
+                  <RelicIcon relicId={relic.relicId} size={26} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-[#F4EFE6] leading-tight truncate">
+                      {relic.name}
+                    </div>
+                    <div className="text-[10px] text-[#9AA5B8] line-clamp-2 leading-snug mt-0.5">
+                      {relic.summary}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-[#9AA5B8] line-clamp-2 leading-snug">
-                    {relic.summary}
-                  </div>
-                </>
+                </div>
               ) : (
                 <div className="my-auto text-center text-[11px] text-[#475569]">
                   Empty

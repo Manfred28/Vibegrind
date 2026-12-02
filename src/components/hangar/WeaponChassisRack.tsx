@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import { RARITY_META, WeaponItem } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
+import { WeaponIcon } from './WeaponIcon';
 
 interface WeaponChassisRackProps {
   weapons: WeaponItem[];
@@ -67,7 +68,8 @@ export function WeaponChassisRack({
               } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <WeaponIcon archetypeId={wpn.archetypeId} size={30} />
                   <span
                     className={`font-semibold text-sm truncate ${
                       wpn.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass

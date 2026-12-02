@@ -20,6 +20,7 @@ import {
   RARITY_META,
   WeaponItem,
 } from '../game/types';
+import { WeaponIcon } from './hangar/WeaponIcon';
 import { ItemLevelBadge } from './ItemLevelBadge';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
@@ -898,7 +899,7 @@ export function DescentMapCanvas({
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3 shrink-0">
             <div className="hidden lg:flex flex-col items-end text-[11px] leading-tight pr-3 border-r border-[#253044]">
               <div className="flex items-center gap-1.5">
-                <ItemTypeIcon type="weapon" className="w-3 h-3" />
+                <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={18} />
                 <span className={`font-semibold max-w-[155px] truncate ${weaponMeta.textClass}`}>
                   {equippedWeapon.name}
                 </span>

@@ -7,14 +7,14 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
-import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
   DragOrdnancePayload,
   formatModuleStatLines,
   KIND_ACCENTS,
   KIND_LABELS,
 } from './moduleFormatting';
-import { ProjectileIcon } from './ProjectileIcon';
+import { ModuleIcon } from './ModuleIcon';
+import { WeaponIcon } from './WeaponIcon';
 
 interface OrdnanceChainBenchProps {
   equippedWeapon: WeaponItem;
@@ -63,8 +63,9 @@ export function OrdnanceChainBench({
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-        <div className="flex flex-wrap items-baseline gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-[#F4EFE6]">Chain</h3>
+          <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={22} />
           <span className="text-xs text-[#9AA5B8]">{equippedWeapon.name}</span>
           {actEval && (
             <>
@@ -238,18 +239,11 @@ export function OrdnanceChainBench({
                 {slottedMod && modMeta && formatted ? (
                   <div className="flex-1 flex flex-col justify-between mt-1 gap-1.5">
                     <div className="flex items-start gap-2">
-                      {slottedMod.projectileType ? (
-                        <ProjectileIcon
-                          type={slottedMod.projectileType}
-                          size={28}
-                          className="mt-0.5"
-                        />
-                      ) : (
-                        <ItemTypeIcon
-                          type={slottedMod.kind}
-                          className="w-3.5 h-3.5 mt-0.5"
-                        />
-                      )}
+                      <ModuleIcon
+                        module={slottedMod}
+                        size={28}
+                        className="mt-0.5"
+                      />
                       <div className="min-w-0 flex-1">
                         <div
                           className={`text-xs font-semibold leading-tight ${
@@ -331,12 +325,7 @@ export function OrdnanceChainBench({
               const inspectedMeta = RARITY_META[inspectedModule.rarity];
               return (
                 <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
-                  {inspectedModule.projectileType && (
-                    <ProjectileIcon
-                      type={inspectedModule.projectileType}
-                      size={22}
-                    />
-                  )}
+                  <ModuleIcon module={inspectedModule} size={22} />
                   <span
                     className={`font-semibold ${
                       inspectedModule.rarity === 'standard'

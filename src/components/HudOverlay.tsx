@@ -10,7 +10,10 @@ import {
   VisualSettings,
   WeaponItem,
 } from '../game/types';
+import { ModuleIcon } from './hangar/ModuleIcon';
+import { WeaponIcon } from './hangar/WeaponIcon';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { SkyEventIcon } from './SkyEventIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 interface HudOverlayProps {
@@ -165,10 +168,11 @@ export function HudOverlay({
         >
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
             <span
-              className="font-display font-semibold truncate"
+              className="font-display font-semibold truncate inline-flex items-center gap-1.5"
               style={{ color: hud.waveModifier.accentHex }}
             >
-              {hud.waveModifier.name}
+              <SkyEventIcon id={hud.waveModifier.id} size={20} />
+              <span className="truncate">{hud.waveModifier.name}</span>
             </span>
             <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#CBD5E1] shrink-0">
               {hud.waveModifier.lootSummary}
@@ -553,6 +557,7 @@ export function HudOverlay({
         <div className="hidden md:block bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#D4A048]/25 rounded-md px-2.5 py-1.5 max-w-[490px]">
           <div className="flex items-center justify-between gap-2.5 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">
+              <WeaponIcon archetypeId={weapon.archetypeId} size={18} />
               <span className={`text-[11px] font-semibold truncate ${weaponMeta.textClass}`}>
                 {weapon.name}
               </span>
@@ -590,7 +595,8 @@ export function HudOverlay({
               return (
                 <div
                   key={idx}
-                  className={`relative flex flex-col items-center justify-center w-9 h-8 rounded border text-[9px] font-mono-tabular transition-colors ${
+                  title={mod ? `${mod.name} (iLvl ${mod.itemLevel})` : `Empty slot #${idx + 1}`}
+                  className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors ${
                     mod
                       ? isActiveBlock
                         ? 'bg-[#D4A048]/25 border-[#F5B041] text-[#FFFBEB]'
@@ -600,18 +606,20 @@ export function HudOverlay({
                       : 'bg-[#0F141F]/65 border-[#283142]/80 text-[#475569]'
                   }`}
                 >
-                  <div className="flex items-center gap-0.5 leading-none">
-                    <span className="font-semibold">
-                      {mod ? mod.shortCode : '—'}
-                    </span>
-                    {depth > 0 && mod && (
-                      <span className="text-[7px] text-sky-300">T{depth}</span>
-                    )}
-                  </div>
-                  {mod && (
-                    <span className="text-[8px] text-[#9AA5B8] leading-none mt-0.5">
-                      L{mod.itemLevel}
-                    </span>
+                  {mod ? (
+                    <>
+                      <ModuleIcon module={mod} size={18} framed={false} />
+                      <div className="flex items-center gap-0.5 leading-none mt-0.5">
+                        <span className="font-semibold text-[8px]">
+                          {mod.shortCode}
+                        </span>
+                        {depth > 0 && (
+                          <span className="text-[7px] text-sky-300">T{depth}</span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <span className="font-semibold">—</span>
                   )}
                   {locked && (
                     <Lock className="w-2 h-2 text-[#D4A048] absolute top-0.5 right-0.5" />

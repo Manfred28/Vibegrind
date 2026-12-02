@@ -15,7 +15,7 @@
 **Part II · Visual Identity, Roster & Combat Feel**
 2. [Critters First, Art Direction & Color Grammar (60–30–10)](#2-critters-first-art-direction--color-grammar-603010)
 3. [Visual Clarity, Telegraphing & Combat Feel](#3-visual-clarity-telegraphing--combat-feel)
-4. [Canonical Roster & Technical Sprite Pipeline](#4-canonical-roster--technical-sprite-pipeline)
+4. [Canonical Roster, Sprite Pipeline & Asset Quality Register](#4-canonical-roster--technical-sprite-pipeline)
 
 **Part III · Current Systems & Mechanical Rules**
 5. [Ordnance Chain Architecture, Cadence & Overcharge](#5-ordnance-chain-architecture-cadence--overcharge)
@@ -160,12 +160,44 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | --- | --- | --- | --- |
 | Title Key Art | `./src/assets/images/winghound_title_keyart_1795805156202.jpg` | 16:9 | Hero |
 | Barnaby Portrait | `./src/assets/images/barnaby_pilot_portrait_1795805155837.jpg` | 1:1 | Portrait |
+| Campaign Descent Map | `./src/assets/images/campaign_descent_map_1796202339952.jpg` | 4:3 | Chart |
+| Act 1–4 Battle Backdrops | `./src/assets/images/bg_act{1..4}_*.jpg` | 16:9 | Arena |
 | Barnaby (Player) | `./src/assets/images/dog_barnaby_player_1795831769523.jpg` | 1:1 | Up (12:00) |
-| Tabby Scout | `./src/assets/images/cat_tabby_scout_1795831762437.jpg` | 1:1 | Down (6:00) |
-| Calico Bomber | `./src/assets/images/cat_calico_bomber_1795831763663.jpg` | 1:1 | Down (6:00) |
-| Siamese Sniper | `./src/assets/images/cat_siamese_sniper_1795831764816.jpg` | 1:1 | Down (6:00) |
-| Gilded Persian (Treasure Cat) | `./src/assets/images/cat_treasure_persian_1795865111285.jpg` | 1:1 | Down (6:00) |
-| Baron von Whiskers | `./src/assets/images/cat_boss_baron_1795831768647.jpg` | 4:3 | Down (6:00) |
+| Act 1 Roster (Tabby, Calico, Siamese, Persian, Baron) | `./src/assets/images/cat_*_17958*.jpg` | 1:1 / 4:3 | Down (6:00) |
+| Act 2 Roster (Skitter, Weaver, Fang, Arachne) | `./src/assets/images/spider_*` & `boss_arachne_*` | 1:1 / 4:3 | Down (6:00) |
+| Act 3 Roster (Magma Lynx/Tortie/Caracal v2, Ignis) | `./src/assets/images/magma_*_v2_*` & `boss_ignis_*` | 1:1 / 4:3 | Down (6:00) |
+| Act 4 Roster (Hell Imp/Gargoyle/Warlock v2, Purrdition) | `./src/assets/images/hell_*_v2_*` & `boss_purrdition_*` | 1:1 / 4:3 | Down (6:00) |
+| Defense Power Cubes (Armor, Evasion, Shield, Hull) | `./src/assets/images/cube_{armor_plate,evasion_gyro,shield_coil,hull_frame}_v2_17962181*.jpg` | 1:1 | Isometric Icon |
+
+### 4.4 Living Asset Quality Register *(Mandatory Honest Evaluation)*
+
+> **Standing Requirement**: Going forward, *Winghound* maintains a candid, up-to-date evaluation of visual and audio asset quality across **every** shipped feature. Whenever a **new feature, biome, enemy, boss, item category, UI surface, or VFX/audio system** is added—or an existing asset is upgraded—the author **must** extend or update this table with an **honest evaluation** before shipping. Never inflate grades: generic icon-library glyphs (`lucide-react`), static cutouts lacking animation, or procedural Canvas placeholders must be graded candidly (`B` or `C`) so polish debt stays visible and actionable.
+
+**Quality Grading Rubric**:
+- **`A` — Ship-Ready Bespoke**: High-craft painted gouache/ink raster art or bespoke artwork fully aligned with the 1930s aviation/critter bible with zero noticeable gaps.
+- **`B` — Solid / Shipped, Clear Polish Headroom**: Bespoke art or crisp domain SVG that reads cleanly at target size, with concrete known polish opportunities (e.g., static cutout without multi-frame animation, or vector silhouette rather than painted raster).
+- **`C` — Functional Placeholder / Basic**: Procedural Canvas geometry, generic icon-library glyph (`lucide-react`), or minimal synth/VFX that communicates mechanics cleanly but lacks bespoke craft.
+- **`D` — Missing / Broken / Off-Style**: Missing asset, broken crop/alpha, or off-bible aesthetic (must be fixed before shipping).
+
+| Feature / Surface | Asset Type & Location | Grade | Honest Evaluation & Known Gaps |
+| --- | --- | :---: | --- |
+| **Title Key Art & Barnaby Portrait** | Painted 16:9 hero & 1:1 portrait (`winghound_title_keyart_*`, `barnaby_pilot_portrait_*`) | **A** | Strong 1930s gouache tone, cohesive warm palette, clean negative space on Title Screen. |
+| **Campaign Vertical Descent Map** | Painted 4:3 stratified chart (`campaign_descent_map_*`) + SVG routes | **A** | Distinct 4-biome geological strata aligned to interactive waypoints; very legible and atmospheric. |
+| **Act 1–4 Battle Backdrops** | 4 painted 16:9 arena canvases (`bg_act1..4_*`) with parallax + 60% scrim | **A** | Cohesive biome identity (Twilight, Caverns, Molten, Sanctum) while keeping enemy bullets high-contrast. |
+| **Defense Power Cubes (4 Pillars)** | 4 painted 1:1 isometric cube illustrations (`cube_*_v2_17962181*.jpg` via `PowerCubeIcon`) | **A** | Cohesive riveted-brass/gouache art across Armor, Evasion, Shield, and Hull in Power Grid, Cargo, Stats Strip, and EndModal; v2 pass boosted pillar color prominence (amber, emerald, sky-blue, crimson-rose) for instant small-size readability. Could still add subtle animated synergy gleam later. |
+| **Player Unit — Barnaby** | Chroma-key painted sprite (`dog_barnaby_player_*`) + canvas prop/shield overlays | **B+** | Crisp 70/30 terrier silhouette and hit-flash; still a single static sprite without banking tilt frames, scarf flutter frames, or muzzle-flash recoil art. |
+| **Act 1–4 Boss Dreadnoughts (4)** | Chroma-key painted sprites (`cat_boss_baron_*`, `boss_arachne_*`, `boss_ignis_*`, `boss_purrdition_*`) | **B+** | Imposing, readable silhouettes that anchor each Act finale; static cutouts lacking per-phase damage states, animated limbs/turbines, or bespoke death transitions. |
+| **Act 1–4 Enemy Squadrons (12 + Treasure Cat)** | Chroma-key painted sprites (`cat_*`, `spider_*`, `magma_*_v2`, `hell_*_v2`) | **B** | Strong breed-to-role visual clarity (v2 passes fixed Act 3/4 alignment); still static rotated cutouts without idle wingbeat/skitter cycles, windup recoil, or biome death bursts (tracked in `BACKLOG.md`). |
+| **Ordnance Projectiles — UI Icons (11)** | Bespoke 32×32 framed SVGs (`ProjectileIcon.tsx`) | **A-** | Every projectile has a distinct, immediately recognizable silhouette matching its in-world shot; clean vector craft (not painted raster). |
+| **Modifiers, Multicasts & Triggers — UI Icons (19)** | Bespoke 32×32 framed SVGs (`ModuleIcon.tsx`) in Bench, Cargo, HUD chain strip & EndModal | **B+** | Eliminates generic Lucide placeholders across all 10 Modifiers, 3 Multicasts, and 6 Triggers; reads cleanly down to 18px in HUD; vector art rather than painted raster plates. |
+| **Weapon Chassis — UI Icons (9)** | Bespoke 32×32 framed SVGs (`WeaponIcon.tsx`) in Rack, Bench, Map Launch Bar, HUD & EndModal | **B+** | Distinct vintage brass/gunmetal silhouette per chassis archetype; crisp vector emblems, though painted raster weapon plates would elevate the Hangar further. |
+| **Sky Event Badges — HUD Icons (5)** | Bespoke framed SVGs (`SkyEventIcon.tsx`) in HUD banner | **B+** | Clear event emblems for all 5 Sky Events in the HUD banner; in-world canvas telegraphs (beacons, flak reticles, edge chevrons) remain procedural Canvas vector art. |
+| **Defensive Relics — UI Icons (11)** | Bespoke framed SVGs (`RelicIcon.tsx`) wired to `RelicRackPanel` & `EndModal` | **B** | Complete custom icon coverage for all 11 unique relics; system is currently tabled pending endgame rework (would benefit from painted raster art when un-tabled). |
+| **Combat Projectiles — In-Game Canvas** | Pre-baked Canvas 2D stamps (`sprites.ts`) + live arc lightning & outlines | **B+** | Crisp 60fps contrast with unmistakable friendly vs. hostile color grammar and Overcharge emerald states; procedural vector stamps rather than hand-painted sprites. |
+| **Category / Drop-Bias Micro-Icons** | Generic `lucide-react` glyphs (`ItemTypeIcon.tsx`) | **C+** | Works cleanly at 12–14px for `+Weapons` / `+Modules` / `+Defense` / `+Boss` stage tags and filter tabs, but uses stock library icons rather than custom aviation emblems. |
+| **In-World Loot Crates & Pickups** | Procedural Canvas diamonds/boxes (`renderer.ts`) with countdown rings | **C** | Readable rarity color and urgency arc at 60fps, but visually basic compared to painted units and cubes; would benefit from painted supply-crate / parachute sprites. |
+| **Combat VFX (Explosions, Fire/Vortex Zones, Hit Sparks)** | Procedural Canvas particles, rings & under-layer decals (`renderer.ts`) | **C+** | Strictly honors under-layer clarity and 60fps pooling, but explosions and enemy deaths lack biome-specific animation flair and painterly smoke/flame sheets. |
+| **Audio & SFX** | Procedural WebAudio synthesizer (`audio.ts`) | **C+** | Zero-dependency, responsive tactile cues for firing, crits, pickups, and phase shifts; no layered acoustic foley or biome music tracks yet. |
 
 ---
 
@@ -307,9 +339,10 @@ Because *Winghound*'s combinatory weapon chain and spatial defense grid multiply
    - **Standing AI Tool Maintenance & Skill Self-Audit Rule**: *Whenever combat mechanics, enemies, loot economy, wave events, or progression systems change, bump `Game Balance Version` above and follow `skills/winghound-balance-testing/SKILL.md` (including its `>= 3` version self-audit rule) to verify whether the skill, `scripts/playtest.ts`, `scripts/balance.ts`, and `PlaytestStageRecord` (`src/game/playtestTypes.ts`) should be extended so automated feedback stays faithful to the real game.*
    - Add at least one new regression invariant for any brand-new mechanic (e.g., a new damage-over-time rule, trigger condition, or defense cap interaction).
    - Review the **Balance Alerts** section (Overcharge saturation, dominant staple frequency, and unused module rates) so new content narrows—not widens—meta skew.
-4. **Critter Identity & Visual Readability Check**
+4. **Critter Identity, Visual Readability & Asset Quality Gate**
    - Units pass the 70/30 critter-first silhouette test, 1930s gouache + dark ink style, top-down orientation contract, and zero-green chroma-key isolation rule.
    - Friendly AoEs and Sky Event indicators render strictly on under-layers beneath enemies and enemy bullets, and respect the outline toggle and player-shot opacity slider.
+   - **Mandatory Asset Quality Register Update**: Extend or update [Section 4.4 · Living Asset Quality Register](#44-living-asset-quality-register-mandatory-honest-evaluation) with an honest `A–D` quality evaluation and candid gap notes for every new or modified visual/audio asset introduced by the feature.
 5. **Loot Economy Alignment**
    - Verify the addition preserves the `~1–2` drops per campaign stage cadence, enforces `weapon.itemLevel <= monster.level` on every drop path, honors max 1 Sky Event per stage, and maintains Boss-only Relic scarcity (`<= 10%`).
 

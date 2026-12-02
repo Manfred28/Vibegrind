@@ -6,7 +6,7 @@ import {
   RARITY_META,
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
-import { CubeGlyph, DefenseHoveredLine, DragCubePayload } from './CubeGlyph';
+import { DefenseHoveredLine, DragCubePayload, PowerCubeIcon } from './CubeGlyph';
 
 interface PowerCubeMatrixProps {
   readOnly: boolean;
@@ -221,22 +221,23 @@ export function PowerCubeMatrix({
               </div>
 
               {cube && rarityMeta ? (
-                <div className="my-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <CubeGlyph
-                      type={cube.cubeType}
-                      className={`w-3.5 h-3.5 shrink-0 ${cubeMeta!.textClass}`}
-                    />
-                    <span
-                      className={`text-sm font-mono-tabular font-bold ${
+                <div className="my-1 flex items-center gap-2">
+                  <PowerCubeIcon
+                    type={cube.cubeType}
+                    size={38}
+                    activeSynergy={isSynergyActive}
+                  />
+                  <div className="min-w-0">
+                    <div
+                      className={`text-sm font-mono-tabular font-bold leading-tight ${
                         isSynergyActive ? 'text-[#FDE68A]' : 'text-[#F4EFE6]'
                       }`}
                     >
                       +{Math.round(cube.primaryValue * mult)}
-                    </span>
-                  </div>
-                  <div className={`text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
-                    {rarityMeta.label}
+                    </div>
+                    <div className={`text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
+                      {rarityMeta.label}
+                    </div>
                   </div>
                 </div>
               ) : (

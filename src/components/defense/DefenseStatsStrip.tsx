@@ -1,4 +1,3 @@
-import { Activity, Heart, Shield, Wind } from 'lucide-react';
 import { useState } from 'react';
 import {
   computeArmorMitigation,
@@ -6,7 +5,7 @@ import {
   getScaledEnemyAttack,
 } from '../../game/defenseCompiler';
 import { CompiledDefenseProfile } from '../../game/types';
-import { DefenseHoveredLine } from './CubeGlyph';
+import { DefenseHoveredLine, PowerCubeIcon } from './CubeGlyph';
 
 interface DefenseStatsStripProps {
   profile: CompiledDefenseProfile;
@@ -52,7 +51,7 @@ export function DefenseStatsStrip({
           <div className="px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B]">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-rose-300 font-medium">
-                <Heart className="w-3.5 h-3.5" /> Hull
+                <PowerCubeIcon type="hull" size={20} /> Hull
               </span>
               <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                 {profile.maxHull}
@@ -69,7 +68,7 @@ export function DefenseStatsStrip({
           <div className="px-3 py-2.5 rounded-lg bg-[#0E131D] border border-[#222B3B]">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-sky-300 font-medium">
-                <Activity className="w-3.5 h-3.5" /> Shield
+                <PowerCubeIcon type="shield" size={20} /> Shield
               </span>
               <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                 {profile.maxShield}
@@ -105,7 +104,7 @@ export function DefenseStatsStrip({
             )}
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-amber-300 font-medium">
-                <Shield className="w-3.5 h-3.5" /> Armor
+                <PowerCubeIcon type="armor" size={20} /> Armor
               </span>
               <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                 {profile.armor}
@@ -144,7 +143,7 @@ export function DefenseStatsStrip({
             )}
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 text-emerald-300 font-medium">
-                <Wind className="w-3.5 h-3.5" /> Evasion
+                <PowerCubeIcon type="evasion" size={20} /> Evasion
               </span>
               <span className="font-mono-tabular font-bold text-[#F4EFE6]">
                 {profile.evasion}

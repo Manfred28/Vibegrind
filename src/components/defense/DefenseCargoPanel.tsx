@@ -4,10 +4,10 @@ import { PowerCubeItem, RARITY_META } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
-  CubeGlyph,
   DefenseCargoTab,
   DefenseHoveredLine,
   DragCubePayload,
+  PowerCubeIcon,
 } from './CubeGlyph';
 
 interface DefenseCargoPanelProps {
@@ -64,13 +64,16 @@ export function DefenseCargoPanel({
               key={tab}
               type="button"
               onClick={() => onChangeCargoTab(tab)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                 activeTab === tab
                   ? 'bg-[#D4A048] text-[#0B111E]'
                   : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
               }`}
             >
-              {label}
+              {tab !== 'all' && tab !== 'relics' && (
+                <PowerCubeIcon type={tab} size={16} />
+              )}
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -118,25 +121,39 @@ export function DefenseCargoPanel({
                     : `bg-[#151B27] ${rarityMeta.borderClass} hover:border-[#F5B041]/80`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-xs font-semibold text-[#F4EFE6] min-w-0 flex items-center gap-1.5">
-                    <CubeGlyph
-                      type={cube.cubeType}
-                      className={`w-3.5 h-3.5 shrink-0 ${cubeMeta.textClass}`}
-                    />
-                    <span
-                      className={`truncate ${
-                        cube.rarity === 'standard'
-                          ? 'text-[#F4EFE6]'
-                          : rarityMeta.textClass
-                      }`}
-                    >
-                      {cube.name}
-                    </span>
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <ItemLevelBadge level={cube.itemLevel} size="xs" />
-                    <span className="text-xs font-mono-tabular font-bold text-[#F5B041]">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-2">
+                    <PowerCubeIcon type={cube.cubeType} size={34} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`text-xs font-semibold truncate ${
+                            cube.rarity === 'standard'
+                              ? 'text-[#F4EFE6]'
+                              : rarityMeta.textClass
+                          }`}
+                        >
+                          {cube.name}
+                        </span>
+                        <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
+                        <span className={`font-medium ${rarityMeta.textClass}`}>
+                          {rarityMeta.label}
+                        </span>
+                        {!cube.synergy && (
+                          <>
+                            <span aria-hidden="true" className="text-[#475569]">·</span>
+                            <span className="font-mono-tabular text-[#9AA5B8]">
+                              Plain +25%
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className={`text-xs font-mono-tabular font-bold ${cubeMeta.textClass}`}>
                       +{cube.primaryValue}
                     </span>
                     {!readOnly && onScrapCube && (
@@ -155,17 +172,6 @@ export function DefenseCargoPanel({
                       </button>
                     )}
                   </div>
-                </div>
-
-                <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
-                  <span className={`font-medium ${rarityMeta.textClass}`}>
-                    {rarityMeta.label}
-                  </span>
-                  {!cube.synergy && (
-                    <span className="font-mono-tabular text-[#9AA5B8]">
-                      Plain +25%
-                    </span>
-                  )}
                 </div>
 
                 {cube.synergy && (

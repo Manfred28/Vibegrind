@@ -13,9 +13,9 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - Readable attack windup, charge-glow, lunge-stretch, and firing recoil choreography tied directly to each archetype's telegraph and burst phases.
   - Distinct death/shatter transitions per biome (feather/smoke burst, web dissolution, volcanic ash burst, brimstone banish).
 
-### Custom Modifier / Trigger / Multicast Module Icons
-- **Goal**: Extend the bespoke projectile SVG iconography in the Hangar Chain Bench, Ordnance Cargo, and live HUD chain strip to cover Triggers, Modifiers, and Multicasts as well.
-- **Details**: Distinct silhouettes per category (gear/spark/clockwork fuse for Triggers, calipers/lens/magnet for Modifiers, split-barrel/fan/nova for Multicasts) that read crisply at both 20px (HUD) and 32px (Hangar card).
+### Custom Module, Weapon, Sky Event & Defense Cube Assets *(Shipped — 2026-12-02)*
+- **Status**: Shipped bespoke 1930s gouache & ink painted assets for all 4 Defense Power Cubes (`PowerCubeIcon`), plus bespoke SVG iconography for all 10 Modifiers, 3 Multicasts, 6 Triggers (`ModuleIcon`), 9 Weapon Chassis (`WeaponIcon`), 5 Sky Events (`SkyEventIcon`), and 11 Relics (`RelicIcon`) across the Hangar, Defense Bay, HUD chain strip, Campaign Launch Bar, and EndModal.
+- **Ongoing Tracking**: Future art upgrades (e.g., painted in-world loot crates, painted weapon plates, bespoke `ItemTypeIcon` micro-emblems, and enemy animation frames) are tracked candidly in `DESIGN_BIBLE.md` §4.4 (*Living Asset Quality Register*).
 
 ---
 

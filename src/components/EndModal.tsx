@@ -12,6 +12,10 @@ import {
 } from '../game/campaign';
 import type { CollectedLootPayload } from '../game/engine';
 import { RARITY_META, RunStats, VisualSettings } from '../game/types';
+import { PowerCubeIcon } from './defense/CubeGlyph';
+import { RelicIcon } from './defense/RelicIcon';
+import { ModuleIcon } from './hangar/ModuleIcon';
+import { WeaponIcon } from './hangar/WeaponIcon';
 import { ItemLevelBadge } from './ItemLevelBadge';
 import { ITEM_ICON_META, ItemIconKind, ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
@@ -263,7 +267,15 @@ export function EndModal({
                       className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0F141F] border border-[#242E42] text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <ItemTypeIcon type={formatted.iconKind} className="w-3.5 h-3.5" />
+                        {item.kind === 'weapon' ? (
+                          <WeaponIcon archetypeId={item.weapon.archetypeId} size={24} />
+                        ) : item.kind === 'module' ? (
+                          <ModuleIcon module={item.module} size={24} />
+                        ) : item.kind === 'cube' ? (
+                          <PowerCubeIcon type={item.cube.cubeType} size={24} />
+                        ) : (
+                          <RelicIcon relicId={item.relic.relicId} size={24} />
+                        )}
                         <span className={`text-[11px] font-semibold shrink-0 ${meta.textClass}`}>
                           {formatted.kindLabel}
                         </span>

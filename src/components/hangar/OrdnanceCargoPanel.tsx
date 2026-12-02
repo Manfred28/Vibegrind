@@ -8,7 +8,7 @@ import {
   KIND_ACCENTS,
   KIND_LABELS,
 } from './moduleFormatting';
-import { ProjectileIcon } from './ProjectileIcon';
+import { ModuleIcon } from './ModuleIcon';
 
 interface OrdnanceCargoPanelProps {
   cargo: ModuleItem[];
@@ -105,11 +105,7 @@ export function OrdnanceCargoPanel({
                 {/* Compact single-line header */}
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    {mod.projectileType ? (
-                      <ProjectileIcon type={mod.projectileType} size={26} />
-                    ) : (
-                      <ItemTypeIcon type={mod.kind} className="w-3.5 h-3.5" />
-                    )}
+                    <ModuleIcon module={mod} size={26} />
                     <span
                       className={`text-xs font-semibold truncate ${
                         mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
