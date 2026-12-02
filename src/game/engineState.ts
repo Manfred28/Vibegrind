@@ -593,6 +593,7 @@ export interface EngineWorldState {
   moduleDropsSinceProjectile: number;
   moduleDropsSinceTrigger: number;
   scriptedTutorialDropSpawned: boolean;
+  scriptedDefenseDropSpawned: boolean;
 
   // Stage-level telemetry (shared by in-game logger & headless bot)
   stageElapsedSec: number;
@@ -921,6 +922,7 @@ export function createInitialWorldState(): EngineWorldState {
     moduleDropsSinceProjectile: 0,
     moduleDropsSinceTrigger: 0,
     scriptedTutorialDropSpawned: false,
+    scriptedDefenseDropSpawned: false,
     stageElapsedSec: 0,
     stageDamageDealt: 0,
     stageDamageTakenRaw: 0,

@@ -66,7 +66,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-amber-300',
     borderClass: 'border-amber-500/60',
     bgClass: 'bg-amber-950/35',
-    statScale: 1.14,
+    statScale: 1.24,
   },
   ace: {
     id: 'ace',
@@ -75,7 +75,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-sky-300',
     borderClass: 'border-sky-400/65',
     bgClass: 'bg-sky-950/35',
-    statScale: 1.3,
+    statScale: 1.54,
   },
   mythic: {
     id: 'mythic',
@@ -84,7 +84,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-emerald-300',
     borderClass: 'border-emerald-400/70',
     bgClass: 'bg-emerald-950/35',
-    statScale: 1.48,
+    statScale: 1.92,
   },
 };
 

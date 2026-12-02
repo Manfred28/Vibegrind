@@ -36,6 +36,24 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.attackSpeedMult !== undefined && Math.abs(mod.attackSpeedMult - 1) >= 0.04) {
       coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Rate`);
     }
+    if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
+      coreLines.push('Close Trap');
+    } else if (mod.returnApexSec && mod.returnApexSec > 0) {
+      coreLines.push('Close-Mid');
+    } else if (mod.baseBounces && mod.baseBounces > 0) {
+      coreLines.push('Arena Bounce');
+    } else if (mod.baseSpeed && mod.lifetime) {
+      const estRange = Math.round(mod.baseSpeed * mod.lifetime);
+      if (estRange <= 360) {
+        coreLines.push('Close Range');
+      } else if (estRange <= 560) {
+        coreLines.push('Mid Range');
+      } else if (estRange <= 820) {
+        coreLines.push('Mid-Long');
+      } else {
+        coreLines.push('Long Range');
+      }
+    }
     if (mod.critChance && mod.critChance > 0) {
       coreLines.push(`${Math.round(mod.critChance * 100)}% Crit`);
     }

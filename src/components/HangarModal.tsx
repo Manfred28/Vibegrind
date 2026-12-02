@@ -1,4 +1,4 @@
-import { Crosshair, Lock, Shield } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import {
@@ -18,6 +18,7 @@ import { DragOrdnancePayload } from './hangar/moduleFormatting';
 import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
 import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
+import { ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 interface HangarModalProps {
@@ -267,7 +268,11 @@ export function HangarModal({
                     : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
                 }`}
               >
-                <Crosshair className="w-3.5 h-3.5" />
+                <ItemTypeIcon
+                  type="weapon"
+                  className="w-3.5 h-3.5"
+                  inheritColor={activeBay === 'ordnance'}
+                />
                 <span>Weapons</span>
               </button>
               <button
@@ -279,7 +284,11 @@ export function HangarModal({
                     : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
                 }`}
               >
-                <Shield className="w-3.5 h-3.5" />
+                <ItemTypeIcon
+                  type="defense"
+                  className="w-3.5 h-3.5"
+                  inheritColor={activeBay === 'defense'}
+                />
                 <span>Defense</span>
                 {defenseCargoCount > 0 && (
                   <span
@@ -341,7 +350,9 @@ export function HangarModal({
                       Defense Grid Tip:
                     </span>
                     <span>
-                      Each Power Cube can roll a slot placement bonus (corners, edges, center, or matching neighbors) — check its card to activate synergies, or slot Plain (+25%) cubes anywhere.
+                      Try placing <strong className="text-[#F4EFE6]">Bulkhead Core</strong> in the{' '}
+                      <strong className="text-amber-300">center cell</strong> and{' '}
+                      <strong className="text-[#F4EFE6]">Riveted Seam</strong> directly beside it to trigger both slot bonuses at once — Plain (+25%) cubes work in any cell.
                     </span>
                   </div>
                   {onSkipDefenseTutorial && (

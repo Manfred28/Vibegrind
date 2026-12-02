@@ -108,12 +108,18 @@ export default function App() {
     slottedModuleCount,
   ]);
 
-  // Reliably auto-clear Defense Bay tutorial once player slots their first Power Cube
+  // Reliably auto-clear Defense Bay tutorial once player slots their synergy pair (2+ cubes) or clears Stage 1-2
   useEffect(() => {
-    if (!saved.defenseTutorialCompleted && slottedCubeCount >= 1) {
+    if (
+      !saved.defenseTutorialCompleted &&
+      (slottedCubeCount >= 2 ||
+        (slottedCubeCount >= 1 && loadout.cubeCargo.length === 0 && loadout.clearedStageIds.includes('act1-2')))
+    ) {
       markDefenseTutorialCompleted();
     }
   }, [
+    loadout.clearedStageIds,
+    loadout.cubeCargo.length,
     markDefenseTutorialCompleted,
     saved.defenseTutorialCompleted,
     slottedCubeCount,
@@ -136,7 +142,7 @@ export default function App() {
 
   const showDefenseTutorial =
     !saved.defenseTutorialCompleted &&
-    slottedCubeCount === 0 &&
+    slottedCubeCount < 2 &&
     (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0);
 
   const showFarmingTip =

@@ -51,14 +51,14 @@ export function getActLevelRange(actNumber: number): { min: number; max: number 
 }
 
 /**
- * +3.2% compounding power per Item Level (~+37% per 10 levels / full Act).
- * Paired with uniform ~14% rarity steps (1.00 / 1.14 / 1.30 / 1.48):
- *   - Every +1 iLvl is strictly stronger within the same Rarity (+3.2%)
- *   - Every +5 iLvl (+17.1%) strictly beats +1 Rarity (+14%), allowing great mid-Act
- *     Ace/Legendary drops to stay valuable for 1–2 stages before the next Act (+10 iLvl)
- *     decisively forces gear churn.
+ * +2.8% compounding power per Item Level (~+32% per 10 levels / full Act).
+ * Paired with exciting ~24% rarity steps (1.00 / 1.24 / 1.54 / 1.92):
+ *   - Every +1 iLvl is strictly stronger within the same Rarity (+2.8%)
+ *   - +1 Rarity (~+24%) equals ~8 item levels (so +8 iLvl beats +1 Rarity), meaning an
+ *     iLvl 15 Ace-Grade (Rare) beats an iLvl 25 Standard (White) by ~17%, while next-Act
+ *     iLvl 25 Brass-Forged still edges out last-Act iLvl 15 Ace for healthy Act-to-Act churn!
  */
-export const ITEM_LEVEL_STEP = 1.032;
+export const ITEM_LEVEL_STEP = 1.028;
 
 const ENDLESS_WAVE_LEVEL_OFFSETS = [1, 3, 5, 7, 10] as const;
 
@@ -79,7 +79,7 @@ export function getEnemyLevel(
   return tier * LEVELS_PER_ACT + offset;
 }
 
-/** Flat compounding Item Level multiplier: 1.03^(iLvl - 1) (~1.344× per 10 levels). */
+/** Flat compounding Item Level multiplier: 1.028^(iLvl - 1) (~1.318× per 10 levels). */
 export function getItemLevelScale(itemLevel: number): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
   return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
@@ -96,7 +96,7 @@ export function getItemPowerScale(itemLevel: number, rarity: Rarity): number {
 /**
  * Strictly monotonic sub-linear curve for multiplicative slots
  * (Weapon chassis damageMult, Multicasts, Triggers).
- * Preserves `iLvl (L+5) Tier R > iLvl L Tier (R+1)` and `iLvl (L+1) > iLvl L`
+ * Preserves `iLvl (L+8) Tier R > iLvl L Tier (R+1)` and `iLvl (L+1) > iLvl L`
  * while preventing exponential runaway across stacked 5–8 slot chains.
  */
 export function getSoftPowerScale(itemLevel: number, rarity: Rarity): number {

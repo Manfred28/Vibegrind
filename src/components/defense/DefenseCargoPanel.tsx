@@ -2,6 +2,7 @@ import { Star, Trash2 } from 'lucide-react';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import { PowerCubeItem, RARITY_META } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
   CubeGlyph,
   DefenseCargoTab,
@@ -41,7 +42,8 @@ export function DefenseCargoPanel({
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-2">
+          <ItemTypeIcon type="defense" className="w-4 h-4" />
           <h3 className="text-sm font-semibold text-[#F4EFE6]">Power Cube Cargo</h3>
           <span className="text-xs font-mono-tabular text-[#64748B]">
             {cubeCargo.length} cubes

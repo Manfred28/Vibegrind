@@ -14,6 +14,7 @@ import {
 import type { CollectedLootPayload } from '../game/engine';
 import { RARITY_META, RunStats, VisualSettings } from '../game/types';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { ITEM_ICON_META, ItemIconKind, ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 interface EndModalProps {
@@ -42,6 +43,7 @@ const PILOT_PORTRAIT_URL =
 
 function formatLootItem(item: CollectedLootPayload): {
   kindLabel: string;
+  iconKind: ItemIconKind;
   name: string;
   rarity: keyof typeof RARITY_META;
   itemLevel?: number;
@@ -49,6 +51,7 @@ function formatLootItem(item: CollectedLootPayload): {
   if (item.kind === 'weapon') {
     return {
       kindLabel: 'Weapon',
+      iconKind: 'weapon',
       name: `${item.weapon.name} (${item.weapon.totalSlots}s)`,
       rarity: item.weapon.rarity,
       itemLevel: item.weapon.itemLevel,
@@ -56,7 +59,8 @@ function formatLootItem(item: CollectedLootPayload): {
   }
   if (item.kind === 'module') {
     return {
-      kindLabel: 'Module',
+      kindLabel: item.module.kind === 'projectile' ? 'Attack' : 'Module',
+      iconKind: item.module.kind,
       name: item.module.name,
       rarity: item.module.rarity,
       itemLevel: item.module.itemLevel,
@@ -65,6 +69,7 @@ function formatLootItem(item: CollectedLootPayload): {
   if (item.kind === 'cube') {
     return {
       kindLabel: 'Cube',
+      iconKind: 'cube',
       name: item.cube.name,
       rarity: item.cube.rarity,
       itemLevel: item.cube.itemLevel,
@@ -72,6 +77,7 @@ function formatLootItem(item: CollectedLootPayload): {
   }
   return {
     kindLabel: 'Relic',
+    iconKind: 'relic',
     name: item.relic.name,
     rarity: 'mythic',
   };
@@ -205,18 +211,30 @@ export function EndModal({
 
         {/* Stage Loot Weight Readout (helps decide whether to repeat for drops) */}
         <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="font-semibold text-[#CBD5E1]">
-            Stage {stage.code} Loot Bias ·{' '}
-            <span className="text-[#F5B041]">{stage.dropBiasLabel}</span>
+          <span className="font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5">
+            <span>Stage {stage.code} Bonus</span>
+            <span aria-hidden="true" className="text-[#475569]">·</span>
+            <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
+            <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+              {stage.dropBiasLabel}
+            </span>
           </span>
-          <span className="font-mono-tabular text-[#9AA5B8]">
-            {lootWeights.modulePct}%{' '}
-            {stage.dropBias === 'projectile'
-              ? 'Attack Mod'
-              : stage.dropBias === 'module'
-                ? 'Mod/Trig'
-                : 'Module'}{' '}
-            · {lootWeights.cubePct}% Cube · {lootWeights.weaponPct}% Weapon
+          <span className="font-mono-tabular text-[#9AA5B8] inline-flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1" title="Modules & Attacks">
+              <ItemTypeIcon
+                type={stage.dropBias === 'projectile' ? 'projectile' : 'module'}
+                className="w-3 h-3"
+              />
+              <span>{lootWeights.modulePct}%</span>
+            </span>
+            <span className="inline-flex items-center gap-1" title="Defense Power Cubes">
+              <ItemTypeIcon type="defense" className="w-3 h-3" />
+              <span>{lootWeights.cubePct}%</span>
+            </span>
+            <span className="inline-flex items-center gap-1" title="Weapon Chassis">
+              <ItemTypeIcon type="weapon" className="w-3 h-3" />
+              <span>{lootWeights.weaponPct}%</span>
+            </span>
           </span>
         </div>
 
@@ -265,6 +283,7 @@ export function EndModal({
                       className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0F141F] border border-[#242E42] text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
+                        <ItemTypeIcon type={formatted.iconKind} className="w-3.5 h-3.5" />
                         <span className={`text-[11px] font-semibold shrink-0 ${meta.textClass}`}>
                           {formatted.kindLabel}
                         </span>
@@ -326,10 +345,17 @@ export function EndModal({
             <button
               type="button"
               onClick={onRetryStage}
+              title={`Repeat ${stage.code} · Bonus: ${stage.dropBiasLabel}`}
               className="min-h-[42px] px-4 py-2.5 rounded-lg bg-[#1D2432] hover:bg-[#273144] border border-emerald-400/45 text-sm font-medium text-emerald-200 hover:text-emerald-100 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 text-emerald-300" />
               <span>Repeat {stage.code}</span>
+              <span
+                className={`ml-0.5 pl-1.5 border-l border-[#334155] inline-flex items-center gap-0.5 text-xs font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+              >
+                <span>+</span>
+                <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
+              </span>
             </button>
           )}
 
@@ -337,10 +363,15 @@ export function EndModal({
             <button
               type="button"
               onClick={onRetryStage}
+              title={`Retry ${stage.code} · Bonus: ${stage.dropBiasLabel}`}
               className="min-h-[42px] px-5 py-2.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Retry {stage.code}</span>
+              <span className="ml-0.5 pl-1.5 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
+                <span>+</span>
+                <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" inheritColor />
+              </span>
             </button>
           )}
 

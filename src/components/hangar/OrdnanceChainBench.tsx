@@ -7,6 +7,7 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
   DragOrdnancePayload,
   formatModuleStatLines,
@@ -237,11 +238,16 @@ export function OrdnanceChainBench({
                 {slottedMod && modMeta && formatted ? (
                   <div className="flex-1 flex flex-col justify-between mt-1 gap-1.5">
                     <div className="flex items-start gap-2">
-                      {slottedMod.projectileType && (
+                      {slottedMod.projectileType ? (
                         <ProjectileIcon
                           type={slottedMod.projectileType}
                           size={28}
                           className="mt-0.5"
+                        />
+                      ) : (
+                        <ItemTypeIcon
+                          type={slottedMod.kind}
+                          className="w-3.5 h-3.5 mt-0.5"
                         />
                       )}
                       <div className="min-w-0 flex-1">

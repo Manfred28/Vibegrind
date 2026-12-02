@@ -73,7 +73,7 @@ export function renderGameWorld(
   ctx.rect(0, 0, WORLD_W, WORLD_H);
   ctx.clip();
 
-  renderSkyArena(ctx, world, biome);
+  renderSkyArena(ctx, world, biome, atlas);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
   renderLavaFissures(ctx, world);
   renderRuneSeals(ctx, world);
@@ -160,15 +160,58 @@ function renderTouchSticks(
 function renderSkyArena(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState,
-  biome: BiomeActConfig
+  biome: BiomeActConfig,
+  atlas: SpriteAtlas
 ): void {
-  // Rich vintage dusk-cobalt to warm horizon gradient (60% calm dark canvas)
+  // Base procedural sky gradient fallback (always rendered first so there is zero flash while loading)
   const skyGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
   for (const stop of biome.skyStops) {
     skyGrad.addColorStop(stop.offset, stop.color);
   }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Painted bespoke Act background with gentle breathing + player parallax (zero edge seam via 1.05x bleed)
+  const bgAsset = atlas.backgrounds[biome.id];
+  if (bgAsset?.ready) {
+    const bleed = 36;
+    const normX = (world.player.x / WORLD_W - 0.5) * 2;
+    const normY = (world.player.y / WORLD_H - 0.5) * 2;
+    const driftX = Math.sin(world.stageElapsedSec * 0.14) * 9 - normX * 14;
+    const driftY = Math.cos(world.stageElapsedSec * 0.11) * 7 - normY * 10;
+    ctx.drawImage(
+      bgAsset.image,
+      -bleed + driftX,
+      -bleed + driftY,
+      WORLD_W + bleed * 2,
+      WORLD_H + bleed * 2
+    );
+
+    // Calibrated 60-30-10 darkening scrim + subtle vignette so enemy bullets and telegraphs stay razor-sharp
+    const scrimTint =
+      biome.style === 'cavern'
+        ? 'rgba(10, 7, 20, 0.34)'
+        : biome.style === 'volcanic'
+          ? 'rgba(13, 7, 6, 0.30)'
+          : biome.style === 'sanctum'
+            ? 'rgba(11, 5, 7, 0.32)'
+            : 'rgba(9, 14, 26, 0.32)';
+    ctx.fillStyle = scrimTint;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    const vignette = ctx.createRadialGradient(
+      WORLD_W * 0.5,
+      WORLD_H * 0.5,
+      WORLD_H * 0.28,
+      WORLD_W * 0.5,
+      WORLD_H * 0.5,
+      WORLD_W * 0.64
+    );
+    vignette.addColorStop(0, 'rgba(6, 9, 16, 0.06)');
+    vignette.addColorStop(1, 'rgba(5, 7, 14, 0.44)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  }
 
   // Faint aviation navigation chart grid lines
   ctx.strokeStyle = biome.gridStroke;

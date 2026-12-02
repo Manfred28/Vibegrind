@@ -8,7 +8,7 @@ import {
   StageConfig,
 } from './campaign';
 import { createModuleItem, rollModuleDrop, rollWeaponDrop } from './catalog';
-import { rollPowerCubeDrop, rollRelicDrop } from './defenseCatalog';
+import { createPowerCubeItem, rollPowerCubeDrop, rollRelicDrop } from './defenseCatalog';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
   computeArmorMitigation,
@@ -302,6 +302,7 @@ export class WinghoundEngine {
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
     w.scriptedTutorialDropSpawned = false;
+    w.scriptedDefenseDropSpawned = false;
     w.stageElapsedSec = 0;
     w.stageDamageDealt = 0;
     w.stageDamageTakenRaw = 0;
@@ -1152,6 +1153,18 @@ export class WinghoundEngine {
       return;
     }
 
+    // Guaranteed scripted Wave 1 Power Cube synergy pair on Stage 1-2 for the Defense Bay tutorial
+    if (
+      w.activeStage?.id === 'act1-2' &&
+      w.wave === 1 &&
+      !w.scriptedDefenseDropSpawned &&
+      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+    ) {
+      w.scriptedDefenseDropSpawned = true;
+      this.spawnScriptedDefenseCubes(e.x, e.y);
+      return;
+    }
+
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
     const stageDiminish = getStageDropDiminishingMult(w.stageRegularDropsSpawned);
     const effectiveDropChance = e.dropChance * stageDiminish;
@@ -1236,6 +1249,55 @@ export class WinghoundEngine {
     }
     spawnFloatingText(w, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
     spawnExplosionParticles(w, cx, cy, '#F5B041', 14);
+  }
+
+  private spawnScriptedDefenseCubes(x: number, y: number): void {
+    const w = this.world;
+    // Count scripted pair toward stage regular drop diminishing so 1-2 doesn't flood with extra cubes
+    w.stageRegularDropsSpawned += 1;
+    const cx = Math.max(110, Math.min(WORLD_W - 110, x));
+    const cy = Math.max(84, Math.min(WORLD_H - 120, y));
+    // Drop a ready-to-synergize Brass Armor pair: Bulkhead Core (Center) + Riveted Seam (Adj. Armor)
+    const scriptedPair: Array<{
+      synergyId: 'bulkhead_core' | 'riveted_seam';
+      offsetX: number;
+      offsetY: number;
+    }> = [
+      { synergyId: 'bulkhead_core', offsetX: -28, offsetY: -4 },
+      { synergyId: 'riveted_seam', offsetX: 28, offsetY: 6 },
+    ];
+    for (const spec of scriptedPair) {
+      const dropId = w.nextLootId++;
+      const cube = createPowerCubeItem('armor', 'brass', {
+        allowAffix: false,
+        synergyId: spec.synergyId,
+        itemLevel: 3,
+      });
+      w.stageDropsSpawned.push({
+        id: dropId,
+        kind: 'cube',
+        itemLevel: cube.itemLevel,
+        rarity: cube.rarity,
+        label: cube.name,
+        collected: false,
+      });
+      w.lootDrops.push({
+        id: dropId,
+        x: cx + spec.offsetX,
+        y: cy + spec.offsetY,
+        vx: spec.offsetX * 0.14,
+        vy: 6,
+        age: 0,
+        maxAge: 38,
+        kind: 'cube',
+        rarity: cube.rarity,
+        itemLevel: cube.itemLevel,
+        label: `${cube.name} (${cube.synergy?.name ?? 'Brass'})`,
+        cube,
+      });
+    }
+    spawnFloatingText(w, cx, cy - 26, 'DEFENSE CUBES! SCOOP BOTH', '#34D399', 1.12);
+    spawnExplosionParticles(w, cx, cy, '#34D399', 14);
   }
 
   private spawnPhysicalLoot(

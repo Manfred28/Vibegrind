@@ -339,7 +339,8 @@ function runInvariantAssertions(
     const twinMult = MODULE_BLUEPRINTS.twin_barrel.damageMult ?? 0.8;
     const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.9;
     const expectedD1Mult = twinMult * onHitMult;
-    const expectedD1Dmg = Math.round(22 * expectedD1Mult);
+    const flakBase = MODULE_BLUEPRINTS.flak_canister.baseDamage ?? 24;
+    const expectedD1Dmg = Math.round(flakBase * expectedD1Mult);
 
     const ok =
       Boolean(d0 && d1) &&
@@ -817,38 +818,38 @@ function runInvariantAssertions(
         // Ordnance Modules:
         // - Penalty-bearing (<1×) modules strictly preserve their multiplicative penalty across iLvl
         //   while never regressing on utility/cooldown
-        // - All other modules obey strict +5 iLvl > +1 Rarity > Base & +1 iLvl > Base monotonicity
+        // - All other modules obey strict +9 iLvl > +1 Rarity > Base & +1 iLvl > Base monotonicity
         for (const arch of ALL_MODULE_ARCHETYPES) {
           const baseItem = createModuleItem(arch, rLow, false, lvl);
           const plusOne = createModuleItem(arch, rLow, false, lvl + 1);
           const higherRarity = createModuleItem(arch, rHigh, false, lvl);
-          const plusFive = createModuleItem(arch, rLow, false, lvl + 5);
+          const plusNine = createModuleItem(arch, rLow, false, lvl + 9);
           checks += 1;
           if (isConstantPenaltyModule(arch)) {
             const penaltyIntact =
               baseItem.damageMult === plusOne.damageMult &&
               baseItem.damageMult === higherRarity.damageMult &&
-              baseItem.damageMult === plusFive.damageMult &&
+              baseItem.damageMult === plusNine.damageMult &&
               (baseItem.damageMult ?? 1) < 1;
             const utilNonRegressing =
-              plusFive.cooldownDelta <= baseItem.cooldownDelta &&
-              (plusFive.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
-              (plusFive.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
+              plusNine.cooldownDelta <= baseItem.cooldownDelta &&
+              (plusNine.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
+              (plusNine.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
             if (!(penaltyIntact && utilNonRegressing)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Penalty module ${arch} L${lvl} eroded: base=${baseItem.damageMult}, +5=${plusFive.damageMult}`;
+                firstViolation = `Penalty module ${arch} L${lvl} eroded: base=${baseItem.damageMult}, +9=${plusNine.damageMult}`;
               }
             }
           } else {
             const sBase = modulePrimaryScore(baseItem);
             const sPlus1 = modulePrimaryScore(plusOne);
             const sRar = modulePrimaryScore(higherRarity);
-            const sPlus5 = modulePrimaryScore(plusFive);
-            if (!(sPlus5 > sRar && sRar > sBase && sPlus1 > sBase)) {
+            const sPlus9 = modulePrimaryScore(plusNine);
+            if (!(sPlus9 > sRar && sRar > sBase && sPlus1 > sBase)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Module ${arch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +5iLvl=${sPlus5}`;
+                firstViolation = `Module ${arch} L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +9iLvl=${sPlus9}`;
               }
             }
           }
@@ -859,18 +860,18 @@ function runInvariantAssertions(
           const wBase = makeOpenWeapon(wArch, rLow, 4, lvl);
           const wPlus1 = makeOpenWeapon(wArch, rLow, 4, lvl + 1);
           const wRar = makeOpenWeapon(wArch, rHigh, 4, lvl);
-          const wPlus5 = makeOpenWeapon(wArch, rLow, 4, lvl + 5);
+          const wPlus9 = makeOpenWeapon(wArch, rLow, 4, lvl + 9);
           checks += 1;
           if (
             !(
-              wPlus5.baseStats.damageMult > wRar.baseStats.damageMult &&
+              wPlus9.baseStats.damageMult > wRar.baseStats.damageMult &&
               wRar.baseStats.damageMult > wBase.baseStats.damageMult &&
               wPlus1.baseStats.damageMult > wBase.baseStats.damageMult
             )
           ) {
             violations += 1;
             if (!firstViolation) {
-              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +1=${wPlus1.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +5iLvl=${wPlus5.baseStats.damageMult}`;
+              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +1=${wPlus1.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +9iLvl=${wPlus9.baseStats.damageMult}`;
             }
           }
         }
@@ -881,12 +882,12 @@ function runInvariantAssertions(
             const cBase = cubePrimaryStat(cType, rLow, lvl, plain);
             const cPlus1 = cubePrimaryStat(cType, rLow, lvl + 1, plain);
             const cRar = cubePrimaryStat(cType, rHigh, lvl, plain);
-            const cPlus5 = cubePrimaryStat(cType, rLow, lvl + 5, plain);
+            const cPlus9 = cubePrimaryStat(cType, rLow, lvl + 9, plain);
             checks += 1;
-            if (!(cPlus5 > cRar && cRar > cBase && cPlus1 > cBase)) {
+            if (!(cPlus9 > cRar && cRar > cBase && cPlus1 > cBase)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 5} (${rLow}/${rHigh}): base=${cBase}, +1=${cPlus1}, +Rar=${cRar}, +5iLvl=${cPlus5}`;
+                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${cBase}, +1=${cPlus1}, +Rar=${cRar}, +9iLvl=${cPlus9}`;
               }
             }
           }
@@ -897,7 +898,7 @@ function runInvariantAssertions(
     const totalScalableArchetypes =
       ALL_MODULE_ARCHETYPES.length + ALL_WEAPON_ARCHETYPES.length + ALL_CUBE_TYPES.length;
     results.push({
-      name: `10× Item Level vs Rarity monotonicity: iLvl(L+5, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all ${totalScalableArchetypes} archetypes`,
+      name: `10× Item Level vs Rarity monotonicity: iLvl(L+9, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all ${totalScalableArchetypes} archetypes`,
       passed: violations === 0,
       detail:
         violations === 0
@@ -1133,7 +1134,7 @@ function runInvariantAssertions(
       (rvt.critChance ?? 0) > 0 &&
       (rvt.accelMult ?? 0) > 0 &&
       (flk.proximityRadius ?? 0) > 0 &&
-      (flk.shrapnelCount ?? 0) === 4 &&
+      (flk.shrapnelCount ?? 0) >= 5 &&
       (flr.igniteDpsMult ?? 0) > 0 &&
       (flr.burningBonusMult ?? 0) > 0 &&
       (flr.explosionRadius ?? 0) === 0 &&
@@ -2278,6 +2279,58 @@ function runInvariantAssertions(
     });
   }
 
+  // Assertion 42: Rarity Excitement (iLvl 15 Ace > iLvl 25 Standard < iLvl 25 Brass), Flak Shotgun Range Tiers, & Stage 1-2 Scripted Defense Synergy Pair
+  {
+    const ace15 = getItemPowerScale(15, 'ace');
+    const white25 = getItemPowerScale(25, 'standard');
+    const brass25 = getItemPowerScale(25, 'brass');
+    const rarityOk = ace15 > white25 * 1.12 && brass25 > ace15;
+
+    const flakRange = Math.round(
+      (MODULE_BLUEPRINTS.flak_canister.baseSpeed ?? 0) * (MODULE_BLUEPRINTS.flak_canister.lifetime ?? 0)
+    );
+    const arcRange = Math.round(
+      (MODULE_BLUEPRINTS.arc_spark.baseSpeed ?? 0) * (MODULE_BLUEPRINTS.arc_spark.lifetime ?? 0)
+    );
+    const rivetRange = Math.round(
+      (MODULE_BLUEPRINTS.rivet_bolt.baseSpeed ?? 0) * (MODULE_BLUEPRINTS.rivet_bolt.lifetime ?? 0)
+    );
+    const lanceRange = Math.round(
+      (MODULE_BLUEPRINTS.soul_shard_lance.baseSpeed ?? 0) * (MODULE_BLUEPRINTS.soul_shard_lance.lifetime ?? 0)
+    );
+    const rangesOk =
+      flakRange <= 340 &&
+      arcRange > flakRange + 200 &&
+      rivetRange >= 1000 &&
+      lanceRange >= 1050 &&
+      (MODULE_BLUEPRINTS.flak_canister.shrapnelCount ?? 0) >= 5;
+
+    // Verify Stage 1-2 scripted Brass Armor pair activates BOTH synergies when placed at center (4) + adjacent (1)
+    const defGrid = createEmptyDefenseState().grid;
+    defGrid.cells[4] = createPowerCubeItem('armor', 'brass', {
+      allowAffix: false,
+      synergyId: 'bulkhead_core',
+      itemLevel: 3,
+    });
+    defGrid.cells[1] = createPowerCubeItem('armor', 'brass', {
+      allowAffix: false,
+      synergyId: 'riveted_seam',
+      itemLevel: 3,
+    });
+    const scriptedProf = compileDefenseProfile(defGrid, []);
+    const scriptedPairOk =
+      scriptedProf.activeSynergyCount === 2 &&
+      scriptedProf.cellSynergies[4]?.active === true &&
+      scriptedProf.cellSynergies[1]?.active === true;
+
+    const ok = rarityOk && rangesOk && scriptedPairOk;
+    results.push({
+      name: 'Rarity-First Power Curve (iLvl15 Ace > iLvl25 White), Shotgun Flak Range Tiers & Stage 1-2 Defense Pair',
+      passed: ok,
+      detail: `iLvl15Ace=${ace15.toFixed(2)}× > iLvl25Std=${white25.toFixed(2)}× < iLvl25Brass=${brass25.toFixed(2)}× · Ranges: Flak=${flakRange}px < Arc=${arcRange}px < Rivet=${rivetRange}px < Lance=${lanceRange}px · Stage1-2PairSynergies=${scriptedProf.activeSynergyCount}/2`,
+    });
+  }
+
   return results;
 }
 
@@ -3156,9 +3209,9 @@ function main(): void {
     '',
     '## 9. 10× Item Level vs. Rarity Power Ladder (Milestones iLvl 1–70)',
     '',
-    `> Scaling rule: **+3.2% compounding per iLvl (~+37% per 10-level Act)** vs. **~14% per Rarity step** (${RARITY_ORDER.map((r) => `${RARITY_META[r].label} ${RARITY_META[r].statScale.toFixed(2)}×`).join(' / ')}). Every \`iLvl (L+1)\` strictly beats \`iLvl L\`, and every \`iLvl (L+5)\` (+17.1%) strictly beats \`+1 Rarity\` (+14%). Relics remain timeless (excluded from iLvl).`,
+    `> Scaling rule: **+2.8% compounding per iLvl (~+32% per 10-level Act)** vs. **~24% per Rarity step** (${RARITY_ORDER.map((r) => `${RARITY_META[r].label} ${RARITY_META[r].statScale.toFixed(2)}×`).join(' / ')}). Every \`iLvl (L+1)\` strictly beats \`iLvl L\`, \`iLvl 15 Ace\` decisively beats \`iLvl 25 Standard\` (+17%), and every \`iLvl (L+9)\` (+28.2%) strictly beats \`+1 Rarity\` (+24%). Relics remain timeless (excluded from iLvl).`,
     '',
-    '| Item Level | Standard (1.00×) | Brass-Forged (1.14×) | Ace-Grade (1.30×) | Legendary (1.48×) |',
+    '| Item Level | Standard (1.00×) | Brass-Forged (1.24×) | Ace-Grade (1.54×) | Legendary (1.92×) |',
     '| --- | --- | --- | --- | --- |',
     ...powerLadderRows,
     '',

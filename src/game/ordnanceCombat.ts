@@ -568,11 +568,11 @@ function detonateFlakAirburst(
   spawnExplosionParticles(world, b.x, b.y, '#FBBF24', 11);
   soundEngine.playAirburstPop();
 
-  // Spray 4 short-range non-triggering brass shrapnel splinters in a forward cone
+  // Spray short-range non-triggering brass shrapnel pellets in a forward shotgun cone
   const count = Math.max(0, Math.min(6, b.shrapnelCount));
   if (count > 0 && b.shrapnelDamageMult > 0) {
     const shardDmg = Math.max(2, Math.round(b.damage * b.shrapnelDamageMult));
-    const coneHalf = 0.62; // ~±35° forward fan
+    const coneHalf = 0.68; // ~±39° punchy shotgun fan
     for (let s = 0; s < count; s += 1) {
       if (world.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
       const slot = acquirePlayerBullet(world);
@@ -580,7 +580,7 @@ function detonateFlakAirburst(
       world.spawnsThisFrame += 1;
       const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
       const shardAngle = b.angle + frac * coneHalf * 2 + (Math.random() - 0.5) * 0.14;
-      const shardSpd = 610 + Math.random() * 90;
+      const shardSpd = 640 + Math.random() * 90;
 
       slot.active = true;
       slot.x = b.x;
@@ -603,7 +603,7 @@ function detonateFlakAirburst(
       slot.homing = 0;
       slot.homingMaxTurnRad = 0;
       slot.homingTurnUsedRad = 0;
-      slot.lifetime = 0.25;
+      slot.lifetime = 0.24;
       slot.age = 0;
       slot.explosionRadius = 0;
       slot.projectileType = 'rivet';

@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
   DragOrdnancePayload,
   formatModuleStatLines,
@@ -40,7 +41,8 @@ export function OrdnanceCargoPanel({
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-        <div className="flex items-baseline gap-2">
+        <div className="flex items-center gap-2">
+          <ItemTypeIcon type="module" className="w-4 h-4" />
           <h3 className="text-sm font-semibold text-[#F4EFE6]">Cargo</h3>
           <span className="text-xs font-mono-tabular text-[#64748B]">
             {cargo.length}
@@ -54,13 +56,20 @@ export function OrdnanceCargoPanel({
                 key={f}
                 type="button"
                 onClick={() => onChangeFilter(f)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                   cargoFilter === f
                     ? 'bg-[#D4A048] text-[#0B111E]'
                     : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
                 }`}
               >
-                {f === 'all' ? 'All' : `${KIND_LABELS[f]}s`}
+                {f !== 'all' && (
+                  <ItemTypeIcon
+                    type={f}
+                    className="w-3 h-3"
+                    inheritColor={cargoFilter === f}
+                  />
+                )}
+                <span>{f === 'all' ? 'All' : `${KIND_LABELS[f]}s`}</span>
               </button>
             )
           )}
@@ -96,8 +105,10 @@ export function OrdnanceCargoPanel({
                 {/* Compact single-line header */}
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    {mod.projectileType && (
+                    {mod.projectileType ? (
                       <ProjectileIcon type={mod.projectileType} size={26} />
+                    ) : (
+                      <ItemTypeIcon type={mod.kind} className="w-3.5 h-3.5" />
                     )}
                     <span
                       className={`text-xs font-semibold truncate ${

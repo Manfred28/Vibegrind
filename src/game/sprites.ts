@@ -1,3 +1,4 @@
+import type { BiomeActConfig } from './biomes';
 import { ProjectileArchetype } from './types';
 
 export type EnemyBulletStyle =
@@ -45,6 +46,18 @@ export interface UnitSpriteAsset {
   ready: boolean;
 }
 
+export interface BiomeBackgroundAsset {
+  image: HTMLImageElement;
+  ready: boolean;
+}
+
+export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
+  twilight_airspace: './src/assets/images/bg_act1_twilight_1796200241041.jpg',
+  cinder_caverns: './src/assets/images/bg_act2_caverns_1796200243976.jpg',
+  molten_core: './src/assets/images/bg_act3_molten_1796200241598.jpg',
+  ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
+};
+
 export interface SpriteAtlas {
   player: Record<ProjectileArchetype, HTMLCanvasElement>;
   playerOvercharged: Record<ProjectileArchetype, HTMLCanvasElement>;
@@ -53,6 +66,7 @@ export interface SpriteAtlas {
   enemy: Record<EnemyBulletStyle, HTMLCanvasElement>;
   enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement>;
   units: Record<UnitSpriteKey, UnitSpriteAsset>;
+  backgrounds: Record<BiomeActConfig['id'], BiomeBackgroundAsset>;
 }
 
 const UNIT_SPRITE_MANIFEST: Record<
@@ -328,6 +342,29 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
   }
 
   return units;
+}
+
+function createBiomeBackgrounds(): Record<BiomeActConfig['id'], BiomeBackgroundAsset> {
+  const backgrounds = {} as Record<BiomeActConfig['id'], BiomeBackgroundAsset>;
+  const keys = Object.keys(BIOME_BACKGROUND_URLS) as Array<BiomeActConfig['id']>;
+
+  for (const key of keys) {
+    const img = new Image();
+    img.decoding = 'async';
+    const asset: BiomeBackgroundAsset = {
+      image: img,
+      ready: false,
+    };
+    backgrounds[key] = asset;
+    img.onload = () => {
+      if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+        asset.ready = true;
+      }
+    };
+    img.src = BIOME_BACKGROUND_URLS[key];
+  }
+
+  return backgrounds;
 }
 
 function tracePlayerShapePath(
@@ -1288,6 +1325,7 @@ export function createSpriteAtlas(): SpriteAtlas {
   };
 
   const units = createUnitSprites();
+  const backgrounds = createBiomeBackgrounds();
 
   return {
     player,
@@ -1297,5 +1335,6 @@ export function createSpriteAtlas(): SpriteAtlas {
     enemy,
     enemyOutlined,
     units,
+    backgrounds,
   };
 }

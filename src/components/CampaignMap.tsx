@@ -2,20 +2,15 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
-  Cpu,
-  Crosshair,
-  Crown,
   Download,
   Info,
   Lock,
   Play,
   RotateCcw,
-  Shield,
   Sliders,
   Sparkles,
   Trash2,
   Wrench,
-  Zap,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -24,14 +19,15 @@ import {
   isStageUnlocked,
   StageConfig,
 } from '../game/campaign';
+import { BIOME_BACKGROUND_URLS } from '../game/sprites';
 import {
   CastPlan,
   CompiledDefenseProfile,
-  DropBias,
   RARITY_META,
   WeaponItem,
 } from '../game/types';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
 interface CampaignMapProps {
   highestUnlockedAct: number;
@@ -58,28 +54,6 @@ interface CampaignMapProps {
   onClearPlaytestLog: () => void;
   showFarmingTip?: boolean;
   onDismissFarmingTip?: () => void;
-}
-
-function DropBiasIcon({
-  bias,
-  className,
-}: {
-  bias: DropBias;
-  className?: string;
-}) {
-  if (bias === 'weapon') return <Crosshair className={className} />;
-  if (bias === 'projectile') return <Zap className={className} />;
-  if (bias === 'module') return <Cpu className={className} />;
-  if (bias === 'defense') return <Shield className={className} />;
-  return <Crown className={className} />;
-}
-
-function dropBiasTextClass(bias: DropBias): string {
-  if (bias === 'weapon') return 'text-amber-300';
-  if (bias === 'projectile') return 'text-orange-300';
-  if (bias === 'module') return 'text-sky-300';
-  if (bias === 'defense') return 'text-emerald-300';
-  return 'text-rose-300';
 }
 
 export function CampaignMap({
@@ -170,6 +144,17 @@ export function CampaignMap({
 
   return (
     <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
+      {/* Subtle painted Act biome backdrop under a deep WCAG-safe scrim */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <img
+          src={BIOME_BACKGROUND_URLS[act.biomeId]}
+          alt=""
+          aria-hidden="true"
+          className="w-full h-full object-cover opacity-22 scale-105"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#090E1A]/80 via-[#090E1A]/82 to-[#090E1A]/94" />
+      </div>
+
       {/* Subtle biome atmospheric top wash */}
       <div
         className="pointer-events-none fixed inset-0"
@@ -552,12 +537,12 @@ export function CampaignMap({
                         onMouseEnter={() => setHoveredBiasStageId(stage.id)}
                         onMouseLeave={() => setHoveredBiasStageId(null)}
                       >
-                        <DropBiasIcon
-                          bias={stage.dropBias}
-                          className={`w-3.5 h-3.5 shrink-0 ${dropBiasTextClass(stage.dropBias)}`}
+                        <ItemTypeIcon
+                          type={stage.dropBias}
+                          className="w-3.5 h-3.5"
                         />
                         <span
-                          className={`font-semibold ${dropBiasTextClass(stage.dropBias)}`}
+                          className={`font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
                         >
                           {stage.dropBiasLabel}
                         </span>
@@ -628,9 +613,9 @@ export function CampaignMap({
             {/* Explicit Drop Bias & Loot Banking Rule Line */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#9AA5B8]">
               <span className="flex items-center gap-1.5">
-                <DropBiasIcon
-                  bias={selectedStage.dropBias}
-                  className={`w-3.5 h-3.5 ${dropBiasTextClass(selectedStage.dropBias)}`}
+                <ItemTypeIcon
+                  type={selectedStage.dropBias}
+                  className="w-3.5 h-3.5"
                 />
                 <span className="text-[#E2E8F0]">{selectedStage.dropBiasDetail}</span>
               </span>
@@ -644,7 +629,10 @@ export function CampaignMap({
           <div className="lg:col-span-4 flex flex-col gap-3 lg:border-l lg:border-[#242E42] lg:pl-5">
             <div className="text-xs space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9AA5B8]">Equipped Chassis</span>
+                <span className="text-[#9AA5B8] inline-flex items-center gap-1.5">
+                  <ItemTypeIcon type="weapon" className="w-3.5 h-3.5" />
+                  <span>Equipped</span>
+                </span>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className={`font-semibold truncate ${weaponMeta.textClass}`}>
                     {equippedWeapon.name}
@@ -653,7 +641,10 @@ export function CampaignMap({
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2 font-mono-tabular text-[#CBD5E1]">
-                <span className="text-[#9AA5B8] font-sans">Airframe</span>
+                <span className="text-[#9AA5B8] font-sans inline-flex items-center gap-1.5">
+                  <ItemTypeIcon type="defense" className="w-3.5 h-3.5" />
+                  <span>Airframe</span>
+                </span>
                 <span>
                   {defenseProfile.maxHull} HP
                   {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
@@ -666,6 +657,7 @@ export function CampaignMap({
               <button
                 type="button"
                 onClick={() => onLaunchStage(selectedStage)}
+                title={`${selectedCleared ? 'Repeat' : 'Launch'} Stage ${selectedStage.code} · Bonus: ${selectedStage.dropBiasLabel}`}
                 className={`min-h-[48px] w-full px-5 py-3 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/35 ${
                   isCavernAct
                     ? 'bg-purple-400 hover:bg-purple-300 text-[#0B111E]'
@@ -676,8 +668,22 @@ export function CampaignMap({
                         : 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]'
                 }`}
               >
-                <Play className="w-4 h-4 fill-current" />
-                <span>Launch Stage {selectedStage.code}</span>
+                {selectedCleared ? (
+                  <RotateCcw className="w-4 h-4" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current" />
+                )}
+                <span>
+                  {selectedCleared ? `Repeat ${selectedStage.code}` : `Launch Stage ${selectedStage.code}`}
+                </span>
+                <span className="ml-0.5 pl-2 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
+                  <span>+</span>
+                  <ItemTypeIcon
+                    type={selectedStage.dropBias}
+                    className="w-3.5 h-3.5"
+                    inheritColor
+                  />
+                </span>
               </button>
             ) : (
               <div className="min-h-[48px] w-full px-4 py-3 rounded-lg bg-[#0F141F] border border-[#242D3E] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 text-center">
@@ -700,37 +706,49 @@ export function CampaignMap({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-            <div>
-              <span className="text-[#9AA5B8]">Projectiles: </span>
-              <span className="text-[#E2E8F0]">
-                {act.unlocks.projectiles.length > 0
-                  ? act.unlocks.projectiles.join(', ')
-                  : 'All unlocked'}
-              </span>
+            <div className="flex items-start gap-1.5">
+              <ItemTypeIcon type="projectile" className="w-3.5 h-3.5 mt-0.5" />
+              <div>
+                <span className="text-[#9AA5B8]">Projectiles: </span>
+                <span className="text-[#E2E8F0]">
+                  {act.unlocks.projectiles.length > 0
+                    ? act.unlocks.projectiles.join(', ')
+                    : 'All unlocked'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[#9AA5B8]">Triggers: </span>
-              <span className="text-sky-300">
-                {act.unlocks.triggers.length > 0
-                  ? act.unlocks.triggers.join(', ')
-                  : 'All unlocked'}
-              </span>
+            <div className="flex items-start gap-1.5">
+              <ItemTypeIcon type="trigger" className="w-3.5 h-3.5 mt-0.5" />
+              <div>
+                <span className="text-[#9AA5B8]">Triggers: </span>
+                <span className="text-sky-300">
+                  {act.unlocks.triggers.length > 0
+                    ? act.unlocks.triggers.join(', ')
+                    : 'All unlocked'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[#9AA5B8]">Modifiers: </span>
-              <span className="text-emerald-300">
-                {act.unlocks.modifiers.length > 0
-                  ? act.unlocks.modifiers.join(', ')
-                  : 'All unlocked'}
-              </span>
+            <div className="flex items-start gap-1.5">
+              <ItemTypeIcon type="modifier" className="w-3.5 h-3.5 mt-0.5" />
+              <div>
+                <span className="text-[#9AA5B8]">Modifiers: </span>
+                <span className="text-emerald-300">
+                  {act.unlocks.modifiers.length > 0
+                    ? act.unlocks.modifiers.join(', ')
+                    : 'All unlocked'}
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[#9AA5B8]">Multicast: </span>
-              <span className="text-amber-300">
-                {act.unlocks.multicasts.length > 0
-                  ? act.unlocks.multicasts.join(', ')
-                  : 'Locked (unlocks Act 2)'}
-              </span>
+            <div className="flex items-start gap-1.5">
+              <ItemTypeIcon type="multicast" className="w-3.5 h-3.5 mt-0.5" />
+              <div>
+                <span className="text-[#9AA5B8]">Multicast: </span>
+                <span className="text-amber-300">
+                  {act.unlocks.multicasts.length > 0
+                    ? act.unlocks.multicasts.join(', ')
+                    : 'Locked (unlocks Act 2)'}
+                </span>
+              </div>
             </div>
           </div>
 

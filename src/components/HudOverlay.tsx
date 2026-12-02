@@ -102,6 +102,15 @@ export function HudOverlay({
           ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
           : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
 
+  const defenseTutorialStepText =
+    hud.stageId === 'act1-2' && hud.lootCollectedCount === 0
+      ? hud.dropsOnField > 0
+        ? 'Starter Power Cubes dropped! Fly over both glowing emerald cubes to scoop them.'
+        : 'Down scouts on Stage 1-2 to drop your starter Power Cube pair.'
+      : isTouchDevice
+        ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
+        : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
+
   const hasEncounterStrip = Boolean(
     hud.boss ||
       (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
@@ -313,7 +322,7 @@ export function HudOverlay({
               Defense Bay Briefing
             </div>
             <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
-              Open Hangar → Defense to slot Power Cubes. Match each cube&apos;s slot placement bonus (corners, edges, center, or neighbors) to amplify Armor, Evasion, ES, or Hull!
+              {defenseTutorialStepText}
             </div>
           </div>
           {onSkipDefenseTutorial && (
