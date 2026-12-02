@@ -2206,17 +2206,35 @@ function runInvariantAssertions(
       uniqueSets.push(uniq);
     }
 
+    // Verify Act 1 Boss (Lv 10) next-Act upper-band chase iLvl lands in [15..19] while weapons stay <= 10
+    const act1Boss = getActConfig(1).stages[3];
+    let bossChaseHits = 0;
+    let bossChaseOutOfBand = 0;
+    let bossWpnCapViolations = 0;
+    for (let i = 0; i < 400; i += 1) {
+      const bMod = rollStageDropItemLevel(1, 4, act1Boss.areaLevel, 'module', 'boss', true);
+      if (bMod > act1Boss.areaLevel) {
+        bossChaseHits += 1;
+        if (bMod < 15 || bMod > 19) bossChaseOutOfBand += 1;
+      }
+      const bWpn = rollStageDropItemLevel(1, 4, act1Boss.areaLevel, 'weapon', 'boss', true);
+      if (bWpn > act1Boss.areaLevel) bossWpnCapViolations += 1;
+    }
+
     const ok =
       weaponCapViolations === 0 &&
+      bossWpnCapViolations === 0 &&
+      bossChaseHits >= 120 &&
+      bossChaseOutOfBand === 0 &&
       avgModByStage[0] < avgModByStage[1] &&
       avgModByStage[1] < avgModByStage[2] &&
       avgModByStage[2] < avgModByStage[3] &&
       uniqueSets.every((s) => s.size >= 3);
 
     results.push({
-      name: 'Intra-Act iLvl Variance: higher stages lean toward higher iLvls while weapons obey <= areaLevel cap',
+      name: 'Intra-Act iLvl Variance & Boss Chase: higher stages lean higher, A1 Boss chase lands 15–19, weapons <= areaLevel',
       passed: ok,
-      detail: `Act 3 Avg Module iLvl: 3-1=${avgModByStage[0]} → 3-2=${avgModByStage[1]} → 3-3=${avgModByStage[2]} → 3-4=${avgModByStage[3]} (${uniqueSets.map((s) => `${s.size}lvls`).join('/')}) · WpnViolations=${weaponCapViolations}`,
+      detail: `Act 3 Avg Module iLvl: 3-1=${avgModByStage[0]} → 3-2=${avgModByStage[1]} → 3-3=${avgModByStage[2]} → 3-4=${avgModByStage[3]} · A1 Boss Chase=${bossChaseHits}/400 in [15..19] (OOB=${bossChaseOutOfBand}) · WpnViolations=${weaponCapViolations + bossWpnCapViolations}`,
     });
   }
 

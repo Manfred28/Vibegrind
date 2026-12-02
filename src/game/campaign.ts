@@ -11,6 +11,9 @@ import {
   DEFAULT_GRID_ROWS,
 } from './defenseCatalog';
 import {
+  ACT_BOSS_CHASE_CHANCE,
+  ACT_BOSS_CHASE_MAX_BONUS,
+  ACT_BOSS_CHASE_MIN_BONUS,
   EnemyArchetypeKind,
   getActLevelRange,
   getStageAreaLevel,
@@ -57,8 +60,10 @@ export interface StageConfig {
   dropBiasDetail: string;
   /** Chance for finale Miniboss/Boss modules & cubes to roll chase bonus iLvl above areaLevel. */
   finalePlusOneChance: number;
-  /** Maximum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +2 on Act Bosses). */
-  finaleChaseBonusMax: 1 | 2;
+  /** Minimum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +5 on Act Bosses). */
+  finaleChaseBonusMin: number;
+  /** Maximum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +9 on Act Bosses). */
+  finaleChaseBonusMax: number;
 }
 
 export interface ActUnlockSummary {
@@ -250,17 +255,38 @@ export function getDropBiasBreakdown(bias: DropBias): {
 }
 
 export function formatDropBiasDetail(bias: DropBias): string {
-  const { weaponPct, modulePct, cubePct } = getDropBiasBreakdown(bias);
-  if (bias === 'boss') {
-    return `Boss spoils: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons · 45% +1–2 iLvl chase`;
+  switch (bias) {
+    case 'projectile':
+      return 'Higher chance of Projectile modules dropping';
+    case 'module':
+      return 'Higher chance of Modifiers & Triggers dropping';
+    case 'weapon':
+      return 'Higher chance of Weapon Chassis dropping';
+    case 'defense':
+      return 'Higher chance of Defense Cubes dropping';
+    case 'boss':
+      return 'Boss Spoils: higher rarity & chance for next-Act item levels';
   }
-  if (bias === 'projectile') {
-    return `Attack focus: ${modulePct}% Modules (heavily Attack Projectiles) · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
-  }
-  if (bias === 'module') {
-    return `Mod focus: ${modulePct}% Modules (Mods/Triggers/Multicast) · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
-  }
-  return `Drop weights: ${modulePct}% Modules · ${cubePct}% Cubes · ${weaponPct}% Weapons`;
+}
+
+export function formatDevStageHoverLines(stage: StageConfig): string[] {
+  const { weaponPct, modulePct, cubePct } = getDropBiasBreakdown(stage.dropBias);
+  const subBiasNote =
+    stage.dropBias === 'projectile'
+      ? ' (bias: projectile)'
+      : stage.dropBias === 'module'
+        ? ' (bias: support)'
+        : '';
+  const chasePct = Math.round(stage.finalePlusOneChance * 100);
+  const chaseMin = stage.areaLevel + stage.finaleChaseBonusMin;
+  const chaseMax = stage.areaLevel + stage.finaleChaseBonusMax;
+  const chaseRange = chaseMin === chaseMax ? `iLvl ${chaseMin}` : `iLvl ${chaseMin}–${chaseMax}`;
+  return [
+    `Waves: ${stage.preFinaleWaves}W + ${stage.isBossStage ? 'Boss' : 'Miniboss'} (${stage.finaleName})`,
+    `Focus: ${stage.emphasisLabel} · Area Lv ${stage.areaLevel}`,
+    `Weights: ${modulePct}% Mod${subBiasNote} · ${cubePct}% Cube · ${weaponPct}% Wpn`,
+    `Finale Chase: ${chasePct}% → ${chaseRange} (Wpn cap ≤ Lv ${stage.areaLevel})`,
+  ];
 }
 
 export function pickDropCategoryForBias(
@@ -323,9 +349,10 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleEnemyKind: 'tabby_scout',
         finaleName: `Ace Tabby Wing-Leader${rankSuffix}`,
         dropBias: 'projectile',
-        dropBiasLabel: '+Attack Mods',
+        dropBiasLabel: '+Projectiles',
         dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -348,6 +375,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Modules',
         dropBiasDetail: formatDropBiasDetail('module'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -370,6 +398,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Defense',
         dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -390,8 +419,9 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
         dropBiasDetail: formatDropBiasDetail('boss'),
-        finalePlusOneChance: 0.45,
-        finaleChaseBonusMax: 2,
+        finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+        finaleChaseBonusMin: ACT_BOSS_CHASE_MIN_BONUS,
+        finaleChaseBonusMax: ACT_BOSS_CHASE_MAX_BONUS,
       },
     ];
 
@@ -433,6 +463,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Weapons',
         dropBiasDetail: formatDropBiasDetail('weapon'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -452,9 +483,10 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleEnemyKind: 'spider_weaver',
         finaleName: `Spore-Weaver Alpha${rankSuffix}`,
         dropBias: 'projectile',
-        dropBiasLabel: '+Attack Mods',
+        dropBiasLabel: '+Projectiles',
         dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -477,6 +509,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Defense',
         dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -497,8 +530,9 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
         dropBiasDetail: formatDropBiasDetail('boss'),
-        finalePlusOneChance: 0.45,
-        finaleChaseBonusMax: 2,
+        finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+        finaleChaseBonusMin: ACT_BOSS_CHASE_MIN_BONUS,
+        finaleChaseBonusMax: ACT_BOSS_CHASE_MAX_BONUS,
       },
     ];
 
@@ -537,9 +571,10 @@ export function getActConfig(actNumber: number): ActConfig {
         finaleEnemyKind: 'magma_lynx',
         finaleName: `Cinder-Drake Alpha${rankSuffix}`,
         dropBias: 'projectile',
-        dropBiasLabel: '+Attack Mods',
+        dropBiasLabel: '+Projectiles',
         dropBiasDetail: formatDropBiasDetail('projectile'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -562,6 +597,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Modules',
         dropBiasDetail: formatDropBiasDetail('module'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -584,6 +620,7 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBiasLabel: '+Defense',
         dropBiasDetail: formatDropBiasDetail('defense'),
         finalePlusOneChance: 0.25,
+        finaleChaseBonusMin: 1,
         finaleChaseBonusMax: 1,
       },
       {
@@ -604,8 +641,9 @@ export function getActConfig(actNumber: number): ActConfig {
         dropBias: 'boss',
         dropBiasLabel: 'Boss Spoils',
         dropBiasDetail: formatDropBiasDetail('boss'),
-        finalePlusOneChance: 0.45,
-        finaleChaseBonusMax: 2,
+        finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+        finaleChaseBonusMin: ACT_BOSS_CHASE_MIN_BONUS,
+        finaleChaseBonusMax: ACT_BOSS_CHASE_MAX_BONUS,
       },
     ];
 
@@ -646,6 +684,7 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBiasLabel: '+Weapons',
       dropBiasDetail: formatDropBiasDetail('weapon'),
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMin: 1,
       finaleChaseBonusMax: 1,
     },
     {
@@ -665,9 +704,10 @@ export function getActConfig(actNumber: number): ActConfig {
       finaleEnemyKind: 'hell_gargoyle',
       finaleName: `The Scratcher${rankSuffix}`,
       dropBias: 'projectile',
-      dropBiasLabel: '+Attack Mods',
+      dropBiasLabel: '+Projectiles',
       dropBiasDetail: formatDropBiasDetail('projectile'),
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMin: 1,
       finaleChaseBonusMax: 1,
     },
     {
@@ -690,6 +730,7 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBiasLabel: '+Defense',
       dropBiasDetail: formatDropBiasDetail('defense'),
       finalePlusOneChance: 0.25,
+      finaleChaseBonusMin: 1,
       finaleChaseBonusMax: 1,
     },
     {
@@ -710,8 +751,9 @@ export function getActConfig(actNumber: number): ActConfig {
       dropBias: 'boss',
       dropBiasLabel: 'Boss Spoils',
       dropBiasDetail: formatDropBiasDetail('boss'),
-      finalePlusOneChance: 0.45,
-      finaleChaseBonusMax: 2,
+      finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+      finaleChaseBonusMin: ACT_BOSS_CHASE_MIN_BONUS,
+      finaleChaseBonusMax: ACT_BOSS_CHASE_MAX_BONUS,
     },
   ];
 

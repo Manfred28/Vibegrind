@@ -55,7 +55,7 @@ Grind and active gearing up are **intended, respected parts of *Winghound***.
 ### 1.4 Item Level as a Build-Churn Nudge (and Strict Weapon Cap)
 Item Level scales on a 10-levels-per-Act ladder (`+3.2%` compounding per level, `1.032^(iLvl - 1)`, `~+37%` per full 10-level Act) paired with uniform `~14%` Rarity steps.
 - **Why**: Every `+5 iLvl` (`+17.1%`) strictly outpaces `+1 Rarity` (`~14%`). Great mid-Act Ace or Legendary finds remain rewarding for 1–2 stages, while advancing into the next Act (`+10 iLvl`) decisively forces item churn into higher-`iLvl` chassis, ordnance, and Power Cubes rather than carrying an `iLvl 1` combo into Act 3+.
-- **Strict Monster-Level Weapon Cap**: **No source—not even Minibosses, Act Bosses, Treasure Cats, or Wave Event caches—may ever drop a Weapon with `itemLevel > monsterLevel`.** Early extra weapon slots and premature chassis tiers trivialize content and make every other drop redundant. Modules and Power Cubes retain a capped `+1` (Miniboss) or `+1–2 iLvl` (Act Boss) chase roll on finale kills.
+- **Strict Monster-Level Weapon Cap**: **No source—not even Minibosses, Act Bosses, Treasure Cats, or Wave Event caches—may ever drop a Weapon with `itemLevel > monsterLevel`.** Early extra weapon slots and premature chassis tiers trivialize content and make every other drop redundant. Modules and Power Cubes retain a capped `+1` (Miniboss) or **`+5` to `+9` iLvl next-Act upper-band chase roll** (Act Boss, e.g., `iLvl 15–19` from the Lv 10 Act 1 Boss) so beating an Act Boss can reward a genuinely exciting future-Act piece rather than a floor-level drop.
 - **Endgame Tension**: This churn nudge works brilliantly across campaign arcs, while its ideal behavior in deep endgame remains an explicitly tracked open design question (see [Section 11.3](#113-endgame-item-level-handling-open-design-question)).
 
 ### 1.5 Physical Risk-Reward & Bullet-Hell Readability
@@ -122,7 +122,8 @@ Accessible live in the HUD, Pause Menu, and Title Screen (persisted locally):
 ### 3.4 Tactile Audio, Controls & UI Cleanliness
 - **Synthesized WebAudio Feedback**: Zero-dependency procedural WebAudio cues differentiate firing cadence, hits, crits, explosions, boss phase shifts, crate pickups, beacon secures, and Sky Event alerts (with global mute toggle `M`).
 - **Desktop & Mobile Parity**: WASD/Arrows + Mouse/Auto-Aim + Shift Focus on desktop; floating multi-touch virtual move/aim sticks + predictive velocity-leading auto-aim + Focus toggle + tap-to-swap Hangar on touch devices.
-- **Clean Player-Facing UI**: No raw telemetry spam or cluttered EHP spreadsheets in the Hangar. Hard defense caps (`85%`/`90%` Armor, `80%`/`85%` Evasion) reveal cleanly on hover/focus in the Defense Bay; internal EHP and tier grades remain strictly in dev balance reports.
+- **Clean Player-Facing UI**: No raw telemetry spam, drop percentage tables, wave-count boilerplate, or cluttered EHP spreadsheets in player-facing screens. Stage drop bonuses communicate via a semantic item-type icon plus a brief plain-language hint (e.g., *"Higher chance of Projectile modules dropping"*). Hard defense caps (`85%`/`90%` Armor, `80%`/`85%` Evasion) reveal cleanly on hover/focus in the Defense Bay; internal EHP and tier grades remain strictly in dev balance reports.
+- **Dev-Only Extra Hover Info (Opt-In, OFF by Default)**: Technical balance internals that help catch tuning issues during playtesting—such as exact drop-weight percentages, finale chase `iLvl` bands, weapon `iLvl` caps, wave counts, emphasis enemy archetypes, and internal biome IDs—must **never** clutter the default player UI, but should be exposed via an opt-in **Dev Extra Hover Info** toggle inside the `Dev / Reset` settings drawer (persisted locally, toggled **OFF** by default). Every new campaign/loot/encounter UI surface should keep player copy concise while attaching its verification numbers to this dev hover inspector.
 
 ---
 
@@ -253,7 +254,7 @@ Across an average Campaign stage (~20–26 regular mobs, 1–2 elites, plus a Mi
 - **Elite Aces**: `12%` base drop chance (`28%` Standard / `54%` Brass / `18%` Ace).
 - **Per-Stage Non-Finale Diminishing Returns**: Non-finale drops inside a stage throttle smoothly (`1.0×` for 1st drop → `0.35×` for 2nd → `0.08×` for 3rd+) so dense waves never flood the screen with crates.
 - **Minibosses**: **1 guaranteed primary drop** (`0` bonus gear roll; weapons strictly capped at `monster.level`, modules/cubes `25%` chance for `+1 iLvl`).
-- **Act Bosses**: **1 guaranteed primary drop** (`26%` Brass / `74%` Ace) + **`25%` chance for a 2nd bonus drop** (weapons strictly capped at `monster.level`; modules/cubes `45%` chase roll: `30%` for `+1 iLvl`, `15%` for `+2 iLvl`, capped at `+2` max).
+- **Act Bosses**: **1 guaranteed primary drop** (`28%` Brass / `72%` Ace) + **`34%` chance for a 2nd bonus drop** (weapons strictly capped at `monster.level`; modules/cubes have a `45%` chase roll into the upper half of the **next Act** at `+5` to `+9 iLvl`—e.g., `iLvl 15–19` from Lv 10 Act 1 Boss, `iLvl 25–29` from Lv 20 Act 2 Boss).
 
 ---
 

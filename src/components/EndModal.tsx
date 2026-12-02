@@ -7,7 +7,6 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
-  getDropBiasBreakdown,
   getNextStageConfig,
   StageConfig,
 } from '../game/campaign';
@@ -104,7 +103,6 @@ export function EndModal({
   onDismissFarmingTip,
 }: EndModalProps) {
   const nextStage = getNextStageConfig(stage);
-  const lootWeights = getDropBiasBreakdown(stage.dropBias);
   const damageDealt = stats.damageDealt ?? 0;
   const hullTaken = stats.damageTakenHull ?? 0;
   const shieldTaken = stats.damageTakenShield ?? 0;
@@ -209,33 +207,15 @@ export function EndModal({
           </div>
         </div>
 
-        {/* Stage Loot Weight Readout (helps decide whether to repeat for drops) */}
-        <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        {/* Stage Bonus Hint */}
+        <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5">
-            <span>Stage {stage.code} Bonus</span>
-            <span aria-hidden="true" className="text-[#475569]">·</span>
             <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
             <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
               {stage.dropBiasLabel}
             </span>
           </span>
-          <span className="font-mono-tabular text-[#9AA5B8] inline-flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1" title="Modules & Attacks">
-              <ItemTypeIcon
-                type={stage.dropBias === 'projectile' ? 'projectile' : 'module'}
-                className="w-3 h-3"
-              />
-              <span>{lootWeights.modulePct}%</span>
-            </span>
-            <span className="inline-flex items-center gap-1" title="Defense Power Cubes">
-              <ItemTypeIcon type="defense" className="w-3 h-3" />
-              <span>{lootWeights.cubePct}%</span>
-            </span>
-            <span className="inline-flex items-center gap-1" title="Weapon Chassis">
-              <ItemTypeIcon type="weapon" className="w-3 h-3" />
-              <span>{lootWeights.weaponPct}%</span>
-            </span>
-          </span>
+          <span className="text-[#9AA5B8]">{stage.dropBiasDetail}</span>
         </div>
 
         {/* Post-Clear Module Farming Tip (shown after clearing Stage 1-2) */}

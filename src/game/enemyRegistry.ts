@@ -144,7 +144,7 @@ function rollFinaleDropLevel(
   kind: 'weapon' | 'module' | 'cube' | 'relic'
 ): number {
   // STRICT RULE: Weapons NEVER drop above monster level (extra slots trivialize content).
-  // Modules and Power Cubes roll with intra-Act variance leaning high (+1..+2 chase on Bosses).
+  // Modules and Power Cubes roll with intra-Act variance (+5..+9 next-Act chase on Act Bosses).
   if (world.activeStage) {
     return rollStageDropItemLevel(
       world.activeStage.actNumber,
@@ -159,9 +159,10 @@ function rollFinaleDropLevel(
     return e.level;
   }
   const chaseChance = isActBoss ? 0.45 : 0.25;
-  const roll = Math.random();
-  if (roll >= chaseChance) return e.level;
-  if (isActBoss && roll < chaseChance / 3) return e.level + 2;
+  if (Math.random() >= chaseChance) return e.level;
+  if (isActBoss) {
+    return e.level + 5 + Math.floor(Math.random() * 5);
+  }
   return e.level + 1;
 }
 

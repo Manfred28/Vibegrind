@@ -233,6 +233,10 @@ export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number
   return 0.16;
 }
 
+export const ACT_BOSS_CHASE_CHANCE = 0.45;
+export const ACT_BOSS_CHASE_MIN_BONUS = 5;
+export const ACT_BOSS_CHASE_MAX_BONUS = 9;
+
 /**
  * Rolls an Item Level with intra-Act variance inside the Act's 10-level band,
  * with later stages (stageIndex 1 → 4) and tougher sources (regular → elite → boss)
@@ -240,8 +244,10 @@ export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number
  *
  * STRICT INVARIANT: Weapons NEVER exceed the stage's areaLevel (monster level cap),
  * rolling across `[max(actMin, areaLevel - 2), areaLevel]` weighted toward areaLevel.
- * Modules and Power Cubes vary across `[max(actMin, areaLevel - 2), min(actMax, areaLevel + 2)]`
- * (and Act Boss finale chases still permit up to `areaLevel + 2`).
+ * Modules and Power Cubes vary across `[max(actMin, areaLevel - 2), min(actMax, areaLevel + 2)]`.
+ * On Act Boss kills (`allowBossChaseAboveAct = true`), Modules and Power Cubes have a 45%
+ * chase chance to roll in the upper half of the NEXT Act (`[areaLevel + 5, areaLevel + 9]`,
+ * e.g. iLvl 15–19 from the Lv 10 Act 1 Boss).
  */
 export function rollStageDropItemLevel(
   actNumber: number,
@@ -269,10 +275,20 @@ export function rollStageDropItemLevel(
     return Math.max(low, Math.min(high, Math.round(low + u * (high - low))));
   }
 
+  // Act Boss finale chase: 45% chance for next-Act upper-band chase iLvl (+5..+9, e.g. 15–19 for A1 Boss)
+  if (allowBossChaseAboveAct) {
+    if (Math.random() < ACT_BOSS_CHASE_CHANCE) {
+      const chaseLow = safeArea + ACT_BOSS_CHASE_MIN_BONUS;
+      const chaseHigh = safeArea + ACT_BOSS_CHASE_MAX_BONUS;
+      return chaseLow + Math.floor(Math.random() * (chaseHigh - chaseLow + 1));
+    }
+    const baseLow = Math.max(actMin, safeArea - 1);
+    return baseLow + Math.floor(Math.random() * (safeArea - baseLow + 1));
+  }
+
   // Modules & Power Cubes: intra-Act variance around areaLevel
   const low = Math.max(actMin, safeArea - (source === 'boss' ? 1 : 2));
-  const upperCap = allowBossChaseAboveAct ? safeArea + 2 : actMax;
-  const high = Math.min(upperCap, safeArea + 2);
+  const high = Math.min(actMax, safeArea + 2);
   if (low >= high) return high;
 
   // Center-weighted triangular distribution shifted upward by stage progression & source tier

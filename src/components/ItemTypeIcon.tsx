@@ -32,9 +32,9 @@ export const ITEM_ICON_META: Record<ItemIconKind, ItemIconMeta> = {
     colorClass: 'text-amber-300',
   },
   projectile: {
-    label: 'Attack Module',
-    shortLabel: 'Attacks',
-    bonusLabel: '+Attacks',
+    label: 'Projectile Module',
+    shortLabel: 'Projectiles',
+    bonusLabel: '+Projectiles',
     colorClass: 'text-orange-300',
   },
   module: {
