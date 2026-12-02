@@ -824,7 +824,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
           let fx = 100 + Math.random() * (WORLD_W - 200);
           let fy = 105 + Math.random() * (WORLD_H - 195);
           let radius = 84 + Math.round(Math.random() * 24); // 84..108px heavy shells
-          let duration = radius >= 98 ? 1.4 : 1.2;
+          let duration = radius >= 98 ? 1.1 : 0.95;
 
           if (r === 0) {
             // Ring 0 leads Barnaby's active flight trajectory tightly
@@ -835,7 +835,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             fx = Math.max(96, Math.min(WORLD_W - 96, leadX + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, leadY + Math.sin(ang) * dist));
             radius = 90;
-            duration = 1.24;
+            duration = 0.98;
           } else if (r === 1) {
             // Ring 1 brackets a nearby flanking escape corridor (forces deliberate weaving)
             const ang = Math.random() * Math.PI * 2;
@@ -843,7 +843,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             fx = Math.max(96, Math.min(WORLD_W - 96, world.player.x + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, world.player.y + Math.sin(ang) * dist));
             radius = 86;
-            duration = 1.32;
+            duration = 1.04;
           } else {
             // Carpet flak saturation across the combat sky with guaranteed dodge corridors
             for (let tries = 0; tries < 8; tries += 1) {

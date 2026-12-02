@@ -434,7 +434,7 @@ function renderRuneSeals(
     ctx.translate(s.x, s.y);
 
     if (s.isBoneCage) {
-      const armed = s.age >= 0.65;
+      const armed = s.age >= 0.48;
       const gate = s.gateAngle ?? 0;
       const gateHalf = 0.49;
 

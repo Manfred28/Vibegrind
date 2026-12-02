@@ -824,9 +824,11 @@ export interface ActBuildEvaluation {
 }
 
 function getActBossKind(actNumber: number): 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' {
-  if (actNumber <= 1) return 'boss_zeppelin';
-  if (actNumber === 2) return 'boss_arachne';
-  if (actNumber === 3) return 'boss_ignis';
+  const safeAct = Math.max(1, Math.floor(actNumber));
+  const cycle = (safeAct - 1) % 4;
+  if (cycle === 0) return 'boss_zeppelin';
+  if (cycle === 1) return 'boss_arachne';
+  if (cycle === 2) return 'boss_ignis';
   return 'boss_purrdition';
 }
 

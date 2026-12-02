@@ -307,9 +307,10 @@ function runInvariantAssertions(
 
     const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.9;
     const onKillMult = MODULE_BLUEPRINTS.on_kill_trigger.triggerDamageMult ?? 2.2;
+    const sawBaseDmg = MODULE_BLUEPRINTS.sawtooth_disc.baseDamage ?? 16;
     const expectedD1Mult = 0.1 * onHitMult;
     const expectedD2Mult = expectedD1Mult * onKillMult;
-    const expectedD2Dmg = Math.max(1, Math.round(22 * expectedD2Mult));
+    const expectedD2Dmg = Math.max(1, Math.round(sawBaseDmg * expectedD2Mult));
 
     const ok =
       Boolean(d0 && d1 && d2) &&
@@ -1140,8 +1141,8 @@ function runInvariantAssertions(
       (flr.explosionRadius ?? 0) === 0 &&
       (arc.chainJumps ?? 0) === 2 &&
       (arc.loneBonusMult ?? 0) > 0 &&
-      (saw.basePierce ?? 0) >= 2 &&
-      (saw.baseBounces ?? 0) >= 3 &&
+      (saw.basePierce ?? 0) >= 1 &&
+      (saw.baseBounces ?? 0) >= 2 &&
       (saw.bounceDamageRamp ?? 0) > 0 &&
       (nap.zoneRadius ?? 0) === 92 &&
       (nap.attackSpeedMult ?? 1) === 0.32 &&
@@ -2346,6 +2347,47 @@ function runInvariantAssertions(
       name: 'Rarity-First Power Curve (iLvl15 Ace > iLvl25 White), Shotgun Flak Range Tiers & Stage 1-2 Defense Pair',
       passed: ok,
       detail: `iLvl15Ace=${ace15.toFixed(2)}× > iLvl25Std=${white25.toFixed(2)}× < iLvl25Brass=${brass25.toFixed(2)}× · Ranges: Flak=${flakRange}px < Arc=${arcRange}px < Rivet=${rivetRange}px < Lance=${lanceRange}px · Stage1-2PairSynergies=${scriptedProf.activeSynergyCount}/2`,
+    });
+  }
+
+  // Assertion 43: Sawtooth Rebalance, Piercing Tip Trade-off, Buffed On-Bounce, & Act 5+ Parity/Boss Cycling
+  {
+    const sawBp = MODULE_BLUEPRINTS.sawtooth_disc;
+    const prcBp = MODULE_BLUEPRINTS.piercing_nose;
+    const bncBp = MODULE_BLUEPRINTS.on_bounce_trigger;
+
+    const sawRebalancedOk =
+      (sawBp.baseDamage ?? 99) <= 17 &&
+      (sawBp.attackSpeedMult ?? 1) <= 0.58 &&
+      (sawBp.basePierce ?? 9) === 1 &&
+      (sawBp.baseBounces ?? 9) === 2 &&
+      (sawBp.lifetime ?? 9) <= 1.85;
+
+    const modMetaOk =
+      (prcBp.damageMult ?? 1) < 1.0 &&
+      (bncBp.triggerDamageMult ?? 0) >= 1.1;
+
+    // Act 4-4 (Lv 40) -> Act 5-1 (Lv 41) monotonic enemy HP parity (no Act 1 base HP regression)
+    const imp44 = getCanonicalEnemyHp('hell_imp', 40, false, false);
+    const tabby51 = getCanonicalEnemyHp('tabby_scout', 41, false, false);
+    const purr44 = getCanonicalEnemyHp('boss_purrdition', 40, false, false);
+    const baron51 = getCanonicalEnemyHp('boss_zeppelin', 41, false, false);
+    const baron54 = getCanonicalEnemyHp('boss_zeppelin', 50, false, false);
+    const act5ParityOk = tabby51 > imp44 && baron51 > purr44 && baron54 > purr44 * 2.0;
+
+    // Act 5 Boss grading cycles back to Baron Mk.2 (2350 base vs 2450 Purr-dition) and evaluates cleanly
+    const kit5 = buildDevBTierKitForAct(5);
+    const plan5 = compileCastPlan(kit5.weapons[0], kit5.openSlots);
+    const eval52 = evaluateBuildForAct(plan5, kit5.weapons[0], 5, 2);
+    const expectedBaron52Hp = getCanonicalEnemyHp('boss_zeppelin', 44, false, false);
+    const expectedTarget52 = Math.max(95, Math.round(expectedBaron52Hp / 28));
+    const act5GradingOk = eval52.targetSingleDps === expectedTarget52;
+
+    const ok = sawRebalancedOk && modMetaOk && act5ParityOk && act5GradingOk;
+    results.push({
+      name: 'Sawtooth Rebalance, Piercing Tip -4% Trade-off, On-Bounce Buff & Act 5+ Parity/Boss Cycling',
+      passed: ok,
+      detail: `SAW=${sawBp.baseDamage}dmg/${sawBp.attackSpeedMult}×/P${sawBp.basePierce}/B${sawBp.baseBounces}/${sawBp.lifetime}s · PRC=${prcBp.damageMult}× · BNC=${bncBp.triggerDamageMult}× · 4-4→5-1 HP: Imp(${imp44})<Tabby(${tabby51}), Purr(${purr44})<Baron5-1(${baron51})<Baron5-4(${baron54}) · 5-2 Target=${eval52.targetSingleDps} (${eval52.tier})`,
     });
   }
 

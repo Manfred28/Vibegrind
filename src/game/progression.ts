@@ -174,13 +174,26 @@ export function getCanonicalEnemyHp(
   isElite = false,
   isMiniboss = false
 ): number {
-  const base = ENEMY_BASE_HP[kind];
+  let base = ENEMY_BASE_HP[kind];
   const scale = getEnemyHpScale(enemyLevel);
   const isActBoss =
     kind === 'boss_zeppelin' ||
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition';
+  // Act 5+ (Mk.2 looped biomes, Lv 41+): lift earlier-Act base HP to Act 4 parity so
+  // crossing from 4-4 into 5-1 escalates smoothly instead of dipping to Act 1 base HP.
+  if (enemyLevel >= 41) {
+    if (isActBoss) {
+      base = Math.max(base, 2350);
+    } else if (kind === 'tabby_scout' || kind === 'spider_skitter' || kind === 'magma_lynx') {
+      base = Math.max(base, 76);
+    } else if (kind === 'calico_bomber' || kind === 'spider_weaver' || kind === 'magma_tortie') {
+      base = Math.max(base, 138);
+    } else if (kind === 'siamese_sniper' || kind === 'spider_fang' || kind === 'magma_caracal') {
+      base = Math.max(base, 98);
+    }
+  }
   if (isMiniboss && !isActBoss) {
     // Substantially beefy Miniboss duels (~8.2× mob HP, floored at 660 base HP at Lv 1)
     return Math.round(Math.max(base * 8.2, 660) * scale);
@@ -207,7 +220,7 @@ export const ENEMY_DROP_RATES = {
   elite: 0.145,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
-  boss_bonus: 0.34,
+  boss_bonus: 0.32,
 } as const;
 
 /**
@@ -229,8 +242,8 @@ export function getWaveDropDensityScale(waveNum: number): number {
  */
 export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number {
   if (dropsSoFarThisStage <= 0) return 1.0;
-  if (dropsSoFarThisStage === 1) return 0.48;
-  return 0.16;
+  if (dropsSoFarThisStage === 1) return 0.44;
+  return 0.14;
 }
 
 export const ACT_BOSS_CHASE_CHANCE = 0.45;

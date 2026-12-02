@@ -1320,7 +1320,7 @@ function simulateStage(
       const s = world.runeSeals[i];
       s.age += dt;
       if (s.isBoneCage) {
-        if (s.age >= 0.65 && s.age < s.duration && p.invulnTimer <= 0) {
+        if (s.age >= 0.48 && s.age < s.duration && p.invulnTimer <= 0) {
           const dx = p.x - s.x;
           const dy = p.y - s.y;
           const dist = Math.hypot(dx, dy);
