@@ -33,7 +33,7 @@ This roadmap sequences the next several development sessions so each milestone l
 3. **Curated 6-Slot Bazaar Shelf & Special Deals**
    - 50% Weapon Chassis slot (strictly obeying `iLvl <= areaLevel`) + Projectiles, Support Modules, and Power Cubes rolling up to the current Act's ceiling (`actMax`), with 1 guaranteed Ace-Grade Chase per shelf, a stage-escalating chance for 1 highlighted **Special Deal · Next-Act Import** non-weapon (`[actMax+1, actMax+4]`), and 1 paid shelf restock per visit.
    - Paired with a modest trim to overall weapon drop weights (`~1–3` weapons/Act) and bespoke painted art (`baron_bazaar_backdrop` with twinkling gold coin glints + `baron_cracked_barge`).
-4. **Deferred to Later Pass**: Lightweight **1930s Radio Chatter** dialogue overlay & Shopkeep/Boss portraits (will pair cleanly with the Session 3–4 Boss Rework).
+4. **1930s Cockpit Radio Chatter, Broken-Compass Story Arc & Portraits *(Shipped — 2026-12-03)***: Added non-obstructive click-through bottom-right cockpit radio overlay (auto-advancing with pause-aware reading timer and `X` dismiss), humorous broken-compass Act 1–4 intros & repeat-farm quips, Act Boss intro/phase/defeat banter (minibosses excluded), Gilded Baron in-flight & live reactive Bazaar merchant speech, max-1-per-stage exceptional drop quips, and 5 bespoke painted 1930s gouache Boss & Merchant portraits.
 
 ---
 

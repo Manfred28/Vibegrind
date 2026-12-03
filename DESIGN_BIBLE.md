@@ -170,6 +170,7 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | Defense Power Cubes (Armor, Evasion, Shield, Hull) | `./src/assets/images/cube_{armor_plate,evasion_gyro,shield_coil,hull_frame}_v2_17962181*.jpg` | 1:1 | Isometric Icon |
 | Gilded Baron Bazaar Backdrop | `./src/assets/images/baron_bazaar_backdrop_1796303224782.jpg` | 16:9 | Modal Hero |
 | Cracked Gilded Baron Cargo Barge | `./src/assets/images/baron_cracked_barge_1796303223276.jpg` | 1:1 | Top-Down Dock |
+| Boss & Merchant Radio Portraits (5) | `./src/assets/images/portrait_{baron_whiskers,arachne_silk,ignis_vulcan,lord_purrdition,gilded_baron}_*.jpg` | 1:1 | Portrait |
 
 ### 4.4 Living Asset Quality Register *(Mandatory Honest Evaluation)*
 
@@ -202,7 +203,9 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | **Category / Drop-Bias Micro-Icons** | Generic `lucide-react` glyphs (`ItemTypeIcon.tsx`) | **C+** | Works cleanly at 12–14px for `+Weapons` / `+Modules` / `+Defense` / `+Boss` stage tags and filter tabs, but uses stock library icons rather than custom aviation emblems. |
 | **In-World Loot Crates & Pickups** | Procedural Canvas diamonds/boxes (`renderer.ts`) with countdown rings | **C** | Readable rarity color and urgency arc at 60fps, but visually basic compared to painted units and cubes; would benefit from painted supply-crate / parachute sprites. |
 | **Combat VFX (Explosions, Fire/Vortex Zones, Hit Sparks)** | Procedural Canvas particles, rings & under-layer decals (`renderer.ts`) | **C+** | Strictly honors under-layer clarity and 60fps pooling, but explosions and enemy deaths lack biome-specific animation flair and painterly smoke/flame sheets. |
-| **Audio & SFX** | Procedural WebAudio synthesizer (`audio.ts`, incl. coin clink & Bazaar chime/restock) | **C+** | Zero-dependency, responsive tactile cues for firing, crits, pickups, phase shifts, salvage coins, and Bazaar dock/restock; no layered acoustic foley or biome music tracks yet. |
+| **Boss & Merchant Radio Portraits (5)** | 5 painted 1:1 gouache portraits (`portrait_baron_whiskers_*`, `portrait_arachne_silk_*`, `portrait_ignis_vulcan_*`, `portrait_lord_purrdition_*`, `portrait_gilded_baron_*`) | **A** | Cohesive 1930s gouache & bold ink linework matching Barnaby's pilot portrait; expressive villain & merchant character with tight crop framing and resilient monogram fallbacks. Single static expression per character (no talking/angry facial variants yet). |
+| **Cockpit Radio Chatter HUD & Bazaar Speech Strip** | Click-through bottom-right cockpit overlay (`RadioChatterOverlay.tsx`) + live Bazaar header strip | **A-** | Clean translucent brass-framed transceiver layout that stays out of combat sightlines, auto-advances with pause-aware reading timer, and dismisses via `X`; static portrait frame without animated analog waveform/VU meter yet. |
+| **Audio & SFX** | Procedural WebAudio synthesizer (`audio.ts`, incl. coin clink, Bazaar chime/restock & 1930s radio static/chirp cues) | **C+** | Zero-dependency, responsive tactile cues for firing, crits, pickups, phase shifts, salvage coins, Bazaar dock/restock, and speaker-pitched radio squelch chirps; no layered acoustic foley or biome music tracks yet. |
 
 ---
 

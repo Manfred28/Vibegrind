@@ -41,6 +41,7 @@ export default function App() {
     markDefenseTutorialCompleted,
     dismissFarmingTip,
     toggleTelemetry,
+    toggleRadioChatter,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
@@ -108,12 +109,16 @@ export default function App() {
   const run = useWinghoundEngine({
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
+    radioChatterEnabled: saved.radioChatterEnabled,
     castPlan: loadout.castPlan,
+    equippedWeapon: loadout.equippedWeapon,
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
     baronSeenInActs: loadout.baronSeenInActs,
     baronDryStagesInAct: loadout.baronDryStagesInAct,
+    seenChatterIds: loadout.seenChatterIds,
+    markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
     toggleAutoAim,
@@ -303,10 +308,12 @@ export default function App() {
             isTouchDevice={run.isTouchDevice}
             visualSettings={visualSettings}
             telemetryEnabled={saved.telemetryEnabled}
+            radioChatterEnabled={saved.radioChatterEnabled}
             onToggleMute={toggleMute}
             onToggleProjectileOutlines={toggleProjectileOutlines}
             onChangePlayerOpacity={changePlayerOpacity}
             onToggleTelemetry={toggleTelemetry}
+            onToggleRadioChatter={toggleRadioChatter}
           />
         </div>
       )}
@@ -370,7 +377,6 @@ export default function App() {
         run.phase === 'PAUSED') && (
         <HudOverlay
           hud={run.hud}
-          brassScrip={loadout.brassScrip}
           weapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}
           castPlan={loadout.castPlan}
@@ -380,15 +386,11 @@ export default function App() {
           isTouchDevice={run.isTouchDevice}
           touchFocus={run.touchFocus}
           toasts={run.toasts}
-          visualSettings={visualSettings}
           onOpenHangar={handleOpenHangarMidRun}
           onOpenBazaar={run.bazaarSession ? run.openBazaar : undefined}
           onAdvanceBazaarWave={run.advanceWaveFromBazaar}
           onTogglePause={run.togglePause}
           onToggleMute={toggleMute}
-          onToggleAutoAim={toggleAutoAim}
-          onToggleProjectileOutlines={toggleProjectileOutlines}
-          onChangePlayerOpacity={changePlayerOpacity}
           onToggleTouchFocus={run.toggleTouchFocus}
           onFinishBossLootEarly={run.finishBossLootEarly}
           showTutorial={showStageOneTutorial}
@@ -398,6 +400,8 @@ export default function App() {
             (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
           }
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          activeChatter={run.activeChatter}
+          onDismissChatter={run.dismissChatter}
         />
       )}
 
@@ -461,6 +465,10 @@ export default function App() {
           visualSettings={visualSettings}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}
+          autoAimEnabled={saved.autoAimEnabled}
+          onToggleAutoAim={toggleAutoAim}
+          radioChatterEnabled={saved.radioChatterEnabled}
+          onToggleRadioChatter={toggleRadioChatter}
           onClose={run.closeHangar}
           launchLabel={`Launch ${run.currentSelectedStage.code}`}
           onLaunchSortie={
@@ -487,6 +495,10 @@ export default function App() {
           visualSettings={visualSettings}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}
+          autoAimEnabled={saved.autoAimEnabled}
+          onToggleAutoAim={toggleAutoAim}
+          radioChatterEnabled={saved.radioChatterEnabled}
+          onToggleRadioChatter={toggleRadioChatter}
           onResume={run.phase === 'PAUSED' ? run.togglePause : undefined}
           onNextStage={
             run.phase === 'VICTORY' ? run.launchNextStage : undefined

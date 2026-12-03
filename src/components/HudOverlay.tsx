@@ -1,5 +1,4 @@
-import { Crosshair, Eye, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { Crosshair, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
 import {
   CastPlan,
   HudSnapshot,
@@ -7,19 +6,18 @@ import {
   PickupToast,
   RARITY_META,
   SortieMode,
-  VisualSettings,
   WeaponItem,
 } from '../game/types';
 import { BrassScripIcon } from './BrassScripIcon';
 import { ModuleIcon } from './hangar/ModuleIcon';
 import { WeaponIcon } from './hangar/WeaponIcon';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { RadioChatterOverlay } from './RadioChatterOverlay';
 import { SkyEventIcon } from './SkyEventIcon';
-import { VisualClarityControls } from './VisualClarityControls';
+import type { ActiveRadioDisplay } from '../hooks/useRadioChatter';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
-  brassScrip: number;
   weapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
   castPlan: CastPlan;
@@ -29,26 +27,23 @@ interface HudOverlayProps {
   isTouchDevice: boolean;
   touchFocus: boolean;
   toasts: PickupToast[];
-  visualSettings: VisualSettings;
   onOpenHangar: () => void;
   onOpenBazaar?: () => void;
   onAdvanceBazaarWave?: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
-  onToggleAutoAim: () => void;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
   onToggleTouchFocus: () => void;
   onFinishBossLootEarly: () => void;
   showTutorial?: boolean;
   onSkipTutorial?: () => void;
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
+  activeChatter: ActiveRadioDisplay | null;
+  onDismissChatter: () => void;
 }
 
 export function HudOverlay({
   hud,
-  brassScrip,
   weapon,
   openSlots,
   castPlan,
@@ -58,25 +53,20 @@ export function HudOverlay({
   isTouchDevice,
   touchFocus,
   toasts,
-  visualSettings,
   onOpenHangar,
   onOpenBazaar,
   onAdvanceBazaarWave,
   onTogglePause,
   onToggleMute,
-  onToggleAutoAim,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
   onToggleTouchFocus,
   onFinishBossLootEarly,
   showTutorial = false,
   onSkipTutorial,
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
+  activeChatter,
+  onDismissChatter,
 }: HudOverlayProps) {
-  const [showVisuals, setShowVisuals] = useState(false);
-  const hasCustomVisuals =
-    visualSettings.projectileOutlines || visualSettings.playerProjectileOpacity < 0.99;
 
   const hpPct = hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
   const esPct =
@@ -486,14 +476,6 @@ export function HudOverlay({
 
           {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile, compact on desktop) */}
           <div className="pointer-events-auto relative flex items-center gap-1 sm:gap-1.5 shrink-0">
-            <div
-              title="Brass Scrip balance"
-              className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border border-[#D4A048]/35 text-[11px] font-mono-tabular font-semibold text-[#FDE047]"
-            >
-              <BrassScripIcon size={13} />
-              <span>{brassScrip.toLocaleString()}</span>
-            </div>
-
             <button
               type="button"
               onClick={onOpenHangar}
@@ -514,46 +496,6 @@ export function HudOverlay({
 
             <button
               type="button"
-              onClick={onToggleAutoAim}
-              aria-pressed={autoAimEnabled}
-              title={
-                autoAimEnabled
-                  ? 'Auto-Aim Active (press Q to switch to manual cursor aim)'
-                  : 'Manual Aim (press Q to enable predictive Auto-Aim)'
-              }
-              className={`min-h-[44px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                autoAimEnabled
-                  ? 'border-[#F5B041]/85 text-[#F5B041] bg-[#241B0E]/82'
-                  : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
-              }`}
-            >
-              <Crosshair className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">
-                {autoAimEnabled ? 'Auto-Aim' : 'Aim'}
-              </span>
-              {!isTouchDevice && (
-                <span className="hidden md:inline text-[#9AA5B8]">(Q)</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowVisuals((prev) => !prev)}
-              aria-label="Bullet outlines and opacity settings"
-              aria-expanded={showVisuals}
-              title="Bullet Outlines & Player Shot Opacity"
-              className={`min-h-[44px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                showVisuals || hasCustomVisuals
-                  ? 'border-emerald-400/75 text-emerald-300'
-                  : 'border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6]'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">Visuals</span>
-            </button>
-
-            <button
-              type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               className="flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border border-[#333A48] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
@@ -569,30 +511,6 @@ export function HudOverlay({
             >
               <Pause className="w-3.5 h-3.5" />
             </button>
-
-            {showVisuals && (
-              <div className="absolute right-0 top-full mt-1.5 w-[272px] sm:w-[290px] rounded-xl bg-[#111622]/96 border border-[#D4A048]/45 shadow-2xl shadow-black/70 p-3.5 z-30">
-                <div className="flex items-center justify-between gap-2 pb-2 mb-2.5 border-b border-[#252D3D]">
-                  <span className="text-xs font-semibold text-[#F5B041]">
-                    Bullet Visuals
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowVisuals(false)}
-                    className="text-[11px] text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
-                  >
-                    Done
-                  </button>
-                </div>
-                <VisualClarityControls
-                  settings={visualSettings}
-                  onToggleOutlines={onToggleProjectileOutlines}
-                  onChangeOpacity={onChangePlayerOpacity}
-                  compact
-                  idPrefix="hud"
-                />
-              </div>
-            )}
           </div>
         </div>
 
@@ -604,108 +522,115 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* BOTTOM BAR: Compact Weapon Chain Strip (Desktop) + Touch Focus Toggle & Pending Spoils */}
-      <div className="flex items-end justify-between gap-2">
-        {/* Bottom-Left: Compact Weapon Chain Strip on desktop/tablet */}
-        <div className="hidden md:block bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#D4A048]/25 rounded-md px-2.5 py-1.5 max-w-[490px]">
-          <div className="flex items-center justify-between gap-2.5 mb-1">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <WeaponIcon archetypeId={weapon.archetypeId} size={18} />
-              <span className={`text-[11px] font-semibold truncate ${weaponMeta.textClass}`}>
-                {weapon.name}
-              </span>
-              <ItemLevelBadge level={weapon.itemLevel} size="xs" />
-              <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
-              <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
-                {(1 / castPlan.fireInterval).toFixed(1)}/s
-              </span>
+      {/* BOTTOM BAR: Compact Weapon Chain Strip (Left) & Toasts / Radio Chatter / Pending Spoils (Right) */}
+      <div className="relative flex items-end justify-between gap-2">
+        {/* Bottom-Left: Weapon Chain Strip (md+) & Quiet Mobile Status Strip (<md) */}
+        <div className="min-w-0">
+          {/* Desktop/Tablet Compact Weapon Chain Strip */}
+          <div className="hidden md:block bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#D4A048]/25 rounded-md px-2.5 py-1.5 max-w-[490px]">
+            <div className="flex items-center justify-between gap-2.5 mb-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <WeaponIcon archetypeId={weapon.archetypeId} size={18} />
+                <span className={`text-[11px] font-semibold truncate ${weaponMeta.textClass}`}>
+                  {weapon.name}
+                </span>
+                <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+                <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
+                <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                  {(1 / castPlan.fireInterval).toFixed(1)}/s
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                {hud.webSlowed && (
+                  <span className="text-purple-300 font-semibold">WEBBED</span>
+                )}
+                {autoAimEnabled && (
+                  <span className="text-[#F5B041] font-semibold">AUTO</span>
+                )}
+                {hud.focusActive && (
+                  <span className="text-sky-300 font-semibold">FOCUS</span>
+                )}
+                <span>{hud.activePlayerBullets} shots</span>
+                {hud.overchargeEvents > 0 && (
+                  <span className="text-emerald-300">OC×{hud.overchargeEvents}</span>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
-              {hud.webSlowed && (
-                <span className="text-purple-300 font-semibold">WEBBED</span>
-              )}
-              {autoAimEnabled && (
-                <span className="text-[#F5B041] font-semibold">AUTO</span>
-              )}
-              {hud.focusActive && (
-                <span className="text-sky-300 font-semibold">FOCUS</span>
-              )}
-              <span>{hud.activePlayerBullets} shots</span>
-              {hud.overchargeEvents > 0 && (
-                <span className="text-emerald-300">OC×{hud.overchargeEvents}</span>
-              )}
+
+            <div className="flex items-center gap-1">
+              {Array.from({ length: weapon.totalSlots }).map((_, idx) => {
+                const locked = weapon.lockedSlots[idx];
+                const mod = locked ?? openSlots[idx] ?? null;
+                const depth = castPlan.slotDepths[idx] ?? 0;
+                const isActiveBlock =
+                  castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
+
+                return (
+                  <div
+                    key={idx}
+                    title={mod ? `${mod.name} (iLvl ${mod.itemLevel})` : `Empty slot #${idx + 1}`}
+                    className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors ${
+                      mod
+                        ? isActiveBlock
+                          ? 'bg-[#D4A048]/25 border-[#F5B041] text-[#FFFBEB]'
+                          : depth > 0
+                            ? 'bg-sky-950/55 border-sky-400/50 text-sky-200'
+                            : 'bg-[#1A2130]/85 border-[#475569]/80 text-[#E2E8F0]'
+                        : 'bg-[#0F141F]/65 border-[#283142]/80 text-[#475569]'
+                    }`}
+                  >
+                    {mod ? (
+                      <>
+                        <ModuleIcon module={mod} size={18} framed={false} />
+                        <div className="flex items-center gap-0.5 leading-none mt-0.5">
+                          <span className="font-semibold text-[8px]">
+                            {mod.shortCode}
+                          </span>
+                          {depth > 0 && (
+                            <span className="text-[7px] text-sky-300">T{depth}</span>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="font-semibold">—</span>
+                    )}
+                    {locked && (
+                      <Lock className="w-2 h-2 text-[#D4A048] absolute top-0.5 right-0.5" />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
-            {Array.from({ length: weapon.totalSlots }).map((_, idx) => {
-              const locked = weapon.lockedSlots[idx];
-              const mod = locked ?? openSlots[idx] ?? null;
-              const depth = castPlan.slotDepths[idx] ?? 0;
-              const isActiveBlock =
-                castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
-
-              return (
-                <div
-                  key={idx}
-                  title={mod ? `${mod.name} (iLvl ${mod.itemLevel})` : `Empty slot #${idx + 1}`}
-                  className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors ${
-                    mod
-                      ? isActiveBlock
-                        ? 'bg-[#D4A048]/25 border-[#F5B041] text-[#FFFBEB]'
-                        : depth > 0
-                          ? 'bg-sky-950/55 border-sky-400/50 text-sky-200'
-                          : 'bg-[#1A2130]/85 border-[#475569]/80 text-[#E2E8F0]'
-                      : 'bg-[#0F141F]/65 border-[#283142]/80 text-[#475569]'
-                  }`}
-                >
-                  {mod ? (
-                    <>
-                      <ModuleIcon module={mod} size={18} framed={false} />
-                      <div className="flex items-center gap-0.5 leading-none mt-0.5">
-                        <span className="font-semibold text-[8px]">
-                          {mod.shortCode}
-                        </span>
-                        {depth > 0 && (
-                          <span className="text-[7px] text-sky-300">T{depth}</span>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <span className="font-semibold">—</span>
-                  )}
-                  {locked && (
-                    <Lock className="w-2 h-2 text-[#D4A048] absolute top-0.5 right-0.5" />
-                  )}
-                </div>
-              );
-            })}
+          {/* Mobile Left-Zone Quiet Status Strip */}
+          <div className="md:hidden absolute left-0 bottom-0 flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#CBD5E1]/90 bg-[#0B101B]/68 border border-[#333A48]/70 rounded-md px-2 py-1">
+            <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+            <span aria-hidden="true" className="text-[#64748B]">·</span>
+            <span>Drops {hud.lootCollectedCount}</span>
+            {hud.dropsOnField > 0 && (
+              <>
+                <span aria-hidden="true" className="text-[#64748B]">·</span>
+                <span className="text-amber-300 font-semibold">
+                  {hud.dropsOnField} in sky
+                </span>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Mobile Left-Zone Quiet Status Strip */}
-        <div className="md:hidden flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#CBD5E1]/90 bg-[#0B101B]/68 border border-[#333A48]/70 rounded-md px-2 py-1">
-          <ItemLevelBadge level={weapon.itemLevel} size="xs" />
-          <span aria-hidden="true" className="text-[#64748B]">·</span>
-          <span>Drops {hud.lootCollectedCount}</span>
-          {hud.dropsOnField > 0 && (
-            <>
-              <span aria-hidden="true" className="text-[#64748B]">·</span>
-              <span className="text-amber-300 font-semibold">
-                {hud.dropsOnField} in sky
-              </span>
-            </>
-          )}
-        </div>
-
-        {/* Bottom-Right: Pickup Toasts + Pending Spoils Counter + Touch Focus Toggle */}
-        <div className="flex flex-col items-end gap-1.5 max-w-[300px]">
+        {/* Bottom-Right: Pickup Toasts + Radio Chatter + Pending Spoils Counter / Touch Focus */}
+        <div
+          className={`flex flex-col items-end gap-1.5 ml-auto min-w-0 max-w-[calc(100vw-16px)] sm:max-w-[412px] ${
+            !isTouchDevice ? 'max-md:pb-8' : ''
+          }`}
+        >
           {toasts.slice(-2).map((t) => {
             const meta = RARITY_META[t.rarity];
             return (
               <div
                 key={t.id}
-                className="bg-[#0B101B]/85 border border-[#D4A048]/30 rounded-md px-2 py-1 text-[10.5px] sm:text-[11px] flex items-center gap-1.5"
+                className="max-w-[300px] bg-[#0B101B]/85 border border-[#D4A048]/30 rounded-md px-2 py-1 text-[10.5px] sm:text-[11px] flex items-center gap-1.5"
               >
                 <span className={`font-semibold shrink-0 ${meta.textClass}`}>
                   {t.kind === 'weapon'
@@ -728,6 +653,14 @@ export function HudOverlay({
               </div>
             );
           })}
+
+          {activeChatter && (
+            <RadioChatterOverlay
+              chatter={activeChatter}
+              isTouchDevice={isTouchDevice}
+              onDismiss={onDismissChatter}
+            />
+          )}
 
           <div className="flex items-center gap-2">
             {/* Desktop Drops Counter */}

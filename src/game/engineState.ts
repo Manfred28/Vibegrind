@@ -542,6 +542,18 @@ export interface EngineCallbacks {
     areaLevel: number;
     scripPurse: number;
   }) => void;
+  onBaronSpawned?: () => void;
+  onBaronEscaped?: () => void;
+  onBossSpawned?: (payload: {
+    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+  }) => void;
+  onBossPhaseShift?: (payload: {
+    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    phase: 2 | 3;
+  }) => void;
+  onBossDefeated?: (payload: {
+    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+  }) => void;
   onOpenBazaarRequested?: () => void;
 }
 

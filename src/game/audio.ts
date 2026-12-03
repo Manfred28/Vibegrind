@@ -570,6 +570,60 @@ class SoundEngine {
       osc.stop(start + 0.16);
     });
   }
+
+  public playRadioChirp(
+    pitchHz = 620,
+    voice: 'hero' | 'boss' | 'merchant' = 'hero'
+  ): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Brief warm bandpass-filtered static burst (~55ms)
+    const sampleRate = this.ctx.sampleRate;
+    const burstLen = Math.max(1, Math.floor(sampleRate * 0.055));
+    const noiseBuf = this.ctx.createBuffer(1, burstLen, sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < burstLen; i += 1) {
+      const env = Math.sin((i / burstLen) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env * 0.35;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.Q.setValueAtTime(2.4, now);
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.06, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(now);
+
+    // Subtle vintage cockpit comm chirp pitched by speaker archetype
+    const notes =
+      voice === 'boss'
+        ? [pitchHz * 1.12, pitchHz * 0.86]
+        : voice === 'merchant'
+          ? [pitchHz, pitchHz * 1.25]
+          : [pitchHz * 0.92, pitchHz * 1.14];
+
+    notes.forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + 0.018 + idx * 0.042;
+      osc.type = voice === 'boss' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.065, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.055);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.062);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -27,6 +27,7 @@ function loadSavedProgress(): SavedProgress {
     defenseTutorialCompleted: false,
     farmingTipDismissed: false,
     telemetryEnabled: true,
+    radioChatterEnabled: true,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -44,6 +45,10 @@ function loadSavedProgress(): SavedProgress {
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       telemetryEnabled:
         typeof parsed.telemetryEnabled === 'boolean' ? parsed.telemetryEnabled : true,
+      radioChatterEnabled:
+        typeof parsed.radioChatterEnabled === 'boolean'
+          ? parsed.radioChatterEnabled
+          : true,
     };
   } catch {
     return defaults;
@@ -117,6 +122,9 @@ export function loadCampaignSave(): CampaignSaveState | null {
         !Array.isArray(parsed.baronDryStagesInAct)
           ? (parsed.baronDryStagesInAct as Record<number, number>)
           : {},
+      seenChatterIds: Array.isArray(parsed.seenChatterIds)
+        ? parsed.seenChatterIds.filter((s): s is string => typeof s === 'string')
+        : [],
     };
   } catch {
     return null;
@@ -235,6 +243,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleRadioChatter = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, radioChatterEnabled: !prev.radioChatterEnabled };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   return {
     saved,
     visualSettings,
@@ -247,5 +263,6 @@ export function useSavedProgress() {
     markDefenseTutorialCompleted,
     dismissFarmingTip,
     toggleTelemetry,
+    toggleRadioChatter,
   };
 }

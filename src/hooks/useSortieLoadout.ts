@@ -60,6 +60,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     brassScrip: 0,
     baronSeenInActs: [],
     baronDryStagesInAct: {},
+    seenChatterIds: [],
   };
 }
 
@@ -104,6 +105,9 @@ export function useSortieLoadout() {
   const [baronDryStagesInAct, setBaronDryStagesInAct] = useState<
     Record<number, number>
   >(initialLoaded.state.baronDryStagesInAct);
+  const [seenChatterIds, setSeenChatterIds] = useState<string[]>(
+    initialLoaded.state.seenChatterIds ?? []
+  );
 
   // Permanent Campaign Inventory (auto-saved to localStorage)
   const [weapons, setWeapons] = useState<WeaponItem[]>(initialLoaded.state.weapons);
@@ -181,6 +185,7 @@ export function useSortieLoadout() {
       brassScrip,
       baronSeenInActs,
       baronDryStagesInAct,
+      seenChatterIds,
     });
   }, [
     hasSavedCampaign,
@@ -201,6 +206,7 @@ export function useSortieLoadout() {
     brassScrip,
     baronSeenInActs,
     baronDryStagesInAct,
+    seenChatterIds,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -217,6 +223,11 @@ export function useSortieLoadout() {
     const cfg = getStageById(stageId);
     setSelectedAct(cfg.actNumber);
     setSelectedStageId(cfg.id);
+  }, []);
+
+  const markChatterSeen = useCallback((chatterId: string) => {
+    setSeenChatterIds((prev) => (prev.includes(chatterId) ? prev : [...prev, chatterId]));
+    setHasSavedCampaign(true);
   }, []);
 
   // --- IMMEDIATE LOOT COLLECTION (KEPT PERMANENTLY & EQUIPPABLE MID-STAGE) ---
@@ -297,6 +308,7 @@ export function useSortieLoadout() {
     setBrassScrip(0);
     setBaronSeenInActs([]);
     setBaronDryStagesInAct({});
+    setSeenChatterIds([]);
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
@@ -738,6 +750,8 @@ export function useSortieLoadout() {
     brassScrip,
     baronSeenInActs,
     baronDryStagesInAct,
+    seenChatterIds,
+    markChatterSeen,
     markCampaignActive,
     selectAct,
     selectStage,

@@ -17,10 +17,12 @@ interface TitleScreenProps {
   isTouchDevice: boolean;
   visualSettings: VisualSettings;
   telemetryEnabled: boolean;
+  radioChatterEnabled: boolean;
   onToggleMute: () => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
   onToggleTelemetry: () => void;
+  onToggleRadioChatter: () => void;
 }
 
 const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jpg';
@@ -38,10 +40,12 @@ export function TitleScreen({
   isTouchDevice,
   visualSettings,
   telemetryEnabled,
+  radioChatterEnabled,
   onToggleMute,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
   onToggleTelemetry,
+  onToggleRadioChatter,
 }: TitleScreenProps) {
   const [showVisuals, setShowVisuals] = useState(false);
   const [confirmNewCampaign, setConfirmNewCampaign] = useState(false);
@@ -112,6 +116,29 @@ export function TitleScreen({
                 compact
                 idPrefix="title"
               />
+              <div className="pt-3 border-t border-[#242E42] flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[#E2E8F0]">
+                    Radio Chatter
+                  </div>
+                  <div className="text-[10px] text-[#9AA5B8] leading-snug">
+                    Act story, boss &amp; drop banter (X to dismiss)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={radioChatterEnabled}
+                  onClick={onToggleRadioChatter}
+                  className={`px-2.5 py-1 rounded-md border text-[11px] font-mono-tabular font-semibold transition-colors cursor-pointer shrink-0 ${
+                    radioChatterEnabled
+                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                      : 'bg-[#182030] border-[#32405B] text-[#9AA5B8]'
+                  }`}
+                >
+                  {radioChatterEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
               <div className="pt-3 border-t border-[#242E42] flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-[#E2E8F0]">

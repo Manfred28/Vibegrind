@@ -16,6 +16,14 @@ import { BASE_HULL_HP } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import {
+  evaluateExceptionalDropChatter,
+  getActIntroChatter,
+  getBaronFlightChatter,
+  getBossDefeatChatter,
+  getBossIntroChatter,
+  getBossPhaseChatter,
+} from '../game/radioChatter';
+import {
   CastPlan,
   CompiledDefenseProfile,
   GamePhase,
@@ -25,7 +33,9 @@ import {
   RunStats,
   SortieMode,
   VisualSettings,
+  WeaponItem,
 } from '../game/types';
+import { useRadioChatter } from './useRadioChatter';
 
 const INITIAL_HUD: HudSnapshot = {
   hp: BASE_HULL_HP,
@@ -85,12 +95,16 @@ const INITIAL_STATS: RunStats = {
 export interface UseWinghoundEngineParams {
   visualSettings: VisualSettings;
   autoAimEnabled: boolean;
+  radioChatterEnabled: boolean;
   castPlan: CastPlan;
+  equippedWeapon: WeaponItem;
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
+  seenChatterIds: string[];
+  markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
   toggleAutoAim: () => void;
@@ -118,12 +132,16 @@ export interface UseWinghoundEngineParams {
 export function useWinghoundEngine({
   visualSettings,
   autoAimEnabled,
+  radioChatterEnabled,
   castPlan,
+  equippedWeapon,
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
   baronSeenInActs,
   baronDryStagesInAct,
+  seenChatterIds,
+  markChatterSeen,
   recordHighScores,
   toggleMute,
   toggleAutoAim,
@@ -187,6 +205,34 @@ export function useWinghoundEngine({
   const isTouchDeviceRef = useRef(isTouchDevice);
   isTouchDeviceRef.current = isTouchDevice;
   const telemetryLoggedForStageRef = useRef(false);
+  const seenChatterIdsRef = useRef(seenChatterIds);
+  seenChatterIdsRef.current = seenChatterIds;
+  const markChatterSeenRef = useRef(markChatterSeen);
+  markChatterSeenRef.current = markChatterSeen;
+  const equippedWeaponRef = useRef(equippedWeapon);
+  equippedWeaponRef.current = equippedWeapon;
+  const exceptionalDropQuippedRef = useRef(false);
+  const actIntroTimerRef = useRef<number | null>(null);
+
+  const radio = useRadioChatter({
+    enabled: radioChatterEnabled,
+    isTicking: phase === 'PLAYING',
+  });
+  const enqueueChatterRef = useRef(radio.enqueueChatter);
+  enqueueChatterRef.current = radio.enqueueChatter;
+  const clearChatterRef = useRef(radio.clearChatter);
+  clearChatterRef.current = radio.clearChatter;
+
+  const cancelPendingActIntro = useCallback(() => {
+    if (actIntroTimerRef.current !== null) {
+      window.clearTimeout(actIntroTimerRef.current);
+      actIntroTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => cancelPendingActIntro();
+  }, [cancelPendingActIntro]);
 
   // Sync visual clarity settings into engine immediately
   useEffect(() => {
@@ -239,6 +285,43 @@ export function useWinghoundEngine({
             timestamp: Date.now(),
           },
         ]);
+
+        const itemLevel =
+          payload.kind === 'weapon'
+            ? payload.weapon.itemLevel
+            : payload.kind === 'module'
+              ? payload.module.itemLevel
+              : payload.kind === 'cube'
+                ? payload.cube.itemLevel
+                : activeStageRef.current.areaLevel + 5;
+        const rarity =
+          payload.kind === 'weapon'
+            ? payload.weapon.rarity
+            : payload.kind === 'module'
+              ? payload.module.rarity
+              : payload.kind === 'cube'
+                ? payload.cube.rarity
+                : 'mythic';
+
+        const dropChatter = evaluateExceptionalDropChatter({
+          kind: payload.kind,
+          rarity,
+          itemLevel,
+          stageAreaLevel: activeStageRef.current.areaLevel,
+          equippedWeaponIlvl: equippedWeaponRef.current.itemLevel,
+          equippedWeaponSlots: equippedWeaponRef.current.totalSlots,
+          weaponSlots:
+            payload.kind === 'weapon' ? payload.weapon.totalSlots : undefined,
+          alreadyQuippedThisStage: exceptionalDropQuippedRef.current,
+          seenChatterIds: seenChatterIdsRef.current,
+        });
+        if (dropChatter) {
+          exceptionalDropQuippedRef.current = true;
+          if (dropChatter.markSeenId) {
+            markChatterSeenRef.current(dropChatter.markSeenId);
+          }
+          enqueueChatterRef.current(dropChatter.transmission);
+        }
       },
       onGameOver: (stats) => {
         // Shot down mid-stage: all collected drops remain permanently in Hangar
@@ -255,6 +338,8 @@ export function useWinghoundEngine({
             })
           );
         }
+        cancelPendingActIntro();
+        clearChatterRef.current();
         setBazaarSession(null);
         setEndStats(stats);
         recordHighScores(stats);
@@ -275,17 +360,30 @@ export function useWinghoundEngine({
             })
           );
         }
+        cancelPendingActIntro();
+        clearChatterRef.current();
         setBazaarSession(null);
         recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('VICTORY');
       },
+      onBaronSpawned: () => {
+        const res = getBaronFlightChatter('arrival', seenChatterIdsRef.current);
+        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        enqueueChatterRef.current(res.transmission);
+      },
+      onBaronEscaped: () => {
+        const res = getBaronFlightChatter('escaped', seenChatterIdsRef.current);
+        enqueueChatterRef.current(res.transmission);
+      },
       onBaronDefeated: ({ actNumber, stageIndex, areaLevel, scripPurse }) => {
         addBrassScripRef.current(scripPurse);
         recordBaronSeenInActRef.current(actNumber);
         const session = generateBazaarSession(actNumber, stageIndex, areaLevel);
         setBazaarSession(session);
+        const res = getBaronFlightChatter('cracked', seenChatterIdsRef.current);
+        enqueueChatterRef.current(res.transmission);
         const id = toastIdRef.current++;
         setToasts((prev) => [
           ...prev.slice(-4),
@@ -297,6 +395,19 @@ export function useWinghoundEngine({
             timestamp: Date.now(),
           },
         ]);
+      },
+      onBossSpawned: ({ bossKind }) => {
+        const res = getBossIntroChatter(bossKind, seenChatterIdsRef.current);
+        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        enqueueChatterRef.current(res.transmission);
+      },
+      onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
+        enqueueChatterRef.current(getBossPhaseChatter(bossKind, bossPhase));
+      },
+      onBossDefeated: ({ bossKind }) => {
+        const res = getBossDefeatChatter(bossKind, seenChatterIdsRef.current);
+        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        enqueueChatterRef.current(res.transmission);
       },
       onOpenBazaarRequested: () => {
         if (!bazaarSessionRef.current) return;
@@ -342,6 +453,9 @@ export function useWinghoundEngine({
       soundEngine.unlock();
       markCampaignActive();
       clearStageLootLog();
+      cancelPendingActIntro();
+      clearChatterRef.current();
+      exceptionalDropQuippedRef.current = false;
       setBazaarSession(null);
       setActiveStage(stage);
       setToasts([]);
@@ -352,10 +466,27 @@ export function useWinghoundEngine({
         seenInActs: baronSeenInActs,
         dryStagesInAct: baronDryStagesInAct,
       });
+
+      // Beginning-of-Act radio chatter on Stage X-1
+      if (stage.stageIndex === 1) {
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          const intro = getActIntroChatter(
+            stage.actNumber,
+            seenChatterIdsRef.current
+          );
+          if (!intro) return;
+          if (intro.markSeenId) {
+            markChatterSeenRef.current(intro.markSeenId);
+          }
+          enqueueChatterRef.current(intro.transmission);
+        }, 700);
+      }
     },
     [
       baronDryStagesInAct,
       baronSeenInActs,
+      cancelPendingActIntro,
       castPlan,
       clearStageLootLog,
       defenseProfile,
@@ -444,10 +575,12 @@ export function useWinghoundEngine({
         })
       );
     }
+    cancelPendingActIntro();
+    clearChatterRef.current();
     setBazaarSession(null);
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
-  }, [phase]);
+  }, [cancelPendingActIntro, phase]);
 
   const openBazaar = useCallback(() => {
     if (!bazaarSessionRef.current) return;
@@ -501,10 +634,12 @@ export function useWinghoundEngine({
   }, [spendBrassScrip]);
 
   const returnTitle = useCallback(() => {
+    cancelPendingActIntro();
+    clearChatterRef.current();
     setBazaarSession(null);
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
-  }, []);
+  }, [cancelPendingActIntro]);
 
   const finishBossLootEarly = useCallback(() => {
     engineRef.current?.finishBossLootWindowEarly();
@@ -557,6 +692,11 @@ export function useWinghoundEngine({
         } else if (e.code === 'KeyQ') {
           e.preventDefault();
           toggleAutoAim();
+        } else if (e.code === 'KeyX') {
+          if (radio.activeChatter) {
+            e.preventDefault();
+            radio.dismissChatter();
+          }
         } else if (e.code === 'Escape') {
           e.preventDefault();
           togglePause();
@@ -604,6 +744,7 @@ export function useWinghoundEngine({
     openHangarFromMap,
     openHangarMidRun,
     phase,
+    radio,
     returnTitle,
     toggleAutoAim,
     toggleMute,
@@ -637,6 +778,8 @@ export function useWinghoundEngine({
     endStats,
     toasts,
     bazaarSession,
+    activeChatter: radio.activeChatter,
+    dismissChatter: radio.dismissChatter,
     openCampaignMap,
     launchStage,
     launchNextStage,

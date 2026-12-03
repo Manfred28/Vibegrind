@@ -69,6 +69,7 @@ import {
   RarityRollSource,
   rollStageDropItemLevel,
 } from './progression';
+import { isActBossKind } from './radioChatter';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
@@ -885,6 +886,12 @@ export class WinghoundEngine {
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
     });
+
+    if (isActBossKind(kind) && !isMiniboss) {
+      this.callbacks.onBossSpawned?.({ bossKind: kind });
+    } else if (kind === 'treasure_cat') {
+      this.callbacks.onBaronSpawned?.();
+    }
   }
 
   private update(dt: number): void {
@@ -1262,6 +1269,9 @@ export class WinghoundEngine {
       const canFire = (e.entryGraceTimer ?? 0) <= 0;
 
       const handler = ENEMY_ARCHETYPES[e.kind];
+      const prevPhase = e.phase;
+      const prevBaronStatus =
+        e.kind === 'treasure_cat' ? w.treasureTracker?.status : undefined;
       const outcome = handler.update(
         e,
         this.enemyBehaviorCtx,
@@ -1270,6 +1280,26 @@ export class WinghoundEngine {
         isFlanker,
         canFire
       );
+
+      if (
+        isActBossKind(e.kind) &&
+        !e.isMiniboss &&
+        e.phase > prevPhase &&
+        (e.phase === 2 || e.phase === 3)
+      ) {
+        this.callbacks.onBossPhaseShift?.({
+          bossKind: e.kind,
+          phase: e.phase,
+        });
+      }
+
+      if (
+        e.kind === 'treasure_cat' &&
+        prevBaronStatus !== 'escaped' &&
+        w.treasureTracker?.status === 'escaped'
+      ) {
+        this.callbacks.onBaronEscaped?.();
+      }
 
       if (outcome === 'remove') {
         w.enemies.splice(i, 1);
@@ -1360,6 +1390,10 @@ export class WinghoundEngine {
       handler.isBoss ? '#F5B041' : '#FB7185',
       handler.isBoss ? 48 : e.isElite ? 24 : 14
     );
+
+    if (isActBossKind(e.kind) && !e.isMiniboss) {
+      this.callbacks.onBossDefeated?.({ bossKind: e.kind });
+    }
 
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
       return;

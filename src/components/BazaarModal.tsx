@@ -25,7 +25,9 @@ import {
 } from './hangar/moduleFormatting';
 import { ModuleIcon } from './hangar/ModuleIcon';
 import { WeaponIcon } from './hangar/WeaponIcon';
+import { BazaarSpeechEvent, pickBazaarSpeechLine } from '../game/radioChatter';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { SpeakerPortrait } from './RadioChatterOverlay';
 
 type SalvageScope = 'all' | 'weapon' | 'module' | 'cube';
 
@@ -101,6 +103,37 @@ export function BazaarModal({
   const [activeTab, setActiveTab] = useState<'shelves' | 'salvage'>('shelves');
   const [salvageScope, setSalvageScope] = useState<SalvageScope>('all');
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [baronLine, setBaronLine] = useState<string>(() =>
+    pickBazaarSpeechLine('open')
+  );
+
+  const sayBaron = (event: BazaarSpeechEvent) => {
+    setBaronLine((prev) => pickBazaarSpeechLine(event, prev));
+  };
+
+  const handleBuyOffer = (offer: BazaarOffer) => {
+    if (brassScrip < offer.price) {
+      sayBaron('broke');
+      return;
+    }
+    onBuyOffer(offer.id);
+    sayBaron(offer.isSpecialDeal ? 'buy_special' : 'buy');
+  };
+
+  const handleReroll = () => {
+    if (rerollsLeft <= 0 || unpurchasedCount === 0) return;
+    if (brassScrip < session.rerollCost) {
+      sayBaron('broke');
+      return;
+    }
+    onReroll();
+    sayBaron('restock');
+  };
+
+  const handleBulkScrap = (rarities: ReadonlyArray<Rarity>) => {
+    const res = onBulkScrap(salvageScope, rarities);
+    if (res.count > 0) sayBaron('salvage');
+  };
 
   const salvageableWeapons = weapons.filter((w) => w.id !== equippedWeapon.id);
   const totalSalvageable =
@@ -274,8 +307,9 @@ export function BazaarModal({
                 {/* 1-Time Paid Restock */}
                 <button
                   type="button"
-                  disabled={!canReroll || unpurchasedCount === 0}
-                  onClick={onReroll}
+                  disabled={rerollsLeft <= 0 || unpurchasedCount === 0}
+                  aria-disabled={!canReroll || unpurchasedCount === 0}
+                  onClick={handleReroll}
                   title={
                     rerollsLeft <= 0
                       ? 'Shelves already restocked for this visit (1/1)'
@@ -283,7 +317,11 @@ export function BazaarModal({
                         ? `Need ${session.rerollCost - brassScrip} more Brass Scrip to restock`
                         : 'Restock all unpurchased shelf slots (1 per visit)'
                   }
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#171E2D]/95 hover:bg-[#222C42] disabled:opacity-45 disabled:cursor-not-allowed border border-[#D4A048]/50 hover:border-[#F5B041] text-xs font-semibold text-[#F4EFE6] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    canReroll && unpurchasedCount > 0
+                      ? 'bg-[#171E2D]/95 hover:bg-[#222C42] border-[#D4A048]/50 hover:border-[#F5B041] text-[#F4EFE6] cursor-pointer'
+                      : 'bg-[#171E2D]/70 border-[#D4A048]/25 text-[#9AA5B8] opacity-60 cursor-pointer disabled:cursor-not-allowed'
+                  }`}
                 >
                   <RefreshCw className="w-3.5 h-3.5 text-[#F5B041]" />
                   {rerollsLeft > 0 ? (
@@ -328,6 +366,26 @@ export function BazaarModal({
               </div>
             </div>
           </div>
+
+          {/* Live Gilded Baron Portrait & Reactive Merchant Speech Strip */}
+          <div className="px-4 sm:px-6 py-2.5 bg-[#0E131D] border-t border-[#D4A048]/25 flex items-center gap-3">
+            <SpeakerPortrait
+              speakerId="gilded_baron"
+              sizeClass="w-10 h-10 sm:w-11 sm:h-11"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-1.5 text-[11px] leading-none mb-0.5">
+                <span className="font-display font-semibold text-[#FDE047]">
+                  The Gilded Baron
+                </span>
+                <span aria-hidden="true" className="text-[#475569]">·</span>
+                <span className="text-[#9AA5B8]">Sky-Smuggler Bazaar</span>
+              </div>
+              <p className="text-xs sm:text-[13px] text-[#F4EFE6] leading-snug">
+                &ldquo;{baronLine}&rdquo;
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* MAIN CONTENT: 6-SLOT SHELF OR QUICK SALVAGE */}
@@ -339,7 +397,7 @@ export function BazaarModal({
                   key={offer.id}
                   offer={offer}
                   brassScrip={brassScrip}
-                  onBuy={() => onBuyOffer(offer.id)}
+                  onBuy={() => handleBuyOffer(offer)}
                 />
               ))}
             </div>
@@ -380,7 +438,7 @@ export function BazaarModal({
                   <button
                     type="button"
                     disabled={stdBulk.count === 0}
-                    onClick={() => onBulkScrap(salvageScope, ['standard'])}
+                    onClick={() => handleBulkScrap(['standard'])}
                     className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#181F2D] hover:bg-[#232D42] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3B4861] hover:border-[#F5B041]/75 text-xs font-semibold text-[#F4EFE6] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span>Salvage Standard ({stdBulk.count})</span>
@@ -394,7 +452,7 @@ export function BazaarModal({
                   <button
                     type="button"
                     disabled={brassBulk.count === 0}
-                    onClick={() => onBulkScrap(salvageScope, ['brass'])}
+                    onClick={() => handleBulkScrap(['brass'])}
                     className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1F1A11] hover:bg-[#2E2414] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D4A048]/50 hover:border-[#FDE047] text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span>Salvage Brass ({brassBulk.count})</span>
@@ -408,7 +466,7 @@ export function BazaarModal({
                   <button
                     type="button"
                     disabled={stdBrassBulk.count === 0}
-                    onClick={() => onBulkScrap(salvageScope, ['standard', 'brass'])}
+                    onClick={() => handleBulkScrap(['standard', 'brass'])}
                     className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#2A1F0E] hover:bg-[#3A2A12] disabled:opacity-40 disabled:cursor-not-allowed border border-[#F5B041]/60 hover:border-[#FDE047] text-xs font-semibold text-[#FDE047] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <span>Salvage Standard + Brass ({stdBrassBulk.count})</span>
@@ -464,7 +522,10 @@ export function BazaarModal({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => onScrapWeapon(wpn.id)}
+                                onClick={() => {
+                                  onScrapWeapon(wpn.id);
+                                  sayBaron('salvage');
+                                }}
                                 className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <BrassScripIcon size={13} />
@@ -515,7 +576,10 @@ export function BazaarModal({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => onScrapModule(mod.id)}
+                                onClick={() => {
+                                  onScrapModule(mod.id);
+                                  sayBaron('salvage');
+                                }}
                                 className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <BrassScripIcon size={13} />
@@ -570,7 +634,10 @@ export function BazaarModal({
                               </div>
                               <button
                                 type="button"
-                                onClick={() => onScrapCube(cube.id)}
+                                onClick={() => {
+                                  onScrapCube(cube.id);
+                                  sayBaron('salvage');
+                                }}
                                 className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 <BrassScripIcon size={13} />
@@ -728,12 +795,12 @@ function BazaarOfferCard({
         ) : (
           <button
             type="button"
-            disabled={!canAfford}
+            aria-disabled={!canAfford}
             onClick={onBuy}
-            className={`w-full min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            className={`w-full min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               canAfford
-                ? 'bg-[#D4A048] hover:bg-[#E4B45E] text-[#0B111E] cursor-pointer'
-                : 'bg-[#1A2130] border border-[#2C3649] text-[#64748B] cursor-not-allowed'
+                ? 'bg-[#D4A048] hover:bg-[#E4B45E] text-[#0B111E]'
+                : 'bg-[#1A2130] hover:bg-[#1E2638] border border-[#2C3649] text-[#64748B]'
             }`}
           >
             {canAfford ? (

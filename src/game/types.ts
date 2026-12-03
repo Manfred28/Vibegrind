@@ -570,6 +570,7 @@ export interface CampaignSaveState {
   brassScrip: number;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
+  seenChatterIds?: string[];
 }
 
 export interface VisualSettings {
@@ -588,4 +589,5 @@ export interface SavedProgress {
   defenseTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   telemetryEnabled: boolean;
+  radioChatterEnabled: boolean;
 }

@@ -30,6 +30,10 @@ interface EndModalProps {
   visualSettings: VisualSettings;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
+  autoAimEnabled: boolean;
+  onToggleAutoAim: () => void;
+  radioChatterEnabled: boolean;
+  onToggleRadioChatter: () => void;
   onResume?: () => void;
   onNextStage?: () => void;
   onOpenHangar: () => void;
@@ -98,6 +102,10 @@ export function EndModal({
   visualSettings,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
+  autoAimEnabled,
+  onToggleAutoAim,
+  radioChatterEnabled,
+  onToggleRadioChatter,
   onResume,
   onNextStage,
   onOpenHangar,
@@ -348,9 +356,71 @@ export function EndModal({
           </div>
         )}
 
-        {/* Combat Visual Clarity Controls during Pause */}
+        {/* Combat Controls & Visual Clarity Settings during Pause */}
         {variant === 'PAUSED' && (
-          <div className="pb-5 mb-5 border-b border-[#262E3E]">
+          <div className="pb-5 mb-5 border-b border-[#262E3E] space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#F4EFE6]">
+                  Predictive Auto-Aim (Q)
+                </div>
+                <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+                  Automatically tracks targets instead of aiming with cursor
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoAimEnabled}
+                aria-label="Toggle predictive Auto-Aim"
+                onClick={onToggleAutoAim}
+                className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+                  autoAimEnabled
+                    ? 'bg-[#D4A048]/35 border-[#F5B041]/80'
+                    : 'bg-[#1D2432] border-[#384357]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform ${
+                    autoAimEnabled
+                      ? 'translate-x-5 bg-[#F5B041]'
+                      : 'translate-x-1 bg-[#9AA5B8]'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#F4EFE6]">
+                  Cockpit Radio Chatter
+                </div>
+                <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+                  Story &amp; boss banter during flight (press X to dismiss)
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={radioChatterEnabled}
+                aria-label="Toggle cockpit radio chatter"
+                onClick={onToggleRadioChatter}
+                className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+                  radioChatterEnabled
+                    ? 'bg-emerald-500/35 border-emerald-400/80'
+                    : 'bg-[#1D2432] border-[#384357]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform ${
+                    radioChatterEnabled
+                      ? 'translate-x-5 bg-emerald-300'
+                      : 'translate-x-1 bg-[#9AA5B8]'
+                  }`}
+                />
+              </button>
+            </div>
+
             <VisualClarityControls
               settings={visualSettings}
               onToggleOutlines={onToggleProjectileOutlines}
