@@ -17,8 +17,9 @@ import {
   WORLD_W,
 } from './engineState';
 import type { InputSnapshotView } from './inputController';
-import type { SpriteAtlas } from './sprites';
+import type { SpriteAtlas, UnitSpriteKey } from './sprites';
 import { RARITY_META } from './types';
+import { drawMuzzleFlash, drawSpinningPropBlur } from './unitAnimations';
 import type { WaveModifierHandler } from './waveModifiers';
 
 export interface RenderRuntimeFlags {
@@ -82,7 +83,7 @@ export function renderGameWorld(
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
   renderBlastRings(ctx, world);
-  renderLootDrops(ctx, world);
+  renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderEnemyHooks(ctx, world);
@@ -704,34 +705,112 @@ function renderEnemyHooks(
   }
 }
 
-function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+function renderLootDrops(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const projCoreColors: Record<string, string> = {
+    rivet: '#F5B041',
+    flak: '#F97316',
+    flare: '#FB923C',
+    arc: '#38BDF8',
+    sawtooth: '#E2E8F0',
+    napalm: '#EF4444',
+    glaive: '#FDE047',
+    mine: '#F59E0B',
+    vortex: '#0EA5E9',
+    mortar: '#EA580C',
+    soul_lance: '#FB7185',
+  };
+
   for (const drop of world.lootDrops) {
     const meta = RARITY_META[drop.rarity];
     const remaining = drop.maxAge - drop.age;
     const urgent = remaining <= 6;
-    const pulse = 1 + Math.sin(world.totalTime * (urgent ? 14 : 5)) * 0.14;
+    const pulse = 1 + Math.sin(world.totalTime * (urgent ? 14 : 5) + drop.id) * 0.1;
+    const bobY = Math.sin(world.totalTime * 3.8 + drop.id * 1.3) * 3.2;
+    const sway = Math.sin(world.totalTime * 2.4 + drop.id) * 0.085;
 
     ctx.save();
-    ctx.translate(drop.x, drop.y);
+    ctx.translate(drop.x, drop.y + bobY);
+
+    // Warm rarity radial aura glow beneath crate
+    const auraR = drop.kind === 'relic' || drop.kind === 'weapon' ? 28 : 24;
+    const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
+    aura.addColorStop(0, `${meta.hex}44`);
+    aura.addColorStop(0.65, `${meta.hex}18`);
+    aura.addColorStop(1, `${meta.hex}00`);
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+    ctx.fill();
 
     // Urgency countdown arc in final 6s so players feel real risk-reward pressure!
     if (urgent) {
       const frac = Math.max(0, remaining / 6);
       ctx.strokeStyle = '#FB7185';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = `${meta.hex}55`;
+      ctx.strokeStyle = `${meta.hex}66`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 18 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    if (drop.kind === 'weapon') {
-      // Ornate hexagonal brass Weapon Chassis Crate
+    const spriteKey: UnitSpriteKey =
+      drop.kind === 'weapon'
+        ? 'loot_weapon'
+        : drop.kind === 'relic'
+          ? 'loot_relic'
+          : drop.kind === 'cube'
+            ? 'loot_cube'
+            : 'loot_module';
+    const lootSprite = atlas.units[spriteKey];
+
+    if (lootSprite?.ready) {
+      ctx.save();
+      ctx.rotate(sway);
+      const baseW = drop.kind === 'relic' || drop.kind === 'weapon' ? 42 : 38;
+      const drawW = baseW * (0.96 + (pulse - 1) * 0.55);
+      const drawH = drawW * (lootSprite.height / lootSprite.width);
+      ctx.drawImage(
+        lootSprite.canvas,
+        -drawW * lootSprite.pivotX,
+        -drawH * lootSprite.pivotY,
+        drawW,
+        drawH
+      );
+      ctx.restore();
+
+      // Pillar jewel pip on Power Cubes & projectile-hue pip on Attack Modules for instant scan readability
+      if (drop.kind === 'cube' && drop.cube) {
+        const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(12, 11, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = cubeColor;
+        ctx.beginPath();
+        ctx.arc(12, 11, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (drop.kind === 'module' && drop.module?.projectileType) {
+        const coreColor = projCoreColors[drop.module.projectileType] ?? meta.hex;
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(12, 11, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(12, 11, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (drop.kind === 'weapon') {
+      // Procedural fallback while sprite decodes
       ctx.fillStyle = '#1B2230';
       ctx.strokeStyle = meta.hex;
       ctx.lineWidth = 2.4;
@@ -746,13 +825,11 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
       ctx.fill();
       ctx.stroke();
 
-      // Crossed barrel glyph inside
       ctx.fillStyle = meta.hex;
       ctx.fillRect(-6, -2, 12, 4);
       ctx.fillStyle = '#FFFBEB';
       ctx.fillRect(-2, -5, 4, 10);
     } else if (drop.kind === 'relic') {
-      // Gleaming emerald-rimmed octagonal Legendary Defensive Relic medallion
       ctx.fillStyle = '#0F2520';
       ctx.strokeStyle = '#34D399';
       ctx.lineWidth = 2.6;
@@ -767,7 +844,6 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
       ctx.fill();
       ctx.stroke();
 
-      // Inner golden crest
       ctx.fillStyle = '#F5B041';
       ctx.beginPath();
       ctx.moveTo(0, -7);
@@ -777,7 +853,6 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
       ctx.closePath();
       ctx.fill();
     } else if (drop.kind === 'cube' && drop.cube) {
-      // Faceted square Power Cube crate tinted by defense pillar
       const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
       ctx.fillStyle = '#141B29';
       ctx.strokeStyle = meta.hex;
@@ -785,26 +860,11 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
       ctx.fillRect(-9.5, -9.5, 19, 19);
       ctx.strokeRect(-9.5, -9.5, 19, 19);
 
-      // Inner beveled power core
       ctx.fillStyle = cubeColor;
       ctx.fillRect(-5, -5, 10, 10);
       ctx.fillStyle = '#FFFBEB';
       ctx.fillRect(-2, -2, 4, 4);
     } else {
-      // Diamond brass blueprint canister for Ordnance Modules (tinted with projectile hue for Attack Mods)
-      const projCoreColors: Record<string, string> = {
-        rivet: '#F5B041',
-        flak: '#F97316',
-        flare: '#FB923C',
-        arc: '#38BDF8',
-        sawtooth: '#E2E8F0',
-        napalm: '#EF4444',
-        glaive: '#FDE047',
-        mine: '#F59E0B',
-        vortex: '#0EA5E9',
-        mortar: '#EA580C',
-        soul_lance: '#FB7185',
-      };
       const coreColor =
         drop.module?.projectileType
           ? (projCoreColors[drop.module.projectileType] ?? meta.hex)
@@ -838,7 +898,7 @@ function renderLootDrops(ctx: CanvasRenderingContext2D, world: EngineWorldState)
           : drop.kind === 'cube'
             ? `CUBE · ${lvlTag}${drop.label}`
             : `${lvlTag}${drop.label}`;
-    ctx.fillText(text, drop.x, drop.y + 30);
+    ctx.fillText(text, drop.x, drop.y + bobY + 32);
   }
 }
 
@@ -863,23 +923,56 @@ function renderPlayer(
   const barnabySprite = atlas.units.player_barnaby;
   if (barnabySprite.ready) {
     // Barnaby sprite is illustrated facing UP (12 o'clock) -> align to p.aimAngle
-    ctx.rotate(p.aimAngle + Math.PI / 2);
+    const recFrac = p.recoilTimer > 0 ? Math.min(1, p.recoilTimer / 0.11) : 0;
+    const recPunch = recFrac * recFrac;
+    const speed = Math.hypot(p.vx, p.vy);
+
+    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.12);
+    ctx.translate(0, recPunch * 3.2);
     const bankSquash = 1 - Math.abs(p.bank) * 0.11;
-    ctx.scale(bankSquash, 1);
+    ctx.scale(bankSquash * (1 + recPunch * 0.05), 1 - recPunch * 0.055);
 
     const drawW = 70;
     const drawH = drawW * (barnabySprite.height / barnabySprite.width);
     const ox = -drawW * barnabySprite.pivotX;
     const oy = -drawH * barnabySprite.pivotY;
 
-    // Subtle spinning brass prop shimmer right ahead of Barnaby's nose
-    const propLen = 11 + Math.sin(p.propAngle) * 2.5;
-    ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
-    ctx.lineWidth = 2.2;
+    // Subtle dual wingtip slipstream ribbons when banking/cruising briskly
+    if (speed > 135) {
+      const slipAlpha = Math.min(0.4, (speed - 135) / 520);
+      const slipLen = 14 + Math.min(20, (speed - 135) * 0.08);
+      ctx.strokeStyle = `rgba(244, 239, 230, ${slipAlpha.toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-drawW * 0.44, oy + drawH * 0.46);
+      ctx.lineTo(-drawW * 0.46 - p.bank * 4, oy + drawH * 0.46 + slipLen);
+      ctx.moveTo(drawW * 0.44, oy + drawH * 0.46);
+      ctx.lineTo(drawW * 0.46 - p.bank * 4, oy + drawH * 0.46 + slipLen);
+      ctx.stroke();
+    }
+
+    // Animated billowing 1930s cream silk aviator scarf streaming behind Barnaby's cockpit
+    const scarfLen = 22 + Math.min(14, speed * 0.04);
+    const wave1 = Math.sin(p.scarfPhase) * 6.5 - p.bank * 6;
+    const wave2 = Math.cos(p.scarfPhase * 1.18) * 9.5 - p.bank * 9;
+    const scarfStartY = oy + drawH * 0.56;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1A1412';
+    ctx.lineWidth = 5.4;
     ctx.beginPath();
-    ctx.moveTo(-propLen, oy + 4);
-    ctx.lineTo(propLen, oy + 4);
+    ctx.moveTo(3, scarfStartY);
+    ctx.quadraticCurveTo(3 + wave1 * 0.65, scarfStartY + scarfLen * 0.52, 3 + wave2, scarfStartY + scarfLen);
     ctx.stroke();
+    ctx.strokeStyle = '#F4EFE6';
+    ctx.lineWidth = 3.1;
+    ctx.beginPath();
+    ctx.moveTo(3, scarfStartY);
+    ctx.quadraticCurveTo(3 + wave1 * 0.65, scarfStartY + scarfLen * 0.52, 3 + wave2, scarfStartY + scarfLen);
+    ctx.stroke();
+
+    // Spinning antique-brass propeller blur disk ahead of Barnaby's nose
+    drawSpinningPropBlur(ctx, 0, oy + 5, 13, world.totalTime, 0, 56);
 
     ctx.drawImage(
       p.hitFlash > 0 ? barnabySprite.hitFlash : barnabySprite.canvas,
@@ -888,6 +981,15 @@ function renderPlayer(
       drawW,
       drawH
     );
+
+    // Crisp warm-gold nose muzzle flash when firing ordnance
+    if (recFrac > 0.3) {
+      ctx.save();
+      ctx.translate(0, oy + 2);
+      ctx.scale(1, -1);
+      drawMuzzleFlash(ctx, 0, 0, recFrac, '#F5B041', 10);
+      ctx.restore();
+    }
   } else {
     // Instant procedural fallback during initial image decode
     ctx.rotate(p.aimAngle);
@@ -2074,11 +2176,92 @@ function renderParticles(ctx: CanvasRenderingContext2D, world: EngineWorldState)
     const pt = world.particles[i];
     if (!pt.active) continue;
     const alpha = Math.max(0, 1 - pt.age / pt.maxAge);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, pt.size * (0.4 + alpha * 0.6), 0, Math.PI * 2);
-    ctx.fill();
+    const r = pt.size * (0.4 + alpha * 0.6);
+
+    if (pt.shape === 'dot') {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.shape === 'smoke') {
+      const smokeR = pt.size * (0.68 + (1 - alpha) * 1.15);
+      ctx.globalAlpha = alpha * 0.66;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, smokeR, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.shape === 'spark') {
+      const spd = Math.hypot(pt.vx, pt.vy);
+      const nx = spd > 1 ? pt.vx / spd : Math.cos(pt.angle);
+      const ny = spd > 1 ? pt.vy / spd : Math.sin(pt.angle);
+      const len = Math.max(5, r * 3.2);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = Math.max(1.2, r * 0.68);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(pt.x - nx * len, pt.y - ny * len);
+      ctx.stroke();
+    } else if (pt.shape === 'feather') {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.4, r * 0.56, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'shard') {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.45, 0);
+      ctx.lineTo(0, r * 0.72);
+      ctx.lineTo(-r * 1.25, 0);
+      ctx.lineTo(0, -r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'coin') {
+      const flipW = Math.max(0.24, Math.abs(Math.cos(pt.angle)));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = pt.color;
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * flipW, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.arc(-r * flipW * 0.25, -r * 0.25, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'web') {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.3, -r * 0.45);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(r * 1.35, -r * 0.3);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.55, r * 1.05);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   ctx.globalAlpha = 1;
 }
@@ -2212,6 +2395,143 @@ function renderCrackedBaron(
     ctx.fill();
     ctx.restore();
   }
+
+  // Animated central vault cargo hatch: sealed brass seam mid-wave, swung wide open with golden light when ready
+  ctx.save();
+  ctx.scale(hoverBoost, hoverBoost);
+  const hatchY = -3;
+  const hatchW = 24;
+  const hatchH = 15;
+  if (isReady) {
+    const beamPulse = 0.72 + 0.28 * Math.sin(world.totalTime * 4.4);
+    // Warm golden vault glow spilling up out of the open hatch
+    const vaultGrad = ctx.createRadialGradient(0, hatchY, 2, 0, hatchY - 8, 34);
+    vaultGrad.addColorStop(0, `rgba(254, 240, 138, ${0.78 * beamPulse})`);
+    vaultGrad.addColorStop(0.5, `rgba(245, 176, 65, ${0.34 * beamPulse})`);
+    vaultGrad.addColorStop(1, 'rgba(245, 176, 65, 0)');
+    ctx.fillStyle = vaultGrad;
+    ctx.beginPath();
+    ctx.arc(0, hatchY - 4, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Open dark riveted vault interior
+    ctx.fillStyle = '#1E1308';
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-hatchW / 2, hatchY - hatchH / 2, hatchW, hatchH, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Warm golden treasure glow inside open recess
+    const innerGrad = ctx.createLinearGradient(0, hatchY - hatchH / 2, 0, hatchY + hatchH / 2);
+    innerGrad.addColorStop(0, '#FEF08A');
+    innerGrad.addColorStop(0.55, '#F59E0B');
+    innerGrad.addColorStop(1, '#92400E');
+    ctx.fillStyle = innerGrad;
+    ctx.fillRect(-hatchW / 2 + 2.5, hatchY - hatchH / 2 + 2.5, hatchW - 5, hatchH - 5);
+
+    // Twin swung-open brass hatch doors on left & right hinges
+    const doorSwing = 0.8 + 0.08 * Math.sin(world.totalTime * 3.1);
+    const doorW = 9.5 * doorSwing;
+    ctx.fillStyle = '#B47B2B';
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 0.9;
+    // Left door
+    ctx.beginPath();
+    ctx.roundRect(-hatchW / 2 - doorW - 1, hatchY - hatchH / 2 - 1, doorW, hatchH + 2, 1.5);
+    ctx.fill();
+    ctx.stroke();
+    // Right door
+    ctx.beginPath();
+    ctx.roundRect(hatchW / 2 + 1, hatchY - hatchH / 2 - 1, doorW, hatchH + 2, 1.5);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Sealed riveted hatch with subtle pulsing golden crack along center seam
+    ctx.fillStyle = 'rgba(28, 22, 15, 0.72)';
+    ctx.strokeStyle = 'rgba(212, 160, 72, 0.78)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-hatchW / 2, hatchY - hatchH / 2, hatchW, hatchH, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    const seamAlpha = 0.45 + 0.4 * Math.sin(world.totalTime * 5.2);
+    ctx.strokeStyle = `rgba(254, 240, 138, ${seamAlpha})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, hatchY - hatchH / 2 + 2);
+    ctx.lineTo(0, hatchY + hatchH / 2 - 2);
+    ctx.stroke();
+  }
+
+  // Twin fluttering crimson-and-gold aviation pennants mounted fore & aft
+  const pennantPosts: ReadonlyArray<[number, number, number]> = [
+    [-40, -14, 0],
+    [38, -16, 1.7],
+  ];
+  for (let i = 0; i < pennantPosts.length; i += 1) {
+    const [px, py, ph] = pennantPosts[i];
+    const wave1 = Math.sin(world.totalTime * 9.2 + ph) * 3.2;
+    const wave2 = Math.sin(world.totalTime * 9.2 + ph - 1.4) * 5.0;
+
+    // Brass pennant mast
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(px, py + 7);
+    ctx.lineTo(px, py - 9);
+    ctx.stroke();
+
+    // Fluttering swallowtail crimson streamer
+    ctx.fillStyle = '#DC2626';
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(px, py - 9);
+    ctx.quadraticCurveTo(px + 9, py - 9 + wave1, px + 19, py - 6.5 + wave2);
+    ctx.lineTo(px + 15, py - 4.5 + wave2 * 0.85);
+    ctx.lineTo(px + 18.5, py - 2 + wave2);
+    ctx.quadraticCurveTo(px + 8.5, py - 3.2 + wave1, px, py - 2.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass mast finial bead
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(px, py - 9.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Twin flickering brass deck lanterns on port & starboard gunwales
+  const lanterns: ReadonlyArray<[number, number, number]> = [
+    [-34, 15, 0.3],
+    [34, 15, 2.5],
+  ];
+  for (let i = 0; i < lanterns.length; i += 1) {
+    const [lx, ly, lph] = lanterns[i];
+    const flicker = 0.78 + 0.22 * Math.sin(world.totalTime * 7.8 + lph);
+    const haloR = (isReady ? 14 : 10) * flicker;
+    const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, haloR);
+    lg.addColorStop(0, `rgba(254, 240, 138, ${0.85 * flicker})`);
+    lg.addColorStop(0.55, `rgba(245, 158, 11, ${0.32 * flicker})`);
+    lg.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.arc(lx, ly, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FEF9C3';
+    ctx.strokeStyle = '#92400E';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
 
   // Deterministic twinkling 4-point gold glints sparkling off the spilled coin pile
   const glints: ReadonlyArray<[number, number, number]> = [

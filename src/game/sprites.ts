@@ -35,7 +35,11 @@ export type UnitSpriteKey =
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
-  | 'boss_purrdition';
+  | 'boss_purrdition'
+  | 'loot_weapon'
+  | 'loot_module'
+  | 'loot_cube'
+  | 'loot_relic';
 
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
@@ -187,6 +191,30 @@ const UNIT_SPRITE_MANIFEST: Record<
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
+  },
+  loot_weapon: {
+    src: './src/assets/images/loot_weapon_crate_1796308246170.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  loot_module: {
+    src: './src/assets/images/loot_module_canister_1796308247217.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  loot_cube: {
+    src: './src/assets/images/loot_cube_crate_1796308250745.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  loot_relic: {
+    src: './src/assets/images/loot_relic_chest_1796308251348.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.5,
   },
 };
 

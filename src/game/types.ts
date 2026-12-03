@@ -582,6 +582,7 @@ export interface SavedProgress {
   bestScore: number;
   bestWave: number;
   muted: boolean;
+  musicMuted: boolean;
   projectileOutlines: boolean;
   playerProjectileOpacity: number;
   autoAimEnabled: boolean;

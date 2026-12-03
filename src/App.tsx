@@ -34,6 +34,7 @@ export default function App() {
     visualSettings,
     recordHighScores,
     toggleMute,
+    toggleMusicMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
     toggleAutoAim,
@@ -305,11 +306,13 @@ export default function App() {
             }}
             saved={saved}
             muted={saved.muted}
+            musicMuted={saved.musicMuted}
             isTouchDevice={run.isTouchDevice}
             visualSettings={visualSettings}
             telemetryEnabled={saved.telemetryEnabled}
             radioChatterEnabled={saved.radioChatterEnabled}
             onToggleMute={toggleMute}
+            onToggleMusicMute={toggleMusicMute}
             onToggleProjectileOutlines={toggleProjectileOutlines}
             onChangePlayerOpacity={changePlayerOpacity}
             onToggleTelemetry={toggleTelemetry}
@@ -497,6 +500,8 @@ export default function App() {
           onChangePlayerOpacity={changePlayerOpacity}
           autoAimEnabled={saved.autoAimEnabled}
           onToggleAutoAim={toggleAutoAim}
+          musicMuted={saved.musicMuted}
+          onToggleMusicMute={toggleMusicMute}
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
           onResume={run.phase === 'PAUSED' ? run.togglePause : undefined}

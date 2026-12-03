@@ -32,6 +32,8 @@ interface EndModalProps {
   onChangePlayerOpacity: (opacity: number) => void;
   autoAimEnabled: boolean;
   onToggleAutoAim: () => void;
+  musicMuted: boolean;
+  onToggleMusicMute: () => void;
   radioChatterEnabled: boolean;
   onToggleRadioChatter: () => void;
   onResume?: () => void;
@@ -104,6 +106,8 @@ export function EndModal({
   onChangePlayerOpacity,
   autoAimEnabled,
   onToggleAutoAim,
+  musicMuted,
+  onToggleMusicMute,
   radioChatterEnabled,
   onToggleRadioChatter,
   onResume,
@@ -414,6 +418,37 @@ export function EndModal({
                 <span
                   className={`inline-block w-4 h-4 rounded-full transition-transform ${
                     radioChatterEnabled
+                      ? 'translate-x-5 bg-emerald-300'
+                      : 'translate-x-1 bg-[#9AA5B8]'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#F4EFE6]">
+                  Biome Music
+                </div>
+                <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+                  Adaptive 1930s aviation, boss &amp; bazaar soundtrack
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!musicMuted}
+                aria-label="Toggle biome music"
+                onClick={onToggleMusicMute}
+                className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+                  !musicMuted
+                    ? 'bg-emerald-500/35 border-emerald-400/80'
+                    : 'bg-[#1D2432] border-[#384357]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform ${
+                    !musicMuted
                       ? 'translate-x-5 bg-emerald-300'
                       : 'translate-x-1 bg-[#9AA5B8]'
                   }`}

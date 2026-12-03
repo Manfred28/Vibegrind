@@ -25,6 +25,17 @@ import {
 } from './progression';
 import type { EnemyBulletStyle, SpriteAtlas } from './sprites';
 import type { Rarity } from './types';
+import {
+  computeHitJolt,
+  computeRecoilKinematics,
+  computeSpawnScale,
+  drawBossPhaseDamageOverlay,
+  drawFlickeringWisps,
+  drawMuzzleFlash,
+  drawSpiderLegs,
+  drawSpinningPropBlur,
+  drawWingbeatWhoosh,
+} from './unitAnimations';
 
 /**
  * Prevents multiple regular/elite mobs from launching sub-second telegraphs on the exact same frame.
@@ -512,12 +523,31 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 128 : e.isElite ? 94 : 78;
     const drawH = drawW * aspect;
-    const rot = e.angle - Math.PI / 2 + Math.sin(totalTime * 5 + e.id) * 0.04;
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const bank = Math.max(-0.18, Math.min(0.18, -e.vx * 0.0011));
+    const rot = e.angle - Math.PI / 2 + bank + Math.sin(totalTime * 5.6 + e.id) * 0.045;
+    const hum = Math.sin(totalTime * 15 + e.id) * 0.024;
+    const crouch = e.telegraphTimer > 0 ? 0.075 : 0;
+
     ctx.rotate(rot);
+    ctx.translate(hit.jitterX, rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + hum + crouch),
+      spawnS * rec.scaleY * hit.scaleY * (1 - hum * 0.7 - crouch)
+    );
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Spinning brass collar propeller blur at nose
+    drawSpinningPropBlur(ctx, 0, oy + drawH * 0.9, drawW * 0.16, totalTime, e.id * 2.1, 52);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#F59E0B', e.isMiniboss ? 13 : 9);
+    }
 
     if (e.telegraphTimer > 0) {
       const chargeScale = e.isMiniboss ? 1 + (1 - Math.min(1, e.telegraphTimer / 0.42)) * 0.5 : 1;
@@ -666,16 +696,39 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
     const drawH = drawW * aspect;
-    const rot = Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022));
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 6);
+    const hit = computeHitJolt(e);
+    const rot =
+      Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022)) +
+      Math.sin(totalTime * 3.4 + e.id) * 0.03;
+    const chugY = Math.sin(totalTime * 5.2 + e.id) * 2.4;
+    const throb = Math.sin(totalTime * 9.5 + e.id) * 0.022;
+
     ctx.rotate(rot);
+    ctx.translate(hit.jitterX, chugY + rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + throb),
+      spawnS * rec.scaleY * hit.scaleY * (1 - throb * 0.6)
+    );
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Twin port & starboard spinning bomber wing propellers
+    const propX = drawW * 0.27;
+    const propY = oy + drawH * 0.72;
+    drawSpinningPropBlur(ctx, -propX, propY, drawW * 0.13, totalTime, e.id, 48);
+    drawSpinningPropBlur(ctx, propX, propY, drawW * 0.13, totalTime, e.id + 1.9, 48);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FB923C', e.isMiniboss ? 15 : 11);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -819,15 +872,56 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 96;
     const drawW = drawH / aspect;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 7.5);
+    const hit = computeHitJolt(e);
+    const aiming = e.telegraphTimer > 0;
+    const crouch = aiming ? Math.min(1, 1 - e.telegraphTimer / 0.85) : 0;
+    const flutter = aiming ? 0 : Math.sin(totalTime * 11 + e.id) * 0.03;
+
+    ctx.rotate(e.angle - Math.PI / 2 + flutter);
+    ctx.translate(hit.jitterX, rec.kickY - crouch * 4.5);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + crouch * 0.1),
+      spawnS * rec.scaleY * hit.scaleY * (1 - crouch * 0.12)
+    );
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Glinting monocle/barrel targeting reticle flare while sighting Barnaby
+    if (aiming) {
+      const flare = 5 + crouch * 7 + Math.sin(totalTime * 28) * 1.5;
+      const my = oy + drawH * 0.86;
+      ctx.save();
+      ctx.translate(0, my);
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(0, -flare);
+      ctx.lineTo(flare * 0.25, -flare * 0.25);
+      ctx.lineTo(flare, 0);
+      ctx.lineTo(flare * 0.25, flare * 0.25);
+      ctx.lineTo(0, flare);
+      ctx.lineTo(-flare * 0.25, flare * 0.25);
+      ctx.lineTo(-flare, 0);
+      ctx.lineTo(-flare * 0.25, -flare * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.6 + crouch * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.9, rec.flashFrac, '#FB7185', e.isMiniboss ? 15 : 11);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -1053,9 +1147,50 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 124 : e.isElite ? 92 : 76;
     const drawH = drawW * aspect;
-    const skitterWobble =
-      e.dashState === 'lunge' ? 0 : Math.sin(totalTime * 16 + e.id) * 0.08;
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const isLunging = e.dashState === 'lunge';
+    const isCrouching = e.dashState === 'telegraph';
+    const skitterWobble = isLunging
+      ? 0
+      : isCrouching
+        ? Math.sin(totalTime * 34 + e.id) * 0.05
+        : Math.sin(totalTime * 16 + e.id) * 0.08;
+
     ctx.rotate(e.angle - Math.PI / 2 + skitterWobble);
+    ctx.translate(hit.jitterX, rec.kickY + (isCrouching ? -4 : 0));
+    const stretchX = isLunging ? 0.86 : isCrouching ? 1.14 : 1;
+    const stretchY = isLunging ? 1.22 : isCrouching ? 0.86 : 1;
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * stretchX,
+      spawnS * rec.scaleY * hit.scaleY * stretchY
+    );
+
+    // 4 pairs of articulated skittering chitinous spider legs beneath carapace
+    drawSpiderLegs(ctx, e, totalTime, {
+      pairs: 4,
+      bodyRx: drawW * 0.24,
+      legLen: drawW * 0.34,
+      strokeHex: '#7E22CE',
+      highlightHex: '#E879F9',
+      speedMult: isLunging ? 1.6 : 1.15,
+      lungeTuck: isLunging,
+      telegraphCrouch: isCrouching,
+    });
+
+    // Crisp violet lunge speed-streaks streaming behind during dash
+    if (isLunging) {
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.72)';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-drawW * 0.24, -drawH * 0.15);
+      ctx.lineTo(-drawW * 0.24, -drawH * 0.68);
+      ctx.moveTo(drawW * 0.24, -drawH * 0.15);
+      ctx.lineTo(drawW * 0.24, -drawH * 0.68);
+      ctx.stroke();
+    }
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
@@ -1204,16 +1339,44 @@ const spiderWeaverHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 148 : e.isElite ? 112 : 94;
     const drawH = drawW * aspect;
-    // Raw spider_weaver art faces UP -> rotate +Math.PI/2 from angle (i.e. 180° flip vs south-facing sprites)
-    ctx.rotate(e.angle + Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 5.5);
+    const hit = computeHitJolt(e);
+    const pulse = Math.sin(totalTime * 5.2 + e.id) * 0.045;
+    // Raw spider_weaver art faces UP (-Y) -> rotate +Math.PI/2 from angle (180° flip vs south-facing sprites)
+    ctx.rotate(e.angle + Math.PI / 2 + Math.sin(totalTime * 3.8 + e.id) * 0.04);
+    ctx.translate(hit.jitterX, -rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + pulse),
+      spawnS * rec.scaleY * hit.scaleY * (1 - pulse * 0.7)
+    );
+
+    // 3 pairs of articulated violet weaver legs (invertedForward = true because raw sprite faces UP)
+    drawSpiderLegs(ctx, e, totalTime, {
+      pairs: 3,
+      bodyRx: drawW * 0.25,
+      legLen: drawW * 0.34,
+      strokeHex: '#6B21A8',
+      highlightHex: '#F0ABFC',
+      speedMult: 0.9,
+      invertedForward: true,
+    });
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    if (rec.flashFrac > 0.15) {
+      ctx.save();
+      ctx.translate(0, oy + drawH * 0.1);
+      ctx.scale(1, -1);
+      drawMuzzleFlash(ctx, 0, 0, rec.flashFrac, '#C084FC', e.isMiniboss ? 14 : 10);
+      ctx.restore();
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -1350,15 +1513,55 @@ const spiderFangHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawH = e.isMiniboss ? 142 : e.isElite ? 110 : 92;
     const drawW = drawH / aspect;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 7);
+    const hit = computeHitJolt(e);
+    const aiming = e.telegraphTimer > 0;
+    const crouch = aiming ? Math.min(1, 1 - e.telegraphTimer / 0.85) : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + (aiming ? 0 : Math.sin(totalTime * 6 + e.id) * 0.035));
+    ctx.translate(hit.jitterX, rec.kickY - crouch * 4);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + crouch * 0.11),
+      spawnS * rec.scaleY * hit.scaleY * (1 - crouch * 0.12)
+    );
+
+    // 3 pairs of stalking venom-fang legs crouching low while charging
+    drawSpiderLegs(ctx, e, totalTime, {
+      pairs: 3,
+      bodyRx: drawW * 0.24,
+      legLen: drawW * 0.34,
+      strokeHex: '#581C87',
+      highlightHex: '#E879F9',
+      speedMult: 0.95,
+      telegraphCrouch: aiming,
+    });
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Glowing violet venom mandible flare during telegraph charge
+    if (aiming) {
+      const r = 4.5 + crouch * 5.5;
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-5, oy + drawH * 0.84, r * 0.65, 0, Math.PI * 2);
+      ctx.arc(5, oy + drawH * 0.84, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(0, oy + drawH * 0.86, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.9, rec.flashFrac, '#E879F9', e.isMiniboss ? 15 : 11);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -1513,12 +1716,47 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawW = 118;
     const drawH = drawW * aspect;
-    const rot = -(e.treasureDir ?? 1) * 0.1 + Math.sin(totalTime * 4.2) * 0.05;
+    const spawnS = computeSpawnScale(e);
+    const hit = computeHitJolt(e);
+    const bobY = Math.sin(totalTime * 4.6 + e.id) * 3.5;
+    const panicTilt = e.hitFlash > 0 ? Math.sin(totalTime * 45) * 0.1 : 0;
+    const rot = -(e.treasureDir ?? 1) * 0.1 + Math.sin(totalTime * 4.2) * 0.055 + panicTilt;
+
     ctx.rotate(rot);
+    ctx.translate(hit.jitterX, bobY);
+    ctx.scale(spawnS * hit.scaleX, spawnS * hit.scaleY);
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Spinning brass cargo propeller at nose
+    drawSpinningPropBlur(ctx, 0, oy + drawH * 0.87, 17, totalTime, e.id, 54);
+
+    // Twinkling 4-point gold bullion glints around saddlebags
+    for (let k = 0; k < 3; k += 1) {
+      const pulse = 0.5 + 0.5 * Math.sin(totalTime * 5.2 + k * 2.1);
+      if (pulse < 0.35) continue;
+      const gx = k === 0 ? -drawW * 0.28 : k === 1 ? drawW * 0.29 : 4;
+      const gy = k === 2 ? -drawH * 0.22 : drawH * 0.05;
+      const sz = 2.8 + pulse * 4.2;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.globalAlpha = Math.min(1, (pulse - 0.3) * 1.4);
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.moveTo(0, -sz);
+      ctx.lineTo(sz * 0.24, -sz * 0.24);
+      ctx.lineTo(sz, 0);
+      ctx.lineTo(sz * 0.24, sz * 0.24);
+      ctx.lineTo(0, sz);
+      ctx.lineTo(-sz * 0.24, sz * 0.24);
+      ctx.lineTo(-sz, 0);
+      ctx.lineTo(-sz * 0.24, -sz * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   },
 
   drawProceduralFallback(ctx, _e, flash) {
@@ -1781,7 +2019,17 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 5.5);
+    const hit = computeHitJolt(e);
+    const heaveY = Math.sin(totalTime * 2.5) * 3.8;
+    const shudder =
+      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 4.5 : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 1.9) * 0.025);
+    ctx.translate(hit.jitterX + shudder, heaveY + rec.kickY);
+    ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
+
     const drawW = 236;
     const drawH = drawW * aspect;
     const ox = -drawW * sprite.pivotX;
@@ -1802,6 +2050,24 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
     }
 
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Twin port & starboard dreadnought propeller blurs (spin faster in Phase 2/3)
+    const propSpeed = 42 + (e.phase - 1) * 16;
+    drawSpinningPropBlur(ctx, -drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 1.1, propSpeed);
+    drawSpinningPropBlur(ctx, drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 3.7, propSpeed);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(
+        ctx,
+        0,
+        oy + drawH * 0.88,
+        rec.flashFrac,
+        e.phase === 3 ? '#FB7185' : '#F5B041',
+        16
+      );
+    }
+
+    drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'brass');
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -2040,7 +2306,20 @@ const bossArachneHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 5.5);
+    const hit = computeHitJolt(e);
+    const breath = Math.sin(totalTime * (3.4 + (e.phase - 1) * 1.4)) * 0.032;
+    const shudder =
+      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 4.5 : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.4) * 0.03);
+    ctx.translate(hit.jitterX + shudder, rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + breath),
+      spawnS * rec.scaleY * hit.scaleY * (1 - breath * 0.65)
+    );
+
     const drawW = 248;
     const drawH = drawW * aspect;
     const ox = -drawW * sprite.pivotX;
@@ -2060,7 +2339,23 @@ const bossArachneHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
+    // 4 pairs of colossal articulated broodmother spider legs beneath thorax
+    drawSpiderLegs(ctx, e, totalTime, {
+      pairs: 4,
+      bodyRx: 46,
+      legLen: 68,
+      strokeHex: '#581C87',
+      highlightHex: e.phase === 3 ? '#F5D0FE' : '#E879F9',
+      speedMult: 0.85 + (e.phase - 1) * 0.35,
+    });
+
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#E879F9', 16);
+    }
+
+    drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'cavern');
   },
 
   drawProceduralFallback(ctx, _e, flash) {
@@ -2284,14 +2579,59 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 142 : e.isElite ? 106 : 86;
     const drawH = drawW * aspect;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const isBreathing = (e.burstShotsLeft ?? 0) > 0;
+    const isCharging = e.telegraphTimer > 0;
+    const beatSin = Math.sin(totalTime * (isBreathing ? 18 : 11.5) + e.id * 1.3);
+    const swell = isCharging ? 0.08 : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 5 + e.id) * 0.04);
+    ctx.translate(hit.jitterX, rec.kickY + beatSin * 1.8);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + beatSin * 0.075 + swell),
+      spawnS * rec.scaleY * hit.scaleY * (1 - beatSin * 0.04 - swell * 0.5)
+    );
+
+    // Sweeping molten-ember wingbeat whoosh arcs behind drake wings
+    drawWingbeatWhoosh(
+      ctx,
+      drawW * 0.48,
+      -drawH * 0.04,
+      beatSin,
+      'rgba(251, 146, 60, 0.45)',
+      2.3
+    );
+
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Roaring flame plume at jaws while exhaling firestream
+    if (isBreathing) {
+      ctx.save();
+      ctx.translate(0, oy + drawH * 0.86);
+      ctx.scale(1, -1);
+      drawFlickeringWisps(
+        ctx,
+        0,
+        0,
+        e.isMiniboss ? 28 : 20,
+        e.isMiniboss ? 9 : 6.5,
+        totalTime,
+        e.id,
+        'rgba(249, 115, 22, 0.8)',
+        'rgba(254, 240, 138, 0.92)'
+      );
+      ctx.restore();
+    } else if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#F97316', 11);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -2534,14 +2874,42 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 152 : e.isElite ? 118 : 98;
     const drawH = drawW * aspect;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 5.5);
+    const hit = computeHitJolt(e);
+    const novaCharge = e.telegraphTimer > 0 ? Math.min(1, 1 - e.telegraphTimer / 0.85) : 0;
+    const furnaceSwell = Math.sin(totalTime * (novaCharge > 0 ? 18 : 4.8) + e.id) * 0.035 + novaCharge * 0.13;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.8 + e.id) * 0.03);
+    ctx.translate(hit.jitterX, rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + furnaceSwell),
+      spawnS * rec.scaleY * hit.scaleY * (1 + furnaceSwell * 0.85)
+    );
+
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Glowing furnace vents pulsing hotter during 360° Nova charge
+    if (novaCharge > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.45 + novaCharge * 0.45;
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, drawW * (0.28 + novaCharge * 0.12), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#FB923C', e.isMiniboss ? 16 : 12);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -2751,14 +3119,51 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawH = e.isMiniboss ? 152 : e.isElite ? 116 : 98;
     const drawW = drawH / aspect;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const hoverY = Math.sin(totalTime * 5.4 + e.id) * 3.2;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 4.2 + e.id) * 0.045);
+    ctx.translate(hit.jitterX, hoverY + rec.kickY);
+    ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
+
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
+
+    // Twin flickering solar-flame ear/tail wisps trailing behind the caracal mystic
+    drawFlickeringWisps(
+      ctx,
+      -drawW * 0.22,
+      oy + drawH * 0.2,
+      20,
+      5.5,
+      totalTime,
+      e.id * 1.7,
+      'rgba(249, 115, 22, 0.72)',
+      'rgba(254, 240, 138, 0.9)'
+    );
+    drawFlickeringWisps(
+      ctx,
+      drawW * 0.22,
+      oy + drawH * 0.2,
+      20,
+      5.5,
+      totalTime,
+      e.id * 1.7 + 2.3,
+      'rgba(249, 115, 22, 0.72)',
+      'rgba(254, 240, 138, 0.9)'
+    );
+
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FDE047', e.isMiniboss ? 14 : 10);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -3067,7 +3472,20 @@ const bossIgnisHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 6);
+    const hit = computeHitJolt(e);
+    const throb = Math.sin(totalTime * (3.2 + (e.phase - 1) * 1.8)) * 0.03;
+    const shudder =
+      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 5 : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 1.8) * 0.02);
+    ctx.translate(hit.jitterX + shudder, rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + throb),
+      spawnS * rec.scaleY * hit.scaleY * (1 - throb * 0.5)
+    );
+
     const drawW = 250;
     const drawH = drawW * aspect;
     const ox = -drawW * sprite.pivotX;
@@ -3087,7 +3505,39 @@ const bossIgnisHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
+    // Twin dorsal/flank furnace vent flame plumes intensifying in Phases 2 & 3
+    const plumeLen = 28 + (e.phase - 1) * 14;
+    const plumeW = 9 + (e.phase - 1) * 2.5;
+    drawFlickeringWisps(
+      ctx,
+      -drawW * 0.3,
+      oy + drawH * 0.22,
+      plumeLen,
+      plumeW,
+      totalTime,
+      0.6,
+      'rgba(234, 88, 12, 0.78)',
+      'rgba(254, 240, 138, 0.9)'
+    );
+    drawFlickeringWisps(
+      ctx,
+      drawW * 0.3,
+      oy + drawH * 0.22,
+      plumeLen,
+      plumeW,
+      totalTime,
+      3.1,
+      'rgba(234, 88, 12, 0.78)',
+      'rgba(254, 240, 138, 0.9)'
+    );
+
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FB923C', 18);
+    }
+
+    drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'molten');
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -3394,11 +3844,51 @@ const hellImpHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 128 : e.isElite ? 96 : 80;
     const drawH = drawW * aspect;
-    const wobble = e.dashState === 'telegraph' ? 0 : Math.sin(totalTime * 16 + e.id) * 0.08;
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const isBlinking = e.dashState === 'telegraph';
+    const beatSin = Math.sin(totalTime * 17.5 + e.id * 1.9);
+    const wobble = isBlinking ? Math.sin(totalTime * 42) * 0.05 : Math.sin(totalTime * 16 + e.id) * 0.08;
+    // Dramatic rift squeeze right before shadow-blink teleport!
+    const riftSquishX = isBlinking ? 0.68 + Math.sin(totalTime * 36) * 0.06 : 1 + beatSin * 0.09;
+    const riftSquishY = isBlinking ? 1.24 : 1 - beatSin * 0.045;
+
     ctx.rotate(e.angle - Math.PI / 2 + wobble);
+    ctx.translate(hit.jitterX, rec.kickY + beatSin * 1.5);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * riftSquishX,
+      spawnS * rec.scaleY * hit.scaleY * riftSquishY
+    );
+
+    if (!isBlinking) {
+      drawWingbeatWhoosh(
+        ctx,
+        drawW * 0.46,
+        -drawH * 0.04,
+        beatSin,
+        'rgba(239, 68, 68, 0.46)',
+        2.1
+      );
+    }
+
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Bright crimson-ivory rift tear hairline during blink windup
+    if (isBlinking) {
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -drawH * 0.52);
+      ctx.lineTo(0, drawH * 0.52);
+      ctx.stroke();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#EF4444', e.isMiniboss ? 13 : 9);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -3777,17 +4267,45 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash) {
+  drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawW = e.isMiniboss ? 156 : e.isElite ? 120 : 100;
     const drawH = drawW * aspect;
-    const rot = e.dashState === 'lunge'
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 6);
+    const hit = computeHitJolt(e);
+    const isLunging = e.dashState === 'lunge';
+    const isWindingUp = e.telegraphTimer > 0;
+    const beatSin = Math.sin(totalTime * 8.2 + e.id);
+    const rot = isLunging
       ? e.angle - Math.PI / 2
-      : Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022));
+      : Math.max(-0.22, Math.min(0.22, -e.vx * 0.0022)) + Math.sin(totalTime * 3.1 + e.id) * 0.03;
+
     ctx.rotate(rot);
+    ctx.translate(hit.jitterX, rec.kickY + (isWindingUp ? -4 : beatSin * 2));
+    const stretchX = isLunging ? 0.88 : isWindingUp ? 1.1 : 1 + beatSin * 0.055;
+    const stretchY = isLunging ? 1.18 : isWindingUp ? 0.9 : 1 - beatSin * 0.035;
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * stretchX,
+      spawnS * rec.scaleY * hit.scaleY * stretchY
+    );
+
+    drawWingbeatWhoosh(
+      ctx,
+      drawW * 0.48,
+      -drawH * 0.08,
+      beatSin,
+      'rgba(220, 38, 38, 0.42)',
+      2.6
+    );
+
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#DC2626', e.isMiniboss ? 16 : 12);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -4056,12 +4574,46 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
     const aspect = sprite.height / sprite.width;
     const drawH = e.isMiniboss ? 152 : e.isElite ? 118 : 100;
     const drawW = drawH / aspect;
-    // Gentle levitation hover sway (facing player subtly)
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const casting = e.telegraphTimer > 0;
     const sway = Math.sin(totalTime * 4.2 + e.id) * 0.06;
+    const bobY = Math.sin(totalTime * 5.2 + e.id) * 3.8 + (casting ? -3.5 : 0);
+    const swell = casting ? 0.06 + Math.sin(totalTime * 18) * 0.025 : 0;
+
     ctx.rotate(sway);
+    ctx.translate(hit.jitterX, bobY + rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + swell),
+      spawnS * rec.scaleY * hit.scaleY * (1 + swell)
+    );
+
     const ox = -drawW * sprite.pivotX;
-    const oy = -drawH * sprite.pivotY + Math.sin(totalTime * 5.2 + e.id) * 3.5;
+    const oy = -drawH * sprite.pivotY;
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Twin orbiting crimson-gold occult wisps circling the warlock's paws
+    const orbitSpeed = casting ? 5.6 : 2.8;
+    const orbitRx = drawW * 0.34;
+    const orbitRy = drawH * 0.16;
+    for (let k = 0; k < 2; k += 1) {
+      const a = totalTime * orbitSpeed + e.id + k * Math.PI;
+      const wx = Math.cos(a) * orbitRx;
+      const wy = Math.sin(a) * orbitRy + drawH * 0.1;
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.72)';
+      ctx.beginPath();
+      ctx.arc(wx, wy, casting ? 5.2 : 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF3C7';
+      ctx.beginPath();
+      ctx.arc(wx, wy, casting ? 2.4 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.85, rec.flashFrac, '#EF4444', e.isMiniboss ? 14 : 10);
+    }
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -4454,7 +5006,20 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    ctx.rotate(e.angle - Math.PI / 2);
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 6);
+    const hit = computeHitJolt(e);
+    const beatSin = Math.sin(totalTime * (4.6 + (e.phase - 1) * 2.2));
+    const shudder =
+      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 5.2 : 0;
+
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.1) * 0.025);
+    ctx.translate(hit.jitterX + shudder, beatSin * 3.2 + rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * (1 + beatSin * 0.045),
+      spawnS * rec.scaleY * hit.scaleY * (1 - beatSin * 0.025)
+    );
+
     const drawW = 258;
     const drawH = drawW * aspect;
     const ox = -drawW * sprite.pivotX;
@@ -4474,7 +5039,45 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
+    // Colossal beating sovereign demon-wing whoosh arcs
+    drawWingbeatWhoosh(
+      ctx,
+      drawW * 0.52,
+      -drawH * 0.06,
+      beatSin,
+      e.phase === 3 ? 'rgba(254, 202, 202, 0.56)' : 'rgba(220, 38, 38, 0.48)',
+      3.4
+    );
+
     ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+
+    // Crackling crimson-gold lightning arcs at prow during telegraph or Lightning Hose
+    if (e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.0;
+      const jy = oy + drawH * 0.86;
+      const jx = Math.sin(totalTime * 48) * 10;
+      ctx.beginPath();
+      ctx.moveTo(-18, jy - 8);
+      ctx.lineTo(jx * 0.6, jy + 4);
+      ctx.lineTo(18, jy - 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(
+        ctx,
+        0,
+        oy + drawH * 0.88,
+        rec.flashFrac,
+        e.phase === 3 ? '#FEF08A' : '#EF4444',
+        18
+      );
+    }
+
+    drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'sanctum');
   },
 
   drawProceduralFallback(ctx, e, flash) {

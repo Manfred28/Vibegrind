@@ -9,6 +9,7 @@ import {
   spawnBlastRing,
   spawnExplosionParticles,
   spawnFloatingText,
+  spawnParticle,
   WaveSpawnEntry,
   WORLD_H,
   WORLD_W,
@@ -497,82 +498,166 @@ const holdTheLineHandler: WaveModifierHandler = {
     const hz = world.holdZone;
     if (!hz) return;
 
-    const activeColor = hz.completed
-      ? '#34D399'
-      : hz.isPlayerInside
-        ? '#34D399'
-        : '#F59E0B';
+    const holding = hz.isPlayerInside || hz.completed;
+    const activeColor = holding ? '#34D399' : '#F59E0B';
 
     ctx.save();
     ctx.translate(hz.x, hz.y);
 
-    // Subtle tinted floor wash inside the zone
+    // Subtle tinted floor wash inside the astrolabe pocket
     const wash = ctx.createRadialGradient(0, 0, 12, 0, 0, hz.radius);
     wash.addColorStop(
       0,
-      hz.isPlayerInside || hz.completed
-        ? 'rgba(52, 211, 153, 0.14)'
-        : 'rgba(245, 158, 11, 0.08)'
+      holding ? 'rgba(52, 211, 153, 0.16)' : 'rgba(245, 158, 11, 0.09)'
     );
-    wash.addColorStop(1, 'rgba(13, 21, 38, 0.02)');
+    wash.addColorStop(0.7, holding ? 'rgba(16, 185, 129, 0.06)' : 'rgba(212, 160, 72, 0.04)');
+    wash.addColorStop(1, 'rgba(13, 21, 38, 0.01)');
     ctx.fillStyle = wash;
     ctx.beginPath();
     ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Outer antique brass compass ring
-    ctx.strokeStyle =
-      hz.isPlayerInside || hz.completed
-        ? 'rgba(52, 211, 153, 0.55)'
-        : 'rgba(212, 160, 72, 0.45)';
+    // Expanding emerald sonar capture pulse while Barnaby is actively charging the beacon
+    if (hz.isPlayerInside && !hz.completed) {
+      const wavePhase = (world.totalTime * 0.95) % 1;
+      const pulseR = 16 + wavePhase * (hz.radius - 18);
+      ctx.strokeStyle = `rgba(52, 211, 153, ${(1 - wavePhase) * 0.42})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Outer antique brass bezel ring + thin dark rim for contrast
+    ctx.strokeStyle = 'rgba(11, 17, 30, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, hz.radius + 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = holding
+      ? 'rgba(52, 211, 153, 0.68)'
+      : 'rgba(212, 160, 72, 0.55)';
     ctx.lineWidth = 2;
-    ctx.setLineDash(hz.isPlayerInside || hz.completed ? [] : [10, 8]);
+    ctx.setLineDash(holding ? [] : [12, 7]);
     ctx.beginPath();
     ctx.arc(0, 0, hz.radius, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Radial progress arc (top 12 o'clock clockwise)
+    // Inner counter-rotating astrolabe degree ring
+    ctx.save();
+    ctx.rotate(-world.totalTime * (hz.isPlayerInside ? 0.32 : 0.09));
+    ctx.strokeStyle = holding
+      ? 'rgba(110, 231, 183, 0.24)'
+      : 'rgba(212, 160, 72, 0.24)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, hz.radius - 26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Radial progress arc (top 12 o'clock clockwise) with crisp end-bead
     if (hz.progress > 0) {
+      const endAngle = -Math.PI / 2 + Math.PI * 2 * Math.min(1, hz.progress);
       ctx.strokeStyle = activeColor;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 5.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(
-        0,
-        0,
-        hz.radius - 6,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * Math.min(1, hz.progress)
-      );
+      ctx.arc(0, 0, hz.radius - 6, -Math.PI / 2, endAngle);
       ctx.stroke();
+
+      ctx.fillStyle = '#ECFDF5';
+      ctx.beginPath();
+      ctx.arc(
+        Math.cos(endAngle) * (hz.radius - 6),
+        Math.sin(endAngle) * (hz.radius - 6),
+        3.2,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
     }
 
-    // Rotating brass compass ticks
+    // Clockwise rotating 16-tick brass aviation vernier scale & 4 cardinal diamonds
     ctx.save();
     ctx.rotate(world.totalTime * (hz.isPlayerInside ? 0.55 : 0.14));
-    ctx.strokeStyle = 'rgba(212, 160, 72, 0.35)';
-    ctx.lineWidth = 1.4;
-    for (let t = 0; t < 8; t += 1) {
-      const a = (t / 8) * Math.PI * 2;
+    for (let t = 0; t < 16; t += 1) {
+      const a = (t / 16) * Math.PI * 2;
+      const isCardinal = t % 4 === 0;
+      const innerR = hz.radius - (isCardinal ? 25 : 21);
+      const outerR = hz.radius - 13;
+      ctx.strokeStyle = isCardinal
+        ? 'rgba(253, 224, 71, 0.58)'
+        : 'rgba(212, 160, 72, 0.34)';
+      ctx.lineWidth = isCardinal ? 1.8 : 1.1;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (hz.radius - 16), Math.sin(a) * (hz.radius - 16));
-      ctx.lineTo(Math.cos(a) * (hz.radius - 24), Math.sin(a) * (hz.radius - 24));
+      ctx.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+      ctx.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
       ctx.stroke();
+
+      if (isCardinal) {
+        const px = Math.cos(a) * (hz.radius + 5);
+        const py = Math.sin(a) * (hz.radius + 5);
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a);
+        ctx.fillStyle = holding ? '#34D399' : '#D4A048';
+        ctx.beginPath();
+        ctx.moveTo(4.5, 0);
+        ctx.lineTo(0, 3);
+        ctx.lineTo(-3.5, 0);
+        ctx.lineTo(0, -3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
     ctx.restore();
 
-    // Non-color-only zone status label at bottom of compass ring
+    // Subtle brass center beacon anchor
+    ctx.strokeStyle = holding
+      ? 'rgba(52, 211, 153, 0.36)'
+      : 'rgba(212, 160, 72, 0.3)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.moveTo(-17, 0);
+    ctx.lineTo(-7, 0);
+    ctx.moveTo(7, 0);
+    ctx.lineTo(17, 0);
+    ctx.moveTo(0, -17);
+    ctx.lineTo(0, -7);
+    ctx.moveTo(0, 7);
+    ctx.lineTo(0, 17);
+    ctx.stroke();
+
+    // Non-color-only zone status brass-rimmed nameplate at bottom of compass ring
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = activeColor;
+    ctx.textBaseline = 'middle';
     const pct = Math.round(hz.progress * 100);
     const statusText = hz.completed
       ? 'BEACON SECURED · 100%'
       : hz.isPlayerInside
         ? `HOLDING · T${hz.intensityTier} · ${pct}%`
         : `ENTER BEACON · T${hz.intensityTier} · ${pct}%`;
-    ctx.fillText(statusText, 0, hz.radius - 18);
+    const labelW = ctx.measureText(statusText).width + 16;
+    const labelY = hz.radius - 19;
+    ctx.fillStyle = 'rgba(11, 17, 30, 0.84)';
+    ctx.strokeStyle = holding
+      ? 'rgba(52, 211, 153, 0.55)'
+      : 'rgba(212, 160, 72, 0.55)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-labelW / 2, labelY - 9.5, labelW, 19, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = activeColor;
+    ctx.fillText(statusText, 0, labelY + 0.5);
 
     ctx.restore();
   },
@@ -776,39 +861,76 @@ const swarmModifierHandler: WaveModifierHandler = {
   renderUnderLayer(world, ctx) {
     for (const w of world.swarmWarnings) {
       const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 18);
-      let wx = Math.max(24, Math.min(WORLD_W - 24, w.x));
-      let wy = Math.max(24, Math.min(WORLD_H - 24, w.y));
+      const frac = Math.max(0, Math.min(1, w.timer / Math.max(0.01, w.maxTimer)));
+      let wx = Math.max(26, Math.min(WORLD_W - 26, w.x));
+      let wy = Math.max(26, Math.min(WORLD_H - 26, w.y));
       let rot = Math.PI / 2;
       if (w.edge === 'top') {
-        wy = 22;
+        wy = 24;
         rot = Math.PI / 2;
       } else if (w.edge === 'bottom') {
-        wy = WORLD_H - 22;
+        wy = WORLD_H - 24;
         rot = -Math.PI / 2;
       } else if (w.edge === 'left') {
-        wx = 22;
+        wx = 24;
         rot = 0;
       } else {
-        wx = WORLD_W - 22;
+        wx = WORLD_W - 24;
         rot = Math.PI;
       }
 
+      const surge = (1 - frac) * 5;
       ctx.save();
       ctx.translate(wx, wy);
       ctx.rotate(rot);
+
+      // Soft warning halo behind stenciled chevron
       ctx.fillStyle = w.isElite
-        ? `rgba(245, 158, 11, ${0.55 + pulse * 0.4})`
-        : `rgba(251, 113, 133, ${0.5 + pulse * 0.42})`;
-      ctx.strokeStyle = '#FFFBEB';
-      ctx.lineWidth = 1.4;
+        ? `rgba(245, 158, 11, ${0.18 + pulse * 0.18})`
+        : `rgba(251, 113, 133, ${0.18 + pulse * 0.18})`;
       ctx.beginPath();
-      ctx.moveTo(11, 0);
-      ctx.lineTo(-7, -9);
-      ctx.lineTo(-3, 0);
-      ctx.lineTo(-7, 9);
-      ctx.closePath();
+      ctx.arc(surge * 0.4, 0, 16, 0, Math.PI * 2);
       ctx.fill();
+
+      // Rear ghost echo chevron
+      ctx.strokeStyle = w.isElite
+        ? `rgba(253, 224, 71, ${0.35 + pulse * 0.35})`
+        : `rgba(253, 164, 175, ${0.35 + pulse * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(2 + surge * 0.5, 0);
+      ctx.lineTo(-10 + surge * 0.5, -10);
+      ctx.moveTo(2 + surge * 0.5, 0);
+      ctx.lineTo(-10 + surge * 0.5, 10);
       ctx.stroke();
+
+      // Primary stenciled crimson/gold forward chevron with dark-ink border
+      ctx.fillStyle = w.isElite
+        ? `rgba(245, 158, 11, ${0.72 + pulse * 0.28})`
+        : `rgba(251, 113, 133, ${0.7 + pulse * 0.28})`;
+      ctx.strokeStyle = '#0B111E';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(13 + surge, 0);
+      ctx.lineTo(-5 + surge, -10);
+      ctx.lineTo(-1 + surge, 0);
+      ctx.lineTo(-5 + surge, 10);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // Tiny crisp shrinking countdown bar behind the chevron showing entry ETA
+      const barH = 18;
+      ctx.fillStyle = 'rgba(11, 17, 30, 0.85)';
+      ctx.fillRect(-15, -barH / 2, 3.6, barH);
+      ctx.fillStyle = w.isElite ? '#FDE047' : '#FDA4AF';
+      const fillH = Math.max(2, barH * frac);
+      ctx.fillRect(-14.6, -fillH / 2, 2.8, fillH);
+
       ctx.restore();
     }
   },
@@ -935,7 +1057,42 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
       if (z.age >= z.duration) {
         world.flakZones.splice(i, 1);
         spawnBlastRing(world, z.x, z.y, z.radius, '#F97316', true);
-        spawnExplosionParticles(world, z.x, z.y, '#FB923C', 22);
+        spawnExplosionParticles(world, z.x, z.y, '#FB923C', 16);
+        // Authentic dark anti-aircraft flak smoke puffs + hot brass shrapnel streaks
+        for (let s = 0; s < 10; s += 1) {
+          const ang = (s / 10) * Math.PI * 2 + Math.random() * 0.4;
+          const dist = Math.random() * z.radius * 0.48;
+          const spd = 18 + Math.random() * 44;
+          spawnParticle(
+            world,
+            z.x + Math.cos(ang) * dist,
+            z.y + Math.sin(ang) * dist,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd - 8,
+            10 + Math.random() * 11,
+            0.55 + Math.random() * 0.45,
+            s % 2 === 0 ? '#1E293B' : '#334155',
+            0.94,
+            'smoke'
+          );
+        }
+        for (let k = 0; k < 12; k += 1) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 120 + Math.random() * 210;
+          spawnParticle(
+            world,
+            z.x,
+            z.y,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd,
+            3.2 + Math.random() * 2.4,
+            0.22 + Math.random() * 0.24,
+            k % 3 === 0 ? '#FEF08A' : '#F97316',
+            0.9,
+            'spark',
+            ang
+          );
+        }
         soundEngine.playFlakDetonate();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.2);
 
@@ -973,50 +1130,106 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
   renderUnderLayer(world, ctx) {
     for (const z of world.flakZones) {
       const t = Math.max(0, Math.min(1, z.age / z.duration));
+      const hot = t > 0.72;
       ctx.save();
       ctx.translate(z.x, z.y);
 
-      // Soft crimson-orange danger area
-      ctx.fillStyle = `rgba(249, 115, 22, ${0.1 + t * 0.18})`;
+      // Soft crimson-orange optical danger wash
+      const wash = ctx.createRadialGradient(0, 0, 6, 0, 0, z.radius);
+      wash.addColorStop(0, `rgba(251, 54, 64, ${0.18 + t * 0.24})`);
+      wash.addColorStop(0.75, `rgba(249, 115, 22, ${0.09 + t * 0.16})`);
+      wash.addColorStop(1, 'rgba(249, 115, 22, 0.02)');
+      ctx.fillStyle = wash;
       ctx.beginPath();
       ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Expanding inner detonation fuse circle
-      ctx.fillStyle = `rgba(251, 54, 64, ${0.14 + t * 0.3})`;
+      // Expanding inner detonation fuse ring + translucent fill
+      ctx.fillStyle = `rgba(251, 54, 64, ${0.12 + t * 0.28})`;
       ctx.beginPath();
       ctx.arc(0, 0, z.radius * t, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer dashed crosshair perimeter (turns hot crimson right before detonation)
-      ctx.strokeStyle = t > 0.72 ? '#FB3640' : 'rgba(249, 115, 22, 0.9)';
-      ctx.lineWidth = t > 0.72 ? 2.8 : 2.0;
-      ctx.setLineDash([7, 5]);
+      ctx.strokeStyle = hot ? 'rgba(254, 240, 138, 0.9)' : 'rgba(253, 186, 116, 0.75)';
+      ctx.lineWidth = hot ? 2.2 : 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius * t, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Concentric mid-range altitude guide circle
+      ctx.strokeStyle = 'rgba(254, 215, 170, 0.26)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Outer dashed rangefinder perimeter with dark-ink backing
+      ctx.strokeStyle = 'rgba(11, 17, 30, 0.55)';
+      ctx.lineWidth = hot ? 4.4 : 3.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = hot ? '#FB3640' : 'rgba(249, 115, 22, 0.92)';
+      ctx.lineWidth = hot ? 2.8 : 2.0;
+      ctx.setLineDash([8, 5]);
       ctx.beginPath();
       ctx.arc(0, 0, z.radius, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Imminent detonation core flash
+      // Imminent detonation closing flash ring
       if (t > 0.78) {
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, z.radius * (1 - (t - 0.78) * 1.4), 0, Math.PI * 2);
+        ctx.arc(0, 0, z.radius * Math.max(0.15, 1 - (t - 0.78) * 1.6), 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Rotating vintage flak rangefinder reticle ticks
+      // Rotating vintage brass optical rangefinder reticle ticks + diagonal vernier hairlines
+      ctx.save();
       ctx.rotate(world.totalTime * 1.8);
-      ctx.strokeStyle = 'rgba(254, 215, 170, 0.72)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hot ? 'rgba(254, 240, 138, 0.9)' : 'rgba(254, 215, 170, 0.75)';
+      ctx.lineWidth = 1.6;
       for (let k = 0; k < 4; k += 1) {
         const a = (k / 4) * Math.PI * 2;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * (z.radius - 11), Math.sin(a) * (z.radius - 11));
-        ctx.lineTo(Math.cos(a) * (z.radius + 5), Math.sin(a) * (z.radius + 5));
+        ctx.moveTo(Math.cos(a) * (z.radius - 14), Math.sin(a) * (z.radius - 14));
+        ctx.lineTo(Math.cos(a) * (z.radius + 6), Math.sin(a) * (z.radius + 6));
         ctx.stroke();
       }
+      // Counter-tick vernier markers at 45 deg
+      ctx.strokeStyle = 'rgba(212, 160, 72, 0.52)';
+      ctx.lineWidth = 1.1;
+      for (let k = 0; k < 4; k += 1) {
+        const a = ((k + 0.5) / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (z.radius - 8), Math.sin(a) * (z.radius - 8));
+        ctx.lineTo(Math.cos(a) * (z.radius - 1), Math.sin(a) * (z.radius - 1));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Crisp center optical aiming pip
+      ctx.strokeStyle = hot ? '#FEF08A' : 'rgba(254, 215, 170, 0.72)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(-2.5, 0);
+      ctx.moveTo(2.5, 0);
+      ctx.lineTo(6, 0);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(0, -2.5);
+      ctx.moveTo(0, 2.5);
+      ctx.lineTo(0, 6);
+      ctx.stroke();
+
+      ctx.fillStyle = hot ? '#FEF08A' : '#FB923C';
+      ctx.beginPath();
+      ctx.arc(0, 0, hot ? 2.4 : 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.restore();
     }
   },

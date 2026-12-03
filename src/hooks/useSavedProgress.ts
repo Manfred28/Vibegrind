@@ -20,6 +20,7 @@ function loadSavedProgress(): SavedProgress {
     bestScore: 0,
     bestWave: 0,
     muted: false,
+    musicMuted: false,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimEnabled: false,
@@ -37,6 +38,7 @@ function loadSavedProgress(): SavedProgress {
       bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
       bestWave: typeof parsed.bestWave === 'number' ? parsed.bestWave : 0,
       muted: Boolean(parsed.muted),
+      musicMuted: Boolean(parsed.musicMuted),
       projectileOutlines: Boolean(parsed.projectileOutlines),
       playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
       autoAimEnabled: Boolean(parsed.autoAimEnabled),
@@ -158,10 +160,14 @@ export function useSavedProgress() {
     [saved.projectileOutlines, saved.playerProjectileOpacity]
   );
 
-  // Sync mute state into SoundEngine on mount & toggle
+  // Sync mute & music state into SoundEngine on mount & toggle
   useEffect(() => {
     soundEngine.setMuted(saved.muted);
   }, [saved.muted]);
+
+  useEffect(() => {
+    soundEngine.setMusicMuted(saved.musicMuted);
+  }, [saved.musicMuted]);
 
   const recordHighScores = useCallback((stats: RunStats) => {
     setSaved((prev) => {
@@ -178,6 +184,14 @@ export function useSavedProgress() {
   const toggleMute = useCallback(() => {
     setSaved((prev) => {
       const next = { ...prev, muted: !prev.muted };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const toggleMusicMute = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, musicMuted: !prev.musicMuted };
       saveProgress(next);
       return next;
     });
@@ -256,6 +270,7 @@ export function useSavedProgress() {
     visualSettings,
     recordHighScores,
     toggleMute,
+    toggleMusicMute,
     toggleProjectileOutlines,
     changePlayerOpacity,
     toggleAutoAim,

@@ -100,6 +100,22 @@ export function RadioChatterOverlay({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0 text-[9.5px] font-mono-tabular text-[#9AA5B8]">
+              {/* Subtle analog transceiver VU signal bars */}
+              <span
+                aria-hidden="true"
+                className="inline-flex items-end gap-[2px] h-2.5 pr-0.5 opacity-80"
+              >
+                {[0, 140, 280, 90].map((delayMs, idx) => (
+                  <span
+                    key={idx}
+                    className="radio-vu-bar w-[2px] h-full rounded-[0.5px]"
+                    style={{
+                      backgroundColor: speaker.borderHex,
+                      animationDelay: `${delayMs}ms`,
+                    }}
+                  />
+                ))}
+              </span>
               {chatter.totalLines > 1 && (
                 <span>
                   {chatter.lineIndex + 1}/{chatter.totalLines}

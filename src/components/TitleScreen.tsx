@@ -14,11 +14,13 @@ interface TitleScreenProps {
   onResetAndStartCampaign: () => void;
   saved: SavedProgress;
   muted: boolean;
+  musicMuted: boolean;
   isTouchDevice: boolean;
   visualSettings: VisualSettings;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
   onToggleMute: () => void;
+  onToggleMusicMute: () => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
   onToggleTelemetry: () => void;
@@ -37,11 +39,13 @@ export function TitleScreen({
   onResetAndStartCampaign,
   saved,
   muted,
+  musicMuted,
   isTouchDevice,
   visualSettings,
   telemetryEnabled,
   radioChatterEnabled,
   onToggleMute,
+  onToggleMusicMute,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
   onToggleTelemetry,
@@ -116,6 +120,29 @@ export function TitleScreen({
                 compact
                 idPrefix="title"
               />
+              <div className="pt-3 border-t border-[#242E42] flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[#E2E8F0]">
+                    Biome Music
+                  </div>
+                  <div className="text-[10px] text-[#9AA5B8] leading-snug">
+                    Adaptive 1930s aviation, boss &amp; bazaar score
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!musicMuted}
+                  onClick={onToggleMusicMute}
+                  className={`px-2.5 py-1 rounded-md border text-[11px] font-mono-tabular font-semibold transition-colors cursor-pointer shrink-0 ${
+                    !musicMuted
+                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                      : 'bg-[#182030] border-[#32405B] text-[#9AA5B8]'
+                  }`}
+                >
+                  {!musicMuted ? 'ON' : 'OFF'}
+                </button>
+              </div>
               <div className="pt-3 border-t border-[#242E42] flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-[#E2E8F0]">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { soundEngine } from '../game/audio';
+import { MusicTrackId, soundEngine } from '../game/audio';
 import {
   BazaarOffer,
   BazaarSession,
@@ -264,6 +264,47 @@ export function useWinghoundEngine({
     window.addEventListener('touchstart', onFirstTouch, { passive: true, once: true });
     return () => window.removeEventListener('touchstart', onFirstTouch);
   }, []);
+
+  // Unlock WebAudio cleanly on first user gesture so menu/biome music can begin
+  useEffect(() => {
+    const unlockOnce = () => {
+      soundEngine.unlock();
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true, once: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true, once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('keydown', unlockOnce);
+    };
+  }, []);
+
+  // Adaptive 1930s biome, boss, menu, and bazaar soundtrack selection + modal ducking
+  const isBossActive = Boolean(hud.boss);
+  useEffect(() => {
+    let track: MusicTrackId = 'menu';
+    if (phase === 'BAZAAR') {
+      track = 'bazaar';
+    } else if (
+      phase === 'TITLE_MENU' ||
+      phase === 'CAMPAIGN_MAP' ||
+      phase === 'PREFLIGHT'
+    ) {
+      track = 'menu';
+    } else if (isBossActive) {
+      track = 'boss';
+    } else {
+      const act = activeStage.actNumber;
+      track =
+        act === 1 ? 'act1' : act === 2 ? 'act2' : act === 3 ? 'act3' : 'act4';
+    }
+    soundEngine.setMusicTrack(track);
+    soundEngine.setMusicDuck(
+      phase === 'PAUSED' ||
+        phase === 'HANGAR' ||
+        phase === 'VICTORY' ||
+        phase === 'GAME_OVER'
+    );
+  }, [activeStage.actNumber, isBossActive, phase]);
 
   // Mount isolated Canvas engine once
   useEffect(() => {

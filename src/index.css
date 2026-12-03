@@ -137,12 +137,31 @@
   animation: radioChatterIn 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes radioVuBar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  45% {
+    transform: scaleY(1);
+  }
+  75% {
+    transform: scaleY(0.54);
+  }
+}
+
+.radio-vu-bar {
+  transform-origin: bottom center;
+  animation: radioVuBar 620ms ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sky-drift,
   .bazaar-lantern-glow,
   .bazaar-gold-twinkle,
   .bazaar-mote-float,
-  .radio-chatter-enter {
+  .radio-chatter-enter,
+  .radio-vu-bar {
     animation: none;
   }
 }

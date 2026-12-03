@@ -8,16 +8,13 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 1. Visuals & Art Polish
 
-### Enemy Animations
-- **Goal**: Bring enemy feline sprites to life with multi-frame or layered procedural animations rather than static rotated cutouts.
-- **Details**:
-  - Idle movement cycles (wingbeats on drake/imp/scout felines, leg skittering on spider-cats, flickering mane/tail flame cycles on Molten Core beasts).
-  - Readable attack windup, charge-glow, lunge-stretch, and firing recoil choreography tied directly to each archetype's telegraph and burst phases.
-  - Distinct death/shatter transitions per biome (feather/smoke burst, web dissolution, volcanic ash burst, brimstone banish).
+### Enemy Animations & Asset Quality Pass *(Shipped — 2026-12-03)*
+- **Status**: Shipped 60fps layered & procedural animations across all 17 enemy/boss archetypes and Barnaby (`src/game/unitAnimations.ts`, `enemyRegistry.ts`, `renderer.ts`) — including spinning propellers, articulated skittering spider legs, wingbeat cycles, flickering flame wisps, orbiting occult orbs, telegraph crouch/charge cues, firing recoil & muzzle flashes, boss Phase 2–3 fracture overlays & shockwaves, Barnaby's billowing silk scarf & wingtip slipstreams, and biome-themed multi-layer death bursts (`feather`, `smoke`, `web`, `shard`, `spark`, `coin`). Also upgraded in-world loot crates to 4 painted 1930s gouache chroma-key sprites, replaced `ItemTypeIcon` Lucide glyphs with bespoke aviation SVG emblems, and added an analog VU meter to `RadioChatterOverlay`.
+- **Remaining Stretch Polish**: Multi-frame hand-painted spritesheets or flipbook explosion sheets remain optional future upgrades tracked in `DESIGN_BIBLE.md` §4.4.
 
 ### Custom Module, Weapon, Sky Event & Defense Cube Assets *(Shipped — 2026-12-02)*
 - **Status**: Shipped bespoke 1930s gouache & ink painted assets for all 4 Defense Power Cubes (`PowerCubeIcon`), plus bespoke SVG iconography for all 10 Modifiers, 3 Multicasts, 6 Triggers (`ModuleIcon`), 9 Weapon Chassis (`WeaponIcon`), 5 Sky Events (`SkyEventIcon`), and 11 Relics (`RelicIcon`) across the Hangar, Defense Bay, HUD chain strip, Campaign Launch Bar, and EndModal.
-- **Ongoing Tracking**: Future art upgrades (e.g., painted in-world loot crates, painted weapon plates, bespoke `ItemTypeIcon` micro-emblems, and enemy animation frames) are tracked candidly in `DESIGN_BIBLE.md` §4.4 (*Living Asset Quality Register*).
+- **Ongoing Tracking**: Future art upgrades (e.g., painted weapon plates, painted relic raster art when un-tabled, and acoustic foley/music) are tracked candidly in `DESIGN_BIBLE.md` §4.4 (*Living Asset Quality Register*).
 
 ---
 

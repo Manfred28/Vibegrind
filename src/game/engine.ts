@@ -82,6 +82,10 @@ import {
   VisualSettings,
 } from './types';
 import {
+  emitBossPhaseDamageParticles,
+  spawnBiomeDeathBurst,
+} from './unitAnimations';
+import {
   BALANCE_VERSION,
   BUILD_ID,
   detectBuildChannel,
@@ -304,6 +308,7 @@ export class WinghoundEngine {
     p.fireTimer = 0.1;
     p.castBlockCursor = 0;
     p.hitFlash = 0;
+    p.recoilTimer = 0;
     p.webSlowed = false;
     w.autoAimTargetId = -1;
 
@@ -885,6 +890,9 @@ export class WinghoundEngine {
       treasureDir: init.treasureDir,
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
+      recoilTimer: 0,
+      spawnAnimTimer: 0.32,
+      phaseShiftTimer: 0,
     });
 
     if (isActBossKind(kind) && !isMiniboss) {
@@ -1011,6 +1019,7 @@ export class WinghoundEngine {
 
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
+    if (p.recoilTimer > 0) p.recoilTimer = Math.max(0, p.recoilTimer - dt);
     if (p.shieldFlash > 0) p.shieldFlash = Math.max(0, p.shieldFlash - dt);
     if (p.evadeRingTimer > 0) p.evadeRingTimer = Math.max(0, p.evadeRingTimer - dt);
     if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
@@ -1081,6 +1090,7 @@ export class WinghoundEngine {
         const spreadScale = focus ? 0.55 : usingAutoAim ? 0.65 : 1.0;
 
         emitCastNode(w, block, noseX, noseY, p.aimAngle, spreadScale, -1);
+        p.recoilTimer = 0.11;
         soundEngine.playShot(block.projectileType);
       }
     }
@@ -1258,6 +1268,15 @@ export class WinghoundEngine {
       const e = w.enemies[i];
       e.stateTimer += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if (e.recoilTimer && e.recoilTimer > 0) {
+        e.recoilTimer = Math.max(0, e.recoilTimer - dt);
+      }
+      if (e.spawnAnimTimer && e.spawnAnimTimer > 0) {
+        e.spawnAnimTimer = Math.max(0, e.spawnAnimTimer - dt);
+      }
+      if (e.phaseShiftTimer && e.phaseShiftTimer > 0) {
+        e.phaseShiftTimer = Math.max(0, e.phaseShiftTimer - dt);
+      }
       if (e.entryGraceTimer && e.entryGraceTimer > 0) {
         e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
       }
@@ -1270,6 +1289,8 @@ export class WinghoundEngine {
 
       const handler = ENEMY_ARCHETYPES[e.kind];
       const prevPhase = e.phase;
+      const prevActiveEnemyBullets = w.activeEnemyBulletCount;
+      const prevDashState = e.dashState;
       const prevBaronStatus =
         e.kind === 'treasure_cat' ? w.treasureTracker?.status : undefined;
       const outcome = handler.update(
@@ -1280,6 +1301,21 @@ export class WinghoundEngine {
         isFlanker,
         canFire
       );
+
+      if (e.phase > prevPhase) {
+        e.phaseShiftTimer = 0.65;
+      }
+      if (w.activeEnemyBulletCount > prevActiveEnemyBullets) {
+        e.recoilTimer = handler.isBoss ? 0.16 : 0.19;
+      } else if (
+        prevDashState !== e.dashState &&
+        (e.dashState === 'lunge' || e.dashState === 'hook_active')
+      ) {
+        e.recoilTimer = 0.2;
+      }
+      if (handler.isBoss && e.phase >= 2) {
+        emitBossPhaseDamageParticles(w, e, dt);
+      }
 
       if (
         isActBossKind(e.kind) &&
@@ -1383,13 +1419,7 @@ export class WinghoundEngine {
 
     const handler = ENEMY_ARCHETYPES[e.kind];
     soundEngine.playEnemyExplode(handler.isBoss);
-    spawnExplosionParticles(
-      w,
-      e.x,
-      e.y,
-      handler.isBoss ? '#F5B041' : '#FB7185',
-      handler.isBoss ? 48 : e.isElite ? 24 : 14
-    );
+    spawnBiomeDeathBurst(w, e, handler.isBoss);
 
     if (isActBossKind(e.kind) && !e.isMiniboss) {
       this.callbacks.onBossDefeated?.({ bossKind: e.kind });

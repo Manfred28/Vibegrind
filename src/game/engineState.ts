@@ -413,6 +413,10 @@ export interface EnemyUnit {
   sparkleTimer?: number;
   blinkTargetX?: number;
   blinkTargetY?: number;
+  /** Visual-only animation timers (zero simulation/balance impact). */
+  recoilTimer?: number;
+  spawnAnimTimer?: number;
+  phaseShiftTimer?: number;
 }
 
 export interface LootDrop {
@@ -433,6 +437,15 @@ export interface LootDrop {
   relic?: DefensiveRelicItem;
 }
 
+export type ParticleShape =
+  | 'dot'
+  | 'spark'
+  | 'smoke'
+  | 'feather'
+  | 'shard'
+  | 'coin'
+  | 'web';
+
 export interface Particle {
   active: boolean;
   x: number;
@@ -444,6 +457,9 @@ export interface Particle {
   maxAge: number;
   color: string;
   drag: number;
+  shape: ParticleShape;
+  angle: number;
+  spin: number;
 }
 
 export interface FloatingText {
@@ -515,6 +531,7 @@ export interface PlayerState {
   fireTimer: number;
   castBlockCursor: number;
   hitFlash: number;
+  recoilTimer: number;
   webSlowed: boolean;
 }
 
@@ -860,6 +877,9 @@ export function createInitialWorldState(): EngineWorldState {
       maxAge: 0.4,
       color: '#F5B041',
       drag: 0.94,
+      shape: 'dot',
+      angle: 0,
+      spin: 0,
     });
   }
 
@@ -911,6 +931,7 @@ export function createInitialWorldState(): EngineWorldState {
       fireTimer: 0,
       castBlockCursor: 0,
       hitFlash: 0,
+      recoilTimer: 0,
       webSlowed: false,
     },
     castPlan: null,
@@ -1171,7 +1192,10 @@ export function spawnParticle(
   size: number,
   maxAge: number,
   color: string,
-  drag = 0.93
+  drag = 0.93,
+  shape: ParticleShape = 'dot',
+  angle = 0,
+  spin = 0
 ): void {
   for (let i = 0; i < PARTICLE_CAP; i += 1) {
     const pt = world.particles[i];
@@ -1186,6 +1210,9 @@ export function spawnParticle(
       pt.maxAge = maxAge;
       pt.color = color;
       pt.drag = drag;
+      pt.shape = shape;
+      pt.angle = angle;
+      pt.spin = spin;
       return;
     }
   }
@@ -1385,6 +1412,9 @@ export function updateParticles(world: EngineWorldState, dt: number): void {
     }
     pt.x += pt.vx * dt;
     pt.y += pt.vy * dt;
+    if (pt.spin !== 0) {
+      pt.angle += pt.spin * dt;
+    }
     const damp = Math.pow(pt.drag, dt * 60);
     pt.vx *= damp;
     pt.vy *= damp;
