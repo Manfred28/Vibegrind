@@ -57,6 +57,7 @@ interface CampaignMapProps {
   onDevJumpAct: (targetAct: number) => void;
   playtestRecordCount: number;
   uploadedSessionCount: number;
+  lastUploadError?: string | null;
   telemetryEnabled: boolean;
   onToggleTelemetry: () => void;
   onExportPlaytestMd: () => void;
@@ -89,6 +90,7 @@ export function CampaignMap({
   onDevJumpAct,
   playtestRecordCount,
   uploadedSessionCount,
+  lastUploadError = null,
   telemetryEnabled,
   onToggleTelemetry,
   onExportPlaytestMd,
@@ -390,6 +392,7 @@ export function CampaignMap({
               telemetryEnabled={telemetryEnabled}
               onToggleTelemetry={onToggleTelemetry}
               uploadedSessionCount={uploadedSessionCount}
+              lastUploadError={lastUploadError}
             />
           </section>
         )}

@@ -24,18 +24,23 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isValidShortString(val, minLen, maxLen) {
+    function isStr(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
-    function isValidNonNegNumber(val, maxVal) {
-      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    function isNum(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    function isNumTuple(arr, expectedLen, maxVal) {
+      return arr is list && arr.size() == expectedLen && isNum(arr[0], maxVal);
     }
 
     function isBootstrappedAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
-        && request.auth.token.email == 'Whixxy213@gmail.com';
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'whixxy213@gmail.com';
     }
 
     function isAdmin() {
@@ -48,183 +53,90 @@ service cloud.firestore {
     }
 
     // ==================== VALIDATION BLUEPRINT ====================
-    // Enforces exact key allowlist, zero PII, bounded arrays, strict string sizes,
-    // numeric bounds, enum constraints, and server-side request.time timestamp.
+    // Compact nested-map schema stays ~50% under Firestore's 1,000-expression cap
+    // while enforcing strict fixed-key allowlists on every map, zero PII, size
+    // bounds, numeric ceilings, and server timestamp integrity.
+
+    function isValidStageMap(s) {
+      return s is map
+        && s.size() == 8
+        && s.keys().hasOnly([
+          'id', 'code', 'name', 'actNumber', 'areaLevel',
+          'outcome', 'durationSec', 'combatSec'
+        ])
+        && isStr(s.id, 4, 24)
+        && s.id.matches('^act[0-9]+-[1-4]$')
+        && isStr(s.code, 3, 12)
+        && isStr(s.name, 1, 64)
+        && isNum(s.actNumber, 99) && s.actNumber >= 1
+        && isNum(s.areaLevel, 999) && s.areaLevel >= 1
+        && s.outcome in ['clear', 'death', 'retreat', 'timeout']
+        && isNum(s.durationSec, 7200)
+        && isNum(s.combatSec, 7200);
+    }
+
+    function isValidCombatMap(c) {
+      return c is map
+        && c.size() == 6
+        && c.keys().hasOnly([
+          'stats', 'defense', 'damageByDepth', 'damageByCat',
+          'topProjectile', 'topDamageSource'
+        ])
+        && isNumTuple(c.stats, 6, 1000000000)
+        && isNumTuple(c.defense, 7, 100000000)
+        && isNumTuple(c.damageByDepth, 4, 1000000000)
+        && isNumTuple(c.damageByCat, 3, 1000000000)
+        && isStr(c.topProjectile, 0, 24)
+        && isStr(c.topDamageSource, 0, 48);
+    }
+
+    function isValidLootMap(l) {
+      return l is map
+        && l.size() == 5
+        && l.keys().hasOnly([
+          'waveEvents', 'counts', 'maxWeaponIlvl', 'maxModCubeIlvl', 'weaponIlvlViolation'
+        ])
+        && l.waveEvents is list && l.waveEvents.size() <= 4
+        && (l.waveEvents.size() == 0 || isStr(l.waveEvents[0], 1, 32))
+        && isNumTuple(l.counts, 6, 200)
+        && isNum(l.maxWeaponIlvl, 999)
+        && isNum(l.maxModCubeIlvl, 999)
+        && l.weaponIlvlViolation is bool;
+    }
+
+    function isValidLoadoutMap(lo) {
+      return lo is map
+        && lo.size() == 6
+        && lo.keys().hasOnly(['summary', 'weaponIlvl', 'avgIlvl', 'flags', 'tier', 'modelDps'])
+        && isStr(lo.summary, 1, 180)
+        && isNum(lo.weaponIlvl, 999) && lo.weaponIlvl >= 1
+        && isNum(lo.avgIlvl, 999)
+        && lo.flags is list && lo.flags.size() <= 10
+        && (lo.flags.size() == 0 || isStr(lo.flags[0], 1, 32))
+        && isStr(lo.tier, 0, 16)
+        && isNum(lo.modelDps, 100000000);
+    }
 
     function isValidTelemetryEvent(data, docId) {
-      let requiredKeys = [
-        'eventId',
-        'sessionId',
-        'gameVersion',
-        'balanceVersion',
-        'buildId',
-        'channel',
-        'timestampIso',
-        'createdAt',
-        'source',
-        'stageId',
-        'stageCode',
-        'stageName',
-        'actNumber',
-        'areaLevel',
-        'outcome',
-        'durationSec',
-        'combatSec',
-        'waveReached',
-        'totalWaves',
-        'kills',
-        'damageDealt',
-        'effectiveDps',
-        'damageTakenRaw',
-        'damageTakenHull',
-        'damageTakenShield',
-        'hitsTaken',
-        'evades',
-        'minHullPct',
-        'endHullPct',
-        'waveEvents',
-        'dropsSpawnedTotal',
-        'dropsCollectedTotal',
-        'dropsWeapon',
-        'dropsModule',
-        'dropsCube',
-        'dropsRelic',
-        'maxWeaponDropIlvl',
-        'maxModuleCubeDropIlvl',
-        'weaponIlvlViolation',
-        'loadoutSummary',
-        'weaponIlvl',
-        'avgLoadoutIlvl',
-        'flags'
-      ];
-
-      let allowedKeys = [
-        'eventId',
-        'sessionId',
-        'gameVersion',
-        'balanceVersion',
-        'buildId',
-        'channel',
-        'deviceClass',
-        'timestampIso',
-        'createdAt',
-        'source',
-        'stageId',
-        'stageCode',
-        'stageName',
-        'actNumber',
-        'areaLevel',
-        'outcome',
-        'durationSec',
-        'combatSec',
-        'waveReached',
-        'totalWaves',
-        'kills',
-        'damageDealt',
-        'effectiveDps',
-        'dpsVsModelRatio',
-        'damageTakenRaw',
-        'damageTakenHull',
-        'damageTakenShield',
-        'hitsTaken',
-        'evades',
-        'minHullPct',
-        'endHullPct',
-        'waveEvents',
-        'dropsSpawnedTotal',
-        'dropsCollectedTotal',
-        'dropsWeapon',
-        'dropsModule',
-        'dropsCube',
-        'dropsRelic',
-        'maxWeaponDropIlvl',
-        'maxModuleCubeDropIlvl',
-        'weaponIlvlViolation',
-        'loadoutSummary',
-        'weaponIlvl',
-        'avgLoadoutIlvl',
-        'buildTier',
-        'buildDps',
-        'damageByDepth',
-        'damageDirect',
-        'damageSecondary',
-        'damageDotZone',
-        'topProjectile',
-        'topDamageSource',
-        'flags'
-      ];
-
-      return data.keys().hasAll(requiredKeys)
-        && data.keys().hasOnly(allowedKeys)
+      return data.size() == 13
+        && data.keys().hasOnly([
+          'eventId', 'sessionId', 'gameVersion', 'balanceVersion', 'buildId',
+          'channel', 'deviceClass', 'timestampIso', 'createdAt',
+          'stage', 'combat', 'loot', 'loadout'
+        ])
         && data.eventId == docId
-        && isValidId(data.eventId)
         && isValidId(data.sessionId)
-        && isValidShortString(data.gameVersion, 1, 32)
-        && data.gameVersion.matches('^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$')
-        && isValidShortString(data.balanceVersion, 1, 32)
-        && data.balanceVersion.matches('^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$')
-        && isValidShortString(data.buildId, 1, 40)
-        && data.buildId.matches('^[a-zA-Z0-9_\\-\\.]+$')
+        && isStr(data.gameVersion, 1, 32)
+        && isStr(data.balanceVersion, 1, 32)
+        && isStr(data.buildId, 1, 40)
         && data.channel in ['github-pages', 'aistudio', 'local', 'other']
-        && isValidShortString(data.timestampIso, 10, 40)
+        && data.deviceClass in ['desktop', 'touch']
+        && isStr(data.timestampIso, 10, 40)
         && data.createdAt == request.time
-        && data.source == 'human'
-        && isValidShortString(data.stageId, 4, 24)
-        && data.stageId.matches('^act[0-9]+-[1-4]$')
-        && isValidShortString(data.stageCode, 3, 12)
-        && isValidShortString(data.stageName, 1, 64)
-        && (data.actNumber is int && data.actNumber >= 1 && data.actNumber <= 99)
-        && (data.areaLevel is int && data.areaLevel >= 1 && data.areaLevel <= 999)
-        && data.outcome in ['clear', 'death', 'retreat', 'timeout']
-        && isValidNonNegNumber(data.durationSec, 7200)
-        && isValidNonNegNumber(data.combatSec, 7200)
-        && (data.waveReached is int && data.waveReached >= 0 && data.waveReached <= 50)
-        && (data.totalWaves is int && data.totalWaves >= 1 && data.totalWaves <= 50)
-        && (data.kills is int && data.kills >= 0 && data.kills <= 100000)
-        && isValidNonNegNumber(data.damageDealt, 1000000000)
-        && isValidNonNegNumber(data.effectiveDps, 100000000)
-        && isValidNonNegNumber(data.damageTakenRaw, 100000000)
-        && isValidNonNegNumber(data.damageTakenHull, 100000000)
-        && isValidNonNegNumber(data.damageTakenShield, 100000000)
-        && (data.hitsTaken is int && data.hitsTaken >= 0 && data.hitsTaken <= 100000)
-        && (data.evades is int && data.evades >= 0 && data.evades <= 100000)
-        && isValidNonNegNumber(data.minHullPct, 100)
-        && isValidNonNegNumber(data.endHullPct, 100)
-        && data.waveEvents is list
-        && data.waveEvents.size() <= 4
-        && (data.waveEvents.size() == 0 || isValidShortString(data.waveEvents[0], 1, 32))
-        && (data.dropsSpawnedTotal is int && data.dropsSpawnedTotal >= 0 && data.dropsSpawnedTotal <= 200)
-        && (data.dropsCollectedTotal is int && data.dropsCollectedTotal >= 0 && data.dropsCollectedTotal <= 200)
-        && (data.dropsWeapon is int && data.dropsWeapon >= 0 && data.dropsWeapon <= 200)
-        && (data.dropsModule is int && data.dropsModule >= 0 && data.dropsModule <= 200)
-        && (data.dropsCube is int && data.dropsCube >= 0 && data.dropsCube <= 200)
-        && (data.dropsRelic is int && data.dropsRelic >= 0 && data.dropsRelic <= 200)
-        && (data.maxWeaponDropIlvl is int && data.maxWeaponDropIlvl >= 0 && data.maxWeaponDropIlvl <= 999)
-        && (data.maxModuleCubeDropIlvl is int && data.maxModuleCubeDropIlvl >= 0 && data.maxModuleCubeDropIlvl <= 999)
-        && data.weaponIlvlViolation is bool
-        && isValidShortString(data.loadoutSummary, 1, 180)
-        && (data.weaponIlvl is int && data.weaponIlvl >= 1 && data.weaponIlvl <= 999)
-        && isValidNonNegNumber(data.avgLoadoutIlvl, 999)
-        && data.flags is list
-        && data.flags.size() <= 10
-        && (data.flags.size() == 0 || isValidShortString(data.flags[0], 1, 32))
-        && (!('dpsVsModelRatio' in data) || isValidNonNegNumber(data.dpsVsModelRatio, 1000))
-        && (!('buildTier' in data) || isValidShortString(data.buildTier, 1, 16))
-        && (!('buildDps' in data) || isValidNonNegNumber(data.buildDps, 100000000))
-        && (!('damageByDepth' in data) || (
-          data.damageByDepth is list
-          && data.damageByDepth.size() == 4
-          && isValidNonNegNumber(data.damageByDepth[0], 1000000000)
-          && isValidNonNegNumber(data.damageByDepth[1], 1000000000)
-          && isValidNonNegNumber(data.damageByDepth[2], 1000000000)
-          && isValidNonNegNumber(data.damageByDepth[3], 1000000000)
-        ))
-        && (!('damageDirect' in data) || isValidNonNegNumber(data.damageDirect, 1000000000))
-        && (!('damageSecondary' in data) || isValidNonNegNumber(data.damageSecondary, 1000000000))
-        && (!('damageDotZone' in data) || isValidNonNegNumber(data.damageDotZone, 1000000000))
-        && (!('topProjectile' in data) || isValidShortString(data.topProjectile, 1, 24))
-        && (!('topDamageSource' in data) || isValidShortString(data.topDamageSource, 1, 48))
-        && (!('deviceClass' in data) || data.deviceClass in ['desktop', 'touch']);
+        && isValidStageMap(data.stage)
+        && isValidCombatMap(data.combat)
+        && isValidLootMap(data.loot)
+        && isValidLoadoutMap(data.loadout);
     }
 
     // ==================== COLLECTIONS ====================

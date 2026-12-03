@@ -9,11 +9,9 @@ import {
   doc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
-  where,
 } from 'firebase/firestore';
 import {
   auth,
@@ -41,6 +39,48 @@ export const TELEMETRY_COLLECTION = 'telemetry_events';
 export const TELEMETRY_ADMIN_EMAIL = 'Whixxy213@gmail.com';
 const SESSION_STORAGE_KEY = 'winghound_anon_session_v1';
 
+export interface TelemetryStageMap {
+  id: string;
+  code: string;
+  name: string;
+  actNumber: number;
+  areaLevel: number;
+  outcome: 'clear' | 'death' | 'retreat' | 'timeout';
+  durationSec: number;
+  combatSec: number;
+}
+
+export interface TelemetryCombatMap {
+  /** [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio] */
+  stats: [number, number, number, number, number, number];
+  /** [damageTakenRaw, damageTakenHull, damageTakenShield, hitsTaken, evades, minHullPct, endHullPct] */
+  defense: [number, number, number, number, number, number, number];
+  /** [depth0, depth1, depth2, depth3] */
+  damageByDepth: [number, number, number, number];
+  /** [direct, secondary, dotZone] */
+  damageByCat: [number, number, number];
+  topProjectile: string;
+  topDamageSource: string;
+}
+
+export interface TelemetryLootMap {
+  waveEvents: string[];
+  /** [spawned, collected, weapon, module, cube, relic] */
+  counts: [number, number, number, number, number, number];
+  maxWeaponIlvl: number;
+  maxModCubeIlvl: number;
+  weaponIlvlViolation: boolean;
+}
+
+export interface TelemetryLoadoutMap {
+  summary: string;
+  weaponIlvl: number;
+  avgIlvl: number;
+  flags: string[];
+  tier: string;
+  modelDps: number;
+}
+
 export interface TelemetryEventDoc {
   eventId: string;
   sessionId: string;
@@ -48,59 +88,20 @@ export interface TelemetryEventDoc {
   balanceVersion: string;
   buildId: string;
   channel: TelemetryChannel;
-  deviceClass?: TelemetryDeviceClass;
+  deviceClass: TelemetryDeviceClass;
   timestampIso: string;
   createdAt?: unknown;
-  source: 'human';
-  stageId: string;
-  stageCode: string;
-  stageName: string;
-  actNumber: number;
-  areaLevel: number;
-  outcome: 'clear' | 'death' | 'retreat' | 'timeout';
-  durationSec: number;
-  combatSec: number;
-  waveReached: number;
-  totalWaves: number;
-  kills: number;
-  damageDealt: number;
-  effectiveDps: number;
-  dpsVsModelRatio?: number;
-  damageTakenRaw: number;
-  damageTakenHull: number;
-  damageTakenShield: number;
-  hitsTaken: number;
-  evades: number;
-  minHullPct: number;
-  endHullPct: number;
-  waveEvents: string[];
-  dropsSpawnedTotal: number;
-  dropsCollectedTotal: number;
-  dropsWeapon: number;
-  dropsModule: number;
-  dropsCube: number;
-  dropsRelic: number;
-  maxWeaponDropIlvl: number;
-  maxModuleCubeDropIlvl: number;
-  weaponIlvlViolation: boolean;
-  loadoutSummary: string;
-  weaponIlvl: number;
-  avgLoadoutIlvl: number;
-  buildTier?: string;
-  buildDps?: number;
-  damageByDepth?: [number, number, number, number];
-  damageDirect?: number;
-  damageSecondary?: number;
-  damageDotZone?: number;
-  topProjectile?: string;
-  topDamageSource?: string;
-  flags: string[];
+  stage: TelemetryStageMap;
+  combat: TelemetryCombatMap;
+  loot: TelemetryLootMap;
+  loadout: TelemetryLoadoutMap;
 }
 
 export interface TelemetrySendResult {
   sent: boolean;
   reason?: 'opted_out' | 'offline' | 'error';
   eventId?: string;
+  errorMessage?: string;
 }
 
 function generateSafeId(prefix: string): string {
@@ -151,9 +152,14 @@ function clampStr(val: unknown, maxLen: number, fallback: string): string {
   return cleaned.slice(0, maxLen);
 }
 
-function pickTopKey(map: Record<string, number> | undefined, maxLen: number): string | undefined {
-  if (!map) return undefined;
-  let bestKey: string | undefined;
+function clampOptionalStr(val: unknown, maxLen: number): string {
+  const raw = typeof val === 'string' ? val.trim() : '';
+  return raw.slice(0, maxLen);
+}
+
+function pickTopKey(map: Record<string, number> | undefined, maxLen: number): string {
+  if (!map) return '';
+  let bestKey = '';
   let bestVal = 0;
   for (const [key, val] of Object.entries(map)) {
     if (typeof val === 'number' && val > bestVal) {
@@ -161,7 +167,7 @@ function pickTopKey(map: Record<string, number> | undefined, maxLen: number): st
       bestKey = key;
     }
   }
-  return bestKey ? bestKey.slice(0, maxLen) : undefined;
+  return bestKey.slice(0, maxLen);
 }
 
 function detectDeviceClass(): TelemetryDeviceClass {
@@ -177,7 +183,7 @@ function detectDeviceClass(): TelemetryDeviceClass {
 }
 
 /**
- * Sanitizes and clamps a PlaytestStageRecord strictly to the volumetric and structural
+ * Sanitizes and clamps a PlaytestStageRecord strictly to the fixed-shape nested
  * schema declared in `firebase-blueprint.json` and enforced by `firestore.rules`.
  */
 export function buildTelemetryPayload(
@@ -191,16 +197,22 @@ export function buildTelemetryPayload(
     32,
     BALANCE_VERSION
   );
-  const buildId = clampStr(record.buildId ?? BUILD_ID, 40, BUILD_ID).replace(
-    /[^a-zA-Z0-9_.-]/g,
-    ''
-  ) || 'dev';
+  const buildId =
+    clampStr(record.buildId ?? BUILD_ID, 40, BUILD_ID).replace(/[^a-zA-Z0-9_.-]/g, '') ||
+    'dev';
   const channel: TelemetryChannel = record.channel ?? detectBuildChannel();
   const deviceClass: TelemetryDeviceClass =
     record.deviceClass === 'touch' || record.deviceClass === 'desktop'
       ? record.deviceClass
       : detectDeviceClass();
   const stageId = /^act\d+-[1-4]$/.test(record.stageId) ? record.stageId : 'act1-1';
+  const outcome: TelemetryStageMap['outcome'] =
+    record.outcome === 'clear' ||
+    record.outcome === 'death' ||
+    record.outcome === 'retreat' ||
+    record.outcome === 'timeout'
+      ? record.outcome
+      : 'retreat';
 
   const waveEvents = (Array.isArray(record.waveEvents) ? record.waveEvents : [])
     .slice(0, 4)
@@ -209,7 +221,25 @@ export function buildTelemetryPayload(
     .slice(0, 10)
     .map((f) => clampStr(f, 32, 'FLAG'));
 
-  const payload: TelemetryEventDoc = {
+  const depthRaw =
+    Array.isArray(record.damageByDepth) && record.damageByDepth.length === 4
+      ? record.damageByDepth
+      : [0, 0, 0, 0];
+
+  const damageByDepth: [number, number, number, number] = [
+    clampNum(depthRaw[0], 0, 1000000000, 0),
+    clampNum(depthRaw[1], 0, 1000000000, 0),
+    clampNum(depthRaw[2], 0, 1000000000, 0),
+    clampNum(depthRaw[3], 0, 1000000000, 0),
+  ];
+
+  const damageByCat: [number, number, number] = [
+    clampNum(record.damageByCategory?.direct ?? 0, 0, 1000000000, 0),
+    clampNum(record.damageByCategory?.secondary ?? 0, 0, 1000000000, 0),
+    clampNum(record.damageByCategory?.dotZone ?? 0, 0, 1000000000, 0),
+  ];
+
+  return {
     eventId,
     sessionId,
     gameVersion,
@@ -219,90 +249,65 @@ export function buildTelemetryPayload(
     deviceClass,
     timestampIso: clampStr(record.timestampIso, 40, new Date().toISOString()),
     createdAt: serverTimestamp(),
-    source: 'human',
-    stageId,
-    stageCode: clampStr(record.stageCode, 12, '1-1'),
-    stageName: clampStr(record.stageName, 64, 'Stage'),
-    actNumber: clampInt(record.actNumber, 1, 99),
-    areaLevel: clampInt(record.areaLevel, 1, 999),
-    outcome:
-      record.outcome === 'clear' ||
-      record.outcome === 'death' ||
-      record.outcome === 'retreat' ||
-      record.outcome === 'timeout'
-        ? record.outcome
-        : 'retreat',
-    durationSec: clampNum(record.durationSec, 0, 7200, 1),
-    combatSec: clampNum(record.combatSec ?? record.durationSec, 0, 7200, 1),
-    waveReached: clampInt(record.waveReached, 0, 50),
-    totalWaves: clampInt(record.totalWaves, 1, 50),
-    kills: clampInt(record.kills, 0, 100000),
-    damageDealt: clampNum(record.damageDealt ?? 0, 0, 1000000000, 0),
-    effectiveDps: clampNum(record.effectiveDps ?? 0, 0, 100000000, 0),
-    damageTakenRaw: clampNum(record.damageTakenRaw ?? 0, 0, 100000000, 0),
-    damageTakenHull: clampNum(record.damageTakenHull ?? 0, 0, 100000000, 0),
-    damageTakenShield: clampNum(record.damageTakenShield ?? 0, 0, 100000000, 0),
-    hitsTaken: clampInt(record.hitsTaken, 0, 100000),
-    evades: clampInt(record.evades, 0, 100000),
-    minHullPct: clampNum(record.minHullPct, 0, 100, 1),
-    endHullPct: clampNum(record.endHullPct, 0, 100, 1),
-    waveEvents,
-    dropsSpawnedTotal: clampInt(record.dropsSpawnedTotal, 0, 200),
-    dropsCollectedTotal: clampInt(record.dropsCollectedTotal, 0, 200),
-    dropsWeapon: clampInt(record.dropsByKind?.weapon ?? 0, 0, 200),
-    dropsModule: clampInt(record.dropsByKind?.module ?? 0, 0, 200),
-    dropsCube: clampInt(record.dropsByKind?.cube ?? 0, 0, 200),
-    dropsRelic: clampInt(record.dropsByKind?.relic ?? 0, 0, 200),
-    maxWeaponDropIlvl: clampInt(record.maxWeaponDropIlvl, 0, 999),
-    maxModuleCubeDropIlvl: clampInt(record.maxModuleCubeDropIlvl, 0, 999),
-    weaponIlvlViolation: Boolean(record.weaponIlvlViolation),
-    loadoutSummary: clampStr(record.loadoutSummary, 180, 'Loadout'),
-    weaponIlvl: clampInt(record.weaponIlvl, 1, 999),
-    avgLoadoutIlvl: clampNum(record.avgLoadoutIlvl, 0, 999, 2),
-    flags,
+    stage: {
+      id: stageId,
+      code: clampStr(record.stageCode, 12, '1-1'),
+      name: clampStr(record.stageName, 64, 'Stage'),
+      actNumber: clampInt(record.actNumber, 1, 99),
+      areaLevel: clampInt(record.areaLevel, 1, 999),
+      outcome,
+      durationSec: clampNum(record.durationSec, 0, 7200, 1),
+      combatSec: clampNum(record.combatSec ?? record.durationSec, 0, 7200, 1),
+    },
+    combat: {
+      stats: [
+        clampInt(record.waveReached, 0, 50),
+        clampInt(record.totalWaves, 1, 50),
+        clampInt(record.kills, 0, 100000),
+        clampNum(record.damageDealt ?? 0, 0, 1000000000, 0),
+        clampNum(record.effectiveDps ?? 0, 0, 100000000, 0),
+        clampNum(record.dpsVsModelRatio ?? 0, 0, 1000, 2),
+      ],
+      defense: [
+        clampNum(record.damageTakenRaw ?? 0, 0, 100000000, 0),
+        clampNum(record.damageTakenHull ?? 0, 0, 100000000, 0),
+        clampNum(record.damageTakenShield ?? 0, 0, 100000000, 0),
+        clampInt(record.hitsTaken, 0, 100000),
+        clampInt(record.evades, 0, 100000),
+        clampNum(record.minHullPct, 0, 100, 1),
+        clampNum(record.endHullPct, 0, 100, 1),
+      ],
+      damageByDepth,
+      damageByCat,
+      topProjectile: pickTopKey(
+        record.damageByProjectile as Record<string, number> | undefined,
+        24
+      ),
+      topDamageSource: pickTopKey(record.damageTakenBySource, 48),
+    },
+    loot: {
+      waveEvents,
+      counts: [
+        clampInt(record.dropsSpawnedTotal, 0, 200),
+        clampInt(record.dropsCollectedTotal, 0, 200),
+        clampInt(record.dropsByKind?.weapon ?? 0, 0, 200),
+        clampInt(record.dropsByKind?.module ?? 0, 0, 200),
+        clampInt(record.dropsByKind?.cube ?? 0, 0, 200),
+        clampInt(record.dropsByKind?.relic ?? 0, 0, 200),
+      ],
+      maxWeaponIlvl: clampInt(record.maxWeaponDropIlvl, 0, 999),
+      maxModCubeIlvl: clampInt(record.maxModuleCubeDropIlvl, 0, 999),
+      weaponIlvlViolation: Boolean(record.weaponIlvlViolation),
+    },
+    loadout: {
+      summary: clampStr(record.loadoutSummary, 180, 'Loadout'),
+      weaponIlvl: clampInt(record.weaponIlvl, 1, 999),
+      avgIlvl: clampNum(record.avgLoadoutIlvl, 0, 999, 2),
+      flags,
+      tier: clampOptionalStr(record.buildTier, 16),
+      modelDps: clampNum(record.buildDps ?? 0, 0, 100000000, 0),
+    },
   };
-
-  if (
-    typeof record.dpsVsModelRatio === 'number' &&
-    Number.isFinite(record.dpsVsModelRatio)
-  ) {
-    payload.dpsVsModelRatio = clampNum(record.dpsVsModelRatio, 0, 1000, 2);
-  }
-  if (record.buildTier && record.buildTier.trim().length > 0) {
-    payload.buildTier = clampStr(record.buildTier, 16, 'B');
-  }
-  if (typeof record.buildDps === 'number' && Number.isFinite(record.buildDps)) {
-    payload.buildDps = clampNum(record.buildDps, 0, 100000000, 0);
-  }
-  if (Array.isArray(record.damageByDepth) && record.damageByDepth.length === 4) {
-    payload.damageByDepth = [
-      clampNum(record.damageByDepth[0], 0, 1000000000, 0),
-      clampNum(record.damageByDepth[1], 0, 1000000000, 0),
-      clampNum(record.damageByDepth[2], 0, 1000000000, 0),
-      clampNum(record.damageByDepth[3], 0, 1000000000, 0),
-    ];
-  }
-  if (record.damageByCategory) {
-    payload.damageDirect = clampNum(record.damageByCategory.direct, 0, 1000000000, 0);
-    payload.damageSecondary = clampNum(
-      record.damageByCategory.secondary,
-      0,
-      1000000000,
-      0
-    );
-    payload.damageDotZone = clampNum(record.damageByCategory.dotZone, 0, 1000000000, 0);
-  }
-
-  const topProj = pickTopKey(
-    record.damageByProjectile as Record<string, number> | undefined,
-    24
-  );
-  if (topProj) payload.topProjectile = topProj;
-
-  const topSrc = pickTopKey(record.damageTakenBySource, 48);
-  if (topSrc) payload.topDamageSource = topSrc;
-
-  return payload;
 }
 
 function getOptionalWebhookEndpoint(): string | null {
@@ -357,7 +362,7 @@ export async function sendStageTelemetry(
     // Log structured Firestore diagnostic info silently without crashing gameplay
     const errInfo = buildFirestoreErrorInfo(error, OperationType.CREATE, docPath);
     console.warn('Telemetry upload skipped:', JSON.stringify(errInfo));
-    return { sent: false, reason: 'error' };
+    return { sent: false, reason: 'error', errorMessage: errInfo.error };
   }
 }
 
@@ -383,27 +388,38 @@ export async function signOutTelemetryAdmin(): Promise<void> {
   await signOut(auth);
 }
 
+function isValidStoredTelemetryDoc(raw: unknown): raw is TelemetryEventDoc {
+  if (!raw || typeof raw !== 'object') return false;
+  const d = raw as Partial<TelemetryEventDoc>;
+  return (
+    typeof d.balanceVersion === 'string' &&
+    !d.balanceVersion.endsWith('-diag') &&
+    Boolean(d.stage && typeof d.stage.id === 'string' && typeof d.stage.outcome === 'string') &&
+    Boolean(d.combat && Array.isArray(d.combat.stats) && Array.isArray(d.combat.defense)) &&
+    Boolean(d.loot && Array.isArray(d.loot.counts)) &&
+    Boolean(d.loadout && typeof d.loadout.summary === 'string')
+  );
+}
+
 export async function fetchLiveTelemetryEvents(options?: {
   balanceVersion?: string;
   maxEvents?: number;
 }): Promise<TelemetryEventDoc[]> {
-  const maxEvents = Math.max(10, Math.min(500, options?.maxEvents ?? 250));
+  const maxEvents = Math.max(10, Math.min(500, options?.maxEvents ?? 300));
   const colRef = collection(db, TELEMETRY_COLLECTION);
 
   try {
-    const q =
-      options?.balanceVersion && options.balanceVersion !== 'all'
-        ? query(
-            colRef,
-            where('balanceVersion', '==', options.balanceVersion),
-            limit(maxEvents)
-          )
-        : query(colRef, orderBy('createdAt', 'desc'), limit(maxEvents));
-
+    // Index-free list query avoids missing single-field index errors on Firestore Enterprise Edition;
+    // sort & filter cleanly client-side.
+    const q = query(colRef, limit(maxEvents));
     const snap = await getDocs(q);
-    const docs = snap.docs.map((d) => d.data() as TelemetryEventDoc);
-    // Keep newest-first ordering even when filtering without a composite index
+    let docs = snap.docs
+      .map((d) => d.data())
+      .filter(isValidStoredTelemetryDoc);
     docs.sort((a, b) => (b.timestampIso || '').localeCompare(a.timestampIso || ''));
+    if (options?.balanceVersion && options.balanceVersion !== 'all') {
+      docs = docs.filter((d) => d.balanceVersion === options.balanceVersion);
+    }
     return docs;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, TELEMETRY_COLLECTION);
@@ -414,14 +430,35 @@ export function convertTelemetryDocsToPlaytestRecords(
   docs: TelemetryEventDoc[]
 ): PlaytestStageRecord[] {
   return docs.map((d) => {
+    const [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio] =
+      d.combat.stats;
+    const [
+      damageTakenRaw,
+      damageTakenHull,
+      damageTakenShield,
+      hitsTaken,
+      evades,
+      minHullPct,
+      endHullPct,
+    ] = d.combat.defense;
+    const [
+      dropsSpawnedTotal,
+      dropsCollectedTotal,
+      dropsWeapon,
+      dropsModule,
+      dropsCube,
+      dropsRelic,
+    ] = d.loot.counts;
+    const [direct, secondary, dotZone] = d.combat.damageByCat;
+
     const damageByProjectile: Partial<Record<ProjectileArchetype, number>> | undefined =
-      d.topProjectile
-        ? ({ [d.topProjectile as ProjectileArchetype]: d.damageDealt } as Partial<
+      d.combat.topProjectile
+        ? ({ [d.combat.topProjectile as ProjectileArchetype]: damageDealt } as Partial<
             Record<ProjectileArchetype, number>
           >)
         : undefined;
-    const damageTakenBySource: Record<string, number> | undefined = d.topDamageSource
-      ? { [d.topDamageSource]: d.damageTakenRaw }
+    const damageTakenBySource: Record<string, number> | undefined = d.combat.topDamageSource
+      ? { [d.combat.topDamageSource]: damageTakenRaw }
       : undefined;
 
     return {
@@ -433,56 +470,52 @@ export function convertTelemetryDocsToPlaytestRecords(
       sessionId: d.sessionId,
       channel: d.channel,
       deviceClass: d.deviceClass,
-      stageId: d.stageId,
-      stageCode: d.stageCode,
-      stageName: d.stageName,
-      actNumber: d.actNumber,
-      areaLevel: d.areaLevel,
-      outcome: d.outcome,
-      durationSec: d.durationSec,
-      combatSec: d.combatSec,
-      waveReached: d.waveReached,
-      totalWaves: d.totalWaves,
-      kills: d.kills,
-      damageDealt: d.damageDealt,
-      effectiveDps: d.effectiveDps,
-      dpsVsModelRatio: d.dpsVsModelRatio,
+      stageId: d.stage.id,
+      stageCode: d.stage.code,
+      stageName: d.stage.name,
+      actNumber: d.stage.actNumber,
+      areaLevel: d.stage.areaLevel,
+      outcome: d.stage.outcome,
+      durationSec: d.stage.durationSec,
+      combatSec: d.stage.combatSec,
+      waveReached,
+      totalWaves,
+      kills,
+      damageDealt,
+      effectiveDps,
+      dpsVsModelRatio: dpsVsModelRatio > 0 ? dpsVsModelRatio : undefined,
       damageByProjectile,
-      damageByDepth: d.damageByDepth,
+      damageByDepth: d.combat.damageByDepth,
       damageByCategory:
-        d.damageDirect !== undefined
-          ? {
-              direct: d.damageDirect ?? 0,
-              secondary: d.damageSecondary ?? 0,
-              dotZone: d.damageDotZone ?? 0,
-            }
+        direct + secondary + dotZone > 0
+          ? { direct, secondary, dotZone }
           : undefined,
-      damageTakenRaw: d.damageTakenRaw,
-      damageTakenHull: d.damageTakenHull,
-      damageTakenShield: d.damageTakenShield,
+      damageTakenRaw,
+      damageTakenHull,
+      damageTakenShield,
       damageTakenBySource,
-      hitsTaken: d.hitsTaken,
-      evades: d.evades,
-      minHullPct: d.minHullPct,
-      endHullPct: d.endHullPct,
-      waveEvents: (d.waveEvents ?? []) as WaveModifierId[],
-      dropsSpawnedTotal: d.dropsSpawnedTotal,
-      dropsCollectedTotal: d.dropsCollectedTotal,
+      hitsTaken,
+      evades,
+      minHullPct,
+      endHullPct,
+      waveEvents: (d.loot.waveEvents ?? []) as WaveModifierId[],
+      dropsSpawnedTotal,
+      dropsCollectedTotal,
       dropsByKind: {
-        weapon: d.dropsWeapon ?? 0,
-        module: d.dropsModule ?? 0,
-        cube: d.dropsCube ?? 0,
-        relic: d.dropsRelic ?? 0,
+        weapon: dropsWeapon ?? 0,
+        module: dropsModule ?? 0,
+        cube: dropsCube ?? 0,
+        relic: dropsRelic ?? 0,
       },
-      maxWeaponDropIlvl: d.maxWeaponDropIlvl,
-      maxModuleCubeDropIlvl: d.maxModuleCubeDropIlvl,
-      weaponIlvlViolation: Boolean(d.weaponIlvlViolation),
-      loadoutSummary: d.loadoutSummary,
-      weaponIlvl: d.weaponIlvl,
-      avgLoadoutIlvl: d.avgLoadoutIlvl,
-      buildTier: d.buildTier,
-      buildDps: d.buildDps,
-      flags: (d.flags ?? []) as PlaytestAnomalyFlag[],
+      maxWeaponDropIlvl: d.loot.maxWeaponIlvl,
+      maxModuleCubeDropIlvl: d.loot.maxModCubeIlvl,
+      weaponIlvlViolation: Boolean(d.loot.weaponIlvlViolation),
+      loadoutSummary: d.loadout.summary,
+      weaponIlvl: d.loadout.weaponIlvl,
+      avgLoadoutIlvl: d.loadout.avgIlvl,
+      buildTier: d.loadout.tier || undefined,
+      buildDps: d.loadout.modelDps > 0 ? d.loadout.modelDps : undefined,
+      flags: (d.loadout.flags ?? []) as PlaytestAnomalyFlag[],
     };
   });
 }

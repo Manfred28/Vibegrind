@@ -2,7 +2,8 @@
  * Winghound Telemetry — Firestore Rules Security Test Vectors (Phase 0 TDD)
  *
  * Documents and verifies all 12 "Dirty Dozen" adversarial payloads against
- * the schema and access-control invariants enforced in `firestore.rules`.
+ * the compact fixed-shape nested schema and access-control invariants
+ * enforced in `firestore.rules`.
  *
  * Run against the Firebase Emulator Suite when testing locally:
  *   firebase emulators:exec --only firestore "npx tsx firestore.rules.test.ts"
@@ -26,43 +27,42 @@ const VALID_BASE_EVENT: Record<string, unknown> = {
   balanceVersion: '1.7.2',
   buildId: 'a1b2c3d',
   channel: 'github-pages',
+  deviceClass: 'desktop',
   timestampIso: '2026-12-03T01:30:00.000Z',
   createdAt: '__SERVER_TIMESTAMP__',
-  source: 'human',
-  stageId: 'act1-1',
-  stageCode: '1-1',
-  stageName: 'Cloudline Patrol',
-  actNumber: 1,
-  areaLevel: 1,
-  outcome: 'clear',
-  durationSec: 42.5,
-  combatSec: 38.2,
-  waveReached: 3,
-  totalWaves: 3,
-  kills: 24,
-  damageDealt: 2450,
-  effectiveDps: 64,
-  damageTakenRaw: 18,
-  damageTakenHull: 18,
-  damageTakenShield: 0,
-  hitsTaken: 2,
-  evades: 1,
-  minHullPct: 82,
-  endHullPct: 82,
-  waveEvents: [],
-  dropsSpawnedTotal: 2,
-  dropsCollectedTotal: 2,
-  dropsWeapon: 0,
-  dropsModule: 2,
-  dropsCube: 0,
-  dropsRelic: 0,
-  maxWeaponDropIlvl: 0,
-  maxModuleCubeDropIlvl: 2,
-  weaponIlvlViolation: false,
-  loadoutSummary: 'Sopwith Rivet (Lv1/3s) · 2mod · 0cube',
-  weaponIlvl: 1,
-  avgLoadoutIlvl: 1,
-  flags: [],
+  stage: {
+    id: 'act1-1',
+    code: '1-1',
+    name: 'Cloudline Patrol',
+    actNumber: 1,
+    areaLevel: 1,
+    outcome: 'clear',
+    durationSec: 42.5,
+    combatSec: 38.2,
+  },
+  combat: {
+    stats: [3, 3, 24, 2450, 64, 1.05],
+    defense: [18, 18, 0, 2, 1, 82, 82],
+    damageByDepth: [2000, 450, 0, 0],
+    damageByCat: [2000, 450, 0],
+    topProjectile: 'rivet',
+    topDamageSource: 'tabby_scout',
+  },
+  loot: {
+    waveEvents: [],
+    counts: [2, 2, 0, 2, 0, 0],
+    maxWeaponIlvl: 0,
+    maxModCubeIlvl: 2,
+    weaponIlvlViolation: false,
+  },
+  loadout: {
+    summary: 'Sopwith Rivet (Lv1/3s) · 2mod · 0cube',
+    weaponIlvl: 1,
+    avgIlvl: 1,
+    flags: [],
+    tier: 'B',
+    modelDps: 61,
+  },
 };
 
 export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
@@ -74,7 +74,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     auth: null,
     payload: { ...VALID_BASE_EVENT, isAdmin: true },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isValidTelemetryEvent -> data.keys().hasOnly(...)',
+    blockingRule: 'isValidTelemetryEvent -> data.size() == 13 && data.keys().hasOnly(...)',
   },
   {
     id: 2,
@@ -84,7 +84,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     auth: null,
     payload: { ...VALID_BASE_EVENT },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isValidTelemetryEvent -> data.eventId == eventId',
+    blockingRule: 'isValidTelemetryEvent -> data.eventId == docId',
   },
   {
     id: 3,
@@ -112,9 +112,15 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     operation: 'create',
     path: '/telemetry_events/evt_1796300000_ab12cd',
     auth: null,
-    payload: { ...VALID_BASE_EVENT, loadoutSummary: 'A'.repeat(500) },
+    payload: {
+      ...VALID_BASE_EVENT,
+      loadout: {
+        ...(VALID_BASE_EVENT.loadout as Record<string, unknown>),
+        summary: 'A'.repeat(500),
+      },
+    },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isValidTelemetryEvent -> data.loadoutSummary.size() <= 180',
+    blockingRule: 'isValidLoadoutMap -> isStr(lo.summary, 1, 180)',
   },
   {
     id: 6,
@@ -124,20 +130,29 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     auth: null,
     payload: {
       ...VALID_BASE_EVENT,
-      flags: Array.from({ length: 15 }, () => 'LOOT_FLOOD'),
+      loadout: {
+        ...(VALID_BASE_EVENT.loadout as Record<string, unknown>),
+        flags: Array.from({ length: 15 }, () => 'LOOT_FLOOD'),
+      },
     },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isValidTelemetryEvent -> data.flags.size() <= 10',
+    blockingRule: 'isValidLoadoutMap -> lo.flags.size() <= 10',
   },
   {
     id: 7,
-    name: 'Invalid Enum & Out-of-Range Numeric Poisoning',
+    name: 'Invalid Enum & Nested Shadow Key Injection',
     operation: 'create',
     path: '/telemetry_events/evt_1796300000_ab12cd',
     auth: null,
-    payload: { ...VALID_BASE_EVENT, outcome: 'godmode', minHullPct: 999 },
+    payload: {
+      ...VALID_BASE_EVENT,
+      stage: {
+        ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+        outcome: 'godmode',
+      },
+    },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isValidTelemetryEvent -> outcome in [...] && minHullPct <= 100',
+    blockingRule: 'isValidStageMap -> s.outcome in [...]',
   },
   {
     id: 8,
@@ -145,7 +160,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     operation: 'update',
     path: '/telemetry_events/evt_1796300000_ab12cd',
     auth: { uid: 'admin1', email: 'Whixxy213@gmail.com', email_verified: true },
-    payload: { outcome: 'clear' },
+    payload: { deviceClass: 'touch' },
     expected: 'PERMISSION_DENIED',
     blockingRule: 'allow update: if false',
   },
@@ -156,7 +171,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     path: '/telemetry_events',
     auth: { uid: 'user1', email: 'stranger@example.com', email_verified: true },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'allow get, list: if isAdmin()',
+    blockingRule: 'allow list: if isBootstrappedAdmin()',
   },
   {
     id: 10,
@@ -165,7 +180,7 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     path: '/telemetry_events',
     auth: { uid: 'spoof1', email: 'Whixxy213@gmail.com', email_verified: false },
     expected: 'PERMISSION_DENIED',
-    blockingRule: 'isAdmin() -> request.auth.token.email_verified == true',
+    blockingRule: 'isBootstrappedAdmin() -> request.auth.token.email_verified == true',
   },
   {
     id: 11,

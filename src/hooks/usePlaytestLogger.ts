@@ -60,6 +60,7 @@ export function usePlaytestLogger(telemetryEnabled = true) {
     loadStoredRecords()
   );
   const [uploadedSessionCount, setUploadedSessionCount] = useState(0);
+  const [lastUploadError, setLastUploadError] = useState<string | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const telemetryEnabledRef = useRef(telemetryEnabled);
   telemetryEnabledRef.current = telemetryEnabled;
@@ -92,6 +93,9 @@ export function usePlaytestLogger(telemetryEnabled = true) {
       void sendStageTelemetry(enriched, telemetryEnabledRef.current).then((res) => {
         if (res.sent) {
           setUploadedSessionCount((c) => c + 1);
+          setLastUploadError(null);
+        } else if (res.reason === 'error' && res.errorMessage) {
+          setLastUploadError(res.errorMessage);
         }
       });
     },
@@ -142,6 +146,7 @@ export function usePlaytestLogger(telemetryEnabled = true) {
     records,
     recordCount: records.length,
     uploadedSessionCount,
+    lastUploadError,
     recordStage,
     clearRecords,
     exportMarkdown,

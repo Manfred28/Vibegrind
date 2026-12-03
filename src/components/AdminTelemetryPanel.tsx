@@ -1,14 +1,17 @@
 import type { User } from 'firebase/auth';
 import {
+  Check,
   Cloud,
   CloudOff,
+  Copy,
   Download,
   LogIn,
   LogOut,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FIREBASE_PROJECT_ID } from '../game/firebase';
 import { formatPlaytestSummaryMarkdown } from '../game/playtestTypes';
 import {
   convertTelemetryDocsToPlaytestRecords,
@@ -32,12 +35,14 @@ interface AdminTelemetryPanelProps {
   telemetryEnabled: boolean;
   onToggleTelemetry: () => void;
   uploadedSessionCount: number;
+  lastUploadError?: string | null;
 }
 
 export function AdminTelemetryPanel({
   telemetryEnabled,
   onToggleTelemetry,
   uploadedSessionCount,
+  lastUploadError = null,
 }: AdminTelemetryPanelProps) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [versionFilter, setVersionFilter] = useState<string>(BALANCE_VERSION);
@@ -45,20 +50,47 @@ export function AdminTelemetryPanel({
   const [events, setEvents] = useState<TelemetryEventDoc[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const channel = useMemo(() => detectBuildChannel(), []);
   const isAdmin = isTelemetryAdminUser(authUser);
+
+  const pullEvents = useCallback(
+    async (targetVersion: string) => {
+      setErrorMsg(null);
+      setLoading(true);
+      try {
+        const rows = await fetchLiveTelemetryEvents({
+          balanceVersion: targetVersion,
+          maxEvents: 300,
+        });
+        setEvents(rows);
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err);
+        if (raw.includes('Quota exceeded')) {
+          setErrorMsg('Firestore daily free-tier quota exceeded. Resets tomorrow.');
+        } else {
+          setErrorMsg(`Could not pull live telemetry: ${raw.slice(0, 180)}`);
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const unsub = subscribeTelemetryAuth((user) => {
       setAuthUser(user);
       if (!user) {
         setEvents(null);
+      } else if (isTelemetryAdminUser(user)) {
+        void pullEvents(BALANCE_VERSION);
       }
     });
     return unsub;
-  }, []);
+  }, [pullEvents]);
 
   const handleSignIn = async () => {
     setErrorMsg(null);
@@ -69,6 +101,8 @@ export function AdminTelemetryPanel({
         setErrorMsg(
           `Signed in as ${user.email ?? 'unknown'}, but only ${TELEMETRY_ADMIN_EMAIL} can read telemetry.`
         );
+      } else {
+        await pullEvents(versionFilter);
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
@@ -77,7 +111,7 @@ export function AdminTelemetryPanel({
           'Add this domain to Firebase Console → Authentication → Settings → Authorized domains to sign in here.'
         );
       } else if (!raw.includes('popup-closed-by-user')) {
-        setErrorMsg('Google sign-in failed. Check popup blockers or try again.');
+        setErrorMsg(`Google sign-in failed: ${raw.slice(0, 140)}`);
       }
     } finally {
       setAuthBusy(false);
@@ -91,24 +125,7 @@ export function AdminTelemetryPanel({
   };
 
   const handleFetchEvents = async () => {
-    setErrorMsg(null);
-    setLoading(true);
-    try {
-      const rows = await fetchLiveTelemetryEvents({
-        balanceVersion: versionFilter,
-        maxEvents: 300,
-      });
-      setEvents(rows);
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : String(err);
-      if (raw.includes('Quota exceeded')) {
-        setErrorMsg('Firestore daily free-tier quota exceeded. Resets tomorrow.');
-      } else {
-        setErrorMsg('Could not pull live telemetry (check admin permissions or network).');
-      }
-    } finally {
-      setLoading(false);
-    }
+    await pullEvents(versionFilter);
   };
 
   const filteredEvents = useMemo(() => {
@@ -122,8 +139,8 @@ export function AdminTelemetryPanel({
     const desktopTotal = events.filter((e) => (e.deviceClass ?? 'desktop') === 'desktop').length;
     const touchTotal = events.filter((e) => e.deviceClass === 'touch').length;
     const uniqueSessions = new Set(filteredEvents.map((e) => e.sessionId)).size;
-    const clears = filteredEvents.filter((e) => e.outcome === 'clear').length;
-    const deaths = filteredEvents.filter((e) => e.outcome === 'death').length;
+    const clears = filteredEvents.filter((e) => e.stage.outcome === 'clear').length;
+    const deaths = filteredEvents.filter((e) => e.stage.outcome === 'death').length;
     const clearRate =
       filteredEvents.length > 0 ? Math.round((clears / filteredEvents.length) * 100) : 0;
 
@@ -136,17 +153,17 @@ export function AdminTelemetryPanel({
       { code: string; name: string; runs: number; clears: number; deaths: number }
     >();
     for (const ev of filteredEvents) {
-      const cur = byStage.get(ev.stageId) ?? {
-        code: ev.stageCode,
-        name: ev.stageName,
+      const cur = byStage.get(ev.stage.id) ?? {
+        code: ev.stage.code,
+        name: ev.stage.name,
         runs: 0,
         clears: 0,
         deaths: 0,
       };
       cur.runs += 1;
-      if (ev.outcome === 'clear') cur.clears += 1;
-      if (ev.outcome === 'death') cur.deaths += 1;
-      byStage.set(ev.stageId, cur);
+      if (ev.stage.outcome === 'clear') cur.clears += 1;
+      if (ev.stage.outcome === 'death') cur.deaths += 1;
+      byStage.set(ev.stage.id, cur);
     }
 
     const stageRows = Array.from(byStage.values()).sort((a, b) =>
@@ -166,18 +183,35 @@ export function AdminTelemetryPanel({
     };
   }, [events, filteredEvents]);
 
-  const handleExportLiveMd = () => {
-    if (!filteredEvents || filteredEvents.length === 0) return;
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const buildLiveMarkdown = () => {
+    if (!filteredEvents || filteredEvents.length === 0) return '';
     const records = convertTelemetryDocsToPlaytestRecords(filteredEvents);
     const deviceSuffix = deviceFilter === 'all' ? '' : ` · ${deviceFilter}`;
-    const md = formatPlaytestSummaryMarkdown(records, {
+    return formatPlaytestSummaryMarkdown(records, {
       title: `Winghound Live Telemetry (${versionFilter === 'all' ? 'All Versions' : `bal ${versionFilter}`}${deviceSuffix})`,
       status: 'COMPLETED',
       gameVersion: GAME_VERSION,
       balanceVersion: versionFilter === 'all' ? 'mixed' : versionFilter,
       buildId: BUILD_ID,
     });
+  };
+
+  const handleCopyLiveMd = async () => {
+    const md = buildLiveMarkdown();
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      handleExportLiveMd();
+    }
+  };
+
+  const handleExportLiveMd = () => {
+    const md = buildLiveMarkdown();
+    if (!md) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     triggerTextDownload(
       `winghound-live-telemetry-${versionFilter}-${deviceFilter}-${stamp}.md`,
       md,
@@ -228,6 +262,11 @@ export function AdminTelemetryPanel({
                 </span>
               )}
             </p>
+            {lastUploadError && (
+              <p className="text-[10px] font-mono-tabular text-rose-300 mt-0.5 break-all">
+                Last upload error: {lastUploadError}
+              </p>
+            )}
           </div>
         </div>
 
@@ -249,14 +288,14 @@ export function AdminTelemetryPanel({
       {/* Row 2: Admin-Only Live Firestore Pull & Export */}
       <div className="rounded-lg bg-[#0D131E] border border-[#222E44] px-3 py-2.5 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#CBD5E1]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD5E1]">
             <ShieldCheck className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
             <span className="font-semibold text-[#F4EFE6]">Dev Live Telemetry Export</span>
             <span className="text-[#64748B]">·</span>
             <span className="text-[#9AA5B8]">
               {isAdmin
                 ? `Signed in (${authUser?.email})`
-                : 'Admin-only Firestore read'}
+                : `Project ${FIREBASE_PROJECT_ID}`}
             </span>
           </div>
 
@@ -266,7 +305,11 @@ export function AdminTelemetryPanel({
                 <select
                   aria-label="Filter by balance version"
                   value={versionFilter}
-                  onChange={(e) => setVersionFilter(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setVersionFilter(next);
+                    void pullEvents(next);
+                  }}
                   className="min-h-[34px] px-2.5 py-1 rounded-md bg-[#161F30] border border-[#32405B] text-[11px] font-mono-tabular text-[#E2E8F0]"
                 >
                   <option value={BALANCE_VERSION}>bal {BALANCE_VERSION} (Current)</option>
@@ -327,7 +370,7 @@ export function AdminTelemetryPanel({
         </div>
 
         {errorMsg && (
-          <div className="text-[11px] text-rose-300 bg-rose-950/35 border border-rose-500/35 rounded-md px-2.5 py-1.5">
+          <div className="text-[11px] text-rose-300 bg-rose-950/35 border border-rose-500/35 rounded-md px-2.5 py-1.5 break-all">
             {errorMsg}
           </div>
         )}
@@ -350,7 +393,20 @@ export function AdminTelemetryPanel({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={summary.total === 0}
+                  onClick={handleCopyLiveMd}
+                  className="px-2.5 py-1 rounded-md bg-[#182438] hover:bg-[#22324D] disabled:opacity-40 border border-[#D4A048]/55 text-[11px] font-semibold text-[#F5B041] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  {copied ? (
+                    <Check className="w-3 h-3 text-emerald-300" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copied ? 'Copied!' : 'Copy Summary'}</span>
+                </button>
                 <button
                   type="button"
                   disabled={summary.total === 0}
@@ -358,7 +414,7 @@ export function AdminTelemetryPanel({
                   className="px-2.5 py-1 rounded-md bg-[#182030] hover:bg-[#222D44] disabled:opacity-40 border border-[#32405B] hover:border-emerald-400 text-[11px] font-semibold text-[#E2E8F0] flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3 h-3 text-emerald-300" />
-                  <span>Export Live (.md)</span>
+                  <span>Export (.md)</span>
                 </button>
                 <button
                   type="button"

@@ -333,6 +333,7 @@ export default function App() {
             }}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
+            lastUploadError={playtestLog.lastUploadError}
             telemetryEnabled={saved.telemetryEnabled}
             onToggleTelemetry={toggleTelemetry}
             onExportPlaytestMd={playtestLog.exportMarkdown}
