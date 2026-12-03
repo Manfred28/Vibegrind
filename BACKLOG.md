@@ -1,5 +1,7 @@
 # Winghound Development Backlog
 
+> **Active Multi-Session Plan**: See `ROADMAP.md` for the current prioritized milestone sequence (Telemetry → Fat Cat Shop/Salvage → Boss Runner & Rework → Animations/Assets → Pre-Endgame Snapshot & Bounties).
+
 Tracked design, content, visual, and mechanical improvements deferred for future passes. Items here were explicitly scoped out of the current combat/economy pass so core balance, telemetry, and progression settle first.
 
 ---
