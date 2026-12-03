@@ -1,4 +1,5 @@
 import { soundEngine } from './audio';
+import { getBaronKillPurse } from './bazaar';
 import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
 import {
   getStageConfig,
@@ -137,13 +138,15 @@ export class WinghoundEngine {
       this.canvas,
       () => this.viewport,
       () => this.running && !this.paused,
-      () => this.world.player.aimAngle
+      () => this.world.player.aimAngle,
+      this.handleCanvasWorldClick.bind(this)
     );
 
     this.enemyBehaviorCtx = {
       world: this.world,
       spawnEnemy: this.spawnEnemy.bind(this),
       spawnPhysicalLoot: this.spawnPhysicalLoot.bind(this),
+      onBaronDefeated: this.handleBaronDefeated.bind(this),
     };
 
     this.modifierCtx = {
@@ -239,11 +242,20 @@ export class WinghoundEngine {
     }
   }
 
+  public setBaronHistory(
+    seenInActs: number[],
+    dryStagesInAct: Record<number, number>
+  ): void {
+    this.world.baronSeenInActs = [...seenInActs];
+    this.world.baronDryStagesInAct = { ...dryStagesInAct };
+  }
+
   public startStage(
     stage: StageConfig,
     plan: CastPlan,
     defenseProfile?: CompiledDefenseProfile,
-    ownedRelics?: RelicId[]
+    ownedRelics?: RelicId[],
+    baronHistory?: { seenInActs: number[]; dryStagesInAct: Record<number, number> }
   ): void {
     const w = this.world;
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
@@ -251,6 +263,10 @@ export class WinghoundEngine {
     w.allowedModuleIds = getUnlockedModuleIdsForAct(stage.actNumber);
     w.biomeRegularKinds = this.biome.regularEnemyKinds;
     w.totalStageWaves = stage.totalWaves;
+    if (baronHistory) {
+      w.baronSeenInActs = [...baronHistory.seenInActs];
+      w.baronDryStagesInAct = { ...baronHistory.dryStagesInAct };
+    }
 
     w.castPlan = plan;
     if (defenseProfile) {
@@ -298,6 +314,9 @@ export class WinghoundEngine {
     w.stageModifierTriggered = false;
     w.holdZone = null;
     w.treasureTracker = null;
+    w.crackedBaron = null;
+    w.awaitingBazaarWaveAdvance = false;
+    this.canvas.style.cursor = '';
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
@@ -308,6 +327,7 @@ export class WinghoundEngine {
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
+    w.stageWeaponsSpawned = 0;
     w.scriptedTutorialDropSpawned = false;
     w.scriptedDefenseDropSpawned = false;
     w.stageElapsedSec = 0;
@@ -379,6 +399,93 @@ export class WinghoundEngine {
       this.paused = true;
       this.callbacks.onVictoryReady(this.getRunStats(true));
     }
+  }
+
+  public dismissBazaarAndAdvanceWave(): void {
+    const w = this.world;
+    if (!w.awaitingBazaarWaveAdvance && !w.crackedBaron) return;
+    if (w.crackedBaron) {
+      spawnExplosionParticles(w, w.crackedBaron.x, w.crackedBaron.y, '#FDE047', 22);
+      spawnBlastRing(w, w.crackedBaron.x, w.crackedBaron.y, 74, '#D4A048', true);
+      spawnFloatingText(
+        w,
+        w.crackedBaron.x,
+        w.crackedBaron.y - 26,
+        'BARON BARGE DEPARTING!',
+        '#F5B041',
+        1.1
+      );
+    }
+    w.crackedBaron = null;
+    w.awaitingBazaarWaveAdvance = false;
+    w.waveClearDelay = 0;
+    this.canvas.style.cursor = '';
+
+    if (w.wave < w.totalStageWaves) {
+      w.wave += 1;
+      this.setupWave(w.wave);
+      this.paused = false;
+    } else if (!w.victoryEmittedForBoss) {
+      w.victoryEmittedForBoss = true;
+      this.paused = true;
+      this.callbacks.onVictoryReady(this.getRunStats(true));
+    }
+    this.emitHudSnapshot();
+  }
+
+  public getSawBaronThisStage(): boolean {
+    return this.world.stageWaveEvents.includes('treasure_cat');
+  }
+
+  private handleBaronDefeated(x: number, y: number, level: number): void {
+    const w = this.world;
+    const stage = w.activeStage ?? getStageConfig(1, 1);
+    const scripPurse = getBaronKillPurse(level);
+    const dockX = Math.max(165, Math.min(WORLD_W - 165, x));
+    const dockY = Math.max(145, Math.min(WORLD_H - 220, y));
+
+    w.crackedBaron = {
+      x: dockX,
+      y: dockY,
+      actNumber: stage.actNumber,
+      stageIndex: stage.stageIndex,
+      areaLevel: stage.areaLevel,
+      hovered: false,
+      pulsePhase: 0,
+    };
+
+    if (!w.baronSeenInActs.includes(stage.actNumber)) {
+      w.baronSeenInActs.push(stage.actNumber);
+    }
+    w.baronDryStagesInAct[stage.actNumber] = 0;
+
+    spawnFloatingText(
+      w,
+      dockX,
+      dockY - 30,
+      `+${scripPurse} BRASS SCRIP · BAZAAR READY!`,
+      '#FDE047',
+      1.32
+    );
+
+    this.callbacks.onBaronDefeated?.({
+      actNumber: stage.actNumber,
+      stageIndex: stage.stageIndex,
+      areaLevel: stage.areaLevel,
+      scripPurse,
+    });
+    this.emitHudSnapshot();
+  }
+
+  private handleCanvasWorldClick(worldX: number, worldY: number): boolean {
+    const dock = this.world.crackedBaron;
+    if (!dock || !this.world.awaitingBazaarWaveAdvance) return false;
+    const dist = Math.hypot(worldX - dock.x, worldY - dock.y);
+    if (dist <= 76) {
+      this.callbacks.onOpenBazaarRequested?.();
+      return true;
+    }
+    return false;
   }
 
   public getRunStats(stageCleared = false): RunStats {
@@ -594,6 +701,8 @@ export class WinghoundEngine {
     w.waveClearGraceSec = 2.0;
     w.holdZone = null;
     w.treasureTracker = null;
+    w.crackedBaron = null;
+    w.awaitingBazaarWaveAdvance = false;
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
@@ -639,7 +748,12 @@ export class WinghoundEngine {
       w.campaignModifierCount,
       totalWaves,
       stage.actNumber,
-      w.stageModifierTriggered
+      w.stageModifierTriggered,
+      {
+        stageIndex: stage.stageIndex,
+        seenInAct: w.baronSeenInActs.includes(stage.actNumber),
+        dryStagesInAct: w.baronDryStagesInAct[stage.actNumber] ?? 0,
+      }
     );
     w.activeWaveModifier = modifier;
     const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
@@ -814,6 +928,7 @@ export class WinghoundEngine {
     this.updateLavaFissures(dt);
     this.updateRuneSeals(dt);
     this.updateLootDrops(dt);
+    this.updateCrackedBaron(dt);
     updateParticles(w, dt);
     updateTransientFx(w, dt);
     updateFloatingTexts(w, dt);
@@ -940,25 +1055,62 @@ export class WinghoundEngine {
       );
     }
 
-    // Auto-fire along 360° aim vector
-    p.fireTimer -= dt;
-    if (p.fireTimer <= 0 && w.castPlan && w.castPlan.blocks.length > 0) {
-      const blocks = w.castPlan.blocks;
-      const block = blocks[p.castBlockCursor % blocks.length];
-      const nextCursor = (p.castBlockCursor + 1) % blocks.length;
-      const wrapped = nextCursor === 0;
-      p.castBlockCursor = nextCursor;
-      p.fireTimer = Math.max(
-        0.06,
-        block.castInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
+    // Auto-fire along 360° aim vector (suppressed during calm post-wave Bazaar dock)
+    if (!w.awaitingBazaarWaveAdvance) {
+      p.fireTimer -= dt;
+      if (p.fireTimer <= 0 && w.castPlan && w.castPlan.blocks.length > 0) {
+        const blocks = w.castPlan.blocks;
+        const block = blocks[p.castBlockCursor % blocks.length];
+        const nextCursor = (p.castBlockCursor + 1) % blocks.length;
+        const wrapped = nextCursor === 0;
+        p.castBlockCursor = nextCursor;
+        p.fireTimer = Math.max(
+          0.06,
+          block.castInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
+        );
+
+        const noseX = p.x + Math.cos(p.aimAngle) * 20;
+        const noseY = p.y + Math.sin(p.aimAngle) * 20;
+        const spreadScale = focus ? 0.55 : usingAutoAim ? 0.65 : 1.0;
+
+        emitCastNode(w, block, noseX, noseY, p.aimAngle, spreadScale, -1);
+        soundEngine.playShot(block.projectileType);
+      }
+    }
+  }
+
+  private updateCrackedBaron(dt: number): void {
+    const dock = this.world.crackedBaron;
+    if (!dock) {
+      if (this.canvas.style.cursor === 'pointer') {
+        this.canvas.style.cursor = '';
+      }
+      return;
+    }
+    dock.pulsePhase += dt;
+    const view = this.input.getView();
+    if (this.world.awaitingBazaarWaveAdvance && view.hasMouseMoved && !view.usedTouchInput) {
+      dock.hovered = Math.hypot(view.mouseWorldX - dock.x, view.mouseWorldY - dock.y) <= 76;
+    } else {
+      dock.hovered = false;
+    }
+    this.canvas.style.cursor = dock.hovered ? 'pointer' : '';
+
+    // Occasional warm gold coin glints drifting upward from the cracked barge
+    if (Math.random() < dt * 7.5) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 10 + Math.random() * 34;
+      spawnParticle(
+        this.world,
+        dock.x + Math.cos(ang) * dist,
+        dock.y + Math.sin(ang) * dist * 0.72,
+        (Math.random() - 0.5) * 18,
+        -18 - Math.random() * 24,
+        2.0 + Math.random() * 1.8,
+        0.55 + Math.random() * 0.4,
+        Math.random() < 0.55 ? '#FDE047' : '#F5B041',
+        0.95
       );
-
-      const noseX = p.x + Math.cos(p.aimAngle) * 20;
-      const noseY = p.y + Math.sin(p.aimAngle) * 20;
-      const spreadScale = focus ? 0.55 : usingAutoAim ? 0.65 : 1.0;
-
-      emitCastNode(w, block, noseX, noseY, p.aimAngle, spreadScale, -1);
-      soundEngine.playShot(block.projectileType);
     }
   }
 
@@ -976,7 +1128,7 @@ export class WinghoundEngine {
     const minRarity = mod?.clearCrateMinRarity ?? 'brass';
 
     for (let i = 0; i < count; i += 1) {
-      const kind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
+      const kind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
       // STRICT RULE: Weapons never roll above area/monster level; modules & cubes roll with intra-Act variance
       const dropLevel = w.activeStage
         ? rollStageDropItemLevel(
@@ -1054,6 +1206,25 @@ export class WinghoundEngine {
         w.activeWaveModifier = null;
         w.waveBannerText = null;
         w.waveBannerTimer = 0;
+      }
+
+      // If the Gilded Baron was cracked this wave, pause auto-advance in a calm post-wave sky
+      // so the player can scoop loot, shop the Bazaar, or tune their Hangar before Next Wave.
+      if (w.crackedBaron) {
+        if (!w.awaitingBazaarWaveAdvance) {
+          w.awaitingBazaarWaveAdvance = true;
+          w.waveClearDelay = 0;
+          spawnFloatingText(
+            w,
+            w.crackedBaron.x,
+            w.crackedBaron.y - 54,
+            'BARON BAZAAR OPEN! [E] OR CLICK',
+            '#FDE047',
+            1.22
+          );
+          this.emitHudSnapshot();
+        }
+        return;
       }
 
       w.waveClearDelay += dt;
@@ -1229,7 +1400,7 @@ export class WinghoundEngine {
       if (Math.random() < effectiveDropChance) {
         w.waveRegularDropsSpawned += 1;
         w.stageRegularDropsSpawned += 1;
-        const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
+        const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
         const dropLevel = w.activeStage
           ? rollStageDropItemLevel(
               w.activeStage.actNumber,
@@ -1248,7 +1419,7 @@ export class WinghoundEngine {
     if (Math.random() < effectiveDropChance) {
       w.waveRegularDropsSpawned += 1;
       w.stageRegularDropsSpawned += 1;
-      const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon);
+      const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
       const dropLevel = w.activeStage
         ? rollStageDropItemLevel(
             w.activeStage.actNumber,
@@ -1373,6 +1544,7 @@ export class WinghoundEngine {
 
     if (kind === 'weapon') {
       w.dropsSinceWeapon = 0;
+      w.stageWeaponsSpawned += 1;
       // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
       const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
       const weapon = rollWeaponDrop(
@@ -2101,6 +2273,8 @@ export class WinghoundEngine {
       waveBannerText: w.waveBannerText,
       lootCollectedCount: w.lootCollectedCount,
       pendingStageLootCount: w.lootCollectedCount,
+      crackedBaronActive: Boolean(w.crackedBaron),
+      awaitingBazaarWaveAdvance: w.awaitingBazaarWaveAdvance,
     });
   }
 }

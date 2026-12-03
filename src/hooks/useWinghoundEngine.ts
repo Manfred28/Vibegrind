@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from '../game/audio';
 import {
+  BazaarOffer,
+  BazaarSession,
+  generateBazaarSession,
+  rerollBazaarSession,
+} from '../game/bazaar';
+import {
   getNextStageConfig,
   getStageById,
   getStageConfig,
@@ -62,6 +68,8 @@ const INITIAL_HUD: HudSnapshot = {
   waveBannerText: null,
   lootCollectedCount: 0,
   pendingStageLootCount: 0,
+  crackedBaronActive: false,
+  awaitingBazaarWaveAdvance: false,
 };
 
 const INITIAL_STATS: RunStats = {
@@ -81,6 +89,8 @@ export interface UseWinghoundEngineParams {
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
+  baronSeenInActs: number[];
+  baronDryStagesInAct: Record<number, number>;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
   toggleAutoAim: () => void;
@@ -90,6 +100,11 @@ export interface UseWinghoundEngineParams {
   ) => Omit<PickupToast, 'id' | 'timestamp'>;
   clearStageLootLog: () => void;
   recordStageClear: (stage: StageConfig, stats: RunStats) => void;
+  addBrassScrip: (amount: number) => void;
+  spendBrassScrip: (amount: number) => boolean;
+  addPurchasedBazaarOffer: (offer: BazaarOffer) => void;
+  recordBaronSeenInAct: (actNumber: number) => void;
+  recordStageCompletedBaronPity: (actNumber: number, sawBaronThisStage: boolean) => void;
   getLoadoutTelemetryMeta: (stage: StageConfig) => {
     loadoutSummary: string;
     weaponIlvl: number;
@@ -107,6 +122,8 @@ export function useWinghoundEngine({
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
+  baronSeenInActs,
+  baronDryStagesInAct,
   recordHighScores,
   toggleMute,
   toggleAutoAim,
@@ -114,6 +131,11 @@ export function useWinghoundEngine({
   collectLootImmediate,
   clearStageLootLog,
   recordStageClear,
+  addBrassScrip,
+  spendBrassScrip,
+  addPurchasedBazaarOffer,
+  recordBaronSeenInAct,
+  recordStageCompletedBaronPity,
   getLoadoutTelemetryMeta,
   onRecordStageTelemetry,
 }: UseWinghoundEngineParams) {
@@ -141,6 +163,7 @@ export function useWinghoundEngine({
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
   const [toasts, setToasts] = useState<PickupToast[]>([]);
+  const [bazaarSession, setBazaarSession] = useState<BazaarSession | null>(null);
 
   // Latest-callback refs for the isolated 60fps canvas engine
   const activeStageRef = useRef(activeStage);
@@ -149,6 +172,14 @@ export function useWinghoundEngine({
   collectLootImmediateRef.current = collectLootImmediate;
   const recordStageClearRef = useRef(recordStageClear);
   recordStageClearRef.current = recordStageClear;
+  const addBrassScripRef = useRef(addBrassScrip);
+  addBrassScripRef.current = addBrassScrip;
+  const recordBaronSeenInActRef = useRef(recordBaronSeenInAct);
+  recordBaronSeenInActRef.current = recordBaronSeenInAct;
+  const recordStageCompletedBaronPityRef = useRef(recordStageCompletedBaronPity);
+  recordStageCompletedBaronPityRef.current = recordStageCompletedBaronPity;
+  const bazaarSessionRef = useRef(bazaarSession);
+  bazaarSessionRef.current = bazaarSession;
   const getLoadoutMetaRef = useRef(getLoadoutTelemetryMeta);
   getLoadoutMetaRef.current = getLoadoutTelemetryMeta;
   const onRecordTelemetryRef = useRef(onRecordStageTelemetry);
@@ -213,6 +244,10 @@ export function useWinghoundEngine({
         // Shot down mid-stage: all collected drops remain permanently in Hangar
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
+          recordStageCompletedBaronPityRef.current(
+            activeStageRef.current.actNumber,
+            engine.getSawBaronThisStage()
+          );
           onRecordTelemetryRef.current(
             engine.buildStageTelemetry('death', {
               ...getLoadoutMetaRef.current(activeStageRef.current),
@@ -220,6 +255,7 @@ export function useWinghoundEngine({
             })
           );
         }
+        setBazaarSession(null);
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('GAME_OVER');
@@ -228,6 +264,10 @@ export function useWinghoundEngine({
         // Stage cleared: record progression and unlock next stage/Act
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
+          recordStageCompletedBaronPityRef.current(
+            activeStageRef.current.actNumber,
+            engine.getSawBaronThisStage()
+          );
           onRecordTelemetryRef.current(
             engine.buildStageTelemetry('clear', {
               ...getLoadoutMetaRef.current(activeStageRef.current),
@@ -235,10 +275,34 @@ export function useWinghoundEngine({
             })
           );
         }
+        setBazaarSession(null);
         recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
         recordHighScores(stats);
         setPhase('VICTORY');
+      },
+      onBaronDefeated: ({ actNumber, stageIndex, areaLevel, scripPurse }) => {
+        addBrassScripRef.current(scripPurse);
+        recordBaronSeenInActRef.current(actNumber);
+        const session = generateBazaarSession(actNumber, stageIndex, areaLevel);
+        setBazaarSession(session);
+        const id = toastIdRef.current++;
+        setToasts((prev) => [
+          ...prev.slice(-4),
+          {
+            id,
+            kind: 'scrip',
+            rarity: 'brass',
+            label: `+${scripPurse} Brass Scrip · Bazaar Docked!`,
+            timestamp: Date.now(),
+          },
+        ]);
+      },
+      onOpenBazaarRequested: () => {
+        if (!bazaarSessionRef.current) return;
+        engine.setPaused(true);
+        soundEngine.playBazaarOpen();
+        setPhase('BAZAAR');
       },
     });
 
@@ -278,14 +342,20 @@ export function useWinghoundEngine({
       soundEngine.unlock();
       markCampaignActive();
       clearStageLootLog();
+      setBazaarSession(null);
       setActiveStage(stage);
       setToasts([]);
       setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
       setPhase('PLAYING');
-      engineRef.current?.startStage(stage, castPlan, defenseProfile, ownedRelicIds);
+      engineRef.current?.startStage(stage, castPlan, defenseProfile, ownedRelicIds, {
+        seenInActs: baronSeenInActs,
+        dryStagesInAct: baronDryStagesInAct,
+      });
     },
     [
+      baronDryStagesInAct,
+      baronSeenInActs,
       castPlan,
       clearStageLootLog,
       defenseProfile,
@@ -357,9 +427,16 @@ export function useWinghoundEngine({
     if (
       !telemetryLoggedForStageRef.current &&
       engineRef.current &&
-      (phase === 'PAUSED' || phase === 'PLAYING' || phase === 'HANGAR')
+      (phase === 'PAUSED' ||
+        phase === 'PLAYING' ||
+        phase === 'HANGAR' ||
+        phase === 'BAZAAR')
     ) {
       telemetryLoggedForStageRef.current = true;
+      recordStageCompletedBaronPityRef.current(
+        activeStageRef.current.actNumber,
+        engineRef.current.getSawBaronThisStage()
+      );
       onRecordTelemetryRef.current(
         engineRef.current.buildStageTelemetry('retreat', {
           ...getLoadoutMetaRef.current(activeStageRef.current),
@@ -367,11 +444,64 @@ export function useWinghoundEngine({
         })
       );
     }
+    setBazaarSession(null);
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
   }, [phase]);
 
+  const openBazaar = useCallback(() => {
+    if (!bazaarSessionRef.current) return;
+    engineRef.current?.setPaused(true);
+    soundEngine.playBazaarOpen();
+    setPhase('BAZAAR');
+  }, []);
+
+  const closeBazaar = useCallback(() => {
+    setPhase('PLAYING');
+    engineRef.current?.setPaused(false);
+  }, []);
+
+  const advanceWaveFromBazaar = useCallback(() => {
+    setBazaarSession(null);
+    setPhase('PLAYING');
+    engineRef.current?.setPaused(false);
+    engineRef.current?.dismissBazaarAndAdvanceWave();
+  }, []);
+
+  const buyBazaarOffer = useCallback(
+    (offerId: string) => {
+      const current = bazaarSessionRef.current;
+      if (!current) return;
+      const target = current.offers.find((o) => o.id === offerId);
+      if (!target || target.purchased) return;
+      if (!spendBrassScrip(target.price)) return;
+
+      addPurchasedBazaarOffer(target);
+      soundEngine.playCoinClink();
+      setBazaarSession((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          offers: prev.offers.map((o) =>
+            o.id === offerId ? { ...o, purchased: true } : o
+          ),
+        };
+      });
+    },
+    [addPurchasedBazaarOffer, spendBrassScrip]
+  );
+
+  const rerollBazaar = useCallback(() => {
+    const current = bazaarSessionRef.current;
+    if (!current || current.rerollsUsed >= current.maxRerolls) return;
+    if (!spendBrassScrip(current.rerollCost)) return;
+
+    soundEngine.playBazaarRestock();
+    setBazaarSession((prev) => (prev ? rerollBazaarSession(prev) : prev));
+  }, [spendBrassScrip]);
+
   const returnTitle = useCallback(() => {
+    setBazaarSession(null);
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
   }, []);
@@ -412,7 +542,16 @@ export function useWinghoundEngine({
       }
 
       if (phase === 'PLAYING') {
-        if (e.code === 'Tab' || e.code === 'KeyE') {
+        if (e.code === 'KeyE' && hud.awaitingBazaarWaveAdvance && bazaarSessionRef.current) {
+          e.preventDefault();
+          openBazaar();
+        } else if (
+          (e.code === 'Enter' || e.code === 'Space') &&
+          hud.awaitingBazaarWaveAdvance
+        ) {
+          e.preventDefault();
+          advanceWaveFromBazaar();
+        } else if (e.code === 'Tab' || e.code === 'KeyE') {
           e.preventDefault();
           openHangarMidRun();
         } else if (e.code === 'KeyQ') {
@@ -424,6 +563,14 @@ export function useWinghoundEngine({
         } else if (e.code === 'Enter' && hud.bossLootWindowSec > 0) {
           e.preventDefault();
           engineRef.current?.finishBossLootWindowEarly();
+        }
+        return;
+      }
+
+      if (phase === 'BAZAAR') {
+        if (e.code === 'Escape' || e.code === 'KeyE') {
+          e.preventDefault();
+          closeBazaar();
         }
         return;
       }
@@ -447,8 +594,12 @@ export function useWinghoundEngine({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    advanceWaveFromBazaar,
+    closeBazaar,
     closeHangar,
+    hud.awaitingBazaarWaveAdvance,
     hud.bossLootWindowSec,
+    openBazaar,
     openCampaignMap,
     openHangarFromMap,
     openHangarMidRun,
@@ -485,6 +636,7 @@ export function useWinghoundEngine({
     hud,
     endStats,
     toasts,
+    bazaarSession,
     openCampaignMap,
     launchStage,
     launchNextStage,
@@ -493,6 +645,11 @@ export function useWinghoundEngine({
     openHangarMidRun,
     openHangarFromEnd,
     closeHangar,
+    openBazaar,
+    closeBazaar,
+    buyBazaarOffer,
+    rerollBazaar,
+    advanceWaveFromBazaar,
     togglePause,
     retreatToCampaignMap,
     returnTitle,

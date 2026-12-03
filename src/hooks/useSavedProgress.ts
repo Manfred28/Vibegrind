@@ -102,6 +102,21 @@ export function loadCampaignSave(): CampaignSaveState | null {
       relicCargo: Array.isArray(parsed.relicCargo) ? parsed.relicCargo : [],
       totalClears: typeof parsed.totalClears === 'number' ? parsed.totalClears : 0,
       totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
+      brassScrip:
+        typeof parsed.brassScrip === 'number' && Number.isFinite(parsed.brassScrip)
+          ? Math.max(0, Math.floor(parsed.brassScrip))
+          : 0,
+      baronSeenInActs: Array.isArray(parsed.baronSeenInActs)
+        ? parsed.baronSeenInActs.filter(
+            (n): n is number => typeof n === 'number' && Number.isFinite(n)
+          )
+        : [],
+      baronDryStagesInAct:
+        parsed.baronDryStagesInAct &&
+        typeof parsed.baronDryStagesInAct === 'object' &&
+        !Array.isArray(parsed.baronDryStagesInAct)
+          ? (parsed.baronDryStagesInAct as Record<number, number>)
+          : {},
     };
   } catch {
     return null;

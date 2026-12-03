@@ -89,6 +89,7 @@ export interface EnemyBehaviorContext {
     minRarity?: Rarity,
     luckBoost?: number
   ) => void;
+  onBaronDefeated?: (x: number, y: number, level: number) => void;
 }
 
 export interface EnemyArchetypeHandler {
@@ -202,7 +203,11 @@ function spawnCanonicalBossSpoils(
   isActBoss = true
 ): void {
   const bias = ctx.world.activeStage?.dropBias ?? 'boss';
-  const primaryKind = pickDropCategoryForBias(bias, ctx.world.dropsSinceWeapon);
+  const primaryKind = pickDropCategoryForBias(
+    bias,
+    ctx.world.dropsSinceWeapon,
+    ctx.world.stageWeaponsSpawned
+  );
   const primaryLevel = rollFinaleDropLevel(e, ctx.world, isActBoss, primaryKind);
 
   ctx.spawnPhysicalLoot(
@@ -219,7 +224,7 @@ function spawnCanonicalBossSpoils(
   const bonusChance = isActBoss ? ENEMY_DROP_RATES.boss_bonus : 0;
   if (bonusChance > 0 && Math.random() < bonusChance) {
     const altKinds = (['weapon', 'module', 'cube'] as const).filter(
-      (k) => k !== primaryKind
+      (k) => k !== primaryKind && (k !== 'weapon' || ctx.world.stageWeaponsSpawned === 0)
     );
     const bonusKind = altKinds[Math.floor(Math.random() * altKinds.length)];
     const bonusLevel = rollFinaleDropLevel(e, ctx.world, isActBoss, bonusKind);
@@ -1372,7 +1377,7 @@ const spiderFangHandler: EnemyArchetypeHandler = {
 
 // ==================== TREASURE CAT ====================
 
-export const TREASURE_CAT_SPEED = 102;
+export const TREASURE_CAT_SPEED = 92;
 
 const treasureCatHandler: EnemyArchetypeHandler = {
   kind: 'treasure_cat',
@@ -1437,7 +1442,7 @@ const treasureCatHandler: EnemyArchetypeHandler = {
         ctx.world,
         WORLD_W * 0.5,
         126,
-        'Treasure Cat Escaped!',
+        'Gilded Baron Escaped!',
         '#F59E0B',
         1.18
       );
@@ -1452,27 +1457,26 @@ const treasureCatHandler: EnemyArchetypeHandler = {
     world.shakeMagnitude = 11;
     world.waveBannerText = null;
     world.waveBannerTimer = 0;
-    spawnExplosionParticles(world, e.x, e.y, '#FDE047', 38);
-    spawnBlastRing(world, e.x, e.y, 88, '#F5B041', true);
+    spawnExplosionParticles(world, e.x, e.y, '#FDE047', 42);
+    spawnBlastRing(world, e.x, e.y, 92, '#F5B041', true);
     soundEngine.playTreasureJackpot();
-    spawnFloatingText(world, e.x, e.y - 24, 'TREASURE CAT — BOSS SPOILS!', '#FDE047', 1.35);
 
     if (world.treasureTracker) {
       world.treasureTracker.status = 'defeated';
     }
 
-    // 1 guaranteed Ace+ Boss spoil + 50% second Brass+ spoil + boosted Relic roll (weapons strictly capped at e.level)
-    const bias = world.activeStage?.dropBias ?? 'boss';
-    const firstKind = pickDropCategoryForBias(bias, world.dropsSinceWeapon);
-    const firstLevel = rollFinaleDropLevel(e, world, true, firstKind);
-    ctx.spawnPhysicalLoot(e.x - 24, e.y + 8, firstKind, firstLevel, 'boss', 'ace', 0.45);
+    // Credit immediate Brass Scrip purse & spawn the cracked Baron barge dock (opens Bazaar after wave clear)
+    ctx.onBaronDefeated?.(e.x, e.y, e.level);
 
-    if (Math.random() < 0.5) {
-      const altKinds = (['weapon', 'module', 'cube'] as const).filter((k) => k !== firstKind);
-      const secondKind = altKinds[Math.floor(Math.random() * altKinds.length)];
-      const secondLevel = rollFinaleDropLevel(e, world, true, secondKind);
-      ctx.spawnPhysicalLoot(e.x + 28, e.y + 14, secondKind, secondLevel, 'boss', 'brass', 0.45);
-    }
+    // 1 guaranteed Brass+ spoil crate alongside the Scrip purse & 6-slot Bazaar (weapons strictly capped at e.level)
+    const bias = world.activeStage?.dropBias ?? 'boss';
+    const firstKind = pickDropCategoryForBias(
+      bias,
+      world.dropsSinceWeapon,
+      world.stageWeaponsSpawned
+    );
+    const firstLevel = rollFinaleDropLevel(e, world, true, firstKind);
+    ctx.spawnPhysicalLoot(e.x + 28, e.y + 18, firstKind, firstLevel, 'boss', 'brass', 0.45);
 
     if (Math.random() < Math.min(0.95, BOSS_RELIC_DROP_CHANCE * 1.6)) {
       ctx.spawnPhysicalLoot(e.x, e.y + 42, 'relic', e.level, 'boss');

@@ -52,3 +52,14 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Context**: Currently, slotting two Attack Projectile modules consecutively without a Trigger alternates firing them in separate cast blocks (`Cast Block #1 → Cast Block #2`), which is rarely superior to stacking modifiers onto a single primary projectile.
 - **Concept to Consider**: Reward deliberate dual-projectile chains when two *different* projectiles sit adjacent without a Trigger — e.g., an **Alternating Volley / Crossfire Combo** bonus (faster cycle handoff, combo crit/damage boost on alternating hits, or priming synergy where Projectile A marks targets for Projectile B).
 - **Alternative Considered**: Giving projectile cards a secondary "Reserve / Companion" stat when slotted alongside another primary attack.
+
+---
+
+## 5. Inventory & Hangar QoL
+
+### Item Locking (Salvage Protection)
+- **Goal**: Let players toggle a lock on favorite unequipped Weapons, Ordnance Modules, and Power Cubes in the Hangar, Defense Bay, and Bazaar Quick Salvage drawer so prized swap pieces cannot be accidentally salvaged into Brass Scrip.
+- **Details**:
+  - Persist a lightweight `locked?: boolean` flag on item records in `CampaignSaveState`.
+  - Render a compact brass padlock toggle on unequipped cargo/chassis cards and suppress/disable the Salvage action while locked (including hiding or graying out locked items in Bazaar Quick Salvage).
+

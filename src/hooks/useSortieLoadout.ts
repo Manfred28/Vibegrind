@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { soundEngine } from '../game/audio';
+import {
+  BazaarOffer,
+  getCubeSalvageValue,
+  getModuleSalvageValue,
+  getWeaponSalvageValue,
+} from '../game/bazaar';
 import {
   buildDevBTierKitForAct,
   getNextStageConfig,
@@ -20,6 +27,7 @@ import {
   ModuleItem,
   PickupToast,
   PowerCubeItem,
+  Rarity,
   RelicId,
   RunStats,
   WeaponItem,
@@ -49,6 +57,9 @@ function buildFreshCampaignState(): CampaignSaveState {
     relicCargo: defense.relicCargo,
     totalClears: 0,
     totalKills: 0,
+    brassScrip: 0,
+    baronSeenInActs: [],
+    baronDryStagesInAct: {},
   };
 }
 
@@ -84,6 +95,15 @@ export function useSortieLoadout() {
   const [totalKills, setTotalKills] = useState<number>(
     initialLoaded.state.totalKills
   );
+  const [brassScrip, setBrassScrip] = useState<number>(
+    initialLoaded.state.brassScrip
+  );
+  const [baronSeenInActs, setBaronSeenInActs] = useState<number[]>(
+    initialLoaded.state.baronSeenInActs
+  );
+  const [baronDryStagesInAct, setBaronDryStagesInAct] = useState<
+    Record<number, number>
+  >(initialLoaded.state.baronDryStagesInAct);
 
   // Permanent Campaign Inventory (auto-saved to localStorage)
   const [weapons, setWeapons] = useState<WeaponItem[]>(initialLoaded.state.weapons);
@@ -158,6 +178,9 @@ export function useSortieLoadout() {
       relicCargo,
       totalClears,
       totalKills,
+      brassScrip,
+      baronSeenInActs,
+      baronDryStagesInAct,
     });
   }, [
     hasSavedCampaign,
@@ -175,6 +198,9 @@ export function useSortieLoadout() {
     relicCargo,
     totalClears,
     totalKills,
+    brassScrip,
+    baronSeenInActs,
+    baronDryStagesInAct,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -268,6 +294,9 @@ export function useSortieLoadout() {
     setSelectedStageId(fresh.selectedStageId);
     setTotalClears(0);
     setTotalKills(0);
+    setBrassScrip(0);
+    setBaronSeenInActs([]);
+    setBaronDryStagesInAct({});
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
@@ -286,6 +315,9 @@ export function useSortieLoadout() {
     setClearedStageIds(kit.clearedStageIds);
     setSelectedAct(kit.actNumber);
     setSelectedStageId(kit.selectedStageId);
+    setBrassScrip(kit.startingBrassScrip);
+    setBaronSeenInActs([]);
+    setBaronDryStagesInAct({});
     setWeapons(kit.weapons);
     setEquippedWeaponId(kit.equippedWeaponId);
     setOpenSlots(kit.openSlots);
@@ -419,28 +451,162 @@ export function useSortieLoadout() {
     [assignSlot, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
   );
 
-  // --- SCRAP ACTIONS ---
-  // BACKLOG: Scrap currently removes obsolete lower-iLvl items for clean cargo management.
-  // Future expansion: grant crafting scrap/alloy currency, bench rerolls, or salvage bonuses.
+  // --- BRASS SCRIP SALVAGE & BAZAAR ECONOMY ACTIONS ---
 
-  const scrapWeapon = useCallback(
-    (weaponId: string) => {
-      if (weaponId === equippedWeapon.id || weapons.length <= 1) return;
-      setWeapons((prev) => prev.filter((w) => w.id !== weaponId));
+  const addBrassScrip = useCallback((amount: number) => {
+    const safe = Math.max(0, Math.floor(amount));
+    if (safe <= 0) return;
+    setBrassScrip((prev) => prev + safe);
+    setHasSavedCampaign(true);
+  }, []);
+
+  const spendBrassScrip = useCallback(
+    (amount: number): boolean => {
+      const safe = Math.max(0, Math.floor(amount));
+      if (safe <= 0) return true;
+      if (brassScrip < safe) return false;
+      setBrassScrip((prev) => Math.max(0, prev - safe));
       setHasSavedCampaign(true);
+      return true;
     },
-    [equippedWeapon.id, weapons.length]
+    [brassScrip]
   );
 
-  const scrapModule = useCallback((moduleId: string) => {
-    setCargo((prev) => prev.filter((m) => m.id !== moduleId));
+  const recordBaronSeenInAct = useCallback((actNumber: number) => {
+    const act = Math.max(1, Math.floor(actNumber));
+    setBaronSeenInActs((prev) => (prev.includes(act) ? prev : [...prev, act]));
+    setBaronDryStagesInAct((prev) => ({ ...prev, [act]: 0 }));
     setHasSavedCampaign(true);
   }, []);
 
-  const scrapCube = useCallback((cubeId: string) => {
-    setCubeCargo((prev) => prev.filter((c) => c.id !== cubeId));
+  const recordStageCompletedBaronPity = useCallback(
+    (actNumber: number, sawBaronThisStage: boolean) => {
+      const act = Math.max(1, Math.floor(actNumber));
+      if (act <= 1) return;
+      if (sawBaronThisStage) {
+        recordBaronSeenInAct(act);
+        return;
+      }
+      setBaronDryStagesInAct((prev) => ({
+        ...prev,
+        [act]: (prev[act] ?? 0) + 1,
+      }));
+      setHasSavedCampaign(true);
+    },
+    [recordBaronSeenInAct]
+  );
+
+  const addPurchasedBazaarOffer = useCallback((offer: BazaarOffer) => {
+    if (offer.weapon) {
+      setWeapons((prev) => [offer.weapon!, ...prev]);
+    } else if (offer.module) {
+      setCargo((prev) => [offer.module!, ...prev]);
+    } else if (offer.cube) {
+      setCubeCargo((prev) => [offer.cube!, ...prev]);
+    }
     setHasSavedCampaign(true);
   }, []);
+
+  const scrapWeapon = useCallback(
+    (weaponId: string): number => {
+      if (weaponId === equippedWeapon.id || weapons.length <= 1) return 0;
+      const target = weapons.find((w) => w.id === weaponId);
+      if (!target) return 0;
+      const value = getWeaponSalvageValue(target);
+      setWeapons((prev) => prev.filter((w) => w.id !== weaponId));
+      setBrassScrip((prev) => prev + value);
+      setHasSavedCampaign(true);
+      soundEngine.playCoinClink();
+      return value;
+    },
+    [equippedWeapon.id, weapons]
+  );
+
+  const scrapModule = useCallback(
+    (moduleId: string): number => {
+      const target = cargo.find((m) => m.id === moduleId);
+      if (!target) return 0;
+      const value = getModuleSalvageValue(target);
+      setCargo((prev) => prev.filter((m) => m.id !== moduleId));
+      setBrassScrip((prev) => prev + value);
+      setHasSavedCampaign(true);
+      soundEngine.playCoinClink();
+      return value;
+    },
+    [cargo]
+  );
+
+  const scrapCube = useCallback(
+    (cubeId: string): number => {
+      const target = cubeCargo.find((c) => c.id === cubeId);
+      if (!target) return 0;
+      const value = getCubeSalvageValue(target);
+      setCubeCargo((prev) => prev.filter((c) => c.id !== cubeId));
+      setBrassScrip((prev) => prev + value);
+      setHasSavedCampaign(true);
+      soundEngine.playCoinClink();
+      return value;
+    },
+    [cubeCargo]
+  );
+
+  const bulkScrapSpare = useCallback(
+    (
+      scope: 'all' | 'weapon' | 'module' | 'cube',
+      rarities: ReadonlyArray<Rarity>
+    ): { count: number; scrip: number } => {
+      if (rarities.length === 0) return { count: 0, scrip: 0 };
+      const raritySet = new Set<Rarity>(rarities);
+      let count = 0;
+      let scrip = 0;
+
+      if (scope === 'all' || scope === 'weapon') {
+        const scrapWeapons = weapons.filter(
+          (w) => w.id !== equippedWeapon.id && raritySet.has(w.rarity)
+        );
+        if (scrapWeapons.length > 0) {
+          const ids = new Set(scrapWeapons.map((w) => w.id));
+          for (const w of scrapWeapons) {
+            count += 1;
+            scrip += getWeaponSalvageValue(w);
+          }
+          setWeapons((prev) => prev.filter((w) => !ids.has(w.id)));
+        }
+      }
+
+      if (scope === 'all' || scope === 'module') {
+        const scrapMods = cargo.filter((m) => raritySet.has(m.rarity));
+        if (scrapMods.length > 0) {
+          const ids = new Set(scrapMods.map((m) => m.id));
+          for (const m of scrapMods) {
+            count += 1;
+            scrip += getModuleSalvageValue(m);
+          }
+          setCargo((prev) => prev.filter((m) => !ids.has(m.id)));
+        }
+      }
+
+      if (scope === 'all' || scope === 'cube') {
+        const scrapCubes = cubeCargo.filter((c) => raritySet.has(c.rarity));
+        if (scrapCubes.length > 0) {
+          const ids = new Set(scrapCubes.map((c) => c.id));
+          for (const c of scrapCubes) {
+            count += 1;
+            scrip += getCubeSalvageValue(c);
+          }
+          setCubeCargo((prev) => prev.filter((c) => !ids.has(c.id)));
+        }
+      }
+
+      if (count > 0 && scrip > 0) {
+        setBrassScrip((prev) => prev + scrip);
+        setHasSavedCampaign(true);
+        soundEngine.playCoinClink();
+      }
+      return { count, scrip };
+    },
+    [cargo, cubeCargo, equippedWeapon.id, weapons]
+  );
 
   // --- DEFENSE BAY MUTATIONS (POWER CUBE GRID & 3 LEGENDARY RELIC SLOTS) ---
 
@@ -569,12 +735,21 @@ export function useSortieLoadout() {
     selectedStageId,
     totalClears,
     totalKills,
+    brassScrip,
+    baronSeenInActs,
+    baronDryStagesInAct,
     markCampaignActive,
     selectAct,
     selectStage,
     recordStageClear,
     resetCampaign,
     applyDevActJump,
+    // Brass Scrip & Bazaar
+    addBrassScrip,
+    spendBrassScrip,
+    addPurchasedBazaarOffer,
+    recordBaronSeenInAct,
+    recordStageCompletedBaronPity,
     // Stage drop log & immediate ingestion
     stageLootLog,
     collectLootImmediate,
@@ -600,6 +775,7 @@ export function useSortieLoadout() {
     scrapWeapon,
     scrapModule,
     scrapCube,
+    bulkScrapSpare,
     assignCubeCell,
     swapCubeCells,
     unequipCubeCell,

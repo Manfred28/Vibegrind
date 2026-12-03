@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.7.0` (`2026-12-01`)  
+> **Game Balance Version**: `1.8.0` (`2026-12-03`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
 > **Development Backlog**: `BACKLOG.md`  
@@ -168,6 +168,8 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | Act 3 Roster (Magma Lynx/Tortie/Caracal v2, Ignis) | `./src/assets/images/magma_*_v2_*` & `boss_ignis_*` | 1:1 / 4:3 | Down (6:00) |
 | Act 4 Roster (Hell Imp/Gargoyle/Warlock v2, Purrdition) | `./src/assets/images/hell_*_v2_*` & `boss_purrdition_*` | 1:1 / 4:3 | Down (6:00) |
 | Defense Power Cubes (Armor, Evasion, Shield, Hull) | `./src/assets/images/cube_{armor_plate,evasion_gyro,shield_coil,hull_frame}_v2_17962181*.jpg` | 1:1 | Isometric Icon |
+| Gilded Baron Bazaar Backdrop | `./src/assets/images/baron_bazaar_backdrop_1796303224782.jpg` | 16:9 | Modal Hero |
+| Cracked Gilded Baron Cargo Barge | `./src/assets/images/baron_cracked_barge_1796303223276.jpg` | 1:1 | Top-Down Dock |
 
 ### 4.4 Living Asset Quality Register *(Mandatory Honest Evaluation)*
 
@@ -185,6 +187,9 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | **Campaign Vertical Descent Map** | Painted 4:3 stratified chart (`campaign_descent_map_*`) + SVG routes | **A** | Distinct 4-biome geological strata aligned to interactive waypoints; very legible and atmospheric. |
 | **Act 1–4 Battle Backdrops** | 4 painted 16:9 arena canvases (`bg_act1..4_*`) with parallax + 60% scrim | **A** | Cohesive biome identity (Twilight, Caverns, Molten, Sanctum) while keeping enemy bullets high-contrast. |
 | **Defense Power Cubes (4 Pillars)** | 4 painted 1:1 isometric cube illustrations (`cube_*_v2_17962181*.jpg` via `PowerCubeIcon`) | **A** | Cohesive riveted-brass/gouache art across Armor, Evasion, Shield, and Hull in Power Grid, Cargo, Stats Strip, and EndModal; v2 pass boosted pillar color prominence (amber, emerald, sky-blue, crimson-rose) for instant small-size readability. Could still add subtle animated synergy gleam later. |
+| **Gilded Baron Bazaar Backdrop** | Painted 16:9 gouache scene (`baron_bazaar_backdrop_1796303224782.jpg`) + CSS lantern glow, twinkling gold glints & dust motes | **A** | Rich 1930s smug Persian baron on coin hoard with clean darkened shelves and lightweight reduced-motion-safe ambient sparkle polish. |
+| **Cracked Gilded Baron Barge Dock** | Chroma-key painted top-down sprite (`baron_cracked_barge_1796303223276.jpg`) + canvas brass ring & gold glints | **B+** | Reads unmistakably as an interactive treasure barge after wave clear with animated glints and rising particles; single static cutout without opening hatch frames. |
+| **Brass Scrip Currency Icon** | Bespoke stamped brass coin SVG (`BrassScripIcon.tsx`) across HUD, Campaign Map, Hangar, Salvage & Bazaar | **B+** | Crisp 1930s winged-chevron brass coin silhouette that stays legible down to 10–13px; clean vector emblem rather than painted raster. |
 | **Player Unit — Barnaby** | Chroma-key painted sprite (`dog_barnaby_player_*`) + canvas prop/shield overlays | **B+** | Crisp 70/30 terrier silhouette and hit-flash; still a single static sprite without banking tilt frames, scarf flutter frames, or muzzle-flash recoil art. |
 | **Act 1–4 Boss Dreadnoughts (4)** | Chroma-key painted sprites (`cat_boss_baron_*`, `boss_arachne_*`, `boss_ignis_*`, `boss_purrdition_*`) | **B+** | Imposing, readable silhouettes that anchor each Act finale; static cutouts lacking per-phase damage states, animated limbs/turbines, or bespoke death transitions. |
 | **Act 1–4 Enemy Squadrons (12 + Treasure Cat)** | Chroma-key painted sprites (`cat_*`, `spider_*`, `magma_*_v2`, `hell_*_v2`) | **B** | Strong breed-to-role visual clarity (v2 passes fixed Act 3/4 alignment); still static rotated cutouts without idle wingbeat/skitter cycles, windup recoil, or biome death bursts (tracked in `BACKLOG.md`). |
@@ -197,7 +202,7 @@ Every future enemy added across new campaign arcs must follow **Breed = Role Sil
 | **Category / Drop-Bias Micro-Icons** | Generic `lucide-react` glyphs (`ItemTypeIcon.tsx`) | **C+** | Works cleanly at 12–14px for `+Weapons` / `+Modules` / `+Defense` / `+Boss` stage tags and filter tabs, but uses stock library icons rather than custom aviation emblems. |
 | **In-World Loot Crates & Pickups** | Procedural Canvas diamonds/boxes (`renderer.ts`) with countdown rings | **C** | Readable rarity color and urgency arc at 60fps, but visually basic compared to painted units and cubes; would benefit from painted supply-crate / parachute sprites. |
 | **Combat VFX (Explosions, Fire/Vortex Zones, Hit Sparks)** | Procedural Canvas particles, rings & under-layer decals (`renderer.ts`) | **C+** | Strictly honors under-layer clarity and 60fps pooling, but explosions and enemy deaths lack biome-specific animation flair and painterly smoke/flame sheets. |
-| **Audio & SFX** | Procedural WebAudio synthesizer (`audio.ts`) | **C+** | Zero-dependency, responsive tactile cues for firing, crits, pickups, and phase shifts; no layered acoustic foley or biome music tracks yet. |
+| **Audio & SFX** | Procedural WebAudio synthesizer (`audio.ts`, incl. coin clink & Bazaar chime/restock) | **C+** | Zero-dependency, responsive tactile cues for firing, crits, pickups, phase shifts, salvage coins, and Bazaar dock/restock; no layered acoustic foley or biome music tracks yet. |
 
 ---
 

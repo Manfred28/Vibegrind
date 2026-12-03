@@ -83,6 +83,7 @@ export function renderGameWorld(
   renderMineProximityRings(ctx, world);
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world);
+  renderCrackedBaron(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
@@ -2143,3 +2144,129 @@ function renderAimReticle(
   ctx.fill();
   ctx.restore();
 }
+
+function renderCrackedBaron(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const dock = world.crackedBaron;
+  if (!dock) return;
+
+  const bobY = Math.sin(dock.pulsePhase * 2.2) * 3;
+  const x = dock.x;
+  const y = dock.y + bobY;
+  const isReady = world.awaitingBazaarWaveAdvance;
+  const hoverBoost = dock.hovered ? 1.07 : 1;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Soft warm gold radiance beneath the cracked barge
+  const glowRadius = dock.hovered ? 84 : 74;
+  const glowGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, glowRadius);
+  glowGrad.addColorStop(0, dock.hovered ? 'rgba(253, 224, 71, 0.34)' : 'rgba(212, 160, 72, 0.24)');
+  glowGrad.addColorStop(0.65, 'rgba(212, 160, 72, 0.08)');
+  glowGrad.addColorStop(1, 'rgba(212, 160, 72, 0)');
+  ctx.fillStyle = glowGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, glowRadius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Slowly rotating dashed antique-brass docking ring
+  ctx.save();
+  ctx.rotate(world.totalTime * 0.35);
+  ctx.strokeStyle = dock.hovered
+    ? 'rgba(253, 224, 71, 0.88)'
+    : isReady
+      ? 'rgba(245, 176, 65, 0.65)'
+      : 'rgba(212, 160, 72, 0.42)';
+  ctx.lineWidth = dock.hovered ? 2.4 : 1.75;
+  ctx.setLineDash([10, 7]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 56 * hoverBoost, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Cracked Baron cargo barge sprite (or clean procedural fallback)
+  const sprite = atlas.units.baron_cracked_barge;
+  if (sprite?.ready && sprite.canvas) {
+    const drawW = 128 * hoverBoost;
+    const drawH =
+      sprite.width > 0 ? drawW * (sprite.height / sprite.width) : drawW;
+    ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+  } else {
+    ctx.save();
+    ctx.scale(hoverBoost, hoverBoost);
+    ctx.fillStyle = '#78350F';
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 46, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(0, 2, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Deterministic twinkling 4-point gold glints sparkling off the spilled coin pile
+  const glints: ReadonlyArray<[number, number, number]> = [
+    [-28, -16, 0.0],
+    [26, -12, 1.4],
+    [-14, 22, 2.7],
+    [30, 18, 4.1],
+    [4, -28, 5.2],
+  ];
+  for (let i = 0; i < glints.length; i++) {
+    const [gx, gy, phaseOffset] = glints[i];
+    const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 3.8 + phaseOffset);
+    if (pulse < 0.28) continue;
+    const size = 3 + pulse * 4.5;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.globalAlpha = Math.min(1, (pulse - 0.25) * 1.25);
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.lineTo(size * 0.24, -size * 0.24);
+    ctx.lineTo(size, 0);
+    ctx.lineTo(size * 0.24, size * 0.24);
+    ctx.lineTo(0, size);
+    ctx.lineTo(-size * 0.24, size * 0.24);
+    ctx.lineTo(-size, 0);
+    ctx.lineTo(-size * 0.24, -size * 0.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Crisp post-wave world prompt anchored below the barge
+  if (isReady) {
+    const label = '[E] / CLICK · OPEN GILDED BAZAAR';
+    ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
+    const textW = ctx.measureText(label).width;
+    const boxW = textW + 20;
+    const boxH = 24;
+    const boxY = 66;
+
+    ctx.fillStyle = 'rgba(11, 16, 27, 0.90)';
+    ctx.strokeStyle = dock.hovered ? '#FDE047' : 'rgba(212, 160, 72, 0.78)';
+    ctx.lineWidth = dock.hovered ? 1.8 : 1.25;
+    ctx.beginPath();
+    ctx.roundRect(-boxW / 2, boxY, boxW, boxH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = dock.hovered ? '#FDE047' : '#F4EFE6';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, boxY + boxH / 2 + 0.5);
+  }
+
+  ctx.restore();
+}
+

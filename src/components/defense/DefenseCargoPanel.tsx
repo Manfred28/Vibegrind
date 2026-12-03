@@ -1,6 +1,8 @@
-import { Star, Trash2 } from 'lucide-react';
+import { Star } from 'lucide-react';
+import { getCubeSalvageValue } from '../../game/bazaar';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import { PowerCubeItem, RARITY_META } from '../../game/types';
+import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
@@ -159,16 +161,17 @@ export function DefenseCargoPanel({
                     {!readOnly && onScrapCube && (
                       <button
                         type="button"
-                        aria-label={`Scrap ${cube.name}`}
-                        title="Scrap power cube"
+                        aria-label={`Salvage ${cube.name} for ${getCubeSalvageValue(cube)} Brass Scrip`}
+                        title={`Salvage for +${getCubeSalvageValue(cube)} Brass Scrip`}
                         onClick={(e) => {
                           e.stopPropagation();
                           onHoverLine(null);
                           onScrapCube(cube.id);
                         }}
-                        className="p-1 -mr-1 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <BrassScripIcon size={10} />
+                        <span>+{getCubeSalvageValue(cube)}</span>
                       </button>
                     )}
                   </div>

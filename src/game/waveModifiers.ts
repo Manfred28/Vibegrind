@@ -57,17 +57,17 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   },
   treasure_cat: {
     id: 'treasure_cat',
-    name: 'Treasure Cat',
-    shortRule: 'Down the Gilded Persian & Elite escort before escape',
-    bannerSubtitle: 'Intercept the fast Gilded Persian & its Elite bodyguards',
-    lootSummary: 'Ace Spoil · Bonus Roll · Max Luck',
+    name: 'Gilded Baron',
+    shortRule: 'Crack open the Gilded Baron & Elite escort for Scrip + Bazaar',
+    bannerSubtitle: 'Intercept the Gilded Baron & Elite escort to open his Bazaar',
+    lootSummary: 'Scrip Purse · Brass+ Spoil · Bazaar',
     dropChanceMult: 1.15,
     rarityLuckBoost: 0.68,
     guaranteedClearCrate: false,
     bonusCrateCount: 0,
     clearCrateMinRarity: 'ace',
-    enemyCountMult: 1.15,
-    spawnDelayMult: 0.9,
+    enemyCountMult: 1.12,
+    spawnDelayMult: 0.92,
     accentHex: '#F5B041',
   },
   swarm: {
@@ -126,17 +126,17 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 ];
 
 /**
- * Progressive Wave Event unlocks by Campaign Act (canonical DESIGN_BIBLE §8.1):
+ * Progressive Wave Event unlocks by Campaign Act:
  *  - Act 1: Disabled (clean core combat & Miniboss/Boss pacing)
- *  - Act 2: Unlocks Hold the Line + Treasure Cat
- *  - Act 3: Adds Ace Squadron + Flak Barrage
+ *  - Act 2: Gilded Baron exclusive (introduces the Bazaar cleanly with zero event competition)
+ *  - Act 3: Adds Hold the Line + Ace Squadron + Flak Barrage
  *  - Act 4+: Adds 360° Swarm (full event pool)
  */
 export function getUnlockedWaveModifierIdsForAct(actNumber: number): WaveModifierId[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act <= 1) return [];
-  if (act === 2) return ['hold_the_line', 'treasure_cat'];
-  if (act === 3) return ['hold_the_line', 'treasure_cat', 'ace_squadron', 'flak_barrage'];
+  if (act === 2) return ['treasure_cat'];
+  if (act === 3) return ['treasure_cat', 'hold_the_line', 'ace_squadron', 'flak_barrage'];
   return [...ALL_WAVE_MODIFIER_IDS];
 }
 
@@ -151,12 +151,19 @@ export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
 
 export const WAVE_MODIFIER_TRIGGER_CHANCE = 0.24;
 
+export interface BaronRollContext {
+  stageIndex: 1 | 2 | 3 | 4;
+  seenInAct: boolean;
+  dryStagesInAct: number;
+}
+
 /**
  * Selects a high-reward Wave Event for eligible non-finale waves in Act 2+.
  * - Act 1: always null (events disabled).
  * - Miniboss/Boss finale waves: always null.
  * - Strict cap: at most ONE Wave Event per stage (`stageModifierAlreadyTriggered` guard).
- * - Act 2+: 24% chance per eligible non-finale wave (~42–56% chance across a 3–4 wave stage).
+ * - When `baronContext` is provided and the Gilded Baron has not yet appeared in this Act,
+ *   escalates Baron encounter odds cleanly across stages X-1 (~15%) -> X-2 (~39%) -> X-3 (~90%+).
  */
 export function rollWaveModifier(
   waveNum: number,
@@ -164,7 +171,8 @@ export function rollWaveModifier(
   _campaignModCount: number,
   totalWaves = 4,
   actNumber = 1,
-  stageModifierAlreadyTriggered = false
+  stageModifierAlreadyTriggered = false,
+  baronContext?: BaronRollContext
 ): WaveModifierSpec | null {
   if (actNumber <= 1) return null;
   if (stageModifierAlreadyTriggered) return null;
@@ -172,6 +180,55 @@ export function rollWaveModifier(
 
   const unlocked = getUnlockedWaveModifierIdsForAct(actNumber);
   if (unlocked.length === 0) return null;
+
+  if (baronContext && unlocked.includes('treasure_cat')) {
+    if (!baronContext.seenInAct) {
+      const baseWaveChance =
+        baronContext.stageIndex === 1
+          ? 0.08
+          : baronContext.stageIndex === 2
+            ? 0.22
+            : baronContext.stageIndex === 3
+              ? 0.54
+              : 0.56;
+      const pityBump = Math.min(0.18, Math.max(0, baronContext.dryStagesInAct) * 0.06);
+      const baronChance = Math.min(0.85, baseWaveChance + pityBump);
+      if (Math.random() < baronChance) {
+        return WAVE_MODIFIERS.treasure_cat;
+      }
+
+      // Fall through to non-Baron Sky Events at standard cadence
+      const otherEvents = unlocked.filter((id) => id !== 'treasure_cat');
+      if (otherEvents.length === 0 || Math.random() >= WAVE_MODIFIER_TRIGGER_CHANCE) {
+        return null;
+      }
+      const nonRepeating = otherEvents.filter((id) => id !== lastModifierId);
+      const candidates = nonRepeating.length > 0 ? nonRepeating : otherEvents;
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      return WAVE_MODIFIERS[picked];
+    }
+
+    // Already saw Baron in this Act: keep ~15% repeat chance across stages
+    if (unlocked.length === 1) {
+      return Math.random() < 0.08 ? WAVE_MODIFIERS.treasure_cat : null;
+    }
+    if (Math.random() >= WAVE_MODIFIER_TRIGGER_CHANCE) {
+      return null;
+    }
+    const nonRepeating = unlocked.filter((id) => id !== lastModifierId);
+    const candidates = nonRepeating.length > 0 ? nonRepeating : unlocked;
+    const weighted = candidates.map((id) => ({
+      id,
+      weight: id === 'treasure_cat' ? 0.35 : 1.0,
+    }));
+    const totalWeight = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+    let r = Math.random() * totalWeight;
+    for (const entry of weighted) {
+      r -= entry.weight;
+      if (r <= 0) return WAVE_MODIFIERS[entry.id];
+    }
+    return WAVE_MODIFIERS[weighted[weighted.length - 1].id];
+  }
 
   if (Math.random() >= WAVE_MODIFIER_TRIGGER_CHANCE) {
     return null;
@@ -544,8 +601,8 @@ const treasureCatModifierHandler: WaveModifierHandler = {
         world.treasureTracker.status = 'active';
         ctx.spawnEnemy('treasure_cat', false, 'top');
 
-        // Spawn 1–3 random Elite bodyguards flanking the Gilded Persian's entry lane
-        const escortCount = 1 + Math.floor(Math.random() * 3);
+        // Spawn 1–2 random Elite bodyguards flanking the Gilded Baron's entry lane
+        const escortCount = 1 + (Math.random() < 0.55 ? 1 : 0);
         const dir = world.treasureTracker.dir;
         const entryEdge: SpawnEdge = dir > 0 ? 'left' : 'right';
         const escortPool: EnemyKind[] = [...world.biomeRegularKinds];
@@ -553,7 +610,7 @@ const treasureCatModifierHandler: WaveModifierHandler = {
         for (let g = 0; g < escortCount; g += 1) {
           const kind = escortPool[Math.floor(Math.random() * escortPool.length)];
           const fx = dir > 0 ? -36 - g * 24 : WORLD_W + 36 + g * 24;
-          const fy = 128 + g * 72 + (Math.random() - 0.5) * 28;
+          const fy = 134 + g * 76 + (Math.random() - 0.5) * 24;
           ctx.spawnEnemy(kind, true, entryEdge, { x: fx, y: fy });
         }
 
@@ -563,8 +620,8 @@ const treasureCatModifierHandler: WaveModifierHandler = {
           WORLD_W * 0.5,
           122,
           dir > 0
-            ? `GILDED PERSIAN + ${escortCount} ELITE ESCORT →`
-            : `← GILDED PERSIAN + ${escortCount} ELITE ESCORT`,
+            ? `GILDED BARON + ${escortCount} ELITE ESCORT →`
+            : `← GILDED BARON + ${escortCount} ELITE ESCORT`,
           '#FDE047',
           1.22
         );
@@ -616,7 +673,7 @@ const treasureCatModifierHandler: WaveModifierHandler = {
           : status === 'active'
             ? 'INTERCEPT'
             : status === 'defeated'
-              ? 'SPOILS DROPPED'
+              ? 'BAZAAR OPENED'
               : 'ESCAPED',
       treasureCatHpPct: tcat
         ? Math.max(0, Math.ceil((tcat.hp / tcat.maxHp) * 100))

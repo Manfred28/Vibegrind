@@ -23,6 +23,7 @@ import {
   WeaponItem,
 } from '../game/types';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
+import { BrassScripIcon } from './BrassScripIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
@@ -48,6 +49,7 @@ interface CampaignMapProps {
   defenseProfile: CompiledDefenseProfile;
   cargoCount: number;
   defenseCargoCount: number;
+  brassScrip: number;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -81,6 +83,7 @@ export function CampaignMap({
   defenseProfile,
   cargoCount,
   defenseCargoCount,
+  brassScrip,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -206,6 +209,14 @@ export function CampaignMap({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div
+              title="Brass Scrip — spend at the Gilded Baron Bazaar"
+              className="min-h-[44px] px-3 py-2 rounded-lg bg-[#131924] border border-[#D4A048]/45 flex items-center gap-1.5 text-xs sm:text-sm font-mono-tabular font-semibold text-[#FDE047] whitespace-nowrap"
+            >
+              <BrassScripIcon size={16} />
+              <span>{brassScrip.toLocaleString()}</span>
+            </div>
+
             <button
               type="button"
               onClick={onOpenHangar}

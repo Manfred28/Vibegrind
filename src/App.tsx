@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { BazaarModal } from './components/BazaarModal';
 import { CampaignMap } from './components/CampaignMap';
 import { EndModal } from './components/EndModal';
 import { HangarModal } from './components/HangarModal';
@@ -111,6 +112,8 @@ export default function App() {
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
+    baronSeenInActs: loadout.baronSeenInActs,
+    baronDryStagesInAct: loadout.baronDryStagesInAct,
     recordHighScores,
     toggleMute,
     toggleAutoAim,
@@ -118,6 +121,11 @@ export default function App() {
     collectLootImmediate: loadout.collectLootImmediate,
     clearStageLootLog: loadout.clearStageLootLog,
     recordStageClear: loadout.recordStageClear,
+    addBrassScrip: loadout.addBrassScrip,
+    spendBrassScrip: loadout.spendBrassScrip,
+    addPurchasedBazaarOffer: loadout.addPurchasedBazaarOffer,
+    recordBaronSeenInAct: loadout.recordBaronSeenInAct,
+    recordStageCompletedBaronPity: loadout.recordStageCompletedBaronPity,
     getLoadoutTelemetryMeta,
     onRecordStageTelemetry: handleRecordStageTelemetry,
   });
@@ -318,6 +326,7 @@ export default function App() {
             defenseProfile={loadout.defenseProfile}
             cargoCount={loadout.cargo.length}
             defenseCargoCount={loadout.cubeCargo.length}
+            brassScrip={loadout.brassScrip}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}
@@ -357,9 +366,11 @@ export default function App() {
       {/* Low-Occlusion Combat HUD */}
       {(run.phase === 'PLAYING' ||
         run.phase === 'HANGAR' ||
+        run.phase === 'BAZAAR' ||
         run.phase === 'PAUSED') && (
         <HudOverlay
           hud={run.hud}
+          brassScrip={loadout.brassScrip}
           weapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}
           castPlan={loadout.castPlan}
@@ -371,6 +382,8 @@ export default function App() {
           toasts={run.toasts}
           visualSettings={visualSettings}
           onOpenHangar={handleOpenHangarMidRun}
+          onOpenBazaar={run.bazaarSession ? run.openBazaar : undefined}
+          onAdvanceBazaarWave={run.advanceWaveFromBazaar}
           onTogglePause={run.togglePause}
           onToggleMute={toggleMute}
           onToggleAutoAim={toggleAutoAim}
@@ -388,6 +401,26 @@ export default function App() {
         />
       )}
 
+      {/* Gilded Baron Bazaar Modal */}
+      {run.phase === 'BAZAAR' && run.bazaarSession && (
+        <BazaarModal
+          session={run.bazaarSession}
+          brassScrip={loadout.brassScrip}
+          weapons={loadout.weapons}
+          equippedWeapon={loadout.equippedWeapon}
+          cargo={loadout.cargo}
+          cubeCargo={loadout.cubeCargo}
+          onBuyOffer={run.buyBazaarOffer}
+          onReroll={run.rerollBazaar}
+          onScrapWeapon={loadout.scrapWeapon}
+          onScrapModule={loadout.scrapModule}
+          onScrapCube={loadout.scrapCube}
+          onBulkScrap={loadout.bulkScrapSpare}
+          onClose={run.closeBazaar}
+          onDepartNextWave={run.advanceWaveFromBazaar}
+        />
+      )}
+
       {/* Campaign Base or Mid-Stage Hangar & Ordnance/Defense Workbench */}
       {(run.phase === 'PREFLIGHT' || run.phase === 'HANGAR') && (
         <HangarModal
@@ -399,6 +432,7 @@ export default function App() {
               ? run.currentSelectedStage.areaLevel
               : run.hud.waveEnemyLevel
           }
+          brassScrip={loadout.brassScrip}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}

@@ -33,6 +33,7 @@ export type GamePhase =
   | 'PREFLIGHT'
   | 'PLAYING'
   | 'HANGAR'
+  | 'BAZAAR'
   | 'PAUSED'
   | 'VICTORY'
   | 'GAME_OVER';
@@ -429,7 +430,7 @@ export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module' | 'cube' | 'relic';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip';
   itemLevel?: number;
   timestamp: number;
 }
@@ -511,6 +512,8 @@ export interface HudSnapshot {
   waveBannerText: string | null;
   lootCollectedCount: number;
   pendingStageLootCount: number;
+  crackedBaronActive: boolean;
+  awaitingBazaarWaveAdvance: boolean;
 }
 
 export interface RunDropSummary {
@@ -564,6 +567,9 @@ export interface CampaignSaveState {
   relicCargo: DefensiveRelicItem[];
   totalClears: number;
   totalKills: number;
+  brassScrip: number;
+  baronSeenInActs: number[];
+  baronDryStagesInAct: Record<number, number>;
 }
 
 export interface VisualSettings {

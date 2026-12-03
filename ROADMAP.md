@@ -1,7 +1,7 @@
 # Winghound — Multi-Session Development Roadmap
 
 > **Created**: `2026-12-03`  
-> **Baseline Balance Version**: `1.7.2`  
+> **Baseline Balance Version**: `1.8.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
 This roadmap sequences the next several development sessions so each milestone lays clean groundwork (telemetry, dialogue, boss tooling, economy sinks, and balance snapshots) for the systems that follow.
@@ -21,22 +21,19 @@ This roadmap sequences the next several development sessions so each milestone l
 
 ---
 
-## Session 2 — Gilded Cat Bazaar (Fat Cat Shop), Salvage Economy & Radio Chatter *(Next)*
+## Session 2 — Gilded Baron Bazaar (Fat Cat Shop) & Brass Scrip Salvage Economy *(Shipped — 2026-12-03 · v1.8.0)*
 
-### Goals
-1. **Salvage Economy**
-   - Allow players to salvage unwanted Weapons, Modules, and Power Cubes in the Hangar and directly inside the Shop UI into a dedicated shop currency (e.g., *Brass Scrip* / *Smuggler's Coins*), scaled cleanly by Rarity and `iLvl`.
-2. **Gilded Cat Encounter & Post-Wave Shop Flow**
-   - **Act Unlock & Guarantee**: Unlocks in **Act 2+**. Replaces standard Sky Event wave modifiers when triggered (preserving the strict max-1-event-per-stage rule). Add an Act-level escalation / near-guarantee so players reliably encounter at least one Gilded Cat per Act, weighted toward the later stages (`X-2` / `X-3`) before the Act Boss.
-   - **Killability Tuning**: Trim Gilded Persian HP slightly so Act-matched builds can reliably crack it open under fire.
-   - **In-World Post-Wave Interaction**: Defeating the Gilded Cat "cracks it open" and leaves the downed Gilded Cat visible on the canvas rather than interrupting active combat. Once the wave clears, highlight the cracked cat as interactive. Pause next-wave auto-advance while it is present, offering both direct interaction (open Fat Cat Bazaar) and a crisp **"Skip / Next Wave"** control so players aren't awkwardly forced into a modal if they don't want to shop.
-3. **Fat Cat Bazaar Inventory & iLvl Rules**
-   - Stock a curated spread across multiple rarities (`Standard`, `Brass-Forged`, `Ace-Grade`) with tiered prices and clear previews (slot count, locked slots, synergies, stats).
-   - **Weapon iLvl Cap Remains Sacred**: Shop Weapons strictly obey `itemLevel <= areaLevel` so players cannot skip weapon slot brackets early.
-   - **Non-Weapon Freedom (Act-Capped)**: Shop **Projectiles, Modifiers, Triggers, Multicasts, and Power Cubes** may ignore `areaLevel` and roll above the current stage up to the **current Act's ceiling** (e.g., Act 2 up to `iLvl 20`, Act 3 up to `iLvl 30`, Act 4 up to `iLvl 40`). Over-leveled projectiles give an exciting surge of power, while over-leveled support mods/cubes provide gentle agency without breaking Act balance.
-4. **Lightweight Story & Conversation System ("1930s Radio Chatter")**
-   - Build a reusable, compact dialogue overlay (character portrait + 2–3 punchy lines, Space/click advance & skip, auto-suppressed on stage replays so farming stays brisk).
-   - Ship with a **Fat Cat Shopkeep** bespoke portrait + shop banter, plus initial Act intro / Barnaby beats—creating the shared foundation for boss taunts and bounty briefings.
+### Shipped Highlights
+1. **Exponential Brass Scrip Salvage Economy (`2.0×` per 10 iLvls)**
+   - Players salvage spare Weapons, Modules, and Power Cubes in the Hangar, Defense Bay, or directly inside the Bazaar's Quick Salvage drawer into **Brass Scrip**, supplemented by an immediate Scrip Purse burst upon cracking the Gilded Baron.
+   - Act 1 salvage retains ~50%–65% value in Act 2 while eroding naturally by Act 4 so hoarders cannot sweep the Act 4 shelf.
+2. **Gilded Baron Encounter & Calm Post-Wave Dock**
+   - Unlocks in **Act 2+** with Act-level pity/escalation (weighted toward stages `X-2` / `X-3`) while keeping Act 1 clean and preserving max 1 Sky Event per stage.
+   - Trimmed Gilded Baron HP (`520` base) and escorts (`1–2` Elites). Defeating him drops a cracked gold-spilling cargo barge onto the sky canvas and pauses wave auto-advance once the wave clears, letting players open the Bazaar (`E` or click barge), inspect Hangar (`Tab`), or advance cleanly (`Next Wave` / `Enter`).
+3. **Curated 6-Slot Bazaar Shelf & Special Deals**
+   - 50% Weapon Chassis slot (strictly obeying `iLvl <= areaLevel`) + Projectiles, Support Modules, and Power Cubes rolling up to the current Act's ceiling (`actMax`), with 1 guaranteed Ace-Grade Chase per shelf, a stage-escalating chance for 1 highlighted **Special Deal · Next-Act Import** non-weapon (`[actMax+1, actMax+4]`), and 1 paid shelf restock per visit.
+   - Paired with a modest trim to overall weapon drop weights (`~1–3` weapons/Act) and bespoke painted art (`baron_bazaar_backdrop` with twinkling gold coin glints + `baron_cracked_barge`).
+4. **Deferred to Later Pass**: Lightweight **1930s Radio Chatter** dialogue overlay & Shopkeep/Boss portraits (will pair cleanly with the Session 3–4 Boss Rework).
 
 ---
 

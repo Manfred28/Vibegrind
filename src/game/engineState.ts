@@ -268,6 +268,16 @@ export interface TreasureCatTracker {
   status: 'incoming' | 'active' | 'defeated' | 'escaped';
 }
 
+export interface CrackedBaronDock {
+  x: number;
+  y: number;
+  actNumber: number;
+  stageIndex: 1 | 2 | 3 | 4;
+  areaLevel: number;
+  hovered: boolean;
+  pulsePhase: number;
+}
+
 export interface SwarmEdgeWarning {
   edge: SpawnEdge;
   x: number;
@@ -526,6 +536,13 @@ export interface EngineCallbacks {
   onLootCollected: (item: CollectedLootPayload) => void;
   onGameOver: (stats: RunStats) => void;
   onVictoryReady: (stats: RunStats) => void;
+  onBaronDefeated?: (payload: {
+    actNumber: number;
+    stageIndex: 1 | 2 | 3 | 4;
+    areaLevel: number;
+    scripPurse: number;
+  }) => void;
+  onOpenBazaarRequested?: () => void;
 }
 
 export interface EngineWorldState {
@@ -581,6 +598,10 @@ export interface EngineWorldState {
   stageModifierTriggered: boolean;
   holdZone: HoldZoneState | null;
   treasureTracker: TreasureCatTracker | null;
+  crackedBaron: CrackedBaronDock | null;
+  awaitingBazaarWaveAdvance: boolean;
+  baronSeenInActs: number[];
+  baronDryStagesInAct: Record<number, number>;
   swarmWarnings: SwarmEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
@@ -592,6 +613,7 @@ export interface EngineWorldState {
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
+  stageWeaponsSpawned: number;
   dropsSinceWeapon: number;
   moduleDropsSinceProjectile: number;
   moduleDropsSinceTrigger: number;
@@ -920,6 +942,10 @@ export function createInitialWorldState(): EngineWorldState {
     stageModifierTriggered: false,
     holdZone: null,
     treasureTracker: null,
+    crackedBaron: null,
+    awaitingBazaarWaveAdvance: false,
+    baronSeenInActs: [],
+    baronDryStagesInAct: {},
     swarmWarnings: [],
     flakZones: [],
     flakCooldown: 0,
@@ -931,6 +957,7 @@ export function createInitialWorldState(): EngineWorldState {
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,
+    stageWeaponsSpawned: 0,
     dropsSinceWeapon: 0,
     moduleDropsSinceProjectile: 0,
     moduleDropsSinceTrigger: 0,

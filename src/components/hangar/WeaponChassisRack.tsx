@@ -1,5 +1,6 @@
-import { Trash2 } from 'lucide-react';
+import { getWeaponSalvageValue } from '../../game/bazaar';
 import { RARITY_META, WeaponItem } from '../../game/types';
+import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
 import { WeaponIcon } from './WeaponIcon';
@@ -94,15 +95,16 @@ export function WeaponChassisRack({
                   {canScrap && (
                     <button
                       type="button"
-                      aria-label={`Scrap ${wpn.name}`}
-                      title="Scrap unequipped weapon"
+                      aria-label={`Salvage ${wpn.name} for ${getWeaponSalvageValue(wpn)} Brass Scrip`}
+                      title={`Salvage for +${getWeaponSalvageValue(wpn)} Brass Scrip`}
                       onClick={(e) => {
                         e.stopPropagation();
                         onScrapWeapon?.(wpn.id);
                       }}
-                      className="ml-0.5 p-1 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      className="ml-0.5 px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <BrassScripIcon size={11} />
+                      <span>+{getWeaponSalvageValue(wpn)}</span>
                     </button>
                   )}
                 </div>

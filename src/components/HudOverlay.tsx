@@ -10,6 +10,7 @@ import {
   VisualSettings,
   WeaponItem,
 } from '../game/types';
+import { BrassScripIcon } from './BrassScripIcon';
 import { ModuleIcon } from './hangar/ModuleIcon';
 import { WeaponIcon } from './hangar/WeaponIcon';
 import { ItemLevelBadge } from './ItemLevelBadge';
@@ -18,6 +19,7 @@ import { VisualClarityControls } from './VisualClarityControls';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
+  brassScrip: number;
   weapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
   castPlan: CastPlan;
@@ -29,6 +31,8 @@ interface HudOverlayProps {
   toasts: PickupToast[];
   visualSettings: VisualSettings;
   onOpenHangar: () => void;
+  onOpenBazaar?: () => void;
+  onAdvanceBazaarWave?: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
   onToggleAutoAim: () => void;
@@ -44,6 +48,7 @@ interface HudOverlayProps {
 
 export function HudOverlay({
   hud,
+  brassScrip,
   weapon,
   openSlots,
   castPlan,
@@ -55,6 +60,8 @@ export function HudOverlay({
   toasts,
   visualSettings,
   onOpenHangar,
+  onOpenBazaar,
+  onAdvanceBazaarWave,
   onTogglePause,
   onToggleMute,
   onToggleAutoAim,
@@ -116,6 +123,7 @@ export function HudOverlay({
 
   const hasEncounterStrip = Boolean(
     hud.boss ||
+      hud.awaitingBazaarWaveAdvance ||
       (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
       hud.bossLootWindowSec > 0 ||
       (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss) ||
@@ -290,11 +298,48 @@ export function HudOverlay({
         </div>
       )}
 
-      {hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss && (
-        <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
-          {hud.waveBannerText}
+      {hud.awaitingBazaarWaveAdvance && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#151722]/95 border border-[#D4A048]/70 rounded-lg px-3 py-2 shadow-lg shadow-black/50 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-display font-semibold text-[#FDE047] leading-tight">
+              Gilded Baron Docked · Sky Clear
+            </div>
+            <div className="text-[10px] text-[#9AA5B8]">
+              Shop the Bazaar or inspect Hangar (Tab) before advancing
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenBazaar && (
+              <button
+                type="button"
+                onClick={onOpenBazaar}
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#D4A048] hover:bg-[#E4B45E] text-[#0B111E] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BrassScripIcon size={14} />
+                <span>{isTouchDevice ? 'Open Bazaar' : 'Open Bazaar (E)'}</span>
+              </button>
+            )}
+            {onAdvanceBazaarWave && (
+              <button
+                type="button"
+                onClick={onAdvanceBazaarWave}
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1B2334] hover:bg-[#253048] border border-[#3B4861] text-[#F4EFE6] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isTouchDevice ? 'Next Wave' : 'Next Wave (Enter)'}
+              </button>
+            )}
+          </div>
         </div>
       )}
+
+      {hud.waveBannerText &&
+        hud.bossLootWindowSec <= 0 &&
+        !hud.boss &&
+        !hud.awaitingBazaarWaveAdvance && (
+          <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
+            {hud.waveBannerText}
+          </div>
+        )}
 
       {showTutorialBanner && (
         <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-sky-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
@@ -441,6 +486,14 @@ export function HudOverlay({
 
           {/* Top-Right Interactive Actions (>= 44x44px hitboxes on mobile, compact on desktop) */}
           <div className="pointer-events-auto relative flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <div
+              title="Brass Scrip balance"
+              className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border border-[#D4A048]/35 text-[11px] font-mono-tabular font-semibold text-[#FDE047]"
+            >
+              <BrassScripIcon size={13} />
+              <span>{brassScrip.toLocaleString()}</span>
+            </div>
+
             <button
               type="button"
               onClick={onOpenHangar}
@@ -661,7 +714,9 @@ export function HudOverlay({
                       ? 'Relic'
                       : t.kind === 'cube'
                         ? 'Cube'
-                        : 'Module'}
+                        : t.kind === 'scrip'
+                          ? 'Bazaar'
+                          : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />

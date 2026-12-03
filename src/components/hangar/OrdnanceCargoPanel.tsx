@@ -1,5 +1,6 @@
-import { Trash2 } from 'lucide-react';
+import { getModuleSalvageValue } from '../../game/bazaar';
 import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
+import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
@@ -124,16 +125,17 @@ export function OrdnanceCargoPanel({
                     {!readOnly && onScrapModule && (
                       <button
                         type="button"
-                        aria-label={`Scrap ${mod.name}`}
-                        title="Scrap module"
+                        aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
+                        title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
                         onClick={(e) => {
                           e.stopPropagation();
                           onHoverModule(null);
                           onScrapModule(mod.id);
                         }}
-                        className="p-0.5 rounded text-[#64748B] hover:text-rose-400 hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <BrassScripIcon size={10} />
+                        <span>+{getModuleSalvageValue(mod)}</span>
                       </button>
                     )}
                   </div>

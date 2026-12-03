@@ -1,20 +1,20 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.5.0
-last_revised_game_version: 1.7.2
+skill_version: 1.6.0
+last_revised_game_version: 1.8.0
 revision_staleness_threshold: 3
 last_revised_date: 2026-12-03
-min_valid_telemetry_version: 1.7.2
+min_valid_telemetry_version: 1.8.0
 last_telemetry_audit_version: none
 last_telemetry_audit_date: none
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.5.0`  
-> **Last Revised at Game Balance Version**: `1.7.2` (`2026-12-03`)  
-> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.7.2` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
+> **Skill Version**: `1.6.0`  
+> **Last Revised at Game Balance Version**: `1.8.0` (`2026-12-03`)  
+> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.8.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
 > **Last Audited Live Telemetry**: `none` (`last_telemetry_audit_version` / `last_telemetry_audit_date`)  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
@@ -179,3 +179,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | `1.3.0` | `1.7.0` | `2026-12-01` | Codified additive `+Dmg%` × true multiplicative `<1` penalty damage math, stackable Homing angular deflection cap, diminishing-returns Magneto-Snare vortex, reduced weapon drop weights (~14.5% avg) with trigger drought protection, `18%` wave event cadence, tabled Relics/Legendaries (`0%` drops), Act 2/4 enemy upgrades (longer Skitter dash, faster Rakan-hiss, Scratcher Claw-Chain Hook, Purr-dition Crimson Smash), Act-aware Build Evaluator, and full damage/drop telemetry export. |
 | `1.4.0` | `1.7.2` | `2026-12-02` | Added 60Hz Projectile Parity & Model-vs-Reality Drift Arena (`npm run playtest:parity`), granular per-projectile/trigger-depth/damage-category/incoming-hazard telemetry with `DPS_MODEL_DRIFT` flag, stage-scaled `buildDevBTierKitForAct(act, stageIndex)` presets, Wave 2 non-boss telegraph staggering, and fixed live Magneto-Snare multi-vortex tick-rate & Flak proximity-shrapnel boss shotgun bugs surfaced by parity testing. |
 | `1.5.0` | `1.7.2` | `2026-12-03` | Added Live Human Telemetry Watermark (`last_telemetry_audit_version` / `last_telemetry_audit_date`), hard legacy log cutoff (`min_valid_telemetry_version` synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts` to block exporting obsolete pre-patch logs), and Desktop vs. Touch/Mobile audience segmentation rules (§4.3). |
+| `1.6.0` | `1.8.0` | `2026-12-03` | Added Gilded Baron Bazaar & exponential Brass Scrip salvage economy (`2.0×/10 iLvls`), Act 2+ Baron escalation & killability tune (`520` base HP), trimmed global weapon drop rates (`WEAPON_DROUGHT_LIMIT=9`), 50% Bazaar Weapon slot (strictly `iLvl <= areaLevel`) + next-Act Special Deal non-weapons (`[actMax+1, actMax+4]`), and locked in Assertion 45 regression coverage. |

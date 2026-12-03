@@ -35,6 +35,7 @@ export class InputController {
   private getViewport: () => ViewportMetrics;
   private isActiveGameplay: () => boolean;
   private getPlayerAimAngle: () => number;
+  private onCanvasWorldClick?: (worldX: number, worldY: number) => boolean;
 
   private heldKeys = new Set<string>();
   private mouseWorldX = WORLD_W * 0.5;
@@ -58,12 +59,14 @@ export class InputController {
     canvas: HTMLCanvasElement,
     getViewport: () => ViewportMetrics,
     isActiveGameplay: () => boolean,
-    getPlayerAimAngle: () => number
+    getPlayerAimAngle: () => number,
+    onCanvasWorldClick?: (worldX: number, worldY: number) => boolean
   ) {
     this.canvas = canvas;
     this.getViewport = getViewport;
     this.isActiveGameplay = isActiveGameplay;
     this.getPlayerAimAngle = getPlayerAimAngle;
+    this.onCanvasWorldClick = onCanvasWorldClick;
 
     this.handleKeyDownBound = this.onKeyDown.bind(this);
     this.handleKeyUpBound = this.onKeyUp.bind(this);
@@ -241,16 +244,26 @@ export class InputController {
   }
 
   private onPointerDown(e: PointerEvent): void {
-    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     if (!this.isActiveGameplay()) return;
+
+    const rect = this.canvas.getBoundingClientRect();
+    const localX = e.clientX - rect.left;
+    const localY = e.clientY - rect.top;
+    const { viewOffsetX, viewOffsetY, viewScale } = this.getViewport();
+    const worldX = (localX - viewOffsetX) / viewScale;
+    const worldY = (localY - viewOffsetY) / viewScale;
+
+    if (this.onCanvasWorldClick?.(worldX, worldY)) {
+      e.preventDefault();
+      return;
+    }
+
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
 
     e.preventDefault();
     this.usedTouchInput = true;
     this.hasMouseMoved = false;
 
-    const rect = this.canvas.getBoundingClientRect();
-    const localX = e.clientX - rect.left;
-    const localY = e.clientY - rect.top;
     const isLeftHalf = localX < rect.width * 0.5;
 
     if (isLeftHalf && !this.moveTouch) {

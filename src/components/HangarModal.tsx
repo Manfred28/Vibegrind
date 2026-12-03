@@ -13,6 +13,7 @@ import {
   VisualSettings,
   WeaponItem,
 } from '../game/types';
+import { BrassScripIcon } from './BrassScripIcon';
 import { DefenseBay } from './DefenseBay';
 import { DragOrdnancePayload } from './hangar/moduleFormatting';
 import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
@@ -26,6 +27,7 @@ interface HangarModalProps {
   isMidStageHangar: boolean;
   sortieMode: SortieMode;
   areaLevel: number;
+  brassScrip: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
@@ -70,6 +72,7 @@ export function HangarModal({
   mode,
   isMidStageHangar,
   areaLevel,
+  brassScrip,
   weapons,
   equippedWeapon,
   openSlots,
@@ -258,6 +261,14 @@ export function HangarModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
+              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 flex items-center gap-1.5 text-xs font-mono-tabular font-semibold text-[#FDE047]"
+            >
+              <BrassScripIcon size={15} />
+              <span>{brassScrip.toLocaleString()}</span>
+            </div>
+
             <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142]">
               <button
                 type="button"

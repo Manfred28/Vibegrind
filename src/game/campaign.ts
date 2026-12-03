@@ -227,15 +227,17 @@ export const DROP_BIAS_WEIGHTS: Record<
   DropBias,
   { weapon: number; module: number; cube: number }
 > = {
-  weapon: { weapon: 46, module: 46, cube: 8 },
-  projectile: { weapon: 8, module: 85, cube: 7 },
-  module: { weapon: 8, module: 85, cube: 7 },
-  defense: { weapon: 8, module: 26, cube: 66 },
-  boss: { weapon: 20, module: 64, cube: 16 },
+  weapon: { weapon: 22, module: 68, cube: 10 },
+  projectile: { weapon: 4, module: 88, cube: 8 },
+  module: { weapon: 4, module: 88, cube: 8 },
+  defense: { weapon: 4, module: 29, cube: 67 },
+  boss: { weapon: 10, module: 72, cube: 18 },
 };
 
-/** Guaranteed weapon drop after 6 consecutive non-weapon drops across stages. */
-export const WEAPON_DROUGHT_LIMIT = 6;
+/** Hard per-stage cap so no single stage dumps 2+ weapon chassis on the floor. */
+export const MAX_WEAPONS_PER_STAGE = 1;
+/** Guaranteed weapon drop after 11 consecutive non-weapon drops across stages (~1-2 weapons/Act). */
+export const WEAPON_DROUGHT_LIMIT = 11;
 /** Guaranteed attack projectile module after 4 consecutive non-projectile module drops. */
 export const PROJECTILE_DROUGHT_LIMIT = 4;
 /** Guaranteed trigger module after 4 consecutive non-trigger module drops. */
@@ -291,16 +293,19 @@ export function formatDevStageHoverLines(stage: StageConfig): string[] {
 
 export function pickDropCategoryForBias(
   bias: DropBias,
-  dropsSinceWeapon = 0
+  dropsSinceWeapon = 0,
+  stageWeaponsSpawned = 0
 ): LootCategory {
-  if (dropsSinceWeapon >= WEAPON_DROUGHT_LIMIT) {
+  const allowWeapon = stageWeaponsSpawned < MAX_WEAPONS_PER_STAGE;
+  if (allowWeapon && dropsSinceWeapon >= WEAPON_DROUGHT_LIMIT) {
     return 'weapon';
   }
   const w = DROP_BIAS_WEIGHTS[bias];
-  const total = w.weapon + w.module + w.cube;
+  const weaponWeight = allowWeapon ? w.weapon : 0;
+  const total = weaponWeight + w.module + w.cube;
   let r = Math.random() * total;
-  r -= w.weapon;
-  if (r <= 0) return 'weapon';
+  r -= weaponWeight;
+  if (weaponWeight > 0 && r <= 0) return 'weapon';
   r -= w.module;
   if (r <= 0) return 'module';
   return 'cube';
@@ -818,6 +823,7 @@ export interface DevBTierKit {
   cubeCargo: PowerCubeItem[];
   equippedRelics: Array<DefensiveRelicItem | null>;
   relicCargo: DefensiveRelicItem[];
+  startingBrassScrip: number;
 }
 
 /**
@@ -1050,6 +1056,9 @@ export function buildDevBTierKitForAct(
     // Relics are tabled to BACKLOG.md — Dev B-tier kits rely purely on Power Cubes.
   }
 
+  const startingBrassScrip =
+    act <= 1 ? 0 : act === 2 ? 240 : act === 3 ? 520 : act === 4 ? 1050 : 2000;
+
   return {
     actNumber: act,
     highestUnlockedAct: act,
@@ -1063,5 +1072,6 @@ export function buildDevBTierKitForAct(
     cubeCargo: defense.cubeCargo,
     equippedRelics: defense.equippedRelics,
     relicCargo: defense.relicCargo,
+    startingBrassScrip,
   };
 }

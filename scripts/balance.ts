@@ -7,6 +7,12 @@ import {
   evaluateCastPlan,
 } from '../src/game/balanceAnalyzer';
 import {
+  generateBazaarSession,
+  getBaronKillPurse,
+  getBazaarItemPrice,
+  getItemSalvageValue,
+} from '../src/game/bazaar';
+import {
   ALL_MODULE_ARCHETYPES,
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
@@ -1741,9 +1747,11 @@ function runInvariantAssertions(
 
     const ok =
       act1Unlocks.length === 0 &&
-      act2Unlocks.includes('hold_the_line') &&
-      act2Unlocks.includes('treasure_cat') &&
+      act2Unlocks.length === 1 &&
+      act2Unlocks[0] === 'treasure_cat' &&
+      !act2Unlocks.includes('hold_the_line') &&
       !act2Unlocks.includes('swarm') &&
+      act3Unlocks.includes('hold_the_line') &&
       act3Unlocks.includes('ace_squadron') &&
       act3Unlocks.includes('flak_barrage') &&
       act4Unlocks.includes('swarm') &&
@@ -1752,7 +1760,7 @@ function runInvariantAssertions(
       event6Flags.includes('LOOT_FLOOD');
 
     results.push({
-      name: 'Canonical Act Sky Event Unlocks (Swarm deferred to Act 4+) & Event-Aware LOOT_FLOOD (>4 clean / >5 event)',
+      name: 'Canonical Act Sky Event Unlocks (Act 2 Baron-only, Hold/Ace/Flak Act 3, Swarm Act 4+) & Event-Aware LOOT_FLOOD',
       passed: ok,
       detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(5 clean=${clean5Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')}, 6 ev=${event6Flags.includes('LOOT_FLOOD')})`,
     });
@@ -2169,7 +2177,8 @@ function runInvariantAssertions(
       modBias.module >= 80 &&
       modBias.cube <= 12 &&
       defBias.cube >= 60 &&
-      wpnBias.weapon >= 40 &&
+      wpnBias.weapon >= 20 &&
+      wpnBias.weapon <= 26 &&
       projShare >= 0.58 &&
       supportShare >= 0.78 &&
       spiderBaseDmg >= 40 &&
@@ -2285,7 +2294,7 @@ function runInvariantAssertions(
       !bonusPierceOver1;
 
     const enemyTuningOk =
-      ENEMY_BASE_HP.treasure_cat === 646 &&
+      ENEMY_BASE_HP.treasure_cat === 520 &&
       ENEMY_BASE_HP.magma_tortie === 142 &&
       ENEMY_ATTACK_SPECS.magma_glob.baseDamage === 25;
 
@@ -2463,6 +2472,194 @@ function runInvariantAssertions(
       name: 'v1.7.2 Ricochet Identity, Outlier Trims, Homing Buff, Stage-Scaled Kits & DPS_MODEL_DRIFT Flag',
       passed: ok,
       detail: `SAW_ramp=${sawBp.bounceDamageRamp} · BNC=${bncBp.triggerDamageMult}× · KIL=${kilBp.triggerDamageMult}× · SOL_wisp=${solBp.wispDamageMult}× · HOM=+${Math.round(((homBp.speedMult ?? 1) - 1) * 100)}%Spd/+${Math.round((homBp.critChanceAdd ?? 0) * 100)}%Crit · Kit4-1(Lv${kit41.weapons[0].itemLevel}/${cubes41}c)→4-4(Lv${kit44.weapons[0].itemLevel}/${cubes44}c) · DriftFlag=${driftFlagOk}`,
+    });
+  }
+
+  // Assertion 45: v1.8.0 Gilded Baron Bazaar, Brass Scrip Economy, Shelf Rules & Act Escalation
+  {
+    // 1. Monotonic salvage & shop prices across iLvl and rarity
+    let monotonicOk = true;
+    for (let lvl = 1; lvl < 40; lvl += 3) {
+      for (const r of RARITY_ORDER) {
+        if (
+          getItemSalvageValue(lvl + 3, r, 'module') <=
+          getItemSalvageValue(lvl, r, 'module')
+        ) {
+          monotonicOk = false;
+        }
+        if (
+          getBazaarItemPrice(lvl + 3, r, 'projectile') <=
+          getBazaarItemPrice(lvl, r, 'projectile')
+        ) {
+          monotonicOk = false;
+        }
+      }
+      if (
+        !(
+          getItemSalvageValue(lvl, 'standard', 'module') <
+            getItemSalvageValue(lvl, 'brass', 'module') &&
+          getItemSalvageValue(lvl, 'brass', 'module') <
+            getItemSalvageValue(lvl, 'ace', 'module') &&
+          getBazaarItemPrice(lvl, 'standard', 'support') <
+            getBazaarItemPrice(lvl, 'brass', 'support') &&
+          getBazaarItemPrice(lvl, 'brass', 'support') <
+            getBazaarItemPrice(lvl, 'ace', 'support')
+        )
+      ) {
+        monotonicOk = false;
+      }
+    }
+
+    // 2. Act 1->2 value retention (>= 50%) vs Act 1->4 decay (<= 18%)
+    const a1Val = getItemSalvageValue(5, 'brass', 'module');
+    const a2Val = getItemSalvageValue(15, 'brass', 'module');
+    const a4Val = getItemSalvageValue(35, 'brass', 'module');
+    const a1ToA2Ratio = a1Val / a2Val;
+    const a1ToA4Ratio = a1Val / a4Val;
+    const curveOk = a1ToA2Ratio >= 0.48 && a1ToA4Ratio <= 0.16;
+
+    // 3. Shelf purchasing power across Acts 2-4 & zero-spend hoarder ceiling (< 60% of Act 4 shelf)
+    const avgSalvageAt = (lvl: number): number =>
+      0.55 * getItemSalvageValue(lvl, 'standard', 'module') +
+      0.35 * getItemSalvageValue(lvl, 'brass', 'module') +
+      0.1 * getItemSalvageValue(lvl, 'ace', 'module');
+    // Typical player salvages ~5 spare drops between Baron visits + cracks the Baron purse
+    const actBenchmarks: Array<{ act: number; stage: 1 | 2 | 3; areaLvl: number; income: number }> = [
+      { act: 2, stage: 2, areaLvl: 14, income: 6 * avgSalvageAt(10) + getBaronKillPurse(14) },
+      { act: 3, stage: 2, areaLvl: 24, income: 6 * avgSalvageAt(20) + getBaronKillPurse(24) },
+      { act: 4, stage: 2, areaLvl: 34, income: 6 * avgSalvageAt(30) + getBaronKillPurse(34) },
+    ];
+    let affordabilityOk = true;
+    const affordSummary: string[] = [];
+    let a4ShelfMean = 0;
+    for (const b of actBenchmarks) {
+      let shelfSum = 0;
+      const samples = 120;
+      for (let i = 0; i < samples; i += 1) {
+        const s = generateBazaarSession(b.act, b.stage, b.areaLvl);
+        shelfSum += s.offers.reduce((acc, o) => acc + o.price, 0);
+      }
+      const meanShelf = shelfSum / samples;
+      if (b.act === 4) a4ShelfMean = meanShelf;
+      const ratio = b.income / meanShelf;
+      affordSummary.push(`A${b.act}=${Math.round(ratio * 100)}%`);
+      if (ratio < 0.18 || ratio > 0.48) affordabilityOk = false;
+    }
+    // Zero-spend hoarder arriving at Act 4-2 (all spare drops from Acts 1-3 + A2/A3/A4 Baron purses)
+    const hoarderPurse =
+      5 * avgSalvageAt(6) +
+      5 * avgSalvageAt(15) +
+      5 * avgSalvageAt(25) +
+      3 * avgSalvageAt(31) +
+      getBaronKillPurse(14) +
+      getBaronKillPurse(24) +
+      getBaronKillPurse(34);
+    const hoarderA4Ratio = hoarderPurse / Math.max(1, a4ShelfMean);
+    const hoarderOk = hoarderA4Ratio < 0.6;
+
+    // 4. 500-sample Bazaar shelf integrity audit
+    let weaponShelves = 0;
+    let weaponIlvlViolations = 0;
+    let nonWeaponBoundsViolations = 0;
+    let specialDealCount = 0;
+    let multiSpecialDealShelves = 0;
+    let aceChaseMissing = 0;
+    const auditSamples = 500;
+    for (let i = 0; i < auditSamples; i += 1) {
+      const act = 2 + (i % 3);
+      const stage = (1 + (Math.floor(i / 3) % 3)) as 1 | 2 | 3;
+      const areaLvl = (act - 1) * 10 + (stage === 1 ? 1 : stage === 2 ? 4 : 7);
+      const actMax = act * 10;
+      const session = generateBazaarSession(act, stage, areaLvl);
+      if (session.offers.some((o) => o.slotKind === 'weapon')) weaponShelves += 1;
+      if (!session.offers.some((o) => o.isAceChase)) aceChaseMissing += 1;
+      let specialsInShelf = 0;
+      for (const o of session.offers) {
+        if (o.weapon) {
+          if (o.weapon.itemLevel > areaLvl || o.isSpecialDeal) {
+            weaponIlvlViolations += 1;
+          }
+        } else {
+          const lvl = o.module?.itemLevel ?? o.cube?.itemLevel ?? 0;
+          if (o.isSpecialDeal) {
+            specialsInShelf += 1;
+            specialDealCount += 1;
+            if (lvl < actMax + 1 || lvl > actMax + 4) {
+              nonWeaponBoundsViolations += 1;
+            }
+          } else if (lvl < areaLvl || lvl > actMax) {
+            nonWeaponBoundsViolations += 1;
+          }
+        }
+      }
+      if (specialsInShelf > 1) multiSpecialDealShelves += 1;
+    }
+    const weaponRate = weaponShelves / auditSamples;
+    const shelfAuditOk =
+      weaponRate >= 0.38 &&
+      weaponRate <= 0.62 &&
+      weaponIlvlViolations === 0 &&
+      nonWeaponBoundsViolations === 0 &&
+      multiSpecialDealShelves === 0 &&
+      aceChaseMissing === 0 &&
+      specialDealCount > 0;
+
+    // 5. Act-level Baron encounter escalation (Act 1 = 0%, Acts 2-4 >= 85% across stages 1..3)
+    let act1BaronCount = 0;
+    for (let i = 0; i < 200; i += 1) {
+      const mod = rollWaveModifier(2, null, 0, 4, 1, false, {
+        stageIndex: 2,
+        seenInAct: false,
+        dryStagesInAct: 1,
+      });
+      if (mod?.id === 'treasure_cat') act1BaronCount += 1;
+    }
+    let actsWithBaron = 0;
+    const actSims = 400;
+    for (let sim = 0; sim < actSims; sim += 1) {
+      let seen = false;
+      let dry = 0;
+      for (const stageIdx of [1, 2, 3] as const) {
+        let stageEvent: string | null = null;
+        for (const wave of [2, 3]) {
+          if (stageEvent) break;
+          const rolled = rollWaveModifier(wave, null, 0, 4, 2, false, {
+            stageIndex: stageIdx,
+            seenInAct: seen,
+            dryStagesInAct: dry,
+          });
+          if (rolled) {
+            stageEvent = rolled.id;
+            if (rolled.id === 'treasure_cat') seen = true;
+          }
+        }
+        if (!seen) dry += 1;
+      }
+      if (seen) actsWithBaron += 1;
+    }
+    const actBaronRate = actsWithBaron / actSims;
+    const baronEscalationOk = act1BaronCount === 0 && actBaronRate >= 0.85;
+
+    // 6. Hard per-stage weapon cap (MAX_WEAPONS_PER_STAGE = 1): second weapon never rolls even on +Weapons or drought
+    let secondWeaponCapViolations = 0;
+    for (let i = 0; i < 200; i += 1) {
+      if (pickDropCategoryForBias('weapon', 99, 1) === 'weapon') {
+        secondWeaponCapViolations += 1;
+      }
+    }
+
+    const ok =
+      monotonicOk &&
+      curveOk &&
+      affordabilityOk &&
+      hoarderOk &&
+      shelfAuditOk &&
+      baronEscalationOk &&
+      secondWeaponCapViolations === 0;
+    results.push({
+      name: 'v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap',
+      passed: ok,
+      detail: `A1→A2=${Math.round(a1ToA2Ratio * 100)}%, A1→A4=${Math.round(a1ToA4Ratio * 100)}% · BuyPower[${affordSummary.join(', ')}] · HoarderA4=${Math.round(hoarderA4Ratio * 100)}% · WpnSlot=${Math.round(weaponRate * 100)}% (viol=${weaponIlvlViolations}) · Specials=${specialDealCount}/${auditSamples} · BaronActRate=${Math.round(actBaronRate * 100)}% (A1=${act1BaronCount}) · 2ndWpnCapViol=${secondWeaponCapViolations}`,
     });
   }
 

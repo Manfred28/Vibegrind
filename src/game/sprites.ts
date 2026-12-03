@@ -31,6 +31,7 @@ export type UnitSpriteKey =
   | 'hell_gargoyle'
   | 'hell_warlock'
   | 'treasure_cat'
+  | 'baron_cracked_barge'
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
@@ -102,6 +103,12 @@ const UNIT_SPRITE_MANIFEST: Record<
     maxDim: 320,
     pivotX: 0.5,
     pivotY: 0.54,
+  },
+  baron_cracked_barge: {
+    src: './src/assets/images/baron_cracked_barge_1796303223276.jpg',
+    maxDim: 320,
+    pivotX: 0.5,
+    pivotY: 0.5,
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
