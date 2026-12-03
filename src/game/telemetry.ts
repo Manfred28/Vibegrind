@@ -32,6 +32,8 @@ import {
   BUILD_ID,
   detectBuildChannel,
   GAME_VERSION,
+  isTelemetryVersionEligible,
+  MIN_VALID_TELEMETRY_VERSION,
   TelemetryChannel,
 } from './version';
 
@@ -388,12 +390,14 @@ export async function signOutTelemetryAdmin(): Promise<void> {
   await signOut(auth);
 }
 
-function isValidStoredTelemetryDoc(raw: unknown): raw is TelemetryEventDoc {
+function isValidStoredTelemetryDoc(
+  raw: unknown,
+  minBalanceVersion: string
+): raw is TelemetryEventDoc {
   if (!raw || typeof raw !== 'object') return false;
   const d = raw as Partial<TelemetryEventDoc>;
   return (
-    typeof d.balanceVersion === 'string' &&
-    !d.balanceVersion.endsWith('-diag') &&
+    isTelemetryVersionEligible(d.balanceVersion, minBalanceVersion) &&
     Boolean(d.stage && typeof d.stage.id === 'string' && typeof d.stage.outcome === 'string') &&
     Boolean(d.combat && Array.isArray(d.combat.stats) && Array.isArray(d.combat.defense)) &&
     Boolean(d.loot && Array.isArray(d.loot.counts)) &&
@@ -401,11 +405,19 @@ function isValidStoredTelemetryDoc(raw: unknown): raw is TelemetryEventDoc {
   );
 }
 
+export interface LiveTelemetryFetchResult {
+  events: TelemetryEventDoc[];
+  disregardedLegacyCount: number;
+  minBalanceVersion: string;
+}
+
 export async function fetchLiveTelemetryEvents(options?: {
   balanceVersion?: string;
+  minBalanceVersion?: string;
   maxEvents?: number;
-}): Promise<TelemetryEventDoc[]> {
+}): Promise<LiveTelemetryFetchResult> {
   const maxEvents = Math.max(10, Math.min(500, options?.maxEvents ?? 300));
+  const minBalanceVersion = options?.minBalanceVersion ?? MIN_VALID_TELEMETRY_VERSION;
   const colRef = collection(db, TELEMETRY_COLLECTION);
 
   try {
@@ -413,14 +425,26 @@ export async function fetchLiveTelemetryEvents(options?: {
     // sort & filter cleanly client-side.
     const q = query(colRef, limit(maxEvents));
     const snap = await getDocs(q);
-    let docs = snap.docs
-      .map((d) => d.data())
-      .filter(isValidStoredTelemetryDoc);
+    let disregardedLegacyCount = 0;
+    let docs: TelemetryEventDoc[] = [];
+    for (const snapDoc of snap.docs) {
+      const raw = snapDoc.data();
+      const rawBal = (raw as Partial<TelemetryEventDoc>)?.balanceVersion;
+      if (isValidStoredTelemetryDoc(raw, minBalanceVersion)) {
+        docs.push(raw);
+      } else if (typeof rawBal === 'string' && !rawBal.endsWith('-diag')) {
+        disregardedLegacyCount += 1;
+      }
+    }
     docs.sort((a, b) => (b.timestampIso || '').localeCompare(a.timestampIso || ''));
     if (options?.balanceVersion && options.balanceVersion !== 'all') {
       docs = docs.filter((d) => d.balanceVersion === options.balanceVersion);
     }
-    return docs;
+    return {
+      events: docs,
+      disregardedLegacyCount,
+      minBalanceVersion,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, TELEMETRY_COLLECTION);
   }

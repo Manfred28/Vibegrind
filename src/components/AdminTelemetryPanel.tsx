@@ -26,8 +26,10 @@ import {
 import {
   BALANCE_VERSION,
   BUILD_ID,
+  compareSemver,
   detectBuildChannel,
   GAME_VERSION,
+  MIN_VALID_TELEMETRY_VERSION,
 } from '../game/version';
 import { triggerTextDownload } from '../hooks/usePlaytestLogger';
 
@@ -48,6 +50,7 @@ export function AdminTelemetryPanel({
   const [versionFilter, setVersionFilter] = useState<string>(BALANCE_VERSION);
   const [deviceFilter, setDeviceFilter] = useState<'all' | 'desktop' | 'touch'>('all');
   const [events, setEvents] = useState<TelemetryEventDoc[] | null>(null);
+  const [disregardedLegacyCount, setDisregardedLegacyCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -61,11 +64,13 @@ export function AdminTelemetryPanel({
       setErrorMsg(null);
       setLoading(true);
       try {
-        const rows = await fetchLiveTelemetryEvents({
+        const result = await fetchLiveTelemetryEvents({
           balanceVersion: targetVersion,
+          minBalanceVersion: MIN_VALID_TELEMETRY_VERSION,
           maxEvents: 300,
         });
-        setEvents(rows);
+        setEvents(result.events);
+        setDisregardedLegacyCount(result.disregardedLegacyCount);
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err);
         if (raw.includes('Quota exceeded')) {
@@ -85,6 +90,7 @@ export function AdminTelemetryPanel({
       setAuthUser(user);
       if (!user) {
         setEvents(null);
+        setDisregardedLegacyCount(0);
       } else if (isTelemetryAdminUser(user)) {
         void pullEvents(BALANCE_VERSION);
       }
@@ -146,7 +152,7 @@ export function AdminTelemetryPanel({
 
     const versions = Array.from(
       new Set([BALANCE_VERSION, ...events.map((e) => e.balanceVersion)])
-    ).sort((a, b) => b.localeCompare(a));
+    ).sort((a, b) => compareSemver(b, a));
 
     const byStage = new Map<
       string,
@@ -188,10 +194,15 @@ export function AdminTelemetryPanel({
     const records = convertTelemetryDocsToPlaytestRecords(filteredEvents);
     const deviceSuffix = deviceFilter === 'all' ? '' : ` · ${deviceFilter}`;
     return formatPlaytestSummaryMarkdown(records, {
-      title: `Winghound Live Telemetry (${versionFilter === 'all' ? 'All Versions' : `bal ${versionFilter}`}${deviceSuffix})`,
+      title: `Winghound Live Telemetry (${
+        versionFilter === 'all'
+          ? `bal >= ${MIN_VALID_TELEMETRY_VERSION}`
+          : `bal ${versionFilter}`
+      }${deviceSuffix})`,
       status: 'COMPLETED',
       gameVersion: GAME_VERSION,
-      balanceVersion: versionFilter === 'all' ? 'mixed' : versionFilter,
+      balanceVersion:
+        versionFilter === 'all' ? `>=${MIN_VALID_TELEMETRY_VERSION}` : versionFilter,
       buildId: BUILD_ID,
     });
   };
@@ -313,7 +324,9 @@ export function AdminTelemetryPanel({
                   className="min-h-[34px] px-2.5 py-1 rounded-md bg-[#161F30] border border-[#32405B] text-[11px] font-mono-tabular text-[#E2E8F0]"
                 >
                   <option value={BALANCE_VERSION}>bal {BALANCE_VERSION} (Current)</option>
-                  <option value="all">All Versions</option>
+                  <option value="all">
+                    All Eligible (&gt;= {MIN_VALID_TELEMETRY_VERSION})
+                  </option>
                   {(summary?.versions ?? [])
                     .filter((v) => v !== BALANCE_VERSION)
                     .map((v) => (
@@ -391,6 +404,11 @@ export function AdminTelemetryPanel({
                 <span>
                   <strong className="text-emerald-300">{summary.clearRate}%</strong> clear rate ({summary.clears}W / {summary.deaths}L)
                 </span>
+                {disregardedLegacyCount > 0 && (
+                  <span className="text-[#64748B]">
+                    · {disregardedLegacyCount} legacy (&lt;{MIN_VALID_TELEMETRY_VERSION}) ignored
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

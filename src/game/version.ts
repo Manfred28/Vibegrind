@@ -29,6 +29,45 @@ export const GAME_VERSION: string =
  */
 export const BALANCE_VERSION = '1.7.2';
 
+/**
+ * Hard lower bound for eligible balance telemetry. Any live or local playtest log
+ * with a `balanceVersion` below this floor (or missing/diagnostic) is disregarded
+ * during admin pulls, summaries, and exports so obsolete pre-patch data never
+ * pollutes balance audits. Keep in sync with `min_valid_telemetry_version` in
+ * `skills/winghound-balance-testing/SKILL.md`.
+ */
+export const MIN_VALID_TELEMETRY_VERSION = '1.7.2';
+
+const STRICT_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
+
+export function parseSemver(version: unknown): [number, number, number] | null {
+  if (typeof version !== 'string') return null;
+  const match = STRICT_SEMVER_RE.exec(version.trim());
+  if (!match) return null;
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+export function compareSemver(a: string, b: string): number {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa && !pb) return a.localeCompare(b);
+  if (!pa) return -1;
+  if (!pb) return 1;
+  for (let i = 0; i < 3; i += 1) {
+    if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  }
+  return 0;
+}
+
+export function isTelemetryVersionEligible(
+  balanceVersion: unknown,
+  minVersion: string = MIN_VALID_TELEMETRY_VERSION
+): boolean {
+  if (typeof balanceVersion !== 'string') return false;
+  if (!parseSemver(balanceVersion)) return false;
+  return compareSemver(balanceVersion, minVersion) >= 0;
+}
+
 export const BUILD_ID: string =
   typeof __WINGHOUND_BUILD_ID__ === 'string' && __WINGHOUND_BUILD_ID__.length > 0
     ? __WINGHOUND_BUILD_ID__

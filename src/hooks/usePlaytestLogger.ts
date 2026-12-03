@@ -12,6 +12,7 @@ import {
   BUILD_ID,
   detectBuildChannel,
   GAME_VERSION,
+  isTelemetryVersionEligible,
 } from '../game/version';
 
 const STORAGE_KEY = 'winghound_playtest_log_v1';
@@ -23,7 +24,14 @@ function loadStoredRecords(): PlaytestStageRecord[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as PlaytestStageRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const eligible = (parsed as PlaytestStageRecord[]).filter((r) =>
+      isTelemetryVersionEligible(r?.balanceVersion)
+    );
+    if (eligible.length !== parsed.length) {
+      saveStoredRecords(eligible);
+    }
+    return eligible;
   } catch {
     return [];
   }

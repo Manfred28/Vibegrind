@@ -1,16 +1,21 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.4.0
+skill_version: 1.5.0
 last_revised_game_version: 1.7.2
 revision_staleness_threshold: 3
-last_revised_date: 2026-12-02
+last_revised_date: 2026-12-03
+min_valid_telemetry_version: 1.7.2
+last_telemetry_audit_version: none
+last_telemetry_audit_date: none
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.4.0`  
-> **Last Revised at Game Balance Version**: `1.7.2` (`2026-12-02`)  
+> **Skill Version**: `1.5.0`  
+> **Last Revised at Game Balance Version**: `1.7.2` (`2026-12-03`)  
+> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.7.2` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
+> **Last Audited Live Telemetry**: `none` (`last_telemetry_audit_version` / `last_telemetry_audit_date`)  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
 ---
@@ -95,6 +100,17 @@ When running an interactive headless-browser agent against the live Vite app:
 * **Viewport Parity:** Test both desktop (`1280×720`) and mobile touch (`390×844`) layouts.
 * **Performance Telemetry:** Measure real `requestAnimationFrame` FPS (`p95 frame time < 20ms`) and JS heap stability across multi-stage sessions with high-slot Overcharge builds.
 
+### 4.3 Live Human Telemetry Watermark & Legacy Log Cutoff
+When evaluating real player telemetry exported from the Admin panel (Firestore `telemetry_events`) or local human playtest logs:
+* **Hard Floor Disregard (`MIN_VALID_TELEMETRY_VERSION`):** Always disregard any log with `balanceVersion < min_valid_telemetry_version` (enforced automatically in `src/game/telemetry.ts` and `src/hooks/usePlaytestLogger.ts` via `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`, and never included in `.md`/`.ndjson` exports). Also exclude any diagnostic `*-diag` records or untagged legacy logs.
+* **Audit Watermark Discipline:** Compare incoming telemetry against `last_telemetry_audit_version` and `last_telemetry_audit_date` in this skill's frontmatter:
+  * If a new `BALANCE_VERSION` has shipped since `last_telemetry_audit_version`, analyze **only** runs on the new `balanceVersion` (or `>= min_valid_telemetry_version` if a prior minor patch had no combat/loot changes).
+  * If auditing incrementally within the **same** `balanceVersion`, prioritize runs newer than `last_telemetry_audit_date` (or note cumulative sample size clearly so earlier findings are not double-counted).
+* **Desktop vs. Touch Segmentation:** Always evaluate **Desktop (`deviceClass: 'desktop'`)** as the primary balance benchmark against §3 targets. Inspect **Touch / Mobile (`deviceClass: 'touch'`)** separately as a secondary audience—expect lower clear rates and more hits taken, and use touch data to spot unfair telegraphs/controls rather than nerfing Desktop challenge.
+* **Post-Audit Bookkeeping:** After completing a live telemetry balance review:
+  1. Update `last_telemetry_audit_version` and `last_telemetry_audit_date` in this skill's frontmatter and header.
+  2. If the audit leads to combat, enemy, progression, or loot tuning changes, bump `BALANCE_VERSION` and `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts` (and mirror `min_valid_telemetry_version` here) so pre-patch runs are automatically excluded from future exports.
+
 ---
 
 ## 5. Loot Economy & Sky Event Guardrails
@@ -162,3 +178,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | `1.2.0` | `1.6.0` | `2026-11-30` | Added unique Act 3 (`The Molten Core`, Boss Ignis von Vulcan) & Act 4 (`The Ashen Sanctum`, Boss Lord Purr-dition) progression targets, Act 5+ 4-biome escalation cycle (`Mk.2`/`Mk.3`), `43` scalable archetype coverage (`Soul-Shard Lance`, `On Bounce`, `Magma Mortar`, `Thermal Overpressure`), and Rune Seal / Bone-Cage playtest fidelity. |
 | `1.3.0` | `1.7.0` | `2026-12-01` | Codified additive `+Dmg%` × true multiplicative `<1` penalty damage math, stackable Homing angular deflection cap, diminishing-returns Magneto-Snare vortex, reduced weapon drop weights (~14.5% avg) with trigger drought protection, `18%` wave event cadence, tabled Relics/Legendaries (`0%` drops), Act 2/4 enemy upgrades (longer Skitter dash, faster Rakan-hiss, Scratcher Claw-Chain Hook, Purr-dition Crimson Smash), Act-aware Build Evaluator, and full damage/drop telemetry export. |
 | `1.4.0` | `1.7.2` | `2026-12-02` | Added 60Hz Projectile Parity & Model-vs-Reality Drift Arena (`npm run playtest:parity`), granular per-projectile/trigger-depth/damage-category/incoming-hazard telemetry with `DPS_MODEL_DRIFT` flag, stage-scaled `buildDevBTierKitForAct(act, stageIndex)` presets, Wave 2 non-boss telegraph staggering, and fixed live Magneto-Snare multi-vortex tick-rate & Flak proximity-shrapnel boss shotgun bugs surfaced by parity testing. |
+| `1.5.0` | `1.7.2` | `2026-12-03` | Added Live Human Telemetry Watermark (`last_telemetry_audit_version` / `last_telemetry_audit_date`), hard legacy log cutoff (`min_valid_telemetry_version` synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts` to block exporting obsolete pre-patch logs), and Desktop vs. Touch/Mobile audience segmentation rules (§4.3). |
