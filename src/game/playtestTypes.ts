@@ -1,6 +1,8 @@
 import type { ProjectileArchetype, Rarity, WaveModifierId } from './types';
+import type { TelemetryChannel } from './version';
 
 export type PilotProfileId = 'human_casual' | 'human_avg' | 'human_ace';
+export type TelemetryDeviceClass = 'desktop' | 'touch';
 
 export type PlaytestAnomalyFlag =
   | 'UNDERGEARED_PASS'
@@ -29,6 +31,12 @@ export interface DamageCategoryBreakdown {
 export interface PlaytestStageRecord {
   timestampIso: string;
   source: 'bot' | 'human';
+  gameVersion?: string;
+  balanceVersion?: string;
+  buildId?: string;
+  sessionId?: string;
+  channel?: TelemetryChannel;
+  deviceClass?: TelemetryDeviceClass;
   profile?: PilotProfileId;
   gearPreset?: string;
   stageId: string;
@@ -145,6 +153,9 @@ export interface PlaytestSummaryMeta {
   runId?: string;
   status?: 'IN_PROGRESS' | 'COMPLETED' | 'CUTOFF_REACHED';
   cutoffReason?: string;
+  gameVersion?: string;
+  balanceVersion?: string;
+  buildId?: string;
   profile?: PilotProfileId;
   gearPreset?: string;
   seed?: number;
@@ -158,6 +169,14 @@ export function formatPlaytestSummaryMarkdown(
   lines.push(`# ${meta.title}`);
   lines.push('');
   lines.push(`- **Generated**: ${new Date().toISOString()}`);
+  if (meta.gameVersion || meta.balanceVersion || meta.buildId) {
+    const parts = [
+      meta.gameVersion ? `v${meta.gameVersion}` : null,
+      meta.balanceVersion ? `balance ${meta.balanceVersion}` : null,
+      meta.buildId ? `build \`${meta.buildId}\`` : null,
+    ].filter(Boolean);
+    lines.push(`- **Version**: ${parts.join(' · ')}`);
+  }
   if (meta.runId) lines.push(`- **Run ID**: \`${meta.runId}\``);
   if (meta.status) lines.push(`- **Status**: ${meta.status}${meta.cutoffReason ? ` (${meta.cutoffReason})` : ''}`);
   if (meta.profile) lines.push(`- **Pilot Profile**: \`${meta.profile}\``);
@@ -201,6 +220,16 @@ export function formatPlaytestSummaryMarkdown(
     lines.push('## Aggregate Metrics');
     lines.push('');
     lines.push(`- **Outcomes**: ${clears} clear / ${deaths} death / ${retreats} retreat / ${timeouts} timeout (${Math.round((clears / records.length) * 100)}% clear rate)`);
+    const desktopRuns = records.filter((r) => r.deviceClass === 'desktop');
+    const touchRuns = records.filter((r) => r.deviceClass === 'touch');
+    if (desktopRuns.length > 0 || touchRuns.length > 0) {
+      const fmtSplit = (label: string, list: PlaytestStageRecord[]) => {
+        if (list.length === 0) return `${label}: 0`;
+        const w = list.filter((r) => r.outcome === 'clear').length;
+        return `${label}: ${list.length} (${Math.round((w / list.length) * 100)}% clear)`;
+      };
+      lines.push(`- **Input Split**: ${fmtSplit('Desktop', desktopRuns)} · ${fmtSplit('Touch/Mobile', touchRuns)}`);
+    }
     lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.8–2.4)`);
     lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s (Active Combat: ${(totalCombatSec / records.length).toFixed(1)}s/stage)`);
     lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()} (Avg Live Combat DPS: **${avgLiveDps.toLocaleString()}**)`);

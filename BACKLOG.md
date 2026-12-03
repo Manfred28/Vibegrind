@@ -23,11 +23,8 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 2. Campaign Progression & Loot Signposting
 
-### Campaign Grinding & Targeted Farming Signposting
-- **Goal**: Help players understand *when* and *where* to repeat earlier stages as campaign difficulty ramps, instead of blindly clicking "Next" until hitting a wall.
-- **Details**:
-  - Surface clear stage loot specialties on the Campaign Map and post-defeat screens (e.g., recommending a Module-heavy stage if the player's chain is under-slotted, or a Defense Cube stage if their Hull/Shield is behind the Act curve).
-  - Highlight chase iLvl targets and highlight repeatable farm stages subtly when a player fails a Boss or Miniboss encounter.
+### Campaign Grinding & Targeted Farming Signposting *(Shipped — 2026-12-03)*
+- **Status**: Shipped `src/game/farmingAdvisor.ts` with plain-language targeted farming signposting on both the post-defeat `EndModal` (with 1-click farm launch) and `CampaignMap` (when returning after a defeat or inspecting an uncleared Boss behind the Act curve).
 
 ---
 

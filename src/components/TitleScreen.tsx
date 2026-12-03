@@ -1,6 +1,7 @@
 import { Eye, Map, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useState } from 'react';
 import { SavedProgress, SortieMode, VisualSettings } from '../game/types';
+import { VERSION_COMPACT } from '../game/version';
 import { VisualClarityControls } from './VisualClarityControls';
 
 interface TitleScreenProps {
@@ -15,9 +16,11 @@ interface TitleScreenProps {
   muted: boolean;
   isTouchDevice: boolean;
   visualSettings: VisualSettings;
+  telemetryEnabled: boolean;
   onToggleMute: () => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
+  onToggleTelemetry: () => void;
 }
 
 const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jpg';
@@ -34,9 +37,11 @@ export function TitleScreen({
   muted,
   isTouchDevice,
   visualSettings,
+  telemetryEnabled,
   onToggleMute,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
+  onToggleTelemetry,
 }: TitleScreenProps) {
   const [showVisuals, setShowVisuals] = useState(false);
   const [confirmNewCampaign, setConfirmNewCampaign] = useState(false);
@@ -99,7 +104,7 @@ export function TitleScreen({
           </button>
 
           {showVisuals && (
-            <div className="absolute right-0 mt-2 w-[280px] rounded-xl bg-[#131823]/96 border border-[#D4A048]/45 p-4 shadow-2xl shadow-black/70">
+            <div className="absolute right-0 mt-2 w-[280px] rounded-xl bg-[#131823]/96 border border-[#D4A048]/45 p-4 shadow-2xl shadow-black/70 space-y-3.5">
               <VisualClarityControls
                 settings={visualSettings}
                 onToggleOutlines={onToggleProjectileOutlines}
@@ -107,6 +112,29 @@ export function TitleScreen({
                 compact
                 idPrefix="title"
               />
+              <div className="pt-3 border-t border-[#242E42] flex items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[#E2E8F0]">
+                    Balance Telemetry
+                  </div>
+                  <div className="text-[10px] text-[#9AA5B8] leading-snug">
+                    Anonymous stage stats only (no PII)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={telemetryEnabled}
+                  onClick={onToggleTelemetry}
+                  className={`px-2.5 py-1 rounded-md border text-[11px] font-mono-tabular font-semibold transition-colors cursor-pointer shrink-0 ${
+                    telemetryEnabled
+                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                      : 'bg-[#182030] border-[#32405B] text-[#9AA5B8]'
+                  }`}
+                >
+                  {telemetryEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -294,6 +322,11 @@ export function TitleScreen({
             </>
           )}
         </div>
+      </div>
+
+      {/* Quiet Build Version Stamp */}
+      <div className="pointer-events-none absolute bottom-4 right-5 z-10 text-[11px] font-mono-tabular text-[#9AA5B8]/75">
+        {VERSION_COMPACT}
       </div>
     </div>
   );

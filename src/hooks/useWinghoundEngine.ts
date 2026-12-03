@@ -153,6 +153,8 @@ export function useWinghoundEngine({
   getLoadoutMetaRef.current = getLoadoutTelemetryMeta;
   const onRecordTelemetryRef = useRef(onRecordStageTelemetry);
   onRecordTelemetryRef.current = onRecordStageTelemetry;
+  const isTouchDeviceRef = useRef(isTouchDevice);
+  isTouchDeviceRef.current = isTouchDevice;
   const telemetryLoggedForStageRef = useRef(false);
 
   // Sync visual clarity settings into engine immediately
@@ -212,10 +214,10 @@ export function useWinghoundEngine({
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           onRecordTelemetryRef.current(
-            engine.buildStageTelemetry(
-              'death',
-              getLoadoutMetaRef.current(activeStageRef.current)
-            )
+            engine.buildStageTelemetry('death', {
+              ...getLoadoutMetaRef.current(activeStageRef.current),
+              deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
+            })
           );
         }
         setEndStats(stats);
@@ -227,10 +229,10 @@ export function useWinghoundEngine({
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           onRecordTelemetryRef.current(
-            engine.buildStageTelemetry(
-              'clear',
-              getLoadoutMetaRef.current(activeStageRef.current)
-            )
+            engine.buildStageTelemetry('clear', {
+              ...getLoadoutMetaRef.current(activeStageRef.current),
+              deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
+            })
           );
         }
         recordStageClearRef.current(activeStageRef.current, stats);
@@ -359,10 +361,10 @@ export function useWinghoundEngine({
     ) {
       telemetryLoggedForStageRef.current = true;
       onRecordTelemetryRef.current(
-        engineRef.current.buildStageTelemetry(
-          'retreat',
-          getLoadoutMetaRef.current(activeStageRef.current)
-        )
+        engineRef.current.buildStageTelemetry('retreat', {
+          ...getLoadoutMetaRef.current(activeStageRef.current),
+          deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
+        })
       );
     }
     engineRef.current?.setPaused(true);

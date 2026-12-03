@@ -1,0 +1,330 @@
+{
+  "entities": {
+    "TelemetryEvent": {
+      "title": "TelemetryEvent",
+      "description": "Anonymous, versioned stage-completion telemetry event submitted by Winghound clients for balance analysis. Contains zero PII.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique client-generated event identifier matching the document ID."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Random anonymous browser session identifier (no PII)."
+        },
+        "gameVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$",
+          "description": "Semantic application version from package.json (e.g. 1.7.2)."
+        },
+        "balanceVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$",
+          "description": "Combat and loot balance version tag for segmenting balance passes."
+        },
+        "buildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-\\.]+$",
+          "description": "Short git commit SHA or UTC build stamp injected at build time."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["github-pages", "aistudio", "local", "other"],
+          "description": "Deployment channel where the sortie was played."
+        },
+        "deviceClass": {
+          "type": "string",
+          "enum": ["desktop", "touch"],
+          "description": "Coarse input/device class (desktop vs touch/mobile) so mobile plays can be segmented from primary desktop balance."
+        },
+        "timestampIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40,
+          "description": "Client ISO-8601 timestamp when stage ended."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned Firestore timestamp (enforced == request.time)."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["human"],
+          "description": "Telemetry event producer."
+        },
+        "stageId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^act[0-9]+-[1-4]$",
+          "description": "Stage identifier (e.g. act1-1)."
+        },
+        "stageCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 12,
+          "description": "Human-readable stage code (e.g. 1-1)."
+        },
+        "stageName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Stage display name."
+        },
+        "actNumber": {
+          "type": "number",
+          "description": "Act number (1..99)."
+        },
+        "areaLevel": {
+          "type": "number",
+          "description": "Stage monster/area level (1..999)."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["clear", "death", "retreat", "timeout"],
+          "description": "Stage attempt outcome."
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Total stage elapsed seconds."
+        },
+        "combatSec": {
+          "type": "number",
+          "description": "Active combat elapsed seconds."
+        },
+        "waveReached": {
+          "type": "number",
+          "description": "Highest wave index reached."
+        },
+        "totalWaves": {
+          "type": "number",
+          "description": "Total waves configured for this stage."
+        },
+        "kills": {
+          "type": "number",
+          "description": "Enemies destroyed during the stage."
+        },
+        "damageDealt": {
+          "type": "number",
+          "description": "Total player damage dealt."
+        },
+        "effectiveDps": {
+          "type": "number",
+          "description": "Observed live combat DPS."
+        },
+        "dpsVsModelRatio": {
+          "type": "number",
+          "description": "Ratio of observed live DPS to theoretical model DPS."
+        },
+        "damageTakenRaw": {
+          "type": "number",
+          "description": "Total raw incoming damage before mitigation."
+        },
+        "damageTakenHull": {
+          "type": "number",
+          "description": "Total hull damage suffered."
+        },
+        "damageTakenShield": {
+          "type": "number",
+          "description": "Total shield damage absorbed."
+        },
+        "hitsTaken": {
+          "type": "number",
+          "description": "Count of hits taken."
+        },
+        "evades": {
+          "type": "number",
+          "description": "Count of evaded attacks."
+        },
+        "minHullPct": {
+          "type": "number",
+          "description": "Lowest hull percentage reached (0..100)."
+        },
+        "endHullPct": {
+          "type": "number",
+          "description": "Ending hull percentage (0..100)."
+        },
+        "waveEvents": {
+          "type": "array",
+          "description": "Sky Event wave modifier IDs active in this stage (max 4)."
+        },
+        "dropsSpawnedTotal": {
+          "type": "number",
+          "description": "Total loot crates spawned in the stage."
+        },
+        "dropsCollectedTotal": {
+          "type": "number",
+          "description": "Total loot crates physically collected."
+        },
+        "dropsWeapon": {
+          "type": "number",
+          "description": "Weapon crates spawned."
+        },
+        "dropsModule": {
+          "type": "number",
+          "description": "Module crates spawned."
+        },
+        "dropsCube": {
+          "type": "number",
+          "description": "Power Cube crates spawned."
+        },
+        "dropsRelic": {
+          "type": "number",
+          "description": "Relic crates spawned."
+        },
+        "maxWeaponDropIlvl": {
+          "type": "number",
+          "description": "Highest weapon drop iLvl observed."
+        },
+        "maxModuleCubeDropIlvl": {
+          "type": "number",
+          "description": "Highest module or cube drop iLvl observed."
+        },
+        "weaponIlvlViolation": {
+          "type": "boolean",
+          "description": "True if any weapon drop exceeded stage areaLevel."
+        },
+        "loadoutSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Compact summary of equipped weapon, module count, and cube count."
+        },
+        "weaponIlvl": {
+          "type": "number",
+          "description": "Equipped weapon item level."
+        },
+        "avgLoadoutIlvl": {
+          "type": "number",
+          "description": "Mean item level across equipped gear."
+        },
+        "buildTier": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Automated build tier grade (S, A, B, C, D)."
+        },
+        "buildDps": {
+          "type": "number",
+          "description": "Theoretical single-target model DPS."
+        },
+        "damageByDepth": {
+          "type": "array",
+          "description": "4-element array of damage dealt at trigger depths [D0, D1, D2, D3]."
+        },
+        "damageDirect": {
+          "type": "number",
+          "description": "Total direct hit damage."
+        },
+        "damageSecondary": {
+          "type": "number",
+          "description": "Total secondary splash/shrapnel/chain/wisp damage."
+        },
+        "damageDotZone": {
+          "type": "number",
+          "description": "Total ignite/ground zone DoT damage."
+        },
+        "topProjectile": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Highest-damage projectile archetype ID in this stage."
+        },
+        "topDamageSource": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Highest incoming hazard/enemy damage source ID."
+        },
+        "flags": {
+          "type": "array",
+          "description": "Automated balance anomaly flags (max 10)."
+        }
+      },
+      "required": [
+        "eventId",
+        "sessionId",
+        "gameVersion",
+        "balanceVersion",
+        "buildId",
+        "channel",
+        "timestampIso",
+        "createdAt",
+        "source",
+        "stageId",
+        "stageCode",
+        "stageName",
+        "actNumber",
+        "areaLevel",
+        "outcome",
+        "durationSec",
+        "combatSec",
+        "waveReached",
+        "totalWaves",
+        "kills",
+        "damageDealt",
+        "effectiveDps",
+        "damageTakenRaw",
+        "damageTakenHull",
+        "damageTakenShield",
+        "hitsTaken",
+        "evades",
+        "minHullPct",
+        "endHullPct",
+        "waveEvents",
+        "dropsSpawnedTotal",
+        "dropsCollectedTotal",
+        "dropsWeapon",
+        "dropsModule",
+        "dropsCube",
+        "dropsRelic",
+        "maxWeaponDropIlvl",
+        "maxModuleCubeDropIlvl",
+        "weaponIlvlViolation",
+        "loadoutSummary",
+        "weaponIlvl",
+        "avgLoadoutIlvl",
+        "flags"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Optional server-managed allowlist document granting read/export access to telemetry_events.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Verified administrator email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role label."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/telemetry_events/{eventId}": {
+      "schema": { "$ref": "#/entities/TelemetryEvent" },
+      "description": "Write-only (public anonymous create with strict schema validation) and admin-only read/list/delete collection of versioned Winghound stage telemetry events."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Read-own-doc-only RBAC admin allowlist; writes disabled from client SDKs."
+    }
+  }
+}

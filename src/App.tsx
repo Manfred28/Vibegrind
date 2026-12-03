@@ -8,13 +8,24 @@ import { EndModal } from './components/EndModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleScreen } from './components/TitleScreen';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import { isStageUnlocked, StageConfig } from './game/campaign';
+import { computeFarmingRecommendation } from './game/farmingAdvisor';
+import type { PlaytestStageRecord } from './game/playtestTypes';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
+
+interface RecentDefeatSnapshot {
+  stageId: string;
+  waveReached: number;
+  totalWaves: number;
+  damageTakenHull: number;
+  hitsTaken: number;
+  durationSec: number;
+}
 
 export default function App() {
   const {
@@ -28,10 +39,33 @@ export default function App() {
     markTutorialCompleted,
     markDefenseTutorialCompleted,
     dismissFarmingTip,
+    toggleTelemetry,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
-  const playtestLog = usePlaytestLogger();
+  const playtestLog = usePlaytestLogger(saved.telemetryEnabled);
+  const [recentDefeat, setRecentDefeat] = useState<RecentDefeatSnapshot | null>(null);
+  const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
+
+  const handleRecordStageTelemetry = useCallback(
+    (record: PlaytestStageRecord) => {
+      playtestLog.recordStage(record);
+      if (record.outcome === 'death') {
+        setRecentDefeat({
+          stageId: record.stageId,
+          waveReached: record.waveReached,
+          totalWaves: record.totalWaves,
+          damageTakenHull: record.damageTakenHull ?? 0,
+          hitsTaken: record.hitsTaken,
+          durationSec: record.durationSec,
+        });
+        setDismissedRecKey(null);
+      } else if (record.outcome === 'clear') {
+        setRecentDefeat((prev) => (prev?.stageId === record.stageId ? null : prev));
+      }
+    },
+    [playtestLog]
+  );
 
   const getLoadoutTelemetryMeta = useCallback(
     (stage: StageConfig) => {
@@ -85,7 +119,7 @@ export default function App() {
     clearStageLootLog: loadout.clearStageLootLog,
     recordStageClear: loadout.recordStageClear,
     getLoadoutTelemetryMeta,
-    onRecordStageTelemetry: playtestLog.recordStage,
+    onRecordStageTelemetry: handleRecordStageTelemetry,
   });
 
   const slottedModuleCount =
@@ -113,7 +147,9 @@ export default function App() {
     if (
       !saved.defenseTutorialCompleted &&
       (slottedCubeCount >= 2 ||
-        (slottedCubeCount >= 1 && loadout.cubeCargo.length === 0 && loadout.clearedStageIds.includes('act1-2')))
+        (slottedCubeCount >= 1 &&
+          loadout.cubeCargo.length === 0 &&
+          loadout.clearedStageIds.includes('act1-2')))
     ) {
       markDefenseTutorialCompleted();
     }
@@ -128,6 +164,87 @@ export default function App() {
   const handleOpenHangarMidRun = useCallback(() => {
     run.openHangarMidRun();
   }, [run]);
+
+  const handleLaunchFarmStage = useCallback(
+    (farmStage: StageConfig) => {
+      if (farmStage.actNumber !== loadout.selectedAct) {
+        loadout.selectAct(farmStage.actNumber);
+      }
+      loadout.selectStage(farmStage.id);
+      run.launchStage(farmStage);
+    },
+    [loadout, run]
+  );
+
+  const defeatFarmingRecommendation = useMemo(() => {
+    if (run.phase !== 'GAME_OVER') return null;
+    return computeFarmingRecommendation({
+      targetStage: run.activeStage,
+      highestUnlockedAct: loadout.highestUnlockedAct,
+      clearedStageIds: loadout.clearedStageIds,
+      equippedWeapon: loadout.equippedWeapon,
+      openSlots: loadout.openSlots,
+      castPlan: loadout.castPlan,
+      defenseGrid: loadout.defenseGrid,
+      defenseProfile: loadout.defenseProfile,
+      lastDefeatStats: recentDefeat ?? {
+        stageId: run.activeStage.id,
+        waveReached: run.endStats.waveReached,
+        totalWaves: run.activeStage.totalWaves,
+        damageTakenHull: run.endStats.damageTakenHull ?? 0,
+        hitsTaken: run.endStats.hitsTaken ?? 0,
+        durationSec: run.endStats.durationSec ?? 0,
+      },
+    });
+  }, [
+    loadout.castPlan,
+    loadout.clearedStageIds,
+    loadout.defenseGrid,
+    loadout.defenseProfile,
+    loadout.equippedWeapon,
+    loadout.highestUnlockedAct,
+    loadout.openSlots,
+    recentDefeat,
+    run.activeStage,
+    run.endStats,
+    run.phase,
+  ]);
+
+  const mapFarmingRecommendation = useMemo(() => {
+    if (run.phase !== 'CAMPAIGN_MAP') return null;
+    const stage = run.currentSelectedStage;
+    const shouldShowForStage =
+      recentDefeat?.stageId === stage.id ||
+      (stage.isBossStage && !loadout.clearedStageIds.includes(stage.id));
+    if (!shouldShowForStage) return null;
+
+    const rec = computeFarmingRecommendation({
+      targetStage: stage,
+      highestUnlockedAct: loadout.highestUnlockedAct,
+      clearedStageIds: loadout.clearedStageIds,
+      equippedWeapon: loadout.equippedWeapon,
+      openSlots: loadout.openSlots,
+      castPlan: loadout.castPlan,
+      defenseGrid: loadout.defenseGrid,
+      defenseProfile: loadout.defenseProfile,
+      lastDefeatStats: recentDefeat ?? undefined,
+    });
+    if (!rec) return null;
+    const recKey = `${stage.id}:${rec.recommendedStage.id}:${rec.gapKind}`;
+    return dismissedRecKey === recKey ? null : rec;
+  }, [
+    dismissedRecKey,
+    loadout.castPlan,
+    loadout.clearedStageIds,
+    loadout.defenseGrid,
+    loadout.defenseProfile,
+    loadout.equippedWeapon,
+    loadout.highestUnlockedAct,
+    loadout.openSlots,
+    recentDefeat,
+    run.currentSelectedStage,
+    run.phase,
+  ]);
 
   const canLaunchSelectedFromPreflight = isStageUnlocked(
     run.currentSelectedStage,
@@ -170,15 +287,18 @@ export default function App() {
             onEnterCampaign={run.openCampaignMap}
             onResetAndStartCampaign={() => {
               loadout.resetCampaign();
+              setRecentDefeat(null);
               run.openCampaignMap();
             }}
             saved={saved}
             muted={saved.muted}
             isTouchDevice={run.isTouchDevice}
             visualSettings={visualSettings}
+            telemetryEnabled={saved.telemetryEnabled}
             onToggleMute={toggleMute}
             onToggleProjectileOutlines={toggleProjectileOutlines}
             onChangePlayerOpacity={changePlayerOpacity}
+            onToggleTelemetry={toggleTelemetry}
           />
         </div>
       )}
@@ -203,14 +323,32 @@ export default function App() {
             onLaunchStage={run.launchStage}
             onOpenHangar={run.openHangarFromMap}
             onReturnTitle={run.returnTitle}
-            onResetCampaign={loadout.resetCampaign}
-            onDevJumpAct={loadout.applyDevActJump}
+            onResetCampaign={() => {
+              loadout.resetCampaign();
+              setRecentDefeat(null);
+            }}
+            onDevJumpAct={(actNum) => {
+              loadout.applyDevActJump(actNum);
+              setRecentDefeat(null);
+            }}
             playtestRecordCount={playtestLog.recordCount}
+            uploadedSessionCount={playtestLog.uploadedSessionCount}
+            telemetryEnabled={saved.telemetryEnabled}
+            onToggleTelemetry={toggleTelemetry}
             onExportPlaytestMd={playtestLog.exportMarkdown}
             onExportPlaytestJson={playtestLog.exportJson}
             onClearPlaytestLog={playtestLog.clearRecords}
             showFarmingTip={showFarmingTip}
             onDismissFarmingTip={dismissFarmingTip}
+            farmingRecommendation={mapFarmingRecommendation}
+            onDismissRecommendation={
+              mapFarmingRecommendation
+                ? () =>
+                    setDismissedRecKey(
+                      `${run.currentSelectedStage.id}:${mapFarmingRecommendation.recommendedStage.id}:${mapFarmingRecommendation.gapKind}`
+                    )
+                : undefined
+            }
           />
         </div>
       )}
@@ -331,6 +469,8 @@ export default function App() {
           playtestRecordCount={playtestLog.recordCount}
           showFarmingTip={showFarmingTip}
           onDismissFarmingTip={dismissFarmingTip}
+          farmingRecommendation={defeatFarmingRecommendation}
+          onLaunchFarmStage={handleLaunchFarmStage}
         />
       )}
     </main>

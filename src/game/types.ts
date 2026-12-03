@@ -581,4 +581,5 @@ export interface SavedProgress {
   tutorialCompleted: boolean;
   defenseTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
+  telemetryEnabled: boolean;
 }

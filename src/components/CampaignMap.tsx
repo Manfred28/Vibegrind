@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Bug,
+  Compass,
   Download,
   RotateCcw,
   Sliders,
@@ -14,13 +15,16 @@ import {
   getStageById,
   StageConfig,
 } from '../game/campaign';
+import type { FarmingRecommendation } from '../game/farmingAdvisor';
 import { BIOME_BACKGROUND_URLS } from '../game/sprites';
 import {
   CastPlan,
   CompiledDefenseProfile,
   WeaponItem,
 } from '../game/types';
+import { AdminTelemetryPanel } from './AdminTelemetryPanel';
 import { DescentMapCanvas } from './DescentMapCanvas';
+import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
 const DEV_HOVER_STORAGE_KEY = 'winghound_dev_hover_info_v1';
 
@@ -52,11 +56,16 @@ interface CampaignMapProps {
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
   playtestRecordCount: number;
+  uploadedSessionCount: number;
+  telemetryEnabled: boolean;
+  onToggleTelemetry: () => void;
   onExportPlaytestMd: () => void;
   onExportPlaytestJson: () => void;
   onClearPlaytestLog: () => void;
   showFarmingTip?: boolean;
   onDismissFarmingTip?: () => void;
+  farmingRecommendation?: FarmingRecommendation | null;
+  onDismissRecommendation?: () => void;
 }
 
 export function CampaignMap({
@@ -79,11 +88,16 @@ export function CampaignMap({
   onResetCampaign,
   onDevJumpAct,
   playtestRecordCount,
+  uploadedSessionCount,
+  telemetryEnabled,
+  onToggleTelemetry,
   onExportPlaytestMd,
   onExportPlaytestJson,
   onClearPlaytestLog,
   showFarmingTip = false,
   onDismissFarmingTip,
+  farmingRecommendation = null,
+  onDismissRecommendation,
 }: CampaignMapProps) {
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -371,11 +385,69 @@ export function CampaignMap({
                 </button>
               </div>
             </div>
+            {/* Live Versioned Cloud Telemetry & Admin Export */}
+            <AdminTelemetryPanel
+              telemetryEnabled={telemetryEnabled}
+              onToggleTelemetry={onToggleTelemetry}
+              uploadedSessionCount={uploadedSessionCount}
+            />
           </section>
         )}
 
+        {/* TARGETED FARMING SIGNPOSTING (shown after Boss/Miniboss wall or when visibly behind Act curve) */}
+        {farmingRecommendation && (
+          <div className="rounded-xl bg-[#151822] border border-[#D4A048]/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
+            <div className="min-w-0 space-y-0.5 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-[#F5B041]">
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>Targeted Farm Route · {farmingRecommendation.headline}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
+                {farmingRecommendation.detail}{' '}
+                <strong className={ITEM_ICON_META[farmingRecommendation.recommendedStage.dropBias].colorClass}>
+                  {farmingRecommendation.recommendedStage.code}{' '}
+                  {farmingRecommendation.recommendedStage.name} (
+                  {farmingRecommendation.recommendedStage.dropBiasLabel})
+                </strong>{' '}
+                is your sharpest farm target (Lv {farmingRecommendation.targetIlvl}).
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = farmingRecommendation.recommendedStage;
+                  if (target.actNumber !== selectedAct) {
+                    onSelectAct(target.actNumber);
+                  }
+                  onSelectStage(target.id);
+                }}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ItemTypeIcon
+                  type={farmingRecommendation.recommendedStage.dropBias}
+                  className="w-3.5 h-3.5"
+                  inheritColor
+                />
+                <span>
+                  Select {farmingRecommendation.recommendedStage.code}
+                </span>
+              </button>
+              {onDismissRecommendation && (
+                <button
+                  type="button"
+                  onClick={onDismissRecommendation}
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#1A2130] hover:bg-[#242D40] border border-[#2F3B52] text-xs text-[#9AA5B8] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* REPEATABLE MODULE FARMING TIP (shown after clearing first +Modules stage 1-2) */}
-        {showFarmingTip && act.actNumber === 1 && (
+        {!farmingRecommendation && showFarmingTip && act.actNumber === 1 && (
           <div className="rounded-xl bg-[#0F1B28] border border-sky-400/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
             <div className="min-w-0 space-y-0.5">
               <div className="text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">

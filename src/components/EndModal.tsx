@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Compass,
   Download,
   Map,
   PackageCheck,
@@ -11,6 +12,7 @@ import {
   StageConfig,
 } from '../game/campaign';
 import type { CollectedLootPayload } from '../game/engine';
+import type { FarmingRecommendation } from '../game/farmingAdvisor';
 import { RARITY_META, RunStats, VisualSettings } from '../game/types';
 import { PowerCubeIcon } from './defense/CubeGlyph';
 import { RelicIcon } from './defense/RelicIcon';
@@ -39,6 +41,8 @@ interface EndModalProps {
   playtestRecordCount?: number;
   showFarmingTip?: boolean;
   onDismissFarmingTip?: () => void;
+  farmingRecommendation?: FarmingRecommendation | null;
+  onLaunchFarmStage?: (stage: StageConfig) => void;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -105,6 +109,8 @@ export function EndModal({
   playtestRecordCount = 0,
   showFarmingTip = false,
   onDismissFarmingTip,
+  farmingRecommendation = null,
+  onLaunchFarmStage,
 }: EndModalProps) {
   const nextStage = getNextStageConfig(stage);
   const damageDealt = stats.damageDealt ?? 0;
@@ -221,6 +227,49 @@ export function EndModal({
           </span>
           <span className="text-[#9AA5B8]">{stage.dropBiasDetail}</span>
         </div>
+
+        {/* Post-Defeat Targeted Farming Recommendation */}
+        {variant === 'GAME_OVER' && farmingRecommendation && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#171A24] border border-[#D4A048]/50 text-xs text-[#E2E8F0] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#F5B041] inline-flex items-center gap-1.5">
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>Suggested Farm · {farmingRecommendation.headline}</span>
+              </span>
+              <span className="font-mono-tabular text-[10px] text-[#9AA5B8]">
+                Lv {farmingRecommendation.targetIlvl}
+              </span>
+            </div>
+            <p className="text-[#CBD5E1] leading-snug">
+              {farmingRecommendation.detail}{' '}
+              Try{' '}
+              <strong className={ITEM_ICON_META[farmingRecommendation.recommendedStage.dropBias].colorClass}>
+                {farmingRecommendation.recommendedStage.code}{' '}
+                {farmingRecommendation.recommendedStage.name} (
+                {farmingRecommendation.recommendedStage.dropBiasLabel})
+              </strong>
+              .
+            </p>
+            {onLaunchFarmStage &&
+              farmingRecommendation.recommendedStage.id !== stage.id && (
+                <button
+                  type="button"
+                  onClick={() => onLaunchFarmStage(farmingRecommendation.recommendedStage)}
+                  className="px-3 py-1.5 rounded-md bg-[#21293B] hover:bg-[#2A354D] border border-[#D4A048]/55 text-xs font-semibold text-[#F5B041] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <ItemTypeIcon
+                    type={farmingRecommendation.recommendedStage.dropBias}
+                    className="w-3.5 h-3.5"
+                  />
+                  <span>
+                    {farmingRecommendation.isRepeat ? 'Farm' : 'Fly'}{' '}
+                    {farmingRecommendation.recommendedStage.code} (
+                    {farmingRecommendation.recommendedStage.dropBiasLabel})
+                  </span>
+                </button>
+              )}
+          </div>
+        )}
 
         {/* Post-Clear Module Farming Tip (shown after clearing Stage 1-2) */}
         {variant === 'VICTORY' && showFarmingTip && stage.id === 'act1-2' && (

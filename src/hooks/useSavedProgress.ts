@@ -26,6 +26,7 @@ function loadSavedProgress(): SavedProgress {
     tutorialCompleted: false,
     defenseTutorialCompleted: false,
     farmingTipDismissed: false,
+    telemetryEnabled: true,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -41,6 +42,8 @@ function loadSavedProgress(): SavedProgress {
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
       defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
+      telemetryEnabled:
+        typeof parsed.telemetryEnabled === 'boolean' ? parsed.telemetryEnabled : true,
     };
   } catch {
     return defaults;
@@ -209,6 +212,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleTelemetry = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, telemetryEnabled: !prev.telemetryEnabled };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   return {
     saved,
     visualSettings,
@@ -220,5 +231,6 @@ export function useSavedProgress() {
     markTutorialCompleted,
     markDefenseTutorialCompleted,
     dismissFarmingTip,
+    toggleTelemetry,
   };
 }

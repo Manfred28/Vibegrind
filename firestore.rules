@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 8
+        && id.size() <= 64
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'Whixxy213@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // ==================== VALIDATION BLUEPRINT ====================
+    // Enforces exact key allowlist, zero PII, bounded arrays, strict string sizes,
+    // numeric bounds, enum constraints, and server-side request.time timestamp.
+
+    function isValidTelemetryEvent(data, docId) {
+      let requiredKeys = [
+        'eventId',
+        'sessionId',
+        'gameVersion',
+        'balanceVersion',
+        'buildId',
+        'channel',
+        'timestampIso',
+        'createdAt',
+        'source',
+        'stageId',
+        'stageCode',
+        'stageName',
+        'actNumber',
+        'areaLevel',
+        'outcome',
+        'durationSec',
+        'combatSec',
+        'waveReached',
+        'totalWaves',
+        'kills',
+        'damageDealt',
+        'effectiveDps',
+        'damageTakenRaw',
+        'damageTakenHull',
+        'damageTakenShield',
+        'hitsTaken',
+        'evades',
+        'minHullPct',
+        'endHullPct',
+        'waveEvents',
+        'dropsSpawnedTotal',
+        'dropsCollectedTotal',
+        'dropsWeapon',
+        'dropsModule',
+        'dropsCube',
+        'dropsRelic',
+        'maxWeaponDropIlvl',
+        'maxModuleCubeDropIlvl',
+        'weaponIlvlViolation',
+        'loadoutSummary',
+        'weaponIlvl',
+        'avgLoadoutIlvl',
+        'flags'
+      ];
+
+      let allowedKeys = [
+        'eventId',
+        'sessionId',
+        'gameVersion',
+        'balanceVersion',
+        'buildId',
+        'channel',
+        'deviceClass',
+        'timestampIso',
+        'createdAt',
+        'source',
+        'stageId',
+        'stageCode',
+        'stageName',
+        'actNumber',
+        'areaLevel',
+        'outcome',
+        'durationSec',
+        'combatSec',
+        'waveReached',
+        'totalWaves',
+        'kills',
+        'damageDealt',
+        'effectiveDps',
+        'dpsVsModelRatio',
+        'damageTakenRaw',
+        'damageTakenHull',
+        'damageTakenShield',
+        'hitsTaken',
+        'evades',
+        'minHullPct',
+        'endHullPct',
+        'waveEvents',
+        'dropsSpawnedTotal',
+        'dropsCollectedTotal',
+        'dropsWeapon',
+        'dropsModule',
+        'dropsCube',
+        'dropsRelic',
+        'maxWeaponDropIlvl',
+        'maxModuleCubeDropIlvl',
+        'weaponIlvlViolation',
+        'loadoutSummary',
+        'weaponIlvl',
+        'avgLoadoutIlvl',
+        'buildTier',
+        'buildDps',
+        'damageByDepth',
+        'damageDirect',
+        'damageSecondary',
+        'damageDotZone',
+        'topProjectile',
+        'topDamageSource',
+        'flags'
+      ];
+
+      return data.keys().hasAll(requiredKeys)
+        && data.keys().hasOnly(allowedKeys)
+        && data.eventId == docId
+        && isValidId(data.eventId)
+        && isValidId(data.sessionId)
+        && isValidShortString(data.gameVersion, 1, 32)
+        && data.gameVersion.matches('^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$')
+        && isValidShortString(data.balanceVersion, 1, 32)
+        && data.balanceVersion.matches('^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9\\.\\-]+)?$')
+        && isValidShortString(data.buildId, 1, 40)
+        && data.buildId.matches('^[a-zA-Z0-9_\\-\\.]+$')
+        && data.channel in ['github-pages', 'aistudio', 'local', 'other']
+        && isValidShortString(data.timestampIso, 10, 40)
+        && data.createdAt == request.time
+        && data.source == 'human'
+        && isValidShortString(data.stageId, 4, 24)
+        && data.stageId.matches('^act[0-9]+-[1-4]$')
+        && isValidShortString(data.stageCode, 3, 12)
+        && isValidShortString(data.stageName, 1, 64)
+        && (data.actNumber is int && data.actNumber >= 1 && data.actNumber <= 99)
+        && (data.areaLevel is int && data.areaLevel >= 1 && data.areaLevel <= 999)
+        && data.outcome in ['clear', 'death', 'retreat', 'timeout']
+        && isValidNonNegNumber(data.durationSec, 7200)
+        && isValidNonNegNumber(data.combatSec, 7200)
+        && (data.waveReached is int && data.waveReached >= 0 && data.waveReached <= 50)
+        && (data.totalWaves is int && data.totalWaves >= 1 && data.totalWaves <= 50)
+        && (data.kills is int && data.kills >= 0 && data.kills <= 100000)
+        && isValidNonNegNumber(data.damageDealt, 1000000000)
+        && isValidNonNegNumber(data.effectiveDps, 100000000)
+        && isValidNonNegNumber(data.damageTakenRaw, 100000000)
+        && isValidNonNegNumber(data.damageTakenHull, 100000000)
+        && isValidNonNegNumber(data.damageTakenShield, 100000000)
+        && (data.hitsTaken is int && data.hitsTaken >= 0 && data.hitsTaken <= 100000)
+        && (data.evades is int && data.evades >= 0 && data.evades <= 100000)
+        && isValidNonNegNumber(data.minHullPct, 100)
+        && isValidNonNegNumber(data.endHullPct, 100)
+        && data.waveEvents is list
+        && data.waveEvents.size() <= 4
+        && (data.waveEvents.size() == 0 || isValidShortString(data.waveEvents[0], 1, 32))
+        && (data.dropsSpawnedTotal is int && data.dropsSpawnedTotal >= 0 && data.dropsSpawnedTotal <= 200)
+        && (data.dropsCollectedTotal is int && data.dropsCollectedTotal >= 0 && data.dropsCollectedTotal <= 200)
+        && (data.dropsWeapon is int && data.dropsWeapon >= 0 && data.dropsWeapon <= 200)
+        && (data.dropsModule is int && data.dropsModule >= 0 && data.dropsModule <= 200)
+        && (data.dropsCube is int && data.dropsCube >= 0 && data.dropsCube <= 200)
+        && (data.dropsRelic is int && data.dropsRelic >= 0 && data.dropsRelic <= 200)
+        && (data.maxWeaponDropIlvl is int && data.maxWeaponDropIlvl >= 0 && data.maxWeaponDropIlvl <= 999)
+        && (data.maxModuleCubeDropIlvl is int && data.maxModuleCubeDropIlvl >= 0 && data.maxModuleCubeDropIlvl <= 999)
+        && data.weaponIlvlViolation is bool
+        && isValidShortString(data.loadoutSummary, 1, 180)
+        && (data.weaponIlvl is int && data.weaponIlvl >= 1 && data.weaponIlvl <= 999)
+        && isValidNonNegNumber(data.avgLoadoutIlvl, 999)
+        && data.flags is list
+        && data.flags.size() <= 10
+        && (data.flags.size() == 0 || isValidShortString(data.flags[0], 1, 32))
+        && (!('dpsVsModelRatio' in data) || isValidNonNegNumber(data.dpsVsModelRatio, 1000))
+        && (!('buildTier' in data) || isValidShortString(data.buildTier, 1, 16))
+        && (!('buildDps' in data) || isValidNonNegNumber(data.buildDps, 100000000))
+        && (!('damageByDepth' in data) || (
+          data.damageByDepth is list
+          && data.damageByDepth.size() == 4
+          && isValidNonNegNumber(data.damageByDepth[0], 1000000000)
+          && isValidNonNegNumber(data.damageByDepth[1], 1000000000)
+          && isValidNonNegNumber(data.damageByDepth[2], 1000000000)
+          && isValidNonNegNumber(data.damageByDepth[3], 1000000000)
+        ))
+        && (!('damageDirect' in data) || isValidNonNegNumber(data.damageDirect, 1000000000))
+        && (!('damageSecondary' in data) || isValidNonNegNumber(data.damageSecondary, 1000000000))
+        && (!('damageDotZone' in data) || isValidNonNegNumber(data.damageDotZone, 1000000000))
+        && (!('topProjectile' in data) || isValidShortString(data.topProjectile, 1, 24))
+        && (!('topDamageSource' in data) || isValidShortString(data.topDamageSource, 1, 48))
+        && (!('deviceClass' in data) || data.deviceClass in ['desktop', 'touch']);
+    }
+
+    // ==================== COLLECTIONS ====================
+
+    // Anonymous write-only stage telemetry; verified admin-only read/list/delete.
+    match /telemetry_events/{eventId} {
+      allow create: if isValidId(eventId) && isValidTelemetryEvent(incoming(), eventId);
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    // Server-managed admin allowlist (no client writes, self-read only).
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

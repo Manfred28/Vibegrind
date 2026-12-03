@@ -35,6 +35,9 @@ jobs:
           fi
 
       - name: Build
+        env:
+          VITE_BUILD_CHANNEL: github-pages
+          VITE_BUILD_ID: ${{ github.sha }}
         run: npm run build
 
       - name: Setup Pages

@@ -8,20 +8,20 @@ This roadmap sequences the next several development sessions so each milestone l
 
 ---
 
-## Session 1 — Versioned Live Telemetry & Campaign Signposting *(Next)*
+## Session 1 — Versioned Live Telemetry & Campaign Signposting *(Shipped — 2026-12-03)*
 
-### Goals
-1. **Free, Versioned GitHub Pages Telemetry**
-   - Reuse the existing `PlaytestStageRecord` schema (`src/game/playtestTypes.ts` / `usePlaytestLogger.ts`) and send compact, fire-and-forget stage-completion events via `fetch(..., { keepalive: true })` from the static GitHub Pages build.
-   - Attach `balanceVersion`, `buildId` (git SHA / build timestamp), and a random anonymous `sessionId` (no PII) so balance passes can be cleanly segmented and compared.
-   - Include a clear opt-out toggle in Settings/Dev drawer and silent offline/failure fallback so gameplay is never blocked.
-   - **Backend Choice (free, low-volume, no cold-sleep traps)**: Prefer **Cloudflare Worker + D1/KV** (100k req/day free, never sleeps, trivial NDJSON/CSV export into local balance tooling) or **Firebase Firestore Spark** (write-only rules, schema-validated). Avoid free tiers that auto-pause on inactivity.
-2. **Campaign Grinding & Targeted Farming Signposting** *(from `BACKLOG.md` §2)*
-   - Surface subtle, plain-language farming recommendations on the Campaign Map and post-defeat modal when a player hits a Boss/Miniboss wall (e.g., pointing to a Module-biased or Defense-Cube-biased stage in the current Act).
+### Shipped Highlights
+1. **Canonical Game & Balance Versioning**
+   - `package.json` (`1.7.2`) + `src/game/version.ts` (`GAME_VERSION`, `BALANCE_VERSION`, `BUILD_ID` via `GITHUB_SHA` / `git rev-parse` / UTC stamp, and `BUILD_CHANNEL`) stamped into every stage record, Markdown/JSON export, Title Screen, and Dev Drawer.
+2. **Free, Versioned Live Telemetry (Firebase Firestore Spark)**
+   - Anonymous, zero-PII, schema-validated write-only stage telemetry (`src/game/firebase.ts` / `src/game/telemetry.ts`) deployed with hardened `firestore.rules` (`allow create` schema-validated + `request.time` timestamp, admin-only `get/list/delete`).
+   - Clear opt-out toggle in both Title Screen settings and the Campaign Map Dev Drawer, silent offline fallback, plus admin-only in-app live pull & `.md` / `.ndjson` export segmented by `balanceVersion`. Optional `VITE_TELEMETRY_ENDPOINT` webhook mirror supported too.
+3. **Campaign Grinding & Targeted Farming Signposting** *(from `BACKLOG.md` §2)*
+   - `src/game/farmingAdvisor.ts` analyzes Weapon, Ordnance Chain, and Defense Cube gaps against the current Act curve and surfaces plain-language farming recommendations with 1-click farm/select controls on `EndModal` (post-defeat) and `CampaignMap`.
 
 ---
 
-## Session 2 — Gilded Cat Bazaar (Fat Cat Shop), Salvage Economy & Radio Chatter
+## Session 2 — Gilded Cat Bazaar (Fat Cat Shop), Salvage Economy & Radio Chatter *(Next)*
 
 ### Goals
 1. **Salvage Economy**

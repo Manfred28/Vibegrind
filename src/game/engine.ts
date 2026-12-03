@@ -80,6 +80,12 @@ import {
   VisualSettings,
 } from './types';
 import {
+  BALANCE_VERSION,
+  BUILD_ID,
+  detectBuildChannel,
+  GAME_VERSION,
+} from './version';
+import {
   rollWaveModifier,
   WAVE_MODIFIER_HANDLERS,
   WaveModifierContext,
@@ -423,6 +429,7 @@ export class WinghoundEngine {
       avgLoadoutIlvl: number;
       buildTier?: string;
       buildDps?: number;
+      deviceClass?: PlaytestStageRecord['deviceClass'];
     }
   ): PlaytestStageRecord {
     const w = this.world;
@@ -458,6 +465,11 @@ export class WinghoundEngine {
     const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
       timestampIso: new Date().toISOString(),
       source: 'human',
+      gameVersion: GAME_VERSION,
+      balanceVersion: BALANCE_VERSION,
+      buildId: BUILD_ID,
+      channel: detectBuildChannel(),
+      deviceClass: loadout.deviceClass,
       stageId: st.id,
       stageCode: st.code,
       stageName: st.name,

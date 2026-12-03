@@ -1,8 +1,18 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   formatPlaytestSummaryMarkdown,
   PlaytestStageRecord,
 } from '../game/playtestTypes';
+import {
+  getAnonymousSessionId,
+  sendStageTelemetry,
+} from '../game/telemetry';
+import {
+  BALANCE_VERSION,
+  BUILD_ID,
+  detectBuildChannel,
+  GAME_VERSION,
+} from '../game/version';
 
 const STORAGE_KEY = 'winghound_playtest_log_v1';
 const MAX_RECORDS = 40;
@@ -28,7 +38,11 @@ function saveStoredRecords(records: PlaytestStageRecord[]): void {
   }
 }
 
-function triggerDownload(filename: string, content: string, mimeType: string): void {
+export function triggerTextDownload(
+  filename: string,
+  content: string,
+  mimeType: string
+): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -41,18 +55,48 @@ function triggerDownload(filename: string, content: string, mimeType: string): v
   URL.revokeObjectURL(url);
 }
 
-export function usePlaytestLogger() {
+export function usePlaytestLogger(telemetryEnabled = true) {
   const [records, setRecords] = useState<PlaytestStageRecord[]>(() =>
     loadStoredRecords()
   );
+  const [uploadedSessionCount, setUploadedSessionCount] = useState(0);
+  const sessionIdRef = useRef<string | null>(null);
+  const telemetryEnabledRef = useRef(telemetryEnabled);
+  telemetryEnabledRef.current = telemetryEnabled;
 
-  const recordStage = useCallback((record: PlaytestStageRecord) => {
-    setRecords((prev) => {
-      const next = [...prev, record].slice(-MAX_RECORDS);
-      saveStoredRecords(next);
-      return next;
-    });
+  const getSessionId = useCallback(() => {
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = getAnonymousSessionId();
+    }
+    return sessionIdRef.current;
   }, []);
+
+  const recordStage = useCallback(
+    (record: PlaytestStageRecord) => {
+      const enriched: PlaytestStageRecord = {
+        ...record,
+        gameVersion: record.gameVersion ?? GAME_VERSION,
+        balanceVersion: record.balanceVersion ?? BALANCE_VERSION,
+        buildId: record.buildId ?? BUILD_ID,
+        channel: record.channel ?? detectBuildChannel(),
+        sessionId: record.sessionId ?? getSessionId(),
+      };
+
+      setRecords((prev) => {
+        const next = [...prev, enriched].slice(-MAX_RECORDS);
+        saveStoredRecords(next);
+        return next;
+      });
+
+      // Fire-and-forget live telemetry upload (non-blocking, silent offline fallback)
+      void sendStageTelemetry(enriched, telemetryEnabledRef.current).then((res) => {
+        if (res.sent) {
+          setUploadedSessionCount((c) => c + 1);
+        }
+      });
+    },
+    [getSessionId]
+  );
 
   const clearRecords = useCallback(() => {
     setRecords([]);
@@ -64,9 +108,12 @@ export function usePlaytestLogger() {
     const md = formatPlaytestSummaryMarkdown(records, {
       title: 'Winghound Human Playtest Log',
       status: 'COMPLETED',
+      gameVersion: GAME_VERSION,
+      balanceVersion: BALANCE_VERSION,
+      buildId: BUILD_ID,
     });
-    triggerDownload(
-      `winghound-playtest-${stamp}.md`,
+    triggerTextDownload(
+      `winghound-v${GAME_VERSION}-playtest-${stamp}.md`,
       md,
       'text/markdown;charset=utf-8'
     );
@@ -74,9 +121,19 @@ export function usePlaytestLogger() {
 
   const exportJson = useCallback(() => {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    triggerDownload(
-      `winghound-playtest-${stamp}.json`,
-      JSON.stringify(records, null, 2),
+    triggerTextDownload(
+      `winghound-v${GAME_VERSION}-playtest-${stamp}.json`,
+      JSON.stringify(
+        {
+          gameVersion: GAME_VERSION,
+          balanceVersion: BALANCE_VERSION,
+          buildId: BUILD_ID,
+          exportedAt: new Date().toISOString(),
+          records,
+        },
+        null,
+        2
+      ),
       'application/json;charset=utf-8'
     );
   }, [records]);
@@ -84,6 +141,7 @@ export function usePlaytestLogger() {
   return {
     records,
     recordCount: records.length,
+    uploadedSessionCount,
     recordStage,
     clearRecords,
     exportMarkdown,
