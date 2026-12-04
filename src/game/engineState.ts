@@ -66,6 +66,7 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   hell_ember: 6.4,
   bone_lance: 5.5,
   crimson_bolt: 5.8,
+  giant_yarn_ball: 168,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -225,6 +226,10 @@ export interface EnemyBullet {
   waveFreq: number;
   wavePhase: number;
   waveAge: number;
+  /** True for colossal sweeping projectiles that roll through Barnaby without vanishing on contact. */
+  piercesPlayer: boolean;
+  /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
+  hasHitPlayer: boolean;
 }
 
 export type EnemyKind =
@@ -413,6 +418,13 @@ export interface EnemyUnit {
   sparkleTimer?: number;
   blinkTargetX?: number;
   blinkTargetY?: number;
+  /** Scripted boss choreography & special attack state. */
+  bossStepIndex?: number;
+  bossLullTimer?: number;
+  bossSpecialTelegraphMax?: number;
+  bossSpecialRadius?: number;
+  bossSpecialChatterCount?: number;
+  bossSpecialChatterCooldown?: number;
   /** Visual-only animation timers (zero simulation/balance impact). */
   recoilTimer?: number;
   spawnAnimTimer?: number;
@@ -567,6 +579,11 @@ export interface EngineCallbacks {
   onBossPhaseShift?: (payload: {
     bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
     phase: 2 | 3;
+  }) => void;
+  onBossSpecialChatter?: (payload: {
+    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    attackId: string;
+    castIndex: number;
   }) => void;
   onBossDefeated?: (payload: {
     bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
@@ -861,6 +878,8 @@ export function createInitialWorldState(): EngineWorldState {
       waveFreq: 0,
       wavePhase: 0,
       waveAge: 0,
+      piercesPlayer: false,
+      hasHitPlayer: false,
     });
   }
 
@@ -1127,7 +1146,8 @@ export function spawnEnemyBullet(
   attack: { damage: number; accuracy: number; isHeavy: boolean; isBoss: boolean },
   lifetime = 6.5,
   splitSpec?: { style: EnemyBulletStyle; count: number; speed: number },
-  waveSpec?: { amp: number; freq: number; phase?: number }
+  waveSpec?: { amp: number; freq: number; phase?: number },
+  piercesPlayer = false
 ): void {
   const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT;
   const bvx = Math.cos(angle) * effectiveSpeed;
@@ -1157,6 +1177,8 @@ export function spawnEnemyBullet(
       b.waveFreq = waveSpec?.freq ?? 0;
       b.wavePhase = waveSpec?.phase ?? 0;
       b.waveAge = 0;
+      b.piercesPlayer = piercesPlayer;
+      b.hasHitPlayer = false;
       world.activeEnemyBulletCount += 1;
       return;
     }
@@ -1170,9 +1192,12 @@ export function clearEnemyBulletsNear(
   radius: number
 ): void {
   const r2 = radius * radius;
+  const isFullWipe = radius >= 300;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) continue;
+    // Small on-hit invuln/relic clears should not vanish a colossal rolling boss sphere mid-flight
+    if (!isFullWipe && b.piercesPlayer && b.radius >= 60) continue;
     const dx = b.x - cx;
     const dy = b.y - cy;
     if (dx * dx + dy * dy <= r2) {

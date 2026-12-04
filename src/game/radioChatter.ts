@@ -610,6 +610,42 @@ export function getBossSpeakerId(bossKind: ActBossKind): RadioSpeakerId {
   return BOSS_KIND_TO_SPEAKER[bossKind];
 }
 
+const BOSS_SPECIAL_ATTACK_LINES: Partial<
+  Record<ActBossKind, Record<string, { first: string; repeats: ReadonlyArray<string> }>>
+> = {
+  boss_zeppelin: {
+    imperial_yarn_ball: {
+      first: 'Taste my ball, flying terrier!',
+      repeats: [
+        'Behold Imperial ordnance—taste my ball!',
+        'Catch THIS yarn-ball, mangy hound!',
+        'Duck, little dog! My ball waits for no one!',
+      ],
+    },
+  },
+};
+
+export function getBossSpecialAttackChatter(
+  bossKind: ActBossKind,
+  attackId: string,
+  castIndex = 0
+): RadioTransmission | null {
+  const spec = BOSS_SPECIAL_ATTACK_LINES[bossKind]?.[attackId];
+  if (!spec) return null;
+  const text = castIndex <= 0 ? spec.first : pickRandom(spec.repeats);
+  return {
+    id: `${bossKind}_${attackId}_${castIndex}_${Date.now()}`,
+    priority: 'event',
+    lines: [
+      {
+        speaker: BOSS_KIND_TO_SPEAKER[bossKind],
+        text,
+        durationSec: 3.3,
+      },
+    ],
+  };
+}
+
 // ==================== GILDED BARON IN-FLIGHT & BAZAAR CHATTER ====================
 
 const BARON_FLIGHT_LINES = {

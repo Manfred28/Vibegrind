@@ -320,26 +320,50 @@ export function useSortieLoadout() {
     setHasSavedCampaign(false);
   }, []);
 
-  const applyDevActJump = useCallback((targetAct: number) => {
-    const kit = buildDevBTierKitForAct(targetAct);
-    setStageLootLog([]);
-    setHighestUnlockedAct(kit.highestUnlockedAct);
-    setClearedStageIds(kit.clearedStageIds);
-    setSelectedAct(kit.actNumber);
-    setSelectedStageId(kit.selectedStageId);
-    setBrassScrip(kit.startingBrassScrip);
-    setBaronSeenInActs([]);
-    setBaronDryStagesInAct({});
-    setWeapons(kit.weapons);
-    setEquippedWeaponId(kit.equippedWeaponId);
-    setOpenSlots(kit.openSlots);
-    setCargo(kit.cargo);
-    setDefenseGrid(kit.defenseGrid);
-    setCubeCargo(kit.cubeCargo);
-    setEquippedRelics(kit.equippedRelics);
-    setRelicCargo(kit.relicCargo);
-    setHasSavedCampaign(true);
-  }, []);
+  const applyDevActJump = useCallback(
+    (targetAct: number, stageIdOverride?: string) => {
+      const kit = buildDevBTierKitForAct(targetAct);
+      const nextStageId = stageIdOverride ?? kit.selectedStageId;
+      setStageLootLog([]);
+      setHighestUnlockedAct(kit.highestUnlockedAct);
+      setClearedStageIds(kit.clearedStageIds);
+      setSelectedAct(kit.actNumber);
+      setSelectedStageId(nextStageId);
+      setBrassScrip(kit.startingBrassScrip);
+      setBaronSeenInActs([]);
+      setBaronDryStagesInAct({});
+      setWeapons(kit.weapons);
+      setEquippedWeaponId(kit.equippedWeaponId);
+      setOpenSlots(kit.openSlots);
+      setCargo(kit.cargo);
+      setDefenseGrid(kit.defenseGrid);
+      setCubeCargo(kit.cubeCargo);
+      setEquippedRelics(kit.equippedRelics);
+      setRelicCargo(kit.relicCargo);
+      setHasSavedCampaign(true);
+
+      const nextWeapon =
+        kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+      const nextCastPlan = compileCastPlan(nextWeapon, kit.openSlots);
+      const nextDefenseProfile = compileDefenseProfile(
+        kit.defenseGrid,
+        kit.equippedRelics
+      );
+      const nextRelicIds = new Set<RelicId>();
+      for (const r of kit.equippedRelics) {
+        if (r) nextRelicIds.add(r.relicId);
+      }
+      for (const r of kit.relicCargo) {
+        nextRelicIds.add(r.relicId);
+      }
+      return {
+        castPlan: nextCastPlan,
+        defenseProfile: nextDefenseProfile,
+        ownedRelicIds: Array.from(nextRelicIds),
+      };
+    },
+    []
+  );
 
   // --- WEAPON & ORDNANCE BENCH MUTATIONS ---
 

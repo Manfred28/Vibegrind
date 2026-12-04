@@ -14,7 +14,8 @@ export type EnemyBulletStyle =
   | 'pyro_ring_orb'
   | 'hell_ember'
   | 'bone_lance'
-  | 'crimson_bolt';
+  | 'crimson_bolt'
+  | 'giant_yarn_ball';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -1026,7 +1027,7 @@ function traceEnemyShapePath(
   } else if (style === 'amber_yarn' || style === 'silk_bolus') {
     ctx.beginPath();
     ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
-  } else if (style === 'magma_glob') {
+  } else if (style === 'magma_glob' || style === 'giant_yarn_ball') {
     ctx.beginPath();
     ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
   } else {
@@ -1054,7 +1055,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0, 'rgba(232, 121, 249, 0.95)');
     glow.addColorStop(0.55, 'rgba(217, 70, 239, 0.4)');
     glow.addColorStop(1, 'rgba(217, 70, 239, 0)');
-  } else if (style === 'amber_yarn') {
+  } else if (style === 'amber_yarn' || style === 'giant_yarn_ball') {
     glow.addColorStop(0, 'rgba(251, 146, 60, 0.95)');
     glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.42)');
     glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
@@ -1153,7 +1154,7 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.lineTo(-1, 2);
     ctx.closePath();
     ctx.fill();
-  } else if (style === 'amber_yarn') {
+  } else if (style === 'amber_yarn' || style === 'giant_yarn_ball') {
     ctx.fillStyle = '#EA580C';
     traceEnemyShapePath(ctx, style);
     ctx.fill();
@@ -1341,6 +1342,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     hell_ember: bakeEnemyStamp('hell_ember', false),
     bone_lance: bakeEnemyStamp('bone_lance', false),
     crimson_bolt: bakeEnemyStamp('crimson_bolt', false),
+    giant_yarn_ball: bakeEnemyStamp('giant_yarn_ball', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -1357,6 +1359,7 @@ export function createSpriteAtlas(): SpriteAtlas {
     hell_ember: bakeEnemyStamp('hell_ember', true),
     bone_lance: bakeEnemyStamp('bone_lance', true),
     crimson_bolt: bakeEnemyStamp('crimson_bolt', true),
+    giant_yarn_ball: bakeEnemyStamp('giant_yarn_ball', true),
   };
 
   const units = createUnitSprites();

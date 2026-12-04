@@ -3,8 +3,11 @@ import { getScaledEnemyAttack } from '../defenseCompiler';
 import {
   clearEnemyBulletsNear,
   ENEMY_BULLET_RADII,
+  spawnBlastRing,
   spawnEnemyBullet,
+  spawnExplosionParticles,
   spawnFloatingText,
+  spawnParticle,
   WORLD_H,
   WORLD_W,
 } from '../engineState';
@@ -20,13 +23,12 @@ import {
 } from '../unitAnimations';
 import {
   computeLeadAngle,
-  countLivingBossEscorts,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
+  steerAngleToward,
 } from './shared';
-import { BOSS_ESCORT_RESPAWN_SEC } from './types';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 1: SKY ARMADA ====================
@@ -702,63 +704,176 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
     const hpRatio = e.hp / e.maxHp;
     const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
 
+    if ((e.bossSpecialChatterCooldown ?? 0) > 0) {
+      e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
+    }
+
     if (nextPhase !== e.phase) {
       e.phase = nextPhase;
+      e.telegraphTimer = 0;
+      e.bossStepIndex = 0;
+      e.bossLullTimer = 1.2;
+      e.fireCooldown = 0.25;
       soundEngine.playBossHorn();
       world.shakeMagnitude = 9;
-      spawnFloatingText(world, e.x, e.y + 72, `Phase ${e.phase}!`, '#F5B041', 1.3);
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 180);
-      if (e.phase === 2) {
-        // Initial Phase 2 escort wingmen; subsequent respawns run on a cooldown timer once cleared
-        ctx.spawnEnemy('tabby_scout', false, 'left');
-        ctx.spawnEnemy('tabby_scout', false, 'right');
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
+      spawnFloatingText(
+        world,
+        e.x,
+        e.y + 72,
+        e.phase === 2 ? 'Phase 2 · Full Throttle!' : 'Phase 3 · Pickelhaube Overdrive!',
+        '#F5B041',
+        1.32
+      );
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 240);
+      spawnExplosionParticles(world, e.x - 42, e.y + 12, '#FEF3C7', 8);
+      spawnExplosionParticles(world, e.x + 42, e.y + 12, '#FEF3C7', 8);
     }
 
-    // Timer-based escort respawns during Phase 2 & 3 ONLY once previous escorts are killed
-    if (e.phase >= 2) {
-      const activeEscorts = countLivingBossEscorts(world, e.id);
-      if (activeEscorts === 0) {
-        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
-        if (e.escortRespawnTimer <= 0) {
-          ctx.spawnEnemy('tabby_scout', false, 'left');
-          ctx.spawnEnemy(e.phase === 3 ? 'calico_bomber' : 'tabby_scout', false, 'right');
-          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-          spawnFloatingText(world, e.x, e.y + 64, 'WINGMAN ESCORTS INBOUND!', '#F59E0B', 1.1);
-        }
-      } else {
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
-    }
-
-    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.58) * 315;
-    const desiredY = 146 + Math.sin(e.stateTimer * 1.1) * 22;
+    const isChargingBall = e.telegraphTimer > 0;
+    const isLull = (e.bossLullTimer ?? 0) > 0;
+    const cruiseAmp = isChargingBall ? 155 : isLull ? 220 : 315;
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.58) * cruiseAmp;
+    const desiredY = (isChargingBall ? 140 : 148) + Math.sin(e.stateTimer * 1.1) * 20;
     const prevX = e.x;
     const prevY = e.y;
-    e.x += (desiredX - e.x) * Math.min(1, 2.0 * dt);
+    const followSpeed = isChargingBall ? 1.15 : 2.0;
+    e.x += (desiredX - e.x) * Math.min(1, followSpeed * dt);
     e.y += (desiredY - e.y) * Math.min(1, 2.0 * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
     e.vy = (e.y - prevY) / Math.max(0.001, dt);
-    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.58) * 0.08;
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.58) * (isChargingBall ? 0.04 : 0.08);
 
     if (e.y < 60) return 'keep';
 
+    const prowX = e.x;
+    const prowY = e.y + 46;
+
+    // 1. Intentional boiler-vent lull between heavy phases & after signature attacks
+    if ((e.bossLullTimer ?? 0) > 0) {
+      e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
+      if (Math.random() < dt * 14) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        spawnParticle(
+          world,
+          e.x + side * 62,
+          e.y + 8,
+          side * (45 + Math.random() * 45),
+          -18 - Math.random() * 24,
+          4.5 + Math.random() * 3.5,
+          0.42,
+          '#E7E5E4',
+          0.92,
+          'smoke'
+        );
+      }
+      return 'keep';
+    }
+
+    // 2. Signature Special Attack: Telegraphed Colossal Imperial Yarn-Ball Cannon!
+    if (e.telegraphTimer > 0) {
+      const totalDur = Math.max(0.4, e.bossSpecialTelegraphMax ?? 0.88);
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      const progress = 1 - e.telegraphTimer / totalDur;
+
+      // Track Barnaby briskly for the first 34% of charge, then LOCK lane for honest reaction window!
+      if (progress < 0.34) {
+        const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+        const clampedAim = Math.max(0.32, Math.min(Math.PI - 0.32, rawAim));
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.2 * dt);
+      }
+
+      // Charging steam & ember draw-in around prow muzzle
+      if (Math.random() < dt * 34) {
+        const sparkAng = Math.random() * Math.PI * 2;
+        const dist = 42 + Math.random() * 58;
+        spawnParticle(
+          world,
+          prowX + Math.cos(sparkAng) * dist,
+          prowY + Math.sin(sparkAng) * dist,
+          -Math.cos(sparkAng) * 135,
+          -Math.sin(sparkAng) * 135,
+          3.0 + progress * 2.6,
+          0.22,
+          progress >= 0.34 ? '#FEF08A' : '#FB923C',
+          0.95,
+          'spark'
+        );
+      }
+
+      if (e.telegraphTimer === 0) {
+        const ballRadius = e.bossSpecialRadius ?? 168;
+        const ballSpeed = e.phase === 3 ? 395 : e.phase === 2 ? 365 : 335;
+        const ballAtk = getScaledEnemyAttack('boss_mega_ball', e.level);
+        const launchAngle = e.telegraphAngle;
+
+        spawnEnemyBullet(
+          world,
+          prowX + Math.cos(launchAngle) * 26,
+          prowY + Math.sin(launchAngle) * 26,
+          launchAngle,
+          ballSpeed,
+          ballRadius,
+          'giant_yarn_ball',
+          ballAtk,
+          6.0,
+          undefined,
+          undefined,
+          true
+        );
+
+        soundEngine.playGiantCannonBoom();
+        e.recoilTimer = 0.28;
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 13.5);
+        spawnBlastRing(world, prowX, prowY, ballRadius * 0.95, '#F5B041', false);
+        spawnExplosionParticles(world, prowX, prowY, '#FB923C', 22);
+        spawnExplosionParticles(world, prowX, prowY, '#FEF08A', 12);
+
+        // Give the player clean breathing space to watch & dodge the colossal ball
+        e.fireCooldown = e.phase === 1 ? 0.55 : 0.65;
+      }
+      return 'keep';
+    }
+
+    // 3. Scripted per-phase pattern state machine
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
       const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
       const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
+      const aimedAngle = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+      const step = e.bossStepIndex ?? 0;
+
+      const startImperialYarnBall = (
+        telegraphSec: number,
+        radius: number
+      ): void => {
+        e.telegraphTimer = telegraphSec;
+        e.bossSpecialTelegraphMax = telegraphSec;
+        e.bossSpecialRadius = radius;
+        e.telegraphAngle = Math.max(0.32, Math.min(Math.PI - 0.32, aimedAngle));
+        soundEngine.playGiantCannonCharge();
+
+        const castIdx = e.bossSpecialChatterCount ?? 0;
+        spawnFloatingText(
+          world,
+          e.x,
+          e.y + 70,
+          castIdx === 0 ? 'TASTE MY BALL!' : 'IMPERIAL YARN-BALL!',
+          '#FDE047',
+          1.32
+        );
+        if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
+          ctx.onBossSpecialChatter?.('boss_zeppelin', 'imperial_yarn_ball', castIdx);
+          e.bossSpecialChatterCooldown = 9.5;
+        }
+        e.bossSpecialChatterCount = castIdx + 1;
+      };
 
       if (e.phase === 1) {
-        // Phase 1: 7-diamond aimed spread fan alternating with 6-diamond bracket + 3-orb heavy burst
-        e.fireCooldown = 0.84;
-        e.spiralAngle += 1;
-        const volleyNum = Math.floor(e.spiralAngle);
-        const prowX = e.x;
-        const prowY = e.y + 42;
-        const aimedAngle = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-
-        if (volleyNum % 2 === 0) {
+        // Phase 1 ("Imperial Broadside"): 5-step scripted cycle ending in Imperial Yarn-Ball + Lull
+        if (step === 0) {
+          // Step 0: 7-diamond aimed spread fan
+          e.fireCooldown = 0.88;
+          e.recoilTimer = 0.14;
           const fan = 7;
           for (let k = 0; k < fan; k += 1) {
             const offset = (k / (fan - 1) - 0.5) * 1.18;
@@ -767,13 +882,17 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimedAngle + offset,
-              212,
+              210,
               ENEMY_BULLET_RADII.boss_diamond,
               'boss_diamond',
               spreadAtk
             );
           }
-        } else {
+          e.bossStepIndex = 1;
+        } else if (step === 1) {
+          // Step 1: 6-diamond bracket + 3-orb crimson center burst
+          e.fireCooldown = 0.9;
+          e.recoilTimer = 0.16;
           for (const off of [-0.54, -0.34, -0.16, 0.16, 0.34, 0.54]) {
             spawnEnemyBullet(
               world,
@@ -792,106 +911,223 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimedAngle + off,
-              268,
+              264,
               ENEMY_BULLET_RADII.crimson_orb,
               'crimson_orb',
               heavyAtk
             );
           }
+          e.bossStepIndex = 2;
+        } else if (step === 2) {
+          // Step 2: Port & starboard twin amber-yarn flank broadsides with wide center avenue
+          e.fireCooldown = 0.92;
+          e.recoilTimer = 0.14;
+          for (const side of [-1, 1]) {
+            const gunX = e.x + side * 66;
+            const gunY = e.y + 20;
+            for (let k = 0; k < 4; k += 1) {
+              const a = Math.PI / 2 + side * (0.14 + k * 0.15);
+              spawnEnemyBullet(
+                world,
+                gunX,
+                gunY,
+                a,
+                182 + k * 14,
+                ENEMY_BULLET_RADII.amber_yarn,
+                'amber_yarn',
+                spreadAtk
+              );
+            }
+          }
+          e.bossStepIndex = 3;
+        } else if (step === 3) {
+          // Step 3: Signature Imperial Yarn-Ball!
+          startImperialYarnBall(0.88, 162);
+          e.bossStepIndex = 4;
+        } else {
+          // Step 4: Boiler-vent breathing lull before looping
+          e.bossLullTimer = 1.15;
+          e.fireCooldown = 0.35;
+          e.bossStepIndex = 0;
         }
       } else if (e.phase === 2) {
-        e.fireCooldown = 0.7;
-        e.spiralAngle += 0.28;
-        const spokes = 8;
-        for (let s = 0; s < spokes; s += 1) {
-          const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
-          spawnEnemyBullet(
-            world,
-            e.x,
-            e.y + 10,
-            a,
-            180,
-            ENEMY_BULLET_RADII.amber_yarn,
-            'amber_yarn',
-            spreadAtk
-          );
-        }
-        const prowX = e.x;
-        const prowY = e.y + 34;
-        const directAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        const leadDist = Math.hypot(world.player.x - prowX, world.player.y - prowY);
-        const leadTime = Math.min(0.65, leadDist / 290);
-        const leadAim = Math.atan2(
-          world.player.y + world.player.vy * leadTime * 0.6 - prowY,
-          world.player.x + world.player.vx * leadTime * 0.6 - prowX
-        );
-        spawnEnemyBullet(
-          world,
-          prowX,
-          prowY,
-          directAim,
-          275,
-          ENEMY_BULLET_RADII.crimson_orb,
-          'crimson_orb',
-          heavyAtk
-        );
-        if (Math.abs(leadAim - directAim) > 0.04) {
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            leadAim,
-            252,
-            ENEMY_BULLET_RADII.boss_diamond,
-            'boss_diamond',
-            spreadAtk
-          );
+        // Phase 2 ("Full-Throttle Turbine"): Pinwheels -> Twin-Turret Gate -> Yarn-Ball -> Flank Spread -> Lull
+        if (step <= 2) {
+          e.fireCooldown = 0.68;
+          e.recoilTimer = 0.12;
+          e.spiralAngle += 0.32;
+          const spokes = 8;
+          for (let s = 0; s < spokes; s += 1) {
+            const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 10,
+              a,
+              184,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              spreadAtk
+            );
+          }
+          if (step === 1) {
+            const leadAim = computeLeadAngle(e, world, 265, 0.55);
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle,
+              274,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              heavyAtk
+            );
+            if (Math.abs(leadAim - aimedAngle) > 0.05) {
+              spawnEnemyBullet(
+                world,
+                prowX,
+                prowY,
+                leadAim,
+                252,
+                ENEMY_BULLET_RADII.boss_diamond,
+                'boss_diamond',
+                spreadAtk
+              );
+            }
+          }
+          e.bossStepIndex = step + 1;
+        } else if (step === 3) {
+          // Step 3: Twin-turret converging diamond broadsides
+          e.fireCooldown = 0.85;
+          e.recoilTimer = 0.15;
+          for (const side of [-1, 1]) {
+            const gunX = e.x + side * 68;
+            const gunY = e.y + 22;
+            const gunAim = Math.atan2(world.player.y - gunY, world.player.x - gunX);
+            for (const off of [-0.36, -0.14, 0.14, 0.36]) {
+              spawnEnemyBullet(
+                world,
+                gunX,
+                gunY,
+                gunAim + off,
+                214,
+                ENEMY_BULLET_RADII.boss_diamond,
+                'boss_diamond',
+                spreadAtk
+              );
+            }
+          }
+          e.bossStepIndex = 4;
+        } else if (step === 4) {
+          // Step 4: Bigger, faster Imperial Yarn-Ball!
+          startImperialYarnBall(0.8, 174);
+          e.bossStepIndex = 5;
+        } else if (step === 5) {
+          // Step 5: Light flanking spread while the giant ball rolls downrange
+          e.fireCooldown = 0.72;
+          e.recoilTimer = 0.12;
+          for (const off of [-0.72, -0.46, 0.46, 0.72]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle + off,
+              212,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              spreadAtk
+            );
+          }
+          e.bossStepIndex = 6;
+        } else {
+          // Step 6: Turbine-vent breathing lull
+          e.bossLullTimer = 1.05;
+          e.fireCooldown = 0.32;
+          e.bossStepIndex = 0;
         }
       } else {
-        e.fireCooldown = 0.6;
-        e.spiralAngle += 0.34;
-        const spokes = 10;
-        for (let s = 0; s < spokes; s += 1) {
-          const a =
-            (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
-          const isHeavyShot = s % 3 === 0;
-          const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
-          const spd = isHeavyShot ? 195 : 248;
-          spawnEnemyBullet(
-            world,
-            e.x,
-            e.y + 12,
-            a,
-            spd,
-            ENEMY_BULLET_RADII[style],
-            style,
-            isHeavyShot ? heavyAtk : spreadAtk
-          );
-        }
-        const prowX = e.x;
-        const prowY = e.y + 34;
-        const directAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        spawnEnemyBullet(
-          world,
-          prowX,
-          prowY,
-          directAim,
-          292,
-          ENEMY_BULLET_RADII.crimson_orb,
-          'crimson_orb',
-          heavyAtk
-        );
-        for (const off of [-0.18, 0.18]) {
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            directAim + off,
-            264,
-            ENEMY_BULLET_RADII.magenta_needle,
-            'magenta_needle',
-            spreadAtk
-          );
+        // Phase 3 ("Pickelhaube Overdrive"): Counter-Helix -> Needle Broadside -> Grand Yarn-Ball -> Ring -> Lull
+        if (step <= 2) {
+          e.fireCooldown = 0.62;
+          e.recoilTimer = 0.12;
+          e.spiralAngle += 0.36;
+          const spokes = 10;
+          for (let s = 0; s < spokes; s += 1) {
+            const a =
+              (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
+            const isHeavyShot = s % 3 === 0;
+            const style: EnemyBulletStyle = isHeavyShot ? 'boss_diamond' : 'magenta_needle';
+            const spd = isHeavyShot ? 196 : 246;
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 12,
+              a,
+              spd,
+              ENEMY_BULLET_RADII[style],
+              style,
+              isHeavyShot ? heavyAtk : spreadAtk
+            );
+          }
+          if (step === 1) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle,
+              290,
+              ENEMY_BULLET_RADII.crimson_orb,
+              'crimson_orb',
+              heavyAtk
+            );
+          }
+          e.bossStepIndex = step + 1;
+        } else if (step === 3) {
+          // Step 3: Crisp 5-shot aimed crimson & needle broadside
+          e.fireCooldown = 0.78;
+          e.recoilTimer = 0.16;
+          for (const off of [-0.42, -0.21, 0, 0.21, 0.42]) {
+            const isCenter = off === 0;
+            const style: EnemyBulletStyle = isCenter ? 'crimson_orb' : 'magenta_needle';
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimedAngle + off,
+              isCenter ? 286 : 258,
+              ENEMY_BULLET_RADII[style],
+              style,
+              isCenter ? heavyAtk : spreadAtk
+            );
+          }
+          e.bossStepIndex = 4;
+        } else if (step === 4) {
+          // Step 4: Grand Imperial Yarn-Ball (largest & briskest!)
+          startImperialYarnBall(0.72, 186);
+          e.bossStepIndex = 5;
+        } else if (step === 5) {
+          // Step 5: Slow 8-way radial brass yarn ring as ball clears center
+          e.fireCooldown = 0.7;
+          e.recoilTimer = 0.14;
+          for (let s = 0; s < 8; s += 1) {
+            const a = e.spiralAngle + (s / 8) * Math.PI * 2;
+            spawnEnemyBullet(
+              world,
+              e.x,
+              e.y + 14,
+              a,
+              174,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              spreadAtk
+            );
+          }
+          e.bossStepIndex = 6;
+        } else {
+          // Step 6: Overdrive boiler-vent lull
+          e.bossLullTimer = 0.95;
+          e.fireCooldown = 0.3;
+          e.bossStepIndex = 0;
         }
       }
     }
@@ -922,14 +1158,85 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
     return true;
   },
 
+  drawUnderlay(ctx, e, totalTime) {
+    if (e.telegraphTimer <= 0) return;
+
+    const totalDur = Math.max(0.4, e.bossSpecialTelegraphMax ?? 0.88);
+    const progress = Math.max(0, Math.min(1, 1 - e.telegraphTimer / totalDur));
+    const isLocked = progress >= 0.34;
+    const halfW = (e.bossSpecialRadius ?? 168) * 0.95;
+    const laneLen = 980;
+    const prowX = e.x;
+    const prowY = e.y + 46;
+    const flash = isLocked ? 0.5 + 0.5 * Math.sin(totalTime * 26) : 0.25;
+
+    ctx.save();
+    ctx.translate(prowX, prowY);
+    ctx.rotate(e.telegraphAngle);
+
+    // 1. Translucent danger corridor wash matching the exact giant-ball hitbox width
+    const washGrad = ctx.createLinearGradient(0, 0, laneLen, 0);
+    const baseAlpha = isLocked ? 0.14 + progress * 0.14 + flash * 0.06 : 0.09 + progress * 0.09;
+    washGrad.addColorStop(0, `rgba(244, 63, 94, ${(baseAlpha * 1.15).toFixed(3)})`);
+    washGrad.addColorStop(0.55, `rgba(234, 88, 12, ${baseAlpha.toFixed(3)})`);
+    washGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = washGrad;
+    ctx.fillRect(0, -halfW, laneLen, halfW * 2);
+
+    // 2. Outer lane boundary rails (dashed while tracking, crisp glowing solid when locked!)
+    ctx.strokeStyle = isLocked
+      ? `rgba(254, 240, 138, ${(0.58 + flash * 0.34).toFixed(2)})`
+      : 'rgba(251, 146, 60, 0.55)';
+    ctx.lineWidth = isLocked ? 3.2 : 2.2;
+    ctx.setLineDash(isLocked ? [18, 8] : [10, 10]);
+    ctx.lineDashOffset = -totalTime * (isLocked ? 150 : 75);
+    ctx.beginPath();
+    ctx.moveTo(0, -halfW);
+    ctx.lineTo(laneLen, -halfW);
+    ctx.moveTo(0, halfW);
+    ctx.lineTo(laneLen, halfW);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Marching brass danger chevrons sweeping down the firing corridor
+    const chevronSpacing = 128;
+    const scroll = (totalTime * (isLocked ? 270 : 145)) % chevronSpacing;
+    ctx.strokeStyle = isLocked
+      ? `rgba(254, 240, 138, ${(0.42 + progress * 0.34).toFixed(2)})`
+      : 'rgba(251, 191, 36, 0.28)';
+    ctx.lineWidth = isLocked ? 4.0 : 2.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let dist = scroll + 56; dist < laneLen - 40; dist += chevronSpacing) {
+      const fade = Math.max(0, 1 - dist / laneLen);
+      ctx.globalAlpha = fade;
+      const chevHalf = halfW * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(dist - 22, -chevHalf);
+      ctx.lineTo(dist + 16, 0);
+      ctx.lineTo(dist - 22, chevHalf);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  },
+
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 5.5);
     const hit = computeHitJolt(e);
     const heaveY = Math.sin(totalTime * 2.5) * 3.8;
+    const isCharging = e.telegraphTimer > 0;
+    const chargeProg = isCharging
+      ? Math.max(0, Math.min(1, 1 - e.telegraphTimer / Math.max(0.4, e.bossSpecialTelegraphMax ?? 0.88)))
+      : 0;
     const shudder =
-      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 4.5 : 0;
+      (e.phaseShiftTimer ?? 0) > 0
+        ? Math.sin(totalTime * 55) * 4.5
+        : isCharging
+          ? Math.sin(totalTime * (28 + chargeProg * 36)) * (1.2 + chargeProg * 2.6)
+          : 0;
 
     ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 1.9) * 0.025);
     ctx.translate(hit.jitterX + shudder, heaveY + rec.kickY);
@@ -960,6 +1267,49 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
     const propSpeed = 42 + (e.phase - 1) * 16;
     drawSpinningPropBlur(ctx, -drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 1.1, propSpeed);
     drawSpinningPropBlur(ctx, drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 3.7, propSpeed);
+
+    // Swelling crimson-brass Imperial Yarn-Ball charge orb at Baron's prow muzzle!
+    if (isCharging) {
+      const targetR = (e.bossSpecialRadius ?? 168) * 0.56;
+      const orbR = 18 + chargeProg * (targetR - 18);
+      const muzzleY = oy + drawH * 0.88;
+      ctx.save();
+      ctx.translate(0, muzzleY);
+
+      const glow = ctx.createRadialGradient(0, 0, orbR * 0.2, 0, 0, orbR * 1.45);
+      glow.addColorStop(0, 'rgba(254, 249, 195, 0.92)');
+      glow.addColorStop(0.55, 'rgba(234, 88, 12, 0.55)');
+      glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, orbR * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      const orbGrad = ctx.createRadialGradient(-orbR * 0.25, -orbR * 0.25, 2, 0, 0, orbR);
+      orbGrad.addColorStop(0, '#FFFBEB');
+      orbGrad.addColorStop(0.45, '#F97316');
+      orbGrad.addColorStop(1, '#991B1B');
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, orbR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#16121A';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Spinning yarn-band preview ring tightening as cannon nears launch
+      ctx.rotate(totalTime * (4 + chargeProg * 8));
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, orbR * 0.68, 0.2, Math.PI * 1.15);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, orbR * 0.68, Math.PI + 0.2, Math.PI * 2.15);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(

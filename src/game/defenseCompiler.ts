@@ -60,6 +60,7 @@ export type EnemyAttackKind =
   | 'purrdition_heavy'
   | 'boss_spread'
   | 'boss_heavy'
+  | 'boss_mega_ball'
   | 'body_collision';
 
 export interface EnemyAttackSpec {
@@ -199,6 +200,12 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   boss_heavy: {
     baseDamage: 30,
     baseAccuracy: 350,
+    isHeavy: true,
+    isBoss: true,
+  },
+  boss_mega_ball: {
+    baseDamage: 44,
+    baseAccuracy: 375,
     isHeavy: true,
     isBoss: true,
   },

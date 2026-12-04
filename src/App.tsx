@@ -12,7 +12,7 @@ import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
-import { isStageUnlocked, StageConfig } from './game/campaign';
+import { getStageConfig, isStageUnlocked, StageConfig } from './game/campaign';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
@@ -189,6 +189,24 @@ export default function App() {
       }
       loadout.selectStage(farmStage.id);
       run.launchStage(farmStage);
+    },
+    [loadout, run]
+  );
+
+  const handleDevFightBoss = useCallback(
+    (actNumber: number, equipActBuild: boolean) => {
+      const bossStage = getStageConfig(actNumber, 4);
+      setRecentDefeat(null);
+      if (equipActBuild) {
+        const freshLoadout = loadout.applyDevActJump(actNumber, bossStage.id);
+        run.launchStage(bossStage, {
+          startAtFinaleWave: true,
+          overrideLoadout: freshLoadout,
+        });
+      } else {
+        loadout.selectStage(bossStage.id);
+        run.launchStage(bossStage, { startAtFinaleWave: true });
+      }
     },
     [loadout, run]
   );
@@ -376,6 +394,7 @@ export default function App() {
               loadout.applyDevActJump(actNum);
               setRecentDefeat(null);
             }}
+            onDevFightBoss={handleDevFightBoss}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}

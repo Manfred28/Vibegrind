@@ -429,6 +429,186 @@ export function renderPlayerBullets(
   ctx.restore();
 }
 
+/**
+ * Procedural Canvas 2D placeholder asset (DESIGN_BIBLE §4.4 Grade C+) for
+ * Baron von Whiskers' signature colossal Imperial Yarn-Cannonball.
+ * Visual rim aligns truthfully to the circular collision radius (`b.radius * 0.95`).
+ */
+function renderGiantYarnBall(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  b: EngineWorldState['enemyBullets'][number],
+  index: number
+): void {
+  const r = b.radius;
+  const hitR = r * 0.95;
+  const cos = Math.cos(b.angle);
+  const sin = Math.sin(b.angle);
+  const nx = -sin;
+  const ny = cos;
+  const spin = world.totalTime * 4.2 + index * 1.1;
+  const pulse = 0.94 + Math.sin(world.totalTime * 11 + index) * 0.06;
+
+  ctx.save();
+
+  // 1. Trailing supersonic wind & furnace wake cone behind travel vector
+  const wakeLen = r * 1.95;
+  const wakeGrad = ctx.createLinearGradient(
+    b.x,
+    b.y,
+    b.x - cos * wakeLen,
+    b.y - sin * wakeLen
+  );
+  wakeGrad.addColorStop(0, 'rgba(234, 88, 12, 0.44)');
+  wakeGrad.addColorStop(0.45, 'rgba(251, 146, 60, 0.22)');
+  wakeGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+  ctx.fillStyle = wakeGrad;
+  ctx.beginPath();
+  ctx.moveTo(b.x + nx * (hitR * 0.88), b.y + ny * (hitR * 0.88));
+  ctx.lineTo(b.x - cos * wakeLen, b.y - sin * wakeLen);
+  ctx.lineTo(b.x - nx * (hitR * 0.88), b.y - ny * (hitR * 0.88));
+  ctx.closePath();
+  ctx.fill();
+
+  // Trailing air-shear slipstream arcs
+  ctx.strokeStyle = 'rgba(254, 240, 138, 0.34)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const wag = Math.sin(world.totalTime * 18 + side * 2) * 8;
+    ctx.beginPath();
+    ctx.moveTo(b.x + nx * side * (hitR * 0.82), b.y + ny * side * (hitR * 0.82));
+    ctx.quadraticCurveTo(
+      b.x - cos * (r * 0.85) + nx * side * (hitR * 0.58 + wag),
+      b.y - sin * (r * 0.85) + ny * side * (hitR * 0.58 + wag),
+      b.x - cos * (r * 1.55) + nx * side * (hitR * 0.24),
+      b.y - sin * (r * 1.55) + ny * side * (hitR * 0.24)
+    );
+    ctx.stroke();
+  }
+
+  // 2. Soft outer danger aura (kept tight so silhouette stays honest!)
+  const auraR = hitR * 1.18;
+  const aura = ctx.createRadialGradient(b.x, b.y, hitR * 0.72, b.x, b.y, auraR);
+  aura.addColorStop(0, 'rgba(244, 63, 94, 0.42)');
+  aura.addColorStop(0.65, 'rgba(234, 88, 12, 0.18)');
+  aura.addColorStop(1, 'rgba(234, 88, 12, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, auraR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3. Spherical gouache-shaded imperial crimson & burnt-amber yarn body
+  ctx.translate(b.x, b.y);
+  const bodyGrad = ctx.createRadialGradient(
+    -hitR * 0.3,
+    -hitR * 0.32,
+    hitR * 0.1,
+    0,
+    0,
+    hitR
+  );
+  bodyGrad.addColorStop(0, '#FDBA74');
+  bodyGrad.addColorStop(0.32, '#EA580C');
+  bodyGrad.addColorStop(0.72, '#B91C1C');
+  bodyGrad.addColorStop(1, '#450A0A');
+
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, hitR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Clipped rotating crisscrossed heavy yarn skeins
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, hitR - 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.rotate(spin);
+
+  // Dark recess grooves between yarn bundles
+  ctx.strokeStyle = 'rgba(45, 10, 16, 0.55)';
+  ctx.lineWidth = Math.max(5, hitR * 0.085);
+  for (let band = -2; band <= 2; band += 1) {
+    const offset = band * (hitR * 0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, offset, hitR * 1.18, hitR * 0.42, 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Highlighted golden-crimson wound yarn strands (two criss-crossing passes)
+  const strandColors = ['#F97316', '#FBBF24', '#FB7185', '#FEF08A'];
+  for (let pass = 0; pass < 2; pass += 1) {
+    ctx.save();
+    ctx.rotate(pass === 0 ? 0.35 : -0.92);
+    for (let s = -3; s <= 3; s += 1) {
+      const yOff = s * (hitR * 0.25);
+      ctx.strokeStyle = strandColors[Math.abs(s + pass) % strandColors.length];
+      ctx.globalAlpha = pass === 0 ? 0.56 : 0.48;
+      ctx.lineWidth = Math.max(3.2, hitR * 0.048);
+      ctx.beginPath();
+      ctx.moveTo(-hitR * 1.1, yOff - hitR * 0.14);
+      ctx.quadraticCurveTo(0, yOff + hitR * 0.22, hitR * 1.1, yOff - hitR * 0.14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  // Riveted antique-brass Imperial hub band & polar seal in the center
+  const capR = hitR * 0.32;
+  const brassGrad = ctx.createRadialGradient(-capR * 0.3, -capR * 0.3, 2, 0, 0, capR);
+  brassGrad.addColorStop(0, '#FEF08A');
+  brassGrad.addColorStop(0.55, '#D4A048');
+  brassGrad.addColorStop(1, '#78350F');
+  ctx.fillStyle = brassGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, capR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#1C1418';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // 6 brass rivets around the polar hub
+  ctx.fillStyle = '#FFFBEB';
+  for (let rv = 0; rv < 6; rv += 1) {
+    const ra = (rv / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(Math.cos(ra) * capR * 0.72, Math.sin(ra) * capR * 0.72, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hot glowing furnace core pin
+  ctx.fillStyle = '#FFFBEB';
+  ctx.beginPath();
+  ctx.arc(0, 0, capR * 0.34 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm upper-left gouache specular crescent
+  ctx.fillStyle = 'rgba(255, 251, 235, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(-hitR * 0.32, -hitR * 0.34, hitR * 0.44, hitR * 0.22, -0.65, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // 5. Crisp dark ink silhouette rim + incandescent crimson-gold hitbox border (100% truthful!)
+  ctx.strokeStyle = '#16121A';
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, hitR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = world.projectileOutlines
+    ? 'rgba(248, 113, 113, 0.96)'
+    : 'rgba(254, 240, 138, 0.88)';
+  ctx.lineWidth = world.projectileOutlines ? 3.4 : 2.6;
+  ctx.beginPath();
+  ctx.arc(0, 0, hitR - 2.5, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 export function renderEnemyBullets(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState,
@@ -440,6 +620,11 @@ export function renderEnemyBullets(
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) continue;
+
+    if (b.style === 'giant_yarn_ball') {
+      renderGiantYarnBall(ctx, world, b, i);
+      continue;
+    }
 
     // Live flickering flame wakes behind Act 3 Molten Core fireballs & flame-serpents!
     if (

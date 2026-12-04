@@ -22,14 +22,12 @@ import {
   drawWingbeatWhoosh,
 } from '../unitAnimations';
 import {
-  countLivingBossEscorts,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   tryClaimMobTelegraphWindow,
 } from './shared';
-import { BOSS_ESCORT_RESPAWN_SEC } from './types';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 4: THE ASHEN SANCTUM (BRIMSTONE DEMON-CATS) ====================
@@ -1147,30 +1145,10 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
         '#F87171',
         1.38
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 200);
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 220);
       e.hoseTimer = 0;
       e.telegraphTimer = 0;
-      if (e.phase === 2) {
-        ctx.spawnEnemy('hell_imp', false, 'left');
-        ctx.spawnEnemy('hell_imp', false, 'right');
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
-    }
-
-    // Timer-based Brimstone Imp-Cat flanker respawns in Phase 2 & 3
-    if (e.phase >= 2) {
-      const activeEscorts = countLivingBossEscorts(world, e.id);
-      if (activeEscorts === 0) {
-        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
-        if (e.escortRespawnTimer <= 0) {
-          ctx.spawnEnemy('hell_imp', false, 'left');
-          ctx.spawnEnemy('hell_imp', false, 'right');
-          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-          spawnFloatingText(world, e.x, e.y + 64, 'BRIMSTONE IMPS SUMMONED!', '#DC2626', 1.1);
-        }
-      } else {
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
+      e.fireCooldown = Math.max(e.fireCooldown, 1.1);
     }
 
     // Smooth sovereign cruise (slows slightly during Crimson Lightning Hose telegraph/sweep)

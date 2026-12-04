@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Bug,
   Compass,
+  Crosshair,
   Download,
   RotateCcw,
   Sliders,
@@ -13,6 +14,7 @@ import { useState } from 'react';
 import {
   getActConfig,
   getStageById,
+  getStageConfig,
   StageConfig,
 } from '../game/campaign';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
@@ -57,6 +59,7 @@ interface CampaignMapProps {
   onReturnTitle: () => void;
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
+  onDevFightBoss: (actNumber: number, equipActBuild: boolean) => void;
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
@@ -91,6 +94,7 @@ export function CampaignMap({
   onReturnTitle,
   onResetCampaign,
   onDevJumpAct,
+  onDevFightBoss,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -107,6 +111,7 @@ export function CampaignMap({
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
+  const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
 
   const act = getActConfig(selectedAct);
   const selectedStageRaw = getStageById(selectedStageId);
@@ -330,6 +335,53 @@ export function CampaignMap({
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{confirmReset ? 'Confirm Full Reset' : 'Reset Campaign'}</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Dev Boss Test Arena — jump directly to any Act Boss finale wave */}
+            <div className="pt-3 border-t border-[#222B3D] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B041]">
+                  <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                  <span>Dev Boss Test · Skip waves and launch straight into any Act Boss</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={bossTestAutoKit}
+                  onClick={() => setBossTestAutoKit((prev) => !prev)}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    bossTestAutoKit
+                      ? 'bg-amber-500/15 border-[#D4A048] text-[#F5B041]'
+                      : 'bg-[#182030] border-[#32405B] hover:border-[#D4A048]/60 text-[#CBD5E1]'
+                  }`}
+                >
+                  {bossTestAutoKit
+                    ? 'Gear: Calibrated Act Build'
+                    : 'Gear: Keep Current Loadout'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {[1, 2, 3, 4].map((actNum) => {
+                  const bossStage = getStageConfig(actNum, 4);
+                  return (
+                    <button
+                      key={bossStage.id}
+                      type="button"
+                      onClick={() => {
+                        setShowTools(false);
+                        setConfirmReset(false);
+                        onDevFightBoss(actNum, bossTestAutoKit);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1B1917] hover:bg-[#2A221A] border border-[#D4A048]/45 hover:border-[#F5B041] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {bossStage.finaleName}{' '}
+                      <span className="font-mono-tabular text-[#D4A048]">
+                        ({bossStage.code} · Lv {bossStage.areaLevel})
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

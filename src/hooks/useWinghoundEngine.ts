@@ -22,6 +22,7 @@ import {
   getBossDefeatChatter,
   getBossIntroChatter,
   getBossPhaseChatter,
+  getBossSpecialAttackChatter,
 } from '../game/radioChatter';
 import {
   CastPlan,
@@ -213,6 +214,7 @@ export function useWinghoundEngine({
   equippedWeaponRef.current = equippedWeapon;
   const exceptionalDropQuippedRef = useRef(false);
   const actIntroTimerRef = useRef<number | null>(null);
+  const activeStartAtFinaleRef = useRef(false);
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
@@ -444,6 +446,10 @@ export function useWinghoundEngine({
       onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
         enqueueChatterRef.current(getBossPhaseChatter(bossKind, bossPhase));
       },
+      onBossSpecialChatter: ({ bossKind, attackId, castIndex }) => {
+        const tx = getBossSpecialAttackChatter(bossKind, attackId, castIndex);
+        if (tx) enqueueChatterRef.current(tx);
+      },
       onBossDefeated: ({ bossKind }) => {
         const res = getBossDefeatChatter(bossKind, seenChatterIdsRef.current);
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
@@ -489,7 +495,25 @@ export function useWinghoundEngine({
   }, [markCampaignActive]);
 
   const launchStage = useCallback(
-    (stage: StageConfig) => {
+    (
+      stage: StageConfig,
+      options?: {
+        startAtFinaleWave?: boolean;
+        overrideLoadout?: {
+          castPlan: CastPlan;
+          defenseProfile: CompiledDefenseProfile;
+          ownedRelicIds: RelicId[];
+        };
+      }
+    ) => {
+      const startAtFinaleWave = Boolean(options?.startAtFinaleWave);
+      activeStartAtFinaleRef.current = startAtFinaleWave;
+      const effectiveCastPlan = options?.overrideLoadout?.castPlan ?? castPlan;
+      const effectiveDefenseProfile =
+        options?.overrideLoadout?.defenseProfile ?? defenseProfile;
+      const effectiveOwnedRelics =
+        options?.overrideLoadout?.ownedRelicIds ?? ownedRelicIds;
+
       soundEngine.unlock();
       markCampaignActive();
       clearStageLootLog();
@@ -502,13 +526,20 @@ export function useWinghoundEngine({
       setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
       setPhase('PLAYING');
-      engineRef.current?.startStage(stage, castPlan, defenseProfile, ownedRelicIds, {
-        seenInActs: baronSeenInActs,
-        dryStagesInAct: baronDryStagesInAct,
-      });
+      engineRef.current?.startStage(
+        stage,
+        effectiveCastPlan,
+        effectiveDefenseProfile,
+        effectiveOwnedRelics,
+        {
+          seenInActs: baronSeenInActs,
+          dryStagesInAct: baronDryStagesInAct,
+        },
+        { startAtFinaleWave }
+      );
 
       // Beginning-of-Act radio chatter on Stage X-1
-      if (stage.stageIndex === 1) {
+      if (stage.stageIndex === 1 && !startAtFinaleWave) {
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
           const intro = getActIntroChatter(
@@ -541,7 +572,9 @@ export function useWinghoundEngine({
   }, [activeStage, launchStage]);
 
   const retryActiveStage = useCallback(() => {
-    launchStage(activeStage);
+    launchStage(activeStage, {
+      startAtFinaleWave: activeStartAtFinaleRef.current,
+    });
   }, [activeStage, launchStage]);
 
   const openHangarFromMap = useCallback(() => {

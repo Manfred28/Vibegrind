@@ -305,6 +305,7 @@ interface PerceptionFrame {
   bullets: Array<{ x: number; y: number; vx: number; vy: number; radius: number }>;
   flak: Array<{ x: number; y: number; radius: number }>;
   boneCages: Array<{ x: number; y: number; radius: number; gateAngle: number; age: number }>;
+  bossCorridors: Array<{ x: number; y: number; angle: number; halfWidth: number }>;
   loot: Array<{ x: number; y: number }>;
   holdZone: { x: number; y: number; radius: number; completed: boolean } | null;
 }
@@ -363,6 +364,14 @@ class HandicappedPilotAI {
           gateAngle: s.gateAngle ?? 0,
           age: s.age,
         })),
+      bossCorridors: world.enemies
+        .filter((e) => e.telegraphTimer > 0 && (e.bossSpecialRadius ?? 0) >= 60)
+        .map((e) => ({
+          x: e.x,
+          y: e.y + 46,
+          angle: e.telegraphAngle,
+          halfWidth: (e.bossSpecialRadius ?? 118) * 0.95,
+        })),
       loot: world.lootDrops.map((d) => ({ x: d.x, y: d.y })),
       holdZone: world.holdZone
         ? {
@@ -394,20 +403,25 @@ class HandicappedPilotAI {
     const rThreat = this.profile.dodgeThreatRadius;
 
     for (const b of perceived.bullets) {
-      // Closest-approach projection over the next 0.65s
+      // Closest-approach projection (slightly longer lookahead for colossal boss projectiles)
+      const lookahead = b.radius >= 50 ? 1.15 : 0.65;
       const rx = p.x - b.x;
       const ry = p.y - b.y;
       const v2 = b.vx * b.vx + b.vy * b.vy;
       const tClosest =
-        v2 > 1 ? Math.max(0, Math.min(0.65, (rx * b.vx + ry * b.vy) / v2)) : 0;
+        v2 > 1 ? Math.max(0, Math.min(lookahead, (rx * b.vx + ry * b.vy) / v2)) : 0;
       const cx = b.x + b.vx * tClosest;
       const cy = b.y + b.vy * tClosest;
       const dx = p.x - cx;
       const dy = p.y - cy;
       const dist = Math.hypot(dx, dy);
-      if (dist < rThreat) {
+      const edgeDist = Math.max(0, dist - b.radius);
+      const effectiveThreat = b.radius >= 50 ? rThreat * 1.15 : rThreat;
+      if (edgeDist < effectiveThreat) {
         nearbyDangerBullets += 1;
-        const weight = Math.pow((rThreat - dist) / rThreat, 1.8) * 3.8;
+        const giantScale = b.radius >= 50 ? 2.2 : 1.0;
+        const weight =
+          Math.pow((effectiveThreat - edgeDist) / effectiveThreat, 1.8) * 3.8 * giantScale;
         if (dist > 1) {
           fx += (dx / dist) * weight;
           fy += (dy / dist) * weight;
@@ -416,6 +430,31 @@ class HandicappedPilotAI {
           const bMag = Math.hypot(b.vx, b.vy) || 1;
           fx += (-b.vy / bMag) * weight;
           fy += (b.vx / bMag) * weight;
+        }
+      }
+    }
+
+    // Sidestep out of giant telegraphed boss firing corridors (e.g. Baron's Imperial Yarn-Ball)
+    for (const lane of perceived.bossCorridors) {
+      const cos = Math.cos(lane.angle);
+      const sin = Math.sin(lane.angle);
+      const rx = p.x - lane.x;
+      const ry = p.y - lane.y;
+      const along = rx * cos + ry * sin;
+      if (along > -20 && along < 960) {
+        const perp = -rx * sin + ry * cos;
+        const safeHalf = lane.halfWidth + 42;
+        if (Math.abs(perp) < safeHalf) {
+          nearbyDangerBullets += 2;
+          const nx = -sin;
+          const ny = cos;
+          // Choose the exit side that stays cleanly inside the arena bounds
+          let side = perp >= 0 ? 1 : -1;
+          const testX = p.x + nx * side * 120;
+          if (testX < 75 || testX > WORLD_W - 75) side *= -1;
+          const urgency = 1.6 + ((safeHalf - Math.abs(perp)) / safeHalf) * 4.8;
+          fx += nx * side * urgency;
+          fy += ny * side * urgency;
         }
       }
     }
@@ -1276,7 +1315,9 @@ function simulateStage(
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       const expiredByFuse = b.lifetime <= 0;
-      const outOfBounds = b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
+      const margin = Math.max(30, b.radius + 24);
+      const outOfBounds =
+        b.x < -margin || b.x > WORLD_W + margin || b.y < -margin || b.y > WORLD_H + margin;
       if (expiredByFuse || outOfBounds) {
         b.active = false;
         world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
@@ -1313,13 +1354,17 @@ function simulateStage(
         }
         continue;
       }
-      if (p.invulnTimer <= 0) {
+      if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
         const dx = b.x - p.x;
         const dy = b.y - p.y;
         const rr = b.radius * 0.95 + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= rr * rr) {
-          b.active = false;
-          world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+          if (b.piercesPlayer) {
+            b.hasHitPlayer = true;
+          } else {
+            b.active = false;
+            world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+          }
           damagePlayer(
             b.damage,
             b.accuracy,

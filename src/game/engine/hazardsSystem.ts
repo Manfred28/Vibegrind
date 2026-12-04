@@ -72,8 +72,9 @@ export function updateEnemyBullets(
     b.y += b.vy * dt;
 
     const expiredByFuse = b.lifetime <= 0;
+    const margin = Math.max(30, b.radius + 24);
     const outOfBounds =
-      b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
+      b.x < -margin || b.x > WORLD_W + margin || b.y < -margin || b.y > WORLD_H + margin;
 
     if (expiredByFuse || outOfBounds) {
       b.active = false;
@@ -116,13 +117,17 @@ export function updateEnemyBullets(
       continue;
     }
 
-    if (p.invulnTimer <= 0) {
+    if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
       const dx = b.x - p.x;
       const dy = b.y - p.y;
       const rr = b.radius * 0.95 + playerHitR;
       if (dx * dx + dy * dy <= rr * rr) {
-        b.active = false;
-        world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+        if (b.piercesPlayer) {
+          b.hasHitPlayer = true;
+        } else {
+          b.active = false;
+          world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+        }
         damagePlayer(
           b.damage,
           b.accuracy,

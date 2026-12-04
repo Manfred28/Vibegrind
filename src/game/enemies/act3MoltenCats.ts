@@ -24,14 +24,12 @@ import {
 } from '../unitAnimations';
 import {
   computeLeadAngle,
-  countLivingBossEscorts,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
 } from './shared';
-import { BOSS_ESCORT_RESPAWN_SEC } from './types';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 3: MOLTEN CORE FLAME-CATS ====================
@@ -924,28 +922,8 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         '#FB923C',
         1.35
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 195);
-      if (e.phase === 2) {
-        ctx.spawnEnemy('magma_lynx', false, 'left');
-        ctx.spawnEnemy('magma_lynx', false, 'right');
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
-    }
-
-    // Timer-based Ember Lynx flanker respawns in Phase 2 & 3 once cleared
-    if (e.phase >= 2) {
-      const activeEscorts = countLivingBossEscorts(world, e.id);
-      if (activeEscorts === 0) {
-        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
-        if (e.escortRespawnTimer <= 0) {
-          ctx.spawnEnemy('magma_lynx', false, 'left');
-          ctx.spawnEnemy('magma_lynx', false, 'right');
-          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-          spawnFloatingText(world, e.x, e.y + 64, 'FORGE-GUARD INBOUND!', '#F97316', 1.1);
-        }
-      } else {
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 215);
+      e.fireCooldown = Math.max(e.fireCooldown, 1.1);
     }
 
     const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.62) * 320;

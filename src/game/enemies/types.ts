@@ -48,6 +48,11 @@ export interface EnemyBehaviorContext {
     luckBoost?: number
   ) => void;
   onBaronDefeated?: (x: number, y: number, level: number) => void;
+  onBossSpecialChatter?: (
+    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition',
+    attackId: string,
+    castIndex: number
+  ) => void;
 }
 
 export interface EnemyArchetypeHandler {

@@ -637,6 +637,71 @@ class SoundEngine {
     this.playNoiseBurst(now, 0.36, 0.12, 'bandpass', 620, 1450, 1.5);
   }
 
+  public playGiantCannonCharge(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Rising pneumatic brass boiler-whine + low turbine rumble
+    const whine = this.ctx.createOscillator();
+    const whineGain = this.ctx.createGain();
+    whine.type = 'sawtooth';
+    whine.frequency.setValueAtTime(155, now);
+    whine.frequency.exponentialRampToValueAtTime(540, now + 0.68);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, now);
+    filter.frequency.exponentialRampToValueAtTime(1380, now + 0.68);
+    filter.Q.setValueAtTime(2.6, now);
+
+    whineGain.gain.setValueAtTime(0.018, now);
+    whineGain.gain.linearRampToValueAtTime(0.17, now + 0.56);
+    whineGain.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+
+    whine.connect(filter);
+    filter.connect(whineGain);
+    whineGain.connect(this.masterGain);
+    whine.start(now);
+    whine.stop(now + 0.78);
+
+    // Steam pressure hiss swelling toward launch
+    this.playNoiseBurst(now + 0.08, 0.56, 0.09, 'bandpass', 760, 2100, 1.8);
+  }
+
+  public playGiantCannonBoom(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Deep sub-bass naval cannon thump
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(132, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.42);
+    subGain.gain.setValueAtTime(0.32, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.5);
+
+    // Metallic brass breach ring
+    const clang = this.ctx.createOscillator();
+    const clangGain = this.ctx.createGain();
+    clang.type = 'triangle';
+    clang.frequency.setValueAtTime(295, now);
+    clang.frequency.exponentialRampToValueAtTime(92, now + 0.24);
+    clangGain.gain.setValueAtTime(0.18, now);
+    clangGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    clang.connect(clangGain);
+    clangGain.connect(this.masterGain);
+    clang.start(now);
+    clang.stop(now + 0.28);
+
+    // Thunderous blast crackle
+    this.playNoiseBurst(now, 0.42, 0.22, 'lowpass', 1400, 160, 0.9);
+  }
+
   public playCleaverSlash(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;

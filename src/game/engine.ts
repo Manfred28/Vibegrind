@@ -156,6 +156,8 @@ export class WinghoundEngine {
       spawnPhysicalLoot: (x, y, kind, itemLevel, source, minRarity, luckBoost) =>
         spawnPhysicalLoot(this.world, x, y, kind, itemLevel, source, minRarity, luckBoost),
       onBaronDefeated: this.handleBaronDefeated.bind(this),
+      onBossSpecialChatter: (bossKind, attackId, castIndex) =>
+        this.callbacks.onBossSpecialChatter?.({ bossKind, attackId, castIndex }),
     };
 
     this.modifierCtx = {
@@ -266,7 +268,8 @@ export class WinghoundEngine {
     plan: CastPlan,
     defenseProfile?: CompiledDefenseProfile,
     ownedRelics?: RelicId[],
-    baronHistory?: { seenInActs: number[]; dryStagesInAct: Record<number, number> }
+    baronHistory?: { seenInActs: number[]; dryStagesInAct: Record<number, number> },
+    options?: { startAtFinaleWave?: boolean }
   ): void {
     const w = this.world;
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
@@ -318,7 +321,8 @@ export class WinghoundEngine {
     p.webSlowed = false;
     w.autoAimTargetId = -1;
 
-    w.wave = 1;
+    const initialWave = options?.startAtFinaleWave ? stage.totalWaves : 1;
+    w.wave = initialWave;
     w.isEndless = false;
     w.activeWaveModifier = null;
     w.lastWaveModifierId = null;
@@ -375,7 +379,7 @@ export class WinghoundEngine {
     this.running = true;
     this.paused = false;
 
-    this.setupWave(1);
+    this.setupWave(initialWave);
     this.emitHudSnapshot();
   }
 
