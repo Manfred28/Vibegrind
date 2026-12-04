@@ -1,0 +1,90 @@
+import type {
+  EnemyKind,
+  EnemyUnit,
+  EngineWorldState,
+  SpawnEdge,
+} from '../engineState';
+import type { RarityRollSource } from '../progression';
+import type { SpriteAtlas } from '../sprites';
+import type { Rarity } from '../types';
+
+export const TREASURE_CAT_SPEED = 56;
+export const BOSS_ESCORT_RESPAWN_SEC = 14.0;
+
+export interface EnemySpawnContext {
+  world: EngineWorldState;
+  edge: SpawnEdge;
+  forcedPos?: { x: number; y: number };
+}
+
+export interface EnemySpawnInit {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  targetX: number;
+  targetY: number;
+  treasureDir?: 1 | -1;
+  treasureBaseY?: number;
+}
+
+export interface EnemyBehaviorContext {
+  world: EngineWorldState;
+  spawnEnemy: (
+    kind: EnemyKind,
+    isElite?: boolean,
+    edge?: SpawnEdge,
+    forcedPos?: { x: number; y: number },
+    isMiniboss?: boolean,
+    minibossName?: string
+  ) => void;
+  spawnPhysicalLoot: (
+    x: number,
+    y: number,
+    kind: 'weapon' | 'module' | 'cube' | 'relic',
+    itemLevel: number,
+    source: RarityRollSource,
+    minRarity?: Rarity,
+    luckBoost?: number
+  ) => void;
+  onBaronDefeated?: (x: number, y: number, level: number) => void;
+}
+
+export interface EnemyArchetypeHandler {
+  kind: EnemyKind;
+  isBoss: boolean;
+  usesFixedDropChance: boolean;
+  dealsBodyCollisionDamage: boolean;
+  getRadius: (isElite: boolean, isMiniboss?: boolean) => number;
+  getScoreValue: (isElite: boolean, isMiniboss?: boolean) => number;
+  getBaseDropChance: (isElite: boolean, isMiniboss?: boolean) => number;
+  getInitialFireCooldown: () => number;
+  initSpawn: (ctx: EnemySpawnContext) => EnemySpawnInit;
+  update: (
+    e: EnemyUnit,
+    ctx: EnemyBehaviorContext,
+    dt: number,
+    angleToPlayer: number,
+    isFlanker: boolean,
+    canFire: boolean
+  ) => 'keep' | 'remove';
+  onDeath?: (e: EnemyUnit, ctx: EnemyBehaviorContext) => boolean;
+  drawUnderlay?: (
+    ctx: CanvasRenderingContext2D,
+    e: EnemyUnit,
+    totalTime: number,
+    projectileOutlines: boolean
+  ) => void;
+  drawSprite: (
+    ctx: CanvasRenderingContext2D,
+    e: EnemyUnit,
+    sprite: SpriteAtlas['units'][EnemyKind],
+    flash: boolean,
+    totalTime: number
+  ) => void;
+  drawProceduralFallback: (
+    ctx: CanvasRenderingContext2D,
+    e: EnemyUnit,
+    flash: boolean
+  ) => void;
+}

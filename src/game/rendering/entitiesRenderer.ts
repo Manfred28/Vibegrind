@@ -1,0 +1,628 @@
+import { CUBE_TYPE_META } from '../defenseCatalog';
+import { ENEMY_ARCHETYPES } from '../enemyRegistry';
+import { PLAYER_HITBOX_RADIUS } from '../engineState';
+import type { EngineWorldState } from '../engineState';
+import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
+import { RARITY_META } from '../types';
+import { drawMuzzleFlash, drawSpinningPropBlur } from '../unitAnimations';
+
+export function renderLootDrops(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const projCoreColors: Record<string, string> = {
+    rivet: '#F5B041',
+    flak: '#F97316',
+    flare: '#FB923C',
+    arc: '#38BDF8',
+    sawtooth: '#E2E8F0',
+    napalm: '#EF4444',
+    glaive: '#FDE047',
+    mine: '#F59E0B',
+    vortex: '#0EA5E9',
+    mortar: '#EA580C',
+    soul_lance: '#FB7185',
+  };
+
+  for (const drop of world.lootDrops) {
+    const meta = RARITY_META[drop.rarity];
+    const remaining = drop.maxAge - drop.age;
+    const urgent = remaining <= 6;
+    const pulse = 1 + Math.sin(world.totalTime * (urgent ? 14 : 5) + drop.id) * 0.1;
+    const bobY = Math.sin(world.totalTime * 3.8 + drop.id * 1.3) * 3.2;
+    const sway = Math.sin(world.totalTime * 2.4 + drop.id) * 0.085;
+
+    ctx.save();
+    ctx.translate(drop.x, drop.y + bobY);
+
+    // Warm rarity radial aura glow beneath crate
+    const auraR = drop.kind === 'relic' || drop.kind === 'weapon' ? 28 : 24;
+    const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
+    aura.addColorStop(0, `${meta.hex}44`);
+    aura.addColorStop(0.65, `${meta.hex}18`);
+    aura.addColorStop(1, `${meta.hex}00`);
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Urgency countdown arc in final 6s so players feel real risk-reward pressure!
+    if (urgent) {
+      const frac = Math.max(0, remaining / 6);
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = `${meta.hex}66`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const spriteKey: UnitSpriteKey =
+      drop.kind === 'weapon'
+        ? 'loot_weapon'
+        : drop.kind === 'relic'
+          ? 'loot_relic'
+          : drop.kind === 'cube'
+            ? 'loot_cube'
+            : 'loot_module';
+    const lootSprite = atlas.units[spriteKey];
+
+    if (lootSprite?.ready) {
+      ctx.save();
+      ctx.rotate(sway);
+      const baseW = drop.kind === 'relic' || drop.kind === 'weapon' ? 42 : 38;
+      const drawW = baseW * (0.96 + (pulse - 1) * 0.55);
+      const drawH = drawW * (lootSprite.height / lootSprite.width);
+      ctx.drawImage(
+        lootSprite.canvas,
+        -drawW * lootSprite.pivotX,
+        -drawH * lootSprite.pivotY,
+        drawW,
+        drawH
+      );
+      ctx.restore();
+
+      // Pillar jewel pip on Power Cubes & projectile-hue pip on Attack Modules for instant scan readability
+      if (drop.kind === 'cube' && drop.cube) {
+        const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(12, 11, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = cubeColor;
+        ctx.beginPath();
+        ctx.arc(12, 11, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (drop.kind === 'module' && drop.module?.projectileType) {
+        const coreColor = projCoreColors[drop.module.projectileType] ?? meta.hex;
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(12, 11, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = coreColor;
+        ctx.beginPath();
+        ctx.arc(12, 11, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (drop.kind === 'weapon') {
+      // Procedural fallback while sprite decodes
+      ctx.fillStyle = '#1B2230';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2 - Math.PI / 6;
+        const r = 13.5 * pulse;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = meta.hex;
+      ctx.fillRect(-6, -2, 12, 4);
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(-2, -5, 4, 10);
+    } else if (drop.kind === 'relic') {
+      ctx.fillStyle = '#0F2520';
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k += 1) {
+        const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+        const r = 14.5 * pulse;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#F5B041';
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(6.5, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-6.5, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (drop.kind === 'cube' && drop.cube) {
+      const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
+      ctx.fillStyle = '#141B29';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2.1;
+      ctx.fillRect(-9.5, -9.5, 19, 19);
+      ctx.strokeRect(-9.5, -9.5, 19, 19);
+
+      ctx.fillStyle = cubeColor;
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(-2, -2, 4, 4);
+    } else {
+      const coreColor =
+        drop.module?.projectileType
+          ? (projCoreColors[drop.module.projectileType] ?? meta.hex)
+          : meta.hex;
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#18202E';
+      ctx.strokeStyle = meta.hex;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-8.5, -8.5, 17, 17);
+      ctx.strokeRect(-8.5, -8.5, 17, 17);
+      ctx.fillStyle = coreColor;
+      ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
+      if (drop.module?.kind === 'projectile') {
+        ctx.fillStyle = '#FFFBEB';
+        ctx.fillRect(-1.5, -1.5, 3, 3);
+      }
+    }
+
+    ctx.restore();
+
+    // Crisp label beneath physical drops (scarce drops deserve clear iLvl + rarity readability)
+    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = meta.hex;
+    const lvlTag = drop.itemLevel !== undefined ? `iLvl ${drop.itemLevel} · ` : '';
+    const text =
+      drop.kind === 'weapon'
+        ? `WEAPON · ${lvlTag}${drop.label}`
+        : drop.kind === 'relic'
+          ? `RELIC · ${drop.label}`
+          : drop.kind === 'cube'
+            ? `CUBE · ${lvlTag}${drop.label}`
+            : `${lvlTag}${drop.label}`;
+    ctx.fillText(text, drop.x, drop.y + bobY + 32);
+  }
+}
+
+export function renderPlayer(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas,
+  focus: boolean
+): void {
+  const p = world.player;
+
+  // Blink softly during post-hit invulnerability
+  if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+  } else {
+    ctx.save();
+  }
+
+  ctx.translate(p.x, p.y);
+
+  const barnabySprite = atlas.units.player_barnaby;
+  if (barnabySprite.ready) {
+    // Barnaby sprite is illustrated facing UP (12 o'clock) -> align to p.aimAngle
+    const recFrac = p.recoilTimer > 0 ? Math.min(1, p.recoilTimer / 0.11) : 0;
+    const recPunch = recFrac * recFrac;
+    const speed = Math.hypot(p.vx, p.vy);
+
+    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.12);
+    ctx.translate(0, recPunch * 3.2);
+    const bankSquash = 1 - Math.abs(p.bank) * 0.11;
+    ctx.scale(bankSquash * (1 + recPunch * 0.05), 1 - recPunch * 0.055);
+
+    const drawW = 70;
+    const drawH = drawW * (barnabySprite.height / barnabySprite.width);
+    const ox = -drawW * barnabySprite.pivotX;
+    const oy = -drawH * barnabySprite.pivotY;
+
+    // Subtle dual wingtip slipstream ribbons when banking/cruising briskly
+    if (speed > 135) {
+      const slipAlpha = Math.min(0.4, (speed - 135) / 520);
+      const slipLen = 14 + Math.min(20, (speed - 135) * 0.08);
+      ctx.strokeStyle = `rgba(244, 239, 230, ${slipAlpha.toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-drawW * 0.44, oy + drawH * 0.46);
+      ctx.lineTo(-drawW * 0.46 - p.bank * 4, oy + drawH * 0.46 + slipLen);
+      ctx.moveTo(drawW * 0.44, oy + drawH * 0.46);
+      ctx.lineTo(drawW * 0.46 - p.bank * 4, oy + drawH * 0.46 + slipLen);
+      ctx.stroke();
+    }
+
+    // Animated billowing 1930s cream silk aviator scarf streaming behind Barnaby's cockpit
+    const scarfLen = 22 + Math.min(14, speed * 0.04);
+    const wave1 = Math.sin(p.scarfPhase) * 6.5 - p.bank * 6;
+    const wave2 = Math.cos(p.scarfPhase * 1.18) * 9.5 - p.bank * 9;
+    const scarfStartY = oy + drawH * 0.56;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#1A1412';
+    ctx.lineWidth = 5.4;
+    ctx.beginPath();
+    ctx.moveTo(3, scarfStartY);
+    ctx.quadraticCurveTo(3 + wave1 * 0.65, scarfStartY + scarfLen * 0.52, 3 + wave2, scarfStartY + scarfLen);
+    ctx.stroke();
+    ctx.strokeStyle = '#F4EFE6';
+    ctx.lineWidth = 3.1;
+    ctx.beginPath();
+    ctx.moveTo(3, scarfStartY);
+    ctx.quadraticCurveTo(3 + wave1 * 0.65, scarfStartY + scarfLen * 0.52, 3 + wave2, scarfStartY + scarfLen);
+    ctx.stroke();
+
+    // Spinning antique-brass propeller blur disk ahead of Barnaby's nose
+    drawSpinningPropBlur(ctx, 0, oy + 5, 13, world.totalTime, 0, 56);
+
+    ctx.drawImage(barnabySprite.canvas, ox, oy, drawW, drawH);
+    if (p.hitFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p.hitFlash / 0.14) * 0.38;
+      ctx.drawImage(barnabySprite.hitFlash, ox, oy, drawW, drawH);
+      ctx.restore();
+    }
+
+    // Crisp warm-gold nose muzzle flash when firing ordnance
+    if (recFrac > 0.3) {
+      ctx.save();
+      ctx.translate(0, oy + 2);
+      ctx.scale(1, -1);
+      drawMuzzleFlash(ctx, 0, 0, recFrac, '#F5B041', 10);
+      ctx.restore();
+    }
+  } else {
+    // Instant procedural fallback during initial image decode
+    ctx.rotate(p.aimAngle);
+
+    ctx.strokeStyle = '#F4EFE6';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.quadraticCurveTo(
+      -15,
+      Math.sin(p.scarfPhase) * 6,
+      -26,
+      Math.cos(p.scarfPhase * 1.2) * 8
+    );
+    ctx.stroke();
+
+    const wingSpan = 24 * (1 - Math.abs(p.bank) * 0.16);
+
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.moveTo(-14, -9);
+    ctx.lineTo(-22, -10);
+    ctx.lineTo(-22, 10);
+    ctx.lineTo(-14, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#B91C1C';
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-5, -wingSpan, 13, wingSpan * 2, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#F4EFE6';
+    ctx.beginPath();
+    ctx.arc(1.5, -wingSpan + 6.5, 3.2, 0, Math.PI * 2);
+    ctx.arc(1.5, wingSpan - 6.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = p.hitFlash > 0 ? '#FFFFFF' : '#C68B36';
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(21, 0);
+    ctx.quadraticCurveTo(14, -6.5, -18, -4.5);
+    ctx.lineTo(-20, 0);
+    ctx.lineTo(-18, 4.5);
+    ctx.quadraticCurveTo(14, 6.5, 21, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#3B2820';
+    ctx.beginPath();
+    ctx.arc(-2, 0, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.ellipse(-3, -5.2, 3.2, 1.8, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(-3, 5.2, 3.2, 1.8, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDE047';
+    ctx.beginPath();
+    ctx.arc(1.2, -2, 1.5, 0, Math.PI * 2);
+    ctx.arc(1.2, 2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(244, 239, 230, 0.65)';
+    ctx.lineWidth = 2.2;
+    const propLen = 10 + Math.sin(p.propAngle) * 2;
+    ctx.beginPath();
+    ctx.moveTo(22, -propLen);
+    ctx.lineTo(22, propLen);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Active Energy Shield cobalt shimmer ring around Barnaby's biplane
+  if (p.maxShield > 0 && p.shield > 0) {
+    const esFrac = Math.max(0.15, p.shield / p.maxShield);
+    const recharging = p.shield < p.maxShield && p.esDelayTimer <= 0;
+    const pulseAlpha =
+      p.shieldFlash > 0
+        ? 0.72
+        : recharging
+          ? 0.24 + Math.sin(world.totalTime * 9) * 0.1
+          : 0.14 + esFrac * 0.16;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = `rgba(56, 189, 248, ${pulseAlpha.toFixed(2)})`;
+    ctx.lineWidth = p.shieldFlash > 0 ? 2.8 : 1.7;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Crisp emerald slipstream burst when Evading an incoming shot
+  if (p.evadeRingTimer > 0) {
+    const prog = 1 - p.evadeRingTimer / 0.42;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = `rgba(52, 211, 153, ${Math.max(0, (1 - prog) * 0.8).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + prog * 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sticky silk web snare feedback around Barnaby while slowed inside an Act 2 web patch
+  if (p.webSlowed) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.78)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, world.totalTime * 1.4, world.totalTime * 1.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#E9D5FF';
+    ctx.fillText('WEBBED', 0, 38);
+    ctx.restore();
+  }
+
+  // Bullet-hell Focus Mode hitbox indicator (exact PLAYER_HITBOX_RADIUS = 9.5px fuselage + inner wing-root core)
+  if (focus) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Subtle outer graze reference ring
+    ctx.strokeStyle = 'rgba(244, 239, 230, 0.55)';
+    ctx.lineWidth = 1.25;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      PLAYER_HITBOX_RADIUS + 7,
+      world.totalTime * 2,
+      world.totalTime * 2 + Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Exact true-size collision boundary
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, PLAYER_HITBOX_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Bright center pip for fine alignment
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export function renderEnemies(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas,
+  usedTouchInput: boolean
+): void {
+  for (const e of world.enemies) {
+    const handler = ENEMY_ARCHETYPES[e.kind];
+
+    // Subtle brass target-lock ring when predictive auto-aim is actively tracking
+    if (usedTouchInput && e.id === world.autoAimTargetId) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 1.4);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Miniboss double gold-crimson crown ring OR Elite brass halo ring
+    if (e.isMiniboss && !handler.isBoss) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 0.85);
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.rotate(-world.totalTime * 1.6);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.82)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.isElite && !handler.isBoss) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(-world.totalTime * 0.9);
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Archetype underlay (sniper sightline telegraph, lunge vector, golden bullion aura, etc.)
+    handler.drawUnderlay?.(ctx, e, world.totalTime, world.projectileOutlines);
+
+    // Subtle glowing ember ring beneath Ignited cats (Incendiary Flare feedback)
+    if (e.igniteTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.25 + Math.sin(world.totalTime * 14 + e.id) * 0.1;
+      ctx.strokeStyle = `rgba(251, 146, 60, ${pulse + 0.3})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 6,
+        world.totalTime * 2.5,
+        world.totalTime * 2.5 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Scorched molten-crack halo beneath targets vulnerable to Fire DoTs (Magma Mortar feedback)
+    if (e.scorchedTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.35 + Math.sin(world.totalTime * 11 + e.id) * 0.14;
+      ctx.strokeStyle = `rgba(249, 115, 22, ${pulse + 0.32})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 10,
+        -world.totalTime * 1.8,
+        -world.totalTime * 1.8 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sundered crimson-ivory sigil ring beneath targets vulnerable to all damage (Soul-Shard Lance feedback)
+    if (e.sunderTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = 'rgba(253, 164, 175, 0.78)';
+      ctx.lineWidth = 2.0;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(
+        0,
+        0,
+        e.radius + 13,
+        world.totalTime * 2.1,
+        world.totalTime * 2.1 + Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const sprite = atlas.units[e.kind];
+    const flash = e.hitFlash > 0;
+
+    ctx.save();
+    ctx.translate(e.x, e.y);
+
+    if (sprite.ready) {
+      handler.drawSprite(ctx, e, sprite, flash, world.totalTime);
+    } else {
+      ctx.rotate(e.angle);
+      handler.drawProceduralFallback(ctx, e, flash);
+    }
+
+    ctx.restore();
+
+    // Compact HP bar & Enemy Level readout (Act Bosses & Minibosses use the top HUD Boss bar)
+    if (!handler.isBoss && !e.isMiniboss) {
+      const isTreasure = e.kind === 'treasure_cat';
+      const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
+      const bx = e.x - bw * 0.5;
+      const by = e.y - e.radius - (isTreasure ? 32 : 26);
+      if (isTreasure || e.hp < e.maxHp) {
+        ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
+        ctx.fillRect(bx, by, bw, isTreasure ? 5.5 : 4.5);
+        ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
+      }
+      if (isTreasure || e.isElite || e.hp < e.maxHp) {
+        ctx.font = '600 10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isTreasure
+          ? '#FDE047'
+          : e.isElite
+            ? '#F5B041'
+            : 'rgba(226, 232, 240, 0.85)';
+        ctx.fillText(
+          isTreasure
+            ? `TREASURE Lv ${e.level}`
+            : e.isElite
+              ? `ELITE Lv ${e.level}`
+              : `Lv ${e.level}`,
+          e.x,
+          by - 4
+        );
+      }
+    }
+  }
+}

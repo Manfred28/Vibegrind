@@ -1,0 +1,202 @@
+import { Lock, Play, RotateCcw } from 'lucide-react';
+import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
+import {
+  CastPlan,
+  CompiledDefenseProfile,
+  RARITY_META,
+  WeaponItem,
+} from '../../game/types';
+import { WeaponIcon } from '../hangar/WeaponIcon';
+import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ITEM_ICON_META, ItemTypeIcon } from '../ItemTypeIcon';
+import type { StratumLayout } from './descentMapLayout';
+
+export interface DescentLaunchBarProps {
+  layout: StratumLayout;
+  selectedStage: StageConfig;
+  selectedUnlocked: boolean;
+  selectedCleared: boolean;
+  equippedWeapon: WeaponItem;
+  castPlan: CastPlan;
+  defenseProfile: CompiledDefenseProfile;
+  devHoverInfo: boolean;
+  onLaunchStage: (stage: StageConfig) => void;
+}
+
+export function DescentLaunchBar({
+  layout,
+  selectedStage,
+  selectedUnlocked,
+  selectedCleared,
+  equippedWeapon,
+  castPlan,
+  defenseProfile,
+  devHoverInfo,
+  onLaunchStage,
+}: DescentLaunchBarProps) {
+  const weaponMeta = RARITY_META[equippedWeapon.rarity];
+
+  return (
+    <div className="relative z-20 bg-[#0D111A]/96 border-t border-[#C49A52]/45 px-3.5 sm:px-5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Left: Selected Stage Identity + Brief Drop Bonus Hint */}
+      <div className="min-w-0 flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <span
+            className={`font-mono-tabular text-xs font-bold ${layout.textAccentClass}`}
+          >
+            STAGE {selectedStage.code}
+          </span>
+          <h2 className="font-display text-base sm:text-lg font-bold text-[#F7F1E5] leading-tight">
+            {selectedStage.name}
+          </h2>
+          <span className="font-mono-tabular text-xs text-[#9AA5B8]">
+            Lv {selectedStage.areaLevel}
+          </span>
+          {selectedCleared && (
+            <span className="text-xs font-semibold text-emerald-300">
+              · Cleared
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+          <span className="inline-flex items-center gap-1.5">
+            <ItemTypeIcon
+              type={selectedStage.dropBias}
+              className="w-3.5 h-3.5"
+            />
+            <span className="text-[#CBD5E1]">{selectedStage.dropBiasDetail}</span>
+          </span>
+          {devHoverInfo && (
+            <span className="font-mono-tabular text-[11px] text-sky-300">
+              · Chase{' '}
+              {Math.round(selectedStage.finalePlusOneChance * 100)}% → iLvl{' '}
+              {selectedStage.finaleChaseBonusMin === selectedStage.finaleChaseBonusMax
+                ? selectedStage.areaLevel + selectedStage.finaleChaseBonusMax
+                : `${selectedStage.areaLevel + selectedStage.finaleChaseBonusMin}–${selectedStage.areaLevel + selectedStage.finaleChaseBonusMax}`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Compact Loadout Snapshot + Launch / Repeat CTA */}
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3 shrink-0">
+        <div className="hidden lg:flex flex-col items-end text-[11px] leading-tight pr-3 border-r border-[#253044]">
+          <div className="flex items-center gap-1.5">
+            <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={18} />
+            <span className={`font-semibold max-w-[155px] truncate ${weaponMeta.textClass}`}>
+              {equippedWeapon.name}
+            </span>
+            <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
+            <ItemTypeIcon type="defense" className="w-3 h-3" />
+            <span>
+              {defenseProfile.maxHull} HP
+              {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
+              {castPlan.blocks.length} blk
+            </span>
+          </div>
+        </div>
+
+        {selectedUnlocked ? (
+          <button
+            type="button"
+            onClick={() => onLaunchStage(selectedStage)}
+            title={`${selectedCleared ? 'Repeat' : 'Launch'} Stage ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
+            className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/40 whitespace-nowrap ${layout.ctaButtonClass}`}
+          >
+            {selectedCleared ? (
+              <RotateCcw className="w-4 h-4" />
+            ) : (
+              <Play className="w-4 h-4 fill-current" />
+            )}
+            <span>
+              {selectedCleared
+                ? `Repeat ${selectedStage.code}`
+                : `Launch ${selectedStage.code}`}
+            </span>
+            <span className="ml-0.5 pl-2 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
+              <span>+</span>
+              <ItemTypeIcon
+                type={selectedStage.dropBias}
+                className="w-3.5 h-3.5"
+                inheritColor
+              />
+            </span>
+          </button>
+        ) : (
+          <div className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 whitespace-nowrap">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>Clear previous stage to unlock</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface DescentMobileStageGridProps {
+  act: ActConfig;
+  layout: StratumLayout;
+  highestUnlockedAct: number;
+  clearedStageIds: string[];
+  selectedStageId: string;
+  onSelectStage: (stageId: string) => void;
+}
+
+export function DescentMobileStageGrid({
+  act,
+  layout,
+  highestUnlockedAct,
+  clearedStageIds,
+  selectedStageId,
+  onSelectStage,
+}: DescentMobileStageGridProps) {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:hidden">
+      {act.stages.map((stage) => {
+        const unlocked = isStageUnlocked(
+          stage,
+          highestUnlockedAct,
+          clearedStageIds
+        );
+        const cleared = clearedStageIds.includes(stage.id);
+        const isSelected = stage.id === selectedStageId;
+        return (
+          <button
+            key={`mob-${stage.id}`}
+            type="button"
+            onClick={() => onSelectStage(stage.id)}
+            className={`text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+              isSelected
+                ? `${layout.activeBgClass} ${layout.activeBorderClass}`
+                : unlocked
+                  ? 'bg-[#121824] border-[#293448]'
+                  : 'bg-[#0E131D] border-[#1F2636] opacity-70'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1 text-[11px]">
+              <span className="font-mono-tabular font-bold text-[#C8BCA6]">
+                {stage.code}
+              </span>
+              <span
+                className={`inline-flex items-center gap-0.5 font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+              >
+                <span>+</span>
+                <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
+              </span>
+            </div>
+            <div className="font-display text-xs font-bold text-[#F4EFE6] truncate mt-0.5">
+              {stage.name}
+            </div>
+            <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
+              <span className="truncate">{stage.dropBiasLabel}</span>
+              <span>{cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}</span>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

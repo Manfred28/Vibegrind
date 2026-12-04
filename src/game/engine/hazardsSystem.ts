@@ -1,0 +1,356 @@
+import { soundEngine } from '../audio';
+import {
+  ENEMY_BULLET_CAP,
+  ENEMY_BULLET_RADII,
+  EngineWorldState,
+  PLAYER_HITBOX_RADIUS,
+  spawnBlastRing,
+  spawnEnemyBullet,
+  spawnExplosionParticles,
+  spawnFloatingText,
+  WORLD_H,
+  WORLD_W,
+} from '../engineState';
+
+export type DamagePlayerFn = (
+  rawDamage: number,
+  accuracy: number,
+  isHeavy: boolean,
+  isBoss: boolean,
+  source: string
+) => void;
+
+export function updateWebSlowZones(world: EngineWorldState, dt: number): void {
+  const p = world.player;
+  p.webSlowed = false;
+  if (world.webSlowZones.length === 0) return;
+
+  for (let i = world.webSlowZones.length - 1; i >= 0; i -= 1) {
+    const z = world.webSlowZones[i];
+    z.age += dt;
+    if (z.age >= z.duration) {
+      world.webSlowZones.splice(i, 1);
+      continue;
+    }
+    if (z.age >= z.telegraphSec) {
+      const dx = p.x - z.x;
+      const dy = p.y - z.y;
+      const r = z.radius + PLAYER_HITBOX_RADIUS * 0.6;
+      if (dx * dx + dy * dy <= r * r) {
+        p.webSlowed = true;
+      }
+    }
+  }
+}
+
+export function updateEnemyBullets(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  const p = world.player;
+  const playerHitR = PLAYER_HITBOX_RADIUS;
+
+  for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+    const b = world.enemyBullets[i];
+    if (!b.active) continue;
+
+    b.lifetime -= dt;
+    if (b.waveAmp > 0 && b.waveFreq > 0) {
+      b.waveAge += dt;
+      const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
+      // Unit perpendicular vector to travel direction
+      const perpX = -b.baseVy / baseSpd;
+      const perpY = b.baseVx / baseSpd;
+      const lateralVel =
+        Math.cos(b.waveAge * b.waveFreq + b.wavePhase) * b.waveAmp * b.waveFreq;
+      b.vx = b.baseVx + perpX * lateralVel;
+      b.vy = b.baseVy + perpY * lateralVel;
+      b.angle = Math.atan2(b.vy, b.vx);
+    }
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    const expiredByFuse = b.lifetime <= 0;
+    const outOfBounds =
+      b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
+
+    if (expiredByFuse || outOfBounds) {
+      b.active = false;
+      world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+
+      if (
+        expiredByFuse &&
+        !outOfBounds &&
+        b.splitCount &&
+        b.splitCount > 0 &&
+        b.splitStyle
+      ) {
+        const splitStyle = b.splitStyle;
+        const splitCount = b.splitCount;
+        const splitSpeed = b.splitSpeed && b.splitSpeed > 0 ? b.splitSpeed : 172;
+        const splitAtk = {
+          damage: Math.max(4, Math.round(b.damage * 0.72)),
+          accuracy: b.accuracy,
+          isHeavy: false,
+          isBoss: b.isBoss,
+        };
+        for (let s = 0; s < splitCount; s += 1) {
+          const a = b.angle + (s / splitCount) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            b.x,
+            b.y,
+            a,
+            splitSpeed,
+            ENEMY_BULLET_RADII[splitStyle],
+            splitStyle,
+            splitAtk,
+            4.2
+          );
+        }
+        spawnBlastRing(world, b.x, b.y, 44, '#F97316', false);
+        spawnExplosionParticles(world, b.x, b.y, '#FB923C', 7);
+        soundEngine.playLavaBurst();
+      }
+      continue;
+    }
+
+    if (p.invulnTimer <= 0) {
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const rr = b.radius * 0.95 + playerHitR;
+      if (dx * dx + dy * dy <= rr * rr) {
+        b.active = false;
+        world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+        damagePlayer(
+          b.damage,
+          b.accuracy,
+          b.isHeavy,
+          b.isBoss,
+          b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
+        );
+      }
+    }
+  }
+}
+
+export function updateLavaFissures(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.lavaFissures.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.lavaFissures.length - 1; i >= 0; i -= 1) {
+    const f = world.lavaFissures[i];
+    f.age += dt;
+    if (f.age >= f.duration) {
+      world.lavaFissures.splice(i, 1);
+      spawnBlastRing(world, f.x, f.y, f.radius, '#F97316', false);
+      spawnExplosionParticles(world, f.x, f.y, '#FB923C', 14);
+      soundEngine.playLavaBurst();
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.5);
+
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - f.x;
+        const dy = p.y - f.y;
+        const hitR = f.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
+        }
+      }
+    }
+  }
+}
+
+export function updateRuneSeals(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.runeSeals.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.runeSeals.length - 1; i >= 0; i -= 1) {
+    const s = world.runeSeals[i];
+    s.age += dt;
+
+    if (s.isBoneCage) {
+      // Active Bone-Cage perimeter burns if Barnaby crosses the wall outside the two 56° exit gates
+      if (s.age >= 0.48 && s.age < s.duration && p.invulnTimer <= 0) {
+        const dx = p.x - s.x;
+        const dy = p.y - s.y;
+        const dist = Math.hypot(dx, dy);
+        if (Math.abs(dist - s.radius) <= 13 + PLAYER_HITBOX_RADIUS) {
+          const ang = Math.atan2(dy, dx);
+          const gate = s.gateAngle ?? 0;
+          const normDiff = (a: number, b: number) => {
+            let d = (a - b) % (Math.PI * 2);
+            if (d > Math.PI) d -= Math.PI * 2;
+            if (d < -Math.PI) d += Math.PI * 2;
+            return Math.abs(d);
+          };
+          const inGate =
+            normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
+          if (!inGate) {
+            damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
+          }
+        }
+      }
+      if (s.age >= s.duration) {
+        world.runeSeals.splice(i, 1);
+        spawnBlastRing(world, s.x, s.y, s.radius, '#FEF3C7', false);
+        spawnExplosionParticles(world, s.x, s.y, '#DC2626', 10);
+      }
+      continue;
+    }
+
+    // Lord Purr-dition's massive Crimson Smash AoE slam!
+    if (s.isCrimsonSmash) {
+      if (s.age >= s.duration) {
+        world.runeSeals.splice(i, 1);
+        spawnBlastRing(world, s.x, s.y, s.radius, '#DC2626', false);
+        spawnBlastRing(world, s.x, s.y, s.radius * 0.62, '#FEF08A', false);
+        spawnExplosionParticles(world, s.x, s.y, '#EF4444', 20);
+        spawnExplosionParticles(world, s.x, s.y, '#FBBF24', 12);
+        soundEngine.playAirburstPop();
+        soundEngine.playLavaBurst();
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 12.0);
+        world.hitstopTimer = Math.max(world.hitstopTimer, 0.045);
+
+        // Scatter 8 slow radial embers from the impact crater
+        const emberAtk = {
+          damage: Math.max(6, Math.round(s.damage * 0.42)),
+          accuracy: s.accuracy,
+          isHeavy: false,
+          isBoss: true,
+        };
+        for (let k = 0; k < 8; k += 1) {
+          const a = (k / 8) * Math.PI * 2 + 0.2;
+          spawnEnemyBullet(
+            world,
+            s.x + Math.cos(a) * 18,
+            s.y + Math.sin(a) * 18,
+            a,
+            155,
+            ENEMY_BULLET_RADII.hell_ember,
+            'hell_ember',
+            emberAtk,
+            3.4
+          );
+        }
+
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            damagePlayer(s.damage, s.accuracy, true, true, 'crimson_smash');
+          }
+        }
+      }
+      continue;
+    }
+
+    // Standard delayed brimstone rune circle detonation
+    if (s.age >= s.duration) {
+      world.runeSeals.splice(i, 1);
+      spawnBlastRing(world, s.x, s.y, s.radius, '#DC2626', false);
+      spawnExplosionParticles(world, s.x, s.y, '#F87171', 12);
+      soundEngine.playLavaBurst();
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.0);
+
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - s.x;
+        const dy = p.y - s.y;
+        const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(s.damage, s.accuracy, true, false, 'rune_seal');
+        }
+      }
+    }
+  }
+}
+
+export function updateEnemyHooks(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.activeHooks.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.activeHooks.length - 1; i >= 0; i -= 1) {
+    const h = world.activeHooks[i];
+    const owner = world.enemies.find((e) => e.id === h.ownerEnemyId && e.hp > 0);
+    if (!owner) {
+      world.activeHooks.splice(i, 1);
+      continue;
+    }
+
+    if (h.state === 'extending') {
+      const stepX = h.vx * dt;
+      const stepY = h.vy * dt;
+      h.x += stepX;
+      h.y += stepY;
+      h.traveled += Math.hypot(stepX, stepY);
+
+      const dxP = p.x - h.x;
+      const dyP = p.y - h.y;
+      const latchR = 16 + PLAYER_HITBOX_RADIUS;
+      if (dxP * dxP + dyP * dyP <= latchR * latchR) {
+        h.state = 'pulling';
+        h.pullTimer = 0.42;
+        if (p.invulnTimer <= 0) {
+          damagePlayer(h.damage, h.accuracy, false, false, 'claw_hook');
+        }
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 6.5);
+        soundEngine.playCleaverSlash();
+        spawnFloatingText(world, p.x, p.y - 24, 'HOOKED!', '#FCA5A5', 1.12);
+        spawnExplosionParticles(world, p.x, p.y, '#FCA5A5', 10);
+        continue;
+      }
+
+      if (
+        h.traveled >= h.maxRange ||
+        h.x < 16 ||
+        h.x > WORLD_W - 16 ||
+        h.y < 16 ||
+        h.y > WORLD_H - 16
+      ) {
+        h.state = 'retracting';
+      }
+    } else if (h.state === 'pulling') {
+      h.pullTimer -= dt;
+      const dxO = owner.x - p.x;
+      const dyO = owner.y - p.y;
+      const distO = Math.hypot(dxO, dyO) || 1;
+      const stopDist = owner.radius + 56;
+      if (distO > stopDist) {
+        const pullStep = Math.min(distO - stopDist, 540 * dt);
+        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dxO / distO) * pullStep));
+        p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dyO / distO) * pullStep));
+        p.vx *= 0.65;
+        p.vy *= 0.65;
+      }
+      h.x = p.x;
+      h.y = p.y;
+      if (h.pullTimer <= 0 || distO <= stopDist + 4) {
+        world.activeHooks.splice(i, 1);
+      }
+    } else {
+      const dxO = owner.x - h.x;
+      const dyO = owner.y - h.y;
+      const distO = Math.hypot(dxO, dyO) || 1;
+      const retractStep = 860 * dt;
+      if (distO <= owner.radius + 14 || distO <= retractStep) {
+        world.activeHooks.splice(i, 1);
+      } else {
+        h.x += (dxO / distO) * retractStep;
+        h.y += (dyO / distO) * retractStep;
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+import { Lock } from 'lucide-react';
+import {
+  CastPlan,
+  HudSnapshot,
+  ModuleItem,
+  RARITY_META,
+  WeaponItem,
+} from '../../game/types';
+import { ModuleIcon } from '../hangar/ModuleIcon';
+import { WeaponIcon } from '../hangar/WeaponIcon';
+import { ItemLevelBadge } from '../ItemLevelBadge';
+
+export interface HudOrdnanceStripProps {
+  hud: HudSnapshot;
+  weapon: WeaponItem;
+  openSlots: Record<number, ModuleItem | null>;
+  castPlan: CastPlan;
+  autoAimEnabled: boolean;
+}
+
+export function HudOrdnanceStrip({
+  hud,
+  weapon,
+  openSlots,
+  castPlan,
+  autoAimEnabled,
+}: HudOrdnanceStripProps) {
+  const weaponMeta = RARITY_META[weapon.rarity];
+
+  return (
+    <div className="min-w-0">
+      {/* Desktop/Tablet Compact Weapon Chain Strip */}
+      <div className="hidden md:block bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#D4A048]/25 rounded-md px-2.5 py-1.5 max-w-[490px]">
+        <div className="flex items-center justify-between gap-2.5 mb-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <WeaponIcon archetypeId={weapon.archetypeId} size={18} />
+            <span className={`text-[11px] font-semibold truncate ${weaponMeta.textClass}`}>
+              {weapon.name}
+            </span>
+            <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+            <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
+            <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+              {(1 / castPlan.fireInterval).toFixed(1)}/s
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+            {hud.webSlowed && (
+              <span className="text-purple-300 font-semibold">WEBBED</span>
+            )}
+            {autoAimEnabled && (
+              <span className="text-[#F5B041] font-semibold">AUTO</span>
+            )}
+            {hud.focusActive && (
+              <span className="text-sky-300 font-semibold">FOCUS</span>
+            )}
+            <span>{hud.activePlayerBullets} shots</span>
+            {hud.overchargeEvents > 0 && (
+              <span className="text-emerald-300">OC×{hud.overchargeEvents}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          {Array.from({ length: weapon.totalSlots }).map((_, idx) => {
+            const locked = weapon.lockedSlots[idx];
+            const mod = locked ?? openSlots[idx] ?? null;
+            const depth = castPlan.slotDepths[idx] ?? 0;
+            const isActiveBlock =
+              castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
+
+            return (
+              <div
+                key={idx}
+                title={mod ? `${mod.name} (iLvl ${mod.itemLevel})` : `Empty slot #${idx + 1}`}
+                className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors ${
+                  mod
+                    ? isActiveBlock
+                      ? 'bg-[#D4A048]/25 border-[#F5B041] text-[#FFFBEB]'
+                      : depth > 0
+                        ? 'bg-sky-950/55 border-sky-400/50 text-sky-200'
+                        : 'bg-[#1A2130]/85 border-[#475569]/80 text-[#E2E8F0]'
+                    : 'bg-[#0F141F]/65 border-[#283142]/80 text-[#475569]'
+                }`}
+              >
+                {mod ? (
+                  <>
+                    <ModuleIcon module={mod} size={18} framed={false} />
+                    <div className="flex items-center gap-0.5 leading-none mt-0.5">
+                      <span className="font-semibold text-[8px]">
+                        {mod.shortCode}
+                      </span>
+                      {depth > 0 && (
+                        <span className="text-[7px] text-sky-300">T{depth}</span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <span className="font-semibold">—</span>
+                )}
+                {locked && (
+                  <Lock className="w-2 h-2 text-[#D4A048] absolute top-0.5 right-0.5" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mobile Left-Zone Quiet Status Strip */}
+      <div className="md:hidden absolute left-0 bottom-0 flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#CBD5E1]/90 bg-[#0B101B]/68 border border-[#333A48]/70 rounded-md px-2 py-1">
+        <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+        <span aria-hidden="true" className="text-[#64748B]">·</span>
+        <span>Drops {hud.lootCollectedCount}</span>
+        {hud.dropsOnField > 0 && (
+          <>
+            <span aria-hidden="true" className="text-[#64748B]">·</span>
+            <span className="text-amber-300 font-semibold">
+              {hud.dropsOnField} in sky
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,326 @@
+import type { HudSnapshot } from '../../game/types';
+import { BrassScripIcon } from '../BrassScripIcon';
+import { SkyEventIcon } from '../SkyEventIcon';
+
+export interface HudEncounterStripProps {
+  hud: HudSnapshot;
+  isTouchDevice: boolean;
+  showTutorialBanner: boolean;
+  showDefenseTutorialBanner: boolean;
+  showBulletVisibilityBanner: boolean;
+  tutorialStepText: string;
+  defenseTutorialStepText: string;
+  onOpenHangar: () => void;
+  onOpenBazaar?: () => void;
+  onAdvanceBazaarWave?: () => void;
+  onFinishBossLootEarly: () => void;
+  onSkipTutorial?: () => void;
+  onSkipDefenseTutorial?: () => void;
+  onDismissBulletVisibilityTip?: () => void;
+}
+
+export function HudEncounterStrip({
+  hud,
+  isTouchDevice,
+  showTutorialBanner,
+  showDefenseTutorialBanner,
+  showBulletVisibilityBanner,
+  tutorialStepText,
+  defenseTutorialStepText,
+  onOpenHangar,
+  onOpenBazaar,
+  onAdvanceBazaarWave,
+  onFinishBossLootEarly,
+  onSkipTutorial,
+  onSkipDefenseTutorial,
+  onDismissBulletVisibilityTip,
+}: HudEncounterStripProps) {
+  return (
+    <>
+      {hud.boss && (
+        <div
+          className={`w-full bg-[#151A24]/92 border rounded-lg px-3 sm:px-4 py-2 ${
+            hud.boss.isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
+            <span className="font-display font-semibold text-[#F4EFE6] truncate">
+              {hud.boss.isMiniboss ? 'Miniboss · ' : ''}
+              {hud.boss.name}
+            </span>
+            <span
+              className={`font-mono-tabular shrink-0 ${
+                hud.boss.isMiniboss ? 'text-amber-300' : 'text-rose-300'
+              }`}
+            >
+              Lv {hud.boss.level}
+              {!hud.boss.isMiniboss ? ` · P${hud.boss.phase}/3` : ''} ·{' '}
+              {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
+            </span>
+          </div>
+          <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
+            <div
+              className={`h-full transition-[width] duration-75 ${
+                hud.boss.isMiniboss
+                  ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                  : 'bg-gradient-to-r from-rose-600 to-amber-400'
+              }`}
+              style={{
+                width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
+        <div
+          className="w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2"
+          style={{ borderColor: `${hud.waveModifier.accentHex}70` }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+            <span
+              className="font-display font-semibold truncate inline-flex items-center gap-1.5"
+              style={{ color: hud.waveModifier.accentHex }}
+            >
+              <SkyEventIcon id={hud.waveModifier.id} size={20} />
+              <span className="truncate">{hud.waveModifier.name}</span>
+            </span>
+            <span className="font-mono-tabular text-[10px] sm:text-[11px] text-[#CBD5E1] shrink-0">
+              {hud.waveModifier.lootSummary}
+            </span>
+          </div>
+
+          {hud.waveModifier.id === 'hold_the_line' &&
+            hud.waveModifier.progress !== undefined && (
+              <div className="mt-1">
+                <div className="text-[10px] sm:text-[11px] text-[#CBD5E1] mb-1 truncate">
+                  {hud.waveModifier.shortRule}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                  <span
+                    className={
+                      hud.waveModifier.statusLabel === 'HOLDING' ||
+                      hud.waveModifier.statusLabel === 'SECURED'
+                        ? 'text-emerald-300 font-semibold'
+                        : 'text-amber-300 font-semibold'
+                    }
+                  >
+                    {hud.waveModifier.statusLabel}
+                    {hud.waveModifier.intensityTier &&
+                      hud.waveModifier.statusLabel !== 'SECURED' && (
+                        <span className="text-[#9AA5B8] font-normal">
+                          {' '}· Intensity {hud.waveModifier.intensityTier}/3
+                        </span>
+                      )}
+                  </span>
+                  <span className="text-[#F4EFE6] font-semibold">
+                    {Math.round(hud.waveModifier.progress * 100)}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#1C2536] overflow-hidden">
+                  <div
+                    className={`h-full transition-[width] duration-75 ${
+                      hud.waveModifier.statusLabel === 'PAUSED'
+                        ? 'bg-amber-400'
+                        : 'bg-gradient-to-r from-emerald-500 to-teal-300'
+                    }`}
+                    style={{
+                      width: `${Math.max(0, Math.min(100, hud.waveModifier.progress * 100))}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+          {hud.waveModifier.id === 'treasure_cat' && (
+            <div className="mt-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular mb-1">
+                <span className="text-amber-300 font-semibold">
+                  {hud.waveModifier.statusLabel}
+                  {hud.waveModifier.treasureCatDir !== undefined &&
+                    hud.waveModifier.treasureCatHpPct !== undefined && (
+                      <span className="ml-1 text-[#F4EFE6]">
+                        {hud.waveModifier.treasureCatDir > 0 ? '→' : '←'}
+                      </span>
+                    )}
+                </span>
+                {hud.waveModifier.treasureCatHpPct !== undefined ? (
+                  <span className="text-[#F4EFE6]">
+                    HP {hud.waveModifier.treasureCatHpPct}%
+                    {hud.waveModifier.treasureCatEtaSec !== undefined && (
+                      <span className="text-[#9AA5B8]">
+                        {' '}· {hud.waveModifier.treasureCatEtaSec}s left
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-[#9AA5B8]">
+                    {hud.waveModifier.shortRule}
+                  </span>
+                )}
+              </div>
+              {hud.waveModifier.treasureCatHpPct !== undefined && (
+                <div className="w-full h-1.5 sm:h-2 rounded-xs bg-[#26202C] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-75"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, hud.waveModifier.treasureCatHpPct))}%`,
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {hud.waveModifier.id !== 'hold_the_line' &&
+            hud.waveModifier.id !== 'treasure_cat' && (
+              <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-[#9AA5B8]">
+                <span className="truncate">{hud.waveModifier.shortRule}</span>
+                {hud.waveModifier.statusLabel && (
+                  <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
+                    {hud.waveModifier.statusLabel}
+                  </span>
+                )}
+              </div>
+            )}
+        </div>
+      )}
+
+      {hud.bossLootWindowSec > 0 && (
+        <div className="pointer-events-auto mt-1.5 flex items-center gap-2.5 bg-[#151A24]/95 border border-emerald-400/60 rounded-lg px-3 py-1.5 text-xs">
+          <span className="text-emerald-300 font-semibold font-mono-tabular">
+            Scoop Spoils ({hud.bossLootWindowSec.toFixed(1)}s)
+          </span>
+          <button
+            type="button"
+            onClick={onFinishBossLootEarly}
+            className="min-h-[36px] px-3 py-1 rounded bg-emerald-400 text-[#0B111E] font-semibold hover:bg-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            Continue
+          </button>
+        </div>
+      )}
+
+      {hud.awaitingBazaarWaveAdvance && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#151722]/95 border border-[#D4A048]/70 rounded-lg px-3 py-2 shadow-lg shadow-black/50 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-[11px] font-display font-semibold text-[#FDE047] leading-tight">
+              Gilded Baron Docked · Sky Clear
+            </div>
+            <div className="text-[10px] text-[#9AA5B8]">
+              Shop the Bazaar or inspect Hangar (Tab) before advancing
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {onOpenBazaar && (
+              <button
+                type="button"
+                onClick={onOpenBazaar}
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#D4A048] hover:bg-[#E4B45E] text-[#0B111E] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BrassScripIcon size={14} />
+                <span>{isTouchDevice ? 'Open Bazaar' : 'Open Bazaar (E)'}</span>
+              </button>
+            )}
+            {onAdvanceBazaarWave && (
+              <button
+                type="button"
+                onClick={onAdvanceBazaarWave}
+                className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1B2334] hover:bg-[#253048] border border-[#3B4861] text-[#F4EFE6] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {isTouchDevice ? 'Next Wave' : 'Next Wave (Enter)'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {hud.waveBannerText &&
+        hud.bossLootWindowSec <= 0 &&
+        !hud.boss &&
+        !hud.awaitingBazaarWaveAdvance && (
+          <div className="mt-1 px-3 py-1 rounded-lg bg-[#111622]/85 border border-[#D4A048]/40 text-xs sm:text-sm font-display font-semibold text-[#F5B041] text-center">
+            {hud.waveBannerText}
+          </div>
+        )}
+
+      {showTutorialBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-sky-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
+              Flight Briefing · Step{' '}
+              {hud.lootCollectedCount > 0 ? '3/3' : hud.dropsOnField > 0 ? '2/3' : '1/3'}
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              {tutorialStepText}
+            </div>
+          </div>
+          {onSkipTutorial && (
+            <button
+              type="button"
+              onClick={onSkipTutorial}
+              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Skip Tutorial
+            </button>
+          )}
+        </div>
+      )}
+
+      {showDefenseTutorialBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-emerald-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300">
+              Defense Bay Briefing
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              {defenseTutorialStepText}
+            </div>
+          </div>
+          {onSkipDefenseTutorial && (
+            <button
+              type="button"
+              onClick={onSkipDefenseTutorial}
+              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Skip
+            </button>
+          )}
+        </div>
+      )}
+
+      {showBulletVisibilityBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#0E1924]/95 border border-cyan-400/65 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-cyan-300">
+              Visual Clarity Tip · Dense Volley
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              Lots of friendly shots in the sky! Lower{' '}
+              <strong className="text-cyan-200">Bullet Opacity</strong> in Hangar so enemy fire stays crisp.
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenHangar}
+              className="px-2.5 py-1.5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-[#07131E] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Adjust
+            </button>
+            {onDismissBulletVisibilityTip && (
+              <button
+                type="button"
+                onClick={onDismissBulletVisibilityTip}
+                className="px-2 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Got it
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

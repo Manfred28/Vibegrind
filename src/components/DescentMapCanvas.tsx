@@ -4,7 +4,6 @@ import {
   Crown,
   Lock,
   Play,
-  RotateCcw,
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -17,151 +16,22 @@ import {
 import {
   CastPlan,
   CompiledDefenseProfile,
-  RARITY_META,
   WeaponItem,
 } from '../game/types';
-import { WeaponIcon } from './hangar/WeaponIcon';
-import { ItemLevelBadge } from './ItemLevelBadge';
+import {
+  DescentLaunchBar,
+  DescentMobileStageGrid,
+} from './campaign/DescentLaunchBar';
+import {
+  buildCurvedSegment,
+  DESCENT_MAP_IMAGE_URL,
+  type Point,
+  STRATA_LAYOUTS,
+  type StratumLayout,
+  toSvgX,
+  toSvgY,
+} from './campaign/descentMapLayout';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
-
-const DESCENT_MAP_IMAGE_URL = new URL(
-  '../assets/images/campaign_descent_map_1796202339952.jpg',
-  import.meta.url
-).href;
-
-interface Point {
-  x: number; // 0..100 percentage of map width (matches SVG 0..1000 via *10)
-  y: number; // 0..100 percentage of map height (matches SVG 0..750 via *7.5)
-}
-
-interface StratumLayout {
-  tierIndex: number; // 0..3 (top to bottom)
-  roman: string;
-  shortBiome: string;
-  elevationLabel: string;
-  anchor: Point;
-  stages: [Point, Point, Point, Point];
-  strokeHex: string;
-  strokeSoftHex: string;
-  ringClass: string;
-  activeBorderClass: string;
-  activeBgClass: string;
-  textAccentClass: string;
-  medallionActiveClass: string;
-  ctaButtonClass: string;
-}
-
-/**
- * Calibrated directly to the 4 painted strata of campaign_descent_map_1796202339952.jpg (4:3):
- *   Row 0 (~8%-23% Y): Twilight Airspace (sunset clouds & brass airship mooring cliffs)
- *   Row 1 (~28%-48% Y): Cinder Caverns (violet crystal vaults & twin stone bridges)
- *   Row 2 (~54%-71% Y): The Molten Core (basalt ledges & glowing magma channels)
- *   Row 3 (~76%-93% Y): The Ashen Sanctum (ruined gothic cathedral arches & spires)
- */
-const STRATA_LAYOUTS: [StratumLayout, StratumLayout, StratumLayout, StratumLayout] = [
-  {
-    tierIndex: 0,
-    roman: 'I',
-    shortBiome: 'Twilight Airspace',
-    elevationLabel: '+1,400m',
-    anchor: { x: 12.5, y: 15.5 },
-    stages: [
-      { x: 34.5, y: 13.0 },
-      { x: 52.5, y: 18.2 },
-      { x: 70.5, y: 12.6 },
-      { x: 87.5, y: 17.8 },
-    ],
-    strokeHex: '#F5B041',
-    strokeSoftHex: 'rgba(245, 176, 65, 0.34)',
-    ringClass: 'ring-[#F5B041]/55',
-    activeBorderClass: 'border-[#F5B041]',
-    activeBgClass: 'bg-[#1D170E]/95',
-    textAccentClass: 'text-[#F5B041]',
-    medallionActiveClass: 'bg-[#D4A048] text-[#0B101B] border-[#FBE3A5]',
-    ctaButtonClass: 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]',
-  },
-  {
-    tierIndex: 1,
-    roman: 'II',
-    shortBiome: 'Cinder Caverns',
-    elevationLabel: '-420m',
-    anchor: { x: 13.8, y: 38.5 },
-    stages: [
-      { x: 34.5, y: 36.2 },
-      { x: 52.5, y: 41.2 },
-      { x: 70.5, y: 35.8 },
-      { x: 87.5, y: 40.8 },
-    ],
-    strokeHex: '#C084FC',
-    strokeSoftHex: 'rgba(192, 132, 252, 0.34)',
-    ringClass: 'ring-purple-400/55',
-    activeBorderClass: 'border-purple-400',
-    activeBgClass: 'bg-[#191124]/95',
-    textAccentClass: 'text-purple-300',
-    medallionActiveClass: 'bg-purple-400 text-[#0B101B] border-purple-200',
-    ctaButtonClass: 'bg-purple-400 hover:bg-purple-300 text-[#0B111E]',
-  },
-  {
-    tierIndex: 2,
-    roman: 'III',
-    shortBiome: 'The Molten Core',
-    elevationLabel: '-1,650m',
-    anchor: { x: 12.5, y: 62.0 },
-    stages: [
-      { x: 34.5, y: 59.8 },
-      { x: 52.5, y: 64.6 },
-      { x: 70.5, y: 59.4 },
-      { x: 87.5, y: 64.4 },
-    ],
-    strokeHex: '#FB923C',
-    strokeSoftHex: 'rgba(251, 146, 60, 0.34)',
-    ringClass: 'ring-orange-400/55',
-    activeBorderClass: 'border-orange-400',
-    activeBgClass: 'bg-[#21130C]/95',
-    textAccentClass: 'text-orange-300',
-    medallionActiveClass: 'bg-orange-400 text-[#0B101B] border-orange-200',
-    ctaButtonClass: 'bg-orange-400 hover:bg-orange-300 text-[#0B111E]',
-  },
-  {
-    tierIndex: 3,
-    roman: 'IV',
-    shortBiome: 'Ashen Sanctum',
-    elevationLabel: '-3,100m',
-    anchor: { x: 13.8, y: 84.0 },
-    stages: [
-      { x: 34.5, y: 81.8 },
-      { x: 52.5, y: 86.6 },
-      { x: 70.5, y: 81.4 },
-      { x: 87.5, y: 86.4 },
-    ],
-    strokeHex: '#FB7185',
-    strokeSoftHex: 'rgba(251, 113, 133, 0.34)',
-    ringClass: 'ring-rose-400/55',
-    activeBorderClass: 'border-rose-400',
-    activeBgClass: 'bg-[#220F15]/95',
-    textAccentClass: 'text-rose-300',
-    medallionActiveClass: 'bg-rose-400 text-[#0B101B] border-rose-200',
-    ctaButtonClass: 'bg-rose-400 hover:bg-rose-300 text-[#0B111E]',
-  },
-];
-
-function toSvgX(pctX: number): number {
-  return pctX * 10;
-}
-
-function toSvgY(pctY: number): number {
-  return pctY * 7.5;
-}
-
-function buildCurvedSegment(a: Point, b: Point, curveOffsetY = 0): string {
-  const x1 = toSvgX(a.x);
-  const y1 = toSvgY(a.y);
-  const x2 = toSvgX(b.x);
-  const y2 = toSvgY(b.y);
-  const cx = (x1 + x2) / 2;
-  const cy = (y1 + y2) / 2 + curveOffsetY;
-  return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
-}
 
 interface DescentMapCanvasProps {
   highestUnlockedAct: number;
@@ -216,7 +86,6 @@ export function DescentMapCanvas({
     clearedStageIds
   );
   const selectedCleared = clearedStageIds.includes(selectedStage.id);
-  const weaponMeta = RARITY_META[equippedWeapon.rarity];
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -853,149 +722,28 @@ export function DescentMapCanvas({
         </div>
 
         {/* INTEGRATED EXPEDITION LAUNCH BAR (merged directly inside the map frame) */}
-        <div className="relative z-20 bg-[#0D111A]/96 border-t border-[#C49A52]/45 px-3.5 sm:px-5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Left: Selected Stage Identity + Brief Drop Bonus Hint */}
-          <div className="min-w-0 flex flex-col gap-1">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <span
-                className={`font-mono-tabular text-xs font-bold ${activeEntry.layout.textAccentClass}`}
-              >
-                STAGE {selectedStage.code}
-              </span>
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#F7F1E5] leading-tight">
-                {selectedStage.name}
-              </h2>
-              <span className="font-mono-tabular text-xs text-[#9AA5B8]">
-                Lv {selectedStage.areaLevel}
-              </span>
-              {selectedCleared && (
-                <span className="text-xs font-semibold text-emerald-300">
-                  · Cleared
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-              <span className="inline-flex items-center gap-1.5">
-                <ItemTypeIcon
-                  type={selectedStage.dropBias}
-                  className="w-3.5 h-3.5"
-                />
-                <span className="text-[#CBD5E1]">{selectedStage.dropBiasDetail}</span>
-              </span>
-              {devHoverInfo && (
-                <span className="font-mono-tabular text-[11px] text-sky-300">
-                  · Chase{' '}
-                  {Math.round(selectedStage.finalePlusOneChance * 100)}% → iLvl{' '}
-                  {selectedStage.finaleChaseBonusMin === selectedStage.finaleChaseBonusMax
-                    ? selectedStage.areaLevel + selectedStage.finaleChaseBonusMax
-                    : `${selectedStage.areaLevel + selectedStage.finaleChaseBonusMin}–${selectedStage.areaLevel + selectedStage.finaleChaseBonusMax}`}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Right: Compact Loadout Snapshot + Launch / Repeat CTA */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3 shrink-0">
-            <div className="hidden lg:flex flex-col items-end text-[11px] leading-tight pr-3 border-r border-[#253044]">
-              <div className="flex items-center gap-1.5">
-                <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={18} />
-                <span className={`font-semibold max-w-[155px] truncate ${weaponMeta.textClass}`}>
-                  {equippedWeapon.name}
-                </span>
-                <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
-              </div>
-              <div className="mt-0.5 flex items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
-                <ItemTypeIcon type="defense" className="w-3 h-3" />
-                <span>
-                  {defenseProfile.maxHull} HP
-                  {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
-                  {castPlan.blocks.length} blk
-                </span>
-              </div>
-            </div>
-
-            {selectedUnlocked ? (
-              <button
-                type="button"
-                onClick={() => onLaunchStage(selectedStage)}
-                title={`${selectedCleared ? 'Repeat' : 'Launch'} Stage ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
-                className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/40 whitespace-nowrap ${activeEntry.layout.ctaButtonClass}`}
-              >
-                {selectedCleared ? (
-                  <RotateCcw className="w-4 h-4" />
-                ) : (
-                  <Play className="w-4 h-4 fill-current" />
-                )}
-                <span>
-                  {selectedCleared
-                    ? `Repeat ${selectedStage.code}`
-                    : `Launch ${selectedStage.code}`}
-                </span>
-                <span className="ml-0.5 pl-2 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
-                  <span>+</span>
-                  <ItemTypeIcon
-                    type={selectedStage.dropBias}
-                    className="w-3.5 h-3.5"
-                    inheritColor
-                  />
-                </span>
-              </button>
-            ) : (
-              <div className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 whitespace-nowrap">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Clear previous stage to unlock</span>
-              </div>
-            )}
-          </div>
-        </div>
+        <DescentLaunchBar
+          layout={activeEntry.layout}
+          selectedStage={selectedStage}
+          selectedUnlocked={selectedUnlocked}
+          selectedCleared={selectedCleared}
+          equippedWeapon={equippedWeapon}
+          castPlan={castPlan}
+          defenseProfile={defenseProfile}
+          devHoverInfo={devHoverInfo}
+          onLaunchStage={onLaunchStage}
+        />
       </div>
 
       {/* MOBILE STAGE LIST (< 640px) so stage names & drop bonuses stay effortlessly tappable on phones */}
-      <div className="grid grid-cols-2 gap-2 sm:hidden">
-        {activeEntry.act.stages.map((stage) => {
-          const unlocked = isStageUnlocked(
-            stage,
-            highestUnlockedAct,
-            clearedStageIds
-          );
-          const cleared = clearedStageIds.includes(stage.id);
-          const isSelected = stage.id === selectedStage.id;
-          return (
-            <button
-              key={`mob-${stage.id}`}
-              type="button"
-              onClick={() => onSelectStage(stage.id)}
-              className={`text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
-                isSelected
-                  ? `${activeEntry.layout.activeBgClass} ${activeEntry.layout.activeBorderClass}`
-                  : unlocked
-                    ? 'bg-[#121824] border-[#293448]'
-                    : 'bg-[#0E131D] border-[#1F2636] opacity-70'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1 text-[11px]">
-                <span className="font-mono-tabular font-bold text-[#C8BCA6]">
-                  {stage.code}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-0.5 font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                >
-                  <span>+</span>
-                  <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
-                </span>
-              </div>
-              <div className="font-display text-xs font-bold text-[#F4EFE6] truncate mt-0.5">
-                {stage.name}
-              </div>
-              <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
-                <span className="truncate">{stage.dropBiasLabel}</span>
-                <span>{cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      <DescentMobileStageGrid
+        act={activeEntry.act}
+        layout={activeEntry.layout}
+        highestUnlockedAct={highestUnlockedAct}
+        clearedStageIds={clearedStageIds}
+        selectedStageId={selectedStage.id}
+        onSelectStage={onSelectStage}
+      />
     </div>
   );
 }

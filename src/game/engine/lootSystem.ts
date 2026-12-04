@@ -1,0 +1,407 @@
+import { soundEngine } from '../audio';
+import {
+  pickDropCategoryForBias,
+  resolveModuleDroughtKind,
+} from '../campaign';
+import {
+  createModuleItem,
+  rollModuleDrop,
+  rollWeaponDrop,
+} from '../catalog';
+import {
+  createPowerCubeItem,
+  rollPowerCubeDrop,
+  rollRelicDrop,
+} from '../defenseCatalog';
+import {
+  CollectedLootPayload,
+  EngineWorldState,
+  spawnExplosionParticles,
+  spawnFloatingText,
+  WORLD_H,
+  WORLD_W,
+} from '../engineState';
+import {
+  getEnemyLevel,
+  RarityRollSource,
+  rollStageDropItemLevel,
+} from '../progression';
+import { RARITY_META, Rarity } from '../types';
+
+export function spawnScriptedTutorialModule(
+  world: EngineWorldState,
+  x: number,
+  y: number
+): void {
+  // Count scripted pair toward stage regular drop diminishing so 1-1 doesn't flood with 4+ drops
+  world.stageRegularDropsSpawned += 1;
+  const cx = Math.max(110, Math.min(WORLD_W - 110, x));
+  const cy = Math.max(84, Math.min(WORLD_H - 120, y));
+  // Drop a ready-to-chain starter combo: On-Kill Trigger + Arc Spark (pairs directly with Rivet Bolt!)
+  const scriptedPair: Array<{ archetypeId: string; offsetX: number; offsetY: number }> = [
+    { archetypeId: 'on_kill_trigger', offsetX: -28, offsetY: -4 },
+    { archetypeId: 'arc_spark', offsetX: 28, offsetY: 6 },
+  ];
+  for (const spec of scriptedPair) {
+    const dropId = world.nextLootId++;
+    const module = createModuleItem(spec.archetypeId, 'brass', true, 1);
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'module',
+      itemLevel: module.itemLevel,
+      rarity: module.rarity,
+      label: module.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx + spec.offsetX,
+      y: cy + spec.offsetY,
+      vx: spec.offsetX * 0.14,
+      vy: 6,
+      age: 0,
+      maxAge: 38,
+      kind: 'module',
+      rarity: module.rarity,
+      itemLevel: module.itemLevel,
+      label: module.name,
+      module,
+    });
+  }
+  spawnFloatingText(world, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
+  spawnExplosionParticles(world, cx, cy, '#F5B041', 14);
+}
+
+export function spawnScriptedDefenseCubes(
+  world: EngineWorldState,
+  x: number,
+  y: number
+): void {
+  // Count scripted pair toward stage regular drop diminishing so 1-2 doesn't flood with extra cubes
+  world.stageRegularDropsSpawned += 1;
+  const cx = Math.max(110, Math.min(WORLD_W - 110, x));
+  const cy = Math.max(84, Math.min(WORLD_H - 120, y));
+  // Drop a ready-to-synergize Brass Armor pair: Bulkhead Core (Center) + Riveted Seam (Adj. Armor)
+  const scriptedPair: Array<{
+    synergyId: 'bulkhead_core' | 'riveted_seam';
+    offsetX: number;
+    offsetY: number;
+  }> = [
+    { synergyId: 'bulkhead_core', offsetX: -28, offsetY: -4 },
+    { synergyId: 'riveted_seam', offsetX: 28, offsetY: 6 },
+  ];
+  for (const spec of scriptedPair) {
+    const dropId = world.nextLootId++;
+    const cube = createPowerCubeItem('armor', 'brass', {
+      allowAffix: false,
+      synergyId: spec.synergyId,
+      itemLevel: 3,
+    });
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'cube',
+      itemLevel: cube.itemLevel,
+      rarity: cube.rarity,
+      label: cube.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx + spec.offsetX,
+      y: cy + spec.offsetY,
+      vx: spec.offsetX * 0.14,
+      vy: 6,
+      age: 0,
+      maxAge: 38,
+      kind: 'cube',
+      rarity: cube.rarity,
+      itemLevel: cube.itemLevel,
+      label: `${cube.name} (${cube.synergy?.name ?? 'Brass'})`,
+      cube,
+    });
+  }
+  spawnFloatingText(world, cx, cy - 26, 'DEFENSE CUBES! SCOOP BOTH', '#34D399', 1.12);
+  spawnExplosionParticles(world, cx, cy, '#34D399', 14);
+}
+
+export function spawnPhysicalLoot(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  kind: 'weapon' | 'module' | 'cube' | 'relic',
+  itemLevel: number,
+  source: RarityRollSource,
+  minRarity?: Rarity,
+  luckBoost = 0
+): void {
+  const cx = Math.max(52, Math.min(WORLD_W - 52, x));
+  const cy = Math.max(52, Math.min(WORLD_H - 52, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  const driftSpeed = 10 + Math.random() * 8;
+  const allowedModules =
+    world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
+  const areaCap = world.activeStage?.areaLevel ?? itemLevel;
+  const dropId = world.nextLootId++;
+
+  if (kind === 'weapon') {
+    world.dropsSinceWeapon = 0;
+    world.stageWeaponsSpawned += 1;
+    // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
+    const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+    const weapon = rollWeaponDrop(
+      clampedWeaponLevel,
+      source,
+      minRarity,
+      luckBoost,
+      allowedModules
+    );
+    if (weapon.itemLevel > areaCap) {
+      world.stageWeaponIlvlViolation = true;
+    }
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'weapon',
+      itemLevel: weapon.itemLevel,
+      rarity: weapon.rarity,
+      label: weapon.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 26,
+      kind: 'weapon',
+      rarity: weapon.rarity,
+      itemLevel: weapon.itemLevel,
+      label: weapon.name,
+      weapon,
+    });
+  } else if (kind === 'cube') {
+    world.dropsSinceWeapon += 1;
+    const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'cube',
+      itemLevel: cube.itemLevel,
+      rarity: cube.rarity,
+      label: cube.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 26,
+      kind: 'cube',
+      rarity: cube.rarity,
+      itemLevel: cube.itemLevel,
+      label: cube.name,
+      cube,
+    });
+  } else if (kind === 'relic') {
+    const relic = rollRelicDrop(world.ownedRelicIds);
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'relic',
+      itemLevel: areaCap,
+      rarity: 'mythic',
+      label: relic.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 30,
+      kind: 'relic',
+      rarity: 'mythic',
+      label: relic.name,
+      relic,
+    });
+  } else {
+    world.dropsSinceWeapon += 1;
+    // Projectile + Trigger drought protection (priority to Projectile if both hit limit)
+    const forcedModuleKind = resolveModuleDroughtKind(
+      world.moduleDropsSinceProjectile,
+      world.moduleDropsSinceTrigger
+    );
+    const stageBias = world.activeStage?.dropBias;
+    const moduleKindBias =
+      stageBias === 'projectile'
+        ? 'projectile'
+        : stageBias === 'module'
+          ? 'support'
+          : undefined;
+    const module = rollModuleDrop(
+      itemLevel,
+      source,
+      minRarity,
+      luckBoost,
+      allowedModules,
+      forcedModuleKind,
+      moduleKindBias
+    );
+    world.moduleDropsSinceProjectile =
+      module.kind === 'projectile' ? 0 : world.moduleDropsSinceProjectile + 1;
+    world.moduleDropsSinceTrigger =
+      module.kind === 'trigger' ? 0 : world.moduleDropsSinceTrigger + 1;
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'module',
+      itemLevel: module.itemLevel,
+      rarity: module.rarity,
+      label: module.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 26,
+      kind: 'module',
+      rarity: module.rarity,
+      itemLevel: module.itemLevel,
+      label: module.name,
+      module,
+    });
+  }
+}
+
+export function spawnModifierBonusCrate(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  label = 'WAVE CACHE DROPPED!'
+): void {
+  const mod = world.activeWaveModifier;
+  const bias = world.activeStage?.dropBias ?? 'boss';
+  const baseLevel =
+    world.activeStage?.areaLevel ?? getEnemyLevel(world.wave, false, false);
+  const luck = mod?.rarityLuckBoost ?? 0.5;
+  const count = Math.max(1, mod?.bonusCrateCount ?? 1);
+  const minRarity = mod?.clearCrateMinRarity ?? 'brass';
+
+  for (let i = 0; i < count; i += 1) {
+    const kind = pickDropCategoryForBias(
+      bias,
+      world.dropsSinceWeapon,
+      world.stageWeaponsSpawned
+    );
+    // STRICT RULE: Weapons never roll above area/monster level; modules & cubes roll with intra-Act variance
+    const dropLevel = world.activeStage
+      ? rollStageDropItemLevel(
+          world.activeStage.actNumber,
+          world.activeStage.stageIndex,
+          baseLevel,
+          kind,
+          'boss',
+          world.activeStage.isBossStage
+        )
+      : kind === 'weapon'
+        ? baseLevel
+        : Math.random() < 0.35
+          ? baseLevel + 1
+          : baseLevel;
+    const offsetX = count === 1 ? 0 : (i - (count - 1) * 0.5) * 46;
+    const offsetY = count === 1 ? 0 : i % 2 === 0 ? -8 : 10;
+    spawnPhysicalLoot(
+      world,
+      x + offsetX,
+      y + offsetY,
+      kind,
+      dropLevel,
+      'boss',
+      minRarity,
+      luck
+    );
+  }
+  spawnFloatingText(world, x, y - 24, label, '#34D399', 1.25);
+}
+
+/**
+ * Updates drifting physical loot drops and resolves player scooping.
+ * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
+ */
+export function updateLootDrops(
+  world: EngineWorldState,
+  dt: number,
+  onLootCollected: (payload: CollectedLootPayload) => void
+): void {
+  const p = world.player;
+  const pickupRadius = 42 * world.defenseProfile.pickupRadiusMult;
+  const pickupR2 = pickupRadius * pickupRadius;
+
+  for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
+    const drop = world.lootDrops[i];
+    drop.age += dt;
+    if (drop.age >= drop.maxAge) {
+      world.lootDrops.splice(i, 1);
+      continue;
+    }
+
+    drop.x += drop.vx * dt;
+    drop.y += drop.vy * dt;
+    if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
+    if (drop.y < 34 || drop.y > WORLD_H - 34) drop.vy = -drop.vy;
+
+    const dx = p.x - drop.x;
+    const dy = p.y - drop.y;
+    if (dx * dx + dy * dy <= pickupR2) {
+      world.lootDrops.splice(i, 1);
+      world.lootCollectedCount += 1;
+      const tracked = world.stageDropsSpawned.find((d) => d.id === drop.id);
+      if (tracked) tracked.collected = true;
+      world.score +=
+        drop.kind === 'relic' ? 250 : drop.kind === 'weapon' ? 150 : 65;
+      soundEngine.playLootPickup(
+        drop.rarity,
+        drop.kind === 'weapon' || drop.kind === 'relic'
+      );
+
+      const meta = RARITY_META[drop.rarity];
+      const prefix =
+        drop.kind === 'weapon'
+          ? 'WEAPON: '
+          : drop.kind === 'relic'
+            ? 'RELIC: '
+            : drop.kind === 'cube'
+              ? 'CUBE: '
+              : '+ ';
+      const levelSuffix =
+        drop.itemLevel !== undefined ? ` (iLvl ${drop.itemLevel})` : '';
+      spawnFloatingText(
+        world,
+        drop.x,
+        drop.y - 12,
+        `${prefix}${drop.label}${levelSuffix}`,
+        meta.hex,
+        drop.kind === 'weapon' || drop.kind === 'relic' ? 1.15 : 1.0
+      );
+      spawnExplosionParticles(world, drop.x, drop.y, meta.hex, 12);
+
+      if (drop.kind === 'weapon' && drop.weapon) {
+        onLootCollected({ kind: 'weapon', weapon: drop.weapon });
+      } else if (drop.kind === 'module' && drop.module) {
+        onLootCollected({ kind: 'module', module: drop.module });
+      } else if (drop.kind === 'cube' && drop.cube) {
+        onLootCollected({ kind: 'cube', cube: drop.cube });
+      } else if (drop.kind === 'relic' && drop.relic) {
+        world.ownedRelicIds.add(drop.relic.relicId);
+        onLootCollected({ kind: 'relic', relic: drop.relic });
+      }
+    }
+  }
+}

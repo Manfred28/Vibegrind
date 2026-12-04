@@ -1,0 +1,436 @@
+import {
+  FLOATING_TEXT_CAP,
+  MAX_ARC_BOLTS,
+  MAX_BLAST_RINGS,
+  MAX_FIRE_ZONES,
+  MAX_VORTEX_ZONES,
+  PARTICLE_CAP,
+  PLAYER_BULLET_CAP,
+} from '../engineState';
+import type { EngineWorldState } from '../engineState';
+
+export function renderVortexZones(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    const z = world.vortexZones[i];
+    if (!z.active) continue;
+
+    const fadeIn = Math.min(1, z.age / 0.18);
+    const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.35));
+    const env = fadeIn * fadeOut;
+    if (env <= 0.01) continue;
+
+    const r = z.radius * (0.97 + Math.sin(world.totalTime * 6 + z.seed) * 0.03);
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    // Translucent magnetic cobalt under-layer wash (never obscures enemy shots above)
+    const grad = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+    if (z.overcharged) {
+      grad.addColorStop(0, `rgba(16, 185, 129, ${0.26 * env * opacity})`);
+      grad.addColorStop(0.55, `rgba(56, 189, 248, ${0.14 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(14, 116, 144, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(56, 189, 248, ${0.24 * env * opacity})`);
+      grad.addColorStop(0.58, `rgba(2, 132, 199, ${0.12 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(12, 74, 110, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Two rotating brass/cobalt magnetic coil arcs drawing the eye cleanly inward
+    const spin = world.totalTime * 2.1 + z.seed;
+    const arcAlpha = Math.max(0.22, opacity * 0.56) * env;
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${arcAlpha})`
+      : `rgba(125, 211, 252, ${arcAlpha})`;
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 3; k += 1) {
+      const start = spin + k * ((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, start, start + 1.15);
+      ctx.stroke();
+    }
+
+    // Crisp outer dashed boundary ring
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${arcAlpha * 0.9})`
+      : `rgba(212, 160, 72, ${arcAlpha * 0.85})`;
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 1, -spin * 0.4, -spin * 0.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (world.projectileOutlines) {
+      ctx.strokeStyle = `rgba(74, 222, 128, ${0.55 * env * Math.max(0.45, opacity)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+export function renderMineProximityRings(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.activeMineCount <= 0) return;
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
+    const b = world.playerBullets[i];
+    if (!b.active || b.projectileType !== 'mine' || b.mineTriggerRadius <= 0) continue;
+
+    const armedPulse = b.mineArmed
+      ? 0.24 + Math.sin(world.totalTime * 7 + i) * 0.08
+      : 0.14;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.strokeStyle = b.mineArmed
+      ? `rgba(245, 176, 65, ${(armedPulse * Math.max(0.45, opacity)).toFixed(2)})`
+      : `rgba(148, 163, 184, ${(armedPulse * Math.max(0.4, opacity)).toFixed(2)})`;
+    ctx.lineWidth = 1.15;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.mineTriggerRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (b.mineArmed) {
+      // Crisp 4-point clockwork range tick-marks on armed mines
+      ctx.rotate(world.totalTime * 0.55 + i);
+      ctx.beginPath();
+      for (let t = 0; t < 4; t += 1) {
+        const a = (t / 4) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * (b.mineTriggerRadius - 4), Math.sin(a) * (b.mineTriggerRadius - 4));
+        ctx.lineTo(Math.cos(a) * (b.mineTriggerRadius + 3), Math.sin(a) * (b.mineTriggerRadius + 3));
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function renderFireZones(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+    const z = world.fireZones[i];
+    if (!z.active) continue;
+
+    const fadeIn = Math.min(1, z.age / 0.16);
+    const fadeOut = Math.min(1, Math.max(0, (z.duration - z.age) / 0.45));
+    const env = fadeIn * fadeOut;
+    if (env <= 0.01) continue;
+
+    const wobble = 1 + Math.sin(world.totalTime * 5 + z.seed) * 0.025;
+    const r = z.radius * wobble;
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    // Soft translucent burnt-copper under-layer wash (never obscures enemy bullets above)
+    const grad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+    if (z.overcharged) {
+      grad.addColorStop(0, `rgba(16, 185, 129, ${0.26 * env * opacity})`);
+      grad.addColorStop(0.58, `rgba(217, 119, 6, ${0.15 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+    } else {
+      grad.addColorStop(0, `rgba(234, 88, 12, ${0.28 * env * opacity})`);
+      grad.addColorStop(0.6, `rgba(194, 65, 12, ${0.14 * env * opacity})`);
+      grad.addColorStop(1, 'rgba(154, 52, 18, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle inner flickering flame licks
+    ctx.fillStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${0.16 * env * opacity})`
+      : `rgba(251, 191, 36, ${0.15 * env * opacity})`;
+    for (let k = 0; k < 3; k += 1) {
+      const ang = z.seed + k * 2.094 + world.totalTime * (0.7 + k * 0.25);
+      const dist = r * (0.28 + 0.18 * Math.sin(world.totalTime * 3.2 + k + z.seed));
+      ctx.beginPath();
+      ctx.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, r * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp dashed antique-amber AoE boundary ring (remains softly legible even at 30% opacity)
+    const rimAlpha = Math.max(0.24, opacity * 0.54) * env;
+    ctx.strokeStyle = z.overcharged
+      ? `rgba(110, 231, 183, ${rimAlpha})`
+      : `rgba(251, 191, 36, ${rimAlpha})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      r - 1,
+      world.totalTime * 0.35 + z.seed,
+      world.totalTime * 0.35 + z.seed + Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Optional subtle green friendly outline around ground/arena AoE footprint
+    if (world.projectileOutlines) {
+      ctx.strokeStyle = `rgba(74, 222, 128, ${0.56 * env * Math.max(0.45, opacity)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+export function renderBlastRings(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
+    const ring = world.blastRings[i];
+    if (!ring.active) continue;
+    const t = ring.age / ring.maxAge;
+    const r = ring.maxRadius * (0.32 + 0.68 * (1 - Math.pow(1 - t, 2)));
+    const baseAlpha =
+      Math.max(0, 1 - t) * (ring.isFriendly ? world.playerProjectileOpacity : 1);
+
+    ctx.save();
+    ctx.globalAlpha = baseAlpha * 0.72;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = 2.2 * (1 - t * 0.45);
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (world.projectileOutlines) {
+      ctx.globalAlpha = baseAlpha * 0.58;
+      ctx.strokeStyle = ring.isFriendly ? '#4ADE80' : '#F87171';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, r + 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function renderArcBolts(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
+    const bolt = world.arcBolts[i];
+    if (!bolt.active) continue;
+
+    const lifeFrac = Math.max(0, 1 - bolt.age / bolt.maxAge);
+    const alpha = lifeFrac * opacity;
+    const dx = bolt.x2 - bolt.x1;
+    const dy = bolt.y2 - bolt.y1;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const segs = Math.max(4, Math.min(7, Math.round(dist / 24)));
+    // Slight high-frequency crackle flicker while the chain arc dissipates
+    const flicker = Math.floor(world.totalTime * 30) * 1.9;
+
+    const ptsX: number[] = [bolt.x1];
+    const ptsY: number[] = [bolt.y1];
+    for (let s = 1; s < segs; s += 1) {
+      const frac = s / segs;
+      const jitter =
+        Math.sin(bolt.seed + flicker + s * 5.3) * Math.min(16, dist * 0.16);
+      ptsX.push(bolt.x1 + dx * frac + nx * jitter);
+      ptsY.push(bolt.y1 + dy * frac + ny * jitter);
+    }
+    ptsX.push(bolt.x2);
+    ptsY.push(bolt.y2);
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const traceMain = () => {
+      ctx.beginPath();
+      ctx.moveTo(ptsX[0], ptsY[0]);
+      for (let s = 1; s < ptsX.length; s += 1) {
+        ctx.lineTo(ptsX[s], ptsY[s]);
+      }
+    };
+
+    // Secondary forked electric branch off midpoint
+    const midIdx = Math.max(1, Math.floor(segs * 0.5));
+    const branchSign = Math.sin(bolt.seed * 2.3) >= 0 ? 1 : -1;
+    const branchLen = Math.min(28, dist * 0.28);
+    const bx1 = ptsX[midIdx];
+    const by1 = ptsY[midIdx];
+    const bx2 = bx1 + (dx / dist) * (branchLen * 0.55) + nx * branchSign * (branchLen * 0.58);
+    const by2 = by1 + (dy / dist) * (branchLen * 0.55) + ny * branchSign * (branchLen * 0.58);
+    const bx3 = bx2 + (dx / dist) * (branchLen * 0.45) + nx * branchSign * (branchLen * 0.25);
+    const by3 = by2 + (dy / dist) * (branchLen * 0.45) + ny * branchSign * (branchLen * 0.25);
+
+    if (world.projectileOutlines) {
+      ctx.globalAlpha = alpha * 0.52;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 5.6;
+      traceMain();
+      ctx.stroke();
+    }
+
+    // Outer electric cobalt/emerald plasma aura
+    ctx.globalAlpha = alpha * 0.42;
+    ctx.strokeStyle = bolt.overcharged ? '#34D399' : '#0EA5E9';
+    ctx.lineWidth = 6.0;
+    traceMain();
+    ctx.stroke();
+
+    // Crisp mid electric lightning channel + side fork
+    ctx.globalAlpha = alpha * 0.94;
+    ctx.strokeStyle = bolt.overcharged ? '#6EE7B7' : '#38BDF8';
+    ctx.lineWidth = 2.6;
+    traceMain();
+    ctx.stroke();
+
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(bx1, by1);
+    ctx.lineTo(bx2, by2);
+    ctx.lineTo(bx3, by3);
+    ctx.stroke();
+
+    // Razor white-hot lightning core
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#F0F9FF';
+    ctx.lineWidth = 1.25;
+    traceMain();
+    ctx.stroke();
+
+    // Bright electric node flash at destination target
+    ctx.fillStyle = '#F0F9FF';
+    ctx.beginPath();
+    ctx.arc(bolt.x2, bolt.y2, 3.4 * lifeFrac, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+export function renderParticles(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
+  for (let i = 0; i < PARTICLE_CAP; i += 1) {
+    const pt = world.particles[i];
+    if (!pt.active) continue;
+    const alpha = Math.max(0, 1 - pt.age / pt.maxAge);
+    const r = pt.size * (0.4 + alpha * 0.6);
+
+    if (pt.shape === 'dot') {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.shape === 'smoke') {
+      const smokeR = pt.size * (0.68 + (1 - alpha) * 1.15);
+      ctx.globalAlpha = alpha * 0.66;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, smokeR, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pt.shape === 'spark') {
+      const spd = Math.hypot(pt.vx, pt.vy);
+      const nx = spd > 1 ? pt.vx / spd : Math.cos(pt.angle);
+      const ny = spd > 1 ? pt.vy / spd : Math.sin(pt.angle);
+      const len = Math.max(5, r * 3.2);
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = Math.max(1.2, r * 0.68);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(pt.x - nx * len, pt.y - ny * len);
+      ctx.stroke();
+    } else if (pt.shape === 'feather') {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.4, r * 0.56, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'shard') {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.45, 0);
+      ctx.lineTo(0, r * 0.72);
+      ctx.lineTo(-r * 1.25, 0);
+      ctx.lineTo(0, -r * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'coin') {
+      const flipW = Math.max(0.24, Math.abs(Math.cos(pt.angle)));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = pt.color;
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * flipW, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.arc(-r * flipW * 0.25, -r * 0.25, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'web') {
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.3, -r * 0.45);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(r * 1.35, -r * 0.3);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.55, r * 1.05);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function renderFloatingTexts(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  ctx.textAlign = 'center';
+  for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) {
+    const ft = world.floatingTexts[i];
+    if (!ft.active) continue;
+    const alpha = Math.max(0, 1 - Math.pow(ft.age / ft.maxAge, 1.8));
+    ctx.globalAlpha = alpha;
+    ctx.font = `700 ${Math.round(13 * ft.scale)}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = 'rgba(11, 17, 30, 0.85)';
+    ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.globalAlpha = 1;
+}

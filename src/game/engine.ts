@@ -5,11 +5,8 @@ import {
   getStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
-  resolveModuleDroughtKind,
   StageConfig,
 } from './campaign';
-import { createModuleItem, rollModuleDrop, rollWeaponDrop } from './catalog';
-import { createPowerCubeItem, rollPowerCubeDrop, rollRelicDrop } from './defenseCatalog';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
   computeArmorMitigation,
@@ -25,12 +22,30 @@ import {
 } from './defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
 import {
+  DamagePlayerFn,
+  updateEnemyBullets,
+  updateEnemyHooks,
+  updateLavaFissures,
+  updateRuneSeals,
+  updateWebSlowZones,
+} from './engine/hazardsSystem';
+import {
+  spawnModifierBonusCrate,
+  spawnPhysicalLoot,
+  spawnScriptedDefenseCubes,
+  spawnScriptedTutorialModule,
+  updateLootDrops,
+} from './engine/lootSystem';
+import {
+  buildRunStats,
+  buildStageTelemetryRecord,
+  type StageTelemetryLoadoutMeta,
+} from './engine/telemetryBuilder';
+import {
   clearEnemyBulletsNear,
   clearWorldPools,
   CollectedLootPayload,
   createInitialWorldState,
-  ENEMY_BULLET_CAP,
-  ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
   EngineCallbacks,
@@ -39,7 +54,6 @@ import {
   rebuildEnemySpatialGrid,
   SpawnEdge,
   spawnBlastRing,
-  spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFloatingText,
   spawnParticle,
@@ -57,16 +71,12 @@ import {
   updateFireZonesAndStatus,
   updatePlayerBullets,
 } from './ordnanceCombat';
-import {
-  computeStageAnomalyFlags,
-  PlaytestStageRecord,
-} from './playtestTypes';
+import type { PlaytestStageRecord } from './playtestTypes';
 import {
   getCanonicalEnemyHp,
   getEnemyLevel,
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
-  RarityRollSource,
   rollStageDropItemLevel,
 } from './progression';
 import { isActBossKind } from './radioChatter';
@@ -75,8 +85,6 @@ import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
   CastPlan,
   CompiledDefenseProfile,
-  RARITY_META,
-  Rarity,
   RelicId,
   RunStats,
   VisualSettings,
@@ -85,12 +93,6 @@ import {
   emitBossPhaseDamageParticles,
   spawnBiomeDeathBurst,
 } from './unitAnimations';
-import {
-  BALANCE_VERSION,
-  BUILD_ID,
-  detectBuildChannel,
-  GAME_VERSION,
-} from './version';
 import {
   rollWaveModifier,
   WAVE_MODIFIER_HANDLERS,
@@ -127,6 +129,7 @@ export class WinghoundEngine {
   private enemyBehaviorCtx: EnemyBehaviorContext;
   private modifierCtx: WaveModifierContext;
   private handleEnemyDeathBound: (e: EnemyUnit) => void;
+  private damagePlayerBound: DamagePlayerFn;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -150,19 +153,22 @@ export class WinghoundEngine {
     this.enemyBehaviorCtx = {
       world: this.world,
       spawnEnemy: this.spawnEnemy.bind(this),
-      spawnPhysicalLoot: this.spawnPhysicalLoot.bind(this),
+      spawnPhysicalLoot: (x, y, kind, itemLevel, source, minRarity, luckBoost) =>
+        spawnPhysicalLoot(this.world, x, y, kind, itemLevel, source, minRarity, luckBoost),
       onBaronDefeated: this.handleBaronDefeated.bind(this),
     };
 
     this.modifierCtx = {
       world: this.world,
       spawnEnemy: this.spawnEnemy.bind(this),
-      spawnModifierBonusCrate: this.spawnModifierBonusCrate.bind(this),
+      spawnModifierBonusCrate: (x, y, label) =>
+        spawnModifierBonusCrate(this.world, x, y, label),
       damagePlayer: (raw, acc, heavy, boss) =>
         this.damagePlayer(raw, acc, heavy, boss, 'flak_barrage'),
     };
 
     this.handleEnemyDeathBound = this.handleEnemyDeath.bind(this);
+    this.damagePlayerBound = this.damagePlayer.bind(this);
     this.handleResizeBound = this.resize.bind(this);
     window.addEventListener('resize', this.handleResizeBound);
 
@@ -495,141 +501,14 @@ export class WinghoundEngine {
   }
 
   public getRunStats(stageCleared = false): RunStats {
-    const w = this.world;
-    const st = w.activeStage;
-    return {
-      waveReached: w.wave,
-      kills: w.kills,
-      score: w.score,
-      lootCollected: w.lootCollectedCount,
-      peakBullets: w.peakBullets,
-      overchargeEvents: w.overchargeEvents,
-      bossesDefeated: w.bossesDefeated,
-      stageId: st?.id,
-      stageName: st ? `${st.code} ${st.name}` : undefined,
-      actNumber: st?.actNumber,
-      stageIndex: st?.stageIndex,
-      stageCleared,
-      durationSec: Number(w.stageElapsedSec.toFixed(1)),
-      combatSec: Number(w.stageCombatElapsedSec.toFixed(1)),
-      damageDealt: Math.round(w.stageDamageDealt),
-      effectiveDps:
-        w.stageCombatElapsedSec > 0.5
-          ? Math.round(w.stageDamageDealt / w.stageCombatElapsedSec)
-          : undefined,
-      damageByProjectile: { ...w.stageDamageByProjectile },
-      damageByDepth: [...w.stageDamageByDepth] as [number, number, number, number],
-      damageTakenRaw: Math.round(w.stageDamageTakenRaw),
-      damageTakenHull: Math.round(w.stageDamageTakenHull),
-      damageTakenShield: Math.round(w.stageDamageTakenShield),
-      hitsTaken: w.stageHitsTaken,
-      evades: w.stageEvades,
-      drops: w.stageDropsSpawned.map((d) => ({
-        kind: d.kind,
-        label: d.label,
-        rarity: d.rarity,
-        itemLevel: d.itemLevel,
-        collected: d.collected,
-      })),
-    };
+    return buildRunStats(this.world, stageCleared);
   }
 
   public buildStageTelemetry(
     outcome: PlaytestStageRecord['outcome'],
-    loadout: {
-      loadoutSummary: string;
-      weaponIlvl: number;
-      avgLoadoutIlvl: number;
-      buildTier?: string;
-      buildDps?: number;
-      deviceClass?: PlaytestStageRecord['deviceClass'];
-    }
+    loadout: StageTelemetryLoadoutMeta
   ): PlaytestStageRecord {
-    const w = this.world;
-    const st = w.activeStage ?? getStageConfig(1, 1);
-    const dropsByKind = { weapon: 0, module: 0, cube: 0, relic: 0 };
-    let maxWeaponDropIlvl = 0;
-    let maxModuleCubeDropIlvl = 0;
-    let dropsCollectedTotal = 0;
-
-    for (const d of w.stageDropsSpawned) {
-      dropsByKind[d.kind] += 1;
-      if (d.collected) dropsCollectedTotal += 1;
-      if (d.kind === 'weapon') {
-        maxWeaponDropIlvl = Math.max(maxWeaponDropIlvl, d.itemLevel);
-      } else if (d.kind === 'module' || d.kind === 'cube') {
-        maxModuleCubeDropIlvl = Math.max(maxModuleCubeDropIlvl, d.itemLevel);
-      }
-    }
-
-    const endHullPct =
-      w.player.maxHp > 0
-        ? Math.max(0, Math.round((w.player.hp / w.player.maxHp) * 100))
-        : 0;
-    const combatSec = Number(w.stageCombatElapsedSec.toFixed(1));
-    const effectiveDps =
-      w.stageCombatElapsedSec > 0.5
-        ? Math.round(w.stageDamageDealt / w.stageCombatElapsedSec)
-        : 0;
-    const dpsVsModelRatio =
-      loadout.buildDps && loadout.buildDps > 0 && combatSec >= 2
-        ? Number((effectiveDps / loadout.buildDps).toFixed(2))
-        : undefined;
-    const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
-      timestampIso: new Date().toISOString(),
-      source: 'human',
-      gameVersion: GAME_VERSION,
-      balanceVersion: BALANCE_VERSION,
-      buildId: BUILD_ID,
-      channel: detectBuildChannel(),
-      deviceClass: loadout.deviceClass,
-      stageId: st.id,
-      stageCode: st.code,
-      stageName: st.name,
-      actNumber: st.actNumber,
-      areaLevel: st.areaLevel,
-      outcome,
-      durationSec: Number(w.stageElapsedSec.toFixed(1)),
-      combatSec,
-      waveReached: w.wave,
-      totalWaves: w.totalStageWaves,
-      kills: w.kills,
-      damageDealt: Math.round(w.stageDamageDealt),
-      effectiveDps,
-      dpsVsModelRatio,
-      damageByProjectile: { ...w.stageDamageByProjectile },
-      shotsByProjectile: { ...w.stageShotsByProjectile },
-      hitsByProjectile: { ...w.stageHitsByProjectile },
-      damageByDepth: [...w.stageDamageByDepth] as [number, number, number, number],
-      damageByCategory: { ...w.stageDamageByCategory },
-      damageTakenRaw: Math.round(w.stageDamageTakenRaw),
-      damageTakenHull: Math.round(w.stageDamageTakenHull),
-      damageTakenShield: Math.round(w.stageDamageTakenShield),
-      damageTakenBySource: { ...w.stageDamageTakenBySource },
-      hitsTaken: w.stageHitsTaken,
-      evades: w.stageEvades,
-      minHullPct: Math.min(w.stageMinHullPct, endHullPct),
-      endHullPct,
-      waveEvents: [...w.stageWaveEvents],
-      dropsSpawnedTotal: w.stageDropsSpawned.length,
-      dropsCollectedTotal,
-      dropsByKind,
-      drops: w.stageDropsSpawned.map((d) => ({ ...d })),
-      maxWeaponDropIlvl,
-      maxModuleCubeDropIlvl,
-      weaponIlvlViolation:
-        w.stageWeaponIlvlViolation || maxWeaponDropIlvl > st.areaLevel,
-      loadoutSummary: loadout.loadoutSummary,
-      weaponIlvl: loadout.weaponIlvl,
-      avgLoadoutIlvl: Number(loadout.avgLoadoutIlvl.toFixed(2)),
-      buildTier: loadout.buildTier,
-      buildDps: loadout.buildDps,
-    };
-
-    return {
-      ...baseRec,
-      flags: computeStageAnomalyFlags(baseRec),
-    };
+    return buildStageTelemetryRecord(this.world, outcome, loadout);
   }
 
   private getActiveModifierHandler(): WaveModifierHandler | null {
@@ -930,19 +809,19 @@ export class WinghoundEngine {
     }
 
     updateWorldClouds(w, dt);
-    this.updateWebSlowZones(dt);
+    updateWebSlowZones(w, dt);
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
     this.getActiveModifierHandler()?.update(this.modifierCtx, dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
-    this.updateEnemyHooks(dt);
+    updateEnemyHooks(w, dt, this.damagePlayerBound);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
-    this.updateEnemyBullets(dt);
-    this.updateLavaFissures(dt);
-    this.updateRuneSeals(dt);
-    this.updateLootDrops(dt);
+    updateEnemyBullets(w, dt, this.damagePlayerBound);
+    updateLavaFissures(w, dt, this.damagePlayerBound);
+    updateRuneSeals(w, dt, this.damagePlayerBound);
+    updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
     updateParticles(w, dt);
     updateTransientFx(w, dt);
@@ -962,30 +841,6 @@ export class WinghoundEngine {
     if (w.hudEmitAccum >= 0.08) {
       w.hudEmitAccum = 0;
       this.emitHudSnapshot();
-    }
-  }
-
-  private updateWebSlowZones(dt: number): void {
-    const w = this.world;
-    const p = w.player;
-    p.webSlowed = false;
-    if (w.webSlowZones.length === 0) return;
-
-    for (let i = w.webSlowZones.length - 1; i >= 0; i -= 1) {
-      const z = w.webSlowZones[i];
-      z.age += dt;
-      if (z.age >= z.duration) {
-        w.webSlowZones.splice(i, 1);
-        continue;
-      }
-      if (z.age >= z.telegraphSec) {
-        const dx = p.x - z.x;
-        const dy = p.y - z.y;
-        const r = z.radius + PLAYER_HITBOX_RADIUS * 0.6;
-        if (dx * dx + dy * dy <= r * r) {
-          p.webSlowed = true;
-        }
-      }
     }
   }
 
@@ -1131,50 +986,6 @@ export class WinghoundEngine {
     }
   }
 
-  private spawnModifierBonusCrate(
-    x: number,
-    y: number,
-    label = 'WAVE CACHE DROPPED!'
-  ): void {
-    const w = this.world;
-    const mod = w.activeWaveModifier;
-    const bias = w.activeStage?.dropBias ?? 'boss';
-    const baseLevel = w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
-    const luck = mod?.rarityLuckBoost ?? 0.5;
-    const count = Math.max(1, mod?.bonusCrateCount ?? 1);
-    const minRarity = mod?.clearCrateMinRarity ?? 'brass';
-
-    for (let i = 0; i < count; i += 1) {
-      const kind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
-      // STRICT RULE: Weapons never roll above area/monster level; modules & cubes roll with intra-Act variance
-      const dropLevel = w.activeStage
-        ? rollStageDropItemLevel(
-            w.activeStage.actNumber,
-            w.activeStage.stageIndex,
-            baseLevel,
-            kind,
-            'boss',
-            w.activeStage.isBossStage
-          )
-        : kind === 'weapon'
-          ? baseLevel
-          : Math.random() < 0.35
-            ? baseLevel + 1
-            : baseLevel;
-      const offsetX = count === 1 ? 0 : (i - (count - 1) * 0.5) * 46;
-      const offsetY = count === 1 ? 0 : (i % 2 === 0 ? -8 : 10);
-      this.spawnPhysicalLoot(
-        x + offsetX,
-        y + offsetY,
-        kind,
-        dropLevel,
-        'boss',
-        minRarity,
-        luck
-      );
-    }
-    spawnFloatingText(w, x, y - 24, label, '#34D399', 1.25);
-  }
 
   private updateWaveSpawner(dt: number): void {
     const w = this.world;
@@ -1210,7 +1021,8 @@ export class WinghoundEngine {
       }
       if (w.activeWaveModifier?.guaranteedClearCrate && !w.modifierClearCrateAwarded) {
         w.modifierClearCrateAwarded = true;
-        this.spawnModifierBonusCrate(
+        spawnModifierBonusCrate(
+          w,
           WORLD_W * 0.5,
           WORLD_H * 0.48,
           `${w.activeWaveModifier.name.toUpperCase()} — CACHE DROPPED!`
@@ -1437,7 +1249,7 @@ export class WinghoundEngine {
       (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedTutorialDropSpawned = true;
-      this.spawnScriptedTutorialModule(e.x, e.y);
+      spawnScriptedTutorialModule(w, e.x, e.y);
       return;
     }
 
@@ -1449,7 +1261,7 @@ export class WinghoundEngine {
       (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedDefenseDropSpawned = true;
-      this.spawnScriptedDefenseCubes(e.x, e.y);
+      spawnScriptedDefenseCubes(w, e.x, e.y);
       return;
     }
 
@@ -1475,7 +1287,7 @@ export class WinghoundEngine {
               false
             )
           : e.level;
-        this.spawnPhysicalLoot(e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
+        spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
       }
       return;
     }
@@ -1494,552 +1306,7 @@ export class WinghoundEngine {
             false
           )
         : e.level;
-      this.spawnPhysicalLoot(e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);
-    }
-  }
-
-  private spawnScriptedTutorialModule(x: number, y: number): void {
-    const w = this.world;
-    // Count scripted pair toward stage regular drop diminishing so 1-1 doesn't flood with 4+ drops
-    w.stageRegularDropsSpawned += 1;
-    const cx = Math.max(110, Math.min(WORLD_W - 110, x));
-    const cy = Math.max(84, Math.min(WORLD_H - 120, y));
-    // Drop a ready-to-chain starter combo: On-Kill Trigger + Arc Spark (pairs directly with Rivet Bolt!)
-    const scriptedPair: Array<{ archetypeId: string; offsetX: number; offsetY: number }> = [
-      { archetypeId: 'on_kill_trigger', offsetX: -28, offsetY: -4 },
-      { archetypeId: 'arc_spark', offsetX: 28, offsetY: 6 },
-    ];
-    for (const spec of scriptedPair) {
-      const dropId = w.nextLootId++;
-      const module = createModuleItem(spec.archetypeId, 'brass', true, 1);
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'module',
-        itemLevel: module.itemLevel,
-        rarity: module.rarity,
-        label: module.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx + spec.offsetX,
-        y: cy + spec.offsetY,
-        vx: spec.offsetX * 0.14,
-        vy: 6,
-        age: 0,
-        maxAge: 38,
-        kind: 'module',
-        rarity: module.rarity,
-        itemLevel: module.itemLevel,
-        label: module.name,
-        module,
-      });
-    }
-    spawnFloatingText(w, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
-    spawnExplosionParticles(w, cx, cy, '#F5B041', 14);
-  }
-
-  private spawnScriptedDefenseCubes(x: number, y: number): void {
-    const w = this.world;
-    // Count scripted pair toward stage regular drop diminishing so 1-2 doesn't flood with extra cubes
-    w.stageRegularDropsSpawned += 1;
-    const cx = Math.max(110, Math.min(WORLD_W - 110, x));
-    const cy = Math.max(84, Math.min(WORLD_H - 120, y));
-    // Drop a ready-to-synergize Brass Armor pair: Bulkhead Core (Center) + Riveted Seam (Adj. Armor)
-    const scriptedPair: Array<{
-      synergyId: 'bulkhead_core' | 'riveted_seam';
-      offsetX: number;
-      offsetY: number;
-    }> = [
-      { synergyId: 'bulkhead_core', offsetX: -28, offsetY: -4 },
-      { synergyId: 'riveted_seam', offsetX: 28, offsetY: 6 },
-    ];
-    for (const spec of scriptedPair) {
-      const dropId = w.nextLootId++;
-      const cube = createPowerCubeItem('armor', 'brass', {
-        allowAffix: false,
-        synergyId: spec.synergyId,
-        itemLevel: 3,
-      });
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'cube',
-        itemLevel: cube.itemLevel,
-        rarity: cube.rarity,
-        label: cube.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx + spec.offsetX,
-        y: cy + spec.offsetY,
-        vx: spec.offsetX * 0.14,
-        vy: 6,
-        age: 0,
-        maxAge: 38,
-        kind: 'cube',
-        rarity: cube.rarity,
-        itemLevel: cube.itemLevel,
-        label: `${cube.name} (${cube.synergy?.name ?? 'Brass'})`,
-        cube,
-      });
-    }
-    spawnFloatingText(w, cx, cy - 26, 'DEFENSE CUBES! SCOOP BOTH', '#34D399', 1.12);
-    spawnExplosionParticles(w, cx, cy, '#34D399', 14);
-  }
-
-  private spawnPhysicalLoot(
-    x: number,
-    y: number,
-    kind: 'weapon' | 'module' | 'cube' | 'relic',
-    itemLevel: number,
-    source: RarityRollSource,
-    minRarity?: Rarity,
-    luckBoost = 0
-  ): void {
-    const w = this.world;
-    const cx = Math.max(52, Math.min(WORLD_W - 52, x));
-    const cy = Math.max(52, Math.min(WORLD_H - 52, y));
-    const driftAngle = Math.random() * Math.PI * 2;
-    const driftSpeed = 10 + Math.random() * 8;
-    const allowedModules = w.allowedModuleIds.length > 0 ? w.allowedModuleIds : undefined;
-    const areaCap = w.activeStage?.areaLevel ?? itemLevel;
-    const dropId = w.nextLootId++;
-
-    if (kind === 'weapon') {
-      w.dropsSinceWeapon = 0;
-      w.stageWeaponsSpawned += 1;
-      // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
-      const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
-      const weapon = rollWeaponDrop(
-        clampedWeaponLevel,
-        source,
-        minRarity,
-        luckBoost,
-        allowedModules
-      );
-      if (weapon.itemLevel > areaCap) {
-        w.stageWeaponIlvlViolation = true;
-      }
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'weapon',
-        itemLevel: weapon.itemLevel,
-        rarity: weapon.rarity,
-        label: weapon.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx,
-        y: cy,
-        vx: Math.cos(driftAngle) * driftSpeed,
-        vy: Math.sin(driftAngle) * driftSpeed,
-        age: 0,
-        maxAge: 26,
-        kind: 'weapon',
-        rarity: weapon.rarity,
-        itemLevel: weapon.itemLevel,
-        label: weapon.name,
-        weapon,
-      });
-    } else if (kind === 'cube') {
-      w.dropsSinceWeapon += 1;
-      const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'cube',
-        itemLevel: cube.itemLevel,
-        rarity: cube.rarity,
-        label: cube.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx,
-        y: cy,
-        vx: Math.cos(driftAngle) * driftSpeed,
-        vy: Math.sin(driftAngle) * driftSpeed,
-        age: 0,
-        maxAge: 26,
-        kind: 'cube',
-        rarity: cube.rarity,
-        itemLevel: cube.itemLevel,
-        label: cube.name,
-        cube,
-      });
-    } else if (kind === 'relic') {
-      const relic = rollRelicDrop(w.ownedRelicIds);
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'relic',
-        itemLevel: areaCap,
-        rarity: 'mythic',
-        label: relic.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx,
-        y: cy,
-        vx: Math.cos(driftAngle) * driftSpeed,
-        vy: Math.sin(driftAngle) * driftSpeed,
-        age: 0,
-        maxAge: 30,
-        kind: 'relic',
-        rarity: 'mythic',
-        label: relic.name,
-        relic,
-      });
-    } else {
-      w.dropsSinceWeapon += 1;
-      // Projectile + Trigger drought protection (priority to Projectile if both hit limit)
-      const forcedModuleKind = resolveModuleDroughtKind(
-        w.moduleDropsSinceProjectile,
-        w.moduleDropsSinceTrigger
-      );
-      const stageBias = w.activeStage?.dropBias;
-      const moduleKindBias =
-        stageBias === 'projectile'
-          ? 'projectile'
-          : stageBias === 'module'
-            ? 'support'
-            : undefined;
-      const module = rollModuleDrop(
-        itemLevel,
-        source,
-        minRarity,
-        luckBoost,
-        allowedModules,
-        forcedModuleKind,
-        moduleKindBias
-      );
-      w.moduleDropsSinceProjectile =
-        module.kind === 'projectile' ? 0 : w.moduleDropsSinceProjectile + 1;
-      w.moduleDropsSinceTrigger =
-        module.kind === 'trigger' ? 0 : w.moduleDropsSinceTrigger + 1;
-      w.stageDropsSpawned.push({
-        id: dropId,
-        kind: 'module',
-        itemLevel: module.itemLevel,
-        rarity: module.rarity,
-        label: module.name,
-        collected: false,
-      });
-      w.lootDrops.push({
-        id: dropId,
-        x: cx,
-        y: cy,
-        vx: Math.cos(driftAngle) * driftSpeed,
-        vy: Math.sin(driftAngle) * driftSpeed,
-        age: 0,
-        maxAge: 26,
-        kind: 'module',
-        rarity: module.rarity,
-        itemLevel: module.itemLevel,
-        label: module.name,
-        module,
-      });
-    }
-  }
-
-  private updateEnemyBullets(dt: number): void {
-    const w = this.world;
-    const p = w.player;
-    const playerHitR = PLAYER_HITBOX_RADIUS;
-
-    for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
-      const b = w.enemyBullets[i];
-      if (!b.active) continue;
-
-      b.lifetime -= dt;
-      if (b.waveAmp > 0 && b.waveFreq > 0) {
-        b.waveAge += dt;
-        const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
-        // Unit perpendicular vector to travel direction
-        const perpX = -b.baseVy / baseSpd;
-        const perpY = b.baseVx / baseSpd;
-        const lateralVel =
-          Math.cos(b.waveAge * b.waveFreq + b.wavePhase) * b.waveAmp * b.waveFreq;
-        b.vx = b.baseVx + perpX * lateralVel;
-        b.vy = b.baseVy + perpY * lateralVel;
-        b.angle = Math.atan2(b.vy, b.vx);
-      }
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-
-      const expiredByFuse = b.lifetime <= 0;
-      const outOfBounds =
-        b.x < -30 || b.x > WORLD_W + 30 || b.y < -30 || b.y > WORLD_H + 30;
-
-      if (expiredByFuse || outOfBounds) {
-        b.active = false;
-        w.activeEnemyBulletCount = Math.max(0, w.activeEnemyBulletCount - 1);
-
-        if (
-          expiredByFuse &&
-          !outOfBounds &&
-          b.splitCount &&
-          b.splitCount > 0 &&
-          b.splitStyle
-        ) {
-          const splitStyle = b.splitStyle;
-          const splitCount = b.splitCount;
-          const splitSpeed = b.splitSpeed && b.splitSpeed > 0 ? b.splitSpeed : 172;
-          const splitAtk = {
-            damage: Math.max(4, Math.round(b.damage * 0.72)),
-            accuracy: b.accuracy,
-            isHeavy: false,
-            isBoss: b.isBoss,
-          };
-          for (let s = 0; s < splitCount; s += 1) {
-            const a = b.angle + (s / splitCount) * Math.PI * 2;
-            spawnEnemyBullet(
-              w,
-              b.x,
-              b.y,
-              a,
-              splitSpeed,
-              ENEMY_BULLET_RADII[splitStyle],
-              splitStyle,
-              splitAtk,
-              4.2
-            );
-          }
-          spawnBlastRing(w, b.x, b.y, 44, '#F97316', false);
-          spawnExplosionParticles(w, b.x, b.y, '#FB923C', 7);
-          soundEngine.playLavaBurst();
-        }
-        continue;
-      }
-
-      if (p.invulnTimer <= 0) {
-        const dx = b.x - p.x;
-        const dy = b.y - p.y;
-        const rr = b.radius * 0.95 + playerHitR;
-        if (dx * dx + dy * dy <= rr * rr) {
-          b.active = false;
-          w.activeEnemyBulletCount = Math.max(0, w.activeEnemyBulletCount - 1);
-          this.damagePlayer(
-            b.damage,
-            b.accuracy,
-            b.isHeavy,
-            b.isBoss,
-            b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
-          );
-        }
-      }
-    }
-  }
-
-  private updateLavaFissures(dt: number): void {
-    const w = this.world;
-    if (w.lavaFissures.length === 0) return;
-    const p = w.player;
-
-    for (let i = w.lavaFissures.length - 1; i >= 0; i -= 1) {
-      const f = w.lavaFissures[i];
-      f.age += dt;
-      if (f.age >= f.duration) {
-        w.lavaFissures.splice(i, 1);
-        spawnBlastRing(w, f.x, f.y, f.radius, '#F97316', false);
-        spawnExplosionParticles(w, f.x, f.y, '#FB923C', 14);
-        soundEngine.playLavaBurst();
-        w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.5);
-
-        if (p.invulnTimer <= 0) {
-          const dx = p.x - f.x;
-          const dy = p.y - f.y;
-          const hitR = f.radius + PLAYER_HITBOX_RADIUS;
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            this.damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
-          }
-        }
-      }
-    }
-  }
-
-  private updateRuneSeals(dt: number): void {
-    const w = this.world;
-    if (w.runeSeals.length === 0) return;
-    const p = w.player;
-
-    for (let i = w.runeSeals.length - 1; i >= 0; i -= 1) {
-      const s = w.runeSeals[i];
-      s.age += dt;
-
-      if (s.isBoneCage) {
-        // Active Bone-Cage perimeter burns if Barnaby crosses the wall outside the two 56° exit gates
-        if (s.age >= 0.48 && s.age < s.duration && p.invulnTimer <= 0) {
-          const dx = p.x - s.x;
-          const dy = p.y - s.y;
-          const dist = Math.hypot(dx, dy);
-          if (Math.abs(dist - s.radius) <= 13 + PLAYER_HITBOX_RADIUS) {
-            const ang = Math.atan2(dy, dx);
-            const gate = s.gateAngle ?? 0;
-            const normDiff = (a: number, b: number) => {
-              let d = (a - b) % (Math.PI * 2);
-              if (d > Math.PI) d -= Math.PI * 2;
-              if (d < -Math.PI) d += Math.PI * 2;
-              return Math.abs(d);
-            };
-            const inGate =
-              normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
-            if (!inGate) {
-              this.damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
-            }
-          }
-        }
-        if (s.age >= s.duration) {
-          w.runeSeals.splice(i, 1);
-          spawnBlastRing(w, s.x, s.y, s.radius, '#FEF3C7', false);
-          spawnExplosionParticles(w, s.x, s.y, '#DC2626', 10);
-        }
-        continue;
-      }
-
-      // Lord Purr-dition's massive Crimson Smash AoE slam!
-      if (s.isCrimsonSmash) {
-        if (s.age >= s.duration) {
-          w.runeSeals.splice(i, 1);
-          spawnBlastRing(w, s.x, s.y, s.radius, '#DC2626', false);
-          spawnBlastRing(w, s.x, s.y, s.radius * 0.62, '#FEF08A', false);
-          spawnExplosionParticles(w, s.x, s.y, '#EF4444', 20);
-          spawnExplosionParticles(w, s.x, s.y, '#FBBF24', 12);
-          soundEngine.playAirburstPop();
-          soundEngine.playLavaBurst();
-          w.shakeMagnitude = Math.max(w.shakeMagnitude, 12.0);
-          w.hitstopTimer = Math.max(w.hitstopTimer, 0.045);
-
-          // Scatter 8 slow radial embers from the impact crater
-          const emberAtk = {
-            damage: Math.max(6, Math.round(s.damage * 0.42)),
-            accuracy: s.accuracy,
-            isHeavy: false,
-            isBoss: true,
-          };
-          for (let k = 0; k < 8; k += 1) {
-            const a = (k / 8) * Math.PI * 2 + 0.2;
-            spawnEnemyBullet(
-              w,
-              s.x + Math.cos(a) * 18,
-              s.y + Math.sin(a) * 18,
-              a,
-              155,
-              ENEMY_BULLET_RADII.hell_ember,
-              'hell_ember',
-              emberAtk,
-              3.4
-            );
-          }
-
-          if (p.invulnTimer <= 0) {
-            const dx = p.x - s.x;
-            const dy = p.y - s.y;
-            const hitR = s.radius + PLAYER_HITBOX_RADIUS;
-            if (dx * dx + dy * dy <= hitR * hitR) {
-              this.damagePlayer(s.damage, s.accuracy, true, true, 'crimson_smash');
-            }
-          }
-        }
-        continue;
-      }
-
-      // Standard delayed brimstone rune circle detonation
-      if (s.age >= s.duration) {
-        w.runeSeals.splice(i, 1);
-        spawnBlastRing(w, s.x, s.y, s.radius, '#DC2626', false);
-        spawnExplosionParticles(w, s.x, s.y, '#F87171', 12);
-        soundEngine.playLavaBurst();
-        w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.0);
-
-        if (p.invulnTimer <= 0) {
-          const dx = p.x - s.x;
-          const dy = p.y - s.y;
-          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            this.damagePlayer(s.damage, s.accuracy, true, false, 'rune_seal');
-          }
-        }
-      }
-    }
-  }
-
-  private updateEnemyHooks(dt: number): void {
-    const w = this.world;
-    if (w.activeHooks.length === 0) return;
-    const p = w.player;
-
-    for (let i = w.activeHooks.length - 1; i >= 0; i -= 1) {
-      const h = w.activeHooks[i];
-      const owner = w.enemies.find((e) => e.id === h.ownerEnemyId && e.hp > 0);
-      if (!owner) {
-        w.activeHooks.splice(i, 1);
-        continue;
-      }
-
-      if (h.state === 'extending') {
-        const stepX = h.vx * dt;
-        const stepY = h.vy * dt;
-        h.x += stepX;
-        h.y += stepY;
-        h.traveled += Math.hypot(stepX, stepY);
-
-        const dxP = p.x - h.x;
-        const dyP = p.y - h.y;
-        const latchR = 16 + PLAYER_HITBOX_RADIUS;
-        if (dxP * dxP + dyP * dyP <= latchR * latchR) {
-          h.state = 'pulling';
-          h.pullTimer = 0.42;
-          if (p.invulnTimer <= 0) {
-            this.damagePlayer(h.damage, h.accuracy, false, false, 'claw_hook');
-          }
-          w.shakeMagnitude = Math.max(w.shakeMagnitude, 6.5);
-          soundEngine.playCleaverSlash();
-          spawnFloatingText(w, p.x, p.y - 24, 'HOOKED!', '#FCA5A5', 1.12);
-          spawnExplosionParticles(w, p.x, p.y, '#FCA5A5', 10);
-          continue;
-        }
-
-        if (
-          h.traveled >= h.maxRange ||
-          h.x < 16 ||
-          h.x > WORLD_W - 16 ||
-          h.y < 16 ||
-          h.y > WORLD_H - 16
-        ) {
-          h.state = 'retracting';
-        }
-      } else if (h.state === 'pulling') {
-        h.pullTimer -= dt;
-        const dxO = owner.x - p.x;
-        const dyO = owner.y - p.y;
-        const distO = Math.hypot(dxO, dyO) || 1;
-        const stopDist = owner.radius + 56;
-        if (distO > stopDist) {
-          const pullStep = Math.min(distO - stopDist, 540 * dt);
-          p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dxO / distO) * pullStep));
-          p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dyO / distO) * pullStep));
-          p.vx *= 0.65;
-          p.vy *= 0.65;
-        }
-        h.x = p.x;
-        h.y = p.y;
-        if (h.pullTimer <= 0 || distO <= stopDist + 4) {
-          w.activeHooks.splice(i, 1);
-        }
-      } else {
-        const dxO = owner.x - h.x;
-        const dyO = owner.y - h.y;
-        const distO = Math.hypot(dxO, dyO) || 1;
-        const retractStep = 860 * dt;
-        if (distO <= owner.radius + 14 || distO <= retractStep) {
-          w.activeHooks.splice(i, 1);
-        } else {
-          h.x += (dxO / distO) * retractStep;
-          h.y += (dyO / distO) * retractStep;
-        }
-      }
+      spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);
     }
   }
 
@@ -2186,76 +1453,8 @@ export class WinghoundEngine {
   }
 
   /**
-   * Strictly physical loot collection — NO wave-clear or map-wide vacuum.
-   * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
+   * Strictly physical loot collection — delegated to lootSystem.updateLootDrops.
    */
-  private updateLootDrops(dt: number): void {
-    const w = this.world;
-    const p = w.player;
-    const pickupRadius = 42 * w.defenseProfile.pickupRadiusMult;
-    const pickupR2 = pickupRadius * pickupRadius;
-
-    for (let i = w.lootDrops.length - 1; i >= 0; i -= 1) {
-      const drop = w.lootDrops[i];
-      drop.age += dt;
-      if (drop.age >= drop.maxAge) {
-        w.lootDrops.splice(i, 1);
-        continue;
-      }
-
-      drop.x += drop.vx * dt;
-      drop.y += drop.vy * dt;
-      if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
-      if (drop.y < 34 || drop.y > WORLD_H - 34) drop.vy = -drop.vy;
-
-      const dx = p.x - drop.x;
-      const dy = p.y - drop.y;
-      if (dx * dx + dy * dy <= pickupR2) {
-        w.lootDrops.splice(i, 1);
-        w.lootCollectedCount += 1;
-        const tracked = w.stageDropsSpawned.find((d) => d.id === drop.id);
-        if (tracked) tracked.collected = true;
-        w.score += drop.kind === 'relic' ? 250 : drop.kind === 'weapon' ? 150 : 65;
-        soundEngine.playLootPickup(
-          drop.rarity,
-          drop.kind === 'weapon' || drop.kind === 'relic'
-        );
-
-        const meta = RARITY_META[drop.rarity];
-        const prefix =
-          drop.kind === 'weapon'
-            ? 'WEAPON: '
-            : drop.kind === 'relic'
-              ? 'RELIC: '
-              : drop.kind === 'cube'
-                ? 'CUBE: '
-                : '+ ';
-        const levelSuffix =
-          drop.itemLevel !== undefined ? ` (iLvl ${drop.itemLevel})` : '';
-        spawnFloatingText(
-          w,
-          drop.x,
-          drop.y - 12,
-          `${prefix}${drop.label}${levelSuffix}`,
-          meta.hex,
-          drop.kind === 'weapon' || drop.kind === 'relic' ? 1.15 : 1.0
-        );
-        spawnExplosionParticles(w, drop.x, drop.y, meta.hex, 12);
-
-        if (drop.kind === 'weapon' && drop.weapon) {
-          this.callbacks.onLootCollected({ kind: 'weapon', weapon: drop.weapon });
-        } else if (drop.kind === 'module' && drop.module) {
-          this.callbacks.onLootCollected({ kind: 'module', module: drop.module });
-        } else if (drop.kind === 'cube' && drop.cube) {
-          this.callbacks.onLootCollected({ kind: 'cube', cube: drop.cube });
-        } else if (drop.kind === 'relic' && drop.relic) {
-          w.ownedRelicIds.add(drop.relic.relicId);
-          this.callbacks.onLootCollected({ kind: 'relic', relic: drop.relic });
-        }
-      }
-    }
-  }
-
   private emitHudSnapshot(): void {
     const w = this.world;
     const p = w.player;

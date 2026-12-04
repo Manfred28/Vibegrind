@@ -1,0 +1,357 @@
+import { useState } from 'react';
+import {
+  getCubeSalvageValue,
+  getModuleSalvageValue,
+  getWeaponSalvageValue,
+} from '../../game/bazaar';
+import { CUBE_TYPE_META } from '../../game/defenseCatalog';
+import {
+  ModuleItem,
+  PowerCubeItem,
+  RARITY_META,
+  Rarity,
+  WeaponItem,
+} from '../../game/types';
+import { BrassScripIcon } from '../BrassScripIcon';
+import { PowerCubeIcon } from '../defense/CubeGlyph';
+import { formatModuleStatLines } from '../hangar/moduleFormatting';
+import { ModuleIcon } from '../hangar/ModuleIcon';
+import { WeaponIcon } from '../hangar/WeaponIcon';
+import { ItemLevelBadge } from '../ItemLevelBadge';
+
+export type SalvageScope = 'all' | 'weapon' | 'module' | 'cube';
+
+export interface BazaarSalvagePanelProps {
+  salvageableWeapons: WeaponItem[];
+  cargo: ModuleItem[];
+  cubeCargo: PowerCubeItem[];
+  onScrapWeapon: (weaponId: string) => void;
+  onScrapModule: (moduleId: string) => void;
+  onScrapCube: (cubeId: string) => void;
+  onBulkScrap: (
+    scope: SalvageScope,
+    rarities: ReadonlyArray<Rarity>
+  ) => { count: number; scrip: number };
+  onSalvageSpeech: () => void;
+}
+
+export function BazaarSalvagePanel({
+  salvageableWeapons,
+  cargo,
+  cubeCargo,
+  onScrapWeapon,
+  onScrapModule,
+  onScrapCube,
+  onBulkScrap,
+  onSalvageSpeech,
+}: BazaarSalvagePanelProps) {
+  const [salvageScope, setSalvageScope] = useState<SalvageScope>('all');
+
+  const totalSalvageable =
+    salvageableWeapons.length + cargo.length + cubeCargo.length;
+
+  const computeBulkPreview = (
+    scope: SalvageScope,
+    rarities: ReadonlyArray<Rarity>
+  ): { count: number; scrip: number } => {
+    const rSet = new Set<Rarity>(rarities);
+    let count = 0;
+    let scrip = 0;
+    if (scope === 'all' || scope === 'weapon') {
+      for (const w of salvageableWeapons) {
+        if (rSet.has(w.rarity)) {
+          count += 1;
+          scrip += getWeaponSalvageValue(w);
+        }
+      }
+    }
+    if (scope === 'all' || scope === 'module') {
+      for (const m of cargo) {
+        if (rSet.has(m.rarity)) {
+          count += 1;
+          scrip += getModuleSalvageValue(m);
+        }
+      }
+    }
+    if (scope === 'all' || scope === 'cube') {
+      for (const c of cubeCargo) {
+        if (rSet.has(c.rarity)) {
+          count += 1;
+          scrip += getCubeSalvageValue(c);
+        }
+      }
+    }
+    return { count, scrip };
+  };
+
+  const stdBulk = computeBulkPreview(salvageScope, ['standard']);
+  const brassBulk = computeBulkPreview(salvageScope, ['brass']);
+  const stdBrassBulk = computeBulkPreview(salvageScope, ['standard', 'brass']);
+
+  const visibleWeapons =
+    salvageScope === 'all' || salvageScope === 'weapon' ? salvageableWeapons : [];
+  const visibleModules =
+    salvageScope === 'all' || salvageScope === 'module' ? cargo : [];
+  const visibleCubes =
+    salvageScope === 'all' || salvageScope === 'cube' ? cubeCargo : [];
+  const visibleCount =
+    visibleWeapons.length + visibleModules.length + visibleCubes.length;
+
+  const handleBulkScrap = (rarities: ReadonlyArray<Rarity>) => {
+    const res = onBulkScrap(salvageScope, rarities);
+    if (res.count > 0) onSalvageSpeech();
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Type-Scoped & Rarity-Based 1-Click Quick Salvage Controls */}
+      <div className="rounded-lg bg-[#0E131D] border border-[#252E40] p-3 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#222B3C]">
+            {(
+              [
+                ['all', `All Spare (${totalSalvageable})`],
+                ['weapon', `Weapons (${salvageableWeapons.length})`],
+                ['module', `Modules (${cargo.length})`],
+                ['cube', `Cubes (${cubeCargo.length})`],
+              ] as Array<[SalvageScope, string]>
+            ).map(([scope, label]) => (
+              <button
+                key={scope}
+                type="button"
+                onClick={() => setSalvageScope(scope)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  salvageScope === scope
+                    ? 'bg-[#D4A048] text-[#0B111E] font-semibold'
+                    : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-[#9AA5B8]">
+            Equipped gear &amp; Ace-Grade items stay safe from bulk salvage.
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={stdBulk.count === 0}
+            onClick={() => handleBulkScrap(['standard'])}
+            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#181F2D] hover:bg-[#232D42] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3B4861] hover:border-[#F5B041]/75 text-xs font-semibold text-[#F4EFE6] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>Salvage Standard ({stdBulk.count})</span>
+            {stdBulk.scrip > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
+                <BrassScripIcon size={12} />+{stdBulk.scrip.toLocaleString()}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={brassBulk.count === 0}
+            onClick={() => handleBulkScrap(['brass'])}
+            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1F1A11] hover:bg-[#2E2414] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D4A048]/50 hover:border-[#FDE047] text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>Salvage Brass ({brassBulk.count})</span>
+            {brassBulk.scrip > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
+                <BrassScripIcon size={12} />+{brassBulk.scrip.toLocaleString()}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={stdBrassBulk.count === 0}
+            onClick={() => handleBulkScrap(['standard', 'brass'])}
+            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#2A1F0E] hover:bg-[#3A2A12] disabled:opacity-40 disabled:cursor-not-allowed border border-[#F5B041]/60 hover:border-[#FDE047] text-xs font-semibold text-[#FDE047] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>Salvage Standard + Brass ({stdBrassBulk.count})</span>
+            {stdBrassBulk.scrip > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular">
+                <BrassScripIcon size={12} />+{stdBrassBulk.scrip.toLocaleString()}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {visibleCount === 0 ? (
+        <div className="py-10 text-center text-sm text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
+          No spare gear matching this filter.
+        </div>
+      ) : (
+        <>
+          {/* Spare Weapons */}
+          {visibleWeapons.length > 0 && (
+            <section>
+              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-[#F5B041] mb-2">
+                Spare Weapons ({visibleWeapons.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {visibleWeapons.map((wpn) => {
+                  const meta = RARITY_META[wpn.rarity];
+                  const val = getWeaponSalvageValue(wpn);
+                  return (
+                    <div
+                      key={wpn.id}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-center justify-between gap-2`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <WeaponIcon archetypeId={wpn.archetypeId} size={28} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`text-xs font-semibold truncate ${
+                                wpn.rarity === 'standard'
+                                  ? 'text-[#F4EFE6]'
+                                  : meta.textClass
+                              }`}
+                            >
+                              {wpn.name}
+                            </span>
+                            <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                          </div>
+                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8]">
+                            {wpn.totalSlots}s · {meta.label}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onScrapWeapon(wpn.id);
+                          onSalvageSpeech();
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <BrassScripIcon size={13} />
+                        <span>+{val}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Spare Ordnance Modules */}
+          {visibleModules.length > 0 && (
+            <section>
+              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-sky-300 mb-2">
+                Ordnance Cargo ({visibleModules.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {visibleModules.map((mod) => {
+                  const meta = RARITY_META[mod.rarity];
+                  const val = getModuleSalvageValue(mod);
+                  const formatted = formatModuleStatLines(mod);
+                  return (
+                    <div
+                      key={mod.id}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-center justify-between gap-2`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <ModuleIcon module={mod} size={26} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`text-xs font-semibold truncate ${
+                                mod.rarity === 'standard'
+                                  ? 'text-[#F4EFE6]'
+                                  : meta.textClass
+                              }`}
+                            >
+                              {mod.name}
+                            </span>
+                            <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                          </div>
+                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8] truncate">
+                            {formatted.coreLines.slice(0, 2).join(' · ')}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onScrapModule(mod.id);
+                          onSalvageSpeech();
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <BrassScripIcon size={13} />
+                        <span>+{val}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Spare Power Cubes */}
+          {visibleCubes.length > 0 && (
+            <section>
+              <h3 className="text-xs font-mono-tabular uppercase tracking-wide text-emerald-300 mb-2">
+                Power Cube Cargo ({visibleCubes.length})
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {visibleCubes.map((cube) => {
+                  const rarityMeta = RARITY_META[cube.rarity];
+                  const cubeMeta = CUBE_TYPE_META[cube.cubeType];
+                  const val = getCubeSalvageValue(cube);
+                  return (
+                    <div
+                      key={cube.id}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${rarityMeta.borderClass} flex items-center justify-between gap-2`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <PowerCubeIcon type={cube.cubeType} size={28} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`text-xs font-semibold truncate ${
+                                cube.rarity === 'standard'
+                                  ? 'text-[#F4EFE6]'
+                                  : rarityMeta.textClass
+                              }`}
+                            >
+                              {cube.name}
+                            </span>
+                            <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                          </div>
+                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8]">
+                            <span className={cubeMeta.textClass}>
+                              +{cube.primaryValue} {cubeMeta.label}
+                            </span>
+                            {' · '}
+                            {rarityMeta.label}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onScrapCube(cube.id);
+                          onSalvageSpeech();
+                        }}
+                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <BrassScripIcon size={13} />
+                        <span>+{val}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
