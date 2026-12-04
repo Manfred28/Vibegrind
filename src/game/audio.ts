@@ -702,6 +702,51 @@ class SoundEngine {
     this.playNoiseBurst(now, 0.42, 0.22, 'lowpass', 1400, 160, 0.9);
   }
 
+  public playSilkLoomStrum(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Eerie crystalline harp-web arpeggio + taut silk snap
+    [523.25, 659.25, 830.61, 1046.5].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const start = now + idx * 0.045;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.04, start + 0.26);
+      gain.gain.setValueAtTime(0.095, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+    this.playNoiseBurst(now, 0.24, 0.075, 'highpass', 2400, 4200, 2.2);
+  }
+
+  public playFurnaceBeamRoar(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Deep industrial blast-furnace plasma jet roar
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(98, now);
+    sub.frequency.exponentialRampToValueAtTime(54, now + 0.85);
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(420, now);
+    lpf.frequency.exponentialRampToValueAtTime(190, now + 0.85);
+    subGain.gain.setValueAtTime(0.24, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+    sub.connect(lpf);
+    lpf.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.92);
+    this.playNoiseBurst(now, 0.82, 0.19, 'bandpass', 520, 1280, 1.1);
+  }
+
   public playCleaverSlash(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;

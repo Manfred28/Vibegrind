@@ -27,6 +27,7 @@ import {
   renderPlayer,
 } from './rendering/entitiesRenderer';
 import {
+  renderBossBeams,
   renderEnemyHooks,
   renderLavaFissures,
   renderRuneSeals,
@@ -105,6 +106,7 @@ export function renderGameWorld(
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
   renderPlayer(ctx, world, atlas, input.focusActive);
+  renderBossBeams(ctx, world);
   renderEnemyBullets(ctx, world, atlas);
   renderParticles(ctx, world);
   renderFloatingTexts(ctx, world);

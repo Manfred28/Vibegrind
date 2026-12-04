@@ -93,20 +93,29 @@ Bosses should feel **authored and rhythmic**, like classic touhou/shmup spell-ca
 
 | Act | Boss | Identity & Direction | Add Policy | Iteration Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Act 1** | **Baron von Whiskers** (`boss_zeppelin`) | *Pompous Imperial Dirigible Commander*: Scripted broadsides, diamond gates, boiler lulls, and his colossal screen-filling **Imperial Yarn-Ball** (`"Taste my ball!"`). | **Solo (0 adds)** | **Iterated (v1)** — Giant Yarn-Ball special (`C` placeholder asset logged in `DESIGN_BIBLE.md §4.4`), scripted 3-phase choreography & lulls. |
-| **Act 2** | **Arachne von Silk** (`boss_arachne`) | *Broodmother & Crystal Loom Weaver*: Web zoning, sweeping silk-curtains, and intentional spiderling/cocoon brood mechanics. | **Brood-Themed Adds** (candidate for custom egg-sac / add phase rework) | Queued for dedicated iteration (boilerplate loop preserved as thematic placeholder pending Arachne pass). |
-| **Act 3** | **Ignis von Vulcan** (`boss_ignis`) | *Volcanic Furnace Juggernaut*: Tectonic fissures, molten slag waves, furnace meltdown specials & steam-vent lulls. | **Solo (0 adds)** (boilerplate escorts removed) | Boilerplate escorts removed; queued for bespoke special-attack & scripted choreography pass. |
-| **Act 4** | **Lord Purr-dition** (`boss_purrdition`) | *Theatrical Crimson Sovereign*: Sweeping Crimson Lightning Hose, massive Crimson Smash slams, and Bone-Cage arena seals. | **Solo (0 adds)** (boilerplate escorts removed) | Boilerplate escorts removed; already has 3 custom specials—queued for scripted choreography & lull polish. |
+| **Act 1** | **Baron von Whiskers** (`boss_zeppelin`) | *Pompous Imperial Dirigible Commander*: Scripted broadsides, diamond gates, boiler lulls, and his colossal screen-filling **Imperial Yarn-Ball** (`"Taste my ball!"`). | **Solo (0 adds)** | **Iterated (v1)** — Enlarged, brisk Giant Yarn-Ball special (`C+` placeholder logged in `DESIGN_BIBLE.md §4.4`), scripted 3-phase choreography & lulls. |
+| **Act 2** | **Arachne von Silk** (`boss_arachne`) | *Crystal Loom Broodmother*: Cavern perch-to-perch silk gliding, odd-aimed silk ribbons & fangs (zero stand-still safe spots), **Crystal Silk-Trap Loom** (gentle 24% slow web zones + wide-aimed 3–5 lane Amethyst Fang Skewer), and intentional Brood Hatch beats. | **Scripted Brood Beat** (Phase 2/3 capped at 2 hatchlings with lull) | **Iterated (v2)** — Softened web slow (`0.76×`), tightened aimed volley coverage across all 3 phases, widened skewer aim clamp; passes `npm run boss-audit`. |
+| **Act 3** | **Ignis von Vulcan** (`boss_ignis`) | *Volcanic Furnace Juggernaut*: Heavy foundry-gantry stance, aimed slag fans & splitting mortars, rolling **Tectonic Caldera** fissure chains, **Vulcan Crucible Meteor Slam** (player-tracked locked anvil crater + kinetic dive plunge + radial shockwave & flanking tremors), and dorsal steam-vent lulls. | **Solo (0 adds)** | **Iterated (v2)** — Replaced duplicate beam with bespoke **Vulcan Crucible Meteor Slam** (`C+` placeholder logged in `DESIGN_BIBLE.md §4.4`), tightened Phase 1 aimed slag fans; passes `npm run boss-audit`. |
+| **Act 4** | **Lord Purr-dition** (`boss_purrdition`) | *Theatrical Crimson Sovereign*: Sole owner of the continuous braided **Crimson Lightning Hose** sweeping beam across all 3 phases, **Bone-Cage Sanctuary Seal** + **Sovereign Crimson Smash** escape combos, and Sovereign Flourish lulls. | **Solo (0 adds)** | **Iterated (v2)** — Unique continuous `crimson_lightning` sweeping Boss Beam (`C+` placeholder), Phase 3 center-lane coverage, Cage+Smash combo, chatter & lulls; passes `npm run boss-audit`. |
 
 ---
 
 ## 8. Pre-Ship Boss Implementation Checklist
 
-Before shipping any boss creation or iteration:
-1. **Identity & No-Clone Audit**: Does this boss play and feel unmistakably distinct from every other Act Boss?
+Before shipping any new boss or boss iteration (Act 1–4 and all future Act 5+ bosses):
+1. **Mandatory Automated Boss Quality Audit (`npm run boss-audit`)**:
+   - **Auto-discovers every boss** registered in `ENEMY_ARCHETYPES` (`handler.isBoss === true`)—future bosses are tested automatically with zero manual registration.
+   - Must exit `0` (**100% PASS**) across all automated gates:
+     - *Stationary Threat (`stationary_threat`)*: Zero stand-still safe spots across all 3 phases & 6 arena positions (regular bullets must threaten stationary players; no `> 5.6s` threat droughts on core spots).
+     - *Special Targeting (`special_targeting`)*: Signature specials must track left vs. right player positioning cleanly (`>= 220px` horizontal response).
+     - *Beam Sweep Quality (`beam_sweep_quality`)*: Any beam special must sweep meaningfully across the arena (`min >= 20°`, `avg >= 28°`).
+     - *Slow Moderation (`slow_moderation`)*: Any player slow zone must stay playable (`slowMult >= 0.68`, `radius <= 125px`).
+     - *Pacing & Lulls (`pacing_and_lulls`)*: Phase transitions purge nearby bullets and enforce breathing lulls; intra-phase lulls exist.
+     - *Death Cleanup & Mobility (`death_cleanup`, `boss_mobility`)*: Clean teardown on defeat; boss actively traverses the arena.
+     - *Cross-Boss Uniqueness (`cross_boss_uniqueness`)*: Zero duplicate exclusive signature special mechanics (e.g., only one boss owns continuous beams, giant screen-filling projectiles, multi-lane silk skewers, or kinetic body dive-slams).
 2. **Telegraph & Hitbox Honesty**: Does every special attack lock its lane/zone fairly (`>= 0.65s–1.25s`) and match its collision radius tightly to its solid visual core (including off-screen despawn margins `>= radius + 24px`)?
-3. **Lulls & Breathing Room**: Are phase shifts (`>= 1.0s` breath + bullet clear) and post-special recovery lulls clearly felt?
-4. **Asset Quality Logged**: Are all new special-attack placeholder or bespoke assets candidly graded in `DESIGN_BIBLE.md §4.4`?
-5. **Simulator Parity & Balance Gate**:
+3. **Asset Quality Logged**: Are all new special-attack placeholder or bespoke assets candidly graded in `DESIGN_BIBLE.md §4.4`?
+4. **Simulator Parity & Balance Gate**:
    - Confirm `scripts/playtest.ts` models any new giant bullets/hazards cleanly (including bot threat-radius awareness and despawn margins).
-   - Run `npm run balance` (100% invariant pass) and `npm run playtest` across the affected Act (`act_matched_b`, `human_casual`, `human_avg`, `human_ace`) to verify fair clear rates, hull tension, and TTK.
+   - Run `npm run boss-audit`, `npm run balance` (100% invariant pass), and `npm run playtest` across the affected Act (`act_matched_b`, `human_casual`, `human_avg`, `human_ace`) to verify fair clear rates, hull tension, and TTK.
+

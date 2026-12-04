@@ -339,3 +339,153 @@ export function renderEnemyHooks(
     ctx.restore();
   }
 }
+
+/**
+ * Procedural Canvas 2D placeholder assets (DESIGN_BIBLE §4.4 Grade C+) for
+ * Ignis von Vulcan's Crucible Magma Beam and Lord Purr-dition's Crimson Lightning Hose.
+ * Solid inner beam boundaries align truthfully with `beam.halfWidth * 0.88` collision.
+ */
+export function renderBossBeams(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.bossBeams.length === 0) return;
+
+  for (let i = 0; i < world.bossBeams.length; i += 1) {
+    const beam = world.bossBeams[i];
+    const fadeIn = Math.min(1, beam.age / 0.08);
+    const fadeOut = Math.min(1, (beam.duration - beam.age) / 0.1);
+    const env = Math.max(0, Math.min(fadeIn, fadeOut));
+    if (env <= 0.02) continue;
+
+    const halfW = beam.halfWidth * env;
+    const len = beam.length;
+    const t = world.totalTime;
+
+    ctx.save();
+    ctx.translate(beam.x, beam.y);
+    ctx.rotate(beam.angle);
+
+    if (beam.style === 'magma_furnace') {
+      // 1. Soft molten atmospheric corona
+      const coronaGrad = ctx.createLinearGradient(0, -halfW * 1.45, 0, halfW * 1.45);
+      coronaGrad.addColorStop(0, 'rgba(234, 88, 12, 0)');
+      coronaGrad.addColorStop(0.22, 'rgba(234, 88, 12, 0.36)');
+      coronaGrad.addColorStop(0.5, 'rgba(251, 146, 60, 0.56)');
+      coronaGrad.addColorStop(0.78, 'rgba(234, 88, 12, 0.36)');
+      coronaGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = coronaGrad;
+      ctx.fillRect(0, -halfW * 1.45, len, halfW * 2.9);
+
+      // 2. Solid furnace plasma column (exact truthful hitbox width)
+      const bodyGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      bodyGrad.addColorStop(0, '#7C2D12');
+      bodyGrad.addColorStop(0.14, '#EA580C');
+      bodyGrad.addColorStop(0.38, '#FBBF24');
+      bodyGrad.addColorStop(0.5, '#FFFBEB');
+      bodyGrad.addColorStop(0.62, '#FBBF24');
+      bodyGrad.addColorStop(0.86, '#EA580C');
+      bodyGrad.addColorStop(1, '#7C2D12');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(0, -halfW * 0.92, len, halfW * 1.84);
+
+      // 3. Dark ink containment rails (1930s gouache crisp edge!)
+      ctx.strokeStyle = '#1C1214';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -halfW * 0.92);
+      ctx.lineTo(len, -halfW * 0.92);
+      ctx.moveTo(0, halfW * 0.92);
+      ctx.lineTo(len, halfW * 0.92);
+      ctx.stroke();
+
+      // 4. Rolling molten slag pressure waves racing down the beam
+      const scroll = (t * 680) % 92;
+      ctx.strokeStyle = 'rgba(255, 251, 235, 0.72)';
+      ctx.lineWidth = 3.0;
+      for (let x = scroll; x < len; x += 92) {
+        ctx.beginPath();
+        ctx.ellipse(x, 0, 14, halfW * 0.68, 0, -Math.PI * 0.55, Math.PI * 0.55);
+        ctx.stroke();
+      }
+
+      // 5. Blinding white-hot center furnace core
+      const corePulse = 0.28 + Math.sin(t * 38) * 0.06;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, -halfW * corePulse, len, halfW * corePulse * 2);
+
+      // 6. Crucible muzzle eruption flare
+      const flareR = halfW * (1.45 + Math.sin(t * 32) * 0.14);
+      const flare = ctx.createRadialGradient(0, 0, flareR * 0.15, 0, 0, flareR);
+      flare.addColorStop(0, '#FFFFFF');
+      flare.addColorStop(0.45, 'rgba(254, 240, 138, 0.92)');
+      flare.addColorStop(0.75, 'rgba(249, 115, 22, 0.58)');
+      flare.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(0, 0, flareR, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // CRIMSON LIGHTNING HOSE (Lord Purr-dition)
+      // 1. Deep crimson atmospheric voltage sheath
+      const sheathGrad = ctx.createLinearGradient(0, -halfW * 1.6, 0, halfW * 1.6);
+      sheathGrad.addColorStop(0, 'rgba(185, 28, 28, 0)');
+      sheathGrad.addColorStop(0.25, 'rgba(220, 38, 38, 0.36)');
+      sheathGrad.addColorStop(0.5, 'rgba(248, 113, 113, 0.68)');
+      sheathGrad.addColorStop(0.75, 'rgba(220, 38, 38, 0.36)');
+      sheathGrad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      ctx.fillStyle = sheathGrad;
+      ctx.fillRect(0, -halfW * 1.6, len, halfW * 3.2);
+
+      // 2. Solid crimson plasma core column
+      const coreGrad = ctx.createLinearGradient(0, -halfW * 0.88, 0, halfW * 0.88);
+      coreGrad.addColorStop(0, 'rgba(127, 29, 29, 0.82)');
+      coreGrad.addColorStop(0.25, '#EF4444');
+      coreGrad.addColorStop(0.5, '#FEF08A');
+      coreGrad.addColorStop(0.75, '#EF4444');
+      coreGrad.addColorStop(1, 'rgba(127, 29, 29, 0.82)');
+      ctx.fillStyle = coreGrad;
+      ctx.fillRect(0, -halfW * 0.88, len, halfW * 1.76);
+
+      // 3. Three braided crackling high-voltage Diablo-style lightning arcs!
+      const stepX = 34;
+      const segs = Math.ceil(len / stepX);
+      const strands = [
+        { color: '#DC2626', width: 4.4, amp: halfW * 0.92, freq: 24, phase: 0 },
+        { color: '#FEF08A', width: 2.8, amp: halfW * 0.66, freq: 34, phase: 2.1 },
+        { color: '#FFFFFF', width: 1.8, amp: halfW * 0.42, freq: 46, phase: 4.3 },
+      ];
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let s = 0; s < strands.length; s += 1) {
+        const st = strands[s];
+        ctx.strokeStyle = st.color;
+        ctx.lineWidth = st.width;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        for (let k = 1; k <= segs; k += 1) {
+          const x = Math.min(len, k * stepX);
+          const jitter =
+            Math.sin(k * 2.7 + t * st.freq + st.phase + i * 3.1) * st.amp * 0.72 +
+            Math.cos(k * 5.1 - t * (st.freq * 0.8) + st.phase) * st.amp * 0.34;
+          ctx.lineTo(x, jitter);
+        }
+        ctx.stroke();
+      }
+
+      // 4. Crackling sovereign muzzle corona
+      const muzzleR = halfW * (1.7 + Math.sin(t * 42) * 0.22);
+      const muzzle = ctx.createRadialGradient(0, 0, 3, 0, 0, muzzleR);
+      muzzle.addColorStop(0, '#FFFFFF');
+      muzzle.addColorStop(0.35, 'rgba(254, 240, 138, 0.94)');
+      muzzle.addColorStop(0.68, 'rgba(220, 38, 38, 0.62)');
+      muzzle.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      ctx.fillStyle = muzzle;
+      ctx.beginPath();
+      ctx.arc(0, 0, muzzleR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}

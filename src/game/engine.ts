@@ -23,6 +23,7 @@ import {
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
 import {
   DamagePlayerFn,
+  updateBossBeams,
   updateEnemyBullets,
   updateEnemyHooks,
   updateLavaFissures,
@@ -340,6 +341,7 @@ export class WinghoundEngine {
     w.runeSeals = [];
     w.webSlowZones = [];
     w.activeHooks = [];
+    w.bossBeams = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
@@ -614,8 +616,6 @@ export class WinghoundEngine {
         w.waveBannerText = `${stage.finaleName} · Lv ${areaLevel}`;
         w.waveBannerTimer = 2.8;
         w.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
-        w.waveSpawnQueue.push({ kind: escortKind, delay: 2.8, edge: 'left' });
-        w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
       } else {
         w.waveBannerText = `Miniboss · ${stage.finaleName} (Lv ${areaLevel})`;
         w.waveBannerTimer = 2.6;
@@ -823,6 +823,7 @@ export class WinghoundEngine {
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
+    updateBossBeams(w, dt, this.damagePlayerBound);
     updateLavaFissures(w, dt, this.damagePlayerBound);
     updateRuneSeals(w, dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);

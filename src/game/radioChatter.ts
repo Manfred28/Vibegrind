@@ -623,6 +623,57 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       ],
     },
   },
+  boss_arachne: {
+    silk_loom_trap: {
+      first: 'Hold still, noisy fly—let me hem your wings!',
+      repeats: [
+        'Tangled in silk, skewered in amethyst—exquisite!',
+        'Stop twitching! You are ruining my crystal embroidery!',
+        'Thread the needle, little pup—if you can!',
+      ],
+    },
+    brood_hatch: {
+      first: 'Rise, my little darlings—snip his tailfeathers!',
+      repeats: [
+        'Dinner bell, hatchlings! Fetch me that biplane!',
+        'Out of the cocoons, kittens—play with the doggy!',
+      ],
+    },
+  },
+  boss_ignis: {
+    crucible_slam: {
+      first: 'Brace for impact, dog-iron! CRUCIBLE METEOR SLAM!',
+      repeats: [
+        'Redline thrusters! Feel the weight of the Iron Anvil!',
+        'Lock the blast crater—nowhere to run, flying terrier!',
+        'Twelve hundred tons of feline foundry fury coming down!',
+      ],
+    },
+    tectonic_caldera: {
+      first: 'The crucible cracks! Watch your paws, pup!',
+      repeats: [
+        'Stomp the anvil—let the caldera roar!',
+        'No safe floor in my forge, flying terrier!',
+      ],
+    },
+  },
+  boss_purrdition: {
+    crimson_lightning: {
+      first: 'Behold the Crimson Hose of Purr-dition! Fry, little hound!',
+      repeats: [
+        'Dance beneath my Crimson Lightning, mortal pup!',
+        'Not even nine lives could dodge this voltage!',
+        'High-voltage damnation—straight from the Sanctum!',
+      ],
+    },
+    bone_cage_smash: {
+      first: 'Trapped in my Bone-Cage—kneel before the Paw of Doom!',
+      repeats: [
+        'Find the emerald gate, little dog—before the sky falls!',
+        'No catnip, no mercy—Sovereign Smash!',
+      ],
+    },
+  },
 };
 
 export function getBossSpecialAttackChatter(

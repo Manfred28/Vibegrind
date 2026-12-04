@@ -364,14 +364,43 @@ class HandicappedPilotAI {
           gateAngle: s.gateAngle ?? 0,
           age: s.age,
         })),
-      bossCorridors: world.enemies
-        .filter((e) => e.telegraphTimer > 0 && (e.bossSpecialRadius ?? 0) >= 60)
-        .map((e) => ({
-          x: e.x,
-          y: e.y + 46,
-          angle: e.telegraphAngle,
-          halfWidth: (e.bossSpecialRadius ?? 118) * 0.95,
-        })),
+      bossCorridors: [
+        ...world.enemies
+          .filter((e) => e.telegraphTimer > 0 && (e.bossSpecialRadius ?? 0) >= 32)
+          .map((e) => ({
+            x: e.x,
+            y: e.y + 44,
+            angle: e.telegraphAngle,
+            halfWidth: (e.bossSpecialRadius ?? 118) * 1.15,
+          })),
+        ...world.enemies.flatMap((e) =>
+          e.telegraphTimer > 0 && e.bossSpecialLanes
+            ? e.bossSpecialLanes.map((laneA) => ({
+                x: e.x,
+                y: e.y + 40,
+                angle: laneA,
+                halfWidth: 24,
+              }))
+            : []
+        ),
+        ...world.bossBeams.flatMap((b) => {
+          const midFutureAngle = b.angle + (b.sweepEndAngle - b.angle) * 0.45;
+          return [
+            {
+              x: b.x,
+              y: b.y,
+              angle: b.angle,
+              halfWidth: b.halfWidth + 24,
+            },
+            {
+              x: b.x,
+              y: b.y,
+              angle: midFutureAngle,
+              halfWidth: b.halfWidth + 18,
+            },
+          ];
+        }),
+      ],
       loot: world.lootDrops.map((d) => ({ x: d.x, y: d.y })),
       holdZone: world.holdZone
         ? {
@@ -641,6 +670,7 @@ function simulateStage(
   world.lavaFissures = [];
   world.runeSeals = [];
   world.webSlowZones = [];
+  world.bossBeams = [];
 
   let outcome: PlaytestStageRecord['outcome'] | null = null;
 
@@ -1041,6 +1071,7 @@ function simulateStage(
     world.lavaFissures = [];
     world.runeSeals = [];
     world.webSlowZones = [];
+    world.bossBeams = [];
     p.webSlowed = false;
     world.flakCooldown = 0;
     world.modifierClearCrateAwarded = false;
@@ -1052,8 +1083,6 @@ function simulateStage(
       const escortKind = biome.regularEnemyKinds[0];
       if (stage.isBossStage) {
         world.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
-        world.waveSpawnQueue.push({ kind: escortKind, delay: 2.8, edge: 'left' });
-        world.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
       } else {
         world.waveSpawnQueue.push({
           kind: stage.finaleEnemyKind,
@@ -1372,6 +1401,42 @@ function simulateStage(
             b.isBoss,
             b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
           );
+        }
+      }
+    }
+
+    // Update Active Boss Beams (Ignis Crucible Furnace Beam & Purr-dition Crimson Lightning Hose)
+    for (let i = world.bossBeams.length - 1; i >= 0; i -= 1) {
+      const beam = world.bossBeams[i];
+      const owner = world.enemies.find((en) => en.id === beam.ownerEnemyId && en.hp > 0);
+      if (!owner) {
+        world.bossBeams.splice(i, 1);
+        continue;
+      }
+      beam.age += dt;
+      if (beam.age >= beam.duration) {
+        world.bossBeams.splice(i, 1);
+        continue;
+      }
+      const t = Math.max(0, Math.min(1, beam.age / Math.max(0.05, beam.duration)));
+      beam.x = owner.x + beam.originOffsetX;
+      beam.y = owner.y + beam.originOffsetY;
+      beam.angle = beam.sweepStartAngle + (beam.sweepEndAngle - beam.sweepStartAngle) * t;
+      const fadeIn = Math.min(1, beam.age / 0.08);
+      const fadeOut = Math.min(1, (beam.duration - beam.age) / 0.08);
+      const widthScale = Math.min(fadeIn, fadeOut);
+      if (widthScale >= 0.45 && p.invulnTimer <= 0) {
+        const dxB = Math.cos(beam.angle);
+        const dyB = Math.sin(beam.angle);
+        const relX = p.x - beam.x;
+        const relY = p.y - beam.y;
+        const proj = Math.max(0, Math.min(beam.length, relX * dxB + relY * dyB));
+        const cx = beam.x + dxB * proj;
+        const cy = beam.y + dyB * proj;
+        const distSq = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
+        const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
+        if (distSq <= hitR * hitR) {
+          damagePlayer(beam.damage, beam.accuracy, true, true, beam.style);
         }
       }
     }

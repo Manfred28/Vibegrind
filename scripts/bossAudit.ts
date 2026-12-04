@@ -1,0 +1,843 @@
+import { ENEMY_ARCHETYPES } from '../src/game/enemyRegistry';
+import {
+  ENEMY_BULLET_CAP,
+  EnemyKind,
+  EnemyUnit,
+  EngineWorldState,
+  PLAYER_HITBOX_RADIUS,
+  WORLD_H,
+  WORLD_W,
+  createInitialWorldState,
+} from '../src/game/engineState';
+import {
+  updateBossBeams,
+  updateEnemyBullets,
+  updateEnemyHooks,
+  updateLavaFissures,
+  updateRuneSeals,
+  updateWebSlowZones,
+} from '../src/game/engine/hazardsSystem';
+import { getCanonicalEnemyHp } from '../src/game/progression';
+import type { EnemyArchetypeHandler, EnemyBehaviorContext } from '../src/game/enemies/types';
+
+// ==================== DETERMINISTIC SEEDED PRNG ====================
+
+function installSeededRandom(seed: number): () => void {
+  const original = Math.random;
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return () => {
+    Math.random = original;
+  };
+}
+
+// ==================== BOSS SIMULATION HARNESS ====================
+
+interface BossAuditCheck {
+  id: string;
+  bossKind: string;
+  passed: boolean;
+  summary: string;
+  detail: string;
+}
+
+interface BossFeatureVector {
+  bossKind: EnemyKind;
+  usesBossBeam: boolean;
+  usesGiantProjectile: boolean;
+  usesWebSlowZones: boolean;
+  usesMultiLaneSkewer: boolean;
+  usesLavaFissures: boolean;
+  usesBoneCageOrSmash: boolean;
+  usesBodyDiveSlam: boolean;
+  usesWaveBullets: boolean;
+  spawnsAdds: boolean;
+}
+
+interface SimulationStats {
+  totalHits: number;
+  regularBulletHits: number;
+  maxDryGapSec: number;
+  hitsBySource: Record<string, number>;
+  specialThreatXs: number[];
+  specialMinDistToPlayer: number;
+  beamSweepDegs: number[];
+  minWebSlowMult: number;
+  maxWebRadius: number;
+  maxBossY: number;
+  minBossX: number;
+  maxBossX: number;
+  sawIntraPhaseLull: boolean;
+  maxIntraPhaseLull: number;
+  sawGiantProjectile: boolean;
+  sawBossBeam: boolean;
+  sawWebZones: boolean;
+  sawMultiLaneSkewer: boolean;
+  sawLavaFissures: boolean;
+  sawBoneCageOrSmash: boolean;
+  sawBodyDiveSlam: boolean;
+  sawWaveBullets: boolean;
+  spawnedAddsCount: number;
+}
+
+function getBossAreaLevel(kind: EnemyKind): number {
+  if (kind === 'boss_zeppelin') return 10;
+  if (kind === 'boss_arachne') return 20;
+  if (kind === 'boss_ignis') return 30;
+  if (kind === 'boss_purrdition') return 40;
+  return 50;
+}
+
+function spawnBossIntoWorld(
+  world: EngineWorldState,
+  handler: EnemyArchetypeHandler,
+  level: number
+): EnemyUnit {
+  const init = handler.initSpawn({ world, edge: 'top' });
+  const maxHp = getCanonicalEnemyHp(handler.kind, level, false, false);
+  const boss: EnemyUnit = {
+    id: world.nextEnemyId++,
+    kind: handler.kind,
+    radius: handler.getRadius(false, false),
+    hp: maxHp,
+    maxHp,
+    level,
+    scoreValue: handler.getScoreValue(false, false),
+    fireCooldown: handler.getInitialFireCooldown(),
+    stateTimer: 0,
+    phase: 1,
+    angle: Math.PI / 2,
+    spiralAngle: 0,
+    orbitDir: 1,
+    hitFlash: 0,
+    igniteDps: 0,
+    igniteTimer: 0,
+    igniteTickAccum: 0,
+    napalmTickAccum: 0,
+    scorchedTimer: 0,
+    scorchedBonus: 0,
+    sunderTimer: 0,
+    sunderBonus: 0,
+    isElite: false,
+    dropChance: 1,
+    telegraphTimer: 0,
+    telegraphAngle: Math.PI / 2,
+    ...init,
+  };
+  world.enemies.push(boss);
+  return boss;
+}
+
+function makeBehaviorCtx(
+  world: EngineWorldState,
+  level: number,
+  onAddSpawned?: () => void
+): EnemyBehaviorContext {
+  return {
+    world,
+    spawnEnemy: (kind, isElite = false, edge = 'top', forcedPos, isMiniboss = false) => {
+      const h = ENEMY_ARCHETYPES[kind];
+      if (!h) return;
+      onAddSpawned?.();
+      const init = h.initSpawn({ world, edge, forcedPos });
+      const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+      world.enemies.push({
+        id: world.nextEnemyId++,
+        kind,
+        radius: h.getRadius(isElite, isMiniboss),
+        hp,
+        maxHp: hp,
+        level,
+        scoreValue: h.getScoreValue(isElite, isMiniboss),
+        fireCooldown: h.getInitialFireCooldown(),
+        stateTimer: 0,
+        phase: 1,
+        angle: Math.PI / 2,
+        spiralAngle: 0,
+        orbitDir: Math.random() < 0.5 ? 1 : -1,
+        hitFlash: 0,
+        igniteDps: 0,
+        igniteTimer: 0,
+        igniteTickAccum: 0,
+        napalmTickAccum: 0,
+        scorchedTimer: 0,
+        scorchedBonus: 0,
+        sunderTimer: 0,
+        sunderBonus: 0,
+        isElite,
+        isMiniboss,
+        dropChance: 0,
+        telegraphTimer: 0,
+        telegraphAngle: Math.PI / 2,
+        ...init,
+      });
+    },
+    spawnPhysicalLoot: () => {},
+  };
+}
+
+function runBossScenario(
+  handler: EnemyArchetypeHandler,
+  phase: 1 | 2 | 3,
+  playerPos: { x: number; y: number },
+  durationSec: number,
+  seed: number
+): SimulationStats {
+  const restore = installSeededRandom(seed);
+  try {
+    const world = createInitialWorldState();
+    const level = getBossAreaLevel(handler.kind);
+    const boss = spawnBossIntoWorld(world, handler, level);
+
+    world.player.x = playerPos.x;
+    world.player.y = playerPos.y;
+    world.player.vx = 0;
+    world.player.vy = 0;
+    world.player.invulnTimer = 0;
+
+    // Set boss into the requested phase cleanly right after settling in
+    const targetHpRatio = phase === 1 ? 0.95 : phase === 2 ? 0.55 : 0.22;
+    boss.hp = Math.max(1, Math.round(boss.maxHp * targetHpRatio));
+    boss.phase = phase;
+    boss.y = Math.max(boss.y, 130); // Start settled in combat range
+    boss.fireCooldown = 0.2;
+
+    const stats: SimulationStats = {
+      totalHits: 0,
+      regularBulletHits: 0,
+      maxDryGapSec: 0,
+      hitsBySource: {},
+      specialThreatXs: [],
+      specialMinDistToPlayer: Number.POSITIVE_INFINITY,
+      beamSweepDegs: [],
+      minWebSlowMult: 1,
+      maxWebRadius: 0,
+      maxBossY: boss.y,
+      minBossX: boss.x,
+      maxBossX: boss.x,
+      sawIntraPhaseLull: false,
+      maxIntraPhaseLull: 0,
+      sawGiantProjectile: false,
+      sawBossBeam: false,
+      sawWebZones: false,
+      sawMultiLaneSkewer: false,
+      sawLavaFissures: false,
+      sawBoneCageOrSmash: false,
+      sawBodyDiveSlam: false,
+      sawWaveBullets: false,
+      spawnedAddsCount: 0,
+    };
+
+    const ctx = makeBehaviorCtx(world, level, () => {
+      stats.spawnedAddsCount += 1;
+    });
+
+    const seenBeams = new Set<object>();
+    const seenFissures = new Set<object>();
+    const seenSeals = new Set<object>();
+    const seenWebs = new Set<object>();
+    let prevSpecialTelegraphActive = false;
+    let prevDiveY = boss.y;
+    let timeSinceLastHit = 0;
+
+    const recordHit = (
+      _dmg: number,
+      _acc: number,
+      _isBossAttack?: boolean,
+      _isHeavy?: boolean,
+      source?: string
+    ) => {
+      if (world.player.invulnTimer > 0) return;
+      stats.totalHits += 1;
+      timeSinceLastHit = 0;
+      const key = source ?? 'unknown';
+      stats.hitsBySource[key] = (stats.hitsBySource[key] ?? 0) + 1;
+      const isRegularBullet =
+        (key.startsWith('bullet_') || key.startsWith('boss_')) &&
+        key !== 'boss_giant_yarn_ball' &&
+        key !== 'bullet_giant_yarn_ball' &&
+        key !== 'boss_body_collision' &&
+        (boss.burstShotsLeft ?? 0) === 0;
+      if (isRegularBullet) {
+        stats.regularBulletHits += 1;
+      }
+      // Short debounce so each distinct pattern hit counts cleanly without per-frame spam
+      world.player.invulnTimer = 0.35;
+    };
+
+    const dt = 1 / 60;
+    const steps = Math.round(durationSec / dt);
+
+    for (let s = 0; s < steps; s += 1) {
+      world.totalTime += dt;
+      timeSinceLastHit += dt;
+      // Ignore initial 2.2s bullet travel ramp-up when measuring mid-fight AFK drought
+      if (world.totalTime >= 2.2) {
+        stats.maxDryGapSec = Math.max(stats.maxDryGapSec, timeSinceLastHit);
+      }
+      if (world.player.invulnTimer > 0) {
+        world.player.invulnTimer = Math.max(0, world.player.invulnTimer - dt);
+      }
+
+      // Pin stationary player (undo hook pulls so stationary probe measures pure threat)
+      world.player.x = playerPos.x;
+      world.player.y = playerPos.y;
+      world.player.vx = 0;
+      world.player.vy = 0;
+
+      // Update enemies
+      for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
+        const e = world.enemies[i];
+        e.stateTimer += dt;
+        const h = ENEMY_ARCHETYPES[e.kind];
+        const ang = Math.atan2(world.player.y - e.y, world.player.x - e.x);
+        const res = h.update(e, ctx, dt, ang, false, true);
+        if (res === 'remove') {
+          world.enemies.splice(i, 1);
+        }
+      }
+
+      // Track boss position, lulls, and dive-slams
+      stats.minBossX = Math.min(stats.minBossX, boss.x);
+      stats.maxBossX = Math.max(stats.maxBossX, boss.x);
+      stats.maxBossY = Math.max(stats.maxBossY, boss.y);
+
+      if ((boss.bossLullTimer ?? 0) > 0) {
+        stats.sawIntraPhaseLull = true;
+        stats.maxIntraPhaseLull = Math.max(stats.maxIntraPhaseLull, boss.bossLullTimer ?? 0);
+      }
+
+      // Detect boss physical dive-slam (boss dives below upper arena into player airspace)
+      if (boss.y >= 320) {
+        stats.sawBodyDiveSlam = true;
+        if (prevDiveY < 320) {
+          stats.specialThreatXs.push(boss.x);
+          const d = Math.hypot(boss.x - playerPos.x, boss.y - playerPos.y);
+          stats.specialMinDistToPlayer = Math.min(stats.specialMinDistToPlayer, d);
+        }
+      }
+      prevDiveY = boss.y;
+
+      // Body collision damage check (same as engine.ts)
+      if (handler.dealsBodyCollisionDamage && world.player.invulnTimer <= 0) {
+        const dx = world.player.x - boss.x;
+        const dy = world.player.y - boss.y;
+        const hitR = boss.radius * 0.85 + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          recordHit(30, 400, true, true, 'boss_body_collision');
+        }
+      }
+
+      // Observe multi-lane skewer telegraphs (e.g., Arachne)
+      const laneTelegraphActive =
+        boss.telegraphTimer > 0 && (boss.bossSpecialLanes?.length ?? 0) >= 3;
+      if (laneTelegraphActive) {
+        stats.sawMultiLaneSkewer = true;
+        if (!prevSpecialTelegraphActive && boss.bossSpecialLanes) {
+          // Project each lane to player's Y row to measure aiming accuracy
+          const prowX = boss.x;
+          const prowY = boss.y + 40;
+          const dyToP = Math.max(40, playerPos.y - prowY);
+          const centerLane = boss.bossSpecialLanes[Math.floor(boss.bossSpecialLanes.length / 2)];
+          if (Math.sin(centerLane) > 0.08) {
+            const hitX = prowX + (Math.cos(centerLane) / Math.sin(centerLane)) * dyToP;
+            stats.specialThreatXs.push(hitX);
+            stats.specialMinDistToPlayer = Math.min(
+              stats.specialMinDistToPlayer,
+              Math.abs(hitX - playerPos.x)
+            );
+          }
+        }
+      }
+      prevSpecialTelegraphActive = laneTelegraphActive;
+
+      // Observe giant bullets & wave bullets
+      for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+        const b = world.enemyBullets[i];
+        if (!b.active) continue;
+        if (b.radius >= 90) {
+          stats.sawGiantProjectile = true;
+          // Track freshly spawned giant projectile crossing player's Y plane
+          if (b.waveAge === 0 && b.vy > 10) {
+            const tToP = Math.max(0, (playerPos.y - b.y) / b.vy);
+            const projX = b.x + b.vx * tToP;
+            stats.specialThreatXs.push(projX);
+            stats.specialMinDistToPlayer = Math.min(
+              stats.specialMinDistToPlayer,
+              Math.abs(projX - playerPos.x)
+            );
+          }
+        }
+        if ((b.waveAmp ?? 0) > 0) {
+          stats.sawWaveBullets = true;
+        }
+      }
+
+      // Observe newly spawned BossBeams
+      for (const beam of world.bossBeams) {
+        stats.sawBossBeam = true;
+        if (!seenBeams.has(beam)) {
+          seenBeams.add(beam);
+          const sweepDeg = Math.abs(beam.sweepEndAngle - beam.sweepStartAngle) * (180 / Math.PI);
+          stats.beamSweepDegs.push(sweepDeg);
+          const midA = (beam.sweepStartAngle + beam.sweepEndAngle) * 0.5;
+          if (Math.sin(midA) > 0.08) {
+            const dyToP = Math.max(40, playerPos.y - beam.y);
+            const hitX = beam.x + (Math.cos(midA) / Math.sin(midA)) * dyToP;
+            stats.specialThreatXs.push(hitX);
+            stats.specialMinDistToPlayer = Math.min(
+              stats.specialMinDistToPlayer,
+              Math.abs(hitX - playerPos.x)
+            );
+          }
+        }
+      }
+
+      // Observe newly spawned WebSlowZones
+      for (const z of world.webSlowZones) {
+        stats.sawWebZones = true;
+        if (!seenWebs.has(z)) {
+          seenWebs.add(z);
+          stats.minWebSlowMult = Math.min(stats.minWebSlowMult, z.slowMult);
+          stats.maxWebRadius = Math.max(stats.maxWebRadius, z.radius);
+        }
+      }
+
+      // Observe newly spawned LavaFissures
+      for (const f of world.lavaFissures) {
+        stats.sawLavaFissures = true;
+        if (!seenFissures.has(f)) {
+          seenFissures.add(f);
+          stats.specialThreatXs.push(f.x);
+          const d = Math.hypot(f.x - playerPos.x, f.y - playerPos.y);
+          stats.specialMinDistToPlayer = Math.min(stats.specialMinDistToPlayer, d);
+        }
+      }
+
+      // Observe newly spawned RuneSeals (Bone-Cage / Crimson Smash)
+      for (const rs of world.runeSeals) {
+        if (rs.isBoneCage || rs.isCrimsonSmash) {
+          stats.sawBoneCageOrSmash = true;
+        }
+        if (!seenSeals.has(rs)) {
+          seenSeals.add(rs);
+          stats.specialThreatXs.push(rs.x);
+          const d = Math.hypot(rs.x - playerPos.x, rs.y - playerPos.y);
+          stats.specialMinDistToPlayer = Math.min(stats.specialMinDistToPlayer, d);
+        }
+      }
+
+      // Step canonical engine hazard & bullet systems
+      updateWebSlowZones(world, dt);
+      updateEnemyBullets(world, dt, recordHit);
+      updateLavaFissures(world, dt, recordHit);
+      updateRuneSeals(world, dt, recordHit);
+      updateEnemyHooks(world, dt, recordHit);
+      updateBossBeams(world, dt, recordHit);
+    }
+
+    return stats;
+  } finally {
+    restore();
+  }
+}
+
+// ==================== PHASE TRANSITION & DEATH AUDIT ====================
+
+function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
+  phaseOk: boolean;
+  phaseDetail: string;
+  deathOk: boolean;
+  deathDetail: string;
+} {
+  const restore = installSeededRandom(101);
+  try {
+    const world = createInitialWorldState();
+    const level = getBossAreaLevel(handler.kind);
+    const boss = spawnBossIntoWorld(world, handler, level);
+    boss.y = 148;
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = 560;
+    const ctx = makeBehaviorCtx(world, level);
+
+    // Put a couple of enemy bullets right next to the player to verify purgation
+    const seedNearbyBullets = () => {
+      for (let i = 0; i < 4; i += 1) {
+        const b = world.enemyBullets[i];
+        b.active = true;
+        b.x = world.player.x + (i - 1.5) * 30;
+        b.y = world.player.y - 40;
+        b.vx = 0;
+        b.vy = 100;
+        b.radius = 6;
+        b.waveAge = 0;
+        b.lifetime = 5;
+      }
+    };
+
+    const countNearPlayer = () => {
+      let n = 0;
+      for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+        const b = world.enemyBullets[i];
+        if (!b.active) continue;
+        if (Math.hypot(b.x - world.player.x, b.y - world.player.y) < 180) n += 1;
+      }
+      return n;
+    };
+
+    // Trigger Phase 1 -> 2
+    seedNearbyBullets();
+    boss.hp = Math.round(boss.maxHp * 0.62);
+    handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p2Phase = boss.phase;
+    const p2Lull = boss.bossLullTimer ?? 0;
+    const p2NearAfter = countNearPlayer();
+
+    // Trigger Phase 2 -> 3
+    seedNearbyBullets();
+    boss.hp = Math.round(boss.maxHp * 0.28);
+    handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p3Phase = boss.phase;
+    const p3Lull = boss.bossLullTimer ?? 0;
+    const p3NearAfter = countNearPlayer();
+
+    const phaseOk =
+      p2Phase === 2 &&
+      p3Phase === 3 &&
+      p2NearAfter === 0 &&
+      p3NearAfter === 0 &&
+      p2Lull >= 0.8 &&
+      p3Lull >= 0.8;
+    const phaseDetail = `P2=${p2Phase}(lull=${p2Lull.toFixed(2)}s, nearLeft=${p2NearAfter}), P3=${p3Phase}(lull=${p3Lull.toFixed(2)}s, nearLeft=${p3NearAfter})`;
+
+    // Seed hazards & verify onDeath cleans them up
+    seedNearbyBullets();
+    world.bossBeams.push({
+      ownerEnemyId: boss.id,
+      style: 'crimson_lightning',
+      originOffsetX: 0,
+      originOffsetY: 40,
+      x: boss.x,
+      y: boss.y + 40,
+      angle: Math.PI / 2,
+      length: 800,
+      halfWidth: 20,
+      age: 0,
+      duration: 1,
+      sweepStartAngle: 1.2,
+      sweepEndAngle: 1.8,
+      damage: 20,
+      accuracy: 350,
+    });
+    boss.hp = 0;
+    handler.onDeath?.(boss, ctx);
+    updateBossBeams(world, 1 / 60, () => {});
+
+    const remainingBeams = world.bossBeams.filter((b) => b.ownerEnemyId === boss.id).length;
+    const remainingBullets = countNearPlayer();
+    const remainingHazards =
+      world.lavaFissures.length + world.webSlowZones.length + world.runeSeals.length;
+    const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
+    const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
+
+    return { phaseOk, phaseDetail, deathOk, deathDetail };
+  } finally {
+    restore();
+  }
+}
+
+// ==================== MAIN AUDIT RUNNER ====================
+
+function main(): void {
+  const bosses = Object.values(ENEMY_ARCHETYPES).filter((h) => h.isBoss);
+  if (bosses.length === 0) {
+    console.error('[BossAudit] No bosses registered in ENEMY_ARCHETYPES!');
+    process.exit(1);
+  }
+
+  console.log(`\n=== Winghound Automated Boss Quality Audit (${bosses.length} bosses auto-discovered) ===\n`);
+
+  const checks: BossAuditCheck[] = [];
+  const featureVectors: BossFeatureVector[] = [];
+
+  const stationarySpots = [
+    { name: 'center', x: WORLD_W * 0.5, y: 560 },
+    { name: 'bottom-center', x: WORLD_W * 0.5, y: 650 },
+    { name: 'mid-left', x: 260, y: 560 },
+    { name: 'mid-right', x: WORLD_W - 260, y: 560 },
+    { name: 'far-left', x: 115, y: 610 },
+    { name: 'far-right', x: WORLD_W - 115, y: 610 },
+  ];
+
+  for (const boss of bosses) {
+    const vector: BossFeatureVector = {
+      bossKind: boss.kind,
+      usesBossBeam: false,
+      usesGiantProjectile: false,
+      usesWebSlowZones: false,
+      usesMultiLaneSkewer: false,
+      usesLavaFissures: false,
+      usesBoneCageOrSmash: false,
+      usesBodyDiveSlam: false,
+      usesWaveBullets: false,
+      spawnsAdds: false,
+    };
+
+    // 1. Stationary-Player Threat Check ("Can you dodge without moving?")
+    const deadSafeSpots: string[] = [];
+    const regularDeadSpots: string[] = [];
+    const longDroughtSpots: string[] = [];
+    let totalStationaryHits = 0;
+    let totalRegularHits = 0;
+    let centerMinHits = Number.POSITIVE_INFINITY;
+    let worstDryGap = 0;
+    let minSlowMult = 1;
+    let maxWebRadius = 0;
+    const allBeamSweeps: number[] = [];
+    let maxIntraPhaseLull = 0;
+    let bestXSpan = 0;
+
+    for (const phase of [1, 2, 3] as const) {
+      for (const spot of stationarySpots) {
+        const res = runBossScenario(boss, phase, spot, 14.0, 42 + phase * 13);
+        totalStationaryHits += res.totalHits;
+        totalRegularHits += res.regularBulletHits;
+        if (spot.name === 'center' || spot.name === 'bottom-center') {
+          centerMinHits = Math.min(centerMinHits, res.totalHits);
+        }
+        if (res.totalHits === 0) {
+          deadSafeSpots.push(`P${phase}@${spot.name}`);
+        }
+        if (
+          (spot.name === 'center' ||
+            spot.name === 'bottom-center' ||
+            spot.name === 'mid-left' ||
+            spot.name === 'mid-right') &&
+          res.regularBulletHits === 0
+        ) {
+          regularDeadSpots.push(`P${phase}@${spot.name}`);
+        }
+        worstDryGap = Math.max(worstDryGap, res.maxDryGapSec);
+        if (
+          (spot.name === 'center' ||
+            spot.name === 'bottom-center' ||
+            spot.name === 'mid-left' ||
+            spot.name === 'mid-right') &&
+          res.maxDryGapSec > 5.6
+        ) {
+          longDroughtSpots.push(`P${phase}@${spot.name}(${res.maxDryGapSec.toFixed(1)}s)`);
+        }
+        minSlowMult = Math.min(minSlowMult, res.minWebSlowMult);
+        maxWebRadius = Math.max(maxWebRadius, res.maxWebRadius);
+        allBeamSweeps.push(...res.beamSweepDegs);
+        maxIntraPhaseLull = Math.max(maxIntraPhaseLull, res.maxIntraPhaseLull);
+        bestXSpan = Math.max(bestXSpan, res.maxBossX - res.minBossX);
+
+        vector.usesBossBeam ||= res.sawBossBeam;
+        vector.usesGiantProjectile ||= res.sawGiantProjectile;
+        vector.usesWebSlowZones ||= res.sawWebZones;
+        vector.usesMultiLaneSkewer ||= res.sawMultiLaneSkewer;
+        vector.usesLavaFissures ||= res.sawLavaFissures;
+        vector.usesBoneCageOrSmash ||= res.sawBoneCageOrSmash;
+        vector.usesBodyDiveSlam ||= res.sawBodyDiveSlam;
+        vector.usesWaveBullets ||= res.sawWaveBullets;
+        vector.spawnsAdds ||= res.spawnedAddsCount > 0;
+      }
+    }
+
+    featureVectors.push(vector);
+
+    const avgHitsPerWindow = totalStationaryHits / (stationarySpots.length * 3);
+    const avgRegularHits = totalRegularHits / (stationarySpots.length * 3);
+    const stationaryPass =
+      deadSafeSpots.length === 0 &&
+      regularDeadSpots.length === 0 &&
+      longDroughtSpots.length === 0 &&
+      centerMinHits >= 2 &&
+      avgHitsPerWindow >= 2.0 &&
+      avgRegularHits >= 1.5;
+    checks.push({
+      id: 'stationary_threat',
+      bossKind: boss.kind,
+      passed: stationaryPass,
+      summary: 'No AFK/Stand-Still Safe Spots or Long Hit Droughts (3 phases × 6 spots)',
+      detail: stationaryPass
+        ? `avgHits=${avgHitsPerWindow.toFixed(1)}/14s (reg=${avgRegularHits.toFixed(1)}), worstDry=${worstDryGap.toFixed(1)}s, 0 safe-spots`
+        : `avgHits=${avgHitsPerWindow.toFixed(1)}/14s (reg=${avgRegularHits.toFixed(1)}), dead=[${deadSafeSpots.join(', ')}], regularMiss=[${regularDeadSpots.join(', ')}], droughts=[${longDroughtSpots.join(', ')}]`,
+    });
+
+    // 2. Signature Special Player-Tracking Check (Left vs Right)
+    const leftP1 = runBossScenario(boss, 1, { x: 210, y: 550 }, 15.0, 201);
+    const rightP1 = runBossScenario(boss, 1, { x: WORLD_W - 210, y: 550 }, 15.0, 201);
+    const leftP3 = runBossScenario(boss, 3, { x: 210, y: 550 }, 15.0, 301);
+    const rightP3 = runBossScenario(boss, 3, { x: WORLD_W - 210, y: 550 }, 15.0, 301);
+
+    const leftXs = [...leftP1.specialThreatXs, ...leftP3.specialThreatXs];
+    const rightXs = [...rightP1.specialThreatXs, ...rightP3.specialThreatXs];
+    const mean = (arr: number[]) =>
+      arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : WORLD_W * 0.5;
+    const meanLeftX = mean(leftXs);
+    const meanRightX = mean(rightXs);
+    const trackingShift = meanRightX - meanLeftX;
+    const bestLeftDist = Math.min(leftP1.specialMinDistToPlayer, leftP3.specialMinDistToPlayer);
+    const bestRightDist = Math.min(rightP1.specialMinDistToPlayer, rightP3.specialMinDistToPlayer);
+
+    const trackingPass =
+      leftXs.length > 0 &&
+      rightXs.length > 0 &&
+      trackingShift >= 220 &&
+      bestLeftDist <= 140 &&
+      bestRightDist <= 140;
+    checks.push({
+      id: 'special_targeting',
+      bossKind: boss.kind,
+      passed: trackingPass,
+      summary: 'Signature Special Targets Player Position (Left vs Right)',
+      detail: `leftMeanX=${Math.round(meanLeftX)} (minDist=${Math.round(bestLeftDist)}px), rightMeanX=${Math.round(meanRightX)} (minDist=${Math.round(bestRightDist)}px), shift=${Math.round(trackingShift)}px`,
+    });
+
+    // 3. Beam Sweep Quality Check (only for bosses that fire continuous BossBeams)
+    if (vector.usesBossBeam) {
+      const avgSweepDeg =
+        allBeamSweeps.length > 0
+          ? allBeamSweeps.reduce((a, b) => a + b, 0) / allBeamSweeps.length
+          : 0;
+      const minSweepDeg = allBeamSweeps.length > 0 ? Math.min(...allBeamSweeps) : 0;
+      const beamPass = avgSweepDeg >= 28 && minSweepDeg >= 20;
+      checks.push({
+        id: 'beam_sweep_quality',
+        bossKind: boss.kind,
+        passed: beamPass,
+        summary: 'Continuous Beam Sweeps Meaningfully (min >= 20°, avg >= 28°)',
+        detail: `minSweep=${minSweepDeg.toFixed(1)}°, avgSweep=${avgSweepDeg.toFixed(1)}° (${allBeamSweeps.length} casts)`,
+      });
+    }
+
+    // 4. Slow Moderation Check (prevents overly punishing molasses slow zones)
+    if (vector.usesWebSlowZones) {
+      const slowPass = minSlowMult >= 0.68 && maxWebRadius <= 125;
+      checks.push({
+        id: 'slow_moderation',
+        bossKind: boss.kind,
+        passed: slowPass,
+        summary: 'Slow Zones Stay Playable (slowMult >= 0.68, radius <= 125px)',
+        detail: `minSlowMult=${minSlowMult.toFixed(2)} (${Math.round((1 - minSlowMult) * 100)}% slow), maxRadius=${maxWebRadius}px`,
+      });
+    }
+
+    // 5. Phase Transitions, Lulls & Death Cleanup
+    const lifecycle = testPhaseTransitionsAndDeath(boss);
+    const lullOk = lifecycle.phaseOk && maxIntraPhaseLull >= 0.75;
+    checks.push({
+      id: 'pacing_and_lulls',
+      bossKind: boss.kind,
+      passed: lullOk,
+      summary: 'Phase Shifts Purge Bullets + Breathing Lulls Present',
+      detail: `${lifecycle.phaseDetail}, maxCycleLull=${maxIntraPhaseLull.toFixed(2)}s`,
+    });
+
+    checks.push({
+      id: 'death_cleanup',
+      bossKind: boss.kind,
+      passed: lifecycle.deathOk,
+      summary: 'Clean Hazard & Bullet Cleanup on Boss Death',
+      detail: lifecycle.deathDetail,
+    });
+
+    // 6. Boss Mobility / Arena Presence
+    const mobilityPass = bestXSpan >= 120;
+    checks.push({
+      id: 'boss_mobility',
+      bossKind: boss.kind,
+      passed: mobilityPass,
+      summary: 'Active Arena Presence (horizontal travel >= 120px)',
+      detail: `xSpan=${Math.round(bestXSpan)}px`,
+    });
+  }
+
+  // 7. Cross-Boss Mechanic Uniqueness (Anti-Clone Gate!)
+  const exclusiveSpecials: Array<{
+    key: keyof BossFeatureVector;
+    label: string;
+  }> = [
+    { key: 'usesBossBeam', label: 'Continuous Boss Beam' },
+    { key: 'usesGiantProjectile', label: 'Giant Screen-Filling Projectile' },
+    { key: 'usesMultiLaneSkewer', label: 'Multi-Lane Telegraphed Skewer' },
+    { key: 'usesBodyDiveSlam', label: 'Physical Boss Dive-Slam' },
+  ];
+
+  const duplicateSpecials: string[] = [];
+  for (const spec of exclusiveSpecials) {
+    const owners = featureVectors.filter((v) => Boolean(v[spec.key])).map((v) => v.bossKind);
+    if (owners.length > 1) {
+      duplicateSpecials.push(`${spec.label} shared by [${owners.join(' + ')}]`);
+    }
+  }
+
+  // Pairwise Jaccard similarity check across all boss mechanic vectors
+  const featureKeys: Array<keyof Omit<BossFeatureVector, 'bossKind'>> = [
+    'usesBossBeam',
+    'usesGiantProjectile',
+    'usesWebSlowZones',
+    'usesMultiLaneSkewer',
+    'usesLavaFissures',
+    'usesBoneCageOrSmash',
+    'usesBodyDiveSlam',
+    'usesWaveBullets',
+    'spawnsAdds',
+  ];
+  const highOverlapPairs: string[] = [];
+  for (let i = 0; i < featureVectors.length; i += 1) {
+    for (let j = i + 1; j < featureVectors.length; j += 1) {
+      const a = featureVectors[i];
+      const b = featureVectors[j];
+      let inter = 0;
+      let union = 0;
+      for (const k of featureKeys) {
+        if (a[k] && b[k]) inter += 1;
+        if (a[k] || b[k]) union += 1;
+      }
+      const jaccard = union > 0 ? inter / union : 0;
+      if (jaccard >= 0.65) {
+        highOverlapPairs.push(`${a.bossKind}↔${b.bossKind} (${Math.round(jaccard * 100)}%)`);
+      }
+    }
+  }
+
+  const uniquenessPass = duplicateSpecials.length === 0 && highOverlapPairs.length === 0;
+  checks.push({
+    id: 'cross_boss_uniqueness',
+    bossKind: 'ALL_BOSSES',
+    passed: uniquenessPass,
+    summary: 'Zero Duplicate Signature Specials & Distinct Mechanic Fingerprints',
+    detail: uniquenessPass
+      ? featureVectors
+          .map((v) => {
+            const active = featureKeys.filter((k) => v[k]);
+            return `${v.bossKind}=[${active.join(',')}]`;
+          })
+          .join(' | ')
+      : `duplicates=[${duplicateSpecials.join('; ')}], highOverlap=[${highOverlapPairs.join('; ')}]`,
+  });
+
+  // Print formatted results
+  let failed = 0;
+  for (const c of checks) {
+    const tag = c.passed ? 'PASS' : 'FAIL';
+    if (!c.passed) failed += 1;
+    console.log(`  [${tag}] (${c.bossKind}) ${c.summary} — ${c.detail}`);
+  }
+
+  console.log(`\nBoss Quality Audit: ${checks.length - failed}/${checks.length} checks passed.`);
+  if (failed > 0) {
+    console.error(`[BossAudit] ${failed} quality issue(s) detected!`);
+    process.exit(1);
+  }
+}
+
+main();

@@ -8,6 +8,7 @@ import {
   spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFloatingText,
+  spawnParticle,
   WORLD_H,
   WORLD_W,
 } from '../engineState';
@@ -356,6 +357,77 @@ export function updateEnemyHooks(
         h.x += (dxO / distO) * retractStep;
         h.y += (dyO / distO) * retractStep;
       }
+    }
+  }
+}
+
+export function updateBossBeams(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.bossBeams.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.bossBeams.length - 1; i >= 0; i -= 1) {
+    const beam = world.bossBeams[i];
+    const owner = world.enemies.find((e) => e.id === beam.ownerEnemyId && e.hp > 0);
+    if (!owner) {
+      world.bossBeams.splice(i, 1);
+      continue;
+    }
+
+    beam.age += dt;
+    if (beam.age >= beam.duration) {
+      world.bossBeams.splice(i, 1);
+      continue;
+    }
+
+    const t = Math.max(0, Math.min(1, beam.age / Math.max(0.05, beam.duration)));
+    beam.x = owner.x + beam.originOffsetX;
+    beam.y = owner.y + beam.originOffsetY;
+    beam.angle = beam.sweepStartAngle + (beam.sweepEndAngle - beam.sweepStartAngle) * t;
+
+    const dxB = Math.cos(beam.angle);
+    const dyB = Math.sin(beam.angle);
+
+    // Ambient plasma/magma sparks shedding along the live beam
+    if (Math.random() < dt * 28) {
+      const dist = 36 + Math.random() * Math.min(beam.length - 40, 620);
+      const side = (Math.random() - 0.5) * 2 * beam.halfWidth;
+      const sx = beam.x + dxB * dist - dyB * side;
+      const sy = beam.y + dyB * dist + dxB * side;
+      spawnParticle(
+        world,
+        sx,
+        sy,
+        dxB * 140 + (Math.random() - 0.5) * 90,
+        dyB * 140 + (Math.random() - 0.5) * 90,
+        beam.style === 'magma_furnace' ? 3.2 : 2.6,
+        0.22,
+        beam.style === 'magma_furnace' ? '#FEF08A' : '#FCA5A5',
+        0.92,
+        'spark'
+      );
+    }
+
+    // Smoothly ramp active collision width in during first 0.08s and out during final 0.08s
+    const fadeIn = Math.min(1, beam.age / 0.08);
+    const fadeOut = Math.min(1, (beam.duration - beam.age) / 0.08);
+    const widthScale = Math.min(fadeIn, fadeOut);
+    if (widthScale < 0.45 || p.invulnTimer > 0) continue;
+
+    // Exact point-to-segment distance from Barnaby's core to beam centerline
+    const relX = p.x - beam.x;
+    const relY = p.y - beam.y;
+    const proj = Math.max(0, Math.min(beam.length, relX * dxB + relY * dyB));
+    const closestX = beam.x + dxB * proj;
+    const closestY = beam.y + dyB * proj;
+    const distSq = (p.x - closestX) * (p.x - closestX) + (p.y - closestY) * (p.y - closestY);
+    const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
+
+    if (distSq <= hitR * hitR) {
+      damagePlayer(beam.damage, beam.accuracy, true, true, beam.style);
     }
   }
 }

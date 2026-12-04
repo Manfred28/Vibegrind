@@ -352,6 +352,24 @@ export interface EnemyHookState {
   accuracy: number;
 }
 
+export interface BossBeamHazard {
+  ownerEnemyId: number;
+  style: 'magma_furnace' | 'crimson_lightning';
+  originOffsetX: number;
+  originOffsetY: number;
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  halfWidth: number;
+  age: number;
+  duration: number;
+  sweepStartAngle: number;
+  sweepEndAngle: number;
+  damage: number;
+  accuracy: number;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -423,6 +441,15 @@ export interface EnemyUnit {
   bossLullTimer?: number;
   bossSpecialTelegraphMax?: number;
   bossSpecialRadius?: number;
+  bossSpecialLanes?: number[];
+  bossPerchIndex?: number;
+  bossSlamState?: 'none' | 'telegraph' | 'plunge' | 'recover';
+  bossSlamStartX?: number;
+  bossSlamStartY?: number;
+  bossSlamTargetX?: number;
+  bossSlamTargetY?: number;
+  bossSlamTimer?: number;
+  bossSlamLocked?: boolean;
   bossSpecialChatterCount?: number;
   bossSpecialChatterCooldown?: number;
   /** Visual-only animation timers (zero simulation/balance impact). */
@@ -655,6 +682,7 @@ export interface EngineWorldState {
   runeSeals: RuneSealHazard[];
   webSlowZones: WebSlowHazard[];
   activeHooks: EnemyHookState[];
+  bossBeams: BossBeamHazard[];
   nextHookId: number;
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
@@ -1005,6 +1033,7 @@ export function createInitialWorldState(): EngineWorldState {
     runeSeals: [],
     webSlowZones: [],
     activeHooks: [],
+    bossBeams: [],
     nextHookId: 1,
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,

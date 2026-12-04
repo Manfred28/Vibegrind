@@ -29,9 +29,9 @@ import {
   handleMinibossDeathIfApplicable,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
+  steerAngleToward,
   tryClaimMobTelegraphWindow,
 } from './shared';
-import { BOSS_ESCORT_RESPAWN_SEC } from './types';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 2: CAVERN SPIDERCATS ====================
@@ -682,6 +682,14 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
 
 // ==================== ACT 2 BOSS: ARACHNE VON SILK ====================
 
+const ARACHNE_PERCHES = [
+  { x: WORLD_W * 0.5, y: 148 },
+  { x: WORLD_W * 0.24, y: 164 },
+  { x: WORLD_W * 0.76, y: 164 },
+  { x: WORLD_W * 0.36, y: 136 },
+  { x: WORLD_W * 0.64, y: 136 },
+] as const;
+
 export const bossArachneHandler: EnemyArchetypeHandler = {
   kind: 'boss_arachne',
   isBoss: true,
@@ -690,16 +698,21 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
   getRadius: () => 68,
   getScoreValue: () => 3400,
   getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
-  getInitialFireCooldown: () => 1.5,
+  getInitialFireCooldown: () => 1.35,
 
   initSpawn() {
     return {
       x: WORLD_W * 0.5,
       y: -96,
       vx: 0,
-      vy: 64,
+      vy: 66,
       targetX: WORLD_W * 0.5,
-      targetY: 150,
+      targetY: 148,
+      bossStepIndex: 0,
+      bossLullTimer: 0,
+      bossPerchIndex: 0,
+      bossSpecialChatterCount: 0,
+      bossSpecialChatterCooldown: 0,
     };
   },
 
@@ -708,164 +721,451 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     const hpRatio = e.hp / e.maxHp;
     const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
 
+    if ((e.bossSpecialChatterCooldown ?? 0) > 0) {
+      e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
+    }
+
     if (nextPhase !== e.phase) {
       e.phase = nextPhase;
+      e.phaseShiftTimer = 1.05;
+      e.telegraphTimer = 0;
+      e.bossSpecialLanes = undefined;
+      e.burstShotsLeft = 0;
+      e.bossStepIndex = 0;
+      e.bossLullTimer = 1.15;
+      e.fireCooldown = 0.5;
+      e.bossPerchIndex = 0;
       soundEngine.playBossHorn();
-      world.shakeMagnitude = 10;
-      spawnFloatingText(world, e.x, e.y + 72, `Brood Phase ${e.phase}!`, '#C084FC', 1.3);
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 185);
-      if (e.phase === 2) {
-        ctx.spawnEnemy('spider_skitter', false, 'left');
-        ctx.spawnEnemy('spider_skitter', false, 'right');
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
+      world.shakeMagnitude = 10.5;
+      spawnFloatingText(
+        world,
+        e.x,
+        e.y + 72,
+        e.phase === 2 ? "BROODMOTHER'S TAPESTRY!" : "WIDOW'S GRAND FINALE!",
+        '#E879F9',
+        1.32
+      );
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 230);
     }
 
-    // Timer-based Skitter-Cat hatchling respawns once previous hatchlings are cleared
-    if (e.phase >= 2) {
-      const activeBrood = countLivingBossEscorts(world, e.id);
-      if (activeBrood === 0) {
-        e.escortRespawnTimer = (e.escortRespawnTimer ?? BOSS_ESCORT_RESPAWN_SEC) - dt;
-        if (e.escortRespawnTimer <= 0) {
-          ctx.spawnEnemy('spider_skitter', false, 'left');
-          ctx.spawnEnemy('spider_skitter', false, 'right');
-          e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-          spawnFloatingText(world, e.x, e.y + 64, 'HATCHLINGS EMERGING!', '#E879F9', 1.1);
-        }
-      } else {
-        e.escortRespawnTimer = BOSS_ESCORT_RESPAWN_SEC;
-      }
-    }
-
-    // Figure-eight cavern loom glide across the upper cavern vault
-    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.64) * 330;
-    const desiredY = 152 + Math.sin(e.stateTimer * 1.28) * 32;
+    // Wall-to-wall cavern web-perch gliding (pauses tautly while weaving Crystal Silk-Trap Loom)
+    const isCastingTrap = e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0;
+    const perch = ARACHNE_PERCHES[(e.bossPerchIndex ?? 0) % ARACHNE_PERCHES.length];
+    const swayX = isCastingTrap ? 0 : Math.sin(e.stateTimer * 1.4) * 32;
+    const swayY = isCastingTrap ? 0 : Math.cos(e.stateTimer * 2.1) * 14;
+    const desiredX = perch.x + swayX;
+    const desiredY = perch.y + swayY;
+    const moveResponsiveness = isCastingTrap ? 1.4 : 3.2;
     const prevX = e.x;
     const prevY = e.y;
-    e.x += (desiredX - e.x) * Math.min(1, 2.2 * dt);
-    e.y += (desiredY - e.y) * Math.min(1, 2.2 * dt);
+    e.x += (desiredX - e.x) * Math.min(1, moveResponsiveness * dt);
+    e.y += (desiredY - e.y) * Math.min(1, moveResponsiveness * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
     e.vy = (e.y - prevY) / Math.max(0.001, dt);
-    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.64) * 0.1;
+    e.angle = Math.PI / 2 + Math.max(-0.18, Math.min(0.18, e.vx * 0.00045));
 
     if (e.y < 60) return 'keep';
 
+    const prowX = e.x;
+    const prowY = e.y + 40;
+
+    // 1. Intentional Loom-Rewind / Brood-Tending breathing lull
+    if ((e.bossLullTimer ?? 0) > 0) {
+      e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
+      if (Math.random() < dt * 10) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        spawnParticle(
+          world,
+          e.x + side * 46,
+          e.y + 8,
+          side * 24,
+          -22 - Math.random() * 20,
+          3.4,
+          0.38,
+          '#E879F9',
+          0.65,
+          'web'
+        );
+      }
+      return 'keep';
+    }
+
+    // 2. Signature Special Attack: Crystal Silk-Trap Loom -> Multi-Lane Amethyst Fang Skewer!
+    if (e.telegraphTimer > 0) {
+      const totalDur = Math.max(0.45, e.bossSpecialTelegraphMax ?? 0.8);
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      const progress = 1 - e.telegraphTimer / totalDur;
+
+      // Softly track Barnaby for the first 32%, then LOCK all fang-skewer lanes cleanly!
+      if (progress < 0.32) {
+        const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+        const clampedAim = Math.max(0.18, Math.min(Math.PI - 0.18, rawAim));
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.6 * dt);
+        const laneOffsets =
+          e.phase === 1
+            ? [-0.36, 0, 0.36]
+            : [-0.56, -0.28, 0, 0.28, 0.56];
+        e.bossSpecialLanes = laneOffsets.map((off) => e.telegraphAngle + off);
+      }
+
+      if (Math.random() < dt * 24) {
+        const a = Math.random() * Math.PI * 2;
+        const dist = 28 + Math.random() * 34;
+        spawnParticle(
+          world,
+          prowX + Math.cos(a) * dist,
+          prowY + Math.sin(a) * dist,
+          -Math.cos(a) * 90,
+          -Math.sin(a) * 90,
+          2.6,
+          0.22,
+          progress >= 0.32 ? '#F5D0FE' : '#C084FC',
+          0.9,
+          'spark'
+        );
+      }
+
+      if (e.telegraphTimer === 0) {
+        e.burstShotsLeft = e.phase === 3 ? 4 : 3;
+        e.burstTimer = 0.01;
+        soundEngine.playCleaverSlash();
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 6.5);
+        spawnBlastRing(world, prowX, prowY, 76, '#E879F9', false);
+      }
+      return 'keep';
+    }
+
+    // Rapid Amethyst Fang Skewer stream down the locked silk sightlines
+    if ((e.burstShotsLeft ?? 0) > 0) {
+      e.burstTimer = (e.burstTimer ?? 0) - dt;
+      if ((e.burstTimer ?? 0) <= 0) {
+        e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+        e.burstTimer = 0.09;
+        e.recoilTimer = 0.11;
+        const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
+        const lanes = e.bossSpecialLanes ?? [e.telegraphAngle];
+        const fangSpd = e.phase === 3 ? 355 : e.phase === 2 ? 335 : 310;
+        for (let i = 0; i < lanes.length; i += 1) {
+          const laneA = lanes[i];
+          const isOuter = i === 0 || i === lanes.length - 1;
+          const style: EnemyBulletStyle =
+            e.phase === 3 && isOuter && (e.burstShotsLeft ?? 0) % 2 === 0
+              ? 'venom_orb'
+              : 'crystal_fang';
+          spawnEnemyBullet(
+            world,
+            prowX + Math.cos(laneA) * 16,
+            prowY + Math.sin(laneA) * 16,
+            laneA,
+            style === 'venom_orb' ? fangSpd * 0.84 : fangSpd,
+            ENEMY_BULLET_RADII[style],
+            style,
+            heavyAtk,
+            5.0
+          );
+        }
+        if ((e.burstShotsLeft ?? 0) === 0) {
+          e.bossSpecialLanes = undefined;
+          e.fireCooldown = 0.45;
+        }
+      }
+      return 'keep';
+    }
+
+    // 3. Scripted per-phase choreography
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
       const spreadAtk = getScaledEnemyAttack('spider_web', e.level);
       const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
-      const prowX = e.x;
-      const prowY = e.y + 38;
       const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+      const step = e.bossStepIndex ?? 0;
+
+      const advancePerch = (): void => {
+        const nextIdx = ((e.bossPerchIndex ?? 0) + 1) % ARACHNE_PERCHES.length;
+        e.bossPerchIndex = nextIdx;
+      };
+
+      const startSilkLoomTrap = (telegraphSec: number, webCount: number): void => {
+        e.telegraphTimer = telegraphSec;
+        e.bossSpecialTelegraphMax = telegraphSec;
+        const clampedAim = Math.max(0.18, Math.min(Math.PI - 0.18, aimed));
+        e.telegraphAngle = clampedAim;
+        const laneOffsets =
+          e.phase === 1
+            ? [-0.36, 0, 0.36]
+            : [-0.56, -0.28, 0, 0.28, 0.56];
+        e.bossSpecialLanes = laneOffsets.map((off) => clampedAim + off);
+        soundEngine.playSilkLoomStrum();
+
+        // Deploy shimmering violet sticky web-zones around Barnaby's escape flanks (light playable 24% slow)
+        const baseX = Math.max(150, Math.min(WORLD_W - 150, world.player.x + world.player.vx * 0.25));
+        const baseY = Math.max(290, Math.min(WORLD_H - 110, world.player.y + world.player.vy * 0.2));
+        const offsets =
+          webCount >= 3
+            ? [
+                { dx: -155, dy: -22 },
+                { dx: 155, dy: -22 },
+                { dx: 0, dy: 52 },
+              ]
+            : [
+                { dx: -138, dy: 10 },
+                { dx: 138, dy: 10 },
+              ];
+        for (const o of offsets) {
+          if (world.webSlowZones.length >= MAX_WEB_SLOW_ZONES) {
+            world.webSlowZones.shift();
+          }
+          world.webSlowZones.push({
+            x: Math.max(110, Math.min(WORLD_W - 110, baseX + o.dx)),
+            y: Math.max(250, Math.min(WORLD_H - 84, baseY + o.dy)),
+            radius: e.phase === 3 ? 102 : 94,
+            age: 0,
+            telegraphSec: 0.44,
+            duration: 4.0,
+            slowMult: 0.76,
+            seed: Math.random() * 100,
+          });
+        }
+
+        const castIdx = e.bossSpecialChatterCount ?? 0;
+        spawnFloatingText(world, e.x, e.y + 68, 'CRYSTAL SILK-TRAP!', '#F5D0FE', 1.3);
+        if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
+          ctx.onBossSpecialChatter?.('boss_arachne', 'silk_loom_trap', castIdx);
+          e.bossSpecialChatterCooldown = 9.5;
+        }
+        e.bossSpecialChatterCount = castIdx + 1;
+      };
+
+      const triggerBroodHatchBeat = (): boolean => {
+        if (countLivingBossEscorts(world, e.id) > 0) return false;
+        ctx.spawnEnemy('spider_skitter', false, 'left');
+        ctx.spawnEnemy('spider_skitter', false, 'right');
+        spawnBlastRing(world, e.x - 64, e.y + 24, 62, '#E879F9', false);
+        spawnBlastRing(world, e.x + 64, e.y + 24, 62, '#E879F9', false);
+        spawnExplosionParticles(world, e.x - 64, e.y + 24, '#C084FC', 12);
+        spawnExplosionParticles(world, e.x + 64, e.y + 24, '#C084FC', 12);
+        soundEngine.playSilkLoomStrum();
+        spawnFloatingText(world, e.x, e.y + 66, 'BROOD HATCH!', '#E879F9', 1.24);
+        if ((e.bossSpecialChatterCooldown ?? 0) <= 0) {
+          ctx.onBossSpecialChatter?.('boss_arachne', 'brood_hatch', 0);
+          e.bossSpecialChatterCooldown = 10;
+        }
+        return true;
+      };
 
       if (e.phase === 1) {
-        // Sweeping crystal-web curtain alternating with 3-fang amethyst lance volley
-        e.fireCooldown = 0.84;
-        e.spiralAngle += 1;
-        if (Math.floor(e.spiralAngle) % 2 === 0) {
-          const count = 7;
-          for (let k = 0; k < count; k += 1) {
-            const off = (k / (count - 1) - 0.5) * 1.25;
+        // Phase 1 ("Velvet Embroidery"): Aimed 5-Bead Loom Curtain -> Staggered Weave + Center Fang -> Pincer Scissors -> Silk-Trap Loom -> Lull
+        if (step === 0 || step === 1) {
+          e.fireCooldown = 0.76;
+          e.recoilTimer = 0.14;
+          const offsets =
+            step === 0
+              ? [-0.56, -0.28, 0, 0.28, 0.56]
+              : [-0.66, -0.4, -0.14, 0.14, 0.4, 0.66];
+          for (const off of offsets) {
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimed + off,
-              185,
+              204,
               ENEMY_BULLET_RADII.silk_bolus,
               'silk_bolus',
               spreadAtk
             );
           }
+          if (step === 1) {
+            // Crisp center fang forces a lateral micro-step between the staggered curtains
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed,
+              278,
+              ENEMY_BULLET_RADII.crystal_fang,
+              'crystal_fang',
+              heavyAtk
+            );
+            advancePerch();
+          }
+          e.bossStepIndex = step + 1;
+        } else if (step === 2) {
+          // Step 2: Twin flanking crystal-fang pincer scissors converging on Barnaby
+          e.fireCooldown = 0.84;
+          e.recoilTimer = 0.15;
+          for (const side of [-1, 1]) {
+            const gx = e.x + side * 62;
+            const gy = e.y + 24;
+            const gAim = Math.atan2(world.player.y - gy, world.player.x - gx);
+            for (const off of [-0.15, 0, 0.15]) {
+              spawnEnemyBullet(
+                world,
+                gx,
+                gy,
+                gAim + off,
+                276,
+                ENEMY_BULLET_RADII.crystal_fang,
+                'crystal_fang',
+                heavyAtk
+              );
+            }
+          }
+          e.bossStepIndex = 3;
+        } else if (step === 3) {
+          // Step 3: Signature Crystal Silk-Trap Loom (2 webs + 3-lane fang skewer)
+          startSilkLoomTrap(0.82, 2);
+          e.bossStepIndex = 4;
         } else {
+          // Step 4: Loom-Rewind Lull & perch shift
+          advancePerch();
+          e.bossLullTimer = 1.1;
+          e.fireCooldown = 0.34;
+          e.bossStepIndex = 0;
+        }
+      } else if (e.phase === 2) {
+        // Phase 2 ("Broodmother's Tapestry"): Aimed Cross-Stitch Weave -> Brood Hatch Beat -> 5-Lane Silk-Trap -> Lull
+        if (step === 0 || step === 1) {
+          e.fireCooldown = 0.72;
+          e.recoilTimer = 0.13;
+          const side = step === 0 ? -1 : 1;
+          const gx = e.x + side * 64;
+          const gy = e.y + 22;
+          const gAim = Math.atan2(world.player.y - gy, world.player.x - gx);
+          // Odd 7-bead aimed cross-stitch fan centered squarely on Barnaby
+          for (let k = -3; k <= 3; k += 1) {
+            spawnEnemyBullet(
+              world,
+              gx,
+              gy,
+              gAim + k * 0.18,
+              194 + (Math.abs(k) % 2) * 24,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              spreadAtk
+            );
+          }
+          const leadAim = computeLeadAngle(e, world, 285, 0.5);
+          for (const off of [-0.14, 0, 0.14]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              leadAim + off,
+              278,
+              ENEMY_BULLET_RADII.venom_orb,
+              'venom_orb',
+              heavyAtk
+            );
+          }
+          if (step === 1) advancePerch();
+          e.bossStepIndex = step + 1;
+        } else if (step === 2) {
+          // Intentional Brood Hatch beat (spawns 2 Skitter-Cats ONLY if none alive, with breathing lull!)
+          const hatched = triggerBroodHatchBeat();
+          if (hatched) {
+            advancePerch();
+            e.bossLullTimer = 0.88;
+            e.fireCooldown = 0.34;
+          } else {
+            // If brood is still alive, fire an aimed 5-orb venom fan instead of stacking more adds
+            e.fireCooldown = 0.76;
+            for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+              spawnEnemyBullet(
+                world,
+                prowX,
+                prowY,
+                aimed + off,
+                258,
+                ENEMY_BULLET_RADII.venom_orb,
+                'venom_orb',
+                heavyAtk
+              );
+            }
+          }
+          e.bossStepIndex = 3;
+        } else if (step === 3) {
+          // Signature: 3 web zones + 5-lane Amethyst Fang Skewer
+          startSilkLoomTrap(0.76, 3);
+          e.bossStepIndex = 4;
+        } else {
+          advancePerch();
+          e.bossLullTimer = 1.02;
+          e.fireCooldown = 0.32;
+          e.bossStepIndex = 0;
+        }
+      } else {
+        // Phase 3 ("Widow's Grand Finale"): Aimed Undulating Silk Ribbons -> Brood Hatch -> 5-Lane Grand Trap -> Lull
+        if (step === 0 || step === 1) {
+          e.fireCooldown = 0.66;
+          e.recoilTimer = 0.13;
+          // Aimed fluttering sine-wave silk ribbons from twin spinnerets
+          for (const side of [-1, 1]) {
+            const gx = e.x + side * 62;
+            const gy = e.y + 24;
+            const gAim = Math.atan2(world.player.y - gy, world.player.x - gx);
+            for (let k = -1; k <= 2; k += 1) {
+              const a = gAim + side * (k * 0.22);
+              spawnEnemyBullet(
+                world,
+                gx,
+                gy,
+                a,
+                200 + Math.abs(k) * 12,
+                ENEMY_BULLET_RADII.silk_bolus,
+                'silk_bolus',
+                spreadAtk,
+                5.6,
+                undefined,
+                { amp: 24, freq: 5.4, phase: step * Math.PI + k * 0.9 }
+              );
+            }
+          }
+          // Crisp odd 3-fang burst straight down Barnaby's lane
           for (const off of [-0.18, 0, 0.18]) {
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimed + off,
-              285,
+              296,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
               heavyAtk
             );
           }
-        }
-      } else if (e.phase === 2) {
-        // Rotating 8-spoke silk loom ring + lead-aimed crystal fangs
-        e.fireCooldown = 0.72;
-        e.spiralAngle += 0.3;
-        for (let s = 0; s < 8; s += 1) {
-          const a = e.spiralAngle + (s / 8) * Math.PI * 2;
-          spawnEnemyBullet(
-            world,
-            e.x,
-            e.y + 10,
-            a,
-            174,
-            ENEMY_BULLET_RADII.silk_bolus,
-            'silk_bolus',
-            spreadAtk
-          );
-        }
-        const leadDist = Math.hypot(world.player.x - prowX, world.player.y - prowY);
-        const leadTime = Math.min(0.6, leadDist / 300);
-        const leadAim = Math.atan2(
-          world.player.y + world.player.vy * leadTime * 0.55 - prowY,
-          world.player.x + world.player.vx * leadTime * 0.55 - prowX
-        );
-        spawnEnemyBullet(
-          world,
-          prowX,
-          prowY,
-          aimed,
-          295,
-          ENEMY_BULLET_RADII.crystal_fang,
-          'crystal_fang',
-          heavyAtk
-        );
-        spawnEnemyBullet(
-          world,
-          prowX,
-          prowY,
-          leadAim,
-          255,
-          ENEMY_BULLET_RADII.venom_orb,
-          'venom_orb',
-          heavyAtk
-        );
-      } else {
-        // Phase 3: Double-helix web spiral + relentless venom/crystal prow bursts
-        e.fireCooldown = 0.62;
-        e.spiralAngle += 0.36;
-        const spokes = 10;
-        for (let s = 0; s < spokes; s += 1) {
-          const a =
-            (s % 2 === 0 ? e.spiralAngle : -e.spiralAngle) + (s / spokes) * Math.PI * 2;
-          const isFang = s % 2 === 0;
-          const style: EnemyBulletStyle = isFang ? 'crystal_fang' : 'silk_bolus';
-          spawnEnemyBullet(
-            world,
-            e.x,
-            e.y + 12,
-            a,
-            isFang ? 245 : 178,
-            ENEMY_BULLET_RADII[style],
-            style,
-            isFang ? heavyAtk : spreadAtk
-          );
-        }
-        for (const off of [-0.15, 0, 0.15]) {
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            aimed + off,
-            285,
-            ENEMY_BULLET_RADII.venom_orb,
-            'venom_orb',
-            heavyAtk
-          );
+          if (step === 1) advancePerch();
+          e.bossStepIndex = step + 1;
+        } else if (step === 2) {
+          const hatched = triggerBroodHatchBeat();
+          if (hatched) {
+            advancePerch();
+            e.bossLullTimer = 0.84;
+            e.fireCooldown = 0.3;
+          } else {
+            e.fireCooldown = 0.72;
+            for (const off of [-0.38, -0.19, 0, 0.19, 0.38]) {
+              spawnEnemyBullet(
+                world,
+                prowX,
+                prowY,
+                aimed + off,
+                274,
+                ENEMY_BULLET_RADII.venom_orb,
+                'venom_orb',
+                heavyAtk
+              );
+            }
+          }
+          e.bossStepIndex = 3;
+        } else if (step === 3) {
+          // Grand Silk-Trap Loom: 3 webs + rapid 5-lane fang & venom skewer!
+          startSilkLoomTrap(0.7, 3);
+          e.bossStepIndex = 4;
+        } else {
+          advancePerch();
+          e.bossLullTimer = 0.94;
+          e.fireCooldown = 0.3;
+          e.bossStepIndex = 0;
         }
       }
     }
@@ -877,6 +1177,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     world.hitstopTimer = 0.065;
     world.shakeMagnitude = 14;
     world.bossesDefeated += 1;
+    world.webSlowZones = [];
     clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
     spawnExplosionParticles(world, e.x, e.y, '#C084FC', 46);
     spawnBlastRing(world, e.x, e.y, 130, '#E879F9', true);
@@ -898,14 +1199,72 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     return true;
   },
 
+  drawUnderlay(ctx, e, totalTime) {
+    ctx.save();
+    // 1. Subtle luminous overhead silk anchor lines suspending Arachne from the cavern ceiling
+    ctx.strokeStyle = 'rgba(216, 180, 254, 0.26)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(e.x - 42, e.y - 16);
+    ctx.lineTo(e.x - 165, 0);
+    ctx.moveTo(e.x + 42, e.y - 16);
+    ctx.lineTo(e.x + 165, 0);
+    ctx.stroke();
+
+    // 2. Crystal Silk-Trap Loom multi-lane Amethyst Fang Skewer sightlines!
+    if (e.telegraphTimer > 0 && e.bossSpecialLanes && e.bossSpecialLanes.length > 0) {
+      const totalDur = Math.max(0.45, e.bossSpecialTelegraphMax ?? 0.8);
+      const progress = Math.max(0, Math.min(1, 1 - e.telegraphTimer / totalDur));
+      const isLocked = progress >= 0.32;
+      const flash = isLocked ? 0.5 + 0.5 * Math.sin(totalTime * 28) : 0.25;
+      const prowX = e.x;
+      const prowY = e.y + 40;
+      const laneLen = 920;
+
+      for (const laneAngle of e.bossSpecialLanes) {
+        const endX = prowX + Math.cos(laneAngle) * laneLen;
+        const endY = prowY + Math.sin(laneAngle) * laneLen;
+
+        // Soft amethyst danger ribbon along each skewer lane
+        ctx.strokeStyle = isLocked
+          ? `rgba(232, 121, 249, ${(0.22 + progress * 0.24 + flash * 0.14).toFixed(2)})`
+          : 'rgba(192, 132, 252, 0.18)';
+        ctx.lineWidth = isLocked ? 16 : 10;
+        ctx.beginPath();
+        ctx.moveTo(prowX, prowY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        // Crisp glowing silk laser core thread
+        ctx.strokeStyle = isLocked
+          ? `rgba(254, 240, 138, ${(0.72 + flash * 0.26).toFixed(2)})`
+          : 'rgba(245, 208, 254, 0.65)';
+        ctx.lineWidth = isLocked ? 2.6 : 1.6;
+        ctx.setLineDash(isLocked ? [14, 6] : [8, 8]);
+        ctx.lineDashOffset = -totalTime * (isLocked ? 180 : 90);
+        ctx.beginPath();
+        ctx.moveTo(prowX, prowY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  },
+
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 5.5);
     const hit = computeHitJolt(e);
     const breath = Math.sin(totalTime * (3.4 + (e.phase - 1) * 1.4)) * 0.032;
+    const isCharging = e.telegraphTimer > 0;
     const shudder =
-      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 4.5 : 0;
+      (e.phaseShiftTimer ?? 0) > 0
+        ? Math.sin(totalTime * 55) * 4.5
+        : isCharging
+          ? Math.sin(totalTime * 42) * 2.2
+          : 0;
 
     ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.4) * 0.03);
     ctx.translate(hit.jitterX + shudder, rec.kickY);
@@ -940,10 +1299,28 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       legLen: 68,
       strokeHex: '#581C87',
       highlightHex: e.phase === 3 ? '#F5D0FE' : '#E879F9',
-      speedMult: 0.85 + (e.phase - 1) * 0.35,
+      speedMult: isCharging ? 1.8 : 0.85 + (e.phase - 1) * 0.35,
     });
 
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
+
+    // Amethyst spinneret loom-glint while charging Crystal Silk-Trap!
+    if (isCharging) {
+      const chargeProg = Math.max(
+        0,
+        Math.min(1, 1 - e.telegraphTimer / Math.max(0.45, e.bossSpecialTelegraphMax ?? 0.8))
+      );
+      const r = 10 + chargeProg * 20;
+      const muzzleY = oy + drawH * 0.86;
+      const g = ctx.createRadialGradient(0, muzzleY, 2, 0, muzzleY, r * 1.5);
+      g.addColorStop(0, '#FFFFFF');
+      g.addColorStop(0.45, 'rgba(245, 208, 254, 0.92)');
+      g.addColorStop(1, 'rgba(192, 132, 252, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, muzzleY, r * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#E879F9', 16);

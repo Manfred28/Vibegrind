@@ -1115,7 +1115,7 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
   getRadius: () => 72,
   getScoreValue: () => 5200,
   getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
-  getInitialFireCooldown: () => 1.5,
+  getInitialFireCooldown: () => 1.35,
 
   initSpawn() {
     return {
@@ -1125,6 +1125,10 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
       vy: 62,
       targetX: WORLD_W * 0.5,
       targetY: 146,
+      bossStepIndex: 0,
+      bossLullTimer: 0,
+      bossSpecialChatterCount: 0,
+      bossSpecialChatterCooldown: 0,
     };
   },
 
@@ -1133,36 +1137,44 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     const hpRatio = e.hp / e.maxHp;
     const nextPhase: 1 | 2 | 3 = hpRatio <= 0.34 ? 3 : hpRatio <= 0.67 ? 2 : 1;
 
+    if ((e.bossSpecialChatterCooldown ?? 0) > 0) {
+      e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
+    }
+
     if (nextPhase !== e.phase) {
       e.phase = nextPhase;
+      e.phaseShiftTimer = 1.05;
+      e.hoseTimer = 0;
+      e.telegraphTimer = 0;
+      e.bossStepIndex = 0;
+      e.bossLullTimer = 1.25;
+      e.fireCooldown = 0.5;
+      world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
       soundEngine.playBossHorn();
-      world.shakeMagnitude = 12;
+      world.shakeMagnitude = 12.5;
       spawnFloatingText(
         world,
         e.x,
         e.y + 76,
-        e.phase === 2 ? 'CRIMSON LIGHTNING!' : 'BONE-CAGE SOVEREIGN!',
+        e.phase === 2 ? 'WRATH OF THE SANCTUM!' : 'BONE-CAGE SOVEREIGN!',
         '#F87171',
         1.38
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 220);
-      e.hoseTimer = 0;
-      e.telegraphTimer = 0;
-      e.fireCooldown = Math.max(e.fireCooldown, 1.1);
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 245);
     }
 
-    // Smooth sovereign cruise (slows slightly during Crimson Lightning Hose telegraph/sweep)
+    // Majestic sovereign hover (plants near center-stage during Crimson Lightning Hose!)
     const isHosing = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0;
-    const cruiseAmp = isHosing ? 140 : 310;
-    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.6) * cruiseAmp;
-    const desiredY = 146 + Math.sin(e.stateTimer * 1.1) * 24;
+    const cruiseAmp = isHosing ? 90 : 300;
+    const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.58) * cruiseAmp;
+    const desiredY = 146 + Math.sin(e.stateTimer * 1.1) * (isHosing ? 10 : 24);
     const prevX = e.x;
     const prevY = e.y;
-    e.x += (desiredX - e.x) * Math.min(1, (isHosing ? 1.1 : 2.1) * dt);
+    e.x += (desiredX - e.x) * Math.min(1, (isHosing ? 0.95 : 2.1) * dt);
     e.y += (desiredY - e.y) * Math.min(1, 2.1 * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
     e.vy = (e.y - prevY) / Math.max(0.001, dt);
-    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.6) * 0.07;
+    e.angle = Math.PI / 2 + Math.cos(e.stateTimer * 0.58) * 0.07;
 
     if (e.y < 60) return 'keep';
 
@@ -1170,62 +1182,172 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     const prowY = e.y + 42;
     const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
 
-    // Handle active Crimson Lightning Hose 0.58s telegraph -> 0.85s 40° sweeping beam!
+    // 1. Sovereign Flourish breathing lull (crimson ember aura crackles while wings settle)
+    if ((e.bossLullTimer ?? 0) > 0) {
+      e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
+      if (Math.random() < dt * 12) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        spawnParticle(
+          world,
+          e.x + side * 68,
+          e.y + 6,
+          side * 22,
+          -26 - Math.random() * 24,
+          3.2,
+          0.35,
+          '#FCA5A5',
+          0.75,
+          'spark'
+        );
+      }
+      return 'keep';
+    }
+
+    // 2. Signature Special Attack: Sovereign Crimson Lightning Hose (Continuous Braided Lightning Beam!)
     if (e.telegraphTimer > 0) {
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      if (Math.random() < dt * 28) {
+        const a = Math.random() * Math.PI * 2;
+        const dist = 26 + Math.random() * 40;
+        spawnParticle(
+          world,
+          prowX + Math.cos(a) * dist,
+          prowY + Math.sin(a) * dist,
+          -Math.cos(a) * 115,
+          -Math.sin(a) * 115,
+          2.6,
+          0.2,
+          '#FEF08A',
+          0.95,
+          'spark'
+        );
+      }
       if (e.telegraphTimer === 0) {
-        e.hoseTimer = 0.85;
-        e.fireCooldown = 0.02;
+        const hoseDur = e.phase === 3 ? 0.96 : e.phase === 2 ? 0.88 : 0.8;
+        const sweepArc = e.phase === 3 ? 0.82 : e.phase === 2 ? 0.68 : 0.54; // 31° -> 39° -> 47°
+        const dir = e.hoseSweepDir ?? 1;
+        const baseA = e.hoseBaseAngle ?? aimed;
+        const startA = baseA - sweepArc * 0.5 * dir;
+        const endA = baseA + sweepArc * 0.5 * dir;
+        const hoseAtk = getScaledEnemyAttack('purrdition_hose', e.level);
+
+        world.bossBeams.push({
+          ownerEnemyId: e.id,
+          style: 'crimson_lightning',
+          originOffsetX: 0,
+          originOffsetY: 42,
+          x: prowX,
+          y: prowY,
+          angle: startA,
+          length: 980,
+          halfWidth: e.phase === 3 ? 23 : 20,
+          age: 0,
+          duration: hoseDur,
+          sweepStartAngle: startA,
+          sweepEndAngle: endA,
+          damage: Math.round(hoseAtk.damage * 1.05),
+          accuracy: hoseAtk.accuracy,
+        });
+
+        e.hoseTimer = hoseDur;
+        e.recoilTimer = 0.24;
         soundEngine.playCrimsonHose();
-        world.shakeMagnitude = Math.max(world.shakeMagnitude, 6);
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 8.5);
+        spawnBlastRing(world, prowX, prowY, 84, '#EF4444', false);
       }
       return 'keep';
     }
 
     if ((e.hoseTimer ?? 0) > 0) {
       e.hoseTimer = Math.max(0, (e.hoseTimer ?? 0) - dt);
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = 0.085;
-        const progress = 1 - (e.hoseTimer ?? 0) / 0.85;
-        const sweepArc = 0.7; // ~40° arc
-        const dir = e.hoseSweepDir ?? 1;
-        const beamAngle =
-          (e.hoseBaseAngle ?? aimed) + (progress - 0.5) * sweepArc * dir;
-        const hoseAtk = getScaledEnemyAttack('purrdition_hose', e.level);
-        spawnEnemyBullet(
-          world,
-          prowX + Math.cos(beamAngle) * 26,
-          prowY + Math.sin(beamAngle) * 26,
-          beamAngle,
-          355,
-          ENEMY_BULLET_RADII.crimson_bolt,
-          'crimson_bolt',
-          hoseAtk,
-          3.4
-        );
-      }
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 2.4);
       if ((e.hoseTimer ?? 0) === 0) {
-        e.fireCooldown = 0.72;
+        e.fireCooldown = 0.48;
       }
       return 'keep';
     }
 
+    // 3. Scripted per-phase choreography
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
       const novaAtk = getScaledEnemyAttack('purrdition_nova', e.level);
       const heavyAtk = getScaledEnemyAttack('purrdition_heavy', e.level);
       const runeAtk = getScaledEnemyAttack('warlock_rune', e.level);
+      const step = e.bossStepIndex ?? 0;
+
+      const startCrimsonLightningHose = (telegraphSec: number): void => {
+        const clampedAim = Math.max(0.45, Math.min(Math.PI - 0.45, aimed));
+        e.telegraphTimer = telegraphSec;
+        e.bossSpecialTelegraphMax = telegraphSec;
+        e.bossSpecialRadius = 38;
+        e.hoseBaseAngle = clampedAim;
+        e.hoseSweepDir = world.player.x >= e.x ? -1 : 1;
+        e.telegraphAngle = clampedAim;
+        soundEngine.playThermalCharge();
+
+        const castIdx = e.bossSpecialChatterCount ?? 0;
+        spawnFloatingText(world, e.x, e.y + 72, 'CRIMSON LIGHTNING HOSE!', '#FEF08A', 1.3);
+        if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
+          ctx.onBossSpecialChatter?.('boss_purrdition', 'crimson_lightning', castIdx);
+          e.bossSpecialChatterCooldown = 9.5;
+        }
+        e.bossSpecialChatterCount = castIdx + 1;
+      };
+
+      const castBoneCage = (): void => {
+        if (world.runeSeals.some((s) => s.isBoneCage)) return;
+        world.runeSeals.push({
+          x: Math.max(155, Math.min(WORLD_W - 155, world.player.x)),
+          y: Math.max(255, Math.min(WORLD_H - 135, world.player.y)),
+          radius: 136,
+          age: 0,
+          duration: 2.45,
+          damage: runeAtk.damage,
+          accuracy: runeAtk.accuracy,
+          isBoneCage: true,
+          gateAngle: Math.random() * Math.PI,
+        });
+        soundEngine.playCleaverSlash();
+        spawnFloatingText(world, e.x, e.y + 66, 'BONE-CAGE SEAL!', '#FEF3C7', 1.24);
+      };
+
+      const castCrimsonSmash = (
+        radius: number,
+        duration: number,
+        dmgMult: number,
+        label: string,
+        announceChatter: boolean
+      ): void => {
+        if (world.runeSeals.some((s) => s.isCrimsonSmash)) return;
+        const smashX = Math.max(170, Math.min(WORLD_W - 170, world.player.x + world.player.vx * 0.28));
+        const smashY = Math.max(250, Math.min(WORLD_H - 140, world.player.y + world.player.vy * 0.28));
+        world.runeSeals.push({
+          x: smashX,
+          y: smashY,
+          radius,
+          age: 0,
+          duration,
+          damage: Math.round(heavyAtk.damage * dmgMult),
+          accuracy: heavyAtk.accuracy,
+          isCrimsonSmash: true,
+        });
+        spawnFloatingText(world, smashX, smashY - 28, label, '#FCA5A5', 1.26);
+        soundEngine.playThermalCharge();
+        if (announceChatter && (e.bossSpecialChatterCooldown ?? 0) <= 0) {
+          ctx.onBossSpecialChatter?.('boss_purrdition', 'bone_cage_smash', 0);
+          e.bossSpecialChatterCooldown = 10;
+        }
+      };
 
       if (e.phase === 1) {
-        // Phase 1: Expanding 12-orb Crimson Fire-Nova alternating with 3-shard Bone-Lance bursts
-        e.fireCooldown = 0.88;
-        e.spiralAngle += 1;
-        if (Math.floor(e.spiralAngle) % 2 === 0) {
+        // Phase 1 ("Sanctum Audience"): Gothic Cross-Nova -> Twin Wing-Barrage -> Crimson Lightning Hose -> Flourish Lull
+        if (step === 0) {
+          e.fireCooldown = 0.88;
+          e.recoilTimer = 0.15;
           const spokes = 12;
-          const phaseRot = e.spiralAngle * 0.22;
+          e.spiralAngle += 0.24;
           for (let s = 0; s < spokes; s += 1) {
-            const a = phaseRot + (s / spokes) * Math.PI * 2;
+            const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
             spawnEnemyBullet(
               world,
               e.x,
@@ -1237,95 +1359,75 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
               novaAtk
             );
           }
-        } else {
           for (const off of [-0.18, 0, 0.18]) {
             spawnEnemyBullet(
               world,
               prowX,
               prowY,
               aimed + off,
-              282,
+              278,
               ENEMY_BULLET_RADII.bone_lance,
               'bone_lance',
               heavyAtk
             );
           }
+          e.bossStepIndex = 1;
+        } else if (step === 1) {
+          // Twin demon wingtip staggered crimson cross-volleys leaving a crisp center dodge lane
+          e.fireCooldown = 0.92;
+          e.recoilTimer = 0.14;
+          for (const side of [-1, 1]) {
+            const wx = e.x + side * 82;
+            const wy = e.y + 14;
+            for (let k = 0; k < 4; k += 1) {
+              const a = Math.PI * 0.5 + side * (0.12 + k * 0.16);
+              spawnEnemyBullet(
+                world,
+                wx,
+                wy,
+                a,
+                194 + k * 18,
+                ENEMY_BULLET_RADII.hell_ember,
+                'hell_ember',
+                novaAtk
+              );
+            }
+          }
+          e.bossStepIndex = 2;
+        } else if (step === 2) {
+          startCrimsonLightningHose(0.86);
+          e.bossStepIndex = 3;
+        } else {
+          e.bossLullTimer = 1.15;
+          e.fireCooldown = 0.35;
+          e.bossStepIndex = 0;
         }
       } else if (e.phase === 2) {
-        // Phase 2: Alternates Crimson Fire-Nova, telegraphed Crimson Smash AoE, & Crimson Lightning Hose
-        e.spiralAngle += 1;
-        const step = Math.floor(e.spiralAngle) % 3;
-        if (step === 2) {
-          e.telegraphTimer = 0.58;
-          e.hoseBaseAngle = aimed;
-          e.hoseSweepDir = Math.random() < 0.5 ? 1 : -1;
-          e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
-          soundEngine.playThermalCharge();
-        } else {
-          if (step === 1 && !world.runeSeals.some((s) => s.isCrimsonSmash)) {
-            const smashX = Math.max(170, Math.min(WORLD_W - 170, world.player.x + world.player.vx * 0.32));
-            const smashY = Math.max(250, Math.min(WORLD_H - 140, world.player.y + world.player.vy * 0.32));
-            world.runeSeals.push({
-              x: smashX,
-              y: smashY,
-              radius: 148,
-              age: 0,
-              duration: 1.05,
-              damage: Math.round(heavyAtk.damage * 1.45),
-              accuracy: heavyAtk.accuracy,
-              isCrimsonSmash: true,
-            });
-            spawnFloatingText(world, smashX, smashY - 28, 'CRIMSON SMASH!', '#FCA5A5', 1.24);
-            soundEngine.playThermalCharge();
-          }
-          e.fireCooldown = 0.78;
+        // Phase 2 ("Wrath of the Sanctum"): Crimson Smash + Nova -> Bone-Cage + Lances -> Crimson Lightning Hose -> Lull
+        if (step === 0) {
+          e.fireCooldown = 0.96;
+          e.recoilTimer = 0.15;
+          castCrimsonSmash(144, 1.12, 1.28, 'CRIMSON SMASH!', false);
           const spokes = 10;
+          e.spiralAngle += 0.3;
           for (let s = 0; s < spokes; s += 1) {
-            const a = e.spiralAngle * 0.28 + (s / spokes) * Math.PI * 2;
+            const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
             spawnEnemyBullet(
               world,
               e.x,
               e.y + 12,
               a,
-              190,
+              188,
               ENEMY_BULLET_RADII.hell_ember,
               'hell_ember',
               novaAtk
             );
           }
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            aimed,
-            290,
-            ENEMY_BULLET_RADII.bone_lance,
-            'bone_lance',
-            heavyAtk
-          );
-        }
-      } else {
-        // Phase 3: Bone-Cage Seal + Massive Crimson Smash AoE + Fire-Nova + Crimson Hose
-        e.spiralAngle += 1;
-        const step = Math.floor(e.spiralAngle) % 4;
-        if (step === 1) {
-          // Cast Bone-Cage Seal around Barnaby if none active
-          const hasBoneCage = world.runeSeals.some((s) => s.isBoneCage);
-          if (!hasBoneCage) {
-            world.runeSeals.push({
-              x: Math.max(155, Math.min(WORLD_W - 155, world.player.x)),
-              y: Math.max(255, Math.min(WORLD_H - 135, world.player.y)),
-              radius: 132,
-              age: 0,
-              duration: 2.35,
-              damage: runeAtk.damage,
-              accuracy: runeAtk.accuracy,
-              isBoneCage: true,
-              gateAngle: Math.random() * Math.PI,
-            });
-            soundEngine.playCleaverSlash();
-          }
-          e.fireCooldown = 0.72;
+          e.bossStepIndex = 1;
+        } else if (step === 1) {
+          e.fireCooldown = 0.98;
+          e.recoilTimer = 0.15;
+          castBoneCage();
           for (const off of [-0.22, 0, 0.22]) {
             spawnEnemyBullet(
               world,
@@ -1338,33 +1440,44 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
               heavyAtk
             );
           }
-        } else if (step === 3) {
-          e.telegraphTimer = 0.58;
-          e.hoseBaseAngle = aimed;
-          e.hoseSweepDir = Math.random() < 0.5 ? 1 : -1;
-          e.telegraphAngle = aimed - 0.35 * e.hoseSweepDir;
-          soundEngine.playThermalCharge();
+          e.bossStepIndex = 2;
+        } else if (step === 2) {
+          startCrimsonLightningHose(0.8);
+          e.bossStepIndex = 3;
         } else {
-          if (step === 2 && !world.runeSeals.some((s) => s.isCrimsonSmash)) {
-            const smashX = Math.max(170, Math.min(WORLD_W - 170, world.player.x + world.player.vx * 0.28));
-            const smashY = Math.max(245, Math.min(WORLD_H - 140, world.player.y + world.player.vy * 0.28));
-            world.runeSeals.push({
-              x: smashX,
-              y: smashY,
-              radius: 156,
-              age: 0,
-              duration: 0.98,
-              damage: Math.round(heavyAtk.damage * 1.55),
-              accuracy: heavyAtk.accuracy,
-              isCrimsonSmash: true,
-            });
-            spawnFloatingText(world, smashX, smashY - 28, 'SOVEREIGN SMASH!', '#FEF08A', 1.28);
-            soundEngine.playThermalCharge();
+          e.bossLullTimer = 1.05;
+          e.fireCooldown = 0.32;
+          e.bossStepIndex = 0;
+        }
+      } else {
+        // Phase 3 ("Bone-Cage Sovereign"): Bone-Cage -> Sovereign Smash Combo -> Wing Salvo -> Grand Lightning Hose -> Lull
+        if (step === 0) {
+          // Beat 0: Cast Bone-Cage first so player spots the emerald exit gates!
+          castBoneCage();
+          e.fireCooldown = 0.56;
+          e.recoilTimer = 0.14;
+          for (const off of [-0.26, 0, 0.26]) {
+            spawnEnemyBullet(
+              world,
+              prowX,
+              prowY,
+              aimed + off,
+              280,
+              ENEMY_BULLET_RADII.bone_lance,
+              'bone_lance',
+              heavyAtk
+            );
           }
-          e.fireCooldown = 0.68;
+          e.bossStepIndex = 1;
+        } else if (step === 1) {
+          // Beat 1: Drop Sovereign Smash right after Bone-Cage—dash out the emerald gate!
+          castCrimsonSmash(152, 1.08, 1.35, 'SOVEREIGN SMASH!', true);
+          e.fireCooldown = 0.98;
+          e.recoilTimer = 0.16;
           const spokes = 12;
+          e.spiralAngle += 0.32;
           for (let s = 0; s < spokes; s += 1) {
-            const a = e.spiralAngle * 0.3 + (s / spokes) * Math.PI * 2;
+            const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
             const isLance = s % 3 === 0;
             const style: EnemyBulletStyle = isLance ? 'bone_lance' : 'hell_ember';
             spawnEnemyBullet(
@@ -1372,12 +1485,20 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
               e.x,
               e.y + 12,
               a,
-              isLance ? 240 : 188,
+              isLance ? 244 : 188,
               ENEMY_BULLET_RADII[style],
               style,
               isLance ? heavyAtk : novaAtk
             );
           }
+          e.bossStepIndex = 2;
+        } else if (step === 2) {
+          startCrimsonLightningHose(0.74);
+          e.bossStepIndex = 3;
+        } else {
+          e.bossLullTimer = 0.95;
+          e.fireCooldown = 0.3;
+          e.bossStepIndex = 0;
         }
       }
     }
@@ -1390,6 +1511,7 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     world.shakeMagnitude = 16;
     world.bossesDefeated += 1;
     world.runeSeals = [];
+    world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
     clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
     spawnExplosionParticles(world, e.x, e.y, '#DC2626', 54);
     spawnBlastRing(world, e.x, e.y, 150, '#F59E0B', true);
@@ -1422,37 +1544,49 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     if (e.telegraphTimer <= 0) return;
     const prowX = e.x;
     const prowY = e.y + 42;
-    const prog = 1 - Math.min(1, e.telegraphTimer / 0.58);
-    const sweepArc = 0.7;
+    const totalDur = Math.max(0.45, e.bossSpecialTelegraphMax ?? 0.68);
+    const prog = 1 - Math.min(1, e.telegraphTimer / totalDur);
+    const sweepArc = e.phase === 3 ? 0.82 : e.phase === 2 ? 0.68 : 0.54;
+    const dir = e.hoseSweepDir ?? 1;
     const base = e.hoseBaseAngle ?? Math.PI / 2;
-    const startA = base - sweepArc * 0.5;
-    const endA = base + sweepArc * 0.5;
+    const startA = base - sweepArc * 0.5 * dir;
+    const endA = base + sweepArc * 0.5 * dir;
+    const minA = Math.min(startA, endA);
+    const maxA = Math.max(startA, endA);
 
     ctx.save();
-    // Translucent 40° Crimson Lightning Hose danger cone telegraph
-    ctx.fillStyle = `rgba(220, 38, 38, ${(0.08 + prog * 0.16).toFixed(2)})`;
+    // Translucent Crimson Lightning Hose danger cone telegraph
+    ctx.fillStyle = `rgba(220, 38, 38, ${(0.09 + prog * 0.17).toFixed(2)})`;
     ctx.beginPath();
     ctx.moveTo(prowX, prowY);
-    ctx.arc(prowX, prowY, 640, startA, endA);
+    ctx.arc(prowX, prowY, 720, minA, maxA);
     ctx.closePath();
     ctx.fill();
 
-    // Crisp outer arc lines + active leading sweep ray
+    // Crisp outer arc boundaries + highlighted starting ignition ray
     ctx.strokeStyle = `rgba(252, 165, 165, ${(0.45 + prog * 0.5).toFixed(2)})`;
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([10, 6]);
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([12, 6]);
     ctx.beginPath();
     ctx.moveTo(prowX, prowY);
-    ctx.lineTo(prowX + Math.cos(startA) * 640, prowY + Math.sin(startA) * 640);
+    ctx.lineTo(prowX + Math.cos(minA) * 720, prowY + Math.sin(minA) * 720);
     ctx.moveTo(prowX, prowY);
-    ctx.lineTo(prowX + Math.cos(endA) * 640, prowY + Math.sin(endA) * 640);
+    ctx.lineTo(prowX + Math.cos(maxA) * 720, prowY + Math.sin(maxA) * 720);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const chargeR = 14 + prog * 16 + Math.sin(totalTime * 28) * 3;
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.85)';
+    // Bright gold leading ray marking exact beam ignition edge & sweep direction
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + prog * 0.42).toFixed(2)})`;
+    ctx.lineWidth = 3.6;
     ctx.beginPath();
-    ctx.arc(prowX, prowY, chargeR * 0.45, 0, Math.PI * 2);
+    ctx.moveTo(prowX, prowY);
+    ctx.lineTo(prowX + Math.cos(startA) * 720, prowY + Math.sin(startA) * 720);
+    ctx.stroke();
+
+    const chargeR = 16 + prog * 20 + Math.sin(totalTime * 32) * 3;
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+    ctx.beginPath();
+    ctx.arc(prowX, prowY, chargeR * 0.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   },
@@ -1462,9 +1596,14 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 6);
     const hit = computeHitJolt(e);
+    const isHosing = (e.hoseTimer ?? 0) > 0;
     const beatSin = Math.sin(totalTime * (4.6 + (e.phase - 1) * 2.2));
     const shudder =
-      (e.phaseShiftTimer ?? 0) > 0 ? Math.sin(totalTime * 55) * 5.2 : 0;
+      (e.phaseShiftTimer ?? 0) > 0
+        ? Math.sin(totalTime * 55) * 5.2
+        : isHosing || e.telegraphTimer > 0
+          ? Math.sin(totalTime * 46) * 2.4
+          : 0;
 
     ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.1) * 0.025);
     ctx.translate(hit.jitterX + shudder, beatSin * 3.2 + rec.kickY);
@@ -1478,12 +1617,14 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
-    if (e.phase >= 2) {
-      const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 ? 12 : 6)) * 0.1;
+    if (e.phase >= 2 || isHosing) {
+      const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 || isHosing ? 12 : 6)) * 0.1;
       const glowGrad = ctx.createRadialGradient(0, 4, 26, 0, 4, 142);
       glowGrad.addColorStop(
         0,
-        e.phase === 3 ? `rgba(220, 38, 38, ${pulse + 0.08})` : `rgba(185, 28, 28, ${pulse})`
+        e.phase === 3 || isHosing
+          ? `rgba(220, 38, 38, ${pulse + 0.1})`
+          : `rgba(185, 28, 28, ${pulse})`
       );
       glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glowGrad;
@@ -1504,17 +1645,17 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
 
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
 
-    // Crackling crimson-gold lightning arcs at prow during telegraph or Lightning Hose
-    if (e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0) {
+    // Crackling crimson-gold lightning arcs at prow during telegraph OR live Crimson Lightning Hose!
+    if (e.telegraphTimer > 0 || isHosing) {
       ctx.save();
       ctx.strokeStyle = '#FEF08A';
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = 2.4;
       const jy = oy + drawH * 0.86;
-      const jx = Math.sin(totalTime * 48) * 10;
+      const jx = Math.sin(totalTime * 54) * 12;
       ctx.beginPath();
-      ctx.moveTo(-18, jy - 8);
-      ctx.lineTo(jx * 0.6, jy + 4);
-      ctx.lineTo(18, jy - 8);
+      ctx.moveTo(-22, jy - 8);
+      ctx.lineTo(jx * 0.6, jy + 5);
+      ctx.lineTo(22, jy - 8);
       ctx.stroke();
       ctx.restore();
     }
