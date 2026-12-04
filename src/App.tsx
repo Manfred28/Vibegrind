@@ -8,6 +8,7 @@ import { CampaignMap } from './components/CampaignMap';
 import { EndModal } from './components/EndModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
+import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
@@ -41,6 +42,7 @@ export default function App() {
     markTutorialCompleted,
     markDefenseTutorialCompleted,
     dismissFarmingTip,
+    dismissBulletVisibilityTip,
     toggleTelemetry,
     toggleRadioChatter,
   } = useSavedProgress();
@@ -49,6 +51,7 @@ export default function App() {
   const playtestLog = usePlaytestLogger(saved.telemetryEnabled);
   const [recentDefeat, setRecentDefeat] = useState<RecentDefeatSnapshot | null>(null);
   const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
+  const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -276,6 +279,29 @@ export default function App() {
     slottedCubeCount < 2 &&
     (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0);
 
+  // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
+  useEffect(() => {
+    if (
+      !bulletTipTriggered &&
+      !saved.bulletVisibilityTipDismissed &&
+      visualSettings.playerProjectileOpacity > 0.75 &&
+      (run.hud.activePlayerBullets >= 20 || run.hud.peakBullets >= 26)
+    ) {
+      setBulletTipTriggered(true);
+    }
+  }, [
+    bulletTipTriggered,
+    run.hud.activePlayerBullets,
+    run.hud.peakBullets,
+    saved.bulletVisibilityTipDismissed,
+    visualSettings.playerProjectileOpacity,
+  ]);
+
+  const showBulletVisibilityTip =
+    bulletTipTriggered &&
+    !saved.bulletVisibilityTipDismissed &&
+    visualSettings.playerProjectileOpacity > 0.75;
+
   const showFarmingTip =
     !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
 
@@ -403,6 +429,8 @@ export default function App() {
             (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
           }
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          showBulletVisibilityTip={showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           activeChatter={run.activeChatter}
           onDismissChatter={run.dismissChatter}
         />
@@ -483,6 +511,8 @@ export default function App() {
           onSkipOrdnanceTutorial={markTutorialCompleted}
           showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          showBulletVisibilityTip={showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
         />
       )}
 
@@ -521,9 +551,22 @@ export default function App() {
           playtestRecordCount={playtestLog.recordCount}
           showFarmingTip={showFarmingTip}
           onDismissFarmingTip={dismissFarmingTip}
+          showBulletVisibilityTip={showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           farmingRecommendation={defeatFarmingRecommendation}
           onLaunchFarmStage={handleLaunchFarmStage}
         />
+      )}
+
+      {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly on Stage Victory */}
+      {run.phase === 'VICTORY' && run.activeChatter && (
+        <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-24px)] sm:max-w-[412px]">
+          <RadioChatterOverlay
+            chatter={run.activeChatter}
+            isTouchDevice={run.isTouchDevice}
+            onDismiss={run.dismissChatter}
+          />
+        </div>
       )}
     </main>
   );

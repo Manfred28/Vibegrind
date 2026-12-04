@@ -24,6 +24,7 @@ interface OrdnanceChainBenchProps {
   readOnly: boolean;
   selectedSlot: number | null;
   selectedCargoId: string | null;
+  tutorialHighlightSlotIndex?: number | null;
   inspectedModule: ModuleItem | null;
   onSlotClick: (slotIndex: number) => void;
   onDropOnSlot: (targetSlot: number) => void;
@@ -51,6 +52,7 @@ export function OrdnanceChainBench({
   readOnly,
   selectedSlot,
   selectedCargoId,
+  tutorialHighlightSlotIndex = null,
   inspectedModule,
   onSlotClick,
   onDropOnSlot,
@@ -92,7 +94,7 @@ export function OrdnanceChainBench({
           {castPlan.blocks.length > 1 && (
             <>
               <span aria-hidden="true" className="text-[#475569]">·</span>
-              <span>{castPlan.totalCycleDuration.toFixed(2)}s cycle</span>
+              <span>{castPlan.totalCycleDuration.toFixed(2)}s volley</span>
             </>
           )}
           <span aria-hidden="true" className="text-[#475569]">·</span>
@@ -162,6 +164,8 @@ export function OrdnanceChainBench({
             !isLocked &&
             (selectedCargoId !== null ||
               (selectedSlot !== null && selectedSlot !== idx));
+          const isTutorialTarget =
+            !readOnly && !isLocked && tutorialHighlightSlotIndex === idx;
           const depth = castPlan.slotDepths[idx] ?? 0;
           const isUnused = Boolean(slottedMod && castPlan.unusedSlots[idx]);
           const modMeta = slottedMod ? RARITY_META[slottedMod.rarity] : null;
@@ -189,20 +193,27 @@ export function OrdnanceChainBench({
                 }}
                 className={`relative ${
                   equippedWeapon.totalSlots >= 9 ? 'w-[144px]' : 'w-[164px]'
-                } min-h-[124px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${
-                  isLocked
-                    ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
-                    : isSelected
-                      ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
-                      : isValidTapTarget
-                        ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
-                        : isUnused
-                          ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
-                          : slottedMod && modMeta
-                            ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
-                            : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
+                } min-h-[124px] p-2.5 rounded-lg border flex flex-col justify-between transition-all ${
+                  isTutorialTarget
+                    ? 'bg-sky-950/45 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_18px_rgba(56,189,248,0.45)] cursor-pointer'
+                    : isLocked
+                      ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
+                      : isSelected
+                        ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
+                        : isValidTapTarget
+                          ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
+                          : isUnused
+                            ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
+                            : slottedMod && modMeta
+                              ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                              : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
+                {isTutorialTarget && (
+                  <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                    2. Click to Equip
+                  </span>
+                )}
                 {/* Compact Header: Slot #, Kind, iLvl, Remove/Lock */}
                 <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
                   <div className="flex items-center gap-1 min-w-0">

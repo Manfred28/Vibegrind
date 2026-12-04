@@ -80,7 +80,7 @@ export function PowerCubeIcon({
       style={{ width: size, height: size }}
       className={`inline-flex items-center justify-center rounded-md overflow-hidden border shrink-0 select-none ${
         activeSynergy
-          ? 'border-[#F5B041] ring-1 ring-[#F5B041]/55 bg-[#0E131D]'
+          ? 'border-cyan-300 ring-2 ring-cyan-400/75 bg-cyan-950/60 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
           : CUBE_FRAME_STYLES[type]
       } ${className}`}
     >

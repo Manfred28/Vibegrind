@@ -1,4 +1,4 @@
-import { Star, X } from 'lucide-react';
+import { X, Zap } from 'lucide-react';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import {
   CompiledDefenseProfile,
@@ -15,6 +15,8 @@ interface PowerCubeMatrixProps {
   selectedCell: number | null;
   selectedCubeId: string | null;
   linkedHighlightSet: Set<number>;
+  tutorialHighlightCellIndex?: number | null;
+  tutorialHighlightLabel?: string;
   onCellClick: (index: number) => void;
   onDropOnCell: (targetIdx: number) => void;
   onSetDragCube: (payload: DragCubePayload) => void;
@@ -32,6 +34,8 @@ export function PowerCubeMatrix({
   selectedCell,
   selectedCubeId,
   linkedHighlightSet,
+  tutorialHighlightCellIndex = null,
+  tutorialHighlightLabel = 'Place here',
   onCellClick,
   onDropOnCell,
   onSetDragCube,
@@ -54,9 +58,19 @@ export function PowerCubeMatrix({
           {profile.totalSynergyCubes > 0 && (
             <>
               <span aria-hidden="true" className="text-[#475569]">·</span>
-              <span className="flex items-center gap-1 text-[#F5B041]">
-                <Star className="w-3 h-3 fill-[#F5B041] text-[#F5B041]" />
-                {profile.activeSynergyCount}/{profile.totalSynergyCubes}
+              <span
+                className={`flex items-center gap-1 font-semibold ${
+                  profile.activeSynergyCount > 0 ? 'text-cyan-300' : 'text-[#9AA5B8]'
+                }`}
+              >
+                <Zap
+                  className={`w-3 h-3 ${
+                    profile.activeSynergyCount > 0
+                      ? 'fill-cyan-300 text-cyan-300'
+                      : 'text-[#64748B]'
+                  }`}
+                />
+                {profile.activeSynergyCount}/{profile.totalSynergyCubes} active
               </span>
             </>
           )}
@@ -126,20 +140,23 @@ export function PowerCubeMatrix({
           const isSynergyActive = Boolean(synStatus?.hasSynergy && synStatus.active);
           const isSynergyInactive = Boolean(synStatus?.hasSynergy && !synStatus.active);
           const isLinkedNeighbor = linkedHighlightSet.has(idx);
+          const isTutorialTarget = !readOnly && tutorialHighlightCellIndex === idx;
           const cubeMeta = cube ? CUBE_TYPE_META[cube.cubeType] : null;
           const rarityMeta = cube ? RARITY_META[cube.rarity] : null;
 
-          const cellStyle = isSelected
-            ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
-            : isValidTarget
-              ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
-              : isSynergyActive
-                ? `${cubeMeta!.bgClass} border-[#F5B041] ring-1 ring-[#F5B041]/55 cursor-pointer`
-                : isLinkedNeighbor
-                  ? `${cubeMeta ? cubeMeta.bgClass : 'bg-[#151D2C]'} border-amber-300/75 cursor-pointer`
-                  : cube && rarityMeta
-                    ? `${cubeMeta!.bgClass} ${rarityMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
-                    : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer';
+          const cellStyle = isTutorialTarget
+            ? 'bg-emerald-950/45 border-emerald-400 ring-2 ring-emerald-400/85 shadow-[0_0_18px_rgba(52,211,153,0.45)] cursor-pointer'
+            : isSelected
+              ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
+              : isValidTarget
+                ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
+                : isSynergyActive
+                  ? 'bg-cyan-950/40 border-cyan-400 ring-2 ring-cyan-400/75 shadow-[0_0_16px_rgba(34,211,238,0.38)] cursor-pointer'
+                  : isLinkedNeighbor
+                    ? `${cubeMeta ? cubeMeta.bgClass : 'bg-[#151D2C]'} border-cyan-300/80 ring-1 ring-cyan-300/45 cursor-pointer`
+                    : cube && rarityMeta
+                      ? `${cubeMeta!.bgClass} ${rarityMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                      : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer';
 
           return (
             <div
@@ -180,20 +197,26 @@ export function PowerCubeMatrix({
                   onUnequipCubeCell(idx);
                 }
               }}
-              className={`relative min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-colors ${cellStyle}`}
+              className={`relative min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-all ${cellStyle}`}
             >
+              {isTutorialTarget && (
+                <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                  {tutorialHighlightLabel}
+                </span>
+              )}
+
               <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
                 <span
                   className={`font-semibold flex items-center gap-1 min-w-0 ${
                     isSynergyActive
-                      ? 'text-[#FDE68A]'
+                      ? 'text-cyan-200'
                       : cubeMeta
                         ? cubeMeta.textClass
                         : 'text-[#475569]'
                   }`}
                 >
                   {isSynergyActive && (
-                    <Star className="w-2.5 h-2.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
+                    <Zap className="w-3 h-3 fill-cyan-300 text-cyan-300 shrink-0" />
                   )}
                   {cube ? (
                     <>
@@ -204,20 +227,27 @@ export function PowerCubeMatrix({
                     `#${idx + 1}`
                   )}
                 </span>
-                {cube && !readOnly && (
-                  <button
-                    type="button"
-                    aria-label={`Remove cube ${idx + 1}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onUnequipCubeCell(idx);
-                      if (selectedCell === idx) onClearSelection();
-                    }}
-                    className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
+                <div className="flex items-center gap-1 shrink-0">
+                  {isSynergyActive && (
+                    <span className="px-1 py-0.2 rounded bg-cyan-400/20 border border-cyan-300/60 text-[8.5px] font-bold tracking-wide text-cyan-200 uppercase">
+                      ON
+                    </span>
+                  )}
+                  {cube && !readOnly && (
+                    <button
+                      type="button"
+                      aria-label={`Remove cube ${idx + 1}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onUnequipCubeCell(idx);
+                        if (selectedCell === idx) onClearSelection();
+                      }}
+                      className="p-0.5 text-[#64748B] hover:text-rose-300 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {cube && rarityMeta ? (
@@ -230,7 +260,7 @@ export function PowerCubeMatrix({
                   <div className="min-w-0">
                     <div
                       className={`text-sm font-mono-tabular font-bold leading-tight ${
-                        isSynergyActive ? 'text-[#FDE68A]' : 'text-[#F4EFE6]'
+                        isSynergyActive ? 'text-cyan-200' : 'text-[#F4EFE6]'
                       }`}
                     >
                       +{Math.round(cube.primaryValue * mult)}
@@ -241,19 +271,23 @@ export function PowerCubeMatrix({
                   </div>
                 </div>
               ) : (
-                <div className="my-auto text-center text-[11px] text-[#475569]">
-                  Empty
+                <div
+                  className={`my-auto text-center text-[11px] ${
+                    isTutorialTarget ? 'text-emerald-200 font-semibold' : 'text-[#475569]'
+                  }`}
+                >
+                  {isTutorialTarget ? 'Click to Slot' : 'Empty'}
                 </div>
               )}
 
               <div className="text-[10px] font-mono-tabular leading-tight break-words">
                 {cube ? (
                   isSynergyActive ? (
-                    <span className="text-[#F5B041] font-semibold">
+                    <span className="text-cyan-300 font-semibold">
                       {cube.synergy!.shortHint} → +{Math.round((mult - 1) * 100)}%
                     </span>
                   ) : isSynergyInactive ? (
-                    <span className="text-[#CBD5E1]">
+                    <span className="text-[#9AA5B8]">
                       {cube.synergy!.shortHint} → {cube.synergy!.bonusText}
                     </span>
                   ) : cube.affixLabel ? (

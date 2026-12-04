@@ -1293,13 +1293,28 @@ function runInvariantAssertions(
     let maxL45 = 0;
     let saw9Or10AtL65 = false;
     let maxObserved = 0;
+    let minL15 = 99;
+    let maxL15 = 0;
+    let minL22 = 99;
+    let maxL22 = 0;
+    let minL42 = 99;
+    let maxL42 = 0;
     for (let i = 0; i < 600; i += 1) {
       const s10 = rollWeaponSlotCount('mythic', 10);
       minL10 = Math.min(minL10, s10);
       maxL10 = Math.max(maxL10, s10);
+      const s15 = rollWeaponSlotCount('standard', 15);
+      minL15 = Math.min(minL15, s15);
+      maxL15 = Math.max(maxL15, s15);
+      const s22 = rollWeaponSlotCount('brass', 22);
+      minL22 = Math.min(minL22, s22);
+      maxL22 = Math.max(maxL22, s22);
       const s25 = rollWeaponSlotCount('brass', 25);
       minL25 = Math.min(minL25, s25);
       maxL25 = Math.max(maxL25, s25);
+      const s42 = rollWeaponSlotCount('brass', 42);
+      minL42 = Math.min(minL42, s42);
+      maxL42 = Math.max(maxL42, s42);
       const s45 = rollWeaponSlotCount('brass', 45);
       minL45 = Math.min(minL45, s45);
       maxL45 = Math.max(maxL45, s45);
@@ -1310,17 +1325,23 @@ function runInvariantAssertions(
     const ok =
       minL10 === 3 &&
       maxL10 === 3 &&
-      minL25 === 4 &&
+      minL15 === 4 &&
+      maxL15 === 4 &&
+      minL22 === 4 &&
+      maxL22 === 5 &&
+      minL25 === 5 &&
       maxL25 === 5 &&
-      minL45 === 6 &&
+      minL42 === 6 &&
+      maxL42 === 7 &&
+      minL45 === 7 &&
       maxL45 === 7 &&
       saw9Or10AtL65 &&
       maxObserved === MAX_WEAPON_SLOTS;
 
     results.push({
-      name: 'Strict 10× Act-Band Weapon Slot Ladder: L1–10=3s, L21–30=4–5s, L41–50=6–7s, L61+ Pinnacle reaches 9–10s',
+      name: 'Smooth Weapon Slot Ladder: L1–10=3s, L15+=4s+, L21–24=4–5s, L25–30=5s, L45–50=7s, L61+ reaches 9–10s',
       passed: ok,
-      detail: `L10=${minL10}-${maxL10}s, L25=${minL25}-${maxL25}s, L45=${minL45}-${maxL45}s, L65 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
+      detail: `L10=${minL10}-${maxL10}s, L15=${minL15}-${maxL15}s, L22=${minL22}-${maxL22}s, L25=${minL25}-${maxL25}s, L45=${minL45}-${maxL45}s, L65 Leg max=${maxObserved}s (cap ${MAX_WEAPON_SLOTS})`,
     });
   }
 
@@ -1540,8 +1561,9 @@ function runInvariantAssertions(
 
   // Assertion 28: Area-Level Defense Decay — fixed Armor & Evasion ratings drop cleanly across Area Lv 1 -> 11 -> 21 -> 31 -> 41
   {
-    const refEva = 420; // 50% evade vs Area Lv 1 Tabby (420 acc)
-    const refArm = 140; // 50% light mit vs Area Lv 1 Tabby (14 dmg * 10 = 140)
+    const atk1 = getScaledEnemyAttack('tabby_pellet', 1);
+    const refEva = atk1.accuracy; // 50% evade vs Area Lv 1 Tabby
+    const refArm = atk1.damage * 10; // 50% light mit vs Area Lv 1 Tabby
     const probeLvs = [1, 11, 21, 31, 41];
     const evaByLv: number[] = [];
     const armByLv: number[] = [];
@@ -1565,24 +1587,24 @@ function runInvariantAssertions(
     results.push({
       name: 'Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→41',
       passed: ok,
-      detail: `EVA 420: ${evaByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')} · ARM 140: ${armByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')}`,
+      detail: `EVA ${refEva}: ${evaByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')} · ARM ${refArm}: ${armByLv.map((v, i) => `Lv${probeLvs[i]}=${v}%`).join(' → ')}`,
     });
   }
 
-  // Assertion 29: Unified Act-Band Slot Bands Across Chassis Archetypes (L25=4–5s, L45=6–7s) with distinct frame DPS
+  // Assertion 29: Unified Act-Band Slot Bands Across Chassis Archetypes (L22=4–5s, L42=6–7s) with distinct frame DPS
   {
-    let minL25 = 99;
-    let maxL25 = 0;
-    let minL45 = 99;
-    let maxL45 = 0;
+    let minL22 = 99;
+    let maxL22 = 0;
+    let minL42 = 99;
+    let maxL42 = 0;
     for (let i = 0; i < 300; i += 1) {
       for (const arch of ['bullpup_breech', 'spitfire_micro', 'monolith_rail', 'sopwith_rivet']) {
-        const s25 = rollWeaponSlotsForArchetype(arch, 'brass', 25);
-        const s45 = rollWeaponSlotsForArchetype(arch, 'brass', 45);
-        minL25 = Math.min(minL25, s25);
-        maxL25 = Math.max(maxL25, s25);
-        minL45 = Math.min(minL45, s45);
-        maxL45 = Math.max(maxL45, s45);
+        const s22 = rollWeaponSlotsForArchetype(arch, 'brass', 22);
+        const s42 = rollWeaponSlotsForArchetype(arch, 'brass', 42);
+        minL22 = Math.min(minL22, s22);
+        maxL22 = Math.max(maxL22, s22);
+        minL42 = Math.min(minL42, s42);
+        maxL42 = Math.max(maxL42, s42);
       }
     }
 
@@ -1602,16 +1624,16 @@ function runInvariantAssertions(
     );
 
     const ok =
-      minL25 === 4 &&
-      maxL25 === 5 &&
-      minL45 === 6 &&
-      maxL45 === 7 &&
+      minL22 === 4 &&
+      maxL22 === 5 &&
+      minL42 === 6 &&
+      maxL42 === 7 &&
       bulldog4.metrics.singleTargetDps > sopwith4.metrics.singleTargetDps;
 
     results.push({
-      name: 'Unified iLvl Slot Bands Across All Chassis Archetypes (L25=4–5s, L45=6–7s) with distinct frame DPS',
+      name: 'Unified iLvl Slot Bands Across All Chassis Archetypes (L22=4–5s, L42=6–7s) with distinct frame DPS',
       passed: ok,
-      detail: `All frames: L25=${minL25}-${maxL25}s, L45=${minL45}-${maxL45}s · 4s Bulldog ST=${bulldog4.metrics.singleTargetDps} vs 4s Sopwith ST=${sopwith4.metrics.singleTargetDps}`,
+      detail: `All frames: L22=${minL22}-${maxL22}s, L42=${minL42}-${maxL42}s · 4s Bulldog ST=${bulldog4.metrics.singleTargetDps} vs 4s Sopwith ST=${sopwith4.metrics.singleTargetDps}`,
     });
   }
 
@@ -1701,6 +1723,7 @@ function runInvariantAssertions(
     const act2Unlocks = getUnlockedWaveModifierIdsForAct(2);
     const act3Unlocks = getUnlockedWaveModifierIdsForAct(3);
     const act4Unlocks = getUnlockedWaveModifierIdsForAct(4);
+    const act5Unlocks = getUnlockedWaveModifierIdsForAct(5);
 
     const baseRec = {
       timestampIso: new Date().toISOString(),
@@ -1749,20 +1772,22 @@ function runInvariantAssertions(
       act1Unlocks.length === 0 &&
       act2Unlocks.length === 1 &&
       act2Unlocks[0] === 'treasure_cat' &&
-      !act2Unlocks.includes('hold_the_line') &&
-      !act2Unlocks.includes('swarm') &&
-      act3Unlocks.includes('hold_the_line') &&
-      act3Unlocks.includes('ace_squadron') &&
-      act3Unlocks.includes('flak_barrage') &&
-      act4Unlocks.includes('swarm') &&
+      act3Unlocks.length === 1 &&
+      act3Unlocks[0] === 'treasure_cat' &&
+      act4Unlocks.length === 1 &&
+      act4Unlocks[0] === 'treasure_cat' &&
+      act5Unlocks.includes('hold_the_line') &&
+      act5Unlocks.includes('ace_squadron') &&
+      act5Unlocks.includes('flak_barrage') &&
+      act5Unlocks.includes('swarm') &&
       clean5Flags.includes('LOOT_FLOOD') &&
       !event5Flags.includes('LOOT_FLOOD') &&
       event6Flags.includes('LOOT_FLOOD');
 
     results.push({
-      name: 'Canonical Act Sky Event Unlocks (Act 2 Baron-only, Hold/Ace/Flak Act 3, Swarm Act 4+) & Event-Aware LOOT_FLOOD',
+      name: 'Canonical Act Sky Event Unlocks (Act 1 clean, Acts 2–4 Baron-only, Act 5+ full pool) & Event-Aware LOOT_FLOOD',
       passed: ok,
-      detail: `A1=[${act1Unlocks.join(',')}] · A2=[${act2Unlocks.join(',')}] · A3=[${act3Unlocks.join(',')}] · Flood(5 clean=${clean5Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')}, 6 ev=${event6Flags.includes('LOOT_FLOOD')})`,
+      detail: `A1=[${act1Unlocks.join(',')}] · A2–4=[${act4Unlocks.join(',')}] · A5=${act5Unlocks.length} events · Flood(5 clean=${clean5Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')}, 6 ev=${event6Flags.includes('LOOT_FLOOD')})`,
     });
   }
 
@@ -2296,7 +2321,7 @@ function runInvariantAssertions(
     const enemyTuningOk =
       ENEMY_BASE_HP.treasure_cat === 520 &&
       ENEMY_BASE_HP.magma_tortie === 142 &&
-      ENEMY_ATTACK_SPECS.magma_glob.baseDamage === 25;
+      ENEMY_ATTACK_SPECS.magma_glob.baseDamage === 22;
 
     const ok = esUnarmoredOk && wpnDroughtOk && projDroughtOk && stageEvalOk && heavyDriftOk && enemyTuningOk;
 

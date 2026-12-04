@@ -47,6 +47,8 @@ interface EndModalProps {
   playtestRecordCount?: number;
   showFarmingTip?: boolean;
   onDismissFarmingTip?: () => void;
+  showBulletVisibilityTip?: boolean;
+  onDismissBulletVisibilityTip?: () => void;
   farmingRecommendation?: FarmingRecommendation | null;
   onLaunchFarmStage?: (stage: StageConfig) => void;
 }
@@ -121,6 +123,8 @@ export function EndModal({
   playtestRecordCount = 0,
   showFarmingTip = false,
   onDismissFarmingTip,
+  showBulletVisibilityTip = false,
+  onDismissBulletVisibilityTip,
   farmingRecommendation = null,
   onLaunchFarmStage,
 }: EndModalProps) {
@@ -460,6 +464,8 @@ export function EndModal({
               settings={visualSettings}
               onToggleOutlines={onToggleProjectileOutlines}
               onChangeOpacity={onChangePlayerOpacity}
+              highlightOpacitySlider={showBulletVisibilityTip}
+              onDismissOpacityHighlight={onDismissBulletVisibilityTip}
             />
           </div>
         )}

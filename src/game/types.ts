@@ -589,6 +589,7 @@ export interface SavedProgress {
   tutorialCompleted: boolean;
   defenseTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
+  bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
 }

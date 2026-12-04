@@ -38,6 +38,8 @@ interface HudOverlayProps {
   onSkipTutorial?: () => void;
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
+  showBulletVisibilityTip?: boolean;
+  onDismissBulletVisibilityTip?: () => void;
   activeChatter: ActiveRadioDisplay | null;
   onDismissChatter: () => void;
 }
@@ -64,6 +66,8 @@ export function HudOverlay({
   onSkipTutorial,
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
+  showBulletVisibilityTip = false,
+  onDismissBulletVisibilityTip,
   activeChatter,
   onDismissChatter,
 }: HudOverlayProps) {
@@ -90,6 +94,23 @@ export function HudOverlay({
     showDefenseTutorial &&
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
+
+  const showBulletVisibilityBanner =
+    !showTutorialBanner &&
+    !showDefenseTutorialBanner &&
+    showBulletVisibilityTip &&
+    !hud.boss &&
+    hud.bossLootWindowSec <= 0;
+
+  const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
+    showTutorialBanner && hud.lootCollectedCount > 0
+      ? 'sky'
+      : showDefenseTutorialBanner &&
+          !(hud.stageId === 'act1-2' && hud.lootCollectedCount === 0)
+        ? 'emerald'
+        : showBulletVisibilityBanner
+          ? 'cyan'
+          : null;
 
   const tutorialStepText =
     hud.lootCollectedCount > 0
@@ -118,7 +139,8 @@ export function HudOverlay({
       hud.bossLootWindowSec > 0 ||
       (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss) ||
       showTutorialBanner ||
-      showDefenseTutorialBanner
+      showDefenseTutorialBanner ||
+      showBulletVisibilityBanner
   );
 
   const encounterStrip = (
@@ -375,6 +397,37 @@ export function HudOverlay({
           )}
         </div>
       )}
+
+      {showBulletVisibilityBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#0E1924]/95 border border-cyan-400/65 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-cyan-300">
+              Visual Clarity Tip · Dense Volley
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              Lots of friendly shots in the sky! Lower <strong className="text-cyan-200">Bullet Opacity</strong> in Hangar so enemy fire stays crisp.
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenHangar}
+              className="px-2.5 py-1.5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-[#07131E] text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Adjust
+            </button>
+            {onDismissBulletVisibilityTip && (
+              <button
+                type="button"
+                onClick={onDismissBulletVisibilityTip}
+                className="px-2 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Got it
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 
@@ -479,8 +532,29 @@ export function HudOverlay({
             <button
               type="button"
               onClick={onOpenHangar}
-              className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md bg-[#0E1420]/76 backdrop-blur-[2px] border border-[#D4A048]/40 hover:border-[#D4A048] text-[11px] font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              className={`relative min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md backdrop-blur-[2px] border text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                hangarHighlightAccent === 'sky'
+                  ? 'bg-sky-950/90 border-sky-400 ring-2 ring-sky-400/80 text-sky-100 shadow-[0_0_16px_rgba(56,189,248,0.55)]'
+                  : hangarHighlightAccent === 'emerald'
+                    ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/80 text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.55)]'
+                    : hangarHighlightAccent === 'cyan'
+                      ? 'bg-cyan-950/90 border-cyan-400 ring-2 ring-cyan-400/80 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.5)]'
+                      : 'bg-[#0E1420]/76 border-[#D4A048]/40 hover:border-[#D4A048] text-[#F4EFE6]'
+              }`}
             >
+              {hangarHighlightAccent && (
+                <span
+                  className={`pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow animate-pulse ${
+                    hangarHighlightAccent === 'sky'
+                      ? 'bg-sky-400 text-[#07131E]'
+                      : hangarHighlightAccent === 'emerald'
+                        ? 'bg-emerald-400 text-[#071318]'
+                        : 'bg-cyan-400 text-[#07131E]'
+                  }`}
+                >
+                  {hangarHighlightAccent === 'cyan' ? 'Opacity' : 'Click!'}
+                </span>
+              )}
               {sortieMode === 'locked_loadout' ? (
                 <Lock className="w-3.5 h-3.5 text-[#D4A048]" />
               ) : (

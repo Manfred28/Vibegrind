@@ -51,6 +51,7 @@ interface DefenseBayProps {
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
+  showDefenseTutorial?: boolean;
 }
 
 export function DefenseBay({
@@ -64,6 +65,7 @@ export function DefenseBay({
   onUnequipCubeCell,
   onQuickEquipCube,
   onScrapCube,
+  showDefenseTutorial = false,
 }: DefenseBayProps) {
   const [cargoTab, setCargoTab] = useState<DefenseCargoTab>('all');
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
@@ -178,6 +180,62 @@ export function DefenseBay({
 
   const inspectedLine = hoveredLine ?? selectedInspectLine ?? pinnedLine;
 
+  // Interactive walk-through tutorial guidance: highlight next cube -> highlight target cell
+  let tutorialHighlightCubeId: string | null = null;
+  let tutorialHighlightCubeLabel = 'Click to select';
+  let tutorialHighlightCellIndex: number | null = null;
+  let tutorialHighlightCellLabel = 'Place here';
+
+  if (showDefenseTutorial && !readOnly && cubeCargo.length > 0) {
+    const centerIdx = Math.floor((grid.rows * grid.cols) / 2);
+    const centerCubeInCargo = cubeCargo.find(
+      (c) => c.synergy?.id === 'bulkhead_core' || c.name.toLowerCase().includes('bulkhead')
+    );
+    const targetCube =
+      (!grid.cells[centerIdx] && centerCubeInCargo) || cubeCargo[0];
+
+    if (!selectedCubeId) {
+      tutorialHighlightCubeId = targetCube.id;
+      tutorialHighlightCubeLabel =
+        targetCube === centerCubeInCargo ? '1. Click Bulkhead' : 'Click Cube';
+    } else {
+      const selectedCubeObj = cubeCargo.find((c) => c.id === selectedCubeId);
+      const wantsCenter =
+        selectedCubeObj?.synergy?.id === 'bulkhead_core' ||
+        selectedCubeObj?.name.toLowerCase().includes('bulkhead');
+      if (wantsCenter && !grid.cells[centerIdx]) {
+        tutorialHighlightCellIndex = centerIdx;
+        tutorialHighlightCellLabel = '2. Place Center';
+      } else {
+        // Prefer an empty orthogonal neighbor of an occupied cell (e.g. beside center)
+        const occupiedIdx = grid.cells.findIndex((c) => c !== null);
+        let adjEmpty: number | null = null;
+        if (occupiedIdx >= 0) {
+          const r = Math.floor(occupiedIdx / grid.cols);
+          const c = occupiedIdx % grid.cols;
+          const neighbors = [
+            [r, c + 1],
+            [r, c - 1],
+            [r - 1, c],
+            [r + 1, c],
+          ];
+          for (const [nr, nc] of neighbors) {
+            if (nr >= 0 && nr < grid.rows && nc >= 0 && nc < grid.cols) {
+              const ni = nr * grid.cols + nc;
+              if (!grid.cells[ni]) {
+                adjEmpty = ni;
+                break;
+              }
+            }
+          }
+        }
+        const fallbackEmpty = grid.cells.findIndex((c) => c === null);
+        tutorialHighlightCellIndex = adjEmpty ?? (fallbackEmpty >= 0 ? fallbackEmpty : null);
+        tutorialHighlightCellLabel = adjEmpty !== null ? 'Place Beside' : 'Place Here';
+      }
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* TOP WORKBENCH: Power Grid + Airframe Defense Stats (Relics tabled to BACKLOG.md) */}
@@ -189,6 +247,8 @@ export function DefenseBay({
           selectedCell={selectedCell}
           selectedCubeId={selectedCubeId}
           linkedHighlightSet={linkedHighlightSet}
+          tutorialHighlightCellIndex={tutorialHighlightCellIndex}
+          tutorialHighlightLabel={tutorialHighlightCellLabel}
           onCellClick={handleCellClick}
           onDropOnCell={handleDropOnCell}
           onSetDragCube={setDragCube}
@@ -219,6 +279,8 @@ export function DefenseBay({
         onChangeCargoTab={setCargoTab}
         cubeCargo={cubeCargo}
         selectedCubeId={selectedCubeId}
+        tutorialHighlightCubeId={tutorialHighlightCubeId}
+        tutorialHighlightLabel={tutorialHighlightCubeLabel}
         onCargoCubeClick={handleCargoCubeClick}
         onScrapCube={onScrapCube ? handleScrapCube : undefined}
         onSetDragCube={setDragCube}

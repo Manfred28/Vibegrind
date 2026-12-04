@@ -129,15 +129,13 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 /**
  * Progressive Wave Event unlocks by Campaign Act:
  *  - Act 1: Disabled (clean core combat & Miniboss/Boss pacing)
- *  - Act 2: Gilded Baron exclusive (introduces the Bazaar cleanly with zero event competition)
- *  - Act 3: Adds Hold the Line + Ace Squadron + Flak Barrage
- *  - Act 4+: Adds 360° Swarm (full event pool)
+ *  - Acts 2–4: Gilded Baron exclusive (keeps the 4-Act campaign focused on Bazaar & biome pacing)
+ *  - Act 5+ / Endless Dark: Full Sky Event pool (Hold the Line, Ace Squadron, Flak Barrage, 360° Swarm)
  */
 export function getUnlockedWaveModifierIdsForAct(actNumber: number): WaveModifierId[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act <= 1) return [];
-  if (act === 2) return ['treasure_cat'];
-  if (act === 3) return ['treasure_cat', 'hold_the_line', 'ace_squadron', 'flak_barrage'];
+  if (act <= 4) return ['treasure_cat'];
   return [...ALL_WAVE_MODIFIER_IDS];
 }
 
@@ -337,28 +335,28 @@ const holdTheLineHandler: WaveModifierHandler = {
   setupWave({ world }, waveNum) {
     // Contested Airspace Beacon in lower-middle dodgeable sky pocket
     world.holdZone = {
-      x: WORLD_W * 0.5 + (Math.random() - 0.5) * 190,
-      y: WORLD_H * 0.58 + (Math.random() - 0.5) * 44,
-      radius: 148,
+      x: WORLD_W * 0.5 + (Math.random() - 0.5) * 160,
+      y: WORLD_H * 0.58 + (Math.random() - 0.5) * 40,
+      radius: 186,
       progress: 0,
       isPlayerInside: false,
       completed: false,
       intensityTier: 1,
-      reinforceTimer: 1.9,
+      reinforceTimer: 2.5,
       eliteSpawnedForTier2: false,
       tier3ElitesSpawned: 0,
     };
-    // Brisk opening skirmish; pincer reinforcement director escalates cleanly while beacon < 100%
+    // Manageable opening skirmish; reinforcement director escalates fairly while beacon < 100%
     const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
-    const introCount = 4;
+    const introCount = 3;
     for (let i = 0; i < introCount; i += 1) {
       let kind: EnemyKind = lightKind;
       if (i === introCount - 1 && waveNum >= 2) kind = sniperKind;
-      else if (i >= introCount - 2) kind = heavyKind;
+      else if (i === 1) kind = heavyKind;
       const edge: SpawnEdge = i === 1 ? 'left' : i === 2 ? 'right' : 'top';
       world.waveSpawnQueue.push({
         kind,
-        delay: i === 0 ? 0.35 : 0.55,
+        delay: i === 0 ? 0.45 : 0.7,
         isElite: false,
         edge,
       });
@@ -377,71 +375,74 @@ const holdTheLineHandler: WaveModifierHandler = {
 
     if (!hz.completed) {
       if (hz.isPlayerInside) {
-        // 14.5 seconds cumulative hold time to reach 100%; pauses cleanly when outside (non-punitive)
-        hz.progress = Math.min(1, hz.progress + dt / 14.5);
+        // 11.5 seconds cumulative hold time to reach 100%; pauses cleanly when outside (non-punitive)
+        hz.progress = Math.min(1, hz.progress + dt / 11.5);
       }
 
       const nextTier: 1 | 2 | 3 =
         hz.progress >= 0.67 ? 3 : hz.progress >= 0.34 ? 2 : 1;
       if (nextTier !== hz.intensityTier) {
         hz.intensityTier = nextTier;
-        world.shakeMagnitude = Math.max(world.shakeMagnitude, nextTier === 3 ? 6 : 3.5);
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, nextTier === 3 ? 5 : 3);
         spawnFloatingText(
           world,
           hz.x,
           hz.y - hz.radius - 14,
-          nextTier === 3 ? 'INTENSITY TIER 3 — ALL FLANKS!' : `INTENSITY TIER ${nextTier}`,
+          nextTier === 3 ? 'FINAL PUSH — HOLD STEADY!' : `INTENSITY TIER ${nextTier}`,
           nextTier === 3 ? '#FB3640' : '#F5B041',
           1.2
         );
       }
 
-      // Escalating pincer reinforcement director (capped so weaving inside/out stays fair)
+      // Escalating reinforcement director with fair caps so dodging inside the beacon is viable
       hz.reinforceTimer -= dt;
-      const maxActive = 5 + hz.intensityTier * 2; // T1=7, T2=9, T3=11
+      const maxActive = 4 + hz.intensityTier; // T1=5, T2=6, T3=7
       if (hz.reinforceTimer <= 0) {
         if (world.enemies.length < maxActive) {
-          const burst = 2;
+          const burst = hz.intensityTier === 1 ? 1 : 2;
           const room = Math.max(1, maxActive - world.enemies.length);
           const count = Math.min(burst, room);
           const [lightKind, heavyKind, sniperKind] = world.biomeRegularKinds;
+          const activeElites = world.enemies.filter((u) => u.isElite).length;
+          let elitesAddedThisBurst = 0;
+
           for (let b = 0; b < count; b += 1) {
             const r = Math.random();
             let kind: EnemyKind = lightKind;
-            const sniperThresh = hz.intensityTier === 3 ? 0.72 : hz.intensityTier === 2 ? 0.78 : 0.85;
-            const bomberThresh = hz.intensityTier === 3 ? 0.44 : hz.intensityTier === 2 ? 0.52 : 0.62;
+            const sniperThresh = hz.intensityTier === 3 ? 0.8 : hz.intensityTier === 2 ? 0.84 : 0.9;
+            const bomberThresh = hz.intensityTier === 3 ? 0.52 : hz.intensityTier === 2 ? 0.58 : 0.68;
             if (r > sniperThresh) kind = sniperKind;
             else if (r > bomberThresh) kind = heavyKind;
 
             let spawnElite = false;
-            if (hz.intensityTier === 2 && !hz.eliteSpawnedForTier2) {
-              spawnElite = true;
-              hz.eliteSpawnedForTier2 = true;
-            } else if (hz.intensityTier === 3 && hz.tier3ElitesSpawned < 1) {
-              spawnElite = true;
-              hz.tier3ElitesSpawned += 1;
-            } else if (hz.intensityTier === 3 && Math.random() < 0.14) {
-              spawnElite = true;
-            } else if (hz.intensityTier === 2 && Math.random() < 0.08) {
-              spawnElite = true;
+            if (activeElites + elitesAddedThisBurst < 1) {
+              if (hz.intensityTier === 2 && !hz.eliteSpawnedForTier2) {
+                spawnElite = true;
+                hz.eliteSpawnedForTier2 = true;
+                elitesAddedThisBurst += 1;
+              } else if (hz.intensityTier === 3 && hz.tier3ElitesSpawned < 1) {
+                spawnElite = true;
+                hz.tier3ElitesSpawned += 1;
+                elitesAddedThisBurst += 1;
+              }
             }
 
-            // Pincer flank bearings escalate cleanly across tiers
+            // Primarily top/angled approaches with occasional flankers so player isn't trapped on all 4 sides
             let edge: SpawnEdge = 'top';
             const edgeRoll = Math.random();
             if (hz.intensityTier === 3) {
-              edge = edgeRoll < 0.5 ? 'top' : edgeRoll < 0.75 ? 'left' : 'right';
+              edge = edgeRoll < 0.62 ? 'top' : edgeRoll < 0.81 ? 'left' : 'right';
             } else if (hz.intensityTier === 2) {
-              edge = edgeRoll < 0.64 ? 'top' : edgeRoll < 0.82 ? 'left' : 'right';
-            } else if (edgeRoll > 0.82) {
-              edge = edgeRoll < 0.91 ? 'left' : 'right';
+              edge = edgeRoll < 0.74 ? 'top' : edgeRoll < 0.87 ? 'left' : 'right';
+            } else if (edgeRoll > 0.88) {
+              edge = edgeRoll < 0.94 ? 'left' : 'right';
             }
 
             ctx.spawnEnemy(kind, spawnElite, edge);
           }
         }
         hz.reinforceTimer =
-          hz.intensityTier === 1 ? 2.2 : hz.intensityTier === 2 ? 1.75 : 1.35;
+          hz.intensityTier === 1 ? 2.85 : hz.intensityTier === 2 ? 2.35 : 1.95;
       }
 
       if (hz.progress >= 1) {
@@ -686,8 +687,8 @@ const treasureCatModifierHandler: WaveModifierHandler = {
         world.treasureTracker.status = 'active';
         ctx.spawnEnemy('treasure_cat', false, 'top');
 
-        // Spawn 1–2 random Elite bodyguards flanking the Gilded Baron's entry lane
-        const escortCount = 1 + (Math.random() < 0.55 ? 1 : 0);
+        // Spawn 1 Elite bodyguard in Acts 2–4 (2 in Act 5+) so catch-up builds can focus fire on the barge
+        const escortCount = (world.activeStage?.actNumber ?? 1) >= 5 ? 2 : 1;
         const dir = world.treasureTracker.dir;
         const entryEdge: SpawnEdge = dir > 0 ? 'left' : 'right';
         const escortPool: EnemyKind[] = [...world.biomeRegularKinds];

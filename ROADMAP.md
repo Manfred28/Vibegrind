@@ -37,7 +37,7 @@ This roadmap sequences the next several development sessions so each milestone l
 
 ---
 
-## Sessions 3–4 — Direct Boss Sandbox Runner & Act 1–4 Boss Rework
+## Sessions 3–4 — Direct Boss Sandbox Runner & Act 1–4 Boss + Miniboss Rework
 
 ### Goals
 1. **Direct Boss Runner & Rapid Iteration Harness *(Build First)***
@@ -49,50 +49,62 @@ This roadmap sequences the next several development sessions so each milestone l
      - **Act 1 · Baron von Whiskers**: Ace formations, sweeping strafing runs, and vintage airship ordnance.
      - **Act 2 · Arachne von Silk**: Ambush pounces, silk/web zoning corridors, and skittering hazards.
      - **Act 3 · Ignis von Vulcan**: Sweeping magma fire-walls, serpentine flame streams, and radial heat pulses.
-     - **Act 4 · Lord Purr-dition**: Displacement/hook pressure, cursed sigil zones, and heavy telegraphed Crimson Smash slams.
+     - **Act 4 · Lord Purr-dition**: Displacement/hook pressure, cursed sigil zones, heavy telegraphed Crimson Smash slams, and **reworking Crimson Lightning into a channeled firebeam** — faster sweep speed, clearly telegraphed, and **not aimed directly at the player on ignition** so Barnaby has a fair escape lane before the beam sweeps across.
    - Upgrade boss visual telegraphs, phase-transition tells, and add short pre-fight / phase-shift Radio Chatter taunts.
+3. **Miniboss Anti-Circling & Spatial Pressure Pass**
+   - Build beyond the initial predictive-lead & active-tracking improvements so Act 1–4 minibosses cannot be trivially solved by tight orbiting: add close-range radial pushback tells, sweeping crossfire/pincer shots, and dynamic reposition dashes.
 
 ---
 
-## Session 5 — Mob & Boss Animation + Asset Polish Pass
+## Session 5 — Mob & Boss Animation + Asset Polish Pass *(Shipped — 2026-12-03)*
 
-### Goals
-1. **Layered & Procedural Combat Animation (High Impact / Low Friction)**
-   - Bring existing painted sprites to life on the 60fps canvas: idle wingbeats/hover/skitter motion, firing squash-and-stretch recoil, charge-glow telegraph windups, Barnaby banking tilt + fluttering scarf/prop, boss phase-damage visual states, and biome-themed death bursts.
-2. **Targeted Asset Upgrades (`DESIGN_BIBLE.md` §4.4 Lowest Grades)**
-   - Paint bespoke **in-world loot crates / supply parachutes** (currently grade `C`).
-   - Replace generic `lucide-react` category glyphs in `ItemTypeIcon.tsx` with custom 1930s aviation micro-emblems (currently `C+`).
-   - Revisit any enemy or boss cutouts that need silhouette/contrast touch-ups alongside the animation pass.
-3. **Quick Pre-Endgame Balance Cleanup**
-   - Address flagged balance alerts from `BALANCE_REPORT.md`: give `Homing Seeker`, `6-Way Nova`, and `On Bounce` clear build niches, and tame runaway 8-slot `GLV → On-Kill` swarm cascades before locking the campaign baseline.
+### Shipped Highlights
+1. **Layered & Procedural Combat Animation**: Live 60fps animations across all 17 enemy/boss archetypes and Barnaby (spinning propellers, skittering spider legs, wingbeat cycles, flickering flame wisps, orbiting occult orbs, telegraph charge cues, firing recoil & muzzle flashes, boss phase-damage states, Barnaby banking tilt + fluttering scarf, and biome-themed death bursts).
+2. **Targeted Asset Upgrades**: Painted 1930s gouache in-world loot crates, custom aviation SVG micro-emblems in `ItemTypeIcon.tsx`, and analog VU meter on `RadioChatterOverlay`.
+3. **Pre-Endgame Balance & UX Polish**: Toned-down translucent boss/enemy hit-flashes, electric-cyan activated Power Cube highlights, stronger Brass/Ace modifier rolls, Clockwork Sky-Mine buff, rarer Pierce affix, improved Act 3 split-projectile telegraphing, Hold the Line rebalance, interactive click-to-advance tutorials + Bullet Visibility tip, and live telemetry Act 4 tuning.
 
 ---
 
-## Session 6+ — Pre-Endgame Snapshot, Scaling Rebalance & Endgame Pillar 1 (Bounties)
+## Session 6 — Pre-Endgame Snapshot, Scaling Rebalance & The Endless Dark *(50–100 Stage Endgame Climb)*
+
+### Why The Endless Dark Comes Before Bounties
+- The current non-repeating Act 1–4 campaign plays in roughly **30–60 minutes**, which is too short before content begins repeating. Building **The Endless Dark** first gives Winghound a substantial, grindier **50–100 stage** endgame spine where players push deeper, refine builds, and chase long-term milestones—making **Bounties** (Session 7+) much more rewarding as an exciting secondary scaling and distraction layer alongside the climb.
 
 ### Prerequisite: Freeze Campaign Baseline Snapshot
 - Before modifying late-game scaling, create a clean **git tag + archived `BALANCE_REPORT.md` + isolated scaling curve constants** representing the pure Act 1–4 campaign setup. This guarantees new campaign Acts can still be inserted ahead of endgame later without untangling endgame math.
 
 ### Endgame Scaling Direction
-- Rebalance `iLvl`-to-monster-level scaling so `iLvl` growth **softens/flattens around Act 4 (`iLvl 40`)**, shifting ongoing endgame power growth into a **dedicated endgame resource with linear scaling** instead of infinite exponential `iLvl` churn.
+- Rebalance `iLvl`-to-monster-level scaling so `iLvl` growth **softens/flattens around Act 4 (`iLvl 40`)**, shifting ongoing endgame power growth into **The Endless Dark's deeper progression tracks and dedicated linear endgame resources** instead of infinite exponential `iLvl` churn.
 
-### Endgame Pillar 1: Bounties *(Heavy Testing & Iteration)*
+### Endgame Pillar 1: The Endless Dark *(50–100 Stages)*
+- **50–100 Stage Grindier Ladder**: A structured, milestone-driven descent beyond Act 4 (e.g., 50–100 escalating stages grouped into deeper strata/depths with checkpoint bosses, distinct hazard rules, and deliberate farming/grind pacing).
+- **Tier-2 Enemy Variants & Sky Event Escalation**: Gradually introduce upgraded T2 biome enemies (including faster cathedral chain hooks for `hell_gargoyle` from `BACKLOG.md` §6) and full Sky Event variety as depth increases.
+- **Long-Term Scaling Hooks**: Unlock deeper airframe progression across depth milestones (e.g., `4×4` Defense Power Cube matrix expansion, Masterwork tiers, and endgame crafting/slot unlocks such as rare locked-slot removal).
+
+---
+
+## Session 7+ — Endgame Pillar 2: Bounties *(Additional Scaling & Distraction Layer)*
+
+### Bounties *(Heavy Testing & Iteration)*
+- **Role Alongside The Endless Dark**: Serves as an exciting, high-stakes break and supplementary scaling engine while climbing the 50–100 stages of *The Endless Dark*.
 - **Spawning & Excitement**: Bounties cannot be spammed back-to-back. A rare drop (**Bounty Warrant**) activates a glowing, high-stakes Bounty contract on a random map stage—seeing one appear on the Descent Map should feel like an event.
 - **High-Stakes Ruleset**:
   - **No Mid-Run Hot-Swapping**: Loadout locks on launch so Hangar preparation matters.
   - **Escrow Loot**: Collected drops and Bounty payouts are only kept if Barnaby clears the contract.
-- **T2 Enemy Variants**: Introduce upgraded Tier-2 versions of biome mobs with an extra attack/behavioral twist alongside elevated scaling (building on hazard primitives from the Boss Rework).
-- **Linear Endgame Reward Loop**: Completing Bounties awards a dedicated Bounty currency feeding a linear progression system (e.g., deterministic airframe/chassis Masterworking, slot reforging, or unlocking the `4×4` Defense Power Cube matrix).
+- **T2 Enemy Variants & Mutators**: Combines Tier-2 mob twists with contract modifiers for sharp tactical variety.
+- **Linear Endgame Reward Loop**: Completing Bounties awards a dedicated Bounty currency feeding deterministic linear upgrades (chassis Masterworking, slot reforging, or rare Rivet-Breaker locked-slot removal).
 
 ### Multi-Pillar Endgame Vision *(Design Space — Not Yet Scheduled for Implementation)*
-Keep Bounties modular so future endgame pillars interlock cleanly rather than living as isolated grinds:
-1. **Bounties (Map Contracts)** — High-stakes random-map contracts with T2 mobs, locked loadouts, and escrow loot → primary source of Bounty currency & pinnacle keys.
-2. **1-Slot Keystone Relics & Mechanical Legendaries** *(un-tabling `BACKLOG.md` §3)* — Endgame chase drops where every Legendary carries a bespoke mechanical twist and airframes equip **1 build-defining Relic** rather than flat stat sticks.
-3. **Hangar Masterwork / Reforge Sink** — Spend Bounty currency on deterministic linear upgrades that preserve attachment to beloved late-game chassis and combos.
-4. **Pinnacle Boss Rematches / Boss Rush** — Spend tokens earned across Acts & Bounties to challenge empowered multi-phase Bosses using the Session 3 Boss Runner architecture.
+Keep endgame pillars modular so they interlock cleanly rather than living as isolated grinds:
+1. **The Endless Dark (50–100 Stage Core Climb)** — The primary long-form grindier endgame progression spine with depth strata, T2 enemies, and milestone bosses.
+2. **Bounties (High-Stakes Map Contracts)** — Rare-warrant distractions with locked loadouts and escrow loot → supplementary scaling currency, crafting materials, & pinnacle keys.
+3. **1-Slot Keystone Relics & Mechanical Legendaries** *(un-tabling `BACKLOG.md` §3)* — Endgame chase drops where every Legendary carries a bespoke mechanical twist and airframes equip **1 build-defining Relic** rather than flat stat sticks.
+4. **Hangar Masterwork / Reforge Sink** — Spend endgame/Bounty currency on deterministic linear upgrades that preserve attachment to beloved late-game chassis and combos.
+5. **Pinnacle Boss Rematches / Boss Rush** — Spend tokens earned across The Endless Dark & Bounties to challenge empowered multi-phase Bosses using the Session 3 Boss Runner architecture.
 
 ---
 
 ## Deferred / Opportunistic Backlog
 - **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Explore rewarding side-by-side dual-projectile chains without Triggers once core shop, bosses, and endgame stabilize.
+- **Locked Innate Slot Removal (Rivet-Breaker)** (`BACKLOG.md` §5): Rare consumable drop to unlock an innate locked module on a weapon chassis.
 - **Audio Foley & Biome Music**: Upgrade procedural WebAudio (`C+`) with richer layered cues or biome loops in a dedicated audio polish pass.

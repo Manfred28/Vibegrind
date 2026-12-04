@@ -236,18 +236,18 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Clockwork Sky-Mine',
     shortCode: 'MNE',
-    summary: 'Close Trap · Hovering Mine (3.6s) · 78px Blast · 0.54× Rate',
+    summary: 'Close Trap · Hovering Mine (6.2s) · 88px Heavy Blast · 0.54× Attack Speed',
     cooldownDelta: 0.24,
     attackSpeedMult: 0.54,
     projectileType: 'mine',
-    baseDamage: 27,
-    baseSpeed: 460,
-    bulletRadius: 7.8,
-    lifetime: 3.6,
+    baseDamage: 35,
+    baseSpeed: 485,
+    bulletRadius: 8.2,
+    lifetime: 6.2,
     baseSpreadDeg: 5,
-    explosionRadius: 78,
-    mineArmDelay: 0.42,
-    mineTriggerRadius: 50,
+    explosionRadius: 88,
+    mineArmDelay: 0.38,
+    mineTriggerRadius: 58,
   },
   magneto_snare: {
     archetypeId: 'magneto_snare',
@@ -359,7 +359,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Rapid Fire',
     shortCode: 'RPD',
-    summary: '+24% Cast Rate · -50ms · +15% Spd',
+    summary: '+24% Attack Speed · -50ms · +15% Spd',
     cooldownDelta: -0.05,
     attackSpeedMult: 1.24,
     speedMult: 1.15,
@@ -393,7 +393,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Heavy Drift',
     shortCode: 'DRF',
-    summary: '-55% Spd · +65% Life · +36% Dmg · +22% AoE · +75ms',
+    summary: '-55% Spd · +65% Lifetime · +36% Dmg · +22% AoE · +75ms',
     cooldownDelta: 0.075,
     speedMult: 0.45,
     lifetimeMult: 1.65,
@@ -527,19 +527,19 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
 
 export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
 
-/** Chance for Brass+ modules to roll a bonus extra-stat affix (modifiers roll slightly rarer). */
+/** Chance for Brass+ modules to roll bonus extra-stat affixes (guaranteed on Brass+). */
 export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
-  brass: 0.3,
-  ace: 0.55,
-  mythic: 0.85,
+  brass: 1,
+  ace: 1,
+  mythic: 1,
 };
 
 export const MODIFIER_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
-  brass: 0.22,
-  ace: 0.42,
-  mythic: 0.72,
+  brass: 1,
+  ace: 1,
+  mythic: 1,
 };
 
 const RARITY_RANK: Record<Rarity, number> = {
@@ -550,35 +550,46 @@ const RARITY_RANK: Record<Rarity, number> = {
 };
 
 /**
- * Determines how many bonus secondary stats a Modifier rolls.
- * Lower Item Levels are strictly capped to lower counts:
- *  - iLvl 1:   0 on Standard, 0–1 on Brass+ (max 1)
- *  - iLvl 2:   0–1 on Standard, 1 on Brass+ (max 1)
- *  - iLvl 3–4: 1 on Standard, 1–2 on Brass/Ace, 2 on Legendary (max 2)
- *  - iLvl 5+:  1–2 on Standard, 2 on Brass, 2–3 on Ace, 3 on Legendary (max 3)
+ * Rarity-driven bonus modifier count across ALL module kinds:
+ *  - Standard:     0 bonus modifiers
+ *  - Brass-Forged: 1 bonus modifier (always)
+ *  - Ace-Grade:    2–3 bonus modifiers
+ *  - Legendary:    3 bonus modifiers
  */
-function rollModifierBonusStatCount(itemLevel: number, rarity: Rarity): number {
-  if (itemLevel <= 1) {
-    if (rarity === 'standard') return 0;
-    if (rarity === 'brass') return Math.random() < 0.7 ? 1 : 0;
-    if (rarity === 'ace') return Math.random() < 0.9 ? 1 : 0;
-    return 1;
-  }
-  if (itemLevel === 2) {
-    if (rarity === 'standard') return Math.random() < 0.45 ? 1 : 0;
-    return 1;
-  }
-  if (itemLevel <= 4) {
-    if (rarity === 'standard') return 1;
-    if (rarity === 'brass') return Math.random() < 0.4 ? 2 : 1;
-    if (rarity === 'ace') return Math.random() < 0.75 ? 2 : 1;
-    return 2;
-  }
-  // iLvl 5+
-  if (rarity === 'standard') return Math.random() < 0.45 ? 2 : 1;
-  if (rarity === 'brass') return 2;
-  if (rarity === 'ace') return Math.random() < 0.55 ? 3 : 2;
+export function rollRarityBonusStatCount(rarity: Rarity): number {
+  if (rarity === 'standard') return 0;
+  if (rarity === 'brass') return 1;
+  if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
   return 3;
+}
+
+/**
+ * Weighted distinct-stat picker so rare chase affixes (like +1 Pierce) stay special
+ * and don't undermine the Piercing Tip modifier's identity.
+ */
+function pickWeightedDistinctStats(
+  entries: Array<{ stat: ModuleBonusStatKey; weight: number }>,
+  count: number
+): ModuleBonusStatKey[] {
+  const remaining = entries.filter((e) => e.weight > 0);
+  const chosen: ModuleBonusStatKey[] = [];
+  const target = Math.min(count, remaining.length);
+  for (let n = 0; n < target; n += 1) {
+    let totalWeight = 0;
+    for (const entry of remaining) totalWeight += entry.weight;
+    let r = Math.random() * totalWeight;
+    let pickedIdx = remaining.length - 1;
+    for (let i = 0; i < remaining.length; i += 1) {
+      r -= remaining[i].weight;
+      if (r <= 0) {
+        pickedIdx = i;
+        break;
+      }
+    }
+    chosen.push(remaining[pickedIdx].stat);
+    remaining.splice(pickedIdx, 1);
+  }
+  return chosen;
 }
 
 /**
@@ -590,13 +601,13 @@ function rollModifierBonusStats(
   itemLevel: number,
   rarity: Rarity
 ): ModuleBonusStat[] {
-  const count = rollModifierBonusStatCount(itemLevel, rarity);
+  const count = rollRarityBonusStatCount(rarity);
   if (count <= 0) return [];
 
   const rarityRank = RARITY_RANK[rarity];
   const lvlStep = Math.min(7, Math.max(0, itemLevel - 1));
   // Joint iLvl + Rarity multiplier defining the roll floor and value ceiling
-  const capScale = 1 + lvlStep * 0.16 + rarityRank * 0.22;
+  const capScale = 1 + lvlStep * 0.14 + rarityRank * 0.18;
 
   const rollRange = (baseCap: number, hardMax: number): number => {
     const ceiling = Math.min(hardMax, baseCap * capScale);
@@ -604,48 +615,44 @@ function rollModifierBonusStats(
     return floor + Math.random() * (ceiling - floor);
   };
 
-  const pool: ModuleBonusStatKey[] = [
-    'damageMult',
-    'attackSpeedMult',
-    'critChanceAdd',
-    ...(item.archetypeId === 'heavy_drift' ? [] : (['speedMult'] as ModuleBonusStatKey[])),
-    'aoeMult',
-    'pierceAdd',
-    'cooldownDelta',
+  const pool: Array<{ stat: ModuleBonusStatKey; weight: number }> = [
+    { stat: 'damageMult', weight: 1.0 },
+    { stat: 'attackSpeedMult', weight: 1.0 },
+    { stat: 'critChanceAdd', weight: 1.0 },
+    ...(item.archetypeId === 'heavy_drift'
+      ? []
+      : [{ stat: 'speedMult' as ModuleBonusStatKey, weight: 1.0 }]),
+    { stat: 'aoeMult', weight: 0.9 },
+    // Keep +1 Pierce very rare (~2% roll) and never rolled onto Piercing Tip itself
+    ...(item.archetypeId === 'piercing_nose'
+      ? []
+      : [{ stat: 'pierceAdd' as ModuleBonusStatKey, weight: 0.12 }]),
   ];
 
-  // Fisher-Yates shuffle to pick distinct stats
-  for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
-  }
-
-  const chosen = pool.slice(0, count);
+  const chosen = pickWeightedDistinctStats(pool, count);
   const rolled: ModuleBonusStat[] = [];
 
   for (const stat of chosen) {
     if (stat === 'damageMult') {
-      const pct = Math.max(4, Math.round(rollRange(9, 26)));
+      const pct = Math.max(4, Math.round(rollRange(8, 22)));
       item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + pct / 100).toFixed(4));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
     } else if (stat === 'attackSpeedMult') {
-      const pct = Math.max(3, Math.round(rollRange(7, 22)));
+      const pct = Math.max(3, Math.round(rollRange(6, 18)));
       const mult = 1 + pct / 100;
       item.attackSpeedMult = Number(((item.attackSpeedMult ?? 1) * mult).toFixed(3));
-      rolled.push({ stat, value: pct / 100, label: `+${pct}% Rate` });
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Attack Speed` });
     } else if (stat === 'critChanceAdd') {
-      const pct = Math.max(3, Math.round(rollRange(6, 20)));
+      const pct = Math.max(3, Math.round(rollRange(5, 16)));
       item.critChanceAdd = Number(Math.min(0.65, (item.critChanceAdd ?? 0) + pct / 100).toFixed(4));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Crit` });
     } else if (stat === 'speedMult') {
-      const pct = Math.max(5, Math.round(rollRange(9, 28)));
+      const pct = Math.max(5, Math.round(rollRange(8, 24)));
       const mult = 1 + pct / 100;
       item.speedMult = Number(((item.speedMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Spd` });
     } else if (stat === 'aoeMult') {
-      const pct = Math.max(5, Math.round(rollRange(8, 24)));
+      const pct = Math.max(5, Math.round(rollRange(7, 20)));
       const mult = 1 + pct / 100;
       item.aoeMult = Number(((item.aoeMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
@@ -653,11 +660,131 @@ function rollModifierBonusStats(
       const pierce = 1;
       item.pierceAdd = (item.pierceAdd ?? 0) + pierce;
       rolled.push({ stat, value: pierce, label: `+${pierce} Pierce` });
+    }
+  }
+
+  return rolled;
+}
+
+/**
+ * Rolls 1–3 distinct bonus modifiers for Projectiles, Multicasts, and Triggers
+ * so Brass-Forged always has 1 modifier and Ace-Grade always has 2–3 modifiers.
+ */
+function rollNonModifierBonusStats(
+  item: ModuleItem,
+  itemLevel: number,
+  rarity: Rarity
+): ModuleBonusStat[] {
+  const count = rollRarityBonusStatCount(rarity);
+  if (count <= 0) return [];
+
+  const rarityRank = RARITY_RANK[rarity];
+  const lvlStep = Math.min(7, Math.max(0, itemLevel - 1));
+  const capScale = 1 + lvlStep * 0.12 + rarityRank * 0.16;
+
+  const rollRange = (baseCap: number, hardMax: number): number => {
+    const ceiling = Math.min(hardMax, baseCap * capScale);
+    const floor = ceiling * 0.72;
+    return floor + Math.random() * (ceiling - floor);
+  };
+
+  let pool: Array<{ stat: ModuleBonusStatKey; weight: number }> = [];
+  if (item.kind === 'projectile') {
+    const hasAoe = Boolean(
+      item.explosionRadius || item.zoneRadius || item.vortexRadius || item.proximityRadius
+    );
+    const allowPierce =
+      item.projectileType !== 'mine' && item.projectileType !== 'vortex';
+    pool = [
+      { stat: 'damageMult', weight: 1.0 },
+      { stat: 'attackSpeedMult', weight: 1.0 },
+      { stat: 'critChanceAdd', weight: 0.95 },
+      { stat: 'speedMult', weight: 0.9 },
+      ...(hasAoe ? [{ stat: 'aoeMult' as ModuleBonusStatKey, weight: 0.95 }] : []),
+      ...(allowPierce ? [{ stat: 'pierceAdd' as ModuleBonusStatKey, weight: 0.12 }] : []),
+    ];
+  } else if (item.kind === 'multicast') {
+    pool = [
+      { stat: 'damageMult', weight: 1.0 },
+      { stat: 'attackSpeedMult', weight: 1.0 },
+      { stat: 'critChanceAdd', weight: 0.9 },
+      { stat: 'speedMult', weight: 0.9 },
+      { stat: 'aoeMult', weight: 0.85 },
+      { stat: 'pierceAdd', weight: 0.12 },
+    ];
+  } else {
+    // trigger
+    pool = [
+      { stat: 'damageMult', weight: 1.0 },
+      { stat: 'attackSpeedMult', weight: 1.0 },
+      { stat: 'cooldownDelta', weight: 0.95 },
+      { stat: 'pierceAdd', weight: 0.14 },
+    ];
+  }
+
+  const chosen = pickWeightedDistinctStats(pool, count);
+  const rolled: ModuleBonusStat[] = [];
+
+  for (const stat of chosen) {
+    if (stat === 'damageMult') {
+      const pct = Math.max(4, Math.round(rollRange(7, 18)));
+      const factor = 1 + pct / 100;
+      if (item.kind === 'projectile' && item.baseDamage) {
+        item.baseDamage = Number((item.baseDamage * factor).toFixed(1));
+      } else if (item.kind === 'trigger' && item.triggerDamageMult !== undefined) {
+        item.triggerDamageMult = Number((item.triggerDamageMult * factor).toFixed(3));
+      } else {
+        item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + pct / 100).toFixed(4));
+      }
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
+    } else if (stat === 'attackSpeedMult') {
+      const pct = Math.max(3, Math.round(rollRange(6, 16)));
+      const mult = 1 + pct / 100;
+      item.attackSpeedMult = Number(((item.attackSpeedMult ?? 1) * mult).toFixed(3));
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Attack Speed` });
+    } else if (stat === 'critChanceAdd') {
+      const pct = Math.max(3, Math.round(rollRange(5, 14)));
+      if (item.kind === 'projectile') {
+        item.critChance = Number(Math.min(0.75, (item.critChance ?? 0) + pct / 100).toFixed(4));
+        if (!item.critMult || item.critMult <= 1) item.critMult = 1.55;
+      } else {
+        item.critChanceAdd = Number(Math.min(0.65, (item.critChanceAdd ?? 0) + pct / 100).toFixed(4));
+      }
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Crit` });
+    } else if (stat === 'speedMult') {
+      const pct = Math.max(5, Math.round(rollRange(8, 22)));
+      const mult = 1 + pct / 100;
+      if (item.kind === 'projectile' && item.baseSpeed) {
+        item.baseSpeed = Math.round(item.baseSpeed * mult);
+      } else {
+        item.speedMult = Number(((item.speedMult ?? 1) * mult).toFixed(3));
+      }
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% Spd` });
+    } else if (stat === 'aoeMult') {
+      const pct = Math.max(5, Math.round(rollRange(7, 18)));
+      const mult = 1 + pct / 100;
+      if (item.kind === 'projectile') {
+        if (item.explosionRadius) item.explosionRadius = Math.round(item.explosionRadius * mult);
+        if (item.zoneRadius) item.zoneRadius = Math.min(115, Math.round(item.zoneRadius * mult));
+        if (item.vortexRadius) item.vortexRadius = Math.min(78, Math.round(item.vortexRadius * mult));
+        if (item.proximityRadius) item.proximityRadius = Math.round(item.proximityRadius * mult);
+      } else {
+        item.aoeMult = Number(((item.aoeMult ?? 1) * mult).toFixed(3));
+      }
+      rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
     } else if (stat === 'cooldownDelta') {
-      const ms = Math.max(8, Math.round(rollRange(14, 38)));
+      const ms = Math.max(6, Math.round(rollRange(12, 30)));
       const sec = ms / 1000;
-      item.cooldownDelta = Number(Math.max(-0.14, item.cooldownDelta - sec).toFixed(3));
-      rolled.push({ stat, value: -sec, label: `-${ms}ms Cycle` });
+      item.cooldownDelta = Number(Math.max(0.01, item.cooldownDelta - sec).toFixed(3));
+      rolled.push({ stat, value: -sec, label: `-${ms}ms Cast Delay` });
+    } else if (stat === 'pierceAdd') {
+      const pierce = 1;
+      if (item.kind === 'projectile') {
+        item.basePierce = (item.basePierce ?? 0) + pierce;
+      } else {
+        item.pierceAdd = (item.pierceAdd ?? 0) + pierce;
+      }
+      rolled.push({ stat, value: pierce, label: `+${pierce} Pierce` });
     }
   }
 
@@ -826,34 +953,14 @@ export function createModuleItem(
     triggerDamageMult: scaledTriggerDmgMult,
   };
 
-  if (rollAffix && bp.kind === 'modifier') {
-    const bonusStats = rollModifierBonusStats(item, safeLevel, rarity);
+  if (rollAffix) {
+    const bonusStats =
+      bp.kind === 'modifier'
+        ? rollModifierBonusStats(item, safeLevel, rarity)
+        : rollNonModifierBonusStats(item, safeLevel, rarity);
     if (bonusStats.length > 0) {
       item.bonusStats = bonusStats;
       item.affixLabel = bonusStats.map((s) => s.label).join(' · ');
-    }
-  } else if (rollAffix && MODULE_AFFIX_CHANCE[rarity] > 0 && Math.random() < MODULE_AFFIX_CHANCE[rarity]) {
-    const roll = Math.random();
-    if (roll < 0.34) {
-      const cdCut = rarity === 'mythic' ? 0.04 : rarity === 'ace' ? 0.03 : 0.02;
-      item.cooldownDelta = Number((item.cooldownDelta - cdCut).toFixed(3));
-      item.affixLabel = `-${Math.round(cdCut * 1000)}ms Cycle`;
-    } else if (roll < 0.68) {
-      const dmgBoost = rarity === 'mythic' ? 0.24 : rarity === 'ace' ? 0.16 : 0.09;
-      if (item.baseDamage) {
-        item.baseDamage = Math.round(item.baseDamage * (1 + dmgBoost));
-      } else if (item.kind === 'trigger' && item.triggerDamageMult !== undefined) {
-        item.triggerDamageMult = Number(
-          (item.triggerDamageMult * (1 + dmgBoost)).toFixed(3)
-        );
-      } else {
-        item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + dmgBoost).toFixed(3));
-      }
-      item.affixLabel = `+${Math.round(dmgBoost * 100)}% Bonus Dmg`;
-    } else {
-      const bonusPierce = rarity === 'mythic' ? 2 : 1;
-      item.pierceAdd = (item.pierceAdd ?? 0) + bonusPierce;
-      item.affixLabel = `+${bonusPierce} Bonus Pierce`;
     }
   }
 
@@ -920,7 +1027,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
   valkyrie_seeker: {
     archetypeId: 'valkyrie_seeker',
     name: 'Valkyrie Repeater',
-    subtitle: 'Rapid Cycle',
+    subtitle: 'Rapid Attack Speed',
     damageMult: 0.96,
     cadenceMult: 1.22,
     velocityMult: 1.08,
@@ -1082,15 +1189,17 @@ function rollWeighted(entries: Array<[number, number]>): number {
 }
 
 /**
- * Strict Act-band Item Level weapon slot progression on the 10-levels-per-Act ladder:
- *  - iLvl 1–10  (Act 1):  3 slots (always 3)
- *  - iLvl 11–20 (Act 2):  3–4 slots
- *  - iLvl 21–30 (Act 3):  4–5 slots
- *  - iLvl 31–40 (Act 4):  5–6 slots
- *  - iLvl 41–50 (Act 5):  6–7 slots
- *  - iLvl 51–60 (Act 6):  7–8 slots
+ * Smoothly stepped Item Level weapon slot progression on the 10-levels-per-Act ladder:
+ *  - iLvl 1–10  (Act 1):  3 slots
+ *  - iLvl 11–14 (Early Act 2): 3–4 slots
+ *  - iLvl 15–20 (Mid/Late Act 2): 4 slots (never 3 slots at iLvl 15+!)
+ *  - iLvl 21–24 (Early Act 3): 4–5 slots
+ *  - iLvl 25–30 (Mid/Late Act 3): 5 slots
+ *  - iLvl 31–34 (Early Act 4): 5–6 slots
+ *  - iLvl 35–40 (Mid/Late Act 4): 6 slots
+ *  - iLvl 41–44 (Early Act 5): 6–7 slots, iLvl 45–50: 7 slots
+ *  - iLvl 51–54 (Early Act 6): 7–8 slots, iLvl 55–60: 8 slots
  *  - iLvl 61+   (Act 7+): 8–10 slots (floor 8, rare 9–10 on Ace/Legendary)
- * Rarity nudges probability toward the upper slot within the Act band without exceeding it.
  */
 export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
@@ -1098,17 +1207,22 @@ export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   if (lvl <= 10) return 3;
 
   const rollBand = (low: number, high: number): number => {
-    if (rarity === 'standard') return rollWeighted([[low, 75], [high, 25]]);
-    if (rarity === 'brass') return rollWeighted([[low, 50], [high, 50]]);
-    if (rarity === 'ace') return rollWeighted([[low, 25], [high, 75]]);
+    if (rarity === 'standard') return rollWeighted([[low, 70], [high, 30]]);
+    if (rarity === 'brass') return rollWeighted([[low, 45], [high, 55]]);
+    if (rarity === 'ace') return rollWeighted([[low, 20], [high, 80]]);
     return high;
   };
 
-  if (lvl <= 20) return rollBand(3, 4);
-  if (lvl <= 30) return rollBand(4, 5);
-  if (lvl <= 40) return rollBand(5, 6);
-  if (lvl <= 50) return rollBand(6, 7);
-  if (lvl <= 60) return rollBand(7, 8);
+  if (lvl <= 14) return rollBand(3, 4);
+  if (lvl <= 20) return 4;
+  if (lvl <= 24) return rollBand(4, 5);
+  if (lvl <= 30) return 5;
+  if (lvl <= 34) return rollBand(5, 6);
+  if (lvl <= 40) return 6;
+  if (lvl <= 44) return rollBand(6, 7);
+  if (lvl <= 50) return 7;
+  if (lvl <= 54) return rollBand(7, 8);
+  if (lvl <= 60) return 8;
 
   // iLvl 61+ (Act 7+): pinnacle 8–10 slot chassis
   if (rarity === 'standard') return rollWeighted([[8, 85], [9, 15]]);

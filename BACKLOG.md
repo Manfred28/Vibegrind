@@ -1,6 +1,6 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` for the current prioritized milestone sequence (Telemetry → Fat Cat Shop/Salvage → Boss Runner & Rework → Animations/Assets → Pre-Endgame Snapshot & Bounties).
+> **Active Multi-Session Plan**: See `ROADMAP.md` for the current prioritized milestone sequence (Telemetry → Fat Cat Shop/Salvage → Animations/Assets → Boss Runner & Rework → Pre-Endgame Snapshot & The Endless Dark → Bounties).
 
 Tracked design, content, visual, and mechanical improvements deferred for future passes. Items here were explicitly scoped out of the current combat/economy pass so core balance, telemetry, and progression settle first.
 
@@ -59,4 +59,18 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Details**:
   - Persist a lightweight `locked?: boolean` flag on item records in `CampaignSaveState`.
   - Render a compact brass padlock toggle on unequipped cargo/chassis cards and suppress/disable the Salvage action while locked (including hiding or graying out locked items in Bazaar Quick Salvage).
+
+### Locked Innate Slot Removal (Rare Drop / Rivet-Breaker)
+- **Goal**: Give players an exciting rare way to remove or unlock a chassis's innate locked module (`lockedSlots`) so a high-slot weapon drop with an awkward locked module can be rescued into a dream build-around chassis.
+- **Details**:
+  - Potential form factor: rare consumable drop (**Rivet-Breaker Torch** / **Master Wrench**) from Bosses, the Gilded Baron Bazaar, or Endless Dark / Bounty rewards that strips one locked slot on a chosen weapon into a normal open slot.
+
+---
+
+## 6. Enemy Variants & Tier-2 Upgrades
+
+### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`)
+- **Context**: Act 4's Iron-Maw Gargoyle hook is deliberately readable in the base campaign, which currently makes it feel slow to veteran players.
+- **Planned T2 Upgrade**: Keep base Act 4 hook approachable, and introduce a **Tier-2 Iron-Maw Gargoyle** variant (for *The Endless Dark* and *Bounties*) featuring a much faster hook launch velocity, snappier reel-in, and tighter telegraph window.
+
 

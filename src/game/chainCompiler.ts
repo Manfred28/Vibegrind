@@ -288,7 +288,7 @@ function buildNodeFromProjectile(
 
   const resolvedAoeMult = Math.min(1.85, Math.max(0.5, env.aoeMult));
   const resolvedLifetime = Number(
-    Math.min(5.5, Math.max(0.25, baseLife * env.lifetimeMult)).toFixed(2)
+    Math.min(9.0, Math.max(0.25, baseLife * env.lifetimeMult)).toFixed(2)
   );
   const resolvedZoneRadius = proj.zoneRadius
     ? Math.min(115, Math.round(proj.zoneRadius * resolvedAoeMult))
@@ -544,9 +544,13 @@ function attachTrailingTriggerIfPresent(
     const childRawCast = nested.payload.castInterval * cadenceMult;
     const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO;
     const addedSec = (trigEntry.module.cooldownDelta + childDrag) / cadenceMult;
+    const trigAtkSpd =
+      trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 0
+        ? trigEntry.module.attackSpeedMult
+        : 1;
     node.castInterval = Math.max(
       0.065,
-      Number((node.castInterval + addedSec).toFixed(3))
+      Number(((node.castInterval + addedSec) / trigAtkSpd).toFixed(3))
     );
   } else {
     unusedSlots[trigEntry.slotIndex] = true;
@@ -881,7 +885,7 @@ export function compileCastPlan(
     estimatedBurst += estimateNodeBurst(blk);
     const prefix =
       blocks.length > 1
-        ? `Cycle ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
+        ? `Volley ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
         : `Primary (${totalCycleDuration.toFixed(2)}s): `;
     summaryLines.push(`${prefix}${formatNodeTree(blk)}`);
   });

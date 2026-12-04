@@ -997,7 +997,7 @@ export class WinghoundEngine {
       dt
     );
 
-    const webSlowMult = p.webSlowed ? 0.56 : 1.0;
+    const webSlowMult = p.webSlowed ? 0.38 : 1.0;
     const speedMult =
       w.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *

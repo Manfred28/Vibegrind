@@ -260,13 +260,20 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   },
 };
 
-/** Chance for Ace/Legendary Power Cubes to roll an extra bonus stat affix. */
+/** Chance for Brass+ Power Cubes to roll bonus modifiers (Brass = 1, Ace = 2–3, Legendary = 3). */
 export const CUBE_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
-  brass: 0,
-  ace: 0.48,
-  mythic: 0.78,
+  brass: 1,
+  ace: 1,
+  mythic: 1,
 };
+
+function rollCubeBonusAffixCount(rarity: Rarity): number {
+  if (rarity === 'standard') return 0;
+  if (rarity === 'brass') return 1;
+  if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
+  return 3;
+}
 
 interface CubeSecondaryAffix {
   apply: (cube: PowerCubeItem, affixScale: number) => string;
@@ -395,11 +402,23 @@ export function createPowerCubeItem(
     esRechargeDelayDelta: 0,
   };
 
-  const cubeAffixChance = CUBE_AFFIX_CHANCE[rarity];
-  if (allowAffix && cubeAffixChance > 0 && Math.random() < cubeAffixChance) {
-    const affixScale = Math.pow(getItemLevelScale(safeLevel), 0.75);
-    const affix = CUBE_AFFIXES[Math.floor(Math.random() * CUBE_AFFIXES.length)];
-    cube.affixLabel = affix.apply(cube, affixScale);
+  const affixCount = allowAffix ? rollCubeBonusAffixCount(rarity) : 0;
+  if (affixCount > 0) {
+    // Moderate per-affix scale slightly when rolling multiple affixes so Ace/Legendary feel rich without runaway EHP
+    const perAffixScale =
+      Math.pow(getItemLevelScale(safeLevel), 0.72) * (affixCount >= 2 ? 0.78 : 0.92);
+    const pool = [...CUBE_AFFIXES];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    const labels: string[] = [];
+    for (let k = 0; k < Math.min(affixCount, pool.length); k += 1) {
+      labels.push(pool[k].apply(cube, perAffixScale));
+    }
+    cube.affixLabel = labels.join(' · ');
   }
 
   return cube;

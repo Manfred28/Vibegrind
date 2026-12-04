@@ -134,11 +134,11 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   hell_imp: 74,
   hell_gargoyle: 136,
   hell_warlock: 96,
-  treasure_cat: 520, // Gilded Baron cargo barge escorted by 1–2 Elite bodyguards (debuts Act 2 Lv 11+)
+  treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
   boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
   boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)
-  boss_purrdition: 2450, // Calibrated for Lv 40 Act 4 finale (~65,300 HP at 4-4)
+  boss_purrdition: 2100, // Calibrated for Lv 40 Act 4 finale (~56,000 HP at 4-4)
 };
 
 /**
@@ -185,7 +185,7 @@ export function getCanonicalEnemyHp(
   // crossing from 4-4 into 5-1 escalates smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
     if (isActBoss) {
-      base = Math.max(base, 2350);
+      base = Math.max(base, 2150);
     } else if (kind === 'tabby_scout' || kind === 'spider_skitter' || kind === 'magma_lynx') {
       base = Math.max(base, 76);
     } else if (kind === 'calico_bomber' || kind === 'spider_weaver' || kind === 'magma_tortie') {
@@ -205,22 +205,22 @@ export function getCanonicalEnemyHp(
 // ==================== LOOT ECONOMY (~1.9–2.3 DROPS / STAGE) & INTRA-ACT ILVL VARIANCE ====================
 
 export const ENEMY_DROP_RATES = {
-  tabby_scout: 0.023,
-  siamese_sniper: 0.027,
-  calico_bomber: 0.029,
-  spider_skitter: 0.025,
-  spider_weaver: 0.029,
-  spider_fang: 0.027,
-  magma_lynx: 0.025,
-  magma_tortie: 0.029,
-  magma_caracal: 0.027,
-  hell_imp: 0.025,
-  hell_gargoyle: 0.029,
-  hell_warlock: 0.027,
-  elite: 0.145,
+  tabby_scout: 0.028,
+  siamese_sniper: 0.032,
+  calico_bomber: 0.035,
+  spider_skitter: 0.03,
+  spider_weaver: 0.035,
+  spider_fang: 0.032,
+  magma_lynx: 0.03,
+  magma_tortie: 0.035,
+  magma_caracal: 0.032,
+  hell_imp: 0.03,
+  hell_gargoyle: 0.035,
+  hell_warlock: 0.032,
+  elite: 0.17,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
-  boss_bonus: 0.32,
+  boss_bonus: 0.36,
 } as const;
 
 /**

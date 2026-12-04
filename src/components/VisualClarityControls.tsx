@@ -7,6 +7,8 @@ interface VisualClarityControlsProps {
   compact?: boolean;
   layout?: 'stacked' | 'inline';
   idPrefix?: string;
+  highlightOpacitySlider?: boolean;
+  onDismissOpacityHighlight?: () => void;
 }
 
 export function VisualClarityControls({
@@ -16,6 +18,8 @@ export function VisualClarityControls({
   compact = false,
   layout = 'stacked',
   idPrefix = 'visual',
+  highlightOpacitySlider = false,
+  onDismissOpacityHighlight,
 }: VisualClarityControlsProps) {
   const opacityPct = Math.round(
     Math.max(30, Math.min(100, settings.playerProjectileOpacity * 100))
@@ -58,10 +62,23 @@ export function VisualClarityControls({
         </div>
 
         {/* Player Bullet & AoE Opacity Slider (30% - 100%) */}
-        <div className="flex items-center gap-3 flex-1 min-w-[220px] max-w-[340px]">
+        <div
+          className={`relative flex items-center gap-3 flex-1 min-w-[220px] max-w-[360px] transition-all ${
+            highlightOpacitySlider
+              ? 'px-2.5 py-1.5 rounded-lg bg-cyan-950/50 border border-cyan-400 ring-2 ring-cyan-400/75 shadow-[0_0_16px_rgba(34,211,238,0.4)]'
+              : ''
+          }`}
+        >
+          {highlightOpacitySlider && (
+            <span className="pointer-events-none absolute -top-3 left-2.5 px-1.5 py-0.5 rounded bg-cyan-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow animate-pulse">
+              Tip: Lower for Dense Volleys
+            </span>
+          )}
           <label
             htmlFor={sliderId}
-            className="text-xs font-semibold text-[#F4EFE6] whitespace-nowrap shrink-0"
+            className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
+              highlightOpacitySlider ? 'text-cyan-200' : 'text-[#F4EFE6]'
+            }`}
           >
             Bullet Opacity
           </label>
@@ -72,6 +89,9 @@ export function VisualClarityControls({
             max={100}
             step={5}
             value={opacityPct}
+            onPointerDown={() => {
+              if (highlightOpacitySlider) onDismissOpacityHighlight?.();
+            }}
             onChange={(e) => {
               const pct = Math.max(30, Math.min(100, Number(e.target.value) || 100));
               onChangeOpacity(Number((pct / 100).toFixed(2)));
@@ -124,11 +144,35 @@ export function VisualClarityControls({
       </div>
 
       {/* Player Bullet & Friendly AoE Opacity Slider (30% - 100%) */}
-      <div>
+      <div
+        className={`relative transition-all ${
+          highlightOpacitySlider
+            ? 'p-2.5 rounded-lg bg-cyan-950/45 border border-cyan-400 ring-2 ring-cyan-400/75 shadow-[0_0_16px_rgba(34,211,238,0.38)]'
+            : ''
+        }`}
+      >
+        {highlightOpacitySlider && (
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <span className="text-[10px] font-mono-tabular font-bold uppercase tracking-wide text-cyan-300">
+              Tip: Lower Bullet Opacity for Dense Volleys
+            </span>
+            {onDismissOpacityHighlight && (
+              <button
+                type="button"
+                onClick={onDismissOpacityHighlight}
+                className="text-[10px] text-cyan-200/80 hover:text-cyan-100 underline cursor-pointer"
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <label
             htmlFor={sliderId}
-            className="text-xs font-semibold text-[#F4EFE6]"
+            className={`text-xs font-semibold ${
+              highlightOpacitySlider ? 'text-cyan-200' : 'text-[#F4EFE6]'
+            }`}
           >
             Player Bullet Opacity
           </label>
@@ -143,6 +187,9 @@ export function VisualClarityControls({
           max={100}
           step={5}
           value={opacityPct}
+          onPointerDown={() => {
+            if (highlightOpacitySlider) onDismissOpacityHighlight?.();
+          }}
           onChange={(e) => {
             const pct = Math.max(30, Math.min(100, Number(e.target.value) || 100));
             onChangeOpacity(Number((pct / 100).toFixed(2)));

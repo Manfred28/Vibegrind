@@ -1106,23 +1106,26 @@ function applyBulletHit(
   const hitAim = dxAim * dxAim + dyAim * dyAim > 4 ? Math.atan2(dyAim, dxAim) : b.angle;
 
   // 5. Payload Detonations (Flak, Napalm, Clockwork Sky-Mine, Magneto-Snare, or fallback splash)
+  // Piercing canisters/mortars/vortexes only deploy their AoE payload on final impact (or fuse end),
+  // preventing pierce modifiers from spawning overlapping AoE carpets on every pierced enemy.
   let detonatedPayload = false;
-  if (!b.isShrapnel && b.proximityRadius > 0) {
+  const shouldDetonatePayload = !b.isShrapnel && (b.pierce <= 0 || b.mineTriggerRadius > 0);
+  if (shouldDetonatePayload && b.proximityRadius > 0) {
     detonateFlakAirburst(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
-  } else if (!b.isShrapnel && b.zoneRadius > 0) {
+  } else if (shouldDetonatePayload && b.zoneRadius > 0) {
     detonateNapalmCanister(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
-  } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
+  } else if (shouldDetonatePayload && b.mineTriggerRadius > 0) {
     detonateSkyMine(world, b, e.id, handleBulletKill);
     detonatedPayload = true;
-  } else if (!b.isShrapnel && b.vortexRadius > 0) {
+  } else if (shouldDetonatePayload && b.vortexRadius > 0) {
     deployMagnetoVortex(world, b, e.id, handleBulletKill);
     detonatedPayload = true;
-  } else if (!b.isShrapnel && b.slagSplitCount > 0) {
+  } else if (shouldDetonatePayload && b.slagSplitCount > 0) {
     detonateMagmaMortar(world, b, e.id, true, handleBulletKill);
     detonatedPayload = true;
-  } else if (!b.isShrapnel && b.explosionRadius > 0) {
+  } else if (shouldDetonatePayload && b.explosionRadius > 0) {
     const splashR2 = b.explosionRadius * b.explosionRadius;
     const splashDmg = Math.round(hitDamage * 0.55);
     for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
@@ -1234,7 +1237,7 @@ export function updatePlayerBullets(
       b.vy = Math.sin(b.angle) * b.speed;
     } else if (b.mineTriggerRadius > 0) {
       // Clockwork Sky-Mine: launch forward, brake into hover, arm after delay
-      b.speed *= Math.exp(-5.4 * dt);
+      b.speed *= Math.exp(-4.2 * dt);
       if (b.speed < 4) b.speed = 0;
       if (!b.mineArmed && b.age >= b.mineArmDelay) {
         b.mineArmed = true;
@@ -1460,8 +1463,8 @@ export function updatePlayerBullets(
       }
     }
 
-    // Flak Canister proximity airburst when grazing near an enemy without direct contact
-    if (!consumed && !b.isShrapnel && b.proximityRadius > 0 && b.age > 0.08) {
+    // Flak Canister proximity airburst when grazing near an enemy without direct contact (only when no pierce remains)
+    if (!consumed && !b.isShrapnel && b.pierce <= 0 && b.proximityRadius > 0 && b.age > 0.08) {
       for (let eIdx = 0; eIdx < world.enemies.length; eIdx += 1) {
         const e = world.enemies[eIdx];
         if (e.hp <= 0 || e.id === b.lastHitEnemyId) continue;

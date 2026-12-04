@@ -67,6 +67,8 @@ interface HangarModalProps {
   onSkipOrdnanceTutorial?: () => void;
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
+  showBulletVisibilityTip?: boolean;
+  onDismissBulletVisibilityTip?: () => void;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -116,6 +118,8 @@ export function HangarModal({
   onSkipOrdnanceTutorial,
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
+  showBulletVisibilityTip = false,
+  onDismissBulletVisibilityTip,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense'>('ordnance');
@@ -230,6 +234,27 @@ export function HangarModal({
     [castPlan, equippedWeapon, effectiveAct, effectiveStageIndex]
   );
 
+  // Interactive click-to-advance Ordnance tutorial target computation
+  let tutorialHighlightModuleId: string | null = null;
+  let tutorialHighlightSlotIndex: number | null = null;
+  if (showOrdnanceTutorial && !readOnly && activeBay === 'ordnance' && cargo.length > 0) {
+    if (!selectedCargoId) {
+      const preferred =
+        cargo.find((m) => m.triggerEvent === 'onKill') ??
+        cargo.find((m) => m.archetypeId === 'arc_spark') ??
+        cargo[0];
+      tutorialHighlightModuleId = preferred.id;
+    } else {
+      for (let i = 0; i < equippedWeapon.totalSlots; i++) {
+        if (!equippedWeapon.lockedSlots[i] && !openSlots[i]) {
+          tutorialHighlightSlotIndex = i;
+          break;
+        }
+      }
+    }
+  }
+  const highlightDefenseTab = showDefenseTutorial && !readOnly && activeBay === 'ordnance';
+
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/82 p-3 sm:p-6"
@@ -297,12 +322,19 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={() => setActiveBay('defense')}
-                className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
                     ? 'bg-[#D4A048] text-[#0B111E]'
-                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                    : highlightDefenseTab
+                      ? 'bg-emerald-950/60 text-emerald-200 border border-emerald-400 ring-2 ring-emerald-400/80 shadow-[0_0_14px_rgba(52,211,153,0.45)]'
+                      : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
                 }`}
               >
+                {highlightDefenseTab && (
+                  <span className="pointer-events-none absolute -top-2.5 right-1 px-1.5 py-0.2 rounded bg-emerald-400 text-[#071318] text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow animate-pulse">
+                    Click!
+                  </span>
+                )}
                 <ItemTypeIcon
                   type="defense"
                   className="w-3.5 h-3.5"
@@ -402,6 +434,7 @@ export function HangarModal({
                 onAssignRelicSlot={onAssignRelicSlot}
                 onUnequipRelicSlot={onUnequipRelicSlot}
                 onQuickEquipRelic={onQuickEquipRelic}
+                showDefenseTutorial={showDefenseTutorial}
               />
             </>
           ) : (
@@ -413,9 +446,17 @@ export function HangarModal({
                       Chain Briefing:
                     </span>
                     <span>
-                      Slots fire left-to-right! Try slotting{' '}
-                      <strong className="text-[#F4EFE6]">Rivet Bolt → On-Kill → Arc Spark</strong>{' '}
-                      (drag or click any slot to equip or swap).
+                      {selectedCargoId ? (
+                        <>
+                          Now click the <strong className="text-sky-200">highlighted slot</strong> above to equip it into your left-to-right chain!
+                        </>
+                      ) : (
+                        <>
+                          Slots fire left-to-right! Click the{' '}
+                          <strong className="text-sky-200">highlighted module</strong> below to start chaining{' '}
+                          <strong className="text-[#F4EFE6]">Rivet Bolt → On-Kill → Arc Spark</strong>.
+                        </>
+                      )}
                     </span>
                   </div>
                   {onSkipOrdnanceTutorial && (
@@ -446,6 +487,7 @@ export function HangarModal({
                 readOnly={readOnly}
                 selectedSlot={selectedSlot}
                 selectedCargoId={selectedCargoId}
+                tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
                 inspectedModule={inspectedModule}
                 onSlotClick={handleSlotClick}
                 onDropOnSlot={handleDropOnSlot}
@@ -466,6 +508,7 @@ export function HangarModal({
                 onChangeFilter={setCargoFilter}
                 readOnly={readOnly}
                 selectedCargoId={selectedCargoId}
+                tutorialHighlightModuleId={tutorialHighlightModuleId}
                 onCargoClick={handleCargoClick}
                 onScrapModule={handleScrapModule}
                 onSetDragPayload={setDragPayload}
@@ -540,6 +583,8 @@ export function HangarModal({
               onChangeOpacity={onChangePlayerOpacity}
               layout="inline"
               idPrefix="hangar"
+              highlightOpacitySlider={showBulletVisibilityTip}
+              onDismissOpacityHighlight={onDismissBulletVisibilityTip}
             />
           </div>
         </div>

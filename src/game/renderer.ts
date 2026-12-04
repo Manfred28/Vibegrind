@@ -974,13 +974,13 @@ function renderPlayer(
     // Spinning antique-brass propeller blur disk ahead of Barnaby's nose
     drawSpinningPropBlur(ctx, 0, oy + 5, 13, world.totalTime, 0, 56);
 
-    ctx.drawImage(
-      p.hitFlash > 0 ? barnabySprite.hitFlash : barnabySprite.canvas,
-      ox,
-      oy,
-      drawW,
-      drawH
-    );
+    ctx.drawImage(barnabySprite.canvas, ox, oy, drawW, drawH);
+    if (p.hitFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, p.hitFlash / 0.14) * 0.38;
+      ctx.drawImage(barnabySprite.hitFlash, ox, oy, drawW, drawH);
+      ctx.restore();
+    }
 
     // Crisp warm-gold nose muzzle flash when firing ordnance
     if (recFrac > 0.3) {
@@ -2149,8 +2149,60 @@ function renderEnemyBullets(
 
     const stamp = enemySet[b.style];
     const half = stamp.width * 0.5;
+    const splitCount = b.splitCount ?? 0;
+    const isSplittingOrb = splitCount > 0;
 
-    if (
+    if (isSplittingOrb) {
+      // High-visibility splitting magma orb: larger, brighter, with unmistakable fuse & split-direction telegraph
+      const fuseUrgency = Math.max(0, Math.min(1, 1 - b.lifetime / 0.85));
+      const pulse = 1 + Math.sin(world.totalTime * (14 + fuseUrgency * 18) + i) * (0.08 + fuseUrgency * 0.1);
+      const scale = (1.42 + fuseUrgency * 0.34) * pulse;
+      const drawSize = stamp.width * scale;
+      const drawHalf = drawSize * 0.5;
+
+      ctx.save();
+      // Hot outer corona to separate splitting bombs from regular orbs immediately
+      const haloR = b.radius * (2.35 + fuseUrgency * 0.85);
+      const grad = ctx.createRadialGradient(b.x, b.y, b.radius * 0.3, b.x, b.y, haloR);
+      grad.addColorStop(0, `rgba(254, 249, 195, ${(0.58 + fuseUrgency * 0.32).toFixed(2)})`);
+      grad.addColorStop(0.55, `rgba(251, 146, 60, ${(0.34 + fuseUrgency * 0.34).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Contracting fuse ring + radial split-spoke ticks showing exact split angles before detonation
+      const ringR = b.radius * (2.8 - fuseUrgency * 1.15);
+      ctx.strokeStyle =
+        fuseUrgency > 0.55
+          ? `rgba(254, 240, 138, ${(0.65 + fuseUrgency * 0.35).toFixed(2)})`
+          : `rgba(251, 191, 36, ${(0.42 + fuseUrgency * 0.35).toFixed(2)})`;
+      ctx.lineWidth = fuseUrgency > 0.55 ? 2.4 : 1.7;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const spokeInner = b.radius * 1.1;
+      const spokeOuter = ringR + 5 + fuseUrgency * 9;
+      ctx.strokeStyle = `rgba(255, 251, 235, ${(0.4 + fuseUrgency * 0.55).toFixed(2)})`;
+      ctx.lineWidth = 1.6 + fuseUrgency * 0.9;
+      for (let s = 0; s < splitCount; s += 1) {
+        const sa = b.angle + (s / splitCount) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x + Math.cos(sa) * spokeInner, b.y + Math.sin(sa) * spokeInner);
+        ctx.lineTo(b.x + Math.cos(sa) * spokeOuter, b.y + Math.sin(sa) * spokeOuter);
+        ctx.stroke();
+      }
+
+      // Enlarged magma stamp + bright incandescent core
+      ctx.drawImage(stamp, b.x - drawHalf, b.y - drawHalf, drawSize, drawSize);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.52 + fuseUrgency * 0.42).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius * (0.58 + fuseUrgency * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (
       b.style === 'crimson_orb' ||
       b.style === 'amber_yarn' ||
       b.style === 'venom_orb' ||

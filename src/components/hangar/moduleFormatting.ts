@@ -34,7 +34,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
   if (mod.kind === 'projectile' && mod.baseDamage) {
     coreLines.push(`${mod.baseDamage} dmg`);
     if (mod.attackSpeedMult !== undefined && Math.abs(mod.attackSpeedMult - 1) >= 0.04) {
-      coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Rate`);
+      coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Atk Spd`);
     }
     if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
       coreLines.push('Close Trap');
@@ -167,7 +167,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`-${Math.round((1 - mod.spreadMult) * 100)}% Spread`);
     }
     if (baseRate > 1.02) {
-      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Rate`);
+      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Atk Spd`);
     }
     if (basePierce > 0) coreLines.push(`+${Math.round(basePierce)} Pierce`);
     if (mod.bounceAdd) coreLines.push(`+${mod.bounceAdd} Bounce`);
@@ -175,7 +175,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`+${Math.round(mod.burningBonusMult * 100)}% vs Burn`);
     }
     if (mod.lifetimeMult !== undefined && mod.lifetimeMult > 1.04) {
-      coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Life`);
+      coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Lifetime`);
     }
     if (baseAoe > 1.02) {
       coreLines.push(`+${Math.round((baseAoe - 1) * 100)}% AoE`);

@@ -27,6 +27,7 @@ function loadSavedProgress(): SavedProgress {
     tutorialCompleted: false,
     defenseTutorialCompleted: false,
     farmingTipDismissed: false,
+    bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
     radioChatterEnabled: true,
   };
@@ -45,6 +46,7 @@ function loadSavedProgress(): SavedProgress {
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
       defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
+      bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
       telemetryEnabled:
         typeof parsed.telemetryEnabled === 'boolean' ? parsed.telemetryEnabled : true,
       radioChatterEnabled:
@@ -208,7 +210,11 @@ export function useSavedProgress() {
   const changePlayerOpacity = useCallback((opacity: number) => {
     const clamped = clampPlayerOpacity(opacity);
     setSaved((prev) => {
-      const next = { ...prev, playerProjectileOpacity: clamped };
+      const next = {
+        ...prev,
+        playerProjectileOpacity: clamped,
+        bulletVisibilityTipDismissed: true,
+      };
       saveProgress(next);
       return next;
     });
@@ -249,6 +255,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const dismissBulletVisibilityTip = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.bulletVisibilityTipDismissed) return prev;
+      const next = { ...prev, bulletVisibilityTipDismissed: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const toggleTelemetry = useCallback(() => {
     setSaved((prev) => {
       const next = { ...prev, telemetryEnabled: !prev.telemetryEnabled };
@@ -277,6 +292,7 @@ export function useSavedProgress() {
     markTutorialCompleted,
     markDefenseTutorialCompleted,
     dismissFarmingTip,
+    dismissBulletVisibilityTip,
     toggleTelemetry,
     toggleRadioChatter,
   };

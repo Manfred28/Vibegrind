@@ -175,7 +175,7 @@ export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
   if (act === 2) {
     return {
       actNumber: 2,
-      headline: 'Act 2 Unlocks · Cavern Ordnance, Double Shot & First Wave Events',
+      headline: 'Act 2 Unlocks · Cavern Ordnance, Double Shot & Gilded Baron Bazaar',
       projectiles: namesOf(ACT_2_NEW_UNLOCKS.projectiles),
       triggers: namesOf(ACT_2_NEW_UNLOCKS.triggers),
       modifiers: namesOf(ACT_2_NEW_UNLOCKS.modifiers),

@@ -64,6 +64,60 @@ function tryClaimMobTelegraphWindow(
   return true;
 }
 
+/**
+ * Draws an enemy/boss sprite with a toned-down translucent white hit-flash overlay
+ * instead of replacing the entire sprite with 100% solid white (especially gentle on Act Bosses).
+ */
+function drawUnitSpriteWithFlash(
+  ctx: CanvasRenderingContext2D,
+  sprite: SpriteAtlas['units'][EnemyKind],
+  ox: number,
+  oy: number,
+  drawW: number,
+  drawH: number,
+  hitFlashSec: number,
+  isBoss = false
+): void {
+  ctx.drawImage(sprite.canvas, ox, oy, drawW, drawH);
+  if (hitFlashSec > 0) {
+    const frac = Math.min(1, hitFlashSec / 0.09);
+    const maxAlpha = isBoss ? 0.16 : 0.32;
+    ctx.save();
+    ctx.globalAlpha = frac * maxAlpha;
+    ctx.drawImage(sprite.hitFlash, ox, oy, drawW, drawH);
+    ctx.restore();
+  }
+}
+
+/**
+ * Computes a damped predictive lead angle toward Barnaby's flight velocity so
+ * simply orbiting/circling a miniboss doesn't blank all aimed volleys.
+ */
+function computeLeadAngle(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  projectileSpeed: number,
+  leadFactor = 0.65
+): number {
+  const p = world.player;
+  const dx = p.x - e.x;
+  const dy = p.y - e.y;
+  const dist = Math.hypot(dx, dy);
+  const travelSec = Math.min(0.75, dist / Math.max(140, projectileSpeed));
+  const predX = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * travelSec * leadFactor));
+  const predY = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * travelSec * leadFactor));
+  return Math.atan2(predY - e.y, predX - e.x);
+}
+
+/** Smoothly steers an angle toward a target angle at up to maxDeltaRad radians. */
+function steerAngleToward(current: number, target: number, maxDeltaRad: number): number {
+  let diff = target - current;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  if (Math.abs(diff) <= maxDeltaRad) return target;
+  return current + Math.sign(diff) * maxDeltaRad;
+}
+
 export interface EnemySpawnContext {
   world: EngineWorldState;
   edge: SpawnEdge;
@@ -366,9 +420,9 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
       }
       if (e.telegraphTimer > 0) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-        // Track Barnaby during first half of miniboss charge, then lock aim cleanly for fair dodge
+        // Track Barnaby with mild velocity lead during first half of miniboss charge, then lock cleanly
         if (e.isMiniboss && e.telegraphTimer > 0.16) {
-          e.telegraphAngle = angleToPlayer;
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, 220 + e.level * 8, 0.55);
         }
       }
       if (e.fireCooldown <= 0) {
@@ -540,7 +594,7 @@ const tabbyScoutHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Spinning brass collar propeller blur at nose
     drawSpinningPropBlur(ctx, 0, oy + drawH * 0.9, drawW * 0.16, totalTime, e.id * 2.1, 52);
@@ -627,11 +681,11 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.95, 1.32 - e.level * 0.05)
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
-        const base = angleToPlayer;
         const spd = (e.isMiniboss ? 192 : 162) + e.level * 6;
+        const base = e.isMiniboss ? computeLeadAngle(e, ctx.world, spd, 0.6) : angleToPlayer;
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          // Ironclad Calico Heavy: 7-yarn wide fan + 6-way slow radial ring every 2nd volley
+          // Ironclad Calico Heavy: 7-yarn predictive fan + 8-way radial ring to punish orbiting
           e.spiralAngle += 1;
           for (let k = -3; k <= 3; k += 1) {
             spawnEnemyBullet(
@@ -645,20 +699,19 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-          if (Math.floor(e.spiralAngle) % 2 === 0) {
-            for (let s = 0; s < 6; s += 1) {
-              const a = base + (s / 6) * Math.PI * 2 + 0.26;
-              spawnEnemyBullet(
-                ctx.world,
-                e.x,
-                e.y + 10,
-                a,
-                spd * 0.72,
-                ENEMY_BULLET_RADII.amber_yarn,
-                'amber_yarn',
-                atk
-              );
-            }
+          const ringOffset = Math.floor(e.spiralAngle) % 2 === 0 ? 0.2 : 0.59;
+          for (let s = 0; s < 8; s += 1) {
+            const a = base + (s / 8) * Math.PI * 2 + ringOffset;
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y + 10,
+              a,
+              spd * 0.74,
+              ENEMY_BULLET_RADII.amber_yarn,
+              'amber_yarn',
+              atk
+            );
           }
         } else if (e.isElite) {
           for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
@@ -718,7 +771,7 @@ const calicoBomberHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Twin port & starboard spinning bomber wing propellers
     const propX = drawW * 0.27;
@@ -786,6 +839,9 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
       }
       if (e.telegraphTimer > 0) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        if (e.isMiniboss && e.telegraphTimer > 0.24) {
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, 490 + e.level * 12, 0.48);
+        }
       }
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
@@ -892,7 +948,7 @@ const siameseSniperHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Glinting monocle/barrel targeting reticle flare while sighting Barnaby
     if (aiming) {
@@ -1194,7 +1250,7 @@ const spiderSkitterHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -1272,16 +1328,19 @@ const spiderWeaverHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-          spawnEnemyBullet(
-            ctx.world,
-            e.x,
-            e.y,
-            angleToPlayer,
-            spd + 45,
-            ENEMY_BULLET_RADII.venom_orb,
-            'venom_orb',
-            atk
-          );
+          const lead = computeLeadAngle(e, ctx.world, spd + 45, 0.6);
+          for (const off of [-0.14, 0, 0.14]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y,
+              lead + off,
+              spd + 45,
+              ENEMY_BULLET_RADII.venom_orb,
+              'venom_orb',
+              atk
+            );
+          }
         } else {
           // 3-shot luminous crystal-web fan (5-shot for Elites)
           const count = e.isElite ? 5 : 3;
@@ -1325,7 +1384,7 @@ const spiderWeaverHandler: EnemyArchetypeHandler = {
             age: 0,
             telegraphSec: 0.42,
             duration: e.isMiniboss ? 6.5 : 5.5,
-            slowMult: 0.56,
+            slowMult: 0.38,
             seed: Math.random() * Math.PI * 2,
           });
           spawnExplosionParticles(ctx.world, leadX, leadY, '#C084FC', 6);
@@ -1368,7 +1427,7 @@ const spiderWeaverHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     if (rec.flashFrac > 0.15) {
       ctx.save();
@@ -1437,6 +1496,9 @@ const spiderFangHandler: EnemyArchetypeHandler = {
       }
       if (e.telegraphTimer > 0) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        if (e.isMiniboss && e.telegraphTimer > 0.22) {
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, 475 + e.level * 12, 0.48);
+        }
       }
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
@@ -1543,7 +1605,7 @@ const spiderFangHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Glowing violet venom mandible flare during telegraph charge
     if (aiming) {
@@ -1580,7 +1642,7 @@ const spiderFangHandler: EnemyArchetypeHandler = {
 
 // ==================== TREASURE CAT ====================
 
-export const TREASURE_CAT_SPEED = 92;
+export const TREASURE_CAT_SPEED = 56;
 
 const treasureCatHandler: EnemyArchetypeHandler = {
   kind: 'treasure_cat',
@@ -1728,7 +1790,7 @@ const treasureCatHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Spinning brass cargo propeller at nose
     drawSpinningPropBlur(ctx, 0, oy + drawH * 0.87, 17, totalTime, e.id, 54);
@@ -2049,7 +2111,7 @@ const bossZeppelinHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
 
     // Twin port & starboard dreadnought propeller blurs (spin faster in Phase 2/3)
     const propSpeed = 42 + (e.phase - 1) * 16;
@@ -2349,7 +2411,7 @@ const bossArachneHandler: EnemyArchetypeHandler = {
       speedMult: 0.85 + (e.phase - 1) * 0.35,
     });
 
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#E879F9', 16);
@@ -2449,30 +2511,53 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
     if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
       // Active Dragon-Breath sweep pulses
       if ((e.burstShotsLeft ?? 0) > 0) {
+        const baseSpd = Math.min(285, (e.isMiniboss ? 225 : 196) + e.level * 2.1);
+        if (e.isMiniboss) {
+          // Continuously track Barnaby with predictive lead during miniboss breath so orbiting cannot blank it!
+          const desiredLead = computeLeadAngle(e, ctx.world, baseSpd, 0.6);
+          e.telegraphAngle = steerAngleToward(e.telegraphAngle, desiredLead, 2.75 * dt);
+        }
         e.burstTimer = (e.burstTimer ?? 0) - dt;
         if (e.burstTimer <= 0) {
           e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
           e.burstTimer = e.isMiniboss ? 0.13 : 0.16;
           const atk = getScaledEnemyAttack('magma_spark', e.level, e.isElite || Boolean(e.isMiniboss));
-          const baseSpd = Math.min(285, (e.isMiniboss ? 215 : 196) + e.level * 2.1);
           const muzzleX = e.x + Math.cos(e.telegraphAngle) * 18;
           const muzzleY = e.y + Math.sin(e.telegraphAngle) * 18;
 
           if (e.isMiniboss) {
-            // Sweeping Cat-Dragon Fire Wall: dense blazing breath curtain + outer embers
-            const sweepOff = ((e.burstShotsLeft ?? 0) - 3) * 0.08 * (e.burstDir ?? 1);
-            for (const spread of [-0.22, 0, 0.22]) {
+            // Tracking Cat-Dragon Fire Wall: aimed sweeping breath + flanking shards
+            const sweepOff = ((e.burstShotsLeft ?? 0) - 2.5) * 0.065 * (e.burstDir ?? 1);
+            for (const spread of [-0.24, 0, 0.24]) {
               spawnEnemyBullet(
                 ctx.world,
                 muzzleX,
                 muzzleY,
                 e.telegraphAngle + sweepOff + spread,
-                baseSpd + (spread === 0 ? 28 : -10),
+                baseSpd + (spread === 0 ? 32 : -6),
                 ENEMY_BULLET_RADII.pyro_ring_orb,
                 spread === 0 ? 'pyro_ring_orb' : 'slag_shard',
                 atk,
                 4.8
               );
+            }
+            // Final pulse unleashes a 10-way 360° ember defense ring so circling behind is punished
+            if ((e.burstShotsLeft ?? 0) === 0) {
+              for (let s = 0; s < 10; s += 1) {
+                const ringAngle = e.telegraphAngle + (s / 10) * Math.PI * 2;
+                spawnEnemyBullet(
+                  ctx.world,
+                  e.x,
+                  e.y,
+                  ringAngle,
+                  baseSpd * 0.84,
+                  ENEMY_BULLET_RADII.pyro_ring_orb,
+                  'pyro_ring_orb',
+                  atk,
+                  4.2
+                );
+              }
+              spawnBlastRing(ctx.world, e.x, e.y, 74, '#F97316', false);
             }
           } else {
             // Sweeping feline fire-breath jet (staggered flame orbs painting a wall of fire)
@@ -2510,19 +2595,25 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0.4 && e.telegraphTimer === 0) {
           e.telegraphTimer = 0.4;
-          e.telegraphAngle = angleToPlayer;
+          e.telegraphAngle = e.isMiniboss
+            ? computeLeadAngle(e, ctx.world, 225 + e.level * 2.1, 0.65)
+            : angleToPlayer;
           e.burstDir = e.x > WORLD_W * 0.5 ? -1 : 1;
           soundEngine.playThermalCharge();
         }
         if (e.telegraphTimer > 0) {
           e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+          if (e.isMiniboss && e.telegraphTimer > 0.12) {
+            const lead = computeLeadAngle(e, ctx.world, 225 + e.level * 2.1, 0.65);
+            e.telegraphAngle = steerAngleToward(e.telegraphAngle, lead, 4.5 * dt);
+          }
         }
         if (e.fireCooldown <= 0) {
           e.telegraphTimer = 0;
           e.burstShotsLeft = e.isMiniboss ? 6 : e.isElite ? 4 : 3;
           e.burstTimer = 0;
           e.fireCooldown = e.isMiniboss
-            ? 2.15
+            ? 1.95
             : Math.max(2.35, 3.15 - ctx.world.wave * 0.08);
           soundEngine.playLavaBurst();
         }
@@ -2610,7 +2701,7 @@ const magmaLynxHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Roaring flame plume at jaws while exhaling firestream
     if (isBreathing) {
@@ -2893,7 +2984,7 @@ const magmaTortieHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Glowing furnace vents pulsing hotter during 360° Nova charge
     if (novaCharge > 0) {
@@ -2988,12 +3079,16 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
 
     if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
       if ((e.burstShotsLeft ?? 0) > 0) {
+        const spd = Math.min(280, (e.isMiniboss ? 225 : 200) + e.level * 1.9);
+        if (e.isMiniboss) {
+          const lead = computeLeadAngle(e, ctx.world, spd, 0.55);
+          e.telegraphAngle = steerAngleToward(e.telegraphAngle, lead, 2.2 * dt);
+        }
         e.burstTimer = (e.burstTimer ?? 0) - dt;
         if (e.burstTimer <= 0) {
           e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
           e.burstTimer = e.isMiniboss ? 0.15 : 0.19;
           const base = e.telegraphAngle;
-          const spd = Math.min(280, (e.isMiniboss ? 215 : 200) + e.level * 1.9);
           const atk = getScaledEnemyAttack('slag_lance', e.level, e.isElite || Boolean(e.isMiniboss));
           const waveAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
           const perpX = -Math.sin(base);
@@ -3054,11 +3149,17 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0.42 && e.telegraphTimer === 0) {
           e.telegraphTimer = 0.42;
-          e.telegraphAngle = angleToPlayer;
+          e.telegraphAngle = e.isMiniboss
+            ? computeLeadAngle(e, ctx.world, 225 + e.level * 1.9, 0.55)
+            : angleToPlayer;
           soundEngine.playThermalCharge();
         }
         if (e.telegraphTimer > 0) {
           e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+          if (e.isMiniboss && e.telegraphTimer > 0.14) {
+            const lead = computeLeadAngle(e, ctx.world, 225 + e.level * 1.9, 0.55);
+            e.telegraphAngle = steerAngleToward(e.telegraphAngle, lead, 3.8 * dt);
+          }
         }
         if (e.fireCooldown <= 0) {
           e.telegraphTimer = 0;
@@ -3159,7 +3260,7 @@ const magmaCaracalHandler: EnemyArchetypeHandler = {
       'rgba(254, 240, 138, 0.9)'
     );
 
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FDE047', e.isMiniboss ? 14 : 10);
@@ -3531,7 +3632,7 @@ const bossIgnisHandler: EnemyArchetypeHandler = {
       'rgba(254, 240, 138, 0.9)'
     );
 
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FB923C', 18);
@@ -3874,7 +3975,7 @@ const hellImpHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Bright crimson-ivory rift tear hairline during blink windup
     if (isBlinking) {
@@ -4301,7 +4402,7 @@ const hellGargoyleHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#DC2626', e.isMiniboss ? 16 : 12);
@@ -4591,7 +4692,7 @@ const hellWarlockHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
     // Twin orbiting crimson-gold occult wisps circling the warlock's paws
     const orbitSpeed = casting ? 5.6 : 2.8;
@@ -5049,7 +5150,7 @@ const bossPurrditionHandler: EnemyArchetypeHandler = {
       3.4
     );
 
-    ctx.drawImage(flash ? sprite.hitFlash : sprite.canvas, ox, oy, drawW, drawH);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
 
     // Crackling crimson-gold lightning arcs at prow during telegraph or Lightning Hose
     if (e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0) {

@@ -216,7 +216,7 @@ export function useWinghoundEngine({
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
-    isTicking: phase === 'PLAYING',
+    isTicking: phase === 'PLAYING' || phase === 'VICTORY',
   });
   const enqueueChatterRef = useRef(radio.enqueueChatter);
   enqueueChatterRef.current = radio.enqueueChatter;
@@ -402,7 +402,6 @@ export function useWinghoundEngine({
           );
         }
         cancelPendingActIntro();
-        clearChatterRef.current();
         setBazaarSession(null);
         recordStageClearRef.current(activeStageRef.current, stats);
         setEndStats(stats);
@@ -768,6 +767,14 @@ export function useWinghoundEngine({
         if (e.code === 'Escape') {
           e.preventDefault();
           togglePause();
+        }
+        return;
+      }
+
+      if (phase === 'VICTORY') {
+        if (e.code === 'KeyX' && radio.activeChatter) {
+          e.preventDefault();
+          radio.dismissChatter();
         }
       }
     };

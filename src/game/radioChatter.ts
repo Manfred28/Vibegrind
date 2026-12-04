@@ -233,7 +233,7 @@ const ACT_INTRO_SCRIPTS: Record<number, ActChatterScript> = {
     repeatQuips: [
       {
         speaker: 'barnaby',
-        text: 'Back in the volcano! Great weather for drying wet dog fur, at least.',
+        text: "Back in the volcano! Great weather for drying a wet dog's fur, at least.",
       },
       {
         speaker: 'barnaby',

@@ -18,6 +18,8 @@ interface DefenseCargoPanelProps {
   onChangeCargoTab: (tab: DefenseCargoTab) => void;
   cubeCargo: PowerCubeItem[];
   selectedCubeId: string | null;
+  tutorialHighlightCubeId?: string | null;
+  tutorialHighlightLabel?: string;
   onCargoCubeClick: (cube: PowerCubeItem) => void;
   onScrapCube?: (cubeId: string) => void;
   onSetDragCube: (payload: DragCubePayload) => void;
@@ -30,6 +32,8 @@ export function DefenseCargoPanel({
   onChangeCargoTab,
   cubeCargo,
   selectedCubeId,
+  tutorialHighlightCubeId = null,
+  tutorialHighlightLabel = 'Click to select',
   onCargoCubeClick,
   onScrapCube,
   onSetDragCube,
@@ -91,6 +95,7 @@ export function DefenseCargoPanel({
             const cubeMeta = CUBE_TYPE_META[cube.cubeType];
             const rarityMeta = RARITY_META[cube.rarity];
             const isSelected = selectedCubeId === cube.id;
+            const isTutorialTarget = !readOnly && tutorialHighlightCubeId === cube.id;
             return (
               <div
                 key={cube.id}
@@ -117,12 +122,19 @@ export function DefenseCargoPanel({
                   )
                 }
                 onMouseLeave={() => onHoverLine(null)}
-                className={`px-3 py-2.5 rounded-lg border transition-colors ${
-                  isSelected
-                    ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
-                    : `bg-[#151B27] ${rarityMeta.borderClass} hover:border-[#F5B041]/80`
+                className={`relative px-3 py-2.5 rounded-lg border transition-all ${
+                  isTutorialTarget
+                    ? 'bg-emerald-950/35 border-emerald-400 ring-2 ring-emerald-400/85 shadow-[0_0_16px_rgba(52,211,153,0.4)]'
+                    : isSelected
+                      ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
+                      : `bg-[#151B27] ${rarityMeta.borderClass} hover:border-[#F5B041]/80`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
+                {isTutorialTarget && (
+                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                    {tutorialHighlightLabel}
+                  </span>
+                )}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex items-center gap-2">
                     <PowerCubeIcon type={cube.cubeType} size={34} />

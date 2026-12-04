@@ -17,6 +17,7 @@ interface OrdnanceCargoPanelProps {
   onChangeFilter: (filter: 'all' | ModuleKind) => void;
   readOnly: boolean;
   selectedCargoId: string | null;
+  tutorialHighlightModuleId?: string | null;
   onCargoClick: (mod: ModuleItem) => void;
   onScrapModule?: (moduleId: string) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
@@ -29,6 +30,7 @@ export function OrdnanceCargoPanel({
   onChangeFilter,
   readOnly,
   selectedCargoId,
+  tutorialHighlightModuleId = null,
   onCargoClick,
   onScrapModule,
   onSetDragPayload,
@@ -86,6 +88,7 @@ export function OrdnanceCargoPanel({
           {filteredCargo.map((mod) => {
             const meta = RARITY_META[mod.rarity];
             const isSelected = selectedCargoId === mod.id;
+            const isTutorialTarget = !readOnly && tutorialHighlightModuleId === mod.id;
             const formatted = formatModuleStatLines(mod);
             return (
               <div
@@ -97,12 +100,19 @@ export function OrdnanceCargoPanel({
                 onClick={() => onCargoClick(mod)}
                 onMouseEnter={() => onHoverModule(mod)}
                 onMouseLeave={() => onHoverModule(null)}
-                className={`px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-1.5 transition-colors ${
-                  isSelected
-                    ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
-                    : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
+                className={`relative px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-1.5 transition-all ${
+                  isTutorialTarget
+                    ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
+                    : isSelected
+                      ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
+                      : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
+                {isTutorialTarget && (
+                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                    1. Click Module
+                  </span>
+                )}
                 {/* Compact single-line header */}
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-2 min-w-0">

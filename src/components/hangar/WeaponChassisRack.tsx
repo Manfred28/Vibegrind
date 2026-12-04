@@ -33,7 +33,7 @@ export function WeaponChassisRack({
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#9AA5B8]">
           <span>{equippedWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
           <span aria-hidden="true" className="text-[#475569]">·</span>
-          <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Rate</span>
+          <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Atk Spd</span>
           <span aria-hidden="true" className="text-[#475569]">·</span>
           <span>{equippedWeapon.baseStats.velocityMult.toFixed(2)}× Spd</span>
         </div>
@@ -113,7 +113,7 @@ export function WeaponChassisRack({
               <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#9AA5B8]">
                 <span>
                   {wpn.totalSlots}s · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                  {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
+                  {wpn.baseStats.cadenceMult.toFixed(2)}× Atk Spd
                 </span>
                 <span className="text-[#64748B] font-sans truncate">
                   {lockedCount > 0 ? `${lockedCount} locked` : wpn.subtitle}
