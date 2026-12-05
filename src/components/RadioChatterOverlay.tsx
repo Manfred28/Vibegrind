@@ -70,13 +70,13 @@ export function RadioChatterOverlay({
       key={`${chatter.transmissionId}_${chatter.lineIndex}`}
       role="status"
       aria-live="polite"
-      className="pointer-events-none radio-chatter-enter relative w-full max-w-[396px] sm:max-w-[412px] rounded-lg bg-[#111622]/84 backdrop-blur-[3px] border overflow-hidden shadow-lg shadow-black/45"
+      className="pointer-events-none radio-chatter-enter relative w-full max-w-full sm:max-w-[412px] rounded-lg bg-[#111622]/88 backdrop-blur-[3px] border overflow-hidden shadow-lg shadow-black/45"
       style={{ borderColor: `${speaker.borderHex}66` }}
     >
       <div className="flex items-start gap-2.5 px-2.5 py-2 sm:px-3 sm:py-2.5">
         <SpeakerPortrait
           speakerId={chatter.line.speaker}
-          sizeClass="w-11 h-11 sm:w-12 sm:h-12"
+          sizeClass="w-10 h-10 sm:w-12 sm:h-12"
         />
 
         <div className="min-w-0 flex-1">
@@ -128,9 +128,9 @@ export function RadioChatterOverlay({
                   type="button"
                   onClick={onDismiss}
                   aria-label="Dismiss radio chatter"
-                  className="pointer-events-auto flex items-center justify-center w-6 h-6 -mr-1 -mt-0.5 rounded text-[#CBD5E1] hover:text-[#F4EFE6] cursor-pointer"
+                  className="pointer-events-auto flex items-center justify-center w-8 h-8 -mr-1.5 -mt-1.5 rounded text-[#CBD5E1] hover:text-[#F4EFE6] cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>

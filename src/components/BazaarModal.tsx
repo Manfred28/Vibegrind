@@ -119,26 +119,26 @@ export function BazaarModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/84 p-3 sm:p-5 select-none"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/86 p-0 sm:p-5 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Gilded Baron Bazaar"
     >
-      <div className="w-full max-w-[1060px] max-h-[93vh] flex flex-col rounded-xl bg-[#121620] border border-[#D4A048]/55 shadow-2xl shadow-black/80 overflow-hidden">
+      <div className="w-full h-full sm:h-auto max-w-[1060px] sm:max-h-[93vh] flex flex-col rounded-none sm:rounded-xl bg-[#121620] border-0 sm:border border-[#D4A048]/55 shadow-2xl shadow-black/80 overflow-hidden">
         {/* BESPOKE PAINTED HERO BANNER WITH AMBIENT LANTERN GLOW & SPARKLING GOLD GLINTS */}
         <div className="relative shrink-0 overflow-hidden border-b border-[#D4A048]/35 bg-[#19130D]">
-          <div className="relative h-[168px] sm:h-[205px] w-full overflow-hidden">
+          <div className="relative min-h-[144px] sm:min-h-[205px] w-full overflow-hidden flex flex-col justify-end">
             {!backdropFailed ? (
               <img
                 src={BARON_BAZAAR_BACKDROP_URL}
                 alt="The Gilded Baron lounging atop a gleaming mountain of gold coins inside his flying cargo bazaar"
                 referrerPolicy="no-referrer"
                 onError={() => setBackdropFailed(true)}
-                className="w-full h-full object-cover object-[50%_40%]"
+                className="pointer-events-none absolute inset-0 w-full h-full object-cover object-[50%_40%]"
               />
             ) : (
               <div
-                className="w-full h-full"
+                className="pointer-events-none absolute inset-0 w-full h-full"
                 style={{
                   background:
                     'radial-gradient(ellipse at 50% 72%, rgba(212,160,72,0.34), rgba(20,16,12,0.96) 68%)',
@@ -206,13 +206,13 @@ export function BazaarModal({
             </button>
 
             {/* Bottom Header Overlay: Title + Live Purse + Restock & Quick Salvage Controls */}
-            <div className="absolute inset-x-0 bottom-0 z-10 px-4 sm:px-6 pb-3.5 pt-6 flex flex-wrap items-end justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5B041]">
+            <div className="relative z-10 px-3.5 sm:px-6 pb-3 pt-10 sm:pt-14 flex flex-wrap items-end justify-between gap-2.5 sm:gap-3">
+              <div className="min-w-0 pr-10 sm:pr-0">
+                <div className="text-[10.5px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5B041]">
                   Act {session.actNumber}-{session.stageIndex} · Area Lv{' '}
                   {session.areaLevel} · Smuggled Cargo
                 </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#F4EFE6] leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+                <h2 className="font-display text-xl sm:text-3xl font-bold text-[#F4EFE6] leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                   Gilded Baron Bazaar
                 </h2>
               </div>
@@ -343,23 +343,23 @@ export function BazaarModal({
         </div>
 
         {/* FOOTER BAR */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-[#242C3C] bg-[#0D111B] flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-[#9AA5B8]">
+        <div className="shrink-0 px-3.5 sm:px-6 py-2.5 sm:py-3 border-t border-[#242C3C] bg-[#0D111B] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="hidden sm:block text-xs text-[#9AA5B8]">
             Purchased gear ships straight to your Hangar. Close to equip via{' '}
             <span className="font-mono-tabular text-[#CBD5E1]">Tab</span> before advancing.
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-xs sm:text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-none min-h-[40px] px-3.5 sm:px-4 py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-xs sm:text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
             >
-              Return to Sky (Esc)
+              Return to Sky <span className="hidden sm:inline">(Esc)</span>
             </button>
             <button
               type="button"
               onClick={onDepartNextWave}
-              className="min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-none min-h-[40px] px-4 sm:px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
             >
               Depart · Next Wave
             </button>

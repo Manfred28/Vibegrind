@@ -106,19 +106,42 @@ export function HudOrdnanceStrip({
         </div>
       </div>
 
-      {/* Mobile Left-Zone Quiet Status Strip */}
-      <div className="md:hidden absolute left-0 bottom-0 flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#CBD5E1]/90 bg-[#0B101B]/68 border border-[#333A48]/70 rounded-md px-2 py-1">
-        <ItemLevelBadge level={weapon.itemLevel} size="xs" />
-        <span aria-hidden="true" className="text-[#64748B]">·</span>
-        <span>Drops {hud.lootCollectedCount}</span>
-        {hud.dropsOnField > 0 && (
-          <>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="text-amber-300 font-semibold">
-              {hud.dropsOnField} in sky
-            </span>
-          </>
-        )}
+      {/* Mobile Compact Weapon & Drops Strip (in normal flex flow beside Focus button) */}
+      <div className="md:hidden inline-flex flex-col gap-0.5 max-w-full bg-[#0B101B]/84 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-lg px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <div className="shrink-0">
+            <WeaponIcon archetypeId={weapon.archetypeId} size={16} />
+          </div>
+          <span className={`text-[11px] font-semibold truncate ${weaponMeta.textClass}`}>
+            {weapon.name}
+          </span>
+          <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#CBD5E1] leading-none">
+          <span>
+            Drops <strong className="text-[#F4EFE6]">{hud.lootCollectedCount}</strong>
+          </span>
+          {hud.dropsOnField > 0 && (
+            <>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="text-amber-300 font-semibold">
+                {hud.dropsOnField} in sky
+              </span>
+            </>
+          )}
+          {hud.webSlowed && (
+            <>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="text-purple-300 font-semibold">WEBBED</span>
+            </>
+          )}
+          {autoAimEnabled && (
+            <>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="text-[#F5B041] font-semibold">AUTO</span>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

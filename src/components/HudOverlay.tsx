@@ -162,9 +162,9 @@ export function HudOverlay({
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left Cluster: Ultra-compact translucent edge-hugging status bar */}
-          <div className="bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#D4A048]/25 rounded-md px-2 py-1.5 w-[172px] sm:w-[214px]">
+          <div className="bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[196px] sm:flex-none sm:w-[214px]">
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
-            <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular leading-none mb-1">
+            <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono-tabular leading-none mb-1">
               <span className="text-[#F4EFE6] font-semibold truncate">
                 {hud.stageLabel.split(' ')[0]} · Lv{hud.waveEnemyLevel}
               </span>
@@ -175,7 +175,7 @@ export function HudOverlay({
 
             {/* Inline Energy Shield Bar (when Max ES > 0) */}
             {hud.maxShield > 0 && (
-              <div className="relative w-full h-3 sm:h-3.5 rounded-xs bg-[#132133]/85 overflow-hidden mb-1">
+              <div className="relative w-full h-3.5 rounded-xs bg-[#132133]/85 overflow-hidden mb-1">
                 <div
                   className={`h-full transition-[width] duration-75 ${
                     hud.shieldRecharging
@@ -184,7 +184,7 @@ export function HudOverlay({
                   }`}
                   style={{ width: `${esPct}%` }}
                 />
-                <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+                <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9.5px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                   <span className="text-sky-100">
                     ES{hud.shieldRecharging ? ' ↑' : ''}
                   </span>
@@ -196,7 +196,7 @@ export function HudOverlay({
             )}
 
             {/* Inline Hull HP Bar */}
-            <div className="relative w-full h-3.5 sm:h-4 rounded-xs bg-[#261B26]/85 overflow-hidden mb-1">
+            <div className="relative w-full h-4 rounded-xs bg-[#261B26]/85 overflow-hidden mb-1">
               <div
                 className={`h-full transition-[width] duration-75 ${
                   hpPct <= 25
@@ -207,7 +207,7 @@ export function HudOverlay({
                 }`}
                 style={{ width: `${hpPct}%` }}
               />
-              <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
+              <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9.5px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                 <span className="text-[#F8FAFC]">HULL</span>
                 <span className={hullStateColor}>
                   {hud.hp}/{hud.maxHp}
@@ -321,28 +321,27 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* BOTTOM BAR: Compact Weapon Chain Strip (Left) & Toasts / Radio Chatter / Pending Spoils (Right) */}
-      <div className="relative flex items-end justify-between gap-2">
-        <HudOrdnanceStrip
-          hud={hud}
-          weapon={weapon}
-          openSlots={openSlots}
-          castPlan={castPlan}
-          autoAimEnabled={autoAimEnabled}
-        />
+      {/* BOTTOM BAR: Mobile stacks Toasts/RadioChatter above Ordnance + Focus; Desktop keeps side-by-side */}
+      <div className="relative flex flex-col gap-1.5 md:flex-row md:items-end md:justify-between md:gap-2">
+        {/* Desktop-only Bottom-Left Weapon Chain Strip */}
+        <div className="hidden md:block min-w-0">
+          <HudOrdnanceStrip
+            hud={hud}
+            weapon={weapon}
+            openSlots={openSlots}
+            castPlan={castPlan}
+            autoAimEnabled={autoAimEnabled}
+          />
+        </div>
 
-        {/* Bottom-Right: Pickup Toasts + Radio Chatter + Pending Spoils Counter / Touch Focus */}
-        <div
-          className={`flex flex-col items-end gap-1.5 ml-auto min-w-0 max-w-[calc(100vw-16px)] sm:max-w-[412px] ${
-            !isTouchDevice ? 'max-md:pb-8' : ''
-          }`}
-        >
+        {/* Toasts + Radio Chatter (+ Desktop Drops/Focus) */}
+        <div className="flex flex-col items-end gap-1.5 w-full md:w-auto md:ml-auto min-w-0 md:max-w-[412px]">
           {toasts.slice(-2).map((t) => {
             const meta = RARITY_META[t.rarity];
             return (
               <div
                 key={t.id}
-                className="max-w-[300px] bg-[#0B101B]/85 border border-[#D4A048]/30 rounded-md px-2 py-1 text-[10.5px] sm:text-[11px] flex items-center gap-1.5"
+                className="max-w-full sm:max-w-[320px] bg-[#0B101B]/88 border border-[#D4A048]/35 rounded-md px-2 py-1 text-[10.5px] sm:text-[11px] flex items-center gap-1.5"
               >
                 <span className={`font-semibold shrink-0 ${meta.textClass}`}>
                   {t.kind === 'weapon'
@@ -359,7 +358,7 @@ export function HudOverlay({
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
                 )}
                 <span aria-hidden="true" className="text-[#64748B]">·</span>
-                <span className="text-[#F4EFE6] truncate max-w-[140px] sm:max-w-none">
+                <span className="text-[#F4EFE6] truncate">
                   {t.label}
                 </span>
               </div>
@@ -374,9 +373,9 @@ export function HudOverlay({
             />
           )}
 
-          <div className="flex items-center gap-2">
-            {/* Desktop Drops Counter */}
-            <div className="hidden md:flex bg-[#0B101B]/66 backdrop-blur-[2px] border border-[#333A48]/80 rounded-md px-2.5 py-1 text-[10px] font-mono-tabular text-[#CBD5E1] items-center gap-1.5">
+          {/* Desktop Drops Counter + Desktop Touch-Hybrid Focus */}
+          <div className="hidden md:flex items-center gap-2">
+            <div className="flex bg-[#0B101B]/72 backdrop-blur-[2px] border border-[#333A48]/80 rounded-md px-2.5 py-1 text-[10px] font-mono-tabular text-[#CBD5E1] items-center gap-1.5">
               <span>
                 Drops{' '}
                 <strong className="text-[#F4EFE6]">{hud.lootCollectedCount}</strong>
@@ -391,13 +390,12 @@ export function HudOverlay({
               )}
             </div>
 
-            {/* Touch-First Focus Dodge Toggle (>= 52x52px thumb target) */}
             {isTouchDevice && (
               <button
                 type="button"
                 onClick={onToggleTouchFocus}
                 aria-pressed={touchFocus}
-                className={`pointer-events-auto min-h-[52px] min-w-[92px] px-3.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
+                className={`pointer-events-auto min-h-[48px] min-w-[92px] px-3.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
                   touchFocus
                     ? 'bg-sky-500/90 border-sky-200 text-[#0B111E]'
                     : 'bg-[#151A24]/90 border-[#D4A048]/55 text-[#F4EFE6]'
@@ -408,6 +406,35 @@ export function HudOverlay({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Mobile-only Dedicated Bottom Row: Compact Weapon/Drops Strip (Left) + Focus Button (Right) */}
+        <div className="md:hidden flex items-end justify-between gap-2 w-full">
+          <div className="min-w-0 flex-1">
+            <HudOrdnanceStrip
+              hud={hud}
+              weapon={weapon}
+              openSlots={openSlots}
+              castPlan={castPlan}
+              autoAimEnabled={autoAimEnabled}
+            />
+          </div>
+
+          {isTouchDevice && (
+            <button
+              type="button"
+              onClick={onToggleTouchFocus}
+              aria-pressed={touchFocus}
+              className={`pointer-events-auto shrink-0 min-h-[48px] min-w-[88px] px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
+                touchFocus
+                  ? 'bg-sky-500/90 border-sky-200 text-[#0B111E]'
+                  : 'bg-[#151A24]/92 border-[#D4A048]/55 text-[#F4EFE6]'
+              }`}
+            >
+              <Crosshair className="w-4 h-4 shrink-0" />
+              <span>{touchFocus ? 'Focus On' : 'Focus'}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

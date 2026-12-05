@@ -68,29 +68,33 @@ export function WeaponChassisRack({
                   : `bg-[#151B27] ${meta.borderClass} opacity-90 hover:opacity-100 hover:border-[#F5B041]/75`
               } ${readOnly ? 'cursor-default' : 'cursor-pointer'}`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <WeaponIcon archetypeId={wpn.archetypeId} size={30} />
-                  <span
-                    className={`font-semibold text-sm truncate ${
-                      wpn.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
-                    }`}
-                  >
-                    {wpn.name}
-                  </span>
-                  <ItemLevelBadge level={wpn.itemLevel} />
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className={`text-[10px] font-medium ${meta.textClass}`}>
-                    {meta.label}
-                  </span>
-                  {isEquipped && (
-                    <>
-                      <span aria-hidden="true" className="text-[#475569] text-[10px]">·</span>
-                      <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041]">
-                        Active
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="shrink-0 mt-0.5">
+                    <WeaponIcon archetypeId={wpn.archetypeId} size={30} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className={`font-semibold text-[13.5px] sm:text-sm leading-snug break-words ${
+                        wpn.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
+                      }`}
+                    >
+                      {wpn.name}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
+                      <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                      <span className={`font-medium ${meta.textClass}`}>
+                        {meta.label}
                       </span>
-                    </>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isEquipped && (
+                    <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041]">
+                      Active
+                    </span>
                   )}
                   {canScrap && (
                     <button
@@ -101,7 +105,7 @@ export function WeaponChassisRack({
                         e.stopPropagation();
                         onScrapWeapon?.(wpn.id);
                       }}
-                      className="ml-0.5 px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      className="min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       <BrassScripIcon size={11} />
                       <span>+{getWeaponSalvageValue(wpn)}</span>
@@ -110,12 +114,12 @@ export function WeaponChassisRack({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#9AA5B8]">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular text-[#9AA5B8]">
                 <span>
                   {wpn.totalSlots}s · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                   {wpn.baseStats.cadenceMult.toFixed(2)}× Atk Spd
                 </span>
-                <span className="text-[#64748B] font-sans truncate">
+                <span className="text-[#64748B] font-sans">
                   {lockedCount > 0 ? `${lockedCount} locked` : wpn.subtitle}
                 </span>
               </div>

@@ -199,25 +199,25 @@ export function BazaarSalvagePanel({
                   return (
                     <div
                       key={wpn.id}
-                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-center justify-between gap-2`}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-start justify-between gap-2`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <WeaponIcon archetypeId={wpn.archetypeId} size={28} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className={`text-xs font-semibold truncate ${
-                                wpn.rarity === 'standard'
-                                  ? 'text-[#F4EFE6]'
-                                  : meta.textClass
-                              }`}
-                            >
-                              {wpn.name}
-                            </span>
-                            <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className="shrink-0 mt-0.5">
+                          <WeaponIcon archetypeId={wpn.archetypeId} size={28} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-xs font-semibold leading-snug break-words ${
+                              wpn.rarity === 'standard'
+                                ? 'text-[#F4EFE6]'
+                                : meta.textClass
+                            }`}
+                          >
+                            {wpn.name}
                           </div>
-                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8]">
-                            {wpn.totalSlots}s · {meta.label}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                            <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                            <span>{wpn.totalSlots}s · {meta.label}</span>
                           </div>
                         </div>
                       </div>
@@ -253,25 +253,25 @@ export function BazaarSalvagePanel({
                   return (
                     <div
                       key={mod.id}
-                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-center justify-between gap-2`}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${meta.borderClass} flex items-start justify-between gap-2`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ModuleIcon module={mod} size={26} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className={`text-xs font-semibold truncate ${
-                                mod.rarity === 'standard'
-                                  ? 'text-[#F4EFE6]'
-                                  : meta.textClass
-                              }`}
-                            >
-                              {mod.name}
-                            </span>
-                            <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className="shrink-0 mt-0.5">
+                          <ModuleIcon module={mod} size={26} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-xs font-semibold leading-snug break-words ${
+                              mod.rarity === 'standard'
+                                ? 'text-[#F4EFE6]'
+                                : meta.textClass
+                            }`}
+                          >
+                            {mod.name}
                           </div>
-                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8] truncate">
-                            {formatted.coreLines.slice(0, 2).join(' · ')}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                            <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                            <span>{formatted.coreLines.slice(0, 2).join(' · ')}</span>
                           </div>
                         </div>
                       </div>
@@ -307,29 +307,28 @@ export function BazaarSalvagePanel({
                   return (
                     <div
                       key={cube.id}
-                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${rarityMeta.borderClass} flex items-center justify-between gap-2`}
+                      className={`px-3 py-2.5 rounded-lg bg-[#151B27] border ${rarityMeta.borderClass} flex items-start justify-between gap-2`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PowerCubeIcon type={cube.cubeType} size={28} />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className={`text-xs font-semibold truncate ${
-                                cube.rarity === 'standard'
-                                  ? 'text-[#F4EFE6]'
-                                  : rarityMeta.textClass
-                              }`}
-                            >
-                              {cube.name}
-                            </span>
-                            <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className="shrink-0 mt-0.5">
+                          <PowerCubeIcon type={cube.cubeType} size={28} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-xs font-semibold leading-snug break-words ${
+                              cube.rarity === 'standard'
+                                ? 'text-[#F4EFE6]'
+                                : rarityMeta.textClass
+                            }`}
+                          >
+                            {cube.name}
                           </div>
-                          <div className="text-[10px] font-mono-tabular text-[#9AA5B8]">
+                          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
+                            <ItemLevelBadge level={cube.itemLevel} size="xs" />
                             <span className={cubeMeta.textClass}>
                               +{cube.primaryValue} {cubeMeta.label}
                             </span>
-                            {' · '}
-                            {rarityMeta.label}
+                            <span>· {rarityMeta.label}</span>
                           </div>
                         </div>
                       </div>

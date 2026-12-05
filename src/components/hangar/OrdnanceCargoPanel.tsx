@@ -52,14 +52,14 @@ export function OrdnanceCargoPanel({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0E131D] border border-[#252D3D]">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0E131D] border border-[#252D3D] max-w-full">
           {(['all', 'projectile', 'modifier', 'multicast', 'trigger'] as const).map(
             (f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => onChangeFilter(f)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 ${
                   cargoFilter === f
                     ? 'bg-[#D4A048] text-[#0B111E]'
                     : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
@@ -100,7 +100,7 @@ export function OrdnanceCargoPanel({
                 onClick={() => onCargoClick(mod)}
                 onMouseEnter={() => onHoverModule(mod)}
                 onMouseLeave={() => onHoverModule(null)}
-                className={`relative px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-1.5 transition-all ${
+                className={`relative px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-all ${
                   isTutorialTarget
                     ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
                     : isSelected
@@ -113,51 +113,56 @@ export function OrdnanceCargoPanel({
                     1. Click Module
                   </span>
                 )}
-                {/* Compact single-line header */}
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <ModuleIcon module={mod} size={26} />
-                    <span
-                      className={`text-xs font-semibold truncate ${
-                        mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
-                      }`}
-                    >
-                      {mod.name}
-                    </span>
-                    <ItemLevelBadge level={mod.itemLevel} size="xs" />
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-                    <span className={KIND_ACCENTS[mod.kind]}>
-                      {KIND_LABELS[mod.kind]}
-                    </span>
-                    <span aria-hidden="true" className="text-[#475569]">·</span>
-                    <span className={meta.textClass}>{meta.label}</span>
-                    {!readOnly && onScrapModule && (
-                      <button
-                        type="button"
-                        aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
-                        title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onHoverModule(null);
-                          onScrapModule(mod.id);
-                        }}
-                        className="px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                {/* Two-row header: Line 1 = Full Name + Scrap; Line 2 = iLvl · Kind · Rarity */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <div className="shrink-0 mt-0.5">
+                      <ModuleIcon module={mod} size={28} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`text-[13px] sm:text-xs font-semibold leading-snug break-words ${
+                          mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
+                        }`}
                       >
-                        <BrassScripIcon size={10} />
-                        <span>+{getModuleSalvageValue(mod)}</span>
-                      </button>
-                    )}
+                        {mod.name}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
+                        <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                        <span className={KIND_ACCENTS[mod.kind]}>
+                          {KIND_LABELS[mod.kind]}
+                        </span>
+                        <span aria-hidden="true" className="text-[#475569]">·</span>
+                        <span className={meta.textClass}>{meta.label}</span>
+                      </div>
+                    </div>
                   </div>
+
+                  {!readOnly && onScrapModule && (
+                    <button
+                      type="button"
+                      aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
+                      title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onHoverModule(null);
+                        onScrapModule(mod.id);
+                      }}
+                      className="shrink-0 min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <BrassScripIcon size={11} />
+                      <span>+{getModuleSalvageValue(mod)}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Always-visible full core & rolled bonus stats */}
-                <div className="space-y-0.5 pt-1 border-t border-[#222B3B]/80">
+                <div className="space-y-0.5 pt-1.5 border-t border-[#222B3B]/80">
                   <div className="text-[11px] font-mono-tabular text-[#CBD5E1] leading-snug">
                     {formatted.coreLines.join(' · ')}
                   </div>
                   {formatted.bonusLines.length > 0 && (
-                    <div className="text-[10px] font-mono-tabular text-emerald-300 leading-snug">
+                    <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
                       {formatted.bonusLines.join(' · ')}
                     </div>
                   )}

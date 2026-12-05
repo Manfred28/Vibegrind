@@ -91,17 +91,15 @@ export function BazaarOfferCard({
               <PowerCubeIcon type={offer.cube.cubeType} size={36} />
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h3
-                  className={`text-sm font-semibold truncate ${
-                    rarity === 'standard' ? 'text-[#F4EFE6]' : rarityMeta.textClass
-                  }`}
-                >
-                  {offer.weapon?.name ?? offer.module?.name ?? offer.cube?.name}
-                </h3>
+              <h3
+                className={`text-sm font-semibold leading-snug break-words ${
+                  rarity === 'standard' ? 'text-[#F4EFE6]' : rarityMeta.textClass
+                }`}
+              >
+                {offer.weapon?.name ?? offer.module?.name ?? offer.cube?.name}
+              </h3>
+              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]">
                 <ItemLevelBadge level={itemLevel} size="xs" />
-              </div>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
                 <span className={`font-medium ${rarityMeta.textClass}`}>
                   {rarityMeta.label}
                 </span>

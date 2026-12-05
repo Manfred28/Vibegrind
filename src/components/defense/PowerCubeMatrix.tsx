@@ -197,7 +197,7 @@ export function PowerCubeMatrix({
                   onUnequipCubeCell(idx);
                 }
               }}
-              className={`relative min-h-[92px] p-2.5 rounded-lg border flex flex-col justify-between transition-all ${cellStyle}`}
+              className={`relative min-h-[88px] sm:min-h-[92px] p-1.5 sm:p-2.5 rounded-lg border flex flex-col justify-between transition-all ${cellStyle}`}
             >
               {isTutorialTarget && (
                 <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
@@ -205,7 +205,7 @@ export function PowerCubeMatrix({
                 </span>
               )}
 
-              <div className="flex items-center justify-between gap-1 text-[10px] font-mono-tabular">
+              <div className="flex items-center justify-between gap-0.5 sm:gap-1 text-[9.5px] sm:text-[10px] font-mono-tabular">
                 <span
                   className={`font-semibold flex items-center gap-1 min-w-0 ${
                     isSynergyActive
@@ -216,20 +216,22 @@ export function PowerCubeMatrix({
                   }`}
                 >
                   {isSynergyActive && (
-                    <Zap className="w-3 h-3 fill-cyan-300 text-cyan-300 shrink-0" />
+                    <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-cyan-300 text-cyan-300 shrink-0" />
                   )}
                   {cube ? (
                     <>
-                      <span>{cube.shortCode}</span>
-                      <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                      <span className="truncate">{cube.shortCode}</span>
+                      <span className="hidden sm:inline-flex">
+                        <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                      </span>
                     </>
                   ) : (
                     `#${idx + 1}`
                   )}
                 </span>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                   {isSynergyActive && (
-                    <span className="px-1 py-0.2 rounded bg-cyan-400/20 border border-cyan-300/60 text-[8.5px] font-bold tracking-wide text-cyan-200 uppercase">
+                    <span className="px-1 py-0.2 rounded bg-cyan-400/20 border border-cyan-300/60 text-[8px] sm:text-[8.5px] font-bold tracking-wide text-cyan-200 uppercase">
                       ON
                     </span>
                   )}
@@ -251,21 +253,23 @@ export function PowerCubeMatrix({
               </div>
 
               {cube && rarityMeta ? (
-                <div className="my-1 flex items-center gap-2">
-                  <PowerCubeIcon
-                    type={cube.cubeType}
-                    size={38}
-                    activeSynergy={isSynergyActive}
-                  />
+                <div className="my-1 flex items-center gap-1.5 sm:gap-2">
+                  <div className="shrink-0">
+                    <PowerCubeIcon
+                      type={cube.cubeType}
+                      size={grid.cols >= 4 ? 26 : 32}
+                      activeSynergy={isSynergyActive}
+                    />
+                  </div>
                   <div className="min-w-0">
                     <div
-                      className={`text-sm font-mono-tabular font-bold leading-tight ${
+                      className={`text-xs sm:text-sm font-mono-tabular font-bold leading-tight ${
                         isSynergyActive ? 'text-cyan-200' : 'text-[#F4EFE6]'
                       }`}
                     >
                       +{Math.round(cube.primaryValue * mult)}
                     </div>
-                    <div className={`text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
+                    <div className={`text-[9.5px] sm:text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
                       {rarityMeta.label}
                     </div>
                   </div>

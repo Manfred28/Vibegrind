@@ -563,16 +563,28 @@ export function renderTouchSticks(
   if (!flags.running || flags.paused) return;
   if (!input.moveTouch && !input.aimTouch) return;
 
+  const cssW = ctx.canvas.width / Math.max(1, dpr);
+  const cssH = ctx.canvas.height / Math.max(1, dpr);
+  const edgeMargin = 62;
+  const clampOrigin = (ox: number, oy: number) => ({
+    x: Math.max(edgeMargin, Math.min(Math.max(edgeMargin, cssW - edgeMargin), ox)),
+    y: Math.max(edgeMargin, Math.min(Math.max(edgeMargin, cssH - edgeMargin), oy)),
+  });
+
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   if (input.moveTouch) {
     const { originX, originY, currX, currY } = input.moveTouch;
+    const drawOrigin = clampOrigin(originX, originY);
+    const drawCurrX = drawOrigin.x + (currX - originX);
+    const drawCurrY = drawOrigin.y + (currY - originY);
+
     ctx.strokeStyle = 'rgba(212, 160, 72, 0.45)';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(originX, originY, 54, 0, Math.PI * 2);
+    ctx.arc(drawOrigin.x, drawOrigin.y, 54, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -580,18 +592,22 @@ export function renderTouchSticks(
     ctx.strokeStyle = '#FFFBEB';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(currX, currY, 21, 0, Math.PI * 2);
+    ctx.arc(drawCurrX, drawCurrY, 21, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }
 
   if (input.aimTouch) {
     const { originX, originY, currX, currY } = input.aimTouch;
+    const drawOrigin = clampOrigin(originX, originY);
+    const drawCurrX = drawOrigin.x + (currX - originX);
+    const drawCurrY = drawOrigin.y + (currY - originY);
+
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
     ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(originX, originY, 54, 0, Math.PI * 2);
+    ctx.arc(drawOrigin.x, drawOrigin.y, 54, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -599,7 +615,7 @@ export function renderTouchSticks(
     ctx.strokeStyle = '#F0F9FF';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(currX, currY, 18, 0, Math.PI * 2);
+    ctx.arc(drawCurrX, drawCurrY, 18, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

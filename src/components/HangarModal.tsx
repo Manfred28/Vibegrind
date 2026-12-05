@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { ChevronDown, Lock, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import {
@@ -130,6 +130,9 @@ export function HangarModal({
   const [pinnedInspectModule, setPinnedInspectModule] =
     useState<ModuleItem | null>(null);
   const [dragPayload, setDragPayload] = useState<DragOrdnancePayload>(null);
+  const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(
+    showBulletVisibilityTip
+  );
 
   const handleSelectWeapon = (weaponId: string) => {
     setSelectedSlot(null);
@@ -257,56 +260,89 @@ export function HangarModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/82 p-3 sm:p-6"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/86 p-0 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Hangar Loadout"
     >
-      <div className="w-full max-w-[1120px] max-h-[92vh] flex flex-col rounded-xl bg-[#121722] border border-[#D4A048]/40 shadow-2xl shadow-black/75 overflow-hidden">
+      <div className="w-full h-full sm:h-auto max-w-[1120px] sm:max-h-[92vh] flex flex-col rounded-none sm:rounded-xl bg-[#121722] border-0 sm:border border-[#D4A048]/40 shadow-2xl shadow-black/75 overflow-hidden">
         {/* TOP HEADER */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-b border-[#242C3C] bg-[#0E131D]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#D4A048]/50 bg-[#1D2432] shrink-0">
-              <img
-                src={PILOT_PORTRAIT_URL}
-                alt="Barnaby"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover scale-110"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                }}
-              />
+        <div className="shrink-0 px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-[#242C3C] bg-[#0E131D] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+          {/* Row 1 on mobile (Left cluster on desktop): Portrait + Title + (Mobile-only Scrip & Primary CTA) */}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-[#D4A048]/50 bg-[#1D2432] shrink-0">
+                <img
+                  src={PILOT_PORTRAIT_URL}
+                  alt="Barnaby"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover scale-110"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              </div>
+              <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
+                <h2 className="font-display text-base sm:text-xl font-bold text-[#F4EFE6] leading-tight">
+                  Hangar
+                </h2>
+                <span className="text-[11px] sm:text-xs text-[#9AA5B8] truncate">
+                  {mode === 'preflight'
+                    ? 'Campaign Base'
+                    : mode === 'mid_run_locked'
+                      ? 'Locked in Flight'
+                      : isMidStageHangar
+                        ? 'Mid-Stage Bench'
+                        : 'Post-Stage Refit'}
+                </span>
+              </div>
             </div>
-            <div className="flex items-baseline gap-2.5">
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#F4EFE6] leading-tight">
-                Hangar
-              </h2>
-              <span className="text-xs text-[#9AA5B8]">
-                {mode === 'preflight'
-                  ? 'Campaign Base'
-                  : mode === 'mid_run_locked'
-                    ? 'Locked in Flight'
-                    : isMidStageHangar
-                      ? 'Mid-Stage Bench'
-                      : 'Post-Stage Refit'}
-              </span>
+
+            {/* Mobile-only right controls on Row 1: Scrip + Primary Action */}
+            <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+              <div
+                title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
+                className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 flex items-center gap-1 text-xs font-mono-tabular font-semibold text-[#FDE047]"
+              >
+                <BrassScripIcon size={13} />
+                <span>{brassScrip.toLocaleString()}</span>
+              </div>
+
+              {mode === 'preflight' && onLaunchSortie ? (
+                <button
+                  type="button"
+                  onClick={onLaunchSortie}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {launchLabel ?? 'Launch'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {isMidStageHangar ? 'Resume' : 'Done'}
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          {/* Row 2 on mobile (Right cluster on desktop): Desktop Scrip, Weapons/Defense Switch, Back to Map, Mobile Settings Toggle, Desktop CTA */}
+          <div className="flex items-center justify-between sm:justify-end flex-wrap gap-2 sm:gap-2.5">
             <div
               title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-              className="min-h-[38px] px-3 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 flex items-center gap-1.5 text-xs font-mono-tabular font-semibold text-[#FDE047]"
+              className="hidden sm:flex min-h-[38px] px-3 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 items-center gap-1.5 text-xs font-mono-tabular font-semibold text-[#FDE047]"
             >
               <BrassScripIcon size={15} />
               <span>{brassScrip.toLocaleString()}</span>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142]">
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142] flex-1 sm:flex-none">
               <button
                 type="button"
                 onClick={() => setActiveBay('ordnance')}
-                className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   activeBay === 'ordnance'
                     ? 'bg-[#D4A048] text-[#0B111E]'
                     : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
@@ -322,7 +358,7 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={() => setActiveBay('defense')}
-                className={`relative min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
                     ? 'bg-[#D4A048] text-[#0B111E]'
                     : highlightDefenseTab
@@ -357,17 +393,39 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-xs sm:text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
               >
-                Back to Map
+                Map
+                <span className="hidden sm:inline"> · Back</span>
               </button>
             )}
 
+            {/* Mobile-only compact Flight Controls drawer toggle (keeps bottom chrome collapsed by default) */}
+            <button
+              type="button"
+              aria-expanded={mobileSettingsOpen}
+              aria-label="Toggle Flight & Visual Settings"
+              onClick={() => setMobileSettingsOpen((prev) => !prev)}
+              className={`md:hidden min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                mobileSettingsOpen || showBulletVisibilityTip
+                  ? 'bg-cyan-950/60 border-cyan-400/70 text-cyan-200'
+                  : 'bg-[#1A2130] border-[#333E54] text-[#CBD5E1]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  mobileSettingsOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {/* Desktop-only Primary CTA */}
             {mode === 'preflight' && onLaunchSortie ? (
               <button
                 type="button"
                 onClick={onLaunchSortie}
-                className="min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {launchLabel ?? 'Launch'}
               </button>
@@ -375,7 +433,7 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {isMidStageHangar ? 'Resume' : 'Done'}
               </button>
@@ -384,7 +442,7 @@ export function HangarModal({
         </div>
 
         {/* MAIN BODY */}
-        <div className="flex-1 overflow-y-auto hangar-scroll px-5 sm:px-6 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-5 space-y-4 sm:space-y-6">
           {readOnly && (
             <div className="px-3.5 py-2 rounded-lg bg-[#1A202E] border border-[#D4A048]/35 text-xs text-[#CBD5E1] flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
@@ -518,8 +576,12 @@ export function HangarModal({
           )}
         </div>
 
-        {/* COMPACT FLIGHT & VISUAL SETTINGS FOOTER */}
-        <div className="px-5 sm:px-6 py-2.5 border-t border-[#242C3C] bg-[#0E131D] flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
+        {/* COMPACT FLIGHT & VISUAL SETTINGS FOOTER (Collapsible on < md to protect mobile scroll height) */}
+        <div
+          className={`${
+            mobileSettingsOpen ? 'flex' : 'hidden md:flex'
+          } shrink-0 px-3.5 sm:px-6 py-2.5 border-t border-[#242C3C] bg-[#0E131D] flex-wrap items-center justify-between gap-x-6 gap-y-2.5`}
+        >
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {/* Auto-Aim (Q) Toggle */}
             <div className="flex items-center gap-2.5">
@@ -576,7 +638,7 @@ export function HangarModal({
             </div>
           </div>
 
-          <div className="flex-1 min-w-[260px]">
+          <div className="flex-1 min-w-[220px] sm:min-w-[260px]">
             <VisualClarityControls
               settings={visualSettings}
               onToggleOutlines={onToggleProjectileOutlines}

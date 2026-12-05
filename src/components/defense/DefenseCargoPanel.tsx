@@ -136,22 +136,22 @@ export function DefenseCargoPanel({
                   </span>
                 )}
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex items-center gap-2">
-                    <PowerCubeIcon type={cube.cubeType} size={34} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span
-                          className={`text-xs font-semibold truncate ${
-                            cube.rarity === 'standard'
-                              ? 'text-[#F4EFE6]'
-                              : rarityMeta.textClass
-                          }`}
-                        >
-                          {cube.name}
-                        </span>
-                        <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                  <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                    <div className="shrink-0 mt-0.5">
+                      <PowerCubeIcon type={cube.cubeType} size={32} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`text-[13px] sm:text-xs font-semibold leading-snug break-words ${
+                          cube.rarity === 'standard'
+                            ? 'text-[#F4EFE6]'
+                            : rarityMeta.textClass
+                        }`}
+                      >
+                        {cube.name}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
+                        <ItemLevelBadge level={cube.itemLevel} size="xs" />
                         <span className={`font-medium ${rarityMeta.textClass}`}>
                           {rarityMeta.label}
                         </span>
@@ -166,7 +166,7 @@ export function DefenseCargoPanel({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className={`text-xs font-mono-tabular font-bold ${cubeMeta.textClass}`}>
                       +{cube.primaryValue}
                     </span>
@@ -180,7 +180,7 @@ export function DefenseCargoPanel({
                           onHoverLine(null);
                           onScrapCube(cube.id);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                        className="min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
                       >
                         <BrassScripIcon size={10} />
                         <span>+{getCubeSalvageValue(cube)}</span>
