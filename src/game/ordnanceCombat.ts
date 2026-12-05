@@ -28,6 +28,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from './engineState';
+import { isActBossKind } from './radioChatter';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
 function acquirePlayerBullet(world: EngineWorldState): PlayerBullet | null {
@@ -63,6 +64,9 @@ function dealEnemyDamage(
   const effective = Math.min(enemy.hp, dmg);
   enemy.hp -= dmg;
   world.stageDamageDealt += effective;
+  if (isActBossKind(enemy.kind) || enemy.isMiniboss) {
+    world.stageBossDamageDealt += effective;
+  }
   if (archetype) {
     world.stageDamageByProjectile[archetype] =
       (world.stageDamageByProjectile[archetype] ?? 0) + effective;

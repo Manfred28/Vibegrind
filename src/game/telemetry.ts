@@ -53,8 +53,12 @@ export interface TelemetryStageMap {
 }
 
 export interface TelemetryCombatMap {
-  /** [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio] */
-  stats: [number, number, number, number, number, number];
+  /**
+   * [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio,
+   *  bossCombatSec, bossDamageDealt, bossEffectiveDps]
+   * Legacy docs may contain only the first 6 entries.
+   */
+  stats: number[];
   /** [damageTakenRaw, damageTakenHull, damageTakenShield, hitsTaken, evades, minHullPct, endHullPct] */
   defense: [number, number, number, number, number, number, number];
   /** [depth0, depth1, depth2, depth3] */
@@ -63,6 +67,10 @@ export interface TelemetryCombatMap {
   damageByCat: [number, number, number];
   topProjectile: string;
   topDamageSource: string;
+  /** Up to 8 active projectiles formatted as "arch:dmg:shots:hits" sorted by damage desc. */
+  projBreakdown?: string[];
+  /** Up to 8 incoming damage sources formatted as "source:dmg" sorted by damage desc. */
+  srcBreakdown?: string[];
 }
 
 export interface TelemetryLootMap {
@@ -81,6 +89,7 @@ export interface TelemetryLoadoutMap {
   flags: string[];
   tier: string;
   modelDps: number;
+  modelSwarmDps?: number;
 }
 
 export interface TelemetryEventDoc {
@@ -170,6 +179,45 @@ function pickTopKey(map: Record<string, number> | undefined, maxLen: number): st
     }
   }
   return bestKey.slice(0, maxLen);
+}
+
+function encodeProjBreakdown(
+  dmgMap: Partial<Record<ProjectileArchetype, number>> | undefined,
+  shotsMap: Partial<Record<ProjectileArchetype, number>> | undefined,
+  hitsMap: Partial<Record<ProjectileArchetype, number>> | undefined
+): string[] {
+  const keys = new Set<string>([
+    ...Object.keys(dmgMap ?? {}),
+    ...Object.keys(shotsMap ?? {}),
+    ...Object.keys(hitsMap ?? {}),
+  ]);
+  const rows: Array<{ key: string; dmg: number; shots: number; hits: number }> = [];
+  for (const rawKey of keys) {
+    const key = rawKey.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16);
+    if (!key) continue;
+    const dmg = clampInt(dmgMap?.[rawKey as ProjectileArchetype] ?? 0, 0, 1000000000);
+    const shots = clampInt(shotsMap?.[rawKey as ProjectileArchetype] ?? 0, 0, 10000000);
+    const hits = clampInt(hitsMap?.[rawKey as ProjectileArchetype] ?? 0, 0, 10000000);
+    if (dmg > 0 || shots > 0 || hits > 0) {
+      rows.push({ key, dmg, shots, hits });
+    }
+  }
+  rows.sort((a, b) => b.dmg - a.dmg || b.shots - a.shots);
+  return rows.slice(0, 8).map((r) => `${r.key}:${r.dmg}:${r.shots}:${r.hits}`.slice(0, 40));
+}
+
+function encodeSrcBreakdown(map: Record<string, number> | undefined): string[] {
+  if (!map) return [];
+  const rows: Array<{ key: string; dmg: number }> = [];
+  for (const [rawKey, val] of Object.entries(map)) {
+    const key = rawKey.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 40);
+    const dmg = clampInt(val, 0, 100000000);
+    if (key && dmg > 0) {
+      rows.push({ key, dmg });
+    }
+  }
+  rows.sort((a, b) => b.dmg - a.dmg);
+  return rows.slice(0, 8).map((r) => `${r.key}:${r.dmg}`.slice(0, 56));
 }
 
 function detectDeviceClass(): TelemetryDeviceClass {
@@ -271,6 +319,9 @@ export function buildTelemetryPayload(
         clampNum(record.damageDealt ?? 0, 0, 1000000000, 0),
         clampNum(record.effectiveDps ?? 0, 0, 100000000, 0),
         clampNum(record.dpsVsModelRatio ?? 0, 0, 1000, 2),
+        clampNum(record.bossCombatSec ?? 0, 0, 7200, 1),
+        clampNum(record.bossDamageDealt ?? 0, 0, 1000000000, 0),
+        clampNum(record.bossEffectiveDps ?? 0, 0, 100000000, 0),
       ],
       defense: [
         clampNum(record.damageTakenRaw ?? 0, 0, 100000000, 0),
@@ -288,6 +339,12 @@ export function buildTelemetryPayload(
         24
       ),
       topDamageSource: pickTopKey(record.damageTakenBySource, 48),
+      projBreakdown: encodeProjBreakdown(
+        record.damageByProjectile,
+        record.shotsByProjectile,
+        record.hitsByProjectile
+      ),
+      srcBreakdown: encodeSrcBreakdown(record.damageTakenBySource),
     },
     loot: {
       waveEvents,
@@ -310,6 +367,7 @@ export function buildTelemetryPayload(
       flags,
       tier: clampOptionalStr(record.buildTier, 16),
       modelDps: clampNum(record.buildDps ?? 0, 0, 100000000, 0),
+      modelSwarmDps: clampNum(record.buildSwarmDps ?? 0, 0, 100000000, 0),
     },
   };
 }
@@ -456,8 +514,17 @@ export function convertTelemetryDocsToPlaytestRecords(
   docs: TelemetryEventDoc[]
 ): PlaytestStageRecord[] {
   return docs.map((d) => {
-    const [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio] =
-      d.combat.stats;
+    const [
+      waveReached,
+      totalWaves,
+      kills,
+      damageDealt,
+      effectiveDps,
+      dpsVsModelRatio,
+      rawBossCombatSec,
+      rawBossDamageDealt,
+      rawBossEffectiveDps,
+    ] = d.combat.stats;
     const [
       damageTakenRaw,
       damageTakenHull,
@@ -477,15 +544,72 @@ export function convertTelemetryDocsToPlaytestRecords(
     ] = d.loot.counts;
     const [direct, secondary, dotZone] = d.combat.damageByCat;
 
-    const damageByProjectile: Partial<Record<ProjectileArchetype, number>> | undefined =
-      d.combat.topProjectile
-        ? ({ [d.combat.topProjectile as ProjectileArchetype]: damageDealt } as Partial<
-            Record<ProjectileArchetype, number>
-          >)
+    let damageByProjectile: Partial<Record<ProjectileArchetype, number>> | undefined;
+    let shotsByProjectile: Partial<Record<ProjectileArchetype, number>> | undefined;
+    let hitsByProjectile: Partial<Record<ProjectileArchetype, number>> | undefined;
+
+    if (Array.isArray(d.combat.projBreakdown) && d.combat.projBreakdown.length > 0) {
+      const dmgAcc: Partial<Record<ProjectileArchetype, number>> = {};
+      const shotsAcc: Partial<Record<ProjectileArchetype, number>> = {};
+      const hitsAcc: Partial<Record<ProjectileArchetype, number>> = {};
+      for (const entry of d.combat.projBreakdown) {
+        if (typeof entry !== 'string') continue;
+        const [arch, dmgStr, shotsStr, hitsStr] = entry.split(':');
+        if (!arch) continue;
+        const dmg = Number(dmgStr);
+        const shots = Number(shotsStr);
+        const hits = Number(hitsStr);
+        const key = arch as ProjectileArchetype;
+        if (Number.isFinite(dmg) && dmg > 0) dmgAcc[key] = dmg;
+        if (Number.isFinite(shots) && shots > 0) shotsAcc[key] = shots;
+        if (Number.isFinite(hits) && hits > 0) hitsAcc[key] = hits;
+      }
+      if (Object.keys(dmgAcc).length > 0) damageByProjectile = dmgAcc;
+      if (Object.keys(shotsAcc).length > 0) shotsByProjectile = shotsAcc;
+      if (Object.keys(hitsAcc).length > 0) hitsByProjectile = hitsAcc;
+    } else if (d.combat.topProjectile) {
+      damageByProjectile = {
+        [d.combat.topProjectile as ProjectileArchetype]: damageDealt,
+      } as Partial<Record<ProjectileArchetype, number>>;
+    }
+
+    let damageTakenBySource: Record<string, number> | undefined;
+    if (Array.isArray(d.combat.srcBreakdown) && d.combat.srcBreakdown.length > 0) {
+      const srcAcc: Record<string, number> = {};
+      for (const entry of d.combat.srcBreakdown) {
+        if (typeof entry !== 'string') continue;
+        const sepIdx = entry.lastIndexOf(':');
+        if (sepIdx <= 0) continue;
+        const src = entry.slice(0, sepIdx);
+        const dmg = Number(entry.slice(sepIdx + 1));
+        if (src && Number.isFinite(dmg) && dmg > 0) {
+          srcAcc[src] = dmg;
+        }
+      }
+      if (Object.keys(srcAcc).length > 0) damageTakenBySource = srcAcc;
+    } else if (d.combat.topDamageSource) {
+      damageTakenBySource = { [d.combat.topDamageSource]: damageTakenRaw };
+    }
+
+    const bossCombatSec =
+      typeof rawBossCombatSec === 'number' && rawBossCombatSec > 0
+        ? rawBossCombatSec
         : undefined;
-    const damageTakenBySource: Record<string, number> | undefined = d.combat.topDamageSource
-      ? { [d.combat.topDamageSource]: damageTakenRaw }
-      : undefined;
+    const bossDamageDealt =
+      typeof rawBossDamageDealt === 'number' && rawBossDamageDealt > 0
+        ? rawBossDamageDealt
+        : undefined;
+    const bossEffectiveDps =
+      typeof rawBossEffectiveDps === 'number' && rawBossEffectiveDps > 0
+        ? rawBossEffectiveDps
+        : undefined;
+    const bossDpsVsModelRatio =
+      bossEffectiveDps !== undefined &&
+      bossCombatSec !== undefined &&
+      bossCombatSec >= 2 &&
+      d.loadout.modelDps > 0
+        ? Number((bossEffectiveDps / d.loadout.modelDps).toFixed(2))
+        : undefined;
 
     return {
       timestampIso: d.timestampIso,
@@ -510,7 +634,13 @@ export function convertTelemetryDocsToPlaytestRecords(
       damageDealt,
       effectiveDps,
       dpsVsModelRatio: dpsVsModelRatio > 0 ? dpsVsModelRatio : undefined,
+      bossCombatSec,
+      bossDamageDealt,
+      bossEffectiveDps,
+      bossDpsVsModelRatio,
       damageByProjectile,
+      shotsByProjectile,
+      hitsByProjectile,
       damageByDepth: d.combat.damageByDepth,
       damageByCategory:
         direct + secondary + dotZone > 0
@@ -541,6 +671,10 @@ export function convertTelemetryDocsToPlaytestRecords(
       avgLoadoutIlvl: d.loadout.avgIlvl,
       buildTier: d.loadout.tier || undefined,
       buildDps: d.loadout.modelDps > 0 ? d.loadout.modelDps : undefined,
+      buildSwarmDps:
+        typeof d.loadout.modelSwarmDps === 'number' && d.loadout.modelSwarmDps > 0
+          ? d.loadout.modelSwarmDps
+          : undefined,
       flags: (d.loadout.flags ?? []) as PlaytestAnomalyFlag[],
     };
   });

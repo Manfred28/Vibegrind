@@ -749,6 +749,8 @@ export interface EngineWorldState {
   stageElapsedSec: number;
   stageCombatElapsedSec: number;
   stageDamageDealt: number;
+  stageBossCombatElapsedSec: number;
+  stageBossDamageDealt: number;
   stageDamageByProjectile: Partial<Record<ProjectileArchetype, number>>;
   stageShotsByProjectile: Partial<Record<ProjectileArchetype, number>>;
   stageHitsByProjectile: Partial<Record<ProjectileArchetype, number>>;
@@ -1111,6 +1113,8 @@ export function createInitialWorldState(): EngineWorldState {
     stageElapsedSec: 0,
     stageCombatElapsedSec: 0,
     stageDamageDealt: 0,
+    stageBossCombatElapsedSec: 0,
+    stageBossDamageDealt: 0,
     stageDamageByProjectile: {},
     stageShotsByProjectile: {},
     stageHitsByProjectile: {},

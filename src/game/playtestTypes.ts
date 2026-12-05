@@ -55,6 +55,10 @@ export interface PlaytestStageRecord {
   damageDealt?: number;
   effectiveDps?: number;
   dpsVsModelRatio?: number;
+  bossCombatSec?: number;
+  bossDamageDealt?: number;
+  bossEffectiveDps?: number;
+  bossDpsVsModelRatio?: number;
   damageByProjectile?: Partial<Record<ProjectileArchetype, number>>;
   shotsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
   hitsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
@@ -86,6 +90,7 @@ export interface PlaytestStageRecord {
   avgLoadoutIlvl: number;
   buildTier?: string;
   buildDps?: number;
+  buildSwarmDps?: number;
   flags: PlaytestAnomalyFlag[];
 }
 
@@ -142,14 +147,30 @@ export function computeStageAnomalyFlags(
     flags.push('PROGRESSION_WALL');
   }
   if (
+    rec.bossCombatSec !== undefined &&
+    rec.bossCombatSec >= 5 &&
+    rec.buildDps !== undefined &&
+    rec.buildDps >= 50 &&
+    rec.bossDpsVsModelRatio !== undefined
+  ) {
+    if (rec.bossDpsVsModelRatio >= 2.2 || rec.bossDpsVsModelRatio <= 0.18) {
+      flags.push('DPS_MODEL_DRIFT');
+    }
+  } else if (
     rec.combatSec !== undefined &&
     rec.combatSec >= 15 &&
     rec.buildDps !== undefined &&
     rec.buildDps >= 50 &&
-    rec.dpsVsModelRatio !== undefined &&
-    (rec.dpsVsModelRatio >= 2.4 || rec.dpsVsModelRatio <= 0.18)
+    rec.dpsVsModelRatio !== undefined
   ) {
-    flags.push('DPS_MODEL_DRIFT');
+    const upperRef = Math.max(rec.buildDps, rec.buildSwarmDps ?? rec.buildDps);
+    const upperRatio =
+      rec.effectiveDps !== undefined && upperRef > 0
+        ? rec.effectiveDps / upperRef
+        : rec.dpsVsModelRatio;
+    if (upperRatio >= 2.4 || rec.dpsVsModelRatio <= 0.18) {
+      flags.push('DPS_MODEL_DRIFT');
+    }
   }
 
   return flags;
@@ -227,6 +248,10 @@ export function formatPlaytestSummaryMarkdown(
 
     const avgLiveDps =
       totalCombatSec > 0 ? Math.round(totalDamageDealt / totalCombatSec) : 0;
+    const totalBossCombatSec = records.reduce((s, r) => s + (r.bossCombatSec ?? 0), 0);
+    const totalBossDamageDealt = records.reduce((s, r) => s + (r.bossDamageDealt ?? 0), 0);
+    const avgBossLiveDps =
+      totalBossCombatSec > 0 ? Math.round(totalBossDamageDealt / totalBossCombatSec) : 0;
 
     lines.push('## Aggregate Metrics');
     lines.push('');
@@ -243,7 +268,11 @@ export function formatPlaytestSummaryMarkdown(
     }
     lines.push(`- **Avg Drops Spawned / Stage**: ${avgDrops.toFixed(2)} (target ~1.8–2.4)`);
     lines.push(`- **Avg Stage Duration**: ${avgDuration.toFixed(1)}s (Active Combat: ${(totalCombatSec / records.length).toFixed(1)}s/stage)`);
-    lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()} (Avg Live Combat DPS: **${avgLiveDps.toLocaleString()}**)`);
+    const bossDpsSummary =
+      totalBossCombatSec > 0
+        ? ` · Boss/Miniboss Live DPS: **${avgBossLiveDps.toLocaleString()}**`
+        : '';
+    lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()} (Avg Live Combat DPS: **${avgLiveDps.toLocaleString()}**${bossDpsSummary})`);
     lines.push(`- **Total Damage Taken**: ${totalDamageTakenHull.toLocaleString()} Hull · ${totalDamageTakenShield.toLocaleString()} Shield`);
     lines.push(`- **Stages With Wave Events**: ${stagesWithEvents}/${records.length} (${Math.round((stagesWithEvents / records.length) * 100)}%)`);
     lines.push(`- **Max Weapon Drop Excess Over Area Lv**: ${maxWeaponExcess > 0 ? `+${maxWeaponExcess} (VIOLATION)` : '0 (strict cap held)'}`);
@@ -262,28 +291,44 @@ export function formatPlaytestSummaryMarkdown(
 
     lines.push('## Stage-by-Stage Log');
     lines.push('');
-    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Live DPS (vs Model) | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
-    lines.push('| --- | ---: | --- | ---: | ---: | --- | --- | ---: | ---: | --- | --- | --- | --- |');
+    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Live DPS (vs Model) | Boss DPS (vs ST) | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
+    lines.push('| --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |');
     for (const r of records) {
       const d = r.dropsByKind;
       const dropStr = `${r.dropsSpawnedTotal} (${d.weapon}/${d.module}/${d.cube}/${d.relic})`;
       const flagStr = r.flags.length > 0 ? r.flags.join(', ') : '-';
       const dealtStr = r.damageDealt !== undefined ? r.damageDealt.toLocaleString() : '-';
+      const swRatio =
+        r.effectiveDps !== undefined && r.buildSwarmDps && r.buildSwarmDps > 0
+          ? (r.effectiveDps / r.buildSwarmDps).toFixed(2)
+          : null;
       const liveDpsStr =
         r.effectiveDps !== undefined
           ? r.dpsVsModelRatio !== undefined
-            ? `${r.effectiveDps.toLocaleString()} (${r.dpsVsModelRatio.toFixed(2)}×)`
+            ? swRatio
+              ? `${r.effectiveDps.toLocaleString()} (${r.dpsVsModelRatio.toFixed(2)}× ST / ${swRatio}× SW)`
+              : `${r.effectiveDps.toLocaleString()} (${r.dpsVsModelRatio.toFixed(2)}×)`
             : `${r.effectiveDps.toLocaleString()}`
+          : '-';
+      const bossDpsStr =
+        r.bossEffectiveDps !== undefined && (r.bossCombatSec ?? 0) >= 0.5
+          ? r.bossDpsVsModelRatio !== undefined
+            ? `${r.bossEffectiveDps.toLocaleString()} (${r.bossDpsVsModelRatio.toFixed(2)}×)`
+            : `${r.bossEffectiveDps.toLocaleString()}`
           : '-';
       const takenStr =
         r.damageTakenHull !== undefined || r.damageTakenShield !== undefined
           ? `${r.damageTakenHull ?? 0}H / ${r.damageTakenShield ?? 0}ES`
           : '-';
       const tierStr = r.buildTier
-        ? `${r.buildTier}${r.buildDps ? ` (${r.buildDps} DPS)` : ''}`
+        ? r.buildDps
+          ? r.buildSwarmDps
+            ? `${r.buildTier} (${r.buildDps} ST / ${r.buildSwarmDps} SW)`
+            : `${r.buildTier} (${r.buildDps} DPS)`
+          : r.buildTier
         : '-';
       lines.push(
-        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${liveDpsStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
+        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${liveDpsStr} | ${bossDpsStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
       );
     }
     lines.push('');
@@ -353,6 +398,18 @@ export function formatPlaytestSummaryMarkdown(
         const cPct = (v: number) => `${((v / catSum) * 100).toFixed(1)}%`;
         lines.push(
           `- **Damage Category Split**: Direct Hits **${cPct(catTotals.direct)}** · Secondary (Splash/Shrapnel/Chain/Wisps) **${cPct(catTotals.secondary)}** · DoT & Ground Zones **${cPct(catTotals.dotZone)}**`
+        );
+      }
+      const legacyUnbrokenProjCount = records.filter(
+        (r) =>
+          r.damageByProjectile &&
+          Object.keys(r.damageByProjectile).length > 0 &&
+          (!r.shotsByProjectile || Object.keys(r.shotsByProjectile).length === 0) &&
+          (!r.hitsByProjectile || Object.keys(r.hitsByProjectile).length === 0)
+      ).length;
+      if (legacyUnbrokenProjCount > 0) {
+        lines.push(
+          `_Note: ${legacyUnbrokenProjCount} pre-upgrade record(s) only stored \`topProjectile\` (so their shots/hits show as 0 and full stage damage is attributed to their top projectile)._`
         );
       }
       lines.push('');

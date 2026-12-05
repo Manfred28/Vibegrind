@@ -84,11 +84,21 @@ export default function App() {
   );
 
   const getLoadoutTelemetryMeta = useCallback(
-    (stage: StageConfig) => {
-      const slottedModules = [
-        ...Object.values(loadout.equippedWeapon.lockedSlots),
-        ...Object.values(loadout.openSlots),
-      ].filter((m): m is NonNullable<typeof m> => m !== null && m !== undefined);
+    (
+      stage: StageConfig,
+      bountyOverride?: { enemyLevel: number } | null
+    ) => {
+      const slotTokens: string[] = [];
+      const slottedModules: NonNullable<typeof loadout.openSlots[number]>[] = [];
+      for (let i = 0; i < loadout.equippedWeapon.totalSlots; i += 1) {
+        const mod = loadout.equippedWeapon.lockedSlots[i] ?? loadout.openSlots[i] ?? null;
+        if (mod) {
+          slottedModules.push(mod);
+          slotTokens.push(mod.shortCode);
+        } else {
+          slotTokens.push('_');
+        }
+      }
       const slottedCubes = loadout.defenseGrid.cells.filter((c) => c !== null);
       const allLevels = [
         loadout.equippedWeapon.itemLevel,
@@ -97,23 +107,29 @@ export default function App() {
       ];
       const avgLoadoutIlvl =
         allLevels.reduce((s, n) => s + n, 0) / Math.max(1, allLevels.length);
+      const isBounty = Boolean(bountyOverride);
       const actEval = evaluateBuildForAct(
         loadout.castPlan,
         loadout.equippedWeapon,
-        stage.actNumber,
-        stage.stageIndex,
+        isBounty ? 5 : stage.actNumber,
+        isBounty ? 4 : stage.stageIndex,
         {
-          areaLevelOverride: stage.areaLevel,
-          isEndlessDark: Boolean(stage.isEndlessDark),
+          areaLevelOverride: bountyOverride ? bountyOverride.enemyLevel : stage.areaLevel,
+          isEndlessDark: isBounty || Boolean(stage.isEndlessDark),
         }
       );
-      const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
+      const chainTag = slotTokens.length > 0 ? ` [${slotTokens.join('·')}]` : '';
+      const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s)${chainTag} · ${slottedCubes.length}cube`.slice(
+        0,
+        180
+      );
       return {
         loadoutSummary,
         weaponIlvl: loadout.equippedWeapon.itemLevel,
         avgLoadoutIlvl,
         buildTier: actEval.tier,
         buildDps: actEval.singleTargetDps,
+        buildSwarmDps: actEval.swarmDps,
       };
     },
     [

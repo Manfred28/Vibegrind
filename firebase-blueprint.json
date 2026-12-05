@@ -64,7 +64,7 @@
         },
         "combat": {
           "type": "object",
-          "description": "Combat performance and damage breakdown: { stats: [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio], defense: [damageTakenRaw, damageTakenHull, damageTakenShield, hitsTaken, evades, minHullPct, endHullPct], damageByDepth: [d0, d1, d2, d3], damageByCat: [direct, secondary, dotZone], topProjectile, topDamageSource }."
+          "description": "Combat performance and damage breakdown: { stats: [waveReached, totalWaves, kills, damageDealt, effectiveDps, dpsVsModelRatio, bossCombatSec, bossDamageDealt, bossEffectiveDps], defense: [damageTakenRaw, damageTakenHull, damageTakenShield, hitsTaken, evades, minHullPct, endHullPct], damageByDepth: [d0, d1, d2, d3], damageByCat: [direct, secondary, dotZone], topProjectile, topDamageSource, projBreakdown (<= 8 'arch:dmg:shots:hits' strings, max 40 chars each), srcBreakdown (<= 8 'source:dmg' strings, max 56 chars each) }."
         },
         "loot": {
           "type": "object",
@@ -72,7 +72,7 @@
         },
         "loadout": {
           "type": "object",
-          "description": "Build snapshot and anomaly flags: { summary, weaponIlvl, avgIlvl, flags, tier, modelDps }."
+          "description": "Build snapshot and anomaly flags: { summary, weaponIlvl, avgIlvl, flags, tier, modelDps, modelSwarmDps }."
         }
       },
       "required": [

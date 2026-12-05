@@ -41,12 +41,14 @@ const VALID_BASE_EVENT: Record<string, unknown> = {
     combatSec: 38.2,
   },
   combat: {
-    stats: [3, 3, 24, 2450, 64, 1.05],
+    stats: [3, 3, 24, 2450, 64, 1.05, 11.4, 980, 86],
     defense: [18, 18, 0, 2, 1, 82, 82],
     damageByDepth: [2000, 450, 0, 0],
     damageByCat: [2000, 450, 0],
     topProjectile: 'rivet',
     topDamageSource: 'tabby_scout',
+    projBreakdown: ['rivet:2000:120:95', 'arc:450:22:31'],
+    srcBreakdown: ['tabby_scout:18'],
   },
   loot: {
     waveEvents: [],
@@ -56,12 +58,13 @@ const VALID_BASE_EVENT: Record<string, unknown> = {
     weaponIlvlViolation: false,
   },
   loadout: {
-    summary: 'Sopwith Rivet (Lv1/3s) · 2mod · 0cube',
+    summary: 'Sopwith Rivet (Lv1/3s) [RVT·OH·ARC] · 0cube',
     weaponIlvl: 1,
     avgIlvl: 1,
     flags: [],
     tier: 'B',
     modelDps: 61,
+    modelSwarmDps: 118,
   },
 };
 
@@ -273,5 +276,37 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     },
     expected: 'PERMISSION_DENIED',
     blockingRule: 'isValidStageMap -> s.id.matches(^(act[0-9]+-[1-4]|dark-([1-9]|[1-4][0-9]|50))$)',
+  },
+  {
+    id: 15,
+    name: 'Unbounded projBreakdown Array Injection',
+    operation: 'create',
+    path: '/telemetry_events/evt_1796300000_ab12cd',
+    auth: null,
+    payload: {
+      ...VALID_BASE_EVENT,
+      combat: {
+        ...(VALID_BASE_EVENT.combat as Record<string, unknown>),
+        projBreakdown: Array.from({ length: 12 }, () => 'rivet:100:10:10'),
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+    blockingRule: 'isValidCombatMap -> c.projBreakdown.size() <= 8',
+  },
+  {
+    id: 16,
+    name: 'Oversized srcBreakdown Entry (Denial of Wallet)',
+    operation: 'create',
+    path: '/telemetry_events/evt_1796300000_ab12cd',
+    auth: null,
+    payload: {
+      ...VALID_BASE_EVENT,
+      combat: {
+        ...(VALID_BASE_EVENT.combat as Record<string, unknown>),
+        srcBreakdown: [`${'x'.repeat(120)}:100`],
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+    blockingRule: 'isValidCombatMap -> isStr(c.srcBreakdown[0], 3, 56)',
   },
 ];

@@ -36,6 +36,12 @@ service cloud.firestore {
       return arr is list && arr.size() == expectedLen && isNum(arr[0], maxVal);
     }
 
+    function isBoundedStrList(arr, maxCount, minItemLen, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxCount
+        && (arr.size() == 0 || isStr(arr[0], minItemLen, maxItemLen));
+    }
+
     function isBootstrappedAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
@@ -53,13 +59,17 @@ service cloud.firestore {
     }
 
     // ==================== VALIDATION BLUEPRINT ====================
-    // Compact nested-map schema stays ~50% under Firestore's 1,000-expression cap
+    // Compact nested-map schema stays well under Firestore's 1,000-expression cap
     // while enforcing strict fixed-key allowlists on every map, zero PII, size
     // bounds, numeric ceilings, and server timestamp integrity.
 
     function isValidStageMap(s) {
       return s is map
         && s.size() == 8
+        && s.keys().hasAll([
+          'id', 'code', 'name', 'actNumber', 'areaLevel',
+          'outcome', 'durationSec', 'combatSec'
+        ])
         && s.keys().hasOnly([
           'id', 'code', 'name', 'actNumber', 'areaLevel',
           'outcome', 'durationSec', 'combatSec'
@@ -77,27 +87,36 @@ service cloud.firestore {
 
     function isValidCombatMap(c) {
       return c is map
-        && c.size() == 6
-        && c.keys().hasOnly([
+        && c.keys().hasAll([
           'stats', 'defense', 'damageByDepth', 'damageByCat',
           'topProjectile', 'topDamageSource'
         ])
-        && isNumTuple(c.stats, 6, 1000000000)
+        && c.keys().hasOnly([
+          'stats', 'defense', 'damageByDepth', 'damageByCat',
+          'topProjectile', 'topDamageSource', 'projBreakdown', 'srcBreakdown'
+        ])
+        && c.stats is list
+        && (c.stats.size() == 6 || c.stats.size() == 9)
+        && isNum(c.stats[0], 1000000000)
         && isNumTuple(c.defense, 7, 100000000)
         && isNumTuple(c.damageByDepth, 4, 1000000000)
         && isNumTuple(c.damageByCat, 3, 1000000000)
         && isStr(c.topProjectile, 0, 24)
-        && isStr(c.topDamageSource, 0, 48);
+        && isStr(c.topDamageSource, 0, 48)
+        && (!('projBreakdown' in c) || isBoundedStrList(c.projBreakdown, 8, 3, 40))
+        && (!('srcBreakdown' in c) || isBoundedStrList(c.srcBreakdown, 8, 3, 56));
     }
 
     function isValidLootMap(l) {
       return l is map
         && l.size() == 5
+        && l.keys().hasAll([
+          'waveEvents', 'counts', 'maxWeaponIlvl', 'maxModCubeIlvl', 'weaponIlvlViolation'
+        ])
         && l.keys().hasOnly([
           'waveEvents', 'counts', 'maxWeaponIlvl', 'maxModCubeIlvl', 'weaponIlvlViolation'
         ])
-        && l.waveEvents is list && l.waveEvents.size() <= 4
-        && (l.waveEvents.size() == 0 || isStr(l.waveEvents[0], 1, 32))
+        && isBoundedStrList(l.waveEvents, 4, 1, 32)
         && isNumTuple(l.counts, 6, 200)
         && isNum(l.maxWeaponIlvl, 999)
         && isNum(l.maxModCubeIlvl, 999)
@@ -106,19 +125,24 @@ service cloud.firestore {
 
     function isValidLoadoutMap(lo) {
       return lo is map
-        && lo.size() == 6
-        && lo.keys().hasOnly(['summary', 'weaponIlvl', 'avgIlvl', 'flags', 'tier', 'modelDps'])
+        && lo.keys().hasAll(['summary', 'weaponIlvl', 'avgIlvl', 'flags', 'tier', 'modelDps'])
+        && lo.keys().hasOnly(['summary', 'weaponIlvl', 'avgIlvl', 'flags', 'tier', 'modelDps', 'modelSwarmDps'])
         && isStr(lo.summary, 1, 180)
         && isNum(lo.weaponIlvl, 999) && lo.weaponIlvl >= 1
         && isNum(lo.avgIlvl, 999)
-        && lo.flags is list && lo.flags.size() <= 10
-        && (lo.flags.size() == 0 || isStr(lo.flags[0], 1, 32))
+        && isBoundedStrList(lo.flags, 10, 1, 32)
         && isStr(lo.tier, 0, 16)
-        && isNum(lo.modelDps, 100000000);
+        && isNum(lo.modelDps, 100000000)
+        && (!('modelSwarmDps' in lo) || isNum(lo.modelSwarmDps, 100000000));
     }
 
     function isValidTelemetryEvent(data, docId) {
       return data.size() == 13
+        && data.keys().hasAll([
+          'eventId', 'sessionId', 'gameVersion', 'balanceVersion', 'buildId',
+          'channel', 'deviceClass', 'timestampIso', 'createdAt',
+          'stage', 'combat', 'loot', 'loadout'
+        ])
         && data.keys().hasOnly([
           'eventId', 'sessionId', 'gameVersion', 'balanceVersion', 'buildId',
           'channel', 'deviceClass', 'timestampIso', 'createdAt',

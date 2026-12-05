@@ -18,6 +18,7 @@ export interface StageTelemetryLoadoutMeta {
   avgLoadoutIlvl: number;
   buildTier?: string;
   buildDps?: number;
+  buildSwarmDps?: number;
   deviceClass?: PlaytestStageRecord['deviceClass'];
 }
 
@@ -102,6 +103,22 @@ export function buildStageTelemetryRecord(
     loadout.buildDps && loadout.buildDps > 0 && combatSec >= 2
       ? Number((effectiveDps / loadout.buildDps).toFixed(2))
       : undefined;
+  const bossCombatSec = Number(world.stageBossCombatElapsedSec.toFixed(1));
+  const bossDamageDealt = Math.round(world.stageBossDamageDealt);
+  const bossEffectiveDps =
+    world.stageBossCombatElapsedSec > 0.5
+      ? Math.round(world.stageBossDamageDealt / world.stageBossCombatElapsedSec)
+      : undefined;
+  const bossDpsVsModelRatio =
+    bossEffectiveDps !== undefined &&
+    loadout.buildDps &&
+    loadout.buildDps > 0 &&
+    bossCombatSec >= 2
+      ? Number((bossEffectiveDps / loadout.buildDps).toFixed(2))
+      : undefined;
+  const effectiveAreaLevel = world.activeBounty
+    ? world.activeBounty.scaling.enemyLevel
+    : st.areaLevel;
 
   const baseRec: Omit<PlaytestStageRecord, 'flags'> = {
     timestampIso: new Date().toISOString(),
@@ -115,7 +132,7 @@ export function buildStageTelemetryRecord(
     stageCode: st.code,
     stageName: st.name,
     actNumber: st.actNumber,
-    areaLevel: st.areaLevel,
+    areaLevel: effectiveAreaLevel,
     outcome,
     durationSec: Number(world.stageElapsedSec.toFixed(1)),
     combatSec,
@@ -125,6 +142,10 @@ export function buildStageTelemetryRecord(
     damageDealt: Math.round(world.stageDamageDealt),
     effectiveDps,
     dpsVsModelRatio,
+    bossCombatSec: bossCombatSec > 0 ? bossCombatSec : undefined,
+    bossDamageDealt: bossDamageDealt > 0 ? bossDamageDealt : undefined,
+    bossEffectiveDps,
+    bossDpsVsModelRatio,
     damageByProjectile: { ...world.stageDamageByProjectile },
     shotsByProjectile: { ...world.stageShotsByProjectile },
     hitsByProjectile: { ...world.stageHitsByProjectile },
@@ -160,6 +181,7 @@ export function buildStageTelemetryRecord(
     avgLoadoutIlvl: Number(loadout.avgLoadoutIlvl.toFixed(2)),
     buildTier: loadout.buildTier,
     buildDps: loadout.buildDps,
+    buildSwarmDps: loadout.buildSwarmDps,
   };
 
   const flags = computeStageAnomalyFlags(baseRec, Boolean(world.activeBounty));

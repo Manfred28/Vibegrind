@@ -396,6 +396,8 @@ export class WinghoundEngine {
     w.stageElapsedSec = 0;
     w.stageCombatElapsedSec = 0;
     w.stageDamageDealt = 0;
+    w.stageBossCombatElapsedSec = 0;
+    w.stageBossDamageDealt = 0;
     w.stageDamageByProjectile = {};
     w.stageShotsByProjectile = {};
     w.stageHitsByProjectile = {};
@@ -965,6 +967,9 @@ export class WinghoundEngine {
     w.stageElapsedSec += dt;
     if (w.enemies.length > 0) {
       w.stageCombatElapsedSec += dt;
+      if (w.enemies.some((e) => e.hp > 0 && (isActBossKind(e.kind) || e.isMiniboss))) {
+        w.stageBossCombatElapsedSec += dt;
+      }
     }
     if (w.mobTelegraphStaggerTimer > 0) {
       w.mobTelegraphStaggerTimer = Math.max(0, w.mobTelegraphStaggerTimer - dt);

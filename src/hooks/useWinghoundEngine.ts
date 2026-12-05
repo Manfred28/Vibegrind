@@ -159,12 +159,16 @@ export interface UseWinghoundEngineParams {
   addPurchasedBazaarOffer: (offer: BazaarOffer) => void;
   recordBaronSeenInAct: (actNumber: number) => void;
   recordStageCompletedBaronPity: (actNumber: number, sawBaronThisStage: boolean) => void;
-  getLoadoutTelemetryMeta: (stage: StageConfig) => {
+  getLoadoutTelemetryMeta: (
+    stage: StageConfig,
+    bountyOverride?: { enemyLevel: number } | null
+  ) => {
     loadoutSummary: string;
     weaponIlvl: number;
     avgLoadoutIlvl: number;
     buildTier?: string;
     buildDps?: number;
+    buildSwarmDps?: number;
   };
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
@@ -554,7 +558,10 @@ export function useWinghoundEngine({
           );
           onRecordTelemetryRef.current(
             engine.buildStageTelemetry('death', {
-              ...getLoadoutMetaRef.current(activeStageRef.current),
+              ...getLoadoutMetaRef.current(
+                activeStageRef.current,
+                activeBountyRunRef.current?.scaling ?? null
+              ),
               deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
             })
           );
@@ -608,7 +615,10 @@ export function useWinghoundEngine({
           );
           onRecordTelemetryRef.current(
             engine.buildStageTelemetry('clear', {
-              ...getLoadoutMetaRef.current(activeStageRef.current),
+              ...getLoadoutMetaRef.current(
+                activeStageRef.current,
+                activeBountyRunRef.current?.scaling ?? null
+              ),
               deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
             })
           );
@@ -1027,7 +1037,10 @@ export function useWinghoundEngine({
       );
       onRecordTelemetryRef.current(
         engineRef.current.buildStageTelemetry('retreat', {
-          ...getLoadoutMetaRef.current(activeStageRef.current),
+          ...getLoadoutMetaRef.current(
+            activeStageRef.current,
+            activeBountyRunRef.current?.scaling ?? null
+          ),
           deviceClass: isTouchDeviceRef.current ? 'touch' : 'desktop',
         })
       );

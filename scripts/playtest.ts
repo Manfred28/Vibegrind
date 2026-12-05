@@ -59,6 +59,7 @@ import {
   updateFireZonesAndStatus,
   updatePlayerBullets,
 } from '../src/game/ordnanceCombat';
+import { isActBossKind } from '../src/game/radioChatter';
 import {
   computeStageAnomalyFlags,
   formatPlaytestSummaryMarkdown,
@@ -250,6 +251,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
       avgLoadoutIlvl: 1.0,
       buildTier: actEval.tier,
       buildDps: actEval.singleTargetDps,
+      buildSwarmDps: actEval.swarmDps,
     };
   }
 
@@ -285,6 +287,7 @@ function buildStageLoadout(stage: StageConfig, preset: GearPreset) {
     avgLoadoutIlvl: Number(avgLoadoutIlvl.toFixed(2)),
     buildTier: actEval.tier,
     buildDps: actEval.singleTargetDps,
+    buildSwarmDps: actEval.swarmDps,
   };
 }
 
@@ -1164,6 +1167,9 @@ function simulateStage(
     world.stageElapsedSec += dt;
     if (world.enemies.length > 0) {
       world.stageCombatElapsedSec += dt;
+      if (world.enemies.some((e) => e.hp > 0 && (isActBossKind(e.kind) || e.isMiniboss))) {
+        world.stageBossCombatElapsedSec += dt;
+      }
     }
     if (world.mobTelegraphStaggerTimer > 0) {
       world.mobTelegraphStaggerTimer = Math.max(0, world.mobTelegraphStaggerTimer - dt);
@@ -1650,6 +1656,19 @@ function simulateStage(
     loadout.buildDps && loadout.buildDps > 0 && effectiveDps > 0
       ? Number((effectiveDps / loadout.buildDps).toFixed(2))
       : undefined;
+  const bossCombatSec = Number(world.stageBossCombatElapsedSec.toFixed(1));
+  const bossDamageDealt = Math.round(world.stageBossDamageDealt);
+  const bossEffectiveDps =
+    world.stageBossCombatElapsedSec > 0.25
+      ? Math.round(world.stageBossDamageDealt / world.stageBossCombatElapsedSec)
+      : undefined;
+  const bossDpsVsModelRatio =
+    bossEffectiveDps !== undefined &&
+    loadout.buildDps &&
+    loadout.buildDps > 0 &&
+    bossCombatSec >= 2
+      ? Number((bossEffectiveDps / loadout.buildDps).toFixed(2))
+      : undefined;
 
   const damageByProjectile: Record<string, number> = {};
   for (const [k, v] of Object.entries(world.stageDamageByProjectile)) {
@@ -1692,6 +1711,10 @@ function simulateStage(
     damageDealt: Math.round(world.stageDamageDealt),
     effectiveDps,
     dpsVsModelRatio,
+    bossCombatSec: bossCombatSec > 0 ? bossCombatSec : undefined,
+    bossDamageDealt: bossDamageDealt > 0 ? bossDamageDealt : undefined,
+    bossEffectiveDps,
+    bossDpsVsModelRatio,
     damageByProjectile,
     shotsByProjectile,
     hitsByProjectile,
@@ -1728,6 +1751,7 @@ function simulateStage(
     avgLoadoutIlvl: loadout.avgLoadoutIlvl,
     buildTier: loadout.buildTier,
     buildDps: loadout.buildDps,
+    buildSwarmDps: loadout.buildSwarmDps,
   };
 
   return {
