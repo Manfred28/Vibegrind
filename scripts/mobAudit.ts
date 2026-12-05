@@ -41,6 +41,9 @@ type MovementClass =
   | 'drift_escape'
   | 'blink_flank'
   | 'chase_lunge'
+  | 'silk_rappel'
+  | 'lateral_dash'
+  | 'orbit_stalk'
   | 'cruise'
   | 'sine_weave'
   | 'perch';
@@ -58,6 +61,8 @@ interface MobSimStats {
   sawRadialNova: boolean;
   sawBurstStream: boolean;
   sawCrossingVolley: boolean;
+  sawPhaseEcho: boolean;
+  sawDashSlash: boolean;
   sawWebSlow: boolean;
   sawLavaFissure: boolean;
   sawRuneSeal: boolean;
@@ -72,6 +77,8 @@ interface MobSimStats {
   minY: number;
   maxY: number;
   maxSpeed: number;
+  maxVx: number;
+  maxVy: number;
   sawNaN: boolean;
 }
 
@@ -261,6 +268,8 @@ function runMobScenario(
       sawRadialNova: false,
       sawBurstStream: false,
       sawCrossingVolley: false,
+      sawPhaseEcho: false,
+      sawDashSlash: false,
       sawWebSlow: false,
       sawLavaFissure: false,
       sawRuneSeal: false,
@@ -275,6 +284,8 @@ function runMobScenario(
       minY: mob.y,
       maxY: mob.y,
       maxSpeed: 0,
+      maxVx: 0,
+      maxVy: 0,
       sawNaN: false,
     };
 
@@ -314,6 +325,7 @@ function runMobScenario(
 
       const prevX = mob.x;
       const prevY = mob.y;
+      let frameJumpDist = 0;
       if (world.enemies.includes(mob)) {
         mob.stateTimer += dt;
         const ang = Math.atan2(world.player.y - mob.y, world.player.x - mob.x);
@@ -330,11 +342,14 @@ function runMobScenario(
         } else {
           stats.totalFrames += 1;
           const jumpDist = Math.hypot(mob.x - prevX, mob.y - prevY);
+          frameJumpDist = jumpDist;
           const instSpeed = jumpDist / dt;
           if (jumpDist >= 85) {
             stats.sawBlink = true;
           } else {
             stats.maxSpeed = Math.max(stats.maxSpeed, instSpeed);
+            stats.maxVx = Math.max(stats.maxVx, Math.abs(mob.x - prevX) / dt);
+            stats.maxVy = Math.max(stats.maxVy, Math.abs(mob.y - prevY) / dt);
             if (instSpeed < 18) stats.lowSpeedFrames += 1;
           }
           if ((mob.burstShotsLeft ?? 0) > 0) {
@@ -347,7 +362,12 @@ function runMobScenario(
           stats.maxX = Math.max(stats.maxX, mob.x);
           stats.minY = Math.min(stats.minY, mob.y);
           stats.maxY = Math.max(stats.maxY, mob.y);
-          if (mob.telegraphTimer > 0 && mob.dashState !== 'telegraph' && mob.dashState !== 'hook_telegraph') {
+          if (
+            mob.telegraphTimer > 0 &&
+            mob.dashState !== 'telegraph' &&
+            mob.dashState !== 'hook_telegraph' &&
+            mob.dashState !== 'rappel_drop'
+          ) {
             stats.sawSightlineTelegraph = true;
           }
         }
@@ -363,7 +383,7 @@ function runMobScenario(
         }
       }
 
-      // Inspect newly spawned bullets in this frame
+      // Inspect bullets directly spawned by the mob this frame (before split children fire in updateEnemyBullets)
       let spawnedThisFrame = 0;
       const frameAngles: number[] = [];
       const frameSpawns: Array<{ x: number; y: number; vx: number; vy: number }> = [];
@@ -380,6 +400,11 @@ function runMobScenario(
           frameSpawns.push({ x: b.x, y: b.y, vx: b.baseVx, vy: b.baseVy });
           if (b.waveAmp > 0) stats.sawWavyBullet = true;
           if ((b.splitCount ?? 0) > 0) stats.sawSplitBullet = true;
+          if (frameJumpDist < 85) {
+            const distFromMob = Math.hypot(b.x - mob.x, b.y - mob.y);
+            if (distFromMob >= 65) stats.sawPhaseEcho = true;
+            if (Math.abs(mob.vx) >= 280 && mob.y <= WORLD_H * 0.62) stats.sawDashSlash = true;
+          }
         }
         prevBulletActive[i] = isNowActive;
       }
@@ -426,6 +451,11 @@ function runMobScenario(
       updateLavaFissures(world, dt, recordHit);
       updateRuneSeals(world, dt, recordHit);
       updateEnemyHooks(world, dt, recordHit);
+
+      // Sync prevBulletActive after updateEnemyBullets so split children aren't miscounted as direct mob volleys next frame
+      for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+        prevBulletActive[i] = world.enemyBullets[i].active ? 1 : 0;
+      }
     }
 
     return stats;
@@ -456,6 +486,12 @@ function classifyMovement(handler: EnemyArchetypeHandler, normal: MobSimStats): 
   const idleFrac = normal.totalFrames > 0 ? normal.lowSpeedFrames / normal.totalFrames : 0;
   const spanX = normal.maxX - normal.minX;
   const spanY = normal.maxY - normal.minY;
+  // Vertical ceiling-drop & reel ambushers (high vertical speed & Y travel in upper-mid arena)
+  if (normal.maxVy >= 220 && spanY >= 95) return 'silk_rappel';
+  // High-speed sideways dash-riposte duelists in upper-mid arena
+  if (normal.maxVx >= 340 && spanX >= 180) return 'lateral_dash';
+  // Smooth wide 2D elliptical orbital stalkers
+  if (spanX >= 220 && spanY >= 70 && normal.maxSpeed < 340) return 'orbit_stalk';
   // Hover-perch units spend a meaningful fraction parked at targetX/Y (especially while aiming)
   if (idleFrac >= 0.32) return 'perch';
   // Steady slow horizontal wall-to-wall cruisers (low Y variance, low cap)
@@ -477,6 +513,8 @@ function deriveAttackTags(
 
   if (normal.sawBlink) tags.push('blink_ambush');
   if (normal.sawLungeDive) tags.push('melee_lunge');
+  if (normal.sawPhaseEcho) tags.push('phase_echo');
+  if (normal.sawDashSlash) tags.push('dash_slash');
   if (normal.sawWavyBullet) tags.push('wavy_ribbon');
   if (normal.sawSplitBullet) tags.push('split_orb');
   if (normal.sawRadialNova) tags.push('radial_nova');
@@ -493,7 +531,7 @@ function deriveAttackTags(
       tags.push('sightline_snipe');
     } else if (normal.maxVolleySize >= 3) {
       tags.push('spread_fan');
-    } else if (!normal.sawLungeDive && !normal.sawBurstStream) {
+    } else if (!normal.sawLungeDive && !normal.sawBurstStream && !normal.sawDashSlash) {
       tags.push('aimed_burst');
     }
   } else if (normal.sawSightlineTelegraph && avgSpd >= 260 && !normal.sawBurstStream) {
@@ -524,6 +562,8 @@ function estimateSimDifficulty(
     (tags.includes('rune_seal') ? 1.4 : 0) +
     (tags.includes('lava_fissure') ? 1.4 : 0) +
     (tags.includes('blink_ambush') ? 1.3 : 0) +
+    (tags.includes('phase_echo') ? 1.3 : 0) +
+    (tags.includes('dash_slash') ? 1.1 : 0) +
     (tags.includes('melee_lunge') ? 1.2 : 0);
   const pressureScore = normalStat.totalHits * 0.45 + normalStrafe.totalHits * 1.15 + ccBonus;
   if (pressureScore >= 7.5) return 'A';

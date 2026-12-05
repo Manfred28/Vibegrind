@@ -172,7 +172,9 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
-          for (const off of [-0.08, 0.08]) {
+          e.spiralAngle += 1;
+          const offsets = Math.floor(e.spiralAngle) % 2 === 1 ? [0] : [-0.09, 0.09];
+          for (const off of offsets) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base + off) * 18,

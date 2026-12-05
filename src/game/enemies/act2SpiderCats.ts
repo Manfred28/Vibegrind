@@ -490,7 +490,10 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
 };
 
 /**
- * Gloom-Fang Ambusher: Agile cavern stalker with violet crystal laser lock & lance bolts.
+ * Gloom-Fang Ambusher: Act 2 Cinder Caverns ceiling-rappelling spider-cat!
+ * Scuttles along the upper cavern rim, drops vertically down a glistening silk thread
+ * into mid-upper airspace, snaps mid-air splitting Amethyst Crystal Bolas that burst
+ * into cross-cavern shard fans, then reels rapidly back up to relocate.
  */
 export const spiderFangHandler: EnemyArchetypeHandler = {
   kind: 'spider_fang',
@@ -505,93 +508,188 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_fang,
-  getInitialFireCooldown: () => 1.25 + Math.random() * 0.85,
+  getInitialFireCooldown: () => 0.9 + Math.random() * 0.65,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 84 + Math.random() * 84),
+    initStandardEdgeSpawn(edge, forcedPos, 74 + Math.random() * 34),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    if (e.telegraphTimer > 0) {
-      e.vx *= 0.85;
-      e.vy *= 0.85;
-    } else {
-      const dx = e.targetX - e.x;
-      const dy = e.targetY - e.y;
-      const cap = e.isMiniboss ? 185 : 135;
-      e.vx = Math.max(-cap, Math.min(cap, dx * 2.4));
-      e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
+    if (!e.dashState) {
+      e.dashState = 'approach';
+      e.rappelAnchorX = e.x;
+      e.dashTimer = 0.55 + Math.random() * 0.35;
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
-    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0.5 && e.telegraphTimer === 0) {
-        e.telegraphTimer = 0.5;
-        e.telegraphAngle = angleToPlayer;
-      }
-      if (e.telegraphTimer > 0) {
-        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-        if (e.isMiniboss && e.telegraphTimer > 0.22) {
-          e.telegraphAngle = computeLeadAngle(e, ctx.world, 475 + e.level * 12, 0.48);
+    const ceilingY = e.isMiniboss ? 82 : 76;
+
+    if (e.dashState === 'approach') {
+      // Scuttle laterally along the cavern ceiling to the next rappel ambush perch
+      const dx = e.targetX - e.x;
+      const dy = ceilingY - e.y;
+      const capX = e.isMiniboss ? 210 : 165;
+      e.vx = Math.max(-capX, Math.min(capX, dx * 2.6));
+      e.vy = Math.max(-130, Math.min(130, dy * 2.8));
+      e.rappelAnchorX = e.x;
+      e.angle = angleToPlayer;
+
+      if (canFire && e.y > 28 && e.x > 46 && e.x < WORLD_W - 46) {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0 && Math.abs(dx) < 90) {
+          if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.28)) {
+            e.fireCooldown = 0.22 + Math.random() * 0.18;
+          } else {
+            e.dashState = 'rappel_drop';
+            e.rappelAnchorX = e.x;
+            e.targetY = e.isMiniboss
+              ? 248 + Math.random() * 68
+              : 235 + Math.random() * 82;
+            e.dashTimer = 0.62;
+            e.telegraphTimer = 0.42;
+            e.telegraphAngle = angleToPlayer;
+            spawnParticle(ctx.world, e.x, 8, 0, 28, 3.0, 0.34, '#E879F9', 0.85);
+          }
         }
       }
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = e.isMiniboss
-          ? Math.max(1.25, 1.65 - e.level * 0.05)
-          : Math.max(2.05, 2.9 - ctx.world.wave * 0.07);
-        const base = e.telegraphAngle;
+    } else if (e.dashState === 'rappel_drop') {
+      // Drop vertically down the taut silk anchor thread with slight pendulum sway
+      const anchorX = e.rappelAnchorX ?? e.x;
+      const swayX = Math.sin(e.stateTimer * 9 + e.id) * 14;
+      const desiredX = anchorX + swayX;
+      e.vx = (desiredX - e.x) * 6.0;
+      const dropSpd = e.isMiniboss ? 345 : 310;
+      const remY = e.targetY - e.y;
+      e.vy = remY > 8 ? Math.min(dropSpd, Math.max(120, remY * 4.2)) : 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      e.telegraphAngle = angleToPlayer;
+      e.angle = angleToPlayer;
+
+      if (remY <= 12 || (e.dashTimer ?? 0) <= 0) {
+        // Snap Amethyst Crystal-Split Bolas at the rappel apex!
         e.telegraphTimer = 0;
-        const spd = 475 + e.level * 12;
+        e.recoilTimer = 0.18;
+        const base = e.isMiniboss
+          ? computeLeadAngle(e, ctx.world, 290, 0.45)
+          : angleToPlayer;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
+        const bolaSpd = Math.min(340, 268 + e.level * 2.2);
+        const splitSpec = {
+          style: 'crystal_fang' as EnemyBulletStyle,
+          count: e.isMiniboss ? 6 : 4,
+          speed: e.isMiniboss ? 228 : 202,
+        };
+
         if (e.isMiniboss) {
-          for (const off of [-0.24, -0.12, 0, 0.12, 0.24]) {
+          for (const off of [-0.28, 0, 0.28]) {
             spawnEnemyBullet(
               ctx.world,
-              e.x + Math.cos(base) * 22,
-              e.y + Math.sin(base) * 22,
+              e.x + Math.cos(base + off) * 18,
+              e.y + Math.sin(base + off) * 18,
               base + off,
-              off === 0 ? spd * 1.1 : spd,
+              off === 0 ? bolaSpd * 1.06 : bolaSpd,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              atk,
+              0.88,
+              splitSpec
+            );
+          }
+          // Aimed twin crystal fangs flanking the center bola
+          for (const off of [-0.11, 0.11]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base + off) * 20,
+              e.y + Math.sin(base + off) * 20,
+              base + off,
+              bolaSpd * 1.24,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
-              atk
+              atk,
+              3.4
             );
           }
         } else if (e.isElite || e.isTier2) {
-          const offsets = e.isTier2 ? [-0.11, 0, 0.11] : [-0.08, 0.08];
-          for (const off of offsets) {
+          for (const off of [-0.16, 0.16]) {
             spawnEnemyBullet(
               ctx.world,
-              e.x + Math.cos(base) * 20,
-              e.y + Math.sin(base) * 20,
+              e.x + Math.cos(base + off) * 16,
+              e.y + Math.sin(base + off) * 16,
               base + off,
-              spd,
+              bolaSpd,
+              ENEMY_BULLET_RADII.silk_bolus,
+              'silk_bolus',
+              atk,
+              0.92,
+              splitSpec
+            );
+          }
+          if (e.isTier2) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base) * 18,
+              e.y + Math.sin(base) * 18,
+              base,
+              bolaSpd * 1.22,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
-              atk
+              atk,
+              3.4
             );
           }
         } else {
           spawnEnemyBullet(
             ctx.world,
-            e.x + Math.cos(base) * 20,
-            e.y + Math.sin(base) * 20,
+            e.x + Math.cos(base) * 16,
+            e.y + Math.sin(base) * 16,
             base,
-            spd,
-            ENEMY_BULLET_RADII.crystal_fang,
-            'crystal_fang',
-            atk
+            bolaSpd,
+            ENEMY_BULLET_RADII.silk_bolus,
+            'silk_bolus',
+            atk,
+            0.94,
+            splitSpec
           );
         }
-        e.targetX = 120 + Math.random() * (WORLD_W - 240);
-        e.targetY = 74 + Math.random() * 145;
+
+        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 52 : 34, '#E879F9', false);
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#C084FC', 8);
+
+        // Reel back up the vertical silk line to the cavern ceiling
+        e.dashState = 'rappel_reel';
+        e.dashTimer = 0.65;
+        e.fireCooldown = e.isMiniboss
+          ? Math.max(0.82, 1.15 - e.level * 0.03)
+          : Math.max(1.35, 2.05 - ctx.world.wave * 0.06);
+      }
+    } else {
+      // 'rappel_reel': zip swiftly back up the vertical silk line, then choose new ceiling ambush lane
+      const anchorX = e.rappelAnchorX ?? e.x;
+      e.vx = (anchorX - e.x) * 5.0;
+      const reelSpd = e.isMiniboss ? 320 : 285;
+      const dyUp = ceilingY - e.y;
+      e.vy = dyUp < -6 ? Math.max(-reelSpd, dyUp * 4.0) : 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = angleToPlayer;
+
+      if (e.y <= ceilingY + 14 || (e.dashTimer ?? 0) <= 0) {
+        e.dashState = 'approach';
+        // Relocate laterally away from previous ambush lane
+        const minShift = 180;
+        let nextX = 115 + Math.random() * (WORLD_W - 230);
+        if (Math.abs(nextX - e.x) < minShift) {
+          nextX = e.x < WORLD_W * 0.5 ? Math.min(WORLD_W - 115, e.x + 240) : Math.max(115, e.x - 240);
+        }
+        e.targetX = nextX;
+        e.targetY = ceilingY;
       }
     }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.y = isFlanker && e.stateTimer <= 0.7
+      ? e.y + e.vy * dt
+      : Math.max(46, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
     return 'keep';
   },
 
@@ -599,67 +697,113 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
     return handleMinibossDeathIfApplicable(e, ctx);
   },
 
-  drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
-    if (e.telegraphTimer <= 0) return;
+  drawUnderlay(ctx, e, totalTime) {
     ctx.save();
-    ctx.strokeStyle = projectileOutlines
-      ? `rgba(232, 121, 249, ${0.5 + (1 - e.telegraphTimer / 0.5) * 0.45})`
-      : `rgba(192, 132, 252, ${0.38 + (1 - e.telegraphTimer / 0.5) * 0.55})`;
-    ctx.lineWidth = e.isMiniboss ? 2.6 : 2.0;
-    ctx.setLineDash([7, 5]);
+    // Always render the shimmering overhead vertical cavern silk thread anchoring Gloom-Fang!
+    const anchorX = e.rappelAnchorX ?? e.x;
+    const isDropping = e.dashState === 'rappel_drop';
+    const isReeling = e.dashState === 'rappel_reel';
+    ctx.strokeStyle = isDropping
+      ? 'rgba(245, 208, 254, 0.72)'
+      : isReeling
+        ? 'rgba(216, 180, 254, 0.58)'
+        : 'rgba(192, 132, 252, 0.34)';
+    ctx.lineWidth = isDropping ? 2.1 : 1.35;
     ctx.beginPath();
-    ctx.moveTo(e.x, e.y);
-    ctx.lineTo(
-      e.x + Math.cos(e.telegraphAngle) * 760,
-      e.y + Math.sin(e.telegraphAngle) * 760
-    );
+    ctx.moveTo(anchorX, 0);
+    ctx.lineTo(e.x, e.y - e.radius * 0.4);
     ctx.stroke();
+
+    // Luminous crystal dewdrop beads twinkling along the silk rappel strand
+    if (isDropping || isReeling) {
+      const steps = 4;
+      ctx.fillStyle = 'rgba(245, 208, 254, 0.8)';
+      for (let k = 1; k < steps; k += 1) {
+        const t = k / steps;
+        const bx = anchorX + (e.x - anchorX) * t;
+        const by = (e.y - e.radius * 0.4) * t;
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.0 + Math.sin(totalTime * 12 + k) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Contracting amethyst bola-ambush halo during rappel drop (replaces recycled Act 1 sniper laser!)
+    if (isDropping && e.telegraphTimer > 0) {
+      const prog = 1 - Math.min(1, e.telegraphTimer / 0.42);
+      const haloR = Math.max(12, (e.radius + 22) * (1.2 - prog * 0.52));
+      ctx.strokeStyle = `rgba(232, 121, 249, ${(0.45 + prog * 0.5).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 2.6 : 1.9;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Short crystal-bola drop chevrons pointing toward Barnaby
+      const dist = e.radius + 12 + prog * 10;
+      const cx = e.x + Math.cos(e.telegraphAngle) * dist;
+      const cy = e.y + Math.sin(e.telegraphAngle) * dist;
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 + prog * 0.42).toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(
+        cx - Math.cos(e.telegraphAngle - 0.65) * 9,
+        cy - Math.sin(e.telegraphAngle - 0.65) * 9
+      );
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(
+        cx - Math.cos(e.telegraphAngle + 0.65) * 9,
+        cy - Math.sin(e.telegraphAngle + 0.65) * 9
+      );
+      ctx.stroke();
+    }
     ctx.restore();
   },
 
-  drawSprite(ctx, e, sprite, flash, totalTime) {
+  drawSprite(ctx, e, sprite, _flash, totalTime) {
     const aspect = sprite.height / sprite.width;
     const drawH = e.isMiniboss ? 142 : e.isElite ? 110 : 92;
     const drawW = drawH / aspect;
     const spawnS = computeSpawnScale(e);
-    const rec = computeRecoilKinematics(e, 7);
+    const rec = computeRecoilKinematics(e, 6.5);
     const hit = computeHitJolt(e);
-    const aiming = e.telegraphTimer > 0;
-    const crouch = aiming ? Math.min(1, 1 - e.telegraphTimer / 0.85) : 0;
+    const isDropping = e.dashState === 'rappel_drop';
+    const isReeling = e.dashState === 'rappel_reel';
+    const crouch = isDropping ? Math.min(1, 1 - e.telegraphTimer / 0.42) : 0;
 
-    ctx.rotate(e.angle - Math.PI / 2 + (aiming ? 0 : Math.sin(totalTime * 6 + e.id) * 0.035));
-    ctx.translate(hit.jitterX, rec.kickY - crouch * 4);
+    ctx.rotate(e.angle - Math.PI / 2 + (isDropping ? 0 : Math.sin(totalTime * 6 + e.id) * 0.04));
+    ctx.translate(hit.jitterX, rec.kickY - crouch * 3);
+    const stretchX = isDropping ? 0.92 + crouch * 0.14 : isReeling ? 0.9 : 1;
+    const stretchY = isDropping ? 1.12 - crouch * 0.16 : isReeling ? 1.14 : 1;
     ctx.scale(
-      spawnS * rec.scaleX * hit.scaleX * (1 + crouch * 0.11),
-      spawnS * rec.scaleY * hit.scaleY * (1 - crouch * 0.12)
+      spawnS * rec.scaleX * hit.scaleX * stretchX,
+      spawnS * rec.scaleY * hit.scaleY * stretchY
     );
 
-    // 3 pairs of stalking venom-fang legs crouching low while charging
+    // 3 pairs of articulated venom-fang legs gripping the silk line
     drawSpiderLegs(ctx, e, totalTime, {
       pairs: 3,
       bodyRx: drawW * 0.24,
       legLen: drawW * 0.34,
       strokeHex: '#581C87',
       highlightHex: '#E879F9',
-      speedMult: 0.95,
-      telegraphCrouch: aiming,
+      speedMult: isDropping || isReeling ? 1.55 : 0.95,
+      telegraphCrouch: isDropping,
     });
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
-    // Glowing violet venom mandible flare during telegraph charge
-    if (aiming) {
-      const r = 4.5 + crouch * 5.5;
-      ctx.fillStyle = 'rgba(232, 121, 249, 0.85)';
+    // Glowing amethyst crystal-bola charging between mandibles during rappel drop
+    if (isDropping) {
+      const r = 4.5 + crouch * 5.8;
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.88)';
       ctx.beginPath();
-      ctx.arc(-5, oy + drawH * 0.84, r * 0.65, 0, Math.PI * 2);
-      ctx.arc(5, oy + drawH * 0.84, r * 0.65, 0, Math.PI * 2);
+      ctx.arc(0, oy + drawH * 0.85, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(0, oy + drawH * 0.86, r * 0.42, 0, Math.PI * 2);
+      ctx.arc(0, oy + drawH * 0.85, r * 0.45, 0, Math.PI * 2);
       ctx.fill();
     }
 

@@ -54,6 +54,7 @@ interface BossFeatureVector {
   usesMultiLaneSkewer: boolean;
   usesLavaFissures: boolean;
   usesBoneCageOrSmash: boolean;
+  usesVoidWells: boolean;
   usesBodyDiveSlam: boolean;
   usesWaveBullets: boolean;
   spawnsAdds: boolean;
@@ -80,6 +81,7 @@ interface SimulationStats {
   sawMultiLaneSkewer: boolean;
   sawLavaFissures: boolean;
   sawBoneCageOrSmash: boolean;
+  sawVoidWells: boolean;
   sawBodyDiveSlam: boolean;
   sawWaveBullets: boolean;
   spawnedAddsCount: number;
@@ -228,6 +230,7 @@ function runBossScenario(
       sawMultiLaneSkewer: false,
       sawLavaFissures: false,
       sawBoneCageOrSmash: false,
+      sawVoidWells: false,
       sawBodyDiveSlam: false,
       sawWaveBullets: false,
       spawnedAddsCount: 0,
@@ -435,10 +438,13 @@ function runBossScenario(
         }
       }
 
-      // Observe newly spawned RuneSeals (Bone-Cage / Crimson Smash)
+      // Observe newly spawned RuneSeals (Bone-Cage / Crimson Smash / Void Gravity Wells)
       for (const rs of world.runeSeals) {
         if (rs.isBoneCage || rs.isCrimsonSmash) {
           stats.sawBoneCageOrSmash = true;
+        }
+        if (rs.isVoidWell) {
+          stats.sawVoidWells = true;
         }
         if (!seenSeals.has(rs)) {
           seenSeals.add(rs);
@@ -599,6 +605,7 @@ function main(): void {
       usesMultiLaneSkewer: false,
       usesLavaFissures: false,
       usesBoneCageOrSmash: false,
+      usesVoidWells: false,
       usesBodyDiveSlam: false,
       usesWaveBullets: false,
       spawnsAdds: false,
@@ -660,6 +667,7 @@ function main(): void {
         vector.usesMultiLaneSkewer ||= res.sawMultiLaneSkewer;
         vector.usesLavaFissures ||= res.sawLavaFissures;
         vector.usesBoneCageOrSmash ||= res.sawBoneCageOrSmash;
+        vector.usesVoidWells ||= res.sawVoidWells;
         vector.usesBodyDiveSlam ||= res.sawBodyDiveSlam;
         vector.usesWaveBullets ||= res.sawWaveBullets;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
@@ -803,6 +811,7 @@ function main(): void {
     'usesMultiLaneSkewer',
     'usesLavaFissures',
     'usesBoneCageOrSmash',
+    'usesVoidWells',
     'usesBodyDiveSlam',
     'usesWaveBullets',
     'spawnsAdds',

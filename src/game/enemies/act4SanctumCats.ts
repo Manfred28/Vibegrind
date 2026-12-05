@@ -631,11 +631,16 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
         const perpX = -Math.sin(aim);
         const perpY = Math.cos(aim);
 
-        // Signature Crossing Twin-Scythe Bone-Cleavers: launched from wide wing/claw offsets scissoring inward!
+        // Signature Crossing Twin-Scythe Bone-Cleavers: launched from wide wing/claw offsets
+        // scissoring inward to cross cleanly through Barnaby's distance (no dead-center safe gap)!
+        const distToPlayer = Math.hypot(ctx.world.player.x - e.x, ctx.world.player.y - e.y);
         const pairs = e.isMiniboss ? [1, 2] : [1];
         for (const pIdx of pairs) {
           const offsetLat = 20 + pIdx * 11;
-          const inwardAngle = pIdx === 1 ? 0.14 : 0.28;
+          const inwardAngle =
+            pIdx === 1
+              ? Math.max(0.055, Math.min(0.18, Math.atan2(offsetLat, Math.max(180, distToPlayer))))
+              : 0.24;
           const pairSpd = pIdx === 1 ? spd : spd * 0.92;
           // Left claw scissoring right across Barnaby's lane
           spawnEnemyBullet(

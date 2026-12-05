@@ -36,10 +36,11 @@ import type { EnemyArchetypeHandler } from './types';
 // ==================== THE ENDLESS DARK: VOID CAT ARMADA ====================
 
 /**
- * Void-Walker Sphynx: Agile obsidian-silver flanker that tears open a crisp pale-silver
- * astrolabe destination ring (strictly >= 150px from Barnaby, zero telefrags), phase-slips
- * across the flank, and snaps a crescent fan of Void Shards.
- * Miniboss (Phase-Stalker Sphynx) chains 2 phase-slips and bursts a 6-point star on departure!
+ * Void-Walker Sphynx: Celestial orbital stalker that glides smoothly along wide elliptical
+ * astrolabe arcs and crystallizes a lingering Phase-Echo afterimage on the flank!
+ * The Sphynx snaps a direct Void Shard volley while banking away, and 0.8s later its
+ * shimmering Phase-Echo mirage fires a delayed Void Star crossfire crescent from the old angle.
+ * Miniboss (Phase-Stalker Sphynx) drops faster 5-star echoes and reverses orbital vectors!
  */
 export const voidSphynxHandler: EnemyArchetypeHandler = {
   kind: 'void_sphynx',
@@ -54,211 +55,162 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_sphynx,
-  getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
+  getInitialFireCooldown: () => 0.85 + Math.random() * 0.55,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 124),
+    initStandardEdgeSpawn(edge, forcedPos, 130 + Math.random() * 110),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
     const p = ctx.world.player;
-    if (!e.dashState) {
-      e.dashState = 'approach';
-      e.dashTimer = 1.1 + Math.random() * 0.6;
-      e.dashChainLeft = 0;
-    }
 
+    // Ambient obsidian-silver celestial motes trailing along the orbital path
     e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
     if (e.sparkleTimer <= 0 && e.y > 16) {
-      e.sparkleTimer = e.dashState === 'telegraph' ? 0.05 : 0.16;
+      e.sparkleTimer = (e.echoTimer ?? 0) > 0 ? 0.06 : 0.16;
       spawnParticle(
         ctx.world,
-        e.x + (Math.random() - 0.5) * 20,
+        e.x + (Math.random() - 0.5) * 18,
         e.y + (Math.random() - 0.5) * 14,
-        (Math.random() - 0.5) * 26,
-        -18 - Math.random() * 20,
-        e.isMiniboss ? 3.0 : 2.1,
+        -e.vx * 0.12 + (Math.random() - 0.5) * 18,
+        -e.vy * 0.12 - 12,
+        e.isMiniboss ? 2.9 : 2.1,
         0.34,
-        e.dashState === 'telegraph' ? '#FDE68A' : '#A78BFA',
-        0.92,
+        (e.echoTimer ?? 0) > 0 ? '#FDE68A' : '#A78BFA',
+        0.9,
         'spark'
       );
     }
 
-    const pickSafePhaseDestination = () => {
-      const side = Math.random() < 0.5 ? 1 : -1;
-      const flankAngle =
-        Math.atan2(e.y - p.y, e.x - p.x) + side * (0.9 + Math.random() * 0.7);
-      const desiredDist = e.isMiniboss
-        ? 220 + Math.random() * 65
-        : 235 + Math.random() * 80;
-      let tx = Math.max(
-        68,
-        Math.min(WORLD_W - 68, p.x + Math.cos(flankAngle) * desiredDist)
-      );
-      let ty = Math.max(
-        68,
-        Math.min(WORLD_H - 96, p.y + Math.sin(flankAngle) * desiredDist)
-      );
-      // Hard safety floor: strictly >= 150px from Barnaby (zero telefrags)
-      const dToPlayer = Math.hypot(tx - p.x, ty - p.y) || 1;
-      if (dToPlayer < 155) {
-        const pushAngle = Math.atan2(ty - p.y, tx - p.x);
-        tx = Math.max(68, Math.min(WORLD_W - 68, p.x + Math.cos(pushAngle) * 170));
-        ty = Math.max(68, Math.min(WORLD_H - 96, p.y + Math.sin(pushAngle) * 170));
+    // Smooth elliptical astrolabe orbit in upper-mid airspace (zero teleport-blink!)
+    const orbitRate = e.isMiniboss ? 1.28 : 1.04;
+    e.spiralAngle += dt * orbitRate * e.orbitDir;
+    const centerX = WORLD_W * 0.5;
+    const centerY = e.isMiniboss ? 185 : 196;
+    const radiusX = e.isMiniboss ? 395 : 355;
+    const radiusY = e.isMiniboss ? 96 : 86;
+    const desiredX = centerX + Math.cos(e.spiralAngle + e.id * 0.7) * radiusX;
+    const desiredY = centerY + Math.sin(e.spiralAngle * 1.15 + e.id * 0.7) * radiusY;
+
+    const toDx = desiredX - e.x;
+    const toDy = desiredY - e.y;
+    const maxSpd = e.isMiniboss ? 275 : 235;
+    const rawVx = toDx * 2.8;
+    const rawVy = toDy * 2.8;
+    const rawMag = Math.hypot(rawVx, rawVy);
+    const clampedVx = rawMag > maxSpd ? (rawVx / rawMag) * maxSpd : rawVx;
+    const clampedVy = rawMag > maxSpd ? (rawVy / rawMag) * maxSpd : rawVy;
+    e.vx += (clampedVx - e.vx) * Math.min(1, 5.2 * dt);
+    e.vy += (clampedVy - e.vy) * Math.min(1, 5.2 * dt);
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.x + e.vx * dt
+        : Math.max(46, Math.min(WORLD_W - 46, e.x + e.vx * dt));
+    e.y =
+      isFlanker && e.stateTimer <= 0.65
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H * 0.54, e.y + e.vy * dt));
+    e.angle = angleToPlayer;
+
+    // 1) Resolve active Celestial Phase-Echo afterimage delayed crossfire shot!
+    if ((e.echoTimer ?? 0) > 0 && e.echoX !== undefined && e.echoY !== undefined) {
+      e.echoTimer = Math.max(0, (e.echoTimer ?? 0) - dt);
+      const ex = e.echoX;
+      const ey = e.echoY;
+      // Gently track Barnaby during first half of echo charge, then lock angle fairly
+      if ((e.echoTimer ?? 0) > (e.echoMaxTimer ?? 0.8) * 0.42) {
+        e.echoAngle = Math.atan2(p.y - ey, p.x - ex);
       }
-      e.blinkTargetX = tx;
-      e.blinkTargetY = ty;
-    };
 
-    const dx = p.x - e.x;
-    const dy = p.y - e.y;
-    const dist = Math.hypot(dx, dy) || 1;
-
-    if (e.dashState === 'approach') {
-      const perpX = -dy / dist;
-      const perpY = dx / dist;
-      const weave = Math.sin(e.stateTimer * 5.8 + e.id) * 105 * e.orbitDir;
-      const chaseSpeed = e.isMiniboss ? 210 : 155;
-      const radialPush = dist < 190 ? -chaseSpeed * 0.5 : chaseSpeed;
-      const desiredVx = (dx / dist) * radialPush + perpX * weave;
-      const desiredVy = (dy / dist) * radialPush + perpY * weave;
-      e.vx += (desiredVx - e.vx) * Math.min(1, 5.5 * dt);
-      e.vy += (desiredVy - e.vy) * Math.min(1, 5.5 * dt);
-      e.angle = angleToPlayer;
-      e.dashTimer = (e.dashTimer ?? 1) - dt;
-
-      if (canFire && e.y > 42 && e.x > 42 && e.x < WORLD_W - 42 && e.dashTimer <= 0) {
-        if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.34)) {
-          e.dashTimer = 0.28 + Math.random() * 0.2;
-        } else {
-          e.dashState = 'telegraph';
-          e.dashTimer = e.isMiniboss ? 0.48 : 0.55;
-          e.telegraphTimer = e.dashTimer;
-          e.dashChainLeft = e.isMiniboss ? 1 : 0;
-          pickSafePhaseDestination();
-          e.telegraphAngle = Math.atan2(
-            (e.blinkTargetY ?? e.y) - e.y,
-            (e.blinkTargetX ?? e.x) - e.x
-          );
-          e.vx *= 0.2;
-          e.vy *= 0.2;
-        }
-      }
-    } else if (e.dashState === 'telegraph') {
-      e.vx *= 0.84;
-      e.vy *= 0.84;
-      e.dashTimer = (e.dashTimer ?? 0) - dt;
-      e.telegraphTimer = Math.max(0, e.dashTimer);
-      e.angle = angleToPlayer;
-
-      if (e.dashTimer <= 0) {
-        const oldX = e.x;
-        const oldY = e.y;
+      if ((e.echoTimer ?? 0) === 0) {
         const atk = getScaledEnemyAttack(
           'void_shard',
           e.level,
           e.isElite || Boolean(e.isMiniboss)
         );
-
-        // Departure pulse (Miniboss sheds a 6-star eclipse burst; Elites shed 4 stars)
-        if (e.isMiniboss || e.isElite) {
-          const spokes = e.isMiniboss ? 6 : 4;
-          for (let k = 0; k < spokes; k += 1) {
-            const a = Math.PI * 0.25 + (k / spokes) * Math.PI * 2;
-            spawnEnemyBullet(
-              ctx.world,
-              oldX,
-              oldY,
-              a,
-              e.isMiniboss ? 215 : 195,
-              ENEMY_BULLET_RADII.void_star,
-              'void_star',
-              atk,
-              3.5
-            );
-          }
-        }
-        spawnBlastRing(ctx.world, oldX, oldY, e.isMiniboss ? 52 : 36, '#A78BFA', false);
-        spawnExplosionParticles(ctx.world, oldX, oldY, '#C4B5FD', 8);
-
-        // Execute safe Phase-Slip
-        let destX = e.blinkTargetX ?? e.x;
-        let destY = e.blinkTargetY ?? e.y;
-        const arrivalDist = Math.hypot(destX - p.x, destY - p.y) || 1;
-        if (arrivalDist < 150) {
-          const away = Math.atan2(destY - p.y, destX - p.x);
-          destX = Math.max(62, Math.min(WORLD_W - 62, p.x + Math.cos(away) * 162));
-          destY = Math.max(62, Math.min(WORLD_H - 86, p.y + Math.sin(away) * 162));
-        }
-        e.x = destX;
-        e.y = destY;
-        e.recoilTimer = 0.16;
-        soundEngine.playVoidBlink();
-        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 46 : 32, '#FDE68A', false);
-        spawnExplosionParticles(ctx.world, e.x, e.y, '#FDE68A', 8);
-
-        // Arrival 3-bolt crescent fan (5-bolt on Elite/Miniboss)
-        const arrivalAim = e.isMiniboss
-          ? computeLeadAngle(e, ctx.world, 255, 0.5)
-          : Math.atan2(p.y - e.y, p.x - e.x);
-        const offsets = e.isMiniboss
-          ? [-0.34, -0.17, 0, 0.17, 0.34]
-          : e.isElite
-            ? [-0.26, -0.13, 0, 0.13, 0.26]
+        const echoAim = e.echoAngle ?? Math.atan2(p.y - ey, p.x - ex);
+        const starOffsets = e.isMiniboss
+          ? [-0.36, -0.18, 0, 0.18, 0.36]
+          : e.isElite || e.isTier2
+            ? [-0.24, 0, 0.24]
             : [-0.18, 0, 0.18];
-        for (const off of offsets) {
+        const starSpd = e.isMiniboss ? 255 : 228;
+        for (const off of starOffsets) {
           spawnEnemyBullet(
             ctx.world,
-            e.x,
-            e.y,
-            arrivalAim + off,
-            e.isMiniboss ? 262 : 240,
-            ENEMY_BULLET_RADII.void_shard,
-            'void_shard',
+            ex,
+            ey,
+            echoAim + off,
+            starSpd,
+            ENEMY_BULLET_RADII.void_star,
+            'void_star',
             atk,
             4.0
           );
         }
-
-        if ((e.dashChainLeft ?? 0) > 0) {
-          e.dashChainLeft = (e.dashChainLeft ?? 1) - 1;
-          e.dashState = 'telegraph';
-          e.dashTimer = 0.42;
-          e.telegraphTimer = 0.42;
-          pickSafePhaseDestination();
-          e.telegraphAngle = Math.atan2(
-            (e.blinkTargetY ?? e.y) - e.y,
-            (e.blinkTargetX ?? e.x) - e.x
-          );
-        } else {
-          e.dashState = 'dodge';
-          e.dashTimer = 0.46;
-          const side = Math.random() < 0.5 ? 1 : -1;
-          const perpAngle = arrivalAim + side * Math.PI * 0.54;
-          const dodgeSpd = e.isMiniboss ? 295 : 230;
-          e.dashVx = Math.cos(perpAngle) * dodgeSpd;
-          e.dashVy = Math.sin(perpAngle) * dodgeSpd;
-          e.orbitDir = side;
-        }
-      }
-    } else {
-      e.vx = (e.dashVx ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.46);
-      e.vy = (e.dashVy ?? 0) * Math.max(0.2, (e.dashTimer ?? 0) / 0.46);
-      e.angle = angleToPlayer;
-      e.dashTimer = (e.dashTimer ?? 0) - dt;
-      if (e.dashTimer <= 0) {
-        e.dashState = 'approach';
-        e.dashTimer = e.isMiniboss ? 0.78 : 1.35 + Math.random() * 0.55;
+        soundEngine.playVoidBlink();
+        spawnBlastRing(ctx.world, ex, ey, e.isMiniboss ? 52 : 38, '#FDE68A', false);
+        spawnExplosionParticles(ctx.world, ex, ey, '#C4B5FD', 9);
+        e.echoX = undefined;
+        e.echoY = undefined;
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.x + e.vx * dt
-        : Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dt));
-    e.y =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.y + e.vy * dt
-        : Math.max(36, Math.min(WORLD_H - 42, e.y + e.vy * dt));
+    // 2) Crystallize a new Phase-Echo Mirage & snap a direct Void Shard volley while banking away!
+    if (canFire && e.y > 42 && e.x > 42 && e.x < WORLD_W - 42 && (e.echoTimer ?? 0) <= 0) {
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0) {
+        if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.26)) {
+          e.fireCooldown = 0.2 + Math.random() * 0.16;
+        } else {
+          e.fireCooldown = e.isMiniboss
+            ? 1.55
+            : Math.max(1.85, 2.55 - ctx.world.wave * 0.06);
+          e.recoilTimer = 0.15;
+
+          // Crystallize lingering Celestial Phase-Echo right at current orbital position
+          e.echoX = e.x;
+          e.echoY = e.y;
+          e.echoMaxTimer = e.isMiniboss ? 0.68 : 0.82;
+          e.echoTimer = e.echoMaxTimer;
+          e.echoAngle = angleToPlayer;
+          spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 42 : 30, '#A78BFA', false);
+
+          // Direct immediate Void Shard snap from the moving Sphynx
+          const atk = getScaledEnemyAttack(
+            'void_shard',
+            e.level,
+            e.isElite || Boolean(e.isMiniboss)
+          );
+          const directAim = e.isMiniboss
+            ? computeLeadAngle(e, ctx.world, 275, 0.45)
+            : angleToPlayer;
+          const directOffsets = e.isMiniboss
+            ? [-0.22, 0, 0.22]
+            : e.isElite || e.isTier2
+              ? [-0.14, 0, 0.14]
+              : [0];
+          for (const off of directOffsets) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(directAim + off) * 16,
+              e.y + Math.sin(directAim + off) * 16,
+              directAim + off,
+              e.isMiniboss ? 275 : 252,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              atk,
+              3.8
+            );
+          }
+
+          // Miniboss occasionally flips orbital spin to create unpredictable crossfire angles
+          if (e.isMiniboss && Math.random() < 0.45) {
+            e.orbitDir *= -1;
+          }
+        }
+      }
+    }
+
     return 'keep';
   },
 
@@ -268,53 +220,69 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
 
   drawUnderlay(ctx, e, totalTime) {
     ctx.save();
-    const auraR = e.radius + 10 + Math.sin(totalTime * 9 + e.id) * 2.5;
+    const auraR = e.radius + 10 + Math.sin(totalTime * 8 + e.id) * 2.5;
     const auraGrad = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, auraR);
-    auraGrad.addColorStop(0, 'rgba(139, 92, 246, 0.28)');
+    auraGrad.addColorStop(0, 'rgba(139, 92, 246, 0.26)');
     auraGrad.addColorStop(1, 'rgba(30, 27, 75, 0)');
     ctx.fillStyle = auraGrad;
     ctx.beginPath();
     ctx.arc(e.x, e.y, auraR, 0, Math.PI * 2);
     ctx.fill();
 
-    if (
-      e.dashState === 'telegraph' &&
-      e.telegraphTimer > 0 &&
-      e.blinkTargetX !== undefined &&
-      e.blinkTargetY !== undefined
-    ) {
-      const maxT = e.isMiniboss ? 0.48 : 0.55;
-      const prog = 1 - Math.min(1, e.telegraphTimer / maxT);
-      const tx = e.blinkTargetX;
-      const ty = e.blinkTargetY;
+    // Render active Celestial Phase-Echo Mirage + starlight tether back to moving Sphynx
+    if ((e.echoTimer ?? 0) > 0 && e.echoX !== undefined && e.echoY !== undefined) {
+      const maxT = e.echoMaxTimer ?? 0.82;
+      const prog = 1 - Math.min(1, (e.echoTimer ?? 0) / maxT);
+      const ex = e.echoX;
+      const ey = e.echoY;
+      const aim = e.echoAngle ?? Math.PI / 2;
 
-      // Pale-silver astrolabe phase tether
-      ctx.strokeStyle = `rgba(226, 232, 240, ${(0.35 + prog * 0.55).toFixed(2)})`;
-      ctx.lineWidth = e.isMiniboss ? 2.6 : 1.9;
-      ctx.setLineDash([7, 6]);
+      // Gossamer starlight tether linking Sphynx to its crystallized afterimage
+      ctx.strokeStyle = `rgba(196, 181, 253, ${(0.28 * (1 - prog * 0.5)).toFixed(2)})`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 7]);
       ctx.beginPath();
       ctx.moveTo(e.x, e.y);
-      ctx.lineTo(tx, ty);
+      ctx.lineTo(ex, ey);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Contracting lunar destination ring
-      const sigilR = Math.max(12, (e.radius + 18) * (1.28 - prog * 0.48));
-      ctx.fillStyle = `rgba(91, 33, 182, ${(0.12 + prog * 0.22).toFixed(2)})`;
+      // Contracting golden astrolabe ring around the afterimage
+      const ringR = Math.max(12, (e.radius + 20) * (1.28 - prog * 0.56));
+      ctx.fillStyle = `rgba(109, 40, 217, ${(0.16 + prog * 0.22).toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(tx, ty, sigilR, 0, Math.PI * 2);
+      ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = `rgba(253, 230, 138, ${(0.55 + prog * 0.42).toFixed(2)})`;
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = e.isMiniboss ? 2.4 : 1.9;
       ctx.beginPath();
-      ctx.arc(tx, ty, sigilR, 0, Math.PI * 2);
+      ctx.arc(ex, ey, ringR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Crescent ticks inside ring
-      ctx.strokeStyle = `rgba(226, 232, 240, ${(0.5 + prog * 0.45).toFixed(2)})`;
-      ctx.lineWidth = 1.5;
+      // Translucent feline celestial mirage silhouette inside the ring
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(aim - Math.PI / 2);
+      ctx.fillStyle = `rgba(221, 214, 254, ${(0.38 + prog * 0.35).toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(tx, ty, sigilR * 0.55, totalTime * 3, totalTime * 3 + Math.PI * 1.2);
+      ctx.moveTo(0, 14);
+      ctx.lineTo(-12, -10);
+      ctx.lineTo(-4, -5);
+      ctx.lineTo(0, -12);
+      ctx.lineTo(4, -5);
+      ctx.lineTo(12, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Short crisp crossfire aim chevron showing where the echo will snap
+      const tipX = ex + Math.cos(aim) * (ringR + 14);
+      const tipY = ey + Math.sin(aim) * (ringR + 14);
+      ctx.strokeStyle = `rgba(253, 230, 138, ${(0.62 + prog * 0.36).toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(ex + Math.cos(aim) * ringR, ey + Math.sin(aim) * ringR);
+      ctx.lineTo(tipX, tipY);
       ctx.stroke();
     }
     ctx.restore();
@@ -327,29 +295,23 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 4.5);
     const hit = computeHitJolt(e);
-    const isBlinking = e.dashState === 'telegraph';
-    const wobble = isBlinking
-      ? Math.sin(totalTime * 38) * 0.05
-      : Math.sin(totalTime * 11 + e.id) * 0.055;
-    const squishX = isBlinking ? 0.72 : 1;
-    const squishY = isBlinking ? 1.2 : 1;
+    const hasEcho = (e.echoTimer ?? 0) > 0;
+    const bank = Math.max(-0.24, Math.min(0.24, e.vx * 0.001));
+    const wobble = Math.sin(totalTime * 10 + e.id) * 0.045;
 
-    ctx.rotate(e.angle - Math.PI / 2 + wobble);
+    ctx.rotate(e.angle - Math.PI / 2 + bank * 0.35 + wobble);
     ctx.translate(hit.jitterX, rec.kickY);
-    ctx.scale(
-      spawnS * rec.scaleX * hit.scaleX * squishX,
-      spawnS * rec.scaleY * hit.scaleY * squishY
-    );
+    ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
-    if (isBlinking) {
-      ctx.strokeStyle = 'rgba(253, 230, 138, 0.82)';
-      ctx.lineWidth = 1.8;
+    if (hasEcho) {
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, drawW * 0.34, 0, Math.PI * 2);
+      ctx.arc(0, 0, drawW * 0.34, totalTime * 3.5, totalTime * 3.5 + Math.PI * 1.25);
       ctx.stroke();
     }
 
@@ -625,10 +587,12 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
 };
 
 /**
- * Eclipse Tuxedo Duelist: Aristocratic monocle-wearing void sniper firing twin curving
- * sinusoidal Void Lances down locked ivory-violet sightlines.
- * NOTE ORIENTATION: void_tuxedo sprite stands upright facing the viewer (like hell_warlock),
- * so render upright with subtle aristocratic sway — NEVER flip upside down!
+ * Eclipse Tuxedo Duelist: Aristocratic monocle-wearing fencing duelist!
+ * Enters a brief En-Garde stance with a glinting monocle and lateral lunge corridor,
+ * then executes high-speed sideways Fencing Dash-Ripostes across upper-mid airspace—
+ * raking crisp straight Void-Lance fencing slashes mid-dash and finishing with a sharp
+ * En-Garde Thrust! (Zero wavy ribbons; completely distinct from Act 4 Blood-Sigil Warlock.)
+ * NOTE ORIENTATION: void_tuxedo sprite stands upright facing the viewer, so render upright!
  */
 export const voidTuxedoHandler: EnemyArchetypeHandler = {
   kind: 'void_tuxedo',
@@ -643,112 +607,195 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
       : isElite
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_tuxedo,
-  getInitialFireCooldown: () => 1.2 + Math.random() * 0.8,
+  getInitialFireCooldown: () => 0.95 + Math.random() * 0.55,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 86 + Math.random() * 88),
+    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 96),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    if (e.telegraphTimer > 0) {
-      e.vx *= 0.84;
-      e.vy *= 0.84;
-    } else {
+    if (!e.dashState) {
+      e.dashState = 'approach';
+      e.dashTimer = 0.75 + Math.random() * 0.35;
+      e.burstShotsLeft = 0;
+    }
+
+    if (e.dashState === 'approach') {
+      // Poise at upper-mid dueling lane while waiting for next En-Garde riposte
       const dx = e.targetX - e.x;
       const dy = e.targetY - e.y;
-      const cap = e.isMiniboss ? 185 : 138;
-      e.vx = Math.max(-cap, Math.min(cap, dx * 2.3));
-      e.vy = Math.max(-cap, Math.min(cap, dy * 2.3));
+      const cap = e.isMiniboss ? 175 : 135;
+      e.vx = Math.max(-cap, Math.min(cap, dx * 2.2));
+      e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
+      e.angle = angleToPlayer;
+
+      if (canFire && e.y > 40 && e.x > 42 && e.x < WORLD_W - 42) {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.3)) {
+            e.fireCooldown = 0.22 + Math.random() * 0.16;
+          } else {
+            // Choose lateral fencing dash direction across upper-mid arena
+            const dir = e.x > WORLD_W * 0.5 ? -1 : 1;
+            const dashDist = e.isMiniboss ? 380 : 310;
+            const targetDashX = Math.max(96, Math.min(WORLD_W - 96, e.x + dir * dashDist));
+            const targetDashY = Math.max(
+              92,
+              Math.min(245, e.y + (Math.random() - 0.5) * 44)
+            );
+            e.blinkTargetX = targetDashX;
+            e.blinkTargetY = targetDashY;
+            e.burstDir = dir;
+            e.dashState = 'telegraph';
+            e.dashTimer = e.isMiniboss ? 0.38 : 0.44;
+            e.telegraphTimer = e.dashTimer;
+            e.telegraphAngle = Math.atan2(targetDashY - e.y, targetDashX - e.x);
+            e.vx *= 0.2;
+            e.vy *= 0.2;
+          }
+        }
+      }
+    } else if (e.dashState === 'telegraph') {
+      // Crisp En-Garde stance with monocle glint before lateral lunge
+      e.vx *= 0.82;
+      e.vy *= 0.82;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer);
+      e.angle = angleToPlayer;
+
+      if ((e.dashTimer ?? 0) <= 0) {
+        e.telegraphTimer = 0;
+        e.dashState = 'dash_slash';
+        const dashDur = e.isMiniboss ? 0.64 : 0.58;
+        e.dashTimer = dashDur;
+        const tx = e.blinkTargetX ?? e.x;
+        const ty = e.blinkTargetY ?? e.y;
+        e.dashVx = (tx - e.x) / dashDur;
+        e.dashVy = (ty - e.y) / dashDur;
+        // Clamp lateral dash speed to a crisp, readable fencing streak
+        const spdMag = Math.hypot(e.dashVx, e.dashVy) || 1;
+        const targetSpd = e.isMiniboss ? 540 : 470;
+        if (spdMag < targetSpd * 0.72) {
+          e.dashVx = (e.burstDir ?? 1) * targetSpd;
+          e.dashVy = 0;
+        }
+        e.burstShotsLeft = e.isMiniboss ? 5 : e.isElite || e.isTier2 ? 4 : 3;
+        e.burstTimer = 0.08;
+        soundEngine.playCleaverSlash();
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#FDE68A', 7);
+      }
+    } else {
+      // 'dash_slash': rapid lateral fencing lunge raking sequential straight Void-Lances!
+      e.vx = e.dashVx ?? 0;
+      e.vy = e.dashVy ?? 0;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.angle = angleToPlayer;
+
+      if ((e.burstShotsLeft ?? 0) > 0) {
+        e.burstTimer = (e.burstTimer ?? 0) - dt;
+        if ((e.burstTimer ?? 0) <= 0) {
+          e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+          e.burstTimer = e.isMiniboss ? 0.11 : 0.15;
+          e.recoilTimer = 0.1;
+          const lanceAtk = getScaledEnemyAttack(
+            'void_lance',
+            e.level,
+            e.isElite || Boolean(e.isMiniboss)
+          );
+          const spd = e.isMiniboss ? 410 : 378;
+          const slashAim = e.isMiniboss
+            ? computeLeadAngle(e, ctx.world, spd, 0.35)
+            : angleToPlayer;
+          // Crisp straight fencing slash lance fired mid-dash (zero sinusoidal wobble!)
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(slashAim) * 18,
+            e.y + Math.sin(slashAim) * 18,
+            slashAim,
+            spd,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            lanceAtk,
+            3.8
+          );
+          // Miniboss adds an angled flourish off-hand parry-shard
+          if (e.isMiniboss) {
+            const sideSign = ((e.burstShotsLeft ?? 0) % 2 === 0 ? 1 : -1) * 0.18;
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y,
+              slashAim + sideSign,
+              spd * 0.92,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              lanceAtk,
+              3.8
+            );
+          }
+        }
+      }
+
+      // Silver-gold fencing speed-sparks trailing behind cape
+      if (Math.random() < dt * 26) {
+        spawnParticle(
+          ctx.world,
+          e.x,
+          e.y,
+          -e.vx * 0.18,
+          (Math.random() - 0.5) * 28,
+          2.2,
+          0.22,
+          Math.random() < 0.5 ? '#FDE68A' : '#DDD6FE',
+          0.9,
+          'spark'
+        );
+      }
+
+      if ((e.dashTimer ?? 0) <= 0) {
+        // En-Garde Riposte Finish Thrust at end of lateral lunge!
+        const lanceAtk = getScaledEnemyAttack(
+          'void_lance',
+          e.level,
+          e.isElite || Boolean(e.isMiniboss)
+        );
+        const finishSpd = e.isMiniboss ? 445 : 405;
+        const thrustOffsets = e.isMiniboss
+          ? [-0.16, 0, 0.16]
+          : e.isElite || e.isTier2
+            ? [-0.1, 0, 0.1]
+            : [0];
+        for (const off of thrustOffsets) {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + Math.cos(angleToPlayer + off) * 18,
+            e.y + Math.sin(angleToPlayer + off) * 18,
+            angleToPlayer + off,
+            finishSpd,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            lanceAtk,
+            3.8
+          );
+        }
+        e.recoilTimer = 0.16;
+        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 48 : 32, '#FDE68A', false);
+        e.dashState = 'approach';
+        e.blinkTargetX = undefined;
+        e.blinkTargetY = undefined;
+        e.fireCooldown = e.isMiniboss
+          ? 1.15
+          : Math.max(1.55, 2.25 - ctx.world.wave * 0.06);
+        e.targetX = Math.max(96, Math.min(WORLD_W - 96, e.x));
+        e.targetY = 104 + Math.random() * 116;
+      }
     }
 
     e.x =
       isFlanker && e.stateTimer <= 0.7
         ? e.x + e.vx * dt
         : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
-    e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
-
-    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
-      e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0.54 && e.telegraphTimer === 0) {
-        e.telegraphTimer = 0.54;
-        e.telegraphAngle = angleToPlayer;
-      }
-      if (e.telegraphTimer > 0) {
-        e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-        if (e.isMiniboss && e.telegraphTimer > 0.22) {
-          e.telegraphAngle = computeLeadAngle(e, ctx.world, 340, 0.5);
-        }
-      }
-
-      if (e.fireCooldown <= 0) {
-        e.fireCooldown = e.isMiniboss
-          ? 1.55
-          : Math.max(2.05, 2.75 - ctx.world.wave * 0.07);
-        const base = e.telegraphAngle;
-        e.telegraphTimer = 0;
-        e.recoilTimer = 0.16;
-        const lanceAtk = getScaledEnemyAttack(
-          'void_lance',
-          e.level,
-          e.isElite || Boolean(e.isMiniboss)
-        );
-        const spd = e.isMiniboss ? 355 : 315;
-        const perpX = -Math.sin(base);
-        const perpY = Math.cos(base);
-
-        // Twin curving sinusoidal eclipse lances framing Barnaby's corridor
-        const pairCount = e.isMiniboss ? 2 : 1;
-        for (let b = 0; b < pairCount; b += 1) {
-          const lat = 15 + b * 12;
-          const fanOff = b === 0 ? 0.08 : 0.22;
-          spawnEnemyBullet(
-            ctx.world,
-            e.x - perpX * lat,
-            e.y - perpY * lat,
-            base - fanOff,
-            spd,
-            ENEMY_BULLET_RADII.void_lance,
-            'void_lance',
-            lanceAtk,
-            4.2,
-            undefined,
-            { amp: 68, freq: 5.2, phase: 0 }
-          );
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + perpX * lat,
-            e.y + perpY * lat,
-            base + fanOff,
-            spd,
-            ENEMY_BULLET_RADII.void_lance,
-            'void_lance',
-            lanceAtk,
-            4.2,
-            undefined,
-            { amp: 68, freq: 5.2, phase: Math.PI }
-          );
-        }
-
-        // Elite & Miniboss thread a high-speed ivory-gold center lance down the middle
-        if (e.isElite || e.isMiniboss) {
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + Math.cos(base) * 18,
-            e.y + Math.sin(base) * 18,
-            base,
-            spd * 1.25,
-            ENEMY_BULLET_RADII.void_lance,
-            'void_lance',
-            lanceAtk,
-            4.0
-          );
-        }
-
-        e.targetX = 120 + Math.random() * (WORLD_W - 240);
-        e.targetY = 74 + Math.random() * 145;
-      }
-    }
+    e.y = isFlanker && e.stateTimer <= 0.7
+      ? e.y + e.vy * dt
+      : Math.max(54, Math.min(WORLD_H * 0.46, e.y + e.vy * dt));
     return 'keep';
   },
 
@@ -757,27 +804,55 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
   },
 
   drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
-    if (e.telegraphTimer <= 0) return;
-    const prog = 1 - Math.min(1, e.telegraphTimer / 0.54);
-    ctx.save();
-    // Dual parallel ivory-violet twin-lance sightlines
-    const perpX = -Math.sin(e.telegraphAngle) * 15;
-    const perpY = Math.cos(e.telegraphAngle) * 15;
-    ctx.strokeStyle = projectileOutlines
-      ? `rgba(253, 230, 138, ${(0.5 + prog * 0.45).toFixed(2)})`
-      : `rgba(196, 181, 253, ${(0.38 + prog * 0.55).toFixed(2)})`;
-    ctx.lineWidth = e.isMiniboss ? 2.4 : 1.7;
-    ctx.setLineDash([9, 6]);
-    for (const sign of [-1, 1]) {
-      const sx = e.x + perpX * sign;
-      const sy = e.y + perpY * sign;
-      const ang = e.telegraphAngle + sign * 0.08;
+    if (
+      e.dashState === 'telegraph' &&
+      e.telegraphTimer > 0 &&
+      e.blinkTargetX !== undefined &&
+      e.blinkTargetY !== undefined
+    ) {
+      const maxT = e.isMiniboss ? 0.38 : 0.44;
+      const prog = 1 - Math.min(1, e.telegraphTimer / maxT);
+      ctx.save();
+      // Sleek horizontal ivory-gold En-Garde fencing lunge corridor!
+      ctx.strokeStyle = projectileOutlines
+        ? `rgba(253, 230, 138, ${(0.52 + prog * 0.44).toFixed(2)})`
+        : `rgba(221, 214, 254, ${(0.42 + prog * 0.5).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 3.2 : 2.2;
+      ctx.setLineDash([12, 6]);
       ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + Math.cos(ang) * 760, sy + Math.sin(ang) * 760);
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(e.blinkTargetX, e.blinkTargetY);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Fencing destination chevron
+      const ang = Math.atan2(e.blinkTargetY - e.y, e.blinkTargetX - e.x);
+      ctx.strokeStyle = `rgba(253, 230, 138, ${(0.65 + prog * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(
+        e.blinkTargetX - Math.cos(ang - 0.55) * 14,
+        e.blinkTargetY - Math.sin(ang - 0.55) * 14
+      );
+      ctx.lineTo(e.blinkTargetX, e.blinkTargetY);
+      ctx.lineTo(
+        e.blinkTargetX - Math.cos(ang + 0.55) * 14,
+        e.blinkTargetY - Math.sin(ang + 0.55) * 14
+      );
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.dashState === 'dash_slash') {
+      // Crisp silver-violet fencing blade after-streak while slashing sideways
+      ctx.save();
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.lineWidth = e.isMiniboss ? 4.0 : 2.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(e.x - e.vx * 0.14, e.y - e.vy * 0.14);
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.restore();
   },
 
   drawSprite(ctx, e, sprite, _flash, totalTime) {
@@ -787,28 +862,36 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 5.5);
     const hit = computeHitJolt(e);
-    const aiming = e.telegraphTimer > 0;
-    const sway = Math.sin(totalTime * 3.8 + e.id) * 0.055;
-    const bobY = Math.sin(totalTime * 4.8 + e.id) * 3.0;
+    const aiming = e.dashState === 'telegraph' && e.telegraphTimer > 0;
+    const dashing = e.dashState === 'dash_slash';
+    const lean = dashing
+      ? Math.max(-0.22, Math.min(0.22, e.vx * 0.00042))
+      : Math.sin(totalTime * 3.8 + e.id) * 0.055;
+    const bobY = dashing ? 0 : Math.sin(totalTime * 4.8 + e.id) * 3.0;
+    const stretchX = dashing ? 1.14 : aiming ? 0.92 : 1;
+    const stretchY = dashing ? 0.9 : aiming ? 1.06 : 1;
 
-    // Rendered upright with subtle sway (matching generated portrait-upright art!)
-    ctx.rotate(sway);
+    // Rendered upright with aristocratic fencing lunge lean (matching upright portrait art!)
+    ctx.rotate(lean);
     ctx.translate(hit.jitterX, bobY + rec.kickY);
-    ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * stretchX,
+      spawnS * rec.scaleY * hit.scaleY * stretchY
+    );
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
 
-    // Glinting brass monocle flare while locking twin-lance corridor
+    // Glinting brass monocle star-flare during En-Garde lunge telegraph
     if (aiming) {
-      const prog = 1 - Math.min(1, e.telegraphTimer / 0.54);
-      const flare = 5 + prog * 7 + Math.sin(totalTime * 26) * 1.4;
+      const prog = 1 - Math.min(1, e.telegraphTimer / (e.isMiniboss ? 0.38 : 0.44));
+      const flare = 5.5 + prog * 7.5 + Math.sin(totalTime * 28) * 1.4;
       const mx = drawW * 0.09;
       const my = oy + drawH * 0.28;
       ctx.save();
       ctx.translate(mx, my);
-      ctx.fillStyle = 'rgba(253, 230, 138, 0.9)';
+      ctx.fillStyle = 'rgba(253, 230, 138, 0.94)';
       ctx.beginPath();
       ctx.moveTo(0, -flare);
       ctx.lineTo(flare * 0.24, -flare * 0.24);
@@ -843,8 +926,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
 
 // ==================== ENDLESS DARK EVOLVING BOSS: ARCH-BARONESS NYX ====================
 // Appears every 10 Endless Dark stages (D-10, D-20, D-30, D-40, D-50) with evolutionTier 1..5:
-//   Form I  (D-10): Eclipse crescent volleys, splitting void orbs, Void Sphynx escorts
-//   Form II (D-20): + Void Gravity Wells (under-layer gentle pull + telegraphed burst)
+//   Form I  (D-10): Eclipse crescent volleys, splitting void orbs, single Singularity Well, Void Sphynx escorts
+//   Form II (D-20): + Twin/Triple Void Gravity Wells (under-layer gentle pull + telegraphed burst)
 //   Form III(D-30): + Twin Astrolabe Sweep Beams (non-player-aimed ignition lanes)
 //   Form IV (D-40): + Rift-Step cross-arena relocations + Tier-2 Void-touched escorts
 //   Form V  (D-50): Pinnacle 3-phase Eclipse Ascendant synthesis
@@ -1239,14 +1322,15 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         }
         e.bossStepIndex = 2;
       } else if (step === 2) {
-        // Step 2: Form II+ Void Gravity Wells (Form I fires a crisp counter-rotating Eclipse Ring)
+        // Step 2: Signature Void Gravity Wells (Form I introduces 1 well + Eclipse Ring; Form II+ escalates to 2-3 wells!)
         if (tier >= 2) {
           castVoidGravityWells(e.phase === 3 || tier >= 5 ? 3 : 2);
           e.fireCooldown = 0.85;
         } else {
-          e.fireCooldown = 0.82;
+          castVoidGravityWells(1);
+          e.fireCooldown = 0.84;
           e.spiralAngle += 0.34;
-          const spokes = e.phase === 3 ? 12 : 10;
+          const spokes = e.phase === 3 ? 10 : 8;
           for (let s = 0; s < spokes; s += 1) {
             const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
             spawnEnemyBullet(

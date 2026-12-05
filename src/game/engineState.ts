@@ -443,7 +443,16 @@ export interface EnemyUnit {
   isTier2?: boolean;
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
   escortRespawnTimer?: number;
-  dashState?: 'approach' | 'telegraph' | 'lunge' | 'dodge' | 'hook_telegraph' | 'hook_active';
+  dashState?:
+    | 'approach'
+    | 'telegraph'
+    | 'lunge'
+    | 'dodge'
+    | 'hook_telegraph'
+    | 'hook_active'
+    | 'rappel_drop'
+    | 'rappel_reel'
+    | 'dash_slash';
   dashTimer?: number;
   dashVx?: number;
   dashVy?: number;
@@ -459,6 +468,14 @@ export interface EnemyUnit {
   sparkleTimer?: number;
   blinkTargetX?: number;
   blinkTargetY?: number;
+  /** Celestial Phase-Echo afterimage state (Void-Walker Sphynx delayed crossfire mirage). */
+  echoX?: number;
+  echoY?: number;
+  echoTimer?: number;
+  echoMaxTimer?: number;
+  echoAngle?: number;
+  /** Silk-rappel ceiling anchor X coordinate (Gloom-Fang Ambusher). */
+  rappelAnchorX?: number;
   /** Scripted boss choreography & special attack state. */
   bossStepIndex?: number;
   bossLullTimer?: number;
