@@ -13,8 +13,7 @@ export type PlaytestAnomalyFlag =
   | 'WAVE_EVENT_OVERFLOW'
   | 'DPS_MODEL_DRIFT'
   | 'BOUNTY'
-  | 'BOUNTY_DOUBLE_BOSS'
-  | 'BOUNTY_BARON_AMBUSH';
+  | 'BOUNTY_DOUBLE_BOSS';
 
 export interface StageDropTelemetry {
   id: number;
@@ -105,11 +104,16 @@ const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
 };
 
 export function computeStageAnomalyFlags(
-  rec: Omit<PlaytestStageRecord, 'flags'>
+  rec: Omit<PlaytestStageRecord, 'flags'>,
+  isBounty = false
 ): PlaytestAnomalyFlag[] {
   const flags: PlaytestAnomalyFlag[] = [];
 
-  if (rec.weaponIlvlViolation || rec.maxWeaponDropIlvl > rec.areaLevel) {
+  const legalWeaponCap =
+    rec.actNumber >= 5 || rec.areaLevel >= 41
+      ? Math.min(90, rec.areaLevel + 2)
+      : rec.areaLevel;
+  if (rec.weaponIlvlViolation || (!isBounty && rec.maxWeaponDropIlvl > legalWeaponCap)) {
     flags.push('WEAPON_ILVL_VIOLATION');
   }
   if (rec.waveEvents.length > 1 || (rec.actNumber <= 1 && rec.waveEvents.length > 0)) {
@@ -205,10 +209,14 @@ export function formatPlaytestSummaryMarkdown(
     const totalDamageTakenHull = records.reduce((s, r) => s + (r.damageTakenHull ?? 0), 0);
     const totalDamageTakenShield = records.reduce((s, r) => s + (r.damageTakenShield ?? 0), 0);
     const stagesWithEvents = records.filter((r) => r.waveEvents.length > 0).length;
-    const maxWeaponExcess = records.reduce(
-      (m, r) => Math.max(m, r.maxWeaponDropIlvl - r.areaLevel),
-      0
-    );
+    const maxWeaponExcess = records.reduce((m, r) => {
+      if (r.flags.includes('BOUNTY')) return m;
+      const legalCap =
+        r.actNumber >= 5 || r.areaLevel >= 41
+          ? Math.min(90, r.areaLevel + 2)
+          : r.areaLevel;
+      return Math.max(m, r.maxWeaponDropIlvl - legalCap);
+    }, 0);
 
     const flagCounts = new Map<PlaytestAnomalyFlag, number>();
     for (const r of records) {

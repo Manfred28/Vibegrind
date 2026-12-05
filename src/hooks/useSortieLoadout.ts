@@ -23,7 +23,6 @@ import { compileDefenseProfile } from '../game/defenseCompiler';
 import type { CollectedLootPayload } from '../game/engine';
 import {
   createBountyContract,
-  getAmbushChanceForCracks,
   MAX_ACTIVE_BOUNTIES,
 } from '../game/bounties';
 import {
@@ -87,7 +86,6 @@ function buildFreshCampaignState(): CampaignSaveState {
     seenChatterIds: [],
     activeBounties: [],
     craftOrbs: createEmptyCraftOrbInventory(),
-    baronCracksTowardAmbush: 0,
     stagesSinceWarrant: 0,
     firstBountyOrbAwarded: false,
   };
@@ -142,9 +140,6 @@ export function useSortieLoadout() {
   );
   const [craftOrbs, setCraftOrbs] = useState<CraftOrbInventory>(
     initialLoaded.state.craftOrbs ?? createEmptyCraftOrbInventory()
-  );
-  const [baronCracksTowardAmbush, setBaronCracksTowardAmbush] = useState<number>(
-    initialLoaded.state.baronCracksTowardAmbush ?? 0
   );
   const [stagesSinceWarrant, setStagesSinceWarrant] = useState<number>(
     initialLoaded.state.stagesSinceWarrant ?? 0
@@ -232,7 +227,6 @@ export function useSortieLoadout() {
       seenChatterIds,
       activeBounties,
       craftOrbs,
-      baronCracksTowardAmbush,
       stagesSinceWarrant,
       firstBountyOrbAwarded,
     });
@@ -258,7 +252,6 @@ export function useSortieLoadout() {
     seenChatterIds,
     activeBounties,
     craftOrbs,
-    baronCracksTowardAmbush,
     stagesSinceWarrant,
     firstBountyOrbAwarded,
   ]);
@@ -388,7 +381,6 @@ export function useSortieLoadout() {
     setSeenChatterIds([]);
     setActiveBounties([]);
     setCraftOrbs(createEmptyCraftOrbInventory());
-    setBaronCracksTowardAmbush(0);
     setStagesSinceWarrant(0);
     setFirstBountyOrbAwarded(false);
     setWeapons(fresh.weapons);
@@ -949,39 +941,6 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
-  const recordBaronCrackedForAmbush = useCallback(
-    (
-      isEndlessUnlocked: boolean
-    ): { triggeredContract: BountyContract | null; nextCracks: number } => {
-      const nextCracks = baronCracksTowardAmbush + 1;
-      if (!isEndlessUnlocked) {
-        setBaronCracksTowardAmbush(nextCracks);
-        setHasSavedCampaign(true);
-        return { triggeredContract: null, nextCracks };
-      }
-
-      const chance = getAmbushChanceForCracks(nextCracks);
-      const canSpawn = activeBounties.length < MAX_ACTIVE_BOUNTIES && clearedStageIds.length > 0;
-      if (chance > 0 && canSpawn && Math.random() < chance) {
-        const contract = createBountyContract(clearedStageIds, activeBounties, {
-          forcedVariant: 'baron_ambush',
-          source: 'baron_ambush',
-        });
-        if (contract) {
-          setActiveBounties((prev) => [...prev, contract]);
-          setBaronCracksTowardAmbush(0);
-          setHasSavedCampaign(true);
-          return { triggeredContract: contract, nextCracks: 0 };
-        }
-      }
-
-      setBaronCracksTowardAmbush(nextCracks);
-      setHasSavedCampaign(true);
-      return { triggeredContract: null, nextCracks };
-    },
-    [activeBounties, baronCracksTowardAmbush, clearedStageIds]
-  );
-
   const commitBountyEscrow = useCallback(
     (items: CollectedLootPayload[], orbs: CraftOrbId[], scrip: number) => {
       const addedWeapons: WeaponItem[] = [];
@@ -1154,7 +1113,6 @@ export function useSortieLoadout() {
     seenChatterIds,
     activeBounties,
     craftOrbs,
-    baronCracksTowardAmbush,
     stagesSinceWarrant,
     firstBountyOrbAwarded,
     markChatterSeen,
@@ -1172,7 +1130,6 @@ export function useSortieLoadout() {
     grantTestCraftOrbs,
     markFirstBountyOrbAwarded,
     recordEndlessStageWarrantPity,
-    recordBaronCrackedForAmbush,
     commitBountyEscrow,
     applyCraftOrbToWeapon,
     applyCraftOrbToLockedSlot,

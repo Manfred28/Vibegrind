@@ -135,11 +135,6 @@ export function loadCampaignSave(): CampaignSaveState | null {
         : [],
       activeBounties: sanitizeBountyContracts(parsed.activeBounties),
       craftOrbs: sanitizeCraftOrbInventory(parsed.craftOrbs),
-      baronCracksTowardAmbush:
-        typeof parsed.baronCracksTowardAmbush === 'number' &&
-        Number.isFinite(parsed.baronCracksTowardAmbush)
-          ? Math.max(0, Math.floor(parsed.baronCracksTowardAmbush))
-          : 0,
       stagesSinceWarrant:
         typeof parsed.stagesSinceWarrant === 'number' &&
         Number.isFinite(parsed.stagesSinceWarrant)

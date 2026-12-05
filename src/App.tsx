@@ -17,7 +17,6 @@ import {
   getHighestUnlockedDarkStage,
   getStageById,
   getStageConfig,
-  isEndlessDarkUnlocked,
   isStageUnlocked,
   StageConfig,
 } from './game/campaign';
@@ -125,7 +124,6 @@ export default function App() {
     ]
   );
 
-  const endlessDarkUnlocked = isEndlessDarkUnlocked(loadout.clearedStageIds);
   const highestUnlockedDarkDepth = Math.max(
     1,
     getHighestUnlockedDarkStage(loadout.clearedStageIds)
@@ -163,13 +161,11 @@ export default function App() {
     activeBounties: loadout.activeBounties,
     firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
     highestUnlockedDarkDepth,
-    isEndlessDarkUnlocked: endlessDarkUnlocked,
     getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
-    recordBaronCrackedForAmbush: loadout.recordBaronCrackedForAmbush,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -435,7 +431,6 @@ export default function App() {
             defenseCargoCount={loadout.cubeCargo.length}
             brassScrip={loadout.brassScrip}
             activeBounties={loadout.activeBounties}
-            baronCracksTowardAmbush={loadout.baronCracksTowardAmbush}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}

@@ -144,9 +144,10 @@ export function spawnPhysicalLoot(
   const areaCap = world.activeStage?.areaLevel ?? itemLevel;
   const dropId = world.nextLootId++;
 
-  const wardenChanceBoost =
-    world.activeBounty?.scaling.wardenChanceBoost ??
-    (world.activeStage?.isEndlessDark ? 0.025 : 0);
+  // Sky Warden (Epic) drops are strictly Bounty-exclusive.
+  const wardenChanceBoost = world.activeBounty
+    ? world.activeBounty.scaling.wardenChanceBoost
+    : 0;
 
   if (kind === 'weapon') {
     world.dropsSinceWeapon = 0;

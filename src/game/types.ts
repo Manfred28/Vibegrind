@@ -109,7 +109,7 @@ export type CraftOrbId =
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
 
-export type BountyVariant = 'standard' | 'double_boss' | 'baron_ambush';
+export type BountyVariant = 'standard' | 'double_boss';
 
 export type BountyMutatorId =
   | 'flak_barrage'
@@ -124,8 +124,7 @@ export type BountyBossKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_nyx_void';
 
 export interface BountyContract {
   id: string;
@@ -134,7 +133,7 @@ export interface BountyContract {
   mutatorId: BountyMutatorId;
   companionBossKind?: BountyBossKind;
   createdAt: number;
-  source: 'warrant_drop' | 'bazaar_purchase' | 'baron_ambush' | 'dev';
+  source: 'warrant_drop' | 'bazaar_purchase' | 'dev';
 }
 
 export interface BountyRunScaling {
@@ -158,7 +157,6 @@ export interface BountyHudInfo {
   escrowOrbCount: number;
   escrowScrip: number;
   scaledLevel: number;
-  baronAmbushActive?: boolean;
 }
 
 export interface BountyOutcomeSummary {
@@ -662,7 +660,6 @@ export interface CampaignSaveState {
   seenChatterIds?: string[];
   activeBounties?: BountyContract[];
   craftOrbs?: CraftOrbInventory;
-  baronCracksTowardAmbush?: number;
   stagesSinceWarrant?: number;
   firstBountyOrbAwarded?: boolean;
 }

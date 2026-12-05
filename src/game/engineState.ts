@@ -262,8 +262,7 @@ export type EnemyKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_nyx_void';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -496,15 +495,6 @@ export interface ActiveBountyRuntime {
   escrowScrip: number;
 }
 
-export interface AmbushBaronHarasser {
-  active: boolean;
-  x: number;
-  y: number;
-  dir: 1 | -1;
-  fireCooldown: number;
-  phase: number;
-}
-
 export interface LootDrop {
   id: number;
   x: number;
@@ -642,8 +632,7 @@ export type EngineActBossKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_nyx_void';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -784,7 +773,6 @@ export interface EngineWorldState {
   crosswindDir: -1 | 0 | 1;
   crosswindStrength: number;
   volatileBlasts: VolatileBlastHazard[];
-  ambushBaron: AmbushBaronHarasser | null;
   doubleBossSpecialStaggerTimer: number;
   warrantDropContext: {
     eligible: boolean;
@@ -1144,7 +1132,6 @@ export function createInitialWorldState(): EngineWorldState {
     crosswindDir: 0,
     crosswindStrength: 0,
     volatileBlasts: [],
-    ambushBaron: null,
     doubleBossSpecialStaggerTimer: 0,
     warrantDropContext: {
       eligible: false,

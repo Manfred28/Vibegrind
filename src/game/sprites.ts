@@ -43,7 +43,6 @@ export type UnitSpriteKey =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_vault_king'
   | 'void_sphynx'
   | 'void_maine_coon'
   | 'void_tuxedo'
@@ -230,12 +229,6 @@ const UNIT_SPRITE_MANIFEST: Record<
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
-  },
-  boss_vault_king: {
-    src: './src/assets/images/boss_vault_king_1796478950483.jpg',
-    maxDim: 480,
-    pivotX: 0.5,
-    pivotY: 0.5,
   },
   loot_weapon: {
     src: './src/assets/images/loot_weapon_crate_1796308246170.jpg',

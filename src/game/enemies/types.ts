@@ -56,8 +56,7 @@ export interface EnemyBehaviorContext {
       | 'boss_arachne'
       | 'boss_ignis'
       | 'boss_purrdition'
-      | 'boss_nyx_void'
-      | 'boss_vault_king',
+      | 'boss_nyx_void',
     attackId: string,
     castIndex: number
   ) => void;

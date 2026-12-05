@@ -8,8 +8,7 @@ export type RadioSpeakerId =
   | 'ignis'
   | 'purrdition'
   | 'nyx_void'
-  | 'gilded_baron'
-  | 'vault_king';
+  | 'gilded_baron';
 
 export type RadioPriority = 'story' | 'event' | 'drop';
 
@@ -129,17 +128,6 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 760,
     chirpVoice: 'merchant',
   },
-  vault_king: {
-    id: 'vault_king',
-    name: 'Grand Sovereign Bullion',
-    role: 'High Treasurer of the Vault',
-    portraitUrl: './src/assets/images/portrait_vault_king_1796478953312.jpg',
-    initials: 'SB',
-    borderHex: '#F59E0B',
-    nameHex: '#FEF08A',
-    chirpPitchHz: 330,
-    chirpVoice: 'boss',
-  },
 };
 
 export type ActBossKind =
@@ -147,8 +135,7 @@ export type ActBossKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_nyx_void';
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_zeppelin: 'baron_whiskers',
@@ -156,7 +143,6 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_ignis: 'ignis',
   boss_purrdition: 'purrdition',
   boss_nyx_void: 'nyx_void',
-  boss_vault_king: 'vault_king',
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
@@ -165,8 +151,7 @@ export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void' ||
-    kind === 'boss_vault_king'
+    kind === 'boss_nyx_void'
   );
 }
 
@@ -771,66 +756,6 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
-  boss_vault_king: {
-    introStoryId: 'boss_vault_king_intro',
-    defeatStoryId: 'boss_vault_king_defeat',
-    firstIntro: [
-      {
-        speaker: 'gilded_baron',
-        text: 'You cracked my velvet barge ONE too many times, terrier! Meet my cousin from the Royal Mint—collect his debt!',
-      },
-      {
-        speaker: 'vault_king',
-        text: 'Attention, delinquent aviator! By order of the Bullion Syndicate, your wings are hereby FORECLOSED!',
-      },
-      {
-        speaker: 'barnaby',
-        text: 'A flying bank vault with brass cannons?! Well, I did leave a few dents in his cousin’s upholstery...',
-      },
-    ],
-    repeatIntros: [
-      {
-        speaker: 'vault_king',
-        text: 'Compound interest is due, little hound! Open the coin-presses and settle the ledger!',
-      },
-      {
-        speaker: 'barnaby',
-        text: 'Grand Sovereign Bullion again! Hold onto your gold bars, pal—I’m making a withdrawal!',
-      },
-    ],
-    phase2: [
-      {
-        speaker: 'vault_king',
-        text: 'Audit escalated! Engage the secondary vault seals and summon the tax-collectors!',
-      },
-    ],
-    phase3: [
-      {
-        speaker: 'vault_king',
-        text: 'TREASURY OVERDRAFT! Dump the sovereign bullion reserves—bury that terrier in gold!',
-      },
-    ],
-    firstDefeat: [
-      {
-        speaker: 'vault_king',
-        text: 'Nooo—my mahogany ledger! My spotless velvet trim! Tell my cousin we are writing this terrier OFF!',
-      },
-      {
-        speaker: 'barnaby',
-        text: 'Vault cracked, debt settled, and look at all these shiny craft spoils! Best bank run ever!',
-      },
-    ],
-    repeatDefeats: [
-      {
-        speaker: 'vault_king',
-        text: 'Bankrupt again! Next time I’m insuring this airship against flying terriers!',
-      },
-      {
-        speaker: 'barnaby',
-        text: 'Another foreclosure foreclosed! Keep the change, Sovereign!',
-      },
-    ],
-  },
 };
 
 const ROMAN_FORMS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
@@ -1050,29 +975,6 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       repeats: [
         'Blink and you miss the constellation!',
         'Rift-step! Catch my shadow, hound!',
-      ],
-    },
-  },
-  boss_vault_king: {
-    bullion_rail: {
-      first: 'Aim the Bullion Rails—solid 24-karat impact incoming!',
-      repeats: [
-        'Heavy gold bars downrange—sign the receipt, hound!',
-        'Mind the brass sightlines—premium bullion express!',
-      ],
-    },
-    foreclosure_seals: {
-      first: 'Stamping Foreclosure Seals across your airspace!',
-      repeats: [
-        'Clear the red ink, terrier—seals detonate on maturity!',
-        'Default penalty active—watch your wingtips!',
-      ],
-    },
-    treasury_cascade: {
-      first: 'Open the floodgates! SOVEREIGN TREASURY CASCADE!',
-      repeats: [
-        'Drown the sky in minted sovereigns!',
-        'Every coin in the vault—fire at will!',
       ],
     },
   },
@@ -1321,25 +1223,6 @@ export function getWarrantFoundChatter(stageLabel: string): RadioTransmission {
         speaker: 'barnaby',
         text: `Wax-sealed Bounty Warrant! High-stakes contract just stamped over ${stageLabel}—locked rig, one shot, escrow spoils!`,
         durationSec: 5.0,
-      },
-    ],
-  };
-}
-
-export function getBaronAmbushTriggeredChatter(stageLabel: string): RadioTransmission {
-  return {
-    id: `baron_ambush_stamp_${Date.now()}`,
-    priority: 'event',
-    lines: [
-      {
-        speaker: 'gilded_baron',
-        text: `Enough dents in my barge, terrier! I've posted a Gilded Ambush Bounty over ${stageLabel}—come settle your tab with my cousin!`,
-        durationSec: 5.4,
-      },
-      {
-        speaker: 'barnaby',
-        text: `Uh-oh, the Gilded Baron put a golden price on my collar over ${stageLabel}! Sounds like top-shelf loot to me!`,
-        durationSec: 4.6,
       },
     ],
   };

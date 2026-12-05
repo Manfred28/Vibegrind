@@ -84,11 +84,9 @@ function InlineStageStartButton({
   onLaunchStage,
 }: InlineStageStartButtonProps) {
   const bountyBtnClass =
-    bounty?.variant === 'baron_ambush'
-      ? 'bg-amber-400 hover:bg-amber-300 text-[#090D16] ring-1 ring-yellow-200/75'
-      : bounty?.variant === 'double_boss'
-        ? 'bg-purple-400 hover:bg-purple-300 text-[#0A0816] ring-1 ring-purple-200/75'
-        : 'bg-rose-500 hover:bg-rose-400 text-[#FFFBEB] ring-1 ring-rose-200/60';
+    bounty?.variant === 'double_boss'
+      ? 'bg-purple-400 hover:bg-purple-300 text-[#0A0816] ring-1 ring-purple-200/75'
+      : 'bg-rose-500 hover:bg-rose-400 text-[#FFFBEB] ring-1 ring-rose-200/60';
 
   if (!unlocked) {
     return (
@@ -810,11 +808,9 @@ export function DescentMapCanvas({
                               !actUnlocked
                                 ? 'bg-[#0C1018]/72 border-[#273145]/60 text-[#64748B] cursor-not-allowed'
                                 : stageBounty
-                                  ? stageBounty.variant === 'baron_ambush'
-                                    ? 'bg-[#261A0C]/95 border-amber-400 text-amber-100 ring-1 ring-amber-400/60 shadow-[0_0_12px_rgba(245,158,11,0.45)] cursor-pointer'
-                                    : stageBounty.variant === 'double_boss'
-                                      ? 'bg-[#21112E]/95 border-purple-400 text-purple-100 ring-1 ring-purple-400/60 shadow-[0_0_12px_rgba(192,132,252,0.45)] cursor-pointer'
-                                      : 'bg-[#26101B]/95 border-rose-500 text-rose-100 ring-1 ring-rose-500/60 shadow-[0_0_12px_rgba(225,29,72,0.45)] cursor-pointer'
+                                  ? stageBounty.variant === 'double_boss'
+                                    ? 'bg-[#21112E]/95 border-purple-400 text-purple-100 ring-1 ring-purple-400/60 shadow-[0_0_12px_rgba(192,132,252,0.45)] cursor-pointer'
+                                    : 'bg-[#26101B]/95 border-rose-500 text-rose-100 ring-1 ring-rose-500/60 shadow-[0_0_12px_rgba(225,29,72,0.45)] cursor-pointer'
                                   : 'bg-[#0E131D]/84 hover:bg-[#161D2C]/96 border-[#B0894D]/35 hover:border-[#E5C17B] text-[#D8CFC0] hover:text-[#F7F1E5] cursor-pointer'
                             }`}
                           >
@@ -969,23 +965,17 @@ export function DescentMapCanvas({
                           }
                           className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2.5 sm:py-1.5 sm:w-[130px] md:w-[144px] ${
                             stageBounty
-                              ? stageBounty.variant === 'baron_ambush'
-                                ? `bg-[#24170B]/96 border-amber-400 ${
+                              ? stageBounty.variant === 'double_boss'
+                                ? `bg-[#1F102B]/96 border-purple-400 ${
                                     isSelectedStage
-                                      ? 'ring-2 ring-amber-300/75 scale-[1.03]'
-                                      : 'ring-1 ring-amber-400/50 hover:border-amber-300'
-                                  } shadow-[0_0_16px_rgba(245,158,11,0.35)]`
-                                : stageBounty.variant === 'double_boss'
-                                  ? `bg-[#1F102B]/96 border-purple-400 ${
-                                      isSelectedStage
-                                        ? 'ring-2 ring-purple-300/75 scale-[1.03]'
-                                        : 'ring-1 ring-purple-400/50 hover:border-purple-300'
-                                    } shadow-[0_0_16px_rgba(192,132,252,0.35)]`
-                                  : `bg-[#230F1A]/96 border-rose-500 ${
-                                      isSelectedStage
-                                        ? 'ring-2 ring-rose-400/75 scale-[1.03]'
-                                        : 'ring-1 ring-rose-500/50 hover:border-rose-400'
-                                    } shadow-[0_0_16px_rgba(225,29,72,0.38)]`
+                                      ? 'ring-2 ring-purple-300/75 scale-[1.03]'
+                                      : 'ring-1 ring-purple-400/50 hover:border-purple-300'
+                                  } shadow-[0_0_16px_rgba(192,132,252,0.35)]`
+                                : `bg-[#230F1A]/96 border-rose-500 ${
+                                    isSelectedStage
+                                      ? 'ring-2 ring-rose-400/75 scale-[1.03]'
+                                      : 'ring-1 ring-rose-500/50 hover:border-rose-400'
+                                  } shadow-[0_0_16px_rgba(225,29,72,0.38)]`
                               : highlightFarmingNode
                                 ? 'bg-[#0C1D2E]/96 border-sky-400 ring-2 ring-sky-400/55'
                                 : isSelectedStage
@@ -1607,23 +1597,17 @@ export function DescentMapCanvas({
                               }
                               className={`text-left rounded-lg border px-2 py-1 sm:px-2.5 sm:py-1.5 w-[96px] sm:w-[106px] md:w-[122px] lg:w-[134px] transition-all duration-150 cursor-pointer shadow-lg shadow-black/80 backdrop-blur-[2px] ${
                                 stageBounty
-                                  ? stageBounty.variant === 'baron_ambush'
-                                    ? `bg-[#24170B]/96 border-amber-400 ${
+                                  ? stageBounty.variant === 'double_boss'
+                                    ? `bg-[#211030]/96 border-purple-400 ${
                                         isSelectedStage
-                                          ? 'ring-2 ring-amber-300/75 scale-[1.03]'
-                                          : 'ring-1 ring-amber-400/50 hover:border-amber-300'
+                                          ? 'ring-2 ring-purple-300/75 scale-[1.03]'
+                                          : 'ring-1 ring-purple-400/50 hover:border-purple-300'
                                       }`
-                                    : stageBounty.variant === 'double_boss'
-                                      ? `bg-[#211030]/96 border-purple-400 ${
-                                          isSelectedStage
-                                            ? 'ring-2 ring-purple-300/75 scale-[1.03]'
-                                            : 'ring-1 ring-purple-400/50 hover:border-purple-300'
-                                        }`
-                                      : `bg-[#240F1B]/96 border-rose-500 ${
-                                          isSelectedStage
-                                            ? 'ring-2 ring-rose-400/75 scale-[1.03]'
-                                            : 'ring-1 ring-rose-500/50 hover:border-rose-400'
-                                        }`
+                                    : `bg-[#240F1B]/96 border-rose-500 ${
+                                        isSelectedStage
+                                          ? 'ring-2 ring-rose-400/75 scale-[1.03]'
+                                          : 'ring-1 ring-rose-500/50 hover:border-rose-400'
+                                      }`
                                   : stage.isBossStage
                                     ? isSelectedStage
                                       ? 'bg-[#21142E]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60 scale-[1.03]'

@@ -30,7 +30,6 @@ import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
   evaluateExceptionalDropChatter,
   getActIntroChatter,
-  getBaronAmbushTriggeredChatter,
   getBaronFlightChatter,
   getBossDefeatChatter,
   getBossIntroChatter,
@@ -131,7 +130,6 @@ export interface UseWinghoundEngineParams {
   activeBounties: BountyContract[];
   firstBountyOrbAwarded: boolean;
   highestUnlockedDarkDepth: number;
-  isEndlessDarkUnlocked: boolean;
   getBuildTierForFrontier: (frontierLevel: number) => 'S' | 'A' | 'B' | 'C' | 'D';
   stampNewBounty: (options?: {
     forcedVariant?: BountyVariant;
@@ -146,10 +144,6 @@ export interface UseWinghoundEngineParams {
     scrip: number
   ) => void;
   markFirstBountyOrbAwarded: () => void;
-  recordBaronCrackedForAmbush: (isEndlessUnlocked: boolean) => {
-    triggeredContract: BountyContract | null;
-    nextCracks: number;
-  };
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -209,13 +203,11 @@ export function useWinghoundEngine({
   activeBounties,
   firstBountyOrbAwarded,
   highestUnlockedDarkDepth,
-  isEndlessDarkUnlocked,
   getBuildTierForFrontier,
   stampNewBounty,
   consumeBountyContract,
   commitBountyEscrow,
   markFirstBountyOrbAwarded,
-  recordBaronCrackedForAmbush,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -298,8 +290,6 @@ export function useWinghoundEngine({
   activeBountiesRef.current = activeBounties;
   const firstBountyOrbAwardedRef = useRef(firstBountyOrbAwarded);
   firstBountyOrbAwardedRef.current = firstBountyOrbAwarded;
-  const isEndlessDarkUnlockedRef = useRef(isEndlessDarkUnlocked);
-  isEndlessDarkUnlockedRef.current = isEndlessDarkUnlocked;
   const stampNewBountyRef = useRef(stampNewBounty);
   stampNewBountyRef.current = stampNewBounty;
   const consumeBountyContractRef = useRef(consumeBountyContract);
@@ -308,8 +298,6 @@ export function useWinghoundEngine({
   commitBountyEscrowRef.current = commitBountyEscrow;
   const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
   markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
-  const recordBaronCrackedForAmbushRef = useRef(recordBaronCrackedForAmbush);
-  recordBaronCrackedForAmbushRef.current = recordBaronCrackedForAmbush;
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
@@ -785,29 +773,6 @@ export function useWinghoundEngine({
             timestamp: Date.now(),
           },
         ]);
-
-        // Track Baron cracks toward Gilded Baron Ambush Bounty (escalating chance after 3 cracks once Endless Dark unlocked)
-        if (!activeBountyRunRef.current) {
-          const ambushRes = recordBaronCrackedForAmbushRef.current(
-            isEndlessDarkUnlockedRef.current
-          );
-          if (ambushRes.triggeredContract) {
-            const stampedStage = getStageById(ambushRes.triggeredContract.stageId);
-            const label = `${stampedStage.code} ${stampedStage.name}`;
-            enqueueChatterRef.current(getBaronAmbushTriggeredChatter(label));
-            const ambId = toastIdRef.current++;
-            setToasts((prev) => [
-              ...prev.slice(-4),
-              {
-                id: ambId,
-                kind: 'warrant',
-                rarity: 'warden',
-                label: `Gilded Baron Ambush posted on ${label}!`,
-                timestamp: Date.now(),
-              },
-            ]);
-          }
-        }
       },
       onBossSpawned: ({ bossKind, evolutionTier }) => {
         const res = getBossIntroChatter(

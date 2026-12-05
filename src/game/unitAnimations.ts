@@ -497,29 +497,13 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 6
     );
-  } else if (e.kind === 'boss_vault_king') {
-    const isCoin = Math.random() < 0.62;
-    spawnParticle(
-      world,
-      px,
-      py,
-      side * (20 + Math.random() * 42),
-      -22 - Math.random() * 34,
-      isCoin ? 3.4 : 7.5,
-      isCoin ? 0.42 : 0.62,
-      isCoin ? (e.phase === 3 ? '#FEF08A' : '#F59E0B') : 'rgba(127, 29, 29, 0.72)',
-      0.93,
-      isCoin ? 'coin' : 'smoke',
-      Math.random() * Math.PI * 2,
-      (Math.random() - 0.5) * 10
-    );
   }
 }
 
 function getBiomeFamily(
   kind: EnemyKind
 ): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'treasure' {
-  if (kind === 'treasure_cat' || kind === 'boss_vault_king') return 'treasure';
+  if (kind === 'treasure_cat') return 'treasure';
   if (
     kind === 'void_sphynx' ||
     kind === 'void_maine_coon' ||

@@ -689,13 +689,16 @@ function simulateStage(
     const driftSpeed = 10 + Math.random() * 8;
     const allowedModules = world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
     const areaCap = stage.areaLevel;
+    const weaponAreaCap = stage.isEndlessDark
+      ? Math.min(90, areaCap + 2)
+      : areaCap;
     const dropId = world.nextLootId++;
 
     if (kind === 'weapon') {
       world.dropsSinceWeapon = 0;
-      const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+      const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
       const weapon = rollWeaponDrop(clampedWeaponLevel, source, minRarity, luckBoost, allowedModules);
-      if (weapon.itemLevel > areaCap) {
+      if (weapon.itemLevel > weaponAreaCap) {
         world.stageWeaponIlvlViolation = true;
       }
       world.stageDropsSpawned.push({
@@ -1717,7 +1720,9 @@ function simulateStage(
     maxWeaponDropIlvl,
     maxModuleCubeDropIlvl,
     weaponIlvlViolation:
-      world.stageWeaponIlvlViolation || maxWeaponDropIlvl > stage.areaLevel,
+      world.stageWeaponIlvlViolation ||
+      maxWeaponDropIlvl >
+        (stage.isEndlessDark ? Math.min(90, stage.areaLevel + 2) : stage.areaLevel),
     loadoutSummary: loadout.loadoutSummary,
     weaponIlvl: loadout.weaponIlvl,
     avgLoadoutIlvl: loadout.avgLoadoutIlvl,

@@ -23,7 +23,6 @@ const BOSS_ENEMY_KINDS: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'boss_ignis',
   'boss_purrdition',
   'boss_nyx_void',
-  'boss_vault_king',
 ]);
 
 /** Returns true when another Act/Void/Vault boss is still alive (used for Double Boss Bounties). */

@@ -87,31 +87,7 @@ export const BOUNTY_VARIANT_LABELS: Record<
     badge: 'DOUBLE BOSS',
     accentHex: '#C084FC',
   },
-  baron_ambush: {
-    title: 'Gilded Baron Ambush',
-    badge: 'BARON AMBUSH',
-    accentHex: '#F59E0B',
-  },
 };
-
-/**
- * Escalating probability of triggering a Gilded Baron Ambush Bounty after cracking
- * the Gilded Baron's barge (Endless Dark unlocked only):
- *  - Cracks 1–2: 0%
- *  - 3rd crack: 25%
- *  - 4th crack: 45%
- *  - 5th crack: 65%
- *  - 6th crack: 85%
- *  - 7th+ crack: 100%
- */
-export function getAmbushChanceForCracks(cracks: number): number {
-  if (cracks < 3) return 0;
-  if (cracks === 3) return 0.25;
-  if (cracks === 4) return 0.45;
-  if (cracks === 5) return 0.65;
-  if (cracks === 6) return 0.85;
-  return 1.0;
-}
 
 /**
  * Endless Dark-only physical Bounty Warrant drop chance with gentle dry-streak pity.
@@ -135,7 +111,6 @@ export function getWarrantDropChance(
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
  */
 export function getBountyClearOrbChance(variant: BountyVariant): number {
-  if (variant === 'baron_ambush') return 0.45;
   if (variant === 'double_boss') return 0.28;
   return 0.16;
 }
@@ -147,8 +122,7 @@ export function getBountyCombatOrbDropChance(
   source: DropSource,
   variant: BountyVariant
 ): number {
-  const variantMult =
-    variant === 'baron_ambush' ? 1.35 : variant === 'double_boss' ? 1.15 : 1.0;
+  const variantMult = variant === 'double_boss' ? 1.15 : 1.0;
   if (source === 'boss') return Math.min(0.26, 0.12 * variantMult);
   if (source === 'elite') return Math.min(0.06, 0.024 * variantMult);
   return 0;
@@ -337,28 +311,42 @@ export function sanitizeBountyContracts(raw: unknown): BountyContract[] {
   const out: BountyContract[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const c = item as Partial<BountyContract>;
+    const c = item as Omit<
+      Partial<BountyContract>,
+      'variant' | 'source' | 'companionBossKind'
+    > & {
+      variant?: string;
+      source?: string;
+      companionBossKind?: string;
+    };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
+    // Drop legacy removed baron_ambush contracts cleanly from older saves
+    if (c.variant === 'baron_ambush') continue;
     const variant: BountyVariant =
-      c.variant === 'double_boss' || c.variant === 'baron_ambush'
-        ? c.variant
-        : 'standard';
+      c.variant === 'double_boss' ? 'double_boss' : 'standard';
     const mutatorId: BountyMutatorId =
       typeof c.mutatorId === 'string' && validMutators.has(c.mutatorId)
         ? (c.mutatorId as BountyMutatorId)
         : 'flak_barrage';
+    const companionBossKind =
+      c.companionBossKind &&
+      (c.companionBossKind === 'boss_zeppelin' ||
+        c.companionBossKind === 'boss_arachne' ||
+        c.companionBossKind === 'boss_ignis' ||
+        c.companionBossKind === 'boss_purrdition' ||
+        c.companionBossKind === 'boss_nyx_void')
+        ? c.companionBossKind
+        : undefined;
     seenStages.add(c.stageId);
     out.push({
       id: typeof c.id === 'string' && c.id.length > 0 ? c.id : nextBountyUid(),
       stageId: c.stageId,
       variant,
       mutatorId,
-      companionBossKind: c.companionBossKind,
+      companionBossKind,
       createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
       source:
-        c.source === 'bazaar_purchase' ||
-        c.source === 'baron_ambush' ||
-        c.source === 'dev'
+        c.source === 'bazaar_purchase' || c.source === 'dev'
           ? c.source
           : 'warrant_drop',
     });

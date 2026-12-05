@@ -425,7 +425,6 @@ export class WinghoundEngine {
     w.crosswindDir = 0;
     w.crosswindStrength = 0;
     w.volatileBlasts = [];
-    w.ambushBaron = null;
     w.doubleBossSpecialStaggerTimer = 0;
     w.warrantDropContext = {
       eligible: false,
@@ -674,33 +673,12 @@ export class WinghoundEngine {
     const areaLevel = bounty ? bounty.scaling.enemyLevel : stage.areaLevel;
     const isFinaleWave = waveNum >= totalWaves;
 
-    // Baron Ambush harasser patrols pre-finale waves, then bows out when Grand Sovereign Bullion arrives
-    if (bounty && bounty.contract.variant === 'baron_ambush' && !isFinaleWave) {
-      w.ambushBaron = {
-        active: true,
-        x: WORLD_W * 0.5,
-        y: 66,
-        dir: waveNum % 2 === 0 ? -1 : 1,
-        fireCooldown: 2.2,
-        phase: 0,
-      };
-    } else {
-      w.ambushBaron = null;
-    }
-
     if (isFinaleWave) {
       w.activeWaveModifier = null;
       soundEngine.playBossHorn();
       const escortKind = this.biome.regularEnemyKinds[0];
 
-      if (bounty && bounty.contract.variant === 'baron_ambush') {
-        w.waveBannerText = `Grand Sovereign Bullion · Lv ${areaLevel}`;
-        w.waveBannerTimer = 3.0;
-        w.waveSpawnQueue.push({
-          kind: 'boss_vault_king',
-          delay: 0.9,
-        });
-      } else if (bounty && bounty.contract.variant === 'double_boss') {
+      if (bounty && bounty.contract.variant === 'double_boss') {
         const primaryBoss = getPrimaryBossKindForStage(stage.id);
         const companionBoss = bounty.contract.companionBossKind ?? 'boss_nyx_void';
         const evoTier = Math.min(
@@ -1260,42 +1238,6 @@ export class WinghoundEngine {
         }
       }
     }
-
-    // 3. Gilded Baron Ambush Harasser: invulnerable Baron patrols top sky tossing coin salvos
-    const baron = w.ambushBaron;
-    if (baron && baron.active && w.enemies.length > 0 && w.bossLootWindowSec <= 0) {
-      baron.phase += dt;
-      baron.x += baron.dir * 125 * dt;
-      if (baron.x < 135) {
-        baron.x = 135;
-        baron.dir = 1;
-      } else if (baron.x > WORLD_W - 135) {
-        baron.x = WORLD_W - 135;
-        baron.dir = -1;
-      }
-      baron.y = 64 + Math.sin(baron.phase * 2.4) * 8;
-      baron.fireCooldown -= dt;
-      if (baron.fireCooldown <= 0) {
-        baron.fireCooldown = 2.85;
-        const aim = Math.atan2(p.y - baron.y, p.x - baron.x);
-        const coinAtk = getScaledEnemyAttack('vault_coin', bounty.scaling.enemyLevel);
-        for (const off of [-0.24, 0, 0.24]) {
-          spawnEnemyBullet(
-            w,
-            baron.x,
-            baron.y + 18,
-            aim + off,
-            205,
-            ENEMY_BULLET_RADII.gold_coin,
-            'gold_coin',
-            coinAtk,
-            4.5
-          );
-        }
-        soundEngine.playCoinClink();
-        spawnExplosionParticles(w, baron.x, baron.y + 14, '#FDE047', 6);
-      }
-    }
   }
 
 
@@ -1812,7 +1754,6 @@ export class WinghoundEngine {
     if (e.isMiniboss) {
       return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
     }
-    if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
     if (e.kind === 'boss_zeppelin') return 'Baron von Whiskers';
     if (e.kind === 'boss_arachne') return 'Arachne von Silk';
     if (e.kind === 'boss_ignis') return 'Ignis von Vulcan';
@@ -1916,7 +1857,6 @@ export class WinghoundEngine {
               escrowOrbCount: w.activeBounty.escrowOrbCount,
               escrowScrip: w.activeBounty.escrowScrip,
               scaledLevel: w.activeBounty.scaling.enemyLevel,
-              baronAmbushActive: w.activeBounty.contract.variant === 'baron_ambush',
             }
           : null,
       bossLootWindowSec: w.bossLootWindowSec,

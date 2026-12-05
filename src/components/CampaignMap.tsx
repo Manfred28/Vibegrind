@@ -66,7 +66,6 @@ interface CampaignMapProps {
   defenseCargoCount: number;
   brassScrip: number;
   activeBounties: BountyContract[];
-  baronCracksTowardAmbush: number;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -110,7 +109,6 @@ export function CampaignMap({
   defenseCargoCount,
   brassScrip,
   activeBounties,
-  baronCracksTowardAmbush,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -479,8 +477,7 @@ export function CampaignMap({
                   <span>Dev Bounty &amp; Craft Orb Sandbox</span>
                 </span>
                 <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
-                  Active Bounties: {activeBounties.length}/{MAX_ACTIVE_BOUNTIES} · Baron Cracks:{' '}
-                  {baronCracksTowardAmbush}
+                  Active Bounties: {activeBounties.length}/{MAX_ACTIVE_BOUNTIES}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -505,17 +502,6 @@ export function CampaignMap({
                 >
                   <BountySealIcon variant="double_boss" className="w-3.5 h-3.5 shrink-0" />
                   <span>Spawn Twin-Crown Bounty</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDevSpawnBounty('baron_ambush');
-                    setShowTools(false);
-                  }}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#251A0C] hover:bg-[#352410] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BountySealIcon variant="baron_ambush" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Spawn Baron Ambush</span>
                 </button>
                 <button
                   type="button"

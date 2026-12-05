@@ -152,7 +152,9 @@ export function buildStageTelemetryRecord(
     maxModuleCubeDropIlvl,
     weaponIlvlViolation:
       !world.activeBounty &&
-      (world.stageWeaponIlvlViolation || maxWeaponDropIlvl > st.areaLevel),
+      (world.stageWeaponIlvlViolation ||
+        maxWeaponDropIlvl >
+          (st.isEndlessDark ? Math.min(90, st.areaLevel + 2) : st.areaLevel)),
     loadoutSummary: loadout.loadoutSummary,
     weaponIlvl: loadout.weaponIlvl,
     avgLoadoutIlvl: Number(loadout.avgLoadoutIlvl.toFixed(2)),
@@ -160,7 +162,7 @@ export function buildStageTelemetryRecord(
     buildDps: loadout.buildDps,
   };
 
-  const flags = computeStageAnomalyFlags(baseRec);
+  const flags = computeStageAnomalyFlags(baseRec, Boolean(world.activeBounty));
   if (world.activeBounty) {
     if (!flags.includes('BOUNTY')) flags.push('BOUNTY');
     if (
@@ -168,11 +170,6 @@ export function buildStageTelemetryRecord(
       !flags.includes('BOUNTY_DOUBLE_BOSS')
     ) {
       flags.push('BOUNTY_DOUBLE_BOSS');
-    } else if (
-      world.activeBounty.contract.variant === 'baron_ambush' &&
-      !flags.includes('BOUNTY_BARON_AMBUSH')
-    ) {
-      flags.push('BOUNTY_BARON_AMBUSH');
     }
   }
 

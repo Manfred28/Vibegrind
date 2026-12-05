@@ -52,11 +52,9 @@ export function DescentLaunchBar({
     : null;
 
   const bountyCtaClass =
-    activeBounty?.variant === 'baron_ambush'
-      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/70'
-      : activeBounty?.variant === 'double_boss'
-        ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-400/70'
-        : 'bg-rose-600/25 hover:bg-rose-600/35 text-rose-100 border border-rose-400/70';
+    activeBounty?.variant === 'double_boss'
+      ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-400/70'
+      : 'bg-rose-600/25 hover:bg-rose-600/35 text-rose-100 border border-rose-400/70';
 
   return (
     <div
@@ -240,11 +238,9 @@ export function DescentMobileStageGrid({
         const bounty = bountyByStageId?.get(stage.id) ?? null;
 
         const bountyBtnClass =
-          bounty?.variant === 'baron_ambush'
-            ? 'bg-amber-500 hover:bg-amber-400 text-[#0B111E]'
-            : bounty?.variant === 'double_boss'
-              ? 'bg-purple-500 hover:bg-purple-400 text-[#0B0A16]'
-              : 'bg-rose-600 hover:bg-rose-500 text-[#FFFBEB]';
+          bounty?.variant === 'double_boss'
+            ? 'bg-purple-500 hover:bg-purple-400 text-[#0B0A16]'
+            : 'bg-rose-600 hover:bg-rose-500 text-[#FFFBEB]';
 
         return (
           <div key={`mob-${stage.id}`} className="flex flex-col gap-1.5">

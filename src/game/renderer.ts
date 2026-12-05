@@ -8,7 +8,6 @@ import {
 import type { InputSnapshotView } from './inputController';
 import {
   renderAimReticle,
-  renderAmbushBaronHarasser,
   renderBountyCrosswind,
   renderCrackedBaron,
   renderSkyArena,
@@ -106,7 +105,6 @@ export function renderGameWorld(
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
-  renderAmbushBaronHarasser(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
