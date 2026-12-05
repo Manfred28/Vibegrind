@@ -7,31 +7,53 @@ import {
   rerollBazaarSession,
 } from '../game/bazaar';
 import {
+  BOUNTY_MUTATORS,
+  computeBountyScaling,
+  getBountyClearOrbChance,
+  MAX_ACTIVE_BOUNTIES,
+  rollBountyDropItemLevel,
+} from '../game/bounties';
+import {
   getNextStageConfig,
   getStageById,
   getStageConfig,
+  pickDropCategoryForBias,
   StageConfig,
 } from '../game/campaign';
+import { rollModuleDrop, rollWeaponDrop } from '../game/catalog';
+import { CRAFT_ORB_META, rollRandomCraftOrb } from '../game/craftOrbs';
+import { rollPowerCubeDrop } from '../game/defenseCatalog';
 import { BASE_HULL_HP } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
+import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
   evaluateExceptionalDropChatter,
   getActIntroChatter,
+  getBaronAmbushTriggeredChatter,
   getBaronFlightChatter,
   getBossDefeatChatter,
   getBossIntroChatter,
   getBossPhaseChatter,
   getBossSpecialAttackChatter,
+  getDoubleBossIntroChatter,
   getEndlessDarkIntroChatter,
+  getWarrantFoundChatter,
 } from '../game/radioChatter';
 import {
+  BountyContract,
+  BountyOutcomeSummary,
+  BountyRunScaling,
+  BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
+  CraftOrbId,
   GamePhase,
   HudSnapshot,
   PickupToast,
+  Rarity,
   RelicId,
+  RunDropSummary,
   RunStats,
   SortieMode,
   VisualSettings,
@@ -106,6 +128,28 @@ export interface UseWinghoundEngineParams {
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds: string[];
+  activeBounties: BountyContract[];
+  firstBountyOrbAwarded: boolean;
+  highestUnlockedDarkDepth: number;
+  isEndlessDarkUnlocked: boolean;
+  getBuildTierForFrontier: (frontierLevel: number) => 'S' | 'A' | 'B' | 'C' | 'D';
+  stampNewBounty: (options?: {
+    forcedVariant?: BountyVariant;
+    forcedStageId?: string;
+    source?: BountyContract['source'];
+    allowReplaceWhenForced?: boolean;
+  }) => BountyContract | null;
+  consumeBountyContract: (contractId: string) => void;
+  commitBountyEscrow: (
+    items: CollectedLootPayload[],
+    orbs: CraftOrbId[],
+    scrip: number
+  ) => void;
+  markFirstBountyOrbAwarded: () => void;
+  recordBaronCrackedForAmbush: (isEndlessUnlocked: boolean) => {
+    triggeredContract: BountyContract | null;
+    nextCracks: number;
+  };
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -131,6 +175,15 @@ export interface UseWinghoundEngineParams {
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
 
+interface ActiveBountyEscrowSession {
+  contract: BountyContract;
+  scaling: BountyRunScaling;
+  escrowPayloads: CollectedLootPayload[];
+  escrowOrbs: CraftOrbId[];
+  escrowScrip: number;
+  escrowItems: RunDropSummary[];
+}
+
 export function useWinghoundEngine({
   visualSettings,
   autoAimEnabled,
@@ -143,6 +196,16 @@ export function useWinghoundEngine({
   baronSeenInActs,
   baronDryStagesInAct,
   seenChatterIds,
+  activeBounties,
+  firstBountyOrbAwarded,
+  highestUnlockedDarkDepth,
+  isEndlessDarkUnlocked,
+  getBuildTierForFrontier,
+  stampNewBounty,
+  consumeBountyContract,
+  commitBountyEscrow,
+  markFirstBountyOrbAwarded,
+  recordBaronCrackedForAmbush,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -216,6 +279,25 @@ export function useWinghoundEngine({
   const exceptionalDropQuippedRef = useRef(false);
   const actIntroTimerRef = useRef<number | null>(null);
   const activeStartAtFinaleRef = useRef(false);
+
+  // Bounty & Escrow refs (always fresh inside isolated 60fps canvas callbacks)
+  const activeBountyRunRef = useRef<ActiveBountyEscrowSession | null>(null);
+  const activeBountiesRef = useRef(activeBounties);
+  activeBountiesRef.current = activeBounties;
+  const firstBountyOrbAwardedRef = useRef(firstBountyOrbAwarded);
+  firstBountyOrbAwardedRef.current = firstBountyOrbAwarded;
+  const isEndlessDarkUnlockedRef = useRef(isEndlessDarkUnlocked);
+  isEndlessDarkUnlockedRef.current = isEndlessDarkUnlocked;
+  const stampNewBountyRef = useRef(stampNewBounty);
+  stampNewBountyRef.current = stampNewBounty;
+  const consumeBountyContractRef = useRef(consumeBountyContract);
+  consumeBountyContractRef.current = consumeBountyContract;
+  const commitBountyEscrowRef = useRef(commitBountyEscrow);
+  commitBountyEscrowRef.current = commitBountyEscrow;
+  const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
+  markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
+  const recordBaronCrackedForAmbushRef = useRef(recordBaronCrackedForAmbush);
+  recordBaronCrackedForAmbushRef.current = recordBaronCrackedForAmbush;
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
@@ -322,6 +404,103 @@ export function useWinghoundEngine({
       },
       onLootCollected: (payload) => {
         const id = toastIdRef.current++;
+
+        if (payload.kind === 'warrant') {
+          const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
+          const stampedStage = stamped ? getStageById(stamped.stageId) : null;
+          const stageLabel = stampedStage
+            ? `${stampedStage.code} ${stampedStage.name}`
+            : 'Descent Map';
+          setToasts((prev) => [
+            ...prev.slice(-4),
+            {
+              id,
+              kind: 'warrant',
+              rarity: 'warden',
+              label: stamped
+                ? `Bounty Warrant → ${stageLabel}`
+                : 'Bounty Warrant (Max 3 Active)',
+              timestamp: Date.now(),
+            },
+          ]);
+          if (stamped) {
+            enqueueChatterRef.current(getWarrantFoundChatter(stageLabel));
+          }
+          return;
+        }
+
+        // 2. Active Bounty Escrow diversion: hold all collected loot until victory!
+        const bountyRun = activeBountyRunRef.current;
+        if (bountyRun) {
+          if (payload.kind === 'orb') {
+            bountyRun.escrowOrbs.push(payload.craftOrbId);
+            const meta = CRAFT_ORB_META[payload.craftOrbId];
+            setToasts((prev) => [
+              ...prev.slice(-4),
+              {
+                id,
+                kind: 'orb',
+                rarity: meta.rarity,
+                label: `[ESCROW] ${meta.name}`,
+                timestamp: Date.now(),
+              },
+            ]);
+          } else {
+            bountyRun.escrowPayloads.push(payload);
+            const summary: RunDropSummary =
+              payload.kind === 'weapon'
+                ? {
+                    kind: 'weapon',
+                    label: payload.weapon.name,
+                    rarity: payload.weapon.rarity,
+                    itemLevel: payload.weapon.itemLevel,
+                    collected: true,
+                  }
+                : payload.kind === 'module'
+                  ? {
+                      kind: 'module',
+                      label: payload.module.name,
+                      rarity: payload.module.rarity,
+                      itemLevel: payload.module.itemLevel,
+                      collected: true,
+                    }
+                  : payload.kind === 'cube'
+                    ? {
+                        kind: 'cube',
+                        label: payload.cube.name,
+                        rarity: payload.cube.rarity,
+                        itemLevel: payload.cube.itemLevel,
+                        collected: true,
+                      }
+                    : {
+                        kind: 'relic',
+                        label: payload.relic.name,
+                        rarity: 'mythic',
+                        itemLevel: bountyRun.scaling.enemyLevel,
+                        collected: true,
+                      };
+            bountyRun.escrowItems.push(summary);
+            setToasts((prev) => [
+              ...prev.slice(-4),
+              {
+                id,
+                kind: summary.kind,
+                rarity: summary.rarity,
+                label: `[ESCROW] ${summary.label}`,
+                itemLevel: summary.itemLevel,
+                timestamp: Date.now(),
+              },
+            ]);
+          }
+          engine.syncBountyEscrowCounts(
+            bountyRun.escrowPayloads.length,
+            bountyRun.escrowOrbs.length,
+            bountyRun.escrowScrip
+          );
+          return;
+        }
+
+        // 3. Normal non-Bounty sortie: immediate inventory ingestion
         const toastMeta = collectLootImmediateRef.current(payload);
         setToasts((prev) => [
           ...prev.slice(-4),
@@ -331,6 +510,8 @@ export function useWinghoundEngine({
             timestamp: Date.now(),
           },
         ]);
+
+        if (payload.kind === 'orb') return;
 
         const itemLevel =
           payload.kind === 'weapon'
@@ -370,7 +551,6 @@ export function useWinghoundEngine({
         }
       },
       onGameOver: (stats) => {
-        // Shot down mid-stage: all collected drops remain permanently in Hangar
         if (!telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           recordStageCompletedBaronPityRef.current(
@@ -387,8 +567,33 @@ export function useWinghoundEngine({
         cancelPendingActIntro();
         clearChatterRef.current();
         setBazaarSession(null);
-        setEndStats(stats);
-        recordHighScores(stats);
+
+        // Active Bounty defeat: consume contract (one-attempt) & forfeit Escrow!
+        const bountyRun = activeBountyRunRef.current;
+        let finalStats = stats;
+        if (bountyRun) {
+          consumeBountyContractRef.current(bountyRun.contract.id);
+          const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
+          const outcome: BountyOutcomeSummary = {
+            cleared: false,
+            variant: bountyRun.contract.variant,
+            mutatorId: bountyRun.contract.mutatorId,
+            mutatorName: mutMeta.name,
+            scaledLevel: bountyRun.scaling.enemyLevel,
+            escrowItems: [...bountyRun.escrowItems],
+            escrowOrbs: [...bountyRun.escrowOrbs],
+            escrowScrip: bountyRun.escrowScrip,
+            cacheGear: [],
+            cacheOrbs: [],
+            scriptedFirstOrb: false,
+          };
+          finalStats = { ...stats, bountyOutcome: outcome };
+          activeBountyRunRef.current = null;
+          setSortieMode('open_bench');
+        }
+
+        setEndStats(finalStats);
+        recordHighScores(finalStats);
         setPhase('GAME_OVER');
       },
       onVictoryReady: (stats) => {
@@ -408,9 +613,109 @@ export function useWinghoundEngine({
         }
         cancelPendingActIntro();
         setBazaarSession(null);
-        recordStageClearRef.current(activeStageRef.current, stats);
-        setEndStats(stats);
-        recordHighScores(stats);
+
+        const bountyRun = activeBountyRunRef.current;
+        let finalStats = stats;
+        if (bountyRun) {
+          // 1. Consume contract (one attempt)
+          consumeBountyContractRef.current(bountyRun.contract.id);
+
+          // 2. Roll slightly elevated Bounty Clear Spoil (with slightly elevated Sky Warden chance & iLvl)
+          const stage = activeStageRef.current;
+          const bonusPayloads: CollectedLootPayload[] = [];
+          const cacheGear: RunDropSummary[] = [];
+          const spoilKind = pickDropCategoryForBias(stage.dropBias, 0, 0);
+          const spoilIlvl = rollBountyDropItemLevel(bountyRun.scaling, 'boss', true);
+          const wardenBoost = bountyRun.scaling.wardenChanceBoost;
+          if (spoilKind === 'weapon') {
+            const wItem = rollWeaponDrop(
+              Math.min(spoilIlvl, bountyRun.scaling.lootMaxIlvl),
+              'boss',
+              'brass',
+              0.2,
+              undefined,
+              wardenBoost
+            );
+            bonusPayloads.push({ kind: 'weapon', weapon: wItem });
+            cacheGear.push({
+              kind: 'weapon',
+              label: wItem.name,
+              rarity: wItem.rarity,
+              itemLevel: wItem.itemLevel,
+              collected: true,
+            });
+          } else if (spoilKind === 'cube') {
+            const cItem = rollPowerCubeDrop(spoilIlvl, 'boss', 'brass', 0.2, wardenBoost);
+            bonusPayloads.push({ kind: 'cube', cube: cItem });
+            cacheGear.push({
+              kind: 'cube',
+              label: cItem.name,
+              rarity: cItem.rarity,
+              itemLevel: cItem.itemLevel,
+              collected: true,
+            });
+          } else {
+            const mItem = rollModuleDrop(
+              spoilIlvl,
+              'boss',
+              'brass',
+              0.2,
+              undefined,
+              undefined,
+              undefined,
+              wardenBoost
+            );
+            bonusPayloads.push({ kind: 'module', module: mItem });
+            cacheGear.push({
+              kind: 'module',
+              label: mItem.name,
+              rarity: mItem.rarity,
+              itemLevel: mItem.itemLevel,
+              collected: true,
+            });
+          }
+
+          // 3. Tight bonus Craft Orb odds (NO guaranteed standard orb, EXCEPT scripted 1st-ever Bounty Temper Forge!)
+          const cacheOrbs: CraftOrbId[] = [];
+          let scriptedFirstOrb = false;
+          if (!firstBountyOrbAwardedRef.current) {
+            cacheOrbs.push('upgrade_mod');
+            scriptedFirstOrb = true;
+            markFirstBountyOrbAwardedRef.current();
+          } else if (Math.random() < getBountyClearOrbChance(bountyRun.contract.variant)) {
+            cacheOrbs.push(rollRandomCraftOrb());
+          }
+
+          // 4. Release & permanently commit all Escrow drops + Bounty Spoils + Orbs
+          commitBountyEscrowRef.current(
+            [...bountyRun.escrowPayloads, ...bonusPayloads],
+            [...bountyRun.escrowOrbs, ...cacheOrbs],
+            bountyRun.escrowScrip
+          );
+          soundEngine.playEscrowUnlock();
+
+          const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
+          const outcome: BountyOutcomeSummary = {
+            cleared: true,
+            variant: bountyRun.contract.variant,
+            mutatorId: bountyRun.contract.mutatorId,
+            mutatorName: mutMeta.name,
+            scaledLevel: bountyRun.scaling.enemyLevel,
+            escrowItems: [...bountyRun.escrowItems],
+            escrowOrbs: [...bountyRun.escrowOrbs],
+            escrowScrip: bountyRun.escrowScrip,
+            cacheGear,
+            cacheOrbs,
+            scriptedFirstOrb,
+          };
+          finalStats = { ...stats, bountyOutcome: outcome };
+          activeBountyRunRef.current = null;
+          setSortieMode('open_bench');
+        }
+
+        recordStageClearRef.current(activeStageRef.current, finalStats);
+        setEndStats(finalStats);
+        recordHighScores(finalStats);
         setPhase('VICTORY');
       },
       onBaronSpawned: () => {
@@ -440,6 +745,29 @@ export function useWinghoundEngine({
             timestamp: Date.now(),
           },
         ]);
+
+        // Track Baron cracks toward Gilded Baron Ambush Bounty (escalating chance after 3 cracks once Endless Dark unlocked)
+        if (!activeBountyRunRef.current) {
+          const ambushRes = recordBaronCrackedForAmbushRef.current(
+            isEndlessDarkUnlockedRef.current
+          );
+          if (ambushRes.triggeredContract) {
+            const stampedStage = getStageById(ambushRes.triggeredContract.stageId);
+            const label = `${stampedStage.code} ${stampedStage.name}`;
+            enqueueChatterRef.current(getBaronAmbushTriggeredChatter(label));
+            const ambId = toastIdRef.current++;
+            setToasts((prev) => [
+              ...prev.slice(-4),
+              {
+                id: ambId,
+                kind: 'warrant',
+                rarity: 'warden',
+                label: `Gilded Baron Ambush posted on ${label}!`,
+                timestamp: Date.now(),
+              },
+            ]);
+          }
+        }
       },
       onBossSpawned: ({ bossKind, evolutionTier }) => {
         const res = getBossIntroChatter(
@@ -536,6 +864,32 @@ export function useWinghoundEngine({
       setToasts([]);
       setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
+      // Check if this stage carries an active Bounty Contract (locks out normal farming until attempted!)
+      const bountyContract =
+        activeBountiesRef.current.find((b) => b.stageId === stage.id) ?? null;
+      let activeBountyOption:
+        | { contract: BountyContract; scaling: BountyRunScaling }
+        | undefined;
+      if (bountyContract) {
+        const frontierLv =
+          ENDLESS_DARK_LEVEL_FLOOR - 1 + Math.max(1, highestUnlockedDarkDepth);
+        const buildTier = getBuildTierForFrontier(frontierLv);
+        const scaling = computeBountyScaling(highestUnlockedDarkDepth, buildTier);
+        activeBountyRunRef.current = {
+          contract: bountyContract,
+          scaling,
+          escrowPayloads: [],
+          escrowOrbs: [],
+          escrowScrip: 0,
+          escrowItems: [],
+        };
+        activeBountyOption = { contract: bountyContract, scaling };
+        setSortieMode('locked_loadout');
+      } else {
+        activeBountyRunRef.current = null;
+        setSortieMode('open_bench');
+      }
+
       setPhase('PLAYING');
       engineRef.current?.startStage(
         stage,
@@ -546,11 +900,20 @@ export function useWinghoundEngine({
           seenInActs: baronSeenInActs,
           dryStagesInAct: baronDryStagesInAct,
         },
-        { startAtFinaleWave }
+        {
+          startAtFinaleWave,
+          activeBounty: activeBountyOption,
+        }
       );
 
-      // Beginning-of-Act / Endless Dark Depth & Stratum radio chatter
-      if (
+      // Beginning-of-Act / Endless Dark Depth & Stratum / Double Boss radio chatter
+      if (bountyContract?.variant === 'double_boss' && startAtFinaleWave) {
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          enqueueChatterRef.current(getDoubleBossIntroChatter());
+        }, 650);
+      } else if (
+        !bountyContract &&
         stage.isEndlessDark &&
         stage.endlessDepth &&
         stage.darkStratum &&
@@ -571,7 +934,12 @@ export function useWinghoundEngine({
           }
           enqueueChatterRef.current(intro.transmission);
         }, 700);
-      } else if (!stage.isEndlessDark && stage.stageIndex === 1 && !startAtFinaleWave) {
+      } else if (
+        !bountyContract &&
+        !stage.isEndlessDark &&
+        stage.stageIndex === 1 &&
+        !startAtFinaleWave
+      ) {
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
           const intro = getActIntroChatter(
@@ -593,6 +961,8 @@ export function useWinghoundEngine({
       castPlan,
       clearStageLootLog,
       defenseProfile,
+      getBuildTierForFrontier,
+      highestUnlockedDarkDepth,
       markCampaignActive,
       ownedRelicIds,
     ]
@@ -680,6 +1050,12 @@ export function useWinghoundEngine({
         })
       );
     }
+    // Retreating from an active Bounty consumes the contract (one attempt) and forfeits Escrow
+    if (activeBountyRunRef.current) {
+      consumeBountyContractRef.current(activeBountyRunRef.current.contract.id);
+      activeBountyRunRef.current = null;
+      setSortieMode('open_bench');
+    }
     cancelPendingActIntro();
     clearChatterRef.current();
     setBazaarSession(null);
@@ -728,6 +1104,49 @@ export function useWinghoundEngine({
     },
     [addPurchasedBazaarOffer, spendBrassScrip]
   );
+
+  const buyBazaarWarrant = useCallback((): { ok: boolean; stageLabel?: string } => {
+    const current = bazaarSessionRef.current;
+    if (!current?.warrantOffer || current.warrantOffer.purchased) {
+      return { ok: false };
+    }
+    if (activeBountiesRef.current.length >= MAX_ACTIVE_BOUNTIES) {
+      return { ok: false };
+    }
+    if (!spendBrassScrip(current.warrantOffer.price)) {
+      return { ok: false };
+    }
+
+    const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
+    if (!stamped) {
+      // Refund scrip if somehow no cleared stages were eligible
+      addBrassScripRef.current(current.warrantOffer.price);
+      return { ok: false };
+    }
+
+    const st = getStageById(stamped.stageId);
+    const stageLabel = `${st.code} ${st.name}`;
+    soundEngine.playWarrantStamp();
+    setBazaarSession((prev) => {
+      if (!prev?.warrantOffer) return prev;
+      return {
+        ...prev,
+        warrantOffer: { ...prev.warrantOffer, purchased: true },
+      };
+    });
+    const id = toastIdRef.current++;
+    setToasts((prev) => [
+      ...prev.slice(-4),
+      {
+        id,
+        kind: 'warrant',
+        rarity: 'warden',
+        label: `Bounty Warrant → ${stageLabel}`,
+        timestamp: Date.now(),
+      },
+    ]);
+    return { ok: true, stageLabel };
+  }, [spendBrassScrip]);
 
   const rerollBazaar = useCallback(() => {
     const current = bazaarSessionRef.current;
@@ -904,6 +1323,7 @@ export function useWinghoundEngine({
     openBazaar,
     closeBazaar,
     buyBazaarOffer,
+    buyBazaarWarrant,
     rerollBazaar,
     advanceWaveFromBazaar,
     togglePause,

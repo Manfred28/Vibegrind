@@ -694,6 +694,16 @@ export function renderEnemyBullets(
       ctx.lineTo(b.x - cos * 2 - nx * (halfW * 0.48), b.y - sin * 2 - ny * (halfW * 0.48));
       ctx.closePath();
       ctx.fill();
+    } else if (fullDetail && b.style === 'bullion_bar') {
+      const cos = Math.cos(b.angle);
+      const sin = Math.sin(b.angle);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.52)';
+      ctx.lineWidth = 3.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+      ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
+      ctx.stroke();
     }
 
     const stamp = enemySet[b.style];
@@ -750,6 +760,12 @@ export function renderEnemyBullets(
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.radius * (0.58 + fuseUrgency * 0.28), 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    } else if (b.style === 'gold_coin') {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(world.totalTime * 10 + i * 0.8);
+      ctx.drawImage(stamp, -half, -half);
       ctx.restore();
     } else if (
       b.style === 'crimson_orb' ||

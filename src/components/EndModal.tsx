@@ -7,14 +7,19 @@ import {
   RotateCcw,
   Wrench,
 } from 'lucide-react';
+import { BOUNTY_VARIANT_LABELS } from '../game/bounties';
 import {
   ENDLESS_DARK_MAX_STAGE,
   getNextStageConfig,
   StageConfig,
 } from '../game/campaign';
+import { CRAFT_ORB_META } from '../game/craftOrbs';
 import type { CollectedLootPayload } from '../game/engine';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
 import { RARITY_META, RunStats, VisualSettings } from '../game/types';
+import { BountySealIcon } from './BountySealIcon';
+import { BrassScripIcon } from './BrassScripIcon';
+import { CraftOrbIcon } from './CraftOrbIcon';
 import { PowerCubeIcon } from './defense/CubeGlyph';
 import { RelicIcon } from './defense/RelicIcon';
 import { ModuleIcon } from './hangar/ModuleIcon';
@@ -52,6 +57,7 @@ interface EndModalProps {
   onDismissBulletVisibilityTip?: () => void;
   farmingRecommendation?: FarmingRecommendation | null;
   onLaunchFarmStage?: (stage: StageConfig) => void;
+  isBountyRun?: boolean;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -91,6 +97,23 @@ function formatLootItem(item: CollectedLootPayload): {
       itemLevel: item.cube.itemLevel,
     };
   }
+  if (item.kind === 'orb') {
+    const meta = CRAFT_ORB_META[item.craftOrbId];
+    return {
+      kindLabel: 'Craft Orb',
+      iconKind: 'module',
+      name: meta.name,
+      rarity: meta.rarity,
+    };
+  }
+  if (item.kind === 'warrant') {
+    return {
+      kindLabel: 'Warrant',
+      iconKind: 'boss',
+      name: 'Bounty Warrant',
+      rarity: 'warden',
+    };
+  }
   return {
     kindLabel: 'Relic',
     iconKind: 'relic',
@@ -128,6 +151,7 @@ export function EndModal({
   onDismissBulletVisibilityTip,
   farmingRecommendation = null,
   onLaunchFarmStage,
+  isBountyRun = false,
 }: EndModalProps) {
   const nextStage = getNextStageConfig(stage);
   const damageDealt = stats.damageDealt ?? 0;
@@ -136,41 +160,53 @@ export function EndModal({
   const totalTaken = hullTaken + shieldTaken;
   const hitsTaken = stats.hitsTaken ?? 0;
   const durationSec = stats.durationSec ?? 0;
+  const bountyOutcome = stats.bountyOutcome ?? null;
+  const bountyMeta = bountyOutcome
+    ? BOUNTY_VARIANT_LABELS[bountyOutcome.variant]
+    : null;
 
   const isEndlessCapClear =
     Boolean(stage.isEndlessDark) && stage.endlessDepth === ENDLESS_DARK_MAX_STAGE;
 
   const title =
     variant === 'VICTORY'
-      ? isEndlessCapClear
-        ? 'The Endless Dark Conquered'
-        : stage.isEndlessDark
-          ? stage.isBossStage
-            ? `Depth ${stage.code} Cleared`
-            : `Depth ${stage.code} Secured`
-          : stage.isBossStage
-            ? `Act ${stage.actNumber} Cleared`
-            : `Stage ${stage.code} Cleared`
+      ? bountyOutcome && bountyMeta
+        ? `${bountyMeta.title} Cleared`
+        : isEndlessCapClear
+          ? 'The Endless Dark Conquered'
+          : stage.isEndlessDark
+            ? stage.isBossStage
+              ? `Depth ${stage.code} Cleared`
+              : `Depth ${stage.code} Secured`
+            : stage.isBossStage
+              ? `Act ${stage.actNumber} Cleared`
+              : `Stage ${stage.code} Cleared`
       : variant === 'PAUSED'
         ? 'Flight Paused'
-        : 'Biplane Downed';
+        : bountyOutcome && bountyMeta
+          ? `${bountyMeta.title} Failed`
+          : 'Biplane Downed';
 
   const subtitle =
     variant === 'VICTORY'
-      ? isEndlessCapClear
-        ? 'Arch-Baroness Nyx Form V defeated · You reached the bottom of The Endless Dark!'
-        : stage.isEndlessDark
-          ? stage.isBossStage
-            ? 'Arch-Baroness Nyx defeated · Deeper Void strata unlocked!'
-            : `${stage.name} cleared · Drops kept in Hangar.`
-          : stage.isBossStage
-            ? stage.actNumber === 4
-              ? `${stage.finaleName} defeated · The Endless Dark unlocked!`
-              : `${stage.finaleName} defeated · Act ${stage.actNumber + 1} unlocked!`
-            : `${stage.name} secured · Drops kept in Hangar.`
+      ? bountyOutcome
+        ? `${stage.code} ${stage.name} · Escrow loot released & Bounty spoils delivered to Hangar.`
+        : isEndlessCapClear
+          ? 'Arch-Baroness Nyx Form V defeated · You reached the bottom of The Endless Dark!'
+          : stage.isEndlessDark
+            ? stage.isBossStage
+              ? 'Arch-Baroness Nyx defeated · Deeper Void strata unlocked!'
+              : `${stage.name} cleared · Drops kept in Hangar.`
+            : stage.isBossStage
+              ? stage.actNumber === 4
+                ? `${stage.finaleName} defeated · The Endless Dark unlocked!`
+                : `${stage.finaleName} defeated · Act ${stage.actNumber + 1} unlocked!`
+              : `${stage.name} secured · Drops kept in Hangar.`
       : variant === 'PAUSED'
         ? `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} · ${stage.name}`
-        : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} failed · All collected drops were kept in your Hangar.`;
+        : bountyOutcome
+          ? 'One-attempt contract expired · Escrow loot forfeited · Stage restored to normal.'
+          : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} failed · All collected drops were kept in your Hangar.`;
 
   return (
     <div
@@ -251,16 +287,140 @@ export function EndModal({
           </div>
         </div>
 
+        {/* Bounty Contract Settlement Panel */}
+        {bountyOutcome && bountyMeta && (
+          <div
+            className={`mb-4 rounded-lg border p-3.5 space-y-2.5 ${
+              bountyOutcome.cleared
+                ? 'bg-[#171424] border-purple-400/55'
+                : 'bg-[#1F1218] border-rose-500/55'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <BountySealIcon
+                  variant={bountyOutcome.variant}
+                  className="w-6 h-6 shrink-0"
+                />
+                <div className="min-w-0">
+                  <div
+                    className="text-xs font-display font-bold truncate"
+                    style={{ color: bountyMeta.accentHex }}
+                  >
+                    {bountyMeta.title} · {bountyOutcome.mutatorName}
+                  </div>
+                  <div className="text-[10.5px] font-mono-tabular text-[#9AA5B8]">
+                    Scaled Enemy Lv {bountyOutcome.scaledLevel} · One-Attempt Contract Consumed
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-mono-tabular font-semibold shrink-0 ${
+                  bountyOutcome.cleared ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {bountyOutcome.cleared ? 'ESCROW RELEASED' : 'ESCROW FORFEITED'}
+              </span>
+            </div>
+
+            {bountyOutcome.cleared ? (
+              <div className="space-y-2 text-xs">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular text-[11px] text-[#CBD5E1]">
+                  <span>
+                    Escrow Gear:{' '}
+                    <strong className="text-emerald-300">
+                      {bountyOutcome.escrowItems.length}
+                    </strong>
+                  </span>
+                  <span>
+                    Bonus Spoils:{' '}
+                    <strong className="text-purple-300">
+                      {bountyOutcome.cacheGear.length}
+                    </strong>
+                  </span>
+                  {bountyOutcome.escrowScrip > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[#FDE047]">
+                      <BrassScripIcon size={12} />+
+                      {bountyOutcome.escrowScrip.toLocaleString()} Scrip
+                    </span>
+                  )}
+                </div>
+
+                {(bountyOutcome.escrowOrbs.length > 0 ||
+                  bountyOutcome.cacheOrbs.length > 0) && (
+                  <div className="pt-1.5 border-t border-[#2D2542] space-y-1">
+                    <div className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-purple-300">
+                      Craft Orbs Secured
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[...bountyOutcome.escrowOrbs, ...bountyOutcome.cacheOrbs].map(
+                        (orbId, idx) => {
+                          const orbMeta = CRAFT_ORB_META[orbId];
+                          return (
+                            <span
+                              key={`${orbId}-${idx}`}
+                              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold ${orbMeta.bgClass} ${orbMeta.borderClass} ${orbMeta.textClass}`}
+                            >
+                              <CraftOrbIcon orbId={orbId} className="w-4 h-4 shrink-0" />
+                              <span>{orbMeta.name}</span>
+                            </span>
+                          );
+                        }
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {bountyOutcome.scriptedFirstOrb && (
+                  <div className="px-2.5 py-2 rounded-md bg-sky-950/55 border border-sky-400/50 text-[11.5px] text-sky-100 leading-snug">
+                    <strong className="text-sky-300">First Bounty Clear!</strong>{' '}
+                    You earned a <strong className="text-[#F4EFE6]">Temper Forge</strong> Craft Orb. Open the{' '}
+                    <strong className="text-[#F5B041]">Hangar</strong> to temper any module to a higher rarity.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-1.5 text-xs text-rose-100/90">
+                <div className="font-mono-tabular text-[11px] text-rose-200">
+                  Forfeited Escrow: {bountyOutcome.escrowItems.length} gear
+                  {bountyOutcome.escrowOrbs.length > 0
+                    ? ` · ${bountyOutcome.escrowOrbs.length} Craft Orb${bountyOutcome.escrowOrbs.length === 1 ? '' : 's'}`
+                    : ''}
+                  {bountyOutcome.escrowScrip > 0
+                    ? ` · ${bountyOutcome.escrowScrip.toLocaleString()} Brass Scrip`
+                    : ''}
+                </div>
+                {bountyOutcome.escrowItems.length > 0 && (
+                  <div className="max-h-[72px] overflow-y-auto text-[11px] text-[#CBD5E1] space-y-0.5 pr-1">
+                    {bountyOutcome.escrowItems.map((lost, idx) => (
+                      <div key={idx} className="flex items-center justify-between gap-2">
+                        <span className={`truncate ${RARITY_META[lost.rarity].textClass}`}>
+                          {lost.label}
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-[#9AA5B8] shrink-0">
+                          Lv {lost.itemLevel}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Stage Bonus Hint */}
-        <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5">
-            <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
-            <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-              {stage.dropBiasLabel}
+        {!bountyOutcome && (
+          <div className="mb-4 px-3 py-2 rounded-lg bg-[#0F141F] border border-[#242E42] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#CBD5E1] inline-flex items-center gap-1.5">
+              <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
+              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                {stage.dropBiasLabel}
+              </span>
             </span>
-          </span>
-          <span className="text-[#9AA5B8]">{stage.dropBiasDetail}</span>
-        </div>
+            <span className="text-[#9AA5B8]">{stage.dropBiasDetail}</span>
+          </div>
+        )}
 
         {/* Post-Defeat Targeted Farming Recommendation */}
         {variant === 'GAME_OVER' && farmingRecommendation && (
@@ -356,6 +516,10 @@ export function EndModal({
                           <ModuleIcon module={item.module} size={24} />
                         ) : item.kind === 'cube' ? (
                           <PowerCubeIcon type={item.cube.cubeType} size={24} />
+                        ) : item.kind === 'orb' ? (
+                          <CraftOrbIcon orbId={item.craftOrbId} className="w-6 h-6 shrink-0" />
+                        ) : item.kind === 'warrant' ? (
+                          <BountySealIcon variant="standard" className="w-6 h-6 shrink-0" />
                         ) : (
                           <RelicIcon relicId={item.relic.relicId} size={24} />
                         )}
@@ -488,6 +652,14 @@ export function EndModal({
           </div>
         )}
 
+        {/* Active Bounty Retreat Warning on Pause */}
+        {variant === 'PAUSED' && isBountyRun && (
+          <div className="mb-4 px-3 py-2 rounded-lg bg-[#231219] border border-rose-500/55 text-xs text-rose-100 leading-snug">
+            <strong className="text-rose-300">Active Bounty Contract:</strong>{' '}
+            Retreating consumes this one-attempt Bounty and forfeits all Escrow loot collected so far.
+          </div>
+        )}
+
         {/* Clear Single-Line Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
           {variant === 'PAUSED' && onResume && (
@@ -500,7 +672,7 @@ export function EndModal({
             </button>
           )}
 
-          {variant === 'VICTORY' && onNextStage && !isEndlessCapClear && (
+          {variant === 'VICTORY' && onNextStage && !isEndlessCapClear && !bountyOutcome && (
             <button
               type="button"
               onClick={onNextStage}
@@ -519,7 +691,7 @@ export function EndModal({
               className="min-h-[42px] px-4 py-2.5 rounded-lg bg-[#1D2432] hover:bg-[#273144] border border-emerald-400/45 text-sm font-medium text-emerald-200 hover:text-emerald-100 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Repeat {stage.code}</span>
+              <span>{bountyOutcome ? `Fly Normal ${stage.code}` : `Repeat ${stage.code}`}</span>
               <span
                 className={`ml-0.5 pl-1.5 border-l border-[#334155] inline-flex items-center gap-0.5 text-xs font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
               >
@@ -537,7 +709,7 @@ export function EndModal({
               className="min-h-[42px] px-5 py-2.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Retry {stage.code}</span>
+              <span>{bountyOutcome ? `Fly Normal ${stage.code}` : `Retry ${stage.code}`}</span>
               <span className="ml-0.5 pl-1.5 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
                 <span>+</span>
                 <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" inheritColor />

@@ -1,9 +1,11 @@
 import { ChevronDown, Lock, SlidersHorizontal } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import {
   CastPlan,
   CompiledDefenseProfile,
+  CraftOrbId,
+  CraftOrbInventory,
   DefenseGridState,
   DefensiveRelicItem,
   ModuleItem,
@@ -15,6 +17,7 @@ import {
 } from '../game/types';
 import { BrassScripIcon } from './BrassScripIcon';
 import { DefenseBay } from './DefenseBay';
+import { CraftFeedback, CraftOrbsTray } from './hangar/CraftOrbsTray';
 import { DragOrdnancePayload } from './hangar/moduleFormatting';
 import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
 import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
@@ -69,6 +72,25 @@ interface HangarModalProps {
   onSkipDefenseTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
+  craftOrbs: CraftOrbInventory;
+  showOrbTutorial?: boolean;
+  onDismissOrbTutorial?: () => void;
+  onApplyCraftOrbToWeapon?: (
+    orbId: CraftOrbId,
+    weaponId: string
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbToLockedSlot?: (
+    orbId: CraftOrbId,
+    slotIndex: number
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbToModule?: (
+    orbId: CraftOrbId,
+    moduleId: string,
+    location: { type: 'cargo' } | { type: 'open_slot'; slotIndex: number }
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbLockUpgrade?: (
+    slotIndex: number
+  ) => { ok: boolean; message: string };
 }
 
 const PILOT_PORTRAIT_URL =
@@ -120,6 +142,13 @@ export function HangarModal({
   onSkipDefenseTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
+  craftOrbs,
+  showOrbTutorial = false,
+  onDismissOrbTutorial,
+  onApplyCraftOrbToWeapon,
+  onApplyCraftOrbToLockedSlot,
+  onApplyCraftOrbToModule,
+  onApplyCraftOrbLockUpgrade,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense'>('ordnance');
@@ -133,6 +162,87 @@ export function HangarModal({
   const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(
     showBulletVisibilityTip
   );
+  const [activeOrbId, setActiveOrbId] = useState<CraftOrbId | null>(null);
+  const [craftFeedback, setCraftFeedback] = useState<CraftFeedback | null>(null);
+
+  useEffect(() => {
+    if (activeOrbId && ((craftOrbs[activeOrbId] ?? 0) <= 0 || readOnly || activeBay !== 'ordnance')) {
+      setActiveOrbId(null);
+    }
+  }, [activeBay, activeOrbId, craftOrbs, readOnly]);
+
+  useEffect(() => {
+    if (!activeOrbId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setActiveOrbId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeOrbId]);
+
+  const handleOrbResult = (
+    orbId: CraftOrbId,
+    res: { ok: boolean; message: string }
+  ) => {
+    setCraftFeedback(res);
+    if (res.ok) {
+      if (showOrbTutorial) {
+        onDismissOrbTutorial?.();
+      }
+      if ((craftOrbs[orbId] ?? 0) <= 1) {
+        setActiveOrbId(null);
+      }
+    }
+  };
+
+  const handleApplyOrbToWeapon = (weaponId: string) => {
+    if (!activeOrbId || !onApplyCraftOrbToWeapon) return;
+    handleOrbResult(activeOrbId, onApplyCraftOrbToWeapon(activeOrbId, weaponId));
+  };
+
+  const handleApplyOrbToSlot = (slotIndex: number, isLocked: boolean) => {
+    if (!activeOrbId) return;
+    if (activeOrbId === 'remove_locked_mod' && isLocked && onApplyCraftOrbToLockedSlot) {
+      handleOrbResult(activeOrbId, onApplyCraftOrbToLockedSlot(activeOrbId, slotIndex));
+      return;
+    }
+    if (activeOrbId === 'lock_upgrade_mod' && !isLocked && onApplyCraftOrbLockUpgrade) {
+      handleOrbResult(activeOrbId, onApplyCraftOrbLockUpgrade(slotIndex));
+      return;
+    }
+    if (
+      (activeOrbId === 'upgrade_mod' || activeOrbId === 'reroll_mod') &&
+      !isLocked &&
+      onApplyCraftOrbToModule
+    ) {
+      const slotted = openSlots[slotIndex];
+      if (!slotted) {
+        setCraftFeedback({ ok: false, message: 'Slot is empty.' });
+        return;
+      }
+      handleOrbResult(
+        activeOrbId,
+        onApplyCraftOrbToModule(activeOrbId, slotted.id, {
+          type: 'open_slot',
+          slotIndex,
+        })
+      );
+      return;
+    }
+    setCraftFeedback({ ok: false, message: 'This Craft Orb cannot target that slot.' });
+  };
+
+  const handleApplyOrbToCargo = (moduleId: string) => {
+    if (!activeOrbId || !onApplyCraftOrbToModule) return;
+    handleOrbResult(
+      activeOrbId,
+      onApplyCraftOrbToModule(activeOrbId, moduleId, { type: 'cargo' })
+    );
+  };
 
   const handleSelectWeapon = (weaponId: string) => {
     setSelectedSlot(null);
@@ -529,11 +639,29 @@ export function HangarModal({
                 </div>
               )}
 
+              <CraftOrbsTray
+                craftOrbs={craftOrbs}
+                activeOrbId={activeOrbId}
+                readOnly={readOnly}
+                showOrbTutorial={showOrbTutorial}
+                onDismissOrbTutorial={onDismissOrbTutorial}
+                onSelectOrb={(orbId) => {
+                  setActiveOrbId(orbId);
+                  setSelectedSlot(null);
+                  setSelectedCargoId(null);
+                  if (orbId) setCraftFeedback(null);
+                }}
+                craftFeedback={craftFeedback}
+                onDismissFeedback={() => setCraftFeedback(null)}
+              />
+
               <WeaponChassisRack
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}
                 readOnly={readOnly}
+                activeOrbId={activeOrbId}
                 onSelectWeapon={handleSelectWeapon}
+                onApplyOrbToWeapon={handleApplyOrbToWeapon}
                 onScrapWeapon={onScrapWeapon}
               />
 
@@ -545,9 +673,11 @@ export function HangarModal({
                 readOnly={readOnly}
                 selectedSlot={selectedSlot}
                 selectedCargoId={selectedCargoId}
+                activeOrbId={activeOrbId}
                 tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
                 inspectedModule={inspectedModule}
                 onSlotClick={handleSlotClick}
+                onApplyOrbToSlot={handleApplyOrbToSlot}
                 onDropOnSlot={handleDropOnSlot}
                 onSetDragPayload={setDragPayload}
                 onQuickEquipModule={onQuickEquipModule}
@@ -566,8 +696,10 @@ export function HangarModal({
                 onChangeFilter={setCargoFilter}
                 readOnly={readOnly}
                 selectedCargoId={selectedCargoId}
+                activeOrbId={activeOrbId}
                 tutorialHighlightModuleId={tutorialHighlightModuleId}
                 onCargoClick={handleCargoClick}
+                onApplyOrbToCargo={handleApplyOrbToCargo}
                 onScrapModule={handleScrapModule}
                 onSetDragPayload={setDragPayload}
                 onHoverModule={setHoveredModule}

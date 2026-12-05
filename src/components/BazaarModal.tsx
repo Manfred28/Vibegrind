@@ -5,6 +5,7 @@ import {
   BazaarOffer,
   BazaarSession,
 } from '../game/bazaar';
+import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import { BazaarSpeechEvent, pickBazaarSpeechLine } from '../game/radioChatter';
 import {
   ModuleItem,
@@ -17,17 +18,20 @@ import {
   BazaarSalvagePanel,
   type SalvageScope,
 } from './bazaar/BazaarSalvagePanel';
+import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { SpeakerPortrait } from './RadioChatterOverlay';
 
 interface BazaarModalProps {
   session: BazaarSession;
   brassScrip: number;
+  activeBountiesCount: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   cargo: ModuleItem[];
   cubeCargo: PowerCubeItem[];
   onBuyOffer: (offerId: string) => void;
+  onBuyWarrant?: () => void;
   onReroll: () => void;
   onScrapWeapon: (weaponId: string) => void;
   onScrapModule: (moduleId: string) => void;
@@ -68,11 +72,13 @@ const GOLD_MOTES: ReadonlyArray<{
 export function BazaarModal({
   session,
   brassScrip,
+  activeBountiesCount,
   weapons,
   equippedWeapon,
   cargo,
   cubeCargo,
   onBuyOffer,
+  onBuyWarrant,
   onReroll,
   onScrapWeapon,
   onScrapModule,
@@ -105,6 +111,18 @@ export function BazaarModal({
     }
     onBuyOffer(offer.id);
     sayBaron(offer.isSpecialDeal ? 'buy_special' : 'buy');
+  };
+
+  const handleBuyWarrant = () => {
+    const warrant = session.warrantOffer;
+    if (!warrant || warrant.purchased || !onBuyWarrant) return;
+    if (activeBountiesCount >= MAX_ACTIVE_BOUNTIES) return;
+    if (brassScrip < warrant.price) {
+      sayBaron('broke');
+      return;
+    }
+    onBuyWarrant();
+    sayBaron('buy_special');
   };
 
   const handleReroll = () => {
@@ -318,15 +336,72 @@ export function BazaarModal({
         {/* MAIN CONTENT: 6-SLOT SHELF OR QUICK SALVAGE */}
         <div className="flex-1 overflow-y-auto hangar-scroll px-4 sm:px-6 py-4">
           {activeTab === 'shelves' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {session.offers.map((offer) => (
-                <BazaarOfferCard
-                  key={offer.id}
-                  offer={offer}
-                  brassScrip={brassScrip}
-                  onBuy={() => handleBuyOffer(offer)}
-                />
-              ))}
+            <div className="space-y-3.5">
+              {session.warrantOffer && onBuyWarrant && (
+                <div className="rounded-lg bg-[#1A1320] border border-rose-500/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <BountySealIcon
+                      variant="standard"
+                      className="w-9 h-9 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-sm font-bold text-[#F4EFE6]">
+                          Sealed Bounty Warrant
+                        </span>
+                        <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
+                          Endless Dark Exclusive · {activeBountiesCount}/{MAX_ACTIVE_BOUNTIES} Active
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
+                        Stamps a one-attempt Bounty Contract onto a random cleared stage.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      session.warrantOffer.purchased ||
+                      activeBountiesCount >= MAX_ACTIVE_BOUNTIES
+                    }
+                    onClick={handleBuyWarrant}
+                    className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                      session.warrantOffer.purchased
+                        ? 'bg-[#1D2432] border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
+                        : activeBountiesCount >= MAX_ACTIVE_BOUNTIES
+                          ? 'bg-[#1D2432] border border-[#334155] text-[#9AA5B8] cursor-not-allowed'
+                          : brassScrip >= session.warrantOffer.price
+                            ? 'bg-rose-600 hover:bg-rose-500 border border-amber-300/60 text-[#FFFBEB] cursor-pointer'
+                            : 'bg-[#261924] border border-rose-500/35 text-rose-200/75 cursor-pointer'
+                    }`}
+                  >
+                    {session.warrantOffer.purchased ? (
+                      <span>Warrant Stamped</span>
+                    ) : activeBountiesCount >= MAX_ACTIVE_BOUNTIES ? (
+                      <span>Max {MAX_ACTIVE_BOUNTIES} Active</span>
+                    ) : (
+                      <>
+                        <span>Buy Warrant</span>
+                        <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
+                          <BrassScripIcon size={13} />
+                          {session.warrantOffer.price.toLocaleString()}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {session.offers.map((offer) => (
+                  <BazaarOfferCard
+                    key={offer.id}
+                    offer={offer}
+                    brassScrip={brassScrip}
+                    onBuy={() => handleBuyOffer(offer)}
+                  />
+                ))}
+              </div>
             </div>
           ) : (
             <BazaarSalvagePanel

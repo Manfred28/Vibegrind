@@ -193,6 +193,7 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
     standard: 0,
     brass: 0,
     ace: 0,
+    warden: 0,
     mythic: 0,
   });
 
@@ -258,6 +259,7 @@ function simulateTightLootEconomy(runs = 10000): LootEconomySimResult {
     standard: denom > 0 ? Number(((counts.standard / denom) * 100).toFixed(1)) : 0,
     brass: denom > 0 ? Number(((counts.brass / denom) * 100).toFixed(1)) : 0,
     ace: denom > 0 ? Number(((counts.ace / denom) * 100).toFixed(1)) : 0,
+    warden: denom > 0 ? Number(((counts.warden / denom) * 100).toFixed(1)) : 0,
     mythic: denom > 0 ? Number(((counts.mythic / denom) * 100).toFixed(1)) : 0,
   });
 

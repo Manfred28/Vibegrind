@@ -19,7 +19,9 @@ export type EnemyBulletStyle =
   | 'void_shard'
   | 'void_orb'
   | 'void_lance'
-  | 'void_star';
+  | 'void_star'
+  | 'gold_coin'
+  | 'bullion_bar';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -41,6 +43,7 @@ export type UnitSpriteKey =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
+  | 'boss_vault_king'
   | 'void_sphynx'
   | 'void_maine_coon'
   | 'void_tuxedo'
@@ -48,7 +51,9 @@ export type UnitSpriteKey =
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
-  | 'loot_relic';
+  | 'loot_relic'
+  | 'loot_craft_orb'
+  | 'loot_warrant_scroll';
 
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
@@ -226,6 +231,12 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotX: 0.5,
     pivotY: 0.52,
   },
+  boss_vault_king: {
+    src: './src/assets/images/boss_vault_king_1796478950483.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.5,
+  },
   loot_weapon: {
     src: './src/assets/images/loot_weapon_crate_1796308246170.jpg',
     maxDim: 160,
@@ -246,6 +257,18 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   loot_relic: {
     src: './src/assets/images/loot_relic_chest_1796308251348.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.5,
+  },
+  loot_craft_orb: {
+    src: './src/assets/images/loot_craft_orb_1796478953223.jpg',
+    maxDim: 160,
+    pivotX: 0.5,
+    pivotY: 0.5,
+  },
+  loot_warrant_scroll: {
+    src: './src/assets/images/loot_warrant_scroll_1796478953783.jpg',
     maxDim: 160,
     pivotX: 0.5,
     pivotY: 0.5,
@@ -1080,6 +1103,18 @@ function traceEnemyShapePath(
   } else if (style === 'magma_glob' || style === 'giant_yarn_ball') {
     ctx.beginPath();
     ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
+  } else if (style === 'gold_coin') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.8, 0, Math.PI * 2);
+  } else if (style === 'bullion_bar') {
+    ctx.beginPath();
+    ctx.moveTo(9.8, -3.4);
+    ctx.lineTo(10.8, 0);
+    ctx.lineTo(9.8, 3.4);
+    ctx.lineTo(-8.8, 4.4);
+    ctx.lineTo(-10.2, 0);
+    ctx.lineTo(-8.8, -4.4);
+    ctx.closePath();
   } else {
     ctx.beginPath();
     ctx.moveTo(8.5, 0);
@@ -1162,6 +1197,15 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0.45, 'rgba(245, 176, 65, 0.56)');
     glow.addColorStop(0.76, 'rgba(168, 85, 247, 0.36)');
     glow.addColorStop(1, 'rgba(88, 28, 135, 0)');
+  } else if (style === 'gold_coin') {
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.96)');
+    glow.addColorStop(0.5, 'rgba(245, 158, 11, 0.52)');
+    glow.addColorStop(1, 'rgba(180, 83, 9, 0)');
+  } else if (style === 'bullion_bar') {
+    glow.addColorStop(0, 'rgba(255, 251, 235, 0.96)');
+    glow.addColorStop(0.48, 'rgba(234, 179, 8, 0.54)');
+    glow.addColorStop(0.76, 'rgba(220, 38, 38, 0.3)');
+    glow.addColorStop(1, 'rgba(120, 53, 15, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
     glow.addColorStop(0.55, 'rgba(225, 29, 72, 0.45)');
@@ -1402,6 +1446,48 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 2.9, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'gold_coin') {
+    // Sovereign antique 24K gold coin with dark ink rim & stamped crown pip
+    const coinGrad = ctx.createRadialGradient(-2, -2, 1, 0, 0, 6.8);
+    coinGrad.addColorStop(0, '#FFFBEB');
+    coinGrad.addColorStop(0.45, '#FDE047');
+    coinGrad.addColorStop(0.85, '#D97706');
+    coinGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = coinGrad;
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1E140A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#FEF3C7';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-2.1, -2.1, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'bullion_bar') {
+    // Tapered 24K Sovereign gold ingot rail-slug with beveled top facet & crimson treasury stamp
+    const barGrad = ctx.createLinearGradient(0, -4.4, 0, 4.4);
+    barGrad.addColorStop(0, '#FEF9C3');
+    barGrad.addColorStop(0.42, '#F5B041');
+    barGrad.addColorStop(1, '#92400E');
+    ctx.fillStyle = barGrad;
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1C140D';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.fillRect(-6.2, -2.0, 12.6, 1.8);
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(-2.2, -1.6, 3.2, 3.2);
   } else {
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
@@ -1474,6 +1560,8 @@ export function createSpriteAtlas(): SpriteAtlas {
     void_orb: bakeEnemyStamp('void_orb', false),
     void_lance: bakeEnemyStamp('void_lance', false),
     void_star: bakeEnemyStamp('void_star', false),
+    gold_coin: bakeEnemyStamp('gold_coin', false),
+    bullion_bar: bakeEnemyStamp('bullion_bar', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -1495,6 +1583,8 @@ export function createSpriteAtlas(): SpriteAtlas {
     void_orb: bakeEnemyStamp('void_orb', true),
     void_lance: bakeEnemyStamp('void_lance', true),
     void_star: bakeEnemyStamp('void_star', true),
+    gold_coin: bakeEnemyStamp('gold_coin', true),
+    bullion_bar: bakeEnemyStamp('bullion_bar', true),
   };
 
   const units = createUnitSprites();

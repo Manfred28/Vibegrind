@@ -8,6 +8,8 @@ import {
 import type { InputSnapshotView } from './inputController';
 import {
   renderAimReticle,
+  renderAmbushBaronHarasser,
+  renderBountyCrosswind,
   renderCrackedBaron,
   renderSkyArena,
   renderTouchSticks,
@@ -31,6 +33,7 @@ import {
   renderEnemyHooks,
   renderLavaFissures,
   renderRuneSeals,
+  renderVolatileBlasts,
   renderWebSlowZones,
 } from './rendering/hazardsRenderer';
 import {
@@ -91,9 +94,11 @@ export function renderGameWorld(
   ctx.clip();
 
   renderSkyArena(ctx, world, biome, atlas);
+  renderBountyCrosswind(ctx, world);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
   renderLavaFissures(ctx, world);
   renderRuneSeals(ctx, world);
+  renderVolatileBlasts(ctx, world);
   renderWebSlowZones(ctx, world);
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
@@ -101,6 +106,7 @@ export function renderGameWorld(
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
+  renderAmbushBaronHarasser(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);

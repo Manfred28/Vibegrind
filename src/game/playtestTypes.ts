@@ -11,7 +11,10 @@ export type PlaytestAnomalyFlag =
   | 'LOOT_DROUGHT'
   | 'WEAPON_ILVL_VIOLATION'
   | 'WAVE_EVENT_OVERFLOW'
-  | 'DPS_MODEL_DRIFT';
+  | 'DPS_MODEL_DRIFT'
+  | 'BOUNTY'
+  | 'BOUNTY_DOUBLE_BOSS'
+  | 'BOUNTY_BARON_AMBUSH';
 
 export interface StageDropTelemetry {
   id: number;

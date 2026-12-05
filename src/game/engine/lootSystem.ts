@@ -21,12 +21,13 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../engineState';
+import { CRAFT_ORB_META } from '../craftOrbs';
 import {
   getEnemyLevel,
   RarityRollSource,
   rollStageDropItemLevel,
 } from '../progression';
-import { RARITY_META, Rarity } from '../types';
+import { CraftOrbId, RARITY_META, Rarity } from '../types';
 
 export function spawnScriptedTutorialModule(
   world: EngineWorldState,
@@ -143,22 +144,30 @@ export function spawnPhysicalLoot(
   const areaCap = world.activeStage?.areaLevel ?? itemLevel;
   const dropId = world.nextLootId++;
 
+  const wardenChanceBoost =
+    world.activeBounty?.scaling.wardenChanceBoost ??
+    (world.activeStage?.isEndlessDark ? 0.025 : 0);
+
   if (kind === 'weapon') {
     world.dropsSinceWeapon = 0;
     world.stageWeaponsSpawned += 1;
-    // Campaign Acts 1–4 strictly cap weapons at areaLevel; Endless Dark permits ±2 variance (capped at Lv 90)
-    const weaponAreaCap = world.activeStage?.isEndlessDark
-      ? Math.min(90, areaCap + 2)
-      : areaCap;
+    // Active Bounties permit top iLvl up to scaling.lootMaxIlvl (decently beyond Endless Dark Lv for B/A/S-tier).
+    // Campaign Acts 1–4 strictly cap weapons at areaLevel; Endless Dark permits ±2 variance (capped at Lv 90).
+    const weaponAreaCap = world.activeBounty
+      ? world.activeBounty.scaling.lootMaxIlvl
+      : world.activeStage?.isEndlessDark
+        ? Math.min(90, areaCap + 2)
+        : areaCap;
     const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
     const weapon = rollWeaponDrop(
       clampedWeaponLevel,
       source,
       minRarity,
       luckBoost,
-      allowedModules
+      allowedModules,
+      wardenChanceBoost
     );
-    if (weapon.itemLevel > weaponAreaCap) {
+    if (!world.activeBounty && weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
     }
     world.stageDropsSpawned.push({
@@ -185,7 +194,13 @@ export function spawnPhysicalLoot(
     });
   } else if (kind === 'cube') {
     world.dropsSinceWeapon += 1;
-    const cube = rollPowerCubeDrop(itemLevel, source, minRarity, luckBoost);
+    const cube = rollPowerCubeDrop(
+      itemLevel,
+      source,
+      minRarity,
+      luckBoost,
+      wardenChanceBoost
+    );
     world.stageDropsSpawned.push({
       id: dropId,
       kind: 'cube',
@@ -252,7 +267,8 @@ export function spawnPhysicalLoot(
       luckBoost,
       allowedModules,
       forcedModuleKind,
-      moduleKindBias
+      moduleKindBias,
+      wardenChanceBoost
     );
     world.moduleDropsSinceProjectile =
       module.kind === 'projectile' ? 0 : world.moduleDropsSinceProjectile + 1;
@@ -335,6 +351,65 @@ export function spawnModifierBonusCrate(
   spawnFloatingText(world, x, y - 24, label, '#34D399', 1.25);
 }
 
+/** Spawns a rare physical Craft Orb pickup on the sky canvas (escrowed during Bounty runs). */
+export function spawnCraftOrbDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  craftOrbId: CraftOrbId
+): void {
+  const cx = Math.max(60, Math.min(WORLD_W - 60, x));
+  const cy = Math.max(60, Math.min(WORLD_H - 60, y));
+  const meta = CRAFT_ORB_META[craftOrbId];
+  const driftAngle = Math.random() * Math.PI * 2;
+  const dropId = world.nextLootId++;
+
+  world.lootDrops.push({
+    id: dropId,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * 11,
+    vy: Math.sin(driftAngle) * 11,
+    age: 0,
+    maxAge: 34,
+    kind: 'orb',
+    rarity: meta.rarity,
+    label: meta.name,
+    craftOrbId,
+  });
+
+  spawnFloatingText(world, cx, cy - 26, `CRAFT ORB: ${meta.name.toUpperCase()}!`, meta.accentHex, 1.22);
+  spawnExplosionParticles(world, cx, cy, meta.accentHex, 18);
+}
+
+/** Spawns a glowing crimson-and-brass Bounty Warrant tube on the sky canvas (Endless Dark only). */
+export function spawnBountyWarrantDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number
+): void {
+  const cx = Math.max(64, Math.min(WORLD_W - 64, x));
+  const cy = Math.max(64, Math.min(WORLD_H - 64, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  const dropId = world.nextLootId++;
+
+  world.lootDrops.push({
+    id: dropId,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * 10,
+    vy: Math.sin(driftAngle) * 10,
+    age: 0,
+    maxAge: 36,
+    kind: 'warrant',
+    rarity: 'warden',
+    label: 'Bounty Warrant',
+  });
+
+  spawnFloatingText(world, cx, cy - 28, 'BOUNTY WARRANT DROPPED!', '#FB7185', 1.28);
+  spawnExplosionParticles(world, cx, cy, '#E11D48', 20);
+}
+
 /**
  * Updates drifting physical loot drops and resolves player scooping.
  * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
@@ -369,32 +444,64 @@ export function updateLootDrops(
       const tracked = world.stageDropsSpawned.find((d) => d.id === drop.id);
       if (tracked) tracked.collected = true;
       world.score +=
-        drop.kind === 'relic' ? 250 : drop.kind === 'weapon' ? 150 : 65;
-      soundEngine.playLootPickup(
-        drop.rarity,
-        drop.kind === 'weapon' || drop.kind === 'relic'
-      );
+        drop.kind === 'warrant'
+          ? 400
+          : drop.kind === 'orb'
+            ? 320
+            : drop.kind === 'relic'
+              ? 250
+              : drop.kind === 'weapon'
+                ? 150
+                : 65;
+
+      if (drop.kind === 'warrant') {
+        soundEngine.playWarrantStamp();
+      } else if (drop.kind === 'orb') {
+        soundEngine.playCraftOrbStrike();
+      } else {
+        soundEngine.playLootPickup(
+          drop.rarity,
+          drop.kind === 'weapon' || drop.kind === 'relic'
+        );
+      }
 
       const meta = RARITY_META[drop.rarity];
+      const inBounty = Boolean(world.activeBounty);
+      const escrowTag = inBounty && drop.kind !== 'warrant' ? ' [ESCROW]' : '';
       const prefix =
-        drop.kind === 'weapon'
-          ? 'WEAPON: '
-          : drop.kind === 'relic'
-            ? 'RELIC: '
-            : drop.kind === 'cube'
-              ? 'CUBE: '
-              : '+ ';
+        drop.kind === 'warrant'
+          ? 'WARRANT: '
+          : drop.kind === 'orb'
+            ? 'ORB: '
+            : drop.kind === 'weapon'
+              ? 'WEAPON: '
+              : drop.kind === 'relic'
+                ? 'RELIC: '
+                : drop.kind === 'cube'
+                  ? 'CUBE: '
+                  : '+ ';
       const levelSuffix =
         drop.itemLevel !== undefined ? ` (iLvl ${drop.itemLevel})` : '';
+      const textColor =
+        drop.kind === 'warrant'
+          ? '#FB7185'
+          : drop.kind === 'orb' && drop.craftOrbId
+            ? CRAFT_ORB_META[drop.craftOrbId].accentHex
+            : meta.hex;
       spawnFloatingText(
         world,
         drop.x,
         drop.y - 12,
-        `${prefix}${drop.label}${levelSuffix}`,
-        meta.hex,
-        drop.kind === 'weapon' || drop.kind === 'relic' ? 1.15 : 1.0
+        `${prefix}${drop.label}${levelSuffix}${escrowTag}`,
+        textColor,
+        drop.kind === 'weapon' ||
+          drop.kind === 'relic' ||
+          drop.kind === 'orb' ||
+          drop.kind === 'warrant'
+          ? 1.18
+          : 1.0
       );
-      spawnExplosionParticles(world, drop.x, drop.y, meta.hex, 12);
+      spawnExplosionParticles(world, drop.x, drop.y, textColor, 14);
 
       if (drop.kind === 'weapon' && drop.weapon) {
         onLootCollected({ kind: 'weapon', weapon: drop.weapon });
@@ -403,8 +510,14 @@ export function updateLootDrops(
       } else if (drop.kind === 'cube' && drop.cube) {
         onLootCollected({ kind: 'cube', cube: drop.cube });
       } else if (drop.kind === 'relic' && drop.relic) {
-        world.ownedRelicIds.add(drop.relic.relicId);
+        if (!inBounty) {
+          world.ownedRelicIds.add(drop.relic.relicId);
+        }
         onLootCollected({ kind: 'relic', relic: drop.relic });
+      } else if (drop.kind === 'orb' && drop.craftOrbId) {
+        onLootCollected({ kind: 'orb', craftOrbId: drop.craftOrbId });
+      } else if (drop.kind === 'warrant') {
+        onLootCollected({ kind: 'warrant' });
       }
     }
   }

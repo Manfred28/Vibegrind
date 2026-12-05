@@ -2,12 +2,19 @@ import { soundEngine } from './audio';
 import { getBaronKillPurse } from './bazaar';
 import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
 import {
+  BOUNTY_MUTATORS,
+  getBountyCombatOrbDropChance,
+  getPrimaryBossKindForStage,
+  rollBountyDropItemLevel,
+} from './bounties';
+import {
   getEndlessDarkStratum,
   getStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
   StageConfig,
 } from './campaign';
+import { rollRandomCraftOrb } from './craftOrbs';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
   computeArmorMitigation,
@@ -29,9 +36,11 @@ import {
   updateEnemyHooks,
   updateLavaFissures,
   updateRuneSeals,
+  updateVolatileBlasts,
   updateWebSlowZones,
 } from './engine/hazardsSystem';
 import {
+  spawnCraftOrbDrop,
   spawnModifierBonusCrate,
   spawnPhysicalLoot,
   spawnScriptedDefenseCubes,
@@ -48,6 +57,7 @@ import {
   clearWorldPools,
   CollectedLootPayload,
   createInitialWorldState,
+  ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
   EngineCallbacks,
@@ -56,6 +66,7 @@ import {
   rebuildEnemySpatialGrid,
   SpawnEdge,
   spawnBlastRing,
+  spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFloatingText,
   spawnParticle,
@@ -85,6 +96,8 @@ import { isActBossKind } from './radioChatter';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
+  BountyContract,
+  BountyRunScaling,
   CastPlan,
   CompiledDefenseProfile,
   RelicId,
@@ -276,18 +289,38 @@ export class WinghoundEngine {
     this.world.baronDryStagesInAct = { ...dryStagesInAct };
   }
 
+  public syncBountyEscrowCounts(
+    escrowItemCount: number,
+    escrowOrbCount: number,
+    escrowScrip: number
+  ): void {
+    if (!this.world.activeBounty) return;
+    this.world.activeBounty.escrowItemCount = escrowItemCount;
+    this.world.activeBounty.escrowOrbCount = escrowOrbCount;
+    this.world.activeBounty.escrowScrip = escrowScrip;
+    if (this.running) {
+      this.emitHudSnapshot();
+    }
+  }
+
   public startStage(
     stage: StageConfig,
     plan: CastPlan,
     defenseProfile?: CompiledDefenseProfile,
     ownedRelics?: RelicId[],
     baronHistory?: { seenInActs: number[]; dryStagesInAct: Record<number, number> },
-    options?: { startAtFinaleWave?: boolean }
+    options?: {
+      startAtFinaleWave?: boolean;
+      activeBounty?: { contract: BountyContract; scaling: BountyRunScaling };
+    }
   ): void {
     const w = this.world;
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
     w.activeStage = stage;
-    w.allowedModuleIds = getUnlockedModuleIdsForAct(stage.actNumber);
+    // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
+    w.allowedModuleIds = options?.activeBounty
+      ? getUnlockedModuleIdsForAct(5)
+      : getUnlockedModuleIdsForAct(stage.actNumber);
     w.biomeRegularKinds = this.biome.regularEnemyKinds;
     w.totalStageWaves = stage.totalWaves;
     if (baronHistory) {
@@ -379,6 +412,26 @@ export class WinghoundEngine {
     w.stageDropsSpawned = [];
     w.stageWeaponIlvlViolation = false;
     w.mobTelegraphStaggerTimer = 0;
+    w.activeBounty = options?.activeBounty
+      ? {
+          contract: options.activeBounty.contract,
+          scaling: options.activeBounty.scaling,
+          escrowItemCount: 0,
+          escrowOrbCount: 0,
+          escrowScrip: 0,
+        }
+      : null;
+    w.crosswindTimer = 0;
+    w.crosswindDir = 0;
+    w.crosswindStrength = 0;
+    w.volatileBlasts = [];
+    w.ambushBaron = null;
+    w.doubleBossSpecialStaggerTimer = 0;
+    w.warrantDropContext = {
+      eligible: false,
+      stagesSinceWarrant: 0,
+      droppedThisRun: false,
+    };
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -612,19 +665,71 @@ export class WinghoundEngine {
     w.lavaFissures = [];
     w.runeSeals = [];
     w.activeHooks = [];
+    w.volatileBlasts = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
     const totalWaves = stage.totalWaves;
-    const areaLevel = stage.areaLevel;
+    const bounty = w.activeBounty;
+    const areaLevel = bounty ? bounty.scaling.enemyLevel : stage.areaLevel;
     const isFinaleWave = waveNum >= totalWaves;
+
+    // Baron Ambush harasser patrols pre-finale waves, then bows out when Grand Sovereign Bullion arrives
+    if (bounty && bounty.contract.variant === 'baron_ambush' && !isFinaleWave) {
+      w.ambushBaron = {
+        active: true,
+        x: WORLD_W * 0.5,
+        y: 66,
+        dir: waveNum % 2 === 0 ? -1 : 1,
+        fireCooldown: 2.2,
+        phase: 0,
+      };
+    } else {
+      w.ambushBaron = null;
+    }
 
     if (isFinaleWave) {
       w.activeWaveModifier = null;
       soundEngine.playBossHorn();
       const escortKind = this.biome.regularEnemyKinds[0];
 
-      if (stage.isBossStage) {
+      if (bounty && bounty.contract.variant === 'baron_ambush') {
+        w.waveBannerText = `Grand Sovereign Bullion · Lv ${areaLevel}`;
+        w.waveBannerTimer = 3.0;
+        w.waveSpawnQueue.push({
+          kind: 'boss_vault_king',
+          delay: 0.9,
+        });
+      } else if (bounty && bounty.contract.variant === 'double_boss') {
+        const primaryBoss = getPrimaryBossKindForStage(stage.id);
+        const companionBoss = bounty.contract.companionBossKind ?? 'boss_nyx_void';
+        const evoTier = Math.min(
+          5,
+          Math.max(1, Math.ceil((areaLevel - 40) / 10))
+        ) as 1 | 2 | 3 | 4 | 5;
+        w.waveBannerText = `Twin-Crown Bounty · Dual Bosses (Lv ${areaLevel})`;
+        w.waveBannerTimer = 3.2;
+        this.spawnEnemy(
+          primaryBoss,
+          false,
+          'top',
+          { x: WORLD_W * 0.33, y: -115 },
+          false,
+          undefined,
+          false,
+          primaryBoss === 'boss_nyx_void' ? evoTier : undefined
+        );
+        this.spawnEnemy(
+          companionBoss,
+          false,
+          'top',
+          { x: WORLD_W * 0.67, y: -115 },
+          false,
+          undefined,
+          false,
+          companionBoss === 'boss_nyx_void' ? evoTier : undefined
+        );
+      } else if (stage.isBossStage) {
         w.waveBannerText = `${stage.finaleName} · Lv ${areaLevel}`;
         w.waveBannerTimer = 2.8;
         w.waveSpawnQueue.push({
@@ -651,23 +756,33 @@ export class WinghoundEngine {
       return;
     }
 
-    const modifier = rollWaveModifier(
-      waveNum,
-      w.lastWaveModifierId,
-      w.campaignModifierCount,
-      totalWaves,
-      stage.actNumber,
-      w.stageModifierTriggered,
-      {
-        stageIndex: stage.stageIndex,
-        seenInAct: w.baronSeenInActs.includes(stage.actNumber),
-        dryStagesInAct: w.baronDryStagesInAct[stage.actNumber] ?? 0,
-      }
-    );
+    // Active Bounties replace random Sky Events with their single permanent mutator
+    const modifier = bounty
+      ? null
+      : rollWaveModifier(
+          waveNum,
+          w.lastWaveModifierId,
+          w.campaignModifierCount,
+          totalWaves,
+          stage.actNumber,
+          w.stageModifierTriggered,
+          {
+            stageIndex: stage.stageIndex,
+            seenInAct: w.baronSeenInActs.includes(stage.actNumber),
+            dryStagesInAct: w.baronDryStagesInAct[stage.actNumber] ?? 0,
+          }
+        );
     w.activeWaveModifier = modifier;
     const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
 
-    if (modifier && modHandler) {
+    if (bounty) {
+      const mut = BOUNTY_MUTATORS[bounty.contract.mutatorId];
+      w.waveBannerText = `BOUNTY · Wave ${waveNum}/${totalWaves} · ${mut.name} (Lv ${areaLevel})`;
+      w.waveBannerTimer = waveNum === 1 ? 3.2 : 2.1;
+      if (waveNum === 1) {
+        soundEngine.playWarrantStamp();
+      }
+    } else if (modifier && modHandler) {
       w.lastWaveModifierId = modifier.id;
       w.campaignModifierCount += 1;
       w.stageModifierTriggered = true;
@@ -691,16 +806,27 @@ export class WinghoundEngine {
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
     const rawBase = baseCount + stageDensityBonus;
 
+    const bountyCountMult =
+      bounty?.contract.mutatorId === 'swarm'
+        ? 1.25
+        : bounty?.contract.mutatorId === 'ace_squadron'
+          ? 1.1
+          : 1.0;
+    const bountyDelayMult =
+      bounty?.contract.mutatorId === 'swarm' ? 0.88 : 1.0;
+
     const scaledCount = Math.min(
       25,
       Math.max(
         rawBase,
-        Math.round(rawBase * (modifier ? modifier.enemyCountMult : 1.0))
+        Math.round(rawBase * (modifier ? modifier.enemyCountMult : bountyCountMult))
       )
     );
     const scaledDelay = Math.max(
       0.34,
-      delayBase * stageDelayMult * (modifier ? modifier.spawnDelayMult : 1.0)
+      delayBase *
+        stageDelayMult *
+        (modifier ? modifier.spawnDelayMult : bountyDelayMult)
     );
 
     let eliteIndices: Set<number>;
@@ -708,11 +834,16 @@ export class WinghoundEngine {
       eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
     } else {
       eliteIndices = new Set<number>();
-      if (waveNum >= 2 || stage.isBossStage) {
+      if (waveNum >= 2 || stage.isBossStage || Boolean(bounty)) {
         eliteIndices.add(scaledCount - 1);
       }
-      if (stage.isBossStage && waveNum >= 3 && scaledCount >= 6) {
+      if ((stage.isBossStage && waveNum >= 3 && scaledCount >= 6) || Boolean(bounty)) {
         eliteIndices.add(Math.floor(scaledCount * 0.5));
+      }
+      // Permanent Ace Escort Detail mutator adds extra veteran elites every wave
+      if (bounty?.contract.mutatorId === 'ace_squadron') {
+        eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.25)));
+        eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.78)));
       }
     }
 
@@ -731,6 +862,8 @@ export class WinghoundEngine {
     const t2Stride = darkStratum && darkStratum.t2MixRatio >= 0.45 ? 2 : 3;
     let t2PackCursor = waveNum % Math.max(1, fixedT2Pack.length);
 
+    const swarmEdges: SpawnEdge[] = ['top', 'left', 'right', 'bottom'];
+
     for (let i = 0; i < scaledCount; i += 1) {
       let kind: EnemyKind;
       let isTier2 = false;
@@ -741,12 +874,17 @@ export class WinghoundEngine {
       } else {
         kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
       }
+      const pickedEdge: SpawnEdge = modHandler?.pickSpawnEdge
+        ? modHandler.pickSpawnEdge()
+        : bounty?.contract.mutatorId === 'swarm'
+          ? swarmEdges[(i + waveNum) % swarmEdges.length]
+          : 'top';
       w.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.5 : scaledDelay,
         isElite: eliteIndices.has(i),
         isTier2,
-        edge: modHandler?.pickSpawnEdge ? modHandler.pickSpawnEdge() : 'top',
+        edge: pickedEdge,
       });
     }
   }
@@ -764,14 +902,21 @@ export class WinghoundEngine {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
     const level =
-      w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, isElite, handler.isBoss);
+      w.activeBounty?.scaling.enemyLevel ??
+      w.activeStage?.areaLevel ??
+      getEnemyLevel(w.wave, isElite, handler.isBoss);
     const init = handler.initSpawn({ world: w, edge, forcedPos });
 
-    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss, isTier2);
+    const baseHp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss, isTier2);
+    // Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
+    const hp =
+      w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
+        ? Math.max(1, Math.round(baseHp * 0.72))
+        : baseHp;
     const modDropMult =
       handler.usesFixedDropChance || isMiniboss
         ? 1.0
-        : (w.activeWaveModifier?.dropChanceMult ?? 1.0);
+        : (w.activeWaveModifier?.dropChanceMult ?? (w.activeBounty ? 1.15 : 1.0));
     const densityScale =
       handler.usesFixedDropChance || isMiniboss ? 1.0 : getWaveDropDensityScale(w.wave);
     const dropChance = Math.min(
@@ -846,6 +991,9 @@ export class WinghoundEngine {
     if (w.mobTelegraphStaggerTimer > 0) {
       w.mobTelegraphStaggerTimer = Math.max(0, w.mobTelegraphStaggerTimer - dt);
     }
+    if (w.doubleBossSpecialStaggerTimer > 0) {
+      w.doubleBossSpecialStaggerTimer = Math.max(0, w.doubleBossSpecialStaggerTimer - dt);
+    }
     w.spawnsThisFrame = 0;
 
     if (w.shakeMagnitude > 0) {
@@ -868,6 +1016,7 @@ export class WinghoundEngine {
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
     this.getActiveModifierHandler()?.update(this.modifierCtx, dt);
+    this.updateBountyRuntime(dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
     updateEnemyHooks(w, dt, this.damagePlayerBound);
@@ -877,6 +1026,7 @@ export class WinghoundEngine {
     updateBossBeams(w, dt, this.damagePlayerBound);
     updateLavaFissures(w, dt, this.damagePlayerBound);
     updateRuneSeals(w, dt, this.damagePlayerBound);
+    updateVolatileBlasts(w, dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
     updateParticles(w, dt);
@@ -1039,6 +1189,112 @@ export class WinghoundEngine {
         Math.random() < 0.55 ? '#FDE047' : '#F5B041',
         0.95
       );
+    }
+  }
+
+  private updateBountyRuntime(dt: number): void {
+    const w = this.world;
+    const bounty = w.activeBounty;
+    if (!bounty) return;
+
+    const mutatorId = bounty.contract.mutatorId;
+    const p = w.player;
+
+    // 1. High-Altitude Crosswind: rhythmic lateral wind gusts with visual air-streaks
+    if (mutatorId === 'crosswind') {
+      w.crosswindTimer += dt;
+      const cycle = 5.5;
+      const phase = w.crosswindTimer % cycle;
+      const cycleIdx = Math.floor(w.crosswindTimer / cycle);
+      if (phase < 3.2) {
+        w.crosswindDir = cycleIdx % 2 === 0 ? 1 : -1;
+        // Smooth bell-curve gust envelope
+        const env = Math.sin((phase / 3.2) * Math.PI);
+        w.crosswindStrength = env;
+        const pushSpeed = 118 * env * w.crosswindDir;
+        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + pushSpeed * dt));
+      } else {
+        w.crosswindDir = 0;
+        w.crosswindStrength = 0;
+      }
+    }
+
+    // 2. Continuous Flak Barrage: persistent telegraphed flak shells across all Bounty waves
+    if (mutatorId === 'flak_barrage' && w.enemies.length > 0 && w.bossLootWindowSec <= 0) {
+      w.flakCooldown -= dt;
+      const isFinale = w.wave >= w.totalStageWaves;
+      if (w.flakCooldown <= 0 && w.flakZones.length < 4) {
+        w.flakCooldown = isFinale ? 3.8 : 2.3;
+        const fx = Math.max(92, Math.min(WORLD_W - 92, p.x + p.vx * 0.42 + (Math.random() - 0.5) * 140));
+        const fy = Math.max(115, Math.min(WORLD_H - 85, p.y + p.vy * 0.35 + (Math.random() - 0.5) * 110));
+        w.flakZones.push({
+          x: fx,
+          y: fy,
+          radius: 70,
+          age: 0,
+          duration: 1.4,
+        });
+      }
+      for (let i = w.flakZones.length - 1; i >= 0; i -= 1) {
+        const z = w.flakZones[i];
+        z.age += dt;
+        if (z.age >= z.duration) {
+          w.flakZones.splice(i, 1);
+          spawnBlastRing(w, z.x, z.y, z.radius, '#F59E0B', false);
+          spawnExplosionParticles(w, z.x, z.y, '#FBBF24', 12);
+          soundEngine.playAirburstPop();
+          w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.0);
+          if (p.invulnTimer <= 0) {
+            const dx = p.x - z.x;
+            const dy = p.y - z.y;
+            const hitR = z.radius + PLAYER_HITBOX_RADIUS;
+            if (dx * dx + dy * dy <= hitR * hitR) {
+              const atk = getScaledEnemyAttack(
+                'body_collision',
+                bounty.scaling.enemyLevel,
+                false
+              );
+              this.damagePlayer(atk.damage, atk.accuracy, true, false, 'bounty_flak');
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Gilded Baron Ambush Harasser: invulnerable Baron patrols top sky tossing coin salvos
+    const baron = w.ambushBaron;
+    if (baron && baron.active && w.enemies.length > 0 && w.bossLootWindowSec <= 0) {
+      baron.phase += dt;
+      baron.x += baron.dir * 125 * dt;
+      if (baron.x < 135) {
+        baron.x = 135;
+        baron.dir = 1;
+      } else if (baron.x > WORLD_W - 135) {
+        baron.x = WORLD_W - 135;
+        baron.dir = -1;
+      }
+      baron.y = 64 + Math.sin(baron.phase * 2.4) * 8;
+      baron.fireCooldown -= dt;
+      if (baron.fireCooldown <= 0) {
+        baron.fireCooldown = 2.85;
+        const aim = Math.atan2(p.y - baron.y, p.x - baron.x);
+        const coinAtk = getScaledEnemyAttack('vault_coin', bounty.scaling.enemyLevel);
+        for (const off of [-0.24, 0, 0.24]) {
+          spawnEnemyBullet(
+            w,
+            baron.x,
+            baron.y + 18,
+            aim + off,
+            205,
+            ENEMY_BULLET_RADII.gold_coin,
+            'gold_coin',
+            coinAtk,
+            4.5
+          );
+        }
+        soundEngine.playCoinClink();
+        spawnExplosionParticles(w, baron.x, baron.y + 14, '#FDE047', 6);
+      }
     }
   }
 
@@ -1299,12 +1555,43 @@ export class WinghoundEngine {
       });
     }
 
+    // Volatile Elites Bounty mutator: slain Elites drop a telegraphed crimson blast ring
+    if (
+      w.activeBounty?.contract.mutatorId === 'volatile_elites' &&
+      e.isElite &&
+      !handler.isBoss
+    ) {
+      const blastAtk = getScaledEnemyAttack('body_collision', e.level, true);
+      w.volatileBlasts.push({
+        x: e.x,
+        y: e.y,
+        radius: 78,
+        age: 0,
+        duration: 0.85,
+        damage: Math.round(blastAtk.damage * 1.15),
+        accuracy: blastAtk.accuracy,
+      });
+    }
+
+    // Rare physical Craft Orb drop during Bounty runs (escrowed on pickup)
+    if (w.activeBounty && (handler.isBoss || e.isElite || e.isMiniboss)) {
+      const orbSource = handler.isBoss || e.isMiniboss ? 'boss' : 'elite';
+      const orbChance = getBountyCombatOrbDropChance(
+        orbSource,
+        w.activeBounty.contract.variant
+      );
+      if (orbChance > 0 && Math.random() < orbChance) {
+        spawnCraftOrbDrop(w, e.x + 18, e.y - 12, rollRandomCraftOrb());
+      }
+    }
+
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
       return;
     }
 
     // Guaranteed scripted Wave 1 drop on Stage 1-1 (persists even if player skips tutorial hints)
     if (
+      !w.activeBounty &&
       w.activeStage?.id === 'act1-1' &&
       w.wave === 1 &&
       !w.scriptedTutorialDropSpawned &&
@@ -1317,6 +1604,7 @@ export class WinghoundEngine {
 
     // Guaranteed scripted Wave 1 Power Cube synergy pair on Stage 1-2 for the Defense Bay tutorial
     if (
+      !w.activeBounty &&
       w.activeStage?.id === 'act1-2' &&
       w.wave === 1 &&
       !w.scriptedDefenseDropSpawned &&
@@ -1327,7 +1615,7 @@ export class WinghoundEngine {
       return;
     }
 
-    const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
+    const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? (w.activeBounty ? 0.15 : 0);
     const stageDiminish = getStageDropDiminishingMult(w.stageRegularDropsSpawned);
     const effectiveDropChance = e.dropChance * stageDiminish;
     const bias = w.activeStage?.dropBias ?? 'boss';
@@ -1339,17 +1627,19 @@ export class WinghoundEngine {
         w.waveRegularDropsSpawned += 1;
         w.stageRegularDropsSpawned += 1;
         const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
-        const dropLevel = w.activeStage
-          ? rollStageDropItemLevel(
-              w.activeStage.actNumber,
-              w.activeStage.stageIndex,
-              e.level,
-              dropKind,
-              'elite',
-              false,
-              Boolean(w.activeStage.isEndlessDark)
-            )
-          : e.level;
+        const dropLevel = w.activeBounty
+          ? rollBountyDropItemLevel(w.activeBounty.scaling, 'elite', false)
+          : w.activeStage
+            ? rollStageDropItemLevel(
+                w.activeStage.actNumber,
+                w.activeStage.stageIndex,
+                e.level,
+                dropKind,
+                'elite',
+                false,
+                Boolean(w.activeStage.isEndlessDark)
+              )
+            : e.level;
         spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
       }
       return;
@@ -1359,17 +1649,19 @@ export class WinghoundEngine {
       w.waveRegularDropsSpawned += 1;
       w.stageRegularDropsSpawned += 1;
       const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
-      const dropLevel = w.activeStage
-        ? rollStageDropItemLevel(
-            w.activeStage.actNumber,
-            w.activeStage.stageIndex,
-            e.level,
-            dropKind,
-            'regular',
-            false,
-            Boolean(w.activeStage.isEndlessDark)
-          )
-        : e.level;
+      const dropLevel = w.activeBounty
+        ? rollBountyDropItemLevel(w.activeBounty.scaling, 'regular', false)
+        : w.activeStage
+          ? rollStageDropItemLevel(
+              w.activeStage.actNumber,
+              w.activeStage.stageIndex,
+              e.level,
+              dropKind,
+              'regular',
+              false,
+              Boolean(w.activeStage.isEndlessDark)
+            )
+          : e.level;
       spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);
     }
   }
@@ -1516,18 +1808,41 @@ export class WinghoundEngine {
     }
   }
 
+  private resolveBossDisplayName(e: EnemyUnit): string {
+    if (e.isMiniboss) {
+      return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
+    }
+    if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
+    if (e.kind === 'boss_zeppelin') return 'Baron von Whiskers';
+    if (e.kind === 'boss_arachne') return 'Arachne von Silk';
+    if (e.kind === 'boss_ignis') return 'Ignis von Vulcan';
+    if (e.kind === 'boss_purrdition') return 'Lord Purr-dition';
+    if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
+    return this.world.activeStage?.finaleName ?? this.biome.bossName;
+  }
+
   /**
    * Strictly physical loot collection — delegated to lootSystem.updateLootDrops.
    */
   private emitHudSnapshot(): void {
     const w = this.world;
     const p = w.player;
-    const bossEntity = w.enemies.find(
+    const bossEntities = w.enemies.filter(
       (e) => ENEMY_ARCHETYPES[e.kind].isBoss || e.isMiniboss
     );
+    const bossSnapshots = bossEntities.map((b) => ({
+      name: this.resolveBossDisplayName(b),
+      level: b.level,
+      hp: Math.max(0, b.hp),
+      maxHp: b.maxHp,
+      phase: b.phase,
+      isMiniboss: Boolean(b.isMiniboss),
+    }));
     const stage = w.activeStage;
     const waveEnemyLevel =
-      stage?.areaLevel ?? getEnemyLevel(w.wave, false, false);
+      w.activeBounty?.scaling.enemyLevel ??
+      stage?.areaLevel ??
+      getEnemyLevel(w.wave, false, false);
     const refAtk = getScaledEnemyAttack('tabby_pellet', waveEnemyLevel);
     const lightMit = computeArmorMitigation(
       w.defenseProfile.armor,
@@ -1540,6 +1855,9 @@ export class WinghoundEngine {
       w.defenseProfile.evasionCap
     );
     const modHandler = this.getActiveModifierHandler();
+    const bountyMutator = w.activeBounty
+      ? BOUNTY_MUTATORS[w.activeBounty.contract.mutatorId]
+      : null;
 
     this.callbacks.onHudUpdate({
       hp: Math.ceil(p.hp),
@@ -1580,21 +1898,26 @@ export class WinghoundEngine {
         ? p.castBlockCursor % Math.max(1, w.castPlan.blocks.length)
         : 0,
       dropsOnField: w.lootDrops.length,
-      boss: bossEntity
-        ? {
-            name: bossEntity.isMiniboss
-              ? (bossEntity.minibossName ?? stage?.finaleName ?? 'Miniboss')
-              : (stage?.finaleName ?? this.biome.bossName),
-            level: bossEntity.level,
-            hp: Math.max(0, bossEntity.hp),
-            maxHp: bossEntity.maxHp,
-            phase: bossEntity.phase,
-            isMiniboss: Boolean(bossEntity.isMiniboss),
-          }
-        : null,
+      boss: bossSnapshots[0] ?? null,
+      bosses: bossSnapshots.length > 0 ? bossSnapshots : undefined,
       waveModifier:
         modHandler && !modHandler.shouldHideHud?.(w)
           ? modHandler.getHudInfo(w)
+          : null,
+      bountyInfo:
+        w.activeBounty && bountyMutator
+          ? {
+              variant: w.activeBounty.contract.variant,
+              mutatorId: w.activeBounty.contract.mutatorId,
+              mutatorName: bountyMutator.name,
+              mutatorShortRule: bountyMutator.shortRule,
+              accentHex: bountyMutator.accentHex,
+              escrowItemCount: w.activeBounty.escrowItemCount,
+              escrowOrbCount: w.activeBounty.escrowOrbCount,
+              escrowScrip: w.activeBounty.escrowScrip,
+              scaledLevel: w.activeBounty.scaling.enemyLevel,
+              baronAmbushActive: w.activeBounty.contract.variant === 'baron_ambush',
+            }
           : null,
       bossLootWindowSec: w.bossLootWindowSec,
       waveBannerText: w.waveBannerText,

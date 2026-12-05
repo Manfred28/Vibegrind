@@ -1,5 +1,11 @@
 import { getModuleSalvageValue } from '../../game/bazaar';
-import { ModuleItem, ModuleKind, RARITY_META } from '../../game/types';
+import { CRAFT_ORB_META, validateOrbOnModule } from '../../game/craftOrbs';
+import {
+  CraftOrbId,
+  ModuleItem,
+  ModuleKind,
+  RARITY_META,
+} from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
@@ -17,8 +23,10 @@ interface OrdnanceCargoPanelProps {
   onChangeFilter: (filter: 'all' | ModuleKind) => void;
   readOnly: boolean;
   selectedCargoId: string | null;
+  activeOrbId?: CraftOrbId | null;
   tutorialHighlightModuleId?: string | null;
   onCargoClick: (mod: ModuleItem) => void;
+  onApplyOrbToCargo?: (moduleId: string) => void;
   onScrapModule?: (moduleId: string) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
   onHoverModule: (mod: ModuleItem | null) => void;
@@ -30,8 +38,10 @@ export function OrdnanceCargoPanel({
   onChangeFilter,
   readOnly,
   selectedCargoId,
+  activeOrbId = null,
   tutorialHighlightModuleId = null,
   onCargoClick,
+  onApplyOrbToCargo,
   onScrapModule,
   onSetDragPayload,
   onHoverModule,
@@ -40,6 +50,10 @@ export function OrdnanceCargoPanel({
     cargoFilter === 'all'
       ? cargo
       : cargo.filter((m) => m.kind === cargoFilter);
+
+  const isModuleOrbActive =
+    !readOnly && (activeOrbId === 'upgrade_mod' || activeOrbId === 'reroll_mod');
+  const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
 
   return (
     <section className="pt-5 border-t border-[#222A3A]">
@@ -88,25 +102,42 @@ export function OrdnanceCargoPanel({
           {filteredCargo.map((mod) => {
             const meta = RARITY_META[mod.rarity];
             const isSelected = selectedCargoId === mod.id;
-            const isTutorialTarget = !readOnly && tutorialHighlightModuleId === mod.id;
+            const isTutorialTarget =
+              !readOnly && !isModuleOrbActive && tutorialHighlightModuleId === mod.id;
             const formatted = formatModuleStatLines(mod);
+            const orbValidation =
+              isModuleOrbActive && activeOrbId
+                ? validateOrbOnModule(activeOrbId, mod)
+                : null;
+            const isValidOrbTarget = Boolean(orbValidation?.valid);
+
             return (
               <div
                 key={mod.id}
-                draggable={!readOnly}
+                draggable={!readOnly && !isModuleOrbActive}
                 onDragStart={() =>
                   onSetDragPayload({ source: 'cargo', moduleId: mod.id })
                 }
-                onClick={() => onCargoClick(mod)}
+                onClick={() => {
+                  if (isModuleOrbActive && onApplyOrbToCargo) {
+                    onApplyOrbToCargo(mod.id);
+                    return;
+                  }
+                  onCargoClick(mod);
+                }}
                 onMouseEnter={() => onHoverModule(mod)}
                 onMouseLeave={() => onHoverModule(null)}
                 className={`relative px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-all ${
-                  isTutorialTarget
-                    ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.4)]'
-                    : isSelected
-                      ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041]'
-                      : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80`
-                } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
+                  isModuleOrbActive
+                    ? isValidOrbTarget && activeOrbMeta
+                      ? `${activeOrbMeta.bgClass} ${activeOrbMeta.borderClass} ring-2 ring-purple-300/70 cursor-pointer`
+                      : 'bg-[#111521] border-[#232B3C] opacity-40 cursor-not-allowed'
+                    : isTutorialTarget
+                      ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.4)] cursor-pointer'
+                      : isSelected
+                        ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
+                        : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                } ${readOnly ? 'opacity-90' : ''}`}
               >
                 {isTutorialTarget && (
                   <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
@@ -138,7 +169,7 @@ export function OrdnanceCargoPanel({
                     </div>
                   </div>
 
-                  {!readOnly && onScrapModule && (
+                  {!readOnly && !isModuleOrbActive && onScrapModule && (
                     <button
                       type="button"
                       aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
@@ -164,6 +195,15 @@ export function OrdnanceCargoPanel({
                   {formatted.bonusLines.length > 0 && (
                     <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
                       {formatted.bonusLines.join(' · ')}
+                    </div>
+                  )}
+                  {orbValidation && activeOrbMeta && (
+                    <div
+                      className={`pt-1 text-[10.5px] font-mono-tabular font-semibold ${
+                        orbValidation.valid ? activeOrbMeta.textClass : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      {orbValidation.valid ? orbValidation.preview : orbValidation.reason}
                     </div>
                   )}
                 </div>

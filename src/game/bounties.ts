@@ -1,0 +1,368 @@
+import { getStageById } from './campaign';
+import {
+  BountyBossKind,
+  BountyContract,
+  BountyMutatorId,
+  BountyRunScaling,
+  BountyVariant,
+} from './types';
+import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
+
+export const MAX_ACTIVE_BOUNTIES = 3;
+export const BOUNTY_MAX_ILVL_CAP = 96;
+
+export interface BountyMutatorSpec {
+  id: BountyMutatorId;
+  name: string;
+  shortRule: string;
+  accentHex: string;
+  reusesSkyEvent: boolean;
+}
+
+export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
+  flak_barrage: {
+    id: 'flak_barrage',
+    name: 'Continuous Flak Barrage',
+    shortRule: 'Telegraphed flak rings shell the sky every wave',
+    accentHex: '#F59E0B',
+    reusesSkyEvent: true,
+  },
+  ace_squadron: {
+    id: 'ace_squadron',
+    name: 'Ace Escort Detail',
+    shortRule: 'Veteran elite escorts reinforce every wave',
+    accentHex: '#FB923C',
+    reusesSkyEvent: true,
+  },
+  swarm: {
+    id: 'swarm',
+    name: '360° Flank Ambush',
+    shortRule: 'Perimeter flankers strike from all quadrants',
+    accentHex: '#F43F5E',
+    reusesSkyEvent: true,
+  },
+  crosswind: {
+    id: 'crosswind',
+    name: 'High-Altitude Crosswind',
+    shortRule: 'Periodic lateral gales push your airframe sideways',
+    accentHex: '#38BDF8',
+    reusesSkyEvent: false,
+  },
+  overcharged_munitions: {
+    id: 'overcharged_munitions',
+    name: 'Overcharged Munitions',
+    shortRule: 'Enemy fire travels +16% faster & hits +14% harder',
+    accentHex: '#C084FC',
+    reusesSkyEvent: false,
+  },
+  volatile_elites: {
+    id: 'volatile_elites',
+    name: 'Volatile Elites',
+    shortRule: 'Slain Elites trigger a telegraphed blast ring',
+    accentHex: '#EF4444',
+    reusesSkyEvent: false,
+  },
+};
+
+export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
+  'flak_barrage',
+  'ace_squadron',
+  'swarm',
+  'crosswind',
+  'overcharged_munitions',
+  'volatile_elites',
+];
+
+export const BOUNTY_VARIANT_LABELS: Record<
+  BountyVariant,
+  { title: string; badge: string; accentHex: string }
+> = {
+  standard: {
+    title: 'Bounty Contract',
+    badge: 'BOUNTY',
+    accentHex: '#E11D48',
+  },
+  double_boss: {
+    title: 'Twin-Crown Bounty',
+    badge: 'DOUBLE BOSS',
+    accentHex: '#C084FC',
+  },
+  baron_ambush: {
+    title: 'Gilded Baron Ambush',
+    badge: 'BARON AMBUSH',
+    accentHex: '#F59E0B',
+  },
+};
+
+/**
+ * Escalating probability of triggering a Gilded Baron Ambush Bounty after cracking
+ * the Gilded Baron's barge (Endless Dark unlocked only):
+ *  - Cracks 1–2: 0%
+ *  - 3rd crack: 25%
+ *  - 4th crack: 45%
+ *  - 5th crack: 65%
+ *  - 6th crack: 85%
+ *  - 7th+ crack: 100%
+ */
+export function getAmbushChanceForCracks(cracks: number): number {
+  if (cracks < 3) return 0;
+  if (cracks === 3) return 0.25;
+  if (cracks === 4) return 0.45;
+  if (cracks === 5) return 0.65;
+  if (cracks === 6) return 0.85;
+  return 1.0;
+}
+
+/**
+ * Endless Dark-only physical Bounty Warrant drop chance with gentle dry-streak pity.
+ */
+export function getWarrantDropChance(
+  source: DropSource,
+  stagesSinceWarrant: number
+): number {
+  const pitySteps = Math.min(6, Math.max(0, Math.floor(stagesSinceWarrant)));
+  if (source === 'boss') {
+    return Math.min(0.45, 0.16 + pitySteps * 0.045);
+  }
+  if (source === 'elite') {
+    return Math.min(0.18, 0.042 + pitySteps * 0.018);
+  }
+  return 0.007 + pitySteps * 0.002;
+}
+
+/**
+ * Tight bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
+ * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
+ */
+export function getBountyClearOrbChance(variant: BountyVariant): number {
+  if (variant === 'baron_ambush') return 0.45;
+  if (variant === 'double_boss') return 0.28;
+  return 0.16;
+}
+
+/**
+ * Rare physical Craft Orb drop chance during a Bounty sortie (goes to Escrow).
+ */
+export function getBountyCombatOrbDropChance(
+  source: DropSource,
+  variant: BountyVariant
+): number {
+  const variantMult =
+    variant === 'baron_ambush' ? 1.35 : variant === 'double_boss' ? 1.15 : 1.0;
+  if (source === 'boss') return Math.min(0.26, 0.12 * variantMult);
+  if (source === 'elite') return Math.min(0.06, 0.024 * variantMult);
+  return 0;
+}
+
+/**
+ * Resolves the canonical Act/Void primary boss for any stage (including sub-stages)
+ * so Double Boss Bounties always pair two true bosses.
+ */
+export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
+  const stage = getStageById(stageId);
+  if (
+    stage.finaleEnemyKind === 'boss_zeppelin' ||
+    stage.finaleEnemyKind === 'boss_arachne' ||
+    stage.finaleEnemyKind === 'boss_ignis' ||
+    stage.finaleEnemyKind === 'boss_purrdition' ||
+    stage.finaleEnemyKind === 'boss_nyx_void'
+  ) {
+    return stage.finaleEnemyKind;
+  }
+  if (stage.isEndlessDark) return 'boss_nyx_void';
+  if (stage.actNumber === 1) return 'boss_zeppelin';
+  if (stage.actNumber === 2) return 'boss_arachne';
+  if (stage.actNumber === 3) return 'boss_ignis';
+  return 'boss_purrdition';
+}
+
+const DOUBLE_BOSS_POOL: BountyBossKind[] = [
+  'boss_zeppelin',
+  'boss_arachne',
+  'boss_ignis',
+  'boss_purrdition',
+  'boss_nyx_void',
+];
+
+function pickCompanionBossKind(primary: BountyBossKind): BountyBossKind {
+  const pool = DOUBLE_BOSS_POOL.filter((b) => b !== primary);
+  return pool[Math.floor(Math.random() * pool.length)] ?? 'boss_nyx_void';
+}
+
+let bountyUidCounter = 1;
+function nextBountyUid(): string {
+  bountyUidCounter += 1;
+  return `bnty_${Date.now().toString(36)}_${bountyUidCounter}_${Math.floor(Math.random() * 9999)}`;
+}
+
+/**
+ * Creates a new Bounty Contract stamped onto a random cleared stage (Acts 1–4 or Endless Dark)
+ * that does not already carry an active Bounty. Returns `null` if at cap (3) or no eligible stages.
+ */
+export function createBountyContract(
+  clearedStageIds: string[],
+  activeBounties: BountyContract[],
+  options?: {
+    forcedVariant?: BountyVariant;
+    forcedStageId?: string;
+    forcedMutatorId?: BountyMutatorId;
+    source?: BountyContract['source'];
+    allowReplaceWhenForced?: boolean;
+  }
+): BountyContract | null {
+  const allowAtCap = Boolean(options?.allowReplaceWhenForced);
+  if (!allowAtCap && activeBounties.length >= MAX_ACTIVE_BOUNTIES) {
+    return null;
+  }
+
+  const occupied = new Set(activeBounties.map((b) => b.stageId));
+  let stageId = options?.forcedStageId;
+  if (!stageId) {
+    const eligible = clearedStageIds.filter((id) => !occupied.has(id));
+    if (eligible.length === 0) return null;
+    stageId = eligible[Math.floor(Math.random() * eligible.length)];
+  } else if (!allowAtCap && occupied.has(stageId)) {
+    return null;
+  }
+
+  const variant: BountyVariant =
+    options?.forcedVariant ?? (Math.random() < 0.24 ? 'double_boss' : 'standard');
+  const mutatorId: BountyMutatorId =
+    options?.forcedMutatorId ??
+    ALL_BOUNTY_MUTATOR_IDS[Math.floor(Math.random() * ALL_BOUNTY_MUTATOR_IDS.length)];
+
+  const primaryBoss = getPrimaryBossKindForStage(stageId);
+  const companionBossKind =
+    variant === 'double_boss' ? pickCompanionBossKind(primaryBoss) : undefined;
+
+  return {
+    id: nextBountyUid(),
+    stageId,
+    variant,
+    mutatorId,
+    companionBossKind,
+    createdAt: Date.now(),
+    source: options?.source ?? 'warrant_drop',
+  };
+}
+
+/**
+ * Computes dynamic Bounty enemy scaling and top drop iLvl from the player's
+ * current highest unlocked Endless Dark frontier level and evaluated build tier (`S/A/B/C/D`):
+ *  - S / A / B tier: full frontier difficulty; top loot iLvl can push decently beyond
+ *    the current Endless Dark level (+3..+6 normal, +5..+8 finale chase, capped at 96).
+ *  - C tier: enemy scaling steps down -5 Lv (floor 41); max loot iLvl stays capped at scaled enemy level.
+ *  - D tier: enemy scaling steps down -10 Lv (floor 41); max loot iLvl stays below frontier.
+ */
+export function computeBountyScaling(
+  highestUnlockedDarkDepth: number,
+  buildTier: 'S' | 'A' | 'B' | 'C' | 'D'
+): BountyRunScaling {
+  const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
+  const frontierLevel = ENDLESS_DARK_LEVEL_FLOOR - 1 + depth; // 41..90
+
+  if (buildTier === 'D') {
+    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 10);
+    return {
+      frontierLevel,
+      enemyLevel,
+      buildTier,
+      lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 2),
+      lootMaxIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 1),
+      finaleChaseMin: enemyLevel,
+      finaleChaseMax: enemyLevel,
+      wardenChanceBoost: 0.03,
+    };
+  }
+
+  if (buildTier === 'C') {
+    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 5);
+    return {
+      frontierLevel,
+      enemyLevel,
+      buildTier,
+      lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 2),
+      lootMaxIlvl: enemyLevel,
+      finaleChaseMin: enemyLevel,
+      finaleChaseMax: Math.min(frontierLevel, enemyLevel + 2),
+      wardenChanceBoost: 0.05,
+    };
+  }
+
+  // S / A / B tier: frontier challenge + top iLvl goes decently beyond current Endless Dark level
+  const extraTop = buildTier === 'S' ? 6 : buildTier === 'A' ? 5 : 4;
+  const chaseTop = buildTier === 'S' ? 9 : buildTier === 'A' ? 8 : 7;
+  return {
+    frontierLevel,
+    enemyLevel: frontierLevel,
+    buildTier,
+    lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 1),
+    lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + extraTop),
+    finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 3),
+    finaleChaseMax: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + chaseTop),
+    wardenChanceBoost: buildTier === 'S' ? 0.09 : 0.075,
+  };
+}
+
+/**
+ * Rolls an item level inside the Bounty scaling envelope (used for Escrow drops & Bounty spoils).
+ */
+export function rollBountyDropItemLevel(
+  scaling: BountyRunScaling,
+  source: 'regular' | 'elite' | 'boss' | 'boss_bonus',
+  allowFinaleChase = false
+): number {
+  if (allowFinaleChase && Math.random() < 0.48) {
+    const lo = scaling.finaleChaseMin;
+    const hi = Math.max(lo, scaling.finaleChaseMax);
+    return lo + Math.floor(Math.random() * (hi - lo + 1));
+  }
+  const lo = scaling.lootMinIlvl;
+  const hi = Math.max(lo, scaling.lootMaxIlvl);
+  if (lo >= hi) return hi;
+  const sourceSkew =
+    source === 'boss' ? 0.35 : source === 'boss_bonus' ? 0.25 : source === 'elite' ? 0.16 : 0;
+  const tri = (Math.random() + Math.random()) * 0.5;
+  const shifted = Math.max(0, Math.min(1, tri + sourceSkew));
+  return Math.max(lo, Math.min(hi, Math.round(lo + shifted * (hi - lo))));
+}
+
+/**
+ * Sanitizes persisted Bounty contracts loaded from localStorage.
+ */
+export function sanitizeBountyContracts(raw: unknown): BountyContract[] {
+  if (!Array.isArray(raw)) return [];
+  const seenStages = new Set<string>();
+  const validMutators = new Set<string>(ALL_BOUNTY_MUTATOR_IDS);
+  const out: BountyContract[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const c = item as Partial<BountyContract>;
+    if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
+    const variant: BountyVariant =
+      c.variant === 'double_boss' || c.variant === 'baron_ambush'
+        ? c.variant
+        : 'standard';
+    const mutatorId: BountyMutatorId =
+      typeof c.mutatorId === 'string' && validMutators.has(c.mutatorId)
+        ? (c.mutatorId as BountyMutatorId)
+        : 'flak_barrage';
+    seenStages.add(c.stageId);
+    out.push({
+      id: typeof c.id === 'string' && c.id.length > 0 ? c.id : nextBountyUid(),
+      stageId: c.stageId,
+      variant,
+      mutatorId,
+      companionBossKind: c.companionBossKind,
+      createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
+      source:
+        c.source === 'bazaar_purchase' ||
+        c.source === 'baron_ambush' ||
+        c.source === 'dev'
+          ? c.source
+          : 'warrant_drop',
+    });
+    if (out.length >= MAX_ACTIVE_BOUNTIES) break;
+  }
+  return out;
+}

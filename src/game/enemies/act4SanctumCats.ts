@@ -24,6 +24,7 @@ import {
 import {
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
+  hasOtherLivingBoss,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   tryClaimMobTelegraphWindow,
@@ -1279,6 +1280,13 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
       const step = e.bossStepIndex ?? 0;
 
       const startCrimsonLightningHose = (telegraphSec: number): void => {
+        if (hasOtherLivingBoss(world, e.id)) {
+          if (world.doubleBossSpecialStaggerTimer > 0) {
+            e.fireCooldown = 0.65;
+            return;
+          }
+          world.doubleBossSpecialStaggerTimer = 3.2;
+        }
         const clampedAim = Math.max(0.45, Math.min(Math.PI - 0.45, aimed));
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
@@ -1510,12 +1518,17 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
 
   onDeath(e, ctx) {
     const world = ctx.world;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
     world.hitstopTimer = 0.07;
     world.shakeMagnitude = 16;
     world.bossesDefeated += 1;
     world.runeSeals = [];
     world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
-    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    if (!otherBossAlive) {
+      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    } else {
+      clearEnemyBulletsNear(world, e.x, e.y, 260);
+    }
     spawnExplosionParticles(world, e.x, e.y, '#DC2626', 54);
     spawnBlastRing(world, e.x, e.y, 150, '#F59E0B', true);
     spawnFloatingText(
@@ -1536,10 +1549,15 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
       true
     );
 
-    world.bossLootWindowSec = 8.0;
-    world.victoryEmittedForBoss = false;
-    world.waveBannerText = 'Ashen Sanctum Cleared — Collect Spoils!';
-    world.waveBannerTimer = 4.2;
+    if (!otherBossAlive) {
+      world.bossLootWindowSec = 8.0;
+      world.victoryEmittedForBoss = false;
+      world.waveBannerText = 'Ashen Sanctum Cleared — Collect Spoils!';
+      world.waveBannerTimer = 4.2;
+    } else {
+      world.waveBannerText = 'One Boss Down — Finish the Remaining Boss!';
+      world.waveBannerTimer = 3.2;
+    }
     return true;
   },
 

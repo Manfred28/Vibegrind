@@ -26,6 +26,7 @@ import {
   computeLeadAngle,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
+  hasOtherLivingBoss,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
@@ -1204,6 +1205,13 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       const step = e.bossStepIndex ?? 0;
 
       const startCrucibleMeteorSlam = (telegraphSec: number, craterRadius: number): void => {
+        if (hasOtherLivingBoss(world, e.id)) {
+          if (world.doubleBossSpecialStaggerTimer > 0) {
+            e.fireCooldown = 0.65;
+            return;
+          }
+          world.doubleBossSpecialStaggerTimer = 3.0;
+        }
         e.bossSlamState = 'telegraph';
         e.bossSlamLocked = false;
         e.telegraphTimer = telegraphSec;
@@ -1422,12 +1430,17 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
 
   onDeath(e, ctx) {
     const world = ctx.world;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
     world.hitstopTimer = 0.065;
     world.shakeMagnitude = 15;
     world.bossesDefeated += 1;
     world.lavaFissures = [];
     world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
-    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    if (!otherBossAlive) {
+      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    } else {
+      clearEnemyBulletsNear(world, e.x, e.y, 260);
+    }
     spawnExplosionParticles(world, e.x, e.y, '#F97316', 50);
     spawnBlastRing(world, e.x, e.y, 140, '#FB923C', true);
     spawnFloatingText(world, e.x, e.y - 24, 'VULCAN SHATTERED!', '#34D399', 1.45);
@@ -1441,10 +1454,15 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       true
     );
 
-    world.bossLootWindowSec = 8.0;
-    world.victoryEmittedForBoss = false;
-    world.waveBannerText = 'Mantle Crucible Cleared — Collect Spoils!';
-    world.waveBannerTimer = 4.0;
+    if (!otherBossAlive) {
+      world.bossLootWindowSec = 8.0;
+      world.victoryEmittedForBoss = false;
+      world.waveBannerText = 'Mantle Crucible Cleared — Collect Spoils!';
+      world.waveBannerTimer = 4.0;
+    } else {
+      world.waveBannerText = 'One Boss Down — Finish the Remaining Boss!';
+      world.waveBannerTimer = 3.2;
+    }
     return true;
   },
 

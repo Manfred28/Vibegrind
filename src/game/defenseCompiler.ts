@@ -68,6 +68,9 @@ export type EnemyAttackKind =
   | 'boss_spread'
   | 'boss_heavy'
   | 'boss_mega_ball'
+  | 'vault_coin'
+  | 'vault_bullion'
+  | 'vault_seal'
   | 'body_collision';
 
 export interface EnemyAttackSpec {
@@ -255,6 +258,24 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   boss_mega_ball: {
     baseDamage: 44,
     baseAccuracy: 375,
+    isHeavy: true,
+    isBoss: true,
+  },
+  vault_coin: {
+    baseDamage: 17,
+    baseAccuracy: 380,
+    isHeavy: false,
+    isBoss: true,
+  },
+  vault_bullion: {
+    baseDamage: 31,
+    baseAccuracy: 410,
+    isHeavy: true,
+    isBoss: true,
+  },
+  vault_seal: {
+    baseDamage: 30,
+    baseAccuracy: 395,
     isHeavy: true,
     isBoss: true,
   },

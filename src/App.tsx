@@ -14,12 +14,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
   getEndlessDarkStageConfig,
+  getHighestUnlockedDarkStage,
+  getStageById,
   getStageConfig,
+  isEndlessDarkUnlocked,
   isStageUnlocked,
   StageConfig,
 } from './game/campaign';
+import { getTotalCraftOrbCount } from './game/craftOrbs';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
+import type { BountyVariant } from './game/types';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
@@ -46,6 +51,7 @@ export default function App() {
     toggleAutoAim,
     markTutorialCompleted,
     markDefenseTutorialCompleted,
+    markOrbTutorialCompleted,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
     toggleTelemetry,
@@ -119,6 +125,29 @@ export default function App() {
     ]
   );
 
+  const endlessDarkUnlocked = isEndlessDarkUnlocked(loadout.clearedStageIds);
+  const highestUnlockedDarkDepth = Math.max(
+    1,
+    getHighestUnlockedDarkStage(loadout.clearedStageIds)
+  );
+
+  const getBuildTierForFrontier = useCallback(
+    (frontierLevel: number): 'S' | 'A' | 'B' | 'C' | 'D' => {
+      const ev = evaluateBuildForAct(
+        loadout.castPlan,
+        loadout.equippedWeapon,
+        5,
+        1,
+        {
+          areaLevelOverride: frontierLevel,
+          isEndlessDark: true,
+        }
+      );
+      return ev.tier === 'S+' ? 'S' : ev.tier;
+    },
+    [loadout.castPlan, loadout.equippedWeapon]
+  );
+
   const run = useWinghoundEngine({
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
@@ -131,6 +160,16 @@ export default function App() {
     baronSeenInActs: loadout.baronSeenInActs,
     baronDryStagesInAct: loadout.baronDryStagesInAct,
     seenChatterIds: loadout.seenChatterIds,
+    activeBounties: loadout.activeBounties,
+    firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
+    highestUnlockedDarkDepth,
+    isEndlessDarkUnlocked: endlessDarkUnlocked,
+    getBuildTierForFrontier,
+    stampNewBounty: loadout.stampNewBounty,
+    consumeBountyContract: loadout.consumeBountyContract,
+    commitBountyEscrow: loadout.commitBountyEscrow,
+    markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
+    recordBaronCrackedForAmbush: loadout.recordBaronCrackedForAmbush,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -236,6 +275,31 @@ export default function App() {
       }
     },
     [loadout, run]
+  );
+
+  const handleDevSpawnBounty = useCallback(
+    (variant: BountyVariant) => {
+      setRecentDefeat(null);
+      let forcedStageId: string | undefined;
+      if (loadout.clearedStageIds.length === 0) {
+        loadout.applyDevDarkJump(1, 'act1-1');
+        forcedStageId = 'act1-1';
+      }
+      const created = loadout.stampNewBounty({
+        forcedVariant: variant,
+        forcedStageId,
+        source: 'dev',
+        allowReplaceWhenForced: true,
+      });
+      if (created) {
+        const stageCfg = getStageById(created.stageId);
+        if (!stageCfg.isEndlessDark) {
+          loadout.selectAct(stageCfg.actNumber);
+        }
+        loadout.selectStage(stageCfg.id);
+      }
+    },
+    [loadout]
   );
 
   const defeatFarmingRecommendation = useMemo(() => {
@@ -350,6 +414,13 @@ export default function App() {
   const showFarmingTip =
     !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
 
+  const showOrbTutorial =
+    !saved.orbTutorialCompleted && getTotalCraftOrbCount(loadout.craftOrbs) > 0;
+
+  const selectedStageHasBounty = loadout.activeBounties.some(
+    (b) => b.stageId === run.currentSelectedStage.id
+  );
+
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
       {/* Isolated 60fps Canvas Viewport (always mounted so ref & pools stay clean) */}
@@ -408,6 +479,8 @@ export default function App() {
             cargoCount={loadout.cargo.length}
             defenseCargoCount={loadout.cubeCargo.length}
             brassScrip={loadout.brassScrip}
+            activeBounties={loadout.activeBounties}
+            baronCracksTowardAmbush={loadout.baronCracksTowardAmbush}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}
@@ -427,6 +500,8 @@ export default function App() {
             }}
             onDevFightBoss={handleDevFightBoss}
             onDevFightNyx={handleDevFightNyx}
+            onDevSpawnBounty={handleDevSpawnBounty}
+            onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}
@@ -492,11 +567,13 @@ export default function App() {
         <BazaarModal
           session={run.bazaarSession}
           brassScrip={loadout.brassScrip}
+          activeBountiesCount={loadout.activeBounties.length}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           cargo={loadout.cargo}
           cubeCargo={loadout.cubeCargo}
           onBuyOffer={run.buyBazaarOffer}
+          onBuyWarrant={run.buyBazaarWarrant}
           onReroll={run.rerollBazaar}
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
@@ -552,7 +629,11 @@ export default function App() {
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
           onClose={run.closeHangar}
-          launchLabel={`Launch ${run.currentSelectedStage.code}`}
+          launchLabel={
+            selectedStageHasBounty
+              ? `Launch Bounty (${run.currentSelectedStage.code})`
+              : `Launch ${run.currentSelectedStage.code}`
+          }
           onLaunchSortie={
             run.phase === 'PREFLIGHT' && canLaunchSelectedFromPreflight
               ? () => run.launchStage(run.currentSelectedStage)
@@ -564,6 +645,13 @@ export default function App() {
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+          craftOrbs={loadout.craftOrbs}
+          showOrbTutorial={showOrbTutorial}
+          onDismissOrbTutorial={markOrbTutorialCompleted}
+          onApplyCraftOrbToWeapon={loadout.applyCraftOrbToWeapon}
+          onApplyCraftOrbToLockedSlot={loadout.applyCraftOrbToLockedSlot}
+          onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
+          onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
         />
       )}
 
@@ -606,6 +694,7 @@ export default function App() {
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           farmingRecommendation={defeatFarmingRecommendation}
           onLaunchFarmStage={handleLaunchFarmStage}
+          isBountyRun={Boolean(run.hud.bountyInfo)}
         />
       )}
 

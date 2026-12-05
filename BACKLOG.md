@@ -87,26 +87,25 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
-## 8. Bounties, Epic Item Tier & Rare Craft Orbs (Next Milestone Workshop)
+## 8. Endgame Bounties, Sky Warden Tier & Rare Craft Orbs *(Shipped — v1.10.0)*
 
-### Epic Item Tier (Working Name: *Sky Warden* — Name TBD)
-- **Concept**: Defer a generic item upgrade bench in favor of introducing a new **Epic** item tier above Ace-Grade (working title *Sky Warden*, to workshop) featuring stronger base scaling and additional affixes.
+### Epic Item Tier — *Sky Warden* (`warden`) *(Shipped)*
+- **Status**: Shipped above Ace-Grade (`1.44×` base multiplier, emerald-and-brass badge/glow, extra rolled affix & higher locked-slot quality, protected from bulk salvage). Drops rarely across Endless Dark (`Area Lv 41+`) with slightly elevated odds inside Bounty Contracts.
 
-### Bounties Loop & Map Modifiers
-- **Core Loop**: Bounties send players back to earlier Campaign & Endless Dark maps for targeted endgame hunts, paired with a **"Jump to Next Bounty"** quick-navigation button on the Descent Map.
-- **Map Effects**: Reuse existing Sky Event / wave effects or introduce new Bounty-exclusive modifiers that stay **permanent for the entire run** (to workshop).
-- **Dynamic Scaling**: Scale earlier Bounty maps up/down relative to the player's current build tier (e.g., down to a B-tier challenge baseline) while maintaining item drops at the `iLvl` of the player's highest unlocked campaign map — and if scaled below baseline, drop the max `iLvl` proportionally.
+### Endgame Bounties Loop, Endless Dark Warrants & Bazaar Sink *(Shipped)*
+- **Spawning & Economy**: Sealed Bounty Warrants are purchased exclusively from the **Gilded Baron Bazaar** during **The Endless Dark** runs (`Area Lv 41+`) to sink Brass Scrip (no enemy combat drops). Each purchased Warrant auto-stamps a glowing Bounty Contract onto a random previously cleared stage across Acts 1–4 or Endless Dark (`MAX_ACTIVE_BOUNTIES = 3`), paired with a **"Bounty (N)"** quick-jump cycler on the Descent Map.
+- **High-Stakes Rules & Minimal Briefing**: Bounty-marked stages lock out normal farming on that node until attempted once (clearing, dying, or retreating consumes the contract). Launch Bar & tooltips stay minimal (`Locked Loadout · Escrow Loot · One Attempt` — mutators are revealed in flight rather than dumped up front). All Bounty drops are held in **Escrow** until stage clear.
+- **Permanent Mutators & Dynamic Scaling**: Each Bounty carries 1 permanent run-long mutator (`Flak Barrage`, `Ace Squadron`, `360° Swarm`, `Crosswind Squall`, `Overcharged Munitions`, or `Volatile Elites`). Dynamic scaling pushes top `iLvl` decently beyond the player's current Endless Dark frontier for S/A/B-tier builds (`+4..+6` normal / `+7..+9` chase, capped at 96) while stepping enemy levels and `iLvl` caps down cleanly for C/D-tier builds.
 
-### Rare Craft Item Drops (Workshop — Tentative Rarity Order, Descending)
-1. **Add Socket** — Punch an extra module socket into a weapon chassis.
-2. **Remove Locked Mod** — Strip a chassis's innate locked slot (`lockedSlots`) into an open slot.
-3. **Upgrade Mod** — Bump a module's `iLvl` / stat tier (details to workshop).
-4. **Reroll Mod** — Reroll a module's affix / stat values (details to workshop).
-5. **Lock + Upgrade Mod** — Upgrade a module in any slot at the cost of locking it in place (exact rarity order & slot rules to workshop).
+### Rare Craft Orbs & Scripted First-Orb Briefing *(Shipped)*
+1. **Socket Punch (`add_socket`)** — Punch +1 open socket onto any weapon chassis below max slots.
+2. **Rivet-Breaker (`remove_locked_mod`)** — Strip an innate locked module from a weapon slot into an open slot.
+3. **Temper Forge (`upgrade_mod`)** — Upgrade a module's `iLvl` (+3) or bump its rarity up to Sky Warden.
+4. **Re-Calibrator (`reroll_mod`)** — Reroll a module's stat rolls and bonus affixes cleanly.
+5. **Brass-Lock (`lock_upgrade_mod`)** — Permanently rivet an open-slot module into the equipped chassis while granting a major +4 `iLvl` / rarity upgrade.
+- **Drop Cadence & Tutorial**: Tight, rare clear-bonus Orb odds (`16%` Standard / `28%` Double Boss / `45%` Baron Ambush; no guaranteed standard Orb). First-ever Bounty clear awards 1 scripted **Temper Forge** and opens a dismissible Hangar Craft Orb Briefing tutorial.
 
-### Rare Gilded Baron Ambush Bounty
-- **Trigger**: After repeatedly cracking/destroying the Gilded Baron's cargo barge across runs, he lures Barnaby into a special payback Bounty.
-- **Mechanics**: Throughout the entire Bounty run, the **Gilded Baron** stays continuously visible hovering at the top of the arena, flinging coin-themed projectiles at Barnaby on top of the active map effect, culminating in a brand-new **money-themed Boss** encounter at the finale.
+### Double Boss & Gilded Baron Ambush Bounties *(Shipped)*
+- **Double Boss Bounty**: Twin scaled bosses (`0.72×` HP each) fight simultaneously in the finale with twin HUD boss bars and 2× boss drops.
+- **Gilded Baron Ambush Bounty**: Escalating trigger chance (`25% → 45% → 65% → 85% → 100%`) after cracking 3+ Gilded Baron barges once Endless Dark is unlocked. The invulnerable Baron continuously hovers across the top arena flinging gold coins throughout pre-finale waves, culminating in the 3-phase money-themed boss **Grand Sovereign Bullion** (`boss_vault_king`).
 
-### Double Boss Bounty
-- **Concept**: High-stakes Bounty variant pitting Barnaby against **two Bosses simultaneously** in the finale wave for boosted spoils.

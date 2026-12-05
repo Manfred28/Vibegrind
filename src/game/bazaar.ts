@@ -36,6 +36,7 @@ export const SALVAGE_RARITY_MULT: Record<Rarity, number> = {
   standard: 1.0,
   brass: 2.0,
   ace: 3.8,
+  warden: 5.4,
   mythic: 7.0,
 };
 
@@ -51,6 +52,7 @@ export const SHOP_RARITY_MULT: Record<Rarity, number> = {
   standard: 1.0,
   brass: 1.65,
   ace: 2.75,
+  warden: 3.9,
   mythic: 5.0,
 };
 
@@ -127,6 +129,14 @@ export function getBazaarRerollCost(areaLevel: number): number {
 }
 
 /**
+ * Endgame Brass Scrip sink: Endless Dark (Lv 41+) Gilded Baron Bazaar visits
+ * offer a single Bounty Warrant to stamp a new Bounty Contract onto a cleared stage.
+ */
+export function getBazaarWarrantPrice(areaLevel: number): number {
+  return roundScrip(110 * getCurrencyLevelScale(areaLevel));
+}
+
+/**
  * Low chance for a single non-weapon slot on the Bazaar shelf to roll from early next Act
  * (`[nextActMin, nextActMin + 3]`), scaling higher when the Baron appears near the end of an Act.
  */
@@ -152,6 +162,11 @@ export interface BazaarOffer {
   cube?: PowerCubeItem;
 }
 
+export interface BazaarWarrantOffer {
+  price: number;
+  purchased: boolean;
+}
+
 export interface BazaarSession {
   id: string;
   actNumber: number;
@@ -162,6 +177,8 @@ export interface BazaarSession {
   rerollsUsed: number;
   maxRerolls: number;
   offers: BazaarOffer[];
+  /** Present ONLY in The Endless Dark (areaLevel >= 41) as a Brass Scrip sink. */
+  warrantOffer?: BazaarWarrantOffer;
 }
 
 let bazaarUidCounter = 1;
@@ -402,6 +419,14 @@ export function generateBazaarSession(
     })
   );
 
+  const warrantOffer: BazaarWarrantOffer | undefined =
+    safeArea >= 41
+      ? {
+          price: getBazaarWarrantPrice(safeArea),
+          purchased: false,
+        }
+      : undefined;
+
   return {
     id: nextBazaarUid('bazaar'),
     actNumber: safeAct,
@@ -412,6 +437,7 @@ export function generateBazaarSession(
     rerollsUsed: 0,
     maxRerolls: BAZAAR_MAX_REROLLS,
     offers,
+    warrantOffer,
   };
 }
 

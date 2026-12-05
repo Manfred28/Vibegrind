@@ -85,6 +85,7 @@ export const SYNERGY_ROLL_CHANCE: Record<Rarity, number> = {
   standard: 0.25,
   brass: 0.5,
   ace: 0.7,
+  warden: 0.8,
   mythic: 0.85,
 };
 
@@ -93,6 +94,7 @@ export const PLAIN_CUBE_STAT_BOOST: Record<Rarity, number> = {
   standard: 1.25,
   brass: 1.25,
   ace: 1.25,
+  warden: 1.25,
   mythic: 1.25,
 };
 
@@ -260,11 +262,12 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   },
 };
 
-/** Chance for Brass+ Power Cubes to roll bonus modifiers (Brass = 1, Ace = 2–3, Legendary = 3). */
+/** Chance for Brass+ Power Cubes to roll bonus modifiers (Brass = 1, Ace = 2–3, Sky Warden = 3–4, Legendary = 4). */
 export const CUBE_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
   brass: 1,
   ace: 1,
+  warden: 1,
   mythic: 1,
 };
 
@@ -272,7 +275,8 @@ function rollCubeBonusAffixCount(rarity: Rarity): number {
   if (rarity === 'standard') return 0;
   if (rarity === 'brass') return 1;
   if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
-  return 3;
+  if (rarity === 'warden') return Math.random() < 0.55 ? 3 : 4;
+  return 4;
 }
 
 interface CubeSecondaryAffix {
@@ -428,11 +432,12 @@ export function rollPowerCubeDrop(
   itemLevel: number,
   source: RarityRollSource = 'regular',
   minRarity?: Rarity,
-  luckBoost = 0
+  luckBoost = 0,
+  wardenChanceBoost = 0
 ): PowerCubeItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const cubeType = ALL_CUBE_TYPES[Math.floor(Math.random() * ALL_CUBE_TYPES.length)];
-  const rarity = rollRarityForSource(source, minRarity, luckBoost);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost, wardenChanceBoost);
   return createPowerCubeItem(cubeType, rarity, {
     allowAffix: true,
     itemLevel: safeLevel,

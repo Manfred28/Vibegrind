@@ -532,6 +532,7 @@ export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
   brass: 1,
   ace: 1,
+  warden: 1,
   mythic: 1,
 };
 
@@ -539,6 +540,7 @@ export const MODIFIER_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,
   brass: 1,
   ace: 1,
+  warden: 1,
   mythic: 1,
 };
 
@@ -546,7 +548,8 @@ const RARITY_RANK: Record<Rarity, number> = {
   standard: 0,
   brass: 1,
   ace: 2,
-  mythic: 3,
+  warden: 3,
+  mythic: 4,
 };
 
 /**
@@ -554,13 +557,15 @@ const RARITY_RANK: Record<Rarity, number> = {
  *  - Standard:     0 bonus modifiers
  *  - Brass-Forged: 1 bonus modifier (always)
  *  - Ace-Grade:    2–3 bonus modifiers
- *  - Legendary:    3 bonus modifiers
+ *  - Sky Warden:   3–4 bonus modifiers (Epic)
+ *  - Legendary:    4 bonus modifiers
  */
 export function rollRarityBonusStatCount(rarity: Rarity): number {
   if (rarity === 'standard') return 0;
   if (rarity === 'brass') return 1;
   if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
-  return 3;
+  if (rarity === 'warden') return Math.random() < 0.55 ? 3 : 4;
+  return 4;
 }
 
 /**
@@ -1210,6 +1215,7 @@ export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
     if (rarity === 'standard') return rollWeighted([[low, 70], [high, 30]]);
     if (rarity === 'brass') return rollWeighted([[low, 45], [high, 55]]);
     if (rarity === 'ace') return rollWeighted([[low, 20], [high, 80]]);
+    if (rarity === 'warden') return rollWeighted([[low, 8], [high, 92]]);
     return high;
   };
 
@@ -1228,6 +1234,7 @@ export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   if (rarity === 'standard') return rollWeighted([[8, 85], [9, 15]]);
   if (rarity === 'brass') return rollWeighted([[8, 60], [9, 40]]);
   if (rarity === 'ace') return rollWeighted([[8, 25], [9, 55], [10, 20]]);
+  if (rarity === 'warden') return rollWeighted([[8, 10], [9, 50], [10, 40]]);
   return rollWeighted([[9, 40], [10, 60]]);
 }
 
@@ -1383,10 +1390,11 @@ export function rollModuleDrop(
   luckBoost = 0,
   allowedModuleIds?: string[],
   forceKind?: ModuleItem['kind'],
-  moduleKindBias?: 'projectile' | 'support'
+  moduleKindBias?: 'projectile' | 'support',
+  wardenChanceBoost = 0
 ): ModuleItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
-  const rarity = rollRarityForSource(source, minRarity, luckBoost);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost, wardenChanceBoost);
   const allowedSet =
     allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
 
@@ -1482,10 +1490,11 @@ export function rollWeaponDrop(
   source: RarityRollSource = 'regular',
   minRarity?: Rarity,
   luckBoost = 0,
-  allowedModuleIds?: string[]
+  allowedModuleIds?: string[],
+  wardenChanceBoost = 0
 ): WeaponItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
-  const rarity = rollRarityForSource(source, minRarity, luckBoost);
+  const rarity = rollRarityForSource(source, minRarity, luckBoost, wardenChanceBoost);
   const pool =
     safeLevel >= 11
       ? ALL_WEAPON_ARCHETYPES

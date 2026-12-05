@@ -25,6 +25,7 @@ import {
   computeLeadAngle,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
+  hasOtherLivingBoss,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
@@ -1148,10 +1149,15 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
 
   onDeath(e, ctx) {
     const world = ctx.world;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
     world.hitstopTimer = 0.065;
     world.shakeMagnitude = 14;
     world.bossesDefeated += 1;
-    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    if (!otherBossAlive) {
+      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    } else {
+      clearEnemyBulletsNear(world, e.x, e.y, 260);
+    }
     spawnFloatingText(world, e.x, e.y - 24, 'DREADNOUGHT DOWN!', '#34D399', 1.45);
 
     spawnCanonicalBossSpoils(
@@ -1163,10 +1169,15 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       true
     );
 
-    world.bossLootWindowSec = 8.0;
-    world.victoryEmittedForBoss = false;
-    world.waveBannerText = 'Zeppelin Down — Fly to Collect Spoils!';
-    world.waveBannerTimer = 4.0;
+    if (!otherBossAlive) {
+      world.bossLootWindowSec = 8.0;
+      world.victoryEmittedForBoss = false;
+      world.waveBannerText = 'Zeppelin Down — Fly to Collect Spoils!';
+      world.waveBannerTimer = 4.0;
+    } else {
+      world.waveBannerText = 'One Boss Down — Finish the Remaining Boss!';
+      world.waveBannerTimer = 3.2;
+    }
     return true;
   },
 

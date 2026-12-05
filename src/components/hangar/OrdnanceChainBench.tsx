@@ -1,7 +1,13 @@
 import { ArrowRight, Lock, X } from 'lucide-react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import {
+  CRAFT_ORB_META,
+  validateOrbOnLockedSlot,
+  validateOrbOnOpenSlot,
+} from '../../game/craftOrbs';
+import {
   CastPlan,
+  CraftOrbId,
   ModuleItem,
   RARITY_META,
   WeaponItem,
@@ -24,9 +30,11 @@ interface OrdnanceChainBenchProps {
   readOnly: boolean;
   selectedSlot: number | null;
   selectedCargoId: string | null;
+  activeOrbId?: CraftOrbId | null;
   tutorialHighlightSlotIndex?: number | null;
   inspectedModule: ModuleItem | null;
   onSlotClick: (slotIndex: number) => void;
+  onApplyOrbToSlot?: (slotIndex: number, isLocked: boolean) => void;
   onDropOnSlot: (targetSlot: number) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
   onQuickEquipModule: (moduleId: string) => void;
@@ -52,9 +60,11 @@ export function OrdnanceChainBench({
   readOnly,
   selectedSlot,
   selectedCargoId,
+  activeOrbId = null,
   tutorialHighlightSlotIndex = null,
   inspectedModule,
   onSlotClick,
+  onApplyOrbToSlot,
   onDropOnSlot,
   onSetDragPayload,
   onQuickEquipModule,
@@ -62,6 +72,9 @@ export function OrdnanceChainBench({
   onClearSelection,
   onHoverModule,
 }: OrdnanceChainBenchProps) {
+  const isSlotOrbActive =
+    !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
+  const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
@@ -170,23 +183,36 @@ export function OrdnanceChainBench({
           const isUnused = Boolean(slottedMod && castPlan.unusedSlots[idx]);
           const modMeta = slottedMod ? RARITY_META[slottedMod.rarity] : null;
           const formatted = slottedMod ? formatModuleStatLines(slottedMod) : null;
+          const orbValidation =
+            isSlotOrbActive && activeOrbId
+              ? isLocked
+                ? validateOrbOnLockedSlot(activeOrbId, equippedWeapon, idx)
+                : validateOrbOnOpenSlot(activeOrbId, equippedWeapon, idx, openSlots[idx])
+              : null;
+          const isValidOrbTarget = Boolean(orbValidation?.valid);
 
           return (
             <div key={idx} className="flex items-center gap-1.5 shrink-0">
               <div
-                draggable={!readOnly && !isLocked && Boolean(slottedMod)}
+                draggable={!readOnly && !isSlotOrbActive && !isLocked && Boolean(slottedMod)}
                 onDragStart={() =>
                   onSetDragPayload({ source: 'slot', slotIndex: idx })
                 }
                 onDragOver={(e) => {
-                  if (!readOnly && !isLocked) e.preventDefault();
+                  if (!readOnly && !isSlotOrbActive && !isLocked) e.preventDefault();
                 }}
                 onDrop={() => onDropOnSlot(idx)}
-                onClick={() => onSlotClick(idx)}
+                onClick={() => {
+                  if (isSlotOrbActive && onApplyOrbToSlot) {
+                    onApplyOrbToSlot(idx, isLocked);
+                    return;
+                  }
+                  onSlotClick(idx);
+                }}
                 onMouseEnter={() => onHoverModule(slottedMod)}
                 onMouseLeave={() => onHoverModule(null)}
                 onContextMenu={(e) => {
-                  if (!readOnly && !isLocked && slottedMod) {
+                  if (!readOnly && !isSlotOrbActive && !isLocked && slottedMod) {
                     e.preventDefault();
                     onUnequipSlot(idx);
                   }
@@ -194,22 +220,26 @@ export function OrdnanceChainBench({
                 className={`relative ${
                   equippedWeapon.totalSlots >= 9 ? 'w-[144px]' : 'w-[164px]'
                 } min-h-[124px] p-2.5 rounded-lg border flex flex-col justify-between transition-all ${
-                  isTutorialTarget
-                    ? 'bg-sky-950/45 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_18px_rgba(56,189,248,0.45)] cursor-pointer'
-                    : isLocked
-                      ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
-                      : isSelected
-                        ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
-                        : isValidTapTarget
-                          ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
-                          : isUnused
-                            ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
-                            : slottedMod && modMeta
-                              ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
-                              : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
+                  isSlotOrbActive
+                    ? isValidOrbTarget && activeOrbMeta
+                      ? `${activeOrbMeta.bgClass} ${activeOrbMeta.borderClass} ring-2 ring-purple-300/75 cursor-pointer`
+                      : 'bg-[#101420] border-[#222A3A] opacity-40 cursor-not-allowed'
+                    : isTutorialTarget
+                      ? 'bg-sky-950/45 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_18px_rgba(56,189,248,0.45)] cursor-pointer'
+                      : isLocked
+                        ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
+                        : isSelected
+                          ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
+                          : isValidTapTarget
+                            ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
+                            : isUnused
+                              ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
+                              : slottedMod && modMeta
+                                ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                                : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
-                {isTutorialTarget && (
+                {isTutorialTarget && !isSlotOrbActive && (
                   <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
                     2. Click to Equip
                   </span>
@@ -297,6 +327,14 @@ export function OrdnanceChainBench({
                 ) : (
                   <div className="my-auto text-center text-[11px] text-[#475569]">
                     Open Slot
+                  </div>
+                )}
+
+                {orbValidation?.valid && activeOrbMeta && (
+                  <div
+                    className={`mt-1.5 pt-1 border-t border-white/15 text-[9.5px] font-mono-tabular font-semibold leading-tight ${activeOrbMeta.textClass}`}
+                  >
+                    {orbValidation.preview}
                   </div>
                 )}
               </div>

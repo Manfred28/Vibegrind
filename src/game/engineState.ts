@@ -2,8 +2,11 @@ import { createEmptyDefenseState } from './defenseCatalog';
 import { BASE_HULL_HP, compileDefenseProfile } from './defenseCompiler';
 import type { EnemyBulletStyle } from './sprites';
 import type {
+  BountyContract,
+  BountyRunScaling,
   CastPlan,
   CompiledDefenseProfile,
+  CraftOrbId,
   DefensiveRelicItem,
   HudSnapshot,
   ModuleItem,
@@ -71,6 +74,8 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   void_lance: 5.8,
   void_star: 5.2,
   giant_yarn_ball: 168,
+  gold_coin: 6.2,
+  bullion_bar: 6.8,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -257,7 +262,8 @@ export type EnemyKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_vault_king';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -472,6 +478,33 @@ export interface EnemyUnit {
   phaseShiftTimer?: number;
 }
 
+export interface VolatileBlastHazard {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  duration: number;
+  damage: number;
+  accuracy: number;
+}
+
+export interface ActiveBountyRuntime {
+  contract: BountyContract;
+  scaling: BountyRunScaling;
+  escrowItemCount: number;
+  escrowOrbCount: number;
+  escrowScrip: number;
+}
+
+export interface AmbushBaronHarasser {
+  active: boolean;
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  fireCooldown: number;
+  phase: number;
+}
+
 export interface LootDrop {
   id: number;
   x: number;
@@ -480,7 +513,7 @@ export interface LootDrop {
   vy: number;
   age: number;
   maxAge: number;
-  kind: 'weapon' | 'module' | 'cube' | 'relic';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant';
   rarity: Rarity;
   itemLevel?: number;
   label: string;
@@ -488,6 +521,7 @@ export interface LootDrop {
   module?: ModuleItem;
   cube?: PowerCubeItem;
   relic?: DefensiveRelicItem;
+  craftOrbId?: CraftOrbId;
 }
 
 export type ParticleShape =
@@ -599,7 +633,17 @@ export type CollectedLootPayload =
   | { kind: 'weapon'; weapon: WeaponItem }
   | { kind: 'module'; module: ModuleItem }
   | { kind: 'cube'; cube: PowerCubeItem }
-  | { kind: 'relic'; relic: DefensiveRelicItem };
+  | { kind: 'relic'; relic: DefensiveRelicItem }
+  | { kind: 'orb'; craftOrbId: CraftOrbId }
+  | { kind: 'warrant' };
+
+export type EngineActBossKind =
+  | 'boss_zeppelin'
+  | 'boss_arachne'
+  | 'boss_ignis'
+  | 'boss_purrdition'
+  | 'boss_nyx_void'
+  | 'boss_vault_king';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -615,42 +659,22 @@ export interface EngineCallbacks {
   onBaronSpawned?: () => void;
   onBaronEscaped?: () => void;
   onBossSpawned?: (payload: {
-    bossKind:
-      | 'boss_zeppelin'
-      | 'boss_arachne'
-      | 'boss_ignis'
-      | 'boss_purrdition'
-      | 'boss_nyx_void';
+    bossKind: EngineActBossKind;
     evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossPhaseShift?: (payload: {
-    bossKind:
-      | 'boss_zeppelin'
-      | 'boss_arachne'
-      | 'boss_ignis'
-      | 'boss_purrdition'
-      | 'boss_nyx_void';
+    bossKind: EngineActBossKind;
     phase: 2 | 3;
     evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossSpecialChatter?: (payload: {
-    bossKind:
-      | 'boss_zeppelin'
-      | 'boss_arachne'
-      | 'boss_ignis'
-      | 'boss_purrdition'
-      | 'boss_nyx_void';
+    bossKind: EngineActBossKind;
     attackId: string;
     castIndex: number;
     evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossDefeated?: (payload: {
-    bossKind:
-      | 'boss_zeppelin'
-      | 'boss_arachne'
-      | 'boss_ignis'
-      | 'boss_purrdition'
-      | 'boss_nyx_void';
+    bossKind: EngineActBossKind;
     evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onOpenBazaarRequested?: () => void;
@@ -753,6 +777,20 @@ export interface EngineWorldState {
   stageWeaponIlvlViolation: boolean;
   /** Shared stagger cooldown preventing multiple non-boss mobs from starting sub-second telegraphs simultaneously. */
   mobTelegraphStaggerTimer: number;
+
+  // Endgame Bounties runtime state
+  activeBounty: ActiveBountyRuntime | null;
+  crosswindTimer: number;
+  crosswindDir: -1 | 0 | 1;
+  crosswindStrength: number;
+  volatileBlasts: VolatileBlastHazard[];
+  ambushBaron: AmbushBaronHarasser | null;
+  doubleBossSpecialStaggerTimer: number;
+  warrantDropContext: {
+    eligible: boolean;
+    stagesSinceWarrant: number;
+    droppedThisRun: boolean;
+  };
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -1101,6 +1139,18 @@ export function createInitialWorldState(): EngineWorldState {
     stageDropsSpawned: [],
     stageWeaponIlvlViolation: false,
     mobTelegraphStaggerTimer: 0,
+    activeBounty: null,
+    crosswindTimer: 0,
+    crosswindDir: 0,
+    crosswindStrength: 0,
+    volatileBlasts: [],
+    ambushBaron: null,
+    doubleBossSpecialStaggerTimer: 0,
+    warrantDropContext: {
+      eligible: false,
+      stagesSinceWarrant: 0,
+      droppedThisRun: false,
+    },
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
@@ -1216,7 +1266,12 @@ export function spawnEnemyBullet(
   waveSpec?: { amp: number; freq: number; phase?: number },
   piercesPlayer = false
 ): void {
-  const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT;
+  const overcharged =
+    world.activeBounty?.contract.mutatorId === 'overcharged_munitions';
+  const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT * (overcharged ? 1.16 : 1.0);
+  const effectiveDamage = overcharged
+    ? Math.max(1, Math.round(attack.damage * 1.14))
+    : attack.damage;
   const bvx = Math.cos(angle) * effectiveSpeed;
   const bvy = Math.sin(angle) * effectiveSpeed;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
@@ -1232,7 +1287,7 @@ export function spawnEnemyBullet(
       b.baseVy = bvy;
       b.radius = radius;
       b.style = style;
-      b.damage = attack.damage;
+      b.damage = effectiveDamage;
       b.accuracy = attack.accuracy;
       b.isHeavy = attack.isHeavy;
       b.isBoss = attack.isBoss;

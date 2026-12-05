@@ -611,3 +611,56 @@ export function renderBossBeams(
     ctx.restore();
   }
 }
+
+export function renderVolatileBlasts(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.volatileBlasts.length === 0) return;
+  for (const vb of world.volatileBlasts) {
+    const t = Math.max(0, Math.min(1, vb.age / Math.max(0.1, vb.duration)));
+    const urgent = t > 0.72;
+    const flash = t > 0.86 && Math.floor(world.totalTime * 26) % 2 === 0;
+
+    ctx.save();
+    ctx.translate(vb.x, vb.y);
+
+    const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, vb.radius);
+    grad.addColorStop(
+      0,
+      flash ? 'rgba(254, 240, 138, 0.56)' : `rgba(244, 63, 94, ${(0.18 + t * 0.3).toFixed(2)})`
+    );
+    grad.addColorStop(0.68, `rgba(190, 18, 60, ${(0.1 + t * 0.18).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(136, 19, 55, 0.02)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, vb.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dashed warning perimeter
+    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(251, 113, 133, 0.85)';
+    ctx.lineWidth = urgent ? 2.6 : 1.8;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, vb.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Expanding inner detonation pressure ring
+    ctx.strokeStyle = flash ? '#FFFFFF' : urgent ? '#FEF08A' : '#FB7185';
+    ctx.lineWidth = urgent ? 2.8 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(6, vb.radius * t), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Outer non-color-only countdown sweep
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#F43F5E';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, vb.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+

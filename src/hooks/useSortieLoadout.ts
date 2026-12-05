@@ -22,7 +22,30 @@ import {
 import { compileDefenseProfile } from '../game/defenseCompiler';
 import type { CollectedLootPayload } from '../game/engine';
 import {
+  createBountyContract,
+  getAmbushChanceForCracks,
+  MAX_ACTIVE_BOUNTIES,
+} from '../game/bounties';
+import {
+  applyAddSocketToWeapon,
+  applyLockUpgradeToWeaponSlot,
+  applyRemoveLockedSlotFromWeapon,
+  applyRerollOrbToModule,
+  applyUpgradeOrbToModule,
+  CRAFT_ORB_META,
+  CRAFT_ORB_ORDER,
+  createEmptyCraftOrbInventory,
+  validateOrbOnLockedSlot,
+  validateOrbOnModule,
+  validateOrbOnOpenSlot,
+  validateOrbOnWeapon,
+} from '../game/craftOrbs';
+import {
+  BountyContract,
+  BountyVariant,
   CampaignSaveState,
+  CraftOrbId,
+  CraftOrbInventory,
   DefenseGridState,
   DefensiveRelicItem,
   ModuleItem,
@@ -62,6 +85,11 @@ function buildFreshCampaignState(): CampaignSaveState {
     baronSeenInActs: [],
     baronDryStagesInAct: {},
     seenChatterIds: [],
+    activeBounties: [],
+    craftOrbs: createEmptyCraftOrbInventory(),
+    baronCracksTowardAmbush: 0,
+    stagesSinceWarrant: 0,
+    firstBountyOrbAwarded: false,
   };
 }
 
@@ -108,6 +136,21 @@ export function useSortieLoadout() {
   >(initialLoaded.state.baronDryStagesInAct);
   const [seenChatterIds, setSeenChatterIds] = useState<string[]>(
     initialLoaded.state.seenChatterIds ?? []
+  );
+  const [activeBounties, setActiveBounties] = useState<BountyContract[]>(
+    initialLoaded.state.activeBounties ?? []
+  );
+  const [craftOrbs, setCraftOrbs] = useState<CraftOrbInventory>(
+    initialLoaded.state.craftOrbs ?? createEmptyCraftOrbInventory()
+  );
+  const [baronCracksTowardAmbush, setBaronCracksTowardAmbush] = useState<number>(
+    initialLoaded.state.baronCracksTowardAmbush ?? 0
+  );
+  const [stagesSinceWarrant, setStagesSinceWarrant] = useState<number>(
+    initialLoaded.state.stagesSinceWarrant ?? 0
+  );
+  const [firstBountyOrbAwarded, setFirstBountyOrbAwarded] = useState<boolean>(
+    Boolean(initialLoaded.state.firstBountyOrbAwarded)
   );
 
   // Permanent Campaign Inventory (auto-saved to localStorage)
@@ -187,6 +230,11 @@ export function useSortieLoadout() {
       baronSeenInActs,
       baronDryStagesInAct,
       seenChatterIds,
+      activeBounties,
+      craftOrbs,
+      baronCracksTowardAmbush,
+      stagesSinceWarrant,
+      firstBountyOrbAwarded,
     });
   }, [
     hasSavedCampaign,
@@ -208,6 +256,11 @@ export function useSortieLoadout() {
     baronSeenInActs,
     baronDryStagesInAct,
     seenChatterIds,
+    activeBounties,
+    craftOrbs,
+    baronCracksTowardAmbush,
+    stagesSinceWarrant,
+    firstBountyOrbAwarded,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -266,6 +319,25 @@ export function useSortieLoadout() {
           kind: 'relic',
         };
       }
+      if (payload.kind === 'orb') {
+        const meta = CRAFT_ORB_META[payload.craftOrbId];
+        setCraftOrbs((prev) => ({
+          ...prev,
+          [payload.craftOrbId]: (prev[payload.craftOrbId] ?? 0) + 1,
+        }));
+        return {
+          label: meta.name,
+          rarity: meta.rarity,
+          kind: 'orb',
+        };
+      }
+      if (payload.kind === 'warrant') {
+        return {
+          label: 'Bounty Warrant',
+          rarity: 'warden',
+          kind: 'warrant',
+        };
+      }
       setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
@@ -314,6 +386,11 @@ export function useSortieLoadout() {
     setBaronSeenInActs([]);
     setBaronDryStagesInAct({});
     setSeenChatterIds([]);
+    setActiveBounties([]);
+    setCraftOrbs(createEmptyCraftOrbInventory());
+    setBaronCracksTowardAmbush(0);
+    setStagesSinceWarrant(0);
+    setFirstBountyOrbAwarded(false);
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
@@ -812,6 +889,256 @@ export function useSortieLoadout() {
     [assignRelicSlot, equippedRelics]
   );
 
+  // --- BOUNTY CONTRACTS, ESCROW COMMIT & CRAFT ORB FORGING ---
+
+  const stampNewBounty = useCallback(
+    (options?: {
+      forcedVariant?: BountyVariant;
+      forcedStageId?: string;
+      source?: BountyContract['source'];
+      allowReplaceWhenForced?: boolean;
+    }): BountyContract | null => {
+      const created = createBountyContract(clearedStageIds, activeBounties, options);
+      if (!created) return null;
+      setActiveBounties((prev) => {
+        const withoutSameStage = prev.filter((b) => b.stageId !== created.stageId);
+        const trimmed =
+          withoutSameStage.length >= MAX_ACTIVE_BOUNTIES
+            ? withoutSameStage.slice(1)
+            : withoutSameStage;
+        return [...trimmed, created];
+      });
+      setHasSavedCampaign(true);
+      return created;
+    },
+    [activeBounties, clearedStageIds]
+  );
+
+  const consumeBountyContract = useCallback((contractId: string) => {
+    setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
+    setHasSavedCampaign(true);
+  }, []);
+
+  const addCraftOrb = useCallback((orbId: CraftOrbId, count = 1) => {
+    const safe = Math.max(1, Math.floor(count));
+    setCraftOrbs((prev) => ({
+      ...prev,
+      [orbId]: Math.min(999, (prev[orbId] ?? 0) + safe),
+    }));
+    setHasSavedCampaign(true);
+  }, []);
+
+  const grantTestCraftOrbs = useCallback(() => {
+    setCraftOrbs((prev) => {
+      const next = { ...prev };
+      for (const id of CRAFT_ORB_ORDER) {
+        next[id] = Math.min(999, (next[id] ?? 0) + 2);
+      }
+      return next;
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
+  const markFirstBountyOrbAwarded = useCallback(() => {
+    setFirstBountyOrbAwarded(true);
+    setHasSavedCampaign(true);
+  }, []);
+
+  const recordEndlessStageWarrantPity = useCallback((droppedWarrant: boolean) => {
+    setStagesSinceWarrant((prev) => (droppedWarrant ? 0 : prev + 1));
+    setHasSavedCampaign(true);
+  }, []);
+
+  const recordBaronCrackedForAmbush = useCallback(
+    (
+      isEndlessUnlocked: boolean
+    ): { triggeredContract: BountyContract | null; nextCracks: number } => {
+      const nextCracks = baronCracksTowardAmbush + 1;
+      if (!isEndlessUnlocked) {
+        setBaronCracksTowardAmbush(nextCracks);
+        setHasSavedCampaign(true);
+        return { triggeredContract: null, nextCracks };
+      }
+
+      const chance = getAmbushChanceForCracks(nextCracks);
+      const canSpawn = activeBounties.length < MAX_ACTIVE_BOUNTIES && clearedStageIds.length > 0;
+      if (chance > 0 && canSpawn && Math.random() < chance) {
+        const contract = createBountyContract(clearedStageIds, activeBounties, {
+          forcedVariant: 'baron_ambush',
+          source: 'baron_ambush',
+        });
+        if (contract) {
+          setActiveBounties((prev) => [...prev, contract]);
+          setBaronCracksTowardAmbush(0);
+          setHasSavedCampaign(true);
+          return { triggeredContract: contract, nextCracks: 0 };
+        }
+      }
+
+      setBaronCracksTowardAmbush(nextCracks);
+      setHasSavedCampaign(true);
+      return { triggeredContract: null, nextCracks };
+    },
+    [activeBounties, baronCracksTowardAmbush, clearedStageIds]
+  );
+
+  const commitBountyEscrow = useCallback(
+    (items: CollectedLootPayload[], orbs: CraftOrbId[], scrip: number) => {
+      const addedWeapons: WeaponItem[] = [];
+      const addedModules: ModuleItem[] = [];
+      const addedCubes: PowerCubeItem[] = [];
+      const addedRelics: DefensiveRelicItem[] = [];
+      const orbCounts: Partial<Record<CraftOrbId, number>> = {};
+
+      for (const payload of items) {
+        if (payload.kind === 'weapon') addedWeapons.push(payload.weapon);
+        else if (payload.kind === 'module') addedModules.push(payload.module);
+        else if (payload.kind === 'cube') addedCubes.push(payload.cube);
+        else if (payload.kind === 'relic') addedRelics.push(payload.relic);
+        else if (payload.kind === 'orb') {
+          orbCounts[payload.craftOrbId] = (orbCounts[payload.craftOrbId] ?? 0) + 1;
+        }
+      }
+      for (const orbId of orbs) {
+        orbCounts[orbId] = (orbCounts[orbId] ?? 0) + 1;
+      }
+
+      if (addedWeapons.length > 0) setWeapons((prev) => [...addedWeapons, ...prev]);
+      if (addedModules.length > 0) setCargo((prev) => [...addedModules, ...prev]);
+      if (addedCubes.length > 0) setCubeCargo((prev) => [...addedCubes, ...prev]);
+      if (addedRelics.length > 0) setRelicCargo((prev) => [...addedRelics, ...prev]);
+      if (Object.keys(orbCounts).length > 0) {
+        setCraftOrbs((prev) => {
+          const next = { ...prev };
+          for (const [k, delta] of Object.entries(orbCounts) as Array<[CraftOrbId, number]>) {
+            next[k] = Math.min(999, (next[k] ?? 0) + delta);
+          }
+          return next;
+        });
+      }
+      if (scrip > 0) {
+        setBrassScrip((prev) => prev + Math.floor(scrip));
+      }
+      setHasSavedCampaign(true);
+    },
+    []
+  );
+
+  const applyCraftOrbToWeapon = useCallback(
+    (orbId: CraftOrbId, weaponId: string): { ok: boolean; message: string } => {
+      if ((craftOrbs[orbId] ?? 0) <= 0) {
+        return { ok: false, message: 'No Craft Orbs remaining.' };
+      }
+      const target = weapons.find((w) => w.id === weaponId);
+      if (!target) return { ok: false, message: 'Weapon not found.' };
+      const check = validateOrbOnWeapon(orbId, target);
+      if (!check.valid) return { ok: false, message: check.reason ?? 'Invalid target.' };
+
+      const upgraded = applyAddSocketToWeapon(target);
+      setWeapons((prev) => prev.map((w) => (w.id === weaponId ? upgraded : w)));
+      if (weaponId === equippedWeapon.id) {
+        setOpenSlots((prev) => ({
+          ...prev,
+          [upgraded.totalSlots - 1]: null,
+        }));
+      }
+      setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return { ok: true, message: `${upgraded.name}: ${check.preview}` };
+    },
+    [craftOrbs, equippedWeapon.id, weapons]
+  );
+
+  const applyCraftOrbToLockedSlot = useCallback(
+    (orbId: CraftOrbId, slotIndex: number): { ok: boolean; message: string } => {
+      if ((craftOrbs[orbId] ?? 0) <= 0) {
+        return { ok: false, message: 'No Craft Orbs remaining.' };
+      }
+      const check = validateOrbOnLockedSlot(orbId, equippedWeapon, slotIndex);
+      if (!check.valid) return { ok: false, message: check.reason ?? 'Invalid target.' };
+
+      const updatedWeapon = applyRemoveLockedSlotFromWeapon(equippedWeapon, slotIndex);
+      setWeapons((prev) =>
+        prev.map((w) => (w.id === equippedWeapon.id ? updatedWeapon : w))
+      );
+      setOpenSlots((prev) => ({ ...prev, [slotIndex]: null }));
+      setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return { ok: true, message: check.preview };
+    },
+    [craftOrbs, equippedWeapon]
+  );
+
+  const applyCraftOrbToModule = useCallback(
+    (
+      orbId: CraftOrbId,
+      moduleId: string,
+      location: { type: 'cargo' } | { type: 'open_slot'; slotIndex: number }
+    ): { ok: boolean; message: string } => {
+      if ((craftOrbs[orbId] ?? 0) <= 0) {
+        return { ok: false, message: 'No Craft Orbs remaining.' };
+      }
+      const target =
+        location.type === 'cargo'
+          ? cargo.find((m) => m.id === moduleId)
+          : openSlots[location.slotIndex] ?? null;
+      if (!target) return { ok: false, message: 'Module not found.' };
+      const check = validateOrbOnModule(orbId, target);
+      if (!check.valid) return { ok: false, message: check.reason ?? 'Invalid target.' };
+
+      const forged =
+        orbId === 'upgrade_mod'
+          ? applyUpgradeOrbToModule(target)
+          : applyRerollOrbToModule(target);
+
+      if (location.type === 'cargo') {
+        setCargo((prev) => prev.map((m) => (m.id === moduleId ? forged : m)));
+      } else {
+        setOpenSlots((prev) => ({ ...prev, [location.slotIndex]: forged }));
+      }
+      setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return { ok: true, message: `${forged.name}: ${check.preview}` };
+    },
+    [cargo, craftOrbs, openSlots]
+  );
+
+  const applyCraftOrbLockUpgrade = useCallback(
+    (slotIndex: number): { ok: boolean; message: string } => {
+      const orbId: CraftOrbId = 'lock_upgrade_mod';
+      if ((craftOrbs[orbId] ?? 0) <= 0) {
+        return { ok: false, message: 'No Rivet-Seal Forge orbs remaining.' };
+      }
+      const slotted = openSlots[slotIndex];
+      const check = validateOrbOnOpenSlot(orbId, equippedWeapon, slotIndex, slotted);
+      if (!check.valid || !slotted) {
+        return { ok: false, message: check.reason ?? 'Invalid target.' };
+      }
+
+      const { weapon: updatedWeapon, rivetedModule } = applyLockUpgradeToWeaponSlot(
+        equippedWeapon,
+        slotIndex,
+        slotted
+      );
+      setWeapons((prev) =>
+        prev.map((w) => (w.id === equippedWeapon.id ? updatedWeapon : w))
+      );
+      setOpenSlots((prev) => {
+        const next = { ...prev };
+        delete next[slotIndex];
+        return next;
+      });
+      setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return { ok: true, message: `${rivetedModule.name}: ${check.preview}` };
+    },
+    [craftOrbs, equippedWeapon, openSlots]
+  );
+
   return {
     // Campaign state
     hasSavedCampaign,
@@ -825,6 +1152,11 @@ export function useSortieLoadout() {
     baronSeenInActs,
     baronDryStagesInAct,
     seenChatterIds,
+    activeBounties,
+    craftOrbs,
+    baronCracksTowardAmbush,
+    stagesSinceWarrant,
+    firstBountyOrbAwarded,
     markChatterSeen,
     markCampaignActive,
     selectAct,
@@ -833,6 +1165,19 @@ export function useSortieLoadout() {
     resetCampaign,
     applyDevActJump,
     applyDevDarkJump,
+    // Bounties & Craft Orbs
+    stampNewBounty,
+    consumeBountyContract,
+    addCraftOrb,
+    grantTestCraftOrbs,
+    markFirstBountyOrbAwarded,
+    recordEndlessStageWarrantPity,
+    recordBaronCrackedForAmbush,
+    commitBountyEscrow,
+    applyCraftOrbToWeapon,
+    applyCraftOrbToLockedSlot,
+    applyCraftOrbToModule,
+    applyCraftOrbLockUpgrade,
     // Brass Scrip & Bazaar
     addBrassScrip,
     spendBrassScrip,

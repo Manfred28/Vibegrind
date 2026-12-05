@@ -26,6 +26,7 @@ import {
   countLivingBossEscorts,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
+  hasOtherLivingBoss,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   tryClaimMobTelegraphWindow,
@@ -1145,6 +1146,13 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       };
 
       const startAstrolabeBeams = () => {
+        if (hasOtherLivingBoss(world, e.id)) {
+          if (world.doubleBossSpecialStaggerTimer > 0) {
+            e.fireCooldown = 0.65;
+            return;
+          }
+          world.doubleBossSpecialStaggerTimer = 3.2;
+        }
         // Non-player-aimed symmetrical astrolabe ignition lanes (always readable safe zones!)
         const wideOut = Math.floor(e.spiralAngle) % 2 === 0;
         e.spiralAngle += 1;
@@ -1316,13 +1324,18 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
 
   onDeath(e, ctx) {
     const world = ctx.world;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
     const tier = (e.bossEvolutionTier ?? 1) as 1 | 2 | 3 | 4 | 5;
     world.hitstopTimer = 0.07;
     world.shakeMagnitude = 15;
     world.bossesDefeated += 1;
     world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
     world.runeSeals = world.runeSeals.filter((s) => !s.isVoidWell);
-    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    if (!otherBossAlive) {
+      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    } else {
+      clearEnemyBulletsNear(world, e.x, e.y, 260);
+    }
     spawnExplosionParticles(world, e.x, e.y, '#C4B5FD', 42);
     spawnExplosionParticles(world, e.x, e.y, '#FDE68A', 26);
     spawnBlastRing(world, e.x, e.y, 145, '#FDE68A', true);
@@ -1344,13 +1357,18 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       true
     );
 
-    world.bossLootWindowSec = 8.0;
-    world.victoryEmittedForBoss = false;
-    world.waveBannerText =
-      tier === 5
-        ? 'Event Horizon Cleared — Collect Pinnacle Spoils!'
-        : `Eclipse Dreadnought Form ${tier} Down — Collect Spoils!`;
-    world.waveBannerTimer = 4.2;
+    if (!otherBossAlive) {
+      world.bossLootWindowSec = 8.0;
+      world.victoryEmittedForBoss = false;
+      world.waveBannerText =
+        tier === 5
+          ? 'Event Horizon Cleared — Collect Pinnacle Spoils!'
+          : `Eclipse Dreadnought Form ${tier} Down — Collect Spoils!`;
+      world.waveBannerTimer = 4.2;
+    } else {
+      world.waveBannerText = 'One Boss Down — Finish the Remaining Boss!';
+      world.waveBannerTimer = 3.2;
+    }
     return true;
   },
 

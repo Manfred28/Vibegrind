@@ -15,13 +15,30 @@ import { ENEMY_DROP_RATES, rollStageDropItemLevel } from '../progression';
 import type { SpriteAtlas } from '../sprites';
 import type { EnemyBehaviorContext, EnemySpawnInit } from './types';
 
+import { rollBountyDropItemLevel } from '../bounties';
+
 const BOSS_ENEMY_KINDS: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'boss_zeppelin',
   'boss_arachne',
   'boss_ignis',
   'boss_purrdition',
   'boss_nyx_void',
+  'boss_vault_king',
 ]);
+
+/** Returns true when another Act/Void/Vault boss is still alive (used for Double Boss Bounties). */
+export function hasOtherLivingBoss(
+  world: EngineWorldState,
+  deadEnemyId: number
+): boolean {
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const u = world.enemies[i];
+    if (u.id !== deadEnemyId && u.hp > 0 && BOSS_ENEMY_KINDS.has(u.kind)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Counts non-boss escort units currently alive alongside an Act Boss. */
 export function countLivingBossEscorts(
@@ -163,6 +180,11 @@ export function rollFinaleDropLevel(
   isActBoss: boolean,
   kind: 'weapon' | 'module' | 'cube' | 'relic'
 ): number {
+  // Active Bounty runs use dynamic frontier/tier scaling envelope (B/A/S-tier can push beyond current Endless Dark Lv!)
+  if (world.activeBounty) {
+    if (kind === 'relic') return e.level;
+    return rollBountyDropItemLevel(world.activeBounty.scaling, 'boss', isActBoss);
+  }
   // STRICT RULE: Weapons NEVER drop above monster level (extra slots trivialize content).
   // Modules and Power Cubes roll with intra-Act variance (+5..+9 next-Act chase on Act Bosses).
   if (world.activeStage) {

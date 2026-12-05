@@ -1,4 +1,6 @@
+import { BOUNTY_VARIANT_LABELS } from '../../game/bounties';
 import type { HudSnapshot } from '../../game/types';
+import { BountySealIcon } from '../BountySealIcon';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { SkyEventIcon } from '../SkyEventIcon';
 
@@ -35,47 +37,133 @@ export function HudEncounterStrip({
   onSkipDefenseTutorial,
   onDismissBulletVisibilityTip,
 }: HudEncounterStripProps) {
+  const activeBosses =
+    hud.bosses && hud.bosses.length > 0
+      ? hud.bosses
+      : hud.boss
+        ? [hud.boss]
+        : [];
+  const hasBoss = activeBosses.length > 0;
+  const bountyVariantMeta = hud.bountyInfo
+    ? BOUNTY_VARIANT_LABELS[hud.bountyInfo.variant]
+    : null;
+
   return (
     <>
-      {hud.boss && (
+      {activeBosses.length === 1 && (
         <div
           className={`w-full bg-[#151A24]/92 border rounded-lg px-3 sm:px-4 py-2 ${
-            hud.boss.isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
+            activeBosses[0].isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
           }`}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
             <span className="font-display font-semibold text-[#F4EFE6] truncate">
-              {hud.boss.isMiniboss ? 'Miniboss · ' : ''}
-              {hud.boss.name}
+              {activeBosses[0].isMiniboss ? 'Miniboss · ' : ''}
+              {activeBosses[0].name}
             </span>
             <span
               className={`font-mono-tabular shrink-0 ${
-                hud.boss.isMiniboss ? 'text-amber-300' : 'text-rose-300'
+                activeBosses[0].isMiniboss ? 'text-amber-300' : 'text-rose-300'
               }`}
             >
-              Lv {hud.boss.level}
-              {!hud.boss.isMiniboss ? ` · P${hud.boss.phase}/3` : ''} ·{' '}
-              {Math.ceil((hud.boss.hp / hud.boss.maxHp) * 100)}%
+              Lv {activeBosses[0].level}
+              {!activeBosses[0].isMiniboss ? ` · P${activeBosses[0].phase}/3` : ''} ·{' '}
+              {Math.ceil((activeBosses[0].hp / activeBosses[0].maxHp) * 100)}%
             </span>
           </div>
           <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
             <div
               className={`h-full transition-[width] duration-75 ${
-                hud.boss.isMiniboss
+                activeBosses[0].isMiniboss
                   ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
                   : 'bg-gradient-to-r from-rose-600 to-amber-400'
               }`}
               style={{
-                width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.maxHp) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, (activeBosses[0].hp / activeBosses[0].maxHp) * 100))}%`,
               }}
             />
           </div>
         </div>
       )}
 
-      {!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
+      {activeBosses.length > 1 && (
+        <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          {activeBosses.map((boss, idx) => (
+            <div
+              key={`${boss.name}-${idx}`}
+              className="bg-[#151A24]/94 border border-purple-400/60 rounded-lg px-2.5 py-1.5"
+            >
+              <div className="flex items-center justify-between gap-1.5 text-[10.5px] sm:text-[11px] mb-1">
+                <span className="font-display font-semibold text-[#F4EFE6] truncate">
+                  {boss.name}
+                </span>
+                <span className="font-mono-tabular text-purple-200 shrink-0">
+                  P{boss.phase}/3 · {Math.ceil((boss.hp / boss.maxHp) * 100)}%
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-xs bg-[#26202C] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-purple-500 via-rose-500 to-amber-400 transition-[width] duration-75"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {hud.bountyInfo && bountyVariantMeta && hud.bossLootWindowSec <= 0 && (
         <div
-          className="w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2"
+          className={`w-full bg-[#13121E]/92 border rounded-lg px-3 py-1.5 ${
+            hasBoss ? 'mt-1' : ''
+          }`}
+          style={{ borderColor: `${hud.bountyInfo.accentHex}75` }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10.5px] sm:text-[11px]">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <BountySealIcon
+                variant={hud.bountyInfo.variant}
+                className="w-4 h-4 shrink-0"
+              />
+              <span
+                className="font-display font-semibold truncate"
+                style={{ color: bountyVariantMeta.accentHex }}
+              >
+                {bountyVariantMeta.title}
+              </span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span
+                className="font-semibold truncate"
+                style={{ color: hud.bountyInfo.accentHex }}
+              >
+                {hud.bountyInfo.mutatorName}
+              </span>
+            </span>
+            <span className="font-mono-tabular text-[10px] text-[#E2E8F0] shrink-0">
+              Escrow {hud.bountyInfo.escrowItemCount}
+              {hud.bountyInfo.escrowOrbCount > 0
+                ? ` · ${hud.bountyInfo.escrowOrbCount} Orb`
+                : ''}
+            </span>
+          </div>
+          {!hasBoss && (
+            <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
+              <span className="truncate">{hud.bountyInfo.mutatorShortRule}</span>
+              <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
+                Lv {hud.bountyInfo.scaledLevel}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!hasBoss && hud.waveModifier && hud.bossLootWindowSec <= 0 && (
+        <div
+          className={`w-full bg-[#111622]/90 border rounded-lg px-3 sm:px-3.5 py-2 ${
+            hud.bountyInfo ? 'mt-1' : ''
+          }`}
           style={{ borderColor: `${hud.waveModifier.accentHex}70` }}
         >
           <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs">

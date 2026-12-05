@@ -1,4 +1,4 @@
-export type Rarity = 'standard' | 'brass' | 'ace' | 'mythic';
+export type Rarity = 'standard' | 'brass' | 'ace' | 'warden' | 'mythic';
 
 export type ModuleKind = 'projectile' | 'modifier' | 'multicast' | 'trigger';
 
@@ -78,6 +78,15 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     bgClass: 'bg-sky-950/35',
     statScale: 1.54,
   },
+  warden: {
+    id: 'warden',
+    label: 'Sky Warden',
+    hex: '#C084FC',
+    textClass: 'text-purple-300',
+    borderClass: 'border-purple-400/75',
+    bgClass: 'bg-purple-950/40',
+    statScale: 1.78,
+  },
   mythic: {
     id: 'mythic',
     label: 'Legendary',
@@ -88,6 +97,83 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     statScale: 1.92,
   },
 };
+
+// ==================== ENDGAME BOUNTIES & CRAFT ORBS ====================
+
+export type CraftOrbId =
+  | 'add_socket'
+  | 'remove_locked_mod'
+  | 'upgrade_mod'
+  | 'reroll_mod'
+  | 'lock_upgrade_mod';
+
+export type CraftOrbInventory = Record<CraftOrbId, number>;
+
+export type BountyVariant = 'standard' | 'double_boss' | 'baron_ambush';
+
+export type BountyMutatorId =
+  | 'flak_barrage'
+  | 'ace_squadron'
+  | 'swarm'
+  | 'crosswind'
+  | 'overcharged_munitions'
+  | 'volatile_elites';
+
+export type BountyBossKind =
+  | 'boss_zeppelin'
+  | 'boss_arachne'
+  | 'boss_ignis'
+  | 'boss_purrdition'
+  | 'boss_nyx_void'
+  | 'boss_vault_king';
+
+export interface BountyContract {
+  id: string;
+  stageId: string;
+  variant: BountyVariant;
+  mutatorId: BountyMutatorId;
+  companionBossKind?: BountyBossKind;
+  createdAt: number;
+  source: 'warrant_drop' | 'bazaar_purchase' | 'baron_ambush' | 'dev';
+}
+
+export interface BountyRunScaling {
+  frontierLevel: number;
+  enemyLevel: number;
+  buildTier: 'S' | 'A' | 'B' | 'C' | 'D';
+  lootMinIlvl: number;
+  lootMaxIlvl: number;
+  finaleChaseMin: number;
+  finaleChaseMax: number;
+  wardenChanceBoost: number;
+}
+
+export interface BountyHudInfo {
+  variant: BountyVariant;
+  mutatorId: BountyMutatorId;
+  mutatorName: string;
+  mutatorShortRule: string;
+  accentHex: string;
+  escrowItemCount: number;
+  escrowOrbCount: number;
+  escrowScrip: number;
+  scaledLevel: number;
+  baronAmbushActive?: boolean;
+}
+
+export interface BountyOutcomeSummary {
+  variant: BountyVariant;
+  mutatorId: BountyMutatorId;
+  mutatorName: string;
+  scaledLevel: number;
+  cleared: boolean;
+  escrowItems: RunDropSummary[];
+  escrowOrbs: CraftOrbId[];
+  escrowScrip: number;
+  cacheOrbs: CraftOrbId[];
+  cacheGear: RunDropSummary[];
+  scriptedFirstOrb?: boolean;
+}
 
 export type ModuleBonusStatKey =
   | 'damageMult'
@@ -430,7 +516,7 @@ export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant';
   itemLevel?: number;
   timestamp: number;
 }
@@ -507,6 +593,8 @@ export interface HudSnapshot {
   activeBlockIndex: number;
   dropsOnField: number;
   boss: BossHudInfo | null;
+  bosses?: BossHudInfo[];
+  bountyInfo?: BountyHudInfo | null;
   waveModifier: WaveModifierHudInfo | null;
   bossLootWindowSec: number; // > 0 when boss/miniboss just died and player is scooping physical drops
   waveBannerText: string | null;
@@ -549,6 +637,7 @@ export interface RunStats {
   hitsTaken?: number;
   evades?: number;
   drops?: RunDropSummary[];
+  bountyOutcome?: BountyOutcomeSummary;
 }
 
 export interface CampaignSaveState {
@@ -571,6 +660,11 @@ export interface CampaignSaveState {
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds?: string[];
+  activeBounties?: BountyContract[];
+  craftOrbs?: CraftOrbInventory;
+  baronCracksTowardAmbush?: number;
+  stagesSinceWarrant?: number;
+  firstBountyOrbAwarded?: boolean;
 }
 
 export interface VisualSettings {
@@ -588,6 +682,7 @@ export interface SavedProgress {
   autoAimEnabled: boolean;
   tutorialCompleted: boolean;
   defenseTutorialCompleted: boolean;
+  orbTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;

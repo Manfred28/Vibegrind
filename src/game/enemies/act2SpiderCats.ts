@@ -27,6 +27,7 @@ import {
   countLivingBossEscorts,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
+  hasOtherLivingBoss,
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
@@ -1175,11 +1176,16 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
 
   onDeath(e, ctx) {
     const world = ctx.world;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
     world.hitstopTimer = 0.065;
     world.shakeMagnitude = 14;
     world.bossesDefeated += 1;
     world.webSlowZones = [];
-    clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    if (!otherBossAlive) {
+      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    } else {
+      clearEnemyBulletsNear(world, e.x, e.y, 260);
+    }
     spawnExplosionParticles(world, e.x, e.y, '#C084FC', 46);
     spawnBlastRing(world, e.x, e.y, 130, '#E879F9', true);
     spawnFloatingText(world, e.x, e.y - 24, 'MATRIARCH VANQUISHED!', '#34D399', 1.45);
@@ -1193,10 +1199,15 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       true
     );
 
-    world.bossLootWindowSec = 8.0;
-    world.victoryEmittedForBoss = false;
-    world.waveBannerText = 'Web-Loom Vault Cleared — Collect Spoils!';
-    world.waveBannerTimer = 4.0;
+    if (!otherBossAlive) {
+      world.bossLootWindowSec = 8.0;
+      world.victoryEmittedForBoss = false;
+      world.waveBannerText = 'Web-Loom Vault Cleared — Collect Spoils!';
+      world.waveBannerTimer = 4.0;
+    } else {
+      world.waveBannerText = 'One Boss Down — Finish the Remaining Boss!';
+      world.waveBannerTimer = 3.2;
+    }
     return true;
   },
 

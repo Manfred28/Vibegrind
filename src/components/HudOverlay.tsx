@@ -128,12 +128,17 @@ export function HudOverlay({
         ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
         : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
 
+  const hasActiveBoss = Boolean(
+    (hud.bosses && hud.bosses.length > 0) || hud.boss
+  );
+
   const hasEncounterStrip = Boolean(
-    hud.boss ||
+    hasActiveBoss ||
+      hud.bountyInfo ||
       hud.awaitingBazaarWaveAdvance ||
-      (!hud.boss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
+      (!hasActiveBoss && hud.waveModifier && hud.bossLootWindowSec <= 0) ||
       hud.bossLootWindowSec > 0 ||
-      (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hud.boss) ||
+      (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hasActiveBoss) ||
       showTutorialBanner ||
       showDefenseTutorialBanner ||
       showBulletVisibilityBanner
@@ -247,8 +252,8 @@ export function HudOverlay({
             </div>
           </div>
 
-          {/* Desktop Top-Center: Boss/Miniboss Bar OR Active Wave Modifier OR Wave Banner */}
-          <div className="hidden sm:flex flex-1 flex-col items-center max-w-[440px] min-w-0">
+          {/* Desktop Top-Center: Boss/Miniboss Bar OR Bounty Strip OR Wave Modifier */}
+          <div className="hidden sm:flex flex-1 flex-col items-center max-w-[490px] min-w-0">
             <HudEncounterStrip {...encounterStripProps} />
           </div>
 
@@ -352,7 +357,11 @@ export function HudOverlay({
                         ? 'Cube'
                         : t.kind === 'scrip'
                           ? 'Bazaar'
-                          : 'Module'}
+                          : t.kind === 'orb'
+                            ? 'Craft Orb'
+                            : t.kind === 'warrant'
+                              ? 'Warrant'
+                              : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
@@ -375,11 +384,24 @@ export function HudOverlay({
 
           {/* Desktop Drops Counter + Desktop Touch-Hybrid Focus */}
           <div className="hidden md:flex items-center gap-2">
-            <div className="flex bg-[#0B101B]/72 backdrop-blur-[2px] border border-[#333A48]/80 rounded-md px-2.5 py-1 text-[10px] font-mono-tabular text-[#CBD5E1] items-center gap-1.5">
-              <span>
-                Drops{' '}
-                <strong className="text-[#F4EFE6]">{hud.lootCollectedCount}</strong>
-              </span>
+            <div
+              className={`flex bg-[#0B101B]/72 backdrop-blur-[2px] border rounded-md px-2.5 py-1 text-[10px] font-mono-tabular text-[#CBD5E1] items-center gap-1.5 ${
+                hud.bountyInfo ? 'border-rose-500/50' : 'border-[#333A48]/80'
+              }`}
+            >
+              {hud.bountyInfo ? (
+                <span className="text-rose-200">
+                  Escrow{' '}
+                  <strong className="text-[#F4EFE6]">
+                    {hud.bountyInfo.escrowItemCount + hud.bountyInfo.escrowOrbCount}
+                  </strong>
+                </span>
+              ) : (
+                <span>
+                  Drops{' '}
+                  <strong className="text-[#F4EFE6]">{hud.lootCollectedCount}</strong>
+                </span>
+              )}
               {hud.dropsOnField > 0 && (
                 <>
                   <span aria-hidden="true" className="text-[#64748B]">·</span>

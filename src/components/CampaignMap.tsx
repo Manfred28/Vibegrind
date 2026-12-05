@@ -11,6 +11,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
+import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import {
   getActConfig,
   getEndlessDarkStageConfig,
@@ -22,12 +23,16 @@ import {
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
 import { BIOME_BACKGROUND_URLS } from '../game/sprites';
 import {
+  BountyContract,
+  BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
   WeaponItem,
 } from '../game/types';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
+import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
+import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
@@ -54,6 +59,8 @@ interface CampaignMapProps {
   cargoCount: number;
   defenseCargoCount: number;
   brassScrip: number;
+  activeBounties: BountyContract[];
+  baronCracksTowardAmbush: number;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -64,6 +71,8 @@ interface CampaignMapProps {
   onDevJumpDark: (depth: number) => void;
   onDevFightBoss: (actNumber: number, equipActBuild: boolean) => void;
   onDevFightNyx: (depth: 10 | 20 | 30 | 40 | 50, equipBuild: boolean) => void;
+  onDevSpawnBounty: (variant: BountyVariant) => void;
+  onDevGrantTestOrbs: () => void;
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
@@ -91,6 +100,8 @@ export function CampaignMap({
   cargoCount,
   defenseCargoCount,
   brassScrip,
+  activeBounties,
+  baronCracksTowardAmbush,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -101,6 +112,8 @@ export function CampaignMap({
   onDevJumpDark,
   onDevFightBoss,
   onDevFightNyx,
+  onDevSpawnBounty,
+  onDevGrantTestOrbs,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -446,6 +459,63 @@ export function CampaignMap({
               </div>
             </div>
 
+            {/* Dev Bounty & Craft Orb Sandbox */}
+            <div className="pt-3 border-t border-[#222B3D] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-rose-300 inline-flex items-center gap-1.5">
+                  <BountySealIcon variant="standard" className="w-4 h-4 shrink-0" />
+                  <span>Dev Bounty &amp; Craft Orb Sandbox</span>
+                </span>
+                <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
+                  Active Bounties: {activeBounties.length}/{MAX_ACTIVE_BOUNTIES} · Baron Cracks:{' '}
+                  {baronCracksTowardAmbush}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDevSpawnBounty('standard');
+                    setShowTools(false);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#23101B] hover:bg-[#321526] border border-rose-500/60 text-xs font-semibold text-rose-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <BountySealIcon variant="standard" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Spawn Standard Bounty</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDevSpawnBounty('double_boss');
+                    setShowTools(false);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1F122B] hover:bg-[#2B193D] border border-purple-400/60 text-xs font-semibold text-purple-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <BountySealIcon variant="double_boss" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Spawn Twin-Crown Bounty</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDevSpawnBounty('baron_ambush');
+                    setShowTools(false);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#251A0C] hover:bg-[#352410] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <BountySealIcon variant="baron_ambush" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Spawn Baron Ambush</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDevGrantTestOrbs}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#121D2D] hover:bg-[#1B2B42] border border-sky-400/55 text-xs font-semibold text-sky-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <CraftOrbIcon orbId="upgrade_mod" className="w-3.5 h-3.5 shrink-0" />
+                  <span>Grant +2 All Craft Orbs</span>
+                </button>
+              </div>
+            </div>
+
             {/* Dev Extra Hover Info Toggle */}
             <div className="pt-3 border-t border-[#222B3D] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs text-[#CBD5E1]">
@@ -606,6 +676,7 @@ export function CampaignMap({
             clearedStageIds={clearedStageIds}
             selectedAct={act.actNumber}
             selectedStage={selectedStage}
+            activeBounties={activeBounties}
             equippedWeapon={equippedWeapon}
             castPlan={castPlan}
             defenseProfile={defenseProfile}

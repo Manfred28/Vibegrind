@@ -30,6 +30,7 @@ import {
   voidTuxedoHandler,
 } from './enemies/endlessDarkVoid';
 import { treasureCatHandler } from './enemies/treasureCat';
+import { bossVaultKingHandler } from './enemies/vaultKingBoss';
 import type { EnemyArchetypeHandler } from './enemies/types';
 
 export { TREASURE_CAT_SPEED } from './enemies/types';
@@ -62,4 +63,5 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   boss_ignis: bossIgnisHandler,
   boss_purrdition: bossPurrditionHandler,
   boss_nyx_void: bossNyxVoidHandler,
+  boss_vault_king: bossVaultKingHandler,
 };

@@ -207,7 +207,9 @@ export function buildTelemetryPayload(
     record.deviceClass === 'touch' || record.deviceClass === 'desktop'
       ? record.deviceClass
       : detectDeviceClass();
-  const stageId = /^act\d+-[1-4]$/.test(record.stageId) ? record.stageId : 'act1-1';
+  const stageId = /^(act\d+-[1-4]|dark-([1-9]|[1-4]\d|50))$/.test(record.stageId)
+    ? record.stageId
+    : 'act1-1';
   const outcome: TelemetryStageMap['outcome'] =
     record.outcome === 'clear' ||
     record.outcome === 'death' ||

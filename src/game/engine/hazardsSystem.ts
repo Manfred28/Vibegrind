@@ -490,3 +490,36 @@ export function updateBossBeams(
     }
   }
 }
+
+/**
+ * Resolves Volatile Elites Bounty mutator death blasts (0.85s crimson telegraph -> AoE ring).
+ */
+export function updateVolatileBlasts(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.volatileBlasts.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.volatileBlasts.length - 1; i >= 0; i -= 1) {
+    const v = world.volatileBlasts[i];
+    v.age += dt;
+    if (v.age >= v.duration) {
+      world.volatileBlasts.splice(i, 1);
+      spawnBlastRing(world, v.x, v.y, v.radius, '#EF4444', false);
+      spawnExplosionParticles(world, v.x, v.y, '#FCA5A5', 16);
+      soundEngine.playAirburstPop();
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
+
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - v.x;
+        const dy = p.y - v.y;
+        const hitR = v.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
+        }
+      }
+    }
+  }
+}

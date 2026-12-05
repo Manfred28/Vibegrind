@@ -24,9 +24,10 @@ export type EnemyArchetypeKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_vault_king';
 
-export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
+export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
 
 export const LEVELS_PER_ACT = 10;
 export const STAGE_LEVEL_OFFSETS = [1, 4, 7, 10] as const;
@@ -158,6 +159,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)
   boss_purrdition: 2100, // Calibrated for Lv 40 Act 4 finale (~56,000 HP at 4-4)
   boss_nyx_void: 2260, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
+  boss_vault_king: 2340, // Grand Sovereign Bullion (Gilded Baron Ambush Bounty finale boss)
 };
 
 /**
@@ -213,7 +215,8 @@ export function getCanonicalEnemyHp(
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void';
+    kind === 'boss_nyx_void' ||
+    kind === 'boss_vault_king';
   // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
@@ -391,30 +394,34 @@ export function getWaveDropDiminishingMult(dropsSoFar: number, _waveNum = 1): nu
 }
 
 // Legendary (mythic) tier is tabled to BACKLOG.md until unique tailored effects are built.
-// Natural drops currently cap at Ace-Grade ('ace').
+// Natural endgame drops now include rare Epic Sky Warden ('warden') items!
 export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, number>> = {
   regular: {
     standard: 78,
     brass: 20,
     ace: 2,
+    warden: 0,
     mythic: 0,
   },
   elite: {
     standard: 28,
-    brass: 54,
-    ace: 18,
+    brass: 53.5,
+    ace: 17.5,
+    warden: 1.0,
     mythic: 0,
   },
   boss: {
     standard: 0,
-    brass: 28,
-    ace: 72,
+    brass: 27,
+    ace: 68,
+    warden: 5.0,
     mythic: 0,
   },
   boss_bonus: {
     standard: 15,
-    brass: 57,
-    ace: 28,
+    brass: 56,
+    ace: 27,
+    warden: 2.0,
     mythic: 0,
   },
 };
@@ -422,22 +429,27 @@ export const SOURCE_RARITY_WEIGHTS: Record<RarityRollSource, Record<Rarity, numb
 export function rollRarityForSource(
   source: RarityRollSource,
   minRarity?: Rarity,
-  luckBoost = 0
+  luckBoost = 0,
+  wardenChanceBoost = 0
 ): Rarity {
   const baseWeights = SOURCE_RARITY_WEIGHTS[source];
   const luck = Math.max(0, Math.min(1, luckBoost));
+  const wBoost = Math.max(0, Math.min(0.35, wardenChanceBoost));
 
-  // Optional modifier luck shifts a fraction of Standard weight upward into Brass/Ace (mythic tabled)
+  // Optional modifier luck shifts a fraction of Standard weight upward into Brass/Ace.
+  // Bounties and Endless Dark bosses can also apply a modest Sky Warden ('warden') boost.
   const shiftedStandard = baseWeights.standard * luck;
+  const wardenExtra = wBoost * (source === 'boss' ? 100 : source === 'elite' ? 45 : source === 'boss_bonus' ? 60 : 12);
   const weights: Record<Rarity, number> = {
-    standard: baseWeights.standard - shiftedStandard,
+    standard: Math.max(0, baseWeights.standard - shiftedStandard),
     brass: baseWeights.brass + shiftedStandard * 0.72,
-    ace: baseWeights.ace + shiftedStandard * 0.28 + (source === 'elite' ? luck * 8 : 0),
+    ace: Math.max(1, baseWeights.ace + shiftedStandard * 0.28 + (source === 'elite' ? luck * 8 : 0) - wardenExtra * 0.35),
+    warden: baseWeights.warden + wardenExtra,
     mythic: 0,
   };
 
   const total =
-    weights.standard + weights.brass + weights.ace + weights.mythic;
+    weights.standard + weights.brass + weights.ace + weights.warden + weights.mythic;
   let r = Math.random() * total;
   let picked: Rarity = 'standard';
 
@@ -450,8 +462,8 @@ export function rollRarityForSource(
   }
 
   if (minRarity) {
-    // Clamp natural minRarity ceiling to 'ace' while Legendary tier is tabled
-    const effectiveMin: Rarity = minRarity === 'mythic' ? 'ace' : minRarity;
+    // Clamp natural minRarity ceiling to 'warden' while Legendary tier is tabled
+    const effectiveMin: Rarity = minRarity === 'mythic' ? 'warden' : minRarity;
     const minIdx = RARITY_ORDER.indexOf(effectiveMin);
     const curIdx = RARITY_ORDER.indexOf(picked);
     if (curIdx < minIdx) return effectiveMin;

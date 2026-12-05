@@ -440,11 +440,13 @@ class SoundEngine {
     const notes =
       rarity === 'mythic'
         ? [523.25, 659.25, 783.99, 1046.5]
-        : rarity === 'ace'
-          ? [493.88, 659.25, 880]
-          : rarity === 'brass'
-            ? [440, 554.37, 659.25]
-            : [392, 523.25];
+        : rarity === 'warden'
+          ? [493.88, 622.25, 739.99, 987.77]
+          : rarity === 'ace'
+            ? [493.88, 659.25, 880]
+            : rarity === 'brass'
+              ? [440, 554.37, 659.25]
+              : [392, 523.25];
 
     notes.forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
@@ -932,6 +934,101 @@ class SoundEngine {
       osc.start(start);
       osc.stop(start + 0.062);
     });
+  }
+
+  public playWarrantStamp(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Heavy wax-seal thud + crimson brass dispatch fanfare
+    const thud = this.ctx.createOscillator();
+    const thudGain = this.ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(140, now);
+    thud.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    thudGain.gain.setValueAtTime(0.24, now);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    thud.connect(thudGain);
+    thudGain.connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.2);
+
+    [440, 554.37, 659.25, 880].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + 0.05 + idx * 0.05;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.14, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.24);
+    });
+  }
+
+  public playCraftOrbStrike(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Crisp anvil ring + shimmering harmonic overtone
+    [587.33, 880, 1174.66, 1760].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.032;
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.015, start + 0.26);
+      gain.gain.setValueAtTime(idx === 0 ? 0.18 : 0.11, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+  }
+
+  public playEscrowUnlock(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Tumbler vault click followed by triumphant ascending chord
+    [392.0, 523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.055;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.16, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.36);
+    });
+  }
+
+  public playVaultCoinVolley(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.065) return;
+    this.lastFxTime = now;
+    [987.77, 1318.51, 1567.98].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.03;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.12, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.16);
+    });
+    this.playNoiseBurst(now, 0.14, 0.09, 'bandpass', 1800, 3200, 1.8);
   }
 }
 

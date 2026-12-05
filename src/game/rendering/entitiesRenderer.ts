@@ -1,3 +1,4 @@
+import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
 import { PLAYER_HITBOX_RADIUS } from '../engineState';
@@ -27,6 +28,14 @@ export function renderLootDrops(
 
   for (const drop of world.lootDrops) {
     const meta = RARITY_META[drop.rarity];
+    const orbMeta = drop.kind === 'orb' && drop.craftOrbId ? CRAFT_ORB_META[drop.craftOrbId] : null;
+    const accentHex =
+      drop.kind === 'warrant'
+        ? '#F43F5E'
+        : orbMeta
+          ? orbMeta.accentHex
+          : meta.hex;
+    const isWarden = drop.rarity === 'warden';
     const remaining = drop.maxAge - drop.age;
     const urgent = remaining <= 6;
     const pulse = 1 + Math.sin(world.totalTime * (urgent ? 14 : 5) + drop.id) * 0.1;
@@ -36,16 +45,35 @@ export function renderLootDrops(
     ctx.save();
     ctx.translate(drop.x, drop.y + bobY);
 
-    // Warm rarity radial aura glow beneath crate
-    const auraR = drop.kind === 'relic' || drop.kind === 'weapon' ? 28 : 24;
+    // Warm rarity radial aura glow beneath crate (elevated double-radiance for Sky Warden / Orbs / Warrants)
+    const auraR =
+      drop.kind === 'warrant' || drop.kind === 'orb' || isWarden
+        ? 34
+        : drop.kind === 'relic' || drop.kind === 'weapon'
+          ? 28
+          : 24;
     const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, auraR);
-    aura.addColorStop(0, `${meta.hex}44`);
-    aura.addColorStop(0.65, `${meta.hex}18`);
-    aura.addColorStop(1, `${meta.hex}00`);
+    aura.addColorStop(0, `${accentHex}55`);
+    aura.addColorStop(0.62, `${accentHex}22`);
+    aura.addColorStop(1, `${accentHex}00`);
     ctx.fillStyle = aura;
     ctx.beginPath();
     ctx.arc(0, 0, auraR, 0, Math.PI * 2);
     ctx.fill();
+
+    // Extra gilded crown ring for Sky Warden drops & Bounty Warrants
+    if (isWarden || drop.kind === 'warrant') {
+      ctx.save();
+      ctx.rotate(world.totalTime * (drop.kind === 'warrant' ? 1.4 : 0.9));
+      ctx.strokeStyle = drop.kind === 'warrant' ? 'rgba(253, 224, 71, 0.8)' : 'rgba(253, 224, 71, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     // Urgency countdown arc in final 6s so players feel real risk-reward pressure!
     if (urgent) {
@@ -56,27 +84,36 @@ export function renderLootDrops(
       ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
       ctx.stroke();
     } else {
-      ctx.strokeStyle = `${meta.hex}66`;
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = `${accentHex}77`;
+      ctx.lineWidth = isWarden || drop.kind === 'orb' || drop.kind === 'warrant' ? 1.9 : 1.5;
       ctx.beginPath();
       ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     const spriteKey: UnitSpriteKey =
-      drop.kind === 'weapon'
-        ? 'loot_weapon'
-        : drop.kind === 'relic'
-          ? 'loot_relic'
-          : drop.kind === 'cube'
-            ? 'loot_cube'
-            : 'loot_module';
+      drop.kind === 'warrant'
+        ? 'loot_warrant_scroll'
+        : drop.kind === 'orb'
+          ? 'loot_craft_orb'
+          : drop.kind === 'weapon'
+            ? 'loot_weapon'
+            : drop.kind === 'relic'
+              ? 'loot_relic'
+              : drop.kind === 'cube'
+                ? 'loot_cube'
+                : 'loot_module';
     const lootSprite = atlas.units[spriteKey];
 
     if (lootSprite?.ready) {
       ctx.save();
       ctx.rotate(sway);
-      const baseW = drop.kind === 'relic' || drop.kind === 'weapon' ? 42 : 38;
+      const baseW =
+        drop.kind === 'warrant' || drop.kind === 'orb'
+          ? 44
+          : drop.kind === 'relic' || drop.kind === 'weapon'
+            ? 42
+            : 38;
       const drawW = baseW * (0.96 + (pulse - 1) * 0.55);
       const drawH = drawW * (lootSprite.height / lootSprite.width);
       ctx.drawImage(
@@ -88,8 +125,17 @@ export function renderLootDrops(
       );
       ctx.restore();
 
-      // Pillar jewel pip on Power Cubes & projectile-hue pip on Attack Modules for instant scan readability
-      if (drop.kind === 'cube' && drop.cube) {
+      // Pillar jewel pip on Power Cubes, projectile-hue pip on Attack Modules, orb accent pip on Orbs
+      if (drop.kind === 'orb' && orbMeta) {
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.arc(13, 12, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = orbMeta.accentHex;
+        ctx.beginPath();
+        ctx.arc(13, 12, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (drop.kind === 'cube' && drop.cube) {
         const cubeColor = CUBE_TYPE_META[drop.cube.cubeType].hex;
         ctx.fillStyle = '#0F172A';
         ctx.beginPath();
@@ -110,6 +156,30 @@ export function renderLootDrops(
         ctx.arc(12, 11, 3.4, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (drop.kind === 'warrant') {
+      ctx.fillStyle = '#3F0E16';
+      ctx.strokeStyle = '#F5B041';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-13, -8, 26, 16, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#F43F5E';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (drop.kind === 'orb') {
+      ctx.fillStyle = '#1E1136';
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12.5 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(-2, -2, 4.2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (drop.kind === 'weapon') {
       // Procedural fallback while sprite decodes
       ctx.fillStyle = '#1B2230';
@@ -189,16 +259,20 @@ export function renderLootDrops(
     // Crisp label beneath physical drops (scarce drops deserve clear iLvl + rarity readability)
     ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = meta.hex;
+    ctx.fillStyle = accentHex;
     const lvlTag = drop.itemLevel !== undefined ? `iLvl ${drop.itemLevel} · ` : '';
     const text =
-      drop.kind === 'weapon'
-        ? `WEAPON · ${lvlTag}${drop.label}`
-        : drop.kind === 'relic'
-          ? `RELIC · ${drop.label}`
-          : drop.kind === 'cube'
-            ? `CUBE · ${lvlTag}${drop.label}`
-            : `${lvlTag}${drop.label}`;
+      drop.kind === 'warrant'
+        ? `BOUNTY WARRANT`
+        : drop.kind === 'orb'
+          ? `ORB · ${drop.label}`
+          : drop.kind === 'weapon'
+            ? `WEAPON · ${lvlTag}${drop.label}`
+            : drop.kind === 'relic'
+              ? `RELIC · ${drop.label}`
+              : drop.kind === 'cube'
+                ? `CUBE · ${lvlTag}${drop.label}`
+                : `${lvlTag}${drop.label}`;
     ctx.fillText(text, drop.x, drop.y + bobY + 32);
   }
 }

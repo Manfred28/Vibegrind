@@ -511,6 +511,127 @@ export function renderCrackedBaron(
   ctx.restore();
 }
 
+export function renderBountyCrosswind(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (
+    world.activeBounty?.contract.mutatorId !== 'crosswind' ||
+    world.crosswindStrength <= 0.05
+  ) {
+    return;
+  }
+  const str = Math.min(1, world.crosswindStrength);
+  const dir = world.crosswindDir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // Subtle horizontal pale sky-gale ribbons scrolling smoothly across the arena
+  for (let i = 0; i < 16; i += 1) {
+    const laneY = ((i * 47 + 22) % (WORLD_H - 32)) + 16;
+    const speed = 340 + (i % 4) * 95;
+    const rawX = (world.totalTime * speed * dir + i * 173) % (WORLD_W + 260);
+    const x = rawX < -130 ? rawX + WORLD_W + 260 : rawX > WORLD_W + 130 ? rawX - (WORLD_W + 260) : rawX;
+    const len = 85 + (i % 3) * 42;
+    const alpha = (0.12 + (i % 3) * 0.055) * str;
+
+    ctx.strokeStyle =
+      i % 4 === 0
+        ? `rgba(254, 243, 199, ${alpha.toFixed(2)})`
+        : `rgba(186, 230, 253, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = i % 3 === 0 ? 2.1 : 1.3;
+    ctx.beginPath();
+    ctx.moveTo(x - dir * len * 0.5, laneY);
+    ctx.quadraticCurveTo(
+      x,
+      laneY + Math.sin(world.totalTime * 5 + i) * 5,
+      x + dir * len * 0.5,
+      laneY
+    );
+    ctx.stroke();
+  }
+
+  // Subtle directional wind chevron hint near top corners
+  const chevAlpha = (0.28 + 0.14 * Math.sin(world.totalTime * 6)) * str;
+  ctx.strokeStyle = `rgba(186, 230, 253, ${chevAlpha.toFixed(2)})`;
+  ctx.lineWidth = 2.0;
+  for (const cx of [140, WORLD_W - 140]) {
+    ctx.beginPath();
+    ctx.moveTo(cx - dir * 8, 92 - 7);
+    ctx.lineTo(cx + dir * 6, 92);
+    ctx.lineTo(cx - dir * 8, 92 + 7);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function renderAmbushBaronHarasser(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const baron = world.ambushBaron;
+  if (!baron || !baron.active) return;
+
+  const bobY = Math.sin(world.totalTime * 3.4) * 4;
+  const x = baron.x;
+  const y = baron.y + bobY;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Shimmering invulnerable gilded-brass ward halo
+  const wardR = 52 + Math.sin(world.totalTime * 5.2) * 3;
+  const aura = ctx.createRadialGradient(0, 0, 12, 0, 0, wardR);
+  aura.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
+  aura.addColorStop(0.65, 'rgba(212, 160, 72, 0.16)');
+  aura.addColorStop(1, 'rgba(212, 160, 72, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, wardR, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.rotate(world.totalTime * 0.9);
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  const sprite = atlas.units.treasure_cat;
+  if (sprite?.ready) {
+    const drawW = 84;
+    const drawH = drawW * (sprite.height / sprite.width);
+    ctx.drawImage(
+      sprite.canvas,
+      -drawW * sprite.pivotX,
+      -drawH * sprite.pivotY,
+      drawW,
+      drawH
+    );
+  } else {
+    ctx.fillStyle = '#D4A048';
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Overhead invulnerable harasser tag
+  ctx.font = '700 10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FDE047';
+  ctx.fillText('AMBUSH BARON · INVULNERABLE', 0, -48);
+
+  ctx.restore();
+}
+
 export function renderAimReticle(
   ctx: CanvasRenderingContext2D,
   input: InputSnapshotView,

@@ -8,6 +8,10 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BOUNTY_MUTATORS,
+  BOUNTY_VARIANT_LABELS,
+} from '../game/bounties';
+import {
   ActConfig,
   ENDLESS_DARK_MAX_STAGE,
   ENDLESS_DARK_STRATA,
@@ -16,15 +20,18 @@ import {
   getEndlessDarkStageConfig,
   getHighestUnlockedDarkStage,
   getLatestAccessibleStage,
+  getStageById,
   isEndlessDarkUnlocked,
   isStageUnlocked,
   StageConfig,
 } from '../game/campaign';
 import {
+  BountyContract,
   CastPlan,
   CompiledDefenseProfile,
   WeaponItem,
 } from '../game/types';
+import { BountySealIcon } from './BountySealIcon';
 import {
   DescentLaunchBar,
   DescentMobileStageGrid,
@@ -48,6 +55,7 @@ interface DescentMapCanvasProps {
   clearedStageIds: string[];
   selectedAct: number;
   selectedStage: StageConfig;
+  activeBounties: BountyContract[];
   equippedWeapon: WeaponItem;
   castPlan: CastPlan;
   defenseProfile: CompiledDefenseProfile;
@@ -65,6 +73,7 @@ export function DescentMapCanvas({
   clearedStageIds,
   selectedAct,
   selectedStage,
+  activeBounties,
   equippedWeapon,
   castPlan,
   defenseProfile,
@@ -76,6 +85,17 @@ export function DescentMapCanvas({
 }: DescentMapCanvasProps) {
   const [hoveredStageId, setHoveredStageId] = useState<string | null>(null);
   const [hoveredActNumber, setHoveredActNumber] = useState<number | null>(null);
+  const [bountyJumpCursor, setBountyJumpCursor] = useState(0);
+
+  const bountyByStageId = useMemo(() => {
+    const map = new Map<string, BountyContract>();
+    for (const b of activeBounties) {
+      map.set(b.stageId, b);
+    }
+    return map;
+  }, [activeBounties]);
+
+  const selectedBounty = bountyByStageId.get(selectedStage.id) ?? null;
 
   const scrollViewportRef = useRef<HTMLDivElement | null>(null);
   const actsTopRef = useRef<HTMLDivElement | null>(null);
@@ -258,6 +278,34 @@ export function DescentMapCanvas({
                 </button>
               );
             })}
+
+            {activeBounties.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const idx = bountyJumpCursor % activeBounties.length;
+                  const targetBounty = activeBounties[idx];
+                  setBountyJumpCursor((prev) => prev + 1);
+                  const stageCfg = getStageById(targetBounty.stageId);
+                  if (!stageCfg.isEndlessDark) {
+                    onSelectAct(stageCfg.actNumber);
+                  }
+                  onSelectStage(stageCfg.id);
+                  window.requestAnimationFrame(() => {
+                    scrollNodeIntoCenter(stageCfg.id);
+                  });
+                }}
+                className="ml-0.5 px-2 py-1 rounded border border-rose-500/70 bg-[#23101B] hover:bg-[#321524] font-mono-tabular text-[10px] font-semibold text-rose-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <BountySealIcon
+                  variant={activeBounties[bountyJumpCursor % activeBounties.length].variant}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
+                <span>
+                  Bounty{activeBounties.length > 1 ? ` (${activeBounties.length})` : ''}
+                </span>
+              </button>
+            )}
 
             {darkUnlocked && (
               <button
@@ -659,6 +707,7 @@ export function DescentMapCanvas({
                       showFarmingTip && stage.id === 'act1-2';
                     const isHovered = hoveredStageId === stage.id;
                     const devLines = devHoverInfo ? formatDevStageHoverLines(stage) : [];
+                    const stageBounty = bountyByStageId.get(stage.id) ?? null;
 
                     if (!isSelectedAct) {
                       return (
@@ -666,7 +715,7 @@ export function DescentMapCanvas({
                           key={stage.id}
                           style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
                           className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                            isHovered ? 'z-40' : 'z-20'
+                            isHovered ? 'z-40' : stageBounty ? 'z-25' : 'z-20'
                           }`}
                         >
                           <button
@@ -691,38 +740,54 @@ export function DescentMapCanvas({
                             className={`group rounded-md border px-1.5 py-0.5 flex items-center gap-1 shadow-md shadow-black/65 transition-all ${
                               !actUnlocked
                                 ? 'bg-[#0C1018]/72 border-[#273145]/60 text-[#64748B] cursor-not-allowed'
-                                : 'bg-[#0E131D]/84 hover:bg-[#161D2C]/96 border-[#B0894D]/35 hover:border-[#E5C17B] text-[#D8CFC0] hover:text-[#F7F1E5] cursor-pointer'
+                                : stageBounty
+                                  ? stageBounty.variant === 'baron_ambush'
+                                    ? 'bg-[#261A0C]/95 border-amber-400 text-amber-100 ring-1 ring-amber-400/60 shadow-[0_0_12px_rgba(245,158,11,0.45)] cursor-pointer'
+                                    : stageBounty.variant === 'double_boss'
+                                      ? 'bg-[#21112E]/95 border-purple-400 text-purple-100 ring-1 ring-purple-400/60 shadow-[0_0_12px_rgba(192,132,252,0.45)] cursor-pointer'
+                                      : 'bg-[#26101B]/95 border-rose-500 text-rose-100 ring-1 ring-rose-500/60 shadow-[0_0_12px_rgba(225,29,72,0.45)] cursor-pointer'
+                                  : 'bg-[#0E131D]/84 hover:bg-[#161D2C]/96 border-[#B0894D]/35 hover:border-[#E5C17B] text-[#D8CFC0] hover:text-[#F7F1E5] cursor-pointer'
                             }`}
                           >
+                            {stageBounty && (
+                              <BountySealIcon
+                                variant={stageBounty.variant}
+                                className="w-3.5 h-3.5 shrink-0"
+                              />
+                            )}
                             <span className="font-mono-tabular text-[10px] font-semibold leading-none">
                               {stage.code}
                             </span>
-                            {stageCleared ? (
+                            {stageBounty ? null : stageCleared ? (
                               <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
                             ) : stage.isBossStage ? (
                               <Crown className="w-2.5 h-2.5 text-rose-300/80 shrink-0" />
                             ) : !stageUnlocked ? (
                               <Lock className="w-2.5 h-2.5 text-[#64748B] shrink-0" />
                             ) : null}
-                            <span
-                              className={`hidden md:inline-flex items-center text-[10px] leading-none ${
-                                actUnlocked
-                                  ? ITEM_ICON_META[stage.dropBias].colorClass
-                                  : 'opacity-45'
-                              }`}
-                            >
-                              <span className="font-mono-tabular font-bold mr-0.5">+</span>
-                              <ItemTypeIcon
-                                type={stage.dropBias}
-                                className="w-2.5 h-2.5"
-                                inheritColor={!actUnlocked}
-                              />
-                            </span>
+                            {!stageBounty && (
+                              <span
+                                className={`hidden md:inline-flex items-center text-[10px] leading-none ${
+                                  actUnlocked
+                                    ? ITEM_ICON_META[stage.dropBias].colorClass
+                                    : 'opacity-45'
+                                }`}
+                              >
+                                <span className="font-mono-tabular font-bold mr-0.5">+</span>
+                                <ItemTypeIcon
+                                  type={stage.dropBias}
+                                  className="w-2.5 h-2.5"
+                                  inheritColor={!actUnlocked}
+                                />
+                              </span>
+                            )}
                           </button>
 
                           {isHovered && (
                             <div
-                              className={`pointer-events-none hidden sm:block absolute w-[225px] rounded-lg bg-[#090D16]/96 border border-[#C69E5A]/55 px-2.5 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/85 leading-snug ${
+                              className={`pointer-events-none hidden sm:block absolute w-[225px] rounded-lg bg-[#090D16]/96 border px-2.5 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/85 leading-snug ${
+                                stageBounty ? 'border-rose-500/70' : 'border-[#C69E5A]/55'
+                              } ${
                                 layout.tierIndex === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
                               } ${
                                 stageIdx === 3
@@ -740,20 +805,47 @@ export function DescentMapCanvas({
                                   Lv {stage.areaLevel}
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1.5 text-[11px]">
-                                <ItemTypeIcon
-                                  type={stage.dropBias}
-                                  className="w-3.5 h-3.5"
-                                />
-                                <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                  {stage.dropBiasDetail}
-                                </span>
-                              </div>
+                              {stageBounty ? (
+                                <div className="space-y-0.5 text-[11px]">
+                                  <div
+                                    className="font-semibold flex items-center gap-1.5"
+                                    style={{
+                                      color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                    }}
+                                  >
+                                    <BountySealIcon
+                                      variant={stageBounty.variant}
+                                      className="w-3.5 h-3.5 shrink-0"
+                                    />
+                                    <span>
+                                      {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10.5px] text-rose-200/85">
+                                    Locked Loadout · Escrow Loot · One Attempt
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5 text-[11px]">
+                                  <ItemTypeIcon
+                                    type={stage.dropBias}
+                                    className="w-3.5 h-3.5"
+                                  />
+                                  <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                                    {stage.dropBiasDetail}
+                                  </span>
+                                </div>
+                              )}
                               {devHoverInfo && (
                                 <div className="mt-1.5 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
                                   <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
                                     Dev Inspector
                                   </div>
+                                  {stageBounty && (
+                                    <div>
+                                      Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                    </div>
+                                  )}
                                   {devLines.map((line) => (
                                     <div key={line}>{line}</div>
                                   ))}
@@ -785,27 +877,52 @@ export function DescentMapCanvas({
                             setHoveredStageId((cur) => (cur === stage.id ? null : cur))
                           }
                           className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2.5 sm:py-1.5 sm:w-[130px] md:w-[144px] ${
-                            highlightFarmingNode
-                              ? 'bg-[#0C1D2E]/96 border-sky-400 ring-2 ring-sky-400/55'
-                              : isSelectedStage
-                                ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} scale-[1.03]`
-                                : stageUnlocked
-                                  ? 'bg-[#0E131D]/92 border-[#C29A56]/55 hover:border-[#F0CE86] hover:bg-[#151C2B]/96'
-                                  : 'bg-[#0C1018]/86 border-[#2A3448] opacity-75 hover:opacity-95'
+                            stageBounty
+                              ? stageBounty.variant === 'baron_ambush'
+                                ? `bg-[#24170B]/96 border-amber-400 ${
+                                    isSelectedStage
+                                      ? 'ring-2 ring-amber-300/75 scale-[1.03]'
+                                      : 'ring-1 ring-amber-400/50 hover:border-amber-300'
+                                  } shadow-[0_0_16px_rgba(245,158,11,0.35)]`
+                                : stageBounty.variant === 'double_boss'
+                                  ? `bg-[#1F102B]/96 border-purple-400 ${
+                                      isSelectedStage
+                                        ? 'ring-2 ring-purple-300/75 scale-[1.03]'
+                                        : 'ring-1 ring-purple-400/50 hover:border-purple-300'
+                                    } shadow-[0_0_16px_rgba(192,132,252,0.35)]`
+                                  : `bg-[#230F1A]/96 border-rose-500 ${
+                                      isSelectedStage
+                                        ? 'ring-2 ring-rose-400/75 scale-[1.03]'
+                                        : 'ring-1 ring-rose-500/50 hover:border-rose-400'
+                                    } shadow-[0_0_16px_rgba(225,29,72,0.38)]`
+                              : highlightFarmingNode
+                                ? 'bg-[#0C1D2E]/96 border-sky-400 ring-2 ring-sky-400/55'
+                                : isSelectedStage
+                                  ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} scale-[1.03]`
+                                  : stageUnlocked
+                                    ? 'bg-[#0E131D]/92 border-[#C29A56]/55 hover:border-[#F0CE86] hover:bg-[#151C2B]/96'
+                                    : 'bg-[#0C1018]/86 border-[#2A3448] opacity-75 hover:opacity-95'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <div className="flex items-center gap-1 min-w-0">
                               <span
                                 className={`font-mono-tabular text-[10px] sm:text-[11px] font-bold leading-none ${
-                                  isSelectedStage
-                                    ? layout.textAccentClass
-                                    : 'text-[#C8BCA6]'
+                                  stageBounty
+                                    ? 'text-[#FFFBEB]'
+                                    : isSelectedStage
+                                      ? layout.textAccentClass
+                                      : 'text-[#C8BCA6]'
                                 }`}
                               >
                                 {stage.code}
                               </span>
-                              {stageCleared ? (
+                              {stageBounty ? (
+                                <BountySealIcon
+                                  variant={stageBounty.variant}
+                                  className="w-3.5 h-3.5 shrink-0"
+                                />
+                              ) : stageCleared ? (
                                 <CheckCircle2
                                   className="w-3 h-3 text-emerald-300 shrink-0"
                                   aria-label="Cleared"
@@ -830,15 +947,26 @@ export function DescentMapCanvas({
                               )}
                             </div>
 
-                            <span
-                              className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-[#070A10]/75 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                            >
-                              <span>+</span>
-                              <ItemTypeIcon
-                                type={stage.dropBias}
-                                className="w-3 h-3"
-                              />
-                            </span>
+                            {stageBounty ? (
+                              <span
+                                className="font-mono-tabular text-[9px] font-bold uppercase tracking-wide leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
+                                style={{
+                                  color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                }}
+                              >
+                                {BOUNTY_VARIANT_LABELS[stageBounty.variant].badge}
+                              </span>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-[#070A10]/75 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                              >
+                                <span>+</span>
+                                <ItemTypeIcon
+                                  type={stage.dropBias}
+                                  className="w-3 h-3"
+                                />
+                              </span>
+                            )}
                           </div>
 
                           <div className="hidden sm:block mt-1 font-display text-[11px] md:text-xs font-bold text-[#F7F1E5] leading-tight truncate">
@@ -846,20 +974,35 @@ export function DescentMapCanvas({
                           </div>
 
                           <div className="hidden md:flex items-center justify-between gap-1 mt-0.5 text-[10px] leading-tight">
-                            <span
-                              className={`truncate font-medium ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                            >
-                              {stage.dropBiasLabel}
-                            </span>
-                            <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
-                              Lv{stage.areaLevel}
-                            </span>
+                            {stageBounty ? (
+                              <span
+                                className="truncate font-semibold"
+                                style={{
+                                  color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                }}
+                              >
+                                {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                              </span>
+                            ) : (
+                              <>
+                                <span
+                                  className={`truncate font-medium ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                                >
+                                  {stage.dropBiasLabel}
+                                </span>
+                                <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
+                                  Lv{stage.areaLevel}
+                                </span>
+                              </>
+                            )}
                           </div>
                         </button>
 
                         {isHovered && (
                           <div
-                            className={`pointer-events-none hidden sm:block absolute w-[240px] rounded-lg bg-[#090D16]/97 border border-[#C69E5A]/60 px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug ${
+                            className={`pointer-events-none hidden sm:block absolute w-[240px] rounded-lg bg-[#090D16]/97 border px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug ${
+                              stageBounty ? 'border-rose-500/75' : 'border-[#C69E5A]/60'
+                            } ${
                               layout.tierIndex === 0
                                 ? 'top-full mt-1.5'
                                 : 'bottom-full mb-1.5'
@@ -875,25 +1018,54 @@ export function DescentMapCanvas({
                               <span>
                                 {stage.code} · {stage.name}
                               </span>
-                              <span className="font-mono-tabular text-[10px] text-[#9AA5B8]">
-                                Lv {stage.areaLevel}
-                              </span>
+                              {!stageBounty && (
+                                <span className="font-mono-tabular text-[10px] text-[#9AA5B8]">
+                                  Lv {stage.areaLevel}
+                                </span>
+                              )}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11px]">
-                              <ItemTypeIcon
-                                type={stage.dropBias}
-                                className="w-3.5 h-3.5"
-                              />
-                              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                {stage.dropBiasDetail}
-                              </span>
-                            </div>
+                            {stageBounty ? (
+                              <div className="space-y-0.5">
+                                <div
+                                  className="flex items-center gap-1.5 font-semibold"
+                                  style={{
+                                    color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                  }}
+                                >
+                                  <BountySealIcon
+                                    variant={stageBounty.variant}
+                                    className="w-3.5 h-3.5 shrink-0"
+                                  />
+                                  <span>
+                                    {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                  </span>
+                                </div>
+                                <div className="text-[10.5px] text-rose-200/85">
+                                  Locked Loadout · Escrow Loot · One Attempt
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 text-[11px]">
+                                <ItemTypeIcon
+                                  type={stage.dropBias}
+                                  className="w-3.5 h-3.5"
+                                />
+                                <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                                  {stage.dropBiasDetail}
+                                </span>
+                              </div>
+                            )}
 
                             {devHoverInfo && (
                               <div className="mt-2 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
                                 <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
                                   Dev Inspector
                                 </div>
+                                {stageBounty && (
+                                  <div>
+                                    Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                  </div>
+                                )}
                                 {devLines.map((line) => (
                                   <div key={line}>{line}</div>
                                 ))}
@@ -1054,6 +1226,7 @@ export function DescentMapCanvas({
                                 const isFrontier = stage.id === frontierStage.id;
                                 const isHovered = hoveredStageId === stage.id;
                                 const hasT2Pack = Boolean(stage.tier2PackLabel);
+                                const stageBounty = bountyByStageId.get(stage.id) ?? null;
                                 const devLines = devHoverInfo
                                   ? formatDevStageHoverLines(stage)
                                   : [];
@@ -1079,36 +1252,61 @@ export function DescentMapCanvas({
                                         )
                                       }
                                       className={`w-full text-left rounded-lg border px-2.5 py-2 transition-all duration-150 cursor-pointer shadow-md shadow-black/70 ${
-                                        stage.isBossStage
-                                          ? isSelectedStage
-                                            ? 'bg-[#221232]/96 border-[#F5B041] ring-2 ring-[#F5B041]/55 scale-[1.02]'
-                                            : stageUnlocked
-                                              ? 'bg-[#1A1029]/94 border-[#D4A048]/70 hover:border-[#F5B041]'
-                                              : 'bg-[#100D1C]/86 border-[#352C4F] opacity-70 hover:opacity-90'
-                                          : isSelectedStage
-                                            ? 'bg-[#1A1330]/96 border-[#C084FC] ring-2 ring-[#C084FC]/55 scale-[1.02]'
-                                            : isFrontier
-                                              ? 'bg-[#151128]/95 border-[#D4A048]/75 hover:border-[#F5B041]'
+                                        stageBounty
+                                          ? stageBounty.variant === 'baron_ambush'
+                                            ? `bg-[#24170B]/96 border-amber-400 ${
+                                                isSelectedStage
+                                                  ? 'ring-2 ring-amber-300/75 scale-[1.02]'
+                                                  : 'ring-1 ring-amber-400/50 hover:border-amber-300'
+                                              }`
+                                            : stageBounty.variant === 'double_boss'
+                                              ? `bg-[#211030]/96 border-purple-400 ${
+                                                  isSelectedStage
+                                                    ? 'ring-2 ring-purple-300/75 scale-[1.02]'
+                                                    : 'ring-1 ring-purple-400/50 hover:border-purple-300'
+                                                }`
+                                              : `bg-[#240F1B]/96 border-rose-500 ${
+                                                  isSelectedStage
+                                                    ? 'ring-2 ring-rose-400/75 scale-[1.02]'
+                                                    : 'ring-1 ring-rose-500/50 hover:border-rose-400'
+                                                }`
+                                          : stage.isBossStage
+                                            ? isSelectedStage
+                                              ? 'bg-[#221232]/96 border-[#F5B041] ring-2 ring-[#F5B041]/55 scale-[1.02]'
                                               : stageUnlocked
-                                                ? 'bg-[#0F1221]/92 border-[#C084FC]/35 hover:border-[#D8B4FE] hover:bg-[#171830]/96'
-                                                : 'bg-[#0B0E19]/85 border-[#22283C] opacity-65 hover:opacity-90'
+                                                ? 'bg-[#1A1029]/94 border-[#D4A048]/70 hover:border-[#F5B041]'
+                                                : 'bg-[#100D1C]/86 border-[#352C4F] opacity-70 hover:opacity-90'
+                                            : isSelectedStage
+                                              ? 'bg-[#1A1330]/96 border-[#C084FC] ring-2 ring-[#C084FC]/55 scale-[1.02]'
+                                              : isFrontier
+                                                ? 'bg-[#151128]/95 border-[#D4A048]/75 hover:border-[#F5B041]'
+                                                : stageUnlocked
+                                                  ? 'bg-[#0F1221]/92 border-[#C084FC]/35 hover:border-[#D8B4FE] hover:bg-[#171830]/96'
+                                                  : 'bg-[#0B0E19]/85 border-[#22283C] opacity-65 hover:opacity-90'
                                       }`}
                                     >
-                                      {/* Top micro-row: Depth Code + Status + Drop Bias +Icon */}
+                                      {/* Top micro-row: Depth Code + Status + Bounty or Drop Bias */}
                                       <div className="flex items-center justify-between gap-1">
                                         <div className="flex items-center gap-1 min-w-0">
                                           <span
                                             className={`font-mono-tabular text-[11px] font-bold leading-none ${
-                                              stage.isBossStage
-                                                ? 'text-[#F5B041]'
-                                                : isSelectedStage
-                                                  ? 'text-[#E9D5FF]'
-                                                  : 'text-[#D8CFC0]'
+                                              stageBounty
+                                                ? 'text-[#FFFBEB]'
+                                                : stage.isBossStage
+                                                  ? 'text-[#F5B041]'
+                                                  : isSelectedStage
+                                                    ? 'text-[#E9D5FF]'
+                                                    : 'text-[#D8CFC0]'
                                             }`}
                                           >
                                             {stage.code}
                                           </span>
-                                          {stageCleared ? (
+                                          {stageBounty ? (
+                                            <BountySealIcon
+                                              variant={stageBounty.variant}
+                                              className="w-3.5 h-3.5 shrink-0"
+                                            />
+                                          ) : stageCleared ? (
                                             <CheckCircle2
                                               className="w-3 h-3 text-emerald-300 shrink-0"
                                               aria-label="Cleared"
@@ -1133,15 +1331,28 @@ export function DescentMapCanvas({
                                           )}
                                         </div>
 
-                                        <span
-                                          className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-[#070912]/80 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                                        >
-                                          <span>+</span>
-                                          <ItemTypeIcon
-                                            type={stage.dropBias}
-                                            className="w-2.5 h-2.5"
-                                          />
-                                        </span>
+                                        {stageBounty ? (
+                                          <span
+                                            className="font-mono-tabular text-[9px] font-bold uppercase leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
+                                            style={{
+                                              color:
+                                                BOUNTY_VARIANT_LABELS[stageBounty.variant]
+                                                  .accentHex,
+                                            }}
+                                          >
+                                            {BOUNTY_VARIANT_LABELS[stageBounty.variant].badge}
+                                          </span>
+                                        ) : (
+                                          <span
+                                            className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-[#070912]/80 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                                          >
+                                            <span>+</span>
+                                            <ItemTypeIcon
+                                              type={stage.dropBias}
+                                              className="w-2.5 h-2.5"
+                                            />
+                                          </span>
+                                        )}
                                       </div>
 
                                       {/* Stage Name / Boss Form */}
@@ -1151,31 +1362,50 @@ export function DescentMapCanvas({
                                           : stage.name}
                                       </div>
 
-                                      {/* Bottom micro-row: Drop Bias / T2 Marker + Area Lv */}
+                                      {/* Bottom micro-row: Bounty or Drop Bias / T2 Marker + Area Lv */}
                                       <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] leading-tight">
-                                        <span
-                                          className={`truncate font-medium ${
-                                            stage.isBossStage
-                                              ? 'text-[#F5B041]'
-                                              : ITEM_ICON_META[stage.dropBias].colorClass
-                                          }`}
-                                        >
-                                          {stage.isBossStage
-                                            ? 'Void Boss'
-                                            : hasT2Pack
-                                              ? `${stage.dropBiasLabel} · T2`
-                                              : stage.dropBiasLabel}
-                                        </span>
-                                        <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
-                                          Lv{stage.areaLevel}
-                                        </span>
+                                        {stageBounty ? (
+                                          <span
+                                            className="truncate font-semibold"
+                                            style={{
+                                              color:
+                                                BOUNTY_VARIANT_LABELS[stageBounty.variant]
+                                                  .accentHex,
+                                            }}
+                                          >
+                                            {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                          </span>
+                                        ) : (
+                                          <>
+                                            <span
+                                              className={`truncate font-medium ${
+                                                stage.isBossStage
+                                                  ? 'text-[#F5B041]'
+                                                  : ITEM_ICON_META[stage.dropBias].colorClass
+                                              }`}
+                                            >
+                                              {stage.isBossStage
+                                                ? 'Void Boss'
+                                                : hasT2Pack
+                                                  ? `${stage.dropBiasLabel} · T2`
+                                                  : stage.dropBiasLabel}
+                                            </span>
+                                            <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
+                                              Lv{stage.areaLevel}
+                                            </span>
+                                          </>
+                                        )}
                                       </div>
                                     </button>
 
                                     {/* Crisp Hover Tooltip */}
                                     {isHovered && (
                                       <div
-                                        className={`pointer-events-none hidden sm:block absolute bottom-full mb-1.5 w-[245px] rounded-lg bg-[#090C18]/98 border border-[#C084FC]/60 px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug ${
+                                        className={`pointer-events-none hidden sm:block absolute bottom-full mb-1.5 w-[245px] rounded-lg bg-[#090C18]/98 border px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug ${
+                                          stageBounty
+                                            ? 'border-rose-500/75'
+                                            : 'border-[#C084FC]/60'
+                                        } ${
                                           colIdx === 4
                                             ? 'right-0'
                                             : colIdx === 0
@@ -1187,29 +1417,62 @@ export function DescentMapCanvas({
                                           <span>
                                             {stage.code} · {stage.name}
                                           </span>
-                                          <span className="font-mono-tabular text-[10px] text-[#D8B4FE] shrink-0">
-                                            Lv {stage.areaLevel}
-                                          </span>
+                                          {!stageBounty && (
+                                            <span className="font-mono-tabular text-[10px] text-[#D8B4FE] shrink-0">
+                                              Lv {stage.areaLevel}
+                                            </span>
+                                          )}
                                         </div>
-                                        <div className="flex items-center gap-1.5 text-[11px]">
-                                          <ItemTypeIcon
-                                            type={stage.dropBias}
-                                            className="w-3.5 h-3.5"
-                                          />
-                                          <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                            {stage.dropBiasDetail}
-                                          </span>
-                                        </div>
-                                        {stage.tier2PackLabel && (
-                                          <div className="mt-1 font-mono-tabular text-[10px] text-[#E5C17B]">
-                                            Fixed Guest Pack: {stage.tier2PackLabel}
+                                        {stageBounty ? (
+                                          <div className="space-y-0.5">
+                                            <div
+                                              className="flex items-center gap-1.5 font-semibold"
+                                              style={{
+                                                color:
+                                                  BOUNTY_VARIANT_LABELS[stageBounty.variant]
+                                                    .accentHex,
+                                              }}
+                                            >
+                                              <BountySealIcon
+                                                variant={stageBounty.variant}
+                                                className="w-3.5 h-3.5 shrink-0"
+                                              />
+                                              <span>
+                                                {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                              </span>
+                                            </div>
+                                            <div className="text-[10.5px] text-rose-200/85">
+                                              Locked Loadout · Escrow Loot · One Attempt
+                                            </div>
                                           </div>
+                                        ) : (
+                                          <>
+                                            <div className="flex items-center gap-1.5 text-[11px]">
+                                              <ItemTypeIcon
+                                                type={stage.dropBias}
+                                                className="w-3.5 h-3.5"
+                                              />
+                                              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                                                {stage.dropBiasDetail}
+                                              </span>
+                                            </div>
+                                            {stage.tier2PackLabel && (
+                                              <div className="mt-1 font-mono-tabular text-[10px] text-[#E5C17B]">
+                                                Fixed Guest Pack: {stage.tier2PackLabel}
+                                              </div>
+                                            )}
+                                          </>
                                         )}
                                         {devHoverInfo && (
                                           <div className="mt-1.5 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
                                             <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
                                               Dev Inspector
                                             </div>
+                                            {stageBounty && (
+                                              <div>
+                                                Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                              </div>
+                                            )}
                                             {devLines.map((line) => (
                                               <div key={line}>{line}</div>
                                             ))}
@@ -1249,6 +1512,7 @@ export function DescentMapCanvas({
           selectedStage={selectedStage}
           selectedUnlocked={selectedUnlocked}
           selectedCleared={selectedCleared}
+          activeBounty={selectedBounty}
           equippedWeapon={equippedWeapon}
           castPlan={castPlan}
           defenseProfile={defenseProfile}
@@ -1264,6 +1528,7 @@ export function DescentMapCanvas({
         highestUnlockedAct={highestUnlockedAct}
         clearedStageIds={clearedStageIds}
         selectedStageId={selectedStage.id}
+        bountyByStageId={bountyByStageId}
         onSelectStage={onSelectStage}
       />
     </div>

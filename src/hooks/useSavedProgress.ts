@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
+import { sanitizeBountyContracts } from '../game/bounties';
+import { sanitizeCraftOrbInventory } from '../game/craftOrbs';
 import {
   CampaignSaveState,
   RunStats,
@@ -26,6 +28,7 @@ function loadSavedProgress(): SavedProgress {
     autoAimEnabled: false,
     tutorialCompleted: false,
     defenseTutorialCompleted: false,
+    orbTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
@@ -45,6 +48,7 @@ function loadSavedProgress(): SavedProgress {
       autoAimEnabled: Boolean(parsed.autoAimEnabled),
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
       defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
+      orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
       telemetryEnabled:
@@ -129,6 +133,19 @@ export function loadCampaignSave(): CampaignSaveState | null {
       seenChatterIds: Array.isArray(parsed.seenChatterIds)
         ? parsed.seenChatterIds.filter((s): s is string => typeof s === 'string')
         : [],
+      activeBounties: sanitizeBountyContracts(parsed.activeBounties),
+      craftOrbs: sanitizeCraftOrbInventory(parsed.craftOrbs),
+      baronCracksTowardAmbush:
+        typeof parsed.baronCracksTowardAmbush === 'number' &&
+        Number.isFinite(parsed.baronCracksTowardAmbush)
+          ? Math.max(0, Math.floor(parsed.baronCracksTowardAmbush))
+          : 0,
+      stagesSinceWarrant:
+        typeof parsed.stagesSinceWarrant === 'number' &&
+        Number.isFinite(parsed.stagesSinceWarrant)
+          ? Math.max(0, Math.floor(parsed.stagesSinceWarrant))
+          : 0,
+      firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
     };
   } catch {
     return null;
@@ -246,6 +263,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markOrbTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.orbTutorialCompleted) return prev;
+      const next = { ...prev, orbTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const dismissFarmingTip = useCallback(() => {
     setSaved((prev) => {
       if (prev.farmingTipDismissed) return prev;
@@ -291,6 +317,7 @@ export function useSavedProgress() {
     toggleAutoAim,
     markTutorialCompleted,
     markDefenseTutorialCompleted,
+    markOrbTutorialCompleted,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
     toggleTelemetry,

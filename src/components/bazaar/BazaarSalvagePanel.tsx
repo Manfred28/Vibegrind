@@ -131,7 +131,7 @@ export function BazaarSalvagePanel({
             ))}
           </div>
           <span className="text-[11px] text-[#9AA5B8]">
-            Equipped gear &amp; Ace-Grade items stay safe from bulk salvage.
+            Equipped gear, Ace-Grade &amp; Sky Warden items stay safe from bulk salvage.
           </span>
         </div>
 
