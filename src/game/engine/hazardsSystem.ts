@@ -3,6 +3,7 @@ import {
   ENEMY_BULLET_CAP,
   ENEMY_BULLET_RADII,
   EngineWorldState,
+  formatEnemyBulletSource,
   PLAYER_HITBOX_RADIUS,
   spawnBlastRing,
   spawnEnemyBullet,
@@ -108,7 +109,11 @@ export function updateEnemyBullets(
             ENEMY_BULLET_RADII[splitStyle],
             splitStyle,
             splitAtk,
-            4.2
+            4.2,
+            undefined,
+            undefined,
+            false,
+            b.ownerKind
           );
         }
         spawnBlastRing(world, b.x, b.y, 44, '#F97316', false);
@@ -134,7 +139,7 @@ export function updateEnemyBullets(
           b.accuracy,
           b.isHeavy,
           b.isBoss,
-          b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
+          formatEnemyBulletSource(b)
         );
       }
     }
@@ -164,7 +169,13 @@ export function updateLavaFissures(
         const dy = p.y - f.y;
         const hitR = f.radius + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= hitR * hitR) {
-          damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
+          damagePlayer(
+            f.damage,
+            f.accuracy,
+            true,
+            true,
+            f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
+          );
         }
       }
     }
@@ -201,7 +212,13 @@ export function updateRuneSeals(
           const inGate =
             normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
           if (!inGate) {
-            damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
+            damagePlayer(
+              s.damage,
+              s.accuracy,
+              false,
+              true,
+              s.ownerKind ? `${s.ownerKind}.cage` : 'bone_cage'
+            );
           }
         }
       }
@@ -244,7 +261,11 @@ export function updateRuneSeals(
             ENEMY_BULLET_RADII.hell_ember,
             'hell_ember',
             emberAtk,
-            3.4
+            3.4,
+            undefined,
+            undefined,
+            false,
+            s.ownerKind ?? 'boss_purrdition'
           );
         }
 
@@ -253,7 +274,13 @@ export function updateRuneSeals(
           const dy = p.y - s.y;
           const hitR = s.radius + PLAYER_HITBOX_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
-            damagePlayer(s.damage, s.accuracy, true, true, 'crimson_smash');
+            damagePlayer(
+              s.damage,
+              s.accuracy,
+              true,
+              true,
+              s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
+            );
           }
         }
       }
@@ -306,7 +333,13 @@ export function updateRuneSeals(
           const dy = p.y - s.y;
           const hitR = s.radius + PLAYER_HITBOX_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
-            damagePlayer(s.damage, s.accuracy, true, true, 'void_well');
+            damagePlayer(
+              s.damage,
+              s.accuracy,
+              true,
+              true,
+              s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
+            );
           }
         }
       }
@@ -326,7 +359,13 @@ export function updateRuneSeals(
         const dy = p.y - s.y;
         const hitR = s.radius + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= hitR * hitR) {
-          damagePlayer(s.damage, s.accuracy, true, false, 'rune_seal');
+          damagePlayer(
+            s.damage,
+            s.accuracy,
+            true,
+            false,
+            s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal'
+          );
         }
       }
     }
@@ -363,7 +402,7 @@ export function updateEnemyHooks(
         h.state = 'pulling';
         h.pullTimer = 0.42;
         if (p.invulnTimer <= 0) {
-          damagePlayer(h.damage, h.accuracy, false, false, 'claw_hook');
+          damagePlayer(h.damage, h.accuracy, false, false, `${owner.kind}.hook`);
         }
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 6.5);
         soundEngine.playCleaverSlash();
@@ -486,7 +525,7 @@ export function updateBossBeams(
     const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
 
     if (distSq <= hitR * hitR) {
-      damagePlayer(beam.damage, beam.accuracy, true, true, beam.style);
+      damagePlayer(beam.damage, beam.accuracy, true, true, `${owner.kind}.beam`);
     }
   }
 }

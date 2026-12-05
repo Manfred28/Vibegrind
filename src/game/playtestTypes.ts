@@ -435,6 +435,80 @@ export function formatPlaytestSummaryMarkdown(
         lines.push(`| \`${src}\` | ${Math.round(dmg).toLocaleString()} | ${((dmg / totalTakenSrc) * 100).toFixed(1)}% |`);
       }
       lines.push('');
+
+      // Roll up per-enemy attribution (`ownerKind.channel`) with presence-normalized damage share
+      // to directly corroborate ENEMY_ROSTER_AUDIT.md D-S difficulty ratings.
+      const enemyAgg = new Map<
+        string,
+        { dmg: number; runsPresent: number; stageDmgTotal: number; deathRuns: number; topChannel: string; topChannelDmg: number }
+      >();
+      for (const r of records) {
+        if (!r.damageTakenBySource) continue;
+        const stageTotal = Object.values(r.damageTakenBySource).reduce(
+          (s, v) => s + (v > 0 ? v : 0),
+          0
+        );
+        if (stageTotal <= 0) continue;
+        const seenInRun = new Set<string>();
+        for (const [src, v] of Object.entries(r.damageTakenBySource)) {
+          if (v <= 0) continue;
+          const dotIdx = src.indexOf('.');
+          if (dotIdx <= 0) continue;
+          const enemyKey = src.slice(0, dotIdx);
+          const channel = src.slice(dotIdx + 1);
+          const cur = enemyAgg.get(enemyKey) ?? {
+            dmg: 0,
+            runsPresent: 0,
+            stageDmgTotal: 0,
+            deathRuns: 0,
+            topChannel: channel,
+            topChannelDmg: 0,
+          };
+          cur.dmg += v;
+          if (!seenInRun.has(enemyKey)) {
+            seenInRun.add(enemyKey);
+            cur.runsPresent += 1;
+            cur.stageDmgTotal += stageTotal;
+            if (r.outcome === 'death') cur.deathRuns += 1;
+          }
+          if (v > cur.topChannelDmg) {
+            cur.topChannelDmg = v;
+            cur.topChannel = channel;
+          }
+          enemyAgg.set(enemyKey, cur);
+        }
+      }
+      if (enemyAgg.size > 0) {
+        const toObservedTier = (normSharePct: number, isBoss: boolean): string => {
+          if (isBoss) {
+            if (normSharePct >= 52) return 'S';
+            if (normSharePct >= 34) return 'A';
+            if (normSharePct >= 18) return 'B';
+            return 'C';
+          }
+          if (normSharePct >= 42) return 'A';
+          if (normSharePct >= 24) return 'B';
+          if (normSharePct >= 10) return 'C';
+          return 'D';
+        };
+        const sortedEnemies = Array.from(enemyAgg.entries()).sort((a, b) => b[1].dmg - a[1].dmg);
+        lines.push('## Per-Enemy Threat Rollup (Telemetry Difficulty Corroboration)');
+        lines.push('');
+        lines.push(
+          '_Presence-normalized share = enemy damage divided by total incoming damage on runs where this enemy dealt damage. Compare Observed Tier (`D`–`S`) against `ENEMY_ROSTER_AUDIT.md` Target Difficulty._'
+        );
+        lines.push('');
+        lines.push('| Enemy Archetype | Attributed Dmg | Presence-Norm Share | Runs / Death Runs | Top Channel | Observed Tier |');
+        lines.push('| --- | ---: | ---: | ---: | --- | :---: |');
+        for (const [enemyKey, info] of sortedEnemies) {
+          const normSharePct = info.stageDmgTotal > 0 ? (info.dmg / info.stageDmgTotal) * 100 : 0;
+          const tier = toObservedTier(normSharePct, enemyKey.startsWith('boss_'));
+          lines.push(
+            `| \`${enemyKey}\` | ${Math.round(info.dmg).toLocaleString()} | ${normSharePct.toFixed(1)}% | ${info.runsPresent} / ${info.deathRuns} | \`${info.topChannel}\` | **${tier}** |`
+          );
+        }
+        lines.push('');
+      }
     }
 
     const stagesWithDropLists = records.filter((r) => r.drops && r.drops.length > 0);

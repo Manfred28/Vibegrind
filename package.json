@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "balance": "tsx scripts/balance.ts",
     "boss-audit": "tsx scripts/bossAudit.ts",
+    "mob-audit": "tsx scripts/mobAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity"
   },

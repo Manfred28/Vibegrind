@@ -47,6 +47,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
+  formatEnemyBulletSource,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   spawnEnemyBullet,
@@ -1304,7 +1305,17 @@ function simulateStage(
       const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
       const canFire = (e.entryGraceTimer ?? 0) <= 0;
       const handler = ENEMY_ARCHETYPES[e.kind];
+      const prevFissuresLen = world.lavaFissures.length;
+      const prevSealsLen = world.runeSeals.length;
+      world.activeEnemyUpdateKind = e.kind;
       const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, isFlanker, canFire);
+      world.activeEnemyUpdateKind = null;
+      for (let fi = prevFissuresLen; fi < world.lavaFissures.length; fi += 1) {
+        if (!world.lavaFissures[fi].ownerKind) world.lavaFissures[fi].ownerKind = e.kind;
+      }
+      for (let si = prevSealsLen; si < world.runeSeals.length; si += 1) {
+        if (!world.runeSeals[si].ownerKind) world.runeSeals[si].ownerKind = e.kind;
+      }
       if (res === 'remove') {
         world.enemies.splice(i, 1);
         continue;
@@ -1325,7 +1336,7 @@ function simulateStage(
             ramAtk.accuracy,
             ramAtk.isHeavy || (isSpiderLunge && Boolean(e.isMiniboss)),
             handler.isBoss || Boolean(e.isMiniboss),
-            isSpiderLunge ? 'spider_lunge' : `contact_${e.kind}`
+            isSpiderLunge && e.dashState === 'lunge' ? 'spider_skitter.lunge' : `${e.kind}.contact`
           );
         }
       }
@@ -1386,7 +1397,11 @@ function simulateStage(
               ENEMY_BULLET_RADII[splitStyle],
               splitStyle,
               splitAtk,
-              4.2
+              4.2,
+              undefined,
+              undefined,
+              false,
+              b.ownerKind
             );
           }
         }
@@ -1408,7 +1423,7 @@ function simulateStage(
             b.accuracy,
             b.isHeavy,
             b.isBoss,
-            b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`
+            formatEnemyBulletSource(b)
           );
         }
       }
@@ -1445,7 +1460,7 @@ function simulateStage(
         const distSq = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
         const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
         if (distSq <= hitR * hitR) {
-          damagePlayer(beam.damage, beam.accuracy, true, true, beam.style);
+          damagePlayer(beam.damage, beam.accuracy, true, true, `${owner.kind}.beam`);
         }
       }
     }
@@ -1460,7 +1475,13 @@ function simulateStage(
         const dy = p.y - f.y;
         const rr = f.radius + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
-          damagePlayer(f.damage, f.accuracy, true, true, 'lava_fissure');
+          damagePlayer(
+            f.damage,
+            f.accuracy,
+            true,
+            true,
+            f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
+          );
         }
       }
     }
@@ -1486,7 +1507,13 @@ function simulateStage(
             const inGate =
               normDiff(ang, gate) <= 0.49 || normDiff(ang, gate + Math.PI) <= 0.49;
             if (!inGate) {
-              damagePlayer(s.damage, s.accuracy, false, true, 'bone_cage');
+              damagePlayer(
+                s.damage,
+                s.accuracy,
+                false,
+                true,
+                s.ownerKind ? `${s.ownerKind}.cage` : 'bone_cage'
+              );
             }
           }
         }
@@ -1518,17 +1545,26 @@ function simulateStage(
               ENEMY_BULLET_RADII.hell_ember,
               'hell_ember',
               emberAtk,
-              2.6
+              2.6,
+              undefined,
+              undefined,
+              false,
+              s.ownerKind ?? 'boss_purrdition'
             );
           }
         }
         if (dx * dx + dy * dy <= rr * rr && p.invulnTimer <= 0) {
+          const sealSrc = s.isCrimsonSmash
+            ? s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
+            : s.isVoidWell
+              ? s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
+              : s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal';
           damagePlayer(
             s.damage,
             s.accuracy,
             true,
-            Boolean(s.isCrimsonSmash),
-            s.isCrimsonSmash ? 'crimson_smash' : 'rune_seal'
+            Boolean(s.isCrimsonSmash || s.isVoidWell),
+            sealSrc
           );
         }
       }
@@ -1553,7 +1589,7 @@ function simulateStage(
           hook.state = 'pulling';
           hook.pullTimer = 0.48;
           if (p.invulnTimer <= 0) {
-            damagePlayer(hook.damage, hook.accuracy, false, true, 'claw_hook');
+            damagePlayer(hook.damage, hook.accuracy, false, true, `${owner.kind}.hook`);
           }
         } else if (
           hook.traveled >= hook.maxRange ||

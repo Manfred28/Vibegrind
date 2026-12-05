@@ -258,9 +258,15 @@ function runBossScenario(
       const key = source ?? 'unknown';
       stats.hitsBySource[key] = (stats.hitsBySource[key] ?? 0) + 1;
       const isRegularBullet =
-        (key.startsWith('bullet_') || key.startsWith('boss_')) &&
-        key !== 'boss_giant_yarn_ball' &&
-        key !== 'bullet_giant_yarn_ball' &&
+        (key.endsWith('.shot') || key.startsWith('bullet_') || key.startsWith('boss_')) &&
+        !key.includes('giant_yarn_ball') &&
+        !key.endsWith('.beam') &&
+        !key.endsWith('.fissure') &&
+        !key.endsWith('.smash') &&
+        !key.endsWith('.cage') &&
+        !key.endsWith('.well') &&
+        !key.endsWith('.seal') &&
+        !key.endsWith('.contact') &&
         key !== 'boss_body_collision' &&
         (boss.burstShotsLeft ?? 0) === 0;
       if (isRegularBullet) {
@@ -296,7 +302,17 @@ function runBossScenario(
         e.stateTimer += dt;
         const h = ENEMY_ARCHETYPES[e.kind];
         const ang = Math.atan2(world.player.y - e.y, world.player.x - e.x);
+        const prevFissuresLen = world.lavaFissures.length;
+        const prevSealsLen = world.runeSeals.length;
+        world.activeEnemyUpdateKind = e.kind;
         const res = h.update(e, ctx, dt, ang, false, true);
+        world.activeEnemyUpdateKind = null;
+        for (let fi = prevFissuresLen; fi < world.lavaFissures.length; fi += 1) {
+          if (!world.lavaFissures[fi].ownerKind) world.lavaFissures[fi].ownerKind = e.kind;
+        }
+        for (let si = prevSealsLen; si < world.runeSeals.length; si += 1) {
+          if (!world.runeSeals[si].ownerKind) world.runeSeals[si].ownerKind = e.kind;
+        }
         if (res === 'remove') {
           world.enemies.splice(i, 1);
         }

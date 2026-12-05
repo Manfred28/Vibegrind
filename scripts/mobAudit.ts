@@ -1,0 +1,729 @@
+import { ENEMY_ARCHETYPES } from '../src/game/enemyRegistry';
+import {
+  ENEMY_BULLET_CAP,
+  EnemyKind,
+  EnemyUnit,
+  EngineWorldState,
+  PLAYER_HITBOX_RADIUS,
+  WORLD_H,
+  WORLD_W,
+  createInitialWorldState,
+} from '../src/game/engineState';
+import {
+  updateEnemyBullets,
+  updateEnemyHooks,
+  updateLavaFissures,
+  updateRuneSeals,
+  updateWebSlowZones,
+} from '../src/game/engine/hazardsSystem';
+import { getCanonicalEnemyHp } from '../src/game/progression';
+import type { EnemyArchetypeHandler, EnemyBehaviorContext } from '../src/game/enemies/types';
+
+// ==================== DETERMINISTIC SEEDED PRNG ====================
+
+function installSeededRandom(seed: number): () => void {
+  const original = Math.random;
+  let state = seed >>> 0;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return () => {
+    Math.random = original;
+  };
+}
+
+// ==================== MOB AUDIT TYPES ====================
+
+type MovementClass =
+  | 'drift_escape'
+  | 'blink_flank'
+  | 'chase_lunge'
+  | 'cruise'
+  | 'sine_weave'
+  | 'perch';
+
+interface MobSimStats {
+  totalHits: number;
+  damageTaken: number;
+  bulletsFired: number;
+  maxVolleySize: number;
+  speedSum: number;
+  speedSamples: number;
+  sawSightlineTelegraph: boolean;
+  sawWavyBullet: boolean;
+  sawSplitBullet: boolean;
+  sawRadialNova: boolean;
+  sawBurstStream: boolean;
+  sawCrossingVolley: boolean;
+  sawWebSlow: boolean;
+  sawLavaFissure: boolean;
+  sawRuneSeal: boolean;
+  sawVoidWell: boolean;
+  sawClawHook: boolean;
+  sawBlink: boolean;
+  sawLungeDive: boolean;
+  lowSpeedFrames: number;
+  totalFrames: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  maxSpeed: number;
+  sawNaN: boolean;
+}
+
+interface MobFingerprint {
+  kind: EnemyKind;
+  originAct: string;
+  isCombat: boolean;
+  movement: MovementClass;
+  attackTags: string[];
+  avgBulletSpeed: number;
+  maxVolleyNormal: number;
+  maxVolleyMiniboss: number;
+  stationaryHitsNormal: number;
+  strafingHitsNormal: number;
+  stationaryHitsMiniboss: number;
+  strafingHitsMiniboss: number;
+  simDifficultyTier: 'D' | 'C' | 'B' | 'A' | 'S';
+  minibossDeathClean: boolean;
+  sawNaN: boolean;
+  featureTokens: Set<string>;
+}
+
+interface OverlapPair {
+  a: EnemyKind;
+  b: EnemyKind;
+  similarity: number;
+  shared: string[];
+  uniqueA: string[];
+  uniqueB: string[];
+}
+
+function getMobOriginAct(kind: EnemyKind): string {
+  if (kind === 'tabby_scout' || kind === 'calico_bomber' || kind === 'siamese_sniper') return 'Act 1';
+  if (kind === 'spider_skitter' || kind === 'spider_weaver' || kind === 'spider_fang') return 'Act 2';
+  if (kind === 'magma_lynx' || kind === 'magma_tortie' || kind === 'magma_caracal') return 'Act 3';
+  if (kind === 'hell_imp' || kind === 'hell_gargoyle' || kind === 'hell_warlock') return 'Act 4';
+  if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 'Endless Dark';
+  if (kind === 'treasure_cat') return 'Sky Event';
+  return 'Other';
+}
+
+function getMobAreaLevel(kind: EnemyKind): number {
+  if (kind === 'tabby_scout' || kind === 'calico_bomber' || kind === 'siamese_sniper') return 6;
+  if (kind === 'spider_skitter' || kind === 'spider_weaver' || kind === 'spider_fang') return 16;
+  if (kind === 'magma_lynx' || kind === 'magma_tortie' || kind === 'magma_caracal') return 26;
+  if (kind === 'hell_imp' || kind === 'hell_gargoyle' || kind === 'hell_warlock') return 36;
+  if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 46;
+  return 10;
+}
+
+function spawnMobIntoWorld(
+  world: EngineWorldState,
+  handler: EnemyArchetypeHandler,
+  level: number,
+  isElite: boolean,
+  isMiniboss: boolean,
+  isTier2 = false
+): EnemyUnit {
+  const init = handler.initSpawn({ world, edge: 'top' });
+  const maxHp = getCanonicalEnemyHp(handler.kind, level, isElite, isMiniboss);
+  const unit: EnemyUnit = {
+    id: world.nextEnemyId++,
+    kind: handler.kind,
+    radius: handler.getRadius(isElite, isMiniboss),
+    hp: maxHp,
+    maxHp,
+    level,
+    scoreValue: handler.getScoreValue(isElite, isMiniboss),
+    fireCooldown: Math.min(0.45, handler.getInitialFireCooldown()),
+    stateTimer: 0,
+    phase: 1,
+    angle: Math.PI / 2,
+    spiralAngle: 0,
+    orbitDir: 1,
+    hitFlash: 0,
+    igniteDps: 0,
+    igniteTimer: 0,
+    igniteTickAccum: 0,
+    napalmTickAccum: 0,
+    scorchedTimer: 0,
+    scorchedBonus: 0,
+    sunderTimer: 0,
+    sunderBonus: 0,
+    isElite,
+    isMiniboss,
+    isTier2,
+    minibossName: isMiniboss ? `${handler.kind}_miniboss` : undefined,
+    dropChance: handler.getBaseDropChance(isElite, isMiniboss),
+    telegraphTimer: 0,
+    telegraphAngle: Math.PI / 2,
+    ...init,
+  };
+  // Place combat mobs cleanly in upper arena so we measure active combat behavior
+  if (handler.dealsBodyCollisionDamage) {
+    unit.x = WORLD_W * 0.5;
+    unit.y = Math.max(96, Math.min(180, unit.targetY || 130));
+    unit.targetX = WORLD_W * 0.5;
+    unit.targetY = unit.y;
+  }
+  world.enemies.push(unit);
+  return unit;
+}
+
+function makeBehaviorCtx(world: EngineWorldState, level: number): EnemyBehaviorContext {
+  return {
+    world,
+    spawnEnemy: (kind, isElite = false, edge = 'top', forcedPos, isMiniboss = false) => {
+      const h = ENEMY_ARCHETYPES[kind];
+      if (!h) return;
+      const init = h.initSpawn({ world, edge, forcedPos });
+      const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+      world.enemies.push({
+        id: world.nextEnemyId++,
+        kind,
+        radius: h.getRadius(isElite, isMiniboss),
+        hp,
+        maxHp: hp,
+        level,
+        scoreValue: h.getScoreValue(isElite, isMiniboss),
+        fireCooldown: h.getInitialFireCooldown(),
+        stateTimer: 0,
+        phase: 1,
+        angle: Math.PI / 2,
+        spiralAngle: 0,
+        orbitDir: 1,
+        hitFlash: 0,
+        igniteDps: 0,
+        igniteTimer: 0,
+        igniteTickAccum: 0,
+        napalmTickAccum: 0,
+        scorchedTimer: 0,
+        scorchedBonus: 0,
+        sunderTimer: 0,
+        sunderBonus: 0,
+        isElite,
+        isMiniboss,
+        dropChance: 0,
+        telegraphTimer: 0,
+        telegraphAngle: Math.PI / 2,
+        ...init,
+      });
+    },
+    spawnPhysicalLoot: () => {},
+  };
+}
+
+function runMobScenario(
+  handler: EnemyArchetypeHandler,
+  opts: {
+    isElite: boolean;
+    isMiniboss: boolean;
+    isTier2?: boolean;
+    strafePlayer: boolean;
+    durationSec: number;
+    seed: number;
+  }
+): MobSimStats {
+  const restore = installSeededRandom(opts.seed);
+  try {
+    const world = createInitialWorldState();
+    const level = getMobAreaLevel(handler.kind);
+    const mob = spawnMobIntoWorld(
+      world,
+      handler,
+      level,
+      opts.isElite,
+      opts.isMiniboss,
+      Boolean(opts.isTier2)
+    );
+
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = WORLD_H * 0.76;
+    world.player.vx = 0;
+    world.player.vy = 0;
+    world.player.invulnTimer = 0;
+
+    const stats: MobSimStats = {
+      totalHits: 0,
+      damageTaken: 0,
+      bulletsFired: 0,
+      maxVolleySize: 0,
+      speedSum: 0,
+      speedSamples: 0,
+      sawSightlineTelegraph: false,
+      sawWavyBullet: false,
+      sawSplitBullet: false,
+      sawRadialNova: false,
+      sawBurstStream: false,
+      sawCrossingVolley: false,
+      sawWebSlow: false,
+      sawLavaFissure: false,
+      sawRuneSeal: false,
+      sawVoidWell: false,
+      sawClawHook: false,
+      sawBlink: false,
+      sawLungeDive: false,
+      lowSpeedFrames: 0,
+      totalFrames: 0,
+      minX: mob.x,
+      maxX: mob.x,
+      minY: mob.y,
+      maxY: mob.y,
+      maxSpeed: 0,
+      sawNaN: false,
+    };
+
+    const ctx = makeBehaviorCtx(world, level);
+    const recordHit = (dmg: number) => {
+      if (world.player.invulnTimer > 0) return;
+      stats.totalHits += 1;
+      stats.damageTaken += dmg;
+      world.player.invulnTimer = 0.35;
+    };
+
+    const dt = 1 / 60;
+    const steps = Math.round(opts.durationSec / dt);
+    const prevBulletActive = new Uint8Array(ENEMY_BULLET_CAP);
+
+    for (let step = 0; step < steps; step += 1) {
+      world.totalTime += dt;
+      if (world.mobTelegraphStaggerTimer > 0) {
+        world.mobTelegraphStaggerTimer = Math.max(0, world.mobTelegraphStaggerTimer - dt);
+      }
+      if (world.player.invulnTimer > 0) {
+        world.player.invulnTimer = Math.max(0, world.player.invulnTimer - dt);
+      }
+
+      if (opts.strafePlayer) {
+        const prevPx = world.player.x;
+        world.player.x = WORLD_W * 0.5 + Math.sin(world.totalTime * 1.15) * 210;
+        world.player.y = WORLD_H * 0.76 + Math.cos(world.totalTime * 0.7) * 35;
+        world.player.vx = (world.player.x - prevPx) / dt;
+        world.player.vy = 0;
+      } else {
+        world.player.x = WORLD_W * 0.5;
+        world.player.y = WORLD_H * 0.76;
+        world.player.vx = 0;
+        world.player.vy = 0;
+      }
+
+      const prevX = mob.x;
+      const prevY = mob.y;
+      if (world.enemies.includes(mob)) {
+        mob.stateTimer += dt;
+        const ang = Math.atan2(world.player.y - mob.y, world.player.x - mob.x);
+        world.activeEnemyUpdateKind = mob.kind;
+        const res = handler.update(mob, ctx, dt, ang, false, true);
+        world.activeEnemyUpdateKind = null;
+        if (res === 'remove') {
+          const idx = world.enemies.indexOf(mob);
+          if (idx >= 0) world.enemies.splice(idx, 1);
+        }
+
+        if (!Number.isFinite(mob.x) || !Number.isFinite(mob.y)) {
+          stats.sawNaN = true;
+        } else {
+          stats.totalFrames += 1;
+          const jumpDist = Math.hypot(mob.x - prevX, mob.y - prevY);
+          const instSpeed = jumpDist / dt;
+          if (jumpDist >= 85) {
+            stats.sawBlink = true;
+          } else {
+            stats.maxSpeed = Math.max(stats.maxSpeed, instSpeed);
+            if (instSpeed < 18) stats.lowSpeedFrames += 1;
+          }
+          if ((mob.burstShotsLeft ?? 0) > 0) {
+            stats.sawBurstStream = true;
+          }
+          if (mob.dashState === 'lunge' || (instSpeed >= 360 && jumpDist < 85 && mob.y > 260)) {
+            stats.sawLungeDive = true;
+          }
+          stats.minX = Math.min(stats.minX, mob.x);
+          stats.maxX = Math.max(stats.maxX, mob.x);
+          stats.minY = Math.min(stats.minY, mob.y);
+          stats.maxY = Math.max(stats.maxY, mob.y);
+          if (mob.telegraphTimer > 0 && mob.dashState !== 'telegraph' && mob.dashState !== 'hook_telegraph') {
+            stats.sawSightlineTelegraph = true;
+          }
+        }
+
+        // Body collision check
+        if (handler.dealsBodyCollisionDamage && world.player.invulnTimer <= 0) {
+          const dx = world.player.x - mob.x;
+          const dy = world.player.y - mob.y;
+          const hitR = mob.radius * 0.84 + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            recordHit(24);
+          }
+        }
+      }
+
+      // Inspect newly spawned bullets in this frame
+      let spawnedThisFrame = 0;
+      const frameAngles: number[] = [];
+      const frameSpawns: Array<{ x: number; y: number; vx: number; vy: number }> = [];
+      for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
+        const b = world.enemyBullets[i];
+        const isNowActive = b.active ? 1 : 0;
+        if (isNowActive === 1 && prevBulletActive[i] === 0) {
+          spawnedThisFrame += 1;
+          stats.bulletsFired += 1;
+          const spd = Math.hypot(b.baseVx, b.baseVy);
+          stats.speedSum += spd;
+          stats.speedSamples += 1;
+          frameAngles.push(b.angle);
+          frameSpawns.push({ x: b.x, y: b.y, vx: b.baseVx, vy: b.baseVy });
+          if (b.waveAmp > 0) stats.sawWavyBullet = true;
+          if ((b.splitCount ?? 0) > 0) stats.sawSplitBullet = true;
+        }
+        prevBulletActive[i] = isNowActive;
+      }
+      if (spawnedThisFrame > stats.maxVolleySize) {
+        stats.maxVolleySize = spawnedThisFrame;
+      }
+      // Detect scissor/crossing volleys (2 laterally separated bullets converging inward)
+      if (frameSpawns.length === 2) {
+        const [a, b] = frameSpawns;
+        const sep = Math.hypot(a.x - b.x, a.y - b.y);
+        if (sep >= 28) {
+          const relX = b.x - a.x;
+          const relY = b.y - a.y;
+          const relVx = b.vx - a.vx;
+          const relVy = b.vy - a.vy;
+          // Negative dot product means the two bullets are converging/scissoring inward
+          if (relX * relVx + relY * relVy < -120) {
+            stats.sawCrossingVolley = true;
+          }
+        }
+      }
+      if (frameAngles.length >= 6) {
+        const sorted = [...frameAngles].map((a) => ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)).sort((a, b) => a - b);
+        let maxGap = 0;
+        for (let k = 0; k < sorted.length; k += 1) {
+          const next = k + 1 < sorted.length ? sorted[k + 1] : sorted[0] + Math.PI * 2;
+          maxGap = Math.max(maxGap, next - sorted[k]);
+        }
+        if (Math.PI * 2 - maxGap >= Math.PI * 1.35) {
+          stats.sawRadialNova = true;
+        }
+      }
+
+      if (world.webSlowZones.length > 0) stats.sawWebSlow = true;
+      if (world.lavaFissures.length > 0) stats.sawLavaFissure = true;
+      if (world.activeHooks.length > 0) stats.sawClawHook = true;
+      for (const s of world.runeSeals) {
+        if (s.isVoidWell) stats.sawVoidWell = true;
+        else stats.sawRuneSeal = true;
+      }
+
+      updateWebSlowZones(world, dt);
+      updateEnemyBullets(world, dt, recordHit);
+      updateLavaFissures(world, dt, recordHit);
+      updateRuneSeals(world, dt, recordHit);
+      updateEnemyHooks(world, dt, recordHit);
+    }
+
+    return stats;
+  } finally {
+    restore();
+  }
+}
+
+function testMinibossDeathCleanup(handler: EnemyArchetypeHandler): boolean {
+  if (!handler.dealsBodyCollisionDamage) return true;
+  const world = createInitialWorldState();
+  const level = getMobAreaLevel(handler.kind);
+  const mob = spawnMobIntoWorld(world, handler, level, false, true);
+  const ctx = makeBehaviorCtx(world, level);
+  // Seed one active bullet to verify miniboss death clears bullets
+  world.enemyBullets[0].active = true;
+  world.enemyBullets[0].x = WORLD_W * 0.5;
+  world.enemyBullets[0].y = WORLD_H * 0.5;
+  world.activeEnemyBulletCount = 1;
+  const handled = handler.onDeath ? handler.onDeath(mob, ctx) : false;
+  return Boolean(handled && world.bossesDefeated >= 1 && world.activeEnemyBulletCount === 0);
+}
+
+function classifyMovement(handler: EnemyArchetypeHandler, normal: MobSimStats): MovementClass {
+  if (!handler.dealsBodyCollisionDamage) return 'drift_escape';
+  if (normal.sawBlink) return 'blink_flank';
+  if (normal.sawLungeDive || normal.maxY > WORLD_H * 0.62) return 'chase_lunge';
+  const idleFrac = normal.totalFrames > 0 ? normal.lowSpeedFrames / normal.totalFrames : 0;
+  const spanX = normal.maxX - normal.minX;
+  const spanY = normal.maxY - normal.minY;
+  // Hover-perch units spend a meaningful fraction parked at targetX/Y (especially while aiming)
+  if (idleFrac >= 0.32) return 'perch';
+  // Steady slow horizontal wall-to-wall cruisers (low Y variance, low cap)
+  if (spanX >= 220 && spanY <= 24 && normal.maxSpeed <= 105) return 'cruise';
+  // Active lateral weaving / sweeping strafers
+  if (spanX >= 140 && normal.maxSpeed > 105) return 'sine_weave';
+  return 'perch';
+}
+
+function deriveAttackTags(
+  handler: EnemyArchetypeHandler,
+  normal: MobSimStats,
+  elite: MobSimStats,
+  miniboss: MobSimStats
+): string[] {
+  if (!handler.dealsBodyCollisionDamage) return ['non_combat_loot'];
+  const tags: string[] = [];
+  const avgSpd = normal.speedSamples > 0 ? normal.speedSum / normal.speedSamples : 0;
+
+  if (normal.sawBlink) tags.push('blink_ambush');
+  if (normal.sawLungeDive) tags.push('melee_lunge');
+  if (normal.sawWavyBullet) tags.push('wavy_ribbon');
+  if (normal.sawSplitBullet) tags.push('split_orb');
+  if (normal.sawRadialNova) tags.push('radial_nova');
+  if (normal.sawBurstStream) tags.push('burst_stream');
+  if (normal.sawCrossingVolley) tags.push('crossing_scythe');
+
+  if (
+    normal.bulletsFired > 0 &&
+    !normal.sawWavyBullet &&
+    !normal.sawSplitBullet &&
+    !normal.sawCrossingVolley
+  ) {
+    if (normal.sawSightlineTelegraph && avgSpd >= 360) {
+      tags.push('sightline_snipe');
+    } else if (normal.maxVolleySize >= 3) {
+      tags.push('spread_fan');
+    } else if (!normal.sawLungeDive && !normal.sawBurstStream) {
+      tags.push('aimed_burst');
+    }
+  } else if (normal.sawSightlineTelegraph && avgSpd >= 260 && !normal.sawBurstStream) {
+    tags.push('sightline_lock');
+  }
+
+  if (normal.sawWebSlow || elite.sawWebSlow) tags.push('web_slow');
+  if (normal.sawLavaFissure || elite.sawLavaFissure) tags.push('lava_fissure');
+  if (normal.sawRuneSeal || elite.sawRuneSeal) tags.push('rune_seal');
+  if (normal.sawVoidWell || elite.sawVoidWell) tags.push('void_well');
+  if (normal.sawClawHook || elite.sawClawHook || miniboss.sawClawHook) tags.push('claw_hook');
+
+  return tags;
+}
+
+function estimateSimDifficulty(
+  isCombat: boolean,
+  normalStat: MobSimStats,
+  normalStrafe: MobSimStats,
+  tags: string[]
+): 'D' | 'C' | 'B' | 'A' | 'S' {
+  if (!isCombat) return 'D';
+  // Combine stationary hits, moving-target pressure, and crowd-control/disruption tags
+  const ccBonus =
+    (tags.includes('claw_hook') ? 2.2 : 0) +
+    (tags.includes('web_slow') ? 1.5 : 0) +
+    (tags.includes('void_well') ? 1.8 : 0) +
+    (tags.includes('rune_seal') ? 1.4 : 0) +
+    (tags.includes('lava_fissure') ? 1.4 : 0) +
+    (tags.includes('blink_ambush') ? 1.3 : 0) +
+    (tags.includes('melee_lunge') ? 1.2 : 0);
+  const pressureScore = normalStat.totalHits * 0.45 + normalStrafe.totalHits * 1.15 + ccBonus;
+  if (pressureScore >= 7.5) return 'A';
+  if (pressureScore >= 4.2) return 'B';
+  return 'C';
+}
+
+function main(): void {
+  const strictUniqueness = process.argv.includes('--strict-uniqueness');
+  const mobHandlers = Object.values(ENEMY_ARCHETYPES).filter((h) => !h.isBoss);
+
+  const fingerprints: MobFingerprint[] = [];
+
+  for (let idx = 0; idx < mobHandlers.length; idx += 1) {
+    const handler = mobHandlers[idx];
+    const baseSeed = 7001 + idx * 97;
+
+    const normalStat = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: false,
+      strafePlayer: false,
+      durationSec: 14,
+      seed: baseSeed,
+    });
+    const normalStrafe = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: false,
+      strafePlayer: true,
+      durationSec: 14,
+      seed: baseSeed + 1,
+    });
+    const eliteStat = runMobScenario(handler, {
+      isElite: true,
+      isMiniboss: false,
+      strafePlayer: false,
+      durationSec: 14,
+      seed: baseSeed + 2,
+    });
+    const miniStat = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: true,
+      strafePlayer: false,
+      durationSec: 14,
+      seed: baseSeed + 3,
+    });
+    const miniStrafe = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: true,
+      strafePlayer: true,
+      durationSec: 14,
+      seed: baseSeed + 4,
+    });
+
+    const movement = classifyMovement(handler, normalStat);
+    const attackTags = deriveAttackTags(handler, normalStat, eliteStat, miniStat);
+    const avgBulletSpeed =
+      normalStat.speedSamples > 0 ? Math.round(normalStat.speedSum / normalStat.speedSamples) : 0;
+    const speedBucket =
+      avgBulletSpeed === 0
+        ? 'spd_none'
+        : avgBulletSpeed >= 360
+          ? 'spd_fast'
+          : avgBulletSpeed >= 220
+            ? 'spd_med'
+            : 'spd_slow';
+
+    const featureTokens = new Set<string>([`move:${movement}`, speedBucket, ...attackTags]);
+    const simDifficultyTier = estimateSimDifficulty(
+      handler.dealsBodyCollisionDamage,
+      normalStat,
+      normalStrafe,
+      attackTags
+    );
+
+    fingerprints.push({
+      kind: handler.kind,
+      originAct: getMobOriginAct(handler.kind),
+      isCombat: handler.dealsBodyCollisionDamage,
+      movement,
+      attackTags,
+      avgBulletSpeed,
+      maxVolleyNormal: normalStat.maxVolleySize,
+      maxVolleyMiniboss: miniStat.maxVolleySize,
+      stationaryHitsNormal: normalStat.totalHits,
+      strafingHitsNormal: normalStrafe.totalHits,
+      stationaryHitsMiniboss: miniStat.totalHits,
+      strafingHitsMiniboss: miniStrafe.totalHits,
+      simDifficultyTier,
+      minibossDeathClean: testMinibossDeathCleanup(handler),
+      sawNaN: normalStat.sawNaN || eliteStat.sawNaN || miniStat.sawNaN,
+      featureTokens,
+    });
+  }
+
+  // Compute pairwise Jaccard similarity across combat mobs
+  const combatFps = fingerprints.filter((f) => f.isCombat);
+  const overlaps: OverlapPair[] = [];
+  for (let i = 0; i < combatFps.length; i += 1) {
+    for (let j = i + 1; j < combatFps.length; j += 1) {
+      const a = combatFps[i];
+      const b = combatFps[j];
+      const shared = Array.from(a.featureTokens).filter((t) => b.featureTokens.has(t));
+      const unionSize = new Set([...a.featureTokens, ...b.featureTokens]).size;
+      const similarity = unionSize > 0 ? shared.length / unionSize : 0;
+      if (similarity >= 0.65) {
+        overlaps.push({
+          a: a.kind,
+          b: b.kind,
+          similarity,
+          shared,
+          uniqueA: Array.from(a.featureTokens).filter((t) => !b.featureTokens.has(t)),
+          uniqueB: Array.from(b.featureTokens).filter((t) => !a.featureTokens.has(t)),
+        });
+      }
+    }
+  }
+  overlaps.sort((x, y) => y.similarity - x.similarity);
+
+  console.log('\n============================================================================');
+  console.log('WINGHOUND AUTOMATED MOB ROSTER FINGERPRINT & QUALITY AUDIT');
+  console.log('============================================================================');
+  console.log(
+    `Discovered ${fingerprints.length} non-boss archetypes (${combatFps.length} combat mobs + ${fingerprints.length - combatFps.length} utility)`
+  );
+  console.log('');
+  console.log(
+    '| Mob Archetype      | Origin       | Movement    | AvgSpd | Norm(Stat/Strf) | Mini(Stat/Strf) | SimTier | Attack Fingerprint |'
+  );
+  console.log(
+    '| ------------------ | ------------ | ----------- | ------ | --------------- | --------------- | ------- | ------------------ |'
+  );
+  for (const fp of fingerprints) {
+    console.log(
+      `| ${fp.kind.padEnd(18)} | ${fp.originAct.padEnd(12)} | ${fp.movement.padEnd(11)} | ${String(fp.avgBulletSpeed).padStart(6)} | ${`${fp.stationaryHitsNormal}/${fp.strafingHitsNormal}`.padStart(15)} | ${`${fp.stationaryHitsMiniboss}/${fp.strafingHitsMiniboss}`.padStart(15)} | ${fp.simDifficultyTier.padStart(4).padEnd(7)} | ${fp.attackTags.join(', ')} |`
+    );
+  }
+
+  console.log('\n--- Cross-Mob Mechanical Overlap Report (Jaccard >= 0.65) ---');
+  if (overlaps.length === 0) {
+    console.log('  [PASS] Zero high-overlap mob pairs detected!');
+  } else {
+    for (const ov of overlaps) {
+      const severity = ov.similarity >= 0.8 ? 'HIGH OVERLAP' : 'MODERATE OVERLAP';
+      console.log(
+        `  [${severity}] ${ov.a} <-> ${ov.b} (${Math.round(ov.similarity * 100)}% shared: ${ov.shared.join(', ')})`
+      );
+      if (ov.uniqueA.length > 0 || ov.uniqueB.length > 0) {
+        console.log(
+          `      Diffs -> ${ov.a}: [${ov.uniqueA.join(', ') || 'none'}] | ${ov.b}: [${ov.uniqueB.join(', ') || 'none'}]`
+        );
+      }
+    }
+  }
+
+  // Hard invariant checks
+  const failures: string[] = [];
+  const notes: string[] = [];
+  for (const fp of fingerprints) {
+    if (fp.sawNaN) {
+      failures.push(`${fp.kind}: NaN coordinates detected during simulation`);
+    }
+    if (fp.isCombat && fp.stationaryHitsNormal + fp.strafingHitsNormal === 0) {
+      failures.push(`${fp.kind}: 0 hits against both stationary and strafing player in 14s`);
+    } else if (fp.isCombat && fp.stationaryHitsNormal === 0) {
+      notes.push(`${fp.kind}: 0 stationary center hits (fork/crossing gap; hits strafing player ${fp.strafingHitsNormal}x)`);
+    }
+    if (fp.isCombat && !fp.minibossDeathClean) {
+      failures.push(`${fp.kind}: miniboss onDeath did not register boss kill & clear bullets`);
+    }
+  }
+
+  const highOverlaps = overlaps.filter((o) => o.similarity >= 0.8);
+  if (strictUniqueness && highOverlaps.length > 0) {
+    for (const ov of highOverlaps) {
+      failures.push(`strict-uniqueness: ${ov.a} <-> ${ov.b} (${Math.round(ov.similarity * 100)}% overlap)`);
+    }
+  }
+
+  if (notes.length > 0) {
+    console.log('\n--- Threat Coverage Notes ---');
+    for (const n of notes) console.log(`  [NOTE] ${n}`);
+  }
+
+  console.log('\n--- Hard Audit Gates ---');
+  if (failures.length === 0) {
+    console.log(
+      `  [PASS] All ${fingerprints.length} mobs passed stability, stationary-threat, and miniboss cleanup gates.`
+    );
+    if (highOverlaps.length > 0) {
+      console.log(
+        `  [WARN] ${highOverlaps.length} high-overlap mob pair(s) flagged for future differentiation (pass --strict-uniqueness to fail on overlaps).`
+      );
+    }
+    process.exit(0);
+  } else {
+    for (const f of failures) {
+      console.log(`  [FAIL] ${f}`);
+    }
+    process.exit(1);
+  }
+}
+
+main();

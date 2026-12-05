@@ -114,7 +114,7 @@ Before shipping any new boss or boss iteration (Act 1–4 and all future Act 5+ 
      - *Death Cleanup & Mobility (`death_cleanup`, `boss_mobility`)*: Clean teardown on defeat; boss actively traverses the arena.
      - *Cross-Boss Uniqueness (`cross_boss_uniqueness`)*: Zero duplicate exclusive signature special mechanics (e.g., only one boss owns continuous beams, giant screen-filling projectiles, multi-lane silk skewers, or kinetic body dive-slams).
 2. **Telegraph & Hitbox Honesty**: Does every special attack lock its lane/zone fairly (`>= 0.65s–1.25s`) and match its collision radius tightly to its solid visual core (including off-screen despawn margins `>= radius + 24px`)?
-3. **Asset Quality Logged**: Are all new special-attack placeholder or bespoke assets candidly graded in `DESIGN_BIBLE.md §4.4`?
+3. **Asset Quality & Roster Audit Logged**: Are all new special-attack placeholder or bespoke assets candidly graded in `DESIGN_BIBLE.md §4.4`, and is the boss's row in `ENEMY_ROSTER_AUDIT.md` (uniqueness, Act theme fit, Target Difficulty `D`–`S`, and overlap check) updated?
 4. **Simulator Parity & Balance Gate**:
    - Confirm `scripts/playtest.ts` models any new giant bullets/hazards cleanly (including bot threat-radius awareness and despawn margins).
    - Run `npm run boss-audit`, `npm run balance` (100% invariant pass), and `npm run playtest` across the affected Act (`act_matched_b`, `human_casual`, `human_avg`, `human_ace`) to verify fair clear rates, hull tension, and TTK.

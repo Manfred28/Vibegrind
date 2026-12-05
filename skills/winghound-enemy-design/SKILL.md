@@ -1,76 +1,110 @@
 ---
 name: winghound-enemy-design
-description: Design constitution and implementation checklist for authoring Winghound enemies, minibosses, bosses, and Act-level combat identities. Use whenever adding, reworking, or reviewing enemy visuals, attack patterns, or Act gimmicks.
+description: Design constitution and implementation checklist for authoring and iterating Winghound regular mobs, elites, Endless Dark Tier-2 variants, and Stage Minibosses. Enforces feline-first visual identity, anti-clone mechanical differentiation, D–S target difficulty calibration corroborated by telemetry, and automated mob-audit verification. Use whenever designing, reworking, or auditing any non-boss enemy archetype.
 ---
 
-# Winghound Enemy & Encounter Design Skill
+# Winghound Regular Mob & Miniboss Design Skill
 
-Use this skill whenever designing, reworking, or auditing enemies, minibosses, bosses, or Act rosters in *Winghound*. Every hostile unit in the sky must reinforce the game's core identity (**high-contrast feline aerial villains vs. Barnaby the Winghound**) while presenting a crisp, readable tactical problem.
+Use this skill whenever designing, reworking, or auditing **regular mobs, Elites, Endless Dark Tier-2 variants, or Stage Minibosses** in *Winghound*. Marquee Act-finale bosses (`boss_zeppelin`, `boss_arachne`, `boss_ignis`, `boss_purrdition`, `boss_nyx_void`, and future Act 5+ bosses) are governed by `skills/winghound-boss-design/SKILL.md`.
 
----
-
-## 1. Unmistakable Cat Theme (Visual Identity First)
-
-Every enemy must read as a **cat** at a glance—both in Hangar/bestiary portraits and at combat scale in motion on the 60fps canvas.
-
-- **Silhouette & Anatomy**: Prominent feline ears, whiskers/muzzle, expressive slit eyes, curled or lashing tails, paw-claws, and feline posture. Avoid generic sci-fi drones or plain warplanes with tiny cat stickers slapped on.
-- **Breed & Fantasy Variety**: Vary silhouettes across real breeds (Tabby, Siamese, Calico, Persian, Caracal, Lynx, Tortie) *and* full fantasy cats (arachnid-felines, magma-drake cats, obsidian gargoyle-cats, demonic warlock-cats).
-- **Less Plane, More Feline**: Early Acts (Act 1 *Twilight Airspace*) can blend vintage aviation goggles/biplanes with unmistakable cat pilots, while deeper Acts (Caverns, Molten Core, Ashen Sanctum) should lean increasingly into **elemental / fantasy feline anatomy** rather than repeating airplane silhouettes.
-- **Visual Contrast**: Enemy hulls and telegraphs must pop cleanly against their biome backdrop. Never let an enemy or projectile blend into floor lava, cavern stone, or twilight clouds.
+Every roster change—mob **or** boss—must also update **`ENEMY_ROSTER_AUDIT.md`** (the living evaluation matrix across all enemies) and **`DESIGN_BIBLE.md §4.4`** (the living asset craft register).
 
 ---
 
-## 2. Explicit Danger Level & "Plan to Kill the Player"
+## 1. Core Mob Design Principles
 
-Before writing a single line of AI code in `src/game/enemyRegistry.ts`, define the unit's **Danger Tier** and its concrete **Plan to Kill Barnaby**:
-
-| Danger Tier | Role in Wave | Plan to Kill the Player | Survivability / Threat Feel |
-| :--- | :--- | :--- | :--- |
-| **Fodder / Skirmisher** | Appears in squads (3–6+) | Weak alone, dangerous in a crowd—clips dodging lanes, creates crossfire angles, or forces movement into heavier threats. | Low HP; dies fast to a decent build, punishes ignoring the swarm. |
-| **Specialist / Disruptor** | Appears in pairs or mixed packs | Denies safe zones (walls of fire, web slows, gravity/rune hazards, flanking dashes) to break up passive kiting. | Moderate HP; high priority target. |
-| **Heavy / Elite** | Anchor of mid/late waves | Commands screen space with chunky, telegraphed signature attacks that deal real Hull/Shield damage if respected poorly. | High HP; must visibly feel dangerous when it enters the screen. |
-| **Miniboss (Stages X-1, X-2, X-3)** | Stage finale skill check | Executes a named signature threat (long-reach ambush lunge, claw-chain hook yank, radial pressure burst) with a fast enough tempo to challenge Barnaby's flight speed. | Dedicated boss bar; clear punish windows + lethal signature move. |
-| **Act Boss (Stage X-4)** | Multi-phase Act climax | Escalates across 3 phases (100% → 65% → 30% HP), combining movement control, bullet patterns, and high-impact telegraphed AoE slams (e.g., *Crimson Smash*). | Major encounter (~25–30s TTK for a B-tier build); unmistakable phase shifts. |
-
-**Rule of Thumb**: If you cannot explain *how this enemy actually threatens to kill a moving player* in one sentence, redesign its pattern before shipping it.
-
----
-
-## 3. Attack Pattern Variety (Beyond Generic Aimed Bullets)
-
-Generic aimed pellets are acceptable only for baseline Act 1 fodder or light filler between signature moves. New and reworked enemies must pull from a rich vocabulary of **thematic, readable attack patterns**:
-
-- **Wavy / Serpentine Streams**: Sinusoidal ribbons of fire or energy that require rhythmic weaving rather than straight-line strafing.
-- **Sweeping Barriers / Fire Walls**: A predator lunges or glides across a lane leaving a lingering wall of embers, webs, or cursed flame that slices the arena in half.
-- **Radial Circle AoE & Nova Rings**: Close-to-mid range brawlers that pulse 360° circular shockwaves or expanding ember rings (forcing spacing awareness).
-- **Telegraphed Ambush Dashes**: Sightline telegraph → high-speed, long-reach pounce that can genuinely threaten Barnaby's position and optionally drops trail hazards behind it.
-- **Displace / Hook Mechanics**: Telegraphed claw-chain or silk tether (e.g., *The Scratcher*'s Claw-Chain Hook) that pulls Barnaby out of safe positioning into a telegraphed close-range punish if not dodged.
-- **Telegraphed Ground / Sky Slams**: Large, unmistakable high-damage AoE impact zones (e.g., *Lord Purr-dition*'s Crimson Smash) with clear visual wind-up, converging impact indicator, and heavy detonation payoff.
-
-**Telegraph Discipline**:
-- Every lethal, high-damage, dash, hook, or AoE attack **must** have a crisp pre-fire telegraph (0.55s–1.5s depending on blast radius) so skilled dodging is always rewarded.
-- Match the attack's visual silhouette and audio cue directly to the enemy's theme (silk snares for spider-cats, magma waves/fire walls for molten cats, iron chains and crimson sigils for sanctum demons).
+1. **Unmistakable Feline-First Identity (`70/30` Critter Over Craft)**:
+   - Every enemy must read as a **cat** at a glance in motion on the 60fps canvas—prominent ears, muzzle/whiskers, slit eyes, paws/claws, tail, and breed silhouette.
+   - Follow **Breed = Role Silhouette** (e.g., sleek Siamese/Sphynx for fast flankers/snipers, chonky Calico/Tortie/Maine Coon for heavy anchors).
+   - **Act Progression ("Less Plane, More Fantasy")**: Act 1 (*Twilight Airspace*) blends 1930s aviation gear with cat pilots; deeper Acts (Caverns, Molten Core, Ashen Sanctum, Endless Dark) must lean into elemental/fantasy feline anatomy and biome-native silhouette features rather than reskinned planes.
+   - **Sprite Orientation Contract**: Regular enemy rasters must be painted top-down overhead facing straight **DOWN (6 o'clock)** (avoid upright portrait poses or upside-down raw sprites that force render hacks).
+2. **Concrete "Plan to Kill Barnaby"**:
+   - Every combat mob must threaten Barnaby's baseline flight speed (`290 px/s`). If you cannot state *how this unit pressures a moving player* in one sentence, redesign it before writing code.
+   - Avoid unintentional **stand-still center safe spots** (such as unbacked 2-bullet forks that straddle a stationary player without crossfire or follow-up pressure).
+3. **Fair, Readable Telegraphing**:
+   - High-speed projectiles, dashes, blinks, hooks, and delayed AoE zones must telegraph cleanly (`0.38s–0.55s` for regular mobs, staggered across the squad via `tryClaimMobTelegraphWindow(...)` so squads don't fire simultaneous unavoidable spikes).
+   - Never telefrag: blink/teleport mobs must enforce a strict minimum arrival distance (`>= 135–150px` from Barnaby).
 
 ---
 
-## 4. Act-Level Mechanical Gimmicks
+## 2. Mandatory Mob Identity Card (Before Writing Code)
 
-Each Act should feel mechanically distinct—not just a color-swapped backdrop with higher HP multipliers:
+Before adding or reworking any mob in `src/game/enemies/`, complete its **Mob Identity Card**:
 
-- **Act 1 — Twilight Airspace (Ace Squadron Basics)**: Classic aerial dogfighting—clean formation sweeps, crisp aimed volleys, and Baron Von Whiskers' vintage ace maneuvers. Teaches movement, focus dodging, and loot scooping.
-- **Act 2 — Cinder Caverns (Ambush & Mobility Control)**: Arachnid-felines emphasizing **long-reach pounce dashes**, sticky silk/web zoning, and trail bullets that punish static corner camping.
-- **Act 3 — The Molten Core (Area Denial & Elemental Fire)**: *Target direction*: Fire-breathing draconic/volcanic felines emphasizing **wavy flame barrages, sweeping fire walls, and radial AoE pulses** that heat-box the arena.
-- **Act 4 — The Ashen Sanctum (Displacement & Execution Pressure)**: Demonic felines combining **high-tempo pursuers** (Rakan-hiss), **claw-chain hook pulls** (The Scratcher), cursed rune zones, and **Lord Purr-dition's heavy Crimson Smash AoE slams**.
-
-When creating any future Act (Act 5+), define its **one-line mechanical gimmick** first and ensure at least 2 of its 3 regular enemies plus its Boss actively express that gimmick.
+| Field | Requirement |
+| :--- | :--- |
+| **Origin Act & Theme Fit** | Which Act/realm owns this mob, and how do both its **asset** and **attack visuals** embody that biome's gimmick? |
+| **Tactical Role** | Fodder/Skirmisher, Specialist/Disruptor, or Heavy/Anchor (plus Utility/Loot for non-combat units). |
+| **Target Difficulty (`D`–`S`)** | Intended threat tier relative to its origin Act (see §4 rubric) + whether threat is **Direct** or **Indirect/Zoning**. |
+| **Movement & Positioning** | How does it inhabit the arena? (e.g., *sine-weave*, *wall-to-wall cruise*, *high perch*, *chase-and-lunge*, *blink-flank*, *orbital stalker*). |
+| **Attack Pattern & Telegraph** | Concrete geometry & hazard (e.g., *crossing twin-scythes*, *sweeping flame curtain*, *sticky slow webs*, *delayed rune seals*, *splitting gravity orbs*). |
+| **Player Dodge Ask** | What exact pilot input does it demand? (e.g., *micro-tap weave*, *cross a locked lane*, *bait a lunge*, *escape a pull*, *burst-kill before zone stacks*). |
+| **Closest Cousin & Anti-Clone Proof** | Name the most similar existing mob in `ENEMY_ROSTER_AUDIT.md` and state the **2+ axes** on which this mob differs (see §3). |
+| **Miniboss & Tier-2 Twist** | What distinct mechanical escalation happens when promoted to a Stage Miniboss (`isMiniboss`) or Endless Dark T2 veteran (`isTier2`)—beyond just `+HP` and `+2 bullets`? |
 
 ---
 
-## 5. Pre-Ship Enemy Implementation Checklist
+## 3. Cross-Roster Anti-Clone Rule (Zero Reskinned Snipers / Blinkers)
 
-When implementing or modifying an enemy in `src/game/enemyRegistry.ts`, `src/game/engine.ts`, and `src/game/renderer.ts`:
-1. **Theme Check**: Is the feline silhouette, name, and attack fantasy unmistakably cat-themed?
-2. **Speed vs. Barnaby Check**: Can its dash, chase, or projectile speed actually pressure Barnaby's baseline flight speed (`290 px/s`)? (Avoid short dashes or sluggish chases that can be effortlessly outrun.)
-3. **Telegraph & Fairness Check**: Do high-damage moves give clear visual wind-up without unavoidable screen-wide hits?
-4. **Damage Scaling Check**: Do all enemy attacks pull scaled damage & accuracy from `getScaledEnemyAttack(...)` in `src/game/progression.ts` so Armor, Evasion, and Area Level curves stay coherent?
-5. **Headless Playtest Check**: Run `npm run balance` and `npm run playtest` to confirm no NaNs, stuck waves, unfair instant-kills, or runaway TTK regressions.
+**Strictly Forbidden**: Shipping a new Act mob that duplicates an earlier Act's movement + attack loop with only a color swap and slightly tweaked bullet speed (for example: two high-perch laser-sightline snipers, or two identical flank-blinkers).
+
+Every new or reworked combat mob must differ from **every existing combat mob in the entire roster** on **at least 2 of these 3 mechanical axes**:
+1. **Movement & Positioning Class** (`sine_weave` vs. `cruise` vs. `perch` vs. `chase_lunge` vs. `blink_flank` vs. `orbit`).
+2. **Primary Attack Geometry / Hazard Mechanic** (`aimed_burst`, `spread_fan`, `sightline_snipe`, `burst_stream`, `wavy_ribbon`, `crossing_scythe`, `split_orb`, `radial_nova`, `melee_lunge`, `blink_ambush`, `web_slow`, `lava_fissure`, `rune_seal`, `void_well`, `claw_hook`, or a brand-new mechanic).
+3. **Player Dodge Ask** (the primary movement/targeting response demanded of the pilot).
+
+**Automated Enforcement**: Run `npm run mob-audit` (`scripts/mobAudit.ts`). Any new mob pairing with Jaccard feature similarity **`>= 0.80` (`HIGH OVERLAP`)** against an existing mob must be differentiated before shipping (test with `npm run mob-audit -- --strict-uniqueness`).
+
+---
+
+## 4. Target Difficulty Rating (`D`–`S`) & Telemetry Corroboration
+
+Every mob and boss is assigned a **Target Difficulty (`D`–`S`)** relative to its origin Act in `ENEMY_ROSTER_AUDIT.md`, then continuously checked against live & simulated telemetry:
+
+| Tier | Role Meaning (Relative to Origin Act) | Expected Telemetry Signal (Presence-Normalized) |
+| :---: | :--- | :--- |
+| **`D`** | Non-lethal / utility (e.g., *Treasure Cat*). | `0%` direct damage (optional DPS/scoop check). |
+| **`C`** | Baseline fodder/skirmisher; low solo lethality, pressures in squads or crossfire. | `~10–24%` of stage incoming damage when present; low solo kill rate. |
+| **`B`** | Active pressure unit or mid-tier disruptor; forces continuous dodging or lane shifts. | `~24–42%` of stage incoming damage when present (or lower direct dmg if tagged **Indirect/Zoning**). |
+| **`A`** | High-priority killer, anchor heavy, stage miniboss check, or introductory Act boss. | `~42%+` of non-boss stage damage (or `34–52%` on boss stages) / high death-run attribution. |
+| **`S`** | Apex threat — marquee mid/late Act bosses and pinnacle Endgame bosses. | `52%+` of boss-stage incoming damage and primary death-run driver on undergeared runs. |
+
+### Telemetry Attribution Contract
+- All enemy projectiles, splits, contact rams, lunges, fissures, rune seals, void wells, hooks, and beams are automatically attributed via canonical **`ownerKind.channel`** keys (e.g., `siamese_sniper.shot`, `spider_skitter.lunge`, `hell_gargoyle.hook`, `boss_ignis.fissure`) inside `combat.srcBreakdown` (both live Firestore telemetry and `scripts/playtest.ts`).
+- `formatPlaytestMarkdownReport` rolls up `ownerKind.*` into a **Per-Enemy Threat Rollup** table with presence-normalized damage share and an **Observed Tier (`D`–`S`)**.
+- **How to Read Mismatches**:
+  - **Target `C` → Observed `A`**: Overtuned damage, unreadable telegraph, or un-staggered squad burst → tone down or improve telegraph.
+  - **Target `A`/`S` → Observed `C`**: Toothless, outrunnable, or safe-spotted → tighten pattern coverage or projectile/lunge speed.
+  - **Indirect/Zoning Caveat**: Mobs tagged *Indirect/Zoning* (e.g., `spider_weaver` slow webs, `void_maine_coon` gravity pulls) intentionally deal less direct damage while amplifying squad hits—evaluate them via stage hit/death correlation rather than direct damage share alone.
+
+---
+
+## 5. Act-Level Mechanical Gimmicks
+
+Every Act must feel mechanically distinct, and **at least 2 of its 3 regular mobs** must actively express the Act's gimmick:
+
+- **Act 1 — Twilight Airspace (Vintage Dogfighting Basics)**: Clean formation sweeps, readable spreads, and classic sightline sniping (`tabby_scout`, `calico_bomber`, `siamese_sniper`).
+- **Act 2 — Cinder Caverns (Ambush & Mobility Control)**: Long-reach melee pounces, sticky cobweb slow zones, and cavern ambush geometry (`spider_skitter`, `spider_weaver`, `spider_fang`).
+- **Act 3 — The Molten Core (Area Denial & Elemental Fire)**: Sweeping dragon-breath curtains, 360° caldera novas, splitting mortars, lava fissures, and sinusoidal flame-serpent ribbons (`magma_lynx`, `magma_tortie`, `magma_caracal`).
+- **Act 4 — The Ashen Sanctum (Displacement & Execution Pressure)**: Shadow-rift ambushes, cathedral chain-hook yanks + crossing cleavers, and delayed occult blood-sigil rituals (`hell_imp`, `hell_gargoyle`, `hell_warlock`).
+- **The Endless Dark (Celestial Void & Gravity Manipulation)**: Phase-slip flankers, gravity-well anchors, and eclipse duelist lances (`void_sphynx`, `void_maine_coon`, `void_tuxedo`).
+
+---
+
+## 6. Pre-Ship Regular Mob Implementation Checklist
+
+Before shipping any new mob or mob rework in `src/game/enemies/`, `src/game/enemyRegistry.ts`, or `src/game/progression.ts`:
+1. **Mob Identity Card Complete**: Role, Movement, Attack, Dodge Ask, Miniboss/T2 twist, and Target Difficulty (`D`–`S`) defined.
+2. **Automated Mob Audit (`npm run mob-audit`)**:
+   - Auto-discovers every non-boss in `ENEMY_ARCHETYPES` (`!handler.isBoss`).
+   - Must exit `0` across stability (`no NaN`), threat coverage, and miniboss death cleanup.
+   - Verify the new/reworked mob creates **zero new `HIGH OVERLAP` (`>= 80%`) pairs**.
+3. **Telemetry & Scaling Parity**:
+   - All attacks pull damage & accuracy from `getScaledEnemyAttack(...)` in `src/game/defenseCompiler.ts`.
+   - Any custom hazard or out-of-band projectile spawned outside `handler.update()` explicitly sets `ownerKind: e.kind` so `srcBreakdown` telemetry attributes damage cleanly.
+   - Verify `scripts/playtest.ts` models any new hazard mechanics accurately.
+4. **Living Docs Updated**:
+   - Add/update the unit's row in **`ENEMY_ROSTER_AUDIT.md`** (all 4 uniqueness/theme axes, mechanical tags, overlap risk, and Target `D`–`S` difficulty).
+   - Add/update its visual craft grade in **`DESIGN_BIBLE.md §4.4`**.
+5. **Balance & Playtest Gate**:
+   - Run `npm run mob-audit`, `npm run balance`, and `npm run playtest` on the affected Act to confirm fair clear rates, hull tension, and expected Observed Difficulty alignment.

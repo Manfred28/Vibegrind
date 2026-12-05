@@ -239,6 +239,8 @@ export interface EnemyBullet {
   piercesPlayer: boolean;
   /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
   hasHitPlayer: boolean;
+  /** Enemy archetype that fired this projectile (for per-enemy telemetry attribution). */
+  ownerKind?: EnemyKind;
 }
 
 export type EnemyKind =
@@ -322,6 +324,7 @@ export interface LavaFissureHazard {
   duration: number;
   damage: number;
   accuracy: number;
+  ownerKind?: EnemyKind;
 }
 
 export interface RuneSealHazard {
@@ -337,6 +340,7 @@ export interface RuneSealHazard {
   isVoidWell?: boolean;
   pullStrength?: number;
   gateAngle?: number;
+  ownerKind?: EnemyKind;
 }
 
 export interface WebSlowHazard {
@@ -768,6 +772,8 @@ export interface EngineWorldState {
   stageWeaponIlvlViolation: boolean;
   /** Shared stagger cooldown preventing multiple non-boss mobs from starting sub-second telegraphs simultaneously. */
   mobTelegraphStaggerTimer: number;
+  /** Transient EnemyKind currently executing handler.update(), used to stamp ownerKind onto spawned projectiles & hazards. */
+  activeEnemyUpdateKind: EnemyKind | null;
 
   // Endgame Bounties runtime state
   activeBounty: ActiveBountyRuntime | null;
@@ -974,6 +980,7 @@ export function createInitialWorldState(): EngineWorldState {
       waveAge: 0,
       piercesPlayer: false,
       hasHitPlayer: false,
+      ownerKind: undefined,
     });
   }
 
@@ -1131,6 +1138,7 @@ export function createInitialWorldState(): EngineWorldState {
     stageDropsSpawned: [],
     stageWeaponIlvlViolation: false,
     mobTelegraphStaggerTimer: 0,
+    activeEnemyUpdateKind: null,
     activeBounty: null,
     crosswindTimer: 0,
     crosswindDir: 0,
@@ -1243,6 +1251,16 @@ export function findNearestEnemy(
   return best;
 }
 
+export function formatEnemyBulletSource(b: EnemyBullet): string {
+  if (b.ownerKind) {
+    if (b.style === 'giant_yarn_ball') {
+      return `${b.ownerKind}.giant_yarn_ball`;
+    }
+    return `${b.ownerKind}.shot`;
+  }
+  return b.isBoss ? `boss_${b.style}` : `bullet_${b.style}`;
+}
+
 export function spawnEnemyBullet(
   world: EngineWorldState,
   x: number,
@@ -1255,7 +1273,8 @@ export function spawnEnemyBullet(
   lifetime = 6.5,
   splitSpec?: { style: EnemyBulletStyle; count: number; speed: number },
   waveSpec?: { amp: number; freq: number; phase?: number },
-  piercesPlayer = false
+  piercesPlayer = false,
+  ownerKind?: EnemyKind
 ): void {
   const overcharged =
     world.activeBounty?.contract.mutatorId === 'overcharged_munitions';
@@ -1265,6 +1284,7 @@ export function spawnEnemyBullet(
     : attack.damage;
   const bvx = Math.cos(angle) * effectiveSpeed;
   const bvy = Math.sin(angle) * effectiveSpeed;
+  const resolvedOwner = ownerKind ?? world.activeEnemyUpdateKind ?? undefined;
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) {
@@ -1292,6 +1312,7 @@ export function spawnEnemyBullet(
       b.waveAge = 0;
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
+      b.ownerKind = resolvedOwner;
       world.activeEnemyBulletCount += 1;
       return;
     }

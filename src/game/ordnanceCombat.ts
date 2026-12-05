@@ -1046,7 +1046,11 @@ function applyBulletHit(
         ENEMY_BULLET_RADII.crimson_bolt,
         'crimson_bolt',
         { ...sparkAtk, damage: Math.round(sparkAtk.damage * 0.72) },
-        3.2
+        3.2,
+        undefined,
+        undefined,
+        false,
+        e.kind
       );
     }
     spawnExplosionParticles(world, e.x, e.y, '#FCA5A5', 6);

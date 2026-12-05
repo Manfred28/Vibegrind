@@ -1366,6 +1366,9 @@ export class WinghoundEngine {
       const prevDashState = e.dashState;
       const prevBaronStatus =
         e.kind === 'treasure_cat' ? w.treasureTracker?.status : undefined;
+      const prevFissuresLen = w.lavaFissures.length;
+      const prevSealsLen = w.runeSeals.length;
+      w.activeEnemyUpdateKind = e.kind;
       const outcome = handler.update(
         e,
         this.enemyBehaviorCtx,
@@ -1374,6 +1377,13 @@ export class WinghoundEngine {
         isFlanker,
         canFire
       );
+      w.activeEnemyUpdateKind = null;
+      for (let fi = prevFissuresLen; fi < w.lavaFissures.length; fi += 1) {
+        if (!w.lavaFissures[fi].ownerKind) w.lavaFissures[fi].ownerKind = e.kind;
+      }
+      for (let si = prevSealsLen; si < w.runeSeals.length; si += 1) {
+        if (!w.runeSeals[si].ownerKind) w.runeSeals[si].ownerKind = e.kind;
+      }
 
       if (e.phase > prevPhase) {
         e.phaseShiftTimer = 0.65;
@@ -1440,7 +1450,7 @@ export class WinghoundEngine {
             ramAtk.accuracy,
             ramAtk.isHeavy,
             handler.isBoss || Boolean(e.isMiniboss),
-            isSkitter && e.dashState === 'lunge' ? 'spider_lunge' : `contact_${e.kind}`
+            isSkitter && e.dashState === 'lunge' ? 'spider_skitter.lunge' : `${e.kind}.contact`
           );
         }
       }
