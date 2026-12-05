@@ -2,6 +2,7 @@ import { soundEngine } from './audio';
 import { getBaronKillPurse } from './bazaar';
 import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
 import {
+  getEndlessDarkStratum,
   getStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
@@ -104,6 +105,12 @@ import {
 export { WORLD_W, WORLD_H };
 export type { CollectedLootPayload, EngineCallbacks };
 
+const VOID_REGULAR_KINDS = new Set<EnemyKind>([
+  'void_sphynx',
+  'void_maine_coon',
+  'void_tuxedo',
+]);
+
 export class WinghoundEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -158,7 +165,12 @@ export class WinghoundEngine {
         spawnPhysicalLoot(this.world, x, y, kind, itemLevel, source, minRarity, luckBoost),
       onBaronDefeated: this.handleBaronDefeated.bind(this),
       onBossSpecialChatter: (bossKind, attackId, castIndex) =>
-        this.callbacks.onBossSpecialChatter?.({ bossKind, attackId, castIndex }),
+        this.callbacks.onBossSpecialChatter?.({
+          bossKind,
+          attackId,
+          castIndex,
+          evolutionTier: this.world.activeStage?.bossEvolutionTier,
+        }),
     };
 
     this.modifierCtx = {
@@ -615,8 +627,15 @@ export class WinghoundEngine {
       if (stage.isBossStage) {
         w.waveBannerText = `${stage.finaleName} · Lv ${areaLevel}`;
         w.waveBannerTimer = 2.8;
-        w.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
+        w.waveSpawnQueue.push({
+          kind: stage.finaleEnemyKind,
+          delay: 0.9,
+          bossEvolutionTier: stage.bossEvolutionTier,
+        });
       } else {
+        const minibossTier2 = Boolean(
+          stage.isEndlessDark && !VOID_REGULAR_KINDS.has(stage.finaleEnemyKind)
+        );
         w.waveBannerText = `Miniboss · ${stage.finaleName} (Lv ${areaLevel})`;
         w.waveBannerTimer = 2.6;
         w.waveSpawnQueue.push({
@@ -624,6 +643,7 @@ export class WinghoundEngine {
           delay: 0.85,
           isMiniboss: true,
           minibossName: stage.finaleName,
+          isTier2: minibossTier2,
         });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left' });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
@@ -696,12 +716,36 @@ export class WinghoundEngine {
       }
     }
 
+    const darkStratum =
+      stage.isEndlessDark && stage.endlessDepth
+        ? getEndlessDarkStratum(stage.endlessDepth)
+        : null;
+    const fixedT2Pack = stage.tier2PackKinds ?? [];
+    const canSpawnTier2 = Boolean(
+      stage.isEndlessDark &&
+        darkStratum &&
+        darkStratum.t2MixRatio > 0 &&
+        fixedT2Pack.length > 0
+    );
+    // Deterministic pack cadence: interleave the map's single fixed T2 guest pack cleanly into Void waves
+    const t2Stride = darkStratum && darkStratum.t2MixRatio >= 0.45 ? 2 : 3;
+    let t2PackCursor = waveNum % Math.max(1, fixedT2Pack.length);
+
     for (let i = 0; i < scaledCount; i += 1) {
-      const kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
+      let kind: EnemyKind;
+      let isTier2 = false;
+      if (canSpawnTier2 && (i + waveNum) % t2Stride === 1) {
+        kind = fixedT2Pack[t2PackCursor % fixedT2Pack.length];
+        t2PackCursor += 1;
+        isTier2 = true;
+      } else {
+        kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
+      }
       w.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.5 : scaledDelay,
         isElite: eliteIndices.has(i),
+        isTier2,
         edge: modHandler?.pickSpawnEdge ? modHandler.pickSpawnEdge() : 'top',
       });
     }
@@ -713,7 +757,9 @@ export class WinghoundEngine {
     edge: SpawnEdge = 'top',
     forcedPos?: { x: number; y: number },
     isMiniboss = false,
-    minibossName?: string
+    minibossName?: string,
+    isTier2 = false,
+    bossEvolutionTier?: 1 | 2 | 3 | 4 | 5
   ): void {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
@@ -721,7 +767,7 @@ export class WinghoundEngine {
       w.activeStage?.areaLevel ?? getEnemyLevel(w.wave, isElite, handler.isBoss);
     const init = handler.initSpawn({ world: w, edge, forcedPos });
 
-    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss, isTier2);
     const modDropMult =
       handler.usesFixedDropChance || isMiniboss
         ? 1.0
@@ -768,6 +814,8 @@ export class WinghoundEngine {
       isElite: isElite || isMiniboss,
       isMiniboss,
       minibossName,
+      isTier2,
+      bossEvolutionTier,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
       treasureDir: init.treasureDir,
@@ -779,7 +827,10 @@ export class WinghoundEngine {
     });
 
     if (isActBossKind(kind) && !isMiniboss) {
-      this.callbacks.onBossSpawned?.({ bossKind: kind });
+      this.callbacks.onBossSpawned?.({
+        bossKind: kind,
+        evolutionTier: bossEvolutionTier,
+      });
     } else if (kind === 'treasure_cat') {
       this.callbacks.onBaronSpawned?.();
     }
@@ -1009,7 +1060,9 @@ export class WinghoundEngine {
             edge,
             undefined,
             next.isMiniboss,
-            next.minibossName
+            next.minibossName,
+            next.isTier2,
+            next.bossEvolutionTier
           );
         }
         w.waveSpawnTimer = w.waveSpawnQueue[0]?.delay ?? 0;
@@ -1143,6 +1196,7 @@ export class WinghoundEngine {
         this.callbacks.onBossPhaseShift?.({
           bossKind: e.kind,
           phase: e.phase,
+          evolutionTier: e.bossEvolutionTier,
         });
       }
 
@@ -1239,7 +1293,10 @@ export class WinghoundEngine {
     spawnBiomeDeathBurst(w, e, handler.isBoss);
 
     if (isActBossKind(e.kind) && !e.isMiniboss) {
-      this.callbacks.onBossDefeated?.({ bossKind: e.kind });
+      this.callbacks.onBossDefeated?.({
+        bossKind: e.kind,
+        evolutionTier: e.bossEvolutionTier,
+      });
     }
 
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
@@ -1289,7 +1346,8 @@ export class WinghoundEngine {
               e.level,
               dropKind,
               'elite',
-              false
+              false,
+              Boolean(w.activeStage.isEndlessDark)
             )
           : e.level;
         spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
@@ -1308,7 +1366,8 @@ export class WinghoundEngine {
             e.level,
             dropKind,
             'regular',
-            false
+            false,
+            Boolean(w.activeStage.isEndlessDark)
           )
         : e.level;
       spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);

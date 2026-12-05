@@ -43,7 +43,9 @@ export function renderSkyArena(
           ? 'rgba(13, 7, 6, 0.30)'
           : biome.style === 'sanctum'
             ? 'rgba(11, 5, 7, 0.32)'
-            : 'rgba(9, 14, 26, 0.32)';
+            : biome.style === 'void'
+              ? 'rgba(6, 5, 16, 0.34)'
+              : 'rgba(9, 14, 26, 0.32)';
     ctx.fillStyle = scrimTint;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
@@ -207,6 +209,42 @@ export function renderSkyArena(
     ctx.lineTo(WORLD_W - 48, 492);
     ctx.lineTo(WORLD_W - 86, 476);
     ctx.stroke();
+    ctx.restore();
+  } else if (biome.style === 'void') {
+    // Calm celestial astrolabe meridian rings & faint star-motes (strictly inside 60% calm-canvas contrast budget)
+    ctx.save();
+    const cx = WORLD_W * 0.5;
+    const cy = WORLD_H * 0.5;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(world.stageElapsedSec * 0.025);
+    ctx.strokeStyle = 'rgba(212, 160, 72, 0.085)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(0, 0, 290, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([8, 12]);
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 235, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Gentle drifting pale-gold & amethyst star-motes in outer margins
+    for (let k = 0; k < 18; k += 1) {
+      const sx = ((k * 197 + 83) % (WORLD_W - 80)) + 40;
+      const sy = ((k * 131 + 55 + world.stageElapsedSec * (4 + (k % 3) * 2)) % WORLD_H);
+      const twinkle = 0.14 + 0.14 * Math.sin(world.stageElapsedSec * 1.4 + k * 2.1);
+      ctx.fillStyle =
+        k % 3 === 0
+          ? `rgba(254, 243, 199, ${twinkle.toFixed(2)})`
+          : `rgba(192, 132, 252, ${twinkle.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, k % 4 === 0 ? 1.8 : 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 }

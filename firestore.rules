@@ -65,7 +65,7 @@ service cloud.firestore {
           'outcome', 'durationSec', 'combatSec'
         ])
         && isStr(s.id, 4, 24)
-        && s.id.matches('^act[0-9]+-[1-4]$')
+        && s.id.matches('^(act[0-9]+-[1-4]|dark-([1-9]|[1-4][0-9]|50))$')
         && isStr(s.code, 3, 12)
         && isStr(s.name, 1, 64)
         && isNum(s.actNumber, 99) && s.actNumber >= 1

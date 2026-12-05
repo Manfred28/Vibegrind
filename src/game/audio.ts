@@ -747,6 +747,60 @@ class SoundEngine {
     this.playNoiseBurst(now, 0.82, 0.19, 'bandpass', 520, 1280, 1.1);
   }
 
+  public playVoidBlink(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.055) return;
+    this.lastFxTime = now;
+
+    // Crystalline phase-shift shimmer (descending + ascending harmonic bell pair)
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(740, now);
+    osc.frequency.exponentialRampToValueAtTime(280, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(980, now + 0.17);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+    this.playNoiseBurst(now, 0.14, 0.075, 'bandpass', 2400, 920, 2.2);
+  }
+
+  public playVoidBeam(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+
+    // Deep celestial eclipse hum + antique brass astrolabe chime
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(65.4, now + 0.78);
+    subGain.gain.setValueAtTime(0.22, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.82);
+    sub.connect(subGain);
+    subGain.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.84);
+
+    const chime = this.ctx.createOscillator();
+    const chimeGain = this.ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(523.25, now);
+    chime.frequency.exponentialRampToValueAtTime(392.0, now + 0.55);
+    chimeGain.gain.setValueAtTime(0.11, now);
+    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+    chime.connect(chimeGain);
+    chimeGain.connect(this.masterGain);
+    chime.start(now);
+    chime.stop(now + 0.62);
+
+    this.playNoiseBurst(now, 0.68, 0.12, 'bandpass', 780, 1850, 1.8);
+  }
+
   public playCleaverSlash(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;

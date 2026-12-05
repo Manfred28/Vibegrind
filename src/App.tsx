@@ -12,7 +12,12 @@ import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
-import { getStageConfig, isStageUnlocked, StageConfig } from './game/campaign';
+import {
+  getEndlessDarkStageConfig,
+  getStageConfig,
+  isStageUnlocked,
+  StageConfig,
+} from './game/campaign';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
@@ -91,7 +96,11 @@ export default function App() {
         loadout.castPlan,
         loadout.equippedWeapon,
         stage.actNumber,
-        stage.stageIndex
+        stage.stageIndex,
+        {
+          areaLevelOverride: stage.areaLevel,
+          isEndlessDark: Boolean(stage.isEndlessDark),
+        }
       );
       const loadoutSummary = `${loadout.equippedWeapon.name} (Lv${loadout.equippedWeapon.itemLevel}/${loadout.equippedWeapon.totalSlots}s) · ${slottedModules.length}mod · ${slottedCubes.length}cube`;
       return {
@@ -184,7 +193,7 @@ export default function App() {
 
   const handleLaunchFarmStage = useCallback(
     (farmStage: StageConfig) => {
-      if (farmStage.actNumber !== loadout.selectedAct) {
+      if (!farmStage.isEndlessDark && farmStage.actNumber !== loadout.selectedAct) {
         loadout.selectAct(farmStage.actNumber);
       }
       loadout.selectStage(farmStage.id);
@@ -199,6 +208,24 @@ export default function App() {
       setRecentDefeat(null);
       if (equipActBuild) {
         const freshLoadout = loadout.applyDevActJump(actNumber, bossStage.id);
+        run.launchStage(bossStage, {
+          startAtFinaleWave: true,
+          overrideLoadout: freshLoadout,
+        });
+      } else {
+        loadout.selectStage(bossStage.id);
+        run.launchStage(bossStage, { startAtFinaleWave: true });
+      }
+    },
+    [loadout, run]
+  );
+
+  const handleDevFightNyx = useCallback(
+    (depth: 10 | 20 | 30 | 40 | 50, equipBuild: boolean) => {
+      const bossStage = getEndlessDarkStageConfig(depth);
+      setRecentDefeat(null);
+      if (equipBuild) {
+        const freshLoadout = loadout.applyDevDarkJump(depth, bossStage.id);
         run.launchStage(bossStage, {
           startAtFinaleWave: true,
           overrideLoadout: freshLoadout,
@@ -394,7 +421,12 @@ export default function App() {
               loadout.applyDevActJump(actNum);
               setRecentDefeat(null);
             }}
+            onDevJumpDark={(depth) => {
+              loadout.applyDevDarkJump(depth);
+              setRecentDefeat(null);
+            }}
             onDevFightBoss={handleDevFightBoss}
+            onDevFightNyx={handleDevFightNyx}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}

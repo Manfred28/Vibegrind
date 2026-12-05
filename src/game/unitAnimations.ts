@@ -315,7 +315,7 @@ export function drawBossPhaseDamageOverlay(
   drawW: number,
   drawH: number,
   totalTime: number,
-  theme: 'brass' | 'cavern' | 'molten' | 'sanctum'
+  theme: 'brass' | 'cavern' | 'molten' | 'sanctum' | 'void'
 ): void {
   const phaseShift = e.phaseShiftTimer ?? 0;
   if (phaseShift > 0) {
@@ -328,7 +328,9 @@ export function drawBossPhaseDamageOverlay(
           ? '#FDE047'
           : theme === 'sanctum'
             ? '#F87171'
-            : '#F5B041';
+            : theme === 'void'
+              ? '#C084FC'
+              : '#F5B041';
     ctx.save();
     ctx.globalAlpha = Math.max(0, (1 - p) * 0.85);
     ctx.strokeStyle = ringColor;
@@ -355,9 +357,13 @@ export function drawBossPhaseDamageOverlay(
           ? angry
             ? 'rgba(254, 202, 202, 0.88)'
             : 'rgba(239, 68, 68, 0.62)'
-          : angry
-            ? 'rgba(251, 113, 133, 0.84)'
-            : 'rgba(251, 191, 36, 0.56)';
+          : theme === 'void'
+            ? angry
+              ? 'rgba(254, 243, 199, 0.9)'
+              : 'rgba(192, 132, 252, 0.68)'
+            : angry
+              ? 'rgba(251, 113, 133, 0.84)'
+              : 'rgba(251, 191, 36, 0.56)';
 
   const flicker = 0.65 + Math.sin(totalTime * (angry ? 20 : 9) + e.id) * 0.35;
   ctx.save();
@@ -475,13 +481,37 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 5
     );
+  } else if (e.kind === 'boss_nyx_void') {
+    const isStar = Math.random() < 0.6;
+    spawnParticle(
+      world,
+      px,
+      py,
+      side * (18 + Math.random() * 38),
+      -20 - Math.random() * 36,
+      isStar ? 3.0 : 7.5,
+      isStar ? 0.36 : 0.64,
+      isStar ? (e.phase === 3 ? '#FEF08A' : '#C084FC') : 'rgba(30, 14, 52, 0.78)',
+      0.93,
+      isStar ? 'spark' : 'smoke',
+      Math.random() * Math.PI * 2,
+      (Math.random() - 0.5) * 6
+    );
   }
 }
 
 function getBiomeFamily(
   kind: EnemyKind
-): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'treasure' {
+): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'treasure' {
   if (kind === 'treasure_cat') return 'treasure';
+  if (
+    kind === 'void_sphynx' ||
+    kind === 'void_maine_coon' ||
+    kind === 'void_tuxedo' ||
+    kind === 'boss_nyx_void'
+  ) {
+    return 'void';
+  }
   if (
     kind === 'spider_skitter' ||
     kind === 'spider_weaver' ||
@@ -712,6 +742,72 @@ export function spawnBiomeDeathBurst(
         3.6 + Math.random() * 2.4,
         0.24 + Math.random() * 0.24,
         i % 2 === 0 ? '#FEF08A' : '#FB923C',
+        0.9,
+        'spark',
+        a,
+        0
+      );
+    }
+    return;
+  }
+
+  if (family === 'void') {
+    // Endless Dark: eclipse amethyst-gold collapse ring, obsidian star-shards & pale gold sparks
+    spawnBlastRing(world, e.x, e.y, 44 * scale, '#C084FC', true);
+    if (isBoss || e.isMiniboss || e.isElite) {
+      spawnBlastRing(world, e.x, e.y, 28 * scale, '#FDE68A', true);
+    }
+    const mistCount = Math.round(7 * scale);
+    for (let i = 0; i < mistCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 28 + Math.random() * 88 * scale;
+      spawnParticle(
+        world,
+        e.x,
+        e.y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd - 12,
+        8 + Math.random() * 5.5 * scale,
+        0.48 + Math.random() * 0.36,
+        i % 2 === 0 ? 'rgba(24, 12, 46, 0.78)' : 'rgba(147, 51, 234, 0.52)',
+        0.94,
+        'smoke',
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 4
+      );
+    }
+    const shardCount = Math.round(10 * scale);
+    for (let i = 0; i < shardCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 85 + Math.random() * 205 * scale;
+      spawnParticle(
+        world,
+        e.x,
+        e.y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd,
+        4.2 + Math.random() * 2.6,
+        0.36 + Math.random() * 0.3,
+        i % 3 === 0 ? '#FEF08A' : i % 3 === 1 ? '#C084FC' : '#E9D5FF',
+        0.92,
+        'shard',
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 14
+      );
+    }
+    const starCount = Math.round(9 * scale);
+    for (let i = 0; i < starCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 115 + Math.random() * 230 * scale;
+      spawnParticle(
+        world,
+        e.x,
+        e.y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd,
+        3.4 + Math.random() * 2.2,
+        0.24 + Math.random() * 0.24,
+        i % 2 === 0 ? '#FEF3C7' : '#A855F7',
         0.9,
         'spark',
         a,

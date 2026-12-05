@@ -13,6 +13,8 @@ import {
 import { useState } from 'react';
 import {
   getActConfig,
+  getEndlessDarkStageConfig,
+  getEndlessDarkStratum,
   getStageById,
   getStageConfig,
   StageConfig,
@@ -59,7 +61,9 @@ interface CampaignMapProps {
   onReturnTitle: () => void;
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
+  onDevJumpDark: (depth: number) => void;
   onDevFightBoss: (actNumber: number, equipActBuild: boolean) => void;
+  onDevFightNyx: (depth: 10 | 20 | 30 | 40 | 50, equipBuild: boolean) => void;
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
@@ -94,7 +98,9 @@ export function CampaignMap({
   onReturnTitle,
   onResetCampaign,
   onDevJumpAct,
+  onDevJumpDark,
   onDevFightBoss,
+  onDevFightNyx,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -115,21 +121,32 @@ export function CampaignMap({
 
   const act = getActConfig(selectedAct);
   const selectedStageRaw = getStageById(selectedStageId);
-  const selectedStage =
-    selectedStageRaw.actNumber === act.actNumber
+  const selectedStage = selectedStageRaw.isEndlessDark
+    ? selectedStageRaw
+    : selectedStageRaw.actNumber === act.actNumber
       ? selectedStageRaw
       : act.stages[0];
 
-  const isCavernAct = act.biomeId === 'cinder_caverns';
-  const isVolcanicAct = act.biomeId === 'molten_core';
-  const isSanctumAct = act.biomeId === 'ashen_sanctum';
-  const accentText = isCavernAct
-    ? 'text-purple-300'
-    : isVolcanicAct
-      ? 'text-orange-300'
-      : isSanctumAct
-        ? 'text-rose-300'
-        : 'text-[#F5B041]';
+  const isEndlessSelected = Boolean(selectedStage.isEndlessDark);
+  const darkStratum =
+    isEndlessSelected && selectedStage.endlessDepth
+      ? getEndlessDarkStratum(selectedStage.endlessDepth)
+      : null;
+  const activeBiomeId = selectedStage.biomeId;
+
+  const isVoidBiome = activeBiomeId === 'endless_dark';
+  const isCavernAct = activeBiomeId === 'cinder_caverns';
+  const isVolcanicAct = activeBiomeId === 'molten_core';
+  const isSanctumAct = activeBiomeId === 'ashen_sanctum';
+  const accentText = isVoidBiome
+    ? 'text-indigo-300'
+    : isCavernAct
+      ? 'text-purple-300'
+      : isVolcanicAct
+        ? 'text-orange-300'
+        : isSanctumAct
+          ? 'text-rose-300'
+          : 'text-[#F5B041]';
 
   const totalUnstashedCargo = cargoCount + defenseCargoCount;
 
@@ -157,10 +174,10 @@ export function CampaignMap({
 
   return (
     <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
-      {/* Subtle painted Act biome backdrop under a deep WCAG-safe scrim */}
+      {/* Subtle painted Act / Endless Dark biome backdrop under a deep WCAG-safe scrim */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden">
         <img
-          src={BIOME_BACKGROUND_URLS[act.biomeId]}
+          src={BIOME_BACKGROUND_URLS[activeBiomeId]}
           alt=""
           aria-hidden="true"
           className="w-full h-full object-cover opacity-18 scale-105"
@@ -172,13 +189,15 @@ export function CampaignMap({
       <div
         className="pointer-events-none fixed inset-0"
         style={{
-          background: isCavernAct
-            ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.14), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.06), transparent 48%)'
-            : isVolcanicAct
-              ? 'radial-gradient(ellipse at 50% -10%, rgba(249, 115, 22, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(220, 38, 38, 0.08), transparent 48%)'
-              : isSanctumAct
-                ? 'radial-gradient(ellipse at 50% -10%, rgba(220, 38, 38, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(217, 119, 6, 0.08), transparent 48%)'
-                : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.14), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.06), transparent 48%)',
+          background: isVoidBiome
+            ? 'radial-gradient(ellipse at 50% -10%, rgba(129, 140, 248, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(212, 160, 72, 0.08), transparent 48%)'
+            : isCavernAct
+              ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.14), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.06), transparent 48%)'
+              : isVolcanicAct
+                ? 'radial-gradient(ellipse at 50% -10%, rgba(249, 115, 22, 0.15), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(220, 38, 38, 0.08), transparent 48%)'
+                : isSanctumAct
+                  ? 'radial-gradient(ellipse at 50% -10%, rgba(220, 38, 38, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(217, 119, 6, 0.08), transparent 48%)'
+                  : 'radial-gradient(ellipse at 50% -10%, rgba(212, 160, 72, 0.14), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(225, 29, 72, 0.06), transparent 48%)',
         }}
       />
 
@@ -196,7 +215,7 @@ export function CampaignMap({
             </button>
             <div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular text-[#9AA5B8]">
-                <span>Campaign Chart</span>
+                <span>{isEndlessSelected ? 'Endless Dark Descent' : 'Campaign Chart'}</span>
                 <span aria-hidden="true">·</span>
                 <span>{totalClears} Clears</span>
                 <span aria-hidden="true">·</span>
@@ -204,10 +223,14 @@ export function CampaignMap({
               </div>
               <div className="flex flex-wrap items-baseline gap-2.5">
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4EFE6] leading-tight">
-                  {act.name}
+                  {isEndlessSelected && darkStratum
+                    ? `The Endless Dark · Stratum ${darkStratum.roman}`
+                    : act.name}
                 </h1>
                 <span className={`text-xs font-mono-tabular ${accentText}`}>
-                  Area Lv {act.minAreaLevel}–{act.maxAreaLevel}
+                  {isEndlessSelected && darkStratum
+                    ? `Area Lv ${darkStratum.minLevel}–${darkStratum.maxLevel}`
+                    : `Area Lv ${act.minAreaLevel}–${act.maxAreaLevel}`}
                 </span>
               </div>
             </div>
@@ -290,7 +313,7 @@ export function CampaignMap({
                   <span>Dev Act Skipper · Loads a calibrated B-Tier Build for the chosen Act</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {[1, 2, 3, 4, 5].map((actNum) => {
+                  {[1, 2, 3, 4].map((actNum) => {
                     const preview = getActConfig(actNum);
                     return (
                       <button
@@ -310,6 +333,23 @@ export function CampaignMap({
                       </button>
                     );
                   })}
+                  {([1, 15, 30, 50] as const).map((depth) => (
+                    <button
+                      key={`dark-${depth}`}
+                      type="button"
+                      onClick={() => {
+                        onDevJumpDark(depth);
+                        setShowTools(false);
+                        setConfirmReset(false);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#15182B] hover:bg-[#1E2340] border border-indigo-400/45 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Dark D-{depth}{' '}
+                      <span className="font-mono-tabular text-indigo-300">
+                        (Lv {40 + depth}{depth === 15 ? ' · T2' : ''})
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -378,6 +418,27 @@ export function CampaignMap({
                       {bossStage.finaleName}{' '}
                       <span className="font-mono-tabular text-[#D4A048]">
                         ({bossStage.code} · Lv {bossStage.areaLevel})
+                      </span>
+                    </button>
+                  );
+                })}
+                {([10, 20, 30, 40, 50] as const).map((depth) => {
+                  const nyxStage = getEndlessDarkStageConfig(depth);
+                  const roman = (['I', 'II', 'III', 'IV', 'V'] as const)[depth / 10 - 1];
+                  return (
+                    <button
+                      key={nyxStage.id}
+                      type="button"
+                      onClick={() => {
+                        setShowTools(false);
+                        setConfirmReset(false);
+                        onDevFightNyx(depth, bossTestAutoKit);
+                      }}
+                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#17152B] hover:bg-[#231F40] border border-indigo-400/50 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Nyx Form {roman}{' '}
+                      <span className="font-mono-tabular text-indigo-300">
+                        ({nyxStage.code} · Lv {nyxStage.areaLevel})
                       </span>
                     </button>
                   );
@@ -483,7 +544,7 @@ export function CampaignMap({
                 type="button"
                 onClick={() => {
                   const target = farmingRecommendation.recommendedStage;
-                  if (target.actNumber !== selectedAct) {
+                  if (!target.isEndlessDark && target.actNumber !== selectedAct) {
                     onSelectAct(target.actNumber);
                   }
                   onSelectStage(target.id);

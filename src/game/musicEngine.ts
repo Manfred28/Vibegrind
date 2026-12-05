@@ -11,6 +11,7 @@ export type MusicTrackId =
   | 'act2'
   | 'act3'
   | 'act4'
+  | 'endless_dark'
   | 'boss'
   | 'bazaar';
 
@@ -238,6 +239,49 @@ const TRACK_PATTERNS: Record<MusicTrackId, TrackPattern> = {
     chordVoice: 'organ',
     bassVoice: 'sub_brass',
     gainScale: 0.86,
+  },
+
+  // The Endless Dark: Moody abyssal sub-brass & echoing celestial celesta ostinato (C natural minor)
+  endless_dark: {
+    bpm: 114,
+    stepsPerBar: 16,
+    totalSteps: 32,
+    bass: [
+      36, null, null, 43, null, null, 36, null,
+      39, null, null, 43, null, null, 41, null,
+      34, null, null, 41, null, null, 36, null,
+      32, null, null, 39, null, 38, 35, null,
+    ],
+    lead: [
+      72, null, 79, null, 75, null, 74, null,
+      72, null, null, 67, null, null, 70, null,
+      75, null, 74, null, 72, null, 67, null,
+      68, null, 72, null, 71, null, null, null,
+    ],
+    chord: [
+      [60, 63, 67], null, null, null, null, null, null, null,
+      [58, 63, 67], null, null, null, null, null, null, null,
+      [56, 60, 63], null, null, null, null, null, null, null,
+      [55, 59, 62], null, null, null, null, null, null, null,
+    ],
+    kick: [
+      0.85, 0, 0, 0, 0, 0, 0.55, 0, 0.85, 0, 0, 0, 0, 0, 0.45, 0,
+      0.85, 0, 0, 0, 0, 0, 0.55, 0, 0.85, 0, 0, 0.45, 0, 0, 0.5, 0,
+    ],
+    snare: [
+      0, 0, 0, 0, 0.5, 0, 0, 0.22, 0, 0, 0, 0, 0.5, 0, 0, 0,
+      0, 0, 0, 0, 0.5, 0, 0, 0.22, 0, 0, 0, 0, 0.58, 0, 0.34, 0,
+    ],
+    hat: [
+      0.24, 0, 0.32, 0.16, 0.24, 0, 0.32, 0.16,
+      0.24, 0, 0.32, 0.16, 0.24, 0, 0.34, 0.18,
+      0.24, 0, 0.32, 0.16, 0.24, 0, 0.32, 0.16,
+      0.24, 0, 0.32, 0.18, 0.28, 0.18, 0.38, 0.2,
+    ],
+    leadVoice: 'chime',
+    chordVoice: 'warm_pad',
+    bassVoice: 'sub_brass',
+    gainScale: 0.84,
   },
 
   // Boss / Miniboss Dreadnought: High-energy brass & double-time snare dogfight climax

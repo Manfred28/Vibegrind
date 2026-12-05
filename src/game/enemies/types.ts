@@ -36,7 +36,9 @@ export interface EnemyBehaviorContext {
     edge?: SpawnEdge,
     forcedPos?: { x: number; y: number },
     isMiniboss?: boolean,
-    minibossName?: string
+    minibossName?: string,
+    isTier2?: boolean,
+    bossEvolutionTier?: 1 | 2 | 3 | 4 | 5
   ) => void;
   spawnPhysicalLoot: (
     x: number,
@@ -49,7 +51,12 @@ export interface EnemyBehaviorContext {
   ) => void;
   onBaronDefeated?: (x: number, y: number, level: number) => void;
   onBossSpecialChatter?: (
-    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition',
+    bossKind:
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void',
     attackId: string,
     castIndex: number
   ) => void;

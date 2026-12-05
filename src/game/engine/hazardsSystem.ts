@@ -260,6 +260,59 @@ export function updateRuneSeals(
       continue;
     }
 
+    // Arch-Baroness Nyx / Abyssal Maine Coon Void Gravity Well: gentle inward pull + collapse blast
+    if (s.isVoidWell) {
+      const pullRadius = s.radius * 1.48;
+      if (s.age >= 0.3 && s.age < s.duration) {
+        const dx = s.x - p.x;
+        const dy = s.y - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 10 && dist <= pullRadius) {
+          const falloff = 1 - (dist / pullRadius) * 0.55;
+          const strength = Math.min(82, s.pullStrength ?? 58);
+          const pullStep = strength * falloff * dt;
+          p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pullStep));
+          p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pullStep));
+        }
+
+        // Subtle inward-spiraling celestial dust motes
+        if (Math.random() < dt * 10) {
+          const a = Math.random() * Math.PI * 2;
+          const r = s.radius * (0.68 + Math.random() * 0.45);
+          spawnParticle(
+            world,
+            s.x + Math.cos(a) * r,
+            s.y + Math.sin(a) * r,
+            -Math.cos(a) * 68 - Math.sin(a) * 28,
+            -Math.sin(a) * 68 + Math.cos(a) * 28,
+            2.1,
+            0.34,
+            Math.random() < 0.45 ? '#FDE68A' : '#C084FC',
+            0.94
+          );
+        }
+      }
+
+      if (s.age >= s.duration) {
+        world.runeSeals.splice(i, 1);
+        spawnBlastRing(world, s.x, s.y, s.radius, '#C084FC', false);
+        spawnBlastRing(world, s.x, s.y, s.radius * 0.56, '#FDE68A', false);
+        spawnExplosionParticles(world, s.x, s.y, '#A855F7', 16);
+        soundEngine.playVoidBlink();
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
+
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            damagePlayer(s.damage, s.accuracy, true, true, 'void_well');
+          }
+        }
+      }
+      continue;
+    }
+
     // Standard delayed brimstone rune circle detonation
     if (s.age >= s.duration) {
       world.runeSeals.splice(i, 1);
@@ -405,7 +458,13 @@ export function updateBossBeams(
         dyB * 140 + (Math.random() - 0.5) * 90,
         beam.style === 'magma_furnace' ? 3.2 : 2.6,
         0.22,
-        beam.style === 'magma_furnace' ? '#FEF08A' : '#FCA5A5',
+        beam.style === 'magma_furnace'
+          ? '#FEF08A'
+          : beam.style === 'void_astrolabe'
+            ? Math.random() < 0.5
+              ? '#FDE68A'
+              : '#DDD6FE'
+            : '#FCA5A5',
         0.92,
         'spark'
       );

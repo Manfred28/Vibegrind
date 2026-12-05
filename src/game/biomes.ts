@@ -9,9 +9,14 @@ export interface SkyGradientStop {
  * Self-contained Biome / Campaign Act descriptor.
  */
 export interface BiomeActConfig {
-  id: 'twilight_airspace' | 'cinder_caverns' | 'molten_core' | 'ashen_sanctum';
+  id:
+    | 'twilight_airspace'
+    | 'cinder_caverns'
+    | 'molten_core'
+    | 'ashen_sanctum'
+    | 'endless_dark';
   name: string;
-  style: 'sky' | 'cavern' | 'volcanic' | 'sanctum';
+  style: 'sky' | 'cavern' | 'volcanic' | 'sanctum' | 'void';
   outerBleedHex: string;
   skyStops: ReadonlyArray<SkyGradientStop>;
   gridStroke: string;
@@ -20,7 +25,12 @@ export interface BiomeActConfig {
   warmCloudRgb: string;
   coolCloudRgb: string;
   bossWaveInterval: number;
-  bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+  bossKind:
+    | 'boss_zeppelin'
+    | 'boss_arachne'
+    | 'boss_ignis'
+    | 'boss_purrdition'
+    | 'boss_nyx_void';
   bossName: string;
   /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
   regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
@@ -184,9 +194,45 @@ export const ASHEN_SANCTUM_BIOME: BiomeActConfig = {
     `${bossName ?? 'Lord Purr-dition'} · Lv ${bossLevel}`,
 };
 
+export const ENDLESS_DARK_BIOME: BiomeActConfig = {
+  id: 'endless_dark',
+  name: 'The Endless Dark',
+  style: 'void',
+  outerBleedHex: '#05060C',
+  skyStops: [
+    { offset: 0, color: '#06070F' },
+    { offset: 0.56, color: '#0D0E1D' },
+    { offset: 1, color: '#171428' },
+  ],
+  gridStroke: 'rgba(196, 174, 128, 0.048)',
+  compassStroke: 'rgba(196, 174, 128, 0.075)',
+  borderStroke: 'rgba(196, 174, 128, 0.30)',
+  warmCloudRgb: '184, 152, 108',
+  coolCloudRgb: '108, 96, 168',
+  bossWaveInterval: 4,
+  bossKind: 'boss_nyx_void',
+  bossName: 'Arch-Baroness Nyx · The Eclipse Dreadnought',
+  regularEnemyKinds: ['void_sphynx', 'void_maine_coon', 'void_tuxedo'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['void_sphynx', 'void_maine_coon', 'void_tuxedo'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(16, 7 + waveNum * 2)
+      : Math.min(17, 7 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.32, (isBossStage ? 0.74 : 0.82) - waveNum * 0.075),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Arch-Baroness Nyx'} · Lv ${bossLevel}`,
+};
+
 export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
   twilight_airspace: DEFAULT_BIOME_ACT,
   cinder_caverns: CINDER_CAVERNS_BIOME,
   molten_core: MOLTEN_CORE_BIOME,
   ashen_sanctum: ASHEN_SANCTUM_BIOME,
+  endless_dark: ENDLESS_DARK_BIOME,
 };

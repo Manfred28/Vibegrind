@@ -120,7 +120,7 @@ export const hellImpHandler: EnemyArchetypeHandler = {
           e.dashState = 'telegraph';
           e.dashTimer = e.isMiniboss ? 0.38 : 0.44;
           e.telegraphTimer = e.dashTimer;
-          e.dashChainLeft = e.isMiniboss ? 1 : 0;
+          e.dashChainLeft = e.isMiniboss ? 1 : e.isTier2 ? 1 : 0;
           pickSafeBlinkDestination();
           e.telegraphAngle = Math.atan2(
             (e.blinkTargetY ?? e.y) - e.y,
@@ -399,7 +399,8 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
     initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 102),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
-    const canHook = Boolean(e.isMiniboss || e.isElite);
+    // Tier-2 Gargoyles (Endless Dark) also wield a faster Cathedral Chain-Hook!
+    const canHook = Boolean(e.isMiniboss || e.isElite || e.isTier2);
 
     // Ambient dark ash & glowing crimson stone-crack embers
     e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
@@ -417,10 +418,10 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       );
     }
 
-    // Initialize hook cadence on Elites & Miniboss ("AHHH... FRESH KIBBLE!")
+    // Initialize hook cadence on Elites, Miniboss & T2 veterans ("AHHH... FRESH KIBBLE!")
     if (canHook && !e.dashState) {
       e.dashState = 'approach';
-      e.dashTimer = e.isMiniboss ? 1.85 : 3.2;
+      e.dashTimer = e.isMiniboss ? 1.85 : e.isTier2 ? 2.25 : 3.2;
       e.hookCycleCount = 0;
       if (e.isMiniboss) {
         spawnFloatingText(ctx.world, e.x, Math.max(85, e.y + 42), 'AHHH... FRESH KIBBLE!', '#FCA5A5', 1.32);
@@ -434,15 +435,17 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       e.vy *= 0.8;
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
-      if ((e.dashTimer ?? 0) > 0.22) {
+      if ((e.dashTimer ?? 0) > (e.isTier2 ? 0.16 : 0.22)) {
         e.telegraphAngle = angleToPlayer;
       }
       e.angle = e.telegraphAngle;
       if ((e.dashTimer ?? 0) <= 0) {
         e.dashState = 'hook_active';
-        e.dashTimer = e.isMiniboss ? 1.75 : 1.45;
+        e.dashTimer = e.isMiniboss ? 1.75 : e.isTier2 ? 1.25 : 1.45;
         const hookAtk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
-        const hookSpeed = e.isMiniboss ? 680 : 600;
+        const hookSpeed = e.isTier2
+          ? e.isMiniboss ? 940 : 880
+          : e.isMiniboss ? 680 : 600;
         ctx.world.activeHooks.push({
           id: ctx.world.nextHookId++,
           ownerEnemyId: e.id,
@@ -452,7 +455,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
           vy: Math.sin(e.telegraphAngle) * hookSpeed,
           angle: e.telegraphAngle,
           speed: hookSpeed,
-          maxRange: e.isMiniboss ? 560 : 420,
+          maxRange: e.isMiniboss ? 560 : e.isTier2 ? 520 : 420,
           traveled: 0,
           state: 'extending',
           pullTimer: 0,
@@ -495,7 +498,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
           soundEngine.playCleaverSlash();
         }
         e.dashState = 'approach';
-        e.dashTimer = e.isMiniboss ? 2.1 : 3.4;
+        e.dashTimer = e.isMiniboss ? 2.1 : e.isTier2 ? 2.5 : 3.4;
         e.targetY = 128 + Math.random() * 90;
       }
       e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
@@ -589,7 +592,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
             const useHook = !e.isMiniboss || e.hookCycleCount % 2 === 1;
             if (useHook) {
               e.dashState = 'hook_telegraph';
-              e.dashTimer = e.isMiniboss ? 0.48 : 0.52;
+              e.dashTimer = e.isTier2 ? 0.36 : e.isMiniboss ? 0.48 : 0.52;
               e.telegraphTimer = e.dashTimer;
               e.telegraphAngle = angleToPlayer;
               if (e.isMiniboss && (e.hookCycleCount === 1 || e.hookCycleCount % 4 === 1)) {
@@ -951,7 +954,7 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
               }
             );
           }
-        } else if (e.isElite) {
+        } else if (e.isElite || e.isTier2) {
           if (ctx.world.runeSeals.length < 3) {
             const side = ctx.world.player.x > WORLD_W * 0.5 ? -1 : 1;
             ctx.world.runeSeals.push(

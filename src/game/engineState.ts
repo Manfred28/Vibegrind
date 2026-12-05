@@ -66,6 +66,10 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   hell_ember: 6.4,
   bone_lance: 5.5,
   crimson_bolt: 5.8,
+  void_shard: 5.6,
+  void_orb: 7.4,
+  void_lance: 5.8,
+  void_star: 5.2,
   giant_yarn_ball: 168,
 };
 
@@ -245,11 +249,15 @@ export type EnemyKind =
   | 'hell_imp'
   | 'hell_gargoyle'
   | 'hell_warlock'
+  | 'void_sphynx'
+  | 'void_maine_coon'
+  | 'void_tuxedo'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
-  | 'boss_purrdition';
+  | 'boss_purrdition'
+  | 'boss_nyx_void';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -321,6 +329,8 @@ export interface RuneSealHazard {
   accuracy: number;
   isBoneCage?: boolean;
   isCrimsonSmash?: boolean;
+  isVoidWell?: boolean;
+  pullStrength?: number;
   gateAngle?: number;
 }
 
@@ -354,7 +364,7 @@ export interface EnemyHookState {
 
 export interface BossBeamHazard {
   ownerEnemyId: number;
-  style: 'magma_furnace' | 'crimson_lightning';
+  style: 'magma_furnace' | 'crimson_lightning' | 'void_astrolabe';
   originOffsetX: number;
   originOffsetY: number;
   x: number;
@@ -376,6 +386,8 @@ export interface WaveSpawnEntry {
   isElite?: boolean;
   isMiniboss?: boolean;
   minibossName?: string;
+  isTier2?: boolean;
+  bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
   edge?: SpawnEdge;
 }
 
@@ -419,6 +431,8 @@ export interface EnemyUnit {
   isElite: boolean;
   isMiniboss?: boolean;
   minibossName?: string;
+  isTier2?: boolean;
+  bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
   escortRespawnTimer?: number;
   dashState?: 'approach' | 'telegraph' | 'lunge' | 'dodge' | 'hook_telegraph' | 'hook_active';
   dashTimer?: number;
@@ -601,19 +615,43 @@ export interface EngineCallbacks {
   onBaronSpawned?: () => void;
   onBaronEscaped?: () => void;
   onBossSpawned?: (payload: {
-    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    bossKind:
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void';
+    evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossPhaseShift?: (payload: {
-    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    bossKind:
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void';
     phase: 2 | 3;
+    evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossSpecialChatter?: (payload: {
-    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    bossKind:
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void';
     attackId: string;
     castIndex: number;
+    evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onBossDefeated?: (payload: {
-    bossKind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    bossKind:
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void';
+    evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onOpenBazaarRequested?: () => void;
 }

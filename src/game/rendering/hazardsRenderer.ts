@@ -173,6 +173,68 @@ export function renderRuneSeals(
       continue;
     }
 
+    if (s.isVoidWell) {
+      const urgent = t > 0.74;
+      const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, s.radius);
+      grad.addColorStop(0, `rgba(192, 132, 252, ${(0.18 + t * 0.24).toFixed(2)})`);
+      grad.addColorStop(0.58, `rgba(88, 28, 135, ${(0.14 + t * 0.16).toFixed(2)})`);
+      grad.addColorStop(1, 'rgba(20, 11, 36, 0.02)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating tarnished-brass celestial astrolabe ring
+      ctx.save();
+      ctx.rotate(world.totalTime * 1.15);
+      ctx.strokeStyle = urgent ? 'rgba(254, 240, 138, 0.85)' : 'rgba(212, 160, 72, 0.62)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Four inward pull tick-marks along astrolabe cardinals
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#E9D5FF';
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 4; k += 1) {
+        const a = (k / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (s.radius * 0.94), Math.sin(a) * (s.radius * 0.94));
+        ctx.lineTo(Math.cos(a) * (s.radius * 0.56), Math.sin(a) * (s.radius * 0.56));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Converging inward eclipse horizon ring (shrinks toward singularity center)
+      const pullR = Math.max(8, s.radius * (1 - t * 0.85));
+      ctx.strokeStyle = urgent ? 'rgba(254, 243, 199, 0.88)' : 'rgba(192, 132, 252, 0.7)';
+      ctx.lineWidth = urgent ? 2.4 : 1.7;
+      ctx.beginPath();
+      ctx.arc(0, 0, pullR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Singularity core pip
+      ctx.fillStyle = '#0F081E';
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#C084FC';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8 + t * 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp outer countdown sweep arc
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#C084FC';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius + 2, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+      continue;
+    }
+
     // Standard Blood-Sigil Warlock delayed brimstone rune circle
     const urgent = t > 0.72;
     const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, s.radius);
@@ -421,6 +483,66 @@ export function renderBossBeams(
       flare.addColorStop(0.45, 'rgba(254, 240, 138, 0.92)');
       flare.addColorStop(0.75, 'rgba(249, 115, 22, 0.58)');
       flare.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = flare;
+      ctx.beginPath();
+      ctx.arc(0, 0, flareR, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (beam.style === 'void_astrolabe') {
+      // ASTROLABE ECLIPSE SWEEP BEAM (Arch-Baroness Nyx)
+      // 1. Deep violet celestial corona
+      const coronaGrad = ctx.createLinearGradient(0, -halfW * 1.55, 0, halfW * 1.55);
+      coronaGrad.addColorStop(0, 'rgba(88, 28, 135, 0)');
+      coronaGrad.addColorStop(0.24, 'rgba(147, 51, 234, 0.36)');
+      coronaGrad.addColorStop(0.5, 'rgba(216, 180, 254, 0.58)');
+      coronaGrad.addColorStop(0.76, 'rgba(147, 51, 234, 0.36)');
+      coronaGrad.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = coronaGrad;
+      ctx.fillRect(0, -halfW * 1.55, len, halfW * 3.1);
+
+      // 2. Solid eclipse starlight column (truthful halfWidth * 0.88 hitbox)
+      const bodyGrad = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      bodyGrad.addColorStop(0, '#3B0764');
+      bodyGrad.addColorStop(0.18, '#9333EA');
+      bodyGrad.addColorStop(0.42, '#FDE68A');
+      bodyGrad.addColorStop(0.5, '#FFFFFF');
+      bodyGrad.addColorStop(0.58, '#FDE68A');
+      bodyGrad.addColorStop(0.82, '#9333EA');
+      bodyGrad.addColorStop(1, '#3B0764');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(0, -halfW * 0.9, len, halfW * 1.8);
+
+      // 3. Gilded antique-brass astrolabe containment rails
+      ctx.strokeStyle = '#D4A048';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -halfW * 0.9);
+      ctx.lineTo(len, -halfW * 0.9);
+      ctx.moveTo(0, halfW * 0.9);
+      ctx.lineTo(len, halfW * 0.9);
+      ctx.stroke();
+
+      // 4. Scrolling celestial eclipse rings along the beam axis
+      const scroll = (t * 620) % 104;
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.72)';
+      ctx.lineWidth = 2.2;
+      for (let x = scroll; x < len; x += 104) {
+        ctx.beginPath();
+        ctx.ellipse(x, 0, 12, halfW * 0.74, 0, -Math.PI * 0.6, Math.PI * 0.6);
+        ctx.stroke();
+      }
+
+      // 5. Incandescent ivory-gold core filament
+      const corePulse = 0.25 + Math.sin(t * 34) * 0.05;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, -halfW * corePulse, len, halfW * corePulse * 2);
+
+      // 6. Astrolabe lens flare at muzzle
+      const flareR = halfW * (1.55 + Math.sin(t * 36) * 0.14);
+      const flare = ctx.createRadialGradient(0, 0, flareR * 0.14, 0, 0, flareR);
+      flare.addColorStop(0, '#FFFFFF');
+      flare.addColorStop(0.4, 'rgba(254, 243, 199, 0.94)');
+      flare.addColorStop(0.72, 'rgba(168, 85, 247, 0.58)');
+      flare.addColorStop(1, 'rgba(88, 28, 135, 0)');
       ctx.fillStyle = flare;
       ctx.beginPath();
       ctx.arc(0, 0, flareR, 0, Math.PI * 2);

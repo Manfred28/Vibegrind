@@ -58,6 +58,13 @@ export type EnemyAttackKind =
   | 'purrdition_nova'
   | 'purrdition_hose'
   | 'purrdition_heavy'
+  | 'void_shard'
+  | 'void_orb'
+  | 'void_lance'
+  | 'void_well'
+  | 'nyx_volley'
+  | 'nyx_beam'
+  | 'nyx_heavy'
   | 'boss_spread'
   | 'boss_heavy'
   | 'boss_mega_ball'
@@ -188,6 +195,48 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   purrdition_heavy: {
     baseDamage: 31,
     baseAccuracy: 395,
+    isHeavy: true,
+    isBoss: true,
+  },
+  void_shard: {
+    baseDamage: 15,
+    baseAccuracy: 430,
+    isHeavy: false,
+    isBoss: false,
+  },
+  void_orb: {
+    baseDamage: 22,
+    baseAccuracy: 445,
+    isHeavy: false,
+    isBoss: false,
+  },
+  void_lance: {
+    baseDamage: 29,
+    baseAccuracy: 495,
+    isHeavy: true,
+    isBoss: false,
+  },
+  void_well: {
+    baseDamage: 30,
+    baseAccuracy: 410,
+    isHeavy: true,
+    isBoss: false,
+  },
+  nyx_volley: {
+    baseDamage: 17,
+    baseAccuracy: 375,
+    isHeavy: false,
+    isBoss: true,
+  },
+  nyx_beam: {
+    baseDamage: 25,
+    baseAccuracy: 410,
+    isHeavy: true,
+    isBoss: true,
+  },
+  nyx_heavy: {
+    baseDamage: 32,
+    baseAccuracy: 400,
     isHeavy: true,
     isBoss: true,
   },

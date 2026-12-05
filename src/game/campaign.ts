@@ -14,6 +14,9 @@ import {
   ACT_BOSS_CHASE_CHANCE,
   ACT_BOSS_CHASE_MAX_BONUS,
   ACT_BOSS_CHASE_MIN_BONUS,
+  ENDLESS_BOSS_CHASE_MAX_BONUS,
+  ENDLESS_BOSS_CHASE_MIN_BONUS,
+  ENDLESS_DARK_LEVEL_CAP,
   EnemyArchetypeKind,
   getActLevelRange,
   getStageAreaLevel,
@@ -32,14 +35,19 @@ import { getNewWaveModifierNamesForAct } from './waveModifiers';
 export type LootCategory = 'weapon' | 'module' | 'cube';
 
 export interface StageConfig {
-  id: string; // e.g. 'act1-1'
+  id: string; // e.g. 'act1-1' or 'dark-1'..'dark-50'
   actNumber: number;
   stageIndex: 1 | 2 | 3 | 4;
-  code: string; // e.g. '1-1'
+  code: string; // e.g. '1-1' or 'D-1'..'D-50'
   name: string;
   subtitle: string;
-  biomeId: 'twilight_airspace' | 'cinder_caverns' | 'molten_core' | 'ashen_sanctum';
-  /** Stepped Area Level within the Act's 10-level band (offsets +1, +4, +7, +10). */
+  biomeId:
+    | 'twilight_airspace'
+    | 'cinder_caverns'
+    | 'molten_core'
+    | 'ashen_sanctum'
+    | 'endless_dark';
+  /** Stepped Area Level (Campaign Acts 1–4: Lv 1–40; Endless Dark: Lv 41–90). */
   areaLevel: number;
   isBossStage: boolean;
   /** Number of combat waves before the finale wave (sub-stage: 2–3, boss stage: 3). */
@@ -49,10 +57,15 @@ export interface StageConfig {
   /** Primary mob emphasized in this sub-stage's spawns. */
   emphasisEnemyKind?: Exclude<
     EnemyArchetypeKind,
-    'treasure_cat' | 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition'
+    | 'treasure_cat'
+    | 'boss_zeppelin'
+    | 'boss_arachne'
+    | 'boss_ignis'
+    | 'boss_purrdition'
+    | 'boss_nyx_void'
   >;
   emphasisLabel: string;
-  /** Finale threat kind (amplified mob for X-1..X-3, Act Boss for X-4). */
+  /** Finale threat kind (amplified mob for sub-stages, Act/Void Boss for boss stages). */
   finaleEnemyKind: Exclude<EnemyArchetypeKind, 'treasure_cat'>;
   finaleName: string;
   dropBias: DropBias;
@@ -60,10 +73,36 @@ export interface StageConfig {
   dropBiasDetail: string;
   /** Chance for finale Miniboss/Boss modules & cubes to roll chase bonus iLvl above areaLevel. */
   finalePlusOneChance: number;
-  /** Minimum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +5 on Act Bosses). */
+  /** Minimum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +5 on Act Bosses, +3 on Dark Bosses). */
   finaleChaseBonusMin: number;
-  /** Maximum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +9 on Act Bosses). */
+  /** Maximum chase iLvl bonus on finale modules/cubes (+1 on Minibosses, +9 on Act Bosses, +6 on Dark Bosses). */
   finaleChaseBonusMax: number;
+  /** Endless Dark endgame stage metadata (Stages 1–50, Lv 41–90). */
+  isEndlessDark?: boolean;
+  endlessDepth?: number;
+  darkStratum?: 1 | 2 | 3 | 4 | 5;
+  bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
+  /** Act pools represented by this stage's fixed Tier-2 guest pack (empty for Depths 1–14). */
+  tier2PoolActs?: number[];
+  /** Deterministic Tier-2 guest pack fixed to this Endless Dark map (Depth 15+). */
+  tier2PackKinds?: Array<
+    Exclude<
+      EnemyArchetypeKind,
+      | 'treasure_cat'
+      | 'boss_zeppelin'
+      | 'boss_arachne'
+      | 'boss_ignis'
+      | 'boss_purrdition'
+      | 'boss_nyx_void'
+      | 'void_sphynx'
+      | 'void_maine_coon'
+      | 'void_tuxedo'
+    >
+  >;
+  /** Human-readable name for the fixed Tier-2 guest pack on this map (Depth 15+). */
+  tier2PackLabel?: string;
+  /** Reserved seam for future endgame activities (e.g. Session 7 Bounties). */
+  activityTag?: 'bounty' | null;
 }
 
 export interface ActUnlockSummary {
@@ -280,14 +319,21 @@ export function formatDevStageHoverLines(stage: StageConfig): string[] {
         ? ' (bias: support)'
         : '';
   const chasePct = Math.round(stage.finalePlusOneChance * 100);
-  const chaseMin = stage.areaLevel + stage.finaleChaseBonusMin;
-  const chaseMax = stage.areaLevel + stage.finaleChaseBonusMax;
+  const maxCap = stage.isEndlessDark ? ENDLESS_DARK_LEVEL_CAP : 999;
+  const chaseMin = Math.min(maxCap, stage.areaLevel + stage.finaleChaseBonusMin);
+  const chaseMax = Math.min(maxCap, stage.areaLevel + stage.finaleChaseBonusMax);
   const chaseRange = chaseMin === chaseMax ? `iLvl ${chaseMin}` : `iLvl ${chaseMin}–${chaseMax}`;
+  const t2Note = stage.tier2PackLabel
+    ? ` · T2 Pack: ${stage.tier2PackLabel}`
+    : '';
+  const weaponCapNote = stage.isEndlessDark
+    ? `Wpn Lv ${Math.max(41, stage.areaLevel - 2)}–${Math.min(ENDLESS_DARK_LEVEL_CAP, stage.areaLevel + 2)}`
+    : `Wpn cap ≤ Lv ${stage.areaLevel}`;
   return [
     `Waves: ${stage.preFinaleWaves}W + ${stage.isBossStage ? 'Boss' : 'Miniboss'} (${stage.finaleName})`,
-    `Focus: ${stage.emphasisLabel} · Area Lv ${stage.areaLevel}`,
+    `Focus: ${stage.emphasisLabel}${t2Note} · Area Lv ${stage.areaLevel}`,
     `Weights: ${modulePct}% Mod${subBiasNote} · ${cubePct}% Cube · ${weaponPct}% Wpn`,
-    `Finale Chase: ${chasePct}% → ${chaseRange} (Wpn cap ≤ Lv ${stage.areaLevel})`,
+    `Finale Chase: ${chasePct}% → ${chaseRange} (${weaponCapNote})`,
   ];
 }
 
@@ -777,12 +823,385 @@ export function getActConfig(actNumber: number): ActConfig {
   };
 }
 
+// ==================== THE ENDLESS DARK (STAGES 1–50 · LV 41–90) ====================
+
+export const ENDLESS_DARK_MAX_STAGE = 50;
+/** First Endless Dark depth where fixed Tier-2 Act 1–4 guest packs begin appearing alongside Void squads. */
+export const ENDLESS_DARK_T2_START_DEPTH = 15;
+
+export type Tier2GuestEnemyKind =
+  | 'tabby_scout'
+  | 'calico_bomber'
+  | 'siamese_sniper'
+  | 'spider_skitter'
+  | 'spider_weaver'
+  | 'spider_fang'
+  | 'magma_lynx'
+  | 'magma_tortie'
+  | 'magma_caracal'
+  | 'hell_imp'
+  | 'hell_gargoyle'
+  | 'hell_warlock';
+
+const T2_KIND_TO_ACT: Record<Tier2GuestEnemyKind, number> = {
+  tabby_scout: 1,
+  calico_bomber: 1,
+  siamese_sniper: 1,
+  spider_skitter: 2,
+  spider_weaver: 2,
+  spider_fang: 2,
+  magma_lynx: 3,
+  magma_tortie: 3,
+  magma_caracal: 3,
+  hell_imp: 4,
+  hell_gargoyle: 4,
+  hell_warlock: 4,
+};
+
+interface FixedTier2PackSpec {
+  kinds: Tier2GuestEnemyKind[];
+  label: string;
+}
+
+/**
+ * Deterministic fixed-to-map Tier-2 guest packs for Depths 15–50.
+ * Each Endless Dark stage (Depth 15+) gets 1 cohesive fixed pack (often cross-Act mixes)
+ * so every map has a recognizable tactical identity instead of random per-run rolls.
+ */
+const STRATUM_2_T2_PACKS: ReadonlyArray<FixedTier2PackSpec> = [
+  // Depth 15 debut ("nothing makes sense anymore"): Sky Armada + Cavern Brood together in space
+  { kinds: ['tabby_scout', 'spider_skitter'], label: 'T2 Armada & Skitter Pack' },
+  { kinds: ['calico_bomber', 'siamese_sniper'], label: 'T2 Sky Bomber Picket' },
+  { kinds: ['spider_weaver', 'spider_fang'], label: 'T2 Crystal Web Brood' },
+  { kinds: ['tabby_scout', 'spider_fang'], label: 'T2 Scout & Fang Raiders' },
+  { kinds: ['calico_bomber', 'spider_weaver'], label: 'T2 Heavy Flak & Weavers' },
+  { kinds: ['siamese_sniper', 'spider_skitter'], label: 'T2 Snipers & Skitter Pack' },
+];
+
+const STRATUM_3_T2_PACKS: ReadonlyArray<FixedTier2PackSpec> = [
+  { kinds: ['magma_lynx', 'tabby_scout'], label: 'T2 Cinder-Drake & Scouts' },
+  { kinds: ['magma_tortie', 'calico_bomber'], label: 'T2 Furnace & Flak Heavies' },
+  { kinds: ['magma_caracal', 'spider_fang'], label: 'T2 Pyro-Caracal & Fangs' },
+  { kinds: ['magma_lynx', 'spider_weaver'], label: 'T2 Drake & Silk Weavers' },
+  { kinds: ['magma_tortie', 'magma_caracal'], label: 'T2 Molten Forge-Guard' },
+  { kinds: ['siamese_sniper', 'magma_caracal'], label: 'T2 Sniper & Flame Weavers' },
+  { kinds: ['spider_skitter', 'magma_lynx'], label: 'T2 Cavern & Cinder Swarm' },
+  { kinds: ['calico_bomber', 'magma_tortie'], label: 'T2 Caldera Bombardiers' },
+  { kinds: ['magma_lynx', 'siamese_sniper'], label: 'T2 Scorch & Marksman Wing' },
+  { kinds: ['magma_tortie', 'spider_fang'], label: 'T2 Crucible Ambush Pack' },
+];
+
+const STRATUM_4_5_T2_PACKS: ReadonlyArray<FixedTier2PackSpec> = [
+  { kinds: ['hell_imp', 'spider_skitter'], label: 'T2 Blink-Imp & Skitters' },
+  { kinds: ['hell_gargoyle', 'magma_tortie'], label: 'T2 Chain-Hook & Furnace Pack' },
+  { kinds: ['hell_warlock', 'siamese_sniper'], label: 'T2 Warlock & Sniper Coven' },
+  { kinds: ['hell_imp', 'magma_caracal'], label: 'T2 Rift-Imp & Flame Pack' },
+  { kinds: ['hell_gargoyle', 'spider_weaver'], label: 'T2 Hook-Gargoyle & Weavers' },
+  { kinds: ['hell_warlock', 'calico_bomber'], label: 'T2 Sigil & Heavy Bombers' },
+  { kinds: ['hell_gargoyle', 'hell_imp'], label: 'T2 Sanctum Vanguard' },
+  { kinds: ['hell_warlock', 'magma_lynx'], label: 'T2 Ritualist & Cinder Drakes' },
+  { kinds: ['hell_gargoyle', 'tabby_scout'], label: 'T2 Iron-Maw & Scout Wing' },
+  { kinds: ['hell_warlock', 'hell_gargoyle'], label: 'T2 High Sanctum Cohort' },
+];
+
+export function getFixedTier2PackForDepth(depth: number): FixedTier2PackSpec | null {
+  if (depth < ENDLESS_DARK_T2_START_DEPTH) return null;
+  if (depth <= 20) {
+    return STRATUM_2_T2_PACKS[(depth - ENDLESS_DARK_T2_START_DEPTH) % STRATUM_2_T2_PACKS.length];
+  }
+  if (depth <= 30) {
+    return STRATUM_3_T2_PACKS[(depth - 21) % STRATUM_3_T2_PACKS.length];
+  }
+  return STRATUM_4_5_T2_PACKS[(depth - 31) % STRATUM_4_5_T2_PACKS.length];
+}
+
+export interface EndlessDarkStratumMeta {
+  stratum: 1 | 2 | 3 | 4 | 5;
+  roman: 'I' | 'II' | 'III' | 'IV' | 'V';
+  name: string;
+  subtitle: string;
+  depthStart: number;
+  depthEnd: number;
+  minLevel: number;
+  maxLevel: number;
+  tier2PoolActs: number[];
+  t2MixRatio: number;
+  nyxTitle: string;
+  depthMetersLabel: string;
+}
+
+export const ENDLESS_DARK_STRATA: ReadonlyArray<EndlessDarkStratumMeta> = [
+  {
+    stratum: 1,
+    roman: 'I',
+    name: 'Outer Rim',
+    subtitle: 'Pure Void patrols beyond the Sanctum breach',
+    depthStart: 1,
+    depthEnd: 10,
+    minLevel: 41,
+    maxLevel: 50,
+    tier2PoolActs: [],
+    t2MixRatio: 0,
+    nyxTitle: 'Arch-Baroness Nyx · Form I (Eclipse Vanguard)',
+    depthMetersLabel: '-4,500m',
+  },
+  {
+    stratum: 2,
+    roman: 'II',
+    name: 'Twilight Echoes',
+    subtitle: 'Deeper Void lanes where T2 Armada & Cavern packs surface at Depth 15',
+    depthStart: 11,
+    depthEnd: 20,
+    minLevel: 51,
+    maxLevel: 60,
+    tier2PoolActs: [1, 2],
+    t2MixRatio: 0.36,
+    nyxTitle: 'Arch-Baroness Nyx · Form II (Gravity Well)',
+    depthMetersLabel: '-6,200m',
+  },
+  {
+    stratum: 3,
+    roman: 'III',
+    name: 'Smoldering Abyss',
+    subtitle: 'Void hunters fused with Tier-2 Molten Core forge-guard',
+    depthStart: 21,
+    depthEnd: 30,
+    minLevel: 61,
+    maxLevel: 70,
+    tier2PoolActs: [1, 2, 3],
+    t2MixRatio: 0.45,
+    nyxTitle: 'Arch-Baroness Nyx · Form III (Astrolabe Sovereign)',
+    depthMetersLabel: '-8,000m',
+  },
+  {
+    stratum: 4,
+    roman: 'IV',
+    name: 'Sanctum Ruin',
+    subtitle: 'Abyssal armada & Tier-2 Ashen Sanctum chain-hook cultists',
+    depthStart: 31,
+    depthEnd: 40,
+    minLevel: 71,
+    maxLevel: 80,
+    tier2PoolActs: [1, 2, 3, 4],
+    t2MixRatio: 0.5,
+    nyxTitle: 'Arch-Baroness Nyx · Form IV (Rift-Walker)',
+    depthMetersLabel: '-9,900m',
+  },
+  {
+    stratum: 5,
+    roman: 'V',
+    name: 'Event Horizon',
+    subtitle: 'Pinnacle dark-void gauntlet toward the Eclipse Throne',
+    depthStart: 41,
+    depthEnd: 50,
+    minLevel: 81,
+    maxLevel: 90,
+    tier2PoolActs: [1, 2, 3, 4],
+    t2MixRatio: 0.55,
+    nyxTitle: 'Arch-Baroness Nyx · Form V (Eclipse Ascendant)',
+    depthMetersLabel: '-12,000m',
+  },
+];
+
+export function getEndlessDarkStratum(depth: number): EndlessDarkStratumMeta {
+  const clamped = Math.max(1, Math.min(ENDLESS_DARK_MAX_STAGE, Math.floor(depth)));
+  const idx = Math.min(4, Math.floor((clamped - 1) / 10));
+  return ENDLESS_DARK_STRATA[idx];
+}
+
+const ENDLESS_STAGE_PREFIXES = [
+  'Sable Drift',
+  'Umbral Trench',
+  'Astrolabe Wake',
+  'Eclipse Shoal',
+  'Hollow Meridian',
+  'Nocturne Reach',
+  'Starless Gorge',
+  'Veiled Perigee',
+  'Penumbra Gate',
+] as const;
+
+const ENDLESS_BOSS_NAMES: Record<1 | 2 | 3 | 4 | 5, { name: string; subtitle: string }> = {
+  1: {
+    name: 'First Eclipse Anchorage',
+    subtitle: 'Arch-Baroness Nyx Form I · Orbital crescent volleys & Sphynx escorts',
+  },
+  2: {
+    name: 'Well of Lost Bearings',
+    subtitle: 'Arch-Baroness Nyx Form II · Singularity gravity wells & Void barrage',
+  },
+  3: {
+    name: 'The Brass Meridian',
+    subtitle: 'Arch-Baroness Nyx Form III · Twin sweeping astrolabe eclipse beams',
+  },
+  4: {
+    name: 'Shattered Horizon Vault',
+    subtitle: 'Arch-Baroness Nyx Form IV · Rift-step relocations & T2 Void retinue',
+  },
+  5: {
+    name: 'Crown of the Endless Dark',
+    subtitle: 'Arch-Baroness Nyx Form V · Pinnacle 3-phase Eclipse Dreadnought',
+  },
+};
+
+const VOID_REGULAR_ROTATION: ReadonlyArray<{
+  kind: 'void_sphynx' | 'void_maine_coon' | 'void_tuxedo';
+  label: string;
+  minibossTitle: string;
+  blurb: string;
+}> = [
+  {
+    kind: 'void_sphynx',
+    label: 'Void-Walker Sphynxes',
+    minibossTitle: 'Phase-Stalker Sphynx',
+    blurb: 'Phase-slip Sphynx flankers & silver crescent shards',
+  },
+  {
+    kind: 'void_maine_coon',
+    label: 'Abyssal Maine Coons',
+    minibossTitle: 'Dread-Mane Sovereign',
+    blurb: 'Armored Maine Coons lobbing splitting singularity orbs',
+  },
+  {
+    kind: 'void_tuxedo',
+    label: 'Eclipse Tuxedo Duelists',
+    minibossTitle: 'Monocle Ace of Null',
+    blurb: 'Precision Tuxedo marksmen threading twin eclipse lances',
+  },
+];
+
+const ENDLESS_BIAS_CYCLE: ReadonlyArray<{ bias: DropBias; label: string }> = [
+  { bias: 'projectile', label: '+Projectiles' },
+  { bias: 'module', label: '+Modules' },
+  { bias: 'defense', label: '+Defense' },
+  { bias: 'weapon', label: '+Weapons' },
+];
+
+export function getEndlessDarkStageConfig(depth: number): StageConfig {
+  const safeDepth = Math.max(1, Math.min(ENDLESS_DARK_MAX_STAGE, Math.floor(depth)));
+  const stratum = getEndlessDarkStratum(safeDepth);
+  const areaLevel = 40 + safeDepth;
+  const isBossStage = safeDepth % 10 === 0;
+  const evolutionTier = (Math.min(5, Math.ceil(safeDepth / 10)) as 1 | 2 | 3 | 4 | 5);
+  const withinStratumIdx = ((safeDepth - 1) % 10); // 0..9
+  const pseudoStageIndex = (isBossStage ? 4 : Math.min(3, Math.floor(withinStratumIdx / 3) + 1)) as
+    | 1
+    | 2
+    | 3
+    | 4;
+  const pseudoActNumber = 4 + stratum.stratum; // 5..9 for telemetry/loot progression context
+  const fixedPack = getFixedTier2PackForDepth(safeDepth);
+  const tier2PackKinds = fixedPack ? [...fixedPack.kinds] : [];
+  const tier2PackLabel = fixedPack?.label;
+  const tier2PoolActs = fixedPack
+    ? Array.from(new Set(fixedPack.kinds.map((k) => T2_KIND_TO_ACT[k]))).sort((a, b) => a - b)
+    : [];
+
+  if (isBossStage) {
+    const bossMeta = ENDLESS_BOSS_NAMES[evolutionTier];
+    return {
+      id: `dark-${safeDepth}`,
+      actNumber: pseudoActNumber,
+      stageIndex: 4,
+      code: `D-${safeDepth}`,
+      name: bossMeta.name,
+      subtitle: tier2PackLabel ? `${bossMeta.subtitle} · ${tier2PackLabel}` : bossMeta.subtitle,
+      biomeId: 'endless_dark',
+      areaLevel,
+      isBossStage: true,
+      preFinaleWaves: 3,
+      totalWaves: 4,
+      emphasisLabel: tier2PackLabel
+        ? `Void Armada + ${tier2PackLabel}`
+        : 'Pure Void Armada',
+      finaleEnemyKind: 'boss_nyx_void',
+      finaleName: stratum.nyxTitle,
+      dropBias: 'boss',
+      dropBiasLabel: 'Boss Spoils',
+      dropBiasDetail: 'Boss Spoils: high rarity & chase iLvl up to Lv 90',
+      finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+      finaleChaseBonusMin: ENDLESS_BOSS_CHASE_MIN_BONUS,
+      finaleChaseBonusMax: ENDLESS_BOSS_CHASE_MAX_BONUS,
+      isEndlessDark: true,
+      endlessDepth: safeDepth,
+      darkStratum: stratum.stratum,
+      bossEvolutionTier: evolutionTier,
+      tier2PoolActs,
+      tier2PackKinds,
+      tier2PackLabel,
+      activityTag: null,
+    };
+  }
+
+  const focus = VOID_REGULAR_ROTATION[(safeDepth - 1) % VOID_REGULAR_ROTATION.length];
+  const biasEntry = ENDLESS_BIAS_CYCLE[(safeDepth - 1) % ENDLESS_BIAS_CYCLE.length];
+  const prefix = ENDLESS_STAGE_PREFIXES[withinStratumIdx % ENDLESS_STAGE_PREFIXES.length];
+  const t2Suffix = tier2PackLabel ? ` + ${tier2PackLabel}` : '';
+
+  return {
+    id: `dark-${safeDepth}`,
+    actNumber: pseudoActNumber,
+    stageIndex: pseudoStageIndex,
+    code: `D-${safeDepth}`,
+    name: `${prefix} ${stratum.roman}`,
+    subtitle: `${focus.blurb}${t2Suffix}`,
+    biomeId: 'endless_dark',
+    areaLevel,
+    isBossStage: false,
+    preFinaleWaves: withinStratumIdx >= 6 ? 3 : 2,
+    totalWaves: withinStratumIdx >= 6 ? 4 : 3,
+    emphasisEnemyKind: focus.kind,
+    emphasisLabel: focus.label,
+    finaleEnemyKind: focus.kind,
+    finaleName: `${focus.minibossTitle} · Depth ${safeDepth}`,
+    dropBias: biasEntry.bias,
+    dropBiasLabel: biasEntry.label,
+    dropBiasDetail: formatDropBiasDetail(biasEntry.bias),
+    finalePlusOneChance: 0.3,
+    finaleChaseBonusMin: 1,
+    finaleChaseBonusMax: 2,
+    isEndlessDark: true,
+    endlessDepth: safeDepth,
+    darkStratum: stratum.stratum,
+    tier2PoolActs,
+    tier2PackKinds,
+    tier2PackLabel,
+    activityTag: null,
+  };
+}
+
+export function isEndlessDarkUnlocked(clearedStageIds: string[]): boolean {
+  return clearedStageIds.includes('act4-4');
+}
+
+/** Returns 0 if locked, or 1..50 for the deepest unlocked Endless Dark stage. */
+export function getHighestUnlockedDarkStage(clearedStageIds: string[]): number {
+  if (!isEndlessDarkUnlocked(clearedStageIds)) return 0;
+  let maxCleared = 0;
+  for (const id of clearedStageIds) {
+    const m = /^dark-(\d+)$/.exec(id);
+    if (m) {
+      const d = parseInt(m[1], 10);
+      if (d > maxCleared) maxCleared = d;
+    }
+  }
+  return Math.min(ENDLESS_DARK_MAX_STAGE, maxCleared + 1);
+}
+
 export function getStageConfig(actNumber: number, stageIndex: 1 | 2 | 3 | 4): StageConfig {
   const act = getActConfig(actNumber);
   return act.stages[stageIndex - 1];
 }
 
 export function getStageById(stageId: string): StageConfig {
+  const darkMatch = /^dark-(\d+)$/.exec(stageId);
+  if (darkMatch) {
+    const depth = Math.max(
+      1,
+      Math.min(ENDLESS_DARK_MAX_STAGE, parseInt(darkMatch[1], 10))
+    );
+    return getEndlessDarkStageConfig(depth);
+  }
   const match = /^act(\d+)-([1-4])$/.exec(stageId);
   if (!match) return getStageConfig(1, 1);
   const actNum = Math.max(1, parseInt(match[1], 10));
@@ -795,6 +1214,11 @@ export function isStageUnlocked(
   highestUnlockedAct: number,
   clearedStageIds: string[]
 ): boolean {
+  if (stage.isEndlessDark && stage.endlessDepth) {
+    if (!isEndlessDarkUnlocked(clearedStageIds)) return false;
+    if (stage.endlessDepth === 1) return true;
+    return clearedStageIds.includes(`dark-${stage.endlessDepth - 1}`);
+  }
   if (stage.actNumber > highestUnlockedAct) return false;
   if (stage.stageIndex === 1) return true;
   const prevId = `act${stage.actNumber}-${stage.stageIndex - 1}`;
@@ -802,10 +1226,40 @@ export function isStageUnlocked(
 }
 
 export function getNextStageConfig(stage: StageConfig): StageConfig {
+  if (stage.isEndlessDark && stage.endlessDepth) {
+    return getEndlessDarkStageConfig(
+      Math.min(ENDLESS_DARK_MAX_STAGE, stage.endlessDepth + 1)
+    );
+  }
+  if (stage.actNumber === 4 && stage.stageIndex === 4) {
+    return getEndlessDarkStageConfig(1);
+  }
   if (stage.stageIndex < 4) {
     return getStageConfig(stage.actNumber, (stage.stageIndex + 1) as 1 | 2 | 3 | 4);
   }
   return getStageConfig(stage.actNumber + 1, 1);
+}
+
+/**
+ * Returns the deepest currently accessible (frontier) stage across Campaign Acts 1–4
+ * and The Endless Dark (Stages 1–50). Used to auto-scroll the Descent Map on open.
+ */
+export function getLatestAccessibleStage(
+  highestUnlockedAct: number,
+  clearedStageIds: string[]
+): StageConfig {
+  const darkFrontier = getHighestUnlockedDarkStage(clearedStageIds);
+  if (darkFrontier > 0) {
+    return getEndlessDarkStageConfig(darkFrontier);
+  }
+  const clampedAct = Math.max(1, Math.min(4, highestUnlockedAct));
+  for (let s = 4; s >= 1; s -= 1) {
+    const candidate = getStageConfig(clampedAct, s as 1 | 2 | 3 | 4);
+    if (isStageUnlocked(candidate, clampedAct, clearedStageIds)) {
+      return candidate;
+    }
+  }
+  return getStageConfig(1, 1);
 }
 
 // ==================== DEVTOOL CURATED B-TIER ACT KITS ====================
@@ -1073,5 +1527,137 @@ export function buildDevBTierKitForAct(
     equippedRelics: defense.equippedRelics,
     relicCargo: defense.relicCargo,
     startingBrassScrip,
+  };
+}
+
+/**
+ * Generates a realistic endgame B-tier kit calibrated for entering Endless Dark `depth` (1–50).
+ * Clears Acts 1–4 plus all Dark stages prior to `depth`, and builds iLvl `40 + depth` Ace-Grade gear.
+ */
+export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
+  const safeDepth = Math.max(1, Math.min(ENDLESS_DARK_MAX_STAGE, Math.floor(depth)));
+  const gearLevel = 40 + safeDepth;
+  const clearedStageIds: string[] = [];
+  for (let a = 1; a <= 4; a += 1) {
+    clearedStageIds.push(`act${a}-1`, `act${a}-2`, `act${a}-3`, `act${a}-4`);
+  }
+  for (let d = 1; d < safeDepth; d += 1) {
+    clearedStageIds.push(`dark-${d}`);
+  }
+
+  const slots = safeDepth >= 30 ? 8 : safeDepth >= 15 ? 7 : 6;
+  const weapon = createWeaponItem('sparkcoil_detonator', 'ace', {
+    forcedSlots: slots,
+    forcedLockedSlots: {},
+    itemLevel: gearLevel,
+  });
+
+  const chainTemplate =
+    slots === 6
+      ? [
+          'deadeye_lens',
+          'twin_barrel',
+          'soul_shard_lance',
+          'on_hit_trigger',
+          'heavy_brass',
+          'arc_spark',
+        ]
+      : slots === 7
+        ? [
+            'deadeye_lens',
+            'twin_barrel',
+            'soul_shard_lance',
+            'on_hit_trigger',
+            'sawtooth_disc',
+            'on_bounce_trigger',
+            'arc_spark',
+          ]
+        : [
+            'deadeye_lens',
+            'twin_barrel',
+            'soul_shard_lance',
+            'on_hit_trigger',
+            'heavy_brass',
+            'sawtooth_disc',
+            'on_bounce_trigger',
+            'arc_spark',
+          ];
+
+  const openSlots: Record<number, ModuleItem | null> = {};
+  for (let i = 0; i < slots; i += 1) {
+    openSlots[i] = createModuleItem(chainTemplate[i], 'ace', false, gearLevel);
+  }
+
+  const cargo: ModuleItem[] = [
+    createModuleItem('gyro_glaive', 'ace', false, gearLevel),
+    createModuleItem('splitting_fork', 'ace', false, gearLevel),
+    createModuleItem('magneto_snare', 'ace', false, gearLevel),
+    createModuleItem('brass_nova', 'ace', false, gearLevel),
+    createModuleItem('tri_fan', 'ace', false, gearLevel),
+  ];
+
+  const defense = createEmptyDefenseState(DEFAULT_GRID_ROWS, DEFAULT_GRID_COLS);
+  defense.grid.cells[0] = createPowerCubeItem('evasion', 'ace', {
+    allowAffix: true,
+    synergyId: 'wingtip_slipstream',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[1] = createPowerCubeItem('armor', 'ace', {
+    allowAffix: true,
+    synergyId: 'riveted_seam',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[2] = createPowerCubeItem('armor', 'ace', {
+    allowAffix: true,
+    synergyId: null,
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[3] = createPowerCubeItem('shield', 'ace', {
+    allowAffix: true,
+    synergyId: 'capacitor_link',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[4] = createPowerCubeItem('hull', 'ace', {
+    allowAffix: true,
+    synergyId: 'cross_spar_anchor',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[5] = createPowerCubeItem('evasion', 'ace', {
+    allowAffix: true,
+    synergyId: 'drafting_pair',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[6] = createPowerCubeItem('shield', 'ace', {
+    allowAffix: true,
+    synergyId: 'aegis_conductor',
+    itemLevel: gearLevel,
+  });
+  defense.grid.cells[7] = createPowerCubeItem('hull', 'ace', {
+    allowAffix: true,
+    synergyId: 'twin_keel_mount',
+    itemLevel: gearLevel,
+  });
+  if (safeDepth >= 25) {
+    defense.grid.cells[8] = createPowerCubeItem('evasion', 'ace', {
+      allowAffix: true,
+      synergyId: 'wingtip_slipstream',
+      itemLevel: gearLevel,
+    });
+  }
+
+  return {
+    actNumber: 4 + Math.ceil(safeDepth / 10),
+    highestUnlockedAct: 4,
+    clearedStageIds,
+    selectedStageId: `dark-${safeDepth}`,
+    weapons: [weapon],
+    equippedWeaponId: weapon.id,
+    openSlots,
+    cargo,
+    defenseGrid: defense.grid,
+    cubeCargo: defense.cubeCargo,
+    equippedRelics: defense.equippedRelics,
+    relicCargo: defense.relicCargo,
+    startingBrassScrip: 1800 + safeDepth * 45,
   };
 }

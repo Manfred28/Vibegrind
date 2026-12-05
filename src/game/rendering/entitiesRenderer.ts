@@ -514,6 +514,19 @@ export function renderEnemies(
       ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    } else if (e.isTier2 && !handler.isBoss) {
+      // Subtle tarnished-gold & amethyst veteran eclipse ring for Endless Dark Tier-2 Act 1-4 mobs
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 0.65);
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.54)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     // Archetype underlay (sniper sightline telegraph, lunge vector, golden bullion aura, etc.)
@@ -605,20 +618,23 @@ export function renderEnemies(
         ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
         ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
       }
-      if (isTreasure || e.isElite || e.hp < e.maxHp) {
+      if (isTreasure || e.isElite || e.isTier2 || e.hp < e.maxHp) {
         ctx.font = '600 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = isTreasure
           ? '#FDE047'
           : e.isElite
             ? '#F5B041'
-            : 'rgba(226, 232, 240, 0.85)';
+            : e.isTier2
+              ? '#E9D5FF'
+              : 'rgba(226, 232, 240, 0.85)';
+        const tierPrefix = e.isTier2 ? 'T2 ' : '';
         ctx.fillText(
           isTreasure
             ? `TREASURE Lv ${e.level}`
             : e.isElite
-              ? `ELITE Lv ${e.level}`
-              : `Lv ${e.level}`,
+              ? `${tierPrefix}ELITE Lv ${e.level}`
+              : `${tierPrefix}Lv ${e.level}`,
           e.x,
           by - 4
         );

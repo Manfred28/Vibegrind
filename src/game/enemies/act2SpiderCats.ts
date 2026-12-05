@@ -92,7 +92,7 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
           e.dashTimer = e.isMiniboss ? 0.42 : 0.46;
           e.telegraphTimer = e.dashTimer;
           e.telegraphAngle = angleToPlayer;
-          e.dashChainLeft = e.isMiniboss ? 1 : 0;
+          e.dashChainLeft = e.isMiniboss ? 1 : e.isTier2 ? 1 : 0;
           e.vx *= 0.25;
           e.vy *= 0.25;
         }
@@ -111,7 +111,7 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
         e.dashTimer = e.isMiniboss ? 0.68 : 0.64;
-        const lungeSpeed = e.isMiniboss ? 595 : e.isElite ? 545 : 505;
+        const lungeSpeed = e.isMiniboss ? 595 : e.isElite || e.isTier2 ? 545 : 505;
         e.dashVx = Math.cos(e.telegraphAngle) * lungeSpeed;
         e.dashVy = Math.sin(e.telegraphAngle) * lungeSpeed;
         e.vx = e.dashVx;
@@ -125,8 +125,8 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.angle = e.telegraphAngle;
 
-      // Miniboss & Elites shed venomous droplets along the lunge trail
-      if (e.isMiniboss || e.isElite) {
+      // Miniboss, Elites & T2 veterans shed venomous droplets along the lunge trail
+      if (e.isMiniboss || e.isElite || e.isTier2) {
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0) {
           e.fireCooldown = e.isMiniboss ? 0.13 : 0.22;
@@ -382,9 +382,9 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
-          // 3-shot luminous crystal-web fan (5-shot for Elites)
-          const count = e.isElite ? 5 : 3;
-          const span = e.isElite ? 0.72 : 0.44;
+          // 3-shot luminous crystal-web fan (5-shot for Elites & T2 veterans)
+          const count = e.isElite || e.isTier2 ? 5 : 3;
+          const span = e.isElite || e.isTier2 ? 0.72 : 0.44;
           for (let k = 0; k < count; k += 1) {
             const off = (k / (count - 1) - 0.5) * span;
             spawnEnemyBullet(
@@ -403,7 +403,7 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
         // Sticky Silk Web Slow Zone: Weavers knit lingering cobweb patches near Barnaby's flight lane
         e.hookCycleCount = (e.hookCycleCount ?? 0) + 1;
         const shouldWeaveStickyZone =
-          e.isMiniboss || e.isElite || e.hookCycleCount % 2 === 0;
+          e.isMiniboss || e.isElite || Boolean(e.isTier2) || e.hookCycleCount % 2 === 0;
         if (shouldWeaveStickyZone) {
           const p = ctx.world.player;
           const leadX = Math.max(
@@ -561,8 +561,9 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.08, 0.08]) {
+        } else if (e.isElite || e.isTier2) {
+          const offsets = e.isTier2 ? [-0.11, 0, 0.11] : [-0.08, 0.08];
+          for (const off of offsets) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 20,

@@ -1,5 +1,6 @@
 import { Lock, Play, RotateCcw } from 'lucide-react';
-import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
+import { isStageUnlocked, StageConfig } from '../../game/campaign';
+import { ENDLESS_DARK_LEVEL_CAP } from '../../game/progression';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -35,6 +36,9 @@ export function DescentLaunchBar({
   onLaunchStage,
 }: DescentLaunchBarProps) {
   const weaponMeta = RARITY_META[equippedWeapon.rarity];
+  const chaseCap = selectedStage.isEndlessDark ? ENDLESS_DARK_LEVEL_CAP : 999;
+  const chaseMin = Math.min(chaseCap, selectedStage.areaLevel + selectedStage.finaleChaseBonusMin);
+  const chaseMax = Math.min(chaseCap, selectedStage.areaLevel + selectedStage.finaleChaseBonusMax);
 
   return (
     <div className="relative z-20 bg-[#0D111A]/96 border-t border-[#C49A52]/45 px-3.5 sm:px-5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -44,7 +48,7 @@ export function DescentLaunchBar({
           <span
             className={`font-mono-tabular text-xs font-bold ${layout.textAccentClass}`}
           >
-            STAGE {selectedStage.code}
+            {selectedStage.isEndlessDark ? `DEPTH ${selectedStage.code}` : `STAGE ${selectedStage.code}`}
           </span>
           <h2 className="font-display text-base sm:text-lg font-bold text-[#F7F1E5] leading-tight">
             {selectedStage.name}
@@ -52,6 +56,11 @@ export function DescentLaunchBar({
           <span className="font-mono-tabular text-xs text-[#9AA5B8]">
             Lv {selectedStage.areaLevel}
           </span>
+          {selectedStage.isEndlessDark && selectedStage.bossEvolutionTier && (
+            <span className="font-mono-tabular text-xs text-[#D8B4FE]">
+              · Nyx Form {['', 'I', 'II', 'III', 'IV', 'V'][selectedStage.bossEvolutionTier]}
+            </span>
+          )}
           {selectedCleared && (
             <span className="text-xs font-semibold text-emerald-300">
               · Cleared
@@ -67,13 +76,16 @@ export function DescentLaunchBar({
             />
             <span className="text-[#CBD5E1]">{selectedStage.dropBiasDetail}</span>
           </span>
+          {selectedStage.tier2PackLabel && (
+            <span className="font-mono-tabular text-[11px] text-[#E5C17B]">
+              · {selectedStage.tier2PackLabel}
+            </span>
+          )}
           {devHoverInfo && (
             <span className="font-mono-tabular text-[11px] text-sky-300">
               · Chase{' '}
               {Math.round(selectedStage.finalePlusOneChance * 100)}% → iLvl{' '}
-              {selectedStage.finaleChaseBonusMin === selectedStage.finaleChaseBonusMax
-                ? selectedStage.areaLevel + selectedStage.finaleChaseBonusMax
-                : `${selectedStage.areaLevel + selectedStage.finaleChaseBonusMin}–${selectedStage.areaLevel + selectedStage.finaleChaseBonusMax}`}
+              {chaseMin === chaseMax ? chaseMax : `${chaseMin}–${chaseMax}`}
             </span>
           )}
         </div>
@@ -103,8 +115,8 @@ export function DescentLaunchBar({
           <button
             type="button"
             onClick={() => onLaunchStage(selectedStage)}
-            title={`${selectedCleared ? 'Repeat' : 'Launch'} Stage ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
-            className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/40 whitespace-nowrap ${layout.ctaButtonClass}`}
+            title={`${selectedCleared ? 'Repeat' : 'Launch'} ${selectedStage.isEndlessDark ? 'Depth' : 'Stage'} ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
+            className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/40 whitespace-nowrap shrink-0 ${layout.ctaButtonClass}`}
           >
             {selectedCleared ? (
               <RotateCcw className="w-4 h-4" />
@@ -126,7 +138,7 @@ export function DescentLaunchBar({
             </span>
           </button>
         ) : (
-          <div className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 whitespace-nowrap">
+          <div className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 whitespace-nowrap shrink-0">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>Clear previous stage to unlock</span>
           </div>
@@ -137,7 +149,7 @@ export function DescentLaunchBar({
 }
 
 export interface DescentMobileStageGridProps {
-  act: ActConfig;
+  stages: StageConfig[];
   layout: StratumLayout;
   highestUnlockedAct: number;
   clearedStageIds: string[];
@@ -146,7 +158,7 @@ export interface DescentMobileStageGridProps {
 }
 
 export function DescentMobileStageGrid({
-  act,
+  stages,
   layout,
   highestUnlockedAct,
   clearedStageIds,
@@ -155,7 +167,7 @@ export function DescentMobileStageGrid({
 }: DescentMobileStageGridProps) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:hidden">
-      {act.stages.map((stage) => {
+      {stages.map((stage) => {
         const unlocked = isStageUnlocked(
           stage,
           highestUnlockedAct,
@@ -200,3 +212,4 @@ export function DescentMobileStageGrid({
     </div>
   );
 }
+

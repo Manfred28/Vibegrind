@@ -8,6 +8,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import {
+  ENDLESS_DARK_MAX_STAGE,
   getNextStageConfig,
   StageConfig,
 } from '../game/campaign';
@@ -136,23 +137,40 @@ export function EndModal({
   const hitsTaken = stats.hitsTaken ?? 0;
   const durationSec = stats.durationSec ?? 0;
 
+  const isEndlessCapClear =
+    Boolean(stage.isEndlessDark) && stage.endlessDepth === ENDLESS_DARK_MAX_STAGE;
+
   const title =
     variant === 'VICTORY'
-      ? stage.isBossStage
-        ? `Act ${stage.actNumber} Cleared`
-        : `Stage ${stage.code} Cleared`
+      ? isEndlessCapClear
+        ? 'The Endless Dark Conquered'
+        : stage.isEndlessDark
+          ? stage.isBossStage
+            ? `Depth ${stage.code} Cleared`
+            : `Depth ${stage.code} Secured`
+          : stage.isBossStage
+            ? `Act ${stage.actNumber} Cleared`
+            : `Stage ${stage.code} Cleared`
       : variant === 'PAUSED'
         ? 'Flight Paused'
         : 'Biplane Downed';
 
   const subtitle =
     variant === 'VICTORY'
-      ? stage.isBossStage
-        ? `${stage.finaleName} defeated · Act ${stage.actNumber + 1} unlocked!`
-        : `${stage.name} secured · Drops kept in Hangar.`
+      ? isEndlessCapClear
+        ? 'Arch-Baroness Nyx Form V defeated · You reached the bottom of The Endless Dark!'
+        : stage.isEndlessDark
+          ? stage.isBossStage
+            ? 'Arch-Baroness Nyx defeated · Deeper Void strata unlocked!'
+            : `${stage.name} cleared · Drops kept in Hangar.`
+          : stage.isBossStage
+            ? stage.actNumber === 4
+              ? `${stage.finaleName} defeated · The Endless Dark unlocked!`
+              : `${stage.finaleName} defeated · Act ${stage.actNumber + 1} unlocked!`
+            : `${stage.name} secured · Drops kept in Hangar.`
       : variant === 'PAUSED'
-        ? `Stage ${stage.code} · ${stage.name}`
-        : `Stage ${stage.code} failed · All collected drops were kept in your Hangar.`;
+        ? `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} · ${stage.name}`
+        : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} failed · All collected drops were kept in your Hangar.`;
 
   return (
     <div
@@ -482,7 +500,7 @@ export function EndModal({
             </button>
           )}
 
-          {variant === 'VICTORY' && onNextStage && (
+          {variant === 'VICTORY' && onNextStage && !isEndlessCapClear && (
             <button
               type="button"
               onClick={onNextStage}

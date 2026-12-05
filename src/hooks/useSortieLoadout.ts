@@ -8,6 +8,7 @@ import {
 } from '../game/bazaar';
 import {
   buildDevBTierKitForAct,
+  buildDevBTierKitForDarkDepth,
   getNextStageConfig,
   getStageById,
   StageConfig,
@@ -214,14 +215,16 @@ export function useSortieLoadout() {
   }, []);
 
   const selectAct = useCallback((actNumber: number) => {
-    const clamped = Math.max(1, Math.floor(actNumber));
+    const clamped = Math.max(1, Math.min(4, Math.floor(actNumber)));
     setSelectedAct(clamped);
     setSelectedStageId(`act${clamped}-1`);
   }, []);
 
   const selectStage = useCallback((stageId: string) => {
     const cfg = getStageById(stageId);
-    setSelectedAct(cfg.actNumber);
+    if (!cfg.isEndlessDark) {
+      setSelectedAct(Math.max(1, Math.min(4, cfg.actNumber)));
+    }
     setSelectedStageId(cfg.id);
   }, []);
 
@@ -286,12 +289,14 @@ export function useSortieLoadout() {
     setTotalClears((prev) => prev + 1);
     setTotalKills((prev) => prev + stats.kills);
 
-    if (stage.isBossStage) {
-      setHighestUnlockedAct((prev) => Math.max(prev, stage.actNumber + 1));
+    if (stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4) {
+      setHighestUnlockedAct((prev) => Math.max(prev, Math.min(4, stage.actNumber + 1)));
     }
 
     const nextStage = getNextStageConfig(stage);
-    setSelectedAct(nextStage.actNumber);
+    if (!nextStage.isEndlessDark) {
+      setSelectedAct(Math.max(1, Math.min(4, nextStage.actNumber)));
+    }
     setSelectedStageId(nextStage.id);
   }, []);
 
@@ -328,6 +333,51 @@ export function useSortieLoadout() {
       setHighestUnlockedAct(kit.highestUnlockedAct);
       setClearedStageIds(kit.clearedStageIds);
       setSelectedAct(kit.actNumber);
+      setSelectedStageId(nextStageId);
+      setBrassScrip(kit.startingBrassScrip);
+      setBaronSeenInActs([]);
+      setBaronDryStagesInAct({});
+      setWeapons(kit.weapons);
+      setEquippedWeaponId(kit.equippedWeaponId);
+      setOpenSlots(kit.openSlots);
+      setCargo(kit.cargo);
+      setDefenseGrid(kit.defenseGrid);
+      setCubeCargo(kit.cubeCargo);
+      setEquippedRelics(kit.equippedRelics);
+      setRelicCargo(kit.relicCargo);
+      setHasSavedCampaign(true);
+
+      const nextWeapon =
+        kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+      const nextCastPlan = compileCastPlan(nextWeapon, kit.openSlots);
+      const nextDefenseProfile = compileDefenseProfile(
+        kit.defenseGrid,
+        kit.equippedRelics
+      );
+      const nextRelicIds = new Set<RelicId>();
+      for (const r of kit.equippedRelics) {
+        if (r) nextRelicIds.add(r.relicId);
+      }
+      for (const r of kit.relicCargo) {
+        nextRelicIds.add(r.relicId);
+      }
+      return {
+        castPlan: nextCastPlan,
+        defenseProfile: nextDefenseProfile,
+        ownedRelicIds: Array.from(nextRelicIds),
+      };
+    },
+    []
+  );
+
+  const applyDevDarkJump = useCallback(
+    (depth: number, stageIdOverride?: string) => {
+      const kit = buildDevBTierKitForDarkDepth(depth);
+      const nextStageId = stageIdOverride ?? kit.selectedStageId;
+      setStageLootLog([]);
+      setHighestUnlockedAct(4);
+      setClearedStageIds(kit.clearedStageIds);
+      setSelectedAct(4);
       setSelectedStageId(nextStageId);
       setBrassScrip(kit.startingBrassScrip);
       setBaronSeenInActs([]);
@@ -782,6 +832,7 @@ export function useSortieLoadout() {
     recordStageClear,
     resetCampaign,
     applyDevActJump,
+    applyDevDarkJump,
     // Brass Scrip & Bazaar
     addBrassScrip,
     spendBrassScrip,

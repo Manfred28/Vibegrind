@@ -156,14 +156,15 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.18, 0, 0.18]) {
+        } else if (e.isElite || e.isTier2) {
+          const offsets = e.isElite && e.isTier2 ? [-0.24, -0.08, 0.08, 0.24] : [-0.16, 0, 0.16];
+          for (const off of offsets) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base + off) * 20,
               e.y + Math.sin(base + off) * 20,
               base + off,
-              spd,
+              spd + (e.isTier2 ? 18 : 0),
               ENEMY_BULLET_RADII.crimson_orb,
               'crimson_orb',
               atk
@@ -395,6 +396,9 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
             );
           }
         } else if (e.isElite) {
+          const t2Split = e.isTier2
+            ? { style: 'crimson_orb' as EnemyBulletStyle, count: 4, speed: 170 }
+            : undefined;
           for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
             spawnEnemyBullet(
               ctx.world,
@@ -404,10 +408,15 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
               spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
-              atk
+              atk,
+              off === 0 && t2Split ? 1.25 : 6.5,
+              off === 0 ? t2Split : undefined
             );
           }
         } else {
+          const t2Split = e.isTier2
+            ? { style: 'crimson_orb' as EnemyBulletStyle, count: 4, speed: 165 }
+            : undefined;
           for (const off of [-0.14, 0, 0.14]) {
             spawnEnemyBullet(
               ctx.world,
@@ -417,7 +426,9 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
               spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
-              atk
+              atk,
+              off === 0 && t2Split ? 1.25 : 6.5,
+              off === 0 ? t2Split : undefined
             );
           }
         }
@@ -514,8 +525,9 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
 
     if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
       e.fireCooldown -= dt;
-      if (e.fireCooldown <= 0.52 && e.telegraphTimer === 0) {
-        e.telegraphTimer = 0.52;
+      const aimLockSec = e.isTier2 && !e.isMiniboss ? 0.42 : 0.52;
+      if (e.fireCooldown <= aimLockSec && e.telegraphTimer === 0) {
+        e.telegraphTimer = aimLockSec;
         e.telegraphAngle = angleToPlayer;
       }
       if (e.telegraphTimer > 0) {
@@ -545,7 +557,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-        } else if (e.isElite) {
+        } else if (e.isElite || e.isTier2) {
           for (const off of [-0.1, 0, 0.1]) {
             spawnEnemyBullet(
               ctx.world,

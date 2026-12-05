@@ -825,7 +825,11 @@ export interface ActBuildEvaluation {
   primaryRole: ComboMetrics['primaryRole'];
 }
 
-function getActBossKind(actNumber: number): 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' {
+function getActBossKind(
+  actNumber: number,
+  isEndlessDark = false
+): 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' | 'boss_nyx_void' {
+  if (isEndlessDark) return 'boss_nyx_void';
   const safeAct = Math.max(1, Math.floor(actNumber));
   const cycle = (safeAct - 1) % 4;
   if (cycle === 0) return 'boss_zeppelin';
@@ -836,21 +840,31 @@ function getActBossKind(actNumber: number): 'boss_zeppelin' | 'boss_arachne' | '
 
 /**
  * Evaluates a live player CastPlan + Weapon (with real iLvl, rarity, and rolled affixes)
- * directly against the selected Act (or specific Stage X-1..X-4) scaled Boss HP & Swarm benchmarks.
+ * directly against the selected Act (or specific Stage X-1..X-4 / Endless Dark Depth)
+ * scaled Boss HP & Swarm benchmarks.
  * Target B-tier baseline: ~28s reference Boss TTK at that stage's area level.
  */
 export function evaluateBuildForAct(
   plan: CastPlan,
   weapon: WeaponItem,
   actNumber: number,
-  stageIndex?: 1 | 2 | 3 | 4
+  stageIndex?: 1 | 2 | 3 | 4,
+  options?: { areaLevelOverride?: number; isEndlessDark?: boolean }
 ): ActBuildEvaluation {
   const safeAct = Math.max(1, Math.floor(actNumber));
+  const isEndlessDark = Boolean(options?.isEndlessDark);
   const metrics = evaluateCastPlan(plan, weapon);
-  const referenceLevel = stageIndex
-    ? getStageAreaLevel(safeAct, stageIndex)
-    : safeAct * 10;
-  const actBossHp = getCanonicalEnemyHp(getActBossKind(safeAct), referenceLevel, false);
+  const referenceLevel =
+    options?.areaLevelOverride !== undefined
+      ? Math.max(1, Math.floor(options.areaLevelOverride))
+      : stageIndex
+        ? getStageAreaLevel(safeAct, stageIndex)
+        : safeAct * 10;
+  const actBossHp = getCanonicalEnemyHp(
+    getActBossKind(safeAct, isEndlessDark),
+    referenceLevel,
+    false
+  );
 
   // Target B-tier baseline = 28s reference Boss TTK; swarm pack benchmark = 2.0x single target
   const targetSingleDps = Math.max(95, Math.round(actBossHp / 28));
@@ -873,7 +887,11 @@ export function evaluateBuildForAct(
     verdictLabel = 'Strong';
   } else if (ratio >= 0.92) {
     tier = 'B';
-    verdictLabel = stageIndex && stageIndex < 4 ? 'Stage Ready' : 'Act Ready';
+    verdictLabel = isEndlessDark
+      ? 'Depth Ready'
+      : stageIndex && stageIndex < 4
+        ? 'Stage Ready'
+        : 'Act Ready';
   } else if (ratio >= 0.62) {
     tier = 'C';
     verdictLabel = 'Tight';

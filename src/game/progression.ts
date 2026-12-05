@@ -16,11 +16,15 @@ export type EnemyArchetypeKind =
   | 'hell_imp'
   | 'hell_gargoyle'
   | 'hell_warlock'
+  | 'void_sphynx'
+  | 'void_maine_coon'
+  | 'void_tuxedo'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
-  | 'boss_purrdition';
+  | 'boss_purrdition'
+  | 'boss_nyx_void';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'mythic'];
 
@@ -59,6 +63,10 @@ export function getActLevelRange(actNumber: number): { min: number; max: number 
  *     iLvl 25 Brass-Forged still edges out last-Act iLvl 15 Ace for healthy Act-to-Act churn!
  */
 export const ITEM_LEVEL_STEP = 1.028;
+/** Gentler endgame iLvl slope above Lv 40 (+1.6% per iLvl, ~+17.2% per 10 levels) across Endless Dark Lv 41–90. */
+export const ITEM_LEVEL_STEP_ENDLESS = 1.016;
+export const ENDLESS_DARK_LEVEL_FLOOR = 41;
+export const ENDLESS_DARK_LEVEL_CAP = 90;
 
 const ENDLESS_WAVE_LEVEL_OFFSETS = [1, 3, 5, 7, 10] as const;
 
@@ -79,10 +87,17 @@ export function getEnemyLevel(
   return tier * LEVELS_PER_ACT + offset;
 }
 
-/** Flat compounding Item Level multiplier: 1.028^(iLvl - 1) (~1.318× per 10 levels). */
+/**
+ * Flat compounding Item Level multiplier:
+ *   - Lv 1–40 (Campaign Acts 1–4): 1.028^(iLvl - 1) (~1.318× per 10 levels) — untouched.
+ *   - Lv 41–90 (The Endless Dark): gentler +1.6%/Lv slope (~1.172× per 10 levels) so 50 stages scale cleanly.
+ */
 export function getItemLevelScale(itemLevel: number): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
-  return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
+  if (lvl <= 40) {
+    return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
+  }
+  return Math.pow(ITEM_LEVEL_STEP, 39) * Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
 }
 
 /**
@@ -134,45 +149,62 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   hell_imp: 74,
   hell_gargoyle: 136,
   hell_warlock: 96,
+  void_sphynx: 80,
+  void_maine_coon: 152,
+  void_tuxedo: 106,
   treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
   boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
   boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)
   boss_purrdition: 2100, // Calibrated for Lv 40 Act 4 finale (~56,000 HP at 4-4)
+  boss_nyx_void: 2260, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
 };
 
 /**
- * Continuous per-level HP escalation (2.32× per 10 levels / ~+8.8% per single level):
- * Stages ramp smoothly inside each Act (1-1 Lv 1 = 1.00× -> 1-4 Lv 10 = 2.13×),
- * while Act 3 (Lv 21–30, 5.38×–11.48× HP) decisively punishes leftover iLvl 1 builds.
+ * Continuous per-level HP escalation:
+ *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
+ *   - Lv 41–90 (The Endless Dark): gentler 1.52× per 10 levels (~+4.3%/Lv).
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
+  if (lvl <= 40) {
+    return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
+  }
+  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**
- * Continuous per-level Damage escalation (1.58× per 10 levels / ~+4.7% per single level).
+ * Continuous per-level Damage escalation:
+ *   - Lv 1–40: 1.58× per 10 levels (~+4.7%/Lv) — untouched.
+ *   - Lv 41–90: gentler 1.24× per 10 levels (~+2.2%/Lv).
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
+  if (lvl <= 40) {
+    return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
+  }
+  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.24, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**
- * Enemy Accuracy scales at 1.58× per 10 levels — matching Damage scaling so
- * a fixed Evasion or Armor rating loses effectiveness smoothly as Area Level rises.
+ * Enemy Accuracy scales in lockstep with Enemy Damage:
+ *   - Lv 1–40: 1.58× per 10 levels — untouched.
+ *   - Lv 41–90: gentler 1.24× per 10 levels.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
-  return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
+  if (lvl <= 40) {
+    return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
+  }
+  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.24, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 export function getCanonicalEnemyHp(
   kind: EnemyArchetypeKind,
   enemyLevel: number,
   isElite = false,
-  isMiniboss = false
+  isMiniboss = false,
+  isTier2 = false
 ): number {
   let base = ENEMY_BASE_HP[kind];
   const scale = getEnemyHpScale(enemyLevel);
@@ -180,26 +212,43 @@ export function getCanonicalEnemyHp(
     kind === 'boss_zeppelin' ||
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
-    kind === 'boss_purrdition';
-  // Act 5+ (Mk.2 looped biomes, Lv 41+): lift earlier-Act base HP to Act 4 parity so
-  // crossing from 4-4 into 5-1 escalates smoothly instead of dipping to Act 1 base HP.
+    kind === 'boss_purrdition' ||
+    kind === 'boss_nyx_void';
+  // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
+  // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
     if (isActBoss) {
       base = Math.max(base, 2150);
-    } else if (kind === 'tabby_scout' || kind === 'spider_skitter' || kind === 'magma_lynx') {
-      base = Math.max(base, 76);
-    } else if (kind === 'calico_bomber' || kind === 'spider_weaver' || kind === 'magma_tortie') {
-      base = Math.max(base, 138);
-    } else if (kind === 'siamese_sniper' || kind === 'spider_fang' || kind === 'magma_caracal') {
-      base = Math.max(base, 98);
+    } else if (
+      kind === 'tabby_scout' ||
+      kind === 'spider_skitter' ||
+      kind === 'magma_lynx' ||
+      kind === 'hell_imp'
+    ) {
+      base = Math.max(base, 78);
+    } else if (
+      kind === 'calico_bomber' ||
+      kind === 'spider_weaver' ||
+      kind === 'magma_tortie' ||
+      kind === 'hell_gargoyle'
+    ) {
+      base = Math.max(base, 144);
+    } else if (
+      kind === 'siamese_sniper' ||
+      kind === 'spider_fang' ||
+      kind === 'magma_caracal' ||
+      kind === 'hell_warlock'
+    ) {
+      base = Math.max(base, 100);
     }
   }
+  const tier2Mult = isTier2 && !isActBoss ? 1.12 : 1.0;
   if (isMiniboss && !isActBoss) {
     // Substantially beefy Miniboss duels (~8.2× mob HP, floored at 660 base HP at Lv 1)
-    return Math.round(Math.max(base * 8.2, 660) * scale);
+    return Math.round(Math.max(base * 8.2, 660) * scale * tier2Mult);
   }
   const eliteMult = isElite && !isActBoss ? 2.15 : 1.0;
-  return Math.round(base * scale * eliteMult);
+  return Math.round(base * scale * eliteMult * tier2Mult);
 }
 
 // ==================== LOOT ECONOMY (~1.9–2.3 DROPS / STAGE) & INTRA-ACT ILVL VARIANCE ====================
@@ -217,6 +266,9 @@ export const ENEMY_DROP_RATES = {
   hell_imp: 0.03,
   hell_gargoyle: 0.035,
   hell_warlock: 0.032,
+  void_sphynx: 0.032,
+  void_maine_coon: 0.038,
+  void_tuxedo: 0.034,
   elite: 0.17,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
@@ -255,31 +307,44 @@ export const ACT_BOSS_CHASE_MAX_BONUS = 9;
  * with later stages (stageIndex 1 → 4) and tougher sources (regular → elite → boss)
  * leaning progressively toward higher levels in the Act.
  *
- * STRICT INVARIANT: Weapons NEVER exceed the stage's areaLevel (monster level cap),
+ * CAMPAIGN ACTS 1–4 INVARIANT: Weapons NEVER exceed the stage's areaLevel (monster level cap),
  * rolling across `[max(actMin, areaLevel - 2), areaLevel]` weighted toward areaLevel.
- * Modules and Power Cubes vary across `[max(actMin, areaLevel - 2), min(actMax, areaLevel + 2)]`.
- * On Act Boss kills (`allowBossChaseAboveAct = true`), Modules and Power Cubes have a 45%
- * chase chance to roll in the upper half of the NEXT Act (`[areaLevel + 5, areaLevel + 9]`,
- * e.g. iLvl 15–19 from the Lv 10 Act 1 Boss).
+ * ENDLESS DARK (Lv 41–90): Weapons, Modules, and Power Cubes can roll slightly below and slightly
+ * above the current map (`[max(41, areaLevel - 2), min(90, areaLevel + 2)]`), with Nyx Boss finale
+ * spoils retaining a 45% chase chance for `+3..+6` iLvl (capped at 90).
  */
+export const ENDLESS_BOSS_CHASE_MIN_BONUS = 3;
+export const ENDLESS_BOSS_CHASE_MAX_BONUS = 6;
+
 export function rollStageDropItemLevel(
   actNumber: number,
   stageIndex: 1 | 2 | 3 | 4,
   areaLevel: number,
   kind: 'weapon' | 'module' | 'cube' | 'relic',
   source: RarityRollSource = 'regular',
-  allowBossChaseAboveAct = false
+  allowBossChaseAboveAct = false,
+  isEndlessDark = false
 ): number {
   const safeArea = Math.max(1, Math.floor(areaLevel));
   if (kind === 'relic') return safeArea;
 
-  const { min: actMin, max: actMax } = getActLevelRange(actNumber);
+  const { min: actMin, max: actMax } = isEndlessDark
+    ? { min: ENDLESS_DARK_LEVEL_FLOOR, max: ENDLESS_DARK_LEVEL_CAP }
+    : getActLevelRange(actNumber);
   // Higher stage index & tougher enemies push the triangular roll closer to the upper bound
   const stageSkew = (stageIndex - 1) * 0.18; // 0.00, 0.18, 0.36, 0.54
   const sourceSkew =
     source === 'boss' ? 0.42 : source === 'boss_bonus' ? 0.3 : source === 'elite' ? 0.22 : 0;
 
   if (kind === 'weapon') {
+    if (isEndlessDark) {
+      const low = Math.max(ENDLESS_DARK_LEVEL_FLOOR, safeArea - 2);
+      const high = Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + 2);
+      if (low >= high) return high;
+      const tri = (Math.random() + Math.random()) * 0.5;
+      const shifted = Math.max(0, Math.min(1, tri + (stageSkew - 0.14) * 0.3 + sourceSkew * 0.32));
+      return Math.max(low, Math.min(high, Math.round(low + shifted * (high - low))));
+    }
     const low = Math.max(actMin, safeArea - 2);
     const high = safeArea;
     if (low >= high) return high;
@@ -288,18 +353,26 @@ export function rollStageDropItemLevel(
     return Math.max(low, Math.min(high, Math.round(low + u * (high - low))));
   }
 
-  // Act Boss finale chase: 45% chance for next-Act upper-band chase iLvl (+5..+9, e.g. 15–19 for A1 Boss)
+  // Boss finale chase:
+  //   - Campaign Acts 1–4: 45% chance for next-Act upper-band chase iLvl (+5..+9)
+  //   - Endless Dark Stages 10/20/30/40/50: 45% chance for +3..+6 iLvl, cleanly capped at Lv 90
   if (allowBossChaseAboveAct) {
     if (Math.random() < ACT_BOSS_CHASE_CHANCE) {
-      const chaseLow = safeArea + ACT_BOSS_CHASE_MIN_BONUS;
-      const chaseHigh = safeArea + ACT_BOSS_CHASE_MAX_BONUS;
+      const bonusMin = isEndlessDark ? ENDLESS_BOSS_CHASE_MIN_BONUS : ACT_BOSS_CHASE_MIN_BONUS;
+      const bonusMax = isEndlessDark ? ENDLESS_BOSS_CHASE_MAX_BONUS : ACT_BOSS_CHASE_MAX_BONUS;
+      const chaseLow = isEndlessDark
+        ? Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + bonusMin)
+        : safeArea + bonusMin;
+      const chaseHigh = isEndlessDark
+        ? Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + bonusMax)
+        : safeArea + bonusMax;
       return chaseLow + Math.floor(Math.random() * (chaseHigh - chaseLow + 1));
     }
     const baseLow = Math.max(actMin, safeArea - 1);
     return baseLow + Math.floor(Math.random() * (safeArea - baseLow + 1));
   }
 
-  // Modules & Power Cubes: intra-Act variance around areaLevel
+  // Modules & Power Cubes: intra-Act / Endless variance around areaLevel
   const low = Math.max(actMin, safeArea - (source === 'boss' ? 1 : 2));
   const high = Math.min(actMax, safeArea + 2);
   if (low >= high) return high;

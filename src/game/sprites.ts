@@ -15,7 +15,11 @@ export type EnemyBulletStyle =
   | 'hell_ember'
   | 'bone_lance'
   | 'crimson_bolt'
-  | 'giant_yarn_ball';
+  | 'giant_yarn_ball'
+  | 'void_shard'
+  | 'void_orb'
+  | 'void_lance'
+  | 'void_star';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -37,6 +41,10 @@ export type UnitSpriteKey =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
+  | 'void_sphynx'
+  | 'void_maine_coon'
+  | 'void_tuxedo'
+  | 'boss_nyx_void'
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
@@ -62,6 +70,7 @@ export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   cinder_caverns: './src/assets/images/bg_act2_caverns_1796200243976.jpg',
   molten_core: './src/assets/images/bg_act3_molten_1796200241598.jpg',
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
+  endless_dark: './src/assets/images/bg_endless_dark_1796389377547.jpg',
 };
 
 export interface SpriteAtlas {
@@ -189,6 +198,30 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_purrdition: {
     src: './src/assets/images/boss_purrdition_1796038186541.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  void_sphynx: {
+    src: './src/assets/images/void_sphynx_1796389377922.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  void_maine_coon: {
+    src: './src/assets/images/void_maine_coon_1796389380444.jpg',
+    maxDim: 310,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  void_tuxedo: {
+    src: './src/assets/images/void_tuxedo_1796389380559.jpg',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_nyx_void: {
+    src: './src/assets/images/boss_nyx_void_1796389383236.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -1009,17 +1042,34 @@ function traceEnemyShapePath(
   ) {
     ctx.beginPath();
     ctx.arc(0, 0, 6.4, 0, Math.PI * 2);
+  } else if (style === 'void_orb') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.6, 0, Math.PI * 2);
   } else if (
     style === 'magenta_needle' ||
     style === 'crystal_fang' ||
     style === 'slag_shard' ||
-    style === 'bone_lance'
+    style === 'bone_lance' ||
+    style === 'void_shard' ||
+    style === 'void_lance'
   ) {
+    const tipX = style === 'void_lance' ? 10.6 : 9.8;
+    const halfY = style === 'void_lance' ? 4.4 : 4.1;
     ctx.beginPath();
-    ctx.moveTo(9.8, 0);
-    ctx.lineTo(-3, -4.1);
+    ctx.moveTo(tipX, 0);
+    ctx.lineTo(-3, -halfY);
     ctx.lineTo(-7.8, 0);
-    ctx.lineTo(-3, 4.1);
+    ctx.lineTo(-3, halfY);
+    ctx.closePath();
+  } else if (style === 'void_star') {
+    // Crisp 4-point celestial astrolabe star
+    ctx.beginPath();
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k % 2 === 0 ? 8.8 : 3.6;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
     ctx.closePath();
   } else if (style === 'crimson_bolt') {
     ctx.beginPath();
@@ -1095,6 +1145,23 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
     glow.addColorStop(0.48, 'rgba(248, 113, 113, 0.55)');
     glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+  } else if (style === 'void_shard') {
+    glow.addColorStop(0, 'rgba(245, 208, 254, 0.96)');
+    glow.addColorStop(0.5, 'rgba(192, 132, 252, 0.52)');
+    glow.addColorStop(1, 'rgba(126, 34, 206, 0)');
+  } else if (style === 'void_orb') {
+    glow.addColorStop(0, 'rgba(254, 243, 199, 0.95)');
+    glow.addColorStop(0.48, 'rgba(168, 85, 247, 0.54)');
+    glow.addColorStop(1, 'rgba(88, 28, 135, 0)');
+  } else if (style === 'void_lance') {
+    glow.addColorStop(0, 'rgba(254, 249, 195, 0.98)');
+    glow.addColorStop(0.5, 'rgba(217, 179, 96, 0.55)');
+    glow.addColorStop(1, 'rgba(147, 51, 234, 0)');
+  } else if (style === 'void_star') {
+    glow.addColorStop(0, 'rgba(255, 251, 235, 0.98)');
+    glow.addColorStop(0.45, 'rgba(245, 176, 65, 0.56)');
+    glow.addColorStop(0.76, 'rgba(168, 85, 247, 0.36)');
+    glow.addColorStop(1, 'rgba(88, 28, 135, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
     glow.addColorStop(0.55, 'rgba(225, 29, 72, 0.45)');
@@ -1275,6 +1342,66 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.beginPath();
     ctx.arc(0, 0, 3.0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (style === 'void_shard') {
+    // High-contrast amethyst-ivory crystal dart with obsidian ink rim
+    ctx.fillStyle = '#C084FC';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#140B24';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#FAF5FF';
+    ctx.beginPath();
+    ctx.moveTo(6.8, 0);
+    ctx.lineTo(-1, -2.0);
+    ctx.lineTo(-4.8, 0);
+    ctx.lineTo(-1, 2.0);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'void_orb') {
+    // Eclipse gravity orb: dark obsidian ink halo, amethyst rim, pale gold eclipse ring, bright ivory core
+    ctx.fillStyle = '#7E22CE';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.65;
+    ctx.stroke();
+    ctx.fillStyle = '#2E1065';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'void_lance') {
+    // Pale-gold celestial rapier needle with violet bevel & ink outline
+    ctx.fillStyle = '#FDE68A';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#3B0764';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(8.0, 0);
+    ctx.lineTo(-1.2, -1.7);
+    ctx.lineTo(-5.2, 0);
+    ctx.lineTo(-1.2, 1.7);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'void_star') {
+    // Arch-Baroness Nyx 4-point celestial brass-amethyst eclipse star
+    ctx.fillStyle = '#E879F9';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.9, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
@@ -1343,6 +1470,10 @@ export function createSpriteAtlas(): SpriteAtlas {
     bone_lance: bakeEnemyStamp('bone_lance', false),
     crimson_bolt: bakeEnemyStamp('crimson_bolt', false),
     giant_yarn_ball: bakeEnemyStamp('giant_yarn_ball', false),
+    void_shard: bakeEnemyStamp('void_shard', false),
+    void_orb: bakeEnemyStamp('void_orb', false),
+    void_lance: bakeEnemyStamp('void_lance', false),
+    void_star: bakeEnemyStamp('void_star', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -1360,6 +1491,10 @@ export function createSpriteAtlas(): SpriteAtlas {
     bone_lance: bakeEnemyStamp('bone_lance', true),
     crimson_bolt: bakeEnemyStamp('crimson_bolt', true),
     giant_yarn_ball: bakeEnemyStamp('giant_yarn_ball', true),
+    void_shard: bakeEnemyStamp('void_shard', true),
+    void_orb: bakeEnemyStamp('void_orb', true),
+    void_lance: bakeEnemyStamp('void_lance', true),
+    void_star: bakeEnemyStamp('void_star', true),
   };
 
   const units = createUnitSprites();

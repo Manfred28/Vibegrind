@@ -69,8 +69,44 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 6. Enemy Variants & Tier-2 Upgrades
 
-### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`)
-- **Context**: Act 4's Iron-Maw Gargoyle hook is deliberately readable in the base campaign, which currently makes it feel slow to veteran players.
-- **Planned T2 Upgrade**: Keep base Act 4 hook approachable, and introduce a **Tier-2 Iron-Maw Gargoyle** variant (for *The Endless Dark* and *Bounties*) featuring a much faster hook launch velocity, snappier reel-in, and tighter telegraph window.
+### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`) *(Shipped — The Endless Dark)*
+- **Status**: Shipped in *The Endless Dark* (Depth 15+ fixed Tier-2 guest packs): T2 Iron-Maw Gargoyles fire faster hooks with a tighter telegraph window and snappier reel-in while keeping base Act 4 hooks approachable.
 
+---
 
+## 7. Endless Dark Visual Evolution & Post-Endgame
+
+### Progressive Boss Mutation Art (`boss_nyx_void` Forms I–V)
+- **Goal**: Give Arch-Baroness Nyx distinct visual mutations / airframe refit silhouettes across Forms I–V (Stages D-10, D-20, D-30, D-40, D-50) matching her newly unlocked astrolabe rings, singularity wells, eclipse beams, and rift-step drives.
+
+### Progressive Endless Dark Background Assets
+- **Goal**: Paint additional stratum-specific Endless Dark backdrops so the abyss visibly shifts as pilots descend from the Outer Rim (D-1..10) down to the Event Horizon (D-41..50).
+
+### The Eternal Light (Post-Endless Dark Endgame Area)
+- **Concept**: Beyond the deepest strata of The Endless Dark, the void hits an inversion point and begins brightening — transitioning into **The Eternal Light**, a radiant celestial post-endgame realm with new skies, enemies, and ladder depth.
+
+---
+
+## 8. Bounties, Epic Item Tier & Rare Craft Orbs (Next Milestone Workshop)
+
+### Epic Item Tier (Working Name: *Sky Warden* — Name TBD)
+- **Concept**: Defer a generic item upgrade bench in favor of introducing a new **Epic** item tier above Ace-Grade (working title *Sky Warden*, to workshop) featuring stronger base scaling and additional affixes.
+
+### Bounties Loop & Map Modifiers
+- **Core Loop**: Bounties send players back to earlier Campaign & Endless Dark maps for targeted endgame hunts, paired with a **"Jump to Next Bounty"** quick-navigation button on the Descent Map.
+- **Map Effects**: Reuse existing Sky Event / wave effects or introduce new Bounty-exclusive modifiers that stay **permanent for the entire run** (to workshop).
+- **Dynamic Scaling**: Scale earlier Bounty maps up/down relative to the player's current build tier (e.g., down to a B-tier challenge baseline) while maintaining item drops at the `iLvl` of the player's highest unlocked campaign map — and if scaled below baseline, drop the max `iLvl` proportionally.
+
+### Rare Craft Item Drops (Workshop — Tentative Rarity Order, Descending)
+1. **Add Socket** — Punch an extra module socket into a weapon chassis.
+2. **Remove Locked Mod** — Strip a chassis's innate locked slot (`lockedSlots`) into an open slot.
+3. **Upgrade Mod** — Bump a module's `iLvl` / stat tier (details to workshop).
+4. **Reroll Mod** — Reroll a module's affix / stat values (details to workshop).
+5. **Lock + Upgrade Mod** — Upgrade a module in any slot at the cost of locking it in place (exact rarity order & slot rules to workshop).
+
+### Rare Gilded Baron Ambush Bounty
+- **Trigger**: After repeatedly cracking/destroying the Gilded Baron's cargo barge across runs, he lures Barnaby into a special payback Bounty.
+- **Mechanics**: Throughout the entire Bounty run, the **Gilded Baron** stays continuously visible hovering at the top of the arena, flinging coin-themed projectiles at Barnaby on top of the active map effect, culminating in a brand-new **money-themed Boss** encounter at the finale.
+
+### Double Boss Bounty
+- **Concept**: High-stakes Bounty variant pitting Barnaby against **two Bosses simultaneously** in the finale wave for boosted spoils.

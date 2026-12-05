@@ -7,6 +7,7 @@ export type RadioSpeakerId =
   | 'arachne'
   | 'ignis'
   | 'purrdition'
+  | 'nyx_void'
   | 'gilded_baron';
 
 export type RadioPriority = 'story' | 'event' | 'drop';
@@ -105,6 +106,17 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 350,
     chirpVoice: 'boss',
   },
+  nyx_void: {
+    id: 'nyx_void',
+    name: 'Arch-Baroness Nyx',
+    role: 'Mistress of the Endless Dark',
+    portraitUrl: './src/assets/images/portrait_nyx_void_1796389383079.jpg',
+    initials: 'AN',
+    borderHex: '#C084FC',
+    nameHex: '#E9D5FF',
+    chirpPitchHz: 430,
+    chirpVoice: 'boss',
+  },
   gilded_baron: {
     id: 'gilded_baron',
     name: 'The Gilded Baron',
@@ -122,13 +134,15 @@ export type ActBossKind =
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
-  | 'boss_purrdition';
+  | 'boss_purrdition'
+  | 'boss_nyx_void';
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_zeppelin: 'baron_whiskers',
   boss_arachne: 'arachne',
   boss_ignis: 'ignis',
   boss_purrdition: 'purrdition',
+  boss_nyx_void: 'nyx_void',
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
@@ -136,7 +150,8 @@ export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
     kind === 'boss_zeppelin' ||
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
-    kind === 'boss_purrdition'
+    kind === 'boss_purrdition' ||
+    kind === 'boss_nyx_void'
   );
 }
 
@@ -294,6 +309,146 @@ export function getActIntroChatter(
     };
   }
 
+  return {
+    transmission: {
+      id: `${script.storyId}_repeat_${Date.now()}`,
+      priority: 'event',
+      lines: [pickRandom(script.repeatQuips)],
+    },
+  };
+}
+
+const ENDLESS_DARK_STRATUM_SCRIPTS: Record<number, ActChatterScript> = {
+  1: {
+    storyId: 'endless_dark_stratum_1',
+    firstVisit: [
+      {
+        speaker: 'barnaby',
+        text: "Wait a second—the floor under Lord Purr-dition's sanctum just opened into... outer space?!",
+      },
+      {
+        speaker: 'barnaby',
+        text: "Stars below, brass astrolabes floating everywhere, and zero oxygen warning. Good thing goggles seal tight!",
+      },
+    ],
+    repeatQuips: [
+      {
+        speaker: 'barnaby',
+        text: 'Back into the Endless Dark. Still no road signs, still plenty of shiny celestial scrap.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Eclipse Horizon! Keep an eye on those blinking Sphynx cats—they don't use turn signals.",
+      },
+    ],
+  },
+  2: {
+    storyId: 'endless_dark_stratum_2',
+    firstVisit: [
+      {
+        speaker: 'barnaby',
+        text: "Depth 11 and the compass is humming like a kettle. Feels like the void's pulling familiar airframes straight down with us...",
+      },
+    ],
+    repeatQuips: [
+      {
+        speaker: 'barnaby',
+        text: "Twilight Echoes! Keep your goggles peeled—strange squadrons drift through these lanes.",
+      },
+    ],
+  },
+  3: {
+    storyId: 'endless_dark_stratum_3',
+    firstVisit: [
+      {
+        speaker: 'barnaby',
+        text: "Now the volcano cats are drifting through the dark too! Who's running the thermostat down here?",
+      },
+    ],
+    repeatQuips: [
+      {
+        speaker: 'barnaby',
+        text: 'Smoldering Abyss—half starlight, half volcanic shrapnel. Keep those wings banking!',
+      },
+    ],
+  },
+  4: {
+    storyId: 'endless_dark_stratum_4',
+    firstVisit: [
+      {
+        speaker: 'barnaby',
+        text: "Sanctum gargoyles with turbo chain-hooks in deep space?! Alright, now they're just showing off!",
+      },
+    ],
+    repeatQuips: [
+      {
+        speaker: 'barnaby',
+        text: "Sanctum Ruin—watch for fast chain-hooks and twin Void Wells!",
+      },
+    ],
+  },
+  5: {
+    storyId: 'endless_dark_stratum_5',
+    firstVisit: [
+      {
+        speaker: 'barnaby',
+        text: "Event Horizon... every cat empire we ever tangled with is down here in Tier-2 trim. Let's fly!",
+      },
+    ],
+    repeatQuips: [
+      {
+        speaker: 'barnaby',
+        text: "Deepest Event Horizon! High-grade loot ahead—just don't let Nyx's astrolabe clip our tail!",
+      },
+    ],
+  },
+};
+
+const DEPTH_15_T2_DEBUT_SCRIPT: { storyId: string; lines: RadioLine[] } = {
+  storyId: 'endless_dark_nothing_makes_sense',
+  lines: [
+    {
+      speaker: 'barnaby',
+      text: "Wait a minute—are those Sky Armada tabbies flying wing-to-wing with spider-cats in OUTER SPACE?!",
+    },
+    {
+      speaker: 'barnaby',
+      text: "Under a volcano?! With brass upgrades?! Alright, official logbook entry: NOTHING makes sense anymore!",
+    },
+  ],
+};
+
+export function getEndlessDarkIntroChatter(
+  depth: number,
+  stratumIndex: number,
+  seenChatterIds: ReadonlyArray<string>
+): { transmission: RadioTransmission; markSeenId?: string } | null {
+  // Scripted Depth 15 reveal when Tier-2 Act 1–4 guest packs first appear in the Void
+  if (depth === 15 && !seenChatterIds.includes(DEPTH_15_T2_DEBUT_SCRIPT.storyId)) {
+    return {
+      transmission: {
+        id: `${DEPTH_15_T2_DEBUT_SCRIPT.storyId}_first`,
+        priority: 'story',
+        lines: DEPTH_15_T2_DEBUT_SCRIPT.lines,
+      },
+      markSeenId: DEPTH_15_T2_DEBUT_SCRIPT.storyId,
+    };
+  }
+
+  const script = ENDLESS_DARK_STRATUM_SCRIPTS[stratumIndex] ?? ENDLESS_DARK_STRATUM_SCRIPTS[1];
+  const isStratumEntry = depth === 1 || (depth - 1) % 10 === 0;
+  const isFirstVisit = !seenChatterIds.includes(script.storyId);
+  if (isFirstVisit) {
+    return {
+      transmission: {
+        id: `${script.storyId}_first`,
+        priority: 'story',
+        lines: script.firstVisit,
+      },
+      markSeenId: script.storyId,
+    };
+  }
+  if (!isStratumEntry) return null;
   return {
     transmission: {
       id: `${script.storyId}_repeat_${Date.now()}`,
@@ -541,11 +696,74 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
+  boss_nyx_void: {
+    introStoryId: 'boss_nyx_void_intro',
+    defeatStoryId: 'boss_nyx_void_defeat',
+    firstIntro: [
+      {
+        speaker: 'barnaby',
+        text: "WAIT A SECOND—Nyx?! From the '28 Cross-County Air-Mail Derby?! What on earth are YOU doing in outer space under a volcano?!",
+      },
+      {
+        speaker: 'nyx_void',
+        text: "Still barking out of formation, Barnaby? Someone had to bring proper brass order to the Endless Dark—and I STILL owe you for clipping my tail-fin!",
+      },
+      {
+        speaker: 'barnaby',
+        text: "That was FOUR YEARS AGO and you turned into my lane! Also—HOW did you even get a dreadnought down here?!",
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'nyx_void',
+        text: 'Deeper still, Barnaby? My astrolabe has added new rings since our last rematch.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Seriously, Nyx, I'm still baffled—do you commute down the lava shaft or is there a back stairs?",
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'nyx_void',
+        text: 'Still dodging like a county-fair barnstormer! Align the outer brass rings!',
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'nyx_void',
+        text: 'Total Eclipse! Let us settle that derby trophy once and for all, Barnaby!',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'nyx_void',
+        text: 'Hmph... cracked my brass meridian AGAIN! Enjoy your spoils, old rival—I shall refit deeper below.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "She's diving even deeper into the stars! I STILL have zero idea why my old flight-school nemesis owns a void abyss!",
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'nyx_void',
+        text: 'Another eclipse shattered! Descend ten fathoms more, Barnaby—I am not losing twice in the same stratum!',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Astrolabe grounded, pockets sparkling! Still no explanation why she lives in space!',
+      },
+    ],
+  },
 };
+
+const ROMAN_FORMS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
 
 export function getBossIntroChatter(
   bossKind: ActBossKind,
-  seenChatterIds: ReadonlyArray<string>
+  seenChatterIds: ReadonlyArray<string>,
+  evolutionTier?: 1 | 2 | 3 | 4 | 5
 ): { transmission: RadioTransmission; markSeenId?: string } {
   const script = BOSS_SCRIPTS[bossKind];
   const isFirst = !seenChatterIds.includes(script.introStoryId);
@@ -557,6 +775,50 @@ export function getBossIntroChatter(
         lines: script.firstIntro,
       },
       markSeenId: script.introStoryId,
+    };
+  }
+  if (bossKind === 'boss_nyx_void' && evolutionTier && evolutionTier >= 2) {
+    const formRoman = ROMAN_FORMS[evolutionTier] ?? 'II';
+    const formExchanges: Record<number, RadioLine[]> = {
+      2: [
+        {
+          speaker: 'nyx_void',
+          text: `Form ${formRoman} calibrated, Barnaby—twin astrolabe rings and sharper gravity wells!`,
+        },
+        {
+          speaker: 'barnaby',
+          text: "Wait, you brought a whole refit crew down here too?! Where are you even ordering brass rivets from?!",
+        },
+      ],
+      3: [
+        {
+          speaker: 'nyx_void',
+          text: `Form ${formRoman} awakens! Dual Void Wells and sweeping meridian beams await your wings!`,
+        },
+      ],
+      4: [
+        {
+          speaker: 'nyx_void',
+          text: `Behold Form ${formRoman}, old rival—rift-step drives and Tier-2 escorts straight from the abyss!`,
+        },
+      ],
+      5: [
+        {
+          speaker: 'nyx_void',
+          text: `Form ${formRoman}, Eclipse Ascendant! Every star in the Endless Dark answers to this dreadnought, Barnaby!`,
+        },
+        {
+          speaker: 'barnaby',
+          text: "All this over one silver derby cup?! Alright, Nyx—let's see what Form Five's got!",
+        },
+      ],
+    };
+    return {
+      transmission: {
+        id: `${script.introStoryId}_form_${evolutionTier}_${Date.now()}`,
+        priority: 'event',
+        lines: formExchanges[evolutionTier] ?? [pickRandom(script.repeatIntros)],
+      },
     };
   }
   return {
@@ -583,7 +845,8 @@ export function getBossPhaseChatter(
 
 export function getBossDefeatChatter(
   bossKind: ActBossKind,
-  seenChatterIds: ReadonlyArray<string>
+  seenChatterIds: ReadonlyArray<string>,
+  evolutionTier?: 1 | 2 | 3 | 4 | 5
 ): { transmission: RadioTransmission; markSeenId?: string } {
   const script = BOSS_SCRIPTS[bossKind];
   const isFirst = !seenChatterIds.includes(script.defeatStoryId);
@@ -595,6 +858,24 @@ export function getBossDefeatChatter(
         lines: script.firstDefeat,
       },
       markSeenId: script.defeatStoryId,
+    };
+  }
+  if (bossKind === 'boss_nyx_void' && evolutionTier === 5) {
+    return {
+      transmission: {
+        id: `${script.defeatStoryId}_form5_${Date.now()}`,
+        priority: 'story',
+        lines: [
+          {
+            speaker: 'nyx_void',
+            text: 'Impossible—even Form V of the Nadir Spire undone by a brass biplane! Take the crown of the dark, ace.',
+          },
+          {
+            speaker: 'barnaby',
+            text: "Depth 50 cleared! Not bad for a terrier who only took a wrong turn looking for dinner!",
+          },
+        ],
+      },
     };
   }
   return {
@@ -671,6 +952,29 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       repeats: [
         'Find the emerald gate, little dog—before the sky falls!',
         'No catnip, no mercy—Sovereign Smash!',
+      ],
+    },
+  },
+  boss_nyx_void: {
+    void_wells: {
+      first: 'Pull inward, little star—feel the Void Wells close!',
+      repeats: [
+        'Gravity bends to my astrolabe—break free if you can!',
+        'Collapse the orbit! Nowhere to drift, terrier!',
+      ],
+    },
+    astrolabe_beams: {
+      first: 'Meridians aligned—behold the Astrolabe Eclipse Sweep!',
+      repeats: [
+        'Twin golden horizons—slice the airspace!',
+        'Mind the brass beams, little pilot!',
+      ],
+    },
+    rift_step: {
+      first: 'Too slow—my flagship sails between the stars!',
+      repeats: [
+        'Blink and you miss the constellation!',
+        'Rift-step! Catch my shadow, hound!',
       ],
     },
   },

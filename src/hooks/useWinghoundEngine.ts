@@ -23,6 +23,7 @@ import {
   getBossIntroChatter,
   getBossPhaseChatter,
   getBossSpecialAttackChatter,
+  getEndlessDarkIntroChatter,
 } from '../game/radioChatter';
 import {
   CastPlan,
@@ -294,6 +295,8 @@ export function useWinghoundEngine({
       track = 'menu';
     } else if (isBossActive) {
       track = 'boss';
+    } else if (activeStage.isEndlessDark) {
+      track = 'endless_dark';
     } else {
       const act = activeStage.actNumber;
       track =
@@ -306,7 +309,7 @@ export function useWinghoundEngine({
         phase === 'VICTORY' ||
         phase === 'GAME_OVER'
     );
-  }, [activeStage.actNumber, isBossActive, phase]);
+  }, [activeStage.actNumber, activeStage.isEndlessDark, isBossActive, phase]);
 
   // Mount isolated Canvas engine once
   useEffect(() => {
@@ -438,8 +441,12 @@ export function useWinghoundEngine({
           },
         ]);
       },
-      onBossSpawned: ({ bossKind }) => {
-        const res = getBossIntroChatter(bossKind, seenChatterIdsRef.current);
+      onBossSpawned: ({ bossKind, evolutionTier }) => {
+        const res = getBossIntroChatter(
+          bossKind,
+          seenChatterIdsRef.current,
+          evolutionTier
+        );
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
         enqueueChatterRef.current(res.transmission);
       },
@@ -450,8 +457,12 @@ export function useWinghoundEngine({
         const tx = getBossSpecialAttackChatter(bossKind, attackId, castIndex);
         if (tx) enqueueChatterRef.current(tx);
       },
-      onBossDefeated: ({ bossKind }) => {
-        const res = getBossDefeatChatter(bossKind, seenChatterIdsRef.current);
+      onBossDefeated: ({ bossKind, evolutionTier }) => {
+        const res = getBossDefeatChatter(
+          bossKind,
+          seenChatterIdsRef.current,
+          evolutionTier
+        );
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
         enqueueChatterRef.current(res.transmission);
       },
@@ -538,8 +549,29 @@ export function useWinghoundEngine({
         { startAtFinaleWave }
       );
 
-      // Beginning-of-Act radio chatter on Stage X-1
-      if (stage.stageIndex === 1 && !startAtFinaleWave) {
+      // Beginning-of-Act / Endless Dark Depth & Stratum radio chatter
+      if (
+        stage.isEndlessDark &&
+        stage.endlessDepth &&
+        stage.darkStratum &&
+        !startAtFinaleWave
+      ) {
+        const depth = stage.endlessDepth;
+        const stratum = stage.darkStratum;
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          const intro = getEndlessDarkIntroChatter(
+            depth,
+            stratum,
+            seenChatterIdsRef.current
+          );
+          if (!intro) return;
+          if (intro.markSeenId) {
+            markChatterSeenRef.current(intro.markSeenId);
+          }
+          enqueueChatterRef.current(intro.transmission);
+        }, 700);
+      } else if (!stage.isEndlessDark && stage.stageIndex === 1 && !startAtFinaleWave) {
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
           const intro = getActIntroChatter(

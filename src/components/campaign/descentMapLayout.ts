@@ -145,3 +145,40 @@ export function buildCurvedSegment(
   const cy = (y1 + y2) / 2 + curveOffsetY;
   return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
 }
+
+export const ENDLESS_DARK_MAP_IMAGE_URL = new URL(
+  '../../assets/images/bg_endless_dark_1796389377547.jpg',
+  import.meta.url
+).href;
+
+export const ENDLESS_DARK_LAYOUT: StratumLayout = {
+  tierIndex: 4,
+  roman: 'V',
+  shortBiome: 'The Endless Dark',
+  elevationLabel: '-4,500m+',
+  anchor: { x: 13.0, y: 12.0 },
+  stages: [
+    { x: 34.5, y: 12.0 },
+    { x: 52.5, y: 12.0 },
+    { x: 70.5, y: 12.0 },
+    { x: 87.5, y: 12.0 },
+  ],
+  strokeHex: '#C084FC',
+  strokeSoftHex: 'rgba(192, 132, 252, 0.32)',
+  ringClass: 'ring-[#C084FC]/55',
+  activeBorderClass: 'border-[#C084FC]',
+  activeBgClass: 'bg-[#171127]/96',
+  textAccentClass: 'text-[#D8B4FE]',
+  medallionActiveClass: 'bg-[#C084FC] text-[#0B101B] border-[#E9D5FF]',
+  ctaButtonClass: 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E]',
+};
+
+/**
+ * Unfurls The Endless Dark in crisp 5-stage bands (5, 10, 15, ... 50)
+ * as the pilot clears deeper nodes so the map grows downwards naturally.
+ */
+export function getVisibleDarkStageCount(highestUnlockedDarkStage: number): number {
+  if (highestUnlockedDarkStage <= 0) return 0;
+  return Math.min(50, Math.ceil(highestUnlockedDarkStage / 5) * 5);
+}
+

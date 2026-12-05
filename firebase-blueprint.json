@@ -23,7 +23,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 32,
-          "description": "Semantic game release version (e.g. 1.7.2)."
+          "description": "Semantic game release version (e.g. 1.9.0)."
         },
         "balanceVersion": {
           "type": "string",
@@ -60,7 +60,7 @@
         },
         "stage": {
           "type": "object",
-          "description": "Stage identity and outcome metrics: { id, code, name, actNumber, areaLevel, outcome, durationSec, combatSec }."
+          "description": "Stage identity and outcome metrics: { id (matches ^(act[0-9]+-[1-4]|dark-([1-9]|[1-4][0-9]|50))$), code, name, actNumber, areaLevel, outcome, durationSec, combatSec }."
         },
         "combat": {
           "type": "object",

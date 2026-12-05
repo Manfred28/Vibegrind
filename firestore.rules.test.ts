@@ -23,8 +23,8 @@ export interface DirtyDozenCase {
 const VALID_BASE_EVENT: Record<string, unknown> = {
   eventId: 'evt_1796300000_ab12cd',
   sessionId: 'sess_ab12cd34ef56',
-  gameVersion: '1.7.2',
-  balanceVersion: '1.7.2',
+  gameVersion: '1.9.0',
+  balanceVersion: '1.9.0',
   buildId: 'a1b2c3d',
   channel: 'github-pages',
   deviceClass: 'desktop',
@@ -64,6 +64,45 @@ const VALID_BASE_EVENT: Record<string, unknown> = {
     modelDps: 61,
   },
 };
+
+export const VALID_ENDLESS_DARK_EVENTS: Record<string, unknown>[] = [
+  {
+    ...VALID_BASE_EVENT,
+    eventId: 'evt_1796400001_dark01',
+    stage: {
+      ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+      id: 'dark-1',
+      code: 'D-1',
+      name: 'Sable Drift I',
+      actNumber: 5,
+      areaLevel: 41,
+    },
+  },
+  {
+    ...VALID_BASE_EVENT,
+    eventId: 'evt_1796400015_dark15',
+    stage: {
+      ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+      id: 'dark-15',
+      code: 'D-15',
+      name: 'Hollow Meridian II',
+      actNumber: 6,
+      areaLevel: 55,
+    },
+  },
+  {
+    ...VALID_BASE_EVENT,
+    eventId: 'evt_1796400050_dark50',
+    stage: {
+      ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+      id: 'dark-50',
+      code: 'D-50',
+      name: 'Crown of the Endless Dark',
+      actNumber: 9,
+      areaLevel: 90,
+    },
+  },
+];
 
 export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
   {
@@ -200,5 +239,39 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     auth: null,
     expected: 'PERMISSION_DENIED',
     blockingRule: 'Global catch-all match /{document=**} { allow read, write: if false; }',
+  },
+  {
+    id: 13,
+    name: 'Out-of-Range Endless Dark Stage ID (dark-0)',
+    operation: 'create',
+    path: '/telemetry_events/evt_1796300000_ab12cd',
+    auth: null,
+    payload: {
+      ...VALID_BASE_EVENT,
+      stage: {
+        ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+        id: 'dark-0',
+        code: 'D-0',
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+    blockingRule: 'isValidStageMap -> s.id.matches(^(act[0-9]+-[1-4]|dark-([1-9]|[1-4][0-9]|50))$)',
+  },
+  {
+    id: 14,
+    name: 'Over-Cap Endless Dark Stage ID (dark-51)',
+    operation: 'create',
+    path: '/telemetry_events/evt_1796300000_ab12cd',
+    auth: null,
+    payload: {
+      ...VALID_BASE_EVENT,
+      stage: {
+        ...(VALID_BASE_EVENT.stage as Record<string, unknown>),
+        id: 'dark-51',
+        code: 'D-51',
+      },
+    },
+    expected: 'PERMISSION_DENIED',
+    blockingRule: 'isValidStageMap -> s.id.matches(^(act[0-9]+-[1-4]|dark-([1-9]|[1-4][0-9]|50))$)',
   },
 ];

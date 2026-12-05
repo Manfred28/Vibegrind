@@ -146,8 +146,11 @@ export function spawnPhysicalLoot(
   if (kind === 'weapon') {
     world.dropsSinceWeapon = 0;
     world.stageWeaponsSpawned += 1;
-    // Defensive final hard-clamp: weapons can NEVER exceed the stage's monster level
-    const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+    // Campaign Acts 1–4 strictly cap weapons at areaLevel; Endless Dark permits ±2 variance (capped at Lv 90)
+    const weaponAreaCap = world.activeStage?.isEndlessDark
+      ? Math.min(90, areaCap + 2)
+      : areaCap;
+    const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
     const weapon = rollWeaponDrop(
       clampedWeaponLevel,
       source,
@@ -155,7 +158,7 @@ export function spawnPhysicalLoot(
       luckBoost,
       allowedModules
     );
-    if (weapon.itemLevel > areaCap) {
+    if (weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
     }
     world.stageDropsSpawned.push({
@@ -308,7 +311,8 @@ export function spawnModifierBonusCrate(
           baseLevel,
           kind,
           'boss',
-          world.activeStage.isBossStage
+          world.activeStage.isBossStage,
+          Boolean(world.activeStage.isEndlessDark)
         )
       : kind === 'weapon'
         ? baseLevel

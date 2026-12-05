@@ -1,5 +1,10 @@
 import { evaluateBuildForAct } from './balanceAnalyzer';
-import { getActConfig, isStageUnlocked, StageConfig } from './campaign';
+import {
+  getActConfig,
+  getEndlessDarkStageConfig,
+  isStageUnlocked,
+  StageConfig,
+} from './campaign';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -99,6 +104,37 @@ function findBestFarmStageInAct(
   );
 }
 
+function findBestFarmStageInEndlessDark(
+  targetDepth: number,
+  preferredBiases: DropBias[],
+  clearedStageIds: string[],
+  excludeStageId?: string
+): StageConfig | null {
+  const maxScan = Math.max(1, targetDepth);
+  // Look backwards through nearby cleared Endless Dark stages for a matching drop bias
+  for (const bias of preferredBiases) {
+    for (let d = maxScan; d >= Math.max(1, maxScan - 12); d -= 1) {
+      const candidate = getEndlessDarkStageConfig(d);
+      if (
+        candidate.id !== excludeStageId &&
+        candidate.dropBias === bias &&
+        clearedStageIds.includes(candidate.id)
+      ) {
+        return candidate;
+      }
+    }
+  }
+  // Fallback: nearest cleared non-boss Endless Dark stage below targetDepth
+  for (let d = maxScan - 1; d >= 1; d -= 1) {
+    const candidate = getEndlessDarkStageConfig(d);
+    if (!candidate.isBossStage && clearedStageIds.includes(candidate.id)) {
+      return candidate;
+    }
+  }
+  // If stuck on Depth 1 before clearing any Dark stage, recommend Act 4-3 or 4-4
+  return getActConfig(4).stages[2];
+}
+
 /**
  * Evaluates Barnaby's current build against `targetStage` and returns a concise,
  * plain-language targeted farming suggestion when the pilot hits a wall or enters
@@ -145,7 +181,11 @@ export function computeFarmingRecommendation(
     castPlan,
     equippedWeapon,
     actNum,
-    targetStage.stageIndex
+    targetStage.stageIndex,
+    {
+      areaLevelOverride: targetStage.areaLevel,
+      isEndlessDark: Boolean(targetStage.isEndlessDark),
+    }
   );
 
   // Score each potential gear deficit (higher score = more urgent farming bottleneck)
@@ -237,17 +277,27 @@ export function computeFarmingRecommendation(
     preferredBiases = targetStage.isBossStage
       ? ['defense', 'module', 'projectile', 'weapon']
       : ['module', 'projectile', 'defense', 'weapon'];
-    headline = `Prep for ${targetStage.isBossStage ? targetStage.finaleName : `Stage ${targetStage.code}`}`;
-    detail = `Repeat a cleared Act ${actNum} stage to chase higher-rarity Lv ${Math.max(1, targetIlvl - 3)}–${targetIlvl} drops before your next attempt.`;
+    headline = `Prep for ${targetStage.isBossStage ? targetStage.finaleName : `${targetStage.isEndlessDark ? 'Depth' : 'Stage'} ${targetStage.code}`}`;
+    detail = targetStage.isEndlessDark
+      ? `Repeat a nearby cleared Endless Dark stage to chase higher-rarity Lv ${Math.max(41, targetIlvl - 2)}–${Math.min(90, targetIlvl + 2)} drops before your next attempt.`
+      : `Repeat a cleared Act ${actNum} stage to chase higher-rarity Lv ${Math.max(1, targetIlvl - 3)}–${targetIlvl} drops before your next attempt.`;
   }
 
-  const recommendedStage = findBestFarmStageInAct(
-    actNum,
-    preferredBiases,
-    highestUnlockedAct,
-    clearedStageIds,
-    targetStage.isBossStage ? targetStage.id : undefined
-  );
+  const recommendedStage =
+    targetStage.isEndlessDark && targetStage.endlessDepth
+      ? findBestFarmStageInEndlessDark(
+          targetStage.endlessDepth,
+          preferredBiases,
+          clearedStageIds,
+          targetStage.isBossStage ? targetStage.id : undefined
+        )
+      : findBestFarmStageInAct(
+          actNum,
+          preferredBiases,
+          highestUnlockedAct,
+          clearedStageIds,
+          targetStage.isBossStage ? targetStage.id : undefined
+        );
 
   if (!recommendedStage) return null;
 

@@ -23,6 +23,12 @@ import {
   hellImpHandler,
   hellWarlockHandler,
 } from './enemies/act4SanctumCats';
+import {
+  bossNyxVoidHandler,
+  voidMaineCoonHandler,
+  voidSphynxHandler,
+  voidTuxedoHandler,
+} from './enemies/endlessDarkVoid';
 import { treasureCatHandler } from './enemies/treasureCat';
 import type { EnemyArchetypeHandler } from './enemies/types';
 
@@ -47,9 +53,13 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   hell_imp: hellImpHandler,
   hell_gargoyle: hellGargoyleHandler,
   hell_warlock: hellWarlockHandler,
+  void_sphynx: voidSphynxHandler,
+  void_maine_coon: voidMaineCoonHandler,
+  void_tuxedo: voidTuxedoHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
   boss_arachne: bossArachneHandler,
   boss_ignis: bossIgnisHandler,
   boss_purrdition: bossPurrditionHandler,
+  boss_nyx_void: bossNyxVoidHandler,
 };

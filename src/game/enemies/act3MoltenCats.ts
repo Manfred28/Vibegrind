@@ -176,7 +176,7 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
               atk,
               4.6
             );
-            if (e.isElite) {
+            if (e.isElite || e.isTier2) {
               spawnEnemyBullet(
                 ctx.world,
                 muzzleX,
@@ -211,7 +211,11 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
         }
         if (e.fireCooldown <= 0) {
           e.telegraphTimer = 0;
-          e.burstShotsLeft = e.isMiniboss ? 6 : e.isElite ? 4 : 3;
+          e.burstShotsLeft = e.isMiniboss
+            ? 6
+            : e.isElite
+              ? e.isTier2 ? 5 : 4
+              : e.isTier2 ? 4 : 3;
           e.burstTimer = 0;
           e.fireCooldown = e.isMiniboss
             ? 1.95
@@ -433,8 +437,10 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         e.spiralAngle += 1;
 
         if (volleyNum % 2 === 0) {
-          // 360° Radial Caldera Fire-Nova burst (buffed cadence, spoke density & inner staggered ring)!
-          const spokes = e.isMiniboss ? 14 : e.isElite ? 11 : 9;
+          // 360° Radial Caldera Fire-Nova burst (T2 veterans add +3 extra spokes)
+          const spokes = e.isMiniboss
+            ? 14
+            : (e.isElite ? 11 : 9) + (e.isTier2 ? 3 : 0);
           const orbSpd = Math.min(248, (e.isMiniboss ? 196 : 182) + e.level * 1.6);
           const rotOff = volleyNum * 0.24;
           for (let s = 0; s < spokes; s += 1) {
@@ -477,7 +483,7 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
           const globSpd = Math.min(205, 148 + e.level * 1.8);
           const splitSpec = {
             style: 'pyro_ring_orb' as EnemyBulletStyle,
-            count: e.isMiniboss ? 6 : 5,
+            count: e.isMiniboss || e.isTier2 ? 6 : 5,
             speed: 170,
           };
           if (e.isMiniboss) {
@@ -725,8 +731,8 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
             { amp: 44, freq: 5.4, phase: pulsePhase + Math.PI }
           );
 
-          // Miniboss also weaves a central blazing lance ember down the spine of the twin helix
-          if (e.isMiniboss && (e.burstShotsLeft ?? 0) % 2 === 0) {
+          // Miniboss & T2 veterans also weave a central blazing lance ember down the spine of the twin helix
+          if ((e.isMiniboss || e.isTier2) && (e.burstShotsLeft ?? 0) % 2 === 0) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 22,
@@ -764,7 +770,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         }
         if (e.fireCooldown <= 0) {
           e.telegraphTimer = 0;
-          e.burstShotsLeft = e.isMiniboss ? 5 : e.isElite ? 3 : 2;
+          e.burstShotsLeft = e.isMiniboss
+            ? 5
+            : e.isElite
+              ? e.isTier2 ? 4 : 3
+              : e.isTier2 ? 3 : 2;
           e.burstTimer = 0;
           e.fireCooldown = e.isMiniboss
             ? 2.05

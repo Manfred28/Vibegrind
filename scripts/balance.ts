@@ -28,14 +28,21 @@ import {
 } from '../src/game/catalog';
 import {
   buildDevBTierKitForAct,
+  buildDevBTierKitForDarkDepth,
   DROP_BIAS_WEIGHTS,
+  ENDLESS_DARK_MAX_STAGE,
+  ENDLESS_DARK_T2_START_DEPTH,
   getActConfig,
+  getEndlessDarkStageConfig,
+  getNextStageConfig,
   getUnlockedModuleIdsForAct,
+  isEndlessDarkUnlocked,
   pickDropCategoryForBias,
   PROJECTILE_DROUGHT_LIMIT,
   resolveModuleDroughtKind,
   WEAPON_DROUGHT_LIMIT,
 } from '../src/game/campaign';
+import { ENEMY_ARCHETYPES } from '../src/game/enemyRegistry';
 import {
   ENEMY_BULLET_SPEED_MULT,
   MAX_ACTIVE_MINES,
@@ -816,8 +823,10 @@ function runInvariantAssertions(
       return c.primaryValue;
     };
 
-    const sampleLevels = [1, 4, 7, 10, 14, 21, 30, 41, 55];
+    const sampleLevels = [1, 4, 7, 10, 14, 21, 30, 41, 55, 70];
     for (const lvl of sampleLevels) {
+      // Campaign Lv 1–40 uses 1.028/lv (+9 iLvl > +1 Rarity); Endless Dark Lv 41–90 uses gentler 1.016/lv (+15 iLvl > +1 Rarity)
+      const beatRarityDelta = lvl >= 41 ? 15 : 9;
       for (let rIdx = 0; rIdx < RARITY_ORDER.length - 1; rIdx += 1) {
         const rLow = RARITY_ORDER[rIdx];
         const rHigh = RARITY_ORDER[rIdx + 1];
@@ -825,38 +834,38 @@ function runInvariantAssertions(
         // Ordnance Modules:
         // - Penalty-bearing (<1×) modules strictly preserve their multiplicative penalty across iLvl
         //   while never regressing on utility/cooldown
-        // - All other modules obey strict +9 iLvl > +1 Rarity > Base & +1 iLvl > Base monotonicity
+        // - All other modules obey strict iLvl(L+delta, R) > iLvl(L, R+1) > Base & +1 iLvl > Base monotonicity
         for (const arch of ALL_MODULE_ARCHETYPES) {
           const baseItem = createModuleItem(arch, rLow, false, lvl);
           const plusOne = createModuleItem(arch, rLow, false, lvl + 1);
           const higherRarity = createModuleItem(arch, rHigh, false, lvl);
-          const plusNine = createModuleItem(arch, rLow, false, lvl + 9);
+          const plusBeat = createModuleItem(arch, rLow, false, lvl + beatRarityDelta);
           checks += 1;
           if (isConstantPenaltyModule(arch)) {
             const penaltyIntact =
               baseItem.damageMult === plusOne.damageMult &&
               baseItem.damageMult === higherRarity.damageMult &&
-              baseItem.damageMult === plusNine.damageMult &&
+              baseItem.damageMult === plusBeat.damageMult &&
               (baseItem.damageMult ?? 1) < 1;
             const utilNonRegressing =
-              plusNine.cooldownDelta <= baseItem.cooldownDelta &&
-              (plusNine.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
-              (plusNine.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
+              plusBeat.cooldownDelta <= baseItem.cooldownDelta &&
+              (plusBeat.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
+              (plusBeat.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
             if (!(penaltyIntact && utilNonRegressing)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Penalty module ${arch} L${lvl} eroded: base=${baseItem.damageMult}, +9=${plusNine.damageMult}`;
+                firstViolation = `Penalty module ${arch} L${lvl} eroded: base=${baseItem.damageMult}, +${beatRarityDelta}=${plusBeat.damageMult}`;
               }
             }
           } else {
             const sBase = modulePrimaryScore(baseItem);
             const sPlus1 = modulePrimaryScore(plusOne);
             const sRar = modulePrimaryScore(higherRarity);
-            const sPlus9 = modulePrimaryScore(plusNine);
-            if (!(sPlus9 > sRar && sRar > sBase && sPlus1 > sBase)) {
+            const sPlusBeat = modulePrimaryScore(plusBeat);
+            if (!(sPlusBeat > sRar && sRar > sBase && sPlus1 > sBase)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Module ${arch} L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +9iLvl=${sPlus9}`;
+                firstViolation = `Module ${arch} L${lvl}->L${lvl + beatRarityDelta} (${rLow}/${rHigh}): base=${sBase}, +1=${sPlus1}, +Rar=${sRar}, +${beatRarityDelta}iLvl=${sPlusBeat}`;
               }
             }
           }
@@ -867,18 +876,18 @@ function runInvariantAssertions(
           const wBase = makeOpenWeapon(wArch, rLow, 4, lvl);
           const wPlus1 = makeOpenWeapon(wArch, rLow, 4, lvl + 1);
           const wRar = makeOpenWeapon(wArch, rHigh, 4, lvl);
-          const wPlus9 = makeOpenWeapon(wArch, rLow, 4, lvl + 9);
+          const wPlusBeat = makeOpenWeapon(wArch, rLow, 4, lvl + beatRarityDelta);
           checks += 1;
           if (
             !(
-              wPlus9.baseStats.damageMult > wRar.baseStats.damageMult &&
+              wPlusBeat.baseStats.damageMult > wRar.baseStats.damageMult &&
               wRar.baseStats.damageMult > wBase.baseStats.damageMult &&
               wPlus1.baseStats.damageMult > wBase.baseStats.damageMult
             )
           ) {
             violations += 1;
             if (!firstViolation) {
-              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +1=${wPlus1.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +9iLvl=${wPlus9.baseStats.damageMult}`;
+              firstViolation = `Weapon ${wArch} L${lvl}->L${lvl + beatRarityDelta} (${rLow}/${rHigh}): base=${wBase.baseStats.damageMult}, +1=${wPlus1.baseStats.damageMult}, +Rar=${wRar.baseStats.damageMult}, +${beatRarityDelta}iLvl=${wPlusBeat.baseStats.damageMult}`;
             }
           }
         }
@@ -889,12 +898,12 @@ function runInvariantAssertions(
             const cBase = cubePrimaryStat(cType, rLow, lvl, plain);
             const cPlus1 = cubePrimaryStat(cType, rLow, lvl + 1, plain);
             const cRar = cubePrimaryStat(cType, rHigh, lvl, plain);
-            const cPlus9 = cubePrimaryStat(cType, rLow, lvl + 9, plain);
+            const cPlusBeat = cubePrimaryStat(cType, rLow, lvl + beatRarityDelta, plain);
             checks += 1;
-            if (!(cPlus9 > cRar && cRar > cBase && cPlus1 > cBase)) {
+            if (!(cPlusBeat > cRar && cRar > cBase && cPlus1 > cBase)) {
               violations += 1;
               if (!firstViolation) {
-                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + 9} (${rLow}/${rHigh}): base=${cBase}, +1=${cPlus1}, +Rar=${cRar}, +9iLvl=${cPlus9}`;
+                firstViolation = `Cube ${cType}(${plain ? 'plain' : 'syn'}) L${lvl}->L${lvl + beatRarityDelta} (${rLow}/${rHigh}): base=${cBase}, +1=${cPlus1}, +Rar=${cRar}, +${beatRarityDelta}iLvl=${cPlusBeat}`;
               }
             }
           }
@@ -905,11 +914,11 @@ function runInvariantAssertions(
     const totalScalableArchetypes =
       ALL_MODULE_ARCHETYPES.length + ALL_WEAPON_ARCHETYPES.length + ALL_CUBE_TYPES.length;
     results.push({
-      name: `10× Item Level vs Rarity monotonicity: iLvl(L+9, R) > iLvl(L, R+1) > iLvl(L, R) & iLvl(L+1) > iLvl(L) across all ${totalScalableArchetypes} archetypes`,
+      name: `Item Level vs Rarity monotonicity: +9 iLvl (Campaign Lv 1–40) & +15 iLvl (Endless Dark Lv 41–90) > +1 Rarity across all ${totalScalableArchetypes} archetypes`,
       passed: violations === 0,
       detail:
         violations === 0
-          ? `${checks}/${checks} deterministic comparisons strictly monotonic (iLvl 1–60)`
+          ? `${checks}/${checks} deterministic comparisons strictly monotonic (iLvl 1–84)`
           : `${violations} violations (e.g. ${firstViolation})`,
     });
   }
@@ -2407,7 +2416,7 @@ function runInvariantAssertions(
     const purr44 = getCanonicalEnemyHp('boss_purrdition', 40, false, false);
     const baron51 = getCanonicalEnemyHp('boss_zeppelin', 41, false, false);
     const baron54 = getCanonicalEnemyHp('boss_zeppelin', 50, false, false);
-    const act5ParityOk = tabby51 > imp44 && baron51 > purr44 && baron54 > purr44 * 2.0;
+    const act5ParityOk = tabby51 > imp44 && baron51 > purr44 && baron54 > purr44 * 1.3;
 
     // Act 5 Boss grading cycles back to Baron Mk.2 (2350 base vs 2450 Purr-dition) and evaluates cleanly
     const kit5 = buildDevBTierKitForAct(5);
@@ -2685,6 +2694,85 @@ function runInvariantAssertions(
       name: 'v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap',
       passed: ok,
       detail: `A1→A2=${Math.round(a1ToA2Ratio * 100)}%, A1→A4=${Math.round(a1ToA4Ratio * 100)}% · BuyPower[${affordSummary.join(', ')}] · HoarderA4=${Math.round(hoarderA4Ratio * 100)}% · WpnSlot=${Math.round(weaponRate * 100)}% (viol=${weaponIlvlViolations}) · Specials=${specialDealCount}/${auditSamples} · BaronActRate=${Math.round(actBaronRate * 100)}% (A1=${act1BaronCount}) · 2ndWpnCapViol=${secondWeaponCapViolations}`,
+    });
+  }
+
+  // Assertion 46: v1.9.0 The Endless Dark (Stages 1–50 · Lv 41–90) — Gentler Endgame Slope, ±2 Drop Variance,
+  // Fixed Depth 15+ T2 Guest Packs, Void Archetype Registry & Dev Dark Kit Integrity
+  {
+    const nyx50Hp = getCanonicalEnemyHp('boss_nyx_void', 50, false, false);
+    const nyx90Hp = getCanonicalEnemyHp('boss_nyx_void', 90, false, false);
+    const t2Tabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, true);
+    const baseTabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, false);
+    const scalingOk =
+      nyx90Hp > nyx50Hp * 4.5 &&
+      nyx90Hp < nyx50Hp * 6.0 &&
+      t2Tabby60Hp > baseTabby60Hp * 1.08 &&
+      getItemPowerScale(90, 'ace') > getItemPowerScale(41, 'ace') * 1.9;
+
+    // Endless Dark ±2 iLvl variance for weapons/modules/cubes while Campaign Acts 1–4 stay strictly <= areaLevel
+    let darkDropOob = 0;
+    let sawDarkWpnAbove = false;
+    let sawDarkWpnBelow = false;
+    let darkBossChaseOob = 0;
+    for (let i = 0; i < 400; i += 1) {
+      const wLvl = rollStageDropItemLevel(6, 2, 55, 'weapon', 'regular', false, true);
+      const mLvl = rollStageDropItemLevel(6, 2, 55, 'module', 'regular', false, true);
+      if (wLvl < 53 || wLvl > 57 || mLvl < 53 || mLvl > 57) darkDropOob += 1;
+      if (wLvl > 55) sawDarkWpnAbove = true;
+      if (wLvl < 55) sawDarkWpnBelow = true;
+
+      const bossMod = rollStageDropItemLevel(9, 4, 90, 'module', 'boss', true, true);
+      const bossWpn = rollStageDropItemLevel(9, 4, 90, 'weapon', 'boss', true, true);
+      if (bossMod < 88 || bossMod > 90 || bossWpn < 88 || bossWpn > 90) darkBossChaseOob += 1;
+    }
+    const varianceOk =
+      darkDropOob === 0 &&
+      darkBossChaseOob === 0 &&
+      sawDarkWpnAbove &&
+      sawDarkWpnBelow;
+
+    // Deterministic Fixed T2 Packs: 0 for D-1..D-14, non-empty & deterministic for D-15..D-50
+    let t2ScheduleOk = true;
+    for (let d = 1; d <= ENDLESS_DARK_MAX_STAGE; d += 1) {
+      const stA = getEndlessDarkStageConfig(d);
+      const stB = getEndlessDarkStageConfig(d);
+      if (d < ENDLESS_DARK_T2_START_DEPTH) {
+        if ((stA.tier2PackKinds?.length ?? 0) !== 0) t2ScheduleOk = false;
+      } else {
+        if (
+          !stA.tier2PackKinds ||
+          stA.tier2PackKinds.length === 0 ||
+          !stA.tier2PackLabel ||
+          stA.tier2PackKinds.join(',') !== (stB.tier2PackKinds ?? []).join(',')
+        ) {
+          t2ScheduleOk = false;
+        }
+      }
+    }
+
+    // All 4 Void archetypes registered + progression handoff act4-4 -> dark-1
+    const voidKinds = ['void_sphynx', 'void_maine_coon', 'void_tuxedo', 'boss_nyx_void'] as const;
+    const registryOk = voidKinds.every((k) => Boolean(ENEMY_ARCHETYPES[k]));
+    const handoffOk =
+      getNextStageConfig(getActConfig(4).stages[3]).id === 'dark-1' &&
+      !isEndlessDarkUnlocked(['act4-3']) &&
+      isEndlessDarkUnlocked(['act4-4']);
+
+    // Dev Dark Kits compile cleanly with 0 unused slots / 0 warnings
+    let devDarkKitsOk = true;
+    for (const d of [1, 15, 30, 50]) {
+      const kit = buildDevBTierKitForDarkDepth(d);
+      const plan = compileCastPlan(kit.weapons[0], kit.openSlots);
+      const unused = Object.values(plan.unusedSlots).filter(Boolean).length;
+      if (unused > 0 || plan.warnings.length > 0) devDarkKitsOk = false;
+    }
+
+    const ok = scalingOk && varianceOk && t2ScheduleOk && registryOk && handoffOk && devDarkKitsOk;
+    results.push({
+      name: 'v1.9.0 The Endless Dark (D-1..D-50 · Lv 41–90): Gentler Scaling, ±2 Drops, Fixed D-15+ T2 Packs & Void Roster',
+      passed: ok,
+      detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · T2HP=${t2Tabby60Hp}/${baseTabby60Hp} · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · VoidReg=${registryOk} · Handoff=${handoffOk} · DevKits=${devDarkKitsOk}`,
     });
   }
 

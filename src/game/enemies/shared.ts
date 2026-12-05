@@ -20,6 +20,7 @@ const BOSS_ENEMY_KINDS: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'boss_arachne',
   'boss_ignis',
   'boss_purrdition',
+  'boss_nyx_void',
 ]);
 
 /** Counts non-boss escort units currently alive alongside an Act Boss. */
@@ -171,7 +172,8 @@ export function rollFinaleDropLevel(
       e.level,
       kind,
       'boss',
-      isActBoss
+      isActBoss,
+      Boolean(world.activeStage.isEndlessDark)
     );
   }
   if (kind === 'weapon' || kind === 'relic') {
