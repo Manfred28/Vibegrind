@@ -1,17 +1,23 @@
 import {
   ArrowLeft,
   Bug,
+  CheckCircle2,
   Compass,
   Crosshair,
   Download,
+  PackageCheck,
   RotateCcw,
+  ShieldAlert,
   Sliders,
   Sparkles,
   Trash2,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
+import { BOUNTY_VARIANT_LABELS, MAX_ACTIVE_BOUNTIES } from '../game/bounties';
+import { CRAFT_ORB_META } from '../game/craftOrbs';
+import type { SortieDebriefBanner } from '../hooks/useWinghoundEngine';
 import {
   getActConfig,
   getEndlessDarkStageConfig,
@@ -85,6 +91,9 @@ interface CampaignMapProps {
   onDismissFarmingTip?: () => void;
   farmingRecommendation?: FarmingRecommendation | null;
   onDismissRecommendation?: () => void;
+  lastSortieDebrief?: SortieDebriefBanner | null;
+  stageLootCount?: number;
+  onDismissDebrief?: () => void;
 }
 
 export function CampaignMap({
@@ -126,6 +135,9 @@ export function CampaignMap({
   onDismissFarmingTip,
   farmingRecommendation = null,
   onDismissRecommendation,
+  lastSortieDebrief = null,
+  stageLootCount = 0,
+  onDismissDebrief,
 }: CampaignMapProps) {
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -590,6 +602,124 @@ export function CampaignMap({
             />
           </section>
         )}
+
+        {/* NON-BLOCKING POST-SORTIE DEBRIEF STRIP (replaces blocking summary modal) */}
+        {lastSortieDebrief && (() => {
+          const { outcome, stage, stats, bountyOutcome, unlockedAct, unlockedEndlessDark, conqueredEndlessDark } = lastSortieDebrief;
+          const isVictory = outcome === 'victory';
+          const bountyMeta = bountyOutcome ? BOUNTY_VARIANT_LABELS[bountyOutcome.variant] : null;
+          const earnedOrbs = bountyOutcome?.cleared
+            ? [...bountyOutcome.escrowOrbs, ...bountyOutcome.cacheOrbs]
+            : [];
+          const totalDrops = bountyOutcome?.cleared
+            ? bountyOutcome.escrowItems.length + bountyOutcome.cacheGear.length
+            : stageLootCount;
+
+          const headline = isVictory
+            ? bountyOutcome && bountyMeta
+              ? `${bountyMeta.title} Cleared · Escrow Released`
+              : conqueredEndlessDark
+                ? 'The Endless Dark Conquered!'
+                : unlockedEndlessDark
+                  ? 'Act 4 Cleared · The Endless Dark Unlocked!'
+                  : unlockedAct
+                    ? `Act ${stage.actNumber} Cleared · Act ${unlockedAct} Unlocked!`
+                    : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} Cleared`
+            : bountyOutcome && bountyMeta
+              ? `${bountyMeta.title} Failed · Escrow Forfeited`
+              : `Biplane Downed on ${stage.code} · Wave ${stats.waveReached}/${stage.totalWaves}`;
+
+          return (
+            <div
+              className={`rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35 ${
+                isVictory
+                  ? bountyOutcome
+                    ? 'bg-[#161124] border-purple-400/55'
+                    : 'bg-[#0F1B1A] border-emerald-400/50'
+                  : 'bg-[#1D1116] border-rose-500/50'
+              }`}
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs sm:text-sm">
+                  {bountyOutcome ? (
+                    <BountySealIcon variant={bountyOutcome.variant} className="w-4 h-4 shrink-0" />
+                  ) : isVictory ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4 text-rose-300 shrink-0" />
+                  )}
+                  <span
+                    className={`font-display font-bold ${
+                      isVictory
+                        ? bountyOutcome
+                          ? 'text-purple-200'
+                          : 'text-emerald-200'
+                        : 'text-rose-200'
+                    }`}
+                  >
+                    {headline}
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
+                    {stage.name} · {(stats.durationSec ?? 0).toFixed(1)}s · {stats.kills} kills
+                  </span>
+                  {totalDrops > 0 && (
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-emerald-300">
+                      <PackageCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>{totalDrops} drop{totalDrops === 1 ? '' : 's'} kept</span>
+                    </span>
+                  )}
+                  {bountyOutcome?.cleared && bountyOutcome.escrowScrip > 0 && (
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#FDE047]">
+                      <BrassScripIcon size={12} />
+                      <span>+{bountyOutcome.escrowScrip.toLocaleString()}</span>
+                    </span>
+                  )}
+                </div>
+
+                {earnedOrbs.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-[#9AA5B8]">Craft Orbs Secured:</span>
+                    {earnedOrbs.map((orbId, idx) => {
+                      const orbMeta = CRAFT_ORB_META[orbId];
+                      return (
+                        <span
+                          key={`${orbId}-${idx}`}
+                          className={`inline-flex items-center gap-1 font-semibold ${orbMeta.textClass}`}
+                        >
+                          <CraftOrbIcon orbId={orbId} className="w-3.5 h-3.5 shrink-0" />
+                          <span>{orbMeta.name}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {(totalDrops > 0 || earnedOrbs.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={onOpenHangar}
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A2232] hover:bg-[#232E44] border border-[#D4A048]/55 text-xs font-semibold text-[#F4EFE6] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Wrench className="w-3.5 h-3.5 text-[#D4A048]" />
+                    <span>Hangar</span>
+                  </button>
+                )}
+                {onDismissDebrief && (
+                  <button
+                    type="button"
+                    onClick={onDismissDebrief}
+                    aria-label="Dismiss debrief"
+                    className="min-h-[34px] px-2 py-1 rounded-lg bg-[#161C29] hover:bg-[#212A3D] border border-[#2C364C] text-xs text-[#9AA5B8] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* TARGETED FARMING SIGNPOSTING (shown after Boss/Miniboss wall or when visibly behind Act curve) */}
         {farmingRecommendation && (

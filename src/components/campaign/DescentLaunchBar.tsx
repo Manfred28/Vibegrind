@@ -53,10 +53,10 @@ export function DescentLaunchBar({
 
   const bountyCtaClass =
     activeBounty?.variant === 'baron_ambush'
-      ? 'bg-amber-500 hover:bg-amber-400 text-[#0B111E] border border-yellow-200/70'
+      ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/70'
       : activeBounty?.variant === 'double_boss'
-        ? 'bg-purple-500 hover:bg-purple-400 text-[#0B0A16] border border-purple-200/70'
-        : 'bg-rose-600 hover:bg-rose-500 text-[#FFFBEB] border border-amber-300/60';
+        ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-400/70'
+        : 'bg-rose-600/25 hover:bg-rose-600/35 text-rose-100 border border-rose-400/70';
 
   return (
     <div
@@ -66,7 +66,7 @@ export function DescentLaunchBar({
           : 'bg-[#0D111A]/96 border-[#C49A52]/45'
       }`}
     >
-      {/* Left: Selected Stage Identity + Minimal Bounty Stakes OR Drop Bonus Hint */}
+      {/* Left: Selected Stage Briefing + Drop Bonus / Bounty Stakes */}
       <div className="min-w-0 flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
           {activeBounty && bountyMeta && (
@@ -147,12 +147,12 @@ export function DescentLaunchBar({
         )}
       </div>
 
-      {/* Right: Compact Loadout Snapshot + Launch / Bounty CTA */}
+      {/* Right: Compact Loadout Snapshot + Secondary Quick-Launch */}
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3 shrink-0">
-        <div className="hidden lg:flex flex-col items-end text-[11px] leading-tight pr-3 border-r border-[#253044]">
+        <div className="flex flex-col items-start md:items-end text-[11px] leading-tight md:pr-3 md:border-r md:border-[#253044]">
           <div className="flex items-center gap-1.5">
             <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={18} />
-            <span className={`font-semibold max-w-[155px] truncate ${weaponMeta.textClass}`}>
+            <span className={`font-semibold max-w-[165px] truncate ${weaponMeta.textClass}`}>
               {equippedWeapon.name}
             </span>
             <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
@@ -171,42 +171,32 @@ export function DescentLaunchBar({
           <button
             type="button"
             onClick={() => onLaunchStage(selectedStage)}
-            className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/50 whitespace-nowrap shrink-0 ${bountyCtaClass}`}
+            className={`min-h-[40px] px-4 py-2 rounded-lg font-semibold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${bountyCtaClass}`}
           >
             <BountySealIcon
               variant={activeBounty.variant}
               className="w-4 h-4 shrink-0"
             />
-            <span>Launch Bounty</span>
+            <span>Start Bounty</span>
           </button>
         ) : selectedUnlocked ? (
           <button
             type="button"
             onClick={() => onLaunchStage(selectedStage)}
-            title={`${selectedCleared ? 'Repeat' : 'Launch'} ${selectedStage.isEndlessDark ? 'Depth' : 'Stage'} ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
-            className={`min-h-[44px] w-full sm:w-auto px-5 py-2.5 rounded-lg font-semibold text-sm tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-lg shadow-black/40 whitespace-nowrap shrink-0 ${layout.ctaButtonClass}`}
+            title={`${selectedCleared ? 'Start' : 'Start'} ${selectedStage.isEndlessDark ? 'Depth' : 'Stage'} ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
+            className="min-h-[40px] px-4 py-2 rounded-lg bg-[#161E2E] hover:bg-[#1F2A40] border border-[#C69E5A]/50 hover:border-[#F5B041] text-[#F4EFE6] font-semibold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {selectedCleared ? (
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-3.5 h-3.5 text-[#F5B041]" />
             ) : (
-              <Play className="w-4 h-4 fill-current" />
+              <Play className="w-3.5 h-3.5 fill-current text-[#F5B041]" />
             )}
             <span>
-              {selectedCleared
-                ? `Repeat ${selectedStage.code}`
-                : `Launch ${selectedStage.code}`}
-            </span>
-            <span className="ml-0.5 pl-2 border-l border-[#0B111E]/25 inline-flex items-center gap-0.5 text-xs font-mono-tabular font-bold">
-              <span>+</span>
-              <ItemTypeIcon
-                type={selectedStage.dropBias}
-                className="w-3.5 h-3.5"
-                inheritColor
-              />
+              Start {selectedStage.code}
             </span>
           </button>
         ) : (
-          <div className="min-h-[44px] w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-2 whitespace-nowrap shrink-0">
+          <div className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#121824] border border-[#283246] text-xs text-[#9AA5B8] flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0">
             <Lock className="w-3.5 h-3.5 shrink-0" />
             <span>Clear previous stage to unlock</span>
           </div>
@@ -224,6 +214,7 @@ export interface DescentMobileStageGridProps {
   selectedStageId: string;
   bountyByStageId?: Map<string, BountyContract>;
   onSelectStage: (stageId: string) => void;
+  onLaunchStage: (stage: StageConfig) => void;
 }
 
 export function DescentMobileStageGrid({
@@ -234,6 +225,7 @@ export function DescentMobileStageGrid({
   selectedStageId,
   bountyByStageId,
   onSelectStage,
+  onLaunchStage,
 }: DescentMobileStageGridProps) {
   return (
     <div className="grid grid-cols-2 gap-2 sm:hidden">
@@ -246,58 +238,90 @@ export function DescentMobileStageGrid({
         const cleared = clearedStageIds.includes(stage.id);
         const isSelected = stage.id === selectedStageId;
         const bounty = bountyByStageId?.get(stage.id) ?? null;
+
+        const bountyBtnClass =
+          bounty?.variant === 'baron_ambush'
+            ? 'bg-amber-500 hover:bg-amber-400 text-[#0B111E]'
+            : bounty?.variant === 'double_boss'
+              ? 'bg-purple-500 hover:bg-purple-400 text-[#0B0A16]'
+              : 'bg-rose-600 hover:bg-rose-500 text-[#FFFBEB]';
+
         return (
-          <button
-            key={`mob-${stage.id}`}
-            type="button"
-            onClick={() => onSelectStage(stage.id)}
-            className={`text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
-              bounty
-                ? isSelected
-                  ? 'bg-[#22111D] border-rose-400 ring-2 ring-rose-500/45'
-                  : 'bg-[#190F18] border-rose-500/70'
-                : isSelected
-                  ? `${layout.activeBgClass} ${layout.activeBorderClass}`
-                  : unlocked
-                    ? 'bg-[#121824] border-[#293448]'
-                    : 'bg-[#0E131D] border-[#1F2636] opacity-70'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1 text-[11px]">
-              <span className="font-mono-tabular font-bold text-[#C8BCA6] inline-flex items-center gap-1">
-                {bounty && (
-                  <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
+          <div key={`mob-${stage.id}`} className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSelectStage(stage.id)}
+              className={`w-full text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
+                bounty
+                  ? isSelected
+                    ? 'bg-[#22111D] border-rose-400 ring-2 ring-rose-500/45'
+                    : 'bg-[#190F18] border-rose-500/70'
+                  : isSelected
+                    ? `${layout.activeBgClass} ${layout.activeBorderClass}`
+                    : unlocked
+                      ? 'bg-[#121824] border-[#293448]'
+                      : 'bg-[#0E131D] border-[#1F2636] opacity-70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 text-[11px]">
+                <span className="font-mono-tabular font-bold text-[#C8BCA6] inline-flex items-center gap-1">
+                  {bounty && (
+                    <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{stage.code}</span>
+                </span>
+                {bounty ? (
+                  <span className="font-mono-tabular text-[10px] font-bold text-rose-300">
+                    BOUNTY
+                  </span>
+                ) : (
+                  <span
+                    className={`inline-flex items-center gap-0.5 font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                  >
+                    <span>+</span>
+                    <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
+                  </span>
                 )}
-                <span>{stage.code}</span>
-              </span>
-              {bounty ? (
-                <span className="font-mono-tabular text-[10px] font-bold text-rose-300">
-                  BOUNTY
+              </div>
+              <div className="font-display text-xs font-bold text-[#F4EFE6] truncate mt-0.5">
+                {stage.name}
+              </div>
+              <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
+                <span className="truncate">
+                  {bounty ? BOUNTY_VARIANT_LABELS[bounty.variant].title : stage.dropBiasLabel}
                 </span>
-              ) : (
-                <span
-                  className={`inline-flex items-center gap-0.5 font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                <span>
+                  {bounty ? '1 Try' : cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}
+                </span>
+              </div>
+            </button>
+
+            {isSelected && (
+              unlocked ? (
+                <button
+                  type="button"
+                  onClick={() => onLaunchStage(stage)}
+                  className={`min-h-[40px] w-full px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-black/50 transition-colors cursor-pointer whitespace-nowrap ${
+                    bounty ? bountyBtnClass : layout.ctaButtonClass
+                  }`}
                 >
-                  <span>+</span>
-                  <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
-                </span>
-              )}
-            </div>
-            <div className="font-display text-xs font-bold text-[#F4EFE6] truncate mt-0.5">
-              {stage.name}
-            </div>
-            <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
-              <span className="truncate">
-                {bounty ? BOUNTY_VARIANT_LABELS[bounty.variant].title : stage.dropBiasLabel}
-              </span>
-              <span>
-                {bounty ? '1 Try' : cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}
-              </span>
-            </div>
-          </button>
+                  {bounty ? (
+                    <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                  )}
+                  <span>{bounty ? 'Start Bounty' : 'Start'}</span>
+                </button>
+              ) : (
+                <div className="min-h-[36px] w-full px-2.5 py-1 rounded-lg bg-[#0F1420] border border-[#263044] text-[11px] text-[#8E9BB0] flex items-center justify-center gap-1.5">
+                  <Lock className="w-3 h-3 shrink-0" />
+                  <span>Locked</span>
+                </div>
+              )
+            )}
+          </div>
         );
       })}
     </div>
   );
 }
-

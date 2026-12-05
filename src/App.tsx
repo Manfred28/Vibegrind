@@ -230,17 +230,6 @@ export default function App() {
     run.openHangarMidRun();
   }, [run]);
 
-  const handleLaunchFarmStage = useCallback(
-    (farmStage: StageConfig) => {
-      if (!farmStage.isEndlessDark && farmStage.actNumber !== loadout.selectedAct) {
-        loadout.selectAct(farmStage.actNumber);
-      }
-      loadout.selectStage(farmStage.id);
-      run.launchStage(farmStage);
-    },
-    [loadout, run]
-  );
-
   const handleDevFightBoss = useCallback(
     (actNumber: number, equipActBuild: boolean) => {
       const bossStage = getStageConfig(actNumber, 4);
@@ -301,40 +290,6 @@ export default function App() {
     },
     [loadout]
   );
-
-  const defeatFarmingRecommendation = useMemo(() => {
-    if (run.phase !== 'GAME_OVER') return null;
-    return computeFarmingRecommendation({
-      targetStage: run.activeStage,
-      highestUnlockedAct: loadout.highestUnlockedAct,
-      clearedStageIds: loadout.clearedStageIds,
-      equippedWeapon: loadout.equippedWeapon,
-      openSlots: loadout.openSlots,
-      castPlan: loadout.castPlan,
-      defenseGrid: loadout.defenseGrid,
-      defenseProfile: loadout.defenseProfile,
-      lastDefeatStats: recentDefeat ?? {
-        stageId: run.activeStage.id,
-        waveReached: run.endStats.waveReached,
-        totalWaves: run.activeStage.totalWaves,
-        damageTakenHull: run.endStats.damageTakenHull ?? 0,
-        hitsTaken: run.endStats.hitsTaken ?? 0,
-        durationSec: run.endStats.durationSec ?? 0,
-      },
-    });
-  }, [
-    loadout.castPlan,
-    loadout.clearedStageIds,
-    loadout.defenseGrid,
-    loadout.defenseProfile,
-    loadout.equippedWeapon,
-    loadout.highestUnlockedAct,
-    loadout.openSlots,
-    recentDefeat,
-    run.activeStage,
-    run.endStats,
-    run.phase,
-  ]);
 
   const mapFarmingRecommendation = useMemo(() => {
     if (run.phase !== 'CAMPAIGN_MAP') return null;
@@ -488,14 +443,17 @@ export default function App() {
             onReturnTitle={run.returnTitle}
             onResetCampaign={() => {
               loadout.resetCampaign();
+              run.dismissSortieDebrief();
               setRecentDefeat(null);
             }}
             onDevJumpAct={(actNum) => {
               loadout.applyDevActJump(actNum);
+              run.dismissSortieDebrief();
               setRecentDefeat(null);
             }}
             onDevJumpDark={(depth) => {
               loadout.applyDevDarkJump(depth);
+              run.dismissSortieDebrief();
               setRecentDefeat(null);
             }}
             onDevFightBoss={handleDevFightBoss}
@@ -521,6 +479,9 @@ export default function App() {
                     )
                 : undefined
             }
+            lastSortieDebrief={run.lastSortieDebrief}
+            stageLootCount={loadout.stageLootLog.length}
+            onDismissDebrief={run.dismissSortieDebrief}
           />
         </div>
       )}
@@ -655,15 +616,11 @@ export default function App() {
         />
       )}
 
-      {/* Pause, Stage Cleared, and Shot Down Modals */}
-      {(run.phase === 'PAUSED' ||
-        run.phase === 'VICTORY' ||
-        run.phase === 'GAME_OVER') && (
+      {/* Pause Modal */}
+      {run.phase === 'PAUSED' && (
         <EndModal
-          variant={run.phase}
           stage={run.activeStage}
           stats={run.endStats}
-          stageLoot={loadout.stageLootLog}
           visualSettings={visualSettings}
           onToggleProjectileOutlines={toggleProjectileOutlines}
           onChangePlayerOpacity={changePlayerOpacity}
@@ -673,33 +630,17 @@ export default function App() {
           onToggleMusicMute={toggleMusicMute}
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
-          onResume={run.phase === 'PAUSED' ? run.togglePause : undefined}
-          onNextStage={
-            run.phase === 'VICTORY' ? run.launchNextStage : undefined
-          }
-          onOpenHangar={() =>
-            run.openHangarFromEnd(
-              run.phase === 'VICTORY' ? 'victory' : 'game_over'
-            )
-          }
-          onRetryStage={run.retryActiveStage}
+          onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
-          onExportStatsMd={playtestLog.exportMarkdown}
-          onExportStatsJson={playtestLog.exportJson}
-          playtestRecordCount={playtestLog.recordCount}
-          showFarmingTip={showFarmingTip}
-          onDismissFarmingTip={dismissFarmingTip}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-          farmingRecommendation={defeatFarmingRecommendation}
-          onLaunchFarmStage={handleLaunchFarmStage}
           isBountyRun={Boolean(run.hud.bountyInfo)}
         />
       )}
 
-      {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly on Stage Victory */}
-      {run.phase === 'VICTORY' && run.activeChatter && (
+      {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly when returning to Map after Boss Clear */}
+      {run.phase === 'CAMPAIGN_MAP' && run.activeChatter && (
         <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-24px)] sm:max-w-[412px]">
           <RadioChatterOverlay
             chatter={run.activeChatter}

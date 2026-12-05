@@ -14,7 +14,7 @@ import {
   rollBountyDropItemLevel,
 } from '../game/bounties';
 import {
-  getNextStageConfig,
+  ENDLESS_DARK_MAX_STAGE,
   getStageById,
   getStageConfig,
   pickDropCategoryForBias,
@@ -175,6 +175,16 @@ export interface UseWinghoundEngineParams {
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
 
+export interface SortieDebriefBanner {
+  outcome: 'victory' | 'defeat';
+  stage: StageConfig;
+  stats: RunStats;
+  bountyOutcome?: BountyOutcomeSummary;
+  unlockedAct?: number;
+  unlockedEndlessDark?: boolean;
+  conqueredEndlessDark?: boolean;
+}
+
 interface ActiveBountyEscrowSession {
   contract: BountyContract;
   scaling: BountyRunScaling;
@@ -231,9 +241,9 @@ export function useWinghoundEngine({
   const [activeStage, setActiveStage] = useState<StageConfig>(() =>
     getStageById(selectedStageId)
   );
-  const [hangarOrigin, setHangarOrigin] = useState<
-    'campaign_map' | 'playing' | 'victory' | 'game_over'
-  >('campaign_map');
+  const [hangarOrigin, setHangarOrigin] = useState<'campaign_map' | 'playing'>(
+    'campaign_map'
+  );
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
@@ -245,6 +255,8 @@ export function useWinghoundEngine({
   const [touchFocus, setTouchFocus] = useState<boolean>(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
+  const [lastSortieDebrief, setLastSortieDebrief] =
+    useState<SortieDebriefBanner | null>(null);
   const [toasts, setToasts] = useState<PickupToast[]>([]);
   const [bazaarSession, setBazaarSession] = useState<BazaarSession | null>(null);
 
@@ -301,7 +313,7 @@ export function useWinghoundEngine({
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
-    isTicking: phase === 'PLAYING' || phase === 'VICTORY',
+    isTicking: phase === 'PLAYING' || phase === 'CAMPAIGN_MAP',
   });
   const enqueueChatterRef = useRef(radio.enqueueChatter);
   enqueueChatterRef.current = radio.enqueueChatter;
@@ -385,12 +397,7 @@ export function useWinghoundEngine({
         act === 1 ? 'act1' : act === 2 ? 'act2' : act === 3 ? 'act3' : 'act4';
     }
     soundEngine.setMusicTrack(track);
-    soundEngine.setMusicDuck(
-      phase === 'PAUSED' ||
-        phase === 'HANGAR' ||
-        phase === 'VICTORY' ||
-        phase === 'GAME_OVER'
-    );
+    soundEngine.setMusicDuck(phase === 'PAUSED' || phase === 'HANGAR');
   }, [activeStage.actNumber, activeStage.isEndlessDark, isBossActive, phase]);
 
   // Mount isolated Canvas engine once
@@ -594,7 +601,14 @@ export function useWinghoundEngine({
 
         setEndStats(finalStats);
         recordHighScores(finalStats);
-        setPhase('GAME_OVER');
+        engine.setPaused(true);
+        setLastSortieDebrief({
+          outcome: 'defeat',
+          stage: activeStageRef.current,
+          stats: finalStats,
+          bountyOutcome: finalStats.bountyOutcome,
+        });
+        setPhase('CAMPAIGN_MAP');
       },
       onVictoryReady: (stats) => {
         // Stage cleared: record progression and unlock next stage/Act
@@ -713,10 +727,36 @@ export function useWinghoundEngine({
           setSortieMode('open_bench');
         }
 
-        recordStageClearRef.current(activeStageRef.current, finalStats);
+        const clearedStage = activeStageRef.current;
+        recordStageClearRef.current(clearedStage, finalStats);
         setEndStats(finalStats);
         recordHighScores(finalStats);
-        setPhase('VICTORY');
+        engine.setPaused(true);
+
+        const unlockedAct =
+          clearedStage.isBossStage &&
+          !clearedStage.isEndlessDark &&
+          clearedStage.actNumber < 4
+            ? clearedStage.actNumber + 1
+            : undefined;
+        const unlockedEndlessDark =
+          clearedStage.isBossStage &&
+          !clearedStage.isEndlessDark &&
+          clearedStage.actNumber === 4;
+        const conqueredEndlessDark =
+          Boolean(clearedStage.isEndlessDark) &&
+          clearedStage.endlessDepth === ENDLESS_DARK_MAX_STAGE;
+
+        setLastSortieDebrief({
+          outcome: 'victory',
+          stage: clearedStage,
+          stats: finalStats,
+          bountyOutcome: finalStats.bountyOutcome,
+          unlockedAct,
+          unlockedEndlessDark,
+          conqueredEndlessDark,
+        });
+        setPhase('CAMPAIGN_MAP');
       },
       onBaronSpawned: () => {
         const res = getBaronFlightChatter('arrival', seenChatterIdsRef.current);
@@ -860,6 +900,7 @@ export function useWinghoundEngine({
       clearChatterRef.current();
       exceptionalDropQuippedRef.current = false;
       setBazaarSession(null);
+      setLastSortieDebrief(null);
       setActiveStage(stage);
       setToasts([]);
       setTouchFocus(false);
@@ -968,16 +1009,9 @@ export function useWinghoundEngine({
     ]
   );
 
-  const launchNextStage = useCallback(() => {
-    const next = getNextStageConfig(activeStage);
-    launchStage(next);
-  }, [activeStage, launchStage]);
-
-  const retryActiveStage = useCallback(() => {
-    launchStage(activeStage, {
-      startAtFinaleWave: activeStartAtFinaleRef.current,
-    });
-  }, [activeStage, launchStage]);
+  const dismissSortieDebrief = useCallback(() => {
+    setLastSortieDebrief(null);
+  }, []);
 
   const openHangarFromMap = useCallback(() => {
     soundEngine.unlock();
@@ -992,24 +1026,7 @@ export function useWinghoundEngine({
     engineRef.current?.setPaused(true);
   }, []);
 
-  const openHangarFromEnd = useCallback(
-    (origin: 'victory' | 'game_over') => {
-      setHangarOrigin(origin);
-      setPhase('HANGAR');
-      engineRef.current?.setPaused(true);
-    },
-    []
-  );
-
   const closeHangar = useCallback(() => {
-    if (hangarOrigin === 'victory') {
-      setPhase('VICTORY');
-      return;
-    }
-    if (hangarOrigin === 'game_over') {
-      setPhase('GAME_OVER');
-      return;
-    }
     if (hangarOrigin === 'campaign_map') {
       setPhase('CAMPAIGN_MAP');
       return;
@@ -1059,6 +1076,7 @@ export function useWinghoundEngine({
     cancelPendingActIntro();
     clearChatterRef.current();
     setBazaarSession(null);
+    setLastSortieDebrief(null);
     engineRef.current?.setPaused(true);
     setPhase('CAMPAIGN_MAP');
   }, [cancelPendingActIntro, phase]);
@@ -1161,6 +1179,7 @@ export function useWinghoundEngine({
     cancelPendingActIntro();
     clearChatterRef.current();
     setBazaarSession(null);
+    setLastSortieDebrief(null);
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
   }, [cancelPendingActIntro]);
@@ -1193,6 +1212,9 @@ export function useWinghoundEngine({
         if (e.code === 'Tab' || e.code === 'KeyE') {
           e.preventDefault();
           openHangarFromMap();
+        } else if (e.code === 'KeyX' && radio.activeChatter) {
+          e.preventDefault();
+          radio.dismissChatter();
         } else if (e.code === 'Escape') {
           e.preventDefault();
           returnTitle();
@@ -1254,13 +1276,6 @@ export function useWinghoundEngine({
         }
         return;
       }
-
-      if (phase === 'VICTORY') {
-        if (e.code === 'KeyX' && radio.activeChatter) {
-          e.preventDefault();
-          radio.dismissChatter();
-        }
-      }
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -1286,11 +1301,9 @@ export function useWinghoundEngine({
   const hangarModalMode: 'preflight' | 'mid_run_open' | 'mid_run_locked' =
     phase === 'PREFLIGHT'
       ? 'preflight'
-      : hangarOrigin === 'victory' || hangarOrigin === 'game_over'
-        ? 'mid_run_open'
-        : sortieMode === 'locked_loadout'
-          ? 'mid_run_locked'
-          : 'mid_run_open';
+      : sortieMode === 'locked_loadout'
+        ? 'mid_run_locked'
+        : 'mid_run_open';
 
   // Ensure initial stage matches selectedStageId if campaign was reset/dev-jumped while on map
   const currentSelectedStage = getStageById(selectedStageId) ?? getStageConfig(1, 1);
@@ -1308,17 +1321,16 @@ export function useWinghoundEngine({
     touchFocus,
     hud,
     endStats,
+    lastSortieDebrief,
+    dismissSortieDebrief,
     toasts,
     bazaarSession,
     activeChatter: radio.activeChatter,
     dismissChatter: radio.dismissChatter,
     openCampaignMap,
     launchStage,
-    launchNextStage,
-    retryActiveStage,
     openHangarFromMap,
     openHangarMidRun,
-    openHangarFromEnd,
     closeHangar,
     openBazaar,
     closeBazaar,
