@@ -197,15 +197,23 @@ export function CampaignMap({
 
   return (
     <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
-      {/* Subtle painted Act / Endless Dark biome backdrop under a deep WCAG-safe scrim */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <img
-          src={BIOME_BACKGROUND_URLS[activeBiomeId]}
-          alt=""
-          aria-hidden="true"
-          className="w-full h-full object-cover opacity-18 scale-105"
+      {/* Subtle painted Act biome backdrop under a deep WCAG-safe scrim (Endless Dark stays pure minimalist obsidian) */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#04050A]">
+        {!isVoidBiome && (
+          <img
+            src={BIOME_BACKGROUND_URLS[activeBiomeId]}
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-cover opacity-18 scale-105"
+          />
+        )}
+        <div
+          className={`absolute inset-0 bg-gradient-to-b ${
+            isVoidBiome
+              ? 'from-[#04050A] via-[#05060C] to-[#020206]'
+              : 'from-[#090E1A]/82 via-[#090E1A]/86 to-[#090E1A]/95'
+          }`}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#090E1A]/82 via-[#090E1A]/86 to-[#090E1A]/95" />
       </div>
 
       {/* Subtle biome atmospheric wash */}
@@ -213,7 +221,7 @@ export function CampaignMap({
         className="pointer-events-none fixed inset-0"
         style={{
           background: isVoidBiome
-            ? 'radial-gradient(ellipse at 50% -10%, rgba(129, 140, 248, 0.16), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(212, 160, 72, 0.08), transparent 48%)'
+            ? 'radial-gradient(ellipse at 50% -10%, rgba(148, 163, 214, 0.08), transparent 55%), radial-gradient(ellipse at 85% 95%, rgba(216, 178, 108, 0.045), transparent 48%)'
             : isCavernAct
               ? 'radial-gradient(ellipse at 50% -10%, rgba(168, 85, 247, 0.14), transparent 58%), radial-gradient(ellipse at 85% 95%, rgba(56, 189, 248, 0.06), transparent 48%)'
               : isVolcanicAct

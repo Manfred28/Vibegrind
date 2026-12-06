@@ -198,7 +198,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     anchorX: 11.2,
     abyssWash:
       'radial-gradient(ellipse at 52% 45%, rgba(99, 102, 241, 0.10) 0%, rgba(7, 10, 22, 0.36) 72%, rgba(6, 8, 17, 0.62) 100%)',
-    seamBgHex: '#070A16',
+    seamBgHex: '#04050B',
     strokeHex: '#A5B4FC',
     strokeSoftHex: 'rgba(165, 180, 252, 0.34)',
     arrowId: 'descent-arrow-dark-1',
@@ -224,7 +224,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     anchorX: 12.2,
     abyssWash:
       'radial-gradient(ellipse at 50% 48%, rgba(168, 85, 247, 0.11) 0%, rgba(8, 9, 22, 0.40) 72%, rgba(6, 7, 16, 0.66) 100%)',
-    seamBgHex: '#070815',
+    seamBgHex: '#03040A',
     strokeHex: '#C084FC',
     strokeSoftHex: 'rgba(192, 132, 252, 0.34)',
     arrowId: 'descent-arrow-dark-2',
@@ -250,7 +250,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     anchorX: 11.2,
     abyssWash:
       'radial-gradient(ellipse at 50% 52%, rgba(20, 184, 166, 0.10) 0%, rgba(6, 12, 19, 0.42) 72%, rgba(5, 8, 15, 0.68) 100%)',
-    seamBgHex: '#050912',
+    seamBgHex: '#030409',
     strokeHex: '#5EEAD4',
     strokeSoftHex: 'rgba(94, 234, 212, 0.34)',
     arrowId: 'descent-arrow-dark-3',
@@ -276,7 +276,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     anchorX: 12.2,
     abyssWash:
       'radial-gradient(ellipse at 50% 50%, rgba(217, 70, 239, 0.09) 0%, rgba(10, 7, 18, 0.44) 72%, rgba(5, 5, 13, 0.72) 100%)',
-    seamBgHex: '#060612',
+    seamBgHex: '#020207',
     strokeHex: '#E879F9',
     strokeSoftHex: 'rgba(232, 121, 249, 0.34)',
     arrowId: 'descent-arrow-dark-4',
@@ -302,7 +302,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     anchorX: 11.2,
     abyssWash:
       'radial-gradient(ellipse at 50% 48%, rgba(212, 160, 72, 0.10) 0%, rgba(7, 6, 16, 0.44) 70%, rgba(4, 4, 11, 0.78) 100%)',
-    seamBgHex: '#04040C',
+    seamBgHex: '#010104',
     strokeHex: '#F5B041',
     strokeSoftHex: 'rgba(245, 176, 65, 0.36)',
     arrowId: 'descent-arrow-dark-5',

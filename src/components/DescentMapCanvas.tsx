@@ -48,6 +48,7 @@ import {
   toSvgX,
   toSvgY,
 } from './campaign/descentMapLayout';
+import { EldritchMawStratumBackdrop } from './campaign/EldritchMawMapBackdrop';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 
 interface DescentMapCanvasProps {
@@ -1165,18 +1166,16 @@ export function DescentMapCanvas({
 
           {/* ================= SEAMLESS ILLUSTRATED ABYSSAL EXTENSION: THE ENDLESS DARK ================= */}
           {!darkUnlocked ? (
-            /* Sealed Abyssal Floor directly beneath Act 4 before 4-4 is cleared */
-            <div className="relative bg-[#070A16] overflow-hidden">
-              <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-28">
-                <img
-                  src={getDarkStratumVisual(1).imageUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="w-full h-full object-cover object-top select-none"
-                  draggable={false}
-                />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#070A16]/90 via-[#070A16]/72 to-[#060812]/96" />
-              </div>
+            /* Sealed Minimalist Obsidian Rift directly beneath Act 4 before 4-4 is cleared */
+            <div className="relative bg-[#05060C] overflow-hidden">
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 110%, rgba(148, 163, 214, 0.08) 0%, rgba(5, 6, 12, 0.92) 64%, #04050A 100%)',
+                }}
+              />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#574147]/55 to-transparent" />
 
               <div className="relative z-10 px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -1255,40 +1254,16 @@ export function DescentMapCanvas({
                     }`}
                     style={{ backgroundColor: visual.seamBgHex }}
                   >
-                    {/* Illustrated Hand-Inked Cross-Section Abyssal Artwork */}
-                    <img
-                      src={visual.imageUrl}
-                      alt={`The Endless Dark Stratum ${meta.roman}: ${meta.name}`}
-                      draggable={false}
-                      className="pointer-events-none select-none absolute left-0 w-full object-cover"
-                      style={{
-                        height: `${visual.imageHeightPct}%`,
-                        bottom: `${visual.imageBottomPct}%`,
-                      }}
-                    />
+                    {/* Minimalist Obsidian Void -> Progressive Eldritch Maw Outline (10-level tiers I–V) */}
+                    <EldritchMawStratumBackdrop stratum={meta.stratum} hasRow2={hasRow2} />
 
-                    {/* Deepening Abyssal Atmospheric Wash */}
-                    <div
-                      className="pointer-events-none absolute inset-0"
-                      style={{ background: visual.abyssWash }}
-                    />
-
-                    {/* Top Seam Blend (feathers seamlessly into Act 4 or previous Abyssal Stratum) */}
-                    <div
-                      className="pointer-events-none absolute inset-x-0 top-0 h-10 z-10"
-                      style={{
-                        background: `linear-gradient(to bottom, ${visual.seamBgHex} 0%, rgba(7, 10, 22, 0) 100%)`,
-                      }}
-                    />
-
-                    {/* Bottom Seam Blend (feathers smoothly into next Stratum or Uncharted Abyss veil) */}
-                    {meta.stratum < 5 && (
+                    {/* Gentle top feather only on Stratum I to bridge Act 4's stone floor cleanly into the dark */}
+                    {meta.stratum === 1 && (
                       <div
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-12 z-10"
+                        className="pointer-events-none absolute inset-x-0 top-0 h-6 z-10"
                         style={{
-                          background: `linear-gradient(to top, ${
-                            nextGroupVisual ? nextGroupVisual.seamBgHex : '#050712'
-                          } 0%, rgba(5, 7, 18, 0) 100%)`,
+                          background:
+                            'linear-gradient(to bottom, rgba(12, 8, 10, 0.72) 0%, rgba(5, 6, 12, 0) 100%)',
                         }}
                       />
                     )}
