@@ -351,10 +351,10 @@ export function buildEndlessDarkLayoutForStratum(stratum: number): StratumLayout
 export const ENDLESS_DARK_LAYOUT: StratumLayout = buildEndlessDarkLayoutForStratum(1);
 
 /**
- * Unfurls The Endless Dark in crisp 5-stage bands (5, 10, 15, ... 50)
- * as the pilot clears deeper nodes so the map grows downwards naturally.
+ * Shows only currently available (unlocked) Endless Dark depths (1..50)
+ * so the furthest node on the chart is always the latest frontier stage.
  */
 export function getVisibleDarkStageCount(highestUnlockedDarkStage: number): number {
   if (highestUnlockedDarkStage <= 0) return 0;
-  return Math.min(50, Math.ceil(highestUnlockedDarkStage / 5) * 5);
+  return Math.min(50, Math.floor(highestUnlockedDarkStage));
 }

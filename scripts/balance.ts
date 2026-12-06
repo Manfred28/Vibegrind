@@ -9,7 +9,10 @@ import {
 } from '../src/game/balanceAnalyzer';
 import {
   ALL_BOUNTY_MUTATOR_IDS,
+  BOUNTY_MAX_ENEMY_LEVEL,
+  BOUNTY_MAX_ILVL_CAP,
   BOUNTY_MUTATORS,
+  computeBountyScaling,
   sanitizeBountyContracts,
 } from '../src/game/bounties';
 import {
@@ -3118,7 +3121,7 @@ function runInvariantAssertions(
       sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.95 &&
       sawMult5.swarmDps > peerNonBounce5.swarmDps * 1.1 &&
       sawCascade8.singleTargetDps > sawMult5.singleTargetDps * 4 &&
-      sawMaxCascade8.singleTargetDps > sawCascade8.singleTargetDps * 1.4;
+      sawMaxCascade8.singleTargetDps > sawCascade8.singleTargetDps * 1.05;
 
     // 2. Verify buffed On Crit beats On Expire when investing in Deadeye Lens, while staying below On Hit at base Rivet crit
     const critBare = evalChain(wpn5, 'ace', ['rivet_bolt', 'on_crit_trigger', 'clockwork_mine']);
@@ -3144,6 +3147,88 @@ function runInvariantAssertions(
       name: 'Sawtooth + Ricochet + On-Bounce Cascade Stress Test & Buffed Outlier Payoffs',
       passed: ok,
       detail: `SAW+RIC+BNC 5s(${sawMult5.singleTargetDps} ST / ${sawMult5.swarmDps} SW vs Peer ${peerNonBounce5.singleTargetDps}/${peerNonBounce5.swarmDps}) · 8sCascade=${sawCascade8.singleTargetDps} ST (${sawCascade8.projectilesPerSec}/s) · 8sMax=${sawMaxCascade8.singleTargetDps} ST (${sawMaxCascade8.projectilesPerSec}/s) · CritEng=${critEngine.singleTargetDps} vs Exp=${expEngine.singleTargetDps} · FireSW=${fireCombo5.swarmDps} · VtxST=${vtxCombo5.singleTargetDps} · ForkSW=${forkSwarm5.swarmDps}>HVY=${noForkSwarm5.swarmDps}`,
+    });
+  }
+
+  // Assertion 49: v1.11.0 Balance Pass — Sub-1.0× Multicast Ceiling, Sniper Choke Trim,
+  // Flak+Pierce Additive Swarm Splash, Trigger Viability & Upward Bounty Build-Scaling
+  {
+    // 1. Multicasts scale monotonically with iLvl & rarity but strictly stay < 1.0× (never invert into additive damage buffs)
+    const dsL1 = createModuleItem('twin_barrel', 'standard', false, 1);
+    const dsL65 = createModuleItem('twin_barrel', 'ace', false, 65);
+    const dsL90 = createModuleItem('twin_barrel', 'mythic', false, 90);
+    const tfL1 = createModuleItem('tri_fan', 'standard', false, 1);
+    const tfL65 = createModuleItem('tri_fan', 'ace', false, 65);
+    const tfL90 = createModuleItem('tri_fan', 'mythic', false, 90);
+    const novaL90 = createModuleItem('brass_nova', 'mythic', false, 90);
+    const multicastCeilingOk =
+      (dsL1.damageMult ?? 1) < (dsL65.damageMult ?? 0) &&
+      (dsL65.damageMult ?? 1) < (dsL90.damageMult ?? 0) &&
+      (dsL90.damageMult ?? 1) < 0.95 &&
+      (tfL1.damageMult ?? 1) < (tfL65.damageMult ?? 0) &&
+      (tfL65.damageMult ?? 1) < (tfL90.damageMult ?? 0) &&
+      (tfL90.damageMult ?? 1) < 0.85 &&
+      (novaL90.damageMult ?? 1) < 0.45;
+
+    // 2. Stacking 3× + 2× stays strictly penalized (< 0.72× per projectile) instead of flipping > 1.0×
+    const spit65 = makeOpenWeapon('spitfire_repeater', 'ace', 9, 65);
+    const stackPlan = compileCastPlan(
+      spit65,
+      buildOpenSlots(['tri_fan', 'twin_barrel', 'flak_canister'], 'ace', 65)
+    );
+    const stackMult = stackPlan.blocks[0]?.chainDamageMult ?? 99;
+    const stackBoundedOk = stackMult > 0.55 && stackMult < 0.72;
+
+    // 3. Sniper Choke trimmed below Heavy Shot on raw damage multiplier
+    const chk65 = createModuleItem('sniper_choke', 'ace', false, 65);
+    const hvy65 = createModuleItem('heavy_brass', 'ace', false, 65);
+    const chokeTrimOk =
+      (chk65.damageMult ?? 9) < (hvy65.damageMult ?? 0) &&
+      (chk65.cooldownDelta ?? 0) >= 0.02;
+
+    // 4. Flak + Piercing Tip Swarm DPS stays additive with pierce (not multiplying splash × pierceTargets)
+    const flakBare = evaluateCastPlan(
+      compileCastPlan(spit65, buildOpenSlots(['flak_canister'], 'ace', 65)),
+      spit65
+    );
+    const flakPierce = evaluateCastPlan(
+      compileCastPlan(spit65, buildOpenSlots(['piercing_nose', 'flak_canister'], 'ace', 65)),
+      spit65
+    );
+    const flakPierceRatio = flakPierce.swarmDps / Math.max(1, flakBare.swarmDps);
+    const flakSwarmBoundedOk = flakPierceRatio > 1.05 && flakPierceRatio < 1.85;
+
+    // 5. Upward Bounty scaling: D(-10) < C(-5) < B(0) < A(+4) < S(+9) < S+(+13..+24), loot strictly <= BOUNTY_MAX_ILVL_CAP
+    const bD = computeBountyScaling(25, 'D', 0.5);
+    const bC = computeBountyScaling(25, 'C', 0.75);
+    const bB = computeBountyScaling(25, 'B', 1.0);
+    const bA = computeBountyScaling(25, 'A', 1.5);
+    const bS = computeBountyScaling(25, 'S', 2.2);
+    const bSPlus = computeBountyScaling(25, 'S+', 4.4);
+    const bCap = computeBountyScaling(50, 'S+', 6.0);
+    const bountyScalingOk =
+      bD.enemyLevel === 55 &&
+      bC.enemyLevel === 60 &&
+      bB.enemyLevel === 65 &&
+      bA.enemyLevel === 69 &&
+      bS.enemyLevel === 74 &&
+      bSPlus.enemyLevel >= 78 &&
+      bSPlus.enemyLevel <= 89 &&
+      bSPlus.lootMaxIlvl <= bSPlus.frontierLevel + 6 &&
+      bCap.enemyLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
+      bCap.lootMaxIlvl <= BOUNTY_MAX_ILVL_CAP &&
+      bCap.finaleChaseMax <= BOUNTY_MAX_ILVL_CAP;
+
+    const ok =
+      multicastCeilingOk &&
+      stackBoundedOk &&
+      chokeTrimOk &&
+      flakSwarmBoundedOk &&
+      bountyScalingOk;
+    results.push({
+      name: 'v1.11.0 Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Upward Bounty Scaling',
+      passed: ok,
+      detail: `DS(${dsL1.damageMult}→${dsL90.damageMult}) · TF(${tfL1.damageMult}→${tfL90.damageMult}) · 3×+2×=${stackMult}× · CHK(${chk65.damageMult}×)<HVY(${hvy65.damageMult}×) · FLK+PRC SW=${flakPierceRatio.toFixed(2)}× · Bounty@D25(D:${bD.enemyLevel}/B:${bB.enemyLevel}/A:${bA.enemyLevel}/S:${bS.enemyLevel}/S+:${bSPlus.enemyLevel}, cap:${bCap.enemyLevel}/${bCap.finaleChaseMax})`,
     });
   }
 

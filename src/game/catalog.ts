@@ -384,12 +384,12 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Sniper Choke',
     shortCode: 'CHK',
-    summary: 'Tight Fan (0.42×) · +28% Spd · +26% Dmg',
-    cooldownDelta: 0.01,
+    summary: 'Tight Fan (0.42×) · +28% Spd · +20% Dmg',
+    cooldownDelta: 0.02,
     spreadAddDeg: -14,
     spreadMult: 0.42,
     speedMult: 1.28,
-    damageMult: 1.26,
+    damageMult: 1.2,
   },
   heavy_drift: {
     archetypeId: 'heavy_drift',
@@ -470,27 +470,27 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On Hit',
     shortCode: 'HIT→',
-    summary: 'Casts next shot on hit (0.90×)',
+    summary: 'Casts next shot on hit (0.94×)',
     cooldownDelta: 0.045,
     triggerEvent: 'onHit',
-    triggerDamageMult: 0.9,
+    triggerDamageMult: 0.94,
   },
   on_kill_trigger: {
     archetypeId: 'on_kill_trigger',
     kind: 'trigger',
     name: 'On Kill',
     shortCode: 'KIL→',
-    summary: '2× burst on any kill (2.15×, up to 3×/shot)',
+    summary: '2× burst on any kill (2.18×, up to 3×/shot)',
     cooldownDelta: 0.04,
     triggerEvent: 'onKill',
-    triggerDamageMult: 2.15,
+    triggerDamageMult: 2.18,
   },
   fuse_timer_trigger: {
     archetypeId: 'fuse_timer_trigger',
     kind: 'trigger',
     name: '0.45s Fuse',
     shortCode: 'T45→',
-    summary: 'Casts next shot after 0.45s (1.00×)',
+    summary: 'Casts next shot after 0.45s (1.0×)',
     cooldownDelta: 0.05,
     triggerEvent: 'onTimer',
     triggerDelay: 0.45,
@@ -822,14 +822,16 @@ export function createModuleItem(
   const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
   // Scale >=1 modifier damage multipliers upward, and scale multicast per-shot multipliers
-  // monotonically with iLvl & rarity so higher-iLvl Double Shot / Triple Fan / 6-Way Nova drops
-  // are genuinely exciting upgrades while keeping pure utility penalties (e.g. Piercing Tip 0.96×) intact.
+  // monotonically with iLvl & rarity toward a strict sub-1.0 ceiling so high-iLvl Double Shot /
+  // Triple Fan / 6-Way Nova drops remain exciting upgrades without ever flipping their per-shot
+  // penalty into an additive damage bonus.
   let scaledDamageMult: number | undefined;
   if (bp.damageMult !== undefined) {
     if (bp.kind === 'multicast') {
-      const multicastScale = Math.pow(totalScale, 0.2);
+      const ceiling = Math.min(0.95, bp.damageMult * 1.18);
+      const progress = 1 - Math.pow(Math.max(1, totalScale), -0.32);
       scaledDamageMult = Number(
-        Math.min(bp.damageMult * 1.68, bp.damageMult * multicastScale).toFixed(4)
+        (bp.damageMult + (ceiling - bp.damageMult) * progress).toFixed(4)
       );
     } else {
       scaledDamageMult =

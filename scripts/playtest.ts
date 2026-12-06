@@ -1875,20 +1875,14 @@ function makeDummyEnemy(
   };
 }
 
-function simulateParityRange(
-  moduleId: string,
+function simulateParityPlan(
+  castPlan: ReturnType<typeof compileCastPlan>,
   range: 'boss' | 'swarm',
   durationSec: number,
-  aimJitterDeg: number
+  aimJitterDeg: number,
+  swarmDummyHp = 220
 ): { liveDps: number; hitsPerShot: number; shots: number; hits: number; damage: number } {
   const world = createInitialWorldState();
-  const weapon = createWeaponItem('sopwith_rivet', 'standard', {
-    forcedSlots: 3,
-    forcedLockedSlots: {},
-    itemLevel: 1,
-  });
-  const mod = createModuleItem(moduleId, 'standard', false, 1);
-  const castPlan = compileCastPlan(weapon, { 0: mod });
   world.castPlan = castPlan;
   clearWorldPools(world);
   world.enemies = [];
@@ -1924,14 +1918,14 @@ function simulateParityRange(
     const a = swarmAnchors[slotIdx];
     const x = WORLD_W * 0.5 + a.ox + Math.sin(t * 1.05 + a.phase) * 34;
     const y = a.oy + Math.cos(t * 0.8 + a.phase) * 20;
-    const u = makeDummyEnemy(nextId++, 'tabby_scout', x, y, 22, 220);
+    const u = makeDummyEnemy(nextId++, 'tabby_scout', x, y, 22, swarmDummyHp);
     u.orbitDir = slotIdx;
     return u;
   };
 
   if (range === 'boss') {
     // Standardized boss drifting near top wall (y ≈ 110..146px) — exact live fight geometry
-    world.enemies.push(makeDummyEnemy(nextId++, 'boss_zeppelin', WORLD_W * 0.5, bossBaseY, 52, 10_000_000));
+    world.enemies.push(makeDummyEnemy(nextId++, 'boss_zeppelin', WORLD_W * 0.5, bossBaseY, 52, 50_000_000));
   } else {
     for (let i = 0; i < swarmAnchors.length; i += 1) {
       world.enemies.push(spawnSwarmSlot(i, 0));
@@ -2047,6 +2041,22 @@ function simulateParityRange(
   };
 }
 
+function simulateParityRange(
+  moduleId: string,
+  range: 'boss' | 'swarm',
+  durationSec: number,
+  aimJitterDeg: number
+): { liveDps: number; hitsPerShot: number; shots: number; hits: number; damage: number } {
+  const weapon = createWeaponItem('sopwith_rivet', 'standard', {
+    forcedSlots: 3,
+    forcedLockedSlots: {},
+    itemLevel: 1,
+  });
+  const mod = createModuleItem(moduleId, 'standard', false, 1);
+  const castPlan = compileCastPlan(weapon, { 0: mod });
+  return simulateParityPlan(castPlan, range, durationSec, aimJitterDeg, 220);
+}
+
 function median(values: number[]): number {
   if (values.length === 0) return 1;
   const sorted = [...values].sort((a, b) => a - b);
@@ -2141,6 +2151,101 @@ function runProjectileParityArena(opts: PlaytestCliOptions): void {
   lines.push(`**Parity Alerts**: ${alertCount} / ${rows.length} projectiles flagged.`);
   lines.push('');
 
+  // Endgame Modified-Combo 60Hz Parity Regressions (catches modifier interactions like Flak+Pierce double-hits
+  // and high-speed Gyro-Glaive wall-cull drift that bare iLvl 1 single-module tests cannot observe).
+  const endgameCombos: Array<{
+    label: string;
+    weaponId: string;
+    itemLevel: number;
+    rarity: Rarity;
+    mods: string[];
+    maxBossDriftPct: number;
+    minBossHitsPerShot: number;
+  }> = [
+    {
+      label: 'Flak + Piercing Tip (Lv65 Ace)',
+      weaponId: 'spitfire_repeater',
+      itemLevel: 65,
+      rarity: 'ace',
+      mods: ['piercing_nose', 'flak_canister'],
+      maxBossDriftPct: 35,
+      minBossHitsPerShot: 0.85,
+    },
+    {
+      label: 'Gyro-Glaive + Speed Stack (Lv57 Ace)',
+      weaponId: 'spitfire_repeater',
+      itemLevel: 57,
+      rarity: 'ace',
+      mods: ['rapid_breech', 'sniper_choke', 'gyro_glaive'],
+      maxBossDriftPct: 35,
+      minBossHitsPerShot: 1.25,
+    },
+    {
+      label: 'Gyro-Glaive + Ricochet + Speed (Lv57 Ace)',
+      weaponId: 'spitfire_repeater',
+      itemLevel: 57,
+      rarity: 'ace',
+      mods: ['rapid_breech', 'ricochet_rim', 'sniper_choke', 'gyro_glaive'],
+      maxBossDriftPct: 35,
+      minBossHitsPerShot: 1.15,
+    },
+    {
+      label: 'Endgame 9s Choked Multicast Flak+Pierce (Lv65 Ace)',
+      weaponId: 'spitfire_repeater',
+      itemLevel: 65,
+      rarity: 'ace',
+      mods: [
+        'sniper_choke',
+        'rapid_breech',
+        'ricochet_rim',
+        'tri_fan',
+        'sniper_choke',
+        'deadeye_lens',
+        'twin_barrel',
+        'piercing_nose',
+        'flak_canister',
+      ],
+      maxBossDriftPct: 35,
+      minBossHitsPerShot: 0.8,
+    },
+  ];
+
+  lines.push('## Endgame Modified-Combo 60Hz Regressions');
+  lines.push('');
+  lines.push('| Combo | Static Boss | Live Boss | Boss Drift | Boss Hits/Shot | Status |');
+  lines.push('|---|---:|---:|---:|---:|---|');
+
+  let comboFailCount = 0;
+  for (const spec of endgameCombos) {
+    const comboWeapon = createWeaponItem(spec.weaponId, spec.rarity, {
+      forcedSlots: Math.max(3, spec.mods.length),
+      forcedLockedSlots: {},
+      itemLevel: spec.itemLevel,
+    });
+    const slots: Record<number, ReturnType<typeof createModuleItem>> = {};
+    spec.mods.forEach((mId, idx) => {
+      slots[idx] = createModuleItem(mId, spec.rarity, false, spec.itemLevel);
+    });
+    const comboPlan = compileCastPlan(comboWeapon, slots);
+    const comboEval = evaluateCastPlan(comboPlan, comboWeapon);
+    const bossSim = simulateParityPlan(comboPlan, 'boss', durationSec, jitterDeg, 50_000);
+    const bossDriftPct =
+      comboEval.singleTargetDps > 0
+        ? Math.round(((bossSim.liveDps - comboEval.singleTargetDps) / comboEval.singleTargetDps) * 100)
+        : 0;
+    const ok =
+      Math.abs(bossDriftPct) <= spec.maxBossDriftPct &&
+      bossSim.hitsPerShot >= spec.minBossHitsPerShot;
+    if (!ok) comboFailCount += 1;
+    const bDrift = `${bossDriftPct >= 0 ? '+' : ''}${bossDriftPct}%`;
+    lines.push(
+      `| **${spec.label}** | ${comboEval.singleTargetDps} | ${bossSim.liveDps} | ${bDrift} | ${bossSim.hitsPerShot.toFixed(2)} | ${ok ? 'PASS' : 'FAIL'} |`
+    );
+  }
+  lines.push('');
+  lines.push(`**Endgame Combo Regressions**: ${endgameCombos.length - comboFailCount} / ${endgameCombos.length} passed.`);
+  lines.push('');
+
   const report = lines.join('\n');
   console.log(report);
 
@@ -2149,6 +2254,9 @@ function runProjectileParityArena(opts: PlaytestCliOptions): void {
   const reportPath = path.join(outDir, 'parity-report.md');
   fs.writeFileSync(reportPath, report, 'utf8');
   console.log(`[Parity] Saved report: ${path.relative(process.cwd(), reportPath)}`);
+  if (comboFailCount > 0) {
+    process.exitCode = 1;
+  }
 }
 
 // ==================== MAIN HARNESS WITH INCREMENTAL CHECKPOINTING ====================

@@ -148,7 +148,9 @@ export default function App() {
   );
 
   const getBuildTierForFrontier = useCallback(
-    (frontierLevel: number): 'S' | 'A' | 'B' | 'C' | 'D' => {
+    (
+      frontierLevel: number
+    ): { tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'; powerRatio: number } => {
       const ev = evaluateBuildForAct(
         loadout.castPlan,
         loadout.equippedWeapon,
@@ -159,7 +161,10 @@ export default function App() {
           isEndlessDark: true,
         }
       );
-      return ev.tier === 'S+' ? 'S' : ev.tier;
+      const singleRatio = ev.singleTargetDps / Math.max(1, ev.targetSingleDps);
+      // Anchor upward Bounty scaling primarily to boss single-target throughput so pure-swarm builds aren't walled
+      const powerRatio = Math.min(ev.ratioToActTarget, singleRatio * 1.15);
+      return { tier: ev.tier, powerRatio };
     },
     [loadout.castPlan, loadout.equippedWeapon]
   );

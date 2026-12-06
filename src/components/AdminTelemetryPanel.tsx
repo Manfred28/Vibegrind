@@ -67,7 +67,7 @@ export function AdminTelemetryPanel({
         const result = await fetchLiveTelemetryEvents({
           balanceVersion: targetVersion,
           minBalanceVersion: MIN_VALID_TELEMETRY_VERSION,
-          maxEvents: 300,
+          maxEvents: 500,
         });
         setEvents(result.events);
         setDisregardedLegacyCount(result.disregardedLegacyCount);

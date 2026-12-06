@@ -153,6 +153,7 @@ export function DescentMapCanvas({
   const actsTopRef = useRef<HTMLDivElement | null>(null);
   const darkStratumRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const lastAutoScrollKeyRef = useRef<string>('');
+  const lastCenteredStageRef = useRef<string>(selectedStage.id);
 
   const stratumActs: { layout: StratumLayout; act: ActConfig }[] = useMemo(
     () =>
@@ -230,39 +231,51 @@ export function DescentMapCanvas({
     return list;
   }, [activeEntry.act.stages, isEndlessSelected, selectedStage.endlessDepth, visibleDarkCount]);
 
-  const scrollNodeIntoCenter = useCallback((stageId: string, instant = false) => {
-    const container = scrollViewportRef.current;
-    if (!container) return;
-    const target = container.querySelector<HTMLElement>(
-      `[data-stage-id="${stageId}"]`
-    );
-    if (!target) return;
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = target.getBoundingClientRect();
-    const targetCenterInContainer =
-      targetRect.top - containerRect.top + container.scrollTop + targetRect.height / 2;
-    const desiredScrollTop = Math.max(
-      0,
-      targetCenterInContainer - container.clientHeight * 0.48
-    );
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    container.scrollTo({
-      top: desiredScrollTop,
-      behavior: instant || prefersReduced ? 'auto' : 'smooth',
-    });
-  }, []);
+  const scrollNodeIntoCenter = useCallback(
+    (stageId: string, instant = false, onlyIfOutOfView = false) => {
+      const container = scrollViewportRef.current;
+      if (!container) return;
+      const target = container.querySelector<HTMLElement>(
+        `[data-stage-id="${stageId}"]`
+      );
+      if (!target) return;
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = target.getBoundingClientRect();
+      if (onlyIfOutOfView) {
+        const margin = 28;
+        const fullyVisible =
+          targetRect.top >= containerRect.top + margin &&
+          targetRect.bottom <= containerRect.bottom - margin;
+        if (fullyVisible) return;
+      }
+      const targetCenterInContainer =
+        targetRect.top - containerRect.top + container.scrollTop + targetRect.height / 2;
+      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+      const desiredScrollTop = Math.max(
+        0,
+        Math.min(maxScrollTop, targetCenterInContainer - container.clientHeight * 0.48)
+      );
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      container.scrollTo({
+        top: desiredScrollTop,
+        behavior: instant || prefersReduced ? 'auto' : 'smooth',
+      });
+    },
+    []
+  );
 
   const scrollToElement = useCallback((el: HTMLElement | null) => {
     const container = scrollViewportRef.current;
     if (!container || !el) return;
     const containerRect = container.getBoundingClientRect();
     const targetRect = el.getBoundingClientRect();
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
     const desiredTop = Math.max(
       0,
-      targetRect.top - containerRect.top + container.scrollTop - 8
+      Math.min(maxScrollTop, targetRect.top - containerRect.top + container.scrollTop - 8)
     );
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -274,17 +287,29 @@ export function DescentMapCanvas({
     });
   }, []);
 
-  // Center the currently selected stage on mount (returning from a stage) & whenever deeper strata unlock
+  // Center the currently selected stage on mount (returning from a stage) & whenever deeper strata unlock.
+  // Uses double-rAF + short settle timer so mobile aspect-ratio & image layout finish before measuring.
   useEffect(() => {
     const key = `${frontierStage.id}:${visibleDarkCount}:${highestUnlockedAct}`;
     if (lastAutoScrollKeyRef.current === key) return;
     const isInitial = lastAutoScrollKeyRef.current === '';
     lastAutoScrollKeyRef.current = key;
     const targetId = isInitial ? selectedStage.id : frontierStage.id;
-    const raf = window.requestAnimationFrame(() => {
-      scrollNodeIntoCenter(targetId, isInitial);
+    lastCenteredStageRef.current = targetId;
+    let innerRaf = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        scrollNodeIntoCenter(targetId, isInitial);
+      });
     });
-    return () => window.cancelAnimationFrame(raf);
+    const settleTimer = window.setTimeout(() => {
+      scrollNodeIntoCenter(targetId, isInitial);
+    }, 160);
+    return () => {
+      window.cancelAnimationFrame(outerRaf);
+      window.cancelAnimationFrame(innerRaf);
+      window.clearTimeout(settleTimer);
+    };
   }, [
     frontierStage.id,
     highestUnlockedAct,
@@ -292,6 +317,16 @@ export function DescentMapCanvas({
     selectedStage.id,
     visibleDarkCount,
   ]);
+
+  // Keep selected node inside the map viewport when selection changes (e.g. via mobile grid or act controls)
+  useEffect(() => {
+    if (lastCenteredStageRef.current === selectedStage.id) return;
+    lastCenteredStageRef.current = selectedStage.id;
+    const raf = window.requestAnimationFrame(() => {
+      scrollNodeIntoCenter(selectedStage.id, false, true);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [scrollNodeIntoCenter, selectedStage.id]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -324,9 +359,15 @@ export function DescentMapCanvas({
               Acts 1–4
             </button>
 
-            {visibleDarkStrataGroups.map(({ meta, visual }) => {
+            {visibleDarkStrataGroups.map(({ meta, visual, stages }) => {
               const isActiveStratum =
                 isEndlessSelected && selectedStage.darkStratum === meta.stratum;
+              const lastAvailableDepth =
+                stages[stages.length - 1]?.endlessDepth ?? meta.depthStart;
+              const depthChipLabel =
+                lastAvailableDepth === meta.depthStart
+                  ? `D${meta.depthStart}`
+                  : `D${meta.depthStart}–${lastAvailableDepth}`;
               return (
                 <button
                   key={`jump-stratum-${meta.stratum}`}
@@ -340,7 +381,7 @@ export function DescentMapCanvas({
                       : 'text-[#C8BCA6] hover:text-[#F7F1E5] hover:bg-white/10'
                   }`}
                 >
-                  D{meta.depthStart}–{meta.depthEnd}
+                  {depthChipLabel}
                 </button>
               );
             })}
@@ -393,7 +434,7 @@ export function DescentMapCanvas({
         {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
         <div
           ref={scrollViewportRef}
-          className="relative w-full max-h-[560px] sm:max-h-[620px] overflow-y-auto overflow-x-hidden bg-[#070A16]"
+          className="relative w-full max-h-[46vh] min-h-[260px] sm:max-h-[620px] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
         >
           {/* ================= TOP: ILLUSTRATED 4:3 CAMPAIGN CHART (ACTS 1–4) ================= */}
           <div
@@ -405,6 +446,9 @@ export function DescentMapCanvas({
               alt="Vertical descent cartography chart showing Twilight Airspace, Cinder Caverns, The Molten Core, and The Ashen Sanctum"
               className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
               draggable={false}
+              onLoad={() => {
+                scrollNodeIntoCenter(lastCenteredStageRef.current, true);
+              }}
             />
 
             {/* Subtle dark parchment vignette for crisp marker legibility */}
@@ -1249,7 +1293,7 @@ export function DescentMapCanvas({
                     ref={(el) => {
                       darkStratumRefs.current[meta.stratum] = el;
                     }}
-                    className={`relative w-full overflow-hidden transition-[height] duration-300 ${
+                    className={`relative w-full overflow-hidden ${
                       hasRow2 ? 'h-[405px] sm:h-[440px]' : 'h-[240px] sm:h-[265px]'
                     }`}
                     style={{ backgroundColor: visual.seamBgHex }}
@@ -1570,7 +1614,7 @@ export function DescentMapCanvas({
                                   cur === stage.id ? null : cur
                                 )
                               }
-                              className={`text-left rounded-lg border px-2 py-1 sm:px-2.5 sm:py-1.5 w-[96px] sm:w-[106px] md:w-[122px] lg:w-[134px] transition-all duration-150 cursor-pointer shadow-lg shadow-black/80 backdrop-blur-[2px] ${
+                              className={`relative text-left rounded-lg border px-1.5 py-1 sm:px-2.5 sm:py-1.5 min-w-[54px] sm:w-[106px] md:w-[122px] lg:w-[134px] transition-all duration-150 cursor-pointer shadow-lg shadow-black/80 backdrop-blur-[2px] ${
                                 stageBounty
                                   ? stageBounty.variant === 'double_boss'
                                     ? `bg-[#211030]/96 border-purple-400 ${
@@ -1585,19 +1629,26 @@ export function DescentMapCanvas({
                                       }`
                                   : stage.isBossStage
                                     ? isSelectedStage
-                                      ? 'bg-[#21142E]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60 scale-[1.03]'
-                                      : stageUnlocked
-                                        ? 'bg-[#181024]/94 border-[#D4A048]/75 hover:border-[#F5B041]'
-                                        : 'bg-[#0E0D19]/88 border-[#342E4C] opacity-70 hover:opacity-90'
+                                      ? 'bg-[#21142E]/96 border-[#F5B041] ring-2 ring-[#F5B041]/70 scale-[1.03]'
+                                      : isFrontier && !stageCleared
+                                        ? 'bg-[#21162B]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60'
+                                        : stageUnlocked
+                                          ? 'bg-[#181024]/94 border-[#D4A048]/75 hover:border-[#F5B041]'
+                                          : 'bg-[#0E0D19]/88 border-[#342E4C] opacity-70 hover:opacity-90'
                                     : isSelectedStage
                                       ? `${visual.activeBgClass} ${visual.activeBorderClass} ring-2 ${visual.ringClass} scale-[1.03]`
-                                      : isFrontier
-                                        ? 'bg-[#141428]/95 border-[#D4A048]/80 hover:border-[#F5B041]'
+                                      : isFrontier && !stageCleared
+                                        ? 'bg-[#1C1710]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60 hover:border-[#FCD34D]'
                                         : stageUnlocked
                                           ? 'bg-[#0C101E]/92 border-[#B89252]/45 hover:border-[#F0CE86] hover:bg-[#14192C]/96'
                                           : 'bg-[#090C16]/84 border-[#232A3E] opacity-65 hover:opacity-90'
                               }`}
                             >
+                              {isFrontier && !stageCleared && !stageBounty && (
+                                <span className="pointer-events-none absolute -top-2.5 right-1 px-1 py-[1px] rounded bg-[#F5B041] text-[#090B14] font-mono-tabular text-[8px] font-extrabold uppercase tracking-wider shadow">
+                                  NEXT
+                                </span>
+                              )}
                               {/* Top micro-row: Depth Code + Status + Bounty or Drop Bias */}
                               <div className="flex items-center justify-between gap-1">
                                 <div className="flex items-center gap-1 min-w-0">
@@ -1605,7 +1656,7 @@ export function DescentMapCanvas({
                                     className={`font-mono-tabular text-[10px] sm:text-[11px] font-bold leading-none ${
                                       stageBounty
                                         ? 'text-[#FFFBEB]'
-                                        : stage.isBossStage
+                                        : stage.isBossStage || (isFrontier && !stageCleared)
                                           ? 'text-[#F5B041]'
                                           : isSelectedStage
                                             ? visual.textAccentClass
@@ -1632,7 +1683,9 @@ export function DescentMapCanvas({
                                       />
                                     ) : (
                                       <Play
-                                        className={`w-2.5 h-2.5 fill-current shrink-0 ${visual.textAccentClass}`}
+                                        className={`w-2.5 h-2.5 fill-current shrink-0 ${
+                                          isFrontier ? 'text-[#F5B041]' : visual.textAccentClass
+                                        }`}
                                         aria-label="Ready"
                                       />
                                     )
@@ -1646,7 +1699,7 @@ export function DescentMapCanvas({
 
                                 {stageBounty ? (
                                   <span
-                                    className="font-mono-tabular text-[8.5px] font-bold uppercase leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
+                                    className="hidden sm:inline-block font-mono-tabular text-[8.5px] font-bold uppercase leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
                                     style={{
                                       color:
                                         BOUNTY_VARIANT_LABELS[stageBounty.variant]
@@ -1657,7 +1710,7 @@ export function DescentMapCanvas({
                                   </span>
                                 ) : (
                                   <span
-                                    className={`inline-flex items-center gap-0.5 font-mono-tabular text-[9.5px] font-bold leading-none px-1 py-0.5 rounded bg-[#070912]/80 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                                    className={`hidden sm:inline-flex items-center gap-0.5 font-mono-tabular text-[9.5px] font-bold leading-none px-1 py-0.5 rounded bg-[#070912]/80 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
                                   >
                                     <span>+</span>
                                     <ItemTypeIcon
@@ -1816,17 +1869,17 @@ export function DescentMapCanvas({
                 );
               })}
 
-              {/* Uncharted Abyssal Mist Frontier Edge (when more Endless Dark depths remain to be unfolded) */}
-              {visibleDarkCount < ENDLESS_DARK_MAX_STAGE && (
+              {/* Uncharted Abyssal Mist Frontier Edge (when more Endless Dark depths remain to be charted) */}
+              {highestDarkStage < ENDLESS_DARK_MAX_STAGE && (
                 <div className="relative bg-[#050712] border-t border-[#252D45]/60 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#8E9BB2]">
                   <span className="flex items-center gap-2">
                     <Sparkles className="w-3.5 h-3.5 text-indigo-300/75 shrink-0" />
                     <span>
-                      Uncharted Abyss below · Clear Depth D-{visibleDarkCount} to unfold the next 5 depths
+                      Uncharted Abyss below · Clear Depth D-{highestDarkStage} to chart Depth D-{highestDarkStage + 1}
                     </span>
                   </span>
                   <span className="text-[#C8BCA6] whitespace-nowrap">
-                    {visibleDarkCount} / {ENDLESS_DARK_MAX_STAGE} Charted
+                    {highestDarkStage} / {ENDLESS_DARK_MAX_STAGE} Charted
                   </span>
                 </div>
               )}
@@ -1856,6 +1909,7 @@ export function DescentMapCanvas({
         highestUnlockedAct={highestUnlockedAct}
         clearedStageIds={clearedStageIds}
         selectedStageId={selectedStage.id}
+        frontierStageId={frontierStage.id}
         bountyByStageId={bountyByStageId}
         onSelectStage={onSelectStage}
         onLaunchStage={onLaunchStage}

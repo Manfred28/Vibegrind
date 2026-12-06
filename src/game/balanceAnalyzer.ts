@@ -211,8 +211,8 @@ function evaluateNodeSingleTarget(
     perHitDmg += node.damage * bounceRehitChance * avgBounceMult;
   }
 
-  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~78% boss alignment)
-  const glaiveReturnHits = node.returnApexSec > 0 ? 0.78 : 0;
+  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~64% base boss alignment, ~76% with Homing)
+  const glaiveReturnHits = node.returnApexSec > 0 ? (node.homing > 0 ? 0.76 : 0.64) : 0;
   if (glaiveReturnHits > 0) {
     perHitDmg += node.damage * sigMult * glaiveReturnHits * (1 + node.returnDamageBonus);
   }
@@ -441,7 +441,7 @@ function evaluateNodeSwarm(
   }
 
   // 7. Gyro-Glaive: outbound + return sweep across pack (+25% Return Cut on return pass)
-  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.82 : 0;
+  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.72 : 0;
   const glaiveSwarmMult =
     glaiveReturnFactor > 0 ? 1 + glaiveReturnFactor * (1 + node.returnDamageBonus) : 1.0;
 
@@ -469,9 +469,16 @@ function evaluateNodeSwarm(
   const boneWispBonus =
     wispProcRate > 0 ? node.wispCount * node.wispDamageMult * wispProcRate * 0.88 : 0;
 
+  // Piercing canisters/mortars detonate ONCE at final impact or fuse end (ordnanceCombat.ts),
+  // so radial splash adds extra targets once rather than multiplying every pierced hit.
+  const directAndSplashTargets =
+    node.explosionRadius > 0
+      ? pierceTargets + splashExtraTargets * splashScale
+      : pierceTargets * splashMult;
+
   const damagePerContactedRound =
     node.damage *
-    (sigMult * pierceTargets * splashMult * arcChainMult * bounceSwarmMult * glaiveSwarmMult +
+    (sigMult * directAndSplashTargets * arcChainMult * bounceSwarmMult * glaiveSwarmMult +
       shrapnelBonus +
       slagEmberBonus +
       boneWispBonus +

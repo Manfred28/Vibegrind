@@ -210,6 +210,7 @@ export interface DescentMobileStageGridProps {
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedStageId: string;
+  frontierStageId?: string;
   bountyByStageId?: Map<string, BountyContract>;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -221,6 +222,7 @@ export function DescentMobileStageGrid({
   highestUnlockedAct,
   clearedStageIds,
   selectedStageId,
+  frontierStageId,
   bountyByStageId,
   onSelectStage,
   onLaunchStage,
@@ -235,6 +237,7 @@ export function DescentMobileStageGrid({
         );
         const cleared = clearedStageIds.includes(stage.id);
         const isSelected = stage.id === selectedStageId;
+        const isFrontier = Boolean(frontierStageId && stage.id === frontierStageId && !cleared);
         const bounty = bountyByStageId?.get(stage.id) ?? null;
 
         const bountyBtnClass =
@@ -254,9 +257,11 @@ export function DescentMobileStageGrid({
                     : 'bg-[#190F18] border-rose-500/70'
                   : isSelected
                     ? `${layout.activeBgClass} ${layout.activeBorderClass}`
-                    : unlocked
-                      ? 'bg-[#121824] border-[#293448]'
-                      : 'bg-[#0E131D] border-[#1F2636] opacity-70'
+                    : isFrontier
+                      ? 'bg-[#1A1610] border-[#F5B041]/85 ring-1 ring-[#F5B041]/40'
+                      : unlocked
+                        ? 'bg-[#121824] border-[#293448]'
+                        : 'bg-[#0E131D] border-[#1F2636] opacity-70'
               }`}
             >
               <div className="flex items-center justify-between gap-1 text-[11px]">
@@ -269,6 +274,10 @@ export function DescentMobileStageGrid({
                 {bounty ? (
                   <span className="font-mono-tabular text-[10px] font-bold text-rose-300">
                     BOUNTY
+                  </span>
+                ) : isFrontier ? (
+                  <span className="font-mono-tabular text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">
+                    NEXT
                   </span>
                 ) : (
                   <span
@@ -286,7 +295,7 @@ export function DescentMobileStageGrid({
                 <span className="truncate">
                   {bounty ? BOUNTY_VARIANT_LABELS[bounty.variant].title : stage.dropBiasLabel}
                 </span>
-                <span>
+                <span className={isFrontier ? 'text-[#F5B041] font-semibold' : undefined}>
                   {bounty ? '1 Try' : cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}
                 </span>
               </div>

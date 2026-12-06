@@ -140,7 +140,7 @@ export interface BountyContract {
 export interface BountyRunScaling {
   frontierLevel: number;
   enemyLevel: number;
-  buildTier: 'S' | 'A' | 'B' | 'C' | 'D';
+  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
   lootMinIlvl: number;
   lootMaxIlvl: number;
   finaleChaseMin: number;

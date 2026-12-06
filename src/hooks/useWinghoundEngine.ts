@@ -130,7 +130,10 @@ export interface UseWinghoundEngineParams {
   activeBounties: BountyContract[];
   firstBountyOrbAwarded: boolean;
   highestUnlockedDarkDepth: number;
-  getBuildTierForFrontier: (frontierLevel: number) => 'S' | 'A' | 'B' | 'C' | 'D';
+  getBuildTierForFrontier: (frontierLevel: number) => {
+    tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
+    powerRatio: number;
+  };
   stampNewBounty: (options?: {
     forcedVariant?: BountyVariant;
     forcedStageId?: string;
@@ -894,8 +897,12 @@ export function useWinghoundEngine({
       if (bountyContract) {
         const frontierLv =
           ENDLESS_DARK_LEVEL_FLOOR - 1 + Math.max(1, highestUnlockedDarkDepth);
-        const buildTier = getBuildTierForFrontier(frontierLv);
-        const scaling = computeBountyScaling(highestUnlockedDarkDepth, buildTier);
+        const buildEval = getBuildTierForFrontier(frontierLv);
+        const scaling = computeBountyScaling(
+          highestUnlockedDarkDepth,
+          buildEval.tier,
+          buildEval.powerRatio
+        );
         activeBountyRunRef.current = {
           contract: bountyContract,
           scaling,

@@ -7,8 +7,10 @@ import {
 import {
   collection,
   doc,
+  documentId,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -476,15 +478,22 @@ export async function fetchLiveTelemetryEvents(options?: {
   minBalanceVersion?: string;
   maxEvents?: number;
 }): Promise<LiveTelemetryFetchResult> {
-  const maxEvents = Math.max(10, Math.min(500, options?.maxEvents ?? 300));
+  const maxEvents = Math.max(10, Math.min(1000, options?.maxEvents ?? 500));
   const minBalanceVersion = options?.minBalanceVersion ?? MIN_VALID_TELEMETRY_VERSION;
   const colRef = collection(db, TELEMETRY_COLLECTION);
 
   try {
-    // Index-free list query avoids missing single-field index errors on Firestore Enterprise Edition;
-    // sort & filter cleanly client-side.
-    const q = query(colRef, limit(maxEvents));
-    const snap = await getDocs(q);
+    // Document IDs are `evt_${Date.now().toString(36)}_${hex}` (fixed 8-char base-36 epoch prefix
+    // through 2059), so ordering by primary key `__name__ DESC` fetches the newest runs first
+    // using Firestore's built-in primary key index without needing any custom indexes.
+    let snap;
+    try {
+      const q = query(colRef, orderBy(documentId(), 'desc'), limit(maxEvents));
+      snap = await getDocs(q);
+    } catch {
+      const fallbackQ = query(colRef, limit(maxEvents));
+      snap = await getDocs(fallbackQ);
+    }
     let disregardedLegacyCount = 0;
     let docs: TelemetryEventDoc[] = [];
     for (const snapDoc of snap.docs) {

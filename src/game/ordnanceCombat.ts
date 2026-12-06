@@ -633,7 +633,13 @@ function detonateFlakAirburst(
 
   for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
     const other = world.enemies[i];
-    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+    if (
+      other.id === directHitEnemyId ||
+      other.hp <= 0 ||
+      b.hitEnemyIds.includes(other.id)
+    ) {
+      continue;
+    }
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
@@ -755,6 +761,10 @@ function detonateFlakAirburst(
       slot.lastHitEnemyId = directHitEnemyId;
       slot.hitEnemyIds.length = 0;
       if (directHitEnemyId >= 0) slot.hitEnemyIds.push(directHitEnemyId);
+      for (let h = 0; h < b.hitEnemyIds.length; h += 1) {
+        const hid = b.hitEnemyIds[h];
+        if (!slot.hitEnemyIds.includes(hid)) slot.hitEnemyIds.push(hid);
+      }
     }
   }
 }
@@ -771,7 +781,13 @@ function detonateNapalmCanister(
 
   for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
     const other = world.enemies[i];
-    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+    if (
+      other.id === directHitEnemyId ||
+      other.hp <= 0 ||
+      b.hitEnemyIds.includes(other.id)
+    ) {
+      continue;
+    }
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
@@ -853,7 +869,13 @@ function deployMagnetoVortex(
 
   for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
     const other = world.enemies[i];
-    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+    if (
+      other.id === directHitEnemyId ||
+      other.hp <= 0 ||
+      b.hitEnemyIds.includes(other.id)
+    ) {
+      continue;
+    }
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
@@ -904,7 +926,7 @@ function detonateMagmaMortar(
         other.scorchedTimer = Math.max(other.scorchedTimer, b.scorchedDuration);
         other.scorchedBonus = Math.max(other.scorchedBonus, b.scorchedBonusMult);
       }
-      if (other.id !== directHitEnemyId) {
+      if (other.id !== directHitEnemyId && !b.hitEnemyIds.includes(other.id)) {
         const burnBoost =
           b.burningBonusMult > 0 && (other.igniteTimer > 0 || other.scorchedTimer > 0)
             ? 1 + b.burningBonusMult * 0.75
@@ -1347,9 +1369,12 @@ export function updatePlayerBullets(
           b.speed = b.baseSpeed * Math.max(0.08, 1 - 0.92 * t * t);
         }
       } else {
-        const retT = Math.min(
-          1,
-          (b.age - b.returnApexSec) / Math.max(0.25, b.returnApexSec * 0.85)
+        const retT = Math.max(
+          0,
+          Math.min(
+            1,
+            (b.age - b.returnApexSec) / Math.max(0.25, b.returnApexSec * 0.85)
+          )
         );
         b.speed = b.baseSpeed * (0.45 + 0.73 * retT);
       }
@@ -1484,8 +1509,9 @@ export function updatePlayerBullets(
       }
     }
 
-    // Arena wall bounce or cull (Sawtooth Disc clears hit-lock & ramps damage/speed on bounce!)
+    // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull
     let bounced = false;
+    let wallTriggeredApex = false;
     if (b.x < 4 || b.x > WORLD_W - 4) {
       if (b.bounces > 0) {
         b.bounces -= 1;
@@ -1493,6 +1519,9 @@ export function updatePlayerBullets(
         b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
         b.angle = Math.atan2(b.vy, b.vx);
         bounced = true;
+      } else if (b.returnApexSec > 0 && !b.hasReversed) {
+        b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
+        wallTriggeredApex = true;
       } else {
         releasePlayerBullet(world, b);
         continue;
@@ -1505,16 +1534,50 @@ export function updatePlayerBullets(
         b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
         b.angle = Math.atan2(b.vy, b.vx);
         bounced = true;
+      } else if (b.returnApexSec > 0 && !b.hasReversed) {
+        b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
+        wallTriggeredApex = true;
       } else {
         releasePlayerBullet(world, b);
         continue;
       }
     }
 
-    if (bounced) {
+    if (wallTriggeredApex) {
+      // High-speed Gyro-Glaives reaching an arena edge before returnApexSec reverse cleanly at the wall
+      // instead of vanishing before their signature return cut!
+      b.hasReversed = true;
+      b.returnApexSec = Math.min(b.returnApexSec, b.age);
+      b.angle = b.angle + Math.PI;
+      b.lastHitEnemyId = -1;
+      b.hitEnemyIds.length = 0;
+      b.homingTurnUsedRad = 0;
+      if (b.returnDamageBonus > 0) {
+        b.damage = Math.max(2, Math.round(b.damage * (1 + b.returnDamageBonus)));
+      }
+      b.speed = b.baseSpeed * 0.55;
+      b.vx = Math.cos(b.angle) * b.speed;
+      b.vy = Math.sin(b.angle) * b.speed;
+      spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
+      fireBounceTriggers(world, b, b.angle);
+    } else if (bounced) {
       // Refresh homing turn arc after a wall ricochet so homing + bounce bends cleanly toward a target!
       b.homingTurnUsedRad = 0;
-      if (b.bounceDamageRamp > 0 && b.maxBounceStacks > 0) {
+      if (b.returnApexSec > 0 && !b.hasReversed) {
+        // An outbound Gyro-Glaive rebounding off a wall transitions directly into its return cut
+        // so it slices back through targets rather than reversing back into the wall moments later.
+        b.hasReversed = true;
+        b.returnApexSec = Math.min(b.returnApexSec, b.age);
+        b.lastHitEnemyId = -1;
+        b.hitEnemyIds.length = 0;
+        if (b.returnDamageBonus > 0) {
+          b.damage = Math.max(2, Math.round(b.damage * (1 + b.returnDamageBonus)));
+        }
+        b.speed = Math.max(b.speed, b.baseSpeed * 0.55);
+        b.vx = Math.cos(b.angle) * b.speed;
+        b.vy = Math.sin(b.angle) * b.speed;
+        spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 6);
+      } else if (b.bounceDamageRamp > 0 && b.maxBounceStacks > 0) {
         b.lastHitEnemyId = -1; // Can slice back through the same boss/target!
         b.hitEnemyIds.length = 0;
         b.bounceStacks = Math.min(b.maxBounceStacks, b.bounceStacks + 1);

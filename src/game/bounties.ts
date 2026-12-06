@@ -10,6 +10,7 @@ import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
 
 export const MAX_ACTIVE_BOUNTIES = 3;
 export const BOUNTY_MAX_ILVL_CAP = 96;
+export const BOUNTY_MAX_ENEMY_LEVEL = 115;
 
 export interface BountyMutatorSpec {
   id: BountyMutatorId;
@@ -230,15 +231,17 @@ export function createBountyContract(
 
 /**
  * Computes dynamic Bounty enemy scaling and top drop iLvl from the player's
- * current highest unlocked Endless Dark frontier level and evaluated build tier (`S/A/B/C/D`):
- *  - S / A / B tier: full frontier difficulty; top loot iLvl can push decently beyond
- *    the current Endless Dark level (+3..+6 normal, +5..+8 finale chase, capped at 96).
+ * current highest unlocked Endless Dark frontier level and evaluated build power (`S+/S/A/B/C/D`):
+ *  - S+ / S / A tier: enemy level scales UP above frontier (+4 A, +9 S, +13..+24 S+ matched to excess DPS)
+ *    so overgeared rigs face a genuine 1-try challenge, while loot caps remain anchored to frontier + chase bonus.
+ *  - B tier: full frontier difficulty (+0 Lv).
  *  - C tier: enemy scaling steps down -5 Lv (floor 41); max loot iLvl stays capped at scaled enemy level.
  *  - D tier: enemy scaling steps down -10 Lv (floor 41); max loot iLvl stays below frontier.
  */
 export function computeBountyScaling(
   highestUnlockedDarkDepth: number,
-  buildTier: 'S' | 'A' | 'B' | 'C' | 'D'
+  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
+  buildPowerRatio?: number
 ): BountyRunScaling {
   const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
   const frontierLevel = ENDLESS_DARK_LEVEL_FLOOR - 1 + depth; // 41..90
@@ -271,18 +274,38 @@ export function computeBountyScaling(
     };
   }
 
-  // S / A / B tier: frontier challenge + top iLvl goes decently beyond current Endless Dark level
-  const extraTop = buildTier === 'S' ? 6 : buildTier === 'A' ? 5 : 4;
-  const chaseTop = buildTier === 'S' ? 9 : buildTier === 'A' ? 8 : 7;
+  // Upward enemy scaling for strong builds so Bounties scale to the player's build
+  let enemyLevelBonus = 0;
+  if (buildTier === 'A') {
+    enemyLevelBonus = 4;
+  } else if (buildTier === 'S') {
+    enemyLevelBonus = 9;
+  } else if (buildTier === 'S+') {
+    const effectiveRatio = Math.max(2.8, buildPowerRatio ?? 3.0);
+    // Leave S+ builds feeling clearly strong (~1.65x baseline edge) while giving bosses real durability
+    // using Endless Dark HP growth (1.68x per 10 levels above Lv 40).
+    const desiredHpMult = Math.max(1.95, effectiveRatio / 1.65);
+    const dynamicBonus = Math.round((10 * Math.log(desiredHpMult)) / Math.log(1.68));
+    enemyLevelBonus = Math.max(13, Math.min(24, dynamicBonus));
+  }
+
+  const enemyLevel = Math.min(BOUNTY_MAX_ENEMY_LEVEL, frontierLevel + enemyLevelBonus);
+  const extraTop =
+    buildTier === 'S+' ? 6 : buildTier === 'S' ? 6 : buildTier === 'A' ? 5 : 4;
+  const chaseTop =
+    buildTier === 'S+' ? 9 : buildTier === 'S' ? 9 : buildTier === 'A' ? 8 : 7;
+  const wardenChanceBoost =
+    buildTier === 'S+' ? 0.1 : buildTier === 'S' ? 0.09 : 0.075;
+
   return {
     frontierLevel,
-    enemyLevel: frontierLevel,
+    enemyLevel,
     buildTier,
     lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 1),
     lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + extraTop),
     finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 3),
     finaleChaseMax: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + chaseTop),
-    wardenChanceBoost: buildTier === 'S' ? 0.09 : 0.075,
+    wardenChanceBoost,
   };
 }
 
