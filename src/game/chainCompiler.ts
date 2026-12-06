@@ -34,6 +34,7 @@ interface PendingModifiers {
   lifetimeMult: number;
   aoeMult: number;
   burningBonusMultAdd: number;
+  armorShredMultAdd: number;
   forkCount: number;
   forkDamageMult: number;
   count: number;
@@ -59,6 +60,7 @@ function createEmptyModifiers(): PendingModifiers {
     lifetimeMult: 1,
     aoeMult: 1,
     burningBonusMultAdd: 0,
+    armorShredMultAdd: 0,
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,
@@ -136,6 +138,9 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   if (item.burningBonusMult && item.burningBonusMult > 0) {
     env.burningBonusMultAdd += item.burningBonusMult;
   }
+  if (item.armorShredMult && item.armorShredMult > 0) {
+    env.armorShredMultAdd += item.armorShredMult;
+  }
   if (item.forkCount && item.forkCount > 0) {
     // Cap fork split count at 3 even if stacked; keep best forkDamageMult
     env.forkCount = Math.min(3, Math.max(env.forkCount, item.forkCount));
@@ -212,6 +217,9 @@ function applyBackwardModifierToNode(
   }
   if (item.burningBonusMult && item.burningBonusMult > 0) {
     node.burningBonusMult = Number((node.burningBonusMult + item.burningBonusMult).toFixed(4));
+  }
+  if (item.armorShredMult && item.armorShredMult > 0) {
+    node.armorShredMult = Number((node.armorShredMult + item.armorShredMult).toFixed(4));
   }
   if (item.forkCount && item.forkCount > 0) {
     node.forkCount = Math.min(3, Math.max(node.forkCount, item.forkCount));
@@ -376,6 +384,7 @@ function buildNodeFromProjectile(
     sunderBonusMult: proj.sunderBonusMult ?? 0,
     wispCount: proj.wispCount ?? 0,
     wispDamageMult: proj.wispDamageMult ?? 0,
+    armorShredMult: Number(env.armorShredMultAdd.toFixed(4)),
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
     count: env.count,
@@ -441,6 +450,7 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     sunderBonusMult: 0,
     wispCount: 0,
     wispDamageMult: 0,
+    armorShredMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,

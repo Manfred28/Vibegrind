@@ -36,6 +36,8 @@ interface HudOverlayProps {
   onSkipTutorial?: () => void;
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
+  showArmorTutorial?: boolean;
+  onDismissArmorTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
   activeChatter: ActiveRadioDisplay | null;
@@ -64,6 +66,8 @@ export function HudOverlay({
   onSkipTutorial,
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
+  showArmorTutorial = false,
+  onDismissArmorTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
   activeChatter,
@@ -91,9 +95,17 @@ export function HudOverlay({
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
 
+  const showArmorTutorialBanner =
+    !showTutorialBanner &&
+    !showDefenseTutorialBanner &&
+    showArmorTutorial &&
+    !hud.boss &&
+    hud.bossLootWindowSec <= 0;
+
   const showBulletVisibilityBanner =
     !showTutorialBanner &&
     !showDefenseTutorialBanner &&
+    !showArmorTutorialBanner &&
     showBulletVisibilityTip &&
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
@@ -128,6 +140,11 @@ export function HudOverlay({
         ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
         : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
 
+  const armorTutorialStepText =
+    (hud.stageArmorBreaks ?? 0) > 0
+      ? 'Armor Broken! Shattered foes take +25% damage from all sources for 3.5s — Piercing Tip (PRC) cracks Armor Shells fastest.'
+      : 'Silver Armor Shells cut incoming damage by 22%. Shatter them to trigger a 3.5s Armor-Broken (+25% dmg) burst window — Piercing Tip (PRC) shreds Armor fastest.';
+
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
   );
@@ -141,6 +158,7 @@ export function HudOverlay({
       (hud.waveBannerText && hud.bossLootWindowSec <= 0 && !hasActiveBoss) ||
       showTutorialBanner ||
       showDefenseTutorialBanner ||
+      showArmorTutorialBanner ||
       showBulletVisibilityBanner
   );
 
@@ -149,15 +167,18 @@ export function HudOverlay({
     isTouchDevice,
     showTutorialBanner,
     showDefenseTutorialBanner,
+    showArmorTutorialBanner,
     showBulletVisibilityBanner,
     tutorialStepText,
     defenseTutorialStepText,
+    armorTutorialStepText,
     onOpenHangar,
     onOpenBazaar,
     onAdvanceBazaarWave,
     onFinishBossLootEarly,
     onSkipTutorial,
     onSkipDefenseTutorial,
+    onDismissArmorTutorial,
     onDismissBulletVisibilityTip,
   };
 

@@ -225,6 +225,37 @@ class SoundEngine {
     osc.stop(now + 0.08);
   }
 
+  public playArmorBreak(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Layered metallic armor-plate shatter clang + high harmonic ping
+    const clang = this.ctx.createOscillator();
+    const clangGain = this.ctx.createGain();
+    clang.type = 'sawtooth';
+    clang.frequency.setValueAtTime(340, now);
+    clang.frequency.exponentialRampToValueAtTime(115, now + 0.18);
+    clangGain.gain.setValueAtTime(0.16, now);
+    clangGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    clang.connect(clangGain);
+    clangGain.connect(this.masterGain);
+    clang.start(now);
+    clang.stop(now + 0.21);
+
+    const ring = this.ctx.createOscillator();
+    const ringGain = this.ctx.createGain();
+    ring.type = 'triangle';
+    ring.frequency.setValueAtTime(1120, now);
+    ring.frequency.exponentialRampToValueAtTime(620, now + 0.22);
+    ringGain.gain.setValueAtTime(0.12, now);
+    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    ring.connect(ringGain);
+    ringGain.connect(this.masterGain);
+    ring.start(now);
+    ring.stop(now + 0.25);
+
+    this.playNoiseBurst(now, 0.14, 0.16, 'bandpass', 2600, 950, 2.2);
+  }
+
   public playRicochetPing(bounceStack: number): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;

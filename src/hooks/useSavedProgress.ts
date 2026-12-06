@@ -28,6 +28,7 @@ function loadSavedProgress(): SavedProgress {
     autoAimEnabled: false,
     tutorialCompleted: false,
     defenseTutorialCompleted: false,
+    armorTutorialCompleted: false,
     orbTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
@@ -48,6 +49,7 @@ function loadSavedProgress(): SavedProgress {
       autoAimEnabled: Boolean(parsed.autoAimEnabled),
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
       defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
+      armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
       orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
@@ -258,6 +260,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markArmorTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.armorTutorialCompleted) return prev;
+      const next = { ...prev, armorTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const markOrbTutorialCompleted = useCallback(() => {
     setSaved((prev) => {
       if (prev.orbTutorialCompleted) return prev;
@@ -312,6 +323,7 @@ export function useSavedProgress() {
     toggleAutoAim,
     markTutorialCompleted,
     markDefenseTutorialCompleted,
+    markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     dismissFarmingTip,
     dismissBulletVisibilityTip,

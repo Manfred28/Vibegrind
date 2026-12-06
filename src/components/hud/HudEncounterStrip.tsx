@@ -9,15 +9,18 @@ export interface HudEncounterStripProps {
   isTouchDevice: boolean;
   showTutorialBanner: boolean;
   showDefenseTutorialBanner: boolean;
+  showArmorTutorialBanner: boolean;
   showBulletVisibilityBanner: boolean;
   tutorialStepText: string;
   defenseTutorialStepText: string;
+  armorTutorialStepText: string;
   onOpenHangar: () => void;
   onOpenBazaar?: () => void;
   onAdvanceBazaarWave?: () => void;
   onFinishBossLootEarly: () => void;
   onSkipTutorial?: () => void;
   onSkipDefenseTutorial?: () => void;
+  onDismissArmorTutorial?: () => void;
   onDismissBulletVisibilityTip?: () => void;
 }
 
@@ -26,15 +29,18 @@ export function HudEncounterStrip({
   isTouchDevice,
   showTutorialBanner,
   showDefenseTutorialBanner,
+  showArmorTutorialBanner,
   showBulletVisibilityBanner,
   tutorialStepText,
   defenseTutorialStepText,
+  armorTutorialStepText,
   onOpenHangar,
   onOpenBazaar,
   onAdvanceBazaarWave,
   onFinishBossLootEarly,
   onSkipTutorial,
   onSkipDefenseTutorial,
+  onDismissArmorTutorial,
   onDismissBulletVisibilityTip,
 }: HudEncounterStripProps) {
   const activeBosses =
@@ -50,67 +56,106 @@ export function HudEncounterStrip({
 
   return (
     <>
-      {activeBosses.length === 1 && (
-        <div
-          className={`w-full bg-[#151A24]/92 border rounded-lg px-3 sm:px-4 py-2 ${
-            activeBosses[0].isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
-            <span className="font-display font-semibold text-[#F4EFE6] truncate">
-              {activeBosses[0].isMiniboss ? 'Miniboss · ' : ''}
-              {activeBosses[0].name}
-            </span>
-            <span
-              className={`font-mono-tabular shrink-0 ${
-                activeBosses[0].isMiniboss ? 'text-amber-300' : 'text-rose-300'
-              }`}
-            >
-              Lv {activeBosses[0].level}
-              {!activeBosses[0].isMiniboss ? ` · P${activeBosses[0].phase}/3` : ''} ·{' '}
-              {Math.ceil((activeBosses[0].hp / activeBosses[0].maxHp) * 100)}%
-            </span>
+      {activeBosses.length === 1 && (() => {
+        const boss = activeBosses[0];
+        const hasIntactArmor = (boss.maxArmor ?? 0) > 0 && (boss.armor ?? 0) > 0;
+        const armorPct = hasIntactArmor
+          ? Math.max(0, Math.min(100, ((boss.armor ?? 0) / (boss.maxArmor ?? 1)) * 100))
+          : 0;
+        return (
+          <div
+            className={`w-full bg-[#151A24]/92 border rounded-lg px-3 sm:px-4 py-2 ${
+              boss.isMiniboss ? 'border-amber-400/60' : 'border-rose-500/55'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs mb-1">
+              <span className="font-display font-semibold text-[#F4EFE6] truncate">
+                {boss.isMiniboss ? 'Miniboss · ' : ''}
+                {boss.name}
+              </span>
+              <span className="font-mono-tabular shrink-0 flex items-center gap-1.5">
+                {hasIntactArmor && (
+                  <span className="text-slate-200 font-semibold">
+                    ARMOR {Math.ceil(armorPct)}% ·
+                  </span>
+                )}
+                {boss.armorBroken && (
+                  <span className="text-amber-300 font-semibold">
+                    ARMOR BROKEN +25% ·
+                  </span>
+                )}
+                <span className={boss.isMiniboss ? 'text-amber-300' : 'text-rose-300'}>
+                  Lv {boss.level}
+                  {!boss.isMiniboss ? ` · P${boss.phase}/3` : ''} ·{' '}
+                  {Math.ceil((boss.hp / boss.maxHp) * 100)}%
+                </span>
+              </span>
+            </div>
+            {hasIntactArmor && (
+              <div className="w-full h-1.5 rounded-xs bg-[#1E293B] overflow-hidden mb-1">
+                <div
+                  className="h-full bg-gradient-to-r from-slate-400 via-slate-200 to-white transition-[width] duration-75"
+                  style={{ width: `${armorPct}%` }}
+                />
+              </div>
+            )}
+            <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
+              <div
+                className={`h-full transition-[width] duration-75 ${
+                  boss.isMiniboss
+                    ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                    : 'bg-gradient-to-r from-rose-600 to-amber-400'
+                }`}
+                style={{
+                  width: `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`,
+                }}
+              />
+            </div>
           </div>
-          <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
-            <div
-              className={`h-full transition-[width] duration-75 ${
-                activeBosses[0].isMiniboss
-                  ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
-                  : 'bg-gradient-to-r from-rose-600 to-amber-400'
-              }`}
-              style={{
-                width: `${Math.max(0, Math.min(100, (activeBosses[0].hp / activeBosses[0].maxHp) * 100))}%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {activeBosses.length > 1 && (
         <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-          {activeBosses.map((boss, idx) => (
-            <div
-              key={`${boss.name}-${idx}`}
-              className="bg-[#151A24]/94 border border-purple-400/60 rounded-lg px-2.5 py-1.5"
-            >
-              <div className="flex items-center justify-between gap-1.5 text-[10.5px] sm:text-[11px] mb-1">
-                <span className="font-display font-semibold text-[#F4EFE6] truncate">
-                  {boss.name}
-                </span>
-                <span className="font-mono-tabular text-purple-200 shrink-0">
-                  P{boss.phase}/3 · {Math.ceil((boss.hp / boss.maxHp) * 100)}%
-                </span>
+          {activeBosses.map((boss, idx) => {
+            const hasIntactArmor = (boss.maxArmor ?? 0) > 0 && (boss.armor ?? 0) > 0;
+            const armorPct = hasIntactArmor
+              ? Math.max(0, Math.min(100, ((boss.armor ?? 0) / (boss.maxArmor ?? 1)) * 100))
+              : 0;
+            return (
+              <div
+                key={`${boss.name}-${idx}`}
+                className="bg-[#151A24]/94 border border-purple-400/60 rounded-lg px-2.5 py-1.5"
+              >
+                <div className="flex items-center justify-between gap-1.5 text-[10.5px] sm:text-[11px] mb-1">
+                  <span className="font-display font-semibold text-[#F4EFE6] truncate">
+                    {boss.name}
+                  </span>
+                  <span className="font-mono-tabular text-purple-200 shrink-0">
+                    {hasIntactArmor ? `ARM ${Math.ceil(armorPct)}% · ` : ''}
+                    {boss.armorBroken ? 'BROKEN · ' : ''}
+                    P{boss.phase}/3 · {Math.ceil((boss.hp / boss.maxHp) * 100)}%
+                  </span>
+                </div>
+                {hasIntactArmor && (
+                  <div className="w-full h-1 rounded-xs bg-[#1E293B] overflow-hidden mb-1">
+                    <div
+                      className="h-full bg-gradient-to-r from-slate-400 via-slate-200 to-white transition-[width] duration-75"
+                      style={{ width: `${armorPct}%` }}
+                    />
+                  </div>
+                )}
+                <div className="w-full h-2 rounded-xs bg-[#26202C] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-purple-500 via-rose-500 to-amber-400 transition-[width] duration-75"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`,
+                    }}
+                  />
+                </div>
               </div>
-              <div className="w-full h-2 rounded-xs bg-[#26202C] overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-purple-500 via-rose-500 to-amber-400 transition-[width] duration-75"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -373,6 +418,30 @@ export function HudEncounterStrip({
               className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
             >
               Skip
+            </button>
+          )}
+        </div>
+      )}
+
+      {showArmorTutorialBanner && (
+        <div className="pointer-events-auto mt-1.5 w-full bg-[#111724]/95 border border-slate-300/60 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/50">
+          <div className="min-w-0">
+            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-slate-200">
+              {(hud.stageArmorBreaks ?? 0) > 0
+                ? 'Armor Shell Briefing · Armor Broken!'
+                : 'Act 3 Briefing · Armored Hostiles'}
+            </div>
+            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+              {armorTutorialStepText}
+            </div>
+          </div>
+          {onDismissArmorTutorial && (
+            <button
+              type="button"
+              onClick={onDismissArmorTutorial}
+              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-slate-400/50 text-[11px] font-medium text-[#E2E8F0] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Got it
             </button>
           )}
         </div>

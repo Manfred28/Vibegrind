@@ -72,6 +72,15 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`) *(Shipped — The Endless Dark)*
 - **Status**: Shipped in *The Endless Dark* (Depth 15+ fixed Tier-2 guest packs): T2 Iron-Maw Gargoyles fire faster hooks with a tighter telegraph window and snappier reel-in while keeping base Act 4 hooks approachable.
 
+### Bespoke Tier-2 Void-Corrupted Silhouette Redraws *(Planned Visual Upgrade)*
+- **Goal**: Replace shared T1 base silhouettes (currently distinguished by Void-Touched amethyst eclipse halos, orbiting motes, and Void attack mutations) with bespoke hand-painted Void-corrupted gouache redraws for T2 mobs and Lv-5 T2 Endless Dark bosses.
+- **Scope**: Prioritize the 4 T2 Act Bosses first (Void-Touched Baron, Arachne, Ignis, Purr-dition), followed by the highest-frequency T2 guest mob packs.
+
+### Genuine Swarm Enemy Type *(Design Exploration)*
+- **Goal**: Introduce true low-HP, high-headcount swarm formations (e.g., 10–16 fragile clockwork/void drones) that explicitly pressure pure single-target weapon chains and reward Piercing, AoE, Chain Lightning, and Sweep setups.
+- **Proc-Runaway Guardrail**: Swarm units MUST carry a reduced **trigger proc coefficient** (`~0.25–0.35×` chance or internal cooldown per cast) on `On-Hit`, `On-Crit`, and `On-Kill` triggers so dense packs do not explode bullet counts into Overcharge saturation or trivialize clear speed via cascade chains.
+- **Weapon-Swap Trade-off**: Note that if mid-run Weapon Swapping is ever added, swapping freely to a dedicated AoE sidearm would dilute the single-target vs. swarm deckbuilding tension; keep Swarm pressure balanced against whatever loadout-switching rules exist at that time.
+
 ---
 
 ## 7. Endless Dark Visual Evolution & Post-Endgame
@@ -95,7 +104,7 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Endgame Bounties Loop, Endless Dark Warrants & Bazaar Sink *(Shipped)*
 - **Spawning & Economy**: Sealed Bounty Warrants are purchased exclusively from the **Gilded Baron Bazaar** during **The Endless Dark** runs (`Area Lv 41+`) to sink Brass Scrip (no enemy combat drops). Each purchased Warrant auto-stamps a glowing Bounty Contract onto a random previously cleared stage across Acts 1–4 or Endless Dark (`MAX_ACTIVE_BOUNTIES = 3`), paired with a **"Bounty (N)"** quick-jump cycler on the Descent Map.
 - **High-Stakes Rules & Minimal Briefing**: Bounty-marked stages lock out normal farming on that node until attempted once (clearing, dying, or retreating consumes the contract). Launch Bar & tooltips stay minimal (`Locked Loadout · Escrow Loot · One Attempt` — mutators are revealed in flight rather than dumped up front). All Bounty drops are held in **Escrow** until stage clear.
-- **Permanent Mutators & Dynamic Scaling**: Each Bounty carries 1 permanent run-long mutator (`Flak Barrage`, `Ace Squadron`, `360° Swarm`, `Crosswind Squall`, `Overcharged Munitions`, or `Volatile Elites`). Dynamic scaling pushes top `iLvl` decently beyond the player's current Endless Dark frontier for S/A/B-tier builds (`+4..+6` normal / `+7..+9` chase, capped at 96) while stepping enemy levels and `iLvl` caps down cleanly for C/D-tier builds.
+- **Permanent Mutators & Dynamic Scaling**: Each Bounty carries 1 permanent run-long mutator (`Flak Barrage`, `Ace Squadron`, `360° Swarm`, `Crosswind Squall`, `Overcharged Munitions`, `Volatile Elites`, or `Ironclad Plating` — 100% armored hostiles). Dynamic scaling pushes top `iLvl` decently beyond the player's current Endless Dark frontier for S/A/B-tier builds (`+4..+6` normal / `+7..+9` chase, capped at 96) while stepping enemy levels and `iLvl` caps down cleanly for C/D-tier builds.
 
 ### Rare Craft Orbs & Scripted First-Orb Briefing *(Shipped)*
 1. **Socket Punch (`add_socket`)** — Punch +1 open socket onto any weapon chassis below max slots.

@@ -151,6 +151,7 @@ export interface PlayerBullet {
   sunderBonusMult: number;
   wispCount: number;
   wispDamageMult: number;
+  armorShredMult: number;
   bounceTriggersUsed: number;
   depth: number;
   overchargeLevel: number;
@@ -159,6 +160,7 @@ export interface PlayerBullet {
   expireFired: boolean;
   onKillProcs: number;
   lastHitEnemyId: number;
+  hitEnemyIds: number[];
 }
 
 export interface FireZone {
@@ -304,6 +306,7 @@ export interface SwarmEdgeWarning {
   y: number;
   kind: EnemyKind;
   isElite: boolean;
+  isTier2?: boolean;
   timer: number;
   maxTimer: number;
 }
@@ -412,6 +415,11 @@ export interface EnemyUnit {
   radius: number;
   hp: number;
   maxHp: number;
+  /** Optional endgame Armor Shell seated on top of HP (Endless Dark Lv 41+ heavies, elites, minibosses & bosses). */
+  armor: number;
+  maxArmor: number;
+  /** Brief vulnerability timer (+25% damage taken from all sources) applied upon breaking Armor. */
+  armorBrokenTimer: number;
   fireCooldown: number;
   stateTimer: number;
   telegraphTimer: number;
@@ -765,6 +773,7 @@ export interface EngineWorldState {
   moduleDropsSinceTrigger: number;
   scriptedTutorialDropSpawned: boolean;
   scriptedDefenseDropSpawned: boolean;
+  scriptedAct3ArmorMobSpawned: boolean;
 
   // Stage-level telemetry (shared by in-game logger & headless bot)
   stageElapsedSec: number;
@@ -787,6 +796,7 @@ export interface EngineWorldState {
   stageWaveEvents: WaveModifierId[];
   stageDropsSpawned: StageDropTelemetry[];
   stageWeaponIlvlViolation: boolean;
+  stageArmorBreaks: number;
   /** Shared stagger cooldown preventing multiple non-boss mobs from starting sub-second telegraphs simultaneously. */
   mobTelegraphStaggerTimer: number;
   /** Transient EnemyKind currently executing handler.update(), used to stamp ownerKind onto spawned projectiles & hazards. */
@@ -897,6 +907,7 @@ export function createInitialWorldState(): EngineWorldState {
       sunderBonusMult: 0,
       wispCount: 0,
       wispDamageMult: 0,
+      armorShredMult: 0,
       bounceTriggersUsed: 0,
       depth: 0,
       overchargeLevel: 0,
@@ -905,6 +916,7 @@ export function createInitialWorldState(): EngineWorldState {
       expireFired: false,
       onKillProcs: 0,
       lastHitEnemyId: -1,
+      hitEnemyIds: [],
     });
   }
 
@@ -1134,6 +1146,7 @@ export function createInitialWorldState(): EngineWorldState {
     moduleDropsSinceTrigger: 0,
     scriptedTutorialDropSpawned: false,
     scriptedDefenseDropSpawned: false,
+    scriptedAct3ArmorMobSpawned: false,
     stageElapsedSec: 0,
     stageCombatElapsedSec: 0,
     stageDamageDealt: 0,
@@ -1154,6 +1167,7 @@ export function createInitialWorldState(): EngineWorldState {
     stageWaveEvents: [],
     stageDropsSpawned: [],
     stageWeaponIlvlViolation: false,
+    stageArmorBreaks: 0,
     mobTelegraphStaggerTimer: 0,
     activeEnemyUpdateKind: null,
     activeBounty: null,
@@ -1251,12 +1265,14 @@ export function findNearestEnemy(
   world: EngineWorldState,
   x: number,
   y: number,
-  excludeId = -1
+  excludeId = -1,
+  excludeIds?: readonly number[]
 ): EnemyUnit | null {
   let best: EnemyUnit | null = null;
   let bestD2 = Infinity;
   for (const e of world.enemies) {
     if (e.hp <= 0 || e.id === excludeId) continue;
+    if (excludeIds && excludeIds.length > 0 && excludeIds.includes(e.id)) continue;
     const dx = e.x - x;
     const dy = e.y - y;
     const d2 = dx * dx + dy * dy;

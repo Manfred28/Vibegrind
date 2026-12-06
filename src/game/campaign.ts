@@ -82,6 +82,8 @@ export interface StageConfig {
   endlessDepth?: number;
   darkStratum?: 1 | 2 | 3 | 4 | 5;
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
+  /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses. */
+  isTier2Boss?: boolean;
   /** Act pools represented by this stage's fixed Tier-2 guest pack (empty for Depths 1–14). */
   tier2PoolActs?: number[];
   /** Deterministic Tier-2 guest pack fixed to this Endless Dark map (Depth 15+). */
@@ -1077,14 +1079,58 @@ const ENDLESS_BIAS_CYCLE: ReadonlyArray<{ bias: DropBias; label: string }> = [
   { bias: 'weapon', label: '+Weapons' },
 ];
 
+const ENDLESS_T2_MIDBOSS_SPECS: Record<
+  1 | 2 | 3 | 4 | 5,
+  {
+    kind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    stageName: string;
+    bossName: string;
+    subtitle: string;
+  }
+> = {
+  1: {
+    kind: 'boss_zeppelin',
+    stageName: 'Eclipse Dreadnought Wake',
+    bossName: 'Void-Touched Baron von Whiskers',
+    subtitle: 'T2 Void Boss · Singularity-laced Dreadnought volleys & void-wake yarn-balls',
+  },
+  2: {
+    kind: 'boss_arachne',
+    stageName: 'Abyssal Web-Loom',
+    bossName: 'Void-Touched Arachne von Silk',
+    subtitle: 'T2 Void Boss · Rift-silk splitting orb lattices & void brood hatchlings',
+  },
+  3: {
+    kind: 'boss_ignis',
+    stageName: 'Null-Core Crucible',
+    bossName: 'Void-Touched Ignis von Vulcan',
+    subtitle: 'T2 Void Boss · Eclipse meteor slams pulling gravity wells & star-lance spokes',
+  },
+  4: {
+    kind: 'boss_purrdition',
+    stageName: 'Ashen Rift Throne',
+    bossName: 'Void-Touched Lord Purr-dition',
+    subtitle: 'T2 Void Boss · Abyssal lightning sweeps, void-well bone cages & rift seals',
+  },
+  5: {
+    kind: 'boss_zeppelin',
+    stageName: 'Dreadnought Event Horizon',
+    bossName: 'Void-Touched Baron · Eclipse Flagship',
+    subtitle: 'T2 Pinnacle Void Boss · Ascendant Baron dreadnought guarding Nyx Form V',
+  },
+};
+
 export function getEndlessDarkStageConfig(depth: number): StageConfig {
   const safeDepth = Math.max(1, Math.min(ENDLESS_DARK_MAX_STAGE, Math.floor(depth)));
   const stratum = getEndlessDarkStratum(safeDepth);
   const areaLevel = 40 + safeDepth;
-  const isBossStage = safeDepth % 10 === 0;
+  const isNyxBossStage = safeDepth % 10 === 0;
+  const isMidVoidBossStage = safeDepth % 10 === 5;
   const evolutionTier = (Math.min(5, Math.ceil(safeDepth / 10)) as 1 | 2 | 3 | 4 | 5);
   const withinStratumIdx = ((safeDepth - 1) % 10); // 0..9
-  const pseudoStageIndex = (isBossStage ? 4 : Math.min(3, Math.floor(withinStratumIdx / 3) + 1)) as
+  const pseudoStageIndex = (isNyxBossStage || isMidVoidBossStage
+    ? 4
+    : Math.min(3, Math.floor(withinStratumIdx / 3) + 1)) as
     | 1
     | 2
     | 3
@@ -1097,7 +1143,7 @@ export function getEndlessDarkStageConfig(depth: number): StageConfig {
     ? Array.from(new Set(fixedPack.kinds.map((k) => T2_KIND_TO_ACT[k]))).sort((a, b) => a - b)
     : [];
 
-  if (isBossStage) {
+  if (isNyxBossStage) {
     const bossMeta = ENDLESS_BOSS_NAMES[evolutionTier];
     return {
       id: `dark-${safeDepth}`,
@@ -1109,8 +1155,8 @@ export function getEndlessDarkStageConfig(depth: number): StageConfig {
       biomeId: 'endless_dark',
       areaLevel,
       isBossStage: true,
-      preFinaleWaves: 3,
-      totalWaves: 4,
+      preFinaleWaves: 4,
+      totalWaves: 5,
       emphasisLabel: tier2PackLabel
         ? `Void Armada + ${tier2PackLabel}`
         : 'Pure Void Armada',
@@ -1133,6 +1179,42 @@ export function getEndlessDarkStageConfig(depth: number): StageConfig {
     };
   }
 
+  if (isMidVoidBossStage) {
+    const t2Boss = ENDLESS_T2_MIDBOSS_SPECS[evolutionTier];
+    return {
+      id: `dark-${safeDepth}`,
+      actNumber: pseudoActNumber,
+      stageIndex: 4,
+      code: `D-${safeDepth}`,
+      name: t2Boss.stageName,
+      subtitle: tier2PackLabel ? `${t2Boss.subtitle} · ${tier2PackLabel}` : t2Boss.subtitle,
+      biomeId: 'endless_dark',
+      areaLevel,
+      isBossStage: true,
+      isTier2Boss: true,
+      preFinaleWaves: 4,
+      totalWaves: 5,
+      emphasisLabel: tier2PackLabel
+        ? `Void Armada + ${tier2PackLabel}`
+        : 'Void-Touched Vanguard',
+      finaleEnemyKind: t2Boss.kind,
+      finaleName: t2Boss.bossName,
+      dropBias: 'boss',
+      dropBiasLabel: 'Void Boss',
+      dropBiasDetail: 'T2 Void Boss Spoils: high rarity & chase iLvl up to Lv 90',
+      finalePlusOneChance: ACT_BOSS_CHASE_CHANCE,
+      finaleChaseBonusMin: ENDLESS_BOSS_CHASE_MIN_BONUS,
+      finaleChaseBonusMax: ENDLESS_BOSS_CHASE_MAX_BONUS,
+      isEndlessDark: true,
+      endlessDepth: safeDepth,
+      darkStratum: stratum.stratum,
+      tier2PoolActs,
+      tier2PackKinds,
+      tier2PackLabel,
+      activityTag: null,
+    };
+  }
+
   const focus = VOID_REGULAR_ROTATION[(safeDepth - 1) % VOID_REGULAR_ROTATION.length];
   const biasEntry = ENDLESS_BIAS_CYCLE[(safeDepth - 1) % ENDLESS_BIAS_CYCLE.length];
   const prefix = ENDLESS_STAGE_PREFIXES[withinStratumIdx % ENDLESS_STAGE_PREFIXES.length];
@@ -1148,8 +1230,8 @@ export function getEndlessDarkStageConfig(depth: number): StageConfig {
     biomeId: 'endless_dark',
     areaLevel,
     isBossStage: false,
-    preFinaleWaves: withinStratumIdx >= 6 ? 3 : 2,
-    totalWaves: withinStratumIdx >= 6 ? 4 : 3,
+    preFinaleWaves: 4,
+    totalWaves: 5,
     emphasisEnemyKind: focus.kind,
     emphasisLabel: focus.label,
     finaleEnemyKind: focus.kind,

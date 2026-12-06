@@ -1,4 +1,10 @@
-import { getCanonicalEnemyHp, getStageAreaLevel } from './progression';
+import {
+  ENEMY_ARMOR_BROKEN_DURATION,
+  ENEMY_ARMOR_BROKEN_VULN,
+  ENEMY_ARMOR_INTACT_DR,
+  getCanonicalEnemyHp,
+  getStageAreaLevel,
+} from './progression';
 import { CastNode, CastPlan, WeaponItem } from './types';
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
@@ -140,7 +146,25 @@ interface SwarmEval {
   vortexSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
 }
 
-function getDirectHitSignatureMult(node: CastNode, isSingleTarget: boolean): number {
+function nodeHasBurnSource(node: CastNode): boolean {
+  if (node.igniteDuration > 0 || node.scorchedDuration > 0 || node.zoneDuration > 0) {
+    return true;
+  }
+  for (const trig of node.triggers) {
+    if (nodeHasBurnSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasBurnSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasBurnSource(blk));
+}
+
+function getDirectHitSignatureMult(
+  node: CastNode,
+  isSingleTarget: boolean,
+  hasBurnSource: boolean
+): number {
   let mult = 1.0;
 
   // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
@@ -148,10 +172,10 @@ function getDirectHitSignatureMult(node: CastNode, isSingleTarget: boolean): num
     mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
   }
 
-  // 3. Incendiary Flare: +20% Flare-Up direct damage vs already-burning targets
-  // Bosses stay burning ~85% of a sustained fight; swarm cats ~35% before dying
-  if (node.burningBonusMult > 0) {
-    const uptime = isSingleTarget ? 0.85 : 0.35;
+  // 3. Incendiary Flare / Thermal Overpressure: bonus direct damage vs Burning / Scorched targets.
+  // Requires an actual burn/scorch/fire-zone source somewhere in the chain.
+  if (node.burningBonusMult > 0 && hasBurnSource) {
+    const uptime = isSingleTarget ? 0.85 : 0.55;
     mult *= 1 + node.burningBonusMult * uptime;
   }
 
@@ -166,11 +190,12 @@ function getDirectHitSignatureMult(node: CastNode, isSingleTarget: boolean): num
 function evaluateNodeSingleTarget(
   node: CastNode,
   cyclesPerSec: number,
-  parentProcScale = 1
+  parentProcScale = 1,
+  hasBurnSource = false
 ): SingleTargetEval {
   const contact = getSingleTargetContactFactor(node);
   const directHits = node.count * contact;
-  const sigMult = getDirectHitSignatureMult(node, true);
+  const sigMult = getDirectHitSignatureMult(node, true, hasBurnSource);
 
   // Base direct impact damage (Flak shrapnel skips directHitEnemyId in engine.ts so it does not double-hit a lone boss)
   let perHitDmg = node.damage * sigMult;
@@ -217,9 +242,12 @@ function evaluateNodeSingleTarget(
   let projectiles = node.count;
 
   // 3. Incendiary Flare: non-stacking Ignite (highest burn DPS wins, refreshes duration)
+  // Thermal Overpressure (burningBonusMult) amplifies Ignite DoT (+65% of burningBonus) and Fire Zones (+75%)
+  const ovpDotMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.65 : 1;
+  const ovpZoneMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.75 : 1;
   let maxIgniteDps =
     node.igniteDpsMult > 0 && directHits > 0
-      ? node.damage * node.igniteDpsMult
+      ? node.damage * node.igniteDpsMult * ovpDotMult
       : 0;
   let maxScorchedBonus =
     node.scorchedDuration > 0 && directHits > 0
@@ -238,7 +266,7 @@ function evaluateNodeSingleTarget(
       node.count * bossZoneHitRate * parentProcScale * cyclesPerSec * node.zoneDuration;
     if (activeZones > 0) {
       napalmZoneDpsEntries.push({
-        dps: node.damage * node.zoneDpsMult,
+        dps: node.damage * node.zoneDpsMult * ovpZoneMult,
         activeZones,
       });
     }
@@ -321,7 +349,8 @@ function evaluateNodeSingleTarget(
       const child = evaluateNodeSingleTarget(
         trig.payload,
         cyclesPerSec,
-        parentProcScale * procCount
+        parentProcScale * procCount,
+        hasBurnSource
       );
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
@@ -353,11 +382,12 @@ function evaluateNodeSingleTarget(
 function evaluateNodeSwarm(
   node: CastNode,
   cyclesPerSec: number,
-  parentProcScale = 1
+  parentProcScale = 1,
+  hasBurnSource = false
 ): SwarmEval {
   const contact = getSwarmContactFactor(node);
   const contactedRounds = node.count * contact;
-  const sigMult = getDirectHitSignatureMult(node, false);
+  const sigMult = getDirectHitSignatureMult(node, false, hasBurnSource);
 
   // Pierce hits additional lined-up cats inside a 5-cat formation
   const pierceTargets = Math.min(
@@ -368,7 +398,11 @@ function evaluateNodeSwarm(
   // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Flak 0.62x; Napalm/Mortar 0.48x)
   const isFlak = node.projectileType === 'flak';
   const isMine = node.projectileType === 'mine';
-  const splashScale = isMine ? 0.85 : isFlak ? 0.62 : 0.48;
+  const ovpSplashMult =
+    hasBurnSource && node.burningBonusMult > 0 && node.explosionRadius > 0
+      ? 1 + node.burningBonusMult * 0.35
+      : 1;
+  const splashScale = (isMine ? 0.85 : isFlak ? 0.62 : 0.48) * ovpSplashMult;
   const splashExtraTargets =
     node.explosionRadius > 0
       ? Math.min(2.2, Math.max(0.15, (node.explosionRadius - 22) / 68))
@@ -412,8 +446,10 @@ function evaluateNodeSwarm(
     glaiveReturnFactor > 0 ? 1 + glaiveReturnFactor * (1 + node.returnDamageBonus) : 1.0;
 
   // 3. Incendiary Flare: Ignite ticks ~1.6s on average before a swarm cat dies
+  const ovpDotMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.65 : 1;
+  const ovpZoneMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.75 : 1;
   const flareSwarmBurnMult =
-    node.igniteDpsMult > 0 ? node.igniteDpsMult * Math.min(1.6, node.igniteDuration) : 0;
+    node.igniteDpsMult > 0 ? node.igniteDpsMult * ovpDotMult * Math.min(1.6, node.igniteDuration) : 0;
 
   // Splitting Fork: 2 angled daughter rounds reliably cleave flanking swarm cats (depth-1)
   const forkSwarmBonus =
@@ -458,7 +494,7 @@ function evaluateNodeSwarm(
     const activeZones = node.count * contact * parentProcScale * cyclesPerSec * node.zoneDuration;
     if (activeZones > 0) {
       napalmSwarmDpsEntries.push({
-        dps: node.damage * node.zoneDpsMult,
+        dps: node.damage * node.zoneDpsMult * ovpZoneMult,
         expectedCoveredCats: spreadCoverage,
         activeZones,
       });
@@ -527,7 +563,8 @@ function evaluateNodeSwarm(
       const child = evaluateNodeSwarm(
         trig.payload,
         cyclesPerSec,
-        parentProcScale * procCount
+        parentProcScale * procCount,
+        hasBurnSource
       );
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
@@ -689,8 +726,9 @@ export function evaluateCastPlan(
   const allSwarmNapalmZones: SwarmEval['napalmSwarmDpsEntries'] = [];
   const allSwarmVortexZones: SwarmEval['vortexSwarmDpsEntries'] = [];
 
+  const hasBurnSource = chainHasBurnSource(plan);
   for (const blk of plan.blocks) {
-    const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1);
+    const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1, hasBurnSource);
     stDamagePerCycle += st.damagePerCast;
     stProjPerCycle += st.projectilesPerCast;
     if (st.maxIgniteDps > maxSingleIgniteDps) {
@@ -705,7 +743,7 @@ export function evaluateCastPlan(
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
     allSingleVortexZones.push(...st.vortexZoneDpsEntries);
 
-    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1);
+    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1, hasBurnSource);
     swarmDamagePerCycle += sw.damagePerCast;
     swarmProjPerCycle += sw.projectilesPerCast;
     if (sw.maxScorchedBonus > maxSwarmScorchedBonus) {
@@ -913,4 +951,93 @@ export function evaluateBuildForAct(
     primaryRole: metrics.primaryRole,
   };
 }
+
+export interface ArmoredTargetEvaluation {
+  unarmoredDps: number;
+  weightedArmorBonusMult: number;
+  armorBreakSec: number;
+  totalTtkSec: number;
+  effectiveArmoredDps: number;
+  armorBreakDmgGainPct: number;
+}
+
+/**
+ * Evaluates a build against an Endless Dark armored target (HP + Armor Shell).
+ * Intact Armor applies ENEMY_ARMOR_INTACT_DR (22% DR) to ALL hits while Piercing / Armor-Shred
+ * projectiles deal bonus damage specifically to the Armor pool (`1 + min(3, pierce) * 0.2 + armorShredMult`).
+ * Shattering Armor opens a 3.5s Armor-Broken vulnerability window (+25% damage from all sources).
+ */
+export function evaluateArmoredTargetTtk(
+  plan: CastPlan,
+  weapon: WeaponItem,
+  targetHp: number,
+  targetArmor: number
+): ArmoredTargetEvaluation {
+  const metrics = evaluateCastPlan(plan, weapon);
+  const baseDps = Math.max(1, metrics.singleTargetDps);
+
+  // Estimate damage-weighted Armor Bonus multiplier across all nodes in the cast chain
+  let weightSum = 0;
+  let weightedBonusSum = 0;
+  const visitNode = (node: CastNode, scale: number) => {
+    const nodeWeight = Math.max(1, node.damage * node.count * scale);
+    const nodeArmorBonus = 1 + Math.min(3, Math.max(0, node.pierce)) * 0.2 + Math.max(0, node.armorShredMult);
+    weightSum += nodeWeight;
+    weightedBonusSum += nodeWeight * nodeArmorBonus;
+    for (const trig of node.triggers) {
+      if (trig.event !== 'onKill') {
+        visitNode(trig.payload, scale * Math.max(0.4, node.count * 0.75));
+      }
+    }
+  };
+  for (const blk of plan.blocks) {
+    visitNode(blk, 1);
+  }
+  const weightedArmorBonusMult = weightSum > 0 ? weightedBonusSum / weightSum : 1;
+
+  if (targetArmor <= 0) {
+    const ttk = targetHp / baseDps;
+    return {
+      unarmoredDps: baseDps,
+      weightedArmorBonusMult: Number(weightedArmorBonusMult.toFixed(2)),
+      armorBreakSec: 0,
+      totalTtkSec: Number(ttk.toFixed(2)),
+      effectiveArmoredDps: Math.round(baseDps),
+      armorBreakDmgGainPct: 0,
+    };
+  }
+
+  // Phase 1: Armor intact — all hits pass through ENEMY_ARMOR_INTACT_DR, piercing deals bonus armor damage
+  const armorDps = baseDps * (1 - ENEMY_ARMOR_INTACT_DR) * weightedArmorBonusMult;
+  const armorBreakSec = targetArmor / Math.max(1, armorDps);
+
+  // Phase 2: Armor shattered — brief ENEMY_ARMOR_BROKEN_DURATION window at +ENEMY_ARMOR_BROKEN_VULN
+  const brokenDps = baseDps * (1 + ENEMY_ARMOR_BROKEN_VULN);
+  const maxWindowDmg = brokenDps * ENEMY_ARMOR_BROKEN_DURATION;
+  let hpTimeSec: number;
+  if (targetHp <= maxWindowDmg) {
+    hpTimeSec = targetHp / Math.max(1, brokenDps);
+  } else {
+    const remainingHp = targetHp - maxWindowDmg;
+    hpTimeSec = ENEMY_ARMOR_BROKEN_DURATION + remainingHp / baseDps;
+  }
+
+  const totalTtkSec = armorBreakSec + hpTimeSec;
+  const totalPool = targetHp + targetArmor;
+  const effectiveArmoredDps = Math.round(totalPool / Math.max(0.1, totalTtkSec));
+  const noBonusArmorSec = targetArmor / Math.max(1, baseDps * (1 - ENEMY_ARMOR_INTACT_DR));
+  const noBonusTotalSec = noBonusArmorSec + hpTimeSec;
+  const armorBreakDmgGainPct =
+    noBonusTotalSec > 0 ? Math.round(((noBonusTotalSec - totalTtkSec) / noBonusTotalSec) * 100) : 0;
+
+  return {
+    unarmoredDps: baseDps,
+    weightedArmorBonusMult: Number(weightedArmorBonusMult.toFixed(2)),
+    armorBreakSec: Number(armorBreakSec.toFixed(2)),
+    totalTtkSec: Number(totalTtkSec.toFixed(2)),
+    effectiveArmoredDps,
+    armorBreakDmgGainPct,
+  };
+}
+
 

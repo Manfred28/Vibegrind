@@ -129,14 +129,12 @@ export const ALL_WAVE_MODIFIER_IDS: WaveModifierId[] = [
 /**
  * Progressive Wave Event unlocks by Campaign Act:
  *  - Act 1: Disabled (clean core combat & Miniboss/Boss pacing)
- *  - Acts 2–4: Gilded Baron exclusive (keeps the 4-Act campaign focused on Bazaar & biome pacing)
- *  - Act 5+ / Endless Dark: Full Sky Event pool (Hold the Line, Ace Squadron, Flak Barrage, 360° Swarm)
+ *  - Acts 2+ & Endless Dark: Gilded Baron exclusive (Swarm, Flak Barrage & Ace Squadron now live as full-stage Bounty mutators!)
  */
 export function getUnlockedWaveModifierIdsForAct(actNumber: number): WaveModifierId[] {
   const act = Math.max(1, Math.floor(actNumber));
   if (act <= 1) return [];
-  if (act <= 4) return ['treasure_cat'];
-  return [...ALL_WAVE_MODIFIER_IDS];
+  return ['treasure_cat'];
 }
 
 export function getNewWaveModifierNamesForAct(actNumber: number): string[] {
@@ -245,7 +243,10 @@ export interface WaveModifierContext {
     kind: EnemyKind,
     isElite?: boolean,
     edge?: SpawnEdge,
-    forcedPos?: { x: number; y: number }
+    forcedPos?: { x: number; y: number },
+    isMiniboss?: boolean,
+    minibossName?: string,
+    isTier2?: boolean
   ) => void;
   spawnModifierBonusCrate: (x: number, y: number, label?: string) => void;
   damagePlayer: (
@@ -795,16 +796,24 @@ const swarmModifierHandler: WaveModifierHandler = {
       return lightKind;
     };
 
+    const stage = world.activeStage;
+    const fixedT2Pack = stage?.isEndlessDark ? (stage.tier2PackKinds ?? []) : [];
+    const hasT2Pack = fixedT2Pack.length > 0;
+    let t2Cursor = waveNum % Math.max(1, fixedT2Pack.length);
+
     let idx = 0;
     for (let b = 0; b < burstCount && idx < totalEnemies; b += 1) {
       // Rotate edge ordering per burst so all 4 flanks light up simultaneously
       const startEdgeOffset = b % 4;
       for (let k = 0; k < perBurst && idx < totalEnemies; k += 1) {
         const edge = ALL_FOUR_EDGES[(startEdgeOffset + k) % 4];
+        const useT2 = hasT2Pack && (idx + waveNum) % 3 === 1;
+        const kind = useT2 ? fixedT2Pack[t2Cursor++ % fixedT2Pack.length] : pickKind();
         world.waveSpawnQueue.push({
-          kind: pickKind(),
+          kind,
           delay: k === 0 ? (b === 0 ? 0.35 : interBurstDelay) : 0,
           isElite: eliteSlots.has(idx),
+          isTier2: useT2,
           edge,
         });
         idx += 1;
@@ -826,6 +835,7 @@ const swarmModifierHandler: WaveModifierHandler = {
       y: pos.y,
       kind: entry.kind,
       isElite: Boolean(entry.isElite),
+      isTier2: Boolean(entry.isTier2),
       timer: 0.9,
       maxTimer: 0.9,
     });
@@ -838,7 +848,7 @@ const swarmModifierHandler: WaveModifierHandler = {
       const w = world.swarmWarnings[i];
       w.timer -= dt;
       if (w.timer <= 0) {
-        ctx.spawnEnemy(w.kind, w.isElite, w.edge, { x: w.x, y: w.y });
+        ctx.spawnEnemy(w.kind, w.isElite, w.edge, { x: w.x, y: w.y }, false, undefined, w.isTier2);
         world.swarmWarnings.splice(i, 1);
       }
     }
@@ -993,18 +1003,25 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
 
   update(ctx, dt) {
     const { world } = ctx;
-    const combatActive = world.enemies.length > 0 || world.waveSpawnQueue.length > 0;
+    const combatActive =
+      (world.enemies.length > 0 || world.waveSpawnQueue.length > 0) &&
+      world.bossLootWindowSec <= 0;
+    const isBountyFinale = Boolean(world.activeBounty && world.wave >= world.totalStageWaves);
     if (combatActive) {
       world.flakCooldown -= dt;
       if (world.flakCooldown <= 0) {
-        // Intense heavy anti-air artillery salvo: 5 rings W2–3, 6 rings W4–5, up to 8 rings Endless
-        const ringCount = Math.min(8, 4 + Math.floor((world.wave + 1) / 2));
+        // Intense heavy anti-air artillery salvo (calmer during boss finale so boss mechanics stay readable)
+        const ringCount = isBountyFinale
+          ? 3
+          : Math.min(8, 4 + Math.floor((world.wave + 1) / 2));
         const placed: Array<{ x: number; y: number }> = [];
         for (let r = 0; r < ringCount; r += 1) {
           let fx = 100 + Math.random() * (WORLD_W - 200);
           let fy = 105 + Math.random() * (WORLD_H - 195);
-          let radius = 84 + Math.round(Math.random() * 24); // 84..108px heavy shells
-          let duration = radius >= 98 ? 1.1 : 0.95;
+          let radius = isBountyFinale
+            ? 74 + Math.round(Math.random() * 12)
+            : 84 + Math.round(Math.random() * 24);
+          let duration = isBountyFinale ? 1.25 : radius >= 98 ? 1.1 : 0.95;
 
           if (r === 0) {
             // Ring 0 leads Barnaby's active flight trajectory tightly
@@ -1014,16 +1031,16 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             const dist = 18 + Math.random() * 38;
             fx = Math.max(96, Math.min(WORLD_W - 96, leadX + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, leadY + Math.sin(ang) * dist));
-            radius = 90;
-            duration = 0.98;
+            radius = isBountyFinale ? 78 : 90;
+            duration = isBountyFinale ? 1.22 : 0.98;
           } else if (r === 1) {
             // Ring 1 brackets a nearby flanking escape corridor (forces deliberate weaving)
             const ang = Math.random() * Math.PI * 2;
             const dist = 105 + Math.random() * 58;
             fx = Math.max(96, Math.min(WORLD_W - 96, world.player.x + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, world.player.y + Math.sin(ang) * dist));
-            radius = 86;
-            duration = 1.04;
+            radius = isBountyFinale ? 76 : 86;
+            duration = isBountyFinale ? 1.28 : 1.04;
           } else {
             // Carpet flak saturation across the combat sky with guaranteed dodge corridors
             for (let tries = 0; tries < 8; tries += 1) {
@@ -1048,7 +1065,9 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             duration,
           });
         }
-        world.flakCooldown = Math.max(1.5, 2.2 - world.wave * 0.05);
+        world.flakCooldown = isBountyFinale
+          ? 3.1
+          : Math.max(1.5, 2.2 - world.wave * 0.05);
       }
     }
 
@@ -1101,7 +1120,9 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
           const dist = Math.hypot(world.player.x - z.x, world.player.y - z.y);
           if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.65) {
             const waveLv =
-              world.activeStage?.areaLevel ?? getEnemyLevel(world.wave, false, false);
+              world.activeBounty?.scaling.enemyLevel ??
+              world.activeStage?.areaLevel ??
+              getEnemyLevel(world.wave, false, false);
             // Heavy anti-air shell impact (scales crisply with Area Level)
             const atk = getScaledEnemyAttack('body_collision', waveLv, false);
             ctx.damagePlayer(atk.damage, atk.accuracy, true, false);

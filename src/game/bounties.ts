@@ -22,22 +22,22 @@ export interface BountyMutatorSpec {
 export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   flak_barrage: {
     id: 'flak_barrage',
-    name: 'Continuous Flak Barrage',
-    shortRule: 'Telegraphed flak rings shell the sky every wave',
+    name: 'Full-Stage Flak Barrage',
+    shortRule: 'Telegraphed anti-air flak salvos carpet every wave (standard Bounty rewards)',
     accentHex: '#F59E0B',
     reusesSkyEvent: true,
   },
   ace_squadron: {
     id: 'ace_squadron',
-    name: 'Ace Escort Detail',
-    shortRule: 'Veteran elite escorts reinforce every wave',
+    name: 'Full-Stage Ace Squadron',
+    shortRule: 'Heavy veteran elite escorts reinforce every wave (standard Bounty rewards)',
     accentHex: '#FB923C',
     reusesSkyEvent: true,
   },
   swarm: {
     id: 'swarm',
-    name: '360° Flank Ambush',
-    shortRule: 'Perimeter flankers strike from all quadrants',
+    name: 'Full-Stage 360° Swarm',
+    shortRule: '4-flank simultaneous swarm bursts across every wave (standard Bounty rewards)',
     accentHex: '#F43F5E',
     reusesSkyEvent: true,
   },
@@ -62,6 +62,13 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
     accentHex: '#EF4444',
     reusesSkyEvent: false,
   },
+  armored_fleet: {
+    id: 'armored_fleet',
+    name: 'Ironclad Plating',
+    shortRule: 'Every hostile spawns with a riveted Armor Shell (22% DR; shatter for +25% dmg)',
+    accentHex: '#CBD5E1',
+    reusesSkyEvent: false,
+  },
 };
 
 export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
@@ -71,6 +78,7 @@ export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
   'crosswind',
   'overcharged_munitions',
   'volatile_elites',
+  'armored_fleet',
 ];
 
 export const BOUNTY_VARIANT_LABELS: Record<

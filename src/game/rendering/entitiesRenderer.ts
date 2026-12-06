@@ -588,41 +588,106 @@ export function renderEnemies(
       ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-    } else if (e.isTier2 && !handler.isBoss) {
-      // Subtle tarnished-gold & amethyst veteran eclipse ring for Endless Dark Tier-2 Act 1-4 mobs
+    }
+
+    // Void-Touched T2 eclipse astrolabe halo + orbiting amethyst-gold motes (both T2 mobs and T2 Act Bosses)
+    if (e.isTier2) {
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.rotate(world.totalTime * 0.65);
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.54)';
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([5, 5]);
+      const haloR = handler.isBoss ? e.radius + 18 : e.radius + 9;
+      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 4.2 + e.id);
+
+      // Soft amethyst corona wash behind silhouette
+      const corona = ctx.createRadialGradient(0, 0, e.radius * 0.45, 0, 0, haloR + 10);
+      corona.addColorStop(0, 'rgba(139, 92, 246, 0.0)');
+      corona.addColorStop(0.68, `rgba(168, 85, 247, ${handler.isBoss ? 0.24 : 0.16 + pulse * 0.08})`);
+      corona.addColorStop(1, 'rgba(139, 92, 246, 0.0)');
+      ctx.fillStyle = corona;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius + 9, 0, Math.PI * 2);
+      ctx.arc(0, 0, haloR + 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating dashed eclipse ring
+      ctx.save();
+      ctx.rotate(world.totalTime * (handler.isBoss ? 0.52 : 0.85));
+      ctx.strokeStyle = handler.isBoss
+        ? 'rgba(232, 121, 249, 0.78)'
+        : 'rgba(192, 132, 252, 0.68)';
+      ctx.lineWidth = handler.isBoss ? 2.6 : 1.8;
+      ctx.setLineDash(handler.isBoss ? [12, 7] : [5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+
+      // Orbiting void motes (3 on mobs, 5 on T2 Void Bosses)
+      const moteCount = handler.isBoss ? 5 : 3;
+      const orbitSpeed = handler.isBoss ? -0.95 : -1.45;
+      for (let m = 0; m < moteCount; m += 1) {
+        const ang = world.totalTime * orbitSpeed + (m / moteCount) * Math.PI * 2 + e.id * 0.7;
+        const mx = Math.cos(ang) * haloR;
+        const my = Math.sin(ang) * haloR;
+        ctx.fillStyle = m % 2 === 0 ? '#E879F9' : '#FDE047';
+        ctx.beginPath();
+        ctx.arc(mx, my, handler.isBoss ? 3.4 : 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
     // Archetype underlay (sniper sightline telegraph, lunge vector, golden bullion aura, etc.)
     handler.drawUnderlay?.(ctx, e, world.totalTime, world.projectileOutlines);
 
-    // Subtle glowing ember ring beneath Ignited cats (Incendiary Flare feedback)
+    // Warm ember heat-haze underlay beneath Ignited enemies (paired with flame tongues drawn over the hull)
     if (e.igniteTimer > 0) {
       ctx.save();
       ctx.translate(e.x, e.y);
-      const pulse = 0.25 + Math.sin(world.totalTime * 14 + e.id) * 0.1;
-      ctx.strokeStyle = `rgba(251, 146, 60, ${pulse + 0.3})`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 5]);
+      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 13 + e.id);
+      const heatGlow = ctx.createRadialGradient(0, 0, e.radius * 0.25, 0, 0, e.radius + 11);
+      heatGlow.addColorStop(0, `rgba(251, 146, 60, ${0.18 + pulse * 0.1})`);
+      heatGlow.addColorStop(0.68, `rgba(234, 88, 12, ${0.26 + pulse * 0.12})`);
+      heatGlow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = heatGlow;
       ctx.beginPath();
-      ctx.arc(
-        0,
-        0,
-        e.radius + 6,
-        world.totalTime * 2.5,
-        world.totalTime * 2.5 + Math.PI * 2
-      );
+      ctx.arc(0, 0, e.radius + 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Metallic steel-silver hull armor rim when Endless Dark Armor Shell is intact
+    if (e.armor > 0 && e.maxArmor > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const armorPct = Math.max(0.15, e.armor / e.maxArmor);
+      const rimR = e.radius + (handler.isBoss ? 10 : 5.5);
+      ctx.strokeStyle = `rgba(203, 213, 225, ${0.42 + armorPct * 0.36})`;
+      ctx.lineWidth = handler.isBoss ? 3.0 : 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, rimR, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Traveling specular steel glint arc along armored plating
+      const glintAng = world.totalTime * 1.4 + e.id * 1.3;
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = handler.isBoss ? 3.2 : 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rimR, glintAng, glintAng + Math.PI * 0.34);
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.armorBrokenTimer > 0) {
+      // Cracked amber-white fracture ring during the brief +25% Armor-Broken vulnerability window
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 16 + e.id);
+      const crackR = e.radius + (handler.isBoss ? 12 : 7);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.65 + pulse * 0.3})`;
+      ctx.lineWidth = handler.isBoss ? 2.8 : 2.0;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, crackR, -world.totalTime * 2.4, -world.totalTime * 2.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -680,37 +745,112 @@ export function renderEnemies(
 
     ctx.restore();
 
-    // Compact HP bar & Enemy Level readout (Act Bosses & Minibosses use the top HUD Boss bar)
+    // Unmistakable multi-layered animated Burning Flame VFX drawn OVER burning enemies
+    if (e.igniteTimer > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const flameCount = handler.isBoss ? 7 : e.isElite ? 6 : 5;
+      const span = e.radius * 0.78;
+      const baseScale = handler.isBoss ? 1.35 : e.isElite ? 1.1 : 0.92;
+      for (let fi = 0; fi < flameCount; fi += 1) {
+        const norm = (fi / (flameCount - 1)) * 2 - 1;
+        const phase = world.totalTime * (11.5 + (fi % 3) * 2.4) + e.id * 1.7 + fi * 1.3;
+        const flicker = 0.78 + 0.34 * Math.sin(phase);
+        const sway = Math.sin(phase * 0.75) * 3.2 * baseScale;
+        const fx = norm * span + sway * 0.35;
+        const fy = -e.radius * 0.12 + Math.abs(norm) * e.radius * 0.28;
+        const fh = (12 + (1 - Math.abs(norm) * 0.45) * 8) * baseScale * flicker;
+        const fw = (5.2 + (1 - Math.abs(norm) * 0.35) * 2.4) * baseScale;
+
+        // Outer orange-red flame tongue
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.86)';
+        ctx.beginPath();
+        ctx.moveTo(fx - fw, fy);
+        ctx.quadraticCurveTo(fx - fw * 0.55, fy - fh * 0.6, fx + sway, fy - fh);
+        ctx.quadraticCurveTo(fx + fw * 0.55, fy - fh * 0.6, fx + fw, fy);
+        ctx.quadraticCurveTo(fx, fy + fw * 0.5, fx - fw, fy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner amber-gold hot flame core
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(fx - fw * 0.48, fy - 1);
+        ctx.quadraticCurveTo(fx - fw * 0.2, fy - fh * 0.42, fx + sway * 0.65, fy - fh * 0.64);
+        ctx.quadraticCurveTo(fx + fw * 0.2, fy - fh * 0.42, fx + fw * 0.48, fy - 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Rising glowing embers drifting off the burning hull
+      const sparkCount = handler.isBoss ? 5 : 3;
+      for (let si = 0; si < sparkCount; si += 1) {
+        const cycle = (world.totalTime * 1.65 + e.id * 0.37 + si * (1 / sparkCount)) % 1;
+        const sx = Math.sin(e.id * 2.3 + si * 2.7 + cycle * 4.2) * e.radius * 0.72;
+        const sy = -e.radius * 0.15 - cycle * (e.radius * 0.95 + 16);
+        const alpha = (1 - cycle) * 0.92;
+        ctx.fillStyle = si % 2 === 0 ? `rgba(254, 240, 138, ${alpha})` : `rgba(251, 146, 60, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, (1 - cycle * 0.5) * (handler.isBoss ? 2.6 : 1.9), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Compact Armor + HP bars & Enemy Level readout (Act Bosses & Minibosses use the top HUD Boss bar)
     if (!handler.isBoss && !e.isMiniboss) {
       const isTreasure = e.kind === 'treasure_cat';
+      const hasIntactArmor = e.maxArmor > 0 && e.armor > 0;
       const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
       const bx = e.x - bw * 0.5;
       const by = e.y - e.radius - (isTreasure ? 32 : 26);
-      if (isTreasure || e.hp < e.maxHp) {
+      const showHpBar = isTreasure || e.hp < e.maxHp || hasIntactArmor || e.armorBrokenTimer > 0;
+      if (showHpBar) {
         ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
         ctx.fillRect(bx, by, bw, isTreasure ? 5.5 : 4.5);
         ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
         ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
       }
-      if (isTreasure || e.isElite || e.isTier2 || e.hp < e.maxHp) {
+      // Riveted steel-silver Armor Shell bar seated directly above HP bar
+      if (hasIntactArmor) {
+        const armorY = by - 5.5;
+        const armorW = bw * Math.max(0, Math.min(1, e.armor / e.maxArmor));
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(bx, armorY, bw, 3.8);
+        const armorGrad = ctx.createLinearGradient(bx, armorY, bx + bw, armorY);
+        armorGrad.addColorStop(0, '#94A3B8');
+        armorGrad.addColorStop(0.55, '#E2E8F0');
+        armorGrad.addColorStop(1, '#F8FAFC');
+        ctx.fillStyle = armorGrad;
+        ctx.fillRect(bx, armorY, armorW, 3.8);
+        // Subtle rivet divider ticks
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.fillRect(bx + bw * 0.33, armorY, 1, 3.8);
+        ctx.fillRect(bx + bw * 0.66, armorY, 1, 3.8);
+      }
+      if (isTreasure || e.isElite || e.isTier2 || e.hp < e.maxHp || hasIntactArmor || e.armorBrokenTimer > 0) {
         ctx.font = '600 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = isTreasure
           ? '#FDE047'
-          : e.isElite
-            ? '#F5B041'
-            : e.isTier2
-              ? '#E9D5FF'
-              : 'rgba(226, 232, 240, 0.85)';
-        const tierPrefix = e.isTier2 ? 'T2 ' : '';
+          : e.armorBrokenTimer > 0
+            ? '#FDE047'
+            : e.isElite
+              ? '#F5B041'
+              : e.isTier2
+                ? '#E9D5FF'
+                : 'rgba(226, 232, 240, 0.85)';
+        const tierPrefix = e.isTier2 ? 'VOID ' : '';
+        const brokenSuffix = e.armorBrokenTimer > 0 ? ' · BROKEN' : '';
+        const labelY = hasIntactArmor ? by - 9 : by - 4;
         ctx.fillText(
           isTreasure
             ? `TREASURE Lv ${e.level}`
             : e.isElite
-              ? `${tierPrefix}ELITE Lv ${e.level}`
-              : `${tierPrefix}Lv ${e.level}`,
+              ? `${tierPrefix}ELITE Lv ${e.level}${brokenSuffix}`
+              : `${tierPrefix}Lv ${e.level}${brokenSuffix}`,
           e.x,
-          by - 4
+          labelY
         );
       }
     }

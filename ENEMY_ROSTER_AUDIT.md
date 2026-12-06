@@ -72,3 +72,43 @@
   1. **Telemetry Corroboration Pass**: Once live & playtest runs accumulate canonical `ownerKind.channel` damage breakdowns, update the **Telemetry / Sim** column against the `D`–`S` Target Difficulty rubric (watching `magma_tortie` / `void_maine_coon` in particular if solo pressure runs below `A`).
   2. **Future Boss Wiring**: Implement `boss_vault_king` (*Grand Sovereign Bullion*) per `skills/winghound-boss-design/SKILL.md` with distinct gilded vault/coin-barrage mechanics that pass `npm run boss-audit` with zero overlap against `boss_zeppelin`.
   3. **Optional Art Orientation Pass**: `spider_weaver` (raw upside-down sprite flipped in renderer), `hell_warlock`, and `void_tuxedo` (upright portrait sprites) deviate from the strict top-down 6-o'clock orientation contract (`DESIGN_BIBLE.md §4.3`) — log for a future sprite-generation pass if desired.
+
+---
+
+## 4. Tier-2 Void-Touched Mobs & Bosses Evaluation *(Separate from T1)*
+
+> **Evaluation Scope**: Completely separate from the Act 1–4 T1 baseline above. Tier-2 enemies appear in **The Endless Dark** — **Void-Touched Act Bosses** anchor the Lv 5 milestones (**D-5, D-15, D-25, D-35, D-45**, between Arch-Baroness Nyx's Lv 10 forms), and **Void-Touched T2 Mobs** join Endless Dark packs starting at **D-15** (and Endless Dark Swarm bounties).
+>
+> **Shared Void-Touched Asset Treatment**: Every T2 unit swaps to a pre-baked **Void-Touched obsidian/amethyst/orchid sprite canvas** (`sprites.ts`), wrapped in a translucent amethyst corona wash, a rotating dashed eclipse ring, orbiting amethyst-gold motes (`3` for mobs, `5` for bosses), a `VOID` nameplate tag, and violet/orchid telegraphs. Act 1–4 T1 visuals and attacks remain 100% untouched.
+
+### 4A. Tier-2 Void-Touched Mobs (`12` Units · Endless Dark D-15..D-50)
+
+| Void-Touched T2 Unit (`kind`) | Asset / Visual Grade | Attack Upgrade Grade | Uniq. vs T1 & Void Natives | Endless Dark Theme Fit | Void Attack & Telegraph Twist | Target Diff. (ED) | Notes / Polish Assessment |
+| :--- | :---: | :---: | :---: | :---: | :--- | :---: | :--- |
+| **VOID Tabby Scout** (`tabby_scout`) | **B+** | **B-** | **B-** | **A-** | Fires 3–4 alternating `void_shard` / `void_orb` spreads & twin forks instead of basic brass bolts | **C+** | Clean Void fodder; silhouette reads instantly via eclipse ring, though attack delta is mostly projectile count + Void palette |
+| **VOID Calico Bomber** (`calico_bomber`) | **B+** | **B+** | **B+** | **A** | Wide `void_orb` fan where the center Void-Orb **splits ×4** into `void_shard` bursts mid-flight | **B+** | Center splitting orb gives genuine spatial pressure vs T1 bomber and pairs well with Endless Dark lanes |
+| **VOID Siamese Sniper** (`siamese_sniper`) | **A-** | **B+** | **A-** | **A** | Violet sightline with faster `0.42s` lock snapping a 3-needle `void_lance` spread | **B+** | Violet rail sightline looks razor-sharp in the dark arena; 3-lance fan closes lazy micro-step dodges |
+| **VOID Skitter-Cat** (`spider_skitter`) | **A-** | **A** | **A** | **A** | Violet pounce line, **2 chained lunges**, **3-`void_shard` departure snap**, `void_shard` trail & 5-`void_orb` finish burst | **A** | Standout T2 skirmisher — the departure shard snap punishes hugging its takeoff spot |
+| **VOID Crystal-Web Weaver** (`spider_weaver`) | **B** | **B+** | **B+** | **A-** | Amethyst webs + `void_orb` arcs where the center orb **splits ×4** into `void_shard` | **B+** | Splitting orb inside web zones creates real Void-Dark zoning; still inherits T1 flipped sprite quirk |
+| **VOID Gloom-Fang Ambusher** (`spider_fang`) | **A-** | **A-** | **A** | **A** | Violet ceiling silk-rappel dropping twin splitting `void_orb` bolas + an aimed center `void_lance` | **A-** | Center `void_lance` prevents standing dead-center beneath the X-split gap |
+| **VOID Cinder-Drake Lynx** (`magma_lynx`) | **A-** | **B+** | **B+** | **A** | Amethyst cone telegraph + +1 pulse sweeping `void_orb` / `void_shard` eclipse breath | **B+** | Violet flame-curtain reads cleanly over the starfield without clashing with orange player fire |
+| **VOID Furnace Tortie** (`magma_tortie`) | **A-** | **A-** | **A-** | **A** | Violet nova/caldera telegraph, +3 spoke `void_star` 360° ring + splitting `void_orb` mortar | **A** | Dense `void_star` nova plus splitting mortar elevates it to a genuine Endless Dark anchor heavy |
+| **VOID Pyro-Caracal** (`magma_caracal`) | **A-** | **B+** | **B+** | **A** | Violet serpent telegraph, +1 pulse sinusoidal `void_orb` twin-serpents + aimed center `void_lance` | **B+** | Center lance threads the sinusoidal weave corridor, forcing active horizontal repositioning |
+| **VOID Brimstone Shrieker-Imp** (`hell_imp`) | **A-** | **A-** | **A** | **A** | Violet blink-rift sigils, **2 chained shadow-blinks**, departure `void_star` X-cross + arrival `void_shard` snap | **A-** | Native fit for Endless Dark — feels like a natural rift-stalker alongside `void_sphynx` |
+| **VOID Iron-Maw Gargoyle** (`hell_gargoyle`) | **A-** | **A** | **A** | **A** | Amethyst chain-hook displacement + converging twin `void_lance` scythes + center `void_shard` | **A** | Lethal displacement brute; hook + center shard denies center-safe standing |
+| **VOID Blood-Sigil Warlock** (`hell_warlock`) | **B+** | **A** | **A** | **A** | Braided `void_star` bolts + paired seals where the **2nd seal is an inward-pulling Void Gravity Well** (`pull: 92`) | **A** | Best T2 thematic crossover — combining delayed Blood-Sigil timing with Nyx's gravity pull |
+
+### 4B. Tier-2 Void-Touched Act Bosses (`4` Encounters · Endless Dark D-5, D-15, D-25, D-35, D-45)
+
+| Void-Touched T2 Boss (`kind`) | Endless Dark Depth | Asset / Visual Grade | Attack Upgrade Grade | Uniq. vs T1 & Nyx | Endless Dark Theme Fit | Signature Void Attack Twist | Target Diff. (ED) | Evaluation Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- | :---: | :--- |
+| **Void-Touched Baron von Whiskers** (`boss_zeppelin`) | **D-5** & **D-45** | **A-** | **A-** | **A** | **A** | `void_orb` / `void_star` broadsides, **Eclipse Yarn-Ball** escorted by twin `void_lance` rails, plus a Phase 2/3 **Void Gravity Well** (`pull: 96`) | **A+** | Great Lv 5 opener & D-45 victory lap; escort rails + gravity pull transform the classic Yarn-Ball lane dodge without stepping on Nyx's scissor beams |
+| **Void-Touched Arachne von Silk** (`boss_arachne`) | **D-15** | **A-** | **A** | **A** | **A** | Violet Silk-Trap Loom, outer-lane **splitting `void_orb` skewers** (`void_lance` inner lanes), and Phase 2/3 **Void-Touched T2 Skitter** hatchlings | **A+** | Strongest mid-depth escalation: webs + splitting skewer flanks + T2 Skitter departure snaps keep every lane live |
+| **Void-Touched Ignis von Vulcan** (`boss_ignis`) | **D-25** | **A-** | **A** | **A** | **A** | Amethyst slag fans, splitting `void_orb` mortars, violet caldera fissures, and **Meteor-Slam spawning a Void Gravity Well** (`pull: 102`) at the impact crater | **S-** | Kinetic dive-slam into gravity crater feels brutal and deeply distinct from Nyx's stationary-well & rift-step rhythm |
+| **Void-Touched Lord Purr-dition** (`boss_purrdition`) | **D-35** | **A-** | **A** | **A** | **A** | `void_star` / `void_lance` volleys, **Void Astrolabe Lightning Hose** bracketed by 4 flanking `void_orb` shots, and **Rift-Cage Seal** pairing a flanking **Void Gravity Well** (`pull: 104`) | **S** | Pinnacle Lv 5 check before Nyx Form IV/V; flanking orbs close the hose edge while the Void Well tugs players escaping the Bone-Cage gate |
+
+### 4C. T2 Roster Summary & Future Upgrade Opportunities
+- **Assets (`B+`–`A-` average)**: Pre-baked obsidian/amethyst/orchid sprite palettes + rotating eclipse rings + orbiting motes (`3` mobs / `5` bosses) + violet telegraphs make T2 enemies immediately legible against both T1 memories and Endless Dark starfields, at zero runtime frame-cost. *Why not `A+` across the board*: T2 still shares T1 silhouettes rather than custom Void-corrupted silhouette redraws (e.g., cracked obsidian armor plates or cosmic halos painted directly into the PNGs) — a clean future polish pass if desired.
+- **Attacks (`B+`–`A` average)**: Every single T2 mob and boss now carries Void-native projectiles (`void_shard`, `void_orb`, `void_lance`, `void_star`, `void_astrolabe`) AND a concrete mechanical escalation (splitting orbs, chained lunges/blinks, center lane punishers, T2 Void hatchlings, or inward **Void Gravity Wells**), keeping all 4 Lv 5 bosses distinct from both their T1 selves and Arch-Baroness Nyx.
+- **Standalone Integrity**: All T2 visual & attack hooks are strictly gated on `isTier2`, so Act 1–4 T1 pacing, `mob-audit`, and `boss-audit` baselines stay 100% preserved.
+

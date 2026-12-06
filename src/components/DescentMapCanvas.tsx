@@ -736,7 +736,7 @@ export function DescentMapCanvas({
                                 ? 'None in Act 1'
                                 : act.unlocks.waveEvents.length > 0
                                   ? `+${act.unlocks.waveEvents.join(', ')}`
-                                  : 'All 5 active'}
+                                  : 'Gilded Baron'}
                             </span>
                           </div>
                         </div>
@@ -1672,7 +1672,9 @@ export function DescentMapCanvas({
                               <div className="hidden sm:block mt-1 font-display text-[10.5px] md:text-[11px] font-bold text-[#F7F1E5] leading-tight truncate">
                                 {stage.isBossStage && stage.bossEvolutionTier
                                   ? `Nyx · Form ${ROMAN_FORMS[stage.bossEvolutionTier]}`
-                                  : stage.name}
+                                  : stage.isBossStage && stage.isTier2Boss
+                                    ? stage.finaleName.replace(/^Void-Touched\s+/, 'Void ')
+                                    : stage.name}
                               </div>
 
                               {/* Bottom micro-row: Bounty or Drop Bias / T2 Marker + Area Lv */}
@@ -1693,12 +1695,16 @@ export function DescentMapCanvas({
                                     <span
                                       className={`truncate font-medium ${
                                         stage.isBossStage
-                                          ? 'text-[#F5B041]'
+                                          ? stage.isTier2Boss
+                                            ? 'text-purple-300'
+                                            : 'text-[#F5B041]'
                                           : ITEM_ICON_META[stage.dropBias].colorClass
                                       }`}
                                     >
                                       {stage.isBossStage
-                                        ? 'Void Boss'
+                                        ? stage.isTier2Boss
+                                          ? 'T2 Void Boss'
+                                          : 'Void Boss'
                                         : hasT2Pack
                                           ? `${stage.dropBiasLabel} · T2`
                                           : stage.dropBiasLabel}

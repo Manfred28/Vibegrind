@@ -119,6 +119,23 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
         e.vy = e.dashVy;
         e.fireCooldown = 0.14;
         spawnExplosionParticles(ctx.world, e.x, e.y, '#C084FC', 8);
+        if (e.isTier2 && (e.dashChainLeft ?? 0) === 0) {
+          // Void-Touched Skitter-Cat: releases a 3-Void-Shard departure snap on its chained lunge!
+          const snapAtk = getScaledEnemyAttack('spider_venom', e.level, e.isElite);
+          for (const off of [-0.4, 0, 0.4]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x,
+              e.y,
+              e.telegraphAngle + Math.PI + off,
+              185,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              snapAtk,
+              3.2
+            );
+          }
+        }
       }
     } else if (e.dashState === 'lunge') {
       e.vx = e.dashVx ?? 0;
@@ -126,21 +143,22 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.angle = e.telegraphAngle;
 
-      // Miniboss, Elites & T2 veterans shed venomous droplets along the lunge trail
+      // Miniboss, Elites & T2 veterans shed droplets along the lunge trail (Void-Orbs on T2!)
       if (e.isMiniboss || e.isElite || e.isTier2) {
         e.fireCooldown -= dt;
         if (e.fireCooldown <= 0) {
           e.fireCooldown = e.isMiniboss ? 0.13 : 0.22;
           const atk = getScaledEnemyAttack('spider_venom', e.level, e.isElite || Boolean(e.isMiniboss));
           const backAngle = e.telegraphAngle + Math.PI + (Math.random() - 0.5) * 0.7;
+          const trailStyle: EnemyBulletStyle = e.isTier2 ? 'void_orb' : 'venom_orb';
           spawnEnemyBullet(
             ctx.world,
             e.x,
             e.y,
             backAngle,
             105,
-            ENEMY_BULLET_RADII.venom_orb,
-            'venom_orb',
+            ENEMY_BULLET_RADII[trailStyle],
+            trailStyle,
             atk,
             3.2
           );
@@ -291,7 +309,7 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -383,20 +401,28 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
-          // 3-shot luminous crystal-web fan (5-shot for Elites & T2 veterans)
-          const count = e.isElite || e.isTier2 ? 5 : 3;
-          const span = e.isElite || e.isTier2 ? 0.72 : 0.44;
+          // 3-shot luminous crystal-web fan (5-shot for Elites & Void-Touched T2 veterans; center Void-Orb splits into 3 Void-Shards!)
+          const isVoid = Boolean(e.isTier2);
+          const count = e.isElite || isVoid ? 5 : 3;
+          const span = e.isElite || isVoid ? 0.72 : 0.44;
+          const style: EnemyBulletStyle = isVoid ? 'void_orb' : 'silk_bolus';
+          const centerSplit = isVoid
+            ? { style: 'void_shard' as EnemyBulletStyle, count: 3, speed: 185 }
+            : undefined;
           for (let k = 0; k < count; k += 1) {
             const off = (k / (count - 1) - 0.5) * span;
+            const isCenter = isVoid && k === Math.floor(count / 2);
             spawnEnemyBullet(
               ctx.world,
               e.x,
               e.y + 10,
               angleToPlayer + off,
-              spd,
-              ENEMY_BULLET_RADII.silk_bolus,
-              'silk_bolus',
-              atk
+              spd + (isVoid ? 12 : 0),
+              ENEMY_BULLET_RADII[style],
+              style,
+              atk,
+              isCenter ? 1.25 : 6.5,
+              isCenter ? centerSplit : undefined
             );
           }
         }
@@ -468,7 +494,7 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
     if (rec.flashFrac > 0.15) {
       ctx.save();
@@ -572,10 +598,11 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
           : angleToPlayer;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
         const bolaSpd = Math.min(340, 268 + e.level * 2.2);
+        const isVoid = Boolean(e.isTier2);
         const splitSpec = {
-          style: 'crystal_fang' as EnemyBulletStyle,
+          style: (isVoid ? 'void_shard' : 'crystal_fang') as EnemyBulletStyle,
           count: e.isMiniboss ? 6 : 4,
-          speed: e.isMiniboss ? 228 : 202,
+          speed: e.isMiniboss ? 228 : isVoid ? 212 : 202,
         };
 
         if (e.isMiniboss) {
@@ -607,7 +634,8 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               3.4
             );
           }
-        } else if (e.isElite || e.isTier2) {
+        } else if (e.isElite || isVoid) {
+          const bolaStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'silk_bolus';
           for (const off of [-0.16, 0.16]) {
             spawnEnemyBullet(
               ctx.world,
@@ -615,22 +643,22 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               e.y + Math.sin(base + off) * 16,
               base + off,
               bolaSpd,
-              ENEMY_BULLET_RADII.silk_bolus,
-              'silk_bolus',
+              ENEMY_BULLET_RADII[bolaStyle],
+              bolaStyle,
               atk,
               0.92,
               splitSpec
             );
           }
-          if (e.isTier2) {
+          if (isVoid) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 18,
               e.y + Math.sin(base) * 18,
               base,
-              bolaSpd * 1.22,
-              ENEMY_BULLET_RADII.crystal_fang,
-              'crystal_fang',
+              bolaSpd * 1.24,
+              ENEMY_BULLET_RADII.void_lance,
+              'void_lance',
               atk,
               3.4
             );
@@ -792,7 +820,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
     // Glowing amethyst crystal-bola charging between mandibles during rappel drop
     if (isDropping) {
@@ -887,7 +915,13 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         world,
         e.x,
         e.y + 72,
-        e.phase === 2 ? "BROODMOTHER'S TAPESTRY!" : "WIDOW'S GRAND FINALE!",
+        e.isTier2
+          ? e.phase === 2
+            ? 'ABYSSAL TAPESTRY!'
+            : 'ECLIPSE WIDOW FINALE!'
+          : e.phase === 2
+            ? "BROODMOTHER'S TAPESTRY!"
+            : "WIDOW'S GRAND FINALE!",
         '#E879F9',
         1.32
       );
@@ -988,14 +1022,21 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
         e.burstTimer = 0.09;
         e.recoilTimer = 0.11;
+        const isVoid = Boolean(e.isTier2);
         const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
         const lanes = e.bossSpecialLanes ?? [e.telegraphAngle];
         const fangSpd = e.phase === 3 ? 355 : e.phase === 2 ? 335 : 310;
         for (let i = 0; i < lanes.length; i += 1) {
           const laneA = lanes[i];
           const isOuter = i === 0 || i === lanes.length - 1;
-          const style: EnemyBulletStyle =
-            e.phase === 3 && isOuter && (e.burstShotsLeft ?? 0) % 2 === 0
+          const isVoidOuterSplit = isVoid && isOuter && (e.burstShotsLeft ?? 0) === 0;
+          const style: EnemyBulletStyle = isVoid
+            ? isVoidOuterSplit
+              ? 'void_orb'
+              : e.phase === 3 && isOuter && (e.burstShotsLeft ?? 0) % 2 === 0
+                ? 'void_star'
+                : 'void_lance'
+            : e.phase === 3 && isOuter && (e.burstShotsLeft ?? 0) % 2 === 0
               ? 'venom_orb'
               : 'crystal_fang';
           spawnEnemyBullet(
@@ -1003,11 +1044,14 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
             prowX + Math.cos(laneA) * 16,
             prowY + Math.sin(laneA) * 16,
             laneA,
-            style === 'venom_orb' ? fangSpd * 0.84 : fangSpd,
+            style === 'venom_orb' || style === 'void_orb' ? fangSpd * 0.84 : fangSpd,
             ENEMY_BULLET_RADII[style],
             style,
             heavyAtk,
-            5.0
+            isVoidOuterSplit ? 0.96 : 5.0,
+            isVoidOuterSplit
+              ? { style: 'void_shard' as EnemyBulletStyle, count: 4, speed: 196 }
+              : undefined
           );
         }
         if ((e.burstShotsLeft ?? 0) === 0) {
@@ -1021,6 +1065,10 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     // 3. Scripted per-phase choreography
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
+      const isVoid = Boolean(e.isTier2);
+      const silkStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'silk_bolus';
+      const venomStyle: EnemyBulletStyle = isVoid ? 'void_star' : 'venom_orb';
+      const fangStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'crystal_fang';
       const spreadAtk = getScaledEnemyAttack('spider_web', e.level);
       const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
       const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
@@ -1074,7 +1122,14 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         }
 
         const castIdx = e.bossSpecialChatterCount ?? 0;
-        spawnFloatingText(world, e.x, e.y + 68, 'CRYSTAL SILK-TRAP!', '#F5D0FE', 1.3);
+        spawnFloatingText(
+          world,
+          e.x,
+          e.y + 68,
+          isVoid ? 'VOID SILK-TRAP!' : 'CRYSTAL SILK-TRAP!',
+          '#F5D0FE',
+          1.3
+        );
         if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
           ctx.onBossSpecialChatter?.('boss_arachne', 'silk_loom_trap', castIdx);
           e.bossSpecialChatterCooldown = 9.5;
@@ -1084,14 +1139,21 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
 
       const triggerBroodHatchBeat = (): boolean => {
         if (countLivingBossEscorts(world, e.id) > 0) return false;
-        ctx.spawnEnemy('spider_skitter', false, 'left');
-        ctx.spawnEnemy('spider_skitter', false, 'right');
+        ctx.spawnEnemy('spider_skitter', false, 'left', undefined, false, undefined, isVoid);
+        ctx.spawnEnemy('spider_skitter', false, 'right', undefined, false, undefined, isVoid);
         spawnBlastRing(world, e.x - 64, e.y + 24, 62, '#E879F9', false);
         spawnBlastRing(world, e.x + 64, e.y + 24, 62, '#E879F9', false);
         spawnExplosionParticles(world, e.x - 64, e.y + 24, '#C084FC', 12);
         spawnExplosionParticles(world, e.x + 64, e.y + 24, '#C084FC', 12);
         soundEngine.playSilkLoomStrum();
-        spawnFloatingText(world, e.x, e.y + 66, 'BROOD HATCH!', '#E879F9', 1.24);
+        spawnFloatingText(
+          world,
+          e.x,
+          e.y + 66,
+          isVoid ? 'VOID BROOD HATCH!' : 'BROOD HATCH!',
+          '#E879F9',
+          1.24
+        );
         if ((e.bossSpecialChatterCooldown ?? 0) <= 0) {
           ctx.onBossSpecialChatter?.('boss_arachne', 'brood_hatch', 0);
           e.bossSpecialChatterCooldown = 10;
@@ -1115,8 +1177,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               prowY,
               aimed + off,
               204,
-              ENEMY_BULLET_RADII.silk_bolus,
-              'silk_bolus',
+              ENEMY_BULLET_RADII[silkStyle],
+              silkStyle,
               spreadAtk
             );
           }
@@ -1128,15 +1190,15 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               prowY,
               aimed,
               278,
-              ENEMY_BULLET_RADII.crystal_fang,
-              'crystal_fang',
+              ENEMY_BULLET_RADII[fangStyle],
+              fangStyle,
               heavyAtk
             );
             advancePerch();
           }
           e.bossStepIndex = step + 1;
         } else if (step === 2) {
-          // Step 2: Twin flanking crystal-fang pincer scissors converging on Barnaby
+          // Step 2: Twin flanking fang pincer scissors converging on Barnaby
           e.fireCooldown = 0.84;
           e.recoilTimer = 0.15;
           for (const side of [-1, 1]) {
@@ -1150,8 +1212,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 gy,
                 gAim + off,
                 276,
-                ENEMY_BULLET_RADII.crystal_fang,
-                'crystal_fang',
+                ENEMY_BULLET_RADII[fangStyle],
+                fangStyle,
                 heavyAtk
               );
             }
@@ -1185,8 +1247,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               gy,
               gAim + k * 0.18,
               194 + (Math.abs(k) % 2) * 24,
-              ENEMY_BULLET_RADII.silk_bolus,
-              'silk_bolus',
+              ENEMY_BULLET_RADII[silkStyle],
+              silkStyle,
               spreadAtk
             );
           }
@@ -1198,8 +1260,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               prowY,
               leadAim + off,
               278,
-              ENEMY_BULLET_RADII.venom_orb,
-              'venom_orb',
+              ENEMY_BULLET_RADII[venomStyle],
+              venomStyle,
               heavyAtk
             );
           }
@@ -1213,7 +1275,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
             e.bossLullTimer = 0.88;
             e.fireCooldown = 0.34;
           } else {
-            // If brood is still alive, fire an aimed 5-orb venom fan instead of stacking more adds
+            // If brood is still alive, fire an aimed 5-orb fan instead of stacking more adds
             e.fireCooldown = 0.76;
             for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
               spawnEnemyBullet(
@@ -1222,8 +1284,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 prowY,
                 aimed + off,
                 258,
-                ENEMY_BULLET_RADII.venom_orb,
-                'venom_orb',
+                ENEMY_BULLET_RADII[venomStyle],
+                venomStyle,
                 heavyAtk
               );
             }
@@ -1257,8 +1319,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 gy,
                 a,
                 200 + Math.abs(k) * 12,
-                ENEMY_BULLET_RADII.silk_bolus,
-                'silk_bolus',
+                ENEMY_BULLET_RADII[silkStyle],
+                silkStyle,
                 spreadAtk,
                 5.6,
                 undefined,
@@ -1274,8 +1336,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               prowY,
               aimed + off,
               296,
-              ENEMY_BULLET_RADII.crystal_fang,
-              'crystal_fang',
+              ENEMY_BULLET_RADII[fangStyle],
+              fangStyle,
               heavyAtk
             );
           }
@@ -1296,8 +1358,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 prowY,
                 aimed + off,
                 274,
-                ENEMY_BULLET_RADII.venom_orb,
-                'venom_orb',
+                ENEMY_BULLET_RADII[venomStyle],
+                venomStyle,
                 heavyAtk
               );
             }
@@ -1458,7 +1520,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       speedMult: isCharging ? 1.8 : 0.85 + (e.phase - 1) * 0.35,
     });
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, Boolean(e.isTier2));
 
     // Amethyst spinneret loom-glint while charging Crystal Silk-Trap!
     if (isCharging) {

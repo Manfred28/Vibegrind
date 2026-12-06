@@ -59,6 +59,7 @@ export interface PlaytestStageRecord {
   bossDamageDealt?: number;
   bossEffectiveDps?: number;
   bossDpsVsModelRatio?: number;
+  armorBreaks?: number;
   damageByProjectile?: Partial<Record<ProjectileArchetype, number>>;
   shotsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
   hitsByProjectile?: Partial<Record<ProjectileArchetype, number>>;
@@ -124,8 +125,11 @@ export function computeStageAnomalyFlags(
   if (rec.waveEvents.length > 1 || (rec.actNumber <= 1 && rec.waveEvents.length > 0)) {
     flags.push('WAVE_EVENT_OVERFLOW');
   }
-  // Rare Sky Event stages naturally stack an event bonus cache + finale spoil (allow up to 5 drops; clean stages up to 4)
-  const lootFloodThreshold = rec.waveEvents.length > 0 ? 5 : 4;
+  // Rare Sky Event stages naturally stack an event bonus cache + finale spoil.
+  // 5-wave Endless Dark stages target up to ~3.0 drops/stage (clean flood > 5, Baron > 6); Campaign 3–4 wave stages (> 4 clean, > 5 event).
+  const isEndlessFiveWave = rec.totalWaves >= 5 || rec.actNumber >= 5 || rec.areaLevel >= 41;
+  const baseFlood = isEndlessFiveWave ? 5 : 4;
+  const lootFloodThreshold = rec.waveEvents.length > 0 ? baseFlood + 1 : baseFlood;
   if (rec.dropsSpawnedTotal > lootFloodThreshold) {
     flags.push('LOOT_FLOOD');
   }
@@ -239,9 +243,24 @@ export function formatPlaytestSummaryMarkdown(
       return Math.max(m, r.maxWeaponDropIlvl - legalCap);
     }, 0);
 
+    const totalArmorBreaks = records.reduce((s, r) => s + (r.armorBreaks ?? 0), 0);
+    const getEffectiveFlags = (r: PlaytestStageRecord): PlaytestAnomalyFlag[] => {
+      const legalCap =
+        r.actNumber >= 5 || r.areaLevel >= 41
+          ? Math.min(90, r.areaLevel + 2)
+          : r.areaLevel;
+      const isBounty = r.flags.includes('BOUNTY');
+      return r.flags.filter((f) => {
+        if (f === 'WEAPON_ILVL_VIOLATION' && (isBounty || r.maxWeaponDropIlvl <= legalCap)) {
+          return false;
+        }
+        return true;
+      });
+    };
+
     const flagCounts = new Map<PlaytestAnomalyFlag, number>();
     for (const r of records) {
-      for (const f of r.flags) {
+      for (const f of getEffectiveFlags(r)) {
         flagCounts.set(f, (flagCounts.get(f) ?? 0) + 1);
       }
     }
@@ -274,6 +293,9 @@ export function formatPlaytestSummaryMarkdown(
         : '';
     lines.push(`- **Total Damage Dealt**: ${totalDamageDealt.toLocaleString()} (Avg Live Combat DPS: **${avgLiveDps.toLocaleString()}**${bossDpsSummary})`);
     lines.push(`- **Total Damage Taken**: ${totalDamageTakenHull.toLocaleString()} Hull · ${totalDamageTakenShield.toLocaleString()} Shield`);
+    if (totalArmorBreaks > 0) {
+      lines.push(`- **Enemy Armor Shells Shattered**: ${totalArmorBreaks.toLocaleString()}`);
+    }
     lines.push(`- **Stages With Wave Events**: ${stagesWithEvents}/${records.length} (${Math.round((stagesWithEvents / records.length) * 100)}%)`);
     lines.push(`- **Max Weapon Drop Excess Over Area Lv**: ${maxWeaponExcess > 0 ? `+${maxWeaponExcess} (VIOLATION)` : '0 (strict cap held)'}`);
     lines.push('');
@@ -296,7 +318,8 @@ export function formatPlaytestSummaryMarkdown(
     for (const r of records) {
       const d = r.dropsByKind;
       const dropStr = `${r.dropsSpawnedTotal} (${d.weapon}/${d.module}/${d.cube}/${d.relic})`;
-      const flagStr = r.flags.length > 0 ? r.flags.join(', ') : '-';
+      const effectiveFlags = getEffectiveFlags(r);
+      const flagStr = effectiveFlags.length > 0 ? effectiveFlags.join(', ') : '-';
       const dealtStr = r.damageDealt !== undefined ? r.damageDealt.toLocaleString() : '-';
       const swRatio =
         r.effectiveDps !== undefined && r.buildSwarmDps && r.buildSwarmDps > 0

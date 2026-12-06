@@ -88,6 +88,7 @@ interface ModuleBlueprint {
   critMultAdd?: number;
   lifetimeMult?: number;
   aoeMult?: number;
+  armorShredMult?: number;
   forkCount?: number;
   forkDamageMult?: number;
   castCount?: number;
@@ -198,19 +199,19 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Napalm Canister',
     shortCode: 'NAP',
-    summary: 'Mid Lob · 92px Fire Zone (3.6s · 1.45× cap) · 0.32× Rate',
-    cooldownDelta: 0.31,
-    attackSpeedMult: 0.32,
+    summary: 'Mid Lob · 92px Fire Zone (3.6s · 1.45× cap) · 0.34× Rate',
+    cooldownDelta: 0.3,
+    attackSpeedMult: 0.34,
     projectileType: 'napalm',
-    baseDamage: 18,
+    baseDamage: 19,
     baseSpeed: 470,
     bulletRadius: 8,
     lifetime: 0.88,
     baseSpreadDeg: 5,
-    explosionRadius: 52,
+    explosionRadius: 68,
     zoneRadius: 92,
     zoneDuration: 3.6,
-    zoneDpsMult: 2.1,
+    zoneDpsMult: 2.35,
     zoneTickInterval: 0.25,
   },
   gyro_glaive: {
@@ -254,40 +255,40 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'projectile',
     name: 'Magneto-Snare',
     shortCode: 'VTX',
-    summary: 'Mid Control · 58px Gravity Well (2.4s) · +35% vs Boss · 0.52× Rate',
-    cooldownDelta: 0.24,
-    attackSpeedMult: 0.52,
+    summary: 'Mid Control · 58px Gravity Well (2.4s) · +42% vs Boss · 0.56× Rate',
+    cooldownDelta: 0.235,
+    attackSpeedMult: 0.56,
     projectileType: 'vortex',
-    baseDamage: 17,
+    baseDamage: 20,
     baseSpeed: 540,
     bulletRadius: 7.4,
     lifetime: 0.96,
     baseSpreadDeg: 4,
     vortexRadius: 58,
     vortexDuration: 2.4,
-    vortexPullSpeed: 52,
-    vortexDpsMult: 1.25,
-    vortexBossBonusMult: 0.35,
+    vortexPullSpeed: 54,
+    vortexDpsMult: 1.44,
+    vortexBossBonusMult: 0.42,
   },
   magma_mortar: {
     archetypeId: 'magma_mortar',
     kind: 'projectile',
     name: 'Magma Mortar',
     shortCode: 'MGM',
-    summary: 'Mid Lob · 56px Slag Burst · 3 Embers · Scorches · 0.48× Rate',
-    cooldownDelta: 0.25,
-    attackSpeedMult: 0.48,
+    summary: 'Mid Lob · 64px Slag Burst · 3 Embers · Scorches (+26%) · 0.51× Rate',
+    cooldownDelta: 0.245,
+    attackSpeedMult: 0.51,
     projectileType: 'mortar',
-    baseDamage: 24,
+    baseDamage: 28,
     baseSpeed: 480,
     bulletRadius: 7.8,
     lifetime: 0.96,
     baseSpreadDeg: 5,
-    explosionRadius: 56,
+    explosionRadius: 64,
     slagSplitCount: 3,
-    slagDamageMult: 0.42,
+    slagDamageMult: 0.48,
     scorchedDuration: 3.0,
-    scorchedBonusMult: 0.22,
+    scorchedBonusMult: 0.26,
   },
   soul_shard_lance: {
     archetypeId: 'soul_shard_lance',
@@ -338,10 +339,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Piercing Tip',
     shortCode: 'PRC',
-    summary: '+2 Pierce · +18% Spd · -4% Dmg',
+    summary: '+2 Pierce · +75% Armor Dmg · +18% Spd · -4% Dmg',
     cooldownDelta: 0.03,
     damageMult: 0.96,
     pierceAdd: 2,
+    armorShredMult: 0.75,
     speedMult: 1.18,
   },
   ricochet_rim: {
@@ -349,19 +351,20 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Ricochet Rim',
     shortCode: 'RIC',
-    summary: '+3 Bounces · +22% Dmg',
+    summary: '+3 Bounces · +22% Dmg · +6% Life',
     cooldownDelta: 0.02,
     bounceAdd: 3,
     damageMult: 1.22,
+    lifetimeMult: 1.06,
   },
   rapid_breech: {
     archetypeId: 'rapid_breech',
     kind: 'modifier',
     name: 'Rapid Fire',
     shortCode: 'RPD',
-    summary: '+24% Attack Speed · -50ms · +15% Spd',
+    summary: '+28% Attack Speed · -50ms · +15% Spd',
     cooldownDelta: -0.05,
-    attackSpeedMult: 1.24,
+    attackSpeedMult: 1.28,
     speedMult: 1.15,
     spreadAddDeg: 4,
   },
@@ -393,33 +396,34 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Heavy Drift',
     shortCode: 'DRF',
-    summary: '-55% Spd · +65% Lifetime · +36% Dmg · +22% AoE · +75ms',
+    summary: '-55% Spd · +65% Lifetime · +48% Dmg · +28% AoE · +75ms',
     cooldownDelta: 0.075,
     speedMult: 0.45,
     lifetimeMult: 1.65,
-    damageMult: 1.36,
-    aoeMult: 1.22,
+    damageMult: 1.48,
+    aoeMult: 1.28,
   },
   splitting_fork: {
     archetypeId: 'splitting_fork',
     kind: 'modifier',
     name: 'Splitting Fork',
     shortCode: 'FRK',
-    summary: 'Splits ×2 on Impact (0.68× Dmg)',
-    cooldownDelta: 0.03,
-    forkCount: 2,
-    forkDamageMult: 0.68,
+    summary: 'Splits ×3 on Impact (0.75× Dmg) · +8% Primary Dmg',
+    cooldownDelta: 0.02,
+    damageMult: 1.08,
+    forkCount: 3,
+    forkDamageMult: 0.75,
   },
   thermal_overpressure: {
     archetypeId: 'thermal_overpressure',
     kind: 'modifier',
     name: 'Thermal Overpressure',
     shortCode: 'OVP',
-    summary: '+30% vs Burning/Scorched · +22% AoE · -10% Spd',
-    cooldownDelta: 0.03,
-    burningBonusMult: 0.3,
-    aoeMult: 1.22,
-    speedMult: 0.9,
+    summary: '+58% vs Burn & Fire DoTs · +30% AoE · -6% Spd',
+    cooldownDelta: 0,
+    burningBonusMult: 0.58,
+    aoeMult: 1.3,
+    speedMult: 0.94,
   },
 
   // --- MULTICASTS (3) ---
@@ -497,10 +501,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On Crit',
     shortCode: 'CRT→',
-    summary: 'Casts next shot on Crit (2.35×)',
-    cooldownDelta: 0.03,
+    summary: 'Casts next shot on Crit (2.95×)',
+    cooldownDelta: 0.025,
     triggerEvent: 'onCrit',
-    triggerDamageMult: 2.35,
+    triggerDamageMult: 2.95,
   },
   on_expire_trigger: {
     archetypeId: 'on_expire_trigger',
@@ -557,14 +561,14 @@ const RARITY_RANK: Record<Rarity, number> = {
  *  - Standard:     0 bonus modifiers
  *  - Brass-Forged: 1 bonus modifier (always)
  *  - Ace-Grade:    2–3 bonus modifiers
- *  - Sky Warden:   3–4 bonus modifiers (Epic)
+ *  - Sky Warden:   3 bonus modifiers (Epic — consistent 3-affix roll without runaway 4-affix spikes)
  *  - Legendary:    4 bonus modifiers
  */
 export function rollRarityBonusStatCount(rarity: Rarity): number {
   if (rarity === 'standard') return 0;
   if (rarity === 'brass') return 1;
   if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
-  if (rarity === 'warden') return Math.random() < 0.55 ? 3 : 4;
+  if (rarity === 'warden') return 3;
   return 4;
 }
 
@@ -610,9 +614,13 @@ function rollModifierBonusStats(
   if (count <= 0) return [];
 
   const rarityRank = RARITY_RANK[rarity];
-  const lvlStep = Math.min(7, Math.max(0, itemLevel - 1));
+  // Smooth continuous iLvl scaling across Lv 1–90 (preserves Act 1 iLvl 1–8 curve, keeps scaling through Endless Dark)
+  const lvlStep =
+    itemLevel <= 8
+      ? Math.max(0, itemLevel - 1)
+      : 7 + (Math.min(90, itemLevel) - 8) * 0.085;
   // Joint iLvl + Rarity multiplier defining the roll floor and value ceiling
-  const capScale = 1 + lvlStep * 0.14 + rarityRank * 0.18;
+  const capScale = 1 + lvlStep * 0.14 + rarityRank * 0.16;
 
   const rollRange = (baseCap: number, hardMax: number): number => {
     const ceiling = Math.min(hardMax, baseCap * capScale);
@@ -639,25 +647,25 @@ function rollModifierBonusStats(
 
   for (const stat of chosen) {
     if (stat === 'damageMult') {
-      const pct = Math.max(4, Math.round(rollRange(8, 22)));
+      const pct = Math.max(4, Math.round(rollRange(8, 26)));
       item.bonusDamageAdd = Number(((item.bonusDamageAdd ?? 0) + pct / 100).toFixed(4));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
     } else if (stat === 'attackSpeedMult') {
-      const pct = Math.max(3, Math.round(rollRange(6, 18)));
+      const pct = Math.max(3, Math.round(rollRange(6, 20)));
       const mult = 1 + pct / 100;
       item.attackSpeedMult = Number(((item.attackSpeedMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Attack Speed` });
     } else if (stat === 'critChanceAdd') {
-      const pct = Math.max(3, Math.round(rollRange(5, 16)));
+      const pct = Math.max(3, Math.round(rollRange(5, 18)));
       item.critChanceAdd = Number(Math.min(0.65, (item.critChanceAdd ?? 0) + pct / 100).toFixed(4));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Crit` });
     } else if (stat === 'speedMult') {
-      const pct = Math.max(5, Math.round(rollRange(8, 24)));
+      const pct = Math.max(5, Math.round(rollRange(8, 26)));
       const mult = 1 + pct / 100;
       item.speedMult = Number(((item.speedMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Spd` });
     } else if (stat === 'aoeMult') {
-      const pct = Math.max(5, Math.round(rollRange(7, 20)));
+      const pct = Math.max(5, Math.round(rollRange(7, 22)));
       const mult = 1 + pct / 100;
       item.aoeMult = Number(((item.aoeMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
@@ -684,8 +692,11 @@ function rollNonModifierBonusStats(
   if (count <= 0) return [];
 
   const rarityRank = RARITY_RANK[rarity];
-  const lvlStep = Math.min(7, Math.max(0, itemLevel - 1));
-  const capScale = 1 + lvlStep * 0.12 + rarityRank * 0.16;
+  const lvlStep =
+    itemLevel <= 8
+      ? Math.max(0, itemLevel - 1)
+      : 7 + (Math.min(90, itemLevel) - 8) * 0.085;
+  const capScale = 1 + lvlStep * 0.12 + rarityRank * 0.14;
 
   const rollRange = (baseCap: number, hardMax: number): number => {
     const ceiling = Math.min(hardMax, baseCap * capScale);
@@ -732,7 +743,7 @@ function rollNonModifierBonusStats(
 
   for (const stat of chosen) {
     if (stat === 'damageMult') {
-      const pct = Math.max(4, Math.round(rollRange(7, 18)));
+      const pct = Math.max(4, Math.round(rollRange(7, 22)));
       const factor = 1 + pct / 100;
       if (item.kind === 'projectile' && item.baseDamage) {
         item.baseDamage = Number((item.baseDamage * factor).toFixed(1));
@@ -743,12 +754,12 @@ function rollNonModifierBonusStats(
       }
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Dmg` });
     } else if (stat === 'attackSpeedMult') {
-      const pct = Math.max(3, Math.round(rollRange(6, 16)));
+      const pct = Math.max(3, Math.round(rollRange(6, 18)));
       const mult = 1 + pct / 100;
       item.attackSpeedMult = Number(((item.attackSpeedMult ?? 1) * mult).toFixed(3));
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Attack Speed` });
     } else if (stat === 'critChanceAdd') {
-      const pct = Math.max(3, Math.round(rollRange(5, 14)));
+      const pct = Math.max(3, Math.round(rollRange(5, 16)));
       if (item.kind === 'projectile') {
         item.critChance = Number(Math.min(0.75, (item.critChance ?? 0) + pct / 100).toFixed(4));
         if (!item.critMult || item.critMult <= 1) item.critMult = 1.55;
@@ -757,7 +768,7 @@ function rollNonModifierBonusStats(
       }
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Crit` });
     } else if (stat === 'speedMult') {
-      const pct = Math.max(5, Math.round(rollRange(8, 22)));
+      const pct = Math.max(5, Math.round(rollRange(8, 24)));
       const mult = 1 + pct / 100;
       if (item.kind === 'projectile' && item.baseSpeed) {
         item.baseSpeed = Math.round(item.baseSpeed * mult);
@@ -766,7 +777,7 @@ function rollNonModifierBonusStats(
       }
       rolled.push({ stat, value: pct / 100, label: `+${pct}% Spd` });
     } else if (stat === 'aoeMult') {
-      const pct = Math.max(5, Math.round(rollRange(7, 18)));
+      const pct = Math.max(5, Math.round(rollRange(7, 20)));
       const mult = 1 + pct / 100;
       if (item.kind === 'projectile') {
         if (item.explosionRadius) item.explosionRadius = Math.round(item.explosionRadius * mult);
@@ -778,7 +789,7 @@ function rollNonModifierBonusStats(
       }
       rolled.push({ stat, value: pct / 100, label: `+${pct}% AoE` });
     } else if (stat === 'cooldownDelta') {
-      const ms = Math.max(6, Math.round(rollRange(12, 30)));
+      const ms = Math.max(6, Math.round(rollRange(12, 34)));
       const sec = ms / 1000;
       item.cooldownDelta = Number(Math.max(0.01, item.cooldownDelta - sec).toFixed(3));
       rolled.push({ stat, value: -sec, label: `-${ms}ms Cast Delay` });
@@ -810,14 +821,22 @@ export function createModuleItem(
     bp.kind === 'modifier' ? getModifierPowerScale(safeLevel, rarity) : softScale;
   const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
-  // Scale >=1 damage multipliers upward; keep <1 negative/multicast penalties strictly intact
-  // so multiplicative trade-offs stay meaningful at every Item Level.
+  // Scale >=1 modifier damage multipliers upward, and scale multicast per-shot multipliers
+  // monotonically with iLvl & rarity so higher-iLvl Double Shot / Triple Fan / 6-Way Nova drops
+  // are genuinely exciting upgrades while keeping pure utility penalties (e.g. Piercing Tip 0.96×) intact.
   let scaledDamageMult: number | undefined;
   if (bp.damageMult !== undefined) {
-    scaledDamageMult =
-      bp.damageMult >= 1
-        ? Number(Math.min(2.6, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
-        : bp.damageMult;
+    if (bp.kind === 'multicast') {
+      const multicastScale = Math.pow(totalScale, 0.2);
+      scaledDamageMult = Number(
+        Math.min(bp.damageMult * 1.68, bp.damageMult * multicastScale).toFixed(4)
+      );
+    } else {
+      scaledDamageMult =
+        bp.damageMult >= 1
+          ? Number(Math.min(2.6, 1 + (bp.damageMult - 1) * modScale).toFixed(4))
+          : bp.damageMult;
+    }
   }
 
   const scaledSpeedMult =
@@ -850,8 +869,6 @@ export function createModuleItem(
         ? Number((1 + (bp.attackSpeedMult - 1) * softScale).toFixed(3))
         : bp.attackSpeedMult
       : undefined;
-
-  const bonusUtilityStep = Math.floor(Math.max(0, totalScale - 1) / 0.55);
 
   const item: ModuleItem = {
     id: nextUid('mod'),
@@ -887,7 +904,7 @@ export function createModuleItem(
     igniteDuration: bp.igniteDuration,
     burningBonusMult: bp.burningBonusMult
       ? bp.kind === 'modifier'
-        ? Number(Math.min(0.85, bp.burningBonusMult * modScale).toFixed(4))
+        ? Number(Math.min(1.45, bp.burningBonusMult * modScale).toFixed(4))
         : bp.burningBonusMult
       : undefined,
     chainJumps: bp.chainJumps,
@@ -925,8 +942,17 @@ export function createModuleItem(
     maxBounceTriggers: bp.maxBounceTriggers,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
-    pierceAdd: bp.pierceAdd ? bp.pierceAdd + bonusUtilityStep : undefined,
-    bounceAdd: bp.bounceAdd ? bp.bounceAdd + bonusUtilityStep : undefined,
+    // Cap Piercing Tip cleanly at +2..+3 Pierce (avoid wasted +7/+9 Pierce); scaling power moves into armorShredMult!
+    pierceAdd: bp.pierceAdd
+      ? Math.min(3, bp.pierceAdd + (totalScale >= 2.8 ? 1 : 0))
+      : undefined,
+    // Cap Ricochet Rim bounces cleanly (+3..+6) while scaling lifetime gently with iLvl
+    bounceAdd: bp.bounceAdd
+      ? bp.bounceAdd + Math.min(3, Math.floor(Math.max(0, totalScale - 1) / 1.1))
+      : undefined,
+    armorShredMult: bp.armorShredMult
+      ? Number(Math.min(2.4, bp.armorShredMult * modScale).toFixed(4))
+      : undefined,
     homingAdd: bp.homingAdd
       ? Number(Math.min(1.85, bp.homingAdd * (1 + (modScale - 1) * 0.22)).toFixed(3))
       : undefined,

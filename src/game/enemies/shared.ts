@@ -93,9 +93,11 @@ export function drawUnitSpriteWithFlash(
   drawW: number,
   drawH: number,
   hitFlashSec: number,
-  isBoss = false
+  isBoss = false,
+  isTier2 = false
 ): void {
-  ctx.drawImage(sprite.canvas, ox, oy, drawW, drawH);
+  const sourceCanvas = isTier2 && sprite.voidTouched ? sprite.voidTouched : sprite.canvas;
+  ctx.drawImage(sourceCanvas, ox, oy, drawW, drawH);
   if (hitFlashSec > 0) {
     const frac = Math.min(1, hitFlashSec / 0.09);
     const maxAlpha = isBoss ? 0.16 : 0.32;

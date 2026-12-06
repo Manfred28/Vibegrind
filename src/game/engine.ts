@@ -90,6 +90,7 @@ import {
   getEnemyLevel,
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
+  rollEnemyArmor,
   rollStageDropItemLevel,
 } from './progression';
 import { isActBossKind } from './radioChatter';
@@ -393,6 +394,7 @@ export class WinghoundEngine {
     w.stageWeaponsSpawned = 0;
     w.scriptedTutorialDropSpawned = false;
     w.scriptedDefenseDropSpawned = false;
+    w.scriptedAct3ArmorMobSpawned = false;
     w.stageElapsedSec = 0;
     w.stageCombatElapsedSec = 0;
     w.stageDamageDealt = 0;
@@ -413,6 +415,7 @@ export class WinghoundEngine {
     w.stageWaveEvents = [];
     w.stageDropsSpawned = [];
     w.stageWeaponIlvlViolation = false;
+    w.stageArmorBreaks = 0;
     w.mobTelegraphStaggerTimer = 0;
     w.activeBounty = options?.activeBounty
       ? {
@@ -588,6 +591,23 @@ export class WinghoundEngine {
     return mod ? WAVE_MODIFIER_HANDLERS[mod.id] : null;
   }
 
+  /**
+   * Returns the full-stage wave-event handler for Bounties whose mutator mirrors
+   * a retired Sky Event (`swarm`, `flak_barrage`, `ace_squadron`) — without setting
+   * `activeWaveModifier` so Bounties never grant wave-event drop boosts or bonus clear crates.
+   */
+  private getBountyWaveModifierHandler(): WaveModifierHandler | null {
+    const bounty = this.world.activeBounty;
+    if (!bounty) return null;
+    const mutId = bounty.contract.mutatorId;
+    if (mutId === 'flak_barrage') return WAVE_MODIFIER_HANDLERS.flak_barrage;
+    const isPreFinale = this.world.wave < this.world.totalStageWaves;
+    if (!isPreFinale) return null;
+    if (mutId === 'swarm') return WAVE_MODIFIER_HANDLERS.swarm;
+    if (mutId === 'ace_squadron') return WAVE_MODIFIER_HANDLERS.ace_squadron;
+    return null;
+  }
+
   private resize(): void {
     const parent = this.canvas.parentElement;
     const w = parent ? parent.clientWidth : window.innerWidth;
@@ -640,7 +660,7 @@ export class WinghoundEngine {
         this.viewport,
         this.input.getView(),
         { running: this.running, paused: this.paused },
-        this.getActiveModifierHandler()
+        this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler()
       );
       this.rafId = requestAnimationFrame(tick);
     };
@@ -696,7 +716,7 @@ export class WinghoundEngine {
           { x: WORLD_W * 0.33, y: -115 },
           false,
           undefined,
-          false,
+          Boolean(stage.isEndlessDark && primaryBoss !== 'boss_nyx_void'),
           primaryBoss === 'boss_nyx_void' ? evoTier : undefined
         );
         this.spawnEnemy(
@@ -706,15 +726,21 @@ export class WinghoundEngine {
           { x: WORLD_W * 0.67, y: -115 },
           false,
           undefined,
-          false,
+          Boolean(stage.isEndlessDark && companionBoss !== 'boss_nyx_void'),
           companionBoss === 'boss_nyx_void' ? evoTier : undefined
         );
       } else if (stage.isBossStage) {
-        w.waveBannerText = `${stage.finaleName} · Lv ${areaLevel}`;
+        const isTier2Boss = Boolean(
+          stage.isTier2Boss || (stage.isEndlessDark && stage.finaleEnemyKind !== 'boss_nyx_void')
+        );
+        w.waveBannerText = isTier2Boss
+          ? `VOID BOSS · ${stage.finaleName} · Lv ${areaLevel}`
+          : `${stage.finaleName} · Lv ${areaLevel}`;
         w.waveBannerTimer = 2.8;
         w.waveSpawnQueue.push({
           kind: stage.finaleEnemyKind,
           delay: 0.9,
+          isTier2: isTier2Boss,
           bossEvolutionTier: stage.bossEvolutionTier,
         });
       } else {
@@ -732,6 +758,9 @@ export class WinghoundEngine {
         });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left' });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
+      }
+      if (bounty?.contract.mutatorId === 'flak_barrage') {
+        WAVE_MODIFIER_HANDLERS.flak_barrage.setupWave(this.modifierCtx, waveNum);
       }
       return;
     }
@@ -753,7 +782,9 @@ export class WinghoundEngine {
           }
         );
     w.activeWaveModifier = modifier;
-    const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
+    const modHandler = modifier
+      ? WAVE_MODIFIER_HANDLERS[modifier.id]
+      : this.getBountyWaveModifierHandler();
 
     if (bounty) {
       const mut = BOUNTY_MUTATORS[bounty.contract.mutatorId];
@@ -893,10 +924,31 @@ export class WinghoundEngine {
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
         ? Math.max(1, Math.round(baseHp * 0.72))
         : baseHp;
+    const isArmoredBounty = w.activeBounty?.contract.mutatorId === 'armored_fleet';
+    const isAct3IntroRegular =
+      !w.scriptedAct3ArmorMobSpawned &&
+      !w.activeBounty &&
+      !w.activeStage?.isEndlessDark &&
+      w.activeStage?.actNumber === 3 &&
+      !isElite &&
+      !isMiniboss &&
+      !handler.isBoss &&
+      kind !== 'treasure_cat';
+    if (isAct3IntroRegular) {
+      w.scriptedAct3ArmorMobSpawned = true;
+    }
+    const armor = rollEnemyArmor(kind, level, isElite, isMiniboss, hp, {
+      forceArmor: isArmoredBounty || isAct3IntroRegular,
+      actNumber: w.activeBounty
+        ? 5
+        : w.activeStage?.isEndlessDark
+          ? 5
+          : w.activeStage?.actNumber,
+    });
     const modDropMult =
       handler.usesFixedDropChance || isMiniboss
         ? 1.0
-        : (w.activeWaveModifier?.dropChanceMult ?? (w.activeBounty ? 1.15 : 1.0));
+        : (w.activeWaveModifier?.dropChanceMult ?? 1.0);
     const densityScale =
       handler.usesFixedDropChance || isMiniboss ? 1.0 : getWaveDropDensityScale(w.wave);
     const dropChance = Math.min(
@@ -916,6 +968,9 @@ export class WinghoundEngine {
       radius: handler.getRadius(isElite, isMiniboss),
       hp,
       maxHp: hp,
+      armor,
+      maxArmor: armor,
+      armorBrokenTimer: 0,
       fireCooldown: handler.getInitialFireCooldown(),
       stateTimer: 0,
       telegraphTimer: 0,
@@ -998,7 +1053,10 @@ export class WinghoundEngine {
     updateWebSlowZones(w, dt);
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
-    this.getActiveModifierHandler()?.update(this.modifierCtx, dt);
+    (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
+      this.modifierCtx,
+      dt
+    );
     this.updateBountyRuntime(dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
@@ -1201,54 +1259,13 @@ export class WinghoundEngine {
         w.crosswindStrength = 0;
       }
     }
-
-    // 2. Continuous Flak Barrage: persistent telegraphed flak shells across all Bounty waves
-    if (mutatorId === 'flak_barrage' && w.enemies.length > 0 && w.bossLootWindowSec <= 0) {
-      w.flakCooldown -= dt;
-      const isFinale = w.wave >= w.totalStageWaves;
-      if (w.flakCooldown <= 0 && w.flakZones.length < 4) {
-        w.flakCooldown = isFinale ? 3.8 : 2.3;
-        const fx = Math.max(92, Math.min(WORLD_W - 92, p.x + p.vx * 0.42 + (Math.random() - 0.5) * 140));
-        const fy = Math.max(115, Math.min(WORLD_H - 85, p.y + p.vy * 0.35 + (Math.random() - 0.5) * 110));
-        w.flakZones.push({
-          x: fx,
-          y: fy,
-          radius: 70,
-          age: 0,
-          duration: 1.4,
-        });
-      }
-      for (let i = w.flakZones.length - 1; i >= 0; i -= 1) {
-        const z = w.flakZones[i];
-        z.age += dt;
-        if (z.age >= z.duration) {
-          w.flakZones.splice(i, 1);
-          spawnBlastRing(w, z.x, z.y, z.radius, '#F59E0B', false);
-          spawnExplosionParticles(w, z.x, z.y, '#FBBF24', 12);
-          soundEngine.playAirburstPop();
-          w.shakeMagnitude = Math.max(w.shakeMagnitude, 4.0);
-          if (p.invulnTimer <= 0) {
-            const dx = p.x - z.x;
-            const dy = p.y - z.y;
-            const hitR = z.radius + PLAYER_HITBOX_RADIUS;
-            if (dx * dx + dy * dy <= hitR * hitR) {
-              const atk = getScaledEnemyAttack(
-                'body_collision',
-                bounty.scaling.enemyLevel,
-                false
-              );
-              this.damagePlayer(atk.damage, atk.accuracy, true, false, 'bounty_flak');
-            }
-          }
-        }
-      }
-    }
   }
 
 
   private updateWaveSpawner(dt: number): void {
     const w = this.world;
-    const modHandler = this.getActiveModifierHandler();
+    const modHandler =
+      this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler();
 
     if (w.waveSpawnQueue.length > 0) {
       w.waveSpawnTimer -= dt;
@@ -1572,8 +1589,11 @@ export class WinghoundEngine {
       return;
     }
 
-    const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? (w.activeBounty ? 0.15 : 0);
-    const stageDiminish = getStageDropDiminishingMult(w.stageRegularDropsSpawned);
+    const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
+    const stageDiminish = getStageDropDiminishingMult(
+      w.stageRegularDropsSpawned,
+      Boolean(w.activeStage?.isEndlessDark)
+    );
     const effectiveDropChance = e.dropChance * stageDiminish;
     const bias = w.activeStage?.dropBias ?? 'boss';
 
@@ -1769,10 +1789,11 @@ export class WinghoundEngine {
     if (e.isMiniboss) {
       return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
     }
-    if (e.kind === 'boss_zeppelin') return 'Baron von Whiskers';
-    if (e.kind === 'boss_arachne') return 'Arachne von Silk';
-    if (e.kind === 'boss_ignis') return 'Ignis von Vulcan';
-    if (e.kind === 'boss_purrdition') return 'Lord Purr-dition';
+    const voidPrefix = e.isTier2 ? 'Void-Touched ' : '';
+    if (e.kind === 'boss_zeppelin') return `${voidPrefix}Baron von Whiskers`;
+    if (e.kind === 'boss_arachne') return `${voidPrefix}Arachne von Silk`;
+    if (e.kind === 'boss_ignis') return `${voidPrefix}Ignis von Vulcan`;
+    if (e.kind === 'boss_purrdition') return `${voidPrefix}Lord Purr-dition`;
     if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }
@@ -1791,6 +1812,9 @@ export class WinghoundEngine {
       level: b.level,
       hp: Math.max(0, b.hp),
       maxHp: b.maxHp,
+      armor: Math.max(0, b.armor),
+      maxArmor: b.maxArmor,
+      armorBroken: b.armorBrokenTimer > 0,
       phase: b.phase,
       isMiniboss: Boolean(b.isMiniboss),
     }));
@@ -1880,6 +1904,10 @@ export class WinghoundEngine {
       pendingStageLootCount: w.lootCollectedCount,
       crackedBaronActive: Boolean(w.crackedBaron),
       awaitingBazaarWaveAdvance: w.awaitingBazaarWaveAdvance,
+      hasArmoredEnemyOnField: w.enemies.some(
+        (e) => e.maxArmor > 0 && (e.armor > 0 || e.armorBrokenTimer > 0)
+      ),
+      stageArmorBreaks: w.stageArmorBreaks,
     });
   }
 }

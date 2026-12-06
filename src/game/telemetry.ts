@@ -665,7 +665,15 @@ export function convertTelemetryDocsToPlaytestRecords(
       },
       maxWeaponDropIlvl: d.loot.maxWeaponIlvl,
       maxModuleCubeDropIlvl: d.loot.maxModCubeIlvl,
-      weaponIlvlViolation: Boolean(d.loot.weaponIlvlViolation),
+      weaponIlvlViolation: (() => {
+        const rawFlags = (d.loadout.flags ?? []) as PlaytestAnomalyFlag[];
+        const isBounty = rawFlags.includes('BOUNTY');
+        const legalCap =
+          d.stage.actNumber >= 5 || d.stage.areaLevel >= 41
+            ? Math.min(90, d.stage.areaLevel + 2)
+            : d.stage.areaLevel;
+        return !isBounty && d.loot.maxWeaponIlvl > legalCap;
+      })(),
       loadoutSummary: d.loadout.summary,
       weaponIlvl: d.loadout.weaponIlvl,
       avgLoadoutIlvl: d.loadout.avgIlvl,
@@ -675,7 +683,17 @@ export function convertTelemetryDocsToPlaytestRecords(
         typeof d.loadout.modelSwarmDps === 'number' && d.loadout.modelSwarmDps > 0
           ? d.loadout.modelSwarmDps
           : undefined,
-      flags: (d.loadout.flags ?? []) as PlaytestAnomalyFlag[],
+      flags: (() => {
+        const rawFlags = (d.loadout.flags ?? []) as PlaytestAnomalyFlag[];
+        const isBounty = rawFlags.includes('BOUNTY');
+        const legalCap =
+          d.stage.actNumber >= 5 || d.stage.areaLevel >= 41
+            ? Math.min(90, d.stage.areaLevel + 2)
+            : d.stage.areaLevel;
+        return rawFlags.filter(
+          (f) => !(f === 'WEAPON_ILVL_VIOLATION' && (isBounty || d.loot.maxWeaponIlvl <= legalCap))
+        );
+      })(),
     };
   });
 }

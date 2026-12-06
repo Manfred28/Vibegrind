@@ -70,7 +70,10 @@ export function useRadioChatter(params: {
   );
 
   const enqueue = useCallback(
-    (tx: RadioTransmission) => {
+    (
+      tx: RadioTransmission,
+      options?: { skipIfBusy?: boolean; replaceQueuedPrefix?: string }
+    ) => {
       if (!enabledRef.current || tx.lines.length === 0) return;
 
       const current = activeRef.current;
@@ -85,8 +88,16 @@ export function useRadioChatter(params: {
       }
 
       // If a story/event arrives while a low-priority drop quip is showing, replace immediately
-      if (PRIORITY_RANK[tx.priority] > PRIORITY_RANK[current.transmission.priority] && current.transmission.priority === 'drop') {
+      if (
+        PRIORITY_RANK[tx.priority] > PRIORITY_RANK[current.transmission.priority] &&
+        current.transmission.priority === 'drop'
+      ) {
         startTransmission(tx);
+        return;
+      }
+
+      // Optional: skip non-critical combat barks (like boss special callouts) when radio is already busy
+      if (options?.skipIfBusy) {
         return;
       }
 
@@ -96,6 +107,12 @@ export function useRadioChatter(params: {
         queueRef.current.some((q) => q.id === tx.id)
       ) {
         return;
+      }
+
+      // Optional: replace older queued entries with the same prefix (e.g., superseded boss phase shifts)
+      if (options?.replaceQueuedPrefix) {
+        const prefix = options.replaceQueuedPrefix;
+        queueRef.current = queueRef.current.filter((q) => !q.id.startsWith(prefix));
       }
 
       if (queueRef.current.length >= MAX_PENDING_QUEUE) {
@@ -111,6 +128,15 @@ export function useRadioChatter(params: {
       }
 
       queueRef.current.push(tx);
+    },
+    [startTransmission]
+  );
+
+  const interruptAndPlay = useCallback(
+    (tx: RadioTransmission) => {
+      if (!enabledRef.current || tx.lines.length === 0) return;
+      queueRef.current = [];
+      startTransmission(tx);
     },
     [startTransmission]
   );
@@ -196,6 +222,7 @@ export function useRadioChatter(params: {
   return {
     activeChatter: display,
     enqueueChatter: enqueue,
+    interruptChatter: interruptAndPlay,
     dismissChatter: advanceOrDismiss,
     clearChatter: clearAll,
   };

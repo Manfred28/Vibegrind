@@ -22,12 +22,18 @@ import {
   spawnEnemyBullet,
   spawnExplosionParticles,
   spawnFireZone,
+  spawnFloatingText,
   spawnParticle,
   spawnVortexZone,
   VORTEX_TICK_INTERVAL,
   WORLD_H,
   WORLD_W,
 } from './engineState';
+import {
+  ENEMY_ARMOR_BROKEN_DURATION,
+  ENEMY_ARMOR_BROKEN_VULN,
+  ENEMY_ARMOR_INTACT_DR,
+} from './progression';
 import { isActBossKind } from './radioChatter';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
@@ -58,11 +64,51 @@ function dealEnemyDamage(
   archetype?: ProjectileArchetype,
   depth = 0,
   category: 'direct' | 'secondary' | 'dotZone' = 'direct',
-  countHit = false
+  countHit = false,
+  armorBonusMult = 1
 ): void {
   if (dmg <= 0 || enemy.hp <= 0) return;
-  const effective = Math.min(enemy.hp, dmg);
-  enemy.hp -= dmg;
+
+  let effective = 0;
+
+  if (enemy.armor > 0) {
+    // Intact Armor applies modest 22% DR to all hits; Piercing deals bonus damage against Armor rather than ignoring DR outright.
+    const mitigated = Math.max(1, Math.round(dmg * (1 - ENEMY_ARMOR_INTACT_DR)));
+    const armorDmg = Math.max(1, Math.round(mitigated * Math.max(1, armorBonusMult)));
+    if (armorDmg < enemy.armor) {
+      enemy.armor -= armorDmg;
+      effective = armorDmg;
+    } else {
+      // ARMOR BREAK! Shatter shell, apply brief Exposed vulnerability (+25% dmg taken), and carry overflow into HP.
+      const brokenAmt = enemy.armor;
+      enemy.armor = 0;
+      enemy.armorBrokenTimer = ENEMY_ARMOR_BROKEN_DURATION;
+      world.stageArmorBreaks += 1;
+
+      const overflowRatio = Math.max(0, (armorDmg - brokenAmt) / Math.max(1, armorDmg));
+      const hpOverflow =
+        overflowRatio > 0
+          ? Math.max(1, Math.round(mitigated * overflowRatio * (1 + ENEMY_ARMOR_BROKEN_VULN)))
+          : 0;
+      const hpEffective = Math.min(enemy.hp, hpOverflow);
+      enemy.hp -= hpOverflow;
+      effective = brokenAmt + hpEffective;
+
+      soundEngine.playArmorBreak();
+      spawnBlastRing(world, enemy.x, enemy.y, Math.max(30, enemy.radius + 18), '#CBD5E1', true);
+      spawnExplosionParticles(world, enemy.x, enemy.y, '#CBD5E1', 10);
+      spawnExplosionParticles(world, enemy.x, enemy.y, '#FDE68A', 6);
+      spawnFloatingText(world, enemy.x, enemy.y - enemy.radius - 14, 'ARMOR BREAK!', '#E2E8F0', 1.08);
+    }
+  } else {
+    const finalDmg =
+      enemy.armorBrokenTimer > 0
+        ? Math.max(1, Math.round(dmg * (1 + ENEMY_ARMOR_BROKEN_VULN)))
+        : dmg;
+    effective = Math.min(enemy.hp, finalDmg);
+    enemy.hp -= finalDmg;
+  }
+
   world.stageDamageDealt += effective;
   if (isActBossKind(enemy.kind) || enemy.isMiniboss) {
     world.stageBossDamageDealt += effective;
@@ -237,6 +283,7 @@ export function emitCastNode(
     slot.sunderBonusMult = node.sunderBonusMult;
     slot.wispCount = node.wispCount;
     slot.wispDamageMult = node.wispDamageMult;
+    slot.armorShredMult = node.armorShredMult;
     slot.bounceTriggersUsed = 0;
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
@@ -245,6 +292,8 @@ export function emitCastNode(
     slot.expireFired = false;
     slot.onKillProcs = 0;
     slot.lastHitEnemyId = ignoreEnemyId;
+    slot.hitEnemyIds.length = 0;
+    if (ignoreEnemyId >= 0) slot.hitEnemyIds.push(ignoreEnemyId);
 
     if (node.projectileType === 'mine') {
       world.activeMineCount += 1;
@@ -411,6 +460,7 @@ function spawnSoulWisps(
     slot.sunderBonusMult = 0;
     slot.wispCount = 0;
     slot.wispDamageMult = 0;
+    slot.armorShredMult = 0;
     slot.bounceTriggersUsed = 0;
     slot.depth = b.depth;
     slot.overchargeLevel = b.overchargeLevel;
@@ -419,6 +469,8 @@ function spawnSoulWisps(
     slot.expireFired = true;
     slot.onKillProcs = 0;
     slot.lastHitEnemyId = ignoreEnemyId;
+    slot.hitEnemyIds.length = 0;
+    if (ignoreEnemyId >= 0) slot.hitEnemyIds.push(ignoreEnemyId);
   }
   spawnExplosionParticles(world, originX, originY, '#FFE4E6', 6);
 }
@@ -471,10 +523,10 @@ function spawnForkChildren(
   hitEnemy: EnemyUnit
 ): void {
   if (b.isShrapnel || b.forkCount <= 0 || b.forkDepth >= 1) return;
-  const count = Math.min(2, b.forkCount);
+  const count = Math.min(3, b.forkCount);
   const childDmg = Math.max(2, Math.round(b.damage * Math.max(0.25, b.forkDamageMult)));
   const remainingLife = Math.max(0.35, (b.lifetime - b.age) * 0.85);
-  const spreadOffset = 0.42; // ±24° crisp angled split
+  const angleOffsets = count === 3 ? [-0.45, 0, 0.45] : count === 2 ? [-0.42, 0.42] : [0];
 
   for (let f = 0; f < count; f += 1) {
     if (world.spawnsThisFrame >= MAX_SPAWNS_PER_FRAME) break;
@@ -482,8 +534,7 @@ function spawnForkChildren(
     if (!slot) break;
     world.spawnsThisFrame += 1;
 
-    const dirSign = f === 0 ? -1 : 1;
-    const childAngle = b.angle + dirSign * spreadOffset;
+    const childAngle = b.angle + angleOffsets[f];
     const childSpd = Math.max(260, b.speed);
 
     slot.active = true;
@@ -554,6 +605,7 @@ function spawnForkChildren(
     slot.sunderBonusMult = b.sunderBonusMult;
     slot.wispCount = 0;
     slot.wispDamageMult = 0;
+    slot.armorShredMult = b.armorShredMult;
     slot.bounceTriggersUsed = 0;
     slot.depth = b.depth;
     slot.overchargeLevel = b.overchargeLevel;
@@ -562,6 +614,8 @@ function spawnForkChildren(
     slot.expireFired = true;
     slot.onKillProcs = 0;
     slot.lastHitEnemyId = hitEnemy.id;
+    slot.hitEnemyIds.length = 0;
+    slot.hitEnemyIds.push(hitEnemy.id);
   }
 }
 
@@ -584,7 +638,19 @@ function detonateFlakAirburst(
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
     if (dx * dx + dy * dy <= effR * effR || dx * dx + dy * dy <= splashR2) {
-      dealEnemyDamage(world, other, splashDmg, b.sourceArchetype, b.depth, 'secondary', true);
+      const burnBoost =
+        b.burningBonusMult > 0 && (other.igniteTimer > 0 || other.scorchedTimer > 0)
+          ? 1 + b.burningBonusMult * 0.75
+          : 1;
+      dealEnemyDamage(
+        world,
+        other,
+        Math.round(splashDmg * burnBoost),
+        b.sourceArchetype,
+        b.depth,
+        'secondary',
+        true
+      );
       other.hitFlash = 0.07;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -678,6 +744,7 @@ function detonateFlakAirburst(
       slot.sunderBonusMult = 0;
       slot.wispCount = 0;
       slot.wispDamageMult = 0;
+      slot.armorShredMult = 0;
       slot.bounceTriggersUsed = 0;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
@@ -686,6 +753,8 @@ function detonateFlakAirburst(
       slot.expireFired = true;
       slot.onKillProcs = 0;
       slot.lastHitEnemyId = directHitEnemyId;
+      slot.hitEnemyIds.length = 0;
+      if (directHitEnemyId >= 0) slot.hitEnemyIds.push(directHitEnemyId);
     }
   }
 }
@@ -707,7 +776,19 @@ function detonateNapalmCanister(
     const dy = other.y - b.y;
     const effR = popRad + other.radius * 0.4;
     if (dx * dx + dy * dy <= effR * effR) {
-      dealEnemyDamage(world, other, popDmg, b.sourceArchetype, b.depth, 'secondary', true);
+      const burnBoost =
+        b.burningBonusMult > 0 && (other.igniteTimer > 0 || other.scorchedTimer > 0)
+          ? 1 + b.burningBonusMult * 0.75
+          : 1;
+      dealEnemyDamage(
+        world,
+        other,
+        Math.round(popDmg * burnBoost),
+        b.sourceArchetype,
+        b.depth,
+        'secondary',
+        true
+      );
       other.hitFlash = 0.06;
       if (other.hp <= 0) {
         onEnemyDeath(other);
@@ -715,7 +796,9 @@ function detonateNapalmCanister(
     }
   }
 
-  const zoneDps = Math.max(4, b.damage * b.zoneDpsMult);
+  // Thermal Overpressure amplifies Napalm Fire Zone DPS directly (making fire zones scale with OVP!)
+  const zoneThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.75 : 1;
+  const zoneDps = Math.max(4, b.damage * b.zoneDpsMult * zoneThermalMult);
   spawnFireZone(
     world,
     b.x,
@@ -822,7 +905,19 @@ function detonateMagmaMortar(
         other.scorchedBonus = Math.max(other.scorchedBonus, b.scorchedBonusMult);
       }
       if (other.id !== directHitEnemyId) {
-        dealEnemyDamage(world, other, splashDmg, b.sourceArchetype, b.depth, 'secondary', true);
+        const burnBoost =
+          b.burningBonusMult > 0 && (other.igniteTimer > 0 || other.scorchedTimer > 0)
+            ? 1 + b.burningBonusMult * 0.75
+            : 1;
+        dealEnemyDamage(
+          world,
+          other,
+          Math.round(splashDmg * burnBoost),
+          b.sourceArchetype,
+          b.depth,
+          'secondary',
+          true
+        );
         other.hitFlash = 0.08;
         if (other.hp <= 0) {
           onEnemyDeath(other);
@@ -916,6 +1011,7 @@ function detonateMagmaMortar(
       slot.sunderBonusMult = 0;
       slot.wispCount = 0;
       slot.wispDamageMult = 0;
+      slot.armorShredMult = 0;
       slot.bounceTriggersUsed = 0;
       slot.depth = b.depth;
       slot.overchargeLevel = b.overchargeLevel;
@@ -924,6 +1020,8 @@ function detonateMagmaMortar(
       slot.expireFired = true;
       slot.onKillProcs = 0;
       slot.lastHitEnemyId = directHitEnemyId;
+      slot.hitEnemyIds.length = 0;
+      if (directHitEnemyId >= 0) slot.hitEnemyIds.push(directHitEnemyId);
     }
   }
 }
@@ -1014,6 +1112,13 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
   }
 
+  // 2c. Piercing / Armor-Shred bonus damage specifically against intact Enemy Armor Shells
+  const hitHadArmor = e.armor > 0;
+  const armorBonusMult =
+    !b.isShrapnel && (b.pierce > 0 || b.armorShredMult > 0)
+      ? 1 + Math.min(3, b.pierce) * 0.2 + b.armorShredMult
+      : 1;
+
   dealEnemyDamage(
     world,
     e,
@@ -1021,7 +1126,8 @@ function applyBulletHit(
     b.sourceArchetype,
     b.depth,
     b.isShrapnel ? 'secondary' : 'direct',
-    true
+    true,
+    armorBonusMult
   );
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
@@ -1056,7 +1162,9 @@ function applyBulletHit(
     spawnExplosionParticles(world, e.x, e.y, '#FCA5A5', 6);
   }
 
-  if (isCrit) {
+  if (hitHadArmor && armorBonusMult > 1.05) {
+    spawnExplosionParticles(world, b.x, b.y, '#BAE6FD', 7);
+  } else if (isCrit) {
     spawnExplosionParticles(world, b.x, b.y, '#FEF08A', 9);
   } else if (flaredUp) {
     spawnExplosionParticles(world, b.x, b.y, '#FB923C', 8);
@@ -1071,8 +1179,10 @@ function applyBulletHit(
   }
 
   // 3. Incendiary Flare / Magma Mortar / Soul-Shard Lance status debuffs
+  // Thermal Overpressure amplifies Ignite DoT intensity too!
   if (!b.isShrapnel && b.igniteDpsMult > 0 && b.igniteDuration > 0 && e.hp > 0) {
-    const igniteDps = hitDamage * b.igniteDpsMult;
+    const dotThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.65 : 1;
+    const igniteDps = hitDamage * b.igniteDpsMult * dotThermalMult;
     e.igniteDps = Math.max(e.igniteDps, igniteDps);
     e.igniteTimer = Math.max(e.igniteTimer, b.igniteDuration);
   }
@@ -1223,6 +1333,8 @@ export function updatePlayerBullets(
           b.hasReversed = true;
           b.angle = b.angle + Math.PI;
           b.lastHitEnemyId = -1; // Allow single clean return cut through targets hit outbound
+          b.hitEnemyIds.length = 0;
+          b.homingTurnUsedRad = 0;
           if (b.returnDamageBonus > 0) {
             b.damage = Math.max(2, Math.round(b.damage * (1 + b.returnDamageBonus)));
           }
@@ -1285,7 +1397,8 @@ export function updatePlayerBullets(
         ? Math.max(0, b.homingMaxTurnRad - b.homingTurnUsedRad)
         : Math.PI * 2;
       if (remainingBudget > 0.001) {
-        const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId);
+        // Default Homing skips ALL already-pierced targets so pierced shots bend cleanly into fresh enemies!
+        const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId, b.hitEnemyIds);
         if (target) {
           const desired = Math.atan2(target.y - b.y, target.x - b.x);
           let diff = desired - b.angle;
@@ -1399,8 +1512,11 @@ export function updatePlayerBullets(
     }
 
     if (bounced) {
+      // Refresh homing turn arc after a wall ricochet so homing + bounce bends cleanly toward a target!
+      b.homingTurnUsedRad = 0;
       if (b.bounceDamageRamp > 0 && b.maxBounceStacks > 0) {
         b.lastHitEnemyId = -1; // Can slice back through the same boss/target!
+        b.hitEnemyIds.length = 0;
         b.bounceStacks = Math.min(b.maxBounceStacks, b.bounceStacks + 1);
         b.damage = Math.max(
           2,
@@ -1432,10 +1548,13 @@ export function updatePlayerBullets(
       const rr = b.radius + e.radius;
       if (dx * dx + dy * dy <= rr * rr) {
         b.lastHitEnemyId = e.id;
+        if (!b.hitEnemyIds.includes(e.id)) b.hitEnemyIds.push(e.id);
         applyBulletHit(world, b, e, onEnemyDeath);
 
         if (b.pierce > 0 && b.mineTriggerRadius <= 0) {
           b.pierce -= 1;
+          // Refresh homing curve budget after piercing so homing shots bend into the next un-hit target!
+          b.homingTurnUsedRad = 0;
         } else {
           consumed = true;
           break;
@@ -1696,6 +1815,9 @@ export function updateFireZonesAndStatus(
       if (e.sunderTimer <= 0) {
         e.sunderBonus = 0;
       }
+    }
+    if (e.armorBrokenTimer > 0) {
+      e.armorBrokenTimer = Math.max(0, e.armorBrokenTimer - dt);
     }
 
     // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched & Sunder!)

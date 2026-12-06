@@ -170,11 +170,18 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Atk Spd`);
     }
     if (basePierce > 0) coreLines.push(`+${Math.round(basePierce)} Pierce`);
+    if (mod.armorShredMult && mod.armorShredMult > 0) {
+      coreLines.push(`+${Math.round(mod.armorShredMult * 100)}% Armor Dmg`);
+    }
     if (mod.bounceAdd) coreLines.push(`+${mod.bounceAdd} Bounce`);
     if (mod.burningBonusMult && mod.burningBonusMult > 0) {
-      coreLines.push(`+${Math.round(mod.burningBonusMult * 100)}% vs Burn`);
+      coreLines.push(
+        mod.archetypeId === 'thermal_overpressure'
+          ? `+${Math.round(mod.burningBonusMult * 100)}% vs Burn & DoTs`
+          : `+${Math.round(mod.burningBonusMult * 100)}% vs Burn`
+      );
     }
-    if (mod.lifetimeMult !== undefined && mod.lifetimeMult > 1.04) {
+    if (mod.lifetimeMult !== undefined && mod.lifetimeMult > 1.03) {
       coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Lifetime`);
     }
     if (baseAoe > 1.02) {

@@ -74,7 +74,9 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
         -28 - Math.random() * 35,
         2.2 + Math.random() * 2.4,
         0.26 + Math.random() * 0.18,
-        Math.random() < 0.5 ? '#FB923C' : '#FDE047',
+        e.isTier2
+          ? Math.random() < 0.5 ? '#C084FC' : '#F5D0FE'
+          : Math.random() < 0.5 ? '#FB923C' : '#FDE047',
         0.92
       );
     }
@@ -162,8 +164,10 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
               spawnBlastRing(ctx.world, e.x, e.y, 74, '#F97316', false);
             }
           } else {
-            // Sweeping feline fire-breath jet (staggered flame orbs painting a wall of fire)
-            const totalPulses = e.isElite ? 4 : 3;
+            const isVoid = Boolean(e.isTier2);
+            const jetStyle: EnemyBulletStyle = isVoid ? 'void_star' : 'pyro_ring_orb';
+            const flankStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'slag_shard';
+            const totalPulses = e.isElite ? (isVoid ? 5 : 4) : isVoid ? 4 : 3;
             const pulseIdx = totalPulses - 1 - (e.burstShotsLeft ?? 0);
             const fanOff = (pulseIdx / Math.max(1, totalPulses - 1) - 0.5) * 0.34 * (e.burstDir ?? 1);
             spawnEnemyBullet(
@@ -172,26 +176,26 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
               muzzleY,
               e.telegraphAngle + fanOff,
               baseSpd + (pulseIdx % 2 === 0 ? 18 : -12),
-              ENEMY_BULLET_RADII.pyro_ring_orb,
-              'pyro_ring_orb',
+              ENEMY_BULLET_RADII[jetStyle],
+              jetStyle,
               atk,
               4.6
             );
-            if (e.isElite || e.isTier2) {
+            if (e.isElite || isVoid) {
               spawnEnemyBullet(
                 ctx.world,
                 muzzleX,
                 muzzleY,
                 e.telegraphAngle + fanOff + 0.16 * (e.burstDir ?? 1),
                 baseSpd - 16,
-                ENEMY_BULLET_RADII.slag_shard,
-                'slag_shard',
+                ENEMY_BULLET_RADII[flankStyle],
+                flankStyle,
                 atk,
                 4.4
               );
             }
           }
-          spawnExplosionParticles(ctx.world, muzzleX, muzzleY, '#F97316', 3);
+          spawnExplosionParticles(ctx.world, muzzleX, muzzleY, e.isTier2 ? '#C084FC' : '#F97316', 3);
         }
       } else {
         e.fireCooldown -= dt;
@@ -233,19 +237,18 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
   },
 
   drawUnderlay(ctx, e, totalTime) {
-    // Glowing volcanic flame aura beneath the winged fire-drake lynx
+    const isVoid = Boolean(e.isTier2);
     ctx.save();
     const auraR = e.radius + 14 + Math.sin(totalTime * 11 + e.id) * 3;
     const auraGrad = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, auraR);
-    auraGrad.addColorStop(0, 'rgba(251, 146, 60, 0.32)');
-    auraGrad.addColorStop(0.6, 'rgba(234, 88, 12, 0.14)');
-    auraGrad.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    auraGrad.addColorStop(0, isVoid ? 'rgba(192, 132, 252, 0.34)' : 'rgba(251, 146, 60, 0.32)');
+    auraGrad.addColorStop(0.6, isVoid ? 'rgba(147, 51, 234, 0.16)' : 'rgba(234, 88, 12, 0.14)');
+    auraGrad.addColorStop(1, isVoid ? 'rgba(126, 34, 206, 0)' : 'rgba(234, 88, 12, 0)');
     ctx.fillStyle = auraGrad;
     ctx.beginPath();
     ctx.arc(e.x, e.y, auraR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Fiery dragon-breath cone telegraph right before exhaling fire-wall!
     if (e.telegraphTimer > 0) {
       const charge = 1 - Math.min(1, e.telegraphTimer / 0.4);
       const coneLen = (e.isMiniboss ? 220 : 150) * (0.45 + charge * 0.55);
@@ -253,9 +256,9 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       ctx.translate(e.x, e.y);
       ctx.rotate(e.telegraphAngle);
       const coneGrad = ctx.createLinearGradient(0, 0, coneLen, 0);
-      coneGrad.addColorStop(0, `rgba(254, 240, 138, ${(0.28 + charge * 0.32).toFixed(2)})`);
-      coneGrad.addColorStop(0.55, `rgba(249, 115, 22, ${(0.18 + charge * 0.22).toFixed(2)})`);
-      coneGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      coneGrad.addColorStop(0, isVoid ? `rgba(245, 208, 254, ${(0.28 + charge * 0.32).toFixed(2)})` : `rgba(254, 240, 138, ${(0.28 + charge * 0.32).toFixed(2)})`);
+      coneGrad.addColorStop(0.55, isVoid ? `rgba(168, 85, 247, ${(0.2 + charge * 0.22).toFixed(2)})` : `rgba(249, 115, 22, ${(0.18 + charge * 0.22).toFixed(2)})`);
+      coneGrad.addColorStop(1, isVoid ? 'rgba(126, 34, 206, 0)' : 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = coneGrad;
       ctx.beginPath();
       ctx.moveTo(12, 0);
@@ -263,7 +266,9 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.45 + charge * 0.45).toFixed(2)})`;
+      ctx.strokeStyle = isVoid
+        ? `rgba(232, 121, 249, ${(0.5 + charge * 0.42).toFixed(2)})`
+        : `rgba(253, 224, 71, ${(0.45 + charge * 0.45).toFixed(2)})`;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
@@ -295,39 +300,24 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       spawnS * rec.scaleY * hit.scaleY * (1 - beatSin * 0.04 - swell * 0.5)
     );
 
-    // Sweeping molten-ember wingbeat whoosh arcs behind drake wings
-    drawWingbeatWhoosh(
-      ctx,
-      drawW * 0.48,
-      -drawH * 0.04,
-      beatSin,
-      'rgba(251, 146, 60, 0.45)',
-      2.3
-    );
+    drawWingbeatWhoosh(ctx, drawW * 0.48, -drawH * 0.04, beatSin, e.isTier2 ? 'rgba(192, 132, 252, 0.5)' : 'rgba(251, 146, 60, 0.45)', 2.3);
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
-    // Roaring flame plume at jaws while exhaling firestream
     if (isBreathing) {
       ctx.save();
       ctx.translate(0, oy + drawH * 0.86);
       ctx.scale(1, -1);
       drawFlickeringWisps(
-        ctx,
-        0,
-        0,
-        e.isMiniboss ? 28 : 20,
-        e.isMiniboss ? 9 : 6.5,
-        totalTime,
-        e.id,
-        'rgba(249, 115, 22, 0.8)',
-        'rgba(254, 240, 138, 0.92)'
+        ctx, 0, 0, e.isMiniboss ? 28 : 20, e.isMiniboss ? 9 : 6.5, totalTime, e.id,
+        e.isTier2 ? 'rgba(168, 85, 247, 0.85)' : 'rgba(249, 115, 22, 0.8)',
+        e.isTier2 ? 'rgba(245, 208, 254, 0.94)' : 'rgba(254, 240, 138, 0.92)'
       );
       ctx.restore();
     } else if (rec.flashFrac > 0.15) {
-      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#F97316', 11);
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, e.isTier2 ? '#C084FC' : '#F97316', 11);
     }
   },
 
@@ -385,7 +375,9 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         Math.sin(a) * (chargingNova ? 48 : 22) - 18,
         2.5 + Math.random() * 2.5,
         0.3 + Math.random() * 0.2,
-        Math.random() < 0.45 ? '#FEF08A' : '#F97316',
+        e.isTier2
+          ? Math.random() < 0.45 ? '#F5D0FE' : '#A855F7'
+          : Math.random() < 0.45 ? '#FEF08A' : '#F97316',
         0.91
       );
     }
@@ -437,84 +429,41 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         const volleyNum = Math.floor(e.spiralAngle);
         e.spiralAngle += 1;
 
+        const isVoid = Boolean(e.isTier2);
         if (volleyNum % 2 === 0) {
-          // 360° Radial Caldera Fire-Nova burst (T2 veterans add +3 extra spokes)
-          const spokes = e.isMiniboss
-            ? 14
-            : (e.isElite ? 11 : 9) + (e.isTier2 ? 3 : 0);
+          const spokes = e.isMiniboss ? 14 : (e.isElite ? 11 : 9) + (isVoid ? 3 : 0);
           const orbSpd = Math.min(248, (e.isMiniboss ? 196 : 182) + e.level * 1.6);
           const rotOff = volleyNum * 0.24;
+          const outerStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'pyro_ring_orb';
+          const innerStyle: EnemyBulletStyle = isVoid ? 'void_star' : 'magma_glob';
           for (let s = 0; s < spokes; s += 1) {
             const a = rotOff + (s / spokes) * Math.PI * 2;
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(a) * 14,
-              e.y + Math.sin(a) * 14,
-              a,
-              orbSpd,
-              ENEMY_BULLET_RADII.pyro_ring_orb,
-              'pyro_ring_orb',
-              atk,
-              4.8
-            );
+            spawnEnemyBullet(ctx.world, e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, a, orbSpd, ENEMY_BULLET_RADII[outerStyle], outerStyle, atk, 4.8);
           }
-          if (e.isMiniboss || e.isElite) {
-            // Second staggered inner ember ring for Elites (5 orbs) and Crucible Matron (10 orbs)
+          if (e.isMiniboss || e.isElite || isVoid) {
             const innerCount = e.isMiniboss ? 10 : 5;
             for (let s = 0; s < innerCount; s += 1) {
               const a = rotOff + ((s + 0.5) / innerCount) * Math.PI * 2;
-              spawnEnemyBullet(
-                ctx.world,
-                e.x + Math.cos(a) * 10,
-                e.y + Math.sin(a) * 10,
-                a,
-                orbSpd * 0.72,
-                ENEMY_BULLET_RADII.magma_glob,
-                'magma_glob',
-                atk,
-                5.0
-              );
+              spawnEnemyBullet(ctx.world, e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 10, a, orbSpd * 0.72, ENEMY_BULLET_RADII[innerStyle], innerStyle, atk, 5.0);
             }
           }
-          spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 98 : 72, '#F97316', false);
-          spawnExplosionParticles(ctx.world, e.x, e.y, '#FB923C', 16);
+          spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 98 : 72, isVoid ? '#C084FC' : '#F97316', false);
+          spawnExplosionParticles(ctx.world, e.x, e.y, isVoid ? '#A855F7' : '#FB923C', 16);
           soundEngine.playLavaBurst();
         } else {
-          // Alternating volcanic mortar lob + lava fissure eruption beneath Barnaby on Elites/Miniboss
           const globSpd = Math.min(205, 148 + e.level * 1.8);
+          const mortarStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
           const splitSpec = {
-            style: 'pyro_ring_orb' as EnemyBulletStyle,
-            count: e.isMiniboss || e.isTier2 ? 6 : 5,
-            speed: 170,
+            style: (isVoid ? 'void_shard' : 'pyro_ring_orb') as EnemyBulletStyle,
+            count: e.isMiniboss || isVoid ? 6 : 5,
+            speed: isVoid ? 185 : 170,
           };
           if (e.isMiniboss) {
             for (const off of [-0.28, 0.28]) {
-              spawnEnemyBullet(
-                ctx.world,
-                e.x,
-                e.y + 16,
-                angleToPlayer + off,
-                globSpd,
-                ENEMY_BULLET_RADII.magma_glob,
-                'magma_glob',
-                atk,
-                1.18,
-                splitSpec
-              );
+              spawnEnemyBullet(ctx.world, e.x, e.y + 16, angleToPlayer + off, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.18, splitSpec);
             }
           } else {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x,
-              e.y + 12,
-              angleToPlayer,
-              globSpd,
-              ENEMY_BULLET_RADII.magma_glob,
-              'magma_glob',
-              atk,
-              1.22,
-              splitSpec
-            );
+            spawnEnemyBullet(ctx.world, e.x, e.y + 12, angleToPlayer, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.22, splitSpec);
           }
 
           if ((e.isElite || e.isMiniboss) && ctx.world.lavaFissures.length < 3) {
@@ -542,28 +491,27 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
   },
 
   drawUnderlay(ctx, e, totalTime) {
+    const isVoid = Boolean(e.isTier2);
     ctx.save();
-    // Ambient fiery furnace glow beneath the volcanic tortie
     const baseR = e.radius + 16 + Math.sin(totalTime * 8 + e.id) * 3;
     const baseGrad = ctx.createRadialGradient(e.x, e.y, 6, e.x, e.y, baseR);
-    baseGrad.addColorStop(0, 'rgba(239, 68, 68, 0.34)');
-    baseGrad.addColorStop(0.65, 'rgba(249, 115, 22, 0.16)');
-    baseGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+    baseGrad.addColorStop(0, isVoid ? 'rgba(168, 85, 247, 0.36)' : 'rgba(239, 68, 68, 0.34)');
+    baseGrad.addColorStop(0.65, isVoid ? 'rgba(126, 34, 206, 0.16)' : 'rgba(249, 115, 22, 0.16)');
+    baseGrad.addColorStop(1, isVoid ? 'rgba(126, 34, 206, 0)' : 'rgba(249, 115, 22, 0)');
     ctx.fillStyle = baseGrad;
     ctx.beginPath();
     ctx.arc(e.x, e.y, baseR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Expanding circular 360° Nova pressure telegraph ring before eruption
     if (e.telegraphTimer > 0) {
       const charge = 1 - Math.min(1, e.telegraphTimer / 0.48);
       const ringR = e.radius + 14 + charge * (e.isMiniboss ? 52 : 34);
-      ctx.fillStyle = `rgba(249, 115, 22, ${(0.08 + charge * 0.18).toFixed(2)})`;
+      ctx.fillStyle = isVoid ? `rgba(168, 85, 247, ${(0.09 + charge * 0.18).toFixed(2)})` : `rgba(249, 115, 22, ${(0.08 + charge * 0.18).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(e.x, e.y, ringR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.5 + charge * 0.45).toFixed(2)})`;
+      ctx.strokeStyle = isVoid ? `rgba(245, 208, 254, ${(0.55 + charge * 0.42).toFixed(2)})` : `rgba(254, 240, 138, ${(0.5 + charge * 0.45).toFixed(2)})`;
       ctx.lineWidth = e.isMiniboss ? 3.0 : 2.1;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
@@ -585,20 +533,16 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
 
     ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 2.8 + e.id) * 0.03);
     ctx.translate(hit.jitterX, rec.kickY);
-    ctx.scale(
-      spawnS * rec.scaleX * hit.scaleX * (1 + furnaceSwell),
-      spawnS * rec.scaleY * hit.scaleY * (1 + furnaceSwell * 0.85)
-    );
+    ctx.scale(spawnS * rec.scaleX * hit.scaleX * (1 + furnaceSwell), spawnS * rec.scaleY * hit.scaleY * (1 + furnaceSwell * 0.85));
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
-    // Glowing furnace vents pulsing hotter during 360° Nova charge
     if (novaCharge > 0) {
       ctx.save();
       ctx.globalAlpha = 0.45 + novaCharge * 0.45;
-      ctx.strokeStyle = '#FEF08A';
+      ctx.strokeStyle = e.isTier2 ? '#F5D0FE' : '#FEF08A';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(0, 0, drawW * (0.28 + novaCharge * 0.12), 0, Math.PI * 2);
@@ -607,7 +551,7 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
     }
 
     if (rec.flashFrac > 0.15) {
-      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#FB923C', e.isMiniboss ? 16 : 12);
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, e.isTier2 ? '#C084FC' : '#FB923C', e.isMiniboss ? 16 : 12);
     }
   },
 
@@ -660,7 +604,9 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         -24 - Math.random() * 24,
         2.0 + Math.random() * 2.0,
         0.26 + Math.random() * 0.16,
-        Math.random() < 0.5 ? '#FEF08A' : '#FB923C',
+        e.isTier2
+          ? Math.random() < 0.5 ? '#F5D0FE' : '#C084FC'
+          : Math.random() < 0.5 ? '#FEF08A' : '#FB923C',
         0.92
       );
     }
@@ -704,47 +650,13 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
           const pawOffset = 14;
           const pulsePhase = (e.burstShotsLeft ?? 0) * 0.45;
 
-          // Twin opposing-phase sinusoidal flame-serpents snaking from left & right fiery crescents!
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + Math.cos(base) * 18 + perpX * pawOffset,
-            e.y + Math.sin(base) * 18 + perpY * pawOffset,
-            base,
-            spd,
-            ENEMY_BULLET_RADII.pyro_ring_orb,
-            'pyro_ring_orb',
-            waveAtk,
-            5.2,
-            undefined,
-            { amp: 44, freq: 5.4, phase: pulsePhase }
-          );
-          spawnEnemyBullet(
-            ctx.world,
-            e.x + Math.cos(base) * 18 - perpX * pawOffset,
-            e.y + Math.sin(base) * 18 - perpY * pawOffset,
-            base,
-            spd,
-            ENEMY_BULLET_RADII.pyro_ring_orb,
-            'pyro_ring_orb',
-            waveAtk,
-            5.2,
-            undefined,
-            { amp: 44, freq: 5.4, phase: pulsePhase + Math.PI }
-          );
-
-          // Miniboss & T2 veterans also weave a central blazing lance ember down the spine of the twin helix
-          if ((e.isMiniboss || e.isTier2) && (e.burstShotsLeft ?? 0) % 2 === 0) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base) * 22,
-              e.y + Math.sin(base) * 22,
-              base,
-              spd * 1.24,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              atk,
-              4.6
-            );
+          const isVoid = Boolean(e.isTier2);
+          const serpentStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'pyro_ring_orb';
+          const spineStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'slag_shard';
+          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 + perpX * pawOffset, e.y + Math.sin(base) * 18 + perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 44, freq: 5.4, phase: pulsePhase });
+          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 - perpX * pawOffset, e.y + Math.sin(base) * 18 - perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 44, freq: 5.4, phase: pulsePhase + Math.PI });
+          if ((e.isMiniboss || isVoid) && (e.burstShotsLeft ?? 0) % 2 === 0) {
+            spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 22, e.y + Math.sin(base) * 22, base, spd * 1.24, ENEMY_BULLET_RADII[spineStyle], spineStyle, atk, 4.6);
           }
 
           if ((e.burstShotsLeft ?? 0) === 0) {
@@ -791,11 +703,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
   },
 
   drawUnderlay(ctx, e, totalTime) {
+    const isVoid = Boolean(e.isTier2);
     ctx.save();
-    // Swirling golden-orange flame-weaver aura & orbiting fire crescents around the Pyro-Caracal
     const spin = totalTime * 3.6 + e.id;
     const ringR = e.radius + 11;
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.42)';
+    ctx.strokeStyle = isVoid ? 'rgba(192, 132, 252, 0.5)' : 'rgba(251, 146, 60, 0.42)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(e.x, e.y, ringR, spin, spin + 1.35);
@@ -804,7 +716,6 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
     ctx.arc(e.x, e.y, ringR, spin + Math.PI, spin + Math.PI + 1.35);
     ctx.stroke();
 
-    // Wavy sinusoidal preview ribbon right before launching twin flame-serpents!
     if (e.telegraphTimer > 0) {
       const charge = 1 - Math.min(1, e.telegraphTimer / 0.42);
       const len = e.isMiniboss ? 290 : 210;
@@ -813,7 +724,7 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
       const nx = -sin;
       const ny = cos;
 
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.35 + charge * 0.5).toFixed(2)})`;
+      ctx.strokeStyle = isVoid ? `rgba(232, 121, 249, ${(0.42 + charge * 0.48).toFixed(2)})` : `rgba(253, 224, 71, ${(0.35 + charge * 0.5).toFixed(2)})`;
       ctx.lineWidth = e.isMiniboss ? 2.4 : 1.7;
       for (const sign of [-1, 1]) {
         ctx.beginPath();
@@ -847,35 +758,15 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
+    const wispOuter = e.isTier2 ? 'rgba(168, 85, 247, 0.78)' : 'rgba(249, 115, 22, 0.72)';
+    const wispInner = e.isTier2 ? 'rgba(245, 208, 254, 0.92)' : 'rgba(254, 240, 138, 0.9)';
+    drawFlickeringWisps(ctx, -drawW * 0.22, oy + drawH * 0.2, 20, 5.5, totalTime, e.id * 1.7, wispOuter, wispInner);
+    drawFlickeringWisps(ctx, drawW * 0.22, oy + drawH * 0.2, 20, 5.5, totalTime, e.id * 1.7 + 2.3, wispOuter, wispInner);
 
-    // Twin flickering solar-flame ear/tail wisps trailing behind the caracal mystic
-    drawFlickeringWisps(
-      ctx,
-      -drawW * 0.22,
-      oy + drawH * 0.2,
-      20,
-      5.5,
-      totalTime,
-      e.id * 1.7,
-      'rgba(249, 115, 22, 0.72)',
-      'rgba(254, 240, 138, 0.9)'
-    );
-    drawFlickeringWisps(
-      ctx,
-      drawW * 0.22,
-      oy + drawH * 0.2,
-      20,
-      5.5,
-      totalTime,
-      e.id * 1.7 + 2.3,
-      'rgba(249, 115, 22, 0.72)',
-      'rgba(254, 240, 138, 0.9)'
-    );
-
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
     if (rec.flashFrac > 0.15) {
-      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FDE047', e.isMiniboss ? 14 : 10);
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, e.isTier2 ? '#C084FC' : '#FDE047', e.isMiniboss ? 14 : 10);
     }
   },
 
@@ -945,8 +836,10 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         world,
         e.x,
         e.y + 74,
-        e.phase === 2 ? 'BESSEMER OVERPRESSURE!' : 'CORE MELTDOWN!',
-        '#FB923C',
+        e.isTier2
+          ? e.phase === 2 ? 'NULL-CORE OVERPRESSURE!' : 'ECLIPSE MELTDOWN!'
+          : e.phase === 2 ? 'BESSEMER OVERPRESSURE!' : 'CORE MELTDOWN!',
+        e.isTier2 ? '#E879F9' : '#FB923C',
         1.35
       );
       clearEnemyBulletsNear(world, world.player.x, world.player.y, 240);
@@ -1059,7 +952,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       }
 
       if (e.bossSlamTimer === 0) {
-        // ANVIL IMPACT! Radial volcanic shockwave + molten boulders + phase 2/3 flanking tremors!
+        const isVoid = Boolean(e.isTier2);
         const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
         const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
         const fissureAtk = getScaledEnemyAttack('lava_fissure', e.level);
@@ -1069,21 +962,27 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         for (let s = 0; s < spokes; s += 1) {
           const a = toPlayer + (s / spokes) * Math.PI * 2;
           const isShard = s % 2 === 0;
-          const style: EnemyBulletStyle = isShard ? 'slag_shard' : 'pyro_ring_orb';
-          spawnEnemyBullet(
-            world,
-            e.x + Math.cos(a) * 28,
-            e.y + Math.sin(a) * 28,
-            a,
-            isShard ? 245 : 185,
-            ENEMY_BULLET_RADII[style],
-            style,
-            isShard ? heavyAtk : spreadAtk,
-            4.8
-          );
+          const style: EnemyBulletStyle = isVoid
+            ? isShard ? 'void_lance' : 'void_star'
+            : isShard ? 'slag_shard' : 'pyro_ring_orb';
+          spawnEnemyBullet(world, e.x + Math.cos(a) * 28, e.y + Math.sin(a) * 28, a, isShard ? 245 : 185, ENEMY_BULLET_RADII[style], style, isShard ? heavyAtk : spreadAtk, 4.8);
         }
 
-        // Phases 2 & 3 send 2 secondary seismic tremors rippling outward left & right from impact
+        // Void-Touched Ignis signature twist: deploys a pulling Void Gravity Well right at the impact crater!
+        if (isVoid && world.runeSeals.length < 3) {
+          world.runeSeals.push({
+            x: e.x,
+            y: e.y,
+            radius: 124,
+            age: 0,
+            duration: 2.1,
+            damage: Math.round(heavyAtk.damage * 0.78),
+            accuracy: heavyAtk.accuracy,
+            isVoidWell: true,
+            pullStrength: 112,
+          });
+        }
+
         if (e.phase >= 2) {
           for (const side of [-1, 1]) {
             if (world.lavaFissures.length >= 6) break;
@@ -1108,9 +1007,9 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         e.recoilTimer = 0.28;
         soundEngine.playLavaBurst();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 14.0);
-        spawnBlastRing(world, e.x, e.y, (e.bossSpecialRadius ?? 110) * 1.15, '#FB923C', false);
-        spawnBlastRing(world, e.x, e.y, 76, '#FEF08A', false);
-        spawnExplosionParticles(world, e.x, e.y, '#F97316', 28);
+        spawnBlastRing(world, e.x, e.y, (e.bossSpecialRadius ?? 110) * 1.15, isVoid ? '#C084FC' : '#FB923C', false);
+        spawnBlastRing(world, e.x, e.y, 76, isVoid ? '#F5D0FE' : '#FEF08A', false);
+        spawnExplosionParticles(world, e.x, e.y, isVoid ? '#A855F7' : '#F97316', 28);
       }
       return 'keep';
     }
@@ -1197,6 +1096,10 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     // 3. Scripted per-phase choreography
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
+      const isVoid = Boolean(e.isTier2);
+      const shardStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'slag_shard';
+      const globStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
+      const ringStyle: EnemyBulletStyle = isVoid ? 'void_star' : 'pyro_ring_orb';
       const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
       const globAtk = getScaledEnemyAttack('magma_glob', e.level);
       const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
@@ -1223,7 +1126,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         soundEngine.playGiantCannonCharge();
 
         const castIdx = e.bossSpecialChatterCount ?? 0;
-        spawnFloatingText(world, e.x, e.y + 72, 'CRUCIBLE METEOR SLAM!', '#FEF08A', 1.32);
+        spawnFloatingText(world, e.x, e.y + 72, isVoid ? 'VOID METEOR SLAM!' : 'CRUCIBLE METEOR SLAM!', isVoid ? '#E879F9' : '#FEF08A', 1.32);
         if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
           ctx.onBossSpecialChatter?.('boss_ignis', 'crucible_slam', castIdx);
           e.bossSpecialChatterCooldown = 9.5;
@@ -1241,10 +1144,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         for (let k = 0; k < count; k += 1) {
           if (world.lavaFissures.length >= 6) break;
           const fx = Math.max(110, Math.min(WORLD_W - 110, leadX + marchDir * k * 145));
-          const fy = Math.max(
-            260,
-            Math.min(WORLD_H - 88, leadY + (k % 2 === 0 ? -22 : 30))
-          );
+          const fy = Math.max(260, Math.min(WORLD_H - 88, leadY + (k % 2 === 0 ? -22 : 30)));
           world.lavaFissures.push({
             x: fx,
             y: fy,
@@ -1256,7 +1156,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           });
         }
         if (announce) {
-          spawnFloatingText(world, e.x, e.y + 70, 'TECTONIC CALDERA!', '#FB923C', 1.28);
+          spawnFloatingText(world, e.x, e.y + 70, isVoid ? 'NULL-CORE CALDERA!' : 'TECTONIC CALDERA!', isVoid ? '#E879F9' : '#FB923C', 1.28);
           if ((e.bossSpecialChatterCooldown ?? 0) <= 0) {
             ctx.onBossSpecialChatter?.('boss_ignis', 'tectonic_caldera', 0);
             e.bossSpecialChatterCooldown = 10;
@@ -1265,35 +1165,14 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       };
 
       if (e.phase === 1) {
-        // Phase 1 ("Foundry Ignition"): Aimed Slag Fan + Twin Mortars -> Caldera Fissures + Slag Burst -> Meteor Slam -> Cooling Lull
         if (step === 0) {
           e.fireCooldown = 0.92;
           e.recoilTimer = 0.16;
           for (const off of [-0.4, -0.2, 0, 0.2, 0.4]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              256,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              heavyAtk
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 256, ENEMY_BULLET_RADII[shardStyle], shardStyle, heavyAtk);
           }
           for (const off of [-0.34, 0.34]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              170,
-              ENEMY_BULLET_RADII.magma_glob,
-              'magma_glob',
-              globAtk,
-              1.1,
-              { style: 'pyro_ring_orb', count: 6, speed: 168 }
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 170, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.1, { style: ringStyle, count: 6, speed: 168 });
           }
           e.bossStepIndex = 1;
         } else if (step === 1) {
@@ -1301,16 +1180,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           e.recoilTimer = 0.16;
           launchTectonicCaldera(2, 80, false);
           for (const off of [-0.18, 0, 0.18]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              268,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              heavyAtk
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 268, ENEMY_BULLET_RADII[shardStyle], shardStyle, heavyAtk);
           }
           e.bossStepIndex = 2;
         } else if (step === 2) {
@@ -1322,40 +1192,19 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           e.bossStepIndex = 0;
         }
       } else if (e.phase === 2) {
-        // Phase 2 ("Bessemer Overpressure"): Rolling 3-Fissure Caldera + Slag Fan -> Triple Mortars -> Meteor Slam -> Cooling Lull
         if (step === 0) {
           e.fireCooldown = 0.94;
           e.recoilTimer = 0.15;
           launchTectonicCaldera(3, 86, true);
           for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              276,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              heavyAtk
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 276, ENEMY_BULLET_RADII[shardStyle], shardStyle, heavyAtk);
           }
           e.bossStepIndex = 1;
         } else if (step === 1) {
           e.fireCooldown = 0.9;
           e.recoilTimer = 0.16;
           for (const off of [-0.42, 0, 0.42]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              178,
-              ENEMY_BULLET_RADII.magma_glob,
-              'magma_glob',
-              globAtk,
-              1.08,
-              { style: 'pyro_ring_orb', count: 5, speed: 174 }
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 178, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.08, { style: ringStyle, count: 5, speed: 174 });
           }
           e.bossStepIndex = 2;
         } else if (step === 2) {
@@ -1367,22 +1216,12 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           e.bossStepIndex = 0;
         }
       } else {
-        // Phase 3 ("Core Meltdown"): 4-Fissure Grand Caldera + Slag Fan -> Furnace Pulse Ring + Mortar -> Grand Meteor Slam -> Cooling Lull
         if (step === 0) {
           e.fireCooldown = 0.92;
           e.recoilTimer = 0.16;
           launchTectonicCaldera(4, 92, true);
           for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
-            spawnEnemyBullet(
-              world,
-              prowX,
-              prowY,
-              aimed + off,
-              286,
-              ENEMY_BULLET_RADII.slag_shard,
-              'slag_shard',
-              heavyAtk
-            );
+            spawnEnemyBullet(world, prowX, prowY, aimed + off, 286, ENEMY_BULLET_RADII[shardStyle], shardStyle, heavyAtk);
           }
           e.bossStepIndex = 1;
         } else if (step === 1) {
@@ -1391,29 +1230,9 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           const spokes = 12;
           for (let s = 0; s < spokes; s += 1) {
             const a = aimed + (s / spokes) * Math.PI * 2;
-            spawnEnemyBullet(
-              world,
-              e.x,
-              e.y + 14,
-              a,
-              196,
-              ENEMY_BULLET_RADII.pyro_ring_orb,
-              'pyro_ring_orb',
-              spreadAtk
-            );
+            spawnEnemyBullet(world, e.x, e.y + 14, a, 196, ENEMY_BULLET_RADII[ringStyle], ringStyle, spreadAtk);
           }
-          spawnEnemyBullet(
-            world,
-            prowX,
-            prowY,
-            aimed,
-            260,
-            ENEMY_BULLET_RADII.magma_glob,
-            'magma_glob',
-            globAtk,
-            1.02,
-            { style: 'slag_shard', count: 6, speed: 196 }
-          );
+          spawnEnemyBullet(world, prowX, prowY, aimed, 260, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.02, { style: isVoid ? 'void_shard' : 'slag_shard', count: 6, speed: 196 });
           e.bossStepIndex = 2;
         } else if (step === 2) {
           startCrucibleMeteorSlam(0.78, 120);
@@ -1437,6 +1256,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     world.lavaFissures = [];
     world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
     if (!otherBossAlive) {
+      world.runeSeals = world.runeSeals.filter((s) => !s.isVoidWell);
       clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
     } else {
       clearEnemyBulletsNear(world, e.x, e.y, 260);
@@ -1480,8 +1300,8 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     const isLocked = Boolean(e.bossSlamLocked) || slamState === 'plunge';
     const flash = isLocked ? 0.5 + 0.5 * Math.sin(totalTime * 30) : 0.25;
 
+    const isVoid = Boolean(e.isTier2);
     ctx.save();
-    // 1. Blazing molten flight-path rails connecting Ignis straight to his locked impact crater!
     const dx = tx - e.x;
     const dy = ty - e.y;
     const dist = Math.hypot(dx, dy) || 1;
@@ -1492,14 +1312,14 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     ctx.translate(e.x, e.y);
     ctx.rotate(ang);
     const pathGrad = ctx.createLinearGradient(0, 0, dist, 0);
-    pathGrad.addColorStop(0, `rgba(249, 115, 22, ${(0.08 + progress * 0.14).toFixed(2)})`);
-    pathGrad.addColorStop(1, `rgba(254, 240, 138, ${(0.18 + progress * 0.22).toFixed(2)})`);
+    pathGrad.addColorStop(0, isVoid ? `rgba(168, 85, 247, ${(0.1 + progress * 0.14).toFixed(2)})` : `rgba(249, 115, 22, ${(0.08 + progress * 0.14).toFixed(2)})`);
+    pathGrad.addColorStop(1, isVoid ? `rgba(245, 208, 254, ${(0.2 + progress * 0.22).toFixed(2)})` : `rgba(254, 240, 138, ${(0.18 + progress * 0.22).toFixed(2)})`);
     ctx.fillStyle = pathGrad;
     ctx.fillRect(0, -railHalf, dist, railHalf * 2);
 
     ctx.strokeStyle = isLocked
-      ? `rgba(255, 251, 235, ${(0.65 + flash * 0.3).toFixed(2)})`
-      : 'rgba(251, 146, 60, 0.58)';
+      ? isVoid ? `rgba(250, 245, 255, ${(0.65 + flash * 0.3).toFixed(2)})` : `rgba(255, 251, 235, ${(0.65 + flash * 0.3).toFixed(2)})`
+      : isVoid ? 'rgba(192, 132, 252, 0.62)' : 'rgba(251, 146, 60, 0.58)';
     ctx.lineWidth = isLocked ? 3.0 : 2.0;
     ctx.setLineDash([14, 8]);
     ctx.lineDashOffset = -totalTime * 240;
@@ -1512,17 +1332,15 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 2. Molten Anvil Impact Crater Crosshair at locked landing coordinates!
     const grad = ctx.createRadialGradient(tx, ty, 6, tx, ty, slamR);
-    grad.addColorStop(0, `rgba(254, 240, 138, ${(0.22 + progress * 0.26).toFixed(2)})`);
-    grad.addColorStop(0.62, `rgba(234, 88, 12, ${(0.18 + progress * 0.2).toFixed(2)})`);
-    grad.addColorStop(1, 'rgba(124, 45, 18, 0.04)');
+    grad.addColorStop(0, isVoid ? `rgba(245, 208, 254, ${(0.24 + progress * 0.26).toFixed(2)})` : `rgba(254, 240, 138, ${(0.22 + progress * 0.26).toFixed(2)})`);
+    grad.addColorStop(0.62, isVoid ? `rgba(147, 51, 234, ${(0.2 + progress * 0.2).toFixed(2)})` : `rgba(234, 88, 12, ${(0.18 + progress * 0.2).toFixed(2)})`);
+    grad.addColorStop(1, isVoid ? 'rgba(59, 7, 100, 0.04)' : 'rgba(124, 45, 18, 0.04)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(tx, ty, slamR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Outer dark-ink & incandescent crater rim
     ctx.strokeStyle = '#1C1214';
     ctx.lineWidth = 4.2;
     ctx.beginPath();
@@ -1531,7 +1349,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
 
     ctx.strokeStyle = isLocked
       ? `rgba(255, 251, 235, ${(0.72 + flash * 0.26).toFixed(2)})`
-      : 'rgba(251, 146, 60, 0.75)';
+      : isVoid ? 'rgba(216, 180, 254, 0.78)' : 'rgba(251, 146, 60, 0.75)';
     ctx.lineWidth = 2.4;
     ctx.setLineDash([12, 7]);
     ctx.lineDashOffset = -totalTime * 110;
@@ -1540,9 +1358,8 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Converging inner white-hot impact ring shrinking toward touchdown
     const innerR = Math.max(10, slamR * (1 - progress * 0.85));
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.88)';
+    ctx.strokeStyle = isVoid ? 'rgba(245, 208, 254, 0.9)' : 'rgba(254, 240, 138, 0.88)';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.arc(tx, ty, innerR, 0, Math.PI * 2);
@@ -1590,14 +1407,15 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
+    const isVoid = Boolean(e.isTier2);
     if (e.phase >= 2 || isChargingSlam || isPlunging) {
       const pulse = 0.24 + Math.sin(totalTime * (e.phase === 3 || isPlunging ? 14 : 6)) * 0.1;
       const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, isPlunging ? 162 : 140);
       glowGrad.addColorStop(
         0,
-        e.phase === 3 || isPlunging
-          ? `rgba(251, 146, 60, ${pulse + 0.18})`
-          : `rgba(234, 88, 12, ${pulse})`
+        isVoid
+          ? e.phase === 3 || isPlunging ? `rgba(232, 121, 249, ${pulse + 0.18})` : `rgba(168, 85, 247, ${pulse})`
+          : e.phase === 3 || isPlunging ? `rgba(251, 146, 60, ${pulse + 0.18})` : `rgba(234, 88, 12, ${pulse})`
       );
       glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glowGrad;
@@ -1606,48 +1424,24 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    // Twin dorsal/flank furnace vent flame plumes flaring hugely during Meteor Slam!
     const isLull = (e.bossLullTimer ?? 0) > 0;
-    const plumeLen = isLull
-      ? 16
-      : isPlunging
-        ? 72
-        : 28 + (e.phase - 1) * 14 + (isChargingSlam ? 24 : 0);
+    const plumeLen = isLull ? 16 : isPlunging ? 72 : 28 + (e.phase - 1) * 14 + (isChargingSlam ? 24 : 0);
     const plumeW = isLull ? 7 : isPlunging ? 16 : 9 + (e.phase - 1) * 2.5;
-    drawFlickeringWisps(
-      ctx,
-      -drawW * 0.3,
-      oy + drawH * 0.22,
-      plumeLen,
-      plumeW,
-      totalTime,
-      0.6,
-      isLull ? 'rgba(203, 213, 225, 0.55)' : 'rgba(234, 88, 12, 0.82)',
-      isLull ? 'rgba(241, 245, 249, 0.72)' : 'rgba(254, 240, 138, 0.94)'
-    );
-    drawFlickeringWisps(
-      ctx,
-      drawW * 0.3,
-      oy + drawH * 0.22,
-      plumeLen,
-      plumeW,
-      totalTime,
-      3.1,
-      isLull ? 'rgba(203, 213, 225, 0.55)' : 'rgba(234, 88, 12, 0.82)',
-      isLull ? 'rgba(241, 245, 249, 0.72)' : 'rgba(254, 240, 138, 0.94)'
-    );
+    const plumeOuter = isLull ? 'rgba(203, 213, 225, 0.55)' : isVoid ? 'rgba(168, 85, 247, 0.85)' : 'rgba(234, 88, 12, 0.82)';
+    const plumeInner = isLull ? 'rgba(241, 245, 249, 0.72)' : isVoid ? 'rgba(245, 208, 254, 0.94)' : 'rgba(254, 240, 138, 0.94)';
+    drawFlickeringWisps(ctx, -drawW * 0.3, oy + drawH * 0.22, plumeLen, plumeW, totalTime, 0.6, plumeOuter, plumeInner);
+    drawFlickeringWisps(ctx, drawW * 0.3, oy + drawH * 0.22, plumeLen, plumeW, totalTime, 3.1, plumeOuter, plumeInner);
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, isVoid);
 
-    // Superheated prow meteor-ram bow-wave halo during plunge!
     if (isPlunging) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 251, 235, 0.92)';
+      ctx.strokeStyle = isVoid ? 'rgba(250, 245, 255, 0.92)' : 'rgba(255, 251, 235, 0.92)';
       ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.arc(0, oy + drawH * 0.76, drawW * 0.34, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(249, 115, 22, 0.75)';
+      ctx.strokeStyle = isVoid ? 'rgba(192, 132, 252, 0.78)' : 'rgba(249, 115, 22, 0.75)';
       ctx.lineWidth = 8.0;
       ctx.beginPath();
       ctx.arc(0, oy + drawH * 0.78, drawW * 0.39, 0.12 * Math.PI, 0.88 * Math.PI);
@@ -1656,7 +1450,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     }
 
     if (rec.flashFrac > 0.15) {
-      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FB923C', 18);
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, isVoid ? '#C084FC' : '#FB923C', 18);
     }
 
     drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'molten');

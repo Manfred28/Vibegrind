@@ -309,6 +309,8 @@ export function useWinghoundEngine({
   });
   const enqueueChatterRef = useRef(radio.enqueueChatter);
   enqueueChatterRef.current = radio.enqueueChatter;
+  const interruptChatterRef = useRef(radio.interruptChatter);
+  interruptChatterRef.current = radio.interruptChatter;
   const clearChatterRef = useRef(radio.clearChatter);
   clearChatterRef.current = radio.clearChatter;
 
@@ -794,11 +796,13 @@ export function useWinghoundEngine({
         enqueueChatterRef.current(res.transmission);
       },
       onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
-        enqueueChatterRef.current(getBossPhaseChatter(bossKind, bossPhase));
+        enqueueChatterRef.current(getBossPhaseChatter(bossKind, bossPhase), {
+          replaceQueuedPrefix: `boss_phase_${bossKind}_`,
+        });
       },
       onBossSpecialChatter: ({ bossKind, attackId, castIndex }) => {
         const tx = getBossSpecialAttackChatter(bossKind, attackId, castIndex);
-        if (tx) enqueueChatterRef.current(tx);
+        if (tx) enqueueChatterRef.current(tx, { skipIfBusy: true });
       },
       onBossDefeated: ({ bossKind, evolutionTier }) => {
         const res = getBossDefeatChatter(
@@ -807,7 +811,8 @@ export function useWinghoundEngine({
           evolutionTier
         );
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
-        enqueueChatterRef.current(res.transmission);
+        // Clear any lingering mid-fight intro/phase/special chatter so only the defeat line plays
+        interruptChatterRef.current(res.transmission);
       },
       onOpenBazaarRequested: () => {
         if (!bazaarSessionRef.current) return;

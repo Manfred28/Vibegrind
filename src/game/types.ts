@@ -85,7 +85,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-purple-300',
     borderClass: 'border-purple-400/75',
     bgClass: 'bg-purple-950/40',
-    statScale: 1.78,
+    statScale: 1.66,
   },
   mythic: {
     id: 'mythic',
@@ -94,7 +94,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     textClass: 'text-emerald-300',
     borderClass: 'border-emerald-400/70',
     bgClass: 'bg-emerald-950/35',
-    statScale: 1.92,
+    statScale: 1.82,
   },
 };
 
@@ -117,7 +117,8 @@ export type BountyMutatorId =
   | 'swarm'
   | 'crosswind'
   | 'overcharged_munitions'
-  | 'volatile_elites';
+  | 'volatile_elites'
+  | 'armored_fleet';
 
 export type BountyBossKind =
   | 'boss_zeppelin'
@@ -269,6 +270,7 @@ export interface ModuleItem {
   critMultAdd?: number;
   lifetimeMult?: number;
   aoeMult?: number;
+  armorShredMult?: number; // bonus damage multiplier dealt specifically against Enemy Armor Shells
   forkCount?: number;
   forkDamageMult?: number;
   // Multicast stats
@@ -367,6 +369,7 @@ export interface CastNode {
   wispCount: number;
   wispDamageMult: number;
   spreadMult: number;
+  armorShredMult: number;
   forkCount: number;
   forkDamageMult: number;
   count: number;
@@ -551,6 +554,9 @@ export interface BossHudInfo {
   level: number;
   hp: number;
   maxHp: number;
+  armor?: number;
+  maxArmor?: number;
+  armorBroken?: boolean;
   phase: 1 | 2 | 3;
   isMiniboss?: boolean;
 }
@@ -600,6 +606,8 @@ export interface HudSnapshot {
   pendingStageLootCount: number;
   crackedBaronActive: boolean;
   awaitingBazaarWaveAdvance: boolean;
+  hasArmoredEnemyOnField?: boolean;
+  stageArmorBreaks?: number;
 }
 
 export interface RunDropSummary {
@@ -679,6 +687,7 @@ export interface SavedProgress {
   autoAimEnabled: boolean;
   tutorialCompleted: boolean;
   defenseTutorialCompleted: boolean;
+  armorTutorialCompleted: boolean;
   orbTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;

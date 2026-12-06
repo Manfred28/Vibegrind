@@ -57,6 +57,7 @@ export type UnitSpriteKey =
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
   hitFlash: HTMLCanvasElement;
+  voidTouched?: HTMLCanvasElement;
   width: number;
   height: number;
   pivotX: number;
@@ -388,8 +389,42 @@ function processChromaKeySprite(
   flashCtx.fillRect(0, 0, cropW, cropH);
   flashCtx.globalCompositeOperation = 'source-over';
 
+  // Pre-bake Void-Touched T2 palette canvas (obsidian-indigo shadow + amethyst midtone + pale orchid rim)
+  const [voidCanvas, voidCtx] = makeRectCanvas(cropW, cropH);
+  voidCtx.drawImage(trimmed, 0, 0);
+  const voidImg = voidCtx.getImageData(0, 0, cropW, cropH);
+  const vd = voidImg.data;
+  for (let i = 0; i < vd.length; i += 4) {
+    if (vd[i + 3] === 0) continue;
+    const r = vd[i];
+    const g = vd[i + 1];
+    const b = vd[i + 2];
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    // Two-stop amethyst-eclipse ramp preserving crisp ink lines and bright eye/highlight contrast
+    let tr: number;
+    let tg: number;
+    let tb: number;
+    if (lum < 0.5) {
+      const k = lum * 2;
+      tr = 18 + k * 116; // #120A24 -> #8638E5
+      tg = 10 + k * 46;
+      tb = 36 + k * 193;
+    } else {
+      const k = (lum - 0.5) * 2;
+      tr = 134 + k * 112; // #8638E5 -> #F6D8FF
+      tg = 56 + k * 160;
+      tb = 229 + k * 26;
+    }
+    // Blend 72% Void-Touched palette + 28% original value to preserve markings & brass trim readability
+    vd[i] = Math.min(255, Math.round(r * 0.28 + tr * 0.72));
+    vd[i + 1] = Math.min(255, Math.round(g * 0.24 + tg * 0.76));
+    vd[i + 2] = Math.min(255, Math.round(b * 0.30 + tb * 0.70));
+  }
+  voidCtx.putImageData(voidImg, 0, 0);
+
   target.canvas = trimmed;
   target.hitFlash = flashCanvas;
+  target.voidTouched = voidCanvas;
   target.width = cropW;
   target.height = cropH;
   target.ready = true;

@@ -146,6 +146,7 @@ export function buildStageTelemetryRecord(
     bossDamageDealt: bossDamageDealt > 0 ? bossDamageDealt : undefined,
     bossEffectiveDps,
     bossDpsVsModelRatio,
+    armorBreaks: world.stageArmorBreaks > 0 ? world.stageArmorBreaks : undefined,
     damageByProjectile: { ...world.stageDamageByProjectile },
     shotsByProjectile: { ...world.stageShotsByProjectile },
     hitsByProjectile: { ...world.stageHitsByProjectile },

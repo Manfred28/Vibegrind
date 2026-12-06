@@ -23,13 +23,13 @@ function buildCubeInspectLine(
   if (cube.synergy) {
     const statusPrefix = isSynergyActive ? 'Active · ' : '';
     return {
-      title: `${cube.name} (${rarityLabel})`,
+      title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityLabel})`,
       detail: `${statusPrefix}${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
       accent: isSynergyActive ? 'gold' : 'muted',
     };
   }
   return {
-    title: `${cube.name} (${rarityLabel})`,
+    title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityLabel})`,
     detail: `Plain +25% · ${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
     accent: 'emerald',
   };

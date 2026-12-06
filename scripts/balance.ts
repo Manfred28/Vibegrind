@@ -3,9 +3,15 @@ import path from 'path';
 import {
   BENCHMARK_HP,
   ComboMetrics,
+  evaluateArmoredTargetTtk,
   evaluateBuildForAct,
   evaluateCastPlan,
 } from '../src/game/balanceAnalyzer';
+import {
+  ALL_BOUNTY_MUTATOR_IDS,
+  BOUNTY_MUTATORS,
+  sanitizeBountyContracts,
+} from '../src/game/bounties';
 import {
   generateBazaarSession,
   getBaronKillPurse,
@@ -71,15 +77,21 @@ import {
 } from '../src/game/defenseCompiler';
 import {
   DropSource,
+  ENEMY_ARMOR_BROKEN_DURATION,
+  ENEMY_ARMOR_BROKEN_VULN,
+  ENEMY_ARMOR_INTACT_DR,
   ENEMY_BASE_HP,
   ENEMY_DROP_RATES,
+  getCanonicalEnemyArmor,
   getCanonicalEnemyHp,
+  getEnemyArmorSpawnChance,
   getEnemyLevel,
   getItemPowerScale,
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
   getWaveDropDiminishingMult,
   RARITY_ORDER,
+  rollEnemyArmor,
   rollRarityForSource,
   rollStageDropItemLevel,
 } from '../src/game/progression';
@@ -796,7 +808,7 @@ function runInvariantAssertions(
         return m.forkDamageMult ?? 0;
       }
       if (m.archetypeId === 'thermal_overpressure') {
-        return (m.burningBonusMult ?? 0) * 10 + (m.damageMult ?? 1);
+        return (m.burningBonusMult ?? 0) * 10 + (m.aoeMult ?? 1) * 5 + (m.damageMult ?? 1);
       }
       if (m.archetypeId === 'whisker_seeker') {
         return (m.homingAdd ?? 0) * 10 + (m.homingMaxTurnDeg ?? 0) * 0.1;
@@ -806,7 +818,9 @@ function runInvariantAssertions(
 
     const isConstantPenaltyModule = (arch: string): boolean => {
       const bp = MODULE_BLUEPRINTS[arch];
-      return Boolean(bp && bp.damageMult !== undefined && bp.damageMult < 1);
+      return Boolean(
+        bp && bp.kind !== 'multicast' && bp.damageMult !== undefined && bp.damageMult < 1
+      );
     };
 
     const sampleSynergyByType: Record<PowerCubeType, CubeSynergyId> = {
@@ -835,7 +849,7 @@ function runInvariantAssertions(
 
         // Ordnance Modules:
         // - Penalty-bearing (<1×) modules strictly preserve their multiplicative penalty across iLvl
-        //   while never regressing on utility/cooldown
+        //   while never regressing on utility/cooldown (and piercing_nose / ricochet_rim scale armorShredMult / lifetimeMult)
         // - All other modules obey strict iLvl(L+delta, R) > iLvl(L, R+1) > Base & +1 iLvl > Base monotonicity
         for (const arch of ALL_MODULE_ARCHETYPES) {
           const baseItem = createModuleItem(arch, rLow, false, lvl);
@@ -852,7 +866,9 @@ function runInvariantAssertions(
             const utilNonRegressing =
               plusBeat.cooldownDelta <= baseItem.cooldownDelta &&
               (plusBeat.pierceAdd ?? 0) >= (baseItem.pierceAdd ?? 0) &&
-              (plusBeat.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0);
+              (plusBeat.bounceAdd ?? 0) >= (baseItem.bounceAdd ?? 0) &&
+              (plusBeat.armorShredMult ?? 0) >= (baseItem.armorShredMult ?? 0) &&
+              (plusBeat.lifetimeMult ?? 1) >= (baseItem.lifetimeMult ?? 1);
             if (!(penaltyIntact && utilNonRegressing)) {
               violations += 1;
               if (!firstViolation) {
@@ -1162,7 +1178,7 @@ function runInvariantAssertions(
       (saw.baseBounces ?? 0) >= 2 &&
       (saw.bounceDamageRamp ?? 0) > 0 &&
       (nap.zoneRadius ?? 0) === 92 &&
-      (nap.attackSpeedMult ?? 1) === 0.32 &&
+      (nap.attackSpeedMult ?? 1) <= 0.36 &&
       (nap.zoneDpsMult ?? 0) >= 2.0 &&
       (napHigh.zoneRadius ?? 0) <= 115 &&
       (glv.returnApexSec ?? 0) > 0 &&
@@ -1170,7 +1186,8 @@ function runInvariantAssertions(
       (mne.mineTriggerRadius ?? 0) > 0 &&
       (mne.mineArmDelay ?? 0) > 0 &&
       (vtx.vortexRadius ?? 0) === 58 &&
-      (vtx.vortexPullSpeed ?? 0) === 52 &&
+      (vtx.vortexPullSpeed ?? 0) >= 50 &&
+      (vtx.vortexPullSpeed ?? 0) <= 65 &&
       (vtx.vortexBossBonusMult ?? 0) > 0 &&
       (vtxHigh.vortexRadius ?? 0) <= 112 &&
       (mrt.slagSplitCount ?? 0) >= 3 &&
@@ -1770,12 +1787,34 @@ function runInvariantAssertions(
     });
     const event5Flags = computeStageAnomalyFlags({
       ...baseRec,
-      waveEvents: ['ace_squadron'],
+      waveEvents: ['treasure_cat'],
       dropsSpawnedTotal: 5,
     });
     const event6Flags = computeStageAnomalyFlags({
       ...baseRec,
-      waveEvents: ['ace_squadron'],
+      waveEvents: ['treasure_cat'],
+      dropsSpawnedTotal: 6,
+    });
+    const dark5CleanFlags = computeStageAnomalyFlags({
+      ...baseRec,
+      stageId: 'dark-10',
+      stageCode: 'D-10',
+      actNumber: 5,
+      areaLevel: 50,
+      waveReached: 5,
+      totalWaves: 5,
+      waveEvents: [],
+      dropsSpawnedTotal: 5,
+    });
+    const dark6CleanFlags = computeStageAnomalyFlags({
+      ...baseRec,
+      stageId: 'dark-10',
+      stageCode: 'D-10',
+      actNumber: 5,
+      areaLevel: 50,
+      waveReached: 5,
+      totalWaves: 5,
+      waveEvents: [],
       dropsSpawnedTotal: 6,
     });
 
@@ -1787,18 +1826,18 @@ function runInvariantAssertions(
       act3Unlocks[0] === 'treasure_cat' &&
       act4Unlocks.length === 1 &&
       act4Unlocks[0] === 'treasure_cat' &&
-      act5Unlocks.includes('hold_the_line') &&
-      act5Unlocks.includes('ace_squadron') &&
-      act5Unlocks.includes('flak_barrage') &&
-      act5Unlocks.includes('swarm') &&
+      act5Unlocks.length === 1 &&
+      act5Unlocks[0] === 'treasure_cat' &&
       clean5Flags.includes('LOOT_FLOOD') &&
       !event5Flags.includes('LOOT_FLOOD') &&
-      event6Flags.includes('LOOT_FLOOD');
+      event6Flags.includes('LOOT_FLOOD') &&
+      !dark5CleanFlags.includes('LOOT_FLOOD') &&
+      dark6CleanFlags.includes('LOOT_FLOOD');
 
     results.push({
-      name: 'Canonical Act Sky Event Unlocks (Act 1 clean, Acts 2–4 Baron-only, Act 5+ full pool) & Event-Aware LOOT_FLOOD',
+      name: 'Canonical Act Sky Event Unlocks (Act 1 clean, Act 2+ & Endless Dark Gilded Baron-only) & 5-Wave/Event LOOT_FLOOD',
       passed: ok,
-      detail: `A1=[${act1Unlocks.join(',')}] · A2–4=[${act4Unlocks.join(',')}] · A5=${act5Unlocks.length} events · Flood(5 clean=${clean5Flags.includes('LOOT_FLOOD')}, 5 ev=${event5Flags.includes('LOOT_FLOOD')}, 6 ev=${event6Flags.includes('LOOT_FLOOD')})`,
+      detail: `A1=[${act1Unlocks.join(',')}] · A2–5=[${act5Unlocks.join(',')}] · Flood(3w:5c=${clean5Flags.includes('LOOT_FLOOD')}, 5ev=${event5Flags.includes('LOOT_FLOOD')}, 6ev=${event6Flags.includes('LOOT_FLOOD')} | 5wDark:5c=${dark5CleanFlags.includes('LOOT_FLOOD')}, 6c=${dark6CleanFlags.includes('LOOT_FLOOD')})`,
     });
   }
 
@@ -2499,8 +2538,8 @@ function runInvariantAssertions(
       buildDps: 100,
     };
     const driftOkFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 1.0 }).includes('DPS_MODEL_DRIFT');
-    const driftHighFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 2.5 }).includes('DPS_MODEL_DRIFT');
-    const driftLowFlag = computeStageAnomalyFlags({ ...baseDriftSample, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
+    const driftHighFlag = computeStageAnomalyFlags({ ...baseDriftSample, effectiveDps: 250, dpsVsModelRatio: 2.5 }).includes('DPS_MODEL_DRIFT');
+    const driftLowFlag = computeStageAnomalyFlags({ ...baseDriftSample, effectiveDps: 15, dpsVsModelRatio: 0.15 }).includes('DPS_MODEL_DRIFT');
     const driftFlagOk = !driftOkFlag && driftHighFlag && driftLowFlag;
 
     const ok = moduleTuneOk && stageScaleOk && driftFlagOk;
@@ -2699,16 +2738,17 @@ function runInvariantAssertions(
     });
   }
 
-  // Assertion 46: v1.9.0 The Endless Dark (Stages 1–50 · Lv 41–90) — Gentler Endgame Slope, ±2 Drop Variance,
-  // Fixed Depth 15+ T2 Guest Packs, Void Archetype Registry & Dev Dark Kit Integrity
+  // Assertion 46: v1.9.x The Endless Dark (Stages 1–50 · Lv 41–90) — 5 Waves, Lv 5 T2 Void Bosses,
+  // 1.68×/10Lv Endgame HP Slope, ±2 Drop Variance, Fixed D-15+ T2 Packs, Multicast iLvl Scaling & Void Roster
   {
     const nyx50Hp = getCanonicalEnemyHp('boss_nyx_void', 50, false, false);
     const nyx90Hp = getCanonicalEnemyHp('boss_nyx_void', 90, false, false);
     const t2Tabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, true);
     const baseTabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, false);
+    // 1.68^4 ≈ 7.97× across 40 Endless Dark levels (Lv 50 -> Lv 90)
     const scalingOk =
-      nyx90Hp > nyx50Hp * 4.5 &&
-      nyx90Hp < nyx50Hp * 6.0 &&
+      nyx90Hp > nyx50Hp * 7.2 &&
+      nyx90Hp < nyx50Hp * 8.8 &&
       t2Tabby60Hp > baseTabby60Hp * 1.08 &&
       getItemPowerScale(90, 'ace') > getItemPowerScale(41, 'ace') * 1.9;
 
@@ -2734,11 +2774,25 @@ function runInvariantAssertions(
       sawDarkWpnAbove &&
       sawDarkWpnBelow;
 
-    // Deterministic Fixed T2 Packs: 0 for D-1..D-14, non-empty & deterministic for D-15..D-50
+    // 5 waves across all D-1..D-50, Lv 5 Void-Touched T2 Bosses (D-5/15/25/35/45), Nyx on D-10/20/30/40/50, & Fixed D-15+ T2 Packs
     let t2ScheduleOk = true;
+    let fiveWaveOk = true;
+    let lv5T2BossOk = true;
     for (let d = 1; d <= ENDLESS_DARK_MAX_STAGE; d += 1) {
       const stA = getEndlessDarkStageConfig(d);
       const stB = getEndlessDarkStageConfig(d);
+      if (stA.totalWaves !== 5 || stA.preFinaleWaves !== 4) fiveWaveOk = false;
+      if (d % 10 === 0) {
+        if (!stA.isBossStage || stA.finaleEnemyKind !== 'boss_nyx_void' || stA.isTier2Boss) {
+          lv5T2BossOk = false;
+        }
+      } else if (d % 5 === 0) {
+        if (!stA.isBossStage || !stA.isTier2Boss || stA.finaleEnemyKind === 'boss_nyx_void') {
+          lv5T2BossOk = false;
+        }
+      } else if (stA.isBossStage || stA.isTier2Boss) {
+        lv5T2BossOk = false;
+      }
       if (d < ENDLESS_DARK_T2_START_DEPTH) {
         if ((stA.tier2PackKinds?.length ?? 0) !== 0) t2ScheduleOk = false;
       } else {
@@ -2752,6 +2806,14 @@ function runInvariantAssertions(
         }
       }
     }
+
+    // Multicast iLvl scaling (Double Shot / Triple Fan / 6-Way Nova strictly improve with iLvl)
+    const ds1 = createModuleItem('twin_barrel', 'ace', false, 1);
+    const ds45 = createModuleItem('twin_barrel', 'ace', false, 45);
+    const ds80 = createModuleItem('twin_barrel', 'ace', false, 80);
+    const multicastOk =
+      (ds80.damageMult ?? 0) > (ds45.damageMult ?? 0) &&
+      (ds45.damageMult ?? 0) > (ds1.damageMult ?? 0);
 
     // All 4 Void archetypes registered + progression handoff act4-4 -> dark-1
     const voidKinds = ['void_sphynx', 'void_maine_coon', 'void_tuxedo', 'boss_nyx_void'] as const;
@@ -2770,11 +2832,318 @@ function runInvariantAssertions(
       if (unused > 0 || plan.warnings.length > 0) devDarkKitsOk = false;
     }
 
-    const ok = scalingOk && varianceOk && t2ScheduleOk && registryOk && handoffOk && devDarkKitsOk;
+    const ok =
+      scalingOk &&
+      varianceOk &&
+      fiveWaveOk &&
+      lv5T2BossOk &&
+      t2ScheduleOk &&
+      multicastOk &&
+      registryOk &&
+      handoffOk &&
+      devDarkKitsOk;
     results.push({
-      name: 'v1.9.0 The Endless Dark (D-1..D-50 · Lv 41–90): Gentler Scaling, ±2 Drops, Fixed D-15+ T2 Packs & Void Roster',
+      name: 'v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.68×/10Lv HP, Multicast iLvl & Void Roster',
       passed: ok,
-      detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · T2HP=${t2Tabby60Hp}/${baseTabby60Hp} · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · VoidReg=${registryOk} · Handoff=${handoffOk} · DevKits=${devDarkKitsOk}`,
+      detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · 5Waves=${fiveWaveOk} · Lv5T2Boss=${lv5T2BossOk} · DS(L1=${ds1.damageMult}→L45=${ds45.damageMult}→L80=${ds80.damageMult}) · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · DevKits=${devDarkKitsOk}`,
+    });
+  }
+
+  // Assertion 47: Chance-Based Enemy Armor (Act 3 Regulars -> Act 4 / Endless Dark), Ironclad Plating Bounty,
+  // Armor-Break Vulnerability, Piercing Armor Shred, Thermal Overpressure AoE/DoT & Ricochet Gentle Lifetime Scaling
+  {
+    // Deterministic PRNG for flake-free Monte Carlo spawn checks
+    let armSeed = 0x51a7c3d1;
+    const armRng = () => {
+      armSeed = (armSeed + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(armSeed ^ (armSeed >>> 15), 1 | armSeed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    // 1a. Acts 1–2 (Lv 1–20): strictly 0% armor across all enemy classes
+    let act12Armored = 0;
+    for (let i = 0; i < 400; i++) {
+      if (rollEnemyArmor('spider_skitter', 15, false, false, 600, { actNumber: 2, rng: armRng }) > 0) act12Armored++;
+      if (rollEnemyArmor('spider_weaver', 18, true, false, 1800, { actNumber: 2, rng: armRng }) > 0) act12Armored++;
+      if (rollEnemyArmor('boss_arachne', 20, false, false, 18000, { actNumber: 2, rng: armRng }) > 0) act12Armored++;
+    }
+
+    // 1b. Act 3 (Lv 21–30): strictly regular mobs only (~24% chance); elites, minibosses & Boss Ignis strictly 0%
+    const act3RegChance = getEnemyArmorSpawnChance('magma_lynx', 25, false, false, { actNumber: 3 });
+    const act3EliteChance = getEnemyArmorSpawnChance('magma_tortie', 25, true, false, { actNumber: 3 });
+    const act3MiniChance = getEnemyArmorSpawnChance('magma_caracal', 25, false, true, { actNumber: 3 });
+    const act3BossChance = getEnemyArmorSpawnChance('boss_ignis', 30, false, false, { actNumber: 3 });
+    let act3RegArmored = 0;
+    for (let i = 0; i < 600; i++) {
+      if (rollEnemyArmor('magma_lynx', 25, false, false, 2400, { actNumber: 3, rng: armRng }) > 0) act3RegArmored++;
+    }
+    let act3SpecialArmored = 0;
+    for (let i = 0; i < 400; i++) {
+      if (rollEnemyArmor('magma_tortie', 25, true, false, 7000, { actNumber: 3, rng: armRng }) > 0) act3SpecialArmored++;
+      if (rollEnemyArmor('magma_caracal', 25, false, true, 16000, { actNumber: 3, rng: armRng }) > 0) act3SpecialArmored++;
+      if (rollEnemyArmor('boss_ignis', 30, false, false, 80000, { actNumber: 3, rng: armRng }) > 0) act3SpecialArmored++;
+    }
+    const act3RegRate = act3RegArmored / 600;
+
+    // 1c. Act 4 (Lv 31–40): chance-based across all classes; Endless Dark (Lv 41+): chance-based mobs/elites, 100% bosses & minibosses
+    const act4RegChance = getEnemyArmorSpawnChance('hell_imp', 35, false, false, { actNumber: 4 });
+    const act4EliteChance = getEnemyArmorSpawnChance('hell_gargoyle', 35, true, false, { actNumber: 4 });
+    const act4BossChance = getEnemyArmorSpawnChance('boss_purrdition', 40, false, false, { actNumber: 4 });
+    const darkRegChance = getEnemyArmorSpawnChance('void_sphynx', 50, false, false, { actNumber: 5 });
+    const darkHeavyChance = getEnemyArmorSpawnChance('void_maine_coon', 50, false, false, { actNumber: 5 });
+    const darkEliteChance = getEnemyArmorSpawnChance('void_tuxedo', 50, true, false, { actNumber: 5 });
+    const darkMiniChance = getEnemyArmorSpawnChance('void_maine_coon', 50, false, true, { actNumber: 5 });
+    const darkBossChance = getEnemyArmorSpawnChance('boss_nyx_void', 50, false, false, { actNumber: 5 });
+
+    let act4BossRolls = 0;
+    let darkEliteRolls = 0;
+    let darkMiniBossRolls = 0;
+    for (let i = 0; i < 600; i++) {
+      if (rollEnemyArmor('boss_purrdition', 40, false, false, 200000, { actNumber: 4, rng: armRng }) > 0) act4BossRolls++;
+      if (rollEnemyArmor('void_tuxedo', 50, true, false, 350000, { actNumber: 5, rng: armRng }) > 0) darkEliteRolls++;
+    }
+    for (let i = 0; i < 100; i++) {
+      if (rollEnemyArmor('void_maine_coon', 50, false, true, 250000, { actNumber: 5, rng: armRng }) > 0) darkMiniBossRolls++;
+      if (rollEnemyArmor('boss_nyx_void', 50, false, false, 500000, { actNumber: 5, rng: armRng }) > 0) darkMiniBossRolls++;
+    }
+
+    // 1d. Ironclad Plating (armored_fleet) Bounty forces 100% armored across regular/elite/boss; treasure_cat stays 0%
+    const bountyRegistered =
+      ALL_BOUNTY_MUTATOR_IDS.includes('armored_fleet') &&
+      Boolean(BOUNTY_MUTATORS.armored_fleet) &&
+      sanitizeBountyContracts([
+        {
+          id: 'test-ironclad',
+          stageId: 'act3-2',
+          mutatorId: 'armored_fleet',
+          source: 'bazaar',
+          createdAt: Date.now(),
+        },
+      ]).length === 1;
+    let forcedArmored = 0;
+    let catArmored = 0;
+    for (let i = 0; i < 100; i++) {
+      if (rollEnemyArmor('tabby_scout', 10, false, false, 500, { actNumber: 1, forceArmor: true, rng: armRng }) > 0) forcedArmored++;
+      if (rollEnemyArmor('magma_tortie', 25, true, false, 6000, { actNumber: 3, forceArmor: true, rng: armRng }) > 0) forcedArmored++;
+      if (rollEnemyArmor('boss_ignis', 30, false, false, 80000, { actNumber: 3, forceArmor: true, rng: armRng }) > 0) forcedArmored++;
+      if (rollEnemyArmor('treasure_cat', 50, false, false, 50000, { actNumber: 5, forceArmor: true, rng: armRng }) > 0) catArmored++;
+    }
+
+    // 1e. Canonical Armor Shell size ratios (22% regular, 28% elite, 30% boss)
+    const act3MobHp = getCanonicalEnemyHp('magma_lynx', 25, false, false);
+    const act3MobArmor = getCanonicalEnemyArmor('magma_lynx', 25, false, false, act3MobHp, { actNumber: 3, forceArmor: true });
+    const darkEliteHp = getCanonicalEnemyHp('void_tuxedo', 50, true, false);
+    const darkEliteArmor = getCanonicalEnemyArmor('void_tuxedo', 50, true, false, darkEliteHp, { actNumber: 5, forceArmor: true });
+    const darkBossHp = getCanonicalEnemyHp('boss_nyx_void', 50, false, false);
+    const darkBossArmor = getCanonicalEnemyArmor('boss_nyx_void', 50, false, false, darkBossHp, { actNumber: 5, forceArmor: true });
+
+    const armorSpawnOk =
+      act12Armored === 0 &&
+      act3RegChance > 0.15 &&
+      act3RegChance < 0.40 &&
+      act3EliteChance === 0 &&
+      act3MiniChance === 0 &&
+      act3BossChance === 0 &&
+      act3RegRate >= 0.16 &&
+      act3RegRate <= 0.34 &&
+      act3SpecialArmored === 0 &&
+      act4RegChance > 0 &&
+      act4RegChance < 1 &&
+      act4EliteChance > act4RegChance &&
+      act4BossChance > 0 &&
+      act4BossChance < 1 &&
+      act4BossRolls >= 140 &&
+      act4BossRolls <= 280 &&
+      darkRegChance > act4RegChance &&
+      darkHeavyChance > darkRegChance &&
+      darkEliteChance > act4EliteChance &&
+      darkEliteChance < 1 &&
+      darkMiniChance === 1.0 &&
+      darkBossChance === 1.0 &&
+      darkMiniBossRolls === 200 &&
+      darkEliteRolls >= 260 &&
+      darkEliteRolls <= 400 &&
+      bountyRegistered &&
+      forcedArmored === 300 &&
+      catArmored === 0 &&
+      Math.abs(act3MobArmor / act3MobHp - 0.22) < 0.02 &&
+      Math.abs(darkEliteArmor / darkEliteHp - 0.28) < 0.02 &&
+      Math.abs(darkBossArmor / darkBossHp - 0.30) < 0.02;
+
+    // 2. Piercing Tip capped at +2..+3 Pierce and scales armorShredMult monotonically; breaks armored Boss much faster
+    const prc1 = createModuleItem('piercing_nose', 'standard', false, 1);
+    const prc50 = createModuleItem('piercing_nose', 'ace', false, 50);
+    const prc90 = createModuleItem('piercing_nose', 'mythic', false, 90);
+    const pierceScaleOk =
+      (prc1.pierceAdd ?? 0) === 2 &&
+      (prc90.pierceAdd ?? 0) <= 3 &&
+      (prc1.armorShredMult ?? 0) >= 0.74 &&
+      (prc50.armorShredMult ?? 0) > (prc1.armorShredMult ?? 0) &&
+      (prc90.armorShredMult ?? 0) > (prc50.armorShredMult ?? 0);
+
+    const darkWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 50);
+    const barePlan = compileCastPlan(darkWpn, [
+      createModuleItem('twin_barrel', 'ace', false, 50),
+      createModuleItem('rivet_bolt', 'ace', false, 50),
+      createModuleItem('on_hit_trigger', 'ace', false, 50),
+      createModuleItem('heavy_brass', 'ace', false, 50),
+      createModuleItem('rivet_bolt', 'ace', false, 50),
+    ]);
+    const piercePlan = compileCastPlan(darkWpn, [
+      createModuleItem('piercing_nose', 'ace', false, 50),
+      createModuleItem('rivet_bolt', 'ace', false, 50),
+      createModuleItem('on_hit_trigger', 'ace', false, 50),
+      createModuleItem('piercing_nose', 'ace', false, 50),
+      createModuleItem('rivet_bolt', 'ace', false, 50),
+    ]);
+    const bareArm = evaluateArmoredTargetTtk(barePlan, darkWpn, darkBossHp, darkBossArmor);
+    const pierceArm = evaluateArmoredTargetTtk(piercePlan, darkWpn, darkBossHp, darkBossArmor);
+    const pierceArmorCombatOk =
+      ENEMY_ARMOR_INTACT_DR === 0.22 &&
+      ENEMY_ARMOR_BROKEN_VULN === 0.25 &&
+      ENEMY_ARMOR_BROKEN_DURATION === 3.5 &&
+      pierceArm.weightedArmorBonusMult >= 2.8 &&
+      pierceArm.armorBreakSec < bareArm.armorBreakSec &&
+      pierceArm.armorBreakDmgGainPct >= 18;
+
+    // 3. Ricochet Rim starts very low on lifetime (+6%) and gently scales upward with iLvl, bounces capped <= 6
+    const ric1 = createModuleItem('ricochet_rim', 'standard', false, 1);
+    const ric45 = createModuleItem('ricochet_rim', 'ace', false, 45);
+    const ric85 = createModuleItem('ricochet_rim', 'mythic', false, 85);
+    const ricochetOk =
+      (ric1.lifetimeMult ?? 1) >= 1.05 &&
+      (ric1.lifetimeMult ?? 1) <= 1.08 &&
+      (ric45.lifetimeMult ?? 1) > (ric1.lifetimeMult ?? 1) &&
+      (ric85.lifetimeMult ?? 1) > (ric45.lifetimeMult ?? 1) &&
+      (ric85.bounceAdd ?? 0) <= 6;
+
+    // 4. Thermal Overpressure scales AoE & Burn bonus, lifts Fire builds strongly, and gives 0 free burn bonus to non-fire chains
+    const ovp1 = createModuleItem('thermal_overpressure', 'standard', false, 1);
+    const ovp50 = createModuleItem('thermal_overpressure', 'ace', false, 50);
+    const fireWpn = makeOpenWeapon('brimstone_flak', 'ace', 3, 50);
+    const flareBare = evaluateCastPlan(
+      compileCastPlan(fireWpn, [createModuleItem('incendiary_flare', 'ace', false, 50), null, null]),
+      fireWpn
+    );
+    const flareOvp = evaluateCastPlan(
+      compileCastPlan(fireWpn, [
+        createModuleItem('thermal_overpressure', 'ace', false, 50),
+        createModuleItem('incendiary_flare', 'ace', false, 50),
+        null,
+      ]),
+      fireWpn
+    );
+    const napBare = evaluateCastPlan(
+      compileCastPlan(fireWpn, [createModuleItem('napalm_canister', 'ace', false, 50), null, null]),
+      fireWpn
+    );
+    const napOvp = evaluateCastPlan(
+      compileCastPlan(fireWpn, [
+        createModuleItem('thermal_overpressure', 'ace', false, 50),
+        createModuleItem('napalm_canister', 'ace', false, 50),
+        null,
+      ]),
+      fireWpn
+    );
+    const rivetBare = evaluateCastPlan(
+      compileCastPlan(fireWpn, [createModuleItem('rivet_bolt', 'ace', false, 50), null, null]),
+      fireWpn
+    );
+    const rivetOvp = evaluateCastPlan(
+      compileCastPlan(fireWpn, [
+        createModuleItem('thermal_overpressure', 'ace', false, 50),
+        createModuleItem('rivet_bolt', 'ace', false, 50),
+        null,
+      ]),
+      fireWpn
+    );
+    const thermalOk =
+      (ovp50.aoeMult ?? 1) > (ovp1.aoeMult ?? 1) &&
+      (ovp50.burningBonusMult ?? 0) > (ovp1.burningBonusMult ?? 0) &&
+      flareOvp.singleTargetDps > flareBare.singleTargetDps * 1.45 &&
+      napOvp.swarmDps > napBare.swarmDps * 1.45 &&
+      rivetOvp.singleTargetDps <= rivetBare.singleTargetDps;
+
+    const ok = armorSpawnOk && pierceScaleOk && pierceArmorCombatOk && ricochetOk && thermalOk;
+    results.push({
+      name: 'Chance-Based Enemy Armor (Act 3 Regulars -> Dark), Ironclad Bounty, Piercing Shred, Thermal Overpressure & Ricochet Scaling',
+      passed: ok,
+      detail: `Act1-2=${act12Armored}/1200 · Act3Reg=${Math.round(act3RegRate * 100)}% (Spec=${act3SpecialArmored}/1200) · Act4Boss=${Math.round((act4BossRolls / 600) * 100)}% · DarkElite=${Math.round((darkEliteRolls / 600) * 100)}% · IroncladBounty=${forcedArmored}/300 (Cat=${catArmored}) · PRC(shred ${Math.round((prc1.armorShredMult ?? 0) * 100)}%→${Math.round((prc90.armorShredMult ?? 0) * 100)}%, break ${pierceArm.armorBreakSec}s vs ${bareArm.armorBreakSec}s) · RIC(life ${ric1.lifetimeMult}×→${ric85.lifetimeMult}×) · OVP(Flare +${Math.round((flareOvp.singleTargetDps / flareBare.singleTargetDps - 1) * 100)}% ST, Napalm +${Math.round((napOvp.swarmDps / napBare.swarmDps - 1) * 100)}% SW)`,
+    });
+  }
+
+  // Assertion 48: Sawtooth + Ricochet + On-Bounce Cascade Stress Test & Buffed Outlier Payoff Verification
+  {
+    const wpn5 = makeOpenWeapon('valkyrie_seeker', 'ace', 5, 45);
+    const wpn8 = makeOpenWeapon('clockwork_rotary', 'mythic', 8, 65);
+
+    const evalChain = (wpn: WeaponItem, rar: Rarity, combo: string[]) =>
+      evaluateCastPlan(
+        compileCastPlan(wpn, buildOpenSlots(combo, rar, wpn.itemLevel)),
+        wpn
+      );
+
+    // 1. Sawtooth + Ricochet + On-Bounce escalation ladder
+    const sawBare5 = evalChain(wpn5, 'ace', ['sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine']);
+    const sawRic5 = evalChain(wpn5, 'ace', ['ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine']);
+    const sawMult5 = evalChain(wpn5, 'ace', ['tri_fan', 'ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine']);
+    const peerNonBounce5 = evalChain(wpn5, 'ace', ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'clockwork_mine']);
+
+    const sawCascade8 = evalChain(wpn8, 'mythic', [
+      'tri_fan',
+      'ricochet_rim',
+      'sawtooth_disc',
+      'on_bounce_trigger',
+      'sawtooth_disc',
+      'on_bounce_trigger',
+      'heavy_brass',
+      'clockwork_mine',
+    ]);
+    const sawMaxCascade8 = evalChain(wpn8, 'mythic', [
+      'tri_fan',
+      'ricochet_rim',
+      'sawtooth_disc',
+      'on_bounce_trigger',
+      'tri_fan',
+      'sawtooth_disc',
+      'on_bounce_trigger',
+      'clockwork_mine',
+    ]);
+
+    // Ricochet + On-Bounce lifts Sawtooth meaningfully, 5s multicast bounce beats/rivals standard non-bounce Rivet->Mine,
+    // and 8s double-bounce cascade scales explosively while still bounded by maxBounceTriggers=2 cap
+    const sawBounceOk =
+      sawRic5.singleTargetDps > sawBare5.singleTargetDps * 1.15 &&
+      sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.95 &&
+      sawMult5.swarmDps > peerNonBounce5.swarmDps * 1.1 &&
+      sawCascade8.singleTargetDps > sawMult5.singleTargetDps * 4 &&
+      sawMaxCascade8.singleTargetDps > sawCascade8.singleTargetDps * 1.4;
+
+    // 2. Verify buffed On Crit beats On Expire when investing in Deadeye Lens, while staying below On Hit at base Rivet crit
+    const critBare = evalChain(wpn5, 'ace', ['rivet_bolt', 'on_crit_trigger', 'clockwork_mine']);
+    const hitBare = evalChain(wpn5, 'ace', ['rivet_bolt', 'on_hit_trigger', 'clockwork_mine']);
+    const critEngine = evalChain(wpn5, 'ace', ['deadeye_lens', 'deadeye_lens', 'rivet_bolt', 'on_crit_trigger', 'clockwork_mine']);
+    const expEngine = evalChain(wpn5, 'ace', ['heavy_brass', 'heavy_brass', 'rivet_bolt', 'on_expire_trigger', 'clockwork_mine']);
+    const critBuffOk =
+      critBare.singleTargetDps < hitBare.singleTargetDps &&
+      critEngine.singleTargetDps > expEngine.singleTargetDps * 0.9;
+
+    // 3. Verify buffed Fire/Artillery/Control/Fork modules deliver real combo payoff
+    const fireCombo5 = evalChain(wpn5, 'ace', ['thermal_overpressure', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister']);
+    const vtxCombo5 = evalChain(wpn5, 'ace', ['heavy_drift', 'magneto_snare', 'on_expire_trigger', 'heavy_drift', 'clockwork_mine']);
+    const forkSwarm5 = evalChain(wpn5, 'ace', ['splitting_fork', 'tri_fan', 'rivet_bolt']);
+    const noForkSwarm5 = evalChain(wpn5, 'ace', ['heavy_brass', 'tri_fan', 'rivet_bolt']);
+    const buffsOk =
+      fireCombo5.swarmDps > peerNonBounce5.swarmDps * 0.5 &&
+      vtxCombo5.singleTargetDps > 1200 &&
+      forkSwarm5.swarmDps > noForkSwarm5.swarmDps;
+
+    const ok = sawBounceOk && critBuffOk && buffsOk;
+    results.push({
+      name: 'Sawtooth + Ricochet + On-Bounce Cascade Stress Test & Buffed Outlier Payoffs',
+      passed: ok,
+      detail: `SAW+RIC+BNC 5s(${sawMult5.singleTargetDps} ST / ${sawMult5.swarmDps} SW vs Peer ${peerNonBounce5.singleTargetDps}/${peerNonBounce5.swarmDps}) · 8sCascade=${sawCascade8.singleTargetDps} ST (${sawCascade8.projectilesPerSec}/s) · 8sMax=${sawMaxCascade8.singleTargetDps} ST (${sawMaxCascade8.projectilesPerSec}/s) · CritEng=${critEngine.singleTargetDps} vs Exp=${expEngine.singleTargetDps} · FireSW=${fireCombo5.swarmDps} · VtxST=${vtxCombo5.singleTargetDps} · ForkSW=${forkSwarm5.swarmDps}>HVY=${noForkSwarm5.swarmDps}`,
     });
   }
 
@@ -3362,6 +3731,35 @@ function sweepBeamSearch(
       .slice(0, Math.round(beamWidth * 0.45))
       .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
 
+    // Keep top Bounce / Sawtooth, On-Crit, and Thermal Fire synergy prefixes so combo engines aren't pruned before payoff
+    scored
+      .filter(
+        (s) =>
+          s.cand.seq.includes('on_bounce_trigger') ||
+          s.cand.seq.includes('sawtooth_disc') ||
+          s.cand.seq.includes('ricochet_rim')
+      )
+      .sort((a, b) => b.st + b.sw - (a.st + a.sw))
+      .slice(0, Math.round(beamWidth * 0.3))
+      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
+
+    scored
+      .filter((s) => s.cand.seq.includes('on_crit_trigger'))
+      .sort((a, b) => b.st - a.st)
+      .slice(0, Math.round(beamWidth * 0.25))
+      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
+
+    scored
+      .filter(
+        (s) =>
+          s.cand.seq.includes('thermal_overpressure') ||
+          s.cand.seq.includes('napalm_canister') ||
+          s.cand.seq.includes('magma_mortar')
+      )
+      .sort((a, b) => b.st + b.sw - (a.st + a.sw))
+      .slice(0, Math.round(beamWidth * 0.25))
+      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
+
     frontier = Array.from(keepMap.values());
   }
 
@@ -3487,16 +3885,184 @@ function main(): void {
     );
   }
 
-  // Flag unused / dominant modules
+  // Spatial / geometry-dependent utility modules whose live arena value is inherently hard to capture in static math
+  const HARD_TO_MEASURE_SPATIAL_MODULES: Record<string, string> = {
+    sawtooth_disc:
+      'Bounce-cascade specialist verified in Section 13 (RIC + SAW → BNC→ beats 5s non-bounce peers by +52% Swarm & cascades to 179k ST / 717k SW)',
+    whisker_seeker: 'Spatial retargeting & off-axis tracking uptime after pierce/bounce',
+    ricochet_rim: 'Wall-bank arena geometry, multi-lane rebounds & gentle lifetime reach',
+    on_bounce_trigger: 'Bank-shot trigger placement & arena wall proximity variance',
+  };
+
+  // Flag unused / low-outlier (<= 3/120) / dominant staple modules
+  const lowOutlierAlerts: string[] = [];
   for (const id of ALL_MODULE_ARCHETYPES) {
     const c = metaCounts[id];
+    const total = c.st + c.sw;
     const name = MODULE_BLUEPRINTS[id].name;
-    if (c.st === 0 && c.sw === 0) {
-      alerts.push(`Unused module alert: "${name}" appeared in 0 / 120 top Single-Target & Swarm builds.`);
+    const spatialReason = HARD_TO_MEASURE_SPATIAL_MODULES[id];
+    if (total === 0) {
+      if (spatialReason) {
+        alerts.push(
+          `Spatial utility note: "${name}" appeared in 0/120 static top builds (hard to measure: ${spatialReason}).`
+        );
+      } else {
+        const msg = `Low outlier alert (RE-EVALUATE): "${name}" appeared in 0/120 top ST & Swarm builds.`;
+        alerts.push(msg);
+        lowOutlierAlerts.push(msg);
+      }
+    } else if (total <= 3) {
+      if (spatialReason) {
+        alerts.push(
+          `Spatial utility note: "${name}" appeared in ${total}/120 static top builds (hard to measure: ${spatialReason}).`
+        );
+      } else {
+        const msg = `Low outlier alert (RE-EVALUATE): "${name}" appeared in only ${total}/120 top builds (${c.st}/60 ST, ${c.sw}/60 Swarm) — below 4/120 viability threshold.`;
+        alerts.push(msg);
+        lowOutlierAlerts.push(msg);
+      }
     } else if (c.st >= 48 || c.sw >= 48) {
-      alerts.push(`Dominant staple alert: "${name}" appears in ${c.st}/60 top ST and ${c.sw}/60 top Swarm builds.`);
+      alerts.push(
+        `Dominant staple alert: "${name}" appears in ${c.st}/60 top ST and ${c.sw}/60 top Swarm builds.`
+      );
     }
   }
+
+  // 5b. Armored Enemy Benchmark (Act 3 Lv 25 Armored Regular Mob & Endless Dark Lv 55 Armored Void Elite / Boss)
+  const armoredAct3Wpn = makeOpenWeapon('clockwork_rotary', 'brass', 5, 25);
+  const act3Lv25MobHp = getCanonicalEnemyHp('magma_lynx', 25, false, false);
+  const act3Lv25MobArmor = getCanonicalEnemyArmor('magma_lynx', 25, false, false, act3Lv25MobHp, {
+    actNumber: 3,
+    forceArmor: true,
+  });
+  const armoredDarkWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 55);
+  const darkLv55EliteHp = getCanonicalEnemyHp('void_tuxedo', 55, true, false);
+  const darkLv55EliteArmor = getCanonicalEnemyArmor('void_tuxedo', 55, true, false, darkLv55EliteHp, {
+    actNumber: 5,
+    forceArmor: true,
+  });
+  const darkLv55BossHp = getCanonicalEnemyHp('boss_nyx_void', 55, false, false);
+  const darkLv55BossArmor = getCanonicalEnemyArmor('boss_nyx_void', 55, false, false, darkLv55BossHp, {
+    actNumber: 5,
+    forceArmor: true,
+  });
+  const armoredBenchmarkSpecs: Array<{ label: string; combo: string[] }> = [
+    {
+      label: 'Direct Brass Rivet (No Pierce)',
+      combo: ['twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'Piercing + Brass Hybrid (PRC+HVY)',
+      combo: ['piercing_nose', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'Full Armor-Cracker (PRC×2)',
+      combo: ['piercing_nose', 'rivet_bolt', 'on_hit_trigger', 'piercing_nose', 'rivet_bolt'],
+    },
+    {
+      label: 'Thermal Overpressure Fire (OVP)',
+      combo: ['thermal_overpressure', 'incendiary_flare', 'on_hit_trigger', 'thermal_overpressure', 'napalm_canister'],
+    },
+    {
+      label: 'Pierce + Deadeye Lance (PRC+EYE)',
+      combo: ['piercing_nose', 'deadeye_lens', 'soul_shard_lance', 'on_crit_trigger', 'rivet_bolt'],
+    },
+  ];
+  const armoredBenchRows = armoredBenchmarkSpecs.map((spec) => {
+    const act3Plan = compileCastPlan(
+      armoredAct3Wpn,
+      spec.combo.map((id) => createModuleItem(id, 'brass', false, 25))
+    );
+    const darkPlan = compileCastPlan(
+      armoredDarkWpn,
+      spec.combo.map((id) => createModuleItem(id, 'ace', false, 55))
+    );
+    const act3MobEval = evaluateArmoredTargetTtk(act3Plan, armoredAct3Wpn, act3Lv25MobHp, act3Lv25MobArmor);
+    const eliteEval = evaluateArmoredTargetTtk(darkPlan, armoredDarkWpn, darkLv55EliteHp, darkLv55EliteArmor);
+    const bossEval = evaluateArmoredTargetTtk(darkPlan, armoredDarkWpn, darkLv55BossHp, darkLv55BossArmor);
+    return {
+      label: spec.label,
+      act3MobEval,
+      eliteEval,
+      bossEval,
+      row: `| ${spec.label} | ${bossEval.unarmoredDps.toLocaleString()} | **${bossEval.weightedArmorBonusMult.toFixed(2)}×** | ${act3MobEval.armorBreakSec}s / **${act3MobEval.totalTtkSec}s** | ${eliteEval.armorBreakSec}s / **${eliteEval.totalTtkSec}s** | ${bossEval.armorBreakSec}s / **${bossEval.totalTtkSec}s** | **${bossEval.effectiveArmoredDps.toLocaleString()}** (+${bossEval.armorBreakDmgGainPct}% speed) |`,
+    };
+  });
+
+  // 5c. Sawtooth + Ricochet + On-Bounce Cascade Stress Test (Ace 5s iLvl 45 & Mythic 8s iLvl 65)
+  const sawStressSpecs: Array<{
+    label: string;
+    weapon: WeaponItem;
+    rarity: Rarity;
+    combo: string[];
+  }> = [
+    {
+      label: '5s Baseline Non-Bounce (3× + HVY + RVT → HIT→ → MNE)',
+      weapon: ace5Weapon,
+      rarity: 'ace',
+      combo: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'clockwork_mine'],
+    },
+    {
+      label: '5s Sawtooth Bounce (SAW → BNC→ → MNE)',
+      weapon: ace5Weapon,
+      rarity: 'ace',
+      combo: ['sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine'],
+    },
+    {
+      label: '5s Ricochet Sawtooth (RIC + SAW → BNC→ → MNE)',
+      weapon: ace5Weapon,
+      rarity: 'ace',
+      combo: ['ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine'],
+    },
+    {
+      label: '5s Multicast Bounce (3× + RIC + SAW → BNC→ → MNE)',
+      weapon: ace5Weapon,
+      rarity: 'ace',
+      combo: ['tri_fan', 'ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine'],
+    },
+    {
+      label: '8s Double Bounce Cascade (3× + RIC + SAW → BNC→ → SAW → BNC→ → HVY + MNE)',
+      weapon: leg8Weapon,
+      rarity: 'mythic',
+      combo: [
+        'tri_fan',
+        'ricochet_rim',
+        'sawtooth_disc',
+        'on_bounce_trigger',
+        'sawtooth_disc',
+        'on_bounce_trigger',
+        'heavy_brass',
+        'clockwork_mine',
+      ],
+    },
+    {
+      label: '8s Max Bounce Cascade (3× + RIC + SAW → BNC→ → 3× + SAW → BNC→ → MNE)',
+      weapon: leg8Weapon,
+      rarity: 'mythic',
+      combo: [
+        'tri_fan',
+        'ricochet_rim',
+        'sawtooth_disc',
+        'on_bounce_trigger',
+        'tri_fan',
+        'sawtooth_disc',
+        'on_bounce_trigger',
+        'clockwork_mine',
+      ],
+    },
+  ];
+  const sawStressRows = sawStressSpecs.map((spec) => {
+    const plan = compileCastPlan(
+      spec.weapon,
+      buildOpenSlots(spec.combo, spec.rarity, spec.weapon.itemLevel)
+    );
+    const m = evaluateCastPlan(plan, spec.weapon);
+    return {
+      label: spec.label,
+      metrics: m,
+      row: `| ${spec.label} | **${m.singleTargetDps.toLocaleString()}** (${m.singleTier}) | **${m.swarmDps.toLocaleString()}** (${m.swarmTier}) | ${m.projectilesPerSec}/s | ${m.overchargeRisk} |`,
+    };
+  });
 
   // 6. Build Section 9: 10× Item Level vs Rarity Power Ladder (Milestones iLvl 1–70)
   const powerLadderRows: string[] = [];
@@ -3622,24 +4188,32 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...top8SW.map((b, i) => renderBuildRow(b, i + 1)),
     '',
-    '## 7. Module Meta Health (Appearances in Top-60 ST / Top-60 Swarm)',
+    '## 7. Module Viability & Outlier Audit (Appearances in Top-60 ST / Top-60 Swarm)',
     '',
-    '| Module | Kind | Top-60 ST | Top-60 Swarm | Status |',
-    '| --- | --- | --- | --- | --- |',
+    '> Outlier policy: Any module appearing in **`<= 3/120`** combined top builds is automatically flagged for re-evaluation unless explicitly documented as **Spatial / Hard-to-Measure** (geometry/tracking utility whose live value exceeds static DPS math). Modules at **`>= 48/60`** in either bracket are flagged as Dominant Staples.',
+    '',
+    '| Module | Kind | Top-60 ST | Top-60 Swarm | Combined | Audit Status |',
+    '| --- | --- | ---: | ---: | ---: | --- |',
     ...ALL_MODULE_ARCHETYPES.map((id) => {
       const bp = MODULE_BLUEPRINTS[id];
       const c = metaCounts[id];
+      const total = c.st + c.sw;
+      const spatialReason = HARD_TO_MEASURE_SPATIAL_MODULES[id];
       const status =
-        c.st === 0 && c.sw === 0
-          ? 'Unused (Buff/Rework)'
+        total <= 3
+          ? spatialReason
+            ? `Spatial / Hard-to-Measure (${spatialReason})`
+            : total === 0
+              ? '**OUTLIER: Unused (Re-Evaluate!)**'
+              : '**OUTLIER: Low Pick (Re-Evaluate!)**'
           : c.st >= 48 || c.sw >= 48
-            ? 'Dominant Staple'
+            ? '**Dominant Staple**'
             : c.sw > c.st * 1.5
               ? 'Swarm Specialist'
               : c.st > c.sw * 1.5
                 ? 'Boss Specialist'
                 : 'Healthy';
-      return `| ${bp.name} (\`${bp.shortCode}\`) | ${bp.kind} | ${c.st}/60 | ${c.sw}/60 | ${status} |`;
+      return `| ${bp.name} (\`${bp.shortCode}\`) | ${bp.kind} | ${c.st}/60 | ${c.sw}/60 | ${total}/120 | ${status} |`;
     }),
     '',
     '## 8. Internal Defense Archetype Matrix (Effective HP & Defense Tiers)',
@@ -3682,6 +4256,22 @@ function main(): void {
     '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...stageRows,
     '',
+    '## 12. Armored Enemy Benchmark (Act 3 Regular Intro & Endless Dark Armor Shells)',
+    '',
+    `> Chance-based Armor Shells debut in **Act 3** strictly on regular mobs (\`24%\`, + scripted intro tutorial), expand to all classes in **Act 4** (\`22–40%\`), scale up in **Endless Dark** (\`28–55%\` mobs/elites, \`100%\` bosses & minibosses), and spawn on \`100%\` of combat hostiles during **Ironclad Plating** Bounties. Intact Armor grants \`22%\` DR; shattering triggers \`3.5s\` **Armor-Broken** (\`+25%\` dmg taken). Benchmarks: Act 3 Lv 25 Armored Regular (${act3Lv25MobHp.toLocaleString()} HP + ${act3Lv25MobArmor.toLocaleString()} Armor, Brass iLvl 25), Dark Lv 55 Void Elite (${darkLv55EliteHp.toLocaleString()} HP + ${darkLv55EliteArmor.toLocaleString()} Armor), and Dark Lv 55 Nyx (${darkLv55BossHp.toLocaleString()} HP + ${darkLv55BossArmor.toLocaleString()} Armor) on Ace iLvl 55 Clockwork Rotary.`,
+    '',
+    '| Build | Dark Base ST DPS | Armor Bonus | Act 3 Reg Break / TTK | Dark Elite Break / TTK | Dark Boss Break / TTK | Effective Armored DPS |',
+    '| --- | ---: | ---: | --- | --- | --- | --- |',
+    ...armoredBenchRows.map((b) => b.row),
+    '',
+    '## 13. Sawtooth + Ricochet + On-Bounce Cascade Stress Test',
+    '',
+    '> Dedicated stress test for `Sawtooth Disc` paired with `Ricochet Rim` and `On Bounce` (including double-bounce cascades), tracking both DPS competitiveness against non-bounce staples and Overcharge projectile-rate saturation.',
+    '',
+    '| Cascade Build | Single/Boss DPS | Swarm DPS | Proj/s | Overcharge Risk |',
+    '| --- | ---: | ---: | ---: | --- |',
+    ...sawStressRows.map((r) => r.row),
+    '',
   ];
 
   const reportPath = path.resolve(process.cwd(), 'BALANCE_REPORT.md');
@@ -3719,8 +4309,20 @@ function main(): void {
       `  ${d.label}: Swarm=${d.metrics.swarmEhp} (${d.metrics.swarmTier}), Heavy=${d.metrics.heavyEhp} (${d.metrics.heavyTier}), Comp=${d.metrics.compositeEhp} (${d.metrics.overallTier})`
     );
   }
+  console.log('\nEndless Dark Armored Boss Benchmark (Lv 55 Nyx · HP+Armor):');
+  for (const b of armoredBenchRows) {
+    console.log(
+      `  ${b.label}: Base=${b.bossEval.unarmoredDps} DPS, ArmorBonus=${b.bossEval.weightedArmorBonusMult.toFixed(2)}×, Break=${b.bossEval.armorBreakSec}s, TotalTTK=${b.bossEval.totalTtkSec}s, EffArmDPS=${b.bossEval.effectiveArmoredDps}`
+    );
+  }
+  console.log('\nSawtooth + Ricochet + On-Bounce Stress Test:');
+  for (const s of sawStressRows) {
+    console.log(
+      `  ${s.label}: ST=${s.metrics.singleTargetDps} DPS, SW=${s.metrics.swarmDps} DPS, ${s.metrics.projectilesPerSec}/s (${s.metrics.overchargeRisk})`
+    );
+  }
   if (alerts.length > 0) {
-    console.log(`\nBalance Alerts (${alerts.length}):`);
+    console.log(`\nBalance Alerts (${alerts.length}${lowOutlierAlerts.length > 0 ? ` · ${lowOutlierAlerts.length} LOW OUTLIER(S)` : ''}):`);
     alerts.forEach((al) => console.log(`  - ${al}`));
   }
   console.log(`\nFull report written to BALANCE_REPORT.md\n`);

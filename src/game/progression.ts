@@ -163,14 +163,14 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–90 (The Endless Dark): gentler 1.52× per 10 levels (~+4.3%/Lv).
+ *   - Lv 41–90 (The Endless Dark): 1.68× per 10 levels (~+5.3%/Lv) so single Epic spikes stay impactful for ~4–6 levels rather than 11+.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
+  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.68, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**
@@ -251,6 +251,118 @@ export function getCanonicalEnemyHp(
   return Math.round(base * scale * eliteMult * tier2Mult);
 }
 
+/** Intact enemy Armor Shells apply modest damage reduction (22%); Piercing deals bonus damage against Armor rather than ignoring DR outright. */
+export const ENEMY_ARMOR_INTACT_DR = 0.22;
+/** Breaking an enemy's Armor Shell inflicts a brief Exposed / Armor-Broken vulnerability (+25% damage taken from all sources). */
+export const ENEMY_ARMOR_BROKEN_VULN = 0.25;
+export const ENEMY_ARMOR_BROKEN_DURATION = 3.5;
+
+export interface EnemyArmorRollOptions {
+  /** Overrides chance to 100% (used by Ironclad Plating Bounty & scripted Act 3 Armor intro mob). */
+  forceArmor?: boolean;
+  /** Explicit Act number (1–4 Campaign, 5+ Endless Dark); inferred from level if omitted. */
+  actNumber?: number;
+  /** Optional deterministic RNG hook for balance/audit tests. */
+  rng?: () => number;
+}
+
+const HEAVY_ARMOR_CHASSIS_KINDS = new Set<EnemyArchetypeKind>([
+  'calico_bomber',
+  'magma_tortie',
+  'hell_gargoyle',
+  'void_maine_coon',
+]);
+
+/**
+ * Returns the probability [0..1] that a spawned enemy carries a riveted Armor Shell:
+ *  - Acts 1–2 (Lv 1–20): 0% (clean offense/defense onboarding)
+ *  - Act 3 (Lv 21–30): STRICTLY regular mobs only (24% chance; elites, minibosses, and bosses stay 0%)
+ *  - Act 4 (Lv 31–40): Chance-based across all classes (22% regular / 32% heavy / 40% elite / 35% boss & miniboss)
+ *  - Endless Dark (Lv 41+): Chance-based for mobs/elites (28% regular / 42% heavy / 55% elite), guaranteed 100% for bosses & minibosses
+ *  - Ironclad Plating Bounty (`forceArmor: true`): 100% for all combat hostiles (treasure_cat is always 0%).
+ */
+export function getEnemyArmorSpawnChance(
+  kind: EnemyArchetypeKind,
+  level: number,
+  isElite: boolean,
+  isMiniboss: boolean,
+  options?: EnemyArmorRollOptions
+): number {
+  if (kind === 'treasure_cat') return 0;
+  if (options?.forceArmor) return 1.0;
+
+  const inferredAct =
+    level >= ENDLESS_DARK_LEVEL_FLOOR
+      ? 5
+      : Math.ceil(Math.max(1, level) / LEVELS_PER_ACT);
+  const act = options?.actNumber ?? inferredAct;
+  const isActBoss = kind.startsWith('boss_');
+
+  if (act <= 2) return 0;
+
+  // Act 3 introduces Armor Shells strictly on regular mobs (never elites, minibosses, or Boss Ignis)
+  if (act === 3) {
+    if (isActBoss || isMiniboss || isElite) return 0;
+    return 0.24;
+  }
+
+  // Act 4 expands chance-based Armor Shells to every enemy class
+  if (act === 4) {
+    if (isActBoss || isMiniboss) return 0.35;
+    if (isElite) return 0.4;
+    return HEAVY_ARMOR_CHASSIS_KINDS.has(kind) ? 0.32 : 0.22;
+  }
+
+  // Endless Dark (Lv 41+): bosses & minibosses are always armored (100%); mobs & elites remain chance-based
+  if (isActBoss || isMiniboss) return 1.0;
+  if (isElite) return 0.55;
+  return HEAVY_ARMOR_CHASSIS_KINDS.has(kind) ? 0.42 : 0.28;
+}
+
+/**
+ * Returns the canonical Armor Shell pool size IF the given enemy spawns armored
+ * (returns 0 if that enemy cannot spawn with armor in the current Act/options).
+ */
+export function getCanonicalEnemyArmor(
+  kind: EnemyArchetypeKind,
+  level: number,
+  isElite: boolean,
+  isMiniboss: boolean,
+  maxHp: number,
+  options?: EnemyArmorRollOptions
+): number {
+  const chance = getEnemyArmorSpawnChance(kind, level, isElite, isMiniboss, options);
+  if (chance <= 0) return 0;
+  const isActBoss = kind.startsWith('boss_');
+  if (isActBoss || isMiniboss) {
+    return Math.round(maxHp * 0.3);
+  }
+  if (isElite) {
+    return Math.round(maxHp * 0.28);
+  }
+  return Math.round(maxHp * 0.22);
+}
+
+/**
+ * Rolls whether a newly spawned enemy receives an Armor Shell and returns its Armor pool (0 if unarmored).
+ */
+export function rollEnemyArmor(
+  kind: EnemyArchetypeKind,
+  level: number,
+  isElite: boolean,
+  isMiniboss: boolean,
+  maxHp: number,
+  options?: EnemyArmorRollOptions
+): number {
+  const chance = getEnemyArmorSpawnChance(kind, level, isElite, isMiniboss, options);
+  if (chance <= 0) return 0;
+  const rng = options?.rng ?? Math.random;
+  if (chance >= 1 || rng() < chance) {
+    return getCanonicalEnemyArmor(kind, level, isElite, isMiniboss, maxHp, options);
+  }
+  return 0;
+}
+
 // ==================== LOOT ECONOMY (~1.9–2.3 DROPS / STAGE) & INTRA-ACT ILVL VARIANCE ====================
 
 export const ENEMY_DROP_RATES = {
@@ -288,11 +400,21 @@ export function getWaveDropDensityScale(waveNum: number): number {
 }
 
 /**
- * Per-stage diminishing returns for non-finale kill drops so a typical stage yields
- * ~0.8–1.2 random drops + 1.0 guaranteed Miniboss/Boss spoil = ~1.9–2.3 total drops/stage.
+ * Per-stage diminishing returns for non-finale kill drops:
+ *  - Campaign Acts 1–4 (3–4 waves): ~0.8–1.2 random drops + 1.0 guaranteed finale = ~1.9–2.3 drops/stage.
+ *  - Endless Dark (5 waves): raised cap targeting ~2.4–3.0 total drops/stage.
  * Minibosses, Act Bosses, Treasure Cat, and event clear caches bypass this soft cap.
  */
-export function getStageDropDiminishingMult(dropsSoFarThisStage: number): number {
+export function getStageDropDiminishingMult(
+  dropsSoFarThisStage: number,
+  isEndlessDark = false
+): number {
+  if (isEndlessDark) {
+    if (dropsSoFarThisStage <= 0) return 1.0;
+    if (dropsSoFarThisStage === 1) return 0.72;
+    if (dropsSoFarThisStage === 2) return 0.36;
+    return 0.12;
+  }
   if (dropsSoFarThisStage <= 0) return 1.0;
   if (dropsSoFarThisStage === 1) return 0.44;
   return 0.14;

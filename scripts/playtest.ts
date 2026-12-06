@@ -69,6 +69,7 @@ import {
 } from '../src/game/playtestTypes';
 import {
   getCanonicalEnemyHp,
+  rollEnemyArmor,
   getEnemyLevel,
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
@@ -837,6 +838,9 @@ function simulateStage(
     const level = stage.areaLevel;
     const init = handler.initSpawn({ world, edge, forcedPos });
     const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
+    const armor = rollEnemyArmor(kind, level, isElite, isMiniboss, hp, {
+      actNumber: stage.isEndlessDark ? 5 : stage.actNumber,
+    });
     const modDropMult =
       handler.usesFixedDropChance || isMiniboss
         ? 1.0
@@ -860,6 +864,9 @@ function simulateStage(
       radius: handler.getRadius(isElite, isMiniboss),
       hp,
       maxHp: hp,
+      armor,
+      maxArmor: armor,
+      armorBrokenTimer: 0,
       fireCooldown: handler.getInitialFireCooldown(),
       stateTimer: 0,
       telegraphTimer: 0,
@@ -1835,6 +1842,9 @@ function makeDummyEnemy(
     radius,
     hp,
     maxHp: hp,
+    armor: 0,
+    maxArmor: 0,
+    armorBrokenTimer: 0,
     fireCooldown: 99,
     stateTimer: 0,
     telegraphTimer: 0,

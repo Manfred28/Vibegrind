@@ -174,13 +174,13 @@ export function PowerCubeMatrix({
                   if (cube.synergy) {
                     const statusPrefix = isSynergyActive ? 'Active · ' : '';
                     onHoverLine({
-                      title: `${cube.name} (${rarityMeta.label})`,
+                      title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label})`,
                       detail: `${statusPrefix}${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
                       accent: isSynergyActive ? 'gold' : 'muted',
                     });
                   } else {
                     onHoverLine({
-                      title: `${cube.name} (${rarityMeta.label})`,
+                      title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label})`,
                       detail: `Plain +25% · ${cube.summary}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
                       accent: 'emerald',
                     });
@@ -269,8 +269,13 @@ export function PowerCubeMatrix({
                     >
                       +{Math.round(cube.primaryValue * mult)}
                     </div>
-                    <div className={`text-[9.5px] sm:text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
-                      {rarityMeta.label}
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className={`text-[9.5px] sm:text-[10px] font-medium truncate ${rarityMeta.textClass}`}>
+                        {rarityMeta.label}
+                      </span>
+                      <span className="sm:hidden shrink-0 font-mono-tabular text-[8.5px] font-semibold text-[#D8CFC0] bg-[#0B111E]/90 border border-[#334155]/80 rounded px-1 leading-tight">
+                        L{cube.itemLevel}
+                      </span>
                     </div>
                   </div>
                 </div>

@@ -50,6 +50,7 @@ export default function App() {
     toggleAutoAim,
     markTutorialCompleted,
     markDefenseTutorialCompleted,
+    markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
@@ -62,6 +63,7 @@ export default function App() {
   const [recentDefeat, setRecentDefeat] = useState<RecentDefeatSnapshot | null>(null);
   const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
   const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
+  const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -378,6 +380,39 @@ export default function App() {
     !saved.bulletVisibilityTipDismissed &&
     visualSettings.playerProjectileOpacity > 0.75;
 
+  // Trigger the Act 3 Armor Shell tutorial when the player first spots an armored hostile,
+  // and auto-clear once they have shattered 2 Armor Shells or cleared any Act 3+ stage.
+  useEffect(() => {
+    if (
+      !armorTutorialTriggered &&
+      !saved.armorTutorialCompleted &&
+      run.hud.hasArmoredEnemyOnField
+    ) {
+      setArmorTutorialTriggered(true);
+    }
+  }, [
+    armorTutorialTriggered,
+    run.hud.hasArmoredEnemyOnField,
+    saved.armorTutorialCompleted,
+  ]);
+
+  useEffect(() => {
+    if (saved.armorTutorialCompleted) return;
+    const clearedAct3OrHigher = loadout.clearedStageIds.some(
+      (id) => id.startsWith('act3-') || id.startsWith('act4-') || id.startsWith('dark-')
+    );
+    if ((run.hud.stageArmorBreaks ?? 0) >= 2 || clearedAct3OrHigher) {
+      markArmorTutorialCompleted();
+    }
+  }, [
+    loadout.clearedStageIds,
+    markArmorTutorialCompleted,
+    run.hud.stageArmorBreaks,
+    saved.armorTutorialCompleted,
+  ]);
+
+  const showArmorTutorial = armorTutorialTriggered && !saved.armorTutorialCompleted;
+
   const showFarmingTip =
     !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
 
@@ -527,6 +562,8 @@ export default function App() {
             (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
           }
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          showArmorTutorial={showArmorTutorial}
+          onDismissArmorTutorial={markArmorTutorialCompleted}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           activeChatter={run.activeChatter}
