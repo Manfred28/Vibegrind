@@ -123,6 +123,8 @@ const VOID_REGULAR_KINDS = new Set<EnemyKind>([
   'void_sphynx',
   'void_maine_coon',
   'void_tuxedo',
+  'eldritch_mawcat',
+  'eldritch_ocular',
 ]);
 
 export class WinghoundEngine {
@@ -882,6 +884,21 @@ export class WinghoundEngine {
         kind = fixedT2Pack[t2PackCursor % fixedT2Pack.length];
         t2PackCursor += 1;
         isTier2 = true;
+      } else if (stage.isEndlessDark && (stage.endlessDepth ?? 0) >= 11) {
+        const depth = stage.endlessDepth ?? 11;
+        const eldritchPool: EnemyKind[] =
+          depth >= 21
+            ? ['void_sphynx', 'void_maine_coon', 'void_tuxedo', 'eldritch_mawcat', 'eldritch_ocular']
+            : ['void_sphynx', 'void_maine_coon', 'void_tuxedo', 'eldritch_mawcat'];
+        if (stage.emphasisEnemyKind && Math.random() < 0.44) {
+          kind = stage.emphasisEnemyKind;
+        } else if (depth >= 21 && Math.random() < 0.44) {
+          kind = Math.random() < 0.52 ? 'eldritch_mawcat' : 'eldritch_ocular';
+        } else if (depth >= 11 && Math.random() < 0.34) {
+          kind = 'eldritch_mawcat';
+        } else {
+          kind = eldritchPool[Math.floor(Math.random() * eldritchPool.length)];
+        }
       } else {
         kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
       }

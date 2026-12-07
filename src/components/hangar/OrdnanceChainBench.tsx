@@ -1,4 +1,4 @@
-import { ArrowRight, Lock, X } from 'lucide-react';
+import { ArrowRight, Eye, Lock, X } from 'lucide-react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import {
   CRAFT_ORB_META,
@@ -28,6 +28,11 @@ interface OrdnanceChainBenchProps {
   castPlan: CastPlan;
   actEval?: ActBuildEvaluation;
   readOnly: boolean;
+  isInspectingPreview?: boolean;
+  previewOverflowCount?: number;
+  canEquipInspected?: boolean;
+  onEquipInspectedWeapon?: () => void;
+  onCancelInspect?: () => void;
   selectedSlot: number | null;
   selectedCargoId: string | null;
   activeOrbId?: CraftOrbId | null;
@@ -58,6 +63,11 @@ export function OrdnanceChainBench({
   castPlan,
   actEval,
   readOnly,
+  isInspectingPreview = false,
+  previewOverflowCount = 0,
+  canEquipInspected = false,
+  onEquipInspectedWeapon,
+  onCancelInspect,
   selectedSlot,
   selectedCargoId,
   activeOrbId = null,
@@ -77,9 +87,50 @@ export function OrdnanceChainBench({
   const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
   return (
     <section className="pt-5 border-t border-[#222A3A]">
+      {isInspectingPreview && (
+        <div className="mb-3 px-3.5 py-2.5 rounded-lg bg-[#0F1D2E] border border-sky-400/60 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Eye className="w-4 h-4 text-sky-300 shrink-0" />
+            <span className="font-semibold text-sky-200">
+              Inspecting {equippedWeapon.name}
+            </span>
+            <span className="text-[#CBD5E1]">
+              Preview only — your equipped slots are unchanged.
+              {previewOverflowCount > 0 && (
+                <strong className="text-amber-300 ml-1">
+                  {previewOverflowCount} slotted module{previewOverflowCount === 1 ? '' : 's'} would move to cargo on equip.
+                </strong>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {canEquipInspected && onEquipInspectedWeapon && (
+              <button
+                type="button"
+                onClick={onEquipInspectedWeapon}
+                className="min-h-[34px] px-3 py-1 rounded-md bg-[#D4A048] hover:bg-[#E5B45D] text-[#0B111E] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Equip Weapon
+              </button>
+            )}
+            {onCancelInspect && (
+              <button
+                type="button"
+                onClick={onCancelInspect}
+                className="min-h-[34px] px-3 py-1 rounded-md bg-[#162235] hover:bg-[#1E2E47] border border-sky-400/40 text-sky-100 font-medium transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Back to Equipped
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold text-[#F4EFE6]">Chain</h3>
+          <h3 className="text-sm font-semibold text-[#F4EFE6]">
+            {isInspectingPreview ? 'Chain Preview' : 'Chain'}
+          </h3>
           <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={22} />
           <span className="text-xs text-[#9AA5B8]">{equippedWeapon.name}</span>
           {actEval && (

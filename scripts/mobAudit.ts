@@ -93,6 +93,7 @@ interface MobFingerprint {
   maxVolleyMiniboss: number;
   stationaryHitsNormal: number;
   strafingHitsNormal: number;
+  straightStrafeHitsNormal: number;
   stationaryHitsMiniboss: number;
   strafingHitsMiniboss: number;
   simDifficultyTier: 'D' | 'C' | 'B' | 'A' | 'S';
@@ -115,7 +116,15 @@ function getMobOriginAct(kind: EnemyKind): string {
   if (kind === 'spider_skitter' || kind === 'spider_weaver' || kind === 'spider_fang') return 'Act 2';
   if (kind === 'magma_lynx' || kind === 'magma_tortie' || kind === 'magma_caracal') return 'Act 3';
   if (kind === 'hell_imp' || kind === 'hell_gargoyle' || kind === 'hell_warlock') return 'Act 4';
-  if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 'Endless Dark';
+  if (
+    kind === 'void_sphynx' ||
+    kind === 'void_maine_coon' ||
+    kind === 'void_tuxedo' ||
+    kind === 'eldritch_mawcat' ||
+    kind === 'eldritch_ocular'
+  ) {
+    return 'Endless Dark';
+  }
   if (kind === 'treasure_cat') return 'Sky Event';
   return 'Other';
 }
@@ -126,6 +135,8 @@ function getMobAreaLevel(kind: EnemyKind): number {
   if (kind === 'magma_lynx' || kind === 'magma_tortie' || kind === 'magma_caracal') return 26;
   if (kind === 'hell_imp' || kind === 'hell_gargoyle' || kind === 'hell_warlock') return 36;
   if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 46;
+  if (kind === 'eldritch_mawcat') return 55;
+  if (kind === 'eldritch_ocular') return 65;
   return 10;
 }
 
@@ -231,13 +242,15 @@ function makeBehaviorCtx(world: EngineWorldState, level: number): EnemyBehaviorC
   };
 }
 
+type PlayerSimMode = 'stationary' | 'sineStrafe' | 'straightStrafe';
+
 function runMobScenario(
   handler: EnemyArchetypeHandler,
   opts: {
     isElite: boolean;
     isMiniboss: boolean;
     isTier2?: boolean;
-    strafePlayer: boolean;
+    playerMode: PlayerSimMode;
     durationSec: number;
     seed: number;
   }
@@ -255,11 +268,12 @@ function runMobScenario(
       Boolean(opts.isTier2)
     );
 
-    world.player.x = WORLD_W * 0.5;
+    world.player.x = opts.playerMode === 'straightStrafe' ? 220 : WORLD_W * 0.5;
     world.player.y = WORLD_H * 0.76;
-    world.player.vx = 0;
+    world.player.vx = opts.playerMode === 'straightStrafe' ? 265 : 0;
     world.player.vy = 0;
     world.player.invulnTimer = 0;
+    let straightDir = 1;
 
     const stats: MobSimStats = {
       totalHits: 0,
@@ -316,11 +330,25 @@ function runMobScenario(
         world.player.invulnTimer = Math.max(0, world.player.invulnTimer - dt);
       }
 
-      if (opts.strafePlayer) {
+      if (opts.playerMode === 'sineStrafe') {
         const prevPx = world.player.x;
         world.player.x = WORLD_W * 0.5 + Math.sin(world.totalTime * 1.15) * 210;
         world.player.y = WORLD_H * 0.76 + Math.cos(world.totalTime * 0.7) * 35;
         world.player.vx = (world.player.x - prevPx) / dt;
+        world.player.vy = 0;
+      } else if (opts.playerMode === 'straightStrafe') {
+        // Pure constant-speed horizontal strafe bouncing between left/right lanes
+        const straightSpeed = 265;
+        world.player.x += straightDir * straightSpeed * dt;
+        if (world.player.x >= WORLD_W - 120) {
+          world.player.x = WORLD_W - 120;
+          straightDir = -1;
+        } else if (world.player.x <= 120) {
+          world.player.x = 120;
+          straightDir = 1;
+        }
+        world.player.y = WORLD_H * 0.76;
+        world.player.vx = straightDir * straightSpeed;
         world.player.vy = 0;
       } else {
         world.player.x = WORLD_W * 0.5;
@@ -417,18 +445,25 @@ function runMobScenario(
       if (spawnedThisFrame > stats.maxVolleySize) {
         stats.maxVolleySize = spawnedThisFrame;
       }
-      // Detect scissor/crossing volleys (2 laterally separated bullets converging inward)
-      if (frameSpawns.length === 2) {
-        const [a, b] = frameSpawns;
-        const sep = Math.hypot(a.x - b.x, a.y - b.y);
-        if (sep >= 28) {
-          const relX = b.x - a.x;
-          const relY = b.y - a.y;
-          const relVx = b.vx - a.vx;
-          const relVy = b.vy - a.vy;
-          // Negative dot product means the two bullets are converging/scissoring inward
-          if (relX * relVx + relY * relVy < -120) {
-            stats.sawCrossingVolley = true;
+      // Detect scissor/crossing volleys (2+ laterally separated bullets converging inward)
+      if (frameSpawns.length >= 2) {
+        let foundCrossing = false;
+        for (let aIdx = 0; aIdx < frameSpawns.length && !foundCrossing; aIdx += 1) {
+          for (let bIdx = aIdx + 1; bIdx < frameSpawns.length; bIdx += 1) {
+            const a = frameSpawns[aIdx];
+            const b = frameSpawns[bIdx];
+            const sep = Math.hypot(a.x - b.x, a.y - b.y);
+            if (sep >= 28) {
+              const relX = b.x - a.x;
+              const relY = b.y - a.y;
+              const relVx = b.vx - a.vx;
+              const relVy = b.vy - a.vy;
+              if (relX * relVx + relY * relVy < -120) {
+                stats.sawCrossingVolley = true;
+                foundCrossing = true;
+                break;
+              }
+            }
           }
         }
       }
@@ -590,35 +625,42 @@ function main(): void {
     const normalStat = runMobScenario(handler, {
       isElite: false,
       isMiniboss: false,
-      strafePlayer: false,
+      playerMode: 'stationary',
       durationSec: 14,
       seed: baseSeed,
     });
     const normalStrafe = runMobScenario(handler, {
       isElite: false,
       isMiniboss: false,
-      strafePlayer: true,
+      playerMode: 'sineStrafe',
       durationSec: 14,
       seed: baseSeed + 1,
+    });
+    const normalStraight = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: false,
+      playerMode: 'straightStrafe',
+      durationSec: 14,
+      seed: baseSeed + 5,
     });
     const eliteStat = runMobScenario(handler, {
       isElite: true,
       isMiniboss: false,
-      strafePlayer: false,
+      playerMode: 'stationary',
       durationSec: 14,
       seed: baseSeed + 2,
     });
     const miniStat = runMobScenario(handler, {
       isElite: false,
       isMiniboss: true,
-      strafePlayer: false,
+      playerMode: 'stationary',
       durationSec: 14,
       seed: baseSeed + 3,
     });
     const miniStrafe = runMobScenario(handler, {
       isElite: false,
       isMiniboss: true,
-      strafePlayer: true,
+      playerMode: 'sineStrafe',
       durationSec: 14,
       seed: baseSeed + 4,
     });
@@ -655,11 +697,12 @@ function main(): void {
       maxVolleyMiniboss: miniStat.maxVolleySize,
       stationaryHitsNormal: normalStat.totalHits,
       strafingHitsNormal: normalStrafe.totalHits,
+      straightStrafeHitsNormal: normalStraight.totalHits,
       stationaryHitsMiniboss: miniStat.totalHits,
       strafingHitsMiniboss: miniStrafe.totalHits,
       simDifficultyTier,
       minibossDeathClean: testMinibossDeathCleanup(handler),
-      sawNaN: normalStat.sawNaN || eliteStat.sawNaN || miniStat.sawNaN,
+      sawNaN: normalStat.sawNaN || normalStraight.sawNaN || eliteStat.sawNaN || miniStat.sawNaN,
       featureTokens,
     });
   }
@@ -696,14 +739,14 @@ function main(): void {
   );
   console.log('');
   console.log(
-    '| Mob Archetype      | Origin       | Movement    | AvgSpd | Norm(Stat/Strf) | Mini(Stat/Strf) | SimTier | Attack Fingerprint |'
+    '| Mob Archetype      | Origin       | Movement    | AvgSpd | Norm(St/Sn/Ln)  | Mini(Stat/Strf) | SimTier | Attack Fingerprint |'
   );
   console.log(
     '| ------------------ | ------------ | ----------- | ------ | --------------- | --------------- | ------- | ------------------ |'
   );
   for (const fp of fingerprints) {
     console.log(
-      `| ${fp.kind.padEnd(18)} | ${fp.originAct.padEnd(12)} | ${fp.movement.padEnd(11)} | ${String(fp.avgBulletSpeed).padStart(6)} | ${`${fp.stationaryHitsNormal}/${fp.strafingHitsNormal}`.padStart(15)} | ${`${fp.stationaryHitsMiniboss}/${fp.strafingHitsMiniboss}`.padStart(15)} | ${fp.simDifficultyTier.padStart(4).padEnd(7)} | ${fp.attackTags.join(', ')} |`
+      `| ${fp.kind.padEnd(18)} | ${fp.originAct.padEnd(12)} | ${fp.movement.padEnd(11)} | ${String(fp.avgBulletSpeed).padStart(6)} | ${`${fp.stationaryHitsNormal}/${fp.strafingHitsNormal}/${fp.straightStrafeHitsNormal}`.padStart(15)} | ${`${fp.stationaryHitsMiniboss}/${fp.strafingHitsMiniboss}`.padStart(15)} | ${fp.simDifficultyTier.padStart(4).padEnd(7)} | ${fp.attackTags.join(', ')} |`
     );
   }
 
@@ -731,13 +774,29 @@ function main(): void {
     if (fp.sawNaN) {
       failures.push(`${fp.kind}: NaN coordinates detected during simulation`);
     }
-    if (fp.isCombat && fp.stationaryHitsNormal + fp.strafingHitsNormal === 0) {
-      failures.push(`${fp.kind}: 0 hits against both stationary and strafing player in 14s`);
+    if (fp.isCombat && fp.stationaryHitsNormal + fp.strafingHitsNormal + fp.straightStrafeHitsNormal === 0) {
+      failures.push(`${fp.kind}: 0 hits against stationary, sine-strafe, and straight-strafe player in 14s`);
     } else if (fp.isCombat && fp.stationaryHitsNormal === 0) {
-      notes.push(`${fp.kind}: 0 stationary center hits (fork/crossing gap; hits strafing player ${fp.strafingHitsNormal}x)`);
+      notes.push(`${fp.kind}: 0 stationary center hits (fork/crossing gap; hits moving player ${fp.strafingHitsNormal}/${fp.straightStrafeHitsNormal}x)`);
     }
     if (fp.isCombat && !fp.minibossDeathClean) {
       failures.push(`${fp.kind}: miniboss onDeath did not register boss kill & clear bullets`);
+    }
+  }
+
+  // Per-Act Straight-Line Horizontal Strafe Gate: every Act must have >= 1 combat mob punishing straight-line gliding (>= 2 hits)
+  const REQUIRED_ACTS = ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Endless Dark'];
+  console.log('\n--- Straight-Line Strafe Punisher Coverage (Per-Act Gate: >= 1 mob with >= 2 hits) ---');
+  for (const act of REQUIRED_ACTS) {
+    const actMobs = combatFps.filter((f) => f.originAct === act);
+    const punishers = actMobs.filter((f) => f.straightStrafeHitsNormal >= 2);
+    if (punishers.length === 0) {
+      failures.push(`${act}: 0 combat mobs scored >= 2 hits against straight-line horizontal strafing`);
+      console.log(`  [FAIL] ${act}: no mob reached >= 2 straight-line strafe hits`);
+    } else {
+      console.log(
+        `  [PASS] ${act}: ${punishers.map((p) => `${p.kind}(${p.straightStrafeHitsNormal})`).join(', ')}`
+      );
     }
   }
 
@@ -756,7 +815,7 @@ function main(): void {
   console.log('\n--- Hard Audit Gates ---');
   if (failures.length === 0) {
     console.log(
-      `  [PASS] All ${fingerprints.length} mobs passed stability, stationary-threat, and miniboss cleanup gates.`
+      `  [PASS] All ${fingerprints.length} mobs passed stability, anti-strafe per-act coverage, and miniboss cleanup gates.`
     );
     if (highOverlaps.length > 0) {
       console.log(

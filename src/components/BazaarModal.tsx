@@ -1,4 +1,4 @@
-import { RefreshCw, Wrench, X } from 'lucide-react';
+import { RefreshCw, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import {
   BARON_BAZAAR_BACKDROP_URL,
@@ -213,19 +213,9 @@ export function BazaarModal({
             {/* WCAG-safe ink scrim so header copy & controls stay razor-sharp */}
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#121620] via-[#121620]/45 to-[#0B0E17]/75" />
 
-            {/* Top-Right Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Bazaar"
-              className="absolute top-3 right-3 z-10 flex items-center justify-center w-9 h-9 rounded-lg bg-[#0D111B]/82 hover:bg-[#1A2130] border border-[#D4A048]/45 text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
             {/* Bottom Header Overlay: Title + Live Purse + Restock & Quick Salvage Controls */}
             <div className="relative z-10 px-3.5 sm:px-6 pb-3 pt-10 sm:pt-14 flex flex-wrap items-end justify-between gap-2.5 sm:gap-3">
-              <div className="min-w-0 pr-10 sm:pr-0">
+              <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5B041]">
                   Act {session.actNumber}-{session.stageIndex} · Area Lv{' '}
                   {session.areaLevel} · Smuggled Cargo

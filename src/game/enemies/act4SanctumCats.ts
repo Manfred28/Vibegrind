@@ -22,6 +22,7 @@ import {
   drawWingbeatWhoosh,
 } from '../unitAnimations';
 import {
+  computeLeadAngle,
   drawUnitSpriteWithFlash,
   handleMinibossDeathIfApplicable,
   hasOtherLivingBoss,
@@ -229,8 +230,8 @@ export const hellImpHandler: EnemyArchetypeHandler = {
     const auraPulse = 1 + Math.sin(totalTime * 11 + e.id) * 0.1;
     const auraR = (e.radius + 9) * auraPulse;
     const auraGrad = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, auraR);
-    auraGrad.addColorStop(0, isVoid ? 'rgba(168, 85, 247, 0.36)' : 'rgba(220, 38, 38, 0.34)');
-    auraGrad.addColorStop(1, isVoid ? 'rgba(88, 28, 135, 0)' : 'rgba(127, 29, 29, 0)');
+    auraGrad.addColorStop(0, isVoid ? 'rgba(217, 174, 88, 0.24)' : 'rgba(220, 38, 38, 0.34)');
+    auraGrad.addColorStop(1, isVoid ? 'rgba(15, 23, 42, 0)' : 'rgba(127, 29, 29, 0)');
     ctx.fillStyle = auraGrad;
     ctx.beginPath();
     ctx.arc(e.x, e.y, auraR, 0, Math.PI * 2);
@@ -561,36 +562,44 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       }
 
       e.fireCooldown -= dt;
-      // Brief curved bone-scythe arc windup telegraph before throwing crossing cleavers
+      // Brief curved bone-scythe arc windup telegraph before throwing predictive crossing cleavers
+      const cleaverSpd = e.isMiniboss ? 310 : 288;
       if (e.fireCooldown <= 0.32 && e.telegraphTimer === 0) {
         e.telegraphTimer = 0.32;
-        e.telegraphAngle = angleToPlayer;
+        e.telegraphAngle = computeLeadAngle(e, ctx.world, cleaverSpd, 0.85);
       }
       if (e.telegraphTimer > 0 && (!e.dashState || e.dashState === 'approach')) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        if (e.telegraphTimer > 0.14) {
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, cleaverSpd, 0.85);
+        }
       }
 
       if (e.fireCooldown <= 0) {
         e.telegraphTimer = 0;
         e.fireCooldown = e.isMiniboss
-          ? 1.55
-          : Math.max(1.95, 2.75 - ctx.world.wave * 0.08);
+          ? 1.5
+          : Math.max(1.85, 2.55 - ctx.world.wave * 0.08);
         const atk = getScaledEnemyAttack('gargoyle_lance', e.level, e.isElite || Boolean(e.isMiniboss));
-        const spd = e.isMiniboss ? 248 : 222;
-        const aim = angleToPlayer;
+        const spd = cleaverSpd;
+        const p = ctx.world.player;
+        const distToPlayer = Math.hypot(p.x - e.x, p.y - e.y);
+        const travelSec = Math.min(1.45, distToPlayer / (spd * 1.14));
+        const predX = Math.max(40, Math.min(WORLD_W - 40, p.x + p.vx * travelSec * 0.92));
+        const predY = Math.max(60, Math.min(WORLD_H - 40, p.y + p.vy * travelSec * 0.92));
+        const aim = Math.atan2(predY - e.y, predX - e.x);
         const perpX = -Math.sin(aim);
         const perpY = Math.cos(aim);
 
         const isVoid = Boolean(e.isTier2);
         const cleaverStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'bone_lance';
-        const distToPlayer = Math.hypot(ctx.world.player.x - e.x, ctx.world.player.y - e.y);
         const pairs = e.isMiniboss ? [1, 2] : [1];
         for (const pIdx of pairs) {
-          const offsetLat = 20 + pIdx * 11;
+          const offsetLat = 22 + pIdx * 11;
           const inwardAngle =
             pIdx === 1
-              ? Math.max(0.055, Math.min(0.18, Math.atan2(offsetLat, Math.max(180, distToPlayer))))
-              : 0.24;
+              ? Math.max(0.06, Math.min(0.18, Math.atan2(offsetLat, Math.max(180, distToPlayer))))
+              : 0.23;
           const pairSpd = pIdx === 1 ? spd : spd * 0.92;
           spawnEnemyBullet(ctx.world, e.x - perpX * offsetLat, e.y - perpY * offsetLat, aim + inwardAngle, pairSpd, ENEMY_BULLET_RADII[cleaverStyle], cleaverStyle, atk, 4.2);
           spawnEnemyBullet(ctx.world, e.x + perpX * offsetLat, e.y + perpY * offsetLat, aim - inwardAngle, pairSpd, ENEMY_BULLET_RADII[cleaverStyle], cleaverStyle, atk, 4.2);
@@ -615,7 +624,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
     ctx.save();
     const glowR = e.radius + 10 + Math.sin(totalTime * 6 + e.id) * 2.5;
     const g = ctx.createRadialGradient(e.x, e.y, 4, e.x, e.y, glowR);
-    g.addColorStop(0, isVoid ? 'rgba(168, 85, 247, 0.32)' : 'rgba(185, 28, 28, 0.28)');
+    g.addColorStop(0, isVoid ? 'rgba(217, 174, 88, 0.22)' : 'rgba(185, 28, 28, 0.28)');
     g.addColorStop(1, 'rgba(28, 25, 23, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();

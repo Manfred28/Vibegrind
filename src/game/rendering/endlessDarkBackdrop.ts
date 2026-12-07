@@ -27,6 +27,109 @@ interface EyeSpec {
   phase: number;
 }
 
+interface NebulaPatchSpec {
+  baseX: number;
+  baseY: number;
+  rx: number;
+  ry: number;
+  tilt: number;
+  driftY: number;
+  driftX: number;
+  primaryRgb: string;
+  accentRgb: string;
+  alpha: number;
+  phase: number;
+}
+
+const NEBULA_PATCHES: ReadonlyArray<NebulaPatchSpec> = [
+  {
+    baseX: 220,
+    baseY: 140,
+    rx: 270,
+    ry: 155,
+    tilt: -0.24,
+    driftY: 7.5,
+    driftX: 2.1,
+    primaryRgb: '78, 134, 224',
+    accentRgb: '124, 188, 228',
+    alpha: 0.19,
+    phase: 0.4,
+  },
+  {
+    baseX: 960,
+    baseY: 310,
+    rx: 300,
+    ry: 170,
+    tilt: 0.31,
+    driftY: 6.2,
+    driftX: -1.8,
+    primaryRgb: '132, 108, 214',
+    accentRgb: '196, 152, 222',
+    alpha: 0.17,
+    phase: 1.9,
+  },
+  {
+    baseX: 540,
+    baseY: 620,
+    rx: 330,
+    ry: 150,
+    tilt: -0.14,
+    driftY: 5.4,
+    driftX: 1.4,
+    primaryRgb: '64, 168, 198',
+    accentRgb: '126, 206, 214',
+    alpha: 0.16,
+    phase: 3.3,
+  },
+  {
+    baseX: 160,
+    baseY: 890,
+    rx: 250,
+    ry: 145,
+    tilt: 0.22,
+    driftY: 8.1,
+    driftX: 2.4,
+    primaryRgb: '164, 128, 186',
+    accentRgb: '218, 174, 124',
+    alpha: 0.14,
+    phase: 4.8,
+  },
+  {
+    baseX: 1050,
+    baseY: 840,
+    rx: 265,
+    ry: 140,
+    tilt: -0.35,
+    driftY: 6.8,
+    driftX: -2.2,
+    primaryRgb: '82, 124, 212',
+    accentRgb: '166, 156, 232',
+    alpha: 0.16,
+    phase: 2.6,
+  },
+];
+
+const COSMIC_DUST_STARS: ReadonlyArray<{
+  x: number;
+  y: number;
+  r: number;
+  speed: number;
+  phase: number;
+  warm: boolean;
+}> = Array.from({ length: 34 }, (_, idx) => {
+  // Deterministic low-discrepancy scatter across arena
+  const hx = ((idx * 179 + 47) % 100) / 100;
+  const hy = ((idx * 263 + 91) % 100) / 100;
+  return {
+    x: 24 + hx * (WORLD_W - 48),
+    y: hy * WORLD_H,
+    r: idx % 5 === 0 ? 1.65 : idx % 2 === 0 ? 1.15 : 0.85,
+    speed: 3.2 + (idx % 6) * 1.4,
+    phase: idx * 1.37,
+    warm: idx % 4 === 0,
+  };
+});
+
 const UPPER_FANGS: ReadonlyArray<FangSpec> = [
   // Left upper jaw crescent
   { bx: 95, by: -8, halfW: 26, tx: 162, ty: 108, ctrlOffsetX: 28, ctrlOffsetY: 36, group: 'upper' },
@@ -236,50 +339,124 @@ export function renderEndlessDarkArenaBackdrop(
   const parallaxX = -normX * 14 + Math.sin(t * 0.18) * 4;
   const parallaxY = -normY * 9 + Math.cos(t * 0.14) * 3;
 
-  // 1. Minimalist Obsidian Base Gradient (deeper & purer dark as depth increases)
+  // 1. Luminous Cosmic-Twilight Base Gradient (noticeably brighter in early Strata I–II
+  // before deepening into abyssal obsidian as the eldritch jaws awaken in Strata III–V)
   const baseGrad = ctx.createRadialGradient(
     cx + parallaxX * 0.4,
     cy + parallaxY * 0.4,
     30,
     cx,
     cy,
-    WORLD_W * 0.72
+    WORLD_W * 0.78
   );
   if (tier === 1) {
-    baseGrad.addColorStop(0, '#090B15');
-    baseGrad.addColorStop(0.55, '#06070F');
-    baseGrad.addColorStop(1, '#030409');
+    baseGrad.addColorStop(0, '#182342');
+    baseGrad.addColorStop(0.54, '#101830');
+    baseGrad.addColorStop(1, '#090E1E');
   } else if (tier === 2) {
-    baseGrad.addColorStop(0, '#080915');
-    baseGrad.addColorStop(0.55, '#060610');
-    baseGrad.addColorStop(1, '#030308');
+    baseGrad.addColorStop(0, '#151B38');
+    baseGrad.addColorStop(0.54, '#0F1328');
+    baseGrad.addColorStop(1, '#080B18');
   } else if (tier === 3) {
-    baseGrad.addColorStop(0, '#060A11');
-    baseGrad.addColorStop(0.55, '#05070D');
-    baseGrad.addColorStop(1, '#020307');
+    baseGrad.addColorStop(0, '#0E1725');
+    baseGrad.addColorStop(0.55, '#0A101C');
+    baseGrad.addColorStop(1, '#050811');
   } else if (tier === 4) {
-    baseGrad.addColorStop(0, '#080612');
-    baseGrad.addColorStop(0.55, '#05040C');
-    baseGrad.addColorStop(1, '#020206');
+    baseGrad.addColorStop(0, '#120E22');
+    baseGrad.addColorStop(0.55, '#0B0917');
+    baseGrad.addColorStop(1, '#05040C');
   } else {
-    baseGrad.addColorStop(0, '#030207');
-    baseGrad.addColorStop(0.45, '#06050D');
-    baseGrad.addColorStop(1, '#020205');
+    baseGrad.addColorStop(0, '#0C0A17');
+    baseGrad.addColorStop(0.48, '#0E0B1A');
+    baseGrad.addColorStop(1, '#05040A');
   }
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
+  // 1b. Occasional Floating Nebulae & Soft Distant Starlight
+  // Brightest in Strata I–II (Depths 1–20) before the colossal jaws dominate in Strata III–V.
+  const nebulaStrength =
+    tier === 1
+      ? 1.0 - withinTier * 0.1
+      : tier === 2
+        ? 0.8 - withinTier * 0.22
+        : tier === 3
+          ? 0.44
+          : tier === 4
+            ? 0.28
+            : 0.2;
+
+  const wrapH = WORLD_H + 460;
+  const wrapW = WORLD_W + 420;
+  ctx.save();
+  for (let i = 0; i < NEBULA_PATCHES.length; i += 1) {
+    const n = NEBULA_PATCHES[i];
+    const ny = ((n.baseY + t * n.driftY + parallaxY * 0.45) % wrapH) - 230;
+    const nx =
+      (((n.baseX + t * n.driftX + parallaxX * 0.55) % wrapW) + wrapW) % wrapW - 210;
+    const pulse = 0.84 + Math.sin(t * 0.28 + n.phase) * 0.16;
+    const peakAlpha = n.alpha * nebulaStrength * pulse;
+    if (peakAlpha <= 0.008) continue;
+
+    ctx.save();
+    ctx.translate(nx, ny);
+    ctx.rotate(n.tilt + Math.sin(t * 0.08 + n.phase) * 0.06);
+    ctx.scale(1, n.ry / n.rx);
+
+    // Primary cosmic gas veil
+    const cloudGrad = ctx.createRadialGradient(0, 0, n.rx * 0.06, 0, 0, n.rx);
+    cloudGrad.addColorStop(0, `rgba(${n.accentRgb}, ${(peakAlpha * 1.15).toFixed(3)})`);
+    cloudGrad.addColorStop(0.42, `rgba(${n.primaryRgb}, ${(peakAlpha * 0.72).toFixed(3)})`);
+    cloudGrad.addColorStop(1, `rgba(${n.primaryRgb}, 0)`);
+    ctx.fillStyle = cloudGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, n.rx, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Offset wispy secondary lobe so each nebula reads as an organic drifting cloud
+    const lobeX = n.rx * 0.34;
+    const lobeY = -n.rx * 0.18;
+    const lobeR = n.rx * 0.64;
+    const lobeGrad = ctx.createRadialGradient(lobeX, lobeY, 6, lobeX, lobeY, lobeR);
+    lobeGrad.addColorStop(0, `rgba(${n.accentRgb}, ${(peakAlpha * 0.85).toFixed(3)})`);
+    lobeGrad.addColorStop(0.55, `rgba(${n.primaryRgb}, ${(peakAlpha * 0.35).toFixed(3)})`);
+    lobeGrad.addColorStop(1, `rgba(${n.primaryRgb}, 0)`);
+    ctx.fillStyle = lobeGrad;
+    ctx.beginPath();
+    ctx.arc(lobeX, lobeY, lobeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Sparse soft distant starlight pinpoints drifting slowly through the nebula field
+  const starAlphaScale = Math.min(1, nebulaStrength * 1.15);
+  for (let i = 0; i < COSMIC_DUST_STARS.length; i += 1) {
+    const s = COSMIC_DUST_STARS[i];
+    const sy = (s.y + t * s.speed + parallaxY * 0.25 + WORLD_H) % WORLD_H;
+    const sx = (s.x + parallaxX * 0.25 + WORLD_W) % WORLD_W;
+    const twinkle = 0.55 + Math.sin(t * 1.4 + s.phase) * 0.45;
+    const a = (0.16 + twinkle * 0.28) * starAlphaScale;
+    ctx.fillStyle = s.warm
+      ? `rgba(244, 224, 178, ${a.toFixed(3)})`
+      : `rgba(196, 218, 252, ${a.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
   // Subtle tier-tinted rim accent RGB (stays cool, ghostly, desaturated — never neon slop)
   const lineRgb =
     tier === 1
-      ? '148, 163, 214' // faint cool slate-indigo
+      ? '156, 178, 232' // faint luminous astral-indigo
       : tier === 2
-        ? '167, 152, 232' // spectral twilight lavender
+        ? '174, 162, 238' // spectral twilight lavender
         : tier === 3
-          ? '138, 198, 196' // abyssal bone-teal
+          ? '146, 206, 204' // abyssal bone-teal
           : tier === 4
-            ? '196, 148, 224' // pale sanctum amethyst
-            : '216, 178, 108'; // tarnished eclipse bone-gold
+            ? '198, 152, 226' // pale sanctum amethyst
+            : '220, 184, 114'; // tarnished eclipse bone-gold
 
   const irisRgb =
     tier === 5
@@ -292,7 +469,7 @@ export function renderEndlessDarkArenaBackdrop(
 
   // Ultra-faint minimalist aviation chart hairlines (very quiet so ink contours lead)
   ctx.save();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.024)';
+  ctx.strokeStyle = 'rgba(164, 184, 218, 0.036)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 160; x < WORLD_W; x += 160) {

@@ -163,6 +163,13 @@ export interface PlayerBullet {
   hitEnemyIds: number[];
 }
 
+export interface EvictedZoneExpirePayload {
+  x: number;
+  y: number;
+  expireTriggers: TriggerBinding[];
+  expireAimAngle: number;
+}
+
 export interface FireZone {
   active: boolean;
   x: number;
@@ -173,6 +180,8 @@ export interface FireZone {
   duration: number;
   overcharged: boolean;
   seed: number;
+  expireTriggers: TriggerBinding[];
+  expireAimAngle: number;
 }
 
 export interface VortexZone {
@@ -188,6 +197,8 @@ export interface VortexZone {
   tickAccum: number;
   overcharged: boolean;
   seed: number;
+  expireTriggers: TriggerBinding[];
+  expireAimAngle: number;
 }
 
 export interface ArcBolt {
@@ -261,6 +272,8 @@ export type EnemyKind =
   | 'void_sphynx'
   | 'void_maine_coon'
   | 'void_tuxedo'
+  | 'eldritch_mawcat'
+  | 'eldritch_ocular'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
@@ -441,6 +454,9 @@ export interface EnemyUnit {
   phase: 1 | 2 | 3;
   spiralAngle: number;
   orbitDir: number;
+  orbitCenterX?: number;
+  orbitCenterY?: number;
+  orbitAngle?: number;
   targetX: number;
   targetY: number;
   scoreValue: number;
@@ -932,6 +948,8 @@ export function createInitialWorldState(): EngineWorldState {
       duration: 2.8,
       overcharged: false,
       seed: i * 1.37,
+      expireTriggers: [],
+      expireAimAngle: -Math.PI / 2,
     });
   }
 
@@ -950,6 +968,8 @@ export function createInitialWorldState(): EngineWorldState {
       tickAccum: 0,
       overcharged: false,
       seed: i * 1.91,
+      expireTriggers: [],
+      expireAimAngle: -Math.PI / 2,
     });
   }
 
@@ -1206,8 +1226,14 @@ export function clearWorldPools(world: EngineWorldState): void {
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) world.enemyBullets[i].active = false;
   for (let i = 0; i < PARTICLE_CAP; i += 1) world.particles[i].active = false;
   for (let i = 0; i < FLOATING_TEXT_CAP; i += 1) world.floatingTexts[i].active = false;
-  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) world.fireZones[i].active = false;
-  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) world.vortexZones[i].active = false;
+  for (let i = 0; i < MAX_FIRE_ZONES; i += 1) {
+    world.fireZones[i].active = false;
+    world.fireZones[i].expireTriggers = [];
+  }
+  for (let i = 0; i < MAX_VORTEX_ZONES; i += 1) {
+    world.vortexZones[i].active = false;
+    world.vortexZones[i].expireTriggers = [];
+  }
   for (let i = 0; i < MAX_ARC_BOLTS; i += 1) world.arcBolts[i].active = false;
   for (let i = 0; i < MAX_BLAST_RINGS; i += 1) world.blastRings[i].active = false;
   world.activePlayerBulletCount = 0;
@@ -1466,8 +1492,10 @@ export function spawnFireZone(
   radius: number,
   dps: number,
   duration: number,
-  overcharged: boolean
-): void {
+  overcharged: boolean,
+  expireTriggers: TriggerBinding[] = [],
+  expireAimAngle = -Math.PI / 2
+): EvictedZoneExpirePayload | null {
   let slot: FireZone | null = null;
   let oldestIdx = 0;
   let oldestAge = -1;
@@ -1484,8 +1512,17 @@ export function spawnFireZone(
     }
   }
 
+  let evicted: EvictedZoneExpirePayload | null = null;
   if (!slot) {
     slot = world.fireZones[oldestIdx];
+    if (slot.active && slot.expireTriggers.length > 0) {
+      evicted = {
+        x: slot.x,
+        y: slot.y,
+        expireTriggers: slot.expireTriggers,
+        expireAimAngle: slot.expireAimAngle,
+      };
+    }
   }
 
   slot.active = true;
@@ -1497,6 +1534,9 @@ export function spawnFireZone(
   slot.duration = duration;
   slot.overcharged = overcharged;
   slot.seed = Math.random() * 100;
+  slot.expireTriggers = expireTriggers;
+  slot.expireAimAngle = expireAimAngle;
+  return evicted;
 }
 
 export function spawnVortexZone(
@@ -1508,8 +1548,10 @@ export function spawnVortexZone(
   pullSpeed: number,
   bossBonusMult: number,
   duration: number,
-  overcharged: boolean
-): void {
+  overcharged: boolean,
+  expireTriggers: TriggerBinding[] = [],
+  expireAimAngle = -Math.PI / 2
+): EvictedZoneExpirePayload | null {
   let slot: VortexZone | null = null;
   let oldestIdx = 0;
   let oldestAge = -1;
@@ -1526,8 +1568,17 @@ export function spawnVortexZone(
     }
   }
 
+  let evicted: EvictedZoneExpirePayload | null = null;
   if (!slot) {
     slot = world.vortexZones[oldestIdx];
+    if (slot.active && slot.expireTriggers.length > 0) {
+      evicted = {
+        x: slot.x,
+        y: slot.y,
+        expireTriggers: slot.expireTriggers,
+        expireAimAngle: slot.expireAimAngle,
+      };
+    }
   }
 
   slot.active = true;
@@ -1542,6 +1593,9 @@ export function spawnVortexZone(
   slot.tickAccum = 0;
   slot.overcharged = overcharged;
   slot.seed = Math.random() * 100;
+  slot.expireTriggers = expireTriggers;
+  slot.expireAimAngle = expireAimAngle;
+  return evicted;
 }
 
 export function spawnArcBolt(

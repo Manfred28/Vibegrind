@@ -72,9 +72,9 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`) *(Shipped — The Endless Dark)*
 - **Status**: Shipped in *The Endless Dark* (Depth 15+ fixed Tier-2 guest packs): T2 Iron-Maw Gargoyles fire faster hooks with a tighter telegraph window and snappier reel-in while keeping base Act 4 hooks approachable.
 
-### Bespoke Tier-2 Void-Corrupted Silhouette Redraws *(Planned Visual Upgrade)*
-- **Goal**: Replace shared T1 base silhouettes (currently distinguished by Void-Touched amethyst eclipse halos, orbiting motes, and Void attack mutations) with bespoke hand-painted Void-corrupted gouache redraws for T2 mobs and Lv-5 T2 Endless Dark bosses.
-- **Scope**: Prioritize the 4 T2 Act Bosses first (Void-Touched Baron, Arachne, Ignis, Purr-dition), followed by the highest-frequency T2 guest mob packs.
+### Bespoke Tier-2 Void-Corrupted Silhouette Redraws *(Wave 1 Shipped — Eclipse Obsidian & Gold Overhaul)*
+- **Shipped**: Eliminated the uniform purple corona glow across all T2 units in favor of sleek opposing tarnished-gold astrolabe arcs and an Eclipse Obsidian & Kintsugi Gold palette that preserves original breed markings (`sprites.ts`, `entitiesRenderer.ts`). Shipped bespoke hand-painted gouache T2 redraws (`t2Src`) for **Eclipse Baron Dreadnought** (`boss_zeppelin`), **Eclipse Tabby Scout** (`tabby_scout`), **Eclipse Skitter-Cat** (`spider_skitter`), and **Eclipse Iron-Maw Gargoyle** (`hell_gargoyle`).
+- **Remaining Scope**: Paint bespoke Eclipse gouache redraws for the remaining 3 T2 Act Bosses (`boss_arachne`, `boss_ignis`, `boss_purrdition`) and secondary T2 guest mob packs.
 
 ### Genuine Swarm Enemy Type *(Design Exploration)*
 - **Goal**: Introduce true low-HP, high-headcount swarm formations (e.g., 10–16 fragile clockwork/void drones) that explicitly pressure pure single-target weapon chains and reward Piercing, AoE, Chain Lightning, and Sweep setups.

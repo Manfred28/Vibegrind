@@ -62,6 +62,8 @@ export type EnemyAttackKind =
   | 'void_orb'
   | 'void_lance'
   | 'void_well'
+  | 'eldritch_jaw'
+  | 'eldritch_gaze'
   | 'nyx_volley'
   | 'nyx_beam'
   | 'nyx_heavy'
@@ -222,6 +224,18 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   void_well: {
     baseDamage: 30,
     baseAccuracy: 410,
+    isHeavy: true,
+    isBoss: false,
+  },
+  eldritch_jaw: {
+    baseDamage: 21,
+    baseAccuracy: 455,
+    isHeavy: false,
+    isBoss: false,
+  },
+  eldritch_gaze: {
+    baseDamage: 28,
+    baseAccuracy: 495,
     isHeavy: true,
     isBoss: false,
   },

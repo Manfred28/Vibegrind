@@ -46,6 +46,8 @@ export type UnitSpriteKey =
   | 'void_sphynx'
   | 'void_maine_coon'
   | 'void_tuxedo'
+  | 'eldritch_mawcat'
+  | 'eldritch_ocular'
   | 'boss_nyx_void'
   | 'loot_weapon'
   | 'loot_module'
@@ -91,7 +93,7 @@ export interface SpriteAtlas {
 
 const UNIT_SPRITE_MANIFEST: Record<
   UnitSpriteKey,
-  { src: string; maxDim: number; pivotX: number; pivotY: number }
+  { src: string; t2Src?: string; maxDim: number; pivotX: number; pivotY: number }
 > = {
   player_barnaby: {
     src: './src/assets/images/dog_barnaby_player_1795831769523.jpg',
@@ -101,6 +103,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   tabby_scout: {
     src: './src/assets/images/cat_tabby_scout_1795831762437.jpg',
+    t2Src: './src/assets/images/t2_tabby_scout_1796571907509.jpg',
     maxDim: 256,
     pivotX: 0.5,
     pivotY: 0.57,
@@ -131,12 +134,14 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
+    t2Src: './src/assets/images/t2_boss_zeppelin_1796571906209.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   spider_skitter: {
     src: './src/assets/images/spider_skitter_cat_1795944669194.jpg',
+    t2Src: './src/assets/images/t2_spider_skitter_1796571910129.jpg',
     maxDim: 256,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -191,6 +196,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   hell_gargoyle: {
     src: './src/assets/images/hell_gargoyle_v2_1796156394097.jpg',
+    t2Src: './src/assets/images/t2_hell_gargoyle_1796571909094.jpg',
     maxDim: 300,
     pivotX: 0.5,
     pivotY: 0.54,
@@ -224,6 +230,18 @@ const UNIT_SPRITE_MANIFEST: Record<
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.52,
+  },
+  eldritch_mawcat: {
+    src: './src/assets/images/eldritch_mawcat_1796571903225.jpg',
+    maxDim: 296,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  eldritch_ocular: {
+    src: './src/assets/images/eldritch_ocular_1796571905102.jpg',
+    maxDim: 296,
+    pivotX: 0.5,
+    pivotY: 0.54,
   },
   boss_nyx_void: {
     src: './src/assets/images/boss_nyx_void_1796389383236.jpg',
@@ -290,14 +308,13 @@ function makeRectCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderi
  * illustration, applies anti-aliased edge feathering + green spill suppression, tight-crops
  * the silhouette, and pre-bakes a matching pure-white hit-flash silhouette canvas.
  */
-function processChromaKeySprite(
+function chromaKeyToTrimmedCanvas(
   img: HTMLImageElement,
-  maxDim: number,
-  target: UnitSpriteAsset
-): void {
+  maxDim: number
+): { trimmed: HTMLCanvasElement; width: number; height: number } | null {
   const srcW = img.naturalWidth || img.width;
   const srcH = img.naturalHeight || img.height;
-  if (!srcW || !srcH) return;
+  if (!srcW || !srcH) return null;
 
   const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
   const w = Math.max(1, Math.round(srcW * scale));
@@ -324,10 +341,8 @@ function processChromaKeySprite(
     } else if (greenExcess > 16) {
       const t = (greenExcess - 16) / 50;
       data[i + 3] = Math.round(255 * (1 - t));
-      // Remove green spill from semi-transparent edge pixels
       data[i + 1] = Math.min(g, maxRB);
     } else if (greenExcess > 5) {
-      // Gently neutralize any faint green bounce on dark ink outlines
       data[i + 1] = Math.min(g, maxRB + 3);
     }
   }
@@ -350,7 +365,6 @@ function processChromaKeySprite(
       if (x > maxX) maxX = x;
       if (y > maxY) maxY = y;
 
-      // Check 4-neighbors for transparent background to kill any residual green fringe
       const touchesBg =
         (x > 0 && data[(idx - 4) + 3] < 48) ||
         (x < w - 1 && data[(idx + 4) + 3] < 48) ||
@@ -368,7 +382,7 @@ function processChromaKeySprite(
     }
   }
 
-  if (maxX <= minX || maxY <= minY) return;
+  if (maxX <= minX || maxY <= minY) return null;
 
   workCtx.putImageData(imageData, 0, 0);
 
@@ -380,6 +394,17 @@ function processChromaKeySprite(
 
   const [trimmed, trimCtx] = makeRectCanvas(cropW, cropH);
   trimCtx.drawImage(workCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  return { trimmed, width: cropW, height: cropH };
+}
+
+function processChromaKeySprite(
+  img: HTMLImageElement,
+  maxDim: number,
+  target: UnitSpriteAsset
+): void {
+  const result = chromaKeyToTrimmedCanvas(img, maxDim);
+  if (!result) return;
+  const { trimmed, width: cropW, height: cropH } = result;
 
   // Pre-bake pure white hit-flash silhouette canvas (zero runtime composite cost)
   const [flashCanvas, flashCtx] = makeRectCanvas(cropW, cropH);
@@ -389,42 +414,56 @@ function processChromaKeySprite(
   flashCtx.fillRect(0, 0, cropW, cropH);
   flashCtx.globalCompositeOperation = 'source-over';
 
-  // Pre-bake Void-Touched T2 palette canvas (obsidian-indigo shadow + amethyst midtone + pale orchid rim)
-  const [voidCanvas, voidCtx] = makeRectCanvas(cropW, cropH);
-  voidCtx.drawImage(trimmed, 0, 0);
-  const voidImg = voidCtx.getImageData(0, 0, cropW, cropH);
-  const vd = voidImg.data;
-  for (let i = 0; i < vd.length; i += 4) {
-    if (vd[i + 3] === 0) continue;
-    const r = vd[i];
-    const g = vd[i + 1];
-    const b = vd[i + 2];
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    // Two-stop amethyst-eclipse ramp preserving crisp ink lines and bright eye/highlight contrast
-    let tr: number;
-    let tg: number;
-    let tb: number;
-    if (lum < 0.5) {
-      const k = lum * 2;
-      tr = 18 + k * 116; // #120A24 -> #8638E5
-      tg = 10 + k * 46;
-      tb = 36 + k * 193;
-    } else {
-      const k = (lum - 0.5) * 2;
-      tr = 134 + k * 112; // #8638E5 -> #F6D8FF
-      tg = 56 + k * 160;
-      tb = 229 + k * 26;
+  // Pre-bake Eclipse Obsidian & Tarnished Gold/Ivory T2 palette (unless a bespoke t2Src already loaded).
+  // Preserves breed markings & ink contrast instead of washing the whole sprite in flat purple.
+  if (!target.voidTouched) {
+    const [voidCanvas, voidCtx] = makeRectCanvas(cropW, cropH);
+    voidCtx.drawImage(trimmed, 0, 0);
+    const voidImg = voidCtx.getImageData(0, 0, cropW, cropH);
+    const vd = voidImg.data;
+    for (let i = 0; i < vd.length; i += 4) {
+      if (vd[i + 3] === 0) continue;
+      const r = vd[i];
+      const g = vd[i + 1];
+      const b = vd[i + 2];
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+      let tr: number;
+      let tg: number;
+      let tb: number;
+      if (lum < 0.42) {
+        // Matte obsidian-charcoal & cool slate shadows (#0E1119 -> #2E3446)
+        const k = lum / 0.42;
+        tr = 14 + k * 32;
+        tg = 17 + k * 35;
+        tb = 25 + k * 45;
+      } else if (lum < 0.72) {
+        // Tarnished bronze-slate midtones (#2E3446 -> #9C8862)
+        const k = (lum - 0.42) / 0.30;
+        tr = 46 + k * 110;
+        tg = 52 + k * 84;
+        tb = 70 + k * 28;
+      } else {
+        // Gleaming pale bone-gold & ivory highlights for eyes, rivets & trim (#9C8862 -> #FBF1D4)
+        const k = (lum - 0.72) / 0.28;
+        tr = 156 + k * 95;
+        tg = 136 + k * 105;
+        tb = 98 + k * 114;
+      }
+
+      // Preserve 44% of original hue/markings in midtones, 62% Eclipse Obsidian/Gold treatment overall
+      const keepOrig = lum > 0.68 ? 0.32 : 0.42;
+      const mix = 1 - keepOrig;
+      vd[i] = Math.min(255, Math.round(r * keepOrig + tr * mix));
+      vd[i + 1] = Math.min(255, Math.round(g * keepOrig + tg * mix));
+      vd[i + 2] = Math.min(255, Math.round(b * keepOrig + tb * mix));
     }
-    // Blend 72% Void-Touched palette + 28% original value to preserve markings & brass trim readability
-    vd[i] = Math.min(255, Math.round(r * 0.28 + tr * 0.72));
-    vd[i + 1] = Math.min(255, Math.round(g * 0.24 + tg * 0.76));
-    vd[i + 2] = Math.min(255, Math.round(b * 0.30 + tb * 0.70));
+    voidCtx.putImageData(voidImg, 0, 0);
+    target.voidTouched = voidCanvas;
   }
-  voidCtx.putImageData(voidImg, 0, 0);
 
   target.canvas = trimmed;
   target.hitFlash = flashCanvas;
-  target.voidTouched = voidCanvas;
   target.width = cropW;
   target.height = cropH;
   target.ready = true;
@@ -459,6 +498,22 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
       }
     };
     img.src = spec.src;
+
+    if (spec.t2Src) {
+      const t2Img = new Image();
+      t2Img.decoding = 'async';
+      t2Img.onload = () => {
+        try {
+          const res = chromaKeyToTrimmedCanvas(t2Img, spec.maxDim);
+          if (res) {
+            asset.voidTouched = res.trimmed;
+          }
+        } catch {
+          // Retain procedural Eclipse Obsidian fallback if blocked
+        }
+      };
+      t2Img.src = spec.t2Src;
+    }
   }
 
   return units;

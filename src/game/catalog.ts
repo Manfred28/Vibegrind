@@ -511,7 +511,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On Expire',
     shortCode: 'EXP→',
-    summary: 'Casts next shot on Expire/Blast (1.18×)',
+    summary: 'Casts next shot when Shot or AoE Zone expires (1.18×)',
     cooldownDelta: 0.05,
     triggerEvent: 'onExpire',
     triggerDamageMult: 1.18,

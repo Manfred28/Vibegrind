@@ -508,6 +508,8 @@ function getBiomeFamily(
     kind === 'void_sphynx' ||
     kind === 'void_maine_coon' ||
     kind === 'void_tuxedo' ||
+    kind === 'eldritch_mawcat' ||
+    kind === 'eldritch_ocular' ||
     kind === 'boss_nyx_void'
   ) {
     return 'void';

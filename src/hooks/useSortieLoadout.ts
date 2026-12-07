@@ -9,6 +9,7 @@ import {
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  getLatestAccessibleStage,
   getNextStageConfig,
   getStageById,
   StageConfig,
@@ -346,24 +347,40 @@ export function useSortieLoadout() {
     setStageLootLog([]);
   }, []);
 
-  const recordStageClear = useCallback((stage: StageConfig, stats: RunStats) => {
-    setHasSavedCampaign(true);
-    setClearedStageIds((prev) =>
-      prev.includes(stage.id) ? prev : [...prev, stage.id]
-    );
-    setTotalClears((prev) => prev + 1);
-    setTotalKills((prev) => prev + stats.kills);
+  const recordStageClear = useCallback(
+    (stage: StageConfig, stats: RunStats) => {
+      setHasSavedCampaign(true);
+      const nextCleared = clearedStageIds.includes(stage.id)
+        ? clearedStageIds
+        : [...clearedStageIds, stage.id];
+      setClearedStageIds((prev) =>
+        prev.includes(stage.id) ? prev : [...prev, stage.id]
+      );
+      setTotalClears((prev) => prev + 1);
+      setTotalKills((prev) => prev + stats.kills);
 
-    if (stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4) {
-      setHighestUnlockedAct((prev) => Math.max(prev, Math.min(4, stage.actNumber + 1)));
-    }
+      const nextHighestAct =
+        stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4
+          ? Math.max(highestUnlockedAct, Math.min(4, stage.actNumber + 1))
+          : highestUnlockedAct;
+      if (stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4) {
+        setHighestUnlockedAct((prev) =>
+          Math.max(prev, Math.min(4, stage.actNumber + 1))
+        );
+      }
 
-    const nextStage = getNextStageConfig(stage);
-    if (!nextStage.isEndlessDark) {
-      setSelectedAct(Math.max(1, Math.min(4, nextStage.actNumber)));
-    }
-    setSelectedStageId(nextStage.id);
-  }, []);
+      // After clearing a Bounty (which may sit on an earlier Act stage), jump straight
+      // back to the player's latest unlocked frontier map instead of the stage right after the bounty.
+      const nextStage = stats.bountyOutcome
+        ? getLatestAccessibleStage(nextHighestAct, nextCleared)
+        : getNextStageConfig(stage);
+      if (!nextStage.isEndlessDark) {
+        setSelectedAct(Math.max(1, Math.min(4, nextStage.actNumber)));
+      }
+      setSelectedStageId(nextStage.id);
+    },
+    [clearedStageIds, highestUnlockedAct]
+  );
 
   const resetCampaign = useCallback(() => {
     clearCampaignSave();

@@ -19,6 +19,8 @@ export type EnemyArchetypeKind =
   | 'void_sphynx'
   | 'void_maine_coon'
   | 'void_tuxedo'
+  | 'eldritch_mawcat'
+  | 'eldritch_ocular'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
@@ -152,6 +154,8 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   void_sphynx: 80,
   void_maine_coon: 152,
   void_tuxedo: 106,
+  eldritch_mawcat: 118,
+  eldritch_ocular: 102,
   treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
   boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
@@ -381,6 +385,8 @@ export const ENEMY_DROP_RATES = {
   void_sphynx: 0.032,
   void_maine_coon: 0.038,
   void_tuxedo: 0.034,
+  eldritch_mawcat: 0.036,
+  eldritch_ocular: 0.036,
   elite: 0.17,
   miniboss_primary: 1.0,
   boss_primary: 1.0,

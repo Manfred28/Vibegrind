@@ -351,6 +351,37 @@ function fireExpireTriggers(
   }
 }
 
+function fireZoneExpireTriggers(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  fallbackAngle: number,
+  triggers: TriggerBinding[],
+  ringHex: string,
+  ringRadius: number
+): void {
+  if (triggers.length === 0) return;
+  // Aim toward the nearest living enemy (ideal right after Magneto-Snare pulls a pack into the center)
+  let aim = fallbackAngle;
+  let bestDist2 = Infinity;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const e = world.enemies[i];
+    if (e.hp <= 0) continue;
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDist2) {
+      bestDist2 = d2;
+      aim = d2 > 4 ? Math.atan2(dy, dx) : fallbackAngle;
+    }
+  }
+  for (const trig of triggers) {
+    fireTriggerPayload(world, trig, x, y, aim, -1);
+  }
+  spawnBlastRing(world, x, y, ringRadius, ringHex, true);
+  spawnExplosionParticles(world, x, y, ringHex, 9);
+}
+
 function fireBounceTriggers(
   world: EngineWorldState,
   b: PlayerBullet,
@@ -815,15 +846,36 @@ function detonateNapalmCanister(
   // Thermal Overpressure amplifies Napalm Fire Zone DPS directly (making fire zones scale with OVP!)
   const zoneThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.75 : 1;
   const zoneDps = Math.max(4, b.damage * b.zoneDpsMult * zoneThermalMult);
-  spawnFireZone(
+  // Hand off On-Expire triggers to the lingering Fire Zone so On-Expire fires when the AoE burns out
+  const deferredExpire =
+    !b.isShrapnel && !b.expireFired
+      ? b.triggers.filter((t) => t.event === 'onExpire')
+      : [];
+  if (deferredExpire.length > 0) {
+    b.expireFired = true;
+  }
+  const evicted = spawnFireZone(
     world,
     b.x,
     b.y,
     b.zoneRadius,
     zoneDps,
     b.zoneDuration,
-    b.overchargeLevel > 0
+    b.overchargeLevel > 0,
+    deferredExpire,
+    b.angle
   );
+  if (evicted) {
+    fireZoneExpireTriggers(
+      world,
+      evicted.x,
+      evicted.y,
+      evicted.expireAimAngle,
+      evicted.expireTriggers,
+      '#FB923C',
+      46
+    );
+  }
   spawnBlastRing(world, b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true);
   spawnExplosionParticles(world, b.x, b.y, '#FB923C', 10);
   soundEngine.playNapalmIgnite();
@@ -889,7 +941,15 @@ function deployMagnetoVortex(
   }
 
   const vortexDps = Math.max(4, b.damage * Math.max(0.5, b.vortexDpsMult));
-  spawnVortexZone(
+  // Transfer On-Expire triggers to the Gravity Well so On-Expire triggers when the Vortex AoE collapses
+  const deferredExpire =
+    !b.isShrapnel && !b.expireFired
+      ? b.triggers.filter((t) => t.event === 'onExpire')
+      : [];
+  if (deferredExpire.length > 0) {
+    b.expireFired = true;
+  }
+  const evicted = spawnVortexZone(
     world,
     b.x,
     b.y,
@@ -898,8 +958,21 @@ function deployMagnetoVortex(
     b.vortexPullSpeed,
     b.vortexBossBonusMult,
     b.vortexDuration,
-    b.overchargeLevel > 0
+    b.overchargeLevel > 0,
+    deferredExpire,
+    b.angle
   );
+  if (evicted) {
+    fireZoneExpireTriggers(
+      world,
+      evicted.x,
+      evicted.y,
+      evicted.expireAimAngle,
+      evicted.expireTriggers,
+      '#38BDF8',
+      50
+    );
+  }
   spawnBlastRing(world, b.x, b.y, b.vortexRadius * 0.88, '#38BDF8', true);
   spawnExplosionParticles(world, b.x, b.y, '#7DD3FC', 10);
   soundEngine.playTriggerCascade(Math.min(3, b.depth + 1));
@@ -1711,6 +1784,19 @@ export function updateFireZonesAndStatus(
     z.age += dt;
     if (z.age >= z.duration) {
       z.active = false;
+      if (z.expireTriggers.length > 0) {
+        const pending = z.expireTriggers;
+        z.expireTriggers = [];
+        fireZoneExpireTriggers(
+          world,
+          z.x,
+          z.y,
+          z.expireAimAngle,
+          pending,
+          '#FB923C',
+          z.radius * 0.68
+        );
+      }
       continue;
     }
     anyActiveZone = true;
@@ -1741,6 +1827,19 @@ export function updateFireZonesAndStatus(
     vz.age += dt;
     if (vz.age >= vz.duration) {
       vz.active = false;
+      if (vz.expireTriggers.length > 0) {
+        const pending = vz.expireTriggers;
+        vz.expireTriggers = [];
+        fireZoneExpireTriggers(
+          world,
+          vz.x,
+          vz.y,
+          vz.expireAimAngle,
+          pending,
+          '#38BDF8',
+          vz.radius * 0.78
+        );
+      }
       continue;
     }
     anyActiveVortex = true;
@@ -1772,7 +1871,8 @@ export function updateFireZonesAndStatus(
         e.kind === 'boss_zeppelin' ||
         e.kind === 'boss_arachne' ||
         e.kind === 'boss_ignis' ||
-        e.kind === 'boss_purrdition'
+        e.kind === 'boss_purrdition' ||
+        e.kind === 'boss_nyx_void'
       ) {
         continue;
       }
@@ -1814,7 +1914,8 @@ export function updateFireZonesAndStatus(
             e.kind === 'boss_zeppelin' ||
             e.kind === 'boss_arachne' ||
             e.kind === 'boss_ignis' ||
-            e.kind === 'boss_purrdition';
+            e.kind === 'boss_purrdition' ||
+            e.kind === 'boss_nyx_void';
           const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
           const d = vz.dps * bossMult;
           if (d >= top1) {

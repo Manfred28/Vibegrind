@@ -1,6 +1,7 @@
 import { ChevronDown, Lock, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
+import { compileCastPlan } from '../game/chainCompiler';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -164,12 +165,23 @@ export function HangarModal({
   );
   const [activeOrbId, setActiveOrbId] = useState<CraftOrbId | null>(null);
   const [craftFeedback, setCraftFeedback] = useState<CraftFeedback | null>(null);
+  const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeOrbId && ((craftOrbs[activeOrbId] ?? 0) <= 0 || readOnly || activeBay !== 'ordnance')) {
       setActiveOrbId(null);
     }
   }, [activeBay, activeOrbId, craftOrbs, readOnly]);
+
+  useEffect(() => {
+    if (!inspectedWeaponId) return;
+    const stillExists = weapons.some(
+      (w) => w.id === inspectedWeaponId && w.id !== equippedWeapon.id
+    );
+    if (!stillExists || activeBay !== 'ordnance') {
+      setInspectedWeaponId(null);
+    }
+  }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
   useEffect(() => {
     if (!activeOrbId) return;
@@ -245,10 +257,18 @@ export function HangarModal({
   };
 
   const handleSelectWeapon = (weaponId: string) => {
+    setInspectedWeaponId(null);
     setSelectedSlot(null);
     setSelectedCargoId(null);
     setPinnedInspectModule(null);
     onSelectWeapon(weaponId);
+  };
+
+  const handleInspectWeapon = (weaponId: string | null) => {
+    setInspectedWeaponId(weaponId);
+    setSelectedSlot(null);
+    setSelectedCargoId(null);
+    setPinnedInspectModule(null);
   };
 
   const handleScrapModule = (moduleId: string) => {
@@ -261,12 +281,47 @@ export function HangarModal({
     onScrapModule(moduleId);
   };
 
+  const inspectedWeapon = useMemo(
+    () =>
+      inspectedWeaponId && inspectedWeaponId !== equippedWeapon.id
+        ? weapons.find((w) => w.id === inspectedWeaponId) ?? null
+        : null,
+    [equippedWeapon.id, inspectedWeaponId, weapons]
+  );
+
+  const inspectionPreview = useMemo(() => {
+    if (!inspectedWeapon) return null;
+    const previewOpen: Record<number, ModuleItem | null> = {};
+    let overflowCount = 0;
+    for (const [key, mod] of Object.entries(openSlots)) {
+      if (!mod) continue;
+      const idx = Number(key);
+      if (idx < inspectedWeapon.totalSlots && !inspectedWeapon.lockedSlots[idx]) {
+        previewOpen[idx] = mod;
+      } else {
+        overflowCount += 1;
+      }
+    }
+    const previewPlan = compileCastPlan(inspectedWeapon, previewOpen);
+    return {
+      weapon: inspectedWeapon,
+      openSlots: previewOpen,
+      castPlan: previewPlan,
+      overflowCount,
+    };
+  }, [inspectedWeapon, openSlots]);
+
+  const activeBenchWeapon = inspectionPreview ? inspectionPreview.weapon : equippedWeapon;
+  const activeBenchOpenSlots = inspectionPreview ? inspectionPreview.openSlots : openSlots;
+  const activeBenchCastPlan = inspectionPreview ? inspectionPreview.castPlan : castPlan;
+  const benchReadOnly = readOnly || Boolean(inspectionPreview);
+
   const handleSlotClick = (slotIndex: number) => {
     const slotted =
-      equippedWeapon.lockedSlots[slotIndex] ?? openSlots[slotIndex] ?? null;
+      activeBenchWeapon.lockedSlots[slotIndex] ?? activeBenchOpenSlots[slotIndex] ?? null;
     setPinnedInspectModule(slotted);
 
-    if (readOnly) return;
+    if (benchReadOnly) return;
     if (equippedWeapon.lockedSlots[slotIndex]) {
       setSelectedSlot(null);
       setSelectedCargoId(null);
@@ -333,7 +388,7 @@ export function HangarModal({
     (selectedCargoId
       ? cargo.find((m) => m.id === selectedCargoId) ?? null
       : selectedSlot !== null
-        ? (equippedWeapon.lockedSlots[selectedSlot] ?? openSlots[selectedSlot] ?? null)
+        ? (activeBenchWeapon.lockedSlots[selectedSlot] ?? activeBenchOpenSlots[selectedSlot] ?? null)
         : pinnedInspectModule);
 
   const defenseCargoCount = cubeCargo.length;
@@ -343,8 +398,14 @@ export function HangarModal({
     Math.max(1, Math.round(((Math.max(1, areaLevel) - 1) % 10) / 3) + 1)
   ) as 1 | 2 | 3 | 4;
   const actEval = useMemo(
-    () => evaluateBuildForAct(castPlan, equippedWeapon, effectiveAct, effectiveStageIndex),
-    [castPlan, equippedWeapon, effectiveAct, effectiveStageIndex]
+    () =>
+      evaluateBuildForAct(
+        activeBenchCastPlan,
+        activeBenchWeapon,
+        effectiveAct,
+        effectiveStageIndex
+      ),
+    [activeBenchCastPlan, activeBenchWeapon, effectiveAct, effectiveStageIndex]
   );
 
   // Interactive click-to-advance Ordnance tutorial target computation
@@ -647,6 +708,7 @@ export function HangarModal({
                 onDismissOrbTutorial={onDismissOrbTutorial}
                 onSelectOrb={(orbId) => {
                   setActiveOrbId(orbId);
+                  if (orbId) setInspectedWeaponId(null);
                   setSelectedSlot(null);
                   setSelectedCargoId(null);
                   if (orbId) setCraftFeedback(null);
@@ -658,23 +720,36 @@ export function HangarModal({
               <WeaponChassisRack
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}
+                inspectedWeaponId={inspectedWeaponId}
                 readOnly={readOnly}
                 activeOrbId={activeOrbId}
-                onSelectWeapon={handleSelectWeapon}
+                onInspectWeapon={handleInspectWeapon}
+                onEquipWeapon={handleSelectWeapon}
                 onApplyOrbToWeapon={handleApplyOrbToWeapon}
                 onScrapWeapon={onScrapWeapon}
               />
 
               <OrdnanceChainBench
-                equippedWeapon={equippedWeapon}
-                openSlots={openSlots}
-                castPlan={castPlan}
+                equippedWeapon={activeBenchWeapon}
+                openSlots={activeBenchOpenSlots}
+                castPlan={activeBenchCastPlan}
                 actEval={actEval}
-                readOnly={readOnly}
+                readOnly={benchReadOnly}
+                isInspectingPreview={Boolean(inspectionPreview)}
+                previewOverflowCount={inspectionPreview?.overflowCount ?? 0}
+                canEquipInspected={!readOnly && Boolean(inspectionPreview)}
+                onEquipInspectedWeapon={
+                  inspectionPreview
+                    ? () => handleSelectWeapon(inspectionPreview.weapon.id)
+                    : undefined
+                }
+                onCancelInspect={() => handleInspectWeapon(null)}
                 selectedSlot={selectedSlot}
                 selectedCargoId={selectedCargoId}
                 activeOrbId={activeOrbId}
-                tutorialHighlightSlotIndex={tutorialHighlightSlotIndex}
+                tutorialHighlightSlotIndex={
+                  inspectionPreview ? null : tutorialHighlightSlotIndex
+                }
                 inspectedModule={inspectedModule}
                 onSlotClick={handleSlotClick}
                 onApplyOrbToSlot={handleApplyOrbToSlot}

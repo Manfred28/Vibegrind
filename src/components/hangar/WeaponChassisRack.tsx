@@ -1,6 +1,7 @@
+import { Eye, Lock } from 'lucide-react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
 import { validateOrbOnWeapon } from '../../game/craftOrbs';
-import { CraftOrbId, RARITY_META, WeaponItem } from '../../game/types';
+import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
@@ -9,9 +10,11 @@ import { WeaponIcon } from './WeaponIcon';
 interface WeaponChassisRackProps {
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
+  inspectedWeaponId: string | null;
   readOnly: boolean;
   activeOrbId?: CraftOrbId | null;
-  onSelectWeapon: (weaponId: string) => void;
+  onInspectWeapon: (weaponId: string | null) => void;
+  onEquipWeapon: (weaponId: string) => void;
   onApplyOrbToWeapon?: (weaponId: string) => void;
   onScrapWeapon?: (weaponId: string) => void;
 }
@@ -19,13 +22,20 @@ interface WeaponChassisRackProps {
 export function WeaponChassisRack({
   weapons,
   equippedWeapon,
+  inspectedWeaponId,
   readOnly,
   activeOrbId = null,
-  onSelectWeapon,
+  onInspectWeapon,
+  onEquipWeapon,
   onApplyOrbToWeapon,
   onScrapWeapon,
 }: WeaponChassisRackProps) {
   const isSocketTargeting = !readOnly && activeOrbId === 'add_socket';
+  const inspectedWeapon =
+    inspectedWeaponId && inspectedWeaponId !== equippedWeapon.id
+      ? weapons.find((w) => w.id === inspectedWeaponId) ?? null
+      : null;
+  const headerWeapon = inspectedWeapon ?? equippedWeapon;
 
   return (
     <section>
@@ -36,21 +46,37 @@ export function WeaponChassisRack({
           <span className="text-xs font-mono-tabular text-[#64748B]">
             {weapons.length}
           </span>
+          {weapons.length > 1 && !isSocketTargeting && (
+            <span className="hidden sm:inline text-[11px] text-[#64748B]">
+              · Click card to inspect slots without switching
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#9AA5B8]">
-          <span>{equippedWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
+          {inspectedWeapon && (
+            <span className="text-sky-300 font-semibold">Inspecting:</span>
+          )}
+          <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
           <span aria-hidden="true" className="text-[#475569]">·</span>
-          <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Atk Spd</span>
+          <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Atk Spd</span>
           <span aria-hidden="true" className="text-[#475569]">·</span>
-          <span>{equippedWeapon.baseStats.velocityMult.toFixed(2)}× Spd</span>
+          <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Spd</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {weapons.map((wpn) => {
           const isEquipped = wpn.id === equippedWeapon.id;
+          const isInspected = !isEquipped && wpn.id === inspectedWeaponId;
           const meta = RARITY_META[wpn.rarity];
-          const lockedCount = Object.keys(wpn.lockedSlots).length;
+          const lockedEntries: Array<[number, ModuleItem]> = Object.entries(
+            wpn.lockedSlots
+          )
+            .map(([k, mod]) => [Number(k), mod] as [number, ModuleItem])
+            .sort((a, b) => a[0] - b[0]);
+          const lockedCount = lockedEntries.length;
+          const openCount = Math.max(0, wpn.totalSlots - lockedCount);
+          const canEquip = !readOnly && !isSocketTargeting && !isEquipped;
           const canScrap =
             !readOnly &&
             !isSocketTargeting &&
@@ -62,26 +88,28 @@ export function WeaponChassisRack({
             : null;
           const isValidOrbTarget = Boolean(orbValidation?.valid);
 
-          const handleActivate = () => {
-            if (readOnly) return;
+          const handleCardClick = () => {
             if (isSocketTargeting && onApplyOrbToWeapon) {
               onApplyOrbToWeapon(wpn.id);
               return;
             }
-            onSelectWeapon(wpn.id);
+            if (isEquipped) {
+              onInspectWeapon(null);
+              return;
+            }
+            onInspectWeapon(isInspected ? null : wpn.id);
           };
 
           return (
             <div
               key={wpn.id}
               role="button"
-              tabIndex={readOnly ? -1 : 0}
-              aria-disabled={readOnly}
-              onClick={handleActivate}
+              tabIndex={0}
+              onClick={handleCardClick}
               onKeyDown={(e) => {
-                if (!readOnly && (e.key === 'Enter' || e.key === ' ')) {
+                if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  handleActivate();
+                  handleCardClick();
                 }
               }}
               className={`text-left px-3.5 py-2.5 rounded-lg border transition-all flex flex-col gap-1.5 ${
@@ -89,10 +117,12 @@ export function WeaponChassisRack({
                   ? isValidOrbTarget
                     ? 'bg-purple-950/45 border-purple-400 ring-2 ring-purple-400/65 hover:bg-purple-950/65 cursor-pointer'
                     : 'bg-[#121622] border-[#262E3E] opacity-45 cursor-not-allowed'
-                  : isEquipped
-                    ? 'bg-[#1D2536] border-[#F5B041] ring-1 ring-[#F5B041]/30'
-                    : `bg-[#151B27] ${meta.borderClass} opacity-90 hover:opacity-100 hover:border-[#F5B041]/75`
-              } ${readOnly ? 'cursor-default' : isSocketTargeting ? '' : 'cursor-pointer'}`}
+                  : isInspected
+                    ? 'bg-[#132032] border-sky-400 ring-1 ring-sky-400/45 cursor-pointer'
+                    : isEquipped
+                      ? 'bg-[#1D2536] border-[#F5B041] ring-1 ring-[#F5B041]/30 cursor-pointer'
+                      : `bg-[#151B27] ${meta.borderClass} opacity-92 hover:opacity-100 hover:border-sky-400/75 cursor-pointer`
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -112,6 +142,12 @@ export function WeaponChassisRack({
                       <span className={`font-medium ${meta.textClass}`}>
                         {meta.label}
                       </span>
+                      {isInspected && !isSocketTargeting && (
+                        <span className="inline-flex items-center gap-0.5 font-mono-tabular font-semibold text-sky-300">
+                          <Eye className="w-3 h-3" />
+                          <span>Inspect</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -121,6 +157,18 @@ export function WeaponChassisRack({
                     <span className="text-[11px] font-mono-tabular font-semibold text-[#F5B041]">
                       Active
                     </span>
+                  )}
+                  {canEquip && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEquipWeapon(wpn.id);
+                      }}
+                      className="min-h-[28px] px-2.5 py-1 rounded bg-[#D4A048] hover:bg-[#E5B45D] text-[#0B111E] text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Equip
+                    </button>
                   )}
                   {canScrap && (
                     <button
@@ -142,13 +190,38 @@ export function WeaponChassisRack({
 
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular text-[#9AA5B8]">
                 <span>
-                  {wpn.totalSlots}s · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                  {wpn.baseStats.cadenceMult.toFixed(2)}× Atk Spd
+                  {wpn.totalSlots}s ({openCount} open) · {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                  {wpn.baseStats.cadenceMult.toFixed(2)}× Spd
                 </span>
-                <span className="text-[#64748B] font-sans">
-                  {lockedCount > 0 ? `${lockedCount} locked` : wpn.subtitle}
-                </span>
+                {lockedCount === 0 && (
+                  <span className="text-[#64748B] font-sans">{wpn.subtitle}</span>
+                )}
               </div>
+
+              {lockedCount > 0 && (
+                <div className="pt-1 border-t border-white/8 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] leading-tight">
+                  <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold text-[#D4A048] shrink-0">
+                    <Lock className="w-3 h-3" />
+                    <span>{lockedCount} locked:</span>
+                  </span>
+                  {lockedEntries.map(([slotIdx, mod]) => {
+                    const modMeta = RARITY_META[mod.rarity];
+                    return (
+                      <span
+                        key={`${wpn.id}-lock-${slotIdx}`}
+                        className={`inline-flex items-center gap-1 font-medium ${
+                          mod.rarity === 'standard' ? 'text-[#CBD5E1]' : modMeta.textClass
+                        }`}
+                      >
+                        <span className="font-mono-tabular text-[#9AA5B8]">
+                          #{slotIdx + 1}
+                        </span>
+                        <span>{mod.name}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
 
               {orbValidation && (
                 <div

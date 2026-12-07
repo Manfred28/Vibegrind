@@ -414,10 +414,13 @@ export function DescentMapCanvas({
               </button>
             )}
 
-            {darkUnlocked && (
+            {(darkUnlocked || selectedStage.id !== frontierStage.id) && (
               <button
                 type="button"
                 onClick={() => {
+                  if (!frontierStage.isEndlessDark) {
+                    onSelectAct(frontierStage.actNumber);
+                  }
                   onSelectStage(frontierStage.id);
                   window.requestAnimationFrame(() => {
                     scrollNodeIntoCenter(frontierStage.id);

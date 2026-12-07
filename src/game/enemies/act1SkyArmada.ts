@@ -387,22 +387,31 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.95, 1.32 - e.level * 0.05)
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
-        const spd = (e.isMiniboss ? 192 : 162) + e.level * 6;
-        const base = e.isMiniboss ? computeLeadAngle(e, ctx.world, spd, 0.6) : angleToPlayer;
+        const spd = (e.isMiniboss ? 210 : 186) + e.level * 5.5;
+        const base = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.72 : 0.84);
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
+        const isVoid = Boolean(e.isTier2);
+        const flakSplit = {
+          style: (isVoid ? 'void_shard' : 'crimson_orb') as EnemyBulletStyle,
+          count: e.isMiniboss ? 6 : 4,
+          speed: isVoid ? 196 : 188,
+        };
         if (e.isMiniboss) {
-          // Ironclad Calico Heavy: 7-yarn predictive fan + 8-way radial ring to punish orbiting
+          // Ironclad Calico Heavy: 7-yarn predictive fan + splitting center flak + 8-way radial ring
           e.spiralAngle += 1;
           for (let k = -3; k <= 3; k += 1) {
+            const isCenter = k === 0;
             spawnEnemyBullet(
               ctx.world,
               e.x + k * 8,
               e.y + 18,
-              base + k * 0.15,
-              spd,
+              base + k * 0.14,
+              isCenter ? spd * 1.06 : spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
-              atk
+              atk,
+              isCenter ? 1.05 : 6.5,
+              isCenter ? flakSplit : undefined
             );
           }
           const ringOffset = Math.floor(e.spiralAngle) % 2 === 0 ? 0.2 : 0.59;
@@ -420,13 +429,10 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
             );
           }
         } else if (e.isElite) {
-          const isVoid = Boolean(e.isTier2);
-          const t2Split = isVoid
-            ? { style: 'void_shard' as EnemyBulletStyle, count: 4, speed: 178 }
-            : undefined;
-          for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
+          for (const off of [-0.24, -0.11, 0, 0.11, 0.24]) {
+            const isFlak = off === 0 || Math.abs(off) === 0.24;
             const style: EnemyBulletStyle = isVoid
-              ? off === 0
+              ? isFlak
                 ? 'void_orb'
                 : 'void_shard'
               : 'amber_yarn';
@@ -435,36 +441,40 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
               e.x,
               e.y + 14,
               base + off,
-              spd + (isVoid && off !== 0 ? 18 : 0),
+              spd + (off === 0 ? 18 : 0),
               ENEMY_BULLET_RADII[style],
               style,
               atk,
-              off === 0 && t2Split ? 1.2 : 6.5,
-              off === 0 ? t2Split : undefined
+              isFlak ? 1.12 : 6.5,
+              isFlak ? flakSplit : undefined
             );
           }
         } else {
-          const isVoid = Boolean(e.isTier2);
-          const t2Split = isVoid
-            ? { style: 'void_shard' as EnemyBulletStyle, count: 4, speed: 172 }
-            : undefined;
-          for (const off of [-0.14, 0, 0.14]) {
-            const style: EnemyBulletStyle = isVoid
-              ? off === 0
-                ? 'void_orb'
-                : 'void_shard'
-              : 'amber_yarn';
+          // Predictive Flak-Carpet Bombardier: central airburst flak canister + staggered lead carpet
+          const centerStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'amber_yarn';
+          const wingStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'amber_yarn';
+          spawnEnemyBullet(
+            ctx.world,
+            e.x,
+            e.y + 14,
+            base,
+            spd * 1.06,
+            ENEMY_BULLET_RADII[centerStyle],
+            centerStyle,
+            atk,
+            1.08,
+            flakSplit
+          );
+          for (const side of [-1, 1]) {
             spawnEnemyBullet(
               ctx.world,
-              e.x,
+              e.x + side * 14,
               e.y + 12,
-              base + off,
-              spd + (isVoid && off !== 0 ? 16 : 0),
-              ENEMY_BULLET_RADII[style],
-              style,
-              atk,
-              off === 0 && t2Split ? 1.2 : 6.5,
-              off === 0 ? t2Split : undefined
+              base + side * 0.12,
+              spd * (side === 1 ? 1.02 : 0.9),
+              ENEMY_BULLET_RADII[wingStyle],
+              wingStyle,
+              atk
             );
           }
         }

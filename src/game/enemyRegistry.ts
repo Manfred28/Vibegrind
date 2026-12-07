@@ -25,6 +25,8 @@ import {
 } from './enemies/act4SanctumCats';
 import {
   bossNyxVoidHandler,
+  eldritchMawcatHandler,
+  eldritchOcularHandler,
   voidMaineCoonHandler,
   voidSphynxHandler,
   voidTuxedoHandler,
@@ -56,6 +58,8 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   void_sphynx: voidSphynxHandler,
   void_maine_coon: voidMaineCoonHandler,
   void_tuxedo: voidTuxedoHandler,
+  eldritch_mawcat: eldritchMawcatHandler,
+  eldritch_ocular: eldritchOcularHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
   boss_arachne: bossArachneHandler,

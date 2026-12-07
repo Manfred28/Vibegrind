@@ -700,10 +700,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
             e.level,
             e.isElite || Boolean(e.isMiniboss)
           );
-          const spd = e.isMiniboss ? 410 : 378;
-          const slashAim = e.isMiniboss
-            ? computeLeadAngle(e, ctx.world, spd, 0.35)
-            : angleToPlayer;
+          const spd = e.isMiniboss ? 410 : 386;
+          const slashAim = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.52 : 0.48);
           // Crisp straight fencing slash lance fired mid-dash (zero sinusoidal wobble!)
           spawnEnemyBullet(
             ctx.world,
@@ -919,6 +917,676 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  },
+};
+
+/**
+ * Abyssal Maw-Lynx (Deep Endless Dark Stratum II+, Depth 11+):
+ * Eldritch fissure-fanged lynx that prowls a sweeping figure-8 Lissajous path across
+ * upper-mid airspace. Telegraphs twin glowing gold-teal jaw brackets converging ahead of
+ * Barnaby's flight vector, then snaps a closing pincer jaw of Void-Shards from flanking
+ * offsets plus a central pressure orb—strongly punishing mindless straight-line strafing!
+ * Miniboss (Maw-Archon Lynx) executes a wider double-snap bite with splitting center jaw.
+ */
+export const eldritchMawcatHandler: EnemyArchetypeHandler = {
+  kind: 'eldritch_mawcat',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 36 : isElite ? 27 : 22),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 2450 : isElite ? 640 : 265),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.eldritch_mawcat,
+  getInitialFireCooldown: () => 0.9 + Math.random() * 0.55,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 96),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const p = ctx.world.player;
+    const isSnapping = e.dashState === 'telegraph';
+
+    // Ambient eldritch gold-teal tooth-sparks drifting off the jaw crest
+    if (Math.random() < dt * (isSnapping ? 16 : 6)) {
+      spawnParticle(
+        ctx.world,
+        e.x + (Math.random() - 0.5) * e.radius * 1.4,
+        e.y + (Math.random() - 0.5) * e.radius,
+        (Math.random() - 0.5) * 32,
+        -12 - Math.random() * 24,
+        2.0,
+        0.34,
+        Math.random() < 0.5 ? '#5EEAD4' : '#FDE68A',
+        0.92,
+        'spark'
+      );
+    }
+
+    // Sweeping figure-8 abyssal prowl across upper-mid airspace (pauses tightly during jaw telegraph)
+    if (e.orbitCenterX === undefined) {
+      e.orbitCenterX = Math.max(250, Math.min(WORLD_W - 250, e.targetX));
+      e.orbitCenterY = Math.max(125, Math.min(225, e.targetY));
+      e.orbitAngle = (e.id % 5) * 1.25;
+      e.orbitDir = e.id % 2 === 0 ? 1 : -1;
+      e.dashState = 'approach';
+    }
+
+    if (!isSnapping) {
+      e.orbitAngle = (e.orbitAngle ?? 0) + dt * (e.isMiniboss ? 1.55 : 1.32) * (e.orbitDir ?? 1);
+      const figX =
+        (e.orbitCenterX ?? WORLD_W * 0.5) +
+        Math.sin(e.orbitAngle) * (e.isMiniboss ? 235 : 195);
+      const figY =
+        (e.orbitCenterY ?? 170) +
+        Math.sin(e.orbitAngle * 2) * (e.isMiniboss ? 54 : 44);
+      const dx = figX - e.x;
+      const dy = figY - e.y;
+      const maxSpd = e.isMiniboss ? 225 : 195;
+      e.vx = Math.max(-maxSpd, Math.min(maxSpd, dx * 3.1));
+      e.vy = Math.max(-maxSpd, Math.min(maxSpd, dy * 3.1));
+    } else {
+      e.vx *= 0.84;
+      e.vy *= 0.84;
+    }
+
+    // Delayed second snap for Miniboss (Maw-Archon Lynx double-bite)
+    if ((e.burstShotsLeft ?? 0) > 0) {
+      e.burstTimer = (e.burstTimer ?? 0) - dt;
+      if ((e.burstTimer ?? 0) <= 0) {
+        e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+        e.burstTimer = 0.34;
+        const jawAtk = getScaledEnemyAttack('eldritch_jaw', e.level, true);
+        const snapSpd = 385;
+        const aim = computeLeadAngle(e, ctx.world, snapSpd, 0.78);
+        const perpX = -Math.sin(aim);
+        const perpY = Math.cos(aim);
+        for (const side of [-1, 1]) {
+          const sx = e.x + perpX * side * 46;
+          const sy = e.y + perpY * side * 46;
+          const targetX = p.x + p.vx * 0.42;
+          const targetY = p.y + p.vy * 0.42;
+          const convergeAng = Math.atan2(targetY - sy, targetX - sx);
+          spawnEnemyBullet(
+            ctx.world,
+            sx,
+            sy,
+            convergeAng,
+            snapSpd,
+            ENEMY_BULLET_RADII.void_shard,
+            'void_shard',
+            jawAtk,
+            4.5,
+            undefined,
+            undefined,
+            false,
+            e.kind
+          );
+        }
+        e.recoilTimer = 0.16;
+        soundEngine.playCleaverSlash();
+      }
+    }
+
+    if (isSnapping) {
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      const snapSpd = e.isMiniboss ? 390 : 365;
+      // Continuously refine the jaw lock during first half of telegraph, then freeze so player can juke!
+      const maxT = e.isMiniboss ? 0.36 : 0.42;
+      if (e.telegraphTimer > maxT * 0.38) {
+        const dist = Math.hypot(p.x - e.x, p.y - e.y);
+        const tTotal = e.telegraphTimer + Math.min(1.25, dist / (snapSpd * 1.14));
+        e.blinkTargetX = Math.max(56, Math.min(WORLD_W - 56, p.x + p.vx * tTotal * 0.92));
+        e.blinkTargetY = Math.max(80, Math.min(WORLD_H - 56, p.y + p.vy * tTotal * 0.92));
+        e.telegraphAngle = Math.atan2(e.blinkTargetY - e.y, e.blinkTargetX - e.x);
+      }
+      e.angle = e.telegraphAngle;
+
+      if (e.telegraphTimer <= 0) {
+        e.dashState = 'approach';
+        const jawAtk = getScaledEnemyAttack(
+          'eldritch_jaw',
+          e.level,
+          e.isElite || Boolean(e.isMiniboss)
+        );
+        const aim = e.telegraphAngle;
+        const lockX = e.blinkTargetX ?? p.x;
+        const lockY = e.blinkTargetY ?? p.y;
+        const perpX = -Math.sin(aim);
+        const perpY = Math.cos(aim);
+        const jawSpread = e.isMiniboss ? 54 : 44;
+
+        // Flanking upper & lower fangs snap closed across the locked intercept lane!
+        const fangTiers = e.isMiniboss
+          ? [
+              { offset: jawSpread, spd: snapSpd, spread: 0 },
+              { offset: jawSpread * 0.65, spd: snapSpd * 0.88, spread: 0.08 },
+              { offset: jawSpread * 1.15, spd: snapSpd * 0.94, spread: -0.09 },
+            ]
+          : e.isElite || e.isTier2
+            ? [
+                { offset: jawSpread, spd: snapSpd, spread: 0 },
+                { offset: jawSpread * 0.62, spd: snapSpd * 0.88, spread: 0.09 },
+              ]
+            : [
+                { offset: jawSpread, spd: snapSpd, spread: 0 },
+                { offset: jawSpread * 0.58, spd: snapSpd * 0.87, spread: 0.08 },
+              ];
+
+        for (const side of [-1, 1]) {
+          for (const tier of fangTiers) {
+            const sx = e.x + perpX * side * tier.offset + Math.cos(aim) * 14;
+            const sy = e.y + perpY * side * tier.offset + Math.sin(aim) * 14;
+            const convergeAng = Math.atan2(lockY - sy, lockX - sx) + side * tier.spread;
+            spawnEnemyBullet(
+              ctx.world,
+              sx,
+              sy,
+              convergeAng,
+              tier.spd,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              jawAtk,
+              4.6,
+              undefined,
+              undefined,
+              false,
+              e.kind
+            );
+          }
+        }
+
+        // Central gullet pressure orb (splits into star-teeth on Miniboss/Elite)
+        spawnEnemyBullet(
+          ctx.world,
+          e.x + Math.cos(aim) * 20,
+          e.y + Math.sin(aim) * 20,
+          aim,
+          snapSpd * 0.78,
+          ENEMY_BULLET_RADII.void_orb,
+          'void_orb',
+          jawAtk,
+          e.isMiniboss || e.isElite ? 1.5 : 4.6,
+          e.isMiniboss || e.isElite
+            ? { style: 'void_star', count: e.isMiniboss ? 6 : 4, speed: 245 }
+            : undefined,
+          undefined,
+          false,
+          e.kind
+        );
+
+        e.recoilTimer = 0.2;
+        soundEngine.playCleaverSlash();
+        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 54 : 36, '#5EEAD4', false);
+        if (e.isMiniboss) {
+          e.burstShotsLeft = 1;
+          e.burstTimer = 0.36;
+        }
+        e.fireCooldown = e.isMiniboss
+          ? 1.25
+          : Math.max(1.5, 2.25 - ctx.world.wave * 0.055);
+      }
+    } else {
+      e.angle = angleToPlayer;
+      if (canFire && e.y > 46 && e.x > 48 && e.x < WORLD_W - 48) {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.34)) {
+            e.fireCooldown = 0.22 + Math.random() * 0.16;
+          } else {
+            e.dashState = 'telegraph';
+            e.telegraphTimer = e.isMiniboss ? 0.36 : 0.42;
+            const snapSpd = e.isMiniboss ? 390 : 365;
+            e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, 0.82);
+            e.blinkTargetX = p.x;
+            e.blinkTargetY = p.y;
+          }
+        }
+      }
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.y =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, totalTime, projectileOutlines) {
+    if (e.dashState !== 'telegraph' || e.telegraphTimer <= 0) return;
+    const maxT = e.isMiniboss ? 0.36 : 0.42;
+    const prog = 1 - Math.min(1, e.telegraphTimer / maxT);
+    const aim = e.telegraphAngle;
+    const lockX = e.blinkTargetX ?? e.x + Math.cos(aim) * 260;
+    const lockY = e.blinkTargetY ?? e.y + Math.sin(aim) * 260;
+    const perpX = -Math.sin(aim);
+    const perpY = Math.cos(aim);
+    const span = (e.isMiniboss ? 54 : 44) * (1.28 - prog * 0.34);
+
+    ctx.save();
+    // Twin converging eldritch jaw-pincer sight arcs snapping toward the locked intercept
+    for (const side of [-1, 1]) {
+      const sx = e.x + perpX * side * span;
+      const sy = e.y + perpY * side * span;
+      ctx.strokeStyle = projectileOutlines
+        ? `rgba(253, 230, 138, ${(0.48 + prog * 0.46).toFixed(2)})`
+        : `rgba(94, 234, 212, ${(0.42 + prog * 0.48).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 2.6 : 1.9;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(lockX, lockY);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Closing jaw-brackets around the predicted bite point
+    const biteR = Math.max(14, 34 * (1.18 - prog * 0.55));
+    ctx.strokeStyle = `rgba(253, 230, 138, ${(0.55 + prog * 0.42).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(lockX, lockY, biteR, aim + 0.6, aim + Math.PI - 0.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(lockX, lockY, biteR, aim - Math.PI + 0.6, aim - 0.6);
+    ctx.stroke();
+
+    // Faint pulsing abyssal eye glint at the bite center
+    const pulse = 3 + Math.sin(totalTime * 22) * 1.2;
+    ctx.fillStyle = `rgba(94, 234, 212, ${(0.45 + prog * 0.45).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(lockX, lockY, pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, _flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 94;
+    const drawW = drawH / aspect;
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 6.5);
+    const hit = computeHitJolt(e);
+    const snapping = e.dashState === 'telegraph' && e.telegraphTimer > 0;
+    const jawStretchX = snapping ? 1.12 : 1;
+    const jawStretchY = snapping ? 0.91 : 1;
+    const sway = Math.sin(totalTime * 5.2 + e.id) * 0.07;
+
+    // Top-down 6-o'clock gouache sprite faces +Y down -> rotate toward target aim
+    ctx.rotate(e.angle - Math.PI / 2 + sway);
+    ctx.translate(hit.jitterX, rec.kickY);
+    ctx.scale(
+      spawnS * rec.scaleX * hit.scaleX * jawStretchX,
+      spawnS * rec.scaleY * hit.scaleY * jawStretchY
+    );
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#5EEAD4', e.isMiniboss ? 15 : 11);
+    }
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#111827';
+    ctx.strokeStyle = '#5EEAD4';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, 22);
+    ctx.lineTo(-18, -14);
+    ctx.lineTo(0, -6);
+    ctx.lineTo(18, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  },
+};
+
+/**
+ * Ocular Rift-Siamese (Deep Endless Dark Strata III–V, Depth 21+):
+ * Hovering astral sentinel that drifts serenely between upper-quadrant vantage anchors while
+ * projecting two flanking watching Eye-Relays (±96px). Both eyes lock converging laser
+ * sightlines ahead of Barnaby's flight lane, then fire synchronized X-Cross Void-Lances from
+ * opposite flanks alongside a central undulating Void-Star orb!
+ * Miniboss (All-Seeing Rift-Siamese) unleashes staggered twin X-Cross volleys.
+ */
+export const eldritchOcularHandler: EnemyArchetypeHandler = {
+  kind: 'eldritch_ocular',
+  isBoss: false,
+  usesFixedDropChance: false,
+  dealsBodyCollisionDamage: true,
+  getRadius: (isElite, isMiniboss) => (isMiniboss ? 35 : isElite ? 26 : 21),
+  getScoreValue: (isElite, isMiniboss) => (isMiniboss ? 2600 : isElite ? 680 : 285),
+  getBaseDropChance: (isElite, isMiniboss) =>
+    isMiniboss
+      ? ENEMY_DROP_RATES.miniboss_primary
+      : isElite
+        ? ENEMY_DROP_RATES.elite
+        : ENEMY_DROP_RATES.eldritch_ocular,
+  getInitialFireCooldown: () => 1.0 + Math.random() * 0.55,
+  initSpawn: ({ edge, forcedPos }) =>
+    initStandardEdgeSpawn(edge, forcedPos, 108 + Math.random() * 88),
+
+  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+    const p = ctx.world.player;
+    const isGazing = e.dashState === 'telegraph';
+    const relaySpan = e.isMiniboss ? 114 : 94;
+
+    if (e.orbitCenterX === undefined) {
+      e.orbitCenterX = Math.max(180, Math.min(WORLD_W - 180, e.targetX));
+      e.orbitCenterY = Math.max(96, Math.min(200, e.targetY));
+      e.dashState = 'approach';
+      e.dashTimer = 3.2;
+    }
+
+    // Slow hovering quadrant patrol (completely distinct from sphynx orbit & tuxedo dash)
+    e.dashTimer = (e.dashTimer ?? 3.2) - dt;
+    if ((e.dashTimer ?? 0) <= 0 && !isGazing) {
+      e.dashTimer = e.isMiniboss ? 2.8 : 3.6;
+      const quadrants = [WORLD_W * 0.22, WORLD_W * 0.5, WORLD_W * 0.78];
+      const nextQ = quadrants[Math.floor(Math.random() * quadrants.length)];
+      e.orbitCenterX = Math.max(160, Math.min(WORLD_W - 160, nextQ + (Math.random() - 0.5) * 90));
+      e.orbitCenterY = 98 + Math.random() * 96;
+    }
+
+    const hoverY = (e.orbitCenterY ?? 145) + Math.sin(e.stateTimer * 2.1 + e.id) * 14;
+    const dx = (e.orbitCenterX ?? WORLD_W * 0.5) - e.x;
+    const dy = hoverY - e.y;
+    const cap = isGazing ? 36 : e.isMiniboss ? 110 : 88;
+    e.vx = Math.max(-cap, Math.min(cap, dx * 1.45));
+    e.vy = Math.max(-cap, Math.min(cap, dy * 1.65));
+
+    // Staggered second X-cross volley for Miniboss
+    if ((e.burstShotsLeft ?? 0) > 0) {
+      e.burstTimer = (e.burstTimer ?? 0) - dt;
+      if ((e.burstTimer ?? 0) <= 0) {
+        e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
+        e.burstTimer = 0.28;
+        const gazeAtk = getScaledEnemyAttack('eldritch_gaze', e.level, true);
+        const lanceSpd = 435;
+        const lockX = Math.max(60, Math.min(WORLD_W - 60, p.x + p.vx * 0.52));
+        const lockY = Math.max(80, Math.min(WORLD_H - 60, p.y + p.vy * 0.52));
+        for (const side of [-1, 1]) {
+          const rx = Math.max(36, Math.min(WORLD_W - 36, e.x + side * relaySpan));
+          const ry = e.y + 12;
+          const ang = Math.atan2(lockY - ry, lockX - rx);
+          spawnEnemyBullet(
+            ctx.world,
+            rx,
+            ry,
+            ang,
+            lanceSpd,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            gazeAtk,
+            4.2,
+            undefined,
+            undefined,
+            false,
+            e.kind
+          );
+        }
+        e.recoilTimer = 0.14;
+        soundEngine.playVoidBeam();
+      }
+    }
+
+    if (isGazing) {
+      e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+      const maxT = e.isMiniboss ? 0.46 : 0.52;
+      const lanceSpd = e.isMiniboss ? 445 : 422;
+      // Track player's lead intercept during the first 62% of the gaze lock, then lock solid
+      if (e.telegraphTimer > maxT * 0.38) {
+        const dist = Math.hypot(p.x - e.x, p.y - e.y);
+        const tTotal = e.telegraphTimer + Math.min(1.2, dist / (lanceSpd * 1.14));
+        e.blinkTargetX = Math.max(56, Math.min(WORLD_W - 56, p.x + p.vx * tTotal * 0.92));
+        e.blinkTargetY = Math.max(80, Math.min(WORLD_H - 56, p.y + p.vy * tTotal * 0.92));
+        e.telegraphAngle = Math.atan2((e.blinkTargetY ?? p.y) - e.y, (e.blinkTargetX ?? p.x) - e.x);
+      }
+      e.angle = e.telegraphAngle;
+
+      if (e.telegraphTimer <= 0) {
+        e.dashState = 'approach';
+        const gazeAtk = getScaledEnemyAttack(
+          'eldritch_gaze',
+          e.level,
+          e.isElite || Boolean(e.isMiniboss)
+        );
+        const orbAtk = getScaledEnemyAttack(
+          'void_orb',
+          e.level,
+          e.isElite || Boolean(e.isMiniboss)
+        );
+        const lanceSpd = e.isMiniboss ? 445 : 418;
+        const lockX = e.blinkTargetX ?? p.x;
+        const lockY = e.blinkTargetY ?? p.y;
+
+        // Flanking watching Eye-Relays fire synchronized converging X-Cross Void-Lances!
+        for (const side of [-1, 1]) {
+          const rx = Math.max(36, Math.min(WORLD_W - 36, e.x + side * relaySpan));
+          const ry = e.y + 12;
+          const ang = Math.atan2(lockY - ry, lockX - rx);
+          spawnEnemyBullet(
+            ctx.world,
+            rx,
+            ry,
+            ang,
+            lanceSpd,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            gazeAtk,
+            4.2,
+            undefined,
+            undefined,
+            false,
+            e.kind
+          );
+          // Elite / Miniboss adds a trailing outer-flank pincer shard
+          if (e.isElite || e.isMiniboss || e.isTier2) {
+            spawnEnemyBullet(
+              ctx.world,
+              rx,
+              ry,
+              ang + side * 0.14,
+              lanceSpd * 0.85,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              orbAtk,
+              4.2,
+              undefined,
+              undefined,
+              false,
+              e.kind
+            );
+          }
+          spawnBlastRing(ctx.world, rx, ry, 24, '#FDE68A', false);
+        }
+
+        // Main Siamese body releases a central slow-undulating Astral Gaze Star
+        const centerAng = Math.atan2(lockY - e.y, lockX - e.x);
+        spawnEnemyBullet(
+          ctx.world,
+          e.x + Math.cos(centerAng) * 18,
+          e.y + Math.sin(centerAng) * 18,
+          centerAng,
+          e.isMiniboss ? 245 : 220,
+          ENEMY_BULLET_RADII.void_star,
+          'void_star',
+          orbAtk,
+          5.2,
+          undefined,
+          { amp: 64, freq: 3.4, phase: e.id },
+          false,
+          e.kind
+        );
+
+        e.recoilTimer = 0.18;
+        soundEngine.playVoidBeam();
+        if (e.isMiniboss) {
+          e.burstShotsLeft = 1;
+          e.burstTimer = 0.3;
+        }
+        e.fireCooldown = e.isMiniboss
+          ? 1.45
+          : Math.max(1.85, 2.55 - ctx.world.wave * 0.055);
+      }
+    } else {
+      e.angle = angleToPlayer;
+      if (canFire && e.y > 46 && e.x > 64 && e.x < WORLD_W - 64) {
+        e.fireCooldown -= dt;
+        if (e.fireCooldown <= 0) {
+          if (!tryClaimMobTelegraphWindow(ctx.world, e, 0.42)) {
+            e.fireCooldown = 0.24 + Math.random() * 0.18;
+          } else {
+            e.dashState = 'telegraph';
+            e.telegraphTimer = e.isMiniboss ? 0.46 : 0.54;
+            e.blinkTargetX = p.x;
+            e.blinkTargetY = p.y;
+            e.telegraphAngle = angleToPlayer;
+          }
+        }
+      }
+    }
+
+    e.x =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.x + e.vx * dt
+        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
+    e.y =
+      isFlanker && e.stateTimer <= 0.7
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H * 0.42, e.y + e.vy * dt));
+    return 'keep';
+  },
+
+  onDeath(e, ctx) {
+    return handleMinibossDeathIfApplicable(e, ctx);
+  },
+
+  drawUnderlay(ctx, e, totalTime, projectileOutlines) {
+    const relaySpan = e.isMiniboss ? 114 : 94;
+    const isGazing = e.dashState === 'telegraph' && e.telegraphTimer > 0;
+    const maxT = e.isMiniboss ? 0.46 : 0.54;
+    const prog = isGazing ? 1 - Math.min(1, e.telegraphTimer / maxT) : 0;
+    const lockX = e.blinkTargetX ?? e.x;
+    const lockY = e.blinkTargetY ?? e.y + 320;
+
+    ctx.save();
+    // Subtle gossamer tether & twin orbiting feline Eye-Relays
+    for (const side of [-1, 1]) {
+      const rx = Math.max(36, Math.min(WORLD_W - 36, e.x + side * relaySpan));
+      const ry = e.y + 12 + Math.sin(totalTime * 3.2 + side) * 4;
+
+      // Gossamer brass filament connecting Siamese to its Eye-Relay
+      ctx.strokeStyle = isGazing
+        ? `rgba(253, 230, 138, ${(0.34 + prog * 0.4).toFixed(2)})`
+        : 'rgba(148, 163, 184, 0.22)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(rx, ry);
+      ctx.stroke();
+
+      // Watching feline almond eye relay
+      ctx.save();
+      ctx.translate(rx, ry);
+      const eyeR = e.isMiniboss ? 14 : 11;
+      ctx.fillStyle = isGazing ? 'rgba(15, 23, 42, 0.92)' : 'rgba(15, 23, 42, 0.78)';
+      ctx.strokeStyle = isGazing ? '#FDE68A' : 'rgba(94, 234, 212, 0.72)';
+      ctx.lineWidth = isGazing ? 2.0 : 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-eyeR, 0);
+      ctx.quadraticCurveTo(0, -eyeR * 0.78, eyeR, 0);
+      ctx.quadraticCurveTo(0, eyeR * 0.78, -eyeR, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Vertical slit pupil glows brighter when locking X-Cross gaze
+      ctx.fillStyle = isGazing ? '#5EEAD4' : '#FDE68A';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, isGazing ? 2.6 : 1.8, eyeR * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Converging X-Cross laser sightlines during telegraph!
+      if (isGazing) {
+        ctx.strokeStyle = projectileOutlines
+          ? `rgba(253, 230, 138, ${(0.48 + prog * 0.48).toFixed(2)})`
+          : `rgba(94, 234, 212, ${(0.36 + prog * 0.54).toFixed(2)})`;
+        ctx.lineWidth = e.isMiniboss ? 2.4 : 1.8;
+        ctx.setLineDash([10, 5]);
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(lockX, lockY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    if (isGazing) {
+      // Crisp X-reticle at convergence point
+      const r = Math.max(8, 18 * (1.15 - prog * 0.5));
+      ctx.strokeStyle = `rgba(253, 230, 138, ${(0.58 + prog * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(lockX - r, lockY - r);
+      ctx.lineTo(lockX + r, lockY + r);
+      ctx.moveTo(lockX + r, lockY - r);
+      ctx.lineTo(lockX - r, lockY + r);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  drawSprite(ctx, e, sprite, _flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 114 : 94;
+    const drawW = drawH / aspect;
+    const spawnS = computeSpawnScale(e);
+    const rec = computeRecoilKinematics(e, 4.5);
+    const hit = computeHitJolt(e);
+    const bob = Math.sin(totalTime * 3.4 + e.id) * 3.2;
+
+    // Gentle hover orientation facing down toward player
+    const lean = Math.max(-0.22, Math.min(0.22, (e.angle - Math.PI / 2) * 0.42));
+    ctx.rotate(lean);
+    ctx.translate(hit.jitterX, bob + rec.kickY);
+    ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
+
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+
+    if (rec.flashFrac > 0.15) {
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.78, rec.flashFrac, '#FDE68A', e.isMiniboss ? 14 : 10);
+    }
+  },
+
+  drawProceduralFallback(ctx, e, flash) {
+    const s = e.isMiniboss ? 1.45 : e.isElite ? 1.18 : 1.0;
+    ctx.scale(s, s);
+    ctx.fillStyle = flash ? '#FFFFFF' : '#1E1B4B';
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 20, 14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   },

@@ -99,6 +99,8 @@ export interface StageConfig {
       | 'void_sphynx'
       | 'void_maine_coon'
       | 'void_tuxedo'
+      | 'eldritch_mawcat'
+      | 'eldritch_ocular'
     >
   >;
   /** Human-readable name for the fixed Tier-2 guest pack on this map (Depth 15+). */
@@ -951,7 +953,7 @@ export const ENDLESS_DARK_STRATA: ReadonlyArray<EndlessDarkStratumMeta> = [
     stratum: 2,
     roman: 'II',
     name: 'Twilight Echoes',
-    subtitle: 'Deeper Void lanes where T2 Armada & Cavern packs surface at Depth 15',
+    subtitle: 'Abyssal Maw-Lynxes awaken alongside Tier-2 Cavern & Sky packs',
     depthStart: 11,
     depthEnd: 20,
     minLevel: 51,
@@ -965,7 +967,7 @@ export const ENDLESS_DARK_STRATA: ReadonlyArray<EndlessDarkStratumMeta> = [
     stratum: 3,
     roman: 'III',
     name: 'Smoldering Abyss',
-    subtitle: 'Void hunters fused with Tier-2 Molten Core forge-guard',
+    subtitle: 'Ocular Rift-Siamese & Abyssal Maw-Lynxes join Tier-2 forge-guard',
     depthStart: 21,
     depthEnd: 30,
     minLevel: 61,
@@ -979,7 +981,7 @@ export const ENDLESS_DARK_STRATA: ReadonlyArray<EndlessDarkStratumMeta> = [
     stratum: 4,
     roman: 'IV',
     name: 'Sanctum Ruin',
-    subtitle: 'Abyssal armada & Tier-2 Ashen Sanctum chain-hook cultists',
+    subtitle: 'Eldritch abyssal brood & Tier-2 Ashen Sanctum chain-hook cultists',
     depthStart: 31,
     depthEnd: 40,
     minLevel: 71,
@@ -993,7 +995,7 @@ export const ENDLESS_DARK_STRATA: ReadonlyArray<EndlessDarkStratumMeta> = [
     stratum: 5,
     roman: 'V',
     name: 'Event Horizon',
-    subtitle: 'Pinnacle dark-void gauntlet toward the Eclipse Throne',
+    subtitle: 'Pinnacle eldritch abyssal gauntlet toward the Eclipse Throne',
     depthStart: 41,
     depthEnd: 50,
     minLevel: 81,
@@ -1047,28 +1049,46 @@ const ENDLESS_BOSS_NAMES: Record<1 | 2 | 3 | 4 | 5, { name: string; subtitle: st
 };
 
 const VOID_REGULAR_ROTATION: ReadonlyArray<{
-  kind: 'void_sphynx' | 'void_maine_coon' | 'void_tuxedo';
+  kind: 'void_sphynx' | 'void_maine_coon' | 'void_tuxedo' | 'eldritch_mawcat' | 'eldritch_ocular';
   label: string;
   minibossTitle: string;
   blurb: string;
+  minDepth: number;
 }> = [
   {
     kind: 'void_sphynx',
     label: 'Void-Walker Sphynxes',
     minibossTitle: 'Phase-Stalker Sphynx',
     blurb: 'Phase-slip Sphynx flankers & silver crescent shards',
+    minDepth: 1,
   },
   {
     kind: 'void_maine_coon',
     label: 'Abyssal Maine Coons',
     minibossTitle: 'Dread-Mane Sovereign',
     blurb: 'Armored Maine Coons lobbing splitting singularity orbs',
+    minDepth: 1,
   },
   {
     kind: 'void_tuxedo',
     label: 'Eclipse Tuxedo Duelists',
     minibossTitle: 'Monocle Ace of Null',
     blurb: 'Precision Tuxedo marksmen threading twin eclipse lances',
+    minDepth: 1,
+  },
+  {
+    kind: 'eldritch_mawcat',
+    label: 'Abyssal Maw-Lynxes',
+    minibossTitle: 'Maw-Archon Lynx',
+    blurb: 'Eldritch fissure-fanged lynxes snapping converging pincer jaws',
+    minDepth: 11,
+  },
+  {
+    kind: 'eldritch_ocular',
+    label: 'Ocular Rift-Siamese',
+    minibossTitle: 'All-Seeing Rift-Siamese',
+    blurb: 'Astral Siamese sentinels projecting flanking X-cross eye-relays',
+    minDepth: 21,
   },
 ];
 
@@ -1215,7 +1235,8 @@ export function getEndlessDarkStageConfig(depth: number): StageConfig {
     };
   }
 
-  const focus = VOID_REGULAR_ROTATION[(safeDepth - 1) % VOID_REGULAR_ROTATION.length];
+  const availableFocusPool = VOID_REGULAR_ROTATION.filter((entry) => safeDepth >= entry.minDepth);
+  const focus = availableFocusPool[(safeDepth - 1) % availableFocusPool.length];
   const biasEntry = ENDLESS_BIAS_CYCLE[(safeDepth - 1) % ENDLESS_BIAS_CYCLE.length];
   const prefix = ENDLESS_STAGE_PREFIXES[withinStratumIdx % ENDLESS_STAGE_PREFIXES.length];
   const t2Suffix = tier2PackLabel ? ` + ${tier2PackLabel}` : '';

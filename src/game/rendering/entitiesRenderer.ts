@@ -590,48 +590,56 @@ export function renderEnemies(
       ctx.restore();
     }
 
-    // Void-Touched T2 eclipse astrolabe halo + orbiting amethyst-gold motes (both T2 mobs and T2 Act Bosses)
+    // Void-Touched T2 Eclipse astrolabe indicator: crisp tarnished-gold arcs + fine diamond ticks
+    // (No muddy purple radial glow — lets bespoke obsidian & kintsugi-gold silhouettes read cleanly)
     if (e.isTier2) {
       ctx.save();
       ctx.translate(e.x, e.y);
-      const haloR = handler.isBoss ? e.radius + 18 : e.radius + 9;
-      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 4.2 + e.id);
+      const haloR = handler.isBoss ? e.radius + 17 : e.radius + 8.5;
+      const rot = world.totalTime * (handler.isBoss ? 0.38 : 0.62) + e.id * 0.6;
 
-      // Soft amethyst corona wash behind silhouette
-      const corona = ctx.createRadialGradient(0, 0, e.radius * 0.45, 0, 0, haloR + 10);
-      corona.addColorStop(0, 'rgba(139, 92, 246, 0.0)');
-      corona.addColorStop(0.68, `rgba(168, 85, 247, ${handler.isBoss ? 0.24 : 0.16 + pulse * 0.08})`);
-      corona.addColorStop(1, 'rgba(139, 92, 246, 0.0)');
-      ctx.fillStyle = corona;
-      ctx.beginPath();
-      ctx.arc(0, 0, haloR + 10, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Rotating dashed eclipse ring
       ctx.save();
-      ctx.rotate(world.totalTime * (handler.isBoss ? 0.52 : 0.85));
+      ctx.rotate(rot);
+      // Two sleek opposing tarnished-gold eclipse arcs
       ctx.strokeStyle = handler.isBoss
-        ? 'rgba(232, 121, 249, 0.78)'
-        : 'rgba(192, 132, 252, 0.68)';
-      ctx.lineWidth = handler.isBoss ? 2.6 : 1.8;
-      ctx.setLineDash(handler.isBoss ? [12, 7] : [5, 5]);
-      ctx.beginPath();
-      ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        ? 'rgba(235, 200, 120, 0.72)'
+        : 'rgba(224, 188, 114, 0.56)';
+      ctx.lineWidth = handler.isBoss ? 2.0 : 1.35;
+      ctx.lineCap = 'round';
+      for (let arc = 0; arc < 2; arc += 1) {
+        const start = arc * Math.PI + 0.24;
+        const end = start + Math.PI * 0.68;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, start, end);
+        ctx.stroke();
+      }
+
+      // Bosses add a fine inner counter-arc in pale astral-ivory
+      if (handler.isBoss) {
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([7, 9]);
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR - 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
 
-      // Orbiting void motes (3 on mobs, 5 on T2 Void Bosses)
-      const moteCount = handler.isBoss ? 5 : 3;
-      const orbitSpeed = handler.isBoss ? -0.95 : -1.45;
-      for (let m = 0; m < moteCount; m += 1) {
-        const ang = world.totalTime * orbitSpeed + (m / moteCount) * Math.PI * 2 + e.id * 0.7;
+      // Subtle orbiting bone-gold diamond pips (2 on T2 mobs, 4 on T2 Bosses)
+      const pipCount = handler.isBoss ? 4 : 2;
+      const pipOrbit = -rot * 1.15;
+      const pipSize = handler.isBoss ? 3.2 : 2.1;
+      for (let m = 0; m < pipCount; m += 1) {
+        const ang = pipOrbit + (m / pipCount) * Math.PI * 2;
         const mx = Math.cos(ang) * haloR;
         const my = Math.sin(ang) * haloR;
-        ctx.fillStyle = m % 2 === 0 ? '#E879F9' : '#FDE047';
-        ctx.beginPath();
-        ctx.arc(mx, my, handler.isBoss ? 3.4 : 2.1, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang + Math.PI * 0.25);
+        ctx.fillStyle = m % 2 === 0 ? '#F5DFA4' : '#CBD5E1';
+        ctx.fillRect(-pipSize * 0.5, -pipSize * 0.5, pipSize, pipSize);
+        ctx.restore();
       }
       ctx.restore();
     }

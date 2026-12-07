@@ -593,16 +593,14 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         // Snap Amethyst Crystal-Split Bolas at the rappel apex!
         e.telegraphTimer = 0;
         e.recoilTimer = 0.18;
-        const base = e.isMiniboss
-          ? computeLeadAngle(e, ctx.world, 290, 0.45)
-          : angleToPlayer;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const bolaSpd = Math.min(340, 268 + e.level * 2.2);
+        const bolaSpd = Math.min(350, 286 + e.level * 2.2);
+        const base = computeLeadAngle(e, ctx.world, bolaSpd, e.isMiniboss ? 0.72 : 0.85);
         const isVoid = Boolean(e.isTier2);
         const splitSpec = {
           style: (isVoid ? 'void_shard' : 'crystal_fang') as EnemyBulletStyle,
           count: e.isMiniboss ? 6 : 4,
-          speed: e.isMiniboss ? 228 : isVoid ? 212 : 202,
+          speed: e.isMiniboss ? 236 : isVoid ? 222 : 214,
         };
 
         if (e.isMiniboss) {
@@ -664,6 +662,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
             );
           }
         } else {
+          // Predictive Amethyst Crystal-Split Bola + twin flanking intercept fangs
           spawnEnemyBullet(
             ctx.world,
             e.x + Math.cos(base) * 16,
@@ -673,9 +672,22 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
             ENEMY_BULLET_RADII.silk_bolus,
             'silk_bolus',
             atk,
-            0.94,
+            0.9,
             splitSpec
           );
+          for (const off of [-0.11, 0.11]) {
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(base + off) * 18,
+              e.y + Math.sin(base + off) * 18,
+              base + off,
+              bolaSpd * 1.15,
+              ENEMY_BULLET_RADII.crystal_fang,
+              'crystal_fang',
+              atk,
+              3.2
+            );
+          }
         }
 
         spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 52 : 34, '#E879F9', false);
