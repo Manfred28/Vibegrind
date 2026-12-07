@@ -454,7 +454,18 @@ const holdTheLineHandler: WaveModifierHandler = {
         spawnBlastRing(world, hz.x, hz.y, hz.radius * 1.2, '#34D399', true);
         soundEngine.playBeaconSecured();
         world.modifierClearCrateAwarded = true;
-        ctx.spawnModifierBonusCrate(hz.x, hz.y, 'LINE HELD — CACHE DROPPED!');
+        if (world.activeBounty) {
+          spawnFloatingText(
+            world,
+            hz.x,
+            hz.y - 18,
+            'LINE HELD — CLEAR HOSTILES!',
+            '#34D399',
+            1.4
+          );
+        } else {
+          ctx.spawnModifierBonusCrate(hz.x, hz.y, 'LINE HELD — CACHE DROPPED!');
+        }
         world.waveClearGraceSec = Math.max(world.waveClearGraceSec, 3.2);
       }
     }
@@ -471,12 +482,13 @@ const holdTheLineHandler: WaveModifierHandler = {
   getHudInfo(world) {
     const mod = this.spec;
     const hz = world.holdZone;
+    const lootSummary = world.activeBounty ? 'Bounty Escrow' : mod.lootSummary;
     if (!hz) {
       return {
         id: mod.id,
         name: mod.name,
         shortRule: mod.shortRule,
-        lootSummary: mod.lootSummary,
+        lootSummary,
         accentHex: mod.accentHex,
       };
     }
@@ -484,7 +496,7 @@ const holdTheLineHandler: WaveModifierHandler = {
       id: mod.id,
       name: mod.name,
       shortRule: mod.shortRule,
-      lootSummary: mod.lootSummary,
+      lootSummary,
       accentHex: mod.accentHex,
       progress: hz.progress,
       statusLabel: hz.completed

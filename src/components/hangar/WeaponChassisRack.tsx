@@ -1,4 +1,4 @@
-import { Eye, Lock } from 'lucide-react';
+import { Eye, Lock, Unlock } from 'lucide-react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
 import { validateOrbOnWeapon } from '../../game/craftOrbs';
 import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
@@ -16,6 +16,7 @@ interface WeaponChassisRackProps {
   onInspectWeapon: (weaponId: string | null) => void;
   onEquipWeapon: (weaponId: string) => void;
   onApplyOrbToWeapon?: (weaponId: string) => void;
+  onToggleWeaponLock?: (weaponId: string) => void;
   onScrapWeapon?: (weaponId: string) => void;
 }
 
@@ -28,6 +29,7 @@ export function WeaponChassisRack({
   onInspectWeapon,
   onEquipWeapon,
   onApplyOrbToWeapon,
+  onToggleWeaponLock,
   onScrapWeapon,
 }: WeaponChassisRackProps) {
   const isSocketTargeting = !readOnly && activeOrbId === 'add_socket';
@@ -77,10 +79,13 @@ export function WeaponChassisRack({
           const lockedCount = lockedEntries.length;
           const openCount = Math.max(0, wpn.totalSlots - lockedCount);
           const canEquip = !readOnly && !isSocketTargeting && !isEquipped;
+          const isLocked = Boolean(wpn.locked);
+          const canToggleLock = !readOnly && !isSocketTargeting && Boolean(onToggleWeaponLock);
           const canScrap =
             !readOnly &&
             !isSocketTargeting &&
             !isEquipped &&
+            !isLocked &&
             weapons.length > 1 &&
             Boolean(onScrapWeapon);
           const orbValidation = isSocketTargeting
@@ -168,6 +173,37 @@ export function WeaponChassisRack({
                       className="min-h-[28px] px-2.5 py-1 rounded bg-[#D4A048] hover:bg-[#E5B45D] text-[#0B111E] text-[10.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Equip
+                    </button>
+                  )}
+                  {canToggleLock && (
+                    <button
+                      type="button"
+                      aria-pressed={isLocked}
+                      aria-label={
+                        isLocked
+                          ? `Unlock ${wpn.name} to allow salvage`
+                          : `Lock ${wpn.name} to protect from salvage`
+                      }
+                      title={
+                        isLocked
+                          ? 'Locked — protected from salvage (click to unlock)'
+                          : 'Lock to protect from salvage'
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleWeaponLock?.(wpn.id);
+                      }}
+                      className={`min-h-[28px] w-[28px] rounded border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                        isLocked
+                          ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                          : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                      }`}
+                    >
+                      {isLocked ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <Unlock className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   )}
                   {canScrap && (

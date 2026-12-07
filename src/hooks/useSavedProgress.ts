@@ -73,6 +73,29 @@ function saveProgress(progress: SavedProgress): void {
   }
 }
 
+function sanitizeWeaponLoadouts(
+  raw: unknown
+): Record<string, Record<number, string>> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, Record<number, string>> = {};
+  for (const [weaponId, slots] of Object.entries(raw as Record<string, unknown>)) {
+    if (!weaponId || !slots || typeof slots !== 'object' || Array.isArray(slots)) {
+      continue;
+    }
+    const cleanSlots: Record<number, string> = {};
+    for (const [slotKey, modId] of Object.entries(slots as Record<string, unknown>)) {
+      const idx = Number(slotKey);
+      if (Number.isInteger(idx) && idx >= 0 && typeof modId === 'string' && modId.length > 0) {
+        cleanSlots[idx] = modId;
+      }
+    }
+    if (Object.keys(cleanSlots).length > 0) {
+      result[weaponId] = cleanSlots;
+    }
+  }
+  return result;
+}
+
 export function loadCampaignSave(): CampaignSaveState | null {
   try {
     const raw = window.localStorage.getItem(CAMPAIGN_STORAGE_KEY);
@@ -143,6 +166,7 @@ export function loadCampaignSave(): CampaignSaveState | null {
           ? Math.max(0, Math.floor(parsed.stagesSinceWarrant))
           : 0,
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
+      weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
     };
   } catch {
     return null;

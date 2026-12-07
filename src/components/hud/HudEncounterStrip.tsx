@@ -173,11 +173,16 @@ export function HudEncounterStrip({
                 className="w-4 h-4 shrink-0"
               />
               <span
-                className="font-display font-semibold truncate"
+                className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#230E1A] border border-rose-400/60 shrink-0"
                 style={{ color: bountyVariantMeta.accentHex }}
               >
-                {bountyVariantMeta.title}
+                BOUNTY
               </span>
+              {hud.bountyInfo.variant === 'double_boss' && (
+                <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/60 text-purple-200 shrink-0">
+                  2× BOSS
+                </span>
+              )}
               <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span
                 className="font-semibold truncate"

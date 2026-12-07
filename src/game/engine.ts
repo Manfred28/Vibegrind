@@ -595,8 +595,8 @@ export class WinghoundEngine {
 
   /**
    * Returns the full-stage wave-event handler for Bounties whose mutator mirrors
-   * a retired Sky Event (`swarm`, `flak_barrage`, `ace_squadron`) — without setting
-   * `activeWaveModifier` so Bounties never grant wave-event drop boosts or bonus clear crates.
+   * a Sky Event (`swarm`, `flak_barrage`, `ace_squadron`, `crosswind` -> `hold_the_line`) —
+   * without setting `activeWaveModifier` so Bounties never grant wave-event drop boosts or bonus clear crates.
    */
   private getBountyWaveModifierHandler(): WaveModifierHandler | null {
     const bounty = this.world.activeBounty;
@@ -607,6 +607,7 @@ export class WinghoundEngine {
     if (!isPreFinale) return null;
     if (mutId === 'swarm') return WAVE_MODIFIER_HANDLERS.swarm;
     if (mutId === 'ace_squadron') return WAVE_MODIFIER_HANDLERS.ace_squadron;
+    if (mutId === 'crosswind') return WAVE_MODIFIER_HANDLERS.hold_the_line;
     return null;
   }
 
@@ -705,11 +706,12 @@ export class WinghoundEngine {
       if (bounty && bounty.contract.variant === 'double_boss') {
         const primaryBoss = getPrimaryBossKindForStage(stage.id);
         const companionBoss = bounty.contract.companionBossKind ?? 'boss_nyx_void';
+        // Cap Nyx Void-Sovereign inside Bounties to Form I or Form II so Twin-Crown arenas stay readable
         const evoTier = Math.min(
-          5,
+          2,
           Math.max(1, Math.ceil((areaLevel - 40) / 10))
-        ) as 1 | 2 | 3 | 4 | 5;
-        w.waveBannerText = `Twin-Crown Bounty · Dual Bosses (Lv ${areaLevel})`;
+        ) as 1 | 2;
+        w.waveBannerText = `BOUNTY · Twin-Crown Dual Bosses (Lv ${areaLevel})`;
         w.waveBannerTimer = 3.2;
         this.spawnEnemy(
           primaryBoss,
@@ -735,6 +737,10 @@ export class WinghoundEngine {
         const isTier2Boss = Boolean(
           stage.isTier2Boss || (stage.isEndlessDark && stage.finaleEnemyKind !== 'boss_nyx_void')
         );
+        const resolvedEvoTier =
+          bounty && stage.finaleEnemyKind === 'boss_nyx_void' && stage.bossEvolutionTier
+            ? (Math.min(2, stage.bossEvolutionTier) as 1 | 2)
+            : stage.bossEvolutionTier;
         w.waveBannerText = isTier2Boss
           ? `VOID BOSS · ${stage.finaleName} · Lv ${areaLevel}`
           : `${stage.finaleName} · Lv ${areaLevel}`;
@@ -743,7 +749,7 @@ export class WinghoundEngine {
           kind: stage.finaleEnemyKind,
           delay: 0.9,
           isTier2: isTier2Boss,
-          bossEvolutionTier: stage.bossEvolutionTier,
+          bossEvolutionTier: resolvedEvoTier,
         });
       } else {
         const minibossTier2 = Boolean(
@@ -1258,18 +1264,19 @@ export class WinghoundEngine {
     const mutatorId = bounty.contract.mutatorId;
     const p = w.player;
 
-    // 1. High-Altitude Crosswind: rhythmic lateral wind gusts with visual air-streaks
+    // 1. Crosswind Hold: brisk, strong lateral wind gusts fighting your Hold-the-Line positioning
     if (mutatorId === 'crosswind') {
       w.crosswindTimer += dt;
-      const cycle = 5.5;
+      const cycle = 4.6;
+      const gustDuration = 3.1;
       const phase = w.crosswindTimer % cycle;
       const cycleIdx = Math.floor(w.crosswindTimer / cycle);
-      if (phase < 3.2) {
+      if (phase < gustDuration) {
         w.crosswindDir = cycleIdx % 2 === 0 ? 1 : -1;
         // Smooth bell-curve gust envelope
-        const env = Math.sin((phase / 3.2) * Math.PI);
+        const env = Math.sin((phase / gustDuration) * Math.PI);
         w.crosswindStrength = env;
-        const pushSpeed = 118 * env * w.crosswindDir;
+        const pushSpeed = 185 * env * w.crosswindDir;
         p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + pushSpeed * dt));
       } else {
         w.crosswindDir = 0;

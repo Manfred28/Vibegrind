@@ -1,4 +1,4 @@
-import { Star } from 'lucide-react';
+import { Lock, Star, Unlock } from 'lucide-react';
 import { getCubeSalvageValue } from '../../game/bazaar';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import { PowerCubeItem, RARITY_META } from '../../game/types';
@@ -21,6 +21,7 @@ interface DefenseCargoPanelProps {
   tutorialHighlightCubeId?: string | null;
   tutorialHighlightLabel?: string;
   onCargoCubeClick: (cube: PowerCubeItem) => void;
+  onToggleCubeLock?: (cubeId: string) => void;
   onScrapCube?: (cubeId: string) => void;
   onSetDragCube: (payload: DragCubePayload) => void;
   onHoverLine: (line: DefenseHoveredLine | null) => void;
@@ -35,6 +36,7 @@ export function DefenseCargoPanel({
   tutorialHighlightCubeId = null,
   tutorialHighlightLabel = 'Click to select',
   onCargoCubeClick,
+  onToggleCubeLock,
   onScrapCube,
   onSetDragCube,
   onHoverLine,
@@ -170,7 +172,38 @@ export function DefenseCargoPanel({
                     <span className={`text-xs font-mono-tabular font-bold ${cubeMeta.textClass}`}>
                       +{cube.primaryValue}
                     </span>
-                    {!readOnly && onScrapCube && (
+                    {!readOnly && onToggleCubeLock && (
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(cube.locked)}
+                        aria-label={
+                          cube.locked
+                            ? `Unlock ${cube.name} to allow salvage`
+                            : `Lock ${cube.name} to protect from salvage`
+                        }
+                        title={
+                          cube.locked
+                            ? 'Locked — protected from salvage (click to unlock)'
+                            : 'Lock to protect from salvage'
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleCubeLock(cube.id);
+                        }}
+                        className={`min-h-[28px] w-[28px] rounded border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          cube.locked
+                            ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                            : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                        }`}
+                      >
+                        {cube.locked ? (
+                          <Lock className="w-3.5 h-3.5" />
+                        ) : (
+                          <Unlock className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
+                    {!readOnly && onScrapCube && !cube.locked && (
                       <button
                         type="button"
                         aria-label={`Salvage ${cube.name} for ${getCubeSalvageValue(cube)} Brass Scrip`}

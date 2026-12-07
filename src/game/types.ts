@@ -198,6 +198,7 @@ export interface ModuleItem {
   name: string;
   shortCode: string;
   summary: string;
+  locked?: boolean;
   affixLabel?: string;
   bonusStats?: ModuleBonusStat[];
   cooldownDelta: number; // seconds added/subtracted to block cast interval
@@ -304,6 +305,7 @@ export interface WeaponItem {
   baseStats: WeaponBaseStats;
   /** Fixed innate modules riveted into specific slot indices (cannot be removed or moved). */
   lockedSlots: Record<number, ModuleItem>;
+  locked?: boolean;
 }
 
 export interface TriggerBinding {
@@ -454,6 +456,7 @@ export interface PowerCubeItem {
   hullAdd: number;
   esRechargeRateMult: number; // additive bonus e.g. 0.08 => +8% ES recharge rate
   esRechargeDelayDelta: number; // negative seconds reduce delay
+  locked?: boolean;
 }
 
 export interface DefensiveRelicItem {
@@ -670,6 +673,8 @@ export interface CampaignSaveState {
   craftOrbs?: CraftOrbInventory;
   stagesSinceWarrant?: number;
   firstBountyOrbAwarded?: boolean;
+  /** Remembered per-weapon open-slot module IDs (weaponId -> slotIndex -> moduleId) */
+  weaponLoadouts?: Record<string, Record<number, string>>;
 }
 
 export interface VisualSettings {

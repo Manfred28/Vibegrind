@@ -62,6 +62,96 @@ import {
   saveCampaignState,
 } from './useSavedProgress';
 
+export function resolveWeaponOpenSlots(
+  currentWeapon: WeaponItem,
+  currentOpenSlots: Record<number, ModuleItem | null>,
+  cargo: ModuleItem[],
+  targetWeapon: WeaponItem,
+  savedLayout?: Record<number, string>
+): {
+  nextOpen: Record<number, ModuleItem | null>;
+  nextCargo: ModuleItem[];
+  overflowCount: number;
+  restoredFromMemory: boolean;
+} {
+  const seated: ModuleItem[] = [];
+  for (let i = 0; i < currentWeapon.totalSlots; i += 1) {
+    if (!currentWeapon.lockedSlots[i] && currentOpenSlots[i]) {
+      seated.push(currentOpenSlots[i]!);
+    }
+  }
+
+  const openTargetIndices: number[] = [];
+  for (let i = 0; i < targetWeapon.totalSlots; i += 1) {
+    if (!targetWeapon.lockedSlots[i]) {
+      openTargetIndices.push(i);
+    }
+  }
+
+  const nextOpen: Record<number, ModuleItem | null> = {};
+  for (const idx of openTargetIndices) {
+    nextOpen[idx] = null;
+  }
+
+  // If this weapon has a remembered layout and at least one remembered module is still owned,
+  // restore every remembered module back into its exact open slot from active slots + cargo.
+  if (savedLayout && Object.keys(savedLayout).length > 0) {
+    const available = new Map<string, ModuleItem>();
+    for (const mod of seated) available.set(mod.id, mod);
+    for (const mod of cargo) available.set(mod.id, mod);
+
+    const usedIds = new Set<string>();
+    let restoredCount = 0;
+    for (const idx of openTargetIndices) {
+      const rememberedId = savedLayout[idx];
+      if (!rememberedId || usedIds.has(rememberedId)) continue;
+      const found = available.get(rememberedId);
+      if (found) {
+        nextOpen[idx] = found;
+        usedIds.add(found.id);
+        restoredCount += 1;
+      }
+    }
+
+    if (restoredCount > 0) {
+      const unseatedPrev = seated.filter((m) => !usedIds.has(m.id));
+      const remainingCargo = cargo.filter((m) => !usedIds.has(m.id));
+      return {
+        nextOpen,
+        nextCargo: [...unseatedPrev, ...remainingCargo],
+        overflowCount: unseatedPrev.length,
+        restoredFromMemory: true,
+      };
+    }
+  }
+
+  // Fallback for brand-new weapons: smart right-aligned carryover when switching off locked chassis
+  const prevLockedCount = Object.keys(currentWeapon.lockedSlots).length;
+  const startOffset =
+    prevLockedCount > 0 && openTargetIndices.length > seated.length
+      ? openTargetIndices.length - seated.length
+      : 0;
+
+  const overflow: ModuleItem[] = [];
+  let cursor = 0;
+  for (let pos = startOffset; pos < openTargetIndices.length; pos += 1) {
+    if (cursor >= seated.length) break;
+    nextOpen[openTargetIndices[pos]] = seated[cursor];
+    cursor += 1;
+  }
+  while (cursor < seated.length) {
+    overflow.push(seated[cursor]);
+    cursor += 1;
+  }
+
+  return {
+    nextOpen,
+    nextCargo: overflow.length > 0 ? [...overflow, ...cargo] : cargo,
+    overflowCount: overflow.length,
+    restoredFromMemory: false,
+  };
+}
+
 function buildFreshCampaignState(): CampaignSaveState {
   const starter = createStarterKit();
   const defense = createEmptyDefenseState();
@@ -89,6 +179,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     craftOrbs: createEmptyCraftOrbInventory(),
     stagesSinceWarrant: 0,
     firstBountyOrbAwarded: false,
+    weaponLoadouts: {},
   };
 }
 
@@ -157,6 +248,9 @@ export function useSortieLoadout() {
   const [openSlots, setOpenSlots] = useState<Record<number, ModuleItem | null>>(
     initialLoaded.state.openSlots
   );
+  const [weaponLoadouts, setWeaponLoadouts] = useState<
+    Record<string, Record<number, string>>
+  >(initialLoaded.state.weaponLoadouts ?? {});
   const [cargo, setCargo] = useState<ModuleItem[]>(initialLoaded.state.cargo);
 
   const [defenseGrid, setDefenseGrid] = useState<DefenseGridState>(
@@ -230,6 +324,7 @@ export function useSortieLoadout() {
       craftOrbs,
       stagesSinceWarrant,
       firstBountyOrbAwarded,
+      weaponLoadouts,
     });
   }, [
     hasSavedCampaign,
@@ -255,6 +350,7 @@ export function useSortieLoadout() {
     craftOrbs,
     stagesSinceWarrant,
     firstBountyOrbAwarded,
+    weaponLoadouts,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -403,6 +499,7 @@ export function useSortieLoadout() {
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
+    setWeaponLoadouts({});
     setCargo(fresh.cargo);
     setDefenseGrid(fresh.defenseGrid);
     setCubeCargo(fresh.cubeCargo);
@@ -426,6 +523,7 @@ export function useSortieLoadout() {
       setWeapons(kit.weapons);
       setEquippedWeaponId(kit.equippedWeaponId);
       setOpenSlots(kit.openSlots);
+      setWeaponLoadouts({});
       setCargo(kit.cargo);
       setDefenseGrid(kit.defenseGrid);
       setCubeCargo(kit.cubeCargo);
@@ -471,6 +569,7 @@ export function useSortieLoadout() {
       setWeapons(kit.weapons);
       setEquippedWeaponId(kit.equippedWeaponId);
       setOpenSlots(kit.openSlots);
+      setWeaponLoadouts({});
       setCargo(kit.cargo);
       setDefenseGrid(kit.defenseGrid);
       setCubeCargo(kit.cubeCargo);
@@ -509,51 +608,37 @@ export function useSortieLoadout() {
       const target = weapons.find((w) => w.id === nextWeaponId);
       if (!target) return;
 
-      const prevLockedCount = Object.keys(equippedWeapon.lockedSlots).length;
-      const seated: ModuleItem[] = [];
+      // Snapshot the outgoing weapon's open-slot layout so switching back restores it cleanly
+      const outgoingSnapshot: Record<number, string> = {};
       for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
         if (!equippedWeapon.lockedSlots[i] && openSlots[i]) {
-          seated.push(openSlots[i]!);
+          outgoingSnapshot[i] = openSlots[i]!.id;
         }
       }
 
-      const openTargetIndices: number[] = [];
-      for (let i = 0; i < target.totalSlots; i += 1) {
-        if (!target.lockedSlots[i]) {
-          openTargetIndices.push(i);
+      const resolved = resolveWeaponOpenSlots(
+        equippedWeapon,
+        openSlots,
+        cargo,
+        target,
+        weaponLoadouts[target.id]
+      );
+
+      setWeaponLoadouts((prev) => {
+        const next = { ...prev };
+        if (Object.keys(outgoingSnapshot).length > 0) {
+          next[equippedWeapon.id] = outgoingSnapshot;
+        } else {
+          delete next[equippedWeapon.id];
         }
-      }
-
-      const nextOpen: Record<number, ModuleItem | null> = {};
-      for (const idx of openTargetIndices) {
-        nextOpen[idx] = null;
-      }
-
-      const overflow: ModuleItem[] = [];
-      const startOffset =
-        prevLockedCount > 0 && openTargetIndices.length > seated.length
-          ? openTargetIndices.length - seated.length
-          : 0;
-
-      let cursor = 0;
-      for (let pos = startOffset; pos < openTargetIndices.length; pos += 1) {
-        if (cursor >= seated.length) break;
-        nextOpen[openTargetIndices[pos]] = seated[cursor];
-        cursor += 1;
-      }
-      while (cursor < seated.length) {
-        overflow.push(seated[cursor]);
-        cursor += 1;
-      }
-
+        return next;
+      });
       setEquippedWeaponId(target.id);
-      setOpenSlots(nextOpen);
-      if (overflow.length > 0) {
-        setCargo((prev) => [...overflow, ...prev]);
-      }
+      setOpenSlots(resolved.nextOpen);
+      setCargo(resolved.nextCargo);
       setHasSavedCampaign(true);
     },
-    [equippedWeapon, openSlots, weapons]
+    [cargo, equippedWeapon, openSlots, weaponLoadouts, weapons]
   );
 
   const assignSlot = useCallback(
@@ -679,13 +764,40 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
+  const toggleWeaponLock = useCallback((weaponId: string) => {
+    setWeapons((prev) =>
+      prev.map((w) => (w.id === weaponId ? { ...w, locked: !w.locked } : w))
+    );
+    setHasSavedCampaign(true);
+  }, []);
+
+  const toggleModuleLock = useCallback((moduleId: string) => {
+    setCargo((prev) =>
+      prev.map((m) => (m.id === moduleId ? { ...m, locked: !m.locked } : m))
+    );
+    setHasSavedCampaign(true);
+  }, []);
+
+  const toggleCubeLock = useCallback((cubeId: string) => {
+    setCubeCargo((prev) =>
+      prev.map((c) => (c.id === cubeId ? { ...c, locked: !c.locked } : c))
+    );
+    setHasSavedCampaign(true);
+  }, []);
+
   const scrapWeapon = useCallback(
     (weaponId: string): number => {
       if (weaponId === equippedWeapon.id || weapons.length <= 1) return 0;
       const target = weapons.find((w) => w.id === weaponId);
-      if (!target) return 0;
+      if (!target || target.locked) return 0;
       const value = getWeaponSalvageValue(target);
       setWeapons((prev) => prev.filter((w) => w.id !== weaponId));
+      setWeaponLoadouts((prev) => {
+        if (!(weaponId in prev)) return prev;
+        const next = { ...prev };
+        delete next[weaponId];
+        return next;
+      });
       setBrassScrip((prev) => prev + value);
       setHasSavedCampaign(true);
       soundEngine.playCoinClink();
@@ -697,7 +809,7 @@ export function useSortieLoadout() {
   const scrapModule = useCallback(
     (moduleId: string): number => {
       const target = cargo.find((m) => m.id === moduleId);
-      if (!target) return 0;
+      if (!target || target.locked) return 0;
       const value = getModuleSalvageValue(target);
       setCargo((prev) => prev.filter((m) => m.id !== moduleId));
       setBrassScrip((prev) => prev + value);
@@ -711,7 +823,7 @@ export function useSortieLoadout() {
   const scrapCube = useCallback(
     (cubeId: string): number => {
       const target = cubeCargo.find((c) => c.id === cubeId);
-      if (!target) return 0;
+      if (!target || target.locked) return 0;
       const value = getCubeSalvageValue(target);
       setCubeCargo((prev) => prev.filter((c) => c.id !== cubeId));
       setBrassScrip((prev) => prev + value);
@@ -734,7 +846,7 @@ export function useSortieLoadout() {
 
       if (scope === 'all' || scope === 'weapon') {
         const scrapWeapons = weapons.filter(
-          (w) => w.id !== equippedWeapon.id && raritySet.has(w.rarity)
+          (w) => w.id !== equippedWeapon.id && !w.locked && raritySet.has(w.rarity)
         );
         if (scrapWeapons.length > 0) {
           const ids = new Set(scrapWeapons.map((w) => w.id));
@@ -743,11 +855,24 @@ export function useSortieLoadout() {
             scrip += getWeaponSalvageValue(w);
           }
           setWeapons((prev) => prev.filter((w) => !ids.has(w.id)));
+          setWeaponLoadouts((prev) => {
+            let changed = false;
+            const next = { ...prev };
+            for (const id of ids) {
+              if (id in next) {
+                delete next[id];
+                changed = true;
+              }
+            }
+            return changed ? next : prev;
+          });
         }
       }
 
       if (scope === 'all' || scope === 'module') {
-        const scrapMods = cargo.filter((m) => raritySet.has(m.rarity));
+        const scrapMods = cargo.filter(
+          (m) => !m.locked && raritySet.has(m.rarity)
+        );
         if (scrapMods.length > 0) {
           const ids = new Set(scrapMods.map((m) => m.id));
           for (const m of scrapMods) {
@@ -759,7 +884,9 @@ export function useSortieLoadout() {
       }
 
       if (scope === 'all' || scope === 'cube') {
-        const scrapCubes = cubeCargo.filter((c) => raritySet.has(c.rarity));
+        const scrapCubes = cubeCargo.filter(
+          (c) => !c.locked && raritySet.has(c.rarity)
+        );
         if (scrapCubes.length > 0) {
           const ids = new Set(scrapCubes.map((c) => c.id));
           for (const c of scrapCubes) {
@@ -1107,6 +1234,13 @@ export function useSortieLoadout() {
         delete next[slotIndex];
         return next;
       });
+      setWeaponLoadouts((prev) => {
+        const saved = prev[equippedWeapon.id];
+        if (!saved || !(slotIndex in saved)) return prev;
+        const nextSaved = { ...saved };
+        delete nextSaved[slotIndex];
+        return { ...prev, [equippedWeapon.id]: nextSaved };
+      });
       setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
       setHasSavedCampaign(true);
       soundEngine.playCraftOrbStrike();
@@ -1166,6 +1300,7 @@ export function useSortieLoadout() {
     weapons,
     equippedWeapon,
     openSlots,
+    weaponLoadouts,
     cargo,
     castPlan,
     defenseGrid,
@@ -1174,12 +1309,15 @@ export function useSortieLoadout() {
     relicCargo,
     defenseProfile,
     ownedRelicIds,
-    // Bench mutations + Scrap
+    // Bench mutations + Scrap + Salvage Locks
     selectWeapon,
     assignSlot,
     swapSlots,
     unequipSlot,
     quickEquipModule,
+    toggleWeaponLock,
+    toggleModuleLock,
+    toggleCubeLock,
     scrapWeapon,
     scrapModule,
     scrapCube,

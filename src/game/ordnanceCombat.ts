@@ -1863,11 +1863,12 @@ export function updateFireZonesAndStatus(
       );
     }
 
-    // Smooth gravity pull on non-boss enemies inside radius
+    // Smooth gravity pull on non-boss enemies inside radius (Gilded Baron is immune to vortex CC)
     for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
       const e = world.enemies[ei];
       if (
         e.hp <= 0 ||
+        e.kind === 'treasure_cat' ||
         e.kind === 'boss_zeppelin' ||
         e.kind === 'boss_arachne' ||
         e.kind === 'boss_ignis' ||

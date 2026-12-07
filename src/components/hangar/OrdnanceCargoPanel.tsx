@@ -1,3 +1,4 @@
+import { Lock, Unlock } from 'lucide-react';
 import { getModuleSalvageValue } from '../../game/bazaar';
 import { CRAFT_ORB_META, validateOrbOnModule } from '../../game/craftOrbs';
 import {
@@ -27,6 +28,7 @@ interface OrdnanceCargoPanelProps {
   tutorialHighlightModuleId?: string | null;
   onCargoClick: (mod: ModuleItem) => void;
   onApplyOrbToCargo?: (moduleId: string) => void;
+  onToggleModuleLock?: (moduleId: string) => void;
   onScrapModule?: (moduleId: string) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
   onHoverModule: (mod: ModuleItem | null) => void;
@@ -42,6 +44,7 @@ export function OrdnanceCargoPanel({
   tutorialHighlightModuleId = null,
   onCargoClick,
   onApplyOrbToCargo,
+  onToggleModuleLock,
   onScrapModule,
   onSetDragPayload,
   onHoverModule,
@@ -169,21 +172,56 @@ export function OrdnanceCargoPanel({
                     </div>
                   </div>
 
-                  {!readOnly && !isModuleOrbActive && onScrapModule && (
-                    <button
-                      type="button"
-                      aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
-                      title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onHoverModule(null);
-                        onScrapModule(mod.id);
-                      }}
-                      className="shrink-0 min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <BrassScripIcon size={11} />
-                      <span>+{getModuleSalvageValue(mod)}</span>
-                    </button>
+                  {!readOnly && !isModuleOrbActive && (onToggleModuleLock || onScrapModule) && (
+                    <div className="shrink-0 flex items-center gap-1">
+                      {onToggleModuleLock && (
+                        <button
+                          type="button"
+                          aria-pressed={Boolean(mod.locked)}
+                          aria-label={
+                            mod.locked
+                              ? `Unlock ${mod.name} to allow salvage`
+                              : `Lock ${mod.name} to protect from salvage`
+                          }
+                          title={
+                            mod.locked
+                              ? 'Locked — protected from salvage (click to unlock)'
+                              : 'Lock to protect from salvage'
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleModuleLock(mod.id);
+                          }}
+                          className={`min-h-[28px] w-[28px] rounded border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                            mod.locked
+                              ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                              : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                          }`}
+                        >
+                          {mod.locked ? (
+                            <Lock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Unlock className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
+                      {onScrapModule && !mod.locked && (
+                        <button
+                          type="button"
+                          aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
+                          title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onHoverModule(null);
+                            onScrapModule(mod.id);
+                          }}
+                          className="min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <BrassScripIcon size={11} />
+                          <span>+{getModuleSalvageValue(mod)}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
 

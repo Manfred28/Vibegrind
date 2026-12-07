@@ -1,3 +1,4 @@
+import { Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import {
   getCubeSalvageValue,
@@ -28,6 +29,9 @@ export interface BazaarSalvagePanelProps {
   onScrapWeapon: (weaponId: string) => void;
   onScrapModule: (moduleId: string) => void;
   onScrapCube: (cubeId: string) => void;
+  onToggleWeaponLock?: (weaponId: string) => void;
+  onToggleModuleLock?: (moduleId: string) => void;
+  onToggleCubeLock?: (cubeId: string) => void;
   onBulkScrap: (
     scope: SalvageScope,
     rarities: ReadonlyArray<Rarity>
@@ -42,6 +46,9 @@ export function BazaarSalvagePanel({
   onScrapWeapon,
   onScrapModule,
   onScrapCube,
+  onToggleWeaponLock,
+  onToggleModuleLock,
+  onToggleCubeLock,
   onBulkScrap,
   onSalvageSpeech,
 }: BazaarSalvagePanelProps) {
@@ -59,7 +66,7 @@ export function BazaarSalvagePanel({
     let scrip = 0;
     if (scope === 'all' || scope === 'weapon') {
       for (const w of salvageableWeapons) {
-        if (rSet.has(w.rarity)) {
+        if (!w.locked && rSet.has(w.rarity)) {
           count += 1;
           scrip += getWeaponSalvageValue(w);
         }
@@ -67,7 +74,7 @@ export function BazaarSalvagePanel({
     }
     if (scope === 'all' || scope === 'module') {
       for (const m of cargo) {
-        if (rSet.has(m.rarity)) {
+        if (!m.locked && rSet.has(m.rarity)) {
           count += 1;
           scrip += getModuleSalvageValue(m);
         }
@@ -75,7 +82,7 @@ export function BazaarSalvagePanel({
     }
     if (scope === 'all' || scope === 'cube') {
       for (const c of cubeCargo) {
-        if (rSet.has(c.rarity)) {
+        if (!c.locked && rSet.has(c.rarity)) {
           count += 1;
           scrip += getCubeSalvageValue(c);
         }
@@ -131,7 +138,7 @@ export function BazaarSalvagePanel({
             ))}
           </div>
           <span className="text-[11px] text-[#9AA5B8]">
-            Equipped gear, Ace-Grade &amp; Sky Warden items stay safe from bulk salvage.
+            Equipped, locked, Ace-Grade &amp; Sky Warden items stay safe from bulk salvage.
           </span>
         </div>
 
@@ -221,17 +228,50 @@ export function BazaarSalvagePanel({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onScrapWeapon(wpn.id);
-                          onSalvageSpeech();
-                        }}
-                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <BrassScripIcon size={13} />
-                        <span>+{val}</span>
-                      </button>
+                      <div className="shrink-0 flex items-center gap-1">
+                        {onToggleWeaponLock && (
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(wpn.locked)}
+                            aria-label={
+                              wpn.locked
+                                ? `Unlock ${wpn.name} to allow salvage`
+                                : `Lock ${wpn.name} to protect from salvage`
+                            }
+                            title={
+                              wpn.locked
+                                ? 'Locked — protected from salvage'
+                                : 'Lock to protect from salvage'
+                            }
+                            onClick={() => onToggleWeaponLock(wpn.id)}
+                            className={`h-[30px] w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              wpn.locked
+                                ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                                : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                            }`}
+                          >
+                            {wpn.locked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={Boolean(wpn.locked)}
+                          title={wpn.locked ? 'Unlock item to salvage' : `Salvage for +${val} Brass Scrip`}
+                          onClick={() => {
+                            if (wpn.locked) return;
+                            onScrapWeapon(wpn.id);
+                            onSalvageSpeech();
+                          }}
+                          className="px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] disabled:opacity-35 disabled:cursor-not-allowed border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <BrassScripIcon size={13} />
+                          <span>+{val}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -275,17 +315,50 @@ export function BazaarSalvagePanel({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onScrapModule(mod.id);
-                          onSalvageSpeech();
-                        }}
-                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <BrassScripIcon size={13} />
-                        <span>+{val}</span>
-                      </button>
+                      <div className="shrink-0 flex items-center gap-1">
+                        {onToggleModuleLock && (
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(mod.locked)}
+                            aria-label={
+                              mod.locked
+                                ? `Unlock ${mod.name} to allow salvage`
+                                : `Lock ${mod.name} to protect from salvage`
+                            }
+                            title={
+                              mod.locked
+                                ? 'Locked — protected from salvage'
+                                : 'Lock to protect from salvage'
+                            }
+                            onClick={() => onToggleModuleLock(mod.id)}
+                            className={`h-[30px] w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              mod.locked
+                                ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                                : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                            }`}
+                          >
+                            {mod.locked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={Boolean(mod.locked)}
+                          title={mod.locked ? 'Unlock item to salvage' : `Salvage for +${val} Brass Scrip`}
+                          onClick={() => {
+                            if (mod.locked) return;
+                            onScrapModule(mod.id);
+                            onSalvageSpeech();
+                          }}
+                          className="px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] disabled:opacity-35 disabled:cursor-not-allowed border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <BrassScripIcon size={13} />
+                          <span>+{val}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -332,17 +405,50 @@ export function BazaarSalvagePanel({
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onScrapCube(cube.id);
-                          onSalvageSpeech();
-                        }}
-                        className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                      >
-                        <BrassScripIcon size={13} />
-                        <span>+{val}</span>
-                      </button>
+                      <div className="shrink-0 flex items-center gap-1">
+                        {onToggleCubeLock && (
+                          <button
+                            type="button"
+                            aria-pressed={Boolean(cube.locked)}
+                            aria-label={
+                              cube.locked
+                                ? `Unlock ${cube.name} to allow salvage`
+                                : `Lock ${cube.name} to protect from salvage`
+                            }
+                            title={
+                              cube.locked
+                                ? 'Locked — protected from salvage'
+                                : 'Lock to protect from salvage'
+                            }
+                            onClick={() => onToggleCubeLock(cube.id)}
+                            className={`h-[30px] w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              cube.locked
+                                ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
+                                : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
+                            }`}
+                          >
+                            {cube.locked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={Boolean(cube.locked)}
+                          title={cube.locked ? 'Unlock item to salvage' : `Salvage for +${val} Brass Scrip`}
+                          onClick={() => {
+                            if (cube.locked) return;
+                            onScrapCube(cube.id);
+                            onSalvageSpeech();
+                          }}
+                          className="px-2.5 py-1.5 rounded-md bg-[#241B0E] hover:bg-[#362712] disabled:opacity-35 disabled:cursor-not-allowed border border-[#D4A048]/55 hover:border-[#FDE047] text-[11px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <BrassScripIcon size={13} />
+                          <span>+{val}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })}

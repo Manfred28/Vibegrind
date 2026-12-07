@@ -592,6 +592,9 @@ export default function App() {
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
           onScrapCube={loadout.scrapCube}
+          onToggleWeaponLock={loadout.toggleWeaponLock}
+          onToggleModuleLock={loadout.toggleModuleLock}
+          onToggleCubeLock={loadout.toggleCubeLock}
           onBulkScrap={loadout.bulkScrapSpare}
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
@@ -613,6 +616,7 @@ export default function App() {
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           openSlots={loadout.openSlots}
+          weaponLoadouts={loadout.weaponLoadouts}
           cargo={loadout.cargo}
           castPlan={loadout.castPlan}
           defenseGrid={loadout.defenseGrid}
@@ -625,6 +629,9 @@ export default function App() {
           onSwapSlots={loadout.swapSlots}
           onUnequipSlot={loadout.unequipSlot}
           onQuickEquipModule={loadout.quickEquipModule}
+          onToggleWeaponLock={loadout.toggleWeaponLock}
+          onToggleModuleLock={loadout.toggleModuleLock}
+          onToggleCubeLock={loadout.toggleCubeLock}
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
           onScrapCube={loadout.scrapCube}

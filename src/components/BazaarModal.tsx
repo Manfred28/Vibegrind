@@ -36,6 +36,9 @@ interface BazaarModalProps {
   onScrapWeapon: (weaponId: string) => void;
   onScrapModule: (moduleId: string) => void;
   onScrapCube: (cubeId: string) => void;
+  onToggleWeaponLock?: (weaponId: string) => void;
+  onToggleModuleLock?: (moduleId: string) => void;
+  onToggleCubeLock?: (cubeId: string) => void;
   onBulkScrap: (
     scope: SalvageScope,
     rarities: ReadonlyArray<Rarity>
@@ -83,6 +86,9 @@ export function BazaarModal({
   onScrapWeapon,
   onScrapModule,
   onScrapCube,
+  onToggleWeaponLock,
+  onToggleModuleLock,
+  onToggleCubeLock,
   onBulkScrap,
   onClose,
   onDepartNextWave,
@@ -401,6 +407,9 @@ export function BazaarModal({
               onScrapWeapon={onScrapWeapon}
               onScrapModule={onScrapModule}
               onScrapCube={onScrapCube}
+              onToggleWeaponLock={onToggleWeaponLock}
+              onToggleModuleLock={onToggleModuleLock}
+              onToggleCubeLock={onToggleCubeLock}
               onBulkScrap={onBulkScrap}
               onSalvageSpeech={() => sayBaron('salvage')}
             />

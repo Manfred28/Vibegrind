@@ -44,10 +44,10 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   },
   crosswind: {
     id: 'crosswind',
-    name: 'High-Altitude Crosswind',
-    shortRule: 'Periodic lateral gales push your airframe sideways',
+    name: 'Crosswind Hold',
+    shortRule: 'Strong lateral gales fight your airframe while holding an airspace beacon each wave',
     accentHex: '#38BDF8',
-    reusesSkyEvent: false,
+    reusesSkyEvent: true,
   },
   overcharged_munitions: {
     id: 'overcharged_munitions',
@@ -93,7 +93,7 @@ export const BOUNTY_VARIANT_LABELS: Record<
   },
   double_boss: {
     title: 'Twin-Crown Bounty',
-    badge: 'DOUBLE BOSS',
+    badge: 'BOUNTY · 2× BOSS',
     accentHex: '#C084FC',
   },
 };
@@ -152,7 +152,15 @@ export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
   ) {
     return stage.finaleEnemyKind;
   }
-  if (stage.isEndlessDark) return 'boss_nyx_void';
+  if (stage.isEndlessDark) {
+    const actBossCycle: BountyBossKind[] = [
+      'boss_zeppelin',
+      'boss_arachne',
+      'boss_ignis',
+      'boss_purrdition',
+    ];
+    return actBossCycle[Math.max(0, stage.stageIndex - 1) % actBossCycle.length];
+  }
   if (stage.actNumber === 1) return 'boss_zeppelin';
   if (stage.actNumber === 2) return 'boss_arachne';
   if (stage.actNumber === 3) return 'boss_ignis';

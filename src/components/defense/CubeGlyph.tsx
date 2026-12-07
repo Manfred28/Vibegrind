@@ -29,6 +29,17 @@ const CUBE_FRAME_STYLES: Record<PowerCubeType, string> = {
   hull: 'border-rose-400/75 bg-[#0E131D] shadow-[inset_0_0_8px_rgba(251,113,133,0.24)]',
 };
 
+const CUBE_ACTIVE_SYNERGY_STYLES: Record<PowerCubeType, string> = {
+  armor:
+    'border-amber-300 ring-2 ring-amber-400/80 bg-amber-950/60 shadow-[0_0_12px_rgba(251,191,36,0.58)]',
+  evasion:
+    'border-emerald-300 ring-2 ring-emerald-400/80 bg-emerald-950/60 shadow-[0_0_12px_rgba(52,211,153,0.58)]',
+  shield:
+    'border-sky-300 ring-2 ring-sky-400/80 bg-sky-950/60 shadow-[0_0_12px_rgba(56,189,248,0.58)]',
+  hull:
+    'border-rose-300 ring-2 ring-rose-400/80 bg-rose-950/60 shadow-[0_0_12px_rgba(251,113,133,0.58)]',
+};
+
 const CUBE_ALT_LABELS: Record<PowerCubeType, string> = {
   armor: 'Armor Plate Power Cube',
   evasion: 'Evasion Gyro Power Cube',
@@ -79,9 +90,7 @@ export function PowerCubeIcon({
     <span
       style={{ width: size, height: size }}
       className={`inline-flex items-center justify-center rounded-md overflow-hidden border shrink-0 select-none ${
-        activeSynergy
-          ? 'border-cyan-300 ring-2 ring-cyan-400/75 bg-cyan-950/60 shadow-[0_0_12px_rgba(34,211,238,0.55)]'
-          : CUBE_FRAME_STYLES[type]
+        activeSynergy ? CUBE_ACTIVE_SYNERGY_STYLES[type] : CUBE_FRAME_STYLES[type]
       } ${className}`}
     >
       {failed ? (

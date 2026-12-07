@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
 > **Updated**: `2026-12-07`  
-> **Current Baseline Version**: `1.11.0`  
+> **Current Baseline Version**: `1.11.1`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.11.0` and sequences the next wave of development sessions (Sessions 8–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.11.1` and sequences the next wave of development sessions (Sessions 9–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -19,21 +19,21 @@ This roadmap tracks shipped milestones through `v1.11.0` and sequences the next 
 
 ---
 
-## Session 8 — Combat Polish, Hangar QoL & Bounty UX Pass
+## Session 8 — Combat Polish, Hangar QoL & Bounty UX Pass *(Shipped — 2026-12-07 · v1.11.1)*
 
-*High-impact friction fixes, UI clarity upgrades, and quick mechanical wins before undertaking deeper math and boss overhauls.*
+*High-impact friction fixes, UI clarity upgrades, and quick mechanical wins completed ahead of the Session 9 itemization & balance pass.*
 
-### Goals
+### Shipped Deliverables
 1. **Combat & Visual Clarity Fixes**
-   - **Gravity Well vs. Gilded Baron**: Grant `treasure_cat` pull immunity in `ordnanceCombat.ts` (`vortexZones`) so Magneto-Snare cannot CC or stall the Gilded Baron cargo barge.
-   - **Pillar-Matched Active Defense Cube Outlines**: Replace the uniform cyan active-synergy border/ring in `CubeGlyph.tsx` with pillar-matched high-visibility rings (Amber for Armor, Emerald for Evasion, Sky for Shield, Rose for Hull) so activated synergies remain unmistakable while cube types stay readable at a glance.
-2. **Per-Weapon Loadout Memory & Salvage Locking** *(elevated from `BACKLOG.md` §5)*
-   - **Per-Weapon Slot Memory**: Persist a `weaponLoadouts` map (`weaponId -> slotIndex -> moduleId`) in `CampaignSaveState` (`useSortieLoadout.ts`). Switching to a weapon with different slot counts or locked-slot positions snapshots the outgoing weapon's exact layout; switching back restores those exact modules from active slots/cargo into their original indices (gracefully skipping salvaged/missing modules). Brand-new weapons without saved layouts continue using smart right-aligned carryover.
-   - **Item Salvage Locking**: Add a lightweight `locked?: boolean` flag and brass padlock toggle on unequipped Weapons, Modules, and Power Cubes across Hangar, Defense Bay, and Bazaar Quick Salvage to prevent accidental salvage.
+   - **Gravity Well vs. Gilded Baron**: Granted `treasure_cat` pull immunity in `ordnanceCombat.ts` (`vortexZones`) so Magneto-Snare cannot CC or stall the Gilded Baron cargo barge.
+   - **Pillar-Matched Active Defense Cube Outlines**: Replaced the uniform cyan active-synergy ring in `CubeGlyph.tsx` with pillar-matched high-visibility borders/rings/glows (Amber for Armor, Emerald for Evasion, Sky for Shield, Rose for Hull).
+2. **Per-Weapon Loadout Memory & Salvage Locking** *(promoted from `BACKLOG.md` §5)*
+   - **Per-Weapon Slot Memory**: Persisted `weaponLoadouts` (`weaponId -> slotIndex -> moduleId`) on `CampaignSaveState` (`useSortieLoadout.ts`, `useSavedProgress.ts`) with shared `resolveWeaponOpenSlots` preview/switch parity in `HangarModal.tsx`. Switching weapons snapshots outgoing slots and restores remembered layouts cleanly from active slots + cargo; brand-new chassis retain smart right-aligned carryover.
+   - **Item Salvage Locking**: Added `locked?: boolean` and compact brass padlock toggles on Weapons, Ordnance Cargo, Defense Cube Cargo, and Bazaar Quick Salvage, protecting locked items from both single and bulk salvage.
 3. **Bounty Indicator Clarity, Mutator Preview & Crosswind Rework**
-   - **Badge Ordering & Upfront Mutator**: Make **`BOUNTY`** the **first badge** on every Bounty indicator (Descent Map node pills/cards, Launch Bar, and HUD encounter strip) and display the **active Bounty Mutator** before launch (instead of hiding it behind Dev Hover / in-flight reveal) so players can meaningfully plan around `Locked Loadout`.
-   - **Crosswind Buff / `Hold the Line` Pairing**: Upgrade `High-Altitude Crosswind` from a light ignorable drift into a real positioning test — either buffing gust intensity/telegraphs or combining Crosswind with the currently unused `Hold the Line` airspace beacon (`Gale Beacon` / `Crosswind Hold`) so lateral gales actively threaten beacon capture.
-   - **Bounty Boss Hygiene**: Cap `boss_nyx_void` inside Bounties to **Form I or Form II**, and fix `getPrimaryBossKindForStage` / Double Boss Bounty generation (`bounties.ts`, `engine.ts`) so Endless Dark non-boss stages do not overwhelmingly spawn Nyx as a Double Boss (mix T2 Act Bosses cleanly instead).
+   - **Badge Ordering & Upfront Mutator**: Put **`BOUNTY`** first on all Bounty badges/indicators (Descent Map nodes & tooltips, Launch Bar, mobile cards, and in-flight HUD encounter strip) and surfaced the active Bounty Mutator name + rule upfront before launch.
+   - **Crosswind Hold Rework**: Buffed `crosswind` lateral gusts (`118 → 185 px/s`, `4.6s` cadence) and paired it with `hold_the_line` airspace beacons on pre-finale Bounty waves (`Crosswind Hold`, routing rewards cleanly through Escrow).
+   - **Bounty Boss Hygiene**: Capped `boss_nyx_void` inside Bounties to **Form I–II** (`engine.ts`) and updated `getPrimaryBossKindForStage` (`bounties.ts`) so non-boss Endless Dark stages rotate across T2 Act Bosses rather than overwhelmingly spawning Nyx in Double Boss Bounties.
 
 ---
 

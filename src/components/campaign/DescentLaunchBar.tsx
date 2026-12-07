@@ -74,11 +74,16 @@ export function DescentLaunchBar({
                 className="w-5 h-5 shrink-0"
               />
               <span
-                className="font-mono-tabular text-xs font-bold uppercase tracking-wide"
+                className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#230E1A] border border-rose-400/60"
                 style={{ color: bountyMeta.accentHex }}
               >
-                {bountyMeta.title}
+                BOUNTY
               </span>
+              {activeBounty.variant === 'double_boss' && (
+                <span className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/60 text-purple-200">
+                  2× BOSS
+                </span>
+              )}
             </span>
           )}
           <span
@@ -108,15 +113,21 @@ export function DescentLaunchBar({
 
         {activeBounty ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-            <span className="text-rose-200/90 font-medium">
-              Locked Loadout · Escrow Loot · One Attempt
+            <span
+              className="font-semibold"
+              style={{ color: BOUNTY_MUTATORS[activeBounty.mutatorId].accentHex }}
+            >
+              {BOUNTY_MUTATORS[activeBounty.mutatorId].name}
             </span>
-            {devHoverInfo && (
+            <span className="text-[#CBD5E1]">
+              · {BOUNTY_MUTATORS[activeBounty.mutatorId].shortRule}
+            </span>
+            <span className="text-rose-200/85 font-medium">
+              · Locked Loadout · Escrow Loot · One Attempt
+            </span>
+            {devHoverInfo && activeBounty.companionBossKind && (
               <span className="font-mono-tabular text-[11px] text-sky-300">
-                · Dev: {BOUNTY_MUTATORS[activeBounty.mutatorId].name}
-                {activeBounty.companionBossKind
-                  ? ` · +${activeBounty.companionBossKind}`
-                  : ''}
+                · Dev: +{activeBounty.companionBossKind}
               </span>
             )}
           </div>
@@ -272,8 +283,11 @@ export function DescentMobileStageGrid({
                   <span>{stage.code}</span>
                 </span>
                 {bounty ? (
-                  <span className="font-mono-tabular text-[10px] font-bold text-rose-300">
-                    BOUNTY
+                  <span
+                    className="font-mono-tabular text-[9.5px] font-bold uppercase"
+                    style={{ color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex }}
+                  >
+                    {bounty.variant === 'double_boss' ? 'BOUNTY · 2×' : 'BOUNTY'}
                   </span>
                 ) : isFrontier ? (
                   <span className="font-mono-tabular text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">
@@ -292,8 +306,17 @@ export function DescentMobileStageGrid({
                 {stage.name}
               </div>
               <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
-                <span className="truncate">
-                  {bounty ? BOUNTY_VARIANT_LABELS[bounty.variant].title : stage.dropBiasLabel}
+                <span
+                  className="truncate font-medium"
+                  style={
+                    bounty
+                      ? { color: BOUNTY_MUTATORS[bounty.mutatorId].accentHex }
+                      : undefined
+                  }
+                >
+                  {bounty
+                    ? BOUNTY_MUTATORS[bounty.mutatorId].name
+                    : stage.dropBiasLabel}
                 </span>
                 <span className={isFrontier ? 'text-[#F5B041] font-semibold' : undefined}>
                   {bounty ? '1 Try' : cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}

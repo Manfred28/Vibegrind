@@ -919,22 +919,40 @@ export function DescentMapCanvas({
                                 </span>
                               </div>
                               {stageBounty ? (
-                                <div className="space-y-0.5 text-[11px]">
-                                  <div
-                                    className="font-semibold flex items-center gap-1.5"
-                                    style={{
-                                      color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
-                                    }}
-                                  >
+                                <div className="space-y-1 text-[11px]">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     <BountySealIcon
                                       variant={stageBounty.variant}
                                       className="w-3.5 h-3.5 shrink-0"
                                     />
-                                    <span>
-                                      {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                    <span
+                                      className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
+                                      style={{
+                                        color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                      }}
+                                    >
+                                      BOUNTY
                                     </span>
+                                    {stageBounty.variant === 'double_boss' && (
+                                      <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
+                                        2× BOSS
+                                      </span>
+                                    )}
                                   </div>
-                                  <div className="text-[10.5px] text-rose-200/85">
+                                  <div className="leading-snug">
+                                    <span
+                                      className="font-semibold"
+                                      style={{
+                                        color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
+                                      }}
+                                    >
+                                      {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
+                                    </span>
+                                    <div className="text-[10px] text-[#CBD5E1]">
+                                      {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
+                                    </div>
+                                  </div>
+                                  <div className="text-[10px] text-rose-200/85">
                                     Locked Loadout · Escrow Loot · One Attempt
                                   </div>
                                 </div>
@@ -956,7 +974,10 @@ export function DescentMapCanvas({
                                   </div>
                                   {stageBounty && (
                                     <div>
-                                      Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                      Source: {stageBounty.source}
+                                      {stageBounty.companionBossKind
+                                        ? ` · +${stageBounty.companionBossKind}`
+                                        : ''}
                                     </div>
                                   )}
                                   {devLines.map((line) => (
@@ -1107,10 +1128,10 @@ export function DescentMapCanvas({
                               <span
                                 className="truncate font-semibold"
                                 style={{
-                                  color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                  color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
                                 }}
                               >
-                                {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
                               </span>
                             ) : (
                               <>
@@ -1155,22 +1176,40 @@ export function DescentMapCanvas({
                               )}
                             </div>
                             {stageBounty ? (
-                              <div className="space-y-0.5">
-                                <div
-                                  className="flex items-center gap-1.5 font-semibold"
-                                  style={{
-                                    color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
-                                  }}
-                                >
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <BountySealIcon
                                     variant={stageBounty.variant}
                                     className="w-3.5 h-3.5 shrink-0"
                                   />
-                                  <span>
-                                    {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                  <span
+                                    className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
+                                    style={{
+                                      color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
+                                    }}
+                                  >
+                                    BOUNTY
                                   </span>
+                                  {stageBounty.variant === 'double_boss' && (
+                                    <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
+                                      2× BOSS
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="text-[10.5px] text-rose-200/85">
+                                <div className="leading-snug">
+                                  <span
+                                    className="font-semibold"
+                                    style={{
+                                      color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
+                                    }}
+                                  >
+                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
+                                  </span>
+                                  <div className="text-[10px] text-[#CBD5E1]">
+                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
+                                  </div>
+                                </div>
+                                <div className="text-[10px] text-rose-200/85">
                                   Locked Loadout · Escrow Loot · One Attempt
                                 </div>
                               </div>
@@ -1193,7 +1232,10 @@ export function DescentMapCanvas({
                                 </div>
                                 {stageBounty && (
                                   <div>
-                                    Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                    Source: {stageBounty.source}
+                                    {stageBounty.companionBossKind
+                                      ? ` · +${stageBounty.companionBossKind}`
+                                      : ''}
                                   </div>
                                 )}
                                 {devLines.map((line) => (
@@ -1740,11 +1782,10 @@ export function DescentMapCanvas({
                                     className="truncate font-semibold"
                                     style={{
                                       color:
-                                        BOUNTY_VARIANT_LABELS[stageBounty.variant]
-                                          .accentHex,
+                                        BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
                                     }}
                                   >
-                                    {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
                                   </span>
                                 ) : (
                                   <>
@@ -1808,24 +1849,44 @@ export function DescentMapCanvas({
                                   )}
                                 </div>
                                 {stageBounty ? (
-                                  <div className="space-y-0.5">
-                                    <div
-                                      className="flex items-center gap-1.5 font-semibold"
-                                      style={{
-                                        color:
-                                          BOUNTY_VARIANT_LABELS[stageBounty.variant]
-                                            .accentHex,
-                                      }}
-                                    >
+                                  <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <BountySealIcon
                                         variant={stageBounty.variant}
                                         className="w-3.5 h-3.5 shrink-0"
                                       />
-                                      <span>
-                                        {BOUNTY_VARIANT_LABELS[stageBounty.variant].title}
+                                      <span
+                                        className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
+                                        style={{
+                                          color:
+                                            BOUNTY_VARIANT_LABELS[stageBounty.variant]
+                                              .accentHex,
+                                        }}
+                                      >
+                                        BOUNTY
                                       </span>
+                                      {stageBounty.variant === 'double_boss' && (
+                                        <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
+                                          2× BOSS
+                                        </span>
+                                      )}
                                     </div>
-                                    <div className="text-[10.5px] text-rose-200/85">
+                                    <div className="leading-snug">
+                                      <span
+                                        className="font-semibold"
+                                        style={{
+                                          color:
+                                            BOUNTY_MUTATORS[stageBounty.mutatorId]
+                                              .accentHex,
+                                        }}
+                                      >
+                                        {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
+                                      </span>
+                                      <div className="text-[10px] text-[#CBD5E1]">
+                                        {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
+                                      </div>
+                                    </div>
+                                    <div className="text-[10px] text-rose-200/85">
                                       Locked Loadout · Escrow Loot · One Attempt
                                     </div>
                                   </div>
@@ -1854,7 +1915,10 @@ export function DescentMapCanvas({
                                     </div>
                                     {stageBounty && (
                                       <div>
-                                        Bounty: {BOUNTY_MUTATORS[stageBounty.mutatorId].name} ({stageBounty.source})
+                                        Source: {stageBounty.source}
+                                        {stageBounty.companionBossKind
+                                          ? ` · +${stageBounty.companionBossKind}`
+                                          : ''}
                                       </div>
                                     )}
                                     {devLines.map((line) => (

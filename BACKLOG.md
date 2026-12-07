@@ -1,7 +1,7 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.11.0` baseline) for the prioritized Sessions 8–12+ milestone sequence:
-> - **Session 8**: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
+> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.11.1` baseline) for the prioritized Sessions 8–12+ milestone sequence:
+> - **Session 8 *(Shipped · v1.11.1)***: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
 > - **Session 9**: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
 > - **Session 10**: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
 > - **Session 11**: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
@@ -59,16 +59,11 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 5. Inventory & Hangar QoL
 
-### Item Locking (Salvage Protection) *(Elevated → Session 8)*
-- **Goal**: Let players toggle a lock on favorite unequipped Weapons, Ordnance Modules, and Power Cubes in the Hangar, Defense Bay, and Bazaar Quick Salvage drawer so prized swap pieces cannot be accidentally salvaged into Brass Scrip.
-- **Details**:
-  - Persist a lightweight `locked?: boolean` flag on item records in `CampaignSaveState`.
-  - Render a compact brass padlock toggle on unequipped cargo/chassis cards and suppress/disable the Salvage action while locked (including hiding or graying out locked items in Bazaar Quick Salvage).
+### Item Locking (Salvage Protection) *(Shipped — v1.11.1)*
+- **Status**: Shipped `locked?: boolean` persistence across Weapons, Ordnance Modules, and Power Cubes with brass padlock toggles in Hangar, Defense Bay, and Bazaar Quick Salvage, blocking both individual and bulk salvage while locked.
 
-### Per-Weapon Loadout Memory *(Elevated → Session 8)*
-- **Goal**: Prevent switching between weapons with different slot counts or locked-slot arrangements from scrambling the player's prior module setup when switching back.
-- **Details**:
-  - Save a `weaponLoadouts` map (`weaponId -> slotIndex -> moduleId`) on `CampaignSaveState`; restore remembered modules cleanly when re-equipping a previously configured chassis.
+### Per-Weapon Loadout Memory *(Shipped — v1.11.1)*
+- **Status**: Shipped `weaponLoadouts` persistence (`weaponId -> slotIndex -> moduleId`) on `CampaignSaveState` with preview/switch parity in Hangar so switching between chassis with different slot counts or locked-slot arrangements cleanly restores remembered modules on return.
 
 ### Locked Innate Slot Removal (Rivet-Breaker Torch) *(Shipped — v1.10.0; Rebalance → Session 10)*
 - **Status**: Shipped as `remove_locked_mod` Craft Orb. Session 10 raises its drop weight to match `lock_upgrade_mod` and moves all Craft Orbs into a dedicated Crafting Workbench UI alongside Defense Cube crafting.

@@ -47,6 +47,7 @@ interface DefenseBayProps {
   onSwapCubeCells: (fromIndex: number, toIndex: number) => void;
   onUnequipCubeCell: (cellIndex: number) => void;
   onQuickEquipCube: (cubeId: string) => void;
+  onToggleCubeLock?: (cubeId: string) => void;
   onScrapCube?: (cubeId: string) => void;
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
@@ -64,6 +65,7 @@ export function DefenseBay({
   onSwapCubeCells,
   onUnequipCubeCell,
   onQuickEquipCube,
+  onToggleCubeLock,
   onScrapCube,
   showDefenseTutorial = false,
 }: DefenseBayProps) {
@@ -282,6 +284,7 @@ export function DefenseBay({
         tutorialHighlightCubeId={tutorialHighlightCubeId}
         tutorialHighlightLabel={tutorialHighlightCubeLabel}
         onCargoCubeClick={handleCargoCubeClick}
+        onToggleCubeLock={onToggleCubeLock}
         onScrapCube={onScrapCube ? handleScrapCube : undefined}
         onSetDragCube={setDragCube}
         onHoverLine={setHoveredLine}

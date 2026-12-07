@@ -25,6 +25,7 @@ import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
 import { ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
+import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -35,6 +36,7 @@ interface HangarModalProps {
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   openSlots: Record<number, ModuleItem | null>;
+  weaponLoadouts?: Record<string, Record<number, string>>;
   cargo: ModuleItem[];
   castPlan: CastPlan;
   defenseGrid: DefenseGridState;
@@ -47,6 +49,9 @@ interface HangarModalProps {
   onSwapSlots: (fromSlot: number, toSlot: number) => void;
   onUnequipSlot: (slotIndex: number) => void;
   onQuickEquipModule: (moduleId: string) => void;
+  onToggleWeaponLock?: (weaponId: string) => void;
+  onToggleModuleLock?: (moduleId: string) => void;
+  onToggleCubeLock?: (cubeId: string) => void;
   onScrapWeapon: (weaponId: string) => void;
   onScrapModule: (moduleId: string) => void;
   onScrapCube: (cubeId: string) => void;
@@ -105,6 +110,7 @@ export function HangarModal({
   weapons,
   equippedWeapon,
   openSlots,
+  weaponLoadouts,
   cargo,
   castPlan,
   defenseGrid,
@@ -117,6 +123,9 @@ export function HangarModal({
   onSwapSlots,
   onUnequipSlot,
   onQuickEquipModule,
+  onToggleWeaponLock,
+  onToggleModuleLock,
+  onToggleCubeLock,
   onScrapWeapon,
   onScrapModule,
   onScrapCube,
@@ -291,25 +300,21 @@ export function HangarModal({
 
   const inspectionPreview = useMemo(() => {
     if (!inspectedWeapon) return null;
-    const previewOpen: Record<number, ModuleItem | null> = {};
-    let overflowCount = 0;
-    for (const [key, mod] of Object.entries(openSlots)) {
-      if (!mod) continue;
-      const idx = Number(key);
-      if (idx < inspectedWeapon.totalSlots && !inspectedWeapon.lockedSlots[idx]) {
-        previewOpen[idx] = mod;
-      } else {
-        overflowCount += 1;
-      }
-    }
-    const previewPlan = compileCastPlan(inspectedWeapon, previewOpen);
+    const resolved = resolveWeaponOpenSlots(
+      equippedWeapon,
+      openSlots,
+      cargo,
+      inspectedWeapon,
+      weaponLoadouts?.[inspectedWeapon.id]
+    );
+    const previewPlan = compileCastPlan(inspectedWeapon, resolved.nextOpen);
     return {
       weapon: inspectedWeapon,
-      openSlots: previewOpen,
+      openSlots: resolved.nextOpen,
       castPlan: previewPlan,
-      overflowCount,
+      overflowCount: resolved.restoredFromMemory ? 0 : resolved.overflowCount,
     };
-  }, [inspectedWeapon, openSlots]);
+  }, [cargo, equippedWeapon, inspectedWeapon, openSlots, weaponLoadouts]);
 
   const activeBenchWeapon = inspectionPreview ? inspectionPreview.weapon : equippedWeapon;
   const activeBenchOpenSlots = inspectionPreview ? inspectionPreview.openSlots : openSlots;
@@ -659,6 +664,7 @@ export function HangarModal({
                 onSwapCubeCells={onSwapCubeCells}
                 onUnequipCubeCell={onUnequipCubeCell}
                 onQuickEquipCube={onQuickEquipCube}
+                onToggleCubeLock={onToggleCubeLock}
                 onScrapCube={onScrapCube}
                 onAssignRelicSlot={onAssignRelicSlot}
                 onUnequipRelicSlot={onUnequipRelicSlot}
@@ -726,6 +732,7 @@ export function HangarModal({
                 onInspectWeapon={handleInspectWeapon}
                 onEquipWeapon={handleSelectWeapon}
                 onApplyOrbToWeapon={handleApplyOrbToWeapon}
+                onToggleWeaponLock={onToggleWeaponLock}
                 onScrapWeapon={onScrapWeapon}
               />
 
@@ -775,6 +782,7 @@ export function HangarModal({
                 tutorialHighlightModuleId={tutorialHighlightModuleId}
                 onCargoClick={handleCargoClick}
                 onApplyOrbToCargo={handleApplyOrbToCargo}
+                onToggleModuleLock={onToggleModuleLock}
                 onScrapModule={handleScrapModule}
                 onSetDragPayload={setDragPayload}
                 onHoverModule={setHoveredModule}
