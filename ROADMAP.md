@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
 > **Updated**: `2026-12-07`  
-> **Current Baseline Version**: `1.12.0`  
+> **Current Baseline Version**: `1.13.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.12.0` and sequences the next wave of development sessions (Sessions 10–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.13.0` and sequences the next wave of development sessions (Sessions 11–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -57,19 +57,19 @@ This roadmap tracks shipped milestones through `v1.12.0` and sequences the next 
 
 ---
 
-## Session 10 — Crafting Workbench Overhaul & Defense/Armor Crafting
+## Session 10 — Crafting Workbench Overhaul & Defense/Armor Crafting *(Shipped — 2026-12-07 · v1.13.0)*
 
-*Elevate Craft Orbs from a cramped inline Hangar strip into a dedicated, rewarding crafting loop covering both Ordnance and Defense.*
+*Elevated Craft Orbs from a cramped inline Hangar strip into a dedicated Hangar Forge tab covering both Ordnance and Defense Power Cubes with deterministic previews and rebalanced acquisition.*
 
-### Goals
-1. **Dedicated Crafting Workbench UI**
-   - Add a clean **Workbench / Forge** view (accessible as a dedicated tab inside Hangar/Defense Bay) with clear orb counts, slot/cargo target picking, **side-by-side Before → After stat previews**, and explicit confirmation for destructive/permanent actions (`Rivet-Seal Forge`).
-2. **Craft Orb Drop Rates & Weight Rebalance**
-   - Make **Rivet-Breaker Torch (`remove_locked_mod`, Unlock)** as common as **Rivet-Seal Forge (`lock_upgrade_mod`, Lock)** (raise weight `14 → ~25–26`).
-   - Make **Temper Forge (`upgrade_mod`, Upgrade)** slightly rarer (`24 → ~16–18`) so rarity/iLvl pushes remain high-excitement moments.
-   - Modestly boost overall Bounty clear & combat Craft Orb drop odds (e.g., `16% / 28%` → `~22% / 36%` clear bonus) so crafting is an active Endless Dark pillar rather than a once-in-a-blue-moon event.
-3. **Defense / Armor (Power Cube) Crafting**
-   - Extend crafting orbs (or dedicated Defense Forge actions) to **Defense Power Cubes**: upgrading Cube rarity/iLvl, rerolling Cube synergy patterns/affixes, and helping players finish `3×3` / future `4×4` synergy puzzles deterministically.
+### Shipped Deliverables
+1. **Dedicated Hangar Forge Tab (`ForgeWorkbench.tsx`, `HangarModal.tsx`)**
+   - Added a 3rd top Hangar tab (`Weapons | Defense | Forge`) with live banked orb counts, 6-Orb Satchel, auto-filtered Target Gear Picker (`Weapons`, `Ordnance Modules`, `Defense Power Cubes` across equipped & cargo), side-by-side **Before → After** Anvil stat projections, live Defense Grid impact simulation for equipped Cubes, two-step confirmation guards for permanent actions (`Rivet-Seal Forge`, `Rivet-Breaker Torch`), and strict preservation of Salvage Locks (`locked`) across all crafts.
+2. **Defense Power Cube Crafting & Deterministic *Gyro-Aligner* Orb (`craftOrbs.ts`, `defenseCatalog.ts`, `CraftOrbIcon.tsx`)**
+   - Made **Temper Forge** (`upgrade_mod`) and **Flux Caliper** (`reroll_mod`) dual-use across both Ordnance Modules and Defense Power Cubes (preserving Cube pillar, synergy/Plain identity, and salvage lock).
+   - Added the 6th Craft Orb, **Gyro-Aligner (`tune_cube_synergy`)**, with bespoke 1930s brass-and-emerald gimbal iconography allowing deterministic selection of any pillar spatial Synergy Trait or Plain High-Output (`+25%`) with live cell activation previews.
+3. **Craft Orb Drop Weight Rebalance & Acquisition Cadence (`craftOrbs.ts`, `bounties.ts`, `engine.ts`)**
+   - Rebalanced 6-orb weights (`Sum = 100`): **Socket Punch** `8`, **Rivet-Breaker Torch** `14 → 22` (1:1 parity with **Rivet-Seal Forge** `28 → 22`), **Temper Forge** `24 → 15`, **Flux Caliper** `26 → 18`, and **Gyro-Aligner** `15`.
+   - Boosted Bounty clear bonus odds (`16% / 28%` → `22% / 36%`) and Bounty combat orb drops (`12% / 2.4%` → `16% / 3.2%`), plus added very rare non-Bounty Endless Dark physical orb drops (`4.5%` Boss / `0.6%` Elite).
 
 ---
 

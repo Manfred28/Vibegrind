@@ -105,7 +105,8 @@ export type CraftOrbId =
   | 'remove_locked_mod'
   | 'upgrade_mod'
   | 'reroll_mod'
-  | 'lock_upgrade_mod';
+  | 'lock_upgrade_mod'
+  | 'tune_cube_synergy';
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
 

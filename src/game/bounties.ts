@@ -116,24 +116,34 @@ export function getWarrantDropChance(
 }
 
 /**
- * Tight bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
+ * Bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
  */
 export function getBountyClearOrbChance(variant: BountyVariant): number {
-  if (variant === 'double_boss') return 0.28;
-  return 0.16;
+  if (variant === 'double_boss') return 0.36;
+  return 0.22;
 }
 
 /**
- * Rare physical Craft Orb drop chance during a Bounty sortie (goes to Escrow).
+ * Physical Craft Orb drop chance during a Bounty sortie (goes to Escrow).
  */
 export function getBountyCombatOrbDropChance(
   source: DropSource,
   variant: BountyVariant
 ): number {
   const variantMult = variant === 'double_boss' ? 1.15 : 1.0;
-  if (source === 'boss') return Math.min(0.26, 0.12 * variantMult);
-  if (source === 'elite') return Math.min(0.06, 0.024 * variantMult);
+  if (source === 'boss') return Math.min(0.3, 0.16 * variantMult);
+  if (source === 'elite') return Math.min(0.08, 0.032 * variantMult);
+  return 0;
+}
+
+/**
+ * Very rare physical Craft Orb drop chance during non-Bounty Endless Dark runs (Area Lv 41+).
+ * Keeps Bounties as the premier crafting engine while adding rare jackpot spikes in the Abyss.
+ */
+export function getEndlessDarkCombatOrbDropChance(source: DropSource): number {
+  if (source === 'boss') return 0.045;
+  if (source === 'elite') return 0.006;
   return 0;
 }
 

@@ -1,0 +1,1529 @@
+import { AlertTriangle, ArrowRight, Check, Lock, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CRAFT_ORB_META,
+  CRAFT_ORB_ORDER,
+  getTotalCraftOrbCount,
+  projectCubeCraft,
+  projectModuleCraft,
+  validateOrbOnLockedSlot,
+  validateOrbOnModule,
+  validateOrbOnOpenSlot,
+  validateOrbOnPowerCube,
+  validateOrbOnWeapon,
+} from '../../game/craftOrbs';
+import {
+  CUBE_SYNERGY_BLUEPRINTS,
+  CUBE_TYPE_META,
+  SYNERGIES_BY_CUBE_TYPE,
+} from '../../game/defenseCatalog';
+import {
+  CompiledDefenseProfile,
+  CraftOrbId,
+  CraftOrbInventory,
+  CubeSynergyId,
+  DefenseGridState,
+  DefensiveRelicItem,
+  ModuleItem,
+  PowerCubeItem,
+  RARITY_META,
+  WeaponItem,
+} from '../../game/types';
+import { CraftOrbIcon } from '../CraftOrbIcon';
+import { PowerCubeIcon } from '../defense/CubeGlyph';
+import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ModuleIcon } from './ModuleIcon';
+import { WeaponIcon } from './WeaponIcon';
+
+type TargetCategory = 'weapons' | 'modules' | 'cubes';
+
+type ForgeTarget =
+  | { kind: 'weapon'; weaponId: string }
+  | { kind: 'locked_slot'; slotIndex: number }
+  | { kind: 'open_slot'; slotIndex: number; moduleId: string }
+  | { kind: 'cargo_module'; moduleId: string }
+  | { kind: 'grid_cube'; cellIndex: number; cubeId: string }
+  | { kind: 'cargo_cube'; cubeId: string };
+
+interface ForgeFeedback {
+  ok: boolean;
+  message: string;
+}
+
+interface ForgeWorkbenchProps {
+  readOnly: boolean;
+  craftOrbs: CraftOrbInventory;
+  weapons: WeaponItem[];
+  equippedWeapon: WeaponItem;
+  openSlots: Record<number, ModuleItem | null>;
+  cargo: ModuleItem[];
+  defenseGrid: DefenseGridState;
+  cubeCargo: PowerCubeItem[];
+  equippedRelics: Array<DefensiveRelicItem | null>;
+  defenseProfile: CompiledDefenseProfile;
+  showOrbTutorial?: boolean;
+  onDismissOrbTutorial?: () => void;
+  onApplyCraftOrbToWeapon?: (
+    orbId: CraftOrbId,
+    weaponId: string
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbToLockedSlot?: (
+    orbId: CraftOrbId,
+    slotIndex: number
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbToModule?: (
+    orbId: CraftOrbId,
+    moduleId: string,
+    location: { type: 'cargo' } | { type: 'open_slot'; slotIndex: number }
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbLockUpgrade?: (
+    slotIndex: number
+  ) => { ok: boolean; message: string };
+  onApplyCraftOrbToCube?: (
+    orbId: CraftOrbId,
+    cubeId: string,
+    location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
+    targetSynergyId?: CubeSynergyId | null
+  ) => { ok: boolean; message: string };
+}
+
+function getDefaultCategoryForOrb(orbId: CraftOrbId, current: TargetCategory): TargetCategory {
+  const kind = CRAFT_ORB_META[orbId].targetKind;
+  if (kind === 'weapon' || kind === 'locked_slot' || kind === 'open_slot') {
+    return 'weapons';
+  }
+  if (kind === 'cube') {
+    return 'cubes';
+  }
+  if (current === 'modules' || current === 'cubes') return current;
+  return 'modules';
+}
+
+function getAllowedCategoriesForOrb(orbId: CraftOrbId): TargetCategory[] {
+  const kind = CRAFT_ORB_META[orbId].targetKind;
+  if (kind === 'weapon' || kind === 'locked_slot' || kind === 'open_slot') {
+    return ['weapons'];
+  }
+  if (kind === 'cube') {
+    return ['cubes'];
+  }
+  return ['modules', 'cubes'];
+}
+
+function formatGridCellLabel(cellIndex: number, cols: number): string {
+  const r = Math.floor(cellIndex / cols) + 1;
+  const c = (cellIndex % cols) + 1;
+  return `Grid R${r}·C${c}`;
+}
+
+function formatSignedDelta(before: number, after: number): string | null {
+  const diff = Math.round(after - before);
+  if (diff === 0) return null;
+  return diff > 0 ? `+${diff}` : `${diff}`;
+}
+
+export function ForgeWorkbench({
+  readOnly,
+  craftOrbs,
+  weapons,
+  equippedWeapon,
+  openSlots,
+  cargo,
+  defenseGrid,
+  cubeCargo,
+  equippedRelics,
+  defenseProfile,
+  showOrbTutorial = false,
+  onDismissOrbTutorial,
+  onApplyCraftOrbToWeapon,
+  onApplyCraftOrbToLockedSlot,
+  onApplyCraftOrbToModule,
+  onApplyCraftOrbLockUpgrade,
+  onApplyCraftOrbToCube,
+}: ForgeWorkbenchProps) {
+  const totalOrbs = getTotalCraftOrbCount(craftOrbs);
+
+  const initialOrb = useMemo<CraftOrbId>(() => {
+    if (showOrbTutorial && (craftOrbs.upgrade_mod ?? 0) > 0) return 'upgrade_mod';
+    for (const id of CRAFT_ORB_ORDER) {
+      if ((craftOrbs[id] ?? 0) > 0) return id;
+    }
+    return 'upgrade_mod';
+  }, [craftOrbs, showOrbTutorial]);
+
+  const [selectedOrbId, setSelectedOrbId] = useState<CraftOrbId>(initialOrb);
+  const [category, setCategory] = useState<TargetCategory>(() =>
+    getDefaultCategoryForOrb(initialOrb, 'modules')
+  );
+  const [target, setTarget] = useState<ForgeTarget | null>(null);
+  const [selectedSynergyChoice, setSelectedSynergyChoice] = useState<
+    CubeSynergyId | null
+  >(null);
+  const [confirmingDestructive, setConfirmingDestructive] = useState(false);
+  const [feedback, setFeedback] = useState<ForgeFeedback | null>(null);
+  const [forgeFlash, setForgeFlash] = useState(false);
+
+  const selectedMeta = CRAFT_ORB_META[selectedOrbId];
+  const selectedOrbCount = craftOrbs[selectedOrbId] ?? 0;
+  const allowedCategories = useMemo(
+    () => getAllowedCategoriesForOrb(selectedOrbId),
+    [selectedOrbId]
+  );
+
+  // Keep category synchronized when switching orbs
+  useEffect(() => {
+    if (!allowedCategories.includes(category)) {
+      setCategory(getDefaultCategoryForOrb(selectedOrbId, category));
+    }
+  }, [allowedCategories, category, selectedOrbId]);
+
+  // Clear destructive confirm state when orb or target changes
+  useEffect(() => {
+    setConfirmingDestructive(false);
+  }, [selectedOrbId, target, selectedSynergyChoice]);
+
+  // Trigger brief compositor-safe anvil flash on successful craft
+  useEffect(() => {
+    if (!forgeFlash) return;
+    const t = window.setTimeout(() => setForgeFlash(false), 220);
+    return () => window.clearTimeout(t);
+  }, [forgeFlash]);
+
+  const handleSelectOrb = (orbId: CraftOrbId) => {
+    setSelectedOrbId(orbId);
+    setConfirmingDestructive(false);
+    setFeedback(null);
+    const nextCat = getDefaultCategoryForOrb(orbId, category);
+    setCategory(nextCat);
+    // Clear target if it is no longer compatible with the new orb's target kind
+    if (target) {
+      const tk = CRAFT_ORB_META[orbId].targetKind;
+      const keep =
+        (tk === 'weapon' && target.kind === 'weapon') ||
+        (tk === 'locked_slot' && target.kind === 'locked_slot') ||
+        (tk === 'open_slot' && target.kind === 'open_slot') ||
+        (tk === 'module_or_cube' &&
+          (target.kind === 'open_slot' ||
+            target.kind === 'cargo_module' ||
+            target.kind === 'grid_cube' ||
+            target.kind === 'cargo_cube')) ||
+        (tk === 'cube' &&
+          (target.kind === 'grid_cube' || target.kind === 'cargo_cube'));
+      if (!keep) setTarget(null);
+    }
+  };
+
+  // Resolve current live target item from state (survives in-place updates after forging!)
+  const resolvedTarget = useMemo(() => {
+    if (!target) return null;
+    if (target.kind === 'weapon') {
+      const weapon = weapons.find((w) => w.id === target.weaponId) ?? null;
+      return weapon ? { kind: 'weapon' as const, weapon } : null;
+    }
+    if (target.kind === 'locked_slot') {
+      const mod = equippedWeapon.lockedSlots[target.slotIndex] ?? null;
+      return mod
+        ? { kind: 'locked_slot' as const, slotIndex: target.slotIndex, mod }
+        : null;
+    }
+    if (target.kind === 'open_slot') {
+      const mod = openSlots[target.slotIndex] ?? null;
+      return mod && mod.id === target.moduleId
+        ? { kind: 'open_slot' as const, slotIndex: target.slotIndex, mod }
+        : null;
+    }
+    if (target.kind === 'cargo_module') {
+      const mod = cargo.find((m) => m.id === target.moduleId) ?? null;
+      return mod ? { kind: 'cargo_module' as const, mod } : null;
+    }
+    if (target.kind === 'grid_cube') {
+      const cube = defenseGrid.cells[target.cellIndex] ?? null;
+      return cube && cube.id === target.cubeId
+        ? { kind: 'grid_cube' as const, cellIndex: target.cellIndex, cube }
+        : null;
+    }
+    const cube = cubeCargo.find((c) => c.id === target.cubeId) ?? null;
+    return cube ? { kind: 'cargo_cube' as const, cube } : null;
+  }, [cargo, cubeCargo, defenseGrid.cells, equippedWeapon.lockedSlots, openSlots, target, weapons]);
+
+  // When selecting a Cube while Gyro-Aligner is active, auto-pick the first different pillar synergy
+  const selectTarget = (next: ForgeTarget) => {
+    setTarget(next);
+    setConfirmingDestructive(false);
+    setFeedback(null);
+    if (next.kind === 'grid_cube' || next.kind === 'cargo_cube') {
+      const cube =
+        next.kind === 'grid_cube'
+          ? defenseGrid.cells[next.cellIndex]
+          : cubeCargo.find((c) => c.id === next.cubeId);
+      if (cube) {
+        const pool = SYNERGIES_BY_CUBE_TYPE[cube.cubeType];
+        const currentId = cube.synergy?.id ?? null;
+        const firstOther = pool.find((id) => id !== currentId) ?? null;
+        setSelectedSynergyChoice(firstOther);
+      }
+    }
+  };
+
+  // Keep Gyro-Aligner choice valid & non-identical after a successful tune
+  useEffect(() => {
+    if (
+      selectedOrbId !== 'tune_cube_synergy' ||
+      !resolvedTarget ||
+      (resolvedTarget.kind !== 'grid_cube' && resolvedTarget.kind !== 'cargo_cube')
+    ) {
+      return;
+    }
+    const cube = resolvedTarget.cube;
+    const pool = SYNERGIES_BY_CUBE_TYPE[cube.cubeType];
+    const currentId = cube.synergy?.id ?? null;
+    if (
+      selectedSynergyChoice === currentId ||
+      (selectedSynergyChoice !== null && !pool.includes(selectedSynergyChoice))
+    ) {
+      const fallback = pool.find((id) => id !== currentId) ?? null;
+      setSelectedSynergyChoice(fallback);
+    }
+  }, [resolvedTarget, selectedOrbId, selectedSynergyChoice]);
+
+  // Validation of currently selected (orb, target) pair
+  const currentValidation = useMemo(() => {
+    if (!resolvedTarget) return null;
+    if (resolvedTarget.kind === 'weapon') {
+      return validateOrbOnWeapon(selectedOrbId, resolvedTarget.weapon);
+    }
+    if (resolvedTarget.kind === 'locked_slot') {
+      return validateOrbOnLockedSlot(
+        selectedOrbId,
+        equippedWeapon,
+        resolvedTarget.slotIndex
+      );
+    }
+    if (resolvedTarget.kind === 'open_slot') {
+      return validateOrbOnOpenSlot(
+        selectedOrbId,
+        equippedWeapon,
+        resolvedTarget.slotIndex,
+        resolvedTarget.mod
+      );
+    }
+    if (resolvedTarget.kind === 'cargo_module') {
+      return validateOrbOnModule(selectedOrbId, resolvedTarget.mod);
+    }
+    return validateOrbOnPowerCube(
+      selectedOrbId,
+      resolvedTarget.cube,
+      selectedOrbId === 'tune_cube_synergy' ? selectedSynergyChoice : undefined
+    );
+  }, [equippedWeapon, resolvedTarget, selectedOrbId, selectedSynergyChoice]);
+
+  // Build deterministic Before -> After projection for the Anvil panel
+  const moduleProjection = useMemo(() => {
+    if (!resolvedTarget) return null;
+    if (
+      (resolvedTarget.kind === 'open_slot' || resolvedTarget.kind === 'cargo_module') &&
+      (selectedOrbId === 'upgrade_mod' || selectedOrbId === 'lock_upgrade_mod')
+    ) {
+      return projectModuleCraft(selectedOrbId, resolvedTarget.mod);
+    }
+    return null;
+  }, [resolvedTarget, selectedOrbId]);
+
+  const cubeProjection = useMemo(() => {
+    if (!resolvedTarget) return null;
+    if (
+      (resolvedTarget.kind === 'grid_cube' || resolvedTarget.kind === 'cargo_cube') &&
+      (selectedOrbId === 'upgrade_mod' ||
+        selectedOrbId === 'reroll_mod' ||
+        selectedOrbId === 'tune_cube_synergy')
+    ) {
+      return projectCubeCraft(selectedOrbId, resolvedTarget.cube, {
+        targetSynergyId:
+          selectedOrbId === 'tune_cube_synergy' ? selectedSynergyChoice : undefined,
+        gridContext:
+          resolvedTarget.kind === 'grid_cube'
+            ? {
+                grid: defenseGrid,
+                cellIndex: resolvedTarget.cellIndex,
+                equippedRelics,
+              }
+            : undefined,
+      });
+    }
+    return null;
+  }, [defenseGrid, equippedRelics, resolvedTarget, selectedOrbId, selectedSynergyChoice]);
+
+  // Pre-compute synergy activation previews for each of the 4 Gyro-Aligner options on an equipped Grid Cube
+  const gyroOptionPreviews = useMemo(() => {
+    if (
+      selectedOrbId !== 'tune_cube_synergy' ||
+      !resolvedTarget ||
+      (resolvedTarget.kind !== 'grid_cube' && resolvedTarget.kind !== 'cargo_cube')
+    ) {
+      return null;
+    }
+    const cube = resolvedTarget.cube;
+    const pool = SYNERGIES_BY_CUBE_TYPE[cube.cubeType];
+    const gridContext =
+      resolvedTarget.kind === 'grid_cube'
+        ? { grid: defenseGrid, cellIndex: resolvedTarget.cellIndex, equippedRelics }
+        : undefined;
+
+    const options: Array<{
+      id: CubeSynergyId | null;
+      name: string;
+      conditionText: string;
+      bonusText: string;
+      isCurrent: boolean;
+      projectedPrimary: number;
+      wouldBeActive?: boolean;
+    }> = pool.map((synId) => {
+      const bp = CUBE_SYNERGY_BLUEPRINTS[synId];
+      const proj = projectCubeCraft('tune_cube_synergy', cube, {
+        targetSynergyId: synId,
+        gridContext,
+      });
+      return {
+        id: synId,
+        name: bp.name,
+        conditionText: bp.conditionText,
+        bonusText: bp.bonusText,
+        isCurrent: cube.synergy?.id === synId,
+        projectedPrimary: proj.nextPrimaryValue,
+        wouldBeActive: proj.projectedSynergyActive,
+      };
+    });
+
+    const plainProj = projectCubeCraft('tune_cube_synergy', cube, {
+      targetSynergyId: null,
+      gridContext,
+    });
+    options.push({
+      id: null,
+      name: 'Plain High-Output',
+      conditionText: 'Works in any cell',
+      bonusText: '+25% Base Stat',
+      isCurrent: !cube.synergy,
+      projectedPrimary: plainProj.nextPrimaryValue,
+      wouldBeActive: undefined,
+    });
+
+    return options;
+  }, [defenseGrid, equippedRelics, resolvedTarget, selectedOrbId]);
+
+  const canExecuteForge =
+    !readOnly &&
+    selectedOrbCount > 0 &&
+    Boolean(resolvedTarget) &&
+    Boolean(currentValidation?.valid);
+
+  const executeForge = () => {
+    if (!canExecuteForge || !resolvedTarget) return;
+
+    if (selectedMeta.isDestructive && !confirmingDestructive) {
+      setConfirmingDestructive(true);
+      return;
+    }
+
+    let result: { ok: boolean; message: string } = {
+      ok: false,
+      message: 'Crafting handler unavailable.',
+    };
+
+    if (resolvedTarget.kind === 'weapon' && onApplyCraftOrbToWeapon) {
+      result = onApplyCraftOrbToWeapon(selectedOrbId, resolvedTarget.weapon.id);
+    } else if (resolvedTarget.kind === 'locked_slot' && onApplyCraftOrbToLockedSlot) {
+      result = onApplyCraftOrbToLockedSlot(selectedOrbId, resolvedTarget.slotIndex);
+    } else if (
+      resolvedTarget.kind === 'open_slot' &&
+      selectedOrbId === 'lock_upgrade_mod' &&
+      onApplyCraftOrbLockUpgrade
+    ) {
+      result = onApplyCraftOrbLockUpgrade(resolvedTarget.slotIndex);
+    } else if (resolvedTarget.kind === 'open_slot' && onApplyCraftOrbToModule) {
+      result = onApplyCraftOrbToModule(selectedOrbId, resolvedTarget.mod.id, {
+        type: 'open_slot',
+        slotIndex: resolvedTarget.slotIndex,
+      });
+    } else if (resolvedTarget.kind === 'cargo_module' && onApplyCraftOrbToModule) {
+      result = onApplyCraftOrbToModule(selectedOrbId, resolvedTarget.mod.id, {
+        type: 'cargo',
+      });
+    } else if (resolvedTarget.kind === 'grid_cube' && onApplyCraftOrbToCube) {
+      result = onApplyCraftOrbToCube(
+        selectedOrbId,
+        resolvedTarget.cube.id,
+        { type: 'grid', cellIndex: resolvedTarget.cellIndex },
+        selectedOrbId === 'tune_cube_synergy' ? selectedSynergyChoice : undefined
+      );
+    } else if (resolvedTarget.kind === 'cargo_cube' && onApplyCraftOrbToCube) {
+      result = onApplyCraftOrbToCube(
+        selectedOrbId,
+        resolvedTarget.cube.id,
+        { type: 'cargo' },
+        selectedOrbId === 'tune_cube_synergy' ? selectedSynergyChoice : undefined
+      );
+    }
+
+    setConfirmingDestructive(false);
+    setFeedback(result);
+    if (result.ok) {
+      setForgeFlash(true);
+      if (showOrbTutorial && onDismissOrbTutorial) {
+        onDismissOrbTutorial();
+      }
+      if (
+        resolvedTarget.kind === 'locked_slot' ||
+        (resolvedTarget.kind === 'open_slot' && selectedOrbId === 'lock_upgrade_mod')
+      ) {
+        setTarget(null);
+      }
+    }
+  };
+
+  // Lists for the Target Gear Picker
+  const equippedOpenModules = useMemo(() => {
+    const out: Array<{ slotIndex: number; mod: ModuleItem }> = [];
+    for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
+      if (!equippedWeapon.lockedSlots[i] && openSlots[i]) {
+        out.push({ slotIndex: i, mod: openSlots[i]! });
+      }
+    }
+    return out;
+  }, [equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]);
+
+  const equippedLockedSlots = useMemo(() => {
+    const out: Array<{ slotIndex: number; mod: ModuleItem }> = [];
+    for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
+      if (equippedWeapon.lockedSlots[i]) {
+        out.push({ slotIndex: i, mod: equippedWeapon.lockedSlots[i]! });
+      }
+    }
+    return out;
+  }, [equippedWeapon.lockedSlots, equippedWeapon.totalSlots]);
+
+  const equippedGridCubes = useMemo(() => {
+    const out: Array<{ cellIndex: number; cube: PowerCubeItem; active: boolean }> = [];
+    for (let i = 0; i < defenseGrid.cells.length; i += 1) {
+      const cube = defenseGrid.cells[i];
+      if (cube) {
+        out.push({
+          cellIndex: i,
+          cube,
+          active: defenseProfile.cellSynergies[i]?.active ?? false,
+        });
+      }
+    }
+    return out;
+  }, [defenseGrid.cells, defenseProfile.cellSynergies]);
+
+  const isSelectedTarget = (candidate: ForgeTarget): boolean => {
+    if (!target || target.kind !== candidate.kind) return false;
+    if (target.kind === 'weapon' && candidate.kind === 'weapon') {
+      return target.weaponId === candidate.weaponId;
+    }
+    if (target.kind === 'locked_slot' && candidate.kind === 'locked_slot') {
+      return target.slotIndex === candidate.slotIndex;
+    }
+    if (target.kind === 'open_slot' && candidate.kind === 'open_slot') {
+      return target.slotIndex === candidate.slotIndex && target.moduleId === candidate.moduleId;
+    }
+    if (target.kind === 'cargo_module' && candidate.kind === 'cargo_module') {
+      return target.moduleId === candidate.moduleId;
+    }
+    if (target.kind === 'grid_cube' && candidate.kind === 'grid_cube') {
+      return target.cellIndex === candidate.cellIndex && target.cubeId === candidate.cubeId;
+    }
+    if (target.kind === 'cargo_cube' && candidate.kind === 'cargo_cube') {
+      return target.cubeId === candidate.cubeId;
+    }
+    return false;
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Scripted First-Orb Onboarding Banner */}
+      {showOrbTutorial && !readOnly && totalOrbs > 0 && (
+        <div className="px-4 py-3 rounded-lg bg-[#151428] border border-purple-400/55 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex items-center gap-2.5">
+            <CraftOrbIcon orbId={selectedOrbId} className="w-6 h-6 shrink-0" />
+            <div className="min-w-0 leading-relaxed">
+              <span className="font-semibold text-purple-300 mr-1.5">
+                Forge Briefing:
+              </span>
+              <span>
+                Pick a Craft Orb below, select an Ordnance Module, Weapon, or Defense Power Cube on the left, review the{' '}
+                <strong className="text-[#F4EFE6]">Before → After</strong> projection on the right, and click{' '}
+                <strong className="text-[#FDE047]">Forge Item</strong>.
+              </span>
+            </div>
+          </div>
+          {onDismissOrbTutorial && (
+            <button
+              type="button"
+              onClick={onDismissOrbTutorial}
+              className="shrink-0 min-h-[34px] px-3 py-1 rounded-md bg-[#211E3A] hover:bg-[#2C274D] border border-purple-400/45 text-xs font-semibold text-purple-200 cursor-pointer whitespace-nowrap"
+            >
+              Got it
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* SECTION 1: 6-ORB SATCHEL */}
+      <section className="rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2.5">
+            <h3 className="font-display text-sm sm:text-base font-bold text-[#F4EFE6]">
+              Craft Orb Satchel
+            </h3>
+            <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+              {totalOrbs} banked
+            </span>
+          </div>
+          <span className="text-xs text-[#9AA5B8]">
+            {totalOrbs === 0
+              ? 'Earned from Endless Dark Bounty Contracts & rare Endless Dark Boss drops'
+              : selectedMeta.shortRule}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {CRAFT_ORB_ORDER.map((orbId) => {
+            const meta = CRAFT_ORB_META[orbId];
+            const count = craftOrbs[orbId] ?? 0;
+            const isSelected = selectedOrbId === orbId;
+            return (
+              <button
+                key={orbId}
+                type="button"
+                onClick={() => handleSelectOrb(orbId)}
+                className={`text-left px-2.5 py-2.5 rounded-lg border transition-all flex items-center gap-2.5 min-h-[58px] cursor-pointer ${
+                  isSelected
+                    ? `${meta.bgClass} ${meta.borderClass} ring-1 ring-[#D4A048]`
+                    : count > 0
+                      ? 'bg-[#151A28] border-[#2B3548] hover:border-[#D4A048]/60 hover:bg-[#1A2133]'
+                      : 'bg-[#10141F] border-[#1F2736] opacity-55 hover:opacity-80'
+                }`}
+              >
+                <CraftOrbIcon orbId={orbId} className="w-8 h-8 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span
+                      className={`text-xs font-semibold truncate ${
+                        count > 0 || isSelected ? meta.textClass : 'text-[#9AA5B8]'
+                      }`}
+                    >
+                      {meta.name}
+                    </span>
+                    <span className="font-mono-tabular text-xs font-bold text-[#F4EFE6] shrink-0">
+                      ×{count}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                    {meta.scopeLabel}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Last Forge Feedback Strip */}
+        {feedback && (
+          <div
+            className={`px-3 py-2 rounded-md border flex items-center justify-between gap-2 text-xs ${
+              feedback.ok
+                ? 'bg-emerald-950/45 border-emerald-400/50 text-emerald-200'
+                : 'bg-rose-950/45 border-rose-500/50 text-rose-200'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {feedback.ok ? (
+                <Check className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+              ) : (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-300" />
+              )}
+              <span className="leading-snug truncate">{feedback.message}</span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss forge message"
+              onClick={() => setFeedback(null)}
+              className="p-0.5 text-current opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* SECTION 2: 2-COLUMN WORKBENCH SPLIT (LEFT: TARGET PICKER | RIGHT: BEFORE -> AFTER ANVIL) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* LEFT COLUMN (7 cols): TARGET GEAR PICKER */}
+        <section className="lg:col-span-7 rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
+                1. Select Target Gear
+              </h3>
+              <p className="text-xs text-[#9AA5B8] mt-0.5">{selectedMeta.targetingHint}</p>
+            </div>
+
+            {allowedCategories.length > 1 && (
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142]">
+                {allowedCategories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setCategory(cat);
+                      setTarget(null);
+                    }}
+                    className={`min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      category === cat
+                        ? 'bg-[#D4A048] text-[#0B111E]'
+                        : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                    }`}
+                  >
+                    {cat === 'modules' ? 'Ordnance Modules' : 'Defense Power Cubes'}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* WEAPONS / SLOTS LIST */}
+          {category === 'weapons' && (
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1 hangar-scroll">
+              {selectedOrbId === 'add_socket' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-medium text-[#9AA5B8]">
+                    Owned Weapon Chassis ({weapons.length})
+                  </div>
+                  {weapons.map((wpn) => {
+                    const check = validateOrbOnWeapon(selectedOrbId, wpn);
+                    const isEquipped = wpn.id === equippedWeapon.id;
+                    const chosen = isSelectedTarget({ kind: 'weapon', weaponId: wpn.id });
+                    const rarityMeta = RARITY_META[wpn.rarity];
+                    return (
+                      <button
+                        key={wpn.id}
+                        type="button"
+                        onClick={() => selectTarget({ kind: 'weapon', weaponId: wpn.id })}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          chosen
+                            ? 'bg-[#1D2436] border-[#D4A048] ring-1 ring-[#D4A048]/60'
+                            : check.valid
+                              ? 'bg-[#141A26] border-[#293449] hover:border-[#D4A048]/55'
+                              : 'bg-[#10141F] border-[#1F2736] opacity-60'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <WeaponIcon archetypeId={wpn.archetypeId} size={34} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                {wpn.name}
+                              </span>
+                              <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                              {wpn.locked && (
+                                <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9AA5B8] font-mono-tabular mt-0.5">
+                              {isEquipped ? 'Equipped · ' : 'Armory · '}
+                              {wpn.totalSlots} / 10 Slots · {rarityMeta.label}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                            check.valid ? 'text-purple-300' : 'text-[#9AA5B8]'
+                          }`}
+                        >
+                          {check.valid ? `${wpn.totalSlots} → ${wpn.totalSlots + 1}` : check.reason}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {selectedOrbId === 'remove_locked_mod' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-medium text-[#9AA5B8]">
+                    Riveted Slots on Equipped Weapon · {equippedWeapon.name}
+                  </div>
+                  {equippedLockedSlots.length === 0 ? (
+                    <div className="px-3.5 py-6 rounded-lg bg-[#111622] border border-[#222B3D] text-center text-xs text-[#9AA5B8]">
+                      Your equipped <strong className="text-[#F4EFE6]">{equippedWeapon.name}</strong> has no riveted (locked) innate slots. Switch weapons in the Weapons tab to unrivet another chassis.
+                    </div>
+                  ) : (
+                    equippedLockedSlots.map(({ slotIndex, mod }) => {
+                      const chosen = isSelectedTarget({ kind: 'locked_slot', slotIndex });
+                      const rarityMeta = RARITY_META[mod.rarity];
+                      return (
+                        <button
+                          key={`locked-${slotIndex}`}
+                          type="button"
+                          onClick={() => selectTarget({ kind: 'locked_slot', slotIndex })}
+                          className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                            chosen
+                              ? 'bg-[#221A18] border-orange-400 ring-1 ring-orange-400/60'
+                              : 'bg-[#141A26] border-[#293449] hover:border-orange-400/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <ModuleIcon module={mod} size={32} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                  {mod.name}
+                                </span>
+                                <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              </div>
+                              <div className="text-[11px] text-[#9AA5B8] mt-0.5 truncate">
+                                Slot #{slotIndex + 1} · Riveted · {mod.summary}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-mono-tabular font-semibold text-orange-300 whitespace-nowrap shrink-0">
+                            Unrivet
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {selectedOrbId === 'lock_upgrade_mod' && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-medium text-[#9AA5B8]">
+                    Filled Open Slots on Equipped Weapon · {equippedWeapon.name}
+                  </div>
+                  {equippedOpenModules.length === 0 ? (
+                    <div className="px-3.5 py-6 rounded-lg bg-[#111622] border border-[#222B3D] text-center text-xs text-[#9AA5B8]">
+                      Slot a module into an open slot on <strong className="text-[#F4EFE6]">{equippedWeapon.name}</strong> in the Weapons tab to Rivet-Seal it.
+                    </div>
+                  ) : (
+                    equippedOpenModules.map(({ slotIndex, mod }) => {
+                      const check = validateOrbOnOpenSlot(
+                        selectedOrbId,
+                        equippedWeapon,
+                        slotIndex,
+                        mod
+                      );
+                      const chosen = isSelectedTarget({
+                        kind: 'open_slot',
+                        slotIndex,
+                        moduleId: mod.id,
+                      });
+                      const rarityMeta = RARITY_META[mod.rarity];
+                      return (
+                        <button
+                          key={`open-${slotIndex}-${mod.id}`}
+                          type="button"
+                          onClick={() =>
+                            selectTarget({
+                              kind: 'open_slot',
+                              slotIndex,
+                              moduleId: mod.id,
+                            })
+                          }
+                          className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                            chosen
+                              ? 'bg-[#25151E] border-rose-400 ring-1 ring-rose-400/60'
+                              : check.valid
+                                ? 'bg-[#141A26] border-[#293449] hover:border-rose-400/60'
+                                : 'bg-[#10141F] border-[#1F2736] opacity-60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <ModuleIcon module={mod} size={32} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                  {mod.name}
+                                </span>
+                                <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              </div>
+                              <div className="text-[11px] text-[#9AA5B8] mt-0.5 truncate">
+                                Slot #{slotIndex + 1} · Open · {rarityMeta.label}
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                              check.valid ? 'text-rose-300' : 'text-[#9AA5B8]'
+                            }`}
+                          >
+                            {check.valid ? '+1 Rarity · +4 iLvl' : check.reason}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ORDNANCE MODULES LIST (EQUIPPED + CARGO) */}
+          {category === 'modules' && (
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1 hangar-scroll">
+              {equippedOpenModules.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#9AA5B8]">
+                    Equipped on {equippedWeapon.name} ({equippedOpenModules.length})
+                  </div>
+                  {equippedOpenModules.map(({ slotIndex, mod }) => {
+                    const check = validateOrbOnModule(selectedOrbId, mod);
+                    const chosen = isSelectedTarget({
+                      kind: 'open_slot',
+                      slotIndex,
+                      moduleId: mod.id,
+                    });
+                    const rarityMeta = RARITY_META[mod.rarity];
+                    return (
+                      <button
+                        key={`eq-mod-${slotIndex}-${mod.id}`}
+                        type="button"
+                        onClick={() =>
+                          selectTarget({
+                            kind: 'open_slot',
+                            slotIndex,
+                            moduleId: mod.id,
+                          })
+                        }
+                        className={`w-full text-left px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          chosen
+                            ? 'bg-[#1D2436] border-[#D4A048] ring-1 ring-[#D4A048]/60'
+                            : check.valid
+                              ? 'bg-[#141A26] border-[#293449] hover:border-[#D4A048]/55'
+                              : 'bg-[#10141F] border-[#1F2736] opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ModuleIcon module={mod} size={30} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                {mod.name}
+                              </span>
+                              <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              {mod.locked && (
+                                <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                              Slot #{slotIndex + 1} · {rarityMeta.label}
+                              {mod.affixLabel ? ` · ${mod.affixLabel}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                            check.valid ? selectedMeta.textClass : 'text-[#9AA5B8]'
+                          }`}
+                        >
+                          {check.valid ? selectedMeta.shortName : check.reason}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-[#9AA5B8]">
+                  Ordnance Cargo ({cargo.length})
+                </div>
+                {cargo.length === 0 ? (
+                  <div className="px-3 py-4 rounded-lg bg-[#111622] border border-[#222B3D] text-center text-xs text-[#9AA5B8]">
+                    No spare Ordnance Modules in Cargo.
+                  </div>
+                ) : (
+                  cargo.map((mod) => {
+                    const check = validateOrbOnModule(selectedOrbId, mod);
+                    const chosen = isSelectedTarget({ kind: 'cargo_module', moduleId: mod.id });
+                    const rarityMeta = RARITY_META[mod.rarity];
+                    return (
+                      <button
+                        key={`cargo-mod-${mod.id}`}
+                        type="button"
+                        onClick={() => selectTarget({ kind: 'cargo_module', moduleId: mod.id })}
+                        className={`w-full text-left px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          chosen
+                            ? 'bg-[#1D2436] border-[#D4A048] ring-1 ring-[#D4A048]/60'
+                            : check.valid
+                              ? 'bg-[#141A26] border-[#293449] hover:border-[#D4A048]/55'
+                              : 'bg-[#10141F] border-[#1F2736] opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ModuleIcon module={mod} size={30} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                {mod.name}
+                              </span>
+                              <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              {mod.locked && (
+                                <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                              Cargo · {rarityMeta.label}
+                              {mod.affixLabel ? ` · ${mod.affixLabel}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                            check.valid ? selectedMeta.textClass : 'text-[#9AA5B8]'
+                          }`}
+                        >
+                          {check.valid ? selectedMeta.shortName : check.reason}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* DEFENSE POWER CUBES LIST (GRID + CARGO) */}
+          {category === 'cubes' && (
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1 hangar-scroll">
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-[#9AA5B8]">
+                  Equipped on Defense Grid ({equippedGridCubes.length})
+                </div>
+                {equippedGridCubes.length === 0 ? (
+                  <div className="px-3 py-4 rounded-lg bg-[#111622] border border-[#222B3D] text-center text-xs text-[#9AA5B8]">
+                    No Power Cubes slotted on your Defense Grid yet.
+                  </div>
+                ) : (
+                  equippedGridCubes.map(({ cellIndex, cube, active }) => {
+                    const check = validateOrbOnPowerCube(selectedOrbId, cube);
+                    const chosen = isSelectedTarget({
+                      kind: 'grid_cube',
+                      cellIndex,
+                      cubeId: cube.id,
+                    });
+                    const rarityMeta = RARITY_META[cube.rarity];
+                    const pillarMeta = CUBE_TYPE_META[cube.cubeType];
+                    return (
+                      <button
+                        key={`grid-cube-${cellIndex}-${cube.id}`}
+                        type="button"
+                        onClick={() =>
+                          selectTarget({ kind: 'grid_cube', cellIndex, cubeId: cube.id })
+                        }
+                        className={`w-full text-left px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          chosen
+                            ? 'bg-[#1D2436] border-[#D4A048] ring-1 ring-[#D4A048]/60'
+                            : check.valid
+                              ? 'bg-[#141A26] border-[#293449] hover:border-[#D4A048]/55'
+                              : 'bg-[#10141F] border-[#1F2736] opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PowerCubeIcon
+                            type={cube.cubeType}
+                            size={32}
+                            activeSynergy={active}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                {cube.name}
+                              </span>
+                              <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                              {cube.locked && (
+                                <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                              <span className={pillarMeta.textClass}>
+                                {formatGridCellLabel(cellIndex, defenseGrid.cols)}
+                              </span>
+                              {' · '}
+                              {cube.summary}
+                              {' · '}
+                              {cube.synergy
+                                ? `${cube.synergy.name}${active ? ' (Active)' : ' (Inactive)'}`
+                                : 'Plain +25%'}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                            check.valid ? selectedMeta.textClass : 'text-[#9AA5B8]'
+                          }`}
+                        >
+                          {check.valid ? selectedMeta.shortName : check.reason}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-[#9AA5B8]">
+                  Defense Cube Cargo ({cubeCargo.length})
+                </div>
+                {cubeCargo.length === 0 ? (
+                  <div className="px-3 py-4 rounded-lg bg-[#111622] border border-[#222B3D] text-center text-xs text-[#9AA5B8]">
+                    No spare Power Cubes in Cargo.
+                  </div>
+                ) : (
+                  cubeCargo.map((cube) => {
+                    const check = validateOrbOnPowerCube(selectedOrbId, cube);
+                    const chosen = isSelectedTarget({ kind: 'cargo_cube', cubeId: cube.id });
+                    const rarityMeta = RARITY_META[cube.rarity];
+                    return (
+                      <button
+                        key={`cargo-cube-${cube.id}`}
+                        type="button"
+                        onClick={() => selectTarget({ kind: 'cargo_cube', cubeId: cube.id })}
+                        className={`w-full text-left px-3 py-2 rounded-lg border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                          chosen
+                            ? 'bg-[#1D2436] border-[#D4A048] ring-1 ring-[#D4A048]/60'
+                            : check.valid
+                              ? 'bg-[#141A26] border-[#293449] hover:border-[#D4A048]/55'
+                              : 'bg-[#10141F] border-[#1F2736] opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PowerCubeIcon type={cube.cubeType} size={32} />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={`text-xs font-semibold truncate ${rarityMeta.textClass}`}>
+                                {cube.name}
+                              </span>
+                              <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                              {cube.locked && (
+                                <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                              Cargo · {cube.summary} ·{' '}
+                              {cube.synergy ? cube.synergy.name : 'Plain +25%'}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-mono-tabular font-semibold whitespace-nowrap shrink-0 ${
+                            check.valid ? selectedMeta.textClass : 'text-[#9AA5B8]'
+                          }`}
+                        >
+                          {check.valid ? selectedMeta.shortName : check.reason}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT COLUMN (5 cols): ANVIL BEFORE -> AFTER INSPECTOR & CONFIRM */}
+        <section
+          className={`lg:col-span-5 rounded-lg bg-[#0E131D] border p-3.5 sm:p-4 space-y-3.5 transition-colors duration-200 ${
+            forgeFlash ? 'border-[#FDE047]' : 'border-[#242C3C]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
+              2. Forge Anvil Preview
+            </h3>
+            <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+              {selectedMeta.name} · ×{selectedOrbCount}
+            </span>
+          </div>
+
+          {!resolvedTarget ? (
+            <div className="px-4 py-10 rounded-lg bg-[#111622] border border-dashed border-[#2A3448] text-center space-y-2">
+              <div className="flex justify-center">
+                <CraftOrbIcon orbId={selectedOrbId} className="w-10 h-10 opacity-85" />
+              </div>
+              <div className="text-xs font-semibold text-[#F4EFE6]">
+                Select an item on the left to inspect Before → After stats
+              </div>
+              <div className="text-[11px] text-[#9AA5B8] max-w-xs mx-auto leading-relaxed">
+                {selectedMeta.shortRule}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {/* GYRO-ALIGNER DETERMINISTIC TRAIT SELECTOR */}
+              {selectedOrbId === 'tune_cube_synergy' && gyroOptionPreviews && (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-teal-300">
+                    Choose Target Trait
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {gyroOptionPreviews.map((opt) => {
+                      const picked = selectedSynergyChoice === opt.id;
+                      const key = opt.id ?? 'plain';
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={opt.isCurrent}
+                          onClick={() => setSelectedSynergyChoice(opt.id)}
+                          className={`text-left p-2.5 rounded-lg border transition-colors min-h-[64px] ${
+                            opt.isCurrent
+                              ? 'bg-[#111622] border-[#253044] opacity-55 cursor-not-allowed'
+                              : picked
+                                ? 'bg-teal-950/50 border-teal-400 ring-1 ring-teal-400/60 cursor-pointer'
+                                : 'bg-[#141A26] border-[#2A354A] hover:border-teal-400/60 cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-semibold text-[#F4EFE6] truncate">
+                              {opt.name}
+                            </span>
+                            {opt.isCurrent ? (
+                              <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                                Current
+                              </span>
+                            ) : opt.wouldBeActive !== undefined ? (
+                              <span
+                                className={`text-[10px] font-mono-tabular font-semibold shrink-0 ${
+                                  opt.wouldBeActive ? 'text-emerald-300' : 'text-amber-300'
+                                }`}
+                              >
+                                {opt.wouldBeActive ? 'Active Here' : 'Inactive Here'}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
+                            {opt.conditionText} ·{' '}
+                            <span className="text-teal-200">{opt.bonusText}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* BEFORE -> AFTER SIDE-BY-SIDE CARDS */}
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-2 items-stretch">
+                {/* BEFORE CARD */}
+                <div className="rounded-lg bg-[#131926] border border-[#283347] p-3 space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[#9AA5B8]">Before</div>
+
+                  {resolvedTarget.kind === 'weapon' && (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.weapon.rarity].textClass}`}>
+                        {resolvedTarget.weapon.name}
+                      </div>
+                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        {resolvedTarget.weapon.totalSlots} Slots · Lv {resolvedTarget.weapon.itemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8]">
+                        {RARITY_META[resolvedTarget.weapon.rarity].label}
+                      </div>
+                    </>
+                  )}
+
+                  {resolvedTarget.kind === 'locked_slot' && (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                        {resolvedTarget.mod.name}
+                      </div>
+                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        Slot #{resolvedTarget.slotIndex + 1} · Riveted · Lv {resolvedTarget.mod.itemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8] leading-snug">
+                        {resolvedTarget.mod.summary}
+                      </div>
+                    </>
+                  )}
+
+                  {(resolvedTarget.kind === 'open_slot' ||
+                    resolvedTarget.kind === 'cargo_module') && (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                        {resolvedTarget.mod.name}
+                      </div>
+                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        {RARITY_META[resolvedTarget.mod.rarity].label} · Lv {resolvedTarget.mod.itemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8] leading-snug">
+                        {resolvedTarget.mod.summary}
+                      </div>
+                      {resolvedTarget.mod.affixLabel && (
+                        <div className="text-[11px] text-amber-200/90 leading-snug">
+                          {resolvedTarget.mod.affixLabel}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {(resolvedTarget.kind === 'grid_cube' ||
+                    resolvedTarget.kind === 'cargo_cube') && (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.cube.rarity].textClass}`}>
+                        {resolvedTarget.cube.name}
+                      </div>
+                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        {RARITY_META[resolvedTarget.cube.rarity].label} · Lv {resolvedTarget.cube.itemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#F4EFE6] font-mono-tabular">
+                        {resolvedTarget.cube.summary}
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8] leading-snug">
+                        {resolvedTarget.cube.synergy
+                          ? `${resolvedTarget.cube.synergy.name} (${resolvedTarget.cube.synergy.shortHint})`
+                          : 'Plain High-Output (+25%)'}
+                      </div>
+                      {resolvedTarget.cube.affixLabel && (
+                        <div className="text-[11px] text-amber-200/90 leading-snug">
+                          {resolvedTarget.cube.affixLabel}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* DIRECTIONAL ARROW */}
+                <div className="flex items-center justify-center py-0.5 sm:py-0">
+                  <ArrowRight className="w-4 h-4 text-[#D4A048] rotate-90 sm:rotate-0" />
+                </div>
+
+                {/* AFTER CARD */}
+                <div
+                  className={`rounded-lg border p-3 space-y-1.5 ${
+                    currentValidation?.valid
+                      ? 'bg-[#14202C] border-[#D4A048]/65'
+                      : 'bg-[#111520] border-[#242C3C] opacity-70'
+                  }`}
+                >
+                  <div className="text-[11px] font-semibold text-[#FDE047]">After</div>
+
+                  {!currentValidation?.valid ? (
+                    <div className="text-xs text-rose-300 leading-snug">
+                      {currentValidation?.reason ?? 'Not eligible for this orb.'}
+                    </div>
+                  ) : resolvedTarget.kind === 'weapon' ? (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.weapon.rarity].textClass}`}>
+                        {resolvedTarget.weapon.name}
+                      </div>
+                      <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
+                        {resolvedTarget.weapon.totalSlots + 1} Slots (+1 Open)
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8]">
+                        Adds a trailing open ordnance slot
+                      </div>
+                    </>
+                  ) : resolvedTarget.kind === 'locked_slot' ? (
+                    <>
+                      <div className="text-xs font-semibold text-orange-200">
+                        Empty Open Slot #{resolvedTarget.slotIndex + 1}
+                      </div>
+                      <div className="text-[11px] text-rose-300 leading-snug">
+                        Riveted module is permanently stripped and destroyed
+                      </div>
+                    </>
+                  ) : (resolvedTarget.kind === 'open_slot' ||
+                      resolvedTarget.kind === 'cargo_module') &&
+                    selectedOrbId === 'reroll_mod' ? (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                        {resolvedTarget.mod.name}
+                      </div>
+                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        {RARITY_META[resolvedTarget.mod.rarity].label} · Lv {resolvedTarget.mod.itemLevel}
+                      </div>
+                      <div className="text-[11px] text-amber-200 leading-snug">
+                        Fresh rolled bonus affixes (preserves Rarity, iLvl & Lock)
+                      </div>
+                    </>
+                  ) : moduleProjection ? (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[moduleProjection.nextRarity].textClass}`}>
+                        {moduleProjection.basePreview.name}
+                      </div>
+                      <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
+                        {RARITY_META[moduleProjection.nextRarity].label} · Lv{' '}
+                        {moduleProjection.nextItemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#F4EFE6] leading-snug">
+                        {moduleProjection.basePreview.summary}
+                      </div>
+                      <div className="text-[11px] text-sky-200/90 leading-snug">
+                        {moduleProjection.affixNote}
+                      </div>
+                    </>
+                  ) : cubeProjection ? (
+                    <>
+                      <div className={`text-xs font-semibold ${RARITY_META[cubeProjection.nextRarity].textClass}`}>
+                        {cubeProjection.projectedCube.name}
+                      </div>
+                      <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
+                        {RARITY_META[cubeProjection.nextRarity].label} · Lv{' '}
+                        {cubeProjection.nextItemLevel}
+                      </div>
+                      <div className="text-[11px] text-[#F4EFE6] font-mono-tabular">
+                        {cubeProjection.projectedCube.summary}
+                        {resolvedTarget.kind === 'grid_cube' ||
+                        resolvedTarget.kind === 'cargo_cube'
+                          ? (() => {
+                              const d = formatSignedDelta(
+                                resolvedTarget.cube.primaryValue,
+                                cubeProjection.nextPrimaryValue
+                              );
+                              return d ? (
+                                <span
+                                  className={`ml-1.5 font-semibold ${
+                                    d.startsWith('+') ? 'text-emerald-300' : 'text-amber-300'
+                                  }`}
+                                >
+                                  ({d})
+                                </span>
+                              ) : null;
+                            })()
+                          : null}
+                      </div>
+                      <div className="text-[11px] text-teal-200 leading-snug">
+                        {cubeProjection.nextSynergy
+                          ? `${cubeProjection.nextSynergy.name} (${cubeProjection.nextSynergy.bonusText})`
+                          : 'Plain High-Output (+25% Base Stat)'}
+                      </div>
+                      <div className="text-[11px] text-[#9AA5B8] leading-snug">
+                        {cubeProjection.affixNote}
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* LIVE DEFENSE GRID IMPACT PREVIEW (FOR EQUIPPED GRID CUBES) */}
+              {resolvedTarget.kind === 'grid_cube' &&
+                cubeProjection?.projectedGridProfile &&
+                currentValidation?.valid && (
+                  <div className="rounded-lg bg-[#111926] border border-teal-400/35 px-3 py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-teal-200">
+                        Live {formatGridCellLabel(resolvedTarget.cellIndex, defenseGrid.cols)} Impact
+                      </span>
+                      {cubeProjection.nextSynergy ? (
+                        <span
+                          className={`font-mono-tabular font-semibold ${
+                            cubeProjection.projectedSynergyActive
+                              ? 'text-emerald-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {cubeProjection.projectedSynergyActive
+                            ? 'Synergy Active'
+                            : `Inactive — needs ${cubeProjection.nextSynergy.conditionText}`}
+                        </span>
+                      ) : (
+                        <span className="font-mono-tabular text-[#CBD5E1]">
+                          Always Active (+25%)
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-tabular">
+                      {(
+                        [
+                          ['ARM', defenseProfile.armor, cubeProjection.projectedGridProfile.armor],
+                          ['EVA', defenseProfile.evasion, cubeProjection.projectedGridProfile.evasion],
+                          ['SHD', defenseProfile.maxShield, cubeProjection.projectedGridProfile.maxShield],
+                          ['HUL', defenseProfile.maxHull, cubeProjection.projectedGridProfile.maxHull],
+                        ] as Array<[string, number, number]>
+                      ).map(([label, before, after]) => {
+                        const delta = formatSignedDelta(before, after);
+                        return (
+                          <div key={label} className="text-[#CBD5E1]">
+                            <span className="text-[#9AA5B8] mr-1">{label}</span>
+                            <span className="text-[#F4EFE6] font-semibold">{after}</span>
+                            {delta && (
+                              <span
+                                className={`ml-1 ${
+                                  delta.startsWith('+') ? 'text-emerald-300' : 'text-rose-300'
+                                }`}
+                              >
+                                {delta}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              {/* DESTRUCTIVE / PERMANENT TWO-STEP CONFIRMATION */}
+              {confirmingDestructive && selectedMeta.isDestructive ? (
+                <div className="rounded-lg bg-rose-950/50 border border-rose-400/70 p-3 space-y-2.5">
+                  <div className="flex items-start gap-2 text-xs text-rose-100 leading-snug">
+                    <AlertTriangle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
+                    <span>
+                      {selectedOrbId === 'lock_upgrade_mod'
+                        ? 'This permanently rivets the module onto your weapon chassis. You will need a Rivet-Breaker Torch to remove it later.'
+                        : 'This permanently destroys the riveted module to reopen the slot.'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={executeForge}
+                      className="flex-1 min-h-[40px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {selectedOrbId === 'lock_upgrade_mod'
+                        ? 'Confirm Permanent Seal'
+                        : 'Confirm Permanent Unrivet'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDestructive(false)}
+                      className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#1A2130] hover:bg-[#242D42] border border-[#333E54] text-xs font-semibold text-[#CBD5E1] cursor-pointer whitespace-nowrap"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canExecuteForge}
+                  onClick={executeForge}
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                    canExecuteForge
+                      ? 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] cursor-pointer'
+                      : 'bg-[#1A2130] text-[#64748B] border border-[#273144] cursor-not-allowed'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>
+                    {readOnly
+                      ? 'Forge Locked in Flight'
+                      : selectedOrbCount <= 0
+                        ? `No ${selectedMeta.name} Available`
+                        : selectedOrbId === 'lock_upgrade_mod'
+                          ? 'Rivet-Seal Slot (+4 iLvl)'
+                          : selectedOrbId === 'remove_locked_mod'
+                            ? 'Unrivet Slot'
+                            : `Apply ${selectedMeta.name}`}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

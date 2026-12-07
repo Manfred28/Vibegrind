@@ -122,6 +122,46 @@ export const CraftOrbIcon: React.FC<CraftOrbIconProps> = ({
     );
   }
 
+  if (orbId === 'tune_cube_synergy') {
+    // Gyro-Aligner — teal-emerald brass gimbal rings with cardinal alignment reticle
+    return (
+      <svg
+        viewBox="0 0 32 32"
+        className={className}
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="16" cy="16" r="13.5" fill="#0B1F22" stroke="#2DD4BF" strokeWidth="1.8" />
+        <ellipse
+          cx="16"
+          cy="16"
+          rx="9.8"
+          ry="4.8"
+          transform="rotate(-32 16 16)"
+          stroke="#D4A048"
+          strokeWidth="1.5"
+        />
+        <ellipse
+          cx="16"
+          cy="16"
+          rx="9.8"
+          ry="4.8"
+          transform="rotate(32 16 16)"
+          stroke="#5EEAD4"
+          strokeWidth="1.4"
+        />
+        <path
+          d="M16 5.2V8.2M16 23.8V26.8M5.2 16H8.2M23.8 16H26.8"
+          stroke="#FDE68A"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <circle cx="16" cy="16" r="3.1" fill="#14B8A6" stroke="#FEF08A" strokeWidth="1.3" />
+        <circle cx="16" cy="16" r="1.1" fill="#FFFBEB" />
+      </svg>
+    );
+  }
+
   // lock_upgrade_mod — Rivet-Seal Forge: crimson-brass riveted lock with ascending spark
   return (
     <svg

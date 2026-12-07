@@ -262,6 +262,35 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   },
 };
 
+export function computeCubePrimaryBaseValue(
+  cubeType: PowerCubeType,
+  rarity: Rarity,
+  itemLevel: number,
+  isPlainBoosted: boolean
+): number {
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const bp = CUBE_BLUEPRINTS[cubeType];
+  const base =
+    cubeType === 'armor'
+      ? bp.baseArmor
+      : cubeType === 'evasion'
+        ? bp.baseEvasion
+        : cubeType === 'shield'
+          ? bp.baseShield
+          : bp.baseHull;
+  const scale =
+    getItemPowerScale(safeLevel, rarity) *
+    (isPlainBoosted ? PLAIN_CUBE_STAT_BOOST[rarity] : 1.0);
+  return Math.round(base * scale);
+}
+
+export function formatCubeSummary(
+  cubeType: PowerCubeType,
+  primaryValue: number
+): string {
+  return CUBE_BLUEPRINTS[cubeType].summaryForValue(primaryValue);
+}
+
 /** Chance for Brass+ Power Cubes to roll bonus modifiers (Brass = 1, Ace = 2–3, Sky Warden = 3–4, Legendary = 4). */
 export const CUBE_AFFIX_CHANCE: Record<Rarity, number> = {
   standard: 0,

@@ -673,6 +673,7 @@ export default function App() {
           onApplyCraftOrbToLockedSlot={loadout.applyCraftOrbToLockedSlot}
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
+          onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
         />
       )}
 

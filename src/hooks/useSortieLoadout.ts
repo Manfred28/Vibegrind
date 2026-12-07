@@ -31,13 +31,17 @@ import {
   applyLockUpgradeToWeaponSlot,
   applyRemoveLockedSlotFromWeapon,
   applyRerollOrbToModule,
+  applyRerollOrbToPowerCube,
+  applySynergyTunerToPowerCube,
   applyUpgradeOrbToModule,
+  applyUpgradeOrbToPowerCube,
   CRAFT_ORB_META,
   CRAFT_ORB_ORDER,
   createEmptyCraftOrbInventory,
   validateOrbOnLockedSlot,
   validateOrbOnModule,
   validateOrbOnOpenSlot,
+  validateOrbOnPowerCube,
   validateOrbOnWeapon,
 } from '../game/craftOrbs';
 import {
@@ -46,6 +50,7 @@ import {
   CampaignSaveState,
   CraftOrbId,
   CraftOrbInventory,
+  CubeSynergyId,
   DefenseGridState,
   DefensiveRelicItem,
   ModuleItem,
@@ -1249,6 +1254,55 @@ export function useSortieLoadout() {
     [craftOrbs, equippedWeapon, openSlots]
   );
 
+  const applyCraftOrbToCube = useCallback(
+    (
+      orbId: CraftOrbId,
+      cubeId: string,
+      location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
+      targetSynergyId?: CubeSynergyId | null
+    ): { ok: boolean; message: string } => {
+      if ((craftOrbs[orbId] ?? 0) <= 0) {
+        return { ok: false, message: 'No Craft Orbs remaining.' };
+      }
+      const target =
+        location.type === 'cargo'
+          ? cubeCargo.find((c) => c.id === cubeId) ?? null
+          : defenseGrid.cells[location.cellIndex] ?? null;
+      if (!target || target.id !== cubeId) {
+        return { ok: false, message: 'Power Cube not found.' };
+      }
+      const check = validateOrbOnPowerCube(orbId, target, targetSynergyId);
+      if (!check.valid) {
+        return { ok: false, message: check.reason ?? 'Invalid target.' };
+      }
+
+      const forged =
+        orbId === 'upgrade_mod'
+          ? applyUpgradeOrbToPowerCube(target)
+          : orbId === 'reroll_mod'
+            ? applyRerollOrbToPowerCube(target)
+            : applySynergyTunerToPowerCube(target, targetSynergyId ?? null);
+
+      if (location.type === 'cargo') {
+        setCubeCargo((prev) => prev.map((c) => (c.id === cubeId ? forged : c)));
+      } else {
+        setDefenseGrid((prev) => {
+          const nextCells = prev.cells.slice();
+          nextCells[location.cellIndex] = forged;
+          return { ...prev, cells: nextCells };
+        });
+      }
+      setCraftOrbs((prev) => ({
+        ...prev,
+        [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1),
+      }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return { ok: true, message: `${forged.name}: ${check.preview}` };
+    },
+    [craftOrbs, cubeCargo, defenseGrid.cells]
+  );
+
   return {
     // Campaign state
     hasSavedCampaign,
@@ -1286,6 +1340,7 @@ export function useSortieLoadout() {
     applyCraftOrbToLockedSlot,
     applyCraftOrbToModule,
     applyCraftOrbLockUpgrade,
+    applyCraftOrbToCube,
     // Brass Scrip & Bazaar
     addBrassScrip,
     spendBrassScrip,

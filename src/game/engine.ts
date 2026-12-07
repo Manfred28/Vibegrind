@@ -4,6 +4,7 @@ import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes'
 import {
   BOUNTY_MUTATORS,
   getBountyCombatOrbDropChance,
+  getEndlessDarkCombatOrbDropChance,
   getPrimaryBossKindForStage,
   rollBountyDropItemLevel,
 } from './bounties';
@@ -1573,13 +1574,14 @@ export class WinghoundEngine {
       });
     }
 
-    // Rare physical Craft Orb drop during Bounty runs (escrowed on pickup)
-    if (w.activeBounty && (handler.isBoss || e.isElite || e.isMiniboss)) {
+    // Physical Craft Orb drops: primary rate inside Bounties (escrowed), very rare in non-Bounty Endless Dark
+    if (handler.isBoss || e.isElite || e.isMiniboss) {
       const orbSource = handler.isBoss || e.isMiniboss ? 'boss' : 'elite';
-      const orbChance = getBountyCombatOrbDropChance(
-        orbSource,
-        w.activeBounty.contract.variant
-      );
+      const orbChance = w.activeBounty
+        ? getBountyCombatOrbDropChance(orbSource, w.activeBounty.contract.variant)
+        : w.activeStage?.isEndlessDark
+          ? getEndlessDarkCombatOrbDropChance(orbSource)
+          : 0;
       if (orbChance > 0 && Math.random() < orbChance) {
         spawnCraftOrbDrop(w, e.x + 18, e.y - 12, rollRandomCraftOrb());
       }
