@@ -1,110 +1,130 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Created**: `2026-12-03`  
-> **Baseline Balance Version**: `1.8.0`  
+> **Updated**: `2026-12-07`  
+> **Current Baseline Version**: `1.11.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap sequences the next several development sessions so each milestone lays clean groundwork (telemetry, dialogue, boss tooling, economy sinks, and balance snapshots) for the systems that follow.
+This roadmap tracks shipped milestones through `v1.11.0` and sequences the next wave of development sessions (Sessions 8–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
-## Session 1 — Versioned Live Telemetry & Campaign Signposting *(Shipped — 2026-12-03)*
+## Shipped Foundation (Sessions 1–7 · Through `v1.11.0`)
 
-### Shipped Highlights
-1. **Canonical Game & Balance Versioning**
-   - `package.json` (`1.7.2`) + `src/game/version.ts` (`GAME_VERSION`, `BALANCE_VERSION`, `BUILD_ID` via `GITHUB_SHA` / `git rev-parse` / UTC stamp, and `BUILD_CHANNEL`) stamped into every stage record, Markdown/JSON export, Title Screen, and Dev Drawer.
-2. **Free, Versioned Live Telemetry (Firebase Firestore Spark)**
-   - Anonymous, zero-PII, schema-validated write-only stage telemetry (`src/game/firebase.ts` / `src/game/telemetry.ts`) deployed with hardened `firestore.rules` (`allow create` schema-validated + `request.time` timestamp, admin-only `get/list/delete`).
-   - Clear opt-out toggle in both Title Screen settings and the Campaign Map Dev Drawer, silent offline fallback, plus admin-only in-app live pull & `.md` / `.ndjson` export segmented by `balanceVersion`. Optional `VITE_TELEMETRY_ENDPOINT` webhook mirror supported too.
-3. **Campaign Grinding & Targeted Farming Signposting** *(from `BACKLOG.md` §2)*
-   - `src/game/farmingAdvisor.ts` analyzes Weapon, Ordnance Chain, and Defense Cube gaps against the current Act curve and surfaces plain-language farming recommendations with 1-click farm/select controls on `EndModal` (post-defeat) and `CampaignMap`.
+- **Session 1 — Versioned Live Telemetry & Campaign Signposting *(Shipped — 2026-12-03)***: Canonical versioning (`src/game/version.ts`), zero-PII Firebase Firestore telemetry with opt-out & admin export, and `farmingAdvisor.ts` targeted farming recommendations.
+- **Session 2 — Gilded Baron Bazaar, Brass Scrip & 1930s Radio Chatter *(Shipped — 2026-12-03 · v1.8.0)***: Exponential Brass Scrip salvage economy, Act 2+ Gilded Baron encounter & calm post-wave dock, curated 6-slot Bazaar shelf with Special Deals, cockpit radio banter, and 5 painted portraits.
+- **Sessions 3–4 — Act 1–4 Boss & Miniboss Mechanical Overhaul *(Partially Shipped)***: Reworked Baron von Whiskers, Arachne von Silk, Ignis von Vulcan, and Lord Purr-dition with distinct telegraphs, beams, slams, and miniboss anti-circling. *(Carried forward into Session 11: Direct Boss Sandbox Runner & headless `--boss=<id>` CLI validator.)*
+- **Session 5 — Mob & Boss Animation + Asset Polish + Music *(Shipped — 2026-12-03)***: 60fps procedural combat animation across all unit archetypes, painted loot crates, bespoke aviation SVG iconography, visual clarity controls, and procedural music engine.
+- **Session 6 — The Endless Dark (D-1..D-50) & Enemy Armor Shells *(Partially Shipped · v1.9.x)***: 50-stage Endless Dark descent (`Area Lv 41–90`), Void enemy roster, Arch-Baroness Nyx (`boss_nyx_void`), fixed T2 guest packs (including faster `hell_gargoyle` hooks), Eclipse Obsidian & Kintsugi Gold Wave 1 redraws, and chance-based Enemy Armor Shells + Piercing Shred. *(Carried forward into Session 12: live `4×4` Defense Power Cube grid unlock progression.)*
+- **Session 7 — Endgame Bounties, Sky Warden Tier, Craft Orbs & `v1.11.0` Balance Pass *(Shipped · v1.10.0–1.11.0)***: Endless Dark Bounty Warrants & 7 run-long mutators, Double Boss Bounties, Escrow Loot, Locked Loadouts, Sky Warden (`warden`) Epic tier, 5 Rare Craft Orbs, sub-`1.0×` Multicast ceiling, and upward Bounty enemy scaling for S/S+ builds.
 
 ---
 
-## Session 2 — Gilded Baron Bazaar (Fat Cat Shop) & Brass Scrip Salvage Economy *(Shipped — 2026-12-03 · v1.8.0)*
+## Session 8 — Combat Polish, Hangar QoL & Bounty UX Pass
 
-### Shipped Highlights
-1. **Exponential Brass Scrip Salvage Economy (`2.0×` per 10 iLvls)**
-   - Players salvage spare Weapons, Modules, and Power Cubes in the Hangar, Defense Bay, or directly inside the Bazaar's Quick Salvage drawer into **Brass Scrip**, supplemented by an immediate Scrip Purse burst upon cracking the Gilded Baron.
-   - Act 1 salvage retains ~50%–65% value in Act 2 while eroding naturally by Act 4 so hoarders cannot sweep the Act 4 shelf.
-2. **Gilded Baron Encounter & Calm Post-Wave Dock**
-   - Unlocks in **Act 2+** with Act-level pity/escalation (weighted toward stages `X-2` / `X-3`) while keeping Act 1 clean and preserving max 1 Sky Event per stage.
-   - Trimmed Gilded Baron HP (`520` base) and escorts (`1–2` Elites). Defeating him drops a cracked gold-spilling cargo barge onto the sky canvas and pauses wave auto-advance once the wave clears, letting players open the Bazaar (`E` or click barge), inspect Hangar (`Tab`), or advance cleanly (`Next Wave` / `Enter`).
-3. **Curated 6-Slot Bazaar Shelf & Special Deals**
-   - 50% Weapon Chassis slot (strictly obeying `iLvl <= areaLevel`) + Projectiles, Support Modules, and Power Cubes rolling up to the current Act's ceiling (`actMax`), with 1 guaranteed Ace-Grade Chase per shelf, a stage-escalating chance for 1 highlighted **Special Deal · Next-Act Import** non-weapon (`[actMax+1, actMax+4]`), and 1 paid shelf restock per visit.
-   - Paired with a modest trim to overall weapon drop weights (`~1–3` weapons/Act) and bespoke painted art (`baron_bazaar_backdrop` with twinkling gold coin glints + `baron_cracked_barge`).
-4. **1930s Cockpit Radio Chatter, Broken-Compass Story Arc & Portraits *(Shipped — 2026-12-03)***: Added non-obstructive click-through bottom-right cockpit radio overlay (auto-advancing with pause-aware reading timer and `X` dismiss), humorous broken-compass Act 1–4 intros & repeat-farm quips, Act Boss intro/phase/defeat banter (minibosses excluded), Gilded Baron in-flight & live reactive Bazaar merchant speech, max-1-per-stage exceptional drop quips, and 5 bespoke painted 1930s gouache Boss & Merchant portraits.
-
----
-
-## Sessions 3–4 — Direct Boss Sandbox Runner & Act 1–4 Boss + Miniboss Rework
+*High-impact friction fixes, UI clarity upgrades, and quick mechanical wins before undertaking deeper math and boss overhauls.*
 
 ### Goals
-1. **Direct Boss Runner & Rapid Iteration Harness *(Build First)***
-   - Add a Dev Drawer launcher to drop straight into any Act Boss (`Baron von Whiskers`, `Arachne von Silk`, `Ignis von Vulcan`, `Lord Purr-dition`) at Phase 1, 2, or 3 using either the player's current save loadout or an Act-matched benchmark preset.
-   - Add a matching `npm run playtest -- --boss=<id>` mode for headless validation.
-   - Design this harness cleanly so it can later power a **Boss Rush / Pinnacle Rematch** endgame mode.
-2. **Act 1–4 Boss Mechanical Overhaul**
-   - Rework all four Act Bosses from generic bullet-volume patterns into distinct, readable spatial encounters with clear telegraphs, arena control, and punish windows (following `skills/winghound-enemy-design/SKILL.md`):
-     - **Act 1 · Baron von Whiskers**: Ace formations, sweeping strafing runs, and vintage airship ordnance.
-     - **Act 2 · Arachne von Silk**: Ambush pounces, silk/web zoning corridors, and skittering hazards.
-     - **Act 3 · Ignis von Vulcan**: Sweeping magma fire-walls, serpentine flame streams, and radial heat pulses.
-     - **Act 4 · Lord Purr-dition**: Displacement/hook pressure, cursed sigil zones, heavy telegraphed Crimson Smash slams, and **reworking Crimson Lightning into a channeled firebeam** — faster sweep speed, clearly telegraphed, and **not aimed directly at the player on ignition** so Barnaby has a fair escape lane before the beam sweeps across.
-   - Upgrade boss visual telegraphs, phase-transition tells, and add short pre-fight / phase-shift Radio Chatter taunts.
-3. **Miniboss Anti-Circling & Spatial Pressure Pass**
-   - Build beyond the initial predictive-lead & active-tracking improvements so Act 1–4 minibosses cannot be trivially solved by tight orbiting: add close-range radial pushback tells, sweeping crossfire/pincer shots, and dynamic reposition dashes.
+1. **Combat & Visual Clarity Fixes**
+   - **Gravity Well vs. Gilded Baron**: Grant `treasure_cat` pull immunity in `ordnanceCombat.ts` (`vortexZones`) so Magneto-Snare cannot CC or stall the Gilded Baron cargo barge.
+   - **Pillar-Matched Active Defense Cube Outlines**: Replace the uniform cyan active-synergy border/ring in `CubeGlyph.tsx` with pillar-matched high-visibility rings (Amber for Armor, Emerald for Evasion, Sky for Shield, Rose for Hull) so activated synergies remain unmistakable while cube types stay readable at a glance.
+2. **Per-Weapon Loadout Memory & Salvage Locking** *(elevated from `BACKLOG.md` §5)*
+   - **Per-Weapon Slot Memory**: Persist a `weaponLoadouts` map (`weaponId -> slotIndex -> moduleId`) in `CampaignSaveState` (`useSortieLoadout.ts`). Switching to a weapon with different slot counts or locked-slot positions snapshots the outgoing weapon's exact layout; switching back restores those exact modules from active slots/cargo into their original indices (gracefully skipping salvaged/missing modules). Brand-new weapons without saved layouts continue using smart right-aligned carryover.
+   - **Item Salvage Locking**: Add a lightweight `locked?: boolean` flag and brass padlock toggle on unequipped Weapons, Modules, and Power Cubes across Hangar, Defense Bay, and Bazaar Quick Salvage to prevent accidental salvage.
+3. **Bounty Indicator Clarity, Mutator Preview & Crosswind Rework**
+   - **Badge Ordering & Upfront Mutator**: Make **`BOUNTY`** the **first badge** on every Bounty indicator (Descent Map node pills/cards, Launch Bar, and HUD encounter strip) and display the **active Bounty Mutator** before launch (instead of hiding it behind Dev Hover / in-flight reveal) so players can meaningfully plan around `Locked Loadout`.
+   - **Crosswind Buff / `Hold the Line` Pairing**: Upgrade `High-Altitude Crosswind` from a light ignorable drift into a real positioning test — either buffing gust intensity/telegraphs or combining Crosswind with the currently unused `Hold the Line` airspace beacon (`Gale Beacon` / `Crosswind Hold`) so lateral gales actively threaten beacon capture.
+   - **Bounty Boss Hygiene**: Cap `boss_nyx_void` inside Bounties to **Form I or Form II**, and fix `getPrimaryBossKindForStage` / Double Boss Bounty generation (`bounties.ts`, `engine.ts`) so Endless Dark non-boss stages do not overwhelmingly spawn Nyx as a Double Boss (mix T2 Act Bosses cleanly instead).
 
 ---
 
-## Session 5 — Mob & Boss Animation + Asset Polish Pass *(Shipped — 2026-12-03)*
+## Session 9 — Balance Harness Upgrade, Theorycraft Audit & Itemization Rework
 
-### Shipped Highlights
-1. **Layered & Procedural Combat Animation**: Live 60fps animations across all 17 enemy/boss archetypes and Barnaby (spinning propellers, skittering spider legs, wingbeat cycles, flickering flame wisps, orbiting occult orbs, telegraph charge cues, firing recoil & muzzle flashes, boss phase-damage states, Barnaby banking tilt + fluttering scarf, and biome-themed death bursts).
-2. **Targeted Asset Upgrades**: Painted 1930s gouache in-world loot crates, custom aviation SVG micro-emblems in `ItemTypeIcon.tsx`, and analog VU meter on `RadioChatterOverlay`.
-3. **Pre-Endgame Balance & UX Polish**: Toned-down translucent boss/enemy hit-flashes, electric-cyan activated Power Cube highlights, stronger Brass/Ace modifier rolls, Clockwork Sky-Mine buff, rarer Pierce affix, improved Act 3 split-projectile telegraphing, Hold the Line rebalance, interactive click-to-advance tutorials + Bullet Visibility tip, and live telemetry Act 4 tuning.
+*Strengthen our automated balance/testing tools first, then overhaul late-game itemization & scaling so S-tier builds feel earned without steamrolling 10+ Endless Dark depths unupgraded.*
 
----
+### Scaling & Itemization North Star
+- **Endless Dark Progression Target**: S-tier builds should clearly feel strong (~`1.8×–2.4×` B-tier DPS, comfortably clearing ~4–6 depths ahead), **never** outscaling the next 10+ depths without meaningful upgrades; meanwhile **B-tier builds** should stay viable with steady `+2..+4 iLvl` upgrades.
+- **Keep Early Acts Accessible**: Preserve approachable Acts 1–4 onboarding; concentrate deeper itemization tension from **The Endless Dark (`Area Lv 41+`)** onward.
 
-## Session 6 — Pre-Endgame Snapshot, Scaling Rebalance & The Endless Dark *(50–100 Stage Endgame Climb)*
-
-### Why The Endless Dark Comes Before Bounties
-- The current non-repeating Act 1–4 campaign plays in roughly **30–60 minutes**, which is too short before content begins repeating. Building **The Endless Dark** first gives Winghound a substantial, grindier **50–100 stage** endgame spine where players push deeper, refine builds, and chase long-term milestones—making **Bounties** (Session 7+) much more rewarding as an exciting secondary scaling and distraction layer alongside the climb.
-
-### Prerequisite: Freeze Campaign Baseline Snapshot
-- Before modifying late-game scaling, create a clean **git tag + archived `BALANCE_REPORT.md` + isolated scaling curve constants** representing the pure Act 1–4 campaign setup. This guarantees new campaign Acts can still be inserted ahead of endgame later without untangling endgame math.
-
-### Endgame Scaling Direction
-- Rebalance `iLvl`-to-monster-level scaling so `iLvl` growth **softens/flattens around Act 4 (`iLvl 40`)**, shifting ongoing endgame power growth into **The Endless Dark's deeper progression tracks and dedicated linear endgame resources** instead of infinite exponential `iLvl` churn.
-
-### Endgame Pillar 1: The Endless Dark *(50–100 Stages)*
-- **50–100 Stage Grindier Ladder**: A structured, milestone-driven descent beyond Act 4 (e.g., 50–100 escalating stages grouped into deeper strata/depths with checkpoint bosses, distinct hazard rules, and deliberate farming/grind pacing).
-- **Tier-2 Enemy Variants & Sky Event Escalation**: Gradually introduce upgraded T2 biome enemies (including faster cathedral chain hooks for `hell_gargoyle` from `BACKLOG.md` §6) and full Sky Event variety as depth increases.
-- **Long-Term Scaling Hooks**: Unlock deeper airframe progression across depth milestones (e.g., `4×4` Defense Power Cube matrix expansion, Masterwork tiers, and endgame crafting/slot unlocks such as rare locked-slot removal).
+### Goals
+1. **Upgrade Theorycraft & 60Hz Headless Testing Suite** *(Closes S++ blind spots)*
+   - **Fix `scripts/balance.ts` Beam Search**: Replace the hardcoded `'flak_canister'` partial-prefix probe in `sweepBeamSearch` with multi-archetype probes (`rivet_bolt`, `flak_canister`, `arc_spark`, `sawtooth_disc`), widen/protect Multicast + Choke prefixes, and add an automated **Mixed-iLvl Exploit Audit** (e.g., high-iLvl projectile paired with low-iLvl `Double Shot` / `Sniper Choke` / Triggers).
+   - **Opt-In Extended 60Hz Endgame Stress Suite (`npm run playtest:deep`)**: Extend `scripts/playtest.ts` (run on explicit request only) to simulate **Endless Dark stages (`D-1..D-50`)**, **Bounties**, a curated **Meta-Breaker S++ Gauntlet** (e.g., `2× Double Shot + Sniper Choke` variants), and a lightweight **Stateful Multi-Stage Progression Simulator** (evaluating drop uptake across 10+ stages at ~100–300× real-time speed in Node — no browser automation needed for balance verification).
+   - **Live Telemetry Cross-Check**: Pull `v1.11.0+` Firestore telemetry to validate whether live S-tier clears confirm the low-iLvl modifier / projectile-dominance hypothesis.
+2. **Itemization & Scaling Rework *(Workshop → Implement)***
+   - **Restore Weapon Chassis Relevance**: Re-weight weapon scaling (`getSoftPowerScale` `0.30` exponent is currently too flat — `+10 iLvl` in Endless Dark adds only ~`4.9%` damage) via a stronger chassis power curve or a **Weapon Base Damage + Projectile Split**, paired with higher locked-slot iLvl bonuses so higher-iLvl weapons with awkward locks are genuine crafting candidates rather than auto-salvage.
+   - **Tame Low-iLvl Modifier & Multicast Dominance**:
+     - Introduce **diminishing returns** on stacked Attack Speed and stacked Multicasts within the same cast block (preventing multiplicative `2× Double Shot` + low-penalty runaway).
+     - Add **Modifier iLvl Breakpoints** (and/or diegetic **"Outdated Module" efficiency lag** with a weathered amber border in Hangar when a modifier sits `>15 iLvl` behind its projectile or area level, offset by higher Bounty & locked-slot iLvl drops) — finalize the cleanest player-facing rule during Session 9 workshop before coding.
+3. **AoE Trigger Interactions & Dead-Module Rescue**
+   - Allow lingering AoE ticks (`Napalm Canister` fire zones and `Magneto-Snare` vortices) to proc `On-Hit` (and evaluate `On-Crit`) using a **low proc coefficient (`~0.18–0.25×` / per-zone ICD)** so AoE builds meaningfully participate in trigger chains without exploding Overcharge.
+   - Surface and verify `On-Expire` triggers on AoE zone end (already wired in `ordnanceCombat.ts` — ensure Hangar tooltip/preview & balance analyzer reflect it accurately).
+   - Rework **`0.45s Fuse` (`T45→`)** (currently `0/120` in `BALANCE_REPORT.md`) so it harmonizes cleanly with lingering AoE zones and delayed ordnance.
 
 ---
 
-## Session 7+ — Endgame Pillar 2: Bounties *(Additional Scaling & Distraction Layer)*
+## Session 10 — Crafting Workbench Overhaul & Defense/Armor Crafting
 
-### Bounties *(Heavy Testing & Iteration)*
-- **Role Alongside The Endless Dark**: Serves as an exciting, high-stakes break and supplementary scaling engine while climbing the 50–100 stages of *The Endless Dark*.
-- **Spawning & Excitement**: Bounties cannot be spammed back-to-back. A rare drop (**Bounty Warrant**) activates a glowing, high-stakes Bounty contract on a random map stage—seeing one appear on the Descent Map should feel like an event.
-- **High-Stakes Ruleset**:
-  - **No Mid-Run Hot-Swapping**: Loadout locks on launch so Hangar preparation matters.
-  - **Escrow Loot**: Collected drops and Bounty payouts are only kept if Barnaby clears the contract.
-- **T2 Enemy Variants & Mutators**: Combines Tier-2 mob twists with contract modifiers for sharp tactical variety.
-- **Linear Endgame Reward Loop**: Completing Bounties awards a dedicated Bounty currency feeding deterministic linear upgrades (chassis Masterworking, slot reforging, or rare Rivet-Breaker locked-slot removal).
+*Elevate Craft Orbs from a cramped inline Hangar strip into a dedicated, rewarding crafting loop covering both Ordnance and Defense.*
 
-### Multi-Pillar Endgame Vision *(Design Space — Not Yet Scheduled for Implementation)*
-Keep endgame pillars modular so they interlock cleanly rather than living as isolated grinds:
-1. **The Endless Dark (50–100 Stage Core Climb)** — The primary long-form grindier endgame progression spine with depth strata, T2 enemies, and milestone bosses.
-2. **Bounties (High-Stakes Map Contracts)** — Rare-warrant distractions with locked loadouts and escrow loot → supplementary scaling currency, crafting materials, & pinnacle keys.
-3. **1-Slot Keystone Relics & Mechanical Legendaries** *(un-tabling `BACKLOG.md` §3)* — Endgame chase drops where every Legendary carries a bespoke mechanical twist and airframes equip **1 build-defining Relic** rather than flat stat sticks.
-4. **Hangar Masterwork / Reforge Sink** — Spend endgame/Bounty currency on deterministic linear upgrades that preserve attachment to beloved late-game chassis and combos.
-5. **Pinnacle Boss Rematches / Boss Rush** — Spend tokens earned across The Endless Dark & Bounties to challenge empowered multi-phase Bosses using the Session 3 Boss Runner architecture.
+### Goals
+1. **Dedicated Crafting Workbench UI**
+   - Add a clean **Workbench / Forge** view (accessible as a dedicated tab inside Hangar/Defense Bay) with clear orb counts, slot/cargo target picking, **side-by-side Before → After stat previews**, and explicit confirmation for destructive/permanent actions (`Rivet-Seal Forge`).
+2. **Craft Orb Drop Rates & Weight Rebalance**
+   - Make **Rivet-Breaker Torch (`remove_locked_mod`, Unlock)** as common as **Rivet-Seal Forge (`lock_upgrade_mod`, Lock)** (raise weight `14 → ~25–26`).
+   - Make **Temper Forge (`upgrade_mod`, Upgrade)** slightly rarer (`24 → ~16–18`) so rarity/iLvl pushes remain high-excitement moments.
+   - Modestly boost overall Bounty clear & combat Craft Orb drop odds (e.g., `16% / 28%` → `~22% / 36%` clear bonus) so crafting is an active Endless Dark pillar rather than a once-in-a-blue-moon event.
+3. **Defense / Armor (Power Cube) Crafting**
+   - Extend crafting orbs (or dedicated Defense Forge actions) to **Defense Power Cubes**: upgrading Cube rarity/iLvl, rerolling Cube synergy patterns/affixes, and helping players finish `3×3` / future `4×4` synergy puzzles deterministically.
+
+---
+
+## Session 11 — Direct Boss Sandbox, Nyx Encounter Overhaul & Deep Endless Dark Swarms
+
+*Folds in the incomplete Session 3–4 Boss Runner, upgrades Arch-Baroness Nyx into a memorable multi-phase evolving encounter, and introduces true swarm enemies to Deep Endless Dark.*
+
+### Goals
+1. **Direct Boss Sandbox Runner** *(Carried over from Sessions 3–4)*
+   - Dev Drawer launcher to drop straight into any Act Boss (`Baron`, `Arachne`, `Ignis`, `Purr-dition`) or **Nyx Form I–V** at Phase 1, 2, or 3 using either the current save loadout or an Act/Depth-matched benchmark kit.
+   - Matching headless CLI runner (`npm run playtest -- --boss=<id> --form=<1-5>`) for automated dodgeability, laser-coverage, and TTK verification.
+2. **Arch-Baroness Nyx (`boss_nyx_void`) Mechanical & Visual Overhaul**
+   - **Side-Threatening Laser & Flank Pressure**: Fix Astrolabe Eclipse Beams (which currently sweep strictly inward through the center cone and never reach the arena edges) so beams track/sweep the player's hemisphere or pair with a dedicated **Flank-Cleave / Side-Sweep** attack that punishes edge-camping.
+   - **Expanded Boss Decision Space**:
+     - Add **dedicated safe-zone patterns** (e.g., Eclipse Sanctuary Ring / rotating safe sector) that reward spatial reading over raw DPS.
+     - Add brief **invulnerable phase-transition setpieces** (`~2.5–3.5s` signature spectacle at `66%` and `33%` HP followed by a juicy stagger/punish window) so S-tier builds still engage with her evolving kit.
+     - Give **Forms I–V** unmistakable mechanical escalations across D-10, D-20, D-30, D-40, and D-50.
+   - **Visual Evolution** *(from `BACKLOG.md` §6–§7)*: Progressive Form I–V visual upgrades for Nyx + bespoke Eclipse Obsidian & Gold redraws for the remaining 3 T2 Act Bosses (`boss_arachne`, `boss_ignis`, `boss_purrdition`).
+3. **Deep Endless Dark Genuine Swarm Enemies** *(Elevated from `BACKLOG.md` §6)*
+   - Introduce fragile, high-headcount swarm formations (10–16 units) starting in **Deep Endless Dark (Depth 21+)** — e.g., **Void Mite / Eclipse Locust Flocks** using wrap-around cross-screen formations and/or fast flanking melee-dive chasers.
+   - Enforce a **strict trigger proc coefficient (`~0.25–0.35×` or per-cast ICD)** on swarm units for `On-Hit`, `On-Crit`, and `On-Kill` so swarms reward AoE, Pierce, Fork, and Chain Lightning without triggering Overcharge lag or infinite cascade clears.
+
+---
+
+## Session 12+ — Post-Endless Dark Vision: *The Final Maw* & *The Eternal Light*
+
+*Requires a dedicated design-workshop checkpoint before implementation — especially finalizing the Maw ↔ Eternal Light gameplay hook and checking live itemization telemetry from Sessions 9–11.*
+
+### Core Pillars & Scope
+1. **Narrative & Map Framing**
+   - *The Final Maw* sits as the abyssal pit **beneath The Endless Dark** (accessible rapidly from the Descent Map / top nav once unlocked).
+   - Reaching a milestone depth in The Final Maw (e.g., Maw Depth 10) breaks Barnaby through the void inversion into **The Eternal Light** — a radiant celestial post-endgame stage ladder with new backdrops, skies, and enemies — while Barnaby keeps diving back into the Maw to taunt it / harvest deeper Abyssal essence.
+2. **True Endless Mode (*The Final Maw*) with Checkpoints & Dedicated Meta-Resource**
+   - Checkpoint-based endless descent (e.g., clearing Depth 25 lets future runs launch at Depth 10) with a dedicated **Maw-exclusive boss** (not just recycled bosses).
+   - Drops a dedicated incremental resource (scaling up with depth) spent on escalating upgrades + **depth-milestone unlocks**:
+     - Incremental offense/defense upgrades & **Defense `4×4` Power Cube Grid slot unlocks** *(carried over from Session 6)*.
+     - **Economy & Hunt Track**: Gilded Baron appearance odds, Bounty Warrant cadence/quality upgrades (carefully balanced so Bounties remain exciting events), and drop quality upgrades.
+3. **Expanded Weapon Chassis Archetypes & Chase Gear** *(with `BACKLOG.md` §3)*
+   - Standardize normal chassis ceiling at **9 slots**; introduce bespoke **Specialized Weapon Types** (potentially Bounty-exclusive or Maw-unlocked):
+     - **10-Slot Heavy Chassis** (rare pinnacle frame),
+     - **Low-Slot Powerhouse Chassis** (high base multiplier / special innate trait making 3–5 slot weapons endgame-viable),
+     - **Elemental / Fire Chassis** (innate Burn/Scorch amplification),
+     - **AoE / Blast Chassis** (innate radius & zone-synergy bonuses).
+   - Un-table **1-Slot Build-Defining Keystone Relics** & **Mechanical Legendaries (`mythic`)** (`BACKLOG.md` §3) as Eternal Light / Pinnacle Maw chase drops.
+4. **Maw ↔ Eternal Light Interplay *(Design Workshop Required Before Building)***
+   - Evaluate the proposed *"zero item drops in Maw → push Eternal Light for gear → push Maw for meta-upgrades"* loop against alternative hooks (see `BACKLOG.md` §7 for candidate loop designs so we pick the sharpest, least-tedious endgame cadence).
 
 ---
 
 ## Deferred / Opportunistic Backlog
-- **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Explore rewarding side-by-side dual-projectile chains without Triggers once core shop, bosses, and endgame stabilize.
-- **Locked Innate Slot Removal (Rivet-Breaker)** (`BACKLOG.md` §5): Rare consumable drop to unlock an innate locked module on a weapon chassis.
-- **Audio Foley & Biome Music**: Upgrade procedural WebAudio (`C+`) with richer layered cues or biome loops in a dedicated audio polish pass.
+- **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Revisit if Session 9's itemization rework leaves multi-block dual-projectile chains underused.
+- **Progressive Endless Dark Stratum Backdrops & Remaining T2 Secondary Mobs** (`BACKLOG.md` §6–§7): Opportunistic art polish passes.
+- **Pinnacle Boss Rush Mode**: Reuse Session 11's Direct Boss Runner to offer a token-gated multi-boss gauntlet once Maw/Eternal Light stabilize.

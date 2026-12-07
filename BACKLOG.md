@@ -1,8 +1,13 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` for the current prioritized milestone sequence (Telemetry → Fat Cat Shop/Salvage → Animations/Assets → Boss Runner & Rework → Pre-Endgame Snapshot & The Endless Dark → Bounties).
+> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.11.0` baseline) for the prioritized Sessions 8–12+ milestone sequence:
+> - **Session 8**: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
+> - **Session 9**: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
+> - **Session 10**: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
+> - **Session 11**: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
+> - **Session 12+**: Post-Endless Dark (*The Final Maw* + *The Eternal Light*, Specialized Weapon Types, `4×4` Defense Unlocks, Relics & Mechanical Legendaries)
 
-Tracked design, content, visual, and mechanical improvements deferred for future passes. Items here were explicitly scoped out of the current combat/economy pass so core balance, telemetry, and progression settle first.
+Tracked design, content, visual, and mechanical improvements deferred for future passes or scheduled into upcoming milestones.
 
 ---
 
@@ -25,17 +30,17 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
-## 3. Tabled Endgame Systems (Rework Required)
+## 3. Tabled Endgame Systems (Scheduled for Session 12+)
 
 ### Defensive Relics Rework
-- **Current Status**: Tabled (`BOSS_RELIC_DROP_CHANCE = 0`, UI hidden in Defense Bay; save schema preserved).
+- **Current Status**: Tabled (`BOSS_RELIC_DROP_CHANCE = 0`, UI hidden in Defense Bay; save schema preserved). Target home: **Session 12+** (*The Eternal Light* / *Final Maw* chase drops).
 - **Why Tabled**: Without Act scaling, flat defensive relics behave like endgame chase gear rather than Act 1–4 progression pieces, and 3 simultaneous slots make defensive power spiky and hard to balance.
 - **Planned Rework**:
   - Limit airframes to **1 active Relic slot** (a build-defining keystone choice).
-  - Scale relic effects cleanly with Act / Area Level or tie them to an endgame Act 5+ / Boss Rush progression tier.
+  - Scale relic effects cleanly with Area Level or tie them directly to post-Endless Dark progression.
 
 ### Legendary (`mythic`) Tier Rework
-- **Current Status**: Tabled (zero drop weight in `progression.ts`; Ace-Grade is the current natural rarity ceiling; save schema preserved).
+- **Current Status**: Tabled (zero drop weight in `progression.ts`; Sky Warden is the current Bounty-exclusive ceiling; save schema preserved). Target home: **Session 12+**.
 - **Why Tabled**: Currently `mythic` only multiplies numerical rolls, which dilutes what a Legendary drop should feel like.
 - **Planned Rework**:
   - Every Legendary **modifier** should grant a bespoke, tailored mechanical twist specific to that module (not just higher numbers).
@@ -54,16 +59,19 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ## 5. Inventory & Hangar QoL
 
-### Item Locking (Salvage Protection)
+### Item Locking (Salvage Protection) *(Elevated → Session 8)*
 - **Goal**: Let players toggle a lock on favorite unequipped Weapons, Ordnance Modules, and Power Cubes in the Hangar, Defense Bay, and Bazaar Quick Salvage drawer so prized swap pieces cannot be accidentally salvaged into Brass Scrip.
 - **Details**:
   - Persist a lightweight `locked?: boolean` flag on item records in `CampaignSaveState`.
   - Render a compact brass padlock toggle on unequipped cargo/chassis cards and suppress/disable the Salvage action while locked (including hiding or graying out locked items in Bazaar Quick Salvage).
 
-### Locked Innate Slot Removal (Rare Drop / Rivet-Breaker)
-- **Goal**: Give players an exciting rare way to remove or unlock a chassis's innate locked module (`lockedSlots`) so a high-slot weapon drop with an awkward locked module can be rescued into a dream build-around chassis.
+### Per-Weapon Loadout Memory *(Elevated → Session 8)*
+- **Goal**: Prevent switching between weapons with different slot counts or locked-slot arrangements from scrambling the player's prior module setup when switching back.
 - **Details**:
-  - Potential form factor: rare consumable drop (**Rivet-Breaker Torch** / **Master Wrench**) from Bosses, the Gilded Baron Bazaar, or Endless Dark / Bounty rewards that strips one locked slot on a chosen weapon into a normal open slot.
+  - Save a `weaponLoadouts` map (`weaponId -> slotIndex -> moduleId`) on `CampaignSaveState`; restore remembered modules cleanly when re-equipping a previously configured chassis.
+
+### Locked Innate Slot Removal (Rivet-Breaker Torch) *(Shipped — v1.10.0; Rebalance → Session 10)*
+- **Status**: Shipped as `remove_locked_mod` Craft Orb. Session 10 raises its drop weight to match `lock_upgrade_mod` and moves all Craft Orbs into a dedicated Crafting Workbench UI alongside Defense Cube crafting.
 
 ---
 
@@ -72,27 +80,37 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Tier-2 Mob Upgrade — Faster Cathedral Chain Hook (`hell_gargoyle`) *(Shipped — The Endless Dark)*
 - **Status**: Shipped in *The Endless Dark* (Depth 15+ fixed Tier-2 guest packs): T2 Iron-Maw Gargoyles fire faster hooks with a tighter telegraph window and snappier reel-in while keeping base Act 4 hooks approachable.
 
-### Bespoke Tier-2 Void-Corrupted Silhouette Redraws *(Wave 1 Shipped — Eclipse Obsidian & Gold Overhaul)*
+### Bespoke Tier-2 Void-Corrupted Silhouette Redraws *(Wave 1 Shipped · Remaining 3 T2 Bosses → Session 11)*
 - **Shipped**: Eliminated the uniform purple corona glow across all T2 units in favor of sleek opposing tarnished-gold astrolabe arcs and an Eclipse Obsidian & Kintsugi Gold palette that preserves original breed markings (`sprites.ts`, `entitiesRenderer.ts`). Shipped bespoke hand-painted gouache T2 redraws (`t2Src`) for **Eclipse Baron Dreadnought** (`boss_zeppelin`), **Eclipse Tabby Scout** (`tabby_scout`), **Eclipse Skitter-Cat** (`spider_skitter`), and **Eclipse Iron-Maw Gargoyle** (`hell_gargoyle`).
-- **Remaining Scope**: Paint bespoke Eclipse gouache redraws for the remaining 3 T2 Act Bosses (`boss_arachne`, `boss_ignis`, `boss_purrdition`) and secondary T2 guest mob packs.
+- **Remaining Scope**: Paint bespoke Eclipse gouache redraws for the remaining 3 T2 Act Bosses (`boss_arachne`, `boss_ignis`, `boss_purrdition`) in Session 11, with secondary T2 guest mob packs as opportunistic follow-up.
 
-### Genuine Swarm Enemy Type *(Design Exploration)*
-- **Goal**: Introduce true low-HP, high-headcount swarm formations (e.g., 10–16 fragile clockwork/void drones) that explicitly pressure pure single-target weapon chains and reward Piercing, AoE, Chain Lightning, and Sweep setups.
+### Genuine Swarm Enemy Type *(Elevated → Session 11 · Deep Endless Dark)*
+- **Goal**: Introduce true low-HP, high-headcount swarm formations (10–16 fragile void drones/mites) in Deep Endless Dark (Depth 21+) that explicitly pressure pure single-target weapon chains and reward Piercing, AoE, Fork, Chain Lightning, and Sweep setups.
+- **Movement Patterns**: Explore wrap-around cross-screen formations and/or fast curved flank-chasing melee swarms entering from random/side edges.
 - **Proc-Runaway Guardrail**: Swarm units MUST carry a reduced **trigger proc coefficient** (`~0.25–0.35×` chance or internal cooldown per cast) on `On-Hit`, `On-Crit`, and `On-Kill` triggers so dense packs do not explode bullet counts into Overcharge saturation or trivialize clear speed via cascade chains.
-- **Weapon-Swap Trade-off**: Note that if mid-run Weapon Swapping is ever added, swapping freely to a dedicated AoE sidearm would dilute the single-target vs. swarm deckbuilding tension; keep Swarm pressure balanced against whatever loadout-switching rules exist at that time.
 
 ---
 
-## 7. Endless Dark Visual Evolution & Post-Endgame
+## 7. Endless Dark Visual Evolution & Post-Endgame *(Session 11–12+)*
 
-### Progressive Boss Mutation Art (`boss_nyx_void` Forms I–V)
-- **Goal**: Give Arch-Baroness Nyx distinct visual mutations / airframe refit silhouettes across Forms I–V (Stages D-10, D-20, D-30, D-40, D-50) matching her newly unlocked astrolabe rings, singularity wells, eclipse beams, and rift-step drives.
+### Progressive Boss Mutation Art (`boss_nyx_void` Forms I–V) *(Elevated → Session 11)*
+- **Goal**: Pair Session 11's Arch-Baroness Nyx mechanical overhaul (flank-threatening lasers, safe-zone choreography, brief invulnerable phase setpieces) with distinct visual mutations across Forms I–V (D-10, D-20, D-30, D-40, D-50).
 
-### Progressive Endless Dark Background Assets
+### Progressive Endless Dark Background Assets *(Deferred Polish)*
 - **Goal**: Paint additional stratum-specific Endless Dark backdrops so the abyss visibly shifts as pilots descend from the Outer Rim (D-1..10) down to the Event Horizon (D-41..50).
 
-### The Eternal Light (Post-Endless Dark Endgame Area)
-- **Concept**: Beyond the deepest strata of The Endless Dark, the void hits an inversion point and begins brightening — transitioning into **The Eternal Light**, a radiant celestial post-endgame realm with new skies, enemies, and ladder depth.
+### Post-Endless Dark: *The Final Maw* & *The Eternal Light* *(Design Workshop → Session 12+)*
+- **Story & Structure**: *The Final Maw* opens beneath The Endless Dark as a true checkpoint-based endless descent (e.g., clearing Maw Depth 25 unlocks Depth 10 launch checkpoints) featuring a **dedicated Maw Boss** and quick UI access from the map/header. Reaching Maw Depth 10 pierces through the void inversion into **The Eternal Light**, a radiant celestial post-endgame stage ladder; Barnaby can keep diving back into the Maw to taunt it / harvest deeper Abyssal currency.
+- **Maw Meta-Upgrades & Unlocks**: Dedicated escalating resource dropped deeper in the Maw, funding:
+  - Incremental offense/defense nodes & **Defense `4×4` Power Cube Grid slot unlocks** (carried over from Session 6).
+  - Economy & Hunt upgrades: Gilded Baron odds, Bounty availability/quality upgrades (tuned carefully so Bounties stay exciting events), and drop-quality bonuses.
+- **Specialized Weapon Types (9-Slot Standard Cap)**:
+  - Cap regular chassis at **9 slots**, reserving **10 slots** for a dedicated Heavy/Pinnacle weapon type.
+  - Add distinct build-around weapon types (e.g., **Low-Slot Specialist** that makes 3–5 slot frames endgame-viable, **Fire/Thermal Chassis**, **AoE/Blast Chassis**), with select chase frames potentially Bounty-exclusive.
+- **Maw ↔ Eternal Light Interplay Workshop (Candidate Hooks to Evaluate Before Coding)**:
+  1. **Original Concept (Pure Separation — No Gear in Maw)**: Eternal Light drops gear; Maw drops only meta-currency; hitting a wall in Eternal Light sends you into Maw for upgrades, then back to Eternal Light for better gear. *Risk*: Pure-currency runs with zero loot drops can feel dry if players crave item spikes during long endless pushes.
+  2. **Alternative A — Keyed Resonance (Eternal Light Fuels Maw, Maw Refines Gear)**: Eternal Light drops gear + rare **Maw Resonance Keys / Depth Boosters**; Maw drops meta-currency + **unique Maw-only Modifiers/Relics/Crafting Catalysts** (not generic gear spam) at milestone depths so both modes feel exciting in their own way without making Maw a raw-loot replacement.
+  3. **Alternative B — Boss-Only Chase Drops in Maw**: Regular Maw waves drop pure Abyssal currency (clean, zero clutter), while **every 5th/10th Maw Boss** drops a curated high-impact chase reward (Specialized Weapon Chassis, Keystone Relic, or Craft Orb cache) alongside checkpoint unlocks.
 
 ---
 
