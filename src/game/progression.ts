@@ -136,6 +136,59 @@ export function getCooldownPowerScale(itemLevel: number, rarity: Rarity): number
   return Math.max(0.72, Math.pow(getItemPowerScale(itemLevel, rarity), -0.09));
 }
 
+/**
+ * Dedicated Weapon Chassis damage scaling curve:
+ *  - Acts 1–4 (iLvl 1–40): `powerScale^0.34` (preserves Campaign Act 1–4 balance closely).
+ *  - Endless Dark (iLvl 41–90): steeper `^0.64` exponent on the Endless Dark growth factor so
+ *    upgrading a weapon chassis +10 iLvl delivers ~+11–12% real DPS instead of ~+6.6%.
+ */
+export function getWeaponChassisPowerScale(itemLevel: number, rarity: Rarity): number {
+  const lvl = Math.max(1, Math.floor(itemLevel));
+  if (lvl <= 40) {
+    return Math.pow(getItemPowerScale(lvl, rarity), 0.34);
+  }
+  const base40 = Math.pow(getItemPowerScale(40, rarity), 0.34);
+  const edRatio = Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
+  return base40 * Math.pow(edRatio, 0.72);
+}
+
+/**
+ * Gently bounded monotonic scaling curve for Trigger payload multipliers (`^0.14`).
+ * Keeps higher-iLvl/rarity triggers strictly stronger without causing geometric runaway
+ * across 2–3 depth trigger cascades.
+ */
+export function getTriggerPowerScale(itemLevel: number, rarity: Rarity): number {
+  return Math.pow(getItemPowerScale(itemLevel, rarity), 0.14);
+}
+
+export const CALIBRATION_LAG_START_ILVL = ENDLESS_DARK_LEVEL_FLOOR; // 41 — Acts 1–4 completely exempt
+export const CALIBRATION_LAG_GRACE_ILVL = 20; // <=20 iLvl behind = 100% efficiency (protects +20 iLvl chase upgrades)
+export const CALIBRATION_LAG_PER_ILVL = 0.02; // -2% per iLvl beyond grace window
+export const CALIBRATION_LAG_FLOOR = 0.55; // soft floor (never disables mechanics)
+
+/**
+ * Computes Endless Dark "Outdated Module" Calibration Lag for a support module
+ * (modifier, multicast, or trigger) slotted into a high-level Endless Dark cast block.
+ * Completely inactive in Campaign Acts 1–4 (`referenceIlvl < 41`).
+ */
+export function computeModuleCalibrationLag(
+  moduleIlvl: number,
+  referenceIlvl: number
+): { gapIlvl: number; efficiencyMult: number } {
+  const ref = Math.max(1, Math.floor(referenceIlvl));
+  const mod = Math.max(1, Math.floor(moduleIlvl));
+  const gapIlvl = Math.max(0, ref - mod);
+  if (ref < CALIBRATION_LAG_START_ILVL || gapIlvl <= CALIBRATION_LAG_GRACE_ILVL) {
+    return { gapIlvl, efficiencyMult: 1 };
+  }
+  const lagOver = gapIlvl - CALIBRATION_LAG_GRACE_ILVL;
+  const efficiencyMult = Math.max(
+    CALIBRATION_LAG_FLOOR,
+    Number((1 - lagOver * CALIBRATION_LAG_PER_ILVL).toFixed(3))
+  );
+  return { gapIlvl, efficiencyMult };
+}
+
 // ==================== LEVEL-DRIVEN ENEMY SCALING ====================
 
 export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {

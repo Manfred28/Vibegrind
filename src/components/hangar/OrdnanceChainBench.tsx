@@ -232,6 +232,7 @@ export function OrdnanceChainBench({
             !readOnly && !isLocked && tutorialHighlightSlotIndex === idx;
           const depth = castPlan.slotDepths[idx] ?? 0;
           const isUnused = Boolean(slottedMod && castPlan.unusedSlots[idx]);
+          const calLag = slottedMod ? castPlan.slotCalibrationLag?.[idx] : undefined;
           const modMeta = slottedMod ? RARITY_META[slottedMod.rarity] : null;
           const formatted = slottedMod ? formatModuleStatLines(slottedMod) : null;
           const orbValidation =
@@ -285,9 +286,11 @@ export function OrdnanceChainBench({
                             ? 'bg-[#192335] border-[#D4A048] cursor-pointer'
                             : isUnused
                               ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
-                              : slottedMod && modMeta
-                                ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
-                                : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
+                              : calLag
+                                ? 'bg-[#1D1812] border-amber-400/75 hover:border-[#F5B041] cursor-pointer'
+                                : slottedMod && modMeta
+                                  ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                                  : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
                 {isTutorialTarget && !isSlotOrbActive && (
@@ -369,6 +372,14 @@ export function OrdnanceChainBench({
                           {formatted.bonusLines.length > 0 && (
                             <div className="text-[10px] font-mono-tabular text-emerald-300 leading-snug">
                               {formatted.bonusLines.join(' · ')}
+                            </div>
+                          )}
+                          {calLag && (
+                            <div
+                              title={`Endless Dark calibration lag: iLvl ${slottedMod.itemLevel} sits ${calLag.gapIlvl} levels behind Lv ${calLag.referenceIlvl} (grace window: 15 iLvl). Upgrade to restore 100% power.`}
+                              className="text-[9.5px] font-mono-tabular font-semibold text-amber-300 leading-tight pt-0.5"
+                            >
+                              Outdated · -{Math.round((1 - calLag.efficiencyMult) * 100)}%
                             </div>
                           )}
                         </>

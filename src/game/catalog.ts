@@ -3,6 +3,8 @@ import {
   getItemPowerScale,
   getModifierPowerScale,
   getSoftPowerScale,
+  getTriggerPowerScale,
+  getWeaponChassisPowerScale,
   RarityRollSource,
   rollRarityForSource,
 } from './progression';
@@ -96,6 +98,9 @@ interface ModuleBlueprint {
   triggerEvent?: ModuleItem['triggerEvent'];
   triggerDelay?: number;
   triggerDamageMult?: number;
+  pulseIntervalSec?: number;
+  zonePulseIntervalSec?: number;
+  maxPulses?: number;
 }
 
 export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
@@ -203,7 +208,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     cooldownDelta: 0.3,
     attackSpeedMult: 0.34,
     projectileType: 'napalm',
-    baseDamage: 19,
+    baseDamage: 20,
     baseSpeed: 470,
     bulletRadius: 8,
     lifetime: 0.88,
@@ -211,7 +216,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     explosionRadius: 68,
     zoneRadius: 92,
     zoneDuration: 3.6,
-    zoneDpsMult: 2.35,
+    zoneDpsMult: 2.45,
     zoneTickInterval: 0.25,
   },
   gyro_glaive: {
@@ -279,14 +284,14 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     cooldownDelta: 0.245,
     attackSpeedMult: 0.51,
     projectileType: 'mortar',
-    baseDamage: 28,
+    baseDamage: 31,
     baseSpeed: 480,
     bulletRadius: 7.8,
     lifetime: 0.96,
     baseSpreadDeg: 5,
     explosionRadius: 64,
     slagSplitCount: 3,
-    slagDamageMult: 0.48,
+    slagDamageMult: 0.52,
     scorchedDuration: 3.0,
     scorchedBonusMult: 0.26,
   },
@@ -384,12 +389,13 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Sniper Choke',
     shortCode: 'CHK',
-    summary: 'Tight Fan (0.42×) · +28% Spd · +20% Dmg',
-    cooldownDelta: 0.02,
+    summary: 'Tight Fan (0.40×) · +28% Spd · +28% Dmg · +10% Crit',
+    cooldownDelta: 0.015,
     spreadAddDeg: -14,
-    spreadMult: 0.42,
+    spreadMult: 0.4,
     speedMult: 1.28,
-    damageMult: 1.2,
+    damageMult: 1.28,
+    critChanceAdd: 0.1,
   },
   heavy_drift: {
     archetypeId: 'heavy_drift',
@@ -419,9 +425,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'modifier',
     name: 'Thermal Overpressure',
     shortCode: 'OVP',
-    summary: '+58% vs Burn & Fire DoTs · +30% AoE · -6% Spd',
+    summary: '+64% vs Burn & Fire DoTs · +30% AoE · -6% Spd',
     cooldownDelta: 0,
-    burningBonusMult: 0.58,
+    burningBonusMult: 0.64,
     aoeMult: 1.3,
     speedMult: 0.94,
   },
@@ -432,11 +438,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Double Shot',
     shortCode: '2×',
-    summary: '2× Fan · 0.80× Dmg',
-    cooldownDelta: 0.05,
+    summary: '2× Fan · 0.86× Dmg (stacked multicasts add +1 shot)',
+    cooldownDelta: 0.035,
     castCount: 2,
     castPattern: 'fan',
-    damageMult: 0.8,
+    damageMult: 0.86,
     spreadAddDeg: 10,
   },
   tri_fan: {
@@ -444,7 +450,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: 'Triple Fan',
     shortCode: '3×',
-    summary: '3× Fan · 0.70× Dmg',
+    summary: '3× Fan · 0.70× Dmg (stacked multicasts add +2 shots)',
     cooldownDelta: 0.09,
     castCount: 3,
     castPattern: 'fan',
@@ -456,65 +462,68 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'multicast',
     name: '6-Way Nova',
     shortCode: '6×',
-    summary: '6× Ring · 0.36× Dmg',
-    cooldownDelta: 0.2,
+    summary: '6× Ring · 0.48× Dmg (360° burst)',
+    cooldownDelta: 0.14,
     castCount: 6,
     castPattern: 'ring',
-    damageMult: 0.36,
+    damageMult: 0.48,
     spreadAddDeg: 0,
   },
 
-  // --- TRIGGERS (5) ---
+  // --- TRIGGERS (6) ---
   on_hit_trigger: {
     archetypeId: 'on_hit_trigger',
     kind: 'trigger',
     name: 'On Hit',
     shortCode: 'HIT→',
-    summary: 'Casts next shot on hit (0.94×)',
+    summary: 'Casts next shot on hit or AoE zone tick (0.98×)',
     cooldownDelta: 0.045,
     triggerEvent: 'onHit',
-    triggerDamageMult: 0.94,
+    triggerDamageMult: 0.98,
   },
   on_kill_trigger: {
     archetypeId: 'on_kill_trigger',
     kind: 'trigger',
     name: 'On Kill',
     shortCode: 'KIL→',
-    summary: '2× burst on any kill (2.18×, up to 3×/shot)',
+    summary: '2× burst on any kill (2.55×, up to 3×/shot)',
     cooldownDelta: 0.04,
     triggerEvent: 'onKill',
-    triggerDamageMult: 2.18,
+    triggerDamageMult: 2.55,
   },
   fuse_timer_trigger: {
     archetypeId: 'fuse_timer_trigger',
     kind: 'trigger',
-    name: '0.45s Fuse',
-    shortCode: 'T45→',
-    summary: 'Casts next shot after 0.45s (1.0×)',
-    cooldownDelta: 0.05,
+    name: 'Pulse Relay',
+    shortCode: 'PLS→',
+    summary: 'Pulses next shot every 0.55s in flight or 0.75s in AoE zones (0.82×, max 3)',
+    cooldownDelta: 0.04,
     triggerEvent: 'onTimer',
-    triggerDelay: 0.45,
-    triggerDamageMult: 1.0,
+    triggerDelay: 0.55,
+    pulseIntervalSec: 0.55,
+    zonePulseIntervalSec: 0.75,
+    maxPulses: 3,
+    triggerDamageMult: 0.82,
   },
   on_crit_trigger: {
     archetypeId: 'on_crit_trigger',
     kind: 'trigger',
     name: 'On Crit',
     shortCode: 'CRT→',
-    summary: 'Casts next shot on Crit (2.95×)',
-    cooldownDelta: 0.025,
+    summary: 'Casts next shot on Crit or AoE zone Crit (2.20×)',
+    cooldownDelta: 0.03,
     triggerEvent: 'onCrit',
-    triggerDamageMult: 2.95,
+    triggerDamageMult: 2.2,
   },
   on_expire_trigger: {
     archetypeId: 'on_expire_trigger',
     kind: 'trigger',
     name: 'On Expire',
     shortCode: 'EXP→',
-    summary: 'Casts next shot when Shot or AoE Zone expires (1.18×)',
+    summary: 'Casts next shot when Shot or AoE Zone expires (1.28×)',
     cooldownDelta: 0.05,
     triggerEvent: 'onExpire',
-    triggerDamageMult: 1.18,
+    triggerDamageMult: 1.28,
   },
   on_bounce_trigger: {
     archetypeId: 'on_bounce_trigger',
@@ -848,9 +857,10 @@ export function createModuleItem(
         : bp.speedMult
       : undefined;
 
+  const trigScale = getTriggerPowerScale(safeLevel, rarity);
   const scaledTriggerDmgMult =
     bp.triggerDamageMult !== undefined
-      ? Number((bp.triggerDamageMult * softScale).toFixed(3))
+      ? Number((bp.triggerDamageMult * trigScale).toFixed(3))
       : undefined;
 
   // Cooldown scales monotonically with itemLevel & rarity:
@@ -964,10 +974,10 @@ export function createModuleItem(
     spreadAddDeg: bp.spreadAddDeg,
     spreadMult: bp.spreadMult,
     critChanceAdd: bp.critChanceAdd
-      ? Number((0.8 - (0.8 - bp.critChanceAdd) / modScale).toFixed(4))
+      ? Number((0.72 - (0.72 - bp.critChanceAdd) / modScale).toFixed(4))
       : undefined,
     critMultAdd: bp.critMultAdd
-      ? Number(Math.min(1.85, bp.critMultAdd * modScale).toFixed(4))
+      ? Number(Math.min(1.35, bp.critMultAdd * modScale).toFixed(4))
       : undefined,
     lifetimeMult: bp.lifetimeMult
       ? Number(Math.min(2.75, 1 + (bp.lifetimeMult - 1) * modScale).toFixed(3))
@@ -983,6 +993,9 @@ export function createModuleItem(
     castPattern: bp.castPattern,
     triggerEvent: bp.triggerEvent,
     triggerDelay: bp.triggerDelay,
+    pulseIntervalSec: bp.pulseIntervalSec,
+    zonePulseIntervalSec: bp.zonePulseIntervalSec,
+    maxPulses: bp.maxPulses,
     triggerDamageMult: scaledTriggerDmgMult,
   };
 
@@ -1120,11 +1133,11 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     archetypeId: 'clockwork_rotary',
     name: 'Clockwork Rotary',
     subtitle: 'Rapid Heavy',
-    damageMult: 1.18,
-    cadenceMult: 1.2,
+    damageMult: 1.12,
+    cadenceMult: 1.12,
     velocityMult: 1.16,
     spreadDeg: 6,
-    overchargeBonus: 0.35,
+    overchargeBonus: 0.28,
     lockAffinityPool: [
       'tri_fan',
       'on_kill_trigger',
@@ -1203,7 +1216,11 @@ export const ALL_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS);
 export const MAX_WEAPON_SLOTS = 10;
 export const MAX_RANDOM_WEAPON_LOCKS = 3;
 export const MAX_PINNACLE_WEAPON_LOCKS = 4;
-export const LOCKED_SLOT_ILVL_BONUS = 2;
+export const LOCKED_SLOT_ILVL_BONUS = 3;
+
+export function getLockedSlotIlvlBonus(itemLevel: number): number {
+  return itemLevel >= 41 ? 4 : LOCKED_SLOT_ILVL_BONUS;
+}
 
 export function getMaxRandomWeaponLocks(totalSlots: number): number {
   const cap = totalSlots >= 9 ? MAX_PINNACLE_WEAPON_LOCKS : MAX_RANDOM_WEAPON_LOCKS;
@@ -1321,7 +1338,8 @@ function rollRandomLockedSlots(
     ? bp.lockAffinityPool.filter((id) => allowedSet.has(id))
     : bp.lockAffinityPool;
   const fullPool = [...affinityPool, ...globalPool];
-  const boostedLevel = itemLevel + LOCKED_SLOT_ILVL_BONUS;
+  const lockIlvlBonus = getLockedSlotIlvlBonus(itemLevel);
+  const boostedLevel = itemLevel + lockIlvlBonus;
 
   let hasLockedProjectileBefore = false;
   let prevWasTrigger = false;
@@ -1346,7 +1364,7 @@ function rollRandomLockedSlots(
     const arch = pickPool[Math.floor(Math.random() * pickPool.length)];
 
     const mod = createModuleItem(arch, rarity, false, boostedLevel);
-    mod.affixLabel = `+${LOCKED_SLOT_ILVL_BONUS} iLvl Riveted`;
+    mod.affixLabel = `+${lockIlvlBonus} iLvl Riveted`;
     lockedSlots[pos] = mod;
 
     if (mod.kind === 'projectile') {
@@ -1375,6 +1393,7 @@ export function createWeaponItem(
   const totalSlots =
     options?.forcedSlots ?? rollWeaponSlotsForArchetype(bp.archetypeId, rarity, safeLevel);
 
+  const chassisScale = getWeaponChassisPowerScale(safeLevel, rarity);
   const softScale = getSoftPowerScale(safeLevel, rarity);
   const cdScale = getCooldownPowerScale(safeLevel, rarity);
 
@@ -1396,7 +1415,7 @@ export function createWeaponItem(
     totalSlots,
     slotOffset: bp.slotOffset,
     baseStats: {
-      damageMult: Number((bp.damageMult * softScale).toFixed(3)),
+      damageMult: Number((bp.damageMult * chassisScale).toFixed(3)),
       cadenceMult: scaledCadence,
       cooldownMult: scaledCooldown,
       velocityMult: Number(

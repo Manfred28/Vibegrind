@@ -239,27 +239,47 @@ export function createBountyContract(
 
 /**
  * Computes dynamic Bounty enemy scaling and top drop iLvl from the player's
- * current highest unlocked Endless Dark frontier level and evaluated build power (`S+/S/A/B/C/D`):
- *  - S+ / S / A tier: enemy level scales UP above frontier (+4 A, +9 S, +13..+24 S+ matched to excess DPS)
- *    so overgeared rigs face a genuine 1-try challenge, while loot caps remain anchored to frontier + chase bonus.
- *  - B tier: full frontier difficulty (+0 Lv).
- *  - C tier: enemy scaling steps down -5 Lv (floor 41); max loot iLvl stays capped at scaled enemy level.
- *  - D tier: enemy scaling steps down -10 Lv (floor 41); max loot iLvl stays below frontier.
+ * current highest unlocked Endless Dark frontier level, evaluated Offense tier (`buildTier`),
+ * and evaluated Defense tier (`defenseTier`):
+ *  - Enemy HP & Armor (`enemyLevel`) scales softly with Offense tier so strong rigs give enemies
+ *    time to fire patterns without turning into bullet sponges:
+ *      D: -8 · C: -4 · B: +0 · A: +3 · S: +6 · S+: +9..+16
+ *  - Enemy Attack & Bullet Speed (`enemyAttackLevel`) scales separately with Defense tier so
+ *    high-DPS glass cannons aren't 2-shot by Offense-driven level spikes while tanky rigs feel real pressure:
+ *      D: -6 · C: -3 · B: +0 · A: +2 · S: +4 · S+: +6
  */
 export function computeBountyScaling(
   highestUnlockedDarkDepth: number,
   buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
-  buildPowerRatio?: number
+  buildPowerRatio?: number,
+  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'
 ): BountyRunScaling {
   const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
   const frontierLevel = ENDLESS_DARK_LEVEL_FLOOR - 1 + depth; // 41..90
 
+  const effectiveDefTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D' =
+    defenseTier ?? (buildTier === 'D' || buildTier === 'C' ? buildTier : 'B');
+  const defAttackDelta: Record<'S+' | 'S' | 'A' | 'B' | 'C' | 'D', number> = {
+    D: -6,
+    C: -3,
+    B: 0,
+    A: 2,
+    S: 4,
+    'S+': 6,
+  };
+  const enemyAttackLevel = Math.min(
+    BOUNTY_MAX_ENEMY_LEVEL,
+    Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + defAttackDelta[effectiveDefTier])
+  );
+
   if (buildTier === 'D') {
-    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 10);
+    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 8);
     return {
       frontierLevel,
       enemyLevel,
+      enemyAttackLevel,
       buildTier,
+      defenseTier: effectiveDefTier,
       lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 2),
       lootMaxIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 1),
       finaleChaseMin: enemyLevel,
@@ -269,11 +289,13 @@ export function computeBountyScaling(
   }
 
   if (buildTier === 'C') {
-    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 5);
+    const enemyLevel = Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 4);
     return {
       frontierLevel,
       enemyLevel,
+      enemyAttackLevel,
       buildTier,
+      defenseTier: effectiveDefTier,
       lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, enemyLevel - 2),
       lootMaxIlvl: enemyLevel,
       finaleChaseMin: enemyLevel,
@@ -282,19 +304,19 @@ export function computeBountyScaling(
     };
   }
 
-  // Upward enemy scaling for strong builds so Bounties scale to the player's build
+  // Softer upward enemy HP scaling for strong Offense builds (lets enemies fire patterns without bullet-sponge walls)
   let enemyLevelBonus = 0;
   if (buildTier === 'A') {
-    enemyLevelBonus = 4;
+    enemyLevelBonus = 3;
   } else if (buildTier === 'S') {
-    enemyLevelBonus = 9;
+    enemyLevelBonus = 6;
   } else if (buildTier === 'S+') {
     const effectiveRatio = Math.max(2.8, buildPowerRatio ?? 3.0);
-    // Leave S+ builds feeling clearly strong (~1.65x baseline edge) while giving bosses real durability
+    // Keep S+ rigs feeling decisively faster (~1.85x edge) while giving bosses real pattern time
     // using Endless Dark HP growth (1.68x per 10 levels above Lv 40).
-    const desiredHpMult = Math.max(1.95, effectiveRatio / 1.65);
+    const desiredHpMult = Math.max(1.58, effectiveRatio / 1.85);
     const dynamicBonus = Math.round((10 * Math.log(desiredHpMult)) / Math.log(1.68));
-    enemyLevelBonus = Math.max(13, Math.min(24, dynamicBonus));
+    enemyLevelBonus = Math.max(9, Math.min(16, dynamicBonus));
   }
 
   const enemyLevel = Math.min(BOUNTY_MAX_ENEMY_LEVEL, frontierLevel + enemyLevelBonus);
@@ -308,7 +330,9 @@ export function computeBountyScaling(
   return {
     frontierLevel,
     enemyLevel,
+    enemyAttackLevel,
     buildTier,
+    defenseTier: effectiveDefTier,
     lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel - 1),
     lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + extraTop),
     finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 3),

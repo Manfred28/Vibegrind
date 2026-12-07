@@ -4,12 +4,15 @@ import { evaluateBuildForAct, evaluateCastPlan } from '../src/game/balanceAnalyz
 import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
 import {
   buildDevBTierKitForAct,
+  buildDevBTierKitForDarkDepth,
   getActConfig,
+  getEndlessDarkStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
   resolveModuleDroughtKind,
   StageConfig,
 } from '../src/game/campaign';
+import { computeBountyScaling, getPrimaryBossKindForStage } from '../src/game/bounties';
 import {
   createModuleItem,
   createWeaponItem,
@@ -31,6 +34,7 @@ import {
   computeShieldAndHullHit,
   CORE_MANTLE_BLAST_RADIUS,
   CORE_MANTLE_COOLDOWN_SEC,
+  evaluateDefenseMetrics,
   getScaledEnemyAttack,
   HEAVY_HIT_RAW_THRESHOLD,
   SILK_SCARF_COOLDOWN_SEC,
@@ -76,7 +80,7 @@ import {
   RarityRollSource,
   rollStageDropItemLevel,
 } from '../src/game/progression';
-import { Rarity, RelicId } from '../src/game/types';
+import { BountyMutatorId, ModuleItem, Rarity, RelicId, WeaponItem } from '../src/game/types';
 import {
   rollWaveModifier,
   WAVE_MODIFIER_HANDLERS,
@@ -86,7 +90,7 @@ import {
 // ==================== CLI CONFIG & SEEDED PRNG ====================
 
 type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
-type PlaytestMode = 'campaign' | 'parity';
+type PlaytestMode = 'campaign' | 'parity' | 'deep';
 
 interface PlaytestCliOptions {
   mode: PlaytestMode;
@@ -94,6 +98,8 @@ interface PlaytestCliOptions {
   actEnd: number;
   stageStart: number;
   stageEnd: number;
+  depths: number[];
+  progressionStages: number;
   profile: PilotProfileId;
   gear: GearPreset;
   maxStages: number;
@@ -159,6 +165,8 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     actEnd: 3,
     stageStart: 1,
     stageEnd: 4,
+    depths: [1, 15, 30, 45],
+    progressionStages: 12,
     profile: 'human_avg',
     gear: 'act_matched_b',
     maxStages: 16,
@@ -175,12 +183,19 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     const key = eqIdx === -1 ? arg.slice(2) : arg.slice(2, eqIdx);
     const val = eqIdx === -1 ? '' : arg.slice(eqIdx + 1);
 
-    if (key === 'mode' && (val === 'campaign' || val === 'parity')) {
+    if (key === 'mode' && (val === 'campaign' || val === 'parity' || val === 'deep')) {
       opts.mode = val;
     } else if (key === 'acts' && val) {
       [opts.actStart, opts.actEnd] = parseRange(val, 1, 8);
     } else if (key === 'stages' && val) {
       [opts.stageStart, opts.stageEnd] = parseRange(val, 1, 4);
+    } else if (key === 'depths' && val) {
+      const parsed = val
+        .split(',')
+        .map((s) => Math.max(1, Math.min(50, parseInt(s.trim(), 10) || 1)));
+      if (parsed.length > 0) opts.depths = parsed;
+    } else if (key === 'progression-stages' && val) {
+      opts.progressionStages = Math.max(4, Math.min(30, parseInt(val, 10) || 12));
     } else if (key === 'profile' && (val === 'human_casual' || val === 'human_avg' || val === 'human_ace')) {
       opts.profile = val;
     } else if (key === 'gear' && (val === 'act_matched_b' || val === 'ilvl1_carry' || val === 'undergeared_minus1')) {
@@ -633,17 +648,28 @@ class HandicappedPilotAI {
 
 // ==================== HEADLESS STAGE SIMULATOR ====================
 
+interface StageSimOverrides {
+  customLoadout?: ReturnType<typeof buildStageLoadout>;
+  enemyLevelOverride?: number;
+  enemyAttackLevelOverride?: number;
+  bountyMutatorId?: BountyMutatorId;
+  companionBossKind?: EnemyKind;
+}
+
 function simulateStage(
   stage: StageConfig,
-  opts: PlaytestCliOptions
+  opts: PlaytestCliOptions,
+  overrides?: StageSimOverrides
 ): PlaytestStageRecord {
   const world = createInitialWorldState();
   const biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
-  const loadout = buildStageLoadout(stage, opts.gear);
+  const loadout = overrides?.customLoadout ?? buildStageLoadout(stage, opts.gear);
   const pilot = new HandicappedPilotAI(PILOT_PROFILES[opts.profile]);
+  const effectiveAreaLevel = overrides?.enemyLevelOverride ?? stage.areaLevel;
+  const effectiveAttackLevel = overrides?.enemyAttackLevelOverride ?? effectiveAreaLevel;
 
   world.activeStage = stage;
-  world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.actNumber);
+  world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.isEndlessDark ? 4 : stage.actNumber);
   world.biomeRegularKinds = biome.regularEnemyKinds;
   world.totalStageWaves = stage.totalWaves;
   world.castPlan = loadout.castPlan;
@@ -835,12 +861,21 @@ function simulateStage(
     minibossName?: string
   ) => {
     const handler = ENEMY_ARCHETYPES[kind];
-    const level = stage.areaLevel;
+    const hpLevel = effectiveAreaLevel;
+    const attackLevel = effectiveAttackLevel;
     const init = handler.initSpawn({ world, edge, forcedPos });
-    const hp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss);
-    const armor = rollEnemyArmor(kind, level, isElite, isMiniboss, hp, {
+    const baseHp = getCanonicalEnemyHp(kind, hpLevel, isElite, isMiniboss);
+    // Match engine.ts: Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
+    const hp =
+      overrides?.companionBossKind && handler.isBoss
+        ? Math.max(1, Math.round(baseHp * 0.72))
+        : baseHp;
+    let armor = rollEnemyArmor(kind, hpLevel, isElite, isMiniboss, hp, {
       actNumber: stage.isEndlessDark ? 5 : stage.actNumber,
     });
+    if (overrides?.bountyMutatorId === 'armored_fleet') {
+      armor = Math.max(armor, Math.round(hp * (handler.isBoss ? 0.34 : 0.25)));
+    }
     const modDropMult =
       handler.usesFixedDropChance || isMiniboss
         ? 1.0
@@ -855,7 +890,7 @@ function simulateStage(
     world.enemies.push({
       id: world.nextEnemyId++,
       kind,
-      level,
+      level: attackLevel,
       x: init.x,
       y: init.y,
       vx: init.vx,
@@ -924,6 +959,9 @@ function simulateStage(
     isBoss: boolean,
     sourceLabel = 'hazard'
   ) => {
+    if (overrides?.bountyMutatorId === 'overcharged_munitions') {
+      rawDamage = Math.round(rawDamage * 1.14);
+    }
     const prof = world.defenseProfile;
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
       world.stageEvades += 1;
@@ -1095,8 +1133,14 @@ function simulateStage(
     if (isFinaleWave) {
       world.activeWaveModifier = null;
       const escortKind = biome.regularEnemyKinds[0];
-      if (stage.isBossStage) {
-        world.waveSpawnQueue.push({ kind: stage.finaleEnemyKind, delay: 0.9 });
+      if (stage.isBossStage || overrides?.companionBossKind) {
+        const primaryBoss = overrides?.companionBossKind
+          ? getPrimaryBossKindForStage(stage.id)
+          : stage.finaleEnemyKind;
+        world.waveSpawnQueue.push({ kind: primaryBoss, delay: 0.9 });
+        if (overrides?.companionBossKind) {
+          world.waveSpawnQueue.push({ kind: overrides.companionBossKind, delay: 2.2 });
+        }
       } else {
         world.waveSpawnQueue.push({
           kind: stage.finaleEnemyKind,
@@ -2259,6 +2303,491 @@ function runProjectileParityArena(opts: PlaytestCliOptions): void {
   }
 }
 
+// ==================== DEEP ENDGAME 60HZ STRESS SUITE (--mode=deep) ====================
+
+function buildCustomDarkLoadout(
+  label: string,
+  depth: number,
+  weaponId: string,
+  modIds: string[],
+  gearIlvl: number,
+  rarity: Rarity = 'ace'
+): ReturnType<typeof buildStageLoadout> {
+  const bKit = buildDevBTierKitForDarkDepth(depth);
+  const weapon = createWeaponItem(weaponId, rarity, {
+    forcedSlots: modIds.length,
+    forcedLockedSlots: {},
+    itemLevel: gearIlvl,
+  });
+  const openSlots: Record<number, ModuleItem | null> = {};
+  modIds.forEach((mId, idx) => {
+    openSlots[idx] = createModuleItem(mId, rarity, false, gearIlvl);
+  });
+  const castPlan = compileCastPlan(weapon, openSlots);
+  const defenseProfile = compileDefenseProfile(bKit.defenseGrid, []);
+  const stage = getEndlessDarkStageConfig(depth);
+  const darkEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber, undefined, {
+    areaLevelOverride: stage.areaLevel,
+    isEndlessDark: true,
+  });
+  return {
+    castPlan,
+    defenseProfile,
+    ownedRelics: [] as RelicId[],
+    loadoutSummary: `${label} (Lv${gearIlvl}/${modIds.length}s)`,
+    weaponIlvl: weapon.itemLevel,
+    avgLoadoutIlvl: gearIlvl,
+    buildTier: darkEval.tier,
+    buildDps: darkEval.singleTargetDps,
+    buildSwarmDps: darkEval.swarmDps,
+  };
+}
+
+function buildDarkBTierLoadout(depth: number, evalStageDepth = depth): ReturnType<typeof buildStageLoadout> {
+  const kit = buildDevBTierKitForDarkDepth(depth);
+  const weapon = kit.weapons[0];
+  const castPlan = compileCastPlan(weapon, kit.openSlots);
+  const defenseProfile = compileDefenseProfile(kit.defenseGrid, []);
+  const stage = getEndlessDarkStageConfig(evalStageDepth);
+  const darkEval = evaluateBuildForAct(castPlan, weapon, stage.actNumber, undefined, {
+    areaLevelOverride: stage.areaLevel,
+    isEndlessDark: true,
+  });
+  return {
+    castPlan,
+    defenseProfile,
+    ownedRelics: [] as RelicId[],
+    loadoutSummary: `D-${depth} B-Tier (Lv${weapon.itemLevel}/${weapon.totalSlots}s)`,
+    weaponIlvl: weapon.itemLevel,
+    avgLoadoutIlvl: weapon.itemLevel,
+    buildTier: darkEval.tier,
+    buildDps: darkEval.singleTargetDps,
+    buildSwarmDps: darkEval.swarmDps,
+  };
+}
+
+function getDeepGauntletSpecs(depth: number): Array<{
+  label: string;
+  weaponId: string;
+  mods: string[];
+}> {
+  const slots = depth >= 30 ? 8 : depth >= 15 ? 7 : 6;
+  return [
+    {
+      label: 'Rotary Crit-Vortex Loop',
+      weaponId: 'clockwork_rotary',
+      mods:
+        slots >= 8
+          ? ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare']
+          : slots === 7
+            ? ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare']
+            : ['deadeye_lens', 'tri_fan', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare'],
+    },
+    {
+      label: 'Rotary Glaive→Mine Cleave',
+      weaponId: 'clockwork_rotary',
+      mods:
+        slots >= 8
+          ? ['deadeye_lens', 'tri_fan', 'rapid_breech', 'gyro_glaive', 'on_hit_trigger', 'heavy_brass', 'splitting_fork', 'clockwork_mine']
+          : slots === 7
+            ? ['deadeye_lens', 'tri_fan', 'gyro_glaive', 'on_hit_trigger', 'heavy_brass', 'splitting_fork', 'clockwork_mine']
+            : ['tri_fan', 'gyro_glaive', 'on_hit_trigger', 'heavy_brass', 'splitting_fork', 'clockwork_mine'],
+    },
+    {
+      label: 'Gale-Force Lance→Mine',
+      weaponId: 'galeforce_twin',
+      mods:
+        slots >= 8
+          ? ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine']
+          : slots === 7
+            ? ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine']
+            : ['deadeye_lens', 'twin_barrel', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine'],
+    },
+    {
+      label: 'Monolith Choke 2×2 Rivet',
+      weaponId: 'monolith_rail',
+      mods:
+        slots >= 8
+          ? ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'twin_barrel', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'clockwork_mine']
+          : slots === 7
+            ? ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'twin_barrel', 'rivet_bolt', 'on_crit_trigger', 'clockwork_mine']
+            : ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'twin_barrel', 'rapid_breech', 'rivet_bolt'],
+    },
+    {
+      label: 'Spitfire Choke 2×2 Flak',
+      weaponId: 'spitfire_micro',
+      mods:
+        slots >= 8
+          ? ['sniper_choke', 'twin_barrel', 'twin_barrel', 'piercing_nose', 'deadeye_lens', 'flak_canister', 'on_hit_trigger', 'arc_spark']
+          : slots === 7
+            ? ['sniper_choke', 'twin_barrel', 'twin_barrel', 'piercing_nose', 'deadeye_lens', 'heavy_brass', 'flak_canister']
+            : ['sniper_choke', 'twin_barrel', 'twin_barrel', 'piercing_nose', 'deadeye_lens', 'flak_canister'],
+    },
+    {
+      label: 'Valkyrie Bounce Mine',
+      weaponId: 'valkyrie_seeker',
+      mods:
+        slots >= 8
+          ? ['ricochet_rim', 'tri_fan', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'deadeye_lens', 'whisker_seeker', 'clockwork_mine']
+          : slots === 7
+            ? ['ricochet_rim', 'tri_fan', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'deadeye_lens', 'clockwork_mine']
+            : ['ricochet_rim', 'tri_fan', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'clockwork_mine'],
+    },
+    {
+      label: 'Spark-Coil Napalm+Pulse',
+      weaponId: 'sparkcoil_detonator',
+      mods:
+        slots >= 8
+          ? ['thermal_overpressure', 'rapid_breech', 'deadeye_lens', 'napalm_canister', 'fuse_timer_trigger', 'heavy_brass', 'twin_barrel', 'arc_spark']
+          : slots === 7
+            ? ['thermal_overpressure', 'rapid_breech', 'napalm_canister', 'fuse_timer_trigger', 'heavy_brass', 'twin_barrel', 'arc_spark']
+            : ['thermal_overpressure', 'rapid_breech', 'napalm_canister', 'fuse_timer_trigger', 'heavy_brass', 'arc_spark'],
+    },
+    {
+      label: 'Brimstone Mortar→Napalm',
+      weaponId: 'brimstone_flak',
+      mods:
+        slots >= 8
+          ? ['thermal_overpressure', 'heavy_brass', 'twin_barrel', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'heavy_drift', 'napalm_canister']
+          : slots === 7
+            ? ['thermal_overpressure', 'heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'heavy_drift', 'napalm_canister']
+            : ['thermal_overpressure', 'heavy_brass', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'napalm_canister'],
+    },
+    {
+      label: 'Bulldog Heavy Expire Mine',
+      weaponId: 'bullpup_breech',
+      mods:
+        slots >= 8
+          ? ['deadeye_lens', 'heavy_brass', 'tri_fan', 'sniper_choke', 'rivet_bolt', 'on_expire_trigger', 'heavy_brass', 'clockwork_mine']
+          : slots === 7
+            ? ['deadeye_lens', 'heavy_brass', 'tri_fan', 'rivet_bolt', 'on_expire_trigger', 'heavy_brass', 'clockwork_mine']
+            : ['deadeye_lens', 'heavy_brass', 'twin_barrel', 'rivet_bolt', 'on_expire_trigger', 'clockwork_mine'],
+    },
+    {
+      label: 'Sopwith Arc→Bounce Mine',
+      weaponId: 'sopwith_rivet',
+      mods:
+        slots >= 8
+          ? ['ricochet_rim', 'rapid_breech', 'arc_spark', 'on_bounce_trigger', 'deadeye_lens', 'heavy_brass', 'splitting_fork', 'clockwork_mine']
+          : slots === 7
+            ? ['ricochet_rim', 'arc_spark', 'on_bounce_trigger', 'deadeye_lens', 'heavy_brass', 'splitting_fork', 'clockwork_mine']
+            : ['ricochet_rim', 'arc_spark', 'on_bounce_trigger', 'deadeye_lens', 'heavy_brass', 'clockwork_mine'],
+    },
+    {
+      label: 'Rotary Cleave Glaive-Kill',
+      weaponId: 'clockwork_rotary',
+      mods:
+        slots >= 8
+          ? ['piercing_nose', 'splitting_fork', 'whisker_seeker', 'rapid_breech', 'gyro_glaive', 'on_kill_trigger', 'brass_nova', 'arc_spark']
+          : slots === 7
+            ? ['piercing_nose', 'splitting_fork', 'whisker_seeker', 'gyro_glaive', 'on_kill_trigger', 'brass_nova', 'arc_spark']
+            : ['piercing_nose', 'splitting_fork', 'gyro_glaive', 'on_kill_trigger', 'brass_nova', 'arc_spark'],
+    },
+  ];
+}
+
+function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
+  const lines: string[] = [];
+  lines.push('# Winghound Deep 60Hz Endless Dark & Bounty Stress Report');
+  lines.push('');
+  lines.push(
+    `- **Profile**: \`${opts.profile}\` | **Depths**: ${opts.depths.map((d) => `D-${d}`).join(', ')} | **Progression Stages**: ${opts.progressionStages} | **Seed**: ${opts.seed ?? 'random'}`
+  );
+  lines.push('');
+
+  // ---- Part A: Endless Dark Depth Ladder (All 9 Weapons · B-Tier vs Excessive Outlier Gauntlet) ----
+  lines.push('## A. Endless Dark 60Hz Depth Ladder (All 9 Weapon Chassis · B-Tier vs Outlier Gauntlet)');
+  lines.push('');
+  lines.push(
+    '| Depth (Area Lv) | Build | Tier | Model ST / Swarm | Outcome | Time | Boss TTK | Live DPS (vs Model) | Min Hull | Hits |'
+  );
+  lines.push('|---|---|---|---:|---|---:|---:|---:|---:|---:|');
+
+  console.log(`[DeepPlaytest] Running Part A: All-9-Weapon Endless Dark Depth Ladder (${opts.depths.map((d) => `D-${d}`).join(', ')})...`);
+  for (const depth of opts.depths) {
+    const stage = getEndlessDarkStageConfig(depth);
+    const gearIlvl = 40 + depth;
+    const kits: Array<{ name: string; loadout: ReturnType<typeof buildStageLoadout> }> = [
+      { name: 'B-Tier Benchmark', loadout: buildDarkBTierLoadout(depth) },
+      ...getDeepGauntletSpecs(depth).map((spec) => {
+        const loadout = buildCustomDarkLoadout(spec.label, depth, spec.weaponId, spec.mods, gearIlvl);
+        const unused = Object.keys(loadout.castPlan.unusedSlots).length;
+        if (unused > 0) {
+          throw new Error(`[DeepPlaytest] Dead slot in gauntlet spec "${spec.label}" at D-${depth}: ${loadout.castPlan.warnings.join('; ')}`);
+        }
+        return { name: spec.label, loadout };
+      }),
+    ];
+
+    for (const k of kits) {
+      const rec = simulateStage(stage, opts, { customLoadout: k.loadout });
+      const ratioStr = rec.dpsVsModelRatio ? `${Math.round(rec.dpsVsModelRatio * 100)}%` : 'n/a';
+      const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : 'n/a';
+      lines.push(
+        `| **D-${depth}** (Lv${stage.areaLevel}) | ${k.name} | ${k.loadout.buildTier} | ${k.loadout.buildDps} / ${k.loadout.buildSwarmDps} | **${rec.outcome.toUpperCase()}** | ${rec.durationSec.toFixed(1)}s | ${bossTtk} | ${rec.effectiveDps ?? 0} (${ratioStr}) | ${rec.minHullPct}% | ${rec.hitsTaken} |`
+      );
+      console.log(
+        `  [D-${depth}] ${k.name.padEnd(26)} ${k.loadout.buildTier.padEnd(2)} | ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | boss=${bossTtk.padStart(5)} | dps=${String(rec.effectiveDps ?? 0).padStart(6)} (${ratioStr.padStart(4)}) | minHP=${rec.minHullPct}%`
+      );
+    }
+  }
+  lines.push('');
+
+  // ---- Part A2: Unupgraded Depth Reach (D-15 Gear Tested at D-21 [+6] and D-25 [+10]) ----
+  lines.push('## A2. Unupgraded Depth Reach Test (All 9 Weapons · D-15 Gear Lv55 → D-21 [+6] & D-25 [+10])');
+  lines.push('');
+  lines.push(
+    'Tests the Session 9 North Star directly in 60Hz combat across every weapon chassis: S-tier rigs should comfortably clear `+4..+6` depths ahead, but struggle or stall when pushing `+10` depths unupgraded.'
+  );
+  lines.push('');
+  lines.push('| Build (D-15 Lv55 Gear) | Target Depth | Eval Tier | Outcome | Time | Boss TTK | Min Hull |');
+  lines.push('|---|---|---|---:|---:|---:|---:|');
+
+  console.log('[DeepPlaytest] Running Part A2: All-Weapon Unupgraded Depth Reach (D-15 Lv55 gear → D-21 & D-25)...');
+  const reachTargets = [21, 25];
+  const d15Specs = [
+    { name: 'B-Tier Benchmark', buildAt: (targetD: number) => buildDarkBTierLoadout(15, targetD) },
+    ...getDeepGauntletSpecs(15).map((spec) => ({
+      name: spec.label,
+      buildAt: (targetD: number) => {
+        const base = buildCustomDarkLoadout(spec.label, 15, spec.weaponId, spec.mods, 55);
+        const targetStage = getEndlessDarkStageConfig(targetD);
+        const targetEval = evaluateBuildForAct(
+          base.castPlan,
+          createWeaponItem(spec.weaponId, 'ace', { forcedSlots: spec.mods.length, forcedLockedSlots: {}, itemLevel: 55 }),
+          targetStage.actNumber,
+          undefined,
+          { areaLevelOverride: targetStage.areaLevel, isEndlessDark: true }
+        );
+        return { ...base, buildTier: targetEval.tier };
+      },
+    })),
+  ];
+
+  for (const targetD of reachTargets) {
+    const targetStage = getEndlessDarkStageConfig(targetD);
+    for (const entry of d15Specs) {
+      const loadout = entry.buildAt(targetD);
+      const rec = simulateStage(targetStage, opts, { customLoadout: loadout });
+      const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : 'n/a';
+      lines.push(
+        `| ${entry.name} | **D-${targetD}** (+${targetD - 15}) | ${loadout.buildTier} | **${rec.outcome.toUpperCase()}** | ${rec.durationSec.toFixed(1)}s | ${bossTtk} | ${rec.minHullPct}% |`
+      );
+      console.log(
+        `  [Reach D-15→D-${targetD}] ${entry.name.padEnd(26)} | ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | boss=${bossTtk.padStart(5)} | minHP=${rec.minHullPct}%`
+      );
+    }
+  }
+  lines.push('');
+
+  // ---- Part B: Bounty Stress Runs ----
+  lines.push('## B. Bounty Contract 60Hz Stress Runs (Decoupled Offense HP Lv vs Defense Atk Lv)');
+  lines.push('');
+  lines.push(
+    '| Frontier | Bounty Type & Mutator | Build | Off/Def | Scaled HP / Atk Lv | Outcome | Time | Boss TTK | Min Hull |'
+  );
+  lines.push('|---|---|---|---|---:|---|---:|---:|---:|');
+
+  console.log('[DeepPlaytest] Running Part B: Bounty Stress Runs...');
+  const bountyCases: Array<{
+    depth: number;
+    variant: 'standard' | 'double_boss';
+    mutator: BountyMutatorId;
+    useSPlus: boolean;
+  }> = [
+    { depth: 15, variant: 'standard', mutator: 'armored_fleet', useSPlus: false },
+    { depth: 15, variant: 'standard', mutator: 'overcharged_munitions', useSPlus: true },
+    { depth: 15, variant: 'double_boss', mutator: 'swarm', useSPlus: true },
+    { depth: 30, variant: 'standard', mutator: 'armored_fleet', useSPlus: true },
+    { depth: 30, variant: 'double_boss', mutator: 'overcharged_munitions', useSPlus: true },
+  ];
+
+  for (const bc of bountyCases) {
+    const stage = getEndlessDarkStageConfig(bc.depth);
+    const gearIlvl = 40 + bc.depth;
+    const sSpec = getDeepGauntletSpecs(bc.depth)[0];
+    const loadout = bc.useSPlus
+      ? buildCustomDarkLoadout(sSpec.label, bc.depth, sSpec.weaponId, sSpec.mods, gearIlvl)
+      : buildDarkBTierLoadout(bc.depth);
+    const weaponTmp = bc.useSPlus
+      ? createWeaponItem(sSpec.weaponId, 'ace', { forcedSlots: sSpec.mods.length, forcedLockedSlots: {}, itemLevel: gearIlvl })
+      : buildDevBTierKitForDarkDepth(bc.depth).weapons[0];
+    const evalRes = evaluateBuildForAct(loadout.castPlan, weaponTmp, stage.actNumber, undefined, {
+      areaLevelOverride: stage.areaLevel,
+      isEndlessDark: true,
+    });
+    const defEval = evaluateDefenseMetrics(loadout.defenseProfile, stage.areaLevel);
+    const scaling = computeBountyScaling(
+      bc.depth,
+      evalRes.tier,
+      evalRes.ratioToActTarget,
+      defEval.overallTier
+    );
+    const companionBoss: EnemyKind | undefined =
+      bc.variant === 'double_boss' ? 'boss_nyx_void' : undefined;
+    const rec = simulateStage(stage, opts, {
+      customLoadout: loadout,
+      enemyLevelOverride: scaling.enemyLevel,
+      enemyAttackLevelOverride: scaling.enemyAttackLevel,
+      bountyMutatorId: bc.mutator,
+      companionBossKind: companionBoss,
+    });
+    const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : 'n/a';
+    const bLabel = `${bc.variant === 'double_boss' ? '2× Boss' : 'Standard'} · ${bc.mutator}`;
+    const hpDelta = scaling.enemyLevel - scaling.frontierLevel;
+    const atkDelta = scaling.enemyAttackLevel - scaling.frontierLevel;
+    const hpSign = hpDelta >= 0 ? `+${hpDelta}` : `${hpDelta}`;
+    const atkSign = atkDelta >= 0 ? `+${atkDelta}` : `${atkDelta}`;
+    lines.push(
+      `| D-${bc.depth} (Lv${scaling.frontierLevel}) | ${bLabel} | ${bc.useSPlus ? sSpec.label : 'B-Tier'} | ${evalRes.tier}/${defEval.overallTier} | **HP Lv${scaling.enemyLevel}** (${hpSign}) / **Atk Lv${scaling.enemyAttackLevel}** (${atkSign}) | **${rec.outcome.toUpperCase()}** | ${rec.durationSec.toFixed(1)}s | ${bossTtk} | ${rec.minHullPct}% |`
+    );
+    console.log(
+      `  [Bounty D-${bc.depth} ${bLabel}] HP Lv${scaling.enemyLevel} (${hpSign}) / Atk Lv${scaling.enemyAttackLevel} (${atkSign}) | ${rec.outcome.toUpperCase().padEnd(7)} ${rec.durationSec.toFixed(1).padStart(5)}s | boss=${bossTtk.padStart(5)} | minHP=${rec.minHullPct}%`
+    );
+  }
+  lines.push('');
+
+  // ---- Part C: Stateful Greedy-Upgrade Progression Simulator ----
+  lines.push(`## C. Stateful Endless Dark Progression Simulator (${opts.progressionStages} Stages, Greedy Auto-Equip)`);
+  lines.push('');
+  lines.push(
+    'Starts with a D-1 B-Tier kit (Lv41), clears `D-1..D-N` sequentially, rolls realistic Endless Dark loot after each stage, and greedily equips any Weapon/Projectile/Support that improves composite DPS (`0.55×ST + 0.45×Swarm`). Measures **upgrade uptake by slot category** so we can verify whether weapon chassis and support modifiers actually get upgraded.'
+  );
+  lines.push('');
+
+  console.log(`[DeepPlaytest] Running Part C: ${opts.progressionStages}-Stage Stateful Progression Sim...`);
+  const startKit = buildDevBTierKitForDarkDepth(1);
+  let curWeapon: WeaponItem = startKit.weapons[0];
+  let curSlots: Record<number, ModuleItem | null> = { ...startKit.openSlots };
+  const unlockedAll = getUnlockedModuleIdsForAct(4);
+
+  const compositeScore = (
+    w: WeaponItem,
+    slots: Record<number, ModuleItem | null>,
+    refLevel: number
+  ): number => {
+    const plan = compileCastPlan(w, slots);
+    const ev = evaluateCastPlan(plan, w, refLevel);
+    const cappedSwarm = Math.min(ev.swarmDps, ev.singleTargetDps * 4.4);
+    return ev.singleTargetDps * 0.65 + cappedSwarm * 0.35;
+  };
+
+  const uptake = {
+    weaponRolled: 0,
+    weaponEquipped: 0,
+    projRolled: 0,
+    projEquipped: 0,
+    supportRolled: 0,
+    supportEquipped: 0,
+  };
+
+  const progRows: string[] = [];
+  for (let d = 1; d <= opts.progressionStages; d += 1) {
+    const stage = getEndlessDarkStageConfig(d);
+    let curScore = compositeScore(curWeapon, curSlots, stage.areaLevel);
+    const plan = compileCastPlan(curWeapon, curSlots);
+    const darkEval = evaluateBuildForAct(plan, curWeapon, stage.actNumber, undefined, {
+      areaLevelOverride: stage.areaLevel,
+      isEndlessDark: true,
+    });
+    const modList = Object.values(curSlots).filter((m): m is ModuleItem => m !== null);
+    const projLvls = modList.filter((m) => m.kind === 'projectile').map((m) => m.itemLevel);
+    const supLvls = modList.filter((m) => m.kind !== 'projectile').map((m) => m.itemLevel);
+    const avgProj = projLvls.length > 0 ? (projLvls.reduce((a, b) => a + b, 0) / projLvls.length).toFixed(1) : '0';
+    const avgSup = supLvls.length > 0 ? (supLvls.reduce((a, b) => a + b, 0) / supLvls.length).toFixed(1) : '0';
+
+    // Simulate 1 weapon drop + 5 module drops per cleared Endless Dark stage
+    const stageUpgrades: string[] = [];
+    const wDropLvl = rollStageDropItemLevel(
+      stage.actNumber,
+      stage.stageIndex,
+      stage.areaLevel,
+      'weapon',
+      'boss',
+      false,
+      true
+    );
+    const candWeapon = rollWeaponDrop(wDropLvl, 'boss', 'brass', 0.35, unlockedAll);
+    uptake.weaponRolled += 1;
+    // Map existing open modules into candidate weapon's open slots
+    const mappedSlots: Record<number, ModuleItem | null> = {};
+    const existingMods = Object.values(curSlots).filter((m): m is ModuleItem => m !== null);
+    let mIdx = 0;
+    for (let s = 0; s < candWeapon.totalSlots; s += 1) {
+      if (candWeapon.lockedSlots[s]) continue;
+      mappedSlots[s] = existingMods[mIdx] ?? null;
+      mIdx += 1;
+    }
+    const wCandScore = compositeScore(candWeapon, mappedSlots, stage.areaLevel);
+    if (wCandScore > curScore * 1.01) {
+      curWeapon = candWeapon;
+      curSlots = mappedSlots;
+      curScore = wCandScore;
+      uptake.weaponEquipped += 1;
+      stageUpgrades.push(`Wpn→Lv${candWeapon.itemLevel}`);
+    }
+
+    for (let m = 0; m < 5; m += 1) {
+      const mDropLvl = rollStageDropItemLevel(
+        stage.actNumber,
+        stage.stageIndex,
+        stage.areaLevel,
+        'module',
+        m === 0 ? 'boss' : 'elite',
+        false,
+        true
+      );
+      const candMod = rollModuleDrop(mDropLvl, m === 0 ? 'boss' : 'elite', 'brass', 0.25, unlockedAll);
+      if (candMod.kind === 'projectile') uptake.projRolled += 1;
+      else uptake.supportRolled += 1;
+
+      let bestSlot = -1;
+      let bestScore = curScore * 1.01;
+      for (let s = 0; s < curWeapon.totalSlots; s += 1) {
+        if (curWeapon.lockedSlots[s]) continue;
+        const trial = { ...curSlots, [s]: candMod };
+        const sc = compositeScore(curWeapon, trial, stage.areaLevel);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestSlot = s;
+        }
+      }
+      if (bestSlot >= 0) {
+        curSlots = { ...curSlots, [bestSlot]: candMod };
+        curScore = bestScore;
+        if (candMod.kind === 'projectile') uptake.projEquipped += 1;
+        else uptake.supportEquipped += 1;
+        stageUpgrades.push(`${candMod.shortCode}→Lv${candMod.itemLevel}`);
+      }
+    }
+
+    progRows.push(
+      `| D-${d} (Lv${stage.areaLevel}) | ${darkEval.tier} (${darkEval.ratioToActTarget.toFixed(2)}×) | Lv${curWeapon.itemLevel} (${curWeapon.totalSlots}s) | Lv${avgProj} | Lv${avgSup} | ${darkEval.singleTargetDps} | ${stageUpgrades.length > 0 ? stageUpgrades.join(', ') : '—'} |`
+    );
+  }
+
+  lines.push('| Stage | Tier (Ratio) | Weapon iLvl | Avg Proj iLvl | Avg Sup iLvl | Model ST | Upgrades Taken |');
+  lines.push('|---|---|---:|---:|---:|---:|---|');
+  lines.push(...progRows);
+  lines.push('');
+  const wPct = Math.round((uptake.weaponEquipped / Math.max(1, uptake.weaponRolled)) * 100);
+  const pPct = Math.round((uptake.projEquipped / Math.max(1, uptake.projRolled)) * 100);
+  const sPct = Math.round((uptake.supportEquipped / Math.max(1, uptake.supportRolled)) * 100);
+  lines.push(
+    `**Upgrade Uptake Summary**: Weapons **${uptake.weaponEquipped}/${uptake.weaponRolled} (${wPct}%)** · Projectiles **${uptake.projEquipped}/${uptake.projRolled} (${pPct}%)** · Supports **${uptake.supportEquipped}/${uptake.supportRolled} (${sPct}%)**`
+  );
+  lines.push('');
+
+  const outDir = path.resolve(process.cwd(), opts.outDir);
+  fs.mkdirSync(outDir, { recursive: true });
+  const reportPath = path.join(outDir, 'deep-stress-report.md');
+  fs.writeFileSync(reportPath, lines.join('\n'), 'utf8');
+  console.log(
+    `[DeepPlaytest] Uptake: Wpn ${uptake.weaponEquipped}/${uptake.weaponRolled} (${wPct}%), Proj ${uptake.projEquipped}/${uptake.projRolled} (${pPct}%), Sup ${uptake.supportEquipped}/${uptake.supportRolled} (${sPct}%)`
+  );
+  console.log(`[DeepPlaytest] Saved report: ${path.relative(process.cwd(), reportPath)}`);
+}
+
 // ==================== MAIN HARNESS WITH INCREMENTAL CHECKPOINTING ====================
 
 function main(): void {
@@ -2269,6 +2798,15 @@ function main(): void {
   if (opts.mode === 'parity') {
     try {
       runProjectileParityArena(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
+
+  if (opts.mode === 'deep') {
+    try {
+      runDeepEndgameStressSuite(opts);
     } finally {
       restoreRandom();
     }

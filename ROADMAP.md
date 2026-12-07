@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
 > **Updated**: `2026-12-07`  
-> **Current Baseline Version**: `1.11.1`  
+> **Current Baseline Version**: `1.12.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.11.1` and sequences the next wave of development sessions (Sessions 9–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.12.0` and sequences the next wave of development sessions (Sessions 10–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -37,28 +37,23 @@ This roadmap tracks shipped milestones through `v1.11.1` and sequences the next 
 
 ---
 
-## Session 9 — Balance Harness Upgrade, Theorycraft Audit & Itemization Rework
+## Session 9 — Balance Harness Upgrade, Theorycraft Audit & Itemization Rework *(Shipped — 2026-12-07 · v1.12.0)*
 
-*Strengthen our automated balance/testing tools first, then overhaul late-game itemization & scaling so S-tier builds feel earned without steamrolling 10+ Endless Dark depths unupgraded.*
+*Upgraded the automated theorycraft & 60Hz stress suite first to capture a true "Before" baseline, then shipped the Endless Dark itemization, 4-axis diminishing returns, Calibration Lag, and Pulse Relay / AoE zone trigger rework.*
 
-### Scaling & Itemization North Star
-- **Endless Dark Progression Target**: S-tier builds should clearly feel strong (~`1.8×–2.4×` B-tier DPS, comfortably clearing ~4–6 depths ahead), **never** outscaling the next 10+ depths without meaningful upgrades; meanwhile **B-tier builds** should stay viable with steady `+2..+4 iLvl` upgrades.
-- **Keep Early Acts Accessible**: Preserve approachable Acts 1–4 onboarding; concentrate deeper itemization tension from **The Endless Dark (`Area Lv 41+`)** onward.
-
-### Goals
-1. **Upgrade Theorycraft & 60Hz Headless Testing Suite** *(Closes S++ blind spots)*
-   - **Fix `scripts/balance.ts` Beam Search**: Replace the hardcoded `'flak_canister'` partial-prefix probe in `sweepBeamSearch` with multi-archetype probes (`rivet_bolt`, `flak_canister`, `arc_spark`, `sawtooth_disc`), widen/protect Multicast + Choke prefixes, and add an automated **Mixed-iLvl Exploit Audit** (e.g., high-iLvl projectile paired with low-iLvl `Double Shot` / `Sniper Choke` / Triggers).
-   - **Opt-In Extended 60Hz Endgame Stress Suite (`npm run playtest:deep`)**: Extend `scripts/playtest.ts` (run on explicit request only) to simulate **Endless Dark stages (`D-1..D-50`)**, **Bounties**, a curated **Meta-Breaker S++ Gauntlet** (e.g., `2× Double Shot + Sniper Choke` variants), and a lightweight **Stateful Multi-Stage Progression Simulator** (evaluating drop uptake across 10+ stages at ~100–300× real-time speed in Node — no browser automation needed for balance verification).
-   - **Live Telemetry Cross-Check**: Pull `v1.11.0+` Firestore telemetry to validate whether live S-tier clears confirm the low-iLvl modifier / projectile-dominance hypothesis.
-2. **Itemization & Scaling Rework *(Workshop → Implement)***
-   - **Restore Weapon Chassis Relevance**: Re-weight weapon scaling (`getSoftPowerScale` `0.30` exponent is currently too flat — `+10 iLvl` in Endless Dark adds only ~`4.9%` damage) via a stronger chassis power curve or a **Weapon Base Damage + Projectile Split**, paired with higher locked-slot iLvl bonuses so higher-iLvl weapons with awkward locks are genuine crafting candidates rather than auto-salvage.
-   - **Tame Low-iLvl Modifier & Multicast Dominance**:
-     - Introduce **diminishing returns** on stacked Attack Speed and stacked Multicasts within the same cast block (preventing multiplicative `2× Double Shot` + low-penalty runaway).
-     - Add **Modifier iLvl Breakpoints** (and/or diegetic **"Outdated Module" efficiency lag** with a weathered amber border in Hangar when a modifier sits `>15 iLvl` behind its projectile or area level, offset by higher Bounty & locked-slot iLvl drops) — finalize the cleanest player-facing rule during Session 9 workshop before coding.
-3. **AoE Trigger Interactions & Dead-Module Rescue**
-   - Allow lingering AoE ticks (`Napalm Canister` fire zones and `Magneto-Snare` vortices) to proc `On-Hit` (and evaluate `On-Crit`) using a **low proc coefficient (`~0.18–0.25×` / per-zone ICD)** so AoE builds meaningfully participate in trigger chains without exploding Overcharge.
-   - Surface and verify `On-Expire` triggers on AoE zone end (already wired in `ordnanceCombat.ts` — ensure Hangar tooltip/preview & balance analyzer reflect it accurately).
-   - Rework **`0.45s Fuse` (`T45→`)** (currently `0/120` in `BALANCE_REPORT.md`) so it harmonizes cleanly with lingering AoE zones and delayed ordnance.
+### Shipped Deliverables & Verified Before → After Metrics
+1. **Upgraded Balance Harness, Deep 60Hz Suite & Legacy Telemetry Audit**
+   - **Multi-Archetype Beam Search & Section 14 Audits (`scripts/balance.ts`)**: Replaced the hardcoded Flak prefix probe with 4-archetype probes (`rivet_bolt`, `flak_canister`, `arc_spark`, `sawtooth_disc`), protected Multicast+Choke & AoE+Pulse lanes, and added Section `14A–14D` exploit, weapon-scaling, Endless Dark reach, and 4-axis elasticity audits + Assertion 50 regression invariants (**50/50 assertions PASS, 0 low-outlier modules**).
+   - **Extended 60Hz Stress Suite (`npm run playtest:deep`)**: Added Endless Dark Depth Ladder (`D-1/15/30/45`), Unupgraded Reach (`D-15 → D-21 & D-25`), Bounty & Double-Boss Stress Runs, and a Stateful Greedy-Upgrade Progression Simulator writing `playtest-logs/deep-stress-report.md`.
+   - **Admin Telemetry Legacy Pull (`AdminTelemetryPanel.tsx`)**: Added an opt-in **"Include legacy (<1.11.0)"** checkbox alongside a Session 9 Audit Rollup (tier mix, Endless Dark weapon vs. avg loadout iLvl gap, median combat/boss DPS drift) in both the UI and Markdown export.
+2. **Weapon Chassis Relevance, 4-Axis Diminishing Returns & Endless Dark Calibration Lag**
+   - **Weapon Chassis Scaling (`progression.ts`, `catalog.ts`)**: Added `getWeaponChassisPowerScale` (`^0.34` Acts 1–4, `^0.72` on Endless Dark Lv 41–90 growth) and raised locked-slot iLvl bonuses (`+3` Campaign / `+4` Endless Dark). Weapon `+10 / +20 iLvl` gain in Endless Dark rose from **`+6.6% / +13.0%` → `+13.9% / +29.1%`**.
+   - **4-Axis DR & No Parent Damage Double-Dip (`chainCompiler.ts`)**: Added hyperbolic DR on stacked Attack Speed & flat Cooldown Reduction (`-45ms+`), additive stacked Multicasts (`2×+2×=3`, `3×+2×=4`, cap `12`), Crit Chance (`>45%`) & Crit Multiplier (`>+0.55×`) DR, Trigger Depth `2–3` attenuation (`0.76× / 0.54×`) with `0.42×` heavy-payload trigger drag, and stopped parent positive `+Dmg%` modifiers from double-dipping into triggered child payloads. Endless Dark `S++` peak model ratio dropped from **`16.1×–17.2× B` → `6.9×–7.2× B`** (with 60Hz live `S++` at **`~1.8×–2.1×` B-tier**).
+   - **Endless Dark Calibration Lag (`progression.ts`, `chainCompiler.ts`, `OrdnanceChainBench.tsx`)**: Support modules lagging `>20 iLvl` behind a `Lv 41+` weapon/projectile lose `-2%/iLvl` efficiency (floor `0.55×`, mechanics preserved; **Acts 1–4 100% exempt**), with diegetic amber borders and non-hue-only `Outdated · -X%` badges in Hangar. Mixed-iLvl exploit retention dropped from **`38–70%` → `13–42%`**.
+3. **Pulse Relay Rework, AoE Zone Procs & Outlier Rescue**
+   - **Pulse Relay (`fuse_timer_trigger` → `PLS→`)**: Reworked `0.45s Fuse` into **Pulse Relay** (preserving `archetypeId` for save compatibility), pulsing mid-flight (`0.55s`) and inside lingering AoE zones (`0.75s`, max 3 pulses).
+   - **Lingering AoE Zone Triggers (`engineState.ts`, `ordnanceCombat.ts`, `balanceAnalyzer.ts`)**: Wired `On-Hit` and `On-Crit` evaluation into `FireZone` (Napalm) and `VortexZone` (Magneto-Snare) ticks (`0.22×` proc coeff, `0.45s` per-zone ICD). `AoE Napalm + Pulse` moved from **0/4 clears** in 60Hz `playtest:deep` to clearing D-1 and D-30 cleanly with **0/11 parity alerts & 4/4 endgame parity regressions PASS**.
+   - **Zero Low Outliers**: Targeted tuning on `Pulse Relay`, `Double Shot`, `Sniper Choke`, `6-Way Nova`, `Magma Mortar`, `Thermal Overpressure`, `Napalm Canister`, `On Hit`, `On Crit`, `On Expire`, and `On Kill` cleared all low-outlier viability alerts (**4 → 0**).
 
 ---
 

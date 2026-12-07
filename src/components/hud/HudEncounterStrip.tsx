@@ -202,7 +202,10 @@ export function HudEncounterStrip({
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
               <span className="truncate">{hud.bountyInfo.mutatorShortRule}</span>
               <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
-                Lv {hud.bountyInfo.scaledLevel}
+                {hud.bountyInfo.scaledAttackLevel !== undefined &&
+                hud.bountyInfo.scaledAttackLevel !== hud.bountyInfo.scaledLevel
+                  ? `HP Lv ${hud.bountyInfo.scaledLevel} · Atk Lv ${hud.bountyInfo.scaledAttackLevel}`
+                  : `Lv ${hud.bountyInfo.scaledLevel}`}
               </span>
             </div>
           )}

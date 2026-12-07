@@ -139,8 +139,12 @@ export interface BountyContract {
 
 export interface BountyRunScaling {
   frontierLevel: number;
+  /** Enemy HP & Armor level driven by player Offense tier */
   enemyLevel: number;
+  /** Enemy Attack & bullet-speed level driven by player Defense tier (decoupled from Offense) */
+  enemyAttackLevel: number;
   buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
+  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
   lootMinIlvl: number;
   lootMaxIlvl: number;
   finaleChaseMin: number;
@@ -158,6 +162,7 @@ export interface BountyHudInfo {
   escrowOrbCount: number;
   escrowScrip: number;
   scaledLevel: number;
+  scaledAttackLevel?: number;
 }
 
 export interface BountyOutcomeSummary {
@@ -279,8 +284,11 @@ export interface ModuleItem {
   castPattern?: MulticastPattern;
   // Trigger stats
   triggerEvent?: TriggerEvent;
-  triggerDelay?: number; // seconds for onTimer
+  triggerDelay?: number; // seconds for onTimer / initial pulse interval
   triggerDamageMult?: number; // payload damage multiplier applied by this trigger
+  pulseIntervalSec?: number; // periodic mid-flight pulse interval (Pulse Relay)
+  zonePulseIntervalSec?: number; // periodic pulse interval inside lingering AoE zones (Pulse Relay)
+  maxPulses?: number; // maximum pulses per shot or lingering AoE zone
 }
 
 export interface WeaponBaseStats {
@@ -313,9 +321,18 @@ export interface TriggerBinding {
   delay: number;
   damageMult: number;
   maxBounceTriggers?: number;
+  pulseIntervalSec?: number;
+  zonePulseIntervalSec?: number;
+  maxPulses?: number;
   slotIndex: number;
   triggerName: string;
   payload: CastNode;
+}
+
+export interface SlotCalibrationLag {
+  gapIlvl: number;
+  efficiencyMult: number;
+  referenceIlvl: number;
 }
 
 export interface CastNode {
@@ -395,6 +412,7 @@ export interface CastPlan {
   slotDepths: Record<number, number>; // slotIndex -> depth (0 primary, 1..3 trigger depth)
   slotBlockIndex: Record<number, number>;
   unusedSlots: Record<number, boolean>;
+  slotCalibrationLag: Record<number, SlotCalibrationLag>; // Endless Dark outdated support calibration drag
   summaryLines: string[];
   warnings: string[];
 }

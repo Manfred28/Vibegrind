@@ -211,15 +211,16 @@ function evaluateNodeSingleTarget(
     perHitDmg += node.damage * bounceRehitChance * avgBounceMult;
   }
 
-  // 7. Gyro-Glaive: returning boomerang apex reverses and slices back for +25% Return Cut (~64% base boss alignment, ~76% with Homing)
-  const glaiveReturnHits = node.returnApexSec > 0 ? (node.homing > 0 ? 0.76 : 0.64) : 0;
+  // 7. Gyro-Glaive: returning boomerang apex reverses straight back through the boss hitbox (+25% Return Cut)
+  // Calibrated to 60Hz parity (1.93-2.00 hits/shot live => ~85% unguided return, ~94% with Homing).
+  const glaiveReturnHits = node.returnApexSec > 0 ? (node.homing > 0 ? 0.94 : 0.85) : 0;
   if (glaiveReturnHits > 0) {
     perHitDmg += node.damage * sigMult * glaiveReturnHits * (1 + node.returnDamageBonus);
   }
 
   // Splitting Fork: ±24° daughters mostly miss a lone boss unless Homing or Bounce brings them back
   if (node.forkCount > 0 && node.forkDamageMult > 0) {
-    const forkSingleRehit = node.homing > 0 ? 0.52 : node.bounces > 0 ? 0.22 : 0.06;
+    const forkSingleRehit = node.homing > 0 ? 0.24 : node.bounces > 0 ? 0.14 : 0.04;
     perHitDmg += node.damage * sigMult * node.forkCount * node.forkDamageMult * forkSingleRehit;
   }
 
@@ -296,22 +297,55 @@ function evaluateNodeSingleTarget(
     node.slagSplitCount > 0 ||
     node.returnApexSec > 0;
   const totalDirectEvents = directHits * (1 + glaiveReturnHits);
+  // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
+  // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
+  const zoneDurationSt =
+    node.zoneRadius > 0 && node.zoneDuration > 0
+      ? node.zoneDuration
+      : node.vortexRadius > 0 && node.vortexDuration > 0
+        ? node.vortexDuration
+        : 0;
+  const zoneHitProcsSt =
+    zoneDurationSt > 0
+      ? directHits * Math.min(2.2, (zoneDurationSt / 0.45) * 0.22 * 0.82)
+      : 0;
 
   for (const trig of node.triggers) {
     let procCount = 0;
     if (trig.event === 'onHit') {
-      procCount = totalDirectEvents;
+      procCount = totalDirectEvents + zoneHitProcsSt;
     } else if (trig.event === 'onCrit') {
-      procCount = totalDirectEvents * Math.max(0, Math.min(0.95, node.critChance));
+      procCount =
+        (totalDirectEvents + zoneHitProcsSt) * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
-      // Mid-flight fuse: ring shots flying away from boss only connect if child has homing
+      // Pulse Relay: pulses periodically mid-flight AND inside lingering AoE zones (up to maxPulses)
+      const maxPulses = trig.maxPulses ?? 3;
+      const pulseInterval = trig.pulseIntervalSec ?? trig.delay ?? 0.55;
+      const zonePulseInterval = trig.zonePulseIntervalSec ?? 0.75;
+      let expectedPulses: number;
+      if (zoneDurationSt > 0) {
+        // Deployed AoE zone pulses rhythmically toward nearest target
+        expectedPulses = Math.min(maxPulses, Math.max(1, Math.floor(zoneDurationSt / zonePulseInterval)));
+      } else {
+        // Mid-flight projectile: longer-lived shots (Glaive/Sawtooth/Drift/Mine) emit 2-3 pulses
+        const effectiveFlight =
+          node.returnApexSec > 0 || node.bounces > 0 || node.mineTriggerRadius > 0
+            ? node.lifetime * 0.82
+            : Math.min(node.lifetime, 340 / Math.max(180, node.speed) + 0.35);
+        expectedPulses = Math.min(
+          maxPulses,
+          Math.max(1, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)) + (effectiveFlight >= pulseInterval * 0.75 ? 0 : 1))
+        );
+      }
       const align =
-        node.pattern === 'ring'
-          ? trig.payload.homing > 0
-            ? Math.min(1, contact + 0.35)
-            : Math.max(contact, 0.32)
-          : 1.0;
-      procCount = node.count * align;
+        zoneDurationSt > 0
+          ? 0.94
+          : node.pattern === 'ring'
+            ? trig.payload.homing > 0
+              ? Math.min(1, contact + 0.4)
+              : Math.max(contact, 0.45)
+            : 0.92;
+      procCount = node.count * expectedPulses * align;
     } else if (trig.event === 'onExpire') {
       // Detonating/returning projectiles always expire in-arena; straight rounds expire on impact
       const baseExpiry = isDetonatingOrReturning ? node.count : directHits;
@@ -323,15 +357,21 @@ function evaluateNodeSingleTarget(
           : 1.0;
       procCount = baseExpiry * align;
     } else if (trig.event === 'onBounce') {
-      // Triggers on wall ricochet or Glaive boomerang return apex (strictly capped at maxBounceTriggers)
+      // Triggers on wall ricochet or Glaive boomerang return apex (strictly capped at maxBounceTriggers).
+      // Non-piercing rounds terminate on direct boss hit and rarely reach a wall to bounce; piercing rounds
+      // pass through and ricochet reliably. Hovering Sky-Mines spawned on walls also sit farther from the boss.
       const cap = trig.maxBounceTriggers ?? 2;
+      const isWallBounce = node.returnApexSec <= 0;
       const bounceTriggers =
-        node.returnApexSec > 0
+        !isWallBounce
           ? Math.min(cap, 1 + Math.min(1, node.bounces))
           : node.bounces > 0
-            ? Math.min(cap, Math.max(0.85, node.bounces * 0.58))
+            ? node.pierce > 0
+              ? Math.min(cap, Math.max(0.8, node.bounces * 0.55))
+              : Math.min(cap, Math.max(0.22, (1 - contact) * Math.min(cap, node.bounces * 0.5) + 0.18))
             : 0;
-      const align =
+      const isWallMine = isWallBounce && trig.payload.mineTriggerRadius > 0;
+      let align =
         node.pattern === 'ring'
           ? trig.payload.homing > 0
             ? Math.min(1, contact + 0.35)
@@ -339,6 +379,9 @@ function evaluateNodeSingleTarget(
           : trig.payload.homing > 0
             ? 0.92
             : 0.72;
+      if (isWallMine) {
+        align *= trig.payload.homing > 0 ? 0.85 : 0.72;
+      }
       procCount = node.count * bounceTriggers * align;
     } else if (trig.event === 'onKill') {
       // Single-Target / Boss sustained DPS: On-Kill does not proc during the fight
@@ -383,7 +426,8 @@ function evaluateNodeSwarm(
   node: CastNode,
   cyclesPerSec: number,
   parentProcScale = 1,
-  hasBurnSource = false
+  hasBurnSource = false,
+  swarmAvgEnemyHp: number = BENCHMARK_HP.swarmAvgEnemy
 ): SwarmEval {
   const contact = getSwarmContactFactor(node);
   const contactedRounds = node.count * contact;
@@ -441,7 +485,7 @@ function evaluateNodeSwarm(
   }
 
   // 7. Gyro-Glaive: outbound + return sweep across pack (+25% Return Cut on return pass)
-  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.72 : 0;
+  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.85 : 0;
   const glaiveSwarmMult =
     glaiveReturnFactor > 0 ? 1 + glaiveReturnFactor * (1 + node.returnDamageBonus) : 1.0;
 
@@ -537,31 +581,71 @@ function evaluateNodeSwarm(
     node.slagSplitCount > 0 ||
     node.returnApexSec > 0;
   const hitEvents = contactedRounds * pierceTargets * (1 + glaiveReturnFactor);
+  const zoneDurationSw =
+    node.zoneRadius > 0 && node.zoneDuration > 0
+      ? node.zoneDuration
+      : node.vortexRadius > 0 && node.vortexDuration > 0
+        ? node.vortexDuration
+        : 0;
+  const zoneHitProcsSw =
+    zoneDurationSw > 0
+      ? contactedRounds * Math.min(2.8, (zoneDurationSw / 0.45) * 0.22 * 1.15)
+      : 0;
 
   for (const trig of node.triggers) {
     let procCount = 0;
 
     if (trig.event === 'onHit') {
-      procCount = hitEvents;
+      procCount = hitEvents + zoneHitProcsSw;
     } else if (trig.event === 'onCrit') {
-      procCount = hitEvents * Math.max(0, Math.min(0.95, node.critChance));
+      procCount =
+        (hitEvents + zoneHitProcsSw) * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
-      procCount = node.count;
+      const maxPulses = trig.maxPulses ?? 3;
+      const pulseInterval = trig.pulseIntervalSec ?? trig.delay ?? 0.55;
+      const zonePulseInterval = trig.zonePulseIntervalSec ?? 0.75;
+      const expectedPulses =
+        zoneDurationSw > 0
+          ? Math.min(maxPulses, Math.max(1, Math.floor(zoneDurationSw / zonePulseInterval)))
+          : Math.min(
+              maxPulses,
+              Math.max(
+                1,
+                Math.floor(
+                  ((node.returnApexSec > 0 || node.bounces > 0 || node.mineTriggerRadius > 0
+                    ? node.lifetime * 0.85
+                    : Math.min(node.lifetime, 340 / Math.max(180, node.speed) + 0.38)) /
+                    Math.max(0.2, pulseInterval))
+                )
+              )
+            );
+      procCount = node.count * expectedPulses;
     } else if (trig.event === 'onExpire') {
       procCount = isDetonatingOrReturning ? node.count : contactedRounds;
     } else if (trig.event === 'onBounce') {
       const cap = trig.maxBounceTriggers ?? 2;
+      const isWallBounce = node.returnApexSec <= 0;
       const bounceTriggers =
-        node.returnApexSec > 0
+        !isWallBounce
           ? Math.min(cap, 1 + Math.min(1, node.bounces))
           : node.bounces > 0
-            ? Math.min(cap, Math.max(0.95, node.bounces * 0.68))
+            ? node.pierce > 0
+              ? Math.min(cap, Math.max(0.88, node.bounces * 0.64))
+              : Math.min(cap, Math.max(0.38, node.bounces * 0.36))
             : 0;
-      procCount = node.count * bounceTriggers;
+      const wallMineFactor =
+        isWallBounce && trig.payload.mineTriggerRadius > 0
+          ? trig.payload.homing > 0
+            ? 0.72
+            : 0.56
+          : 1.0;
+      procCount = node.count * bounceTriggers * wallMineFactor;
     } else if (trig.event === 'onKill') {
+      // Scale kill expectation against actual reference-level swarm enemy HP and enforce engine's 3-procs/shot cap
       const expectedKills = Math.min(
         hitEvents,
-        damage / BENCHMARK_HP.swarmAvgEnemy
+        3 * node.count,
+        damage / Math.max(1, swarmAvgEnemyHp)
       );
       procCount = expectedKills;
     }
@@ -571,7 +655,8 @@ function evaluateNodeSwarm(
         trig.payload,
         cyclesPerSec,
         parentProcScale * procCount,
-        hasBurnSource
+        hasBurnSource,
+        swarmAvgEnemyHp
       );
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
@@ -709,8 +794,19 @@ const TIER_RANK: Record<PowerTier, number> = {
 
 export function evaluateCastPlan(
   plan: CastPlan,
-  weapon: WeaponItem
+  weapon: WeaponItem,
+  referenceLevel = 1
 ): ComboMetrics {
+  const safeRefLv = Math.max(1, Math.floor(referenceLevel));
+  const swarmAvgEnemyHp =
+    safeRefLv <= 1
+      ? BENCHMARK_HP.swarmAvgEnemy
+      : Math.round(
+          (getCanonicalEnemyHp('tabby_scout', safeRefLv, false) +
+            getCanonicalEnemyHp('calico_bomber', safeRefLv, false) +
+            getCanonicalEnemyHp('siamese_sniper', safeRefLv, false)) /
+            3
+        );
   const blockCount = Math.max(1, plan.blocks.length);
   const fullCycleDuration = Math.max(
     0.05,
@@ -750,7 +846,7 @@ export function evaluateCastPlan(
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
     allSingleVortexZones.push(...st.vortexZoneDpsEntries);
 
-    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1, hasBurnSource);
+    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1, hasBurnSource, swarmAvgEnemyHp);
     swarmDamagePerCycle += sw.damagePerCast;
     swarmProjPerCycle += sw.projectilesPerCast;
     if (sw.maxScorchedBonus > maxSwarmScorchedBonus) {
@@ -898,13 +994,13 @@ export function evaluateBuildForAct(
 ): ActBuildEvaluation {
   const safeAct = Math.max(1, Math.floor(actNumber));
   const isEndlessDark = Boolean(options?.isEndlessDark);
-  const metrics = evaluateCastPlan(plan, weapon);
   const referenceLevel =
     options?.areaLevelOverride !== undefined
       ? Math.max(1, Math.floor(options.areaLevelOverride))
       : stageIndex
         ? getStageAreaLevel(safeAct, stageIndex)
         : safeAct * 10;
+  const metrics = evaluateCastPlan(plan, weapon, referenceLevel);
   const actBossHp = getCanonicalEnemyHp(
     getActBossKind(safeAct, isEndlessDark),
     referenceLevel,
@@ -916,8 +1012,10 @@ export function evaluateBuildForAct(
   const targetSwarmDps = Math.round(targetSingleDps * 2.0);
   const singleRatio = metrics.singleTargetDps / targetSingleDps;
   const swarmRatio = metrics.swarmDps / targetSwarmDps;
-  // Weighted blend: single-target boss throughput carries 65%, swarm clear 35%
-  const ratio = singleRatio * 0.65 + swarmRatio * 0.35;
+  // Weighted blend: single-target boss throughput carries 65%, swarm clear 35%,
+  // with a guardrail so a boss-failing on-kill/cleave build cannot grade S/S+ on swarm alone.
+  const cappedSwarmRatio = Math.min(swarmRatio, Math.max(1.25, singleRatio * 2.2));
+  const ratio = singleRatio * 0.65 + cappedSwarmRatio * 0.35;
 
   let tier: PowerTier = 'D';
   let verdictLabel = 'Underpowered';

@@ -48,6 +48,7 @@ export function AdminTelemetryPanel({
 }: AdminTelemetryPanelProps) {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [versionFilter, setVersionFilter] = useState<string>(BALANCE_VERSION);
+  const [includeLegacy, setIncludeLegacy] = useState<boolean>(false);
   const [deviceFilter, setDeviceFilter] = useState<'all' | 'desktop' | 'touch'>('all');
   const [events, setEvents] = useState<TelemetryEventDoc[] | null>(null);
   const [disregardedLegacyCount, setDisregardedLegacyCount] = useState(0);
@@ -60,13 +61,13 @@ export function AdminTelemetryPanel({
   const isAdmin = isTelemetryAdminUser(authUser);
 
   const pullEvents = useCallback(
-    async (targetVersion: string) => {
+    async (targetVersion: string, allowLegacy = false) => {
       setErrorMsg(null);
       setLoading(true);
       try {
         const result = await fetchLiveTelemetryEvents({
           balanceVersion: targetVersion,
-          minBalanceVersion: MIN_VALID_TELEMETRY_VERSION,
+          minBalanceVersion: allowLegacy ? '0.0.0' : MIN_VALID_TELEMETRY_VERSION,
           maxEvents: 500,
         });
         setEvents(result.events);
@@ -92,7 +93,7 @@ export function AdminTelemetryPanel({
         setEvents(null);
         setDisregardedLegacyCount(0);
       } else if (isTelemetryAdminUser(user)) {
-        void pullEvents(BALANCE_VERSION);
+        void pullEvents(BALANCE_VERSION, false);
       }
     });
     return unsub;
@@ -108,7 +109,7 @@ export function AdminTelemetryPanel({
           `Signed in as ${user.email ?? 'unknown'}, but only ${TELEMETRY_ADMIN_EMAIL} can read telemetry.`
         );
       } else {
-        await pullEvents(versionFilter);
+        await pullEvents(versionFilter, includeLegacy);
       }
     } catch (err) {
       const raw = err instanceof Error ? err.message : String(err);
@@ -131,7 +132,7 @@ export function AdminTelemetryPanel({
   };
 
   const handleFetchEvents = async () => {
-    await pullEvents(versionFilter);
+    await pullEvents(versionFilter, includeLegacy);
   };
 
   const filteredEvents = useMemo(() => {
@@ -158,6 +159,12 @@ export function AdminTelemetryPanel({
       string,
       { code: string; name: string; runs: number; clears: number; deaths: number }
     >();
+    const tierCounts: Record<string, number> = { 'S+': 0, S: 0, A: 0, B: 0, C: 0, D: 0 };
+    let darkRuns = 0;
+    let darkWpnIlvlSum = 0;
+    let darkAvgIlvlSum = 0;
+    const bossDriftRatios: number[] = [];
+
     for (const ev of filteredEvents) {
       const cur = byStage.get(ev.stage.id) ?? {
         code: ev.stage.code,
@@ -170,7 +177,38 @@ export function AdminTelemetryPanel({
       if (ev.stage.outcome === 'clear') cur.clears += 1;
       if (ev.stage.outcome === 'death') cur.deaths += 1;
       byStage.set(ev.stage.id, cur);
+
+      if (ev.loadout.tier && ev.loadout.tier in tierCounts) {
+        tierCounts[ev.loadout.tier] += 1;
+      }
+      if (ev.stage.code.startsWith('D-') || ev.stage.areaLevel >= 41) {
+        darkRuns += 1;
+        darkWpnIlvlSum += ev.loadout.weaponIlvl;
+        darkAvgIlvlSum += ev.loadout.avgIlvl;
+      }
+      const bossEffDps = ev.combat.stats[8];
+      const modelStDps = ev.loadout.modelDps;
+      const ratio =
+        typeof bossEffDps === 'number' && bossEffDps > 0 && modelStDps > 0
+          ? bossEffDps / modelStDps
+          : ev.combat.stats[5];
+      if (typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0) {
+        bossDriftRatios.push(ratio);
+      }
     }
+
+    bossDriftRatios.sort((a, b) => a - b);
+    const medianDriftRatio =
+      bossDriftRatios.length > 0
+        ? bossDriftRatios[Math.floor(bossDriftRatios.length / 2)]
+        : null;
+    const darkAvgWpnIlvl = darkRuns > 0 ? Number((darkWpnIlvlSum / darkRuns).toFixed(1)) : null;
+    const darkAvgLoadoutIlvl =
+      darkRuns > 0 ? Number((darkAvgIlvlSum / darkRuns).toFixed(1)) : null;
+    const darkWpnGap =
+      darkAvgWpnIlvl !== null && darkAvgLoadoutIlvl !== null
+        ? Number((darkAvgWpnIlvl - darkAvgLoadoutIlvl).toFixed(1))
+        : null;
 
     const stageRows = Array.from(byStage.values()).sort((a, b) =>
       a.code.localeCompare(b.code, undefined, { numeric: true })
@@ -186,6 +224,12 @@ export function AdminTelemetryPanel({
       clearRate,
       versions,
       stageRows,
+      tierCounts,
+      darkRuns,
+      darkAvgWpnIlvl,
+      darkAvgLoadoutIlvl,
+      darkWpnGap,
+      medianDriftRatio,
     };
   }, [events, filteredEvents]);
 
@@ -193,18 +237,37 @@ export function AdminTelemetryPanel({
     if (!filteredEvents || filteredEvents.length === 0) return '';
     const records = convertTelemetryDocsToPlaytestRecords(filteredEvents);
     const deviceSuffix = deviceFilter === 'all' ? '' : ` · ${deviceFilter}`;
-    return formatPlaytestSummaryMarkdown(records, {
-      title: `Winghound Live Telemetry (${
-        versionFilter === 'all'
-          ? `bal >= ${MIN_VALID_TELEMETRY_VERSION}`
-          : `bal ${versionFilter}`
-      }${deviceSuffix})`,
+    const verLabel =
+      versionFilter === 'all'
+        ? includeLegacy
+          ? 'all versions incl. legacy'
+          : `bal >= ${MIN_VALID_TELEMETRY_VERSION}`
+        : `bal ${versionFilter}`;
+    const baseMd = formatPlaytestSummaryMarkdown(records, {
+      title: `Winghound Live Telemetry (${verLabel}${deviceSuffix})`,
       status: 'COMPLETED',
       gameVersion: GAME_VERSION,
       balanceVersion:
-        versionFilter === 'all' ? `>=${MIN_VALID_TELEMETRY_VERSION}` : versionFilter,
+        versionFilter === 'all'
+          ? includeLegacy
+            ? 'all-incl-legacy'
+            : `>=${MIN_VALID_TELEMETRY_VERSION}`
+          : versionFilter,
       buildId: BUILD_ID,
     });
+    if (!summary) return baseMd;
+    const tierLine = ['S+', 'S', 'A', 'B', 'C', 'D']
+      .map((t) => `${t}: ${summary.tierCounts[t] ?? 0}`)
+      .join(' · ');
+    const darkLine =
+      summary.darkRuns > 0 && summary.darkWpnGap !== null
+        ? `${summary.darkRuns} runs | Avg Weapon iLvl ${summary.darkAvgWpnIlvl} vs Avg Loadout ${summary.darkAvgLoadoutIlvl} (${summary.darkWpnGap >= 0 ? '+' : ''}${summary.darkWpnGap} gap)`
+        : '0 Endless Dark runs in filter';
+    const driftLine =
+      summary.medianDriftRatio !== null
+        ? `${summary.medianDriftRatio.toFixed(2)}× live/model`
+        : 'n/a';
+    return `${baseMd}\n## Session 9 Telemetry Audit Rollup\n\n- **Tier Mix**: ${tierLine}\n- **Endless Dark Gear Gap**: ${darkLine}\n- **Median Combat/Boss DPS Drift**: ${driftLine}\n`;
   };
 
   const handleCopyLiveMd = async () => {
@@ -319,13 +382,15 @@ export function AdminTelemetryPanel({
                   onChange={(e) => {
                     const next = e.target.value;
                     setVersionFilter(next);
-                    void pullEvents(next);
+                    void pullEvents(next, includeLegacy);
                   }}
                   className="min-h-[34px] px-2.5 py-1 rounded-md bg-[#161F30] border border-[#32405B] text-[11px] font-mono-tabular text-[#E2E8F0]"
                 >
                   <option value={BALANCE_VERSION}>bal {BALANCE_VERSION} (Current)</option>
                   <option value="all">
-                    All Eligible (&gt;= {MIN_VALID_TELEMETRY_VERSION})
+                    {includeLegacy
+                      ? 'All Versions (incl. legacy)'
+                      : `All Eligible (>= ${MIN_VALID_TELEMETRY_VERSION})`}
                   </option>
                   {(summary?.versions ?? [])
                     .filter((v) => v !== BALANCE_VERSION)
@@ -335,6 +400,22 @@ export function AdminTelemetryPanel({
                       </option>
                     ))}
                 </select>
+
+                <label className="min-h-[34px] px-2 py-1 rounded-md bg-[#131B2A] border border-[#2C3A52] text-[11px] text-[#CBD5E1] flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={includeLegacy}
+                    onChange={(e) => {
+                      const nextLegacy = e.target.checked;
+                      setIncludeLegacy(nextLegacy);
+                      const nextVer = nextLegacy ? 'all' : versionFilter;
+                      if (nextLegacy) setVersionFilter('all');
+                      void pullEvents(nextVer, nextLegacy);
+                    }}
+                    className="accent-[#D4A048] cursor-pointer"
+                  />
+                  <span>Include legacy (&lt;{MIN_VALID_TELEMETRY_VERSION})</span>
+                </label>
 
                 <select
                   aria-label="Filter by input device class"
@@ -445,6 +526,45 @@ export function AdminTelemetryPanel({
                 </button>
               </div>
             </div>
+
+            {summary.total > 0 && (
+              <div className="rounded bg-[#111927] border border-[#22304A] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] font-mono-tabular text-[#CBD5E1]">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  <span className="text-[#9AA5B8] uppercase tracking-wider">Tiers</span>
+                  {(['S+', 'S', 'A', 'B', 'C', 'D'] as const).map((tier) => (
+                    <span key={tier} className="text-[#E2E8F0]">
+                      {tier}:{summary.tierCounts[tier] ?? 0}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span>
+                    <span className="text-[#9AA5B8]">Dark Wpn Gap: </span>
+                    {summary.darkRuns > 0 && summary.darkWpnGap !== null ? (
+                      <strong
+                        className={
+                          summary.darkWpnGap <= -8 ? 'text-amber-300' : 'text-[#F4EFE6]'
+                        }
+                      >
+                        {summary.darkAvgWpnIlvl} vs {summary.darkAvgLoadoutIlvl} (
+                        {summary.darkWpnGap >= 0 ? '+' : ''}
+                        {summary.darkWpnGap})
+                      </strong>
+                    ) : (
+                      <span className="text-[#64748B]">0 runs</span>
+                    )}
+                  </span>
+                  <span>
+                    <span className="text-[#9AA5B8]">Med Drift: </span>
+                    <strong className="text-sky-300">
+                      {summary.medianDriftRatio !== null
+                        ? `${summary.medianDriftRatio.toFixed(2)}×`
+                        : 'n/a'}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+            )}
 
             {summary.stageRows.length > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">

@@ -289,6 +289,8 @@ export function emitCastNode(
     slot.overchargeLevel = compressed ? 1 : 0;
     slot.triggers = node.triggers;
     slot.timerFired = false;
+    slot.pulseTimer = 0;
+    slot.pulsesFired = 0;
     slot.expireFired = false;
     slot.onKillProcs = 0;
     slot.lastHitEnemyId = ignoreEnemyId;
@@ -846,7 +848,7 @@ function detonateNapalmCanister(
   // Thermal Overpressure amplifies Napalm Fire Zone DPS directly (making fire zones scale with OVP!)
   const zoneThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.75 : 1;
   const zoneDps = Math.max(4, b.damage * b.zoneDpsMult * zoneThermalMult);
-  // Hand off On-Expire triggers to the lingering Fire Zone so On-Expire fires when the AoE burns out
+  // Hand off On-Expire, On-Hit, On-Crit, and Pulse Relay triggers to the lingering Fire Zone
   const deferredExpire =
     !b.isShrapnel && !b.expireFired
       ? b.triggers.filter((t) => t.event === 'onExpire')
@@ -854,6 +856,9 @@ function detonateNapalmCanister(
   if (deferredExpire.length > 0) {
     b.expireFired = true;
   }
+  const zoneHitTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onHit') : [];
+  const zoneCritTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onCrit') : [];
+  const zonePulseTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onTimer') : [];
   const evicted = spawnFireZone(
     world,
     b.x,
@@ -863,7 +868,14 @@ function detonateNapalmCanister(
     b.zoneDuration,
     b.overchargeLevel > 0,
     deferredExpire,
-    b.angle
+    b.angle,
+    {
+      hitTriggers: zoneHitTriggers,
+      critTriggers: zoneCritTriggers,
+      pulseTriggers: zonePulseTriggers,
+      critChance: b.critChance,
+      initialPulsesFired: b.pulsesFired,
+    }
   );
   if (evicted) {
     fireZoneExpireTriggers(
@@ -941,7 +953,7 @@ function deployMagnetoVortex(
   }
 
   const vortexDps = Math.max(4, b.damage * Math.max(0.5, b.vortexDpsMult));
-  // Transfer On-Expire triggers to the Gravity Well so On-Expire triggers when the Vortex AoE collapses
+  // Transfer On-Expire, On-Hit, On-Crit, and Pulse Relay triggers to the Gravity Well
   const deferredExpire =
     !b.isShrapnel && !b.expireFired
       ? b.triggers.filter((t) => t.event === 'onExpire')
@@ -949,6 +961,9 @@ function deployMagnetoVortex(
   if (deferredExpire.length > 0) {
     b.expireFired = true;
   }
+  const zoneHitTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onHit') : [];
+  const zoneCritTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onCrit') : [];
+  const zonePulseTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onTimer') : [];
   const evicted = spawnVortexZone(
     world,
     b.x,
@@ -960,7 +975,14 @@ function deployMagnetoVortex(
     b.vortexDuration,
     b.overchargeLevel > 0,
     deferredExpire,
-    b.angle
+    b.angle,
+    {
+      hitTriggers: zoneHitTriggers,
+      critTriggers: zoneCritTriggers,
+      pulseTriggers: zonePulseTriggers,
+      critChance: b.critChance,
+      initialPulsesFired: b.pulsesFired,
+    }
   );
   if (evicted) {
     fireZoneExpireTriggers(
@@ -1477,13 +1499,35 @@ export function updatePlayerBullets(
       b.vy = Math.sin(b.angle) * b.speed;
     }
 
-    // Check 0.45s Fuse Timer triggers!
-    if (!b.timerFired && b.triggers.length > 0) {
+    // Check rhythmic Pulse Relay (onTimer) triggers mid-flight (up to maxPulses per shot)
+    if (!b.isShrapnel && !b.timerFired && b.triggers.length > 0) {
+      let hasTimerTrigger = false;
+      let minInterval = 0.55;
+      let maxPulses = 3;
       for (const trig of b.triggers) {
-        if (trig.event === 'onTimer' && b.age >= trig.delay) {
-          b.timerFired = true;
-          fireTriggerPayload(world, trig, b.x, b.y, b.angle, -1);
-          spawnExplosionParticles(world, b.x, b.y, '#F5B041', 7);
+        if (trig.event === 'onTimer') {
+          hasTimerTrigger = true;
+          minInterval = Math.min(minInterval, trig.pulseIntervalSec ?? trig.delay ?? 0.55);
+          maxPulses = Math.max(maxPulses, trig.maxPulses ?? 3);
+        }
+      }
+      if (hasTimerTrigger) {
+        b.pulseTimer += dt;
+        if (b.pulseTimer >= minInterval && b.pulsesFired < maxPulses) {
+          b.pulseTimer -= minInterval;
+          b.pulsesFired += 1;
+          if (b.pulsesFired >= maxPulses) {
+            b.timerFired = true;
+          }
+          const target = findNearestEnemy(world, b.x, b.y, -1);
+          const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
+          for (const trig of b.triggers) {
+            if (trig.event === 'onTimer') {
+              fireTriggerPayload(world, trig, b.x, b.y, aimA, -1);
+            }
+          }
+          spawnBlastRing(world, b.x, b.y, 26, '#F5B041', true);
+          spawnExplosionParticles(world, b.x, b.y, '#F5B041', 6);
         }
       }
     }
@@ -1772,6 +1816,9 @@ export function updatePlayerBullets(
  * Enforces the dampened overlap formula per enemy for Napalm (100% + 30% + 15%, capped at 1.45×)
  * and smooth non-boss gravity grouping + Boss Crush Pulse (+20%) for Magneto-Snare vortices.
  */
+const ZONE_TRIGGER_PROC_COEFF = 0.22;
+const ZONE_TRIGGER_ICD_SEC = 0.45;
+
 export function updateFireZonesAndStatus(
   world: EngineWorldState,
   dt: number,
@@ -1782,8 +1829,14 @@ export function updateFireZonesAndStatus(
     const z = world.fireZones[i];
     if (!z.active) continue;
     z.age += dt;
+    if (z.hitIcdRemaining > 0) {
+      z.hitIcdRemaining = Math.max(0, z.hitIcdRemaining - dt);
+    }
     if (z.age >= z.duration) {
       z.active = false;
+      z.hitTriggers = [];
+      z.critTriggers = [];
+      z.pulseTriggers = [];
       if (z.expireTriggers.length > 0) {
         const pending = z.expireTriggers;
         z.expireTriggers = [];
@@ -1800,6 +1853,27 @@ export function updateFireZonesAndStatus(
       continue;
     }
     anyActiveZone = true;
+
+    // Pulse Relay ticking inside active Napalm Fire Zones
+    if (z.pulseTriggers.length > 0) {
+      const firstTrig = z.pulseTriggers[0];
+      const maxPulses = firstTrig.maxPulses ?? 3;
+      const interval = firstTrig.zonePulseIntervalSec ?? 0.75;
+      if (z.pulsesFired < maxPulses) {
+        z.pulseTimer += dt;
+        if (z.pulseTimer >= interval) {
+          z.pulseTimer -= interval;
+          z.pulsesFired += 1;
+          const target = findNearestEnemy(world, z.x, z.y, -1);
+          const aimA = target ? Math.atan2(target.y - z.y, target.x - z.x) : z.expireAimAngle;
+          for (const trig of z.pulseTriggers) {
+            fireTriggerPayload(world, trig, z.x, z.y, aimA, -1);
+          }
+          spawnBlastRing(world, z.x, z.y, z.radius * 0.52, '#F5B041', true);
+          spawnExplosionParticles(world, z.x, z.y, '#F5B041', 5);
+        }
+      }
+    }
 
     // Occasional quiet rising ember spark inside zone
     if (Math.random() < dt * 4.5) {
@@ -1825,8 +1899,14 @@ export function updateFireZonesAndStatus(
     const vz = world.vortexZones[i];
     if (!vz.active) continue;
     vz.age += dt;
+    if (vz.hitIcdRemaining > 0) {
+      vz.hitIcdRemaining = Math.max(0, vz.hitIcdRemaining - dt);
+    }
     if (vz.age >= vz.duration) {
       vz.active = false;
+      vz.hitTriggers = [];
+      vz.critTriggers = [];
+      vz.pulseTriggers = [];
       if (vz.expireTriggers.length > 0) {
         const pending = vz.expireTriggers;
         vz.expireTriggers = [];
@@ -1843,6 +1923,27 @@ export function updateFireZonesAndStatus(
       continue;
     }
     anyActiveVortex = true;
+
+    // Pulse Relay ticking inside active Magneto-Snare Vortex Zones
+    if (vz.pulseTriggers.length > 0) {
+      const firstTrig = vz.pulseTriggers[0];
+      const maxPulses = firstTrig.maxPulses ?? 3;
+      const interval = firstTrig.zonePulseIntervalSec ?? 0.75;
+      if (vz.pulsesFired < maxPulses) {
+        vz.pulseTimer += dt;
+        if (vz.pulseTimer >= interval) {
+          vz.pulseTimer -= interval;
+          vz.pulsesFired += 1;
+          const target = findNearestEnemy(world, vz.x, vz.y, -1);
+          const aimA = target ? Math.atan2(target.y - vz.y, target.x - vz.x) : vz.expireAimAngle;
+          for (const trig of vz.pulseTriggers) {
+            fireTriggerPayload(world, trig, vz.x, vz.y, aimA, -1);
+          }
+          spawnBlastRing(world, vz.x, vz.y, vz.radius * 0.56, '#7DD3FC', true);
+          spawnExplosionParticles(world, vz.x, vz.y, '#7DD3FC', 5);
+        }
+      }
+    }
 
     // Subtle inward magnetic coil spark
     if (Math.random() < dt * 5) {
@@ -1904,6 +2005,7 @@ export function updateFireZonesAndStatus(
       let top1 = 0;
       let top2 = 0;
       let top3 = 0;
+      let procZone: (typeof world.vortexZones)[number] | null = null;
       for (let vi = 0; vi < MAX_VORTEX_ZONES; vi += 1) {
         const vz = world.vortexZones[vi];
         if (!vz.active) continue;
@@ -1911,6 +2013,13 @@ export function updateFireZonesAndStatus(
         const dy = e.y - vz.y;
         const hitR = vz.radius + e.radius * 0.55;
         if (dx * dx + dy * dy <= hitR * hitR) {
+          if (
+            !procZone &&
+            vz.hitIcdRemaining <= 0 &&
+            (vz.hitTriggers.length > 0 || vz.critTriggers.length > 0)
+          ) {
+            procZone = vz;
+          }
           const isActBoss =
             e.kind === 'boss_zeppelin' ||
             e.kind === 'boss_arachne' ||
@@ -1939,6 +2048,24 @@ export function updateFireZonesAndStatus(
         const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
         dealEnemyDamage(world, e, tickDmg, 'vortex', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
+
+        if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF) {
+          procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
+          const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
+          for (const trig of procZone.hitTriggers) {
+            fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+          }
+          if (
+            procZone.critTriggers.length > 0 &&
+            procZone.critChance > 0 &&
+            Math.random() < procZone.critChance
+          ) {
+            for (const trig of procZone.critTriggers) {
+              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+            }
+          }
+        }
+
         if (e.hp <= 0) {
           onEnemyDeath(e);
         }
@@ -2029,6 +2156,7 @@ export function updateFireZonesAndStatus(
         let top1 = 0;
         let top2 = 0;
         let top3 = 0;
+        let procZone: (typeof world.fireZones)[number] | null = null;
 
         for (let zi = 0; zi < MAX_FIRE_ZONES; zi += 1) {
           const z = world.fireZones[zi];
@@ -2037,6 +2165,13 @@ export function updateFireZonesAndStatus(
           const dy = e.y - z.y;
           const hitR = z.radius + e.radius * 0.6;
           if (dx * dx + dy * dy <= hitR * hitR) {
+            if (
+              !procZone &&
+              z.hitIcdRemaining <= 0 &&
+              (z.hitTriggers.length > 0 || z.critTriggers.length > 0)
+            ) {
+              procZone = z;
+            }
             const d = z.dps;
             if (d >= top1) {
               top3 = top2;
@@ -2059,6 +2194,24 @@ export function updateFireZonesAndStatus(
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
           dealEnemyDamage(world, e, zoneDmg, 'napalm', 0, 'dotZone', false);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
+
+          if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF) {
+            procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
+            const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
+            for (const trig of procZone.hitTriggers) {
+              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+            }
+            if (
+              procZone.critTriggers.length > 0 &&
+              procZone.critChance > 0 &&
+              Math.random() < procZone.critChance
+            ) {
+              for (const trig of procZone.critTriggers) {
+                fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+              }
+            }
+          }
+
           if (e.hp <= 0) {
             onEnemyDeath(e);
           }

@@ -1132,6 +1132,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
           const dist = Math.hypot(world.player.x - z.x, world.player.y - z.y);
           if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.65) {
             const waveLv =
+              world.activeBounty?.scaling.enemyAttackLevel ??
               world.activeBounty?.scaling.enemyLevel ??
               world.activeStage?.areaLevel ??
               getEnemyLevel(world.wave, false, false);

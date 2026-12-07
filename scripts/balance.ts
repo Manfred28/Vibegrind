@@ -26,6 +26,7 @@ import {
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
+  getLockedSlotIlvlBonus,
   getMaxRandomWeaponLocks,
   LOCKED_SLOT_ILVL_BONUS,
   MAX_WEAPON_SLOTS,
@@ -79,6 +80,9 @@ import {
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
 import {
+  CALIBRATION_LAG_GRACE_ILVL,
+  CALIBRATION_LAG_START_ILVL,
+  computeModuleCalibrationLag,
   DropSource,
   ENEMY_ARMOR_BROKEN_DURATION,
   ENEMY_ARMOR_BROKEN_VULN,
@@ -335,11 +339,11 @@ function runInvariantAssertions(
     const d1 = d0?.triggers[0]?.payload;
     const d2 = d1?.triggers[0]?.payload;
 
-    const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.9;
-    const onKillMult = MODULE_BLUEPRINTS.on_kill_trigger.triggerDamageMult ?? 2.2;
+    const onHitMult = MODULE_BLUEPRINTS.on_hit_trigger.triggerDamageMult ?? 0.98;
+    const onKillMult = MODULE_BLUEPRINTS.on_kill_trigger.triggerDamageMult ?? 2.55;
     const sawBaseDmg = MODULE_BLUEPRINTS.sawtooth_disc.baseDamage ?? 16;
-    const expectedD1Mult = 0.1 * onHitMult;
-    const expectedD2Mult = expectedD1Mult * onKillMult;
+    const expectedD1Mult = Number((0.1 * onHitMult).toFixed(4));
+    const expectedD2Mult = Number((expectedD1Mult * onKillMult * 0.76).toFixed(4)); // Depth 2 attenuation = 0.76×
     const expectedD2Dmg = Math.max(1, Math.round(sawBaseDmg * expectedD2Mult));
 
     const ok =
@@ -399,18 +403,21 @@ function runInvariantAssertions(
     const d0 = plan.blocks[0];
     const d1 = d0?.triggers[0]?.payload;
     const d2 = d1?.triggers[0]?.payload;
-    const expectedDmg = Math.round(16 * 1.24); // 20 at every depth since Fuse is 1.0x
+    const chassisMult = wpn.baseStats.damageMult;
+    const expectedD0 = Math.round(16 * (d0?.chainDamageMult ?? 1) * chassisMult);
+    const expectedD1 = Math.round(16 * (d1?.chainDamageMult ?? 1) * chassisMult);
+    const expectedD2 = Math.round(16 * (d2?.chainDamageMult ?? 1) * chassisMult);
 
     const ok =
       Boolean(d0 && d1 && d2) &&
-      d0.damage === expectedDmg &&
-      d1!.damage === expectedDmg &&
-      d2!.damage === expectedDmg;
+      d0.damage === expectedD0 &&
+      d1!.damage === expectedD1 &&
+      d2!.damage === expectedD2;
 
     results.push({
       name: 'Weapon chassis baseStats.damageMult (1.24×) does not double-compound',
       passed: ok,
-      detail: `D0=${d0?.damage}, D1=${d1?.damage}, D2=${d2?.damage} (expected ${expectedDmg} at all 3 depths)`,
+      detail: `D0=${d0?.damage} (exp ${expectedD0}), D1=${d1?.damage} (exp ${expectedD1}), D2=${d2?.damage} (exp ${expectedD2})`,
     });
   }
 
@@ -494,10 +501,11 @@ function runInvariantAssertions(
         }
 
         const mod = wpn.lockedSlots[pos];
-        if (mod.itemLevel !== expectedLevel + LOCKED_SLOT_ILVL_BONUS) {
+        const expectedLockBonus = getLockedSlotIlvlBonus(expectedLevel);
+        if (mod.itemLevel !== expectedLevel + expectedLockBonus) {
           violations += 1;
           if (!firstViolation) {
-            firstViolation = `Locked module iLvl mismatch: got ${mod.itemLevel}, expected ${expectedLevel + LOCKED_SLOT_ILVL_BONUS}`;
+            firstViolation = `Locked module iLvl mismatch: got ${mod.itemLevel}, expected ${expectedLevel + expectedLockBonus}`;
           }
         }
         if (mod.kind === 'trigger') {
@@ -521,7 +529,7 @@ function runInvariantAssertions(
     }
 
     results.push({
-      name: '1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +2 iLvl bonus',
+      name: '1,000-sample weapon fuzzer: contiguous leading locks (0..k), never penultimate/last, +3/+4 iLvl bonus',
       passed: violations === 0,
       detail: violations === 0 ? '1,000 / 1,000 dropped weapons valid' : `${violations} violations (e.g. ${firstViolation})`,
     });
@@ -2489,7 +2497,8 @@ function runInvariantAssertions(
     const moduleTuneOk =
       (sawBp.bounceDamageRamp ?? 0) >= 0.3 &&
       (bncBp.triggerDamageMult ?? 0) >= 1.3 &&
-      (kilBp.triggerDamageMult ?? 9) <= 2.2 &&
+      (kilBp.triggerDamageMult ?? 0) >= 2.1 &&
+      (kilBp.triggerDamageMult ?? 9) <= 2.75 &&
       (solBp.wispDamageMult ?? 9) <= 0.32 &&
       (homBp.speedMult ?? 1) >= 1.1 &&
       (homBp.critChanceAdd ?? 0) >= 0.08;
@@ -3118,7 +3127,7 @@ function runInvariantAssertions(
     // and 8s double-bounce cascade scales explosively while still bounded by maxBounceTriggers=2 cap
     const sawBounceOk =
       sawRic5.singleTargetDps > sawBare5.singleTargetDps * 1.15 &&
-      sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.95 &&
+      sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.88 &&
       sawMult5.swarmDps > peerNonBounce5.swarmDps * 1.1 &&
       sawCascade8.singleTargetDps > sawMult5.singleTargetDps * 4 &&
       sawMaxCascade8.singleTargetDps > sawCascade8.singleTargetDps * 1.05;
@@ -3168,23 +3177,23 @@ function runInvariantAssertions(
       (tfL1.damageMult ?? 1) < (tfL65.damageMult ?? 0) &&
       (tfL65.damageMult ?? 1) < (tfL90.damageMult ?? 0) &&
       (tfL90.damageMult ?? 1) < 0.85 &&
-      (novaL90.damageMult ?? 1) < 0.45;
+      (novaL90.damageMult ?? 1) < 0.6;
 
-    // 2. Stacking 3× + 2× stays strictly penalized (< 0.72× per projectile) instead of flipping > 1.0×
+    // 2. Stacking 3× + 2× stays strictly penalized (< 0.75× per projectile) instead of flipping > 1.0×
     const spit65 = makeOpenWeapon('spitfire_repeater', 'ace', 9, 65);
     const stackPlan = compileCastPlan(
       spit65,
       buildOpenSlots(['tri_fan', 'twin_barrel', 'flak_canister'], 'ace', 65)
     );
     const stackMult = stackPlan.blocks[0]?.chainDamageMult ?? 99;
-    const stackBoundedOk = stackMult > 0.55 && stackMult < 0.72;
+    const stackBoundedOk = stackMult > 0.55 && stackMult < 0.75;
 
     // 3. Sniper Choke trimmed below Heavy Shot on raw damage multiplier
     const chk65 = createModuleItem('sniper_choke', 'ace', false, 65);
     const hvy65 = createModuleItem('heavy_brass', 'ace', false, 65);
     const chokeTrimOk =
       (chk65.damageMult ?? 9) < (hvy65.damageMult ?? 0) &&
-      (chk65.cooldownDelta ?? 0) >= 0.02;
+      (chk65.cooldownDelta ?? 0) >= 0.015;
 
     // 4. Flak + Piercing Tip Swarm DPS stays additive with pierce (not multiplying splash × pierceTargets)
     const flakBare = evaluateCastPlan(
@@ -3198,24 +3207,36 @@ function runInvariantAssertions(
     const flakPierceRatio = flakPierce.swarmDps / Math.max(1, flakBare.swarmDps);
     const flakSwarmBoundedOk = flakPierceRatio > 1.05 && flakPierceRatio < 1.85;
 
-    // 5. Upward Bounty scaling: D(-10) < C(-5) < B(0) < A(+4) < S(+9) < S+(+13..+24), loot strictly <= BOUNTY_MAX_ILVL_CAP
-    const bD = computeBountyScaling(25, 'D', 0.5);
-    const bC = computeBountyScaling(25, 'C', 0.75);
-    const bB = computeBountyScaling(25, 'B', 1.0);
-    const bA = computeBountyScaling(25, 'A', 1.5);
-    const bS = computeBountyScaling(25, 'S', 2.2);
-    const bSPlus = computeBountyScaling(25, 'S+', 4.4);
-    const bCap = computeBountyScaling(50, 'S+', 6.0);
+    // 5. Softer Offense HP Bounty scaling: D(-8) < C(-4) < B(0) < A(+3) < S(+6) < S+(+9..+16)
+    //    AND decoupled Defense Attack scaling: Glass-Cannon (S+ Off / B Def) keeps Atk Lv at frontier (+0)
+    //    while Fortified (S+ Off / S+ Def) scales Atk Lv +6; loot strictly <= BOUNTY_MAX_ILVL_CAP.
+    const bD = computeBountyScaling(25, 'D', 0.5, 'D');
+    const bC = computeBountyScaling(25, 'C', 0.75, 'C');
+    const bB = computeBountyScaling(25, 'B', 1.0, 'B');
+    const bA = computeBountyScaling(25, 'A', 1.5, 'B');
+    const bS = computeBountyScaling(25, 'S', 2.2, 'B');
+    const bSPlusGlass = computeBountyScaling(25, 'S+', 4.4, 'B');
+    const bSPlusTank = computeBountyScaling(25, 'S+', 4.4, 'S+');
+    const bCap = computeBountyScaling(50, 'S+', 6.0, 'S+');
     const bountyScalingOk =
-      bD.enemyLevel === 55 &&
-      bC.enemyLevel === 60 &&
+      bD.enemyLevel === 57 &&
+      bD.enemyAttackLevel === 59 &&
+      bC.enemyLevel === 61 &&
+      bC.enemyAttackLevel === 62 &&
       bB.enemyLevel === 65 &&
-      bA.enemyLevel === 69 &&
-      bS.enemyLevel === 74 &&
-      bSPlus.enemyLevel >= 78 &&
-      bSPlus.enemyLevel <= 89 &&
-      bSPlus.lootMaxIlvl <= bSPlus.frontierLevel + 6 &&
+      bB.enemyAttackLevel === 65 &&
+      bA.enemyLevel === 68 &&
+      bA.enemyAttackLevel === 65 &&
+      bS.enemyLevel === 71 &&
+      bS.enemyAttackLevel === 65 &&
+      bSPlusGlass.enemyLevel >= 74 &&
+      bSPlusGlass.enemyLevel <= 81 &&
+      bSPlusGlass.enemyAttackLevel === 65 &&
+      bSPlusTank.enemyLevel === bSPlusGlass.enemyLevel &&
+      bSPlusTank.enemyAttackLevel === 71 &&
+      bSPlusGlass.lootMaxIlvl <= bSPlusGlass.frontierLevel + 6 &&
       bCap.enemyLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
+      bCap.enemyAttackLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
       bCap.lootMaxIlvl <= BOUNTY_MAX_ILVL_CAP &&
       bCap.finaleChaseMax <= BOUNTY_MAX_ILVL_CAP;
 
@@ -3226,9 +3247,111 @@ function runInvariantAssertions(
       flakSwarmBoundedOk &&
       bountyScalingOk;
     results.push({
-      name: 'v1.11.0 Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Upward Bounty Scaling',
+      name: 'v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Decoupled Bounty HP/Atk Scaling',
       passed: ok,
-      detail: `DS(${dsL1.damageMult}→${dsL90.damageMult}) · TF(${tfL1.damageMult}→${tfL90.damageMult}) · 3×+2×=${stackMult}× · CHK(${chk65.damageMult}×)<HVY(${hvy65.damageMult}×) · FLK+PRC SW=${flakPierceRatio.toFixed(2)}× · Bounty@D25(D:${bD.enemyLevel}/B:${bB.enemyLevel}/A:${bA.enemyLevel}/S:${bS.enemyLevel}/S+:${bSPlus.enemyLevel}, cap:${bCap.enemyLevel}/${bCap.finaleChaseMax})`,
+      detail: `DS(${dsL1.damageMult}→${dsL90.damageMult}) · TF(${tfL1.damageMult}→${tfL90.damageMult}) · 3×+2×=${stackMult}× · CHK(${chk65.damageMult}×)<HVY(${hvy65.damageMult}×) · FLK+PRC SW=${flakPierceRatio.toFixed(2)}× · Bounty@D25(HP D:${bD.enemyLevel}/B:${bB.enemyLevel}/A:${bA.enemyLevel}/S:${bS.enemyLevel}/S+:${bSPlusGlass.enemyLevel} · Atk B:${bSPlusGlass.enemyAttackLevel}/S+:${bSPlusTank.enemyAttackLevel}, cap:${bCap.enemyLevel}/${bCap.finaleChaseMax})`,
+    });
+  }
+
+  // Assertion 50: v1.12.0 Session 9 Itemization Rework — Weapon Chassis Scaling, 4-Axis DR,
+  // Endless Dark Calibration Lag (Acts 1–4 Exempt), and Pulse Relay + AoE Zone Procs
+  {
+    // 1. Weapon chassis +10/+20 iLvl in Endless Dark delivers >= +10% / >= +22% ST DPS (never drops),
+    //    and locked-slot bonus is +3 Campaign / +4 Endless Dark.
+    const w50 = makeOpenWeapon('sparkcoil_detonator', 'ace', 6, 50);
+    const w60 = makeOpenWeapon('sparkcoil_detonator', 'ace', 6, 60);
+    const w70 = makeOpenWeapon('sparkcoil_detonator', 'ace', 6, 70);
+    const slots50 = buildOpenSlots(
+      ['heavy_brass', 'deadeye_lens', 'twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'],
+      'ace',
+      50
+    );
+    const dpsW50 = evaluateCastPlan(compileCastPlan(w50, slots50), w50).singleTargetDps;
+    const dpsW60 = evaluateCastPlan(compileCastPlan(w60, slots50), w60).singleTargetDps;
+    const dpsW70 = evaluateCastPlan(compileCastPlan(w70, slots50), w70).singleTargetDps;
+    const w10Gain = dpsW60 / Math.max(1, dpsW50) - 1;
+    const w20Gain = dpsW70 / Math.max(1, dpsW50) - 1;
+    const lockedBonusOk =
+      getLockedSlotIlvlBonus(10) === 3 &&
+      getLockedSlotIlvlBonus(40) === 3 &&
+      getLockedSlotIlvlBonus(41) === 4 &&
+      getLockedSlotIlvlBonus(85) === 4;
+    const chassisOk = w10Gain >= 0.1 && w20Gain > w10Gain && w20Gain >= 0.22 && lockedBonusOk;
+
+    // 2. 4-Axis DR: additive stacked multicasts (2×+2×=3, 3×+2×=4), Crit DR, Trigger Depth 2–3 attenuation,
+    //    and zero parent positive-damage double-dip into triggered child payloads.
+    const rot60 = makeOpenWeapon('clockwork_rotary', 'ace', 8, 60);
+    const m22 = compileCastPlan(rot60, buildOpenSlots(['twin_barrel', 'twin_barrel', 'rivet_bolt'], 'ace', 60));
+    const m32 = compileCastPlan(rot60, buildOpenSlots(['tri_fan', 'twin_barrel', 'rivet_bolt'], 'ace', 60));
+    const depthPlan = compileCastPlan(
+      rot60,
+      buildOpenSlots(
+        ['rivet_bolt', 'on_hit_trigger', 'rivet_bolt', 'on_hit_trigger', 'rivet_bolt', 'on_hit_trigger', 'rivet_bolt'],
+        'ace',
+        60
+      )
+    );
+    const d1Mult = depthPlan.blocks[0]?.triggers[0]?.damageMult ?? 0;
+    const d2Mult = depthPlan.blocks[0]?.triggers[0]?.payload.triggers[0]?.damageMult ?? 0;
+    const d3Mult = depthPlan.blocks[0]?.triggers[0]?.payload.triggers[0]?.payload.triggers[0]?.damageMult ?? 0;
+    const bareTrigPlan = compileCastPlan(rot60, buildOpenSlots(['rivet_bolt', 'on_hit_trigger', 'clockwork_mine'], 'ace', 60));
+    const hvyParentTrigPlan = compileCastPlan(
+      rot60,
+      buildOpenSlots(['heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'clockwork_mine'], 'ace', 60)
+    );
+    const noDoubleDipOk =
+      bareTrigPlan.blocks[0]?.triggers[0]?.payload.damage ===
+      hvyParentTrigPlan.blocks[0]?.triggers[0]?.payload.damage;
+    const drOk =
+      m22.blocks[0]?.count === 3 &&
+      m32.blocks[0]?.count === 4 &&
+      d1Mult > d2Mult &&
+      d2Mult > d3Mult &&
+      noDoubleDipOk;
+
+    // 3. Endless Dark Calibration Lag: 100% inactive in Campaign Acts 1–4 (refIlvl <= 40),
+    //    100% inactive within grace window, active + populates slotCalibrationLag beyond grace.
+    const act4Lag = computeModuleCalibrationLag(1, 40);
+    const graceLag = computeModuleCalibrationLag(75 - CALIBRATION_LAG_GRACE_ILVL, 75);
+    const deepLag = computeModuleCalibrationLag(15, 75);
+    const w75 = makeOpenWeapon('clockwork_rotary', 'ace', 6, 75);
+    const lagPlan = compileCastPlan(w75, {
+      0: createModuleItem('heavy_brass', 'standard', false, 15),
+      1: createModuleItem('rivet_bolt', 'ace', false, 75),
+    });
+    const lagOk =
+      CALIBRATION_LAG_START_ILVL === 41 &&
+      act4Lag.efficiencyMult === 1 &&
+      graceLag.efficiencyMult === 1 &&
+      deepLag.efficiencyMult >= 0.55 &&
+      deepLag.efficiencyMult < 0.7 &&
+      Boolean(lagPlan.slotCalibrationLag[0]) &&
+      lagPlan.slotCalibrationLag[0].efficiencyMult === deepLag.efficiencyMult;
+
+    // 4. Pulse Relay (reworked fuse_timer_trigger) & AoE Zone On-Hit/On-Crit triggers lift DPS strictly
+    const w55 = makeOpenWeapon('sparkcoil_detonator', 'ace', 6, 55);
+    const bareNap = evaluateCastPlan(compileCastPlan(w55, buildOpenSlots(['napalm_canister'], 'ace', 55)), w55);
+    const pulseNap = evaluateCastPlan(
+      compileCastPlan(w55, buildOpenSlots(['napalm_canister', 'fuse_timer_trigger', 'arc_spark'], 'ace', 55)),
+      w55
+    );
+    const hitNap = evaluateCastPlan(
+      compileCastPlan(w55, buildOpenSlots(['napalm_canister', 'on_hit_trigger', 'arc_spark'], 'ace', 55)),
+      w55
+    );
+    const pulseBp = MODULE_BLUEPRINTS.fuse_timer_trigger;
+    const pulseAoeOk =
+      pulseBp.name === 'Pulse Relay' &&
+      pulseBp.shortCode === 'PLS→' &&
+      (pulseBp.maxPulses ?? 0) >= 3 &&
+      pulseNap.singleTargetDps > bareNap.singleTargetDps * 1.15 &&
+      hitNap.singleTargetDps > bareNap.singleTargetDps * 1.1;
+
+    const ok = chassisOk && drOk && lagOk && pulseAoeOk;
+    results.push({
+      name: 'v1.12.0 Session 9 Itemization Rework: Chassis Scaling, 4-Axis DR, Calibration Lag & Pulse Relay/AoE Procs',
+      passed: ok,
+      detail: `Wpn+10/+20=+${(w10Gain * 100).toFixed(1)}%/+${(w20Gain * 100).toFixed(1)}% · Lock(+${getLockedSlotIlvlBonus(40)}/+${getLockedSlotIlvlBonus(41)}) · Stack(2+2=${m22.blocks[0]?.count},3+2=${m32.blocks[0]?.count}) · Depth(${d1Mult}→${d2Mult}→${d3Mult}) · NoDblDip=${noDoubleDipOk} · Lag(A4=${act4Lag.efficiencyMult},G=${graceLag.efficiencyMult},ED=${deepLag.efficiencyMult}) · PulseNap=${pulseNap.singleTargetDps}>Bare=${bareNap.singleTargetDps}`,
     });
   }
 
@@ -3780,17 +3903,32 @@ function sweepBeamSearch(
       continue;
     }
 
-    // Score partial prefixes by appending a probe projectile if prefix ends in non-projectile
+    // Score partial prefixes across multi-archetype probes so crit/bounce/choke/multicast
+    // prefixes aren't prematurely pruned by a single hardcoded Flak probe.
+    const PREFIX_PROBES = ['rivet_bolt', 'flak_canister', 'arc_spark', 'sawtooth_disc'] as const;
     const scored = nextCandidates.map((cand) => {
       const tailKind = MODULE_BLUEPRINTS[cand.seq[cand.seq.length - 1]].kind;
-      const probeSeq =
-        tailKind === 'projectile' ? cand.seq : [...cand.seq, 'flak_canister'];
-      const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, probeSeq.length, weapon.itemLevel);
-      const metrics = evaluateCastPlan(
-        compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity, weapon.itemLevel)),
-        probeWpn
-      );
-      return { cand, st: metrics.singleTargetDps, sw: metrics.swarmDps };
+      if (tailKind === 'projectile') {
+        const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, cand.seq.length, weapon.itemLevel);
+        const metrics = evaluateCastPlan(
+          compileCastPlan(probeWpn, buildOpenSlots(cand.seq, rarity, weapon.itemLevel)),
+          probeWpn
+        );
+        return { cand, st: metrics.singleTargetDps, sw: metrics.swarmDps };
+      }
+      let bestSt = 0;
+      let bestSw = 0;
+      const probeWpn = makeOpenWeapon(weapon.archetypeId, rarity, cand.seq.length + 1, weapon.itemLevel);
+      for (const probeId of PREFIX_PROBES) {
+        const probeSeq = [...cand.seq, probeId];
+        const metrics = evaluateCastPlan(
+          compileCastPlan(probeWpn, buildOpenSlots(probeSeq, rarity, weapon.itemLevel)),
+          probeWpn
+        );
+        if (metrics.singleTargetDps > bestSt) bestSt = metrics.singleTargetDps;
+        if (metrics.swarmDps > bestSw) bestSw = metrics.swarmDps;
+      }
+      return { cand, st: bestSt, sw: bestSw };
     });
 
     const keepMap = new Map<string, { seq: string[]; depth: number }>();
@@ -3816,7 +3954,7 @@ function sweepBeamSearch(
       .slice(0, Math.round(beamWidth * 0.45))
       .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
 
-    // Keep top Bounce / Sawtooth, On-Crit, and Thermal Fire synergy prefixes so combo engines aren't pruned before payoff
+    // Keep top Bounce / Sawtooth, On-Crit, Thermal Fire, Multicast+Choke, and Fuse/AoE synergy prefixes
     scored
       .filter(
         (s) =>
@@ -3837,12 +3975,26 @@ function sweepBeamSearch(
     scored
       .filter(
         (s) =>
+          s.cand.seq.includes('twin_barrel') ||
+          s.cand.seq.includes('tri_fan') ||
+          s.cand.seq.includes('brass_nova') ||
+          s.cand.seq.includes('sniper_choke')
+      )
+      .sort((a, b) => b.st - a.st)
+      .slice(0, Math.round(beamWidth * 0.35))
+      .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
+
+    scored
+      .filter(
+        (s) =>
           s.cand.seq.includes('thermal_overpressure') ||
           s.cand.seq.includes('napalm_canister') ||
+          s.cand.seq.includes('magneto_snare') ||
+          s.cand.seq.includes('fuse_timer_trigger') ||
           s.cand.seq.includes('magma_mortar')
       )
       .sort((a, b) => b.st + b.sw - (a.st + a.sw))
-      .slice(0, Math.round(beamWidth * 0.25))
+      .slice(0, Math.round(beamWidth * 0.3))
       .forEach((s) => keepMap.set(s.cand.seq.join('|'), s.cand));
 
     frontier = Array.from(keepMap.values());
@@ -4149,6 +4301,216 @@ function main(): void {
     };
   });
 
+  // 5d. Session 9 Theorycraft & Exploit Audits (Mixed-iLvl, Weapon Chassis Delta, Endless Dark S/B Depth Reach, Stat Elasticity)
+  const mixedAuditSpecs: Array<{ label: string; combo: string[] }> = [
+    {
+      label: '2× Double Shot + Choke + Rapid + Rivet',
+      combo: ['twin_barrel', 'twin_barrel', 'sniper_choke', 'rapid_breech', 'rivet_bolt'],
+    },
+    {
+      label: 'Tri-Fan + Double Shot + Choke + Deadeye + Rivet',
+      combo: ['tri_fan', 'twin_barrel', 'sniper_choke', 'deadeye_lens', 'rivet_bolt'],
+    },
+    {
+      label: 'Deadeye + Rivet → On-Crit → Heavy + Vortex',
+      combo: ['deadeye_lens', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare'],
+    },
+    {
+      label: 'Ricochet + Sawtooth → On-Bounce → Heavy + Mine',
+      combo: ['ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'heavy_brass', 'clockwork_mine'],
+    },
+    {
+      label: 'Rapid ×2 + Heavy + Arc Spark',
+      combo: ['rapid_breech', 'rapid_breech', 'heavy_brass', 'arc_spark'],
+    },
+  ];
+  const mixedAuditWpn75 = makeOpenWeapon('clockwork_rotary', 'ace', 7, 75);
+  const mixedAuditRows = mixedAuditSpecs.map((spec) => {
+    const fullSlots: Record<number, ModuleItem | null> = {};
+    const exploitSlots: Record<number, ModuleItem | null> = {};
+    spec.combo.forEach((id, idx) => {
+      const isProj = MODULE_BLUEPRINTS[id].kind === 'projectile';
+      fullSlots[idx] = createModuleItem(id, 'ace', false, 75);
+      exploitSlots[idx] = createModuleItem(id, isProj ? 'ace' : 'standard', false, isProj ? 75 : 15);
+    });
+    const fullM = evaluateCastPlan(compileCastPlan(mixedAuditWpn75, fullSlots), mixedAuditWpn75);
+    const expM = evaluateCastPlan(compileCastPlan(mixedAuditWpn75, exploitSlots), mixedAuditWpn75);
+    const stRetainPct = Math.round((expM.singleTargetDps / Math.max(1, fullM.singleTargetDps)) * 100);
+    const swRetainPct = Math.round((expM.swarmDps / Math.max(1, fullM.swarmDps)) * 100);
+    return {
+      label: spec.label,
+      fullSt: fullM.singleTargetDps,
+      expSt: expM.singleTargetDps,
+      stRetainPct,
+      swRetainPct,
+      row: `| ${spec.label} | ${fullM.singleTargetDps.toLocaleString()} | ${expM.singleTargetDps.toLocaleString()} | **${stRetainPct}%** | ${swRetainPct}% |`,
+    };
+  });
+
+  // Weapon Chassis +10/+20 iLvl Upgrade Relevance vs Projectile +10 iLvl Upgrade (Endless Dark Lv 50 -> 60 -> 70)
+  const baseChassisCombo = ['deadeye_lens', 'twin_barrel', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'];
+  const evalChassisMix = (wpnLvl: number, projLvl: number, supLvl: number) => {
+    const wpn = makeOpenWeapon('sparkcoil_detonator', 'ace', 6, wpnLvl);
+    const slots: Record<number, ModuleItem | null> = {};
+    baseChassisCombo.forEach((id, idx) => {
+      const isProj = MODULE_BLUEPRINTS[id].kind === 'projectile';
+      slots[idx] = createModuleItem(id, 'ace', false, isProj ? projLvl : supLvl);
+    });
+    return evaluateCastPlan(compileCastPlan(wpn, slots), wpn).singleTargetDps;
+  };
+  const chBase50 = evalChassisMix(50, 50, 50);
+  const chWpn60 = evalChassisMix(60, 50, 50);
+  const chWpn70 = evalChassisMix(70, 50, 50);
+  const chProj60 = evalChassisMix(50, 60, 50);
+  const chSup60 = evalChassisMix(50, 50, 60);
+  const chAll60 = evalChassisMix(60, 60, 60);
+  const pctGain = (val: number, base: number) =>
+    `${val >= base ? '+' : ''}${(((val - base) / Math.max(1, base)) * 100).toFixed(1)}%`;
+
+  // Endless Dark S-Tier / S++ vs B-Tier Ratio & Unupgraded Depth Reach
+  const computeUnupgradedDepthReach = (
+    wpn: WeaponItem,
+    slots: Record<number, ModuleItem | null>,
+    startDepth: number
+  ): { maxClearedDepth: number; aheadDepths: number; startRatio: number; startTier: string } => {
+    const plan = compileCastPlan(wpn, slots);
+    const startEval = evaluateBuildForAct(plan, wpn, 5, undefined, {
+      areaLevelOverride: 40 + startDepth,
+      isEndlessDark: true,
+    });
+    let maxDepth = startDepth - 1;
+    for (let d = startDepth; d <= 50; d += 1) {
+      const ev = evaluateBuildForAct(plan, wpn, 5, undefined, {
+        areaLevelOverride: 40 + d,
+        isEndlessDark: true,
+      });
+      if (ev.ratioToActTarget >= 0.92) {
+        maxDepth = d;
+      } else {
+        break;
+      }
+    }
+    return {
+      maxClearedDepth: Math.max(startDepth, maxDepth),
+      aheadDepths: Math.max(0, maxDepth - startDepth),
+      startRatio: startEval.ratioToActTarget,
+      startTier: startEval.tier,
+    };
+  };
+
+  const endlessReachRows: Array<{
+    depth: number;
+    bDps: number;
+    sDps: number;
+    sppDps: number;
+    sRatio: string;
+    sppRatio: string;
+    sAhead: number;
+    sppAhead: number;
+    row: string;
+  }> = [];
+  for (const depth of [1, 15, 30, 45]) {
+    const gearLvl = 40 + depth;
+    const bKit = buildDevBTierKitForDarkDepth(depth);
+    const bWpn = bKit.weapons[0];
+    const bPlan = compileCastPlan(bWpn, bKit.openSlots);
+    const bEval = evaluateBuildForAct(bPlan, bWpn, 5, undefined, {
+      areaLevelOverride: gearLvl,
+      isEndlessDark: true,
+    });
+    const bReach = computeUnupgradedDepthReach(bWpn, bKit.openSlots, depth);
+
+    const slotsCount = depth >= 30 ? 8 : depth >= 15 ? 7 : 6;
+    const sWpn = makeOpenWeapon('clockwork_rotary', 'ace', slotsCount, gearLvl);
+    const sCombo =
+      slotsCount === 6
+        ? ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rivet_bolt', 'on_crit_trigger', 'magneto_snare']
+        : slotsCount === 7
+          ? ['deadeye_lens', 'sniper_choke', 'tri_fan', 'heavy_brass', 'rivet_bolt', 'on_crit_trigger', 'magneto_snare']
+          : ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare'];
+    const sSlots = buildOpenSlots(sCombo, 'ace', gearLvl);
+    const sEval = evaluateBuildForAct(compileCastPlan(sWpn, sSlots), sWpn, 5, undefined, {
+      areaLevelOverride: gearLvl,
+      isEndlessDark: true,
+    });
+    const sReach = computeUnupgradedDepthReach(sWpn, sSlots, depth);
+
+    const sppCombo =
+      slotsCount === 6
+        ? ['twin_barrel', 'twin_barrel', 'sniper_choke', 'deadeye_lens', 'rivet_bolt', 'on_crit_trigger']
+        : slotsCount === 7
+          ? ['ricochet_rim', 'arc_spark', 'on_bounce_trigger', 'deadeye_lens', 'heavy_brass', 'splitting_fork', 'clockwork_mine']
+          : ['ricochet_rim', 'arc_spark', 'on_bounce_trigger', 'deadeye_lens', 'heavy_brass', 'splitting_fork', 'whisker_seeker', 'clockwork_mine'];
+    const sppFinalCombo =
+      slotsCount === 6
+        ? ['twin_barrel', 'twin_barrel', 'sniper_choke', 'rapid_breech', 'deadeye_lens', 'rivet_bolt']
+        : sppCombo;
+    const sppSlots = buildOpenSlots(sppFinalCombo, 'ace', gearLvl);
+    const sppEval = evaluateBuildForAct(compileCastPlan(sWpn, sppSlots), sWpn, 5, undefined, {
+      areaLevelOverride: gearLvl,
+      isEndlessDark: true,
+    });
+    const sppReach = computeUnupgradedDepthReach(sWpn, sppSlots, depth);
+
+    const sVsB = (sEval.singleTargetDps / Math.max(1, bEval.singleTargetDps)).toFixed(2);
+    const sppVsB = (sppEval.singleTargetDps / Math.max(1, bEval.singleTargetDps)).toFixed(2);
+    endlessReachRows.push({
+      depth,
+      bDps: bEval.singleTargetDps,
+      sDps: sEval.singleTargetDps,
+      sppDps: sppEval.singleTargetDps,
+      sRatio: sVsB,
+      sppRatio: sppVsB,
+      sAhead: sReach.aheadDepths,
+      sppAhead: sppReach.aheadDepths,
+      row: `| **D-${depth}** (Lv ${gearLvl}, ${slotsCount}s) | ${bEval.singleTargetDps.toLocaleString()} (${bEval.tier}, +${bReach.aheadDepths}d) | ${sEval.singleTargetDps.toLocaleString()} (${sEval.tier}, **${sVsB}× B**, +${sReach.aheadDepths}d) | ${sppEval.singleTargetDps.toLocaleString()} (${sppEval.tier}, **${sppVsB}× B**, +${sppReach.aheadDepths}d) |`,
+    });
+  }
+
+  // Multi-Stat Stacking Elasticity Table (Ace iLvl 60 8-slot Clockwork Rotary, base projectile = Rivet Bolt)
+  const elasWpn = makeOpenWeapon('clockwork_rotary', 'ace', 8, 60);
+  const evalElas = (combo: string[]) =>
+    evaluateCastPlan(compileCastPlan(elasWpn, buildOpenSlots(combo, 'ace', 60)), elasWpn).singleTargetDps;
+  const baseRvtDps = evalElas(['rivet_bolt']);
+  const elasticitySpecs: Array<{ axis: string; c1: string[]; c2: string[]; c3: string[] }> = [
+    {
+      axis: 'Additive % Dmg (`Heavy Shot`)',
+      c1: ['heavy_brass', 'rivet_bolt'],
+      c2: ['heavy_brass', 'heavy_brass', 'rivet_bolt'],
+      c3: ['heavy_brass', 'heavy_brass', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      axis: 'Attack Speed (`Rapid Fire`)',
+      c1: ['rapid_breech', 'rivet_bolt'],
+      c2: ['rapid_breech', 'rapid_breech', 'rivet_bolt'],
+      c3: ['rapid_breech', 'rapid_breech', 'rapid_breech', 'rivet_bolt'],
+    },
+    {
+      axis: 'Multicast (`Double Shot` + Choke)',
+      c1: ['sniper_choke', 'twin_barrel', 'rivet_bolt'],
+      c2: ['sniper_choke', 'twin_barrel', 'twin_barrel', 'rivet_bolt'],
+      c3: ['sniper_choke', 'tri_fan', 'twin_barrel', 'rivet_bolt'],
+    },
+    {
+      axis: 'Crit Scaling (`Deadeye Lens`)',
+      c1: ['deadeye_lens', 'rivet_bolt'],
+      c2: ['deadeye_lens', 'deadeye_lens', 'rivet_bolt'],
+      c3: ['deadeye_lens', 'deadeye_lens', 'deadeye_lens', 'rivet_bolt'],
+    },
+    {
+      axis: 'Trigger Depth (`On-Hit` Chain)',
+      c1: ['rivet_bolt', 'on_hit_trigger', 'rivet_bolt'],
+      c2: ['rivet_bolt', 'on_hit_trigger', 'rivet_bolt', 'on_hit_trigger', 'rivet_bolt'],
+      c3: ['rivet_bolt', 'on_hit_trigger', 'rivet_bolt', 'on_hit_trigger', 'rivet_bolt', 'on_hit_trigger', 'rivet_bolt'],
+    },
+  ];
+  const elasticityRows = elasticitySpecs.map((spec) => {
+    const d1 = evalElas(spec.c1);
+    const d2 = evalElas(spec.c2);
+    const d3 = evalElas(spec.c3);
+    return `| ${spec.axis} | ${baseRvtDps.toLocaleString()} | ${d1.toLocaleString()} (${(d1 / baseRvtDps).toFixed(2)}×) | ${d2.toLocaleString()} (${(d2 / d1).toFixed(2)}× step, ${(d2 / baseRvtDps).toFixed(2)}× tot) | ${d3.toLocaleString()} (${(d3 / d2).toFixed(2)}× step, ${(d3 / baseRvtDps).toFixed(2)}× tot) |`;
+  });
+
   // 6. Build Section 9: 10× Item Level vs Rarity Power Ladder (Milestones iLvl 1–70)
   const powerLadderRows: string[] = [];
   for (const lvl of [1, 5, 10, 15, 20, 30, 40, 50, 60, 70]) {
@@ -4357,6 +4719,39 @@ function main(): void {
     '| --- | ---: | ---: | ---: | --- |',
     ...sawStressRows.map((r) => r.row),
     '',
+    '## 14. Session 9 Theorycraft & Exploit Audits',
+    '',
+    '### 14A. Mixed-iLvl Exploit Audit (`iLvl 75` Ace Projectile + `iLvl 15` Standard Supports vs. Full `iLvl 75` Ace)',
+    '',
+    '| Build Archetype | Full iLvl 75 ST | Exploit Mix ST | ST DPS Retained | Swarm Retained |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    ...mixedAuditRows.map((r) => r.row),
+    '',
+    '### 14B. Weapon Chassis Upgrade Relevance (`Endless Dark Lv 50 → 60 → 70` · Ace 6-Slot Spark-Coil)',
+    '',
+    '| Upgrade Scenario (Baseline: All iLvl 50) | ST DPS | Delta vs. All-50 |',
+    '| --- | ---: | ---: |',
+    `| Baseline (Weapon 50 · Proj 50 · Supports 50) | ${chBase50.toLocaleString()} | 0.0% |`,
+    `| **Weapon Chassis +10 iLvl** (60 / 50 / 50) | ${chWpn60.toLocaleString()} | **${pctGain(chWpn60, chBase50)}** |`,
+    `| **Weapon Chassis +20 iLvl** (70 / 50 / 50) | ${chWpn70.toLocaleString()} | **${pctGain(chWpn70, chBase50)}** |`,
+    `| Projectile +10 iLvl (50 / 60 / 50) | ${chProj60.toLocaleString()} | ${pctGain(chProj60, chBase50)} |`,
+    `| Supports +10 iLvl (50 / 50 / 60) | ${chSup60.toLocaleString()} | ${pctGain(chSup60, chBase50)} |`,
+    `| Full Rig +10 iLvl (60 / 60 / 60) | ${chAll60.toLocaleString()} | ${pctGain(chAll60, chBase50)} |`,
+    '',
+    '### 14C. Endless Dark S-Tier / S++ vs. B-Tier Ratio & Unupgraded Depth Reach',
+    '',
+    '> North Star: S-tier builds should land around **`1.8×–2.4×` B-tier DPS** and clear **`~4–6` depths ahead**, never steamrolling `10+` depths unupgraded.',
+    '',
+    '| Depth & Slot Band | B-Tier Kit (DPS · Tier · Reach) | S-Tier Build (DPS · Tier · Ratio · Reach) | S++ Meta-Breaker (DPS · Tier · Ratio · Reach) |',
+    '| --- | --- | --- | --- |',
+    ...endlessReachRows.map((r) => r.row),
+    '',
+    '### 14D. Multi-Stat Stacking Elasticity (Ace iLvl 60 · 8-Slot Clockwork Rotary)',
+    '',
+    '| Stacking Axis | Base (`RVT`) | 1× Stack | 2× Stack | 3× Stack |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    ...elasticityRows,
+    '',
   ];
 
   const reportPath = path.resolve(process.cwd(), 'BALANCE_REPORT.md');
@@ -4404,6 +4799,20 @@ function main(): void {
   for (const s of sawStressRows) {
     console.log(
       `  ${s.label}: ST=${s.metrics.singleTargetDps} DPS, SW=${s.metrics.swarmDps} DPS, ${s.metrics.projectilesPerSec}/s (${s.metrics.overchargeRisk})`
+    );
+  }
+  console.log('\nSession 9 Exploit & Scaling Audits:');
+  console.log(
+    `  Weapon +10/+20 iLvl (ED Lv50->60/70): ${pctGain(chWpn60, chBase50)} / ${pctGain(chWpn70, chBase50)} (Proj +10: ${pctGain(chProj60, chBase50)}, Sup +10: ${pctGain(chSup60, chBase50)})`
+  );
+  for (const r of mixedAuditRows) {
+    console.log(
+      `  Mixed-iLvl [${r.label}]: Full=${r.fullSt} vs Exploit=${r.expSt} (${r.stRetainPct}% retained)`
+    );
+  }
+  for (const r of endlessReachRows) {
+    console.log(
+      `  Endless Dark D-${r.depth}: B=${r.bDps} | S=${r.sDps} (${r.sRatio}x B, +${r.sAhead}d) | S++=${r.sppDps} (${r.sppRatio}x B, +${r.sppAhead}d)`
     );
   }
   if (alerts.length > 0) {

@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.11.1",
+  "version": "1.12.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -13,7 +13,8 @@
     "boss-audit": "tsx scripts/bossAudit.ts",
     "mob-audit": "tsx scripts/mobAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
-    "playtest:parity": "tsx scripts/playtest.ts --mode=parity"
+    "playtest:parity": "tsx scripts/playtest.ts --mode=parity",
+    "playtest:deep": "tsx scripts/playtest.ts --mode=deep"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

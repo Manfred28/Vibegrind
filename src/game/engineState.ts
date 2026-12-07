@@ -157,6 +157,8 @@ export interface PlayerBullet {
   overchargeLevel: number;
   triggers: TriggerBinding[];
   timerFired: boolean;
+  pulseTimer: number;
+  pulsesFired: number;
   expireFired: boolean;
   onKillProcs: number;
   lastHitEnemyId: number;
@@ -168,6 +170,14 @@ export interface EvictedZoneExpirePayload {
   y: number;
   expireTriggers: TriggerBinding[];
   expireAimAngle: number;
+}
+
+export interface ZoneTriggerTransfer {
+  hitTriggers?: TriggerBinding[];
+  critTriggers?: TriggerBinding[];
+  pulseTriggers?: TriggerBinding[];
+  critChance?: number;
+  initialPulsesFired?: number;
 }
 
 export interface FireZone {
@@ -182,6 +192,13 @@ export interface FireZone {
   seed: number;
   expireTriggers: TriggerBinding[];
   expireAimAngle: number;
+  hitTriggers: TriggerBinding[];
+  critTriggers: TriggerBinding[];
+  pulseTriggers: TriggerBinding[];
+  critChance: number;
+  hitIcdRemaining: number;
+  pulseTimer: number;
+  pulsesFired: number;
 }
 
 export interface VortexZone {
@@ -199,6 +216,13 @@ export interface VortexZone {
   seed: number;
   expireTriggers: TriggerBinding[];
   expireAimAngle: number;
+  hitTriggers: TriggerBinding[];
+  critTriggers: TriggerBinding[];
+  pulseTriggers: TriggerBinding[];
+  critChance: number;
+  hitIcdRemaining: number;
+  pulseTimer: number;
+  pulsesFired: number;
 }
 
 export interface ArcBolt {
@@ -929,6 +953,8 @@ export function createInitialWorldState(): EngineWorldState {
       overchargeLevel: 0,
       triggers: [],
       timerFired: false,
+      pulseTimer: 0,
+      pulsesFired: 0,
       expireFired: false,
       onKillProcs: 0,
       lastHitEnemyId: -1,
@@ -950,6 +976,13 @@ export function createInitialWorldState(): EngineWorldState {
       seed: i * 1.37,
       expireTriggers: [],
       expireAimAngle: -Math.PI / 2,
+      hitTriggers: [],
+      critTriggers: [],
+      pulseTriggers: [],
+      critChance: 0,
+      hitIcdRemaining: 0,
+      pulseTimer: 0,
+      pulsesFired: 0,
     });
   }
 
@@ -970,6 +1003,13 @@ export function createInitialWorldState(): EngineWorldState {
       seed: i * 1.91,
       expireTriggers: [],
       expireAimAngle: -Math.PI / 2,
+      hitTriggers: [],
+      critTriggers: [],
+      pulseTriggers: [],
+      critChance: 0,
+      hitIcdRemaining: 0,
+      pulseTimer: 0,
+      pulsesFired: 0,
     });
   }
 
@@ -1494,7 +1534,8 @@ export function spawnFireZone(
   duration: number,
   overcharged: boolean,
   expireTriggers: TriggerBinding[] = [],
-  expireAimAngle = -Math.PI / 2
+  expireAimAngle = -Math.PI / 2,
+  zoneTriggers?: ZoneTriggerTransfer
 ): EvictedZoneExpirePayload | null {
   let slot: FireZone | null = null;
   let oldestIdx = 0;
@@ -1536,6 +1577,13 @@ export function spawnFireZone(
   slot.seed = Math.random() * 100;
   slot.expireTriggers = expireTriggers;
   slot.expireAimAngle = expireAimAngle;
+  slot.hitTriggers = zoneTriggers?.hitTriggers ?? [];
+  slot.critTriggers = zoneTriggers?.critTriggers ?? [];
+  slot.pulseTriggers = zoneTriggers?.pulseTriggers ?? [];
+  slot.critChance = zoneTriggers?.critChance ?? 0;
+  slot.hitIcdRemaining = 0.15;
+  slot.pulseTimer = 0;
+  slot.pulsesFired = zoneTriggers?.initialPulsesFired ?? 0;
   return evicted;
 }
 
@@ -1550,7 +1598,8 @@ export function spawnVortexZone(
   duration: number,
   overcharged: boolean,
   expireTriggers: TriggerBinding[] = [],
-  expireAimAngle = -Math.PI / 2
+  expireAimAngle = -Math.PI / 2,
+  zoneTriggers?: ZoneTriggerTransfer
 ): EvictedZoneExpirePayload | null {
   let slot: VortexZone | null = null;
   let oldestIdx = 0;
@@ -1595,6 +1644,13 @@ export function spawnVortexZone(
   slot.seed = Math.random() * 100;
   slot.expireTriggers = expireTriggers;
   slot.expireAimAngle = expireAimAngle;
+  slot.hitTriggers = zoneTriggers?.hitTriggers ?? [];
+  slot.critTriggers = zoneTriggers?.critTriggers ?? [];
+  slot.pulseTriggers = zoneTriggers?.pulseTriggers ?? [];
+  slot.critChance = zoneTriggers?.critChance ?? 0;
+  slot.hitIcdRemaining = 0.15;
+  slot.pulseTimer = 0;
+  slot.pulsesFired = zoneTriggers?.initialPulsesFired ?? 0;
   return evicted;
 }
 

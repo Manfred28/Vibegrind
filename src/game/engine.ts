@@ -935,13 +935,15 @@ export class WinghoundEngine {
   ): void {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
-    const level =
+    const hpLevel =
       w.activeBounty?.scaling.enemyLevel ??
       w.activeStage?.areaLevel ??
       getEnemyLevel(w.wave, isElite, handler.isBoss);
+    const attackLevel =
+      w.activeBounty?.scaling.enemyAttackLevel ?? hpLevel;
     const init = handler.initSpawn({ world: w, edge, forcedPos });
 
-    const baseHp = getCanonicalEnemyHp(kind, level, isElite, isMiniboss, isTier2);
+    const baseHp = getCanonicalEnemyHp(kind, hpLevel, isElite, isMiniboss, isTier2);
     // Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
     const hp =
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
@@ -960,7 +962,7 @@ export class WinghoundEngine {
     if (isAct3IntroRegular) {
       w.scriptedAct3ArmorMobSpawned = true;
     }
-    const armor = rollEnemyArmor(kind, level, isElite, isMiniboss, hp, {
+    const armor = rollEnemyArmor(kind, hpLevel, isElite, isMiniboss, hp, {
       forceArmor: isArmoredBounty || isAct3IntroRegular,
       actNumber: w.activeBounty
         ? 5
@@ -982,7 +984,7 @@ export class WinghoundEngine {
     w.enemies.push({
       id: w.nextEnemyId++,
       kind,
-      level,
+      level: attackLevel,
       x: init.x,
       y: init.y,
       vx: init.vx,
@@ -1844,6 +1846,7 @@ export class WinghoundEngine {
     }));
     const stage = w.activeStage;
     const waveEnemyLevel =
+      w.activeBounty?.scaling.enemyAttackLevel ??
       w.activeBounty?.scaling.enemyLevel ??
       stage?.areaLevel ??
       getEnemyLevel(w.wave, false, false);
@@ -1920,6 +1923,7 @@ export class WinghoundEngine {
               escrowOrbCount: w.activeBounty.escrowOrbCount,
               escrowScrip: w.activeBounty.escrowScrip,
               scaledLevel: w.activeBounty.scaling.enemyLevel,
+              scaledAttackLevel: w.activeBounty.scaling.enemyAttackLevel,
             }
           : null,
       bossLootWindowSec: w.bossLootWindowSec,

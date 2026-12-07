@@ -23,7 +23,7 @@ import {
 import { rollModuleDrop, rollWeaponDrop } from '../game/catalog';
 import { CRAFT_ORB_META, rollRandomCraftOrb } from '../game/craftOrbs';
 import { rollPowerCubeDrop } from '../game/defenseCatalog';
-import { BASE_HULL_HP } from '../game/defenseCompiler';
+import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
@@ -898,10 +898,12 @@ export function useWinghoundEngine({
         const frontierLv =
           ENDLESS_DARK_LEVEL_FLOOR - 1 + Math.max(1, highestUnlockedDarkDepth);
         const buildEval = getBuildTierForFrontier(frontierLv);
+        const defEval = evaluateDefenseMetrics(effectiveDefenseProfile, frontierLv);
         const scaling = computeBountyScaling(
           highestUnlockedDarkDepth,
           buildEval.tier,
-          buildEval.powerRatio
+          buildEval.powerRatio,
+          defEval.overallTier
         );
         activeBountyRunRef.current = {
           contract: bountyContract,

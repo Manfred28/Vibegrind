@@ -108,16 +108,18 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     }
   } else if (mod.kind === 'trigger' && mod.triggerDamageMult !== undefined) {
     coreLines.push(`${mod.triggerDamageMult.toFixed(2)}× Payload`);
-    if (mod.triggerEvent === 'onTimer' && mod.triggerDelay) {
-      coreLines.push(`${mod.triggerDelay}s Fuse`);
+    if (mod.triggerEvent === 'onTimer') {
+      const iv = mod.pulseIntervalSec ?? mod.triggerDelay ?? 0.55;
+      const cap = mod.maxPulses ?? 3;
+      coreLines.push(`${iv}s Pulse (×${cap})`);
     } else if (mod.triggerEvent === 'onBounce' && mod.maxBounceTriggers) {
       coreLines.push(`Max ${mod.maxBounceTriggers} Bounce`);
     } else if (mod.triggerEvent === 'onHit') {
-      coreLines.push('On Impact');
+      coreLines.push('On Hit / AoE Tick');
     } else if (mod.triggerEvent === 'onKill') {
       coreLines.push('2× On Kill');
     } else if (mod.triggerEvent === 'onCrit') {
-      coreLines.push('On Crit');
+      coreLines.push('On Crit / AoE Crit');
     } else if (mod.triggerEvent === 'onExpire') {
       coreLines.push('On Expire');
     }

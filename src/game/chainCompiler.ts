@@ -1,16 +1,23 @@
+import { computeModuleCalibrationLag } from './progression';
 import {
   CastNode,
   CastPlan,
   ModuleItem,
   MulticastPattern,
+  SlotCalibrationLag,
   TriggerBinding,
   WeaponItem,
 } from './types';
 
 export const MAX_CHAIN_DEPTH = 3;
 export const BASE_CYCLE_RESET_SEC = 0.03;
-const TRIGGER_DRAG_REF_SEC = 0.2;
-const TRIGGER_DRAG_RATIO = 0.35;
+const TRIGGER_DRAG_REF_SEC = 0.19;
+const TRIGGER_DRAG_RATIO = 0.42;
+const TRIGGER_DEPTH_ATTENUATION: Record<number, number> = {
+  1: 1.0,
+  2: 0.76,
+  3: 0.54,
+};
 
 interface IndexedModule {
   slotIndex: number;
@@ -19,10 +26,13 @@ interface IndexedModule {
 
 interface PendingModifiers {
   additiveDamageBonus: number; // sum of positive +Dmg% bonuses (additive pool)
-  damagePenaltyMult: number; // product of <1 multiplicative penalties (e.g. Double Shot 0.80x)
+  damagePenaltyMult: number; // product of <1 multiplicative penalties (e.g. Double Shot 0.84x)
+  calibrationDamageMult: number; // Endless Dark outdated-support calibration drag (1.0 in Acts 1-4)
   speedMult: number;
-  attackSpeedMult: number;
-  cooldownDeltaSum: number;
+  attackSpeedBonusAdd: number; // additive pool of positive +Attack Speed% bonuses (curved via DR)
+  attackSpeedPenaltyMult: number; // product of <1 slow penalties
+  cooldownPenaltySum: number; // positive cooldown drag (seconds)
+  cooldownReductionSum: number; // positive magnitude of negative cooldownDelta (curved via DR)
   pierceAdd: number;
   bounceAdd: number;
   homingAdd: number;
@@ -38,6 +48,7 @@ interface PendingModifiers {
   forkCount: number;
   forkDamageMult: number;
   count: number;
+  multicastApplied: number;
   pattern: MulticastPattern;
   slotIndices: number[];
 }
@@ -46,9 +57,12 @@ function createEmptyModifiers(): PendingModifiers {
   return {
     additiveDamageBonus: 0,
     damagePenaltyMult: 1,
+    calibrationDamageMult: 1,
     speedMult: 1,
-    attackSpeedMult: 1,
-    cooldownDeltaSum: 0,
+    attackSpeedBonusAdd: 0,
+    attackSpeedPenaltyMult: 1,
+    cooldownPenaltySum: 0,
+    cooldownReductionSum: 0,
     pierceAdd: 0,
     bounceAdd: 0,
     homingAdd: 0,
@@ -64,6 +78,7 @@ function createEmptyModifiers(): PendingModifiers {
     forkCount: 0,
     forkDamageMult: 0,
     count: 1,
+    multicastApplied: 0,
     pattern: 'single',
     slotIndices: [],
   };
@@ -77,6 +92,41 @@ export function applyVortexAoeDiminishingReturns(aoeMult: number): number {
   if (aoeMult <= 1) return aoeMult;
   const extra = aoeMult - 1;
   return 1 + extra / (1 + extra * 0.9);
+}
+
+/**
+ * Smooth hyperbolic diminishing returns for stacked positive Attack Speed bonuses.
+ */
+export function applyAttackSpeedDiminishingReturns(bonusSum: number): number {
+  if (bonusSum <= 0) return 0;
+  return bonusSum / (1 + bonusSum * 0.42);
+}
+
+/**
+ * Smooth diminishing returns for stacked flat cooldown reductions beyond -45ms.
+ */
+export function applyCooldownReductionDiminishingReturns(reductionSum: number): number {
+  if (reductionSum <= 0.045) return Math.max(0, reductionSum);
+  const extra = reductionSum - 0.045;
+  return 0.045 + extra / (1 + extra * 8);
+}
+
+/**
+ * Smooth diminishing returns for stacked Crit Chance bonuses beyond +45%.
+ */
+export function applyCritChanceDiminishingReturns(critChanceAdd: number): number {
+  if (critChanceAdd <= 0.45) return Math.max(0, critChanceAdd);
+  const extra = critChanceAdd - 0.45;
+  return 0.45 + extra / (1 + extra * 1.6);
+}
+
+/**
+ * Smooth diminishing returns for stacked Crit Multiplier bonuses beyond +0.55x.
+ */
+export function applyCritMultDiminishingReturns(critMultAdd: number): number {
+  if (critMultAdd <= 0.55) return Math.max(0, critMultAdd);
+  const extra = critMultAdd - 0.55;
+  return 0.55 + extra / (1 + extra * 1.05);
 }
 
 function getWeaponCadenceMult(weapon: WeaponItem): number {
@@ -108,21 +158,46 @@ function isBackwardModifierOrMulticast(item: ModuleItem): boolean {
   );
 }
 
-function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIndex: number): void {
+function applyModifierToEnvelope(
+  env: PendingModifiers,
+  item: ModuleItem,
+  slotIndex: number,
+  referenceIlvl: number,
+  slotCalibrationLag: Record<number, SlotCalibrationLag>
+): void {
   env.slotIndices.push(slotIndex);
-  env.cooldownDeltaSum += item.cooldownDelta;
-  if (item.attackSpeedMult && item.attackSpeedMult > 0) {
-    env.attackSpeedMult *= item.attackSpeedMult;
+
+  const { gapIlvl, efficiencyMult } = computeModuleCalibrationLag(item.itemLevel, referenceIlvl);
+  if (efficiencyMult < 1) {
+    slotCalibrationLag[slotIndex] = { gapIlvl, efficiencyMult, referenceIlvl };
+    const slotDrag = Math.max(0.8, 1 - (1 - efficiencyMult) * 0.2);
+    env.calibrationDamageMult = Math.max(
+      0.62,
+      Number((env.calibrationDamageMult * slotDrag).toFixed(4))
+    );
   }
+
+  if (item.cooldownDelta < 0) {
+    env.cooldownReductionSum += -item.cooldownDelta * efficiencyMult;
+  } else if (item.cooldownDelta > 0) {
+    env.cooldownPenaltySum += item.cooldownDelta;
+  }
+
+  if (item.attackSpeedMult && item.attackSpeedMult > 1) {
+    env.attackSpeedBonusAdd += (item.attackSpeedMult - 1) * efficiencyMult;
+  } else if (item.attackSpeedMult && item.attackSpeedMult > 0 && item.attackSpeedMult < 1) {
+    env.attackSpeedPenaltyMult *= item.attackSpeedMult;
+  }
+
   if (item.damageMult !== undefined) {
     if (item.damageMult >= 1) {
-      env.additiveDamageBonus += item.damageMult - 1;
+      env.additiveDamageBonus += (item.damageMult - 1) * efficiencyMult;
     } else if (item.damageMult > 0) {
       env.damagePenaltyMult *= item.damageMult;
     }
   }
   if (item.bonusDamageAdd) {
-    env.additiveDamageBonus += item.bonusDamageAdd;
+    env.additiveDamageBonus += item.bonusDamageAdd * efficiencyMult;
   }
   if (item.speedMult) env.speedMult *= item.speedMult;
   if (item.pierceAdd) env.pierceAdd += item.pierceAdd;
@@ -131,15 +206,15 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   if (item.homingMaxTurnDeg) env.homingMaxTurnDeg += item.homingMaxTurnDeg;
   if (item.spreadAddDeg) env.spreadAddDeg += item.spreadAddDeg;
   if (item.spreadMult && item.spreadMult > 0) env.spreadMult *= item.spreadMult;
-  if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd;
-  if (item.critMultAdd) env.critMultAdd += item.critMultAdd;
+  if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd * efficiencyMult;
+  if (item.critMultAdd) env.critMultAdd += item.critMultAdd * efficiencyMult;
   if (item.lifetimeMult && item.lifetimeMult > 0) env.lifetimeMult *= item.lifetimeMult;
   if (item.aoeMult && item.aoeMult > 0) env.aoeMult *= item.aoeMult;
   if (item.burningBonusMult && item.burningBonusMult > 0) {
-    env.burningBonusMultAdd += item.burningBonusMult;
+    env.burningBonusMultAdd += item.burningBonusMult * efficiencyMult;
   }
   if (item.armorShredMult && item.armorShredMult > 0) {
-    env.armorShredMultAdd += item.armorShredMult;
+    env.armorShredMultAdd += item.armorShredMult * efficiencyMult;
   }
   if (item.forkCount && item.forkCount > 0) {
     // Cap fork split count at 3 even if stacked; keep best forkDamageMult
@@ -148,14 +223,34 @@ function applyModifierToEnvelope(env: PendingModifiers, item: ModuleItem, slotIn
   }
 
   if (item.kind === 'multicast' && item.castCount) {
-    // Stacking multicasts multiplies burst output cleanly (e.g., Twin + Tri-Fan = 6)
-    env.count = Math.min(18, env.count * item.castCount);
+    // 1st multicast in a block delivers full count; stacked multicasts add bonus shots (castCount - 1)
+    if (env.multicastApplied === 0) {
+      env.count = Math.min(12, item.castCount);
+    } else {
+      env.count = Math.min(12, env.count + Math.max(1, item.castCount - 1));
+    }
+    env.multicastApplied += 1;
+    if (efficiencyMult < 1) {
+      env.damagePenaltyMult *= Math.sqrt(efficiencyMult);
+    }
     if (item.castPattern === 'ring') {
       env.pattern = 'ring';
     } else if (env.pattern === 'single') {
       env.pattern = item.castPattern ?? 'fan';
     }
   }
+}
+
+function compileEnvelopeForProjectile(
+  entries: IndexedModule[],
+  referenceIlvl: number,
+  slotCalibrationLag: Record<number, SlotCalibrationLag>
+): PendingModifiers {
+  const env = createEmptyModifiers();
+  for (const entry of entries) {
+    applyModifierToEnvelope(env, entry.module, entry.slotIndex, referenceIlvl, slotCalibrationLag);
+  }
+  return env;
 }
 
 /**
@@ -259,20 +354,23 @@ function buildNodeFromProjectile(
   const baseLife = proj.lifetime ?? 1.3;
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
-  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties multiply base damage truly.
+  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties & Endless Dark calibration drag multiply truly.
   const envDamageMult = Math.max(
     0.1,
-    (1 + env.additiveDamageBonus) * env.damagePenaltyMult
+    (1 + env.additiveDamageBonus) * env.damagePenaltyMult * env.calibrationDamageMult
   );
   const chainDamageMult = Number((inheritedDamageMult * envDamageMult).toFixed(4));
 
   const projectileType = proj.projectileType ?? 'rivet';
   const projAttackSpeed = Math.max(0.15, proj.attackSpeedMult ?? 1.0);
   const projBaseCast = Math.max(0.08, proj.cooldownDelta) / projAttackSpeed;
-  const modRate = Math.max(0.25, env.attackSpeedMult);
+  const effectiveAtkBonus = applyAttackSpeedDiminishingReturns(env.attackSpeedBonusAdd);
+  const modRate = Math.max(0.25, (1 + effectiveAtkBonus) * env.attackSpeedPenaltyMult);
+  const effectiveCdReduction = applyCooldownReductionDiminishingReturns(env.cooldownReductionSum);
+  const netCooldownDelta = env.cooldownPenaltySum - effectiveCdReduction;
   const rawCastSec = Math.max(
     getProjectileRawFloor(projectileType),
-    (projBaseCast + env.cooldownDeltaSum) / modRate
+    (projBaseCast + netCooldownDelta) / modRate
   );
   const cadenceMult = getWeaponCadenceMult(weapon);
   const castInterval = Math.max(
@@ -280,14 +378,16 @@ function buildNodeFromProjectile(
     Number((rawCastSec / cadenceMult).toFixed(3))
   );
 
+  const effectiveCritChanceAdd = applyCritChanceDiminishingReturns(env.critChanceAdd);
   const resolvedCritChance = Math.min(
-    0.95,
-    Number(((proj.critChance ?? 0) + env.critChanceAdd).toFixed(4))
+    0.92,
+    Number(((proj.critChance ?? 0) + effectiveCritChanceAdd).toFixed(4))
   );
   const baseCritMult = proj.critMult && proj.critMult > 1 ? proj.critMult : 1.55;
+  const effectiveCritMultAdd = applyCritMultDiminishingReturns(env.critMultAdd);
   const resolvedCritMult =
     resolvedCritChance > 0
-      ? Number((baseCritMult + env.critMultAdd).toFixed(3))
+      ? Number((baseCritMult + effectiveCritMultAdd).toFixed(3))
       : 1;
 
   const resolvedSpreadMult = Math.max(0.25, Number(env.spreadMult.toFixed(3)));
@@ -482,6 +582,8 @@ function getTriggerDamageMultiplier(triggerMod: ModuleItem): number {
  */
 function attachTrailingTriggerIfPresent(
   node: CastNode,
+  parentProjIlvl: number,
+  parentTriggerCarryMult: number,
   items: IndexedModule[],
   startIdx: number,
   weapon: WeaponItem,
@@ -489,6 +591,7 @@ function attachTrailingTriggerIfPresent(
   slotDepths: Record<number, number>,
   slotBlockIndex: Record<number, number>,
   unusedSlots: Record<number, boolean>,
+  slotCalibrationLag: Record<number, SlotCalibrationLag>,
   blockIdx: number,
   warnings: string[]
 ): number {
@@ -519,20 +622,36 @@ function attachTrailingTriggerIfPresent(
   slotDepths[trigEntry.slotIndex] = depth;
   slotBlockIndex[trigEntry.slotIndex] = blockIdx;
 
-  const trigMult = getTriggerDamageMultiplier(trigEntry.module);
-  const childInheritedMult = node.chainDamageMult * trigMult;
+  const trigRefIlvl = Math.max(weapon.itemLevel, parentProjIlvl);
+  const trigLag = computeModuleCalibrationLag(trigEntry.module.itemLevel, trigRefIlvl);
+  if (trigLag.efficiencyMult < 1) {
+    slotCalibrationLag[trigEntry.slotIndex] = {
+      gapIlvl: trigLag.gapIlvl,
+      efficiencyMult: trigLag.efficiencyMult,
+      referenceIlvl: trigRefIlvl,
+    };
+  }
+
+  const childDepth = depth + 1;
+  const depthAtten = TRIGGER_DEPTH_ATTENUATION[childDepth] ?? 0.45;
+  const rawTrigMult = getTriggerDamageMultiplier(trigEntry.module);
+  const trigMult = Number((rawTrigMult * trigLag.efficiencyMult * depthAtten).toFixed(4));
+  // Triggered payloads inherit parent multicast/calibration penalties & prior trigger multipliers,
+  // NEVER double-dipping the parent projectile's own positive +Dmg% modifiers (Heavy Shot, Choke, etc.).
+  const childInheritedMult = Number((parentTriggerCarryMult * trigMult).toFixed(4));
 
   const nested = parseTriggerPayload(
     items,
     scan + 1,
     weapon,
-    depth + 1,
+    childDepth,
     childInheritedMult,
     trigEntry.module.pierceAdd ?? 0,
     interveningMods,
     slotDepths,
     slotBlockIndex,
     unusedSlots,
+    slotCalibrationLag,
     blockIdx,
     warnings
   );
@@ -540,9 +659,12 @@ function attachTrailingTriggerIfPresent(
   if (nested.payload) {
     const binding: TriggerBinding = {
       event: trigEntry.module.triggerEvent ?? 'onHit',
-      delay: trigEntry.module.triggerDelay ?? 0.45,
+      delay: trigEntry.module.triggerDelay ?? 0.55,
       damageMult: trigMult,
       maxBounceTriggers: trigEntry.module.maxBounceTriggers,
+      pulseIntervalSec: trigEntry.module.pulseIntervalSec,
+      zonePulseIntervalSec: trigEntry.module.zonePulseIntervalSec,
+      maxPulses: trigEntry.module.maxPulses,
       slotIndex: trigEntry.slotIndex,
       triggerName: trigEntry.module.name,
       payload: nested.payload,
@@ -555,9 +677,11 @@ function attachTrailingTriggerIfPresent(
     const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO;
     const addedSec = (trigEntry.module.cooldownDelta + childDrag) / cadenceMult;
     const trigAtkSpd =
-      trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 0
-        ? trigEntry.module.attackSpeedMult
-        : 1;
+      trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 1
+        ? 1 + (trigEntry.module.attackSpeedMult - 1) * trigLag.efficiencyMult
+        : trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 0
+          ? trigEntry.module.attackSpeedMult
+          : 1;
     node.castInterval = Math.max(
       0.065,
       Number(((node.castInterval + addedSec) / trigAtkSpd).toFixed(3))
@@ -586,6 +710,7 @@ function parseTriggerPayload(
   slotDepths: Record<number, number>,
   slotBlockIndex: Record<number, number>,
   unusedSlots: Record<number, boolean>,
+  slotCalibrationLag: Record<number, SlotCalibrationLag>,
   blockIdx: number,
   warnings: string[]
 ): { payload: CastNode | null; nextIdx: number } {
@@ -600,16 +725,16 @@ function parseTriggerPayload(
     return { payload: null, nextIdx: items.length };
   }
 
-  const env = createEmptyModifiers();
+  const pendingEntries: IndexedModule[] = [];
   for (const m of forwardedMods) {
     slotDepths[m.slotIndex] = depth;
     slotBlockIndex[m.slotIndex] = blockIdx;
-    applyModifierToEnvelope(env, m.module, m.slotIndex);
+    pendingEntries.push(m);
   }
 
   if (startIdx >= items.length) {
-    for (const sIdx of env.slotIndices) {
-      unusedSlots[sIdx] = true;
+    for (const entry of pendingEntries) {
+      unusedSlots[entry.slotIndex] = true;
     }
     return { payload: null, nextIdx: startIdx };
   }
@@ -622,7 +747,7 @@ function parseTriggerPayload(
     slotBlockIndex[entry.slotIndex] = blockIdx;
 
     if (isForwardModifierOrMulticast(entry.module)) {
-      applyModifierToEnvelope(env, entry.module, entry.slotIndex);
+      pendingEntries.push(entry);
       cursor += 1;
       continue;
     }
@@ -638,6 +763,8 @@ function parseTriggerPayload(
     }
 
     if (entry.module.kind === 'projectile') {
+      const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
+      const env = compileEnvelopeForProjectile(pendingEntries, refIlvl, slotCalibrationLag);
       const node = buildNodeFromProjectile(
         entry.module,
         entry.slotIndex,
@@ -650,8 +777,13 @@ function parseTriggerPayload(
       cursor += 1;
 
       // Resolve any chained trigger (including [Mod...] + [Trigger] before next payload)
+      const parentTriggerCarry = Number(
+        (inheritedDamageMult * env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)
+      );
       cursor = attachTrailingTriggerIfPresent(
         node,
+        entry.module.itemLevel,
+        parentTriggerCarry,
         items,
         cursor,
         weapon,
@@ -659,6 +791,7 @@ function parseTriggerPayload(
         slotDepths,
         slotBlockIndex,
         unusedSlots,
+        slotCalibrationLag,
         blockIdx,
         warnings
       );
@@ -679,11 +812,11 @@ function parseTriggerPayload(
   }
 
   // Only trailing modifiers existed after trigger with no projectile -> unused, do NOT wrap or invent payload
-  if (env.slotIndices.length > 0) {
-    for (const sIdx of env.slotIndices) {
-      unusedSlots[sIdx] = true;
+  if (pendingEntries.length > 0) {
+    for (const entry of pendingEntries) {
+      unusedSlots[entry.slotIndex] = true;
     }
-    const slotList = env.slotIndices.map((s) => `#${s + 1}`).join(', ');
+    const slotList = pendingEntries.map((e) => `#${e.slotIndex + 1}`).join(', ');
     warnings.push(`Unused modifier(s) at Slot ${slotList} — no projectile follows.`);
   }
 
@@ -755,7 +888,7 @@ function formatNodeTree(node: CastNode): string {
               ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
               : trig.event === 'onBounce'
                 ? `On-Bounce (${trig.damageMult.toFixed(2)}×)`
-                : `${trig.delay.toFixed(2)}s Fuse (${trig.damageMult.toFixed(2)}×)`;
+                : `Pulse Relay ${(trig.pulseIntervalSec ?? trig.delay).toFixed(2)}s (${trig.damageMult.toFixed(2)}×)`;
     str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
   }
   return str;
@@ -790,11 +923,12 @@ export function compileCastPlan(
   const slotDepths: Record<number, number> = {};
   const slotBlockIndex: Record<number, number> = {};
   const unusedSlots: Record<number, boolean> = {};
+  const slotCalibrationLag: Record<number, SlotCalibrationLag> = {};
   const blocks: CastNode[] = [];
   const warnings: string[] = [];
 
   let cursor = 0;
-  let env = createEmptyModifiers();
+  let pendingEntries: IndexedModule[] = [];
 
   while (cursor < ordered.length) {
     const blockIdx = blocks.length;
@@ -803,7 +937,7 @@ export function compileCastPlan(
     slotBlockIndex[entry.slotIndex] = blockIdx;
 
     if (isForwardModifierOrMulticast(entry.module)) {
-      applyModifierToEnvelope(env, entry.module, entry.slotIndex);
+      pendingEntries.push(entry);
       cursor += 1;
       continue;
     }
@@ -818,6 +952,8 @@ export function compileCastPlan(
     }
 
     if (entry.module.kind === 'projectile') {
+      const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
+      const env = compileEnvelopeForProjectile(pendingEntries, refIlvl, slotCalibrationLag);
       const node = buildNodeFromProjectile(
         entry.module,
         entry.slotIndex,
@@ -826,11 +962,16 @@ export function compileCastPlan(
         0,
         1
       );
-      env = createEmptyModifiers();
+      pendingEntries = [];
       cursor += 1;
 
+      const rootTriggerCarry = Number(
+        (env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)
+      );
       cursor = attachTrailingTriggerIfPresent(
         node,
+        entry.module.itemLevel,
+        rootTriggerCarry,
         ordered,
         cursor,
         weapon,
@@ -838,6 +979,7 @@ export function compileCastPlan(
         slotDepths,
         slotBlockIndex,
         unusedSlots,
+        slotCalibrationLag,
         blockIdx,
         warnings
       );
@@ -859,11 +1001,11 @@ export function compileCastPlan(
   }
 
   // Trailing modifiers/multicasts with no following projectile do NOT wrap or loop around.
-  if (env.slotIndices.length > 0) {
-    for (const sIdx of env.slotIndices) {
-      unusedSlots[sIdx] = true;
+  if (pendingEntries.length > 0) {
+    for (const entry of pendingEntries) {
+      unusedSlots[entry.slotIndex] = true;
     }
-    const slotList = env.slotIndices.map((s) => `#${s + 1}`).join(', ');
+    const slotList = pendingEntries.map((e) => `#${e.slotIndex + 1}`).join(', ');
     warnings.push(
       `Trailing modifier(s) at Slot ${slotList} have no following projectile and will not fire.`
     );
@@ -913,6 +1055,7 @@ export function compileCastPlan(
     slotDepths,
     slotBlockIndex,
     unusedSlots,
+    slotCalibrationLag,
     summaryLines,
     warnings,
   };
