@@ -57,6 +57,7 @@ interface MobSimStats {
   maxVolleySize: number;
   speedSum: number;
   speedSamples: number;
+  maxBaseBulletSpeed: number;
   sawSightlineTelegraph: boolean;
   sawWavyBullet: boolean;
   sawSplitBullet: boolean;
@@ -91,6 +92,8 @@ interface MobFingerprint {
   movement: MovementClass;
   attackTags: string[];
   avgBulletSpeed: number;
+  maxBulletSpeedOrigin: number;
+  maxBulletSpeedLv55: number;
   maxVolleyNormal: number;
   maxVolleyMiniboss: number;
   stationaryHitsNormal: number;
@@ -254,6 +257,7 @@ function runMobScenario(
     isElite: boolean;
     isMiniboss: boolean;
     isTier2?: boolean;
+    levelOverride?: number;
     playerMode: PlayerSimMode;
     durationSec: number;
     seed: number;
@@ -262,7 +266,7 @@ function runMobScenario(
   const restore = installSeededRandom(opts.seed);
   try {
     const world = createInitialWorldState();
-    const level = getMobAreaLevel(handler.kind);
+    const level = opts.levelOverride ?? getMobAreaLevel(handler.kind);
     const mob = spawnMobIntoWorld(
       world,
       handler,
@@ -286,6 +290,7 @@ function runMobScenario(
       maxVolleySize: 0,
       speedSum: 0,
       speedSamples: 0,
+      maxBaseBulletSpeed: 0,
       sawSightlineTelegraph: false,
       sawWavyBullet: false,
       sawSplitBullet: false,
@@ -434,6 +439,7 @@ function runMobScenario(
           const spd = Math.hypot(b.baseVx, b.baseVy);
           stats.speedSum += spd;
           stats.speedSamples += 1;
+          if (spd > stats.maxBaseBulletSpeed) stats.maxBaseBulletSpeed = spd;
           frameAngles.push(b.angle);
           frameSpawns.push({ x: b.x, y: b.y, vx: b.baseVx, vy: b.baseVy });
           if (b.waveAmp > 0) stats.sawWavyBullet = true;
@@ -498,8 +504,15 @@ function runMobScenario(
       updateEnemyHooks(world, dt, recordHit);
 
       // Sync prevBulletActive after updateEnemyBullets so split children aren't miscounted as direct mob volleys next frame
+      // Also inspect split/spawned bullet base speeds so fast split fragments cannot escape speed auditing.
       for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
-        prevBulletActive[i] = world.enemyBullets[i].active ? 1 : 0;
+        const b = world.enemyBullets[i];
+        const isActive = b.active ? 1 : 0;
+        if (isActive === 1) {
+          const spd = Math.hypot(b.baseVx, b.baseVy);
+          if (spd > stats.maxBaseBulletSpeed) stats.maxBaseBulletSpeed = spd;
+        }
+        prevBulletActive[i] = isActive;
       }
     }
 
@@ -672,11 +685,39 @@ function main(): void {
       durationSec: 14,
       seed: baseSeed + 4,
     });
+    const lv55T2 = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: false,
+      isTier2: true,
+      levelOverride: 55,
+      playerMode: 'stationary',
+      durationSec: 10,
+      seed: baseSeed + 6,
+    });
+    const lv55Mini = runMobScenario(handler, {
+      isElite: false,
+      isMiniboss: true,
+      isTier2: true,
+      levelOverride: 55,
+      playerMode: 'stationary',
+      durationSec: 10,
+      seed: baseSeed + 7,
+    });
 
     const movement = classifyMovement(handler, normalStat);
     const attackTags = deriveAttackTags(handler, normalStat, eliteStat, miniStat);
     const avgBulletSpeed =
       normalStat.speedSamples > 0 ? Math.round(normalStat.speedSum / normalStat.speedSamples) : 0;
+    const maxBulletSpeedOrigin = Math.round(
+      Math.max(
+        normalStat.maxBaseBulletSpeed,
+        eliteStat.maxBaseBulletSpeed,
+        miniStat.maxBaseBulletSpeed
+      )
+    );
+    const maxBulletSpeedLv55 = Math.round(
+      Math.max(lv55T2.maxBaseBulletSpeed, lv55Mini.maxBaseBulletSpeed)
+    );
     const speedBucket =
       avgBulletSpeed === 0
         ? 'spd_none'
@@ -701,6 +742,8 @@ function main(): void {
       movement,
       attackTags,
       avgBulletSpeed,
+      maxBulletSpeedOrigin,
+      maxBulletSpeedLv55,
       maxVolleyNormal: normalStat.maxVolleySize,
       maxVolleyMiniboss: miniStat.maxVolleySize,
       stationaryHitsNormal: normalStat.totalHits,
@@ -710,7 +753,13 @@ function main(): void {
       strafingHitsMiniboss: miniStrafe.totalHits,
       simDifficultyTier,
       minibossDeathClean: testMinibossDeathCleanup(handler),
-      sawNaN: normalStat.sawNaN || normalStraight.sawNaN || eliteStat.sawNaN || miniStat.sawNaN,
+      sawNaN:
+        normalStat.sawNaN ||
+        normalStraight.sawNaN ||
+        eliteStat.sawNaN ||
+        miniStat.sawNaN ||
+        lv55T2.sawNaN ||
+        lv55Mini.sawNaN,
       featureTokens,
     });
   }
@@ -841,6 +890,28 @@ function main(): void {
     }
   }
 
+  // High-Level (Lv 55) Projectile Speed Envelope Gate: prevents uncapped e.level speed bugs in Endless Dark/Bounties
+  const MAX_EFFECTIVE_BULLET_SPEED = 520; // ~1.70x normal player speed (306 px/s)
+  console.log(`\n--- High-Level (Lv 55) Projectile Speed Envelope Gate (Cap <= ${MAX_EFFECTIVE_BULLET_SPEED} px/s) ---`);
+  const speedBreaches = combatFps.filter(
+    (f) => f.maxBulletSpeedOrigin > MAX_EFFECTIVE_BULLET_SPEED || f.maxBulletSpeedLv55 > MAX_EFFECTIVE_BULLET_SPEED
+  );
+  const fastestMobs = [...combatFps]
+    .sort((a, b) => b.maxBulletSpeedLv55 - a.maxBulletSpeedLv55)
+    .slice(0, 5);
+  console.log(
+    `  Top Lv55 Speeds: ${fastestMobs.map((m) => `${m.kind}(${m.maxBulletSpeedLv55} px/s)`).join(', ')}`
+  );
+  if (speedBreaches.length === 0) {
+    console.log(`  [PASS] All ${combatFps.length} combat mobs stay <= ${MAX_EFFECTIVE_BULLET_SPEED} px/s at Origin & Lv 55.`);
+  } else {
+    for (const m of speedBreaches) {
+      const msg = `${m.kind}: projectile speed breach (Origin=${m.maxBulletSpeedOrigin} px/s, Lv55=${m.maxBulletSpeedLv55} px/s > ${MAX_EFFECTIVE_BULLET_SPEED} px/s)`;
+      failures.push(msg);
+      console.log(`  [FAIL] ${msg}`);
+    }
+  }
+
   const highOverlaps = overlaps.filter((o) => o.similarity >= 0.8);
   if (strictUniqueness && highOverlaps.length > 0) {
     for (const ov of highOverlaps) {
@@ -856,7 +927,7 @@ function main(): void {
   console.log('\n--- Hard Audit Gates ---');
   if (failures.length === 0) {
     console.log(
-      `  [PASS] All ${fingerprints.length} mobs passed stability, anti-strafe per-act coverage, and miniboss cleanup gates.`
+      `  [PASS] All ${fingerprints.length} mobs passed stability, Lv55 speed-cap, anti-strafe per-act coverage, and miniboss cleanup gates.`
     );
     if (highOverlaps.length > 0) {
       console.log(

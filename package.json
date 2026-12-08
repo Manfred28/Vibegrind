@@ -13,6 +13,7 @@
     "boss-audit": "tsx scripts/bossAudit.ts",
     "mob-audit": "tsx scripts/mobAudit.ts",
     "trigger-audit": "tsx scripts/triggerAudit.ts",
+    "combo-audit": "tsx scripts/comboAudit.ts",
     "wave-audit": "tsx scripts/waveAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",

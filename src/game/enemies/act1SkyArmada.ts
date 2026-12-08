@@ -102,9 +102,10 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
       }
       if (e.telegraphTimer > 0) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
+        const leadSpd = Math.min(275, 225 + e.level * 2.0);
         // Track Barnaby with mild velocity lead during first half of miniboss charge, then lock cleanly
         if (e.isMiniboss && e.telegraphTimer > 0.16) {
-          e.telegraphAngle = computeLeadAngle(e, ctx.world, 220 + e.level * 8, 0.55);
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, leadSpd, 0.55);
         }
       }
       if (e.fireCooldown <= 0) {
@@ -113,7 +114,10 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
         const base = e.isMiniboss ? e.telegraphAngle : angleToPlayer;
         e.telegraphTimer = 0;
-        const spd = (e.isMiniboss ? 220 : 175) + e.level * 8;
+        const spd = Math.min(
+          e.isMiniboss ? 275 : 248,
+          (e.isMiniboss ? 225 : 192) + e.level * 2.0
+        );
         const atk = getScaledEnemyAttack('tabby_pellet', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
           e.spiralAngle += 1;
@@ -151,7 +155,7 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(base) * 24,
               e.y + Math.sin(base) * 24,
               base,
-              spd + 40,
+              spd + 32,
               ENEMY_BULLET_RADII.crimson_orb,
               'crimson_orb',
               atk
@@ -387,7 +391,10 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.95, 1.32 - e.level * 0.05)
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
-        const spd = (e.isMiniboss ? 210 : 186) + e.level * 5.5;
+        const spd = Math.min(
+          e.isMiniboss ? 265 : 245,
+          (e.isMiniboss ? 215 : 196) + e.level * 2.0
+        );
         const base = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.72 : 0.84);
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
         const isVoid = Boolean(e.isTier2);
@@ -578,15 +585,16 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
 
     if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
       e.fireCooldown -= dt;
-      const aimLockSec = e.isTier2 && !e.isMiniboss ? 0.42 : 0.52;
+      const aimLockSec = e.isMiniboss ? 0.62 : e.isTier2 ? 0.46 : 0.52;
+      const spd = Math.min(380, 335 + e.level * 1.6);
       if (e.fireCooldown <= aimLockSec && e.telegraphTimer === 0) {
         e.telegraphTimer = aimLockSec;
         e.telegraphAngle = angleToPlayer;
       }
       if (e.telegraphTimer > 0) {
         e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-        if (e.isMiniboss && e.telegraphTimer > 0.24) {
-          e.telegraphAngle = computeLeadAngle(e, ctx.world, 490 + e.level * 12, 0.48);
+        if (e.isMiniboss && e.telegraphTimer > 0.34) {
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, spd, 0.42);
         }
       }
       if (e.fireCooldown <= 0) {
@@ -595,16 +603,15 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
           : Math.max(1.75, 2.45 - ctx.world.wave * 0.07);
         const base = e.telegraphAngle;
         e.telegraphTimer = 0;
-        const spd = 490 + e.level * 12;
         const atk = getScaledEnemyAttack('siamese_needle', e.level, e.isElite || Boolean(e.isMiniboss));
         if (e.isMiniboss) {
-          for (const off of [-0.22, -0.11, 0, 0.11, 0.22]) {
+          for (const off of [-0.28, -0.14, 0, 0.14, 0.28]) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base) * 24,
               e.y + Math.sin(base) * 24,
               base + off,
-              off === 0 ? spd * 1.12 : spd,
+              off === 0 ? spd * 1.08 : spd,
               ENEMY_BULLET_RADII.magenta_needle,
               'magenta_needle',
               atk
@@ -619,7 +626,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(base) * 20,
               e.y + Math.sin(base) * 20,
               base + off,
-              isVoid && off === 0 ? spd * 1.08 : spd,
+              isVoid && off === 0 ? spd * 1.06 : spd,
               ENEMY_BULLET_RADII[lanceStyle],
               lanceStyle,
               atk
@@ -673,7 +680,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
   drawUnderlay(ctx, e, _totalTime, projectileOutlines) {
     if (e.telegraphTimer <= 0) return;
     ctx.save();
-    const prog = 1 - Math.min(1, e.telegraphTimer / (e.isTier2 ? 0.42 : 0.52));
+    const prog = 1 - Math.min(1, e.telegraphTimer / (e.isMiniboss ? 0.62 : e.isTier2 ? 0.46 : 0.52));
     ctx.strokeStyle = e.isTier2
       ? `rgba(216, 180, 254, ${(0.45 + prog * 0.5).toFixed(2)})`
       : projectileOutlines
@@ -925,7 +932,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
               prowX + Math.cos(launchAngle + side * 0.42) * 26,
               prowY + Math.sin(launchAngle + side * 0.42) * 26,
               launchAngle + side * 0.42,
-              ballSpeed * 1.12,
+              ballSpeed * 0.96,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               escortAtk,

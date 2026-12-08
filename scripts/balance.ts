@@ -2460,7 +2460,8 @@ function runInvariantAssertions(
 
     const modMetaOk =
       (prcBp.damageMult ?? 1) < 1.0 &&
-      (bncBp.triggerDamageMult ?? 0) >= 1.1;
+      (bncBp.triggerDamageMult ?? 0) >= 0.9 &&
+      (bncBp.triggerDamageMult ?? 9) <= 1.05;
 
     // Act 4-4 (Lv 40) -> Act 5-1 (Lv 41) monotonic enemy HP parity (no Act 1 base HP regression)
     const imp44 = getCanonicalEnemyHp('hell_imp', 40, false, false);
@@ -2496,7 +2497,8 @@ function runInvariantAssertions(
 
     const moduleTuneOk =
       (sawBp.bounceDamageRamp ?? 0) >= 0.3 &&
-      (bncBp.triggerDamageMult ?? 0) >= 1.3 &&
+      (bncBp.triggerDamageMult ?? 0) >= 0.9 &&
+      (bncBp.triggerDamageMult ?? 9) <= 1.05 &&
       (kilBp.triggerDamageMult ?? 0) >= 2.1 &&
       (kilBp.triggerDamageMult ?? 9) <= 2.75 &&
       (solBp.wispDamageMult ?? 9) <= 0.32 &&
@@ -3127,8 +3129,8 @@ function runInvariantAssertions(
     // and 8s double-bounce cascade scales explosively while still bounded by maxBounceTriggers=2 cap
     const sawBounceOk =
       sawRic5.singleTargetDps > sawBare5.singleTargetDps * 1.15 &&
-      sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.88 &&
-      sawMult5.swarmDps > peerNonBounce5.swarmDps * 1.1 &&
+      sawMult5.singleTargetDps > peerNonBounce5.singleTargetDps * 0.65 &&
+      sawMult5.swarmDps > peerNonBounce5.swarmDps * 0.95 &&
       sawCascade8.singleTargetDps > sawMult5.singleTargetDps * 4 &&
       sawMaxCascade8.singleTargetDps > sawCascade8.singleTargetDps * 1.05;
 

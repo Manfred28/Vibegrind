@@ -325,17 +325,19 @@ function evaluateNodeSingleTarget(
       let expectedPulses: number;
       if (zoneDurationSt > 0) {
         // Deployed AoE zone pulses rhythmically toward nearest target
-        expectedPulses = Math.min(maxPulses, Math.max(1, Math.floor(zoneDurationSt / zonePulseInterval)));
+        expectedPulses = Math.min(maxPulses, Math.floor(zoneDurationSt / zonePulseInterval));
       } else {
-        // Mid-flight projectile: longer-lived shots (Glaive/Sawtooth/Drift/Mine) emit 2-3 pulses
+        // Mid-flight projectile: only shots that stay alive >= pulseInterval emit mid-flight pulses
         const effectiveFlight =
-          node.returnApexSec > 0 || node.bounces > 0 || node.mineTriggerRadius > 0
+          node.returnApexSec > 0 || node.bounces > 0
             ? node.lifetime * 0.82
-            : Math.min(node.lifetime, 340 / Math.max(180, node.speed) + 0.35);
-        expectedPulses = Math.min(
-          maxPulses,
-          Math.max(1, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)) + (effectiveFlight >= pulseInterval * 0.75 ? 0 : 1))
-        );
+            : node.mineTriggerRadius > 0
+              ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+              : Math.min(
+                  node.lifetime,
+                  (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                );
+        expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
       }
       const align =
         zoneDurationSt > 0
@@ -357,30 +359,27 @@ function evaluateNodeSingleTarget(
           : 1.0;
       procCount = baseExpiry * align;
     } else if (trig.event === 'onBounce') {
-      // Triggers on wall ricochet or Glaive boomerang return apex (strictly capped at maxBounceTriggers).
-      // Non-piercing rounds terminate on direct boss hit and rarely reach a wall to bounce; piercing rounds
-      // pass through and ricochet reliably. Hovering Sky-Mines spawned on walls also sit farther from the boss.
+      // Triggers strictly on genuine wall ricochet (never on 0-bounce boomerang apex; capped at maxBounceTriggers).
+      // Piercing rounds pass through bosses to reach walls reliably, and live onBounce payloads auto-aim at the
+      // nearest enemy via findNearestEnemy (higher alignment than unguided radial spawns).
       const cap = trig.maxBounceTriggers ?? 2;
-      const isWallBounce = node.returnApexSec <= 0;
+      const travelDist = Math.max(0, node.speed * node.lifetime);
+      const angleBonus =
+        node.pattern === 'ring' ? 1.3 : node.count >= 2 || node.spreadDeg >= 12 ? 1.22 : 1.0;
+      const reachBounces = Math.min(node.bounces, cap, Math.max(0.85, (travelDist * angleBonus) / 760));
       const bounceTriggers =
-        !isWallBounce
-          ? Math.min(cap, 1 + Math.min(1, node.bounces))
-          : node.bounces > 0
-            ? node.pierce > 0
-              ? Math.min(cap, Math.max(0.8, node.bounces * 0.55))
-              : Math.min(cap, Math.max(0.22, (1 - contact) * Math.min(cap, node.bounces * 0.5) + 0.18))
-            : 0;
-      const isWallMine = isWallBounce && trig.payload.mineTriggerRadius > 0;
-      let align =
-        node.pattern === 'ring'
-          ? trig.payload.homing > 0
-            ? Math.min(1, contact + 0.35)
-            : Math.max(contact, 0.35)
-          : trig.payload.homing > 0
-            ? 0.92
-            : 0.72;
+        node.bounces > 0
+          ? node.pierce > 0
+            ? reachBounces
+            : Math.min(cap, Math.max(0.24, (1 - contact) * reachBounces + 0.18))
+          : 0;
+      const isWallMine = trig.payload.mineTriggerRadius > 0;
+      let align = trig.payload.homing > 0 ? 0.96 : 0.88;
+      if (node.pattern === 'ring') {
+        align = trig.payload.homing > 0 ? 0.92 : 0.82;
+      }
       if (isWallMine) {
-        align *= trig.payload.homing > 0 ? 0.85 : 0.72;
+        align *= trig.payload.homing > 0 ? 0.72 : 0.52;
       }
       procCount = node.count * bounceTriggers * align;
     } else if (trig.event === 'onKill') {
@@ -606,17 +605,18 @@ function evaluateNodeSwarm(
       const zonePulseInterval = trig.zonePulseIntervalSec ?? 0.75;
       const expectedPulses =
         zoneDurationSw > 0
-          ? Math.min(maxPulses, Math.max(1, Math.floor(zoneDurationSw / zonePulseInterval)))
+          ? Math.min(maxPulses, Math.floor(zoneDurationSw / zonePulseInterval))
           : Math.min(
               maxPulses,
-              Math.max(
-                1,
-                Math.floor(
-                  ((node.returnApexSec > 0 || node.bounces > 0 || node.mineTriggerRadius > 0
-                    ? node.lifetime * 0.85
-                    : Math.min(node.lifetime, 340 / Math.max(180, node.speed) + 0.38)) /
-                    Math.max(0.2, pulseInterval))
-                )
+              Math.floor(
+                (node.returnApexSec > 0 || node.bounces > 0
+                  ? node.lifetime * 0.85
+                  : node.mineTriggerRadius > 0
+                    ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                    : Math.min(
+                        node.lifetime,
+                        (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                      )) / Math.max(0.2, pulseInterval)
               )
             );
       procCount = node.count * expectedPulses;
@@ -624,20 +624,21 @@ function evaluateNodeSwarm(
       procCount = isDetonatingOrReturning ? node.count : contactedRounds;
     } else if (trig.event === 'onBounce') {
       const cap = trig.maxBounceTriggers ?? 2;
-      const isWallBounce = node.returnApexSec <= 0;
+      const travelDist = Math.max(0, node.speed * node.lifetime);
+      const angleBonus =
+        node.pattern === 'ring' ? 1.3 : node.count >= 2 || node.spreadDeg >= 12 ? 1.22 : 1.0;
+      const reachBounces = Math.min(node.bounces, cap, Math.max(0.9, (travelDist * angleBonus) / 720));
       const bounceTriggers =
-        !isWallBounce
-          ? Math.min(cap, 1 + Math.min(1, node.bounces))
-          : node.bounces > 0
-            ? node.pierce > 0
-              ? Math.min(cap, Math.max(0.88, node.bounces * 0.64))
-              : Math.min(cap, Math.max(0.38, node.bounces * 0.36))
-            : 0;
+        node.bounces > 0
+          ? node.pierce > 0
+            ? reachBounces
+            : Math.min(cap, Math.max(0.36, reachBounces * 0.48))
+          : 0;
       const wallMineFactor =
-        isWallBounce && trig.payload.mineTriggerRadius > 0
+        trig.payload.mineTriggerRadius > 0
           ? trig.payload.homing > 0
             ? 0.72
-            : 0.56
+            : 0.54
           : 1.0;
       procCount = node.count * bounceTriggers * wallMineFactor;
     } else if (trig.event === 'onKill') {

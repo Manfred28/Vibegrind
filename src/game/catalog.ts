@@ -530,10 +530,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     kind: 'trigger',
     name: 'On Bounce',
     shortCode: 'BNC→',
-    summary: 'Casts next shot on wall bounce or return apex (1.32×, max 2/shot)',
-    cooldownDelta: 0.035,
+    summary: 'Casts next shot on wall bounce (0.94×, max 2/shot)',
+    cooldownDelta: 0.045,
     triggerEvent: 'onBounce',
-    triggerDamageMult: 1.32,
+    triggerDamageMult: 0.94,
     maxBounceTriggers: 2,
   },
 };

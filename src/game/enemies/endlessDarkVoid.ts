@@ -700,7 +700,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
             e.level,
             e.isElite || Boolean(e.isMiniboss)
           );
-          const spd = e.isMiniboss ? 410 : 386;
+          const spd = e.isMiniboss ? 375 : 350;
           const slashAim = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.52 : 0.48);
           // Crisp straight fencing slash lance fired mid-dash (zero sinusoidal wobble!)
           spawnEnemyBullet(
@@ -755,7 +755,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
           e.level,
           e.isElite || Boolean(e.isMiniboss)
         );
-        const finishSpd = e.isMiniboss ? 445 : 405;
+        const finishSpd = e.isMiniboss ? 395 : 370;
         const thrustOffsets = e.isMiniboss
           ? [-0.16, 0, 0.16]
           : e.isElite || e.isTier2
@@ -1319,7 +1319,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
         e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
         e.burstTimer = 0.28;
         const gazeAtk = getScaledEnemyAttack('eldritch_gaze', e.level, true);
-        const lanceSpd = 435;
+        const lanceSpd = 395;
         const lockX = Math.max(60, Math.min(WORLD_W - 60, p.x + p.vx * 0.52));
         const lockY = Math.max(80, Math.min(WORLD_H - 60, p.y + p.vy * 0.52));
         for (const side of [-1, 1]) {
@@ -1350,7 +1350,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
     if (isGazing) {
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       const maxT = e.isMiniboss ? 0.46 : 0.52;
-      const lanceSpd = e.isMiniboss ? 445 : 422;
+      const lanceSpd = e.isMiniboss ? 402 : 378;
       // Track player's lead intercept during the first 62% of the gaze lock, then lock solid
       if (e.telegraphTimer > maxT * 0.38) {
         const dist = Math.hypot(p.x - e.x, p.y - e.y);
@@ -1373,7 +1373,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
           e.level,
           e.isElite || Boolean(e.isMiniboss)
         );
-        const lanceSpd = e.isMiniboss ? 445 : 418;
+        const lanceSpd = e.isMiniboss ? 402 : 375;
         const lockX = e.blinkTargetX ?? p.x;
         const lockY = e.blinkTargetY ?? p.y;
 

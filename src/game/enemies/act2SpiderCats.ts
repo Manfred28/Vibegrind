@@ -370,7 +370,10 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
           ? Math.max(1.35, 1.85 - e.level * 0.05)
           : Math.max(1.9, 2.85 - ctx.world.wave * 0.08);
         const atk = getScaledEnemyAttack('spider_web', e.level, e.isElite || Boolean(e.isMiniboss));
-        const spd = (e.isMiniboss ? 170 : 148) + e.level * 6;
+        const spd = Math.min(
+          e.isMiniboss ? 250 : 235,
+          (e.isMiniboss ? 195 : 178) + e.level * 2.2
+        );
         if (e.isMiniboss) {
           // Spore-Weaver Alpha: 8-way rotating crystal-silk ring + aimed center bolus
           e.spiralAngle += 0.35;
@@ -387,14 +390,14 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-          const lead = computeLeadAngle(e, ctx.world, spd + 45, 0.6);
+          const lead = computeLeadAngle(e, ctx.world, spd + 36, 0.6);
           for (const off of [-0.14, 0, 0.14]) {
             spawnEnemyBullet(
               ctx.world,
               e.x,
               e.y,
               lead + off,
-              spd + 45,
+              spd + 36,
               ENEMY_BULLET_RADII.venom_orb,
               'venom_orb',
               atk
@@ -594,7 +597,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = 0;
         e.recoilTimer = 0.18;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const bolaSpd = Math.min(350, 286 + e.level * 2.2);
+        const bolaSpd = Math.min(320, 268 + e.level * 1.8);
         const base = computeLeadAngle(e, ctx.world, bolaSpd, e.isMiniboss ? 0.72 : 0.85);
         const isVoid = Boolean(e.isTier2);
         const splitSpec = {
@@ -625,7 +628,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(base + off) * 20,
               e.y + Math.sin(base + off) * 20,
               base + off,
-              bolaSpd * 1.24,
+              bolaSpd * 1.16,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
               atk,
@@ -654,7 +657,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(base) * 18,
               e.y + Math.sin(base) * 18,
               base,
-              bolaSpd * 1.24,
+              bolaSpd * 1.16,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               atk,
@@ -681,7 +684,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(base + off) * 18,
               e.y + Math.sin(base + off) * 18,
               base + off,
-              bolaSpd * 1.15,
+              bolaSpd * 1.12,
               ENEMY_BULLET_RADII.crystal_fang,
               'crystal_fang',
               atk,
