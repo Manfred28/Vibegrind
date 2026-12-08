@@ -188,45 +188,39 @@ function CosmicBandPanel({
           </g>
         )}
 
-        {/* Band 7 (D31–35): Broken brass astrolabe arcs & amethyst outer-space whiskers */}
+        {/* Band 7 (D31–35): Amethyst esca lure glow, Sanctum astrolabe arc & outer-space whiskers */}
         {band === 7 && (
           <g>
+            <circle cx="694" cy="148" r="38" fill={`url(#${gradId})`} />
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 12 96 Q 120 74 236 92" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 10 160 Q 116 144 224 156" strokeOpacity="0.20" strokeWidth="1.0" />
-              <path d="M 988 96 Q 880 74 764 92" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 990 160 Q 884 144 776 156" strokeOpacity="0.20" strokeWidth="1.0" />
+              <path d="M 12 96 Q 120 74 236 92" strokeOpacity="0.22" strokeWidth="1.1" />
+              <path d="M 10 160 Q 116 144 224 156" strokeOpacity="0.16" strokeWidth="0.95" />
+              <path d="M 988 96 Q 880 74 764 92" strokeOpacity="0.22" strokeWidth="1.1" />
+              <path d="M 990 160 Q 884 144 776 156" strokeOpacity="0.16" strokeWidth="0.95" />
             </g>
-            <ellipse
-              cx="500"
-              cy="126"
-              rx="255"
-              ry="84"
-              fill="none"
-              stroke="#DFC088"
-              strokeOpacity="0.12"
-              strokeWidth="0.95"
-              strokeDasharray="10 14"
-            />
+            <g fill={lureCoreHex} fillOpacity="0.54">
+              <circle cx="128" cy="84" r="1.55" />
+              <circle cx="872" cy="84" r="1.55" />
+            </g>
           </g>
         )}
 
-        {/* Band 8 (D36–40): Gravitational Event Horizon ring preview & deeper flank whiskers */}
+        {/* Band 8 (D36–40): Gravitational rift vortex alignment rings & deeper flank whiskers */}
         {band === 8 && (
           <g>
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <ellipse cx="500" cy="134" rx="232" ry="74" strokeOpacity="0.14" strokeWidth="1.0" />
+              <ellipse cx="500" cy="134" rx="228" ry="72" strokeOpacity="0.12" strokeWidth="1.0" />
               <ellipse
                 cx="500"
                 cy="134"
-                rx="146"
-                ry="48"
-                strokeOpacity="0.18"
+                rx="142"
+                ry="46"
+                strokeOpacity="0.16"
                 strokeWidth="1.0"
                 strokeDasharray="8 12"
               />
-              <path d="M 14 78 Q 114 92 214 84" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 986 78 Q 886 92 786 84" strokeOpacity="0.26" strokeWidth="1.15" />
+              <path d="M 14 78 Q 114 92 214 84" strokeOpacity="0.22" strokeWidth="1.1" />
+              <path d="M 986 78 Q 886 92 786 84" strokeOpacity="0.22" strokeWidth="1.1" />
             </g>
           </g>
         )}

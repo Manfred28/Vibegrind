@@ -165,8 +165,8 @@ const SPACE_ANGLER_BROW_MAP_URL = new URL(
   import.meta.url
 ).href;
 
-const SPACE_MID_ABYSS_MAP_URL = new URL(
-  '../../assets/images/arena_space_mid_abyss_1796733340251.jpg',
+const SPACE_SANCTUM_RUIN_MAP_URL = new URL(
+  '../../assets/images/map_space_sanctum_ruin_1796738021778.jpg',
   import.meta.url
 ).href;
 
@@ -261,18 +261,18 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     lureCoreHex: '#F3E8FF',
     lureHaloHex: '#C084FC',
   },
-  // Band 5 (D21–25 · Stratum III Row 1): Deep-space tufted cat ears & four glowing slit-eyes in open void
+  // Band 5 (D21–25 · Stratum III Row 1): Deep-space tufted cat ears & four glowing slit-eyes emerging dimly from the void
   {
     band: 5,
     imageUrl: SPACE_ANGLER_BROW_MAP_URL,
     imagePosition: '50% 22%',
     imageScale: 1.06,
-    imageOpacity: 0.74,
-    imageFilter: 'brightness(0.82) contrast(1.06)',
+    imageOpacity: 0.44,
+    imageFilter: 'brightness(0.86) contrast(1.06)',
     topSeamHex: '#03060E',
     bottomSeamHex: '#02050A',
     bandWash:
-      'radial-gradient(ellipse at 50% 50%, rgba(45, 212, 191, 0.09) 0%, rgba(3, 8, 13, 0.48) 68%, rgba(2, 4, 9, 0.80) 100%)',
+      'radial-gradient(ellipse at 50% 50%, rgba(45, 212, 191, 0.08) 0%, rgba(3, 8, 13, 0.36) 68%, rgba(2, 4, 9, 0.74) 100%)',
     strokeHex: '#7ED2CE',
     lureCoreHex: '#CCFBF1',
     lureHaloHex: '#2DD4BF',
@@ -283,44 +283,44 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     imageUrl: SPACE_ANGLER_BROW_MAP_URL,
     imagePosition: '50% 72%',
     imageScale: 1.12,
-    imageOpacity: 0.74,
-    imageFilter: 'brightness(0.76) contrast(1.08)',
+    imageOpacity: 0.52,
+    imageFilter: 'brightness(0.84) contrast(1.08)',
     topSeamHex: '#02050A',
     bottomSeamHex: '#030309',
     bandWash:
-      'radial-gradient(ellipse at 50% 54%, rgba(20, 184, 166, 0.09) 0%, rgba(3, 6, 12, 0.54) 66%, rgba(2, 3, 8, 0.84) 100%)',
+      'radial-gradient(ellipse at 50% 54%, rgba(20, 184, 166, 0.08) 0%, rgba(3, 6, 12, 0.38) 66%, rgba(2, 3, 8, 0.76) 100%)',
     strokeHex: '#5EEAD4',
     lureCoreHex: '#CCFBF1',
     lureHaloHex: '#14B8A6',
   },
-  // Band 7 (D31–35 · Stratum IV Row 1): Deeper darkish outer space, broken brass astrolabes & perimeter teeth
+  // Band 7 (D31–35 · Stratum IV Row 1): Sanctum Ruin gothic spires, shattered brass astrolabes & amethyst angler brow
   {
     band: 7,
-    imageUrl: SPACE_MID_ABYSS_MAP_URL,
+    imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
     imagePosition: '50% 24%',
-    imageScale: 1.06,
-    imageOpacity: 0.76,
-    imageFilter: 'brightness(0.80) contrast(1.08) hue-rotate(14deg)',
+    imageScale: 1.04,
+    imageOpacity: 0.58,
+    imageFilter: 'brightness(0.86) contrast(1.06)',
     topSeamHex: '#030309',
     bottomSeamHex: '#020207',
     bandWash:
-      'radial-gradient(ellipse at 50% 50%, rgba(192, 132, 252, 0.09) 0%, rgba(6, 4, 13, 0.52) 66%, rgba(2, 2, 7, 0.84) 100%)',
+      'radial-gradient(ellipse at 50% 50%, rgba(192, 132, 252, 0.09) 0%, rgba(6, 4, 13, 0.38) 66%, rgba(2, 2, 7, 0.78) 100%)',
     strokeHex: '#CC96EA',
     lureCoreHex: '#FAE8FF',
     lureHaloHex: '#C084FC',
   },
-  // Band 8 (D36–40 · Stratum IV Row 2): Gravitational abyssal gullet, 4 watching eyes & darkening void
+  // Band 8 (D36–40 · Stratum IV Row 2): Spiraling brass-rune gravitational abyssal gullet, needle-fang arch & flanking eyes
   {
     band: 8,
-    imageUrl: SPACE_MID_ABYSS_MAP_URL,
-    imagePosition: '50% 82%',
-    imageScale: 1.14,
-    imageOpacity: 0.76,
-    imageFilter: 'brightness(0.74) contrast(1.10) hue-rotate(20deg)',
+    imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
+    imagePosition: '50% 80%',
+    imageScale: 1.06,
+    imageOpacity: 0.66,
+    imageFilter: 'brightness(0.84) contrast(1.08)',
     topSeamHex: '#020207',
     bottomSeamHex: '#020206',
     bandWash:
-      'radial-gradient(ellipse at 50% 52%, rgba(217, 70, 239, 0.08) 0%, rgba(5, 3, 11, 0.58) 64%, rgba(1, 1, 5, 0.88) 100%)',
+      'radial-gradient(ellipse at 50% 52%, rgba(217, 70, 239, 0.08) 0%, rgba(5, 3, 11, 0.42) 64%, rgba(1, 1, 5, 0.80) 100%)',
     strokeHex: '#E879F9',
     lureCoreHex: '#FAE8FF',
     lureHaloHex: '#D946EF',
@@ -453,7 +453,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
   {
     stratum: 4,
     roman: 'IV',
-    imageUrl: SPACE_MID_ABYSS_MAP_URL,
+    imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
     anchorX: 12.2,
     topSeamHex: '#030309',
     seamBgHex: '#020206',
