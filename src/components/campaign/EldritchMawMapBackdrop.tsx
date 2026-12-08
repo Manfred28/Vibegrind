@@ -115,117 +115,111 @@ function CosmicBandPanel({
           </g>
         )}
 
-        {/* Band 2 (D6–10): First distant celestial star-lure glimmer & whisper whisker tips */}
+        {/* Band 2 (D6–10): Deeper starfield meridian arc & distant pinpoint starlight (zero creature hints) */}
         {band === 2 && (
           <g>
-            <circle cx="500" cy="166" r="30" fill={`url(#${gradId})`} />
-            <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 16 178 Q 92 158 172 170" strokeOpacity="0.18" strokeWidth="1.0" />
-              <path d="M 984 178 Q 908 158 828 170" strokeOpacity="0.18" strokeWidth="1.0" />
+            <g fill="none" stroke="#DFC088" strokeOpacity="0.12" strokeWidth="0.9">
+              <ellipse cx="500" cy="176" rx="280" ry="92" strokeDasharray="6 14" />
             </g>
+            <circle cx="500" cy="176" r="18" fill={`url(#${gradId})`} opacity="0.55" />
           </g>
         )}
 
-        {/* Band 3 (D11–15): Sweeping star-beaded cosmic cat whiskers awaken */}
+        {/* Band 3 (D11–15): Twilight Echoes — tilted drifting brass astrolabe arc (no creature yet) */}
         {band === 3 && (
-          <g>
-            <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 14 94 Q 118 68 232 88" strokeOpacity="0.24" strokeWidth="1.15" />
-              <path d="M 8 152 Q 112 132 216 146" strokeOpacity="0.18" strokeWidth="0.95" />
-              <path d="M 986 94 Q 882 68 768 88" strokeOpacity="0.24" strokeWidth="1.15" />
-              <path d="M 992 152 Q 888 132 784 146" strokeOpacity="0.18" strokeWidth="0.95" />
-            </g>
-            <g fill={lureCoreHex} fillOpacity="0.50">
-              <circle cx="122" cy="79" r="1.6" />
-              <circle cx="178" cy="83" r="1.2" />
-              <circle cx="878" cy="79" r="1.6" />
-              <circle cx="822" cy="83" r="1.2" />
-            </g>
+          <g fill="none" stroke="#DFC088" strokeOpacity="0.14" strokeWidth="0.95">
+            <ellipse
+              cx="500"
+              cy="112"
+              rx="310"
+              ry="84"
+              transform="rotate(-4 500 112)"
+              strokeDasharray="10 14"
+            />
           </g>
         )}
 
-        {/* Band 4 (D16–20): Moon-lavender angler lure bloom & deeper twilight whiskers */}
+        {/* Band 4 (D16–20): Faint star-beaded comet threads along outer flanks (subtly uncanny) */}
         {band === 4 && (
           <g>
-            <circle cx="566" cy="118" r="36" fill={`url(#${gradId})`} />
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 10 82 Q 118 62 238 86" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 14 146 Q 118 134 224 152" strokeOpacity="0.22" strokeWidth="1.0" />
-              <path d="M 990 82 Q 882 62 762 86" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 986 146 Q 882 134 776 152" strokeOpacity="0.22" strokeWidth="1.0" />
+              <path d="M 8 118 Q 92 98 184 114" strokeOpacity="0.18" strokeWidth="0.95" />
+              <path d="M 992 118 Q 908 98 816 114" strokeOpacity="0.18" strokeWidth="0.95" />
+            </g>
+            <g fill={lureCoreHex} fillOpacity="0.42">
+              <circle cx="96" cy="107" r="1.35" />
+              <circle cx="904" cy="107" r="1.35" />
             </g>
           </g>
         )}
 
-        {/* Band 5 (D21–25): Ghost-teal dorsal lure bloom & four-eyed cosmic brow */}
+        {/* Band 5 (D21–25): Smoldering Abyss — fractured forge-ring arc & drifting amber ember motes */}
         {band === 5 && (
           <g>
-            <circle cx="696" cy="136" r="38" fill={`url(#${gradId})`} />
-            <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 12 126 Q 124 98 242 122" strokeOpacity="0.26" strokeWidth="1.15" />
-              <path d="M 988 126 Q 876 98 758 122" strokeOpacity="0.26" strokeWidth="1.15" />
+            <g fill="none" stroke="#D4A048" strokeOpacity="0.13" strokeWidth="1.0">
+              <ellipse cx="500" cy="128" rx="260" ry="74" strokeDasharray="14 22" />
             </g>
-            <g fill={lureCoreHex} fillOpacity="0.54">
-              <circle cx="128" cy="112" r="1.65" />
-              <circle cx="872" cy="112" r="1.65" />
+            <g fill="#FB923C" fillOpacity="0.44">
+              <circle cx="218" cy="76" r="1.4" />
+              <circle cx="386" cy="154" r="1.1" />
+              <circle cx="628" cy="64" r="1.3" />
+              <circle cx="792" cy="146" r="1.2" />
             </g>
           </g>
         )}
 
-        {/* Band 6 (D26–30): Star-beaded whisker arcs framing the upper cosmic fang vault */}
+        {/* Band 6 (D26–30): Uncanny pale ghost-teal lantern lure bloom & faint star-beaded threads */}
         {band === 6 && (
           <g>
+            <circle cx="502" cy="134" r="42" fill={`url(#${gradId})`} />
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 8 68 Q 116 56 226 84" strokeOpacity="0.28" strokeWidth="1.2" />
-              <path d="M 16 146 Q 124 138 220 164" strokeOpacity="0.22" strokeWidth="1.0" />
-              <path d="M 992 68 Q 884 56 774 84" strokeOpacity="0.28" strokeWidth="1.2" />
-              <path d="M 984 146 Q 876 138 780 164" strokeOpacity="0.22" strokeWidth="1.0" />
+              <path d="M 10 92 Q 112 78 214 102" strokeOpacity="0.22" strokeWidth="1.05" />
+              <path d="M 990 92 Q 888 78 786 102" strokeOpacity="0.22" strokeWidth="1.05" />
             </g>
-            <g fill={lureCoreHex} fillOpacity="0.52">
-              <circle cx="118" cy="64" r="1.6" />
-              <circle cx="882" cy="64" r="1.6" />
+            <g fill={lureCoreHex} fillOpacity="0.50">
+              <circle cx="114" cy="87" r="1.5" />
+              <circle cx="886" cy="87" r="1.5" />
             </g>
           </g>
         )}
 
-        {/* Band 7 (D31–35): Amethyst esca lure glow, Sanctum astrolabe arc & outer-space whiskers */}
+        {/* Band 7 (D31–35): Sanctum Ruin — amethyst flank whiskers framing the waking feline eyes */}
         {band === 7 && (
           <g>
-            <circle cx="694" cy="148" r="38" fill={`url(#${gradId})`} />
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <path d="M 12 96 Q 120 74 236 92" strokeOpacity="0.22" strokeWidth="1.1" />
-              <path d="M 10 160 Q 116 144 224 156" strokeOpacity="0.16" strokeWidth="0.95" />
-              <path d="M 988 96 Q 880 74 764 92" strokeOpacity="0.22" strokeWidth="1.1" />
-              <path d="M 990 160 Q 884 144 776 156" strokeOpacity="0.16" strokeWidth="0.95" />
+              <path d="M 12 104 Q 120 82 236 100" strokeOpacity="0.24" strokeWidth="1.1" />
+              <path d="M 10 162 Q 116 146 224 158" strokeOpacity="0.18" strokeWidth="0.95" />
+              <path d="M 988 104 Q 880 82 764 100" strokeOpacity="0.24" strokeWidth="1.1" />
+              <path d="M 990 162 Q 884 146 776 158" strokeOpacity="0.18" strokeWidth="0.95" />
             </g>
             <g fill={lureCoreHex} fillOpacity="0.54">
-              <circle cx="128" cy="84" r="1.55" />
-              <circle cx="872" cy="84" r="1.55" />
+              <circle cx="128" cy="92" r="1.55" />
+              <circle cx="872" cy="92" r="1.55" />
             </g>
           </g>
         )}
 
-        {/* Band 8 (D36–40): Gravitational rift vortex alignment rings & deeper flank whiskers */}
+        {/* Band 8 (D36–40): Gravitational rift vortex rings & deeper amethyst flank whiskers */}
         {band === 8 && (
           <g>
             <g fill="none" stroke={strokeHex} strokeLinecap="round">
-              <ellipse cx="500" cy="134" rx="228" ry="72" strokeOpacity="0.12" strokeWidth="1.0" />
+              <ellipse cx="500" cy="112" rx="228" ry="72" strokeOpacity="0.13" strokeWidth="1.0" />
               <ellipse
                 cx="500"
-                cy="134"
+                cy="112"
                 rx="142"
                 ry="46"
-                strokeOpacity="0.16"
+                strokeOpacity="0.18"
                 strokeWidth="1.0"
                 strokeDasharray="8 12"
               />
-              <path d="M 14 78 Q 114 92 214 84" strokeOpacity="0.22" strokeWidth="1.1" />
-              <path d="M 986 78 Q 886 92 786 84" strokeOpacity="0.22" strokeWidth="1.1" />
+              <path d="M 14 78 Q 114 92 214 84" strokeOpacity="0.24" strokeWidth="1.1" />
+              <path d="M 986 78 Q 886 92 786 84" strokeOpacity="0.24" strokeWidth="1.1" />
             </g>
           </g>
         )}
 
-        {/* Band 9 (D41–45): Gilded Event Horizon angler lure & sweeping golden whiskers */}
+        {/* Band 9 (D41–45): FULL REVEAL — Gilded Event Horizon angler lure & sweeping golden whiskers */}
         {band === 9 && (
           <g>
             <circle cx="372" cy="76" r="38" fill={`url(#${gradId})`} />
@@ -274,12 +268,12 @@ function CosmicBandPanel({
 }
 
 /**
- * Iterative Cosmic-Space Angler-Cat artwork for The Endless Dark section of the Descent Map.
+ * Iterative Cosmic-Space artwork for The Endless Dark section of the Descent Map.
  *
  * Evolves every 5 stages (matching each newly unfolded 5-stage row on the map: Bands 1–10
- * across Depths 1–50), progressing cleanly from open starlight & brass astrolabes through
- * shadowy whiskers, moon-lures, four-eyed deep-space angler brows, and finally the full
- * tarnished-gold Event Horizon Angler-Cat Maw—with zero cavern rocks or wall clutter.
+ * across Depths 1–50), keeping the Abyssal Angler-Catfish concealed through open starlight,
+ * drifting airship wreckage, a lone pale ghost-teal lure, and watching eyes behind shattered
+ * gothic spires before finally unveiling the full tarnished-gold Event Horizon Maw in Stratum V.
  */
 export function EldritchMawStratumBackdrop({
   stratum,

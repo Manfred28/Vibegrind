@@ -392,6 +392,10 @@ const ENDLESS_DARK_STRATUM_SCRIPTS: Record<number, ActChatterScript> = {
     firstVisit: [
       {
         speaker: 'barnaby',
+        text: "Hold everything—those stars weren't stars! We flew straight into the jaws of a cosmic angler-catfish!",
+      },
+      {
+        speaker: 'barnaby',
         text: "Event Horizon... every cat empire we ever tangled with is down here in Tier-2 trim. Let's fly!",
       },
     ],

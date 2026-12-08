@@ -10,7 +10,7 @@ interface EyeSpec {
   rx: number;
   ry: number;
   tilt: number;
-  minBand: 4 | 7 | 10;
+  minBand: 7 | 8 | 10;
   phase: number;
 }
 
@@ -205,13 +205,13 @@ const ANGLER_CAT_WHISKERS: ReadonlyArray<WhiskerSpec> = [
 ];
 
 const ELDRITCH_EYES: ReadonlyArray<EyeSpec> = [
-  // Primary upper pair (awakens at Band 4: Depths 16–20)
-  { x: 168, y: 122, rx: 30, ry: 10.5, tilt: 0.24, minBand: 4, phase: 0.0 },
-  { x: WORLD_W - 168, y: 122, rx: 30, ry: 10.5, tilt: -0.24, minBand: 4, phase: 1.9 },
-  // Secondary mid-flank watching pair (awakens at Band 7: Depths 31–35)
-  { x: 96, y: 214, rx: 21, ry: 7.2, tilt: 0.38, minBand: 7, phase: 3.1 },
-  { x: WORLD_W - 96, y: 214, rx: 21, ry: 7.2, tilt: -0.38, minBand: 7, phase: 4.5 },
-  // Lower peripheral Event Horizon pair (awakens at Band 10: Depths 46–50)
+  // Primary upper pair (awakens at Band 7: Depths 31–35 · Stratum IV Sanctum Ruin)
+  { x: 168, y: 122, rx: 30, ry: 10.5, tilt: 0.24, minBand: 7, phase: 0.0 },
+  { x: WORLD_W - 168, y: 122, rx: 30, ry: 10.5, tilt: -0.24, minBand: 7, phase: 1.9 },
+  // Secondary mid-flank watching pair (awakens at Band 8: Depths 36–40 · precipice of Event Horizon)
+  { x: 96, y: 214, rx: 21, ry: 7.2, tilt: 0.38, minBand: 8, phase: 3.1 },
+  { x: WORLD_W - 96, y: 214, rx: 21, ry: 7.2, tilt: -0.38, minBand: 8, phase: 4.5 },
+  // Lower peripheral Event Horizon pair (awakens at Band 10: Depths 46–50 · full golden 6-eyed crown)
   { x: 128, y: WORLD_H - 128, rx: 19, ry: 6.4, tilt: -0.3, minBand: 10, phase: 2.4 },
   { x: WORLD_W - 128, y: WORLD_H - 128, rx: 19, ry: 6.4, tilt: 0.3, minBand: 10, phase: 5.2 },
 ];
@@ -548,9 +548,10 @@ function drawEldritchEye(
  * (Depths 1–50), synchronized with each 5-stage row revealed on the Campaign Map.
  *
  * Pure outer space (zero rocks/caverns): drifting starfields, watercolor nebulae,
- * antique-brass orbital astrolabes, and a progressively emerging Abyssal
- * Angler-Cat Leviathan (whiskers -> dorsal lantern lure -> tufted ears & 2 eyes
- * -> deeper cold space abyss -> 4 eyes -> Event Horizon Maw & 6 golden eyes).
+ * antique-brass orbital astrolabes, derelict airship wreckage, volcanic space shrapnel,
+ * and ruined gothic spires — keeping the Abyssal Angler-Catfish concealed until the very
+ * deep strata (subtle comet threads at Band 4 -> lone dangling ghost-teal lure at Band 6
+ * -> shadowed ears & watching feline eyes at Bands 7–8 -> full Event Horizon Maw at Bands 9–10).
  *
  * Strictly preserves a calm, ultra-dark open center so enemy bullets and laser
  * telegraphs pop with razor-sharp contrast at every depth.
@@ -607,12 +608,13 @@ export function renderEndlessDarkArenaBackdrop(
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-  // 2. Iterative Rock-Free Outer-Space Painted Backdrops (evolving every 5 stages)
+  // 2. Iterative Rock-Free Outer-Space Painted Backdrops (one bespoke atmosphere per Stratum;
+  //    Angler-Catfish Maw strictly withheld until Stratum V: Depths 41–50!)
   const backdrops = atlas?.endlessDarkBackdrops;
   const slowZoom = 1.0 + Math.sin(t * 0.21) * 0.014;
   if (backdrops) {
     if (band === 1) {
-      // Depths 1–5: Pure open cosmic space & floating brass astrolabes
+      // Depths 1–5 (Stratum I): Pure open cosmic space & antique-brass astrolabes
       drawPaintedBackdropLayer(
         ctx,
         backdrops.open_space,
@@ -622,7 +624,7 @@ export function renderEndlessDarkArenaBackdrop(
         slowZoom
       );
     } else if (band === 2) {
-      // Depths 6–10: Crossfade open space -> distant angler-cat silhouette & pale lure
+      // Depths 6–10 (Stratum I): Crossfade open space -> deeper midnight astrolabe field (zero creature)
       drawPaintedBackdropLayer(
         ctx,
         backdrops.open_space,
@@ -633,90 +635,74 @@ export function renderEndlessDarkArenaBackdrop(
       );
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.early_void,
-        0.44 + withinBand * 0.28,
+        backdrops.outer_rim_deep,
+        0.42 + withinBand * 0.28,
         parallaxX * 0.88,
         parallaxY * 0.88,
         slowZoom + 0.008
       );
     } else if (band === 3) {
-      // Depths 11–15: Full twilight-violet void painting with clearer silhouette
+      // Depths 11–15 (Stratum II · Twilight Echoes): Drifting airship wreckage & broken brass gears
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.early_void,
+        backdrops.twilight_echoes,
         0.78,
         parallaxX * 0.9,
         parallaxY * 0.9,
-        slowZoom + 0.012
+        slowZoom + 0.006
       );
     } else if (band === 4) {
-      // Depths 16–20: Early void deepening with foreshadowing mid-abyss blend
+      // Depths 16–20 (Stratum II · Twilight Echoes): Deeper derelict haze & uncanny outer comet threads
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.early_void,
-        0.66 - withinBand * 0.2,
-        parallaxX * 0.92,
-        parallaxY * 0.92,
-        slowZoom + 0.015
-      );
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.mid_abyss,
-        0.14 + withinBand * 0.22,
-        parallaxX * 0.98,
-        parallaxY * 0.98,
-        slowZoom
+        backdrops.twilight_echoes,
+        0.82,
+        parallaxX * 0.94,
+        parallaxY * 0.94,
+        slowZoom + 0.018
       );
     } else if (band === 5) {
-      // Depths 21–25: Full transition into darker rock-free Mid-Abyss space
+      // Depths 21–25 (Stratum III · Smoldering Abyss): Basalt shards, embers & cracked forge-rings
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.mid_abyss,
+        backdrops.smoldering_abyss,
         0.78,
         parallaxX,
         parallaxY,
         slowZoom
       );
     } else if (band === 6) {
-      // Depths 26–30: Deeper Mid-Abyss with zoomed peripheral framing
+      // Depths 26–30 (Stratum III · Smoldering Abyss): Deeper volcanic void as the lone ghost-teal lure descends
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.mid_abyss,
-        0.8,
+        backdrops.smoldering_abyss,
+        0.82,
         parallaxX * 1.02,
         parallaxY * 1.02,
         slowZoom + 0.018
       );
     } else if (band === 7) {
-      // Depths 31–35: Obsidian-amethyst Mid-Abyss (4 watching feline slit-eyes)
+      // Depths 31–35 (Stratum IV · Sanctum Ruin): Shattered gothic arches, shadowed ears & first 2 watching eyes
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.mid_abyss,
+        backdrops.sanctum_ruin,
         0.78,
         parallaxX * 1.04,
         parallaxY * 1.04,
-        slowZoom + 0.024
+        slowZoom + 0.008
       );
     } else if (band === 8) {
-      // Depths 36–40: Mid-Abyss crossfading into Event Horizon Angler-Cat Maw
+      // Depths 36–40 (Stratum IV · Sanctum Ruin): Tightening gravitational vortex & 4 watching eyes (still no jaw!)
       drawPaintedBackdropLayer(
         ctx,
-        backdrops.mid_abyss,
-        0.62 - withinBand * 0.24,
-        parallaxX * 1.04,
-        parallaxY * 1.04,
-        slowZoom + 0.02
-      );
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.angler_maw,
-        0.2 + withinBand * 0.24,
+        backdrops.sanctum_ruin,
+        0.84,
         parallaxX * 1.06,
         parallaxY * 1.06,
-        slowZoom
+        slowZoom + 0.022
       );
     } else if (band === 9) {
-      // Depths 41–45: Full Event Horizon Angler-Cat Maw rimmed in tarnished bone-gold
+      // Depths 41–45 (Stratum V · Event Horizon): FULL ANGLER-CATFISH MAW REVEAL!
       drawPaintedBackdropLayer(
         ctx,
         backdrops.angler_maw,
@@ -726,7 +712,7 @@ export function renderEndlessDarkArenaBackdrop(
         slowZoom + 0.008
       );
     } else {
-      // Depths 46–50: Peak Event Horizon Crown (all 6 golden eyes awakened)
+      // Depths 46–50 (Stratum V · Event Horizon): Peak Event Horizon Crown (all 6 golden eyes awakened)
       drawPaintedBackdropLayer(
         ctx,
         backdrops.angler_maw,
@@ -858,72 +844,66 @@ export function renderEndlessDarkArenaBackdrop(
   ctx.save();
   ctx.translate(parallaxX * 0.72, parallaxY * 0.72);
 
-  // Floating brass astrolabe arcs in early open space (Bands 1–2), cold mid-space (Band 6),
+  // Floating brass astrolabe arcs in early open space (Bands 1–3), forge-ring echoes (Band 5),
   // and Event Horizon gravitational rings (Bands 8–10)
-  if (band <= 2) {
+  if (band <= 3) {
     drawCelestialAstrolabeRings(
       ctx,
       cx,
       cy,
       t,
-      band === 1 ? 0.068 : 0.048,
+      band === 1 ? 0.068 : band === 2 ? 0.056 : 0.042,
       '218, 184, 124',
       2,
       breath
     );
-  } else if (band === 6) {
-    drawCelestialAstrolabeRings(ctx, cx, cy, t, 0.056, '136, 206, 204', 2, breath);
+  } else if (band === 5 || band === 6) {
+    drawCelestialAstrolabeRings(ctx, cx, cy, t, 0.046, '136, 206, 204', 2, breath);
   } else if (band >= 8) {
     const ringAlpha =
       band === 8
-        ? 0.045 + withinBand * 0.025
+        ? 0.052 + withinBand * 0.024
         : band === 9
-          ? 0.072
+          ? 0.074
           : depth === 50
             ? 0.095
             : 0.082;
     drawCelestialAstrolabeRings(ctx, cx, cy, t, ringAlpha, lineRgb, 3, breath);
   }
 
-  // Subtle pointed feline ear-fin rim accents awakening at Band 4 (Depths 16–50)
-  if (band >= 4) {
+  // Subtle pointed feline ear-fin rim accents awaken only at Band 7 (Stratum IV Sanctum Ruin: Depths 31–50)
+  if (band >= 7) {
     const earAlphaByBand: Record<number, number> = {
-      4: 0.09 + withinBand * 0.04,
-      5: 0.13,
-      6: 0.15,
-      7: 0.17,
-      8: 0.19,
+      7: 0.11 + withinBand * 0.04,
+      8: 0.16 + withinBand * 0.04,
       9: 0.21,
       10: 0.24,
     };
-    drawFelineEarFinHints(ctx, earAlphaByBand[band] ?? 0.14, lineRgb, breath);
+    drawFelineEarFinHints(ctx, earAlphaByBand[band] ?? 0.16, lineRgb, breath);
   }
 
-  // Sweeping animated bioluminescent cat whiskers (none in Band 1, whisper in Band 2, escalating through Band 10)
-  if (band >= 2) {
+  // Sweeping animated bioluminescent filaments/whiskers:
+  // None in Bands 1–3, faint comet-thread whisper at Band 4, escalating cleanly through Band 10
+  if (band >= 4) {
     const whiskerAlphaByBand: Record<number, number> = {
-      2: 0.09 + withinBand * 0.06,
-      3: 0.18 + withinBand * 0.05,
-      4: 0.23 + withinBand * 0.04,
-      5: 0.28 + withinBand * 0.04,
-      6: 0.31 + withinBand * 0.03,
-      7: 0.34 + withinBand * 0.03,
-      8: 0.37 + withinBand * 0.03,
+      4: 0.09 + withinBand * 0.04,
+      5: 0.15 + withinBand * 0.04,
+      6: 0.21 + withinBand * 0.04,
+      7: 0.28 + withinBand * 0.04,
+      8: 0.34 + withinBand * 0.04,
       9: 0.4,
       10: 0.44,
     };
     drawAnglerCatWhiskers(ctx, t, whiskerAlphaByBand[band] ?? 0.24, lineRgb, lureRgb);
   }
 
-  // Swaying dorsal anglerfish lure-stalk & bioluminescent star-lantern esca (awakens at Band 3: Depths 11–50)
-  if (band >= 3) {
+  // Swaying dorsal anglerfish lure-stalk & bioluminescent star-lantern esca:
+  // Completely concealed until Band 6 (Depths 26–30 · Stratum III Row 2 uncanny lure omen!)
+  if (band >= 6) {
     const lureAlphaByBand: Record<number, number> = {
-      3: 0.24 + withinBand * 0.1,
-      4: 0.35 + withinBand * 0.07,
-      5: 0.43 + withinBand * 0.05,
-      6: 0.47 + withinBand * 0.04,
-      7: 0.5 + withinBand * 0.04,
-      8: 0.54 + withinBand * 0.04,
+      6: 0.24 + withinBand * 0.12,
+      7: 0.38 + withinBand * 0.06,
+      8: 0.46 + withinBand * 0.06,
       9: 0.58,
       10: 0.64,
     };
@@ -931,7 +911,7 @@ export function renderEndlessDarkArenaBackdrop(
   }
 
   // Watching slow-blinking feline vertical-slit eyes:
-  // 0 in Bands 1–3, 2 in Bands 4–6, 4 in Bands 7–9, 6 in Band 10
+  // 0 in Bands 1–6 (Strata I–III), 2 in Band 7, 4 in Bands 8–9, 6 golden eyes in Band 10
   const gazeX = Math.max(-2.2, Math.min(2.2, normX * 2.2));
   const gazeY = Math.max(-1.4, Math.min(1.4, normY * 1.4));
   for (const eye of ELDRITCH_EYES) {
@@ -939,14 +919,14 @@ export function renderEndlessDarkArenaBackdrop(
     const isFreshBand = band === eye.minBand;
     const baseEyeAlpha = isFreshBand
       ? 0.18 + withinBand * 0.14
-      : 0.27 + (band - eye.minBand) * 0.03;
+      : 0.27 + (band - eye.minBand) * 0.04;
     const clampedAlpha = Math.min(0.44, baseEyeAlpha);
     drawEldritchEye(ctx, eye, t, clampedAlpha, lineRgb, lureRgb, gazeX, gazeY);
   }
 
   ctx.restore();
 
-  // 5. Drifting Outer-Space Starfield (Bands 1–4) shifting to Deep-Space Bioluminescent Motes (Bands 5–10)
+  // 5. Drifting Outer-Space Starfield (Bands 1–4) -> Smoldering Embers & Teal Spores (Bands 5–6) -> Deep Bioluminescent Motes (Bands 7–10)
   ctx.save();
   const dustCount = band <= 4 ? 36 : 24 + band;
   for (let i = 0; i < Math.min(dustCount, COSMIC_STAR_DUST.length); i += 1) {
@@ -961,11 +941,13 @@ export function renderEndlessDarkArenaBackdrop(
     const twinkle = 0.5 + Math.sin(t * 1.35 + s.phase) * 0.5;
     const a = band <= 4 ? 0.15 + twinkle * 0.26 : 0.1 + twinkle * 0.18;
     ctx.fillStyle =
-      band >= 5 && i % 3 === 0
-        ? `rgba(${lureRgb}, ${a.toFixed(3)})`
-        : s.warm
-          ? `rgba(244, 224, 178, ${a.toFixed(3)})`
-          : `rgba(196, 218, 252, ${a.toFixed(3)})`;
+      (band === 5 || band === 6) && i % 4 === 1
+        ? `rgba(251, 146, 60, ${(a * 0.9).toFixed(3)})`
+        : band >= 5 && i % 3 === 0
+          ? `rgba(${lureRgb}, ${a.toFixed(3)})`
+          : s.warm
+            ? `rgba(244, 224, 178, ${a.toFixed(3)})`
+            : `rgba(196, 218, 252, ${a.toFixed(3)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
     ctx.fill();

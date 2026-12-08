@@ -76,19 +76,29 @@ export interface BiomeBackgroundAsset {
   ready: boolean;
 }
 
-export type EndlessDarkBackdropKey = 'open_space' | 'early_void' | 'mid_abyss' | 'angler_maw';
+export type EndlessDarkBackdropKey =
+  | 'open_space'
+  | 'outer_rim_deep'
+  | 'twilight_echoes'
+  | 'smoldering_abyss'
+  | 'sanctum_ruin'
+  | 'angler_maw';
 
 export const ENDLESS_DARK_BACKDROP_URLS: Record<EndlessDarkBackdropKey, string> = {
   open_space: './src/assets/images/map_space_void_open_1796733337098.jpg',
-  early_void: './src/assets/images/arena_endless_tier12_void_1796732665255.jpg',
-  mid_abyss: './src/assets/images/arena_space_mid_abyss_1796733340251.jpg',
+  outer_rim_deep: './src/assets/images/bg_endless_dark_1796389377547.jpg',
+  twilight_echoes: './src/assets/images/arena_space_stratum2_echoes_1796747669356.jpg',
+  smoldering_abyss: './src/assets/images/arena_space_stratum3_smoldering_1796747672911.jpg',
+  sanctum_ruin: './src/assets/images/arena_space_stratum4_sanctum_1796747676443.jpg',
   angler_maw: './src/assets/images/arena_endless_tier5_angler_maw_1796732667312.jpg',
 };
 
 export function getEndlessDarkBackdropUrl(depth: number): string {
   if (depth >= 41) return ENDLESS_DARK_BACKDROP_URLS.angler_maw;
-  if (depth >= 21) return ENDLESS_DARK_BACKDROP_URLS.mid_abyss;
-  if (depth >= 6) return ENDLESS_DARK_BACKDROP_URLS.early_void;
+  if (depth >= 31) return ENDLESS_DARK_BACKDROP_URLS.sanctum_ruin;
+  if (depth >= 21) return ENDLESS_DARK_BACKDROP_URLS.smoldering_abyss;
+  if (depth >= 11) return ENDLESS_DARK_BACKDROP_URLS.twilight_echoes;
+  if (depth >= 6) return ENDLESS_DARK_BACKDROP_URLS.outer_rim_deep;
   return ENDLESS_DARK_BACKDROP_URLS.open_space;
 }
 

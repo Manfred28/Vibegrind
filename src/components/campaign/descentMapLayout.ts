@@ -155,18 +155,18 @@ const SPACE_VOID_OPEN_MAP_URL = new URL(
   import.meta.url
 ).href;
 
-const SPACE_WHISKERS_LURE_MAP_URL = new URL(
-  '../../assets/images/map_space_whiskers_lure_1796733340935.jpg',
+const SPACE_TWILIGHT_ECHOES_MAP_URL = new URL(
+  '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg',
   import.meta.url
 ).href;
 
-const SPACE_ANGLER_BROW_MAP_URL = new URL(
-  '../../assets/images/map_space_angler_brow_1796733341513.jpg',
+const SPACE_SMOLDERING_ABYSS_MAP_URL = new URL(
+  '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg',
   import.meta.url
 ).href;
 
 const SPACE_SANCTUM_RUIN_MAP_URL = new URL(
-  '../../assets/images/map_space_sanctum_ruin_1796738021778.jpg',
+  '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg',
   import.meta.url
 ).href;
 
@@ -178,8 +178,13 @@ const SPACE_DEEP_MAW_MAP_URL = new URL(
 export const ENDLESS_DARK_MAP_IMAGE_URL = SPACE_VOID_OPEN_MAP_URL;
 
 /**
- * Every 5 stages (one unfolded row on the Descent Map) advances the cosmic-space
- * Angler-Cat evolution across 10 seamless bands (Band 1: D1-5 -> Band 10: D46-50).
+ * Every 5 stages (one unfolded row on the Descent Map) advances the Endless Dark's
+ * gradual deep-space reveal across 10 seamless bands (Band 1: D1–5 -> Band 10: D46–50).
+ *
+ * The Abyssal Angler-Catfish Leviathan stays completely hidden in Strata I–II,
+ * hints only via an uncanny dangling star-lantern lure in Stratum III and watching
+ * feline slit-eyes behind ruined gothic spires in Stratum IV, and finally reveals
+ * its full Event Horizon jaws only upon reaching Stratum V (Depths 41–50).
  */
 export interface EndlessDarkBandVisual {
   band: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -201,8 +206,8 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
   {
     band: 1,
     imageUrl: SPACE_VOID_OPEN_MAP_URL,
-    imagePosition: '50% 24%',
-    imageScale: 1.08,
+    imagePosition: '50% 22%',
+    imageScale: 1.06,
     imageOpacity: 0.78,
     imageFilter: 'brightness(0.92) contrast(1.04)',
     topSeamHex: '#0A0912',
@@ -213,146 +218,146 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     lureCoreHex: '#E0E7FF',
     lureHaloHex: '#818CF8',
   },
-  // Band 2 (D6–10 · Stratum I Row 2): Deeper starfield & first distant celestial lure glimmer
+  // Band 2 (D6–10 · Stratum I Row 2): Deeper starfield & distant lone star-glint (zero creature)
   {
     band: 2,
     imageUrl: SPACE_VOID_OPEN_MAP_URL,
     imagePosition: '50% 88%',
-    imageScale: 1.14,
+    imageScale: 1.12,
     imageOpacity: 0.80,
     imageFilter: 'brightness(0.84) contrast(1.06)',
     topSeamHex: '#070B18',
-    bottomSeamHex: '#050713',
+    bottomSeamHex: '#070817',
     bandWash:
-      'radial-gradient(ellipse at 50% 60%, rgba(148, 163, 248, 0.10) 0%, rgba(6, 9, 20, 0.36) 68%, rgba(4, 5, 14, 0.66) 100%)',
+      'radial-gradient(ellipse at 50% 60%, rgba(148, 163, 248, 0.09) 0%, rgba(6, 9, 20, 0.36) 68%, rgba(4, 5, 14, 0.66) 100%)',
     strokeHex: '#A5B4FC',
     lureCoreHex: '#EDE9FE',
     lureHaloHex: '#8B5CF6',
   },
-  // Band 3 (D11–15 · Stratum II Row 1): Shadowy cosmic cat silhouette & sweeping beaded whiskers emerge
+  // Band 3 (D11–15 · Stratum II Row 1): Twilight Echoes — drifting airship ribs & brass astrolabes
   {
     band: 3,
-    imageUrl: SPACE_WHISKERS_LURE_MAP_URL,
-    imagePosition: '54% 34%',
-    imageScale: 1.14, // strips outer cream margin cleanly for full-bleed deep space
-    imageOpacity: 0.78,
-    imageFilter: 'brightness(0.86) contrast(1.08)',
-    topSeamHex: '#050713',
-    bottomSeamHex: '#040611',
+    imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
+    imagePosition: '50% 24%',
+    imageScale: 1.08, // strips faint outer border cleanly for full-bleed space
+    imageOpacity: 0.74,
+    imageFilter: 'brightness(0.82) contrast(1.08)',
+    topSeamHex: '#070817',
+    bottomSeamHex: '#050613',
     bandWash:
-      'radial-gradient(ellipse at 50% 50%, rgba(168, 85, 247, 0.11) 0%, rgba(5, 7, 18, 0.40) 68%, rgba(3, 4, 12, 0.72) 100%)',
+      'radial-gradient(ellipse at 50% 50%, rgba(168, 85, 247, 0.09) 0%, rgba(6, 7, 18, 0.38) 68%, rgba(3, 4, 12, 0.72) 100%)',
     strokeHex: '#B6A2F2',
     lureCoreHex: '#EDE9FE',
     lureHaloHex: '#A78BFA',
   },
-  // Band 4 (D16–20 · Stratum II Row 2): Closer twilight-violet star-lure & first piercing feline slit-gaze
+  // Band 4 (D16–20 · Stratum II Row 2): Deeper derelict biplanes & uncanny star-beaded comet threads
   {
     band: 4,
-    imageUrl: SPACE_WHISKERS_LURE_MAP_URL,
-    imagePosition: '62% 58%',
-    imageScale: 1.24,
-    imageOpacity: 0.80,
-    imageFilter: 'brightness(0.80) contrast(1.10) saturate(1.06)',
-    topSeamHex: '#040611',
-    bottomSeamHex: '#03060E',
+    imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
+    imagePosition: '50% 78%',
+    imageScale: 1.10,
+    imageOpacity: 0.76,
+    imageFilter: 'brightness(0.76) contrast(1.10)',
+    topSeamHex: '#050613',
+    bottomSeamHex: '#04090E',
     bandWash:
-      'radial-gradient(ellipse at 54% 52%, rgba(168, 85, 247, 0.12) 0%, rgba(4, 6, 16, 0.46) 66%, rgba(2, 4, 10, 0.78) 100%)',
+      'radial-gradient(ellipse at 52% 54%, rgba(168, 85, 247, 0.10) 0%, rgba(4, 6, 16, 0.44) 66%, rgba(2, 4, 10, 0.78) 100%)',
     strokeHex: '#C4B5FD',
     lureCoreHex: '#F3E8FF',
     lureHaloHex: '#C084FC',
   },
-  // Band 5 (D21–25 · Stratum III Row 1): Deep-space tufted cat ears & four glowing slit-eyes emerging dimly from the void
+  // Band 5 (D21–25 · Stratum III Row 1): Smoldering Abyss — floating basalt shards, volcanic embers & cracked forge-rings
   {
     band: 5,
-    imageUrl: SPACE_ANGLER_BROW_MAP_URL,
-    imagePosition: '50% 22%',
+    imageUrl: SPACE_SMOLDERING_ABYSS_MAP_URL,
+    imagePosition: '50% 18%',
     imageScale: 1.06,
-    imageOpacity: 0.44,
-    imageFilter: 'brightness(0.86) contrast(1.06)',
-    topSeamHex: '#03060E',
-    bottomSeamHex: '#02050A',
+    imageOpacity: 0.72,
+    imageFilter: 'brightness(0.84) contrast(1.06)',
+    topSeamHex: '#04090E',
+    bottomSeamHex: '#03080C',
     bandWash:
-      'radial-gradient(ellipse at 50% 50%, rgba(45, 212, 191, 0.08) 0%, rgba(3, 8, 13, 0.36) 68%, rgba(2, 4, 9, 0.74) 100%)',
+      'radial-gradient(ellipse at 50% 50%, rgba(45, 212, 191, 0.07) 0%, rgba(3, 8, 13, 0.34) 68%, rgba(2, 4, 9, 0.72) 100%)',
     strokeHex: '#7ED2CE',
     lureCoreHex: '#CCFBF1',
     lureHaloHex: '#2DD4BF',
   },
-  // Band 6 (D26–30 · Stratum III Row 2): Sweeping star-beaded whiskers & upper translucent angler needle-fangs
+  // Band 6 (D26–30 · Stratum III Row 2): First uncanny omen — lone pale ghost-teal lantern lure dangling in the dark
   {
     band: 6,
-    imageUrl: SPACE_ANGLER_BROW_MAP_URL,
-    imagePosition: '50% 72%',
-    imageScale: 1.12,
-    imageOpacity: 0.52,
+    imageUrl: SPACE_SMOLDERING_ABYSS_MAP_URL,
+    imagePosition: '50% 78%',
+    imageScale: 1.08,
+    imageOpacity: 0.78,
     imageFilter: 'brightness(0.84) contrast(1.08)',
-    topSeamHex: '#02050A',
-    bottomSeamHex: '#030309',
+    topSeamHex: '#03080C',
+    bottomSeamHex: '#05030C',
     bandWash:
-      'radial-gradient(ellipse at 50% 54%, rgba(20, 184, 166, 0.08) 0%, rgba(3, 6, 12, 0.38) 66%, rgba(2, 3, 8, 0.76) 100%)',
+      'radial-gradient(ellipse at 50% 54%, rgba(20, 184, 166, 0.08) 0%, rgba(3, 6, 12, 0.36) 66%, rgba(2, 3, 8, 0.76) 100%)',
     strokeHex: '#5EEAD4',
     lureCoreHex: '#CCFBF1',
     lureHaloHex: '#14B8A6',
   },
-  // Band 7 (D31–35 · Stratum IV Row 1): Sanctum Ruin gothic spires, shattered brass astrolabes & amethyst angler brow
+  // Band 7 (D31–35 · Stratum IV Row 1): Sanctum Ruin — drifting gothic spires & colossal feline slit-eyes opening from shadow
   {
     band: 7,
     imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
     imagePosition: '50% 24%',
     imageScale: 1.04,
-    imageOpacity: 0.58,
-    imageFilter: 'brightness(0.86) contrast(1.06)',
-    topSeamHex: '#030309',
-    bottomSeamHex: '#020207',
+    imageOpacity: 0.70,
+    imageFilter: 'brightness(0.82) contrast(1.06)',
+    topSeamHex: '#05030C',
+    bottomSeamHex: '#030209',
     bandWash:
-      'radial-gradient(ellipse at 50% 50%, rgba(192, 132, 252, 0.09) 0%, rgba(6, 4, 13, 0.38) 66%, rgba(2, 2, 7, 0.78) 100%)',
+      'radial-gradient(ellipse at 50% 50%, rgba(192, 132, 252, 0.08) 0%, rgba(6, 4, 13, 0.36) 66%, rgba(2, 2, 7, 0.78) 100%)',
     strokeHex: '#CC96EA',
     lureCoreHex: '#FAE8FF',
     lureHaloHex: '#C084FC',
   },
-  // Band 8 (D36–40 · Stratum IV Row 2): Spiraling brass-rune gravitational abyssal gullet, needle-fang arch & flanking eyes
+  // Band 8 (D36–40 · Stratum IV Row 2): Spiraling gothic ruins, sweeping whiskers & pitch-black gravitational vortex (still no jaw)
   {
     band: 8,
     imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
-    imagePosition: '50% 80%',
+    imagePosition: '50% 78%',
     imageScale: 1.06,
-    imageOpacity: 0.66,
-    imageFilter: 'brightness(0.84) contrast(1.08)',
-    topSeamHex: '#020207',
+    imageOpacity: 0.76,
+    imageFilter: 'brightness(0.80) contrast(1.08)',
+    topSeamHex: '#030209',
     bottomSeamHex: '#020206',
     bandWash:
-      'radial-gradient(ellipse at 50% 52%, rgba(217, 70, 239, 0.08) 0%, rgba(5, 3, 11, 0.42) 64%, rgba(1, 1, 5, 0.80) 100%)',
+      'radial-gradient(ellipse at 50% 52%, rgba(217, 70, 239, 0.08) 0%, rgba(5, 3, 11, 0.40) 64%, rgba(1, 1, 5, 0.80) 100%)',
     strokeHex: '#E879F9',
     lureCoreHex: '#FAE8FF',
     lureHaloHex: '#D946EF',
   },
-  // Band 9 (D41–45 · Stratum V Row 1): Event Horizon upper angler-cat maw, gilded whiskers & golden esca lure
+  // Band 9 (D41–45 · Stratum V Row 1): FULL REVEAL — Event Horizon upper angler-catfish brow, golden esca lure & upper fangs
   {
     band: 9,
     imageUrl: SPACE_DEEP_MAW_MAP_URL,
     imagePosition: '50% 24%',
     imageScale: 1.06,
-    imageOpacity: 0.76,
+    imageOpacity: 0.78,
     imageFilter: 'brightness(0.84) contrast(1.06)',
     topSeamHex: '#020206',
     bottomSeamHex: '#010104',
     bandWash:
-      'radial-gradient(ellipse at 50% 52%, rgba(212, 160, 72, 0.08) 0%, rgba(4, 4, 9, 0.48) 66%, rgba(1, 1, 4, 0.86) 100%)',
+      'radial-gradient(ellipse at 50% 52%, rgba(212, 160, 72, 0.08) 0%, rgba(4, 4, 9, 0.46) 66%, rgba(1, 1, 4, 0.86) 100%)',
     strokeHex: '#DFB96E',
     lureCoreHex: '#FEF3C7',
     lureHaloHex: '#D4A048',
   },
-  // Band 10 (D46–50 · Stratum V Row 2): Full Event Horizon Maw & pitch-black abyssal throat crown
+  // Band 10 (D46–50 · Stratum V Row 2): Full Event Horizon Angler-Catfish Maw & pitch-black abyssal throat crown
   {
     band: 10,
     imageUrl: SPACE_DEEP_MAW_MAP_URL,
     imagePosition: '50% 72%',
     imageScale: 1.08,
-    imageOpacity: 0.80,
+    imageOpacity: 0.82,
     imageFilter: 'brightness(0.80) contrast(1.08)',
     topSeamHex: '#010104',
     bottomSeamHex: '#010103',
     bandWash:
-      'radial-gradient(ellipse at 50% 54%, rgba(245, 176, 65, 0.09) 0%, rgba(3, 3, 7, 0.52) 64%, rgba(1, 1, 3, 0.90) 100%)',
+      'radial-gradient(ellipse at 50% 54%, rgba(245, 176, 65, 0.09) 0%, rgba(3, 3, 7, 0.50) 64%, rgba(1, 1, 3, 0.90) 100%)',
     strokeHex: '#F5B041',
     lureCoreHex: '#FEF9C3',
     lureHaloHex: '#EAB308',
@@ -396,7 +401,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     imageUrl: SPACE_VOID_OPEN_MAP_URL,
     anchorX: 11.2,
     topSeamHex: '#0A0912',
-    seamBgHex: '#050713',
+    seamBgHex: '#070817',
     strokeHex: '#A5B4FC',
     strokeSoftHex: 'rgba(165, 180, 252, 0.34)',
     arrowId: 'descent-arrow-dark-1',
@@ -413,10 +418,10 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
   {
     stratum: 2,
     roman: 'II',
-    imageUrl: SPACE_WHISKERS_LURE_MAP_URL,
+    imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
     anchorX: 12.2,
-    topSeamHex: '#050713',
-    seamBgHex: '#03060E',
+    topSeamHex: '#070817',
+    seamBgHex: '#04090E',
     strokeHex: '#C084FC',
     strokeSoftHex: 'rgba(192, 132, 252, 0.34)',
     arrowId: 'descent-arrow-dark-2',
@@ -433,10 +438,10 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
   {
     stratum: 3,
     roman: 'III',
-    imageUrl: SPACE_ANGLER_BROW_MAP_URL,
+    imageUrl: SPACE_SMOLDERING_ABYSS_MAP_URL,
     anchorX: 11.2,
-    topSeamHex: '#03060E',
-    seamBgHex: '#030309',
+    topSeamHex: '#04090E',
+    seamBgHex: '#05030C',
     strokeHex: '#5EEAD4',
     strokeSoftHex: 'rgba(94, 234, 212, 0.34)',
     arrowId: 'descent-arrow-dark-3',
@@ -455,7 +460,7 @@ export const DARK_STRATA_VISUALS: ReadonlyArray<EndlessDarkStratumVisual> = [
     roman: 'IV',
     imageUrl: SPACE_SANCTUM_RUIN_MAP_URL,
     anchorX: 12.2,
-    topSeamHex: '#030309',
+    topSeamHex: '#05030C',
     seamBgHex: '#020206',
     strokeHex: '#E879F9',
     strokeSoftHex: 'rgba(232, 121, 249, 0.34)',
