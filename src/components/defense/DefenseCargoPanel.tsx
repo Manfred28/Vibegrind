@@ -101,6 +101,7 @@ export function DefenseCargoPanel({
             return (
               <div
                 key={cube.id}
+                data-tutorial-target={isTutorialTarget ? 'defense-tutorial-active' : undefined}
                 draggable={!readOnly}
                 onDragStart={() =>
                   onSetDragCube({ source: 'cargo', cubeId: cube.id })
@@ -133,7 +134,7 @@ export function DefenseCargoPanel({
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
                 {isTutorialTarget && (
-                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     {tutorialHighlightLabel}
                   </span>
                 )}

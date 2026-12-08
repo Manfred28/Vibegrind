@@ -13,6 +13,7 @@ import { HudEncounterStrip } from './hud/HudEncounterStrip';
 import { HudOrdnanceStrip } from './hud/HudOrdnanceStrip';
 import { ItemLevelBadge } from './ItemLevelBadge';
 import { RadioChatterOverlay } from './RadioChatterOverlay';
+import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -286,6 +287,7 @@ export function HudOverlay({
           <div className="pointer-events-auto relative flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
+              data-tutorial-target="hud-hangar-btn"
               onClick={onOpenHangar}
               className={`relative min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md backdrop-blur-[2px] border text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 hangarHighlightAccent === 'sky'
@@ -299,7 +301,7 @@ export function HudOverlay({
             >
               {hangarHighlightAccent && (
                 <span
-                  className={`pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow animate-pulse ${
+                  className={`pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow ${
                     hangarHighlightAccent === 'sky'
                       ? 'bg-sky-400 text-[#07131E]'
                       : hangarHighlightAccent === 'emerald'
@@ -520,6 +522,20 @@ export function HudOverlay({
           )}
         </div>
       </div>
+
+      {/* Combat-Paused Armor & Armor Break Briefing Modal */}
+      <SpotlightTutorialOverlay
+        active={showArmorTutorial && Boolean(onDismissArmorTutorial)}
+        stepLabel="Combat Briefing · Enemy Armor"
+        title="Armor Shells & Armor Break"
+        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor cuts all incoming damage by 22%."
+        detailNote="Shattering a foe's Armor triggers ARMOR BREAK (+25% bonus damage from all sources for 3.5s). Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
+        ctaLabel="Got It · Resume"
+        onCta={() => onDismissArmorTutorial?.()}
+        onSkip={() => onDismissArmorTutorial?.()}
+        accent="brass"
+        zIndexClass="z-40"
+      />
     </div>
   );
 }

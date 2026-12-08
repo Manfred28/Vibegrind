@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, Lock, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Eye, Hammer, Lock, X } from 'lucide-react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import {
   CRAFT_ORB_META,
@@ -46,6 +46,7 @@ interface OrdnanceChainBenchProps {
   onUnequipSlot: (slotIndex: number) => void;
   onClearSelection: () => void;
   onHoverModule: (mod: ModuleItem | null) => void;
+  onJumpToForge?: () => void;
 }
 
 const TIER_TEXT_CLASSES: Record<ActBuildEvaluation['tier'], string> = {
@@ -81,10 +82,17 @@ export function OrdnanceChainBench({
   onUnequipSlot,
   onClearSelection,
   onHoverModule,
+  onJumpToForge,
 }: OrdnanceChainBenchProps) {
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
   const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
+  const decayedSlotIndices = Object.keys(castPlan.slotCalibrationLag ?? {})
+    .map((k) => Number(k))
+    .filter((idx) => Number.isInteger(idx))
+    .sort((a, b) => a - b);
+  const firstDecayedSlotIndex = decayedSlotIndices.length > 0 ? decayedSlotIndices[0] : null;
+
   return (
     <section className="pt-5 border-t border-[#222A3A]">
       {isInspectingPreview && (
@@ -172,6 +180,33 @@ export function OrdnanceChainBench({
         </div>
       </div>
 
+      {/* High-Visibility Void-Decay Warning Strip when any equipped support module lags >20 iLvl in Endless Dark */}
+      {decayedSlotIndices.length > 0 && !isInspectingPreview && (
+        <div className="mb-3 px-3.5 py-2.5 rounded-lg bg-[#1E1328] border border-purple-400/75 shadow-md shadow-purple-950/40 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <div className="min-w-0 leading-snug">
+              <span className="font-semibold text-purple-200">
+                Void-Decay Detected ({decayedSlotIndices.length} slot{decayedSlotIndices.length === 1 ? '' : 's'})
+              </span>
+              <span className="text-[#DCE4F0] ml-1.5">
+                Support modules more than 20 iLvl behind your Endless Dark weapon/projectile lose bonus power (and triggers lose triggered payload scaling) plus add minor volley drag. Replace with deeper drops or upgrade via Temper Forge.
+              </span>
+            </div>
+          </div>
+          {!readOnly && onJumpToForge && (
+            <button
+              type="button"
+              onClick={onJumpToForge}
+              className="min-h-[34px] px-3 py-1 rounded-md bg-purple-400 hover:bg-purple-300 text-[#0E091A] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Hammer className="w-3.5 h-3.5" />
+              <span>Open Forge</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Active Selection Bar */}
       {!readOnly && (selectedCargoId || selectedSlot !== null) && (
         <div className="mb-3 px-3 py-2 rounded-lg bg-[#1A2232] border border-[#D4A048]/55 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -246,6 +281,13 @@ export function OrdnanceChainBench({
           return (
             <div key={idx} className="flex items-center gap-1.5 shrink-0">
               <div
+                data-tutorial-target={
+                  isTutorialTarget
+                    ? 'ordnance-tutorial-slot'
+                    : firstDecayedSlotIndex === idx
+                      ? 'void-decay-slot'
+                      : undefined
+                }
                 draggable={!readOnly && !isSlotOrbActive && !isLocked && Boolean(slottedMod)}
                 onDragStart={() =>
                   onSetDragPayload({ source: 'slot', slotIndex: idx })
@@ -279,7 +321,9 @@ export function OrdnanceChainBench({
                     : isTutorialTarget
                       ? 'bg-sky-950/45 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_18px_rgba(56,189,248,0.45)] cursor-pointer'
                       : isLocked
-                        ? 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
+                        ? calLag
+                          ? 'bg-[#22152C] border-purple-400 ring-1 ring-amber-400/75 cursor-pointer'
+                          : 'bg-[#1D1812] border-[#D4A048]/70 cursor-pointer'
                         : isSelected
                           ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
                           : isValidTapTarget
@@ -287,14 +331,14 @@ export function OrdnanceChainBench({
                             : isUnused
                               ? 'bg-[#171720] border-amber-500/45 opacity-70 hover:opacity-100 cursor-pointer'
                               : calLag
-                                ? 'bg-[#1D1812] border-amber-400/75 hover:border-[#F5B041] cursor-pointer'
+                                ? 'bg-[#22152C] border-purple-400 ring-1 ring-amber-400/80 shadow-[0_0_14px_rgba(192,132,252,0.32)] hover:border-amber-300 cursor-pointer'
                                 : slottedMod && modMeta
                                   ? `bg-[#161D2B] ${modMeta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
                                   : 'bg-[#0E131D] border-dashed border-[#2C3547] hover:border-[#D4A048]/55 cursor-pointer'
                 }`}
               >
                 {isTutorialTarget && !isSlotOrbActive && (
-                  <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                  <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     2. Click to Equip
                   </span>
                 )}
@@ -376,10 +420,14 @@ export function OrdnanceChainBench({
                           )}
                           {calLag && (
                             <div
-                              title={`Endless Dark calibration lag: iLvl ${slottedMod.itemLevel} sits ${calLag.gapIlvl} levels behind Lv ${calLag.referenceIlvl} (grace window: 15 iLvl). Upgrade to restore 100% power.`}
-                              className="text-[9.5px] font-mono-tabular font-semibold text-amber-300 leading-tight pt-0.5"
+                              title={`Endless Dark Void-Decay: iLvl ${slottedMod.itemLevel} sits ${calLag.gapIlvl} levels behind Lv ${calLag.referenceIlvl} (20-iLvl grace window). Weakens this ${slottedMod.kind === 'trigger' ? 'trigger payload' : 'module\'s bonuses'} by -${Math.round((1 - calLag.efficiencyMult) * 100)}% and adds mild cast-block drag. Replace or Temper Forge to restore 100%.`}
+                              className="mt-1 px-1.5 py-0.5 rounded bg-purple-950/90 border border-amber-400/70 text-[9.5px] font-mono-tabular font-bold text-amber-200 leading-tight inline-flex items-center gap-1"
                             >
-                              Outdated · -{Math.round((1 - calLag.efficiencyMult) * 100)}%
+                              <AlertTriangle className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                              <span>
+                                Void-Decay · -{Math.round((1 - calLag.efficiencyMult) * 100)}%{' '}
+                                {slottedMod.kind === 'trigger' ? 'Trig Dmg' : 'Mod'}
+                              </span>
                             </div>
                           )}
                         </>

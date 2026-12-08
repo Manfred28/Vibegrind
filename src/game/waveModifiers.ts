@@ -1069,12 +1069,13 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             }
           }
           placed.push({ x: fx, y: fy });
+          const bountyDodgeMult = world.activeBounty ? 1.08 : 1.0;
           world.flakZones.push({
             x: fx,
             y: fy,
             radius,
             age: 0,
-            duration,
+            duration: Number((duration * bountyDodgeMult).toFixed(3)),
           });
         }
         world.flakCooldown = isBountyFinale

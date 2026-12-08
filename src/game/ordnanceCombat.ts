@@ -1507,8 +1507,6 @@ export function updatePlayerBullets(
           }
           b.speed = b.baseSpeed * 0.45;
           spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
-          // Glaive return apex counts as a rebound event for On-Bounce triggers!
-          fireBounceTriggers(world, b, b.angle);
         } else {
           const t = Math.min(1, b.age / b.returnApexSec);
           b.speed = b.baseSpeed * Math.max(0.08, 1 - 0.92 * t * t);
@@ -1582,8 +1580,13 @@ export function updatePlayerBullets(
       }
     }
 
-    // Smooth homing toward nearest cat aircraft (stackable angular deflection cap per shot!)
-    if (b.homing > 0 && b.mineTriggerRadius <= 0 && world.enemies.length > 0) {
+    // Smooth homing toward nearest cat aircraft (stackable angular deflection cap per shot; brief arming delay on triggered rounds)
+    if (
+      b.homing > 0 &&
+      b.mineTriggerRadius <= 0 &&
+      (b.depth === 0 || b.isShrapnel || b.age >= 0.06) &&
+      world.enemies.length > 0
+    ) {
       const hasBudgetCap = !b.isShrapnel && b.homingMaxTurnRad > 0;
       const remainingBudget = hasBudgetCap
         ? Math.max(0, b.homingMaxTurnRad - b.homingTurnUsedRad)
@@ -1726,7 +1729,6 @@ export function updatePlayerBullets(
       b.vx = Math.cos(b.angle) * b.speed;
       b.vy = Math.sin(b.angle) * b.speed;
       spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
-      fireBounceTriggers(world, b, b.angle);
     } else if (bounced) {
       // Refresh homing turn arc after a wall ricochet so homing + bounce bends cleanly toward a target!
       b.homingTurnUsedRad = 0;

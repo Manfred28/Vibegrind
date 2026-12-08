@@ -79,6 +79,9 @@ export default function App() {
     markDefenseTutorialCompleted,
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
+    markVoidDecayTutorialCompleted,
+    markBountyTutorialCompleted,
+    resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
     toggleTelemetry,
@@ -91,6 +94,7 @@ export default function App() {
   const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
   const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
   const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
+  const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -240,6 +244,7 @@ export default function App() {
 
   // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots a 2nd module (any slot/swap) or clears 1-1
   useEffect(() => {
+    if (tutorialsJustReset) return;
     if (
       !saved.tutorialCompleted &&
       (slottedModuleCount >= 2 || loadout.clearedStageIds.includes('act1-1'))
@@ -251,10 +256,12 @@ export default function App() {
     markTutorialCompleted,
     saved.tutorialCompleted,
     slottedModuleCount,
+    tutorialsJustReset,
   ]);
 
   // Reliably auto-clear Defense Bay tutorial once player slots their synergy pair (2+ cubes) or clears Stage 1-2
   useEffect(() => {
+    if (tutorialsJustReset) return;
     if (
       !saved.defenseTutorialCompleted &&
       (slottedCubeCount >= 2 ||
@@ -270,6 +277,7 @@ export default function App() {
     markDefenseTutorialCompleted,
     saved.defenseTutorialCompleted,
     slottedCubeCount,
+    tutorialsJustReset,
   ]);
 
   const handleOpenHangarMidRun = useCallback(() => {
@@ -404,13 +412,14 @@ export default function App() {
 
   const showStageOneTutorial =
     !saved.tutorialCompleted &&
-    slottedModuleCount < 2 &&
-    !loadout.clearedStageIds.includes('act1-1');
+    (tutorialsJustReset ||
+      (slottedModuleCount < 2 && !loadout.clearedStageIds.includes('act1-1')));
 
   const showDefenseTutorial =
     !saved.defenseTutorialCompleted &&
-    slottedCubeCount < 2 &&
-    (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0);
+    (tutorialsJustReset ||
+      (slottedCubeCount < 2 &&
+        (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0)));
 
   // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
   useEffect(() => {
@@ -453,6 +462,12 @@ export default function App() {
 
   useEffect(() => {
     if (saved.armorTutorialCompleted) return;
+    if (tutorialsJustReset) {
+      if ((run.hud.stageArmorBreaks ?? 0) >= 2) {
+        markArmorTutorialCompleted();
+      }
+      return;
+    }
     const clearedAct3OrHigher = loadout.clearedStageIds.some(
       (id) => id.startsWith('act3-') || id.startsWith('act4-') || id.startsWith('dark-')
     );
@@ -464,15 +479,57 @@ export default function App() {
     markArmorTutorialCompleted,
     run.hud.stageArmorBreaks,
     saved.armorTutorialCompleted,
+    tutorialsJustReset,
   ]);
 
-  const showArmorTutorial = armorTutorialTriggered && !saved.armorTutorialCompleted;
+  const showArmorTutorial =
+    armorTutorialTriggered &&
+    !saved.armorTutorialCompleted &&
+    run.phase === 'PLAYING';
+
+  // Cleanly pause combat while the Armor & Armor Break briefing modal is open, and resume on dismiss
+  useEffect(() => {
+    if (run.phase !== 'PLAYING') return;
+    run.setCombatPaused(showArmorTutorial);
+  }, [run.phase, run.setCombatPaused, showArmorTutorial]);
+
+  // First Bounty Free: automatically stamp 1 complimentary Bounty as soon as Endless Dark unlocks
+  useEffect(() => {
+    if (
+      run.phase === 'CAMPAIGN_MAP' &&
+      loadout.clearedStageIds.includes('act4-4') &&
+      !loadout.freeBountyGranted &&
+      loadout.activeBounties.length === 0
+    ) {
+      loadout.grantFreeStarterBounty();
+    }
+  }, [
+    loadout,
+    loadout.activeBounties.length,
+    loadout.clearedStageIds,
+    loadout.freeBountyGranted,
+    run.phase,
+  ]);
+
+  const handleResetTutorials = useCallback(() => {
+    resetAllTutorials();
+    setTutorialsJustReset(true);
+    setArmorTutorialTriggered(false);
+    setBulletTipTriggered(false);
+  }, [resetAllTutorials]);
 
   const showFarmingTip =
     !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
 
   const showOrbTutorial =
     !saved.orbTutorialCompleted && getTotalCraftOrbCount(loadout.craftOrbs) > 0;
+
+  const showVoidDecayTutorial =
+    !saved.voidDecayTutorialCompleted &&
+    Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
+
+  const showBountyTutorial =
+    !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
 
   const selectedStageHasBounty = loadout.activeBounties.some(
     (b) => b.stageId === run.currentSelectedStage.id
@@ -562,6 +619,9 @@ export default function App() {
             onDevFightNyx={handleDevFightNyx}
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
+            onResetTutorials={handleResetTutorials}
+            showBountyTutorial={showBountyTutorial}
+            onDismissBountyTutorial={markBountyTutorialCompleted}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}
@@ -722,6 +782,8 @@ export default function App() {
           craftOrbs={loadout.craftOrbs}
           showOrbTutorial={showOrbTutorial}
           onDismissOrbTutorial={markOrbTutorialCompleted}
+          showVoidDecayTutorial={showVoidDecayTutorial}
+          onDismissVoidDecayTutorial={markVoidDecayTutorialCompleted}
           onApplyCraftOrbToWeapon={loadout.applyCraftOrbToWeapon}
           onApplyCraftOrbToLockedSlot={loadout.applyCraftOrbToLockedSlot}
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}

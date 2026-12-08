@@ -131,3 +131,36 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Double Boss Bounty**: Twin scaled bosses (`0.72×` HP each) fight simultaneously in the finale with twin HUD boss bars and 2× boss drops.
 - **Gilded Baron Ambush Bounty**: Escalating trigger chance (`25% → 45% → 65% → 85% → 100%`) after cracking 3+ Gilded Baron barges once Endless Dark is unlocked. The invulnerable Baron continuously hovers across the top arena flinging gold coins throughout pre-finale waves, culminating in the 3-phase money-themed boss **Grand Sovereign Bullion** (`boss_vault_king`).
 
+---
+
+## 9. Enemy Roster Mechanic Differentiation Workshop *(Queued — Audit Revised Dec 2026)*
+
+- **Problem Statement**: Prior `mob-audit` Jaccard similarity combined movement, bullet speed, and attack tags into a single flat set, which hid heavy reuse of the **"projectile splits into `N` fragments" (`split_orb`)** mechanic across **4 T1 normal mobs** (`calico_bomber`, `spider_fang`, `magma_tortie`, `void_maine_coon`) plus **T2/Miniboss escalations** (`spider_weaver` T2, `boss_arachne` T2, `eldritch_mawcat` Miniboss). Spawning 5 fragments instead of 3 (or 6 instead of 4) is **NOT** a distinct mechanic and creates visual/dodge monotony across Acts.
+- **Revised Audit Visibility**: `scripts/mobAudit.ts` and `ENEMY_ROSTER_AUDIT.md` now enforce the **Split-Bullet Family Rule** so attack-only overlap is surfaced transparently without premature mob rewrites.
+- **Workshop — Candidate Non-Splitting Mob Mechanics (To Replace Redundant Splitters)**:
+  1. **Delayed Tripwire / Laser Lattice**: Mob fires two anchor pylons that link with a telegraphed beam after `0.7s`, carving the arena cleanly rather than adding loose bullet clutter.
+  2. **Ricochet Wall-Saws**: Heavy discs/blades fired at shallow angles that visibly bounce once off left/right screen edges with a crisp wall-glint telegraph.
+  3. **Velocity-Ramping Boomerangs / Arcing Sickles**: Projectiles that brake mid-lane, glint, and whip back on a shallow curve (rewarding vertical depth awareness rather than radial bursts).
+  4. **Tethered Dual-Mob Conduit**: Two elites or squadmates briefly spark a volatile lane between them when flying in formation, rewarding focus-firing one to snap the beam.
+  5. **Expanding Pulse-Ring Mines**: Floating mines that pulse a single crisp hollow ring (walk-throughable only via the ring's notched gap) instead of dumping 6 stray bullets.
+  6. **Orbiting Shield-Bearer / Turret Escort**: Heavy unit carrying rotating brass shield plates that block frontal shots from one quadrant, forcing flanking angles or piercing/AoE ordnance.
+- **Differentiation Levers Even Within Shared Attack Families**:
+  - **Trigger Condition**: Proximity detonation vs. timed distance vs. wall-impact vs. player-axis crossing (e.g., splitting *only* when crossing the player's horizontal band).
+  - **Fragment Geometry & Speed Profile**: Straight perpendicular scissors (`+`/`×` lanes), slow drifting curtains, or accelerating darts after a `0.4s` pause — never just `N` uniform radial orbs.
+  - **Arena Interaction**: Leaving a brief elemental hazard, push/pull impulse, or telegraphed safe corridor rather than raw bullet count inflation.
+
+---
+
+## 10. Hangar, Armory & Crafting Stylized UX Revamp *(Queued)*
+
+- **Core Vision**: Replace generic card-list panels with a tactile, high-visibility, mobile-aware **1930s dieselpunk aviation workshop** aesthetic that showcases Winghound's painted assets and makes slot relationships instantly readable at a glance.
+- **Hangar (Ordnance Bay) Redesign**:
+  - **Animated Aircraft Blueprint Backdrop**: Render Barnaby's biplane with subtle engine vibration, prop blur, and warm hangar workshop lighting behind the loadout workspace.
+  - **Integrated Weapon & Recessed Module Sockets**: Display the currently equipped weapon chassis mounted visually on the aircraft's nose/wing hardpoints, with **recessed circular mechanical socket holes** embedded directly into the airframe silhouette/blueprint where slotted ordnance modules seat cleanly (showing brass chain links flowing in firing order).
+  - **Mobile-First Visibility**: Ensure touch targets, socket order badges, Void-Decay warnings, and stat diffs stay crisp on both narrow phone screens and wide desktops without hiding the plane illustration.
+- **Armory (Defense Bay) Parallel Redesign**:
+  - Mirror the Hangar's tactile blueprint presentation with an **armored fuselage cutaway / bulkhead grid** showing the `3×3` (and future `4×4`) Power Cube matrix bolted directly into Barnaby's airframe frame, with visual glow feedback for Hull, Shield, and Evasion balance.
+- **Crafting Forge Workspace Exploration**:
+  - Workshop a dedicated **dieselpunk Brass Anvil & Gauge Bench** layout where Craft Orbs slot into a physical socket press, highlighting live Before → After gauges and animated forge sparks on commit while keeping mobile ergonomics effortless.
+
+

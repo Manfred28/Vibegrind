@@ -81,10 +81,10 @@ export const DEFAULT_BIOME_ACT: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(14, 6 + waveNum * 2)
-      : Math.min(15, 6 + waveNum * 2),
+      ? Math.min(12, 5 + waveNum * 2)
+      : Math.min(12, 4 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.38, (isBossStage ? 0.84 : 0.9) - waveNum * 0.08),
+    Math.max(0.46, (isBossStage ? 0.94 : 1.02) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Baron von Whiskers'} · Lv ${bossLevel}`,
 };
@@ -116,10 +116,10 @@ export const CINDER_CAVERNS_BIOME: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(15, 7 + waveNum * 2)
-      : Math.min(15, 6 + waveNum * 2),
+      ? Math.min(13, 5 + waveNum * 2)
+      : Math.min(13, 5 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.36, (isBossStage ? 0.8 : 0.88) - waveNum * 0.08),
+    Math.max(0.42, (isBossStage ? 0.88 : 0.96) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Arachne von Silk'} · Lv ${bossLevel}`,
 };
@@ -151,10 +151,10 @@ export const MOLTEN_CORE_BIOME: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(15, 7 + waveNum * 2)
-      : Math.min(16, 6 + waveNum * 2),
+      ? Math.min(14, 5 + waveNum * 2)
+      : Math.min(14, 5 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.35, (isBossStage ? 0.78 : 0.86) - waveNum * 0.08),
+    Math.max(0.4, (isBossStage ? 0.86 : 0.94) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Ignis von Vulcan'} · Lv ${bossLevel}`,
 };
@@ -186,10 +186,10 @@ export const ASHEN_SANCTUM_BIOME: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(15, 7 + waveNum * 2)
-      : Math.min(16, 7 + waveNum * 2),
+      ? Math.min(14, 6 + waveNum * 2)
+      : Math.min(14, 6 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.34, (isBossStage ? 0.76 : 0.84) - waveNum * 0.08),
+    Math.max(0.38, (isBossStage ? 0.84 : 0.92) - waveNum * 0.08),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Lord Purr-dition'} · Lv ${bossLevel}`,
 };
@@ -221,10 +221,10 @@ export const ENDLESS_DARK_BIOME: BiomeActConfig = {
     ),
   getWaveBaseCount: (waveNum, isBossStage = false) =>
     isBossStage
-      ? Math.min(16, 7 + waveNum * 2)
-      : Math.min(17, 7 + waveNum * 2),
+      ? Math.min(15, 6 + waveNum * 2)
+      : Math.min(15, 6 + waveNum * 2),
   getWaveBaseDelay: (waveNum, isBossStage = false) =>
-    Math.max(0.32, (isBossStage ? 0.74 : 0.82) - waveNum * 0.075),
+    Math.max(0.36, (isBossStage ? 0.82 : 0.9) - waveNum * 0.075),
   getBossBannerText: (_waveNum, bossLevel, bossName) =>
     `${bossName ?? 'Arch-Baroness Nyx'} · Lv ${bossLevel}`,
 };

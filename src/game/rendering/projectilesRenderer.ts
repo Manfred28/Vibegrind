@@ -599,12 +599,19 @@ function renderGiantYarnBall(
   ctx.stroke();
 
   ctx.strokeStyle = world.projectileOutlines
-    ? 'rgba(248, 113, 113, 0.96)'
+    ? '#FF2A5F'
     : 'rgba(254, 240, 138, 0.88)';
-  ctx.lineWidth = world.projectileOutlines ? 3.4 : 2.6;
+  ctx.lineWidth = world.projectileOutlines ? 5.2 : 2.6;
   ctx.beginPath();
   ctx.arc(0, 0, hitR - 2.5, 0, Math.PI * 2);
   ctx.stroke();
+  if (world.projectileOutlines) {
+    ctx.strokeStyle = 'rgba(255, 241, 242, 0.94)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, hitR - 6.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -784,6 +791,22 @@ export function renderEnemyBullets(
       ctx.rotate(b.angle);
       ctx.drawImage(stamp, -half, -half);
       ctx.restore();
+    }
+
+    // Explicit high-contrast danger ring when Bullet Highlight is toggled ON
+    if (world.projectileOutlines) {
+      const ringR = Math.max(6.2, b.radius + 1.5);
+      ctx.strokeStyle = 'rgba(12, 8, 14, 0.92)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FF2A5F';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 }

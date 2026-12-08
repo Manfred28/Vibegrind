@@ -980,19 +980,24 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         telegraphSec: number,
         radius: number
       ): void => {
+        const castIdx = e.bossSpecialChatterCount ?? 0;
+        const resolvedRadius = isVoid
+          ? Math.min(234, Math.round(radius + (e.phase - 1) * 14 + castIdx * 16))
+          : radius;
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
-        e.bossSpecialRadius = radius;
+        e.bossSpecialRadius = resolvedRadius;
         e.telegraphAngle = Math.max(0.32, Math.min(Math.PI - 0.32, aimedAngle));
         soundEngine.playGiantCannonCharge();
 
-        const castIdx = e.bossSpecialChatterCount ?? 0;
         spawnFloatingText(
           world,
           e.x,
           e.y + 70,
           isVoid
-            ? 'ECLIPSE YARN-BALL!'
+            ? castIdx >= 2
+              ? 'COLOSSAL ECLIPSE BALL!'
+              : 'ECLIPSE YARN-BALL!'
             : castIdx === 0
               ? 'TASTE MY BALL!'
               : 'IMPERIAL YARN-BALL!',

@@ -833,8 +833,13 @@ export class WinghoundEngine {
     const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
     // Slight mob density ramp nearing the end of each Act (Stage 1..4: +0/+0/+1/+2)
     const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+    const earlyActTrim = !bounty && !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2 ? -1 : 0;
+    const earlyActDelayMult =
+      !bounty && !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2
+        ? 1.15
+        : 1.0;
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
-    const rawBase = baseCount + stageDensityBonus;
+    const rawBase = Math.max(4, baseCount + stageDensityBonus + earlyActTrim);
 
     const bountyCountMult =
       bounty?.contract.mutatorId === 'swarm'
@@ -846,16 +851,17 @@ export class WinghoundEngine {
       bounty?.contract.mutatorId === 'swarm' ? 0.88 : 1.0;
 
     const scaledCount = Math.min(
-      25,
+      24,
       Math.max(
         rawBase,
         Math.round(rawBase * (modifier ? modifier.enemyCountMult : bountyCountMult))
       )
     );
     const scaledDelay = Math.max(
-      0.34,
+      0.38,
       delayBase *
         stageDelayMult *
+        earlyActDelayMult *
         (modifier ? modifier.spawnDelayMult : bountyDelayMult)
     );
 
@@ -1256,10 +1262,15 @@ export class WinghoundEngine {
       w.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
       webSlowMult;
-    const maxSpeed = (focus ? 148 : 335) * speedMult;
-    const accel = 16;
-    p.vx += (moveX * maxSpeed - p.vx) * Math.min(1, accel * dt);
-    p.vy += (moveY * maxSpeed - p.vy) * Math.min(1, accel * dt);
+    const maxSpeed = (focus ? 142 : 306) * speedMult;
+    const targetVx = moveX * maxSpeed;
+    const targetVy = moveY * maxSpeed;
+    const isReversingOrBraking =
+      (moveX === 0 && moveY === 0) || targetVx * p.vx + targetVy * p.vy < 0;
+    const responseRate = isReversingOrBraking ? 8.8 : 11.4;
+    const blend = Math.min(1, responseRate * dt);
+    p.vx += (targetVx - p.vx) * blend;
+    p.vy += (targetVy - p.vy) * blend;
 
     p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
     p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
@@ -1563,9 +1574,15 @@ export class WinghoundEngine {
       w.activeEnemyUpdateKind = null;
       for (let fi = prevFissuresLen; fi < w.lavaFissures.length; fi += 1) {
         if (!w.lavaFissures[fi].ownerKind) w.lavaFissures[fi].ownerKind = e.kind;
+        if (w.activeBounty) {
+          w.lavaFissures[fi].duration = Number((w.lavaFissures[fi].duration * 1.08).toFixed(3));
+        }
       }
       for (let si = prevSealsLen; si < w.runeSeals.length; si += 1) {
         if (!w.runeSeals[si].ownerKind) w.runeSeals[si].ownerKind = e.kind;
+        if (w.activeBounty) {
+          w.runeSeals[si].duration = Number((w.runeSeals[si].duration * 1.08).toFixed(3));
+        }
       }
 
       if (e.phase > prevPhase) {
@@ -1573,6 +1590,21 @@ export class WinghoundEngine {
       }
       if (w.activeEnemyBulletCount > prevActiveEnemyBullets) {
         e.recoilTimer = handler.isBoss ? 0.16 : 0.19;
+        // Relax regular wave mob volley cadence so non-S builds aren't flooded before bosses,
+        // while keeping bosses, minibosses, and tight intra-burst rhythms crisp.
+        if (!handler.isBoss && !e.isMiniboss && e.fireCooldown >= 0.45) {
+          const isEarlyAct1 =
+            !w.activeBounty &&
+            !w.activeStage?.isEndlessDark &&
+            w.activeStage?.actNumber === 1 &&
+            (w.activeStage?.stageIndex ?? 4) <= 2;
+          const waveCadenceRelax = isEarlyAct1
+            ? 1.28
+            : w.activeStage?.isEndlessDark
+              ? 1.14
+              : 1.18;
+          e.fireCooldown *= waveCadenceRelax;
+        }
       } else if (
         prevDashState !== e.dashState &&
         (e.dashState === 'lunge' || e.dashState === 'hook_active')
@@ -1707,7 +1739,7 @@ export class WinghoundEngine {
         y: e.y,
         radius: 78,
         age: 0,
-        duration: 0.85,
+        duration: 0.92,
         damage: Math.round(blastAtk.damage * 1.15),
         accuracy: blastAtk.accuracy,
       });
@@ -1759,7 +1791,7 @@ export class WinghoundEngine {
     const luckBoost = w.activeWaveModifier?.rarityLuckBoost ?? 0;
     const stageDiminish = getStageDropDiminishingMult(
       w.stageRegularDropsSpawned,
-      Boolean(w.activeStage?.isEndlessDark)
+      Boolean(w.activeStage?.isEndlessDark || w.activeBounty)
     );
     const effectiveDropChance = e.dropChance * stageDiminish;
     const bias = w.activeStage?.dropBias ?? 'boss';

@@ -407,12 +407,18 @@ function buildNodeFromProjectile(
         Math.round(proj.vortexRadius * applyVortexAoeDiminishingReturns(resolvedAoeMult))
       )
     : 0;
-  const resolvedHomingMaxTurnRad =
+  const baseHomingMaxTurnRad =
     env.homingMaxTurnDeg > 0
       ? Number(((env.homingMaxTurnDeg * Math.PI) / 180).toFixed(4))
       : env.homingAdd > 0
-        ? Number(((22 * Math.PI) / 180).toFixed(4))
+        ? Number(((17 * Math.PI) / 180).toFixed(4))
         : 0;
+  // Triggered payloads already launch near/toward targets; dampen their homing curve so they aren't guaranteed hits.
+  const triggerHomingScale = depth >= 1 ? 0.55 : 1;
+  const resolvedHoming = Number((env.homingAdd * triggerHomingScale).toFixed(4));
+  const resolvedHomingMaxTurnRad = Number(
+    (baseHomingMaxTurnRad * triggerHomingScale).toFixed(4)
+  );
 
   return {
     projectileType,
@@ -430,7 +436,7 @@ function buildNodeFromProjectile(
     lifetime: resolvedLifetime,
     pierce: (proj.basePierce ?? 0) + env.pierceAdd + bonusPierceFromTrigger,
     bounces: (proj.baseBounces ?? 0) + env.bounceAdd,
-    homing: env.homingAdd,
+    homing: resolvedHoming,
     homingMaxTurnRad: resolvedHomingMaxTurnRad,
     spreadDeg: resolvedSpreadDeg,
     spreadMult: resolvedSpreadMult,
@@ -808,7 +814,11 @@ function parseTriggerPayload(
         `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
       );
       cursor += 1;
+      continue;
     }
+
+    // Defensive guard against unrecognized module entries
+    cursor += 1;
   }
 
   // Only trailing modifiers existed after trigger with no projectile -> unused, do NOT wrap or invent payload
@@ -997,7 +1007,11 @@ export function compileCastPlan(
         `${entry.module.name} at Slot ${entry.slotIndex + 1} needs a projectile before it to trigger from.`
       );
       cursor += 1;
+      continue;
     }
+
+    // Defensive guard against unrecognized module entries
+    cursor += 1;
   }
 
   // Trailing modifiers/multicasts with no following projectile do NOT wrap or loop around.

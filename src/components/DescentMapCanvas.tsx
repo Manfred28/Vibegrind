@@ -62,6 +62,7 @@ interface DescentMapCanvasProps {
   defenseProfile: CompiledDefenseProfile;
   showFarmingTip?: boolean;
   devHoverInfo?: boolean;
+  focusStageRequest?: { stageId: string; nonce: number } | null;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -130,6 +131,7 @@ export function DescentMapCanvas({
   defenseProfile,
   showFarmingTip = false,
   devHoverInfo = false,
+  focusStageRequest = null,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -327,6 +329,16 @@ export function DescentMapCanvas({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [scrollNodeIntoCenter, selectedStage.id]);
+
+  // Explicit scroll-to-center when player clicks an Active Bounty Banner item
+  useEffect(() => {
+    if (!focusStageRequest) return;
+    lastCenteredStageRef.current = focusStageRequest.stageId;
+    const raf = window.requestAnimationFrame(() => {
+      scrollNodeIntoCenter(focusStageRequest.stageId, false, false);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusStageRequest, scrollNodeIntoCenter]);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -1952,6 +1964,9 @@ export function DescentMapCanvas({
               )}
             </div>
           )}
+
+          {/* Generous bottom scroll clearance so the lowest/next frontier stage & its inline Start button stay comfortably visible on desktop and mobile */}
+          <div aria-hidden="true" className="h-28 sm:h-36 bg-[#050712]" />
         </div>
 
         {/* PINNED SELECTED-STAGE BRIEFING & LOADOUT BAR */}

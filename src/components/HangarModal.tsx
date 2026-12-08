@@ -26,6 +26,7 @@ import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
 import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
 import { ItemTypeIcon } from './ItemTypeIcon';
+import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 import { VisualClarityControls } from './VisualClarityControls';
 import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
 
@@ -83,6 +84,8 @@ interface HangarModalProps {
   craftOrbs: CraftOrbInventory;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
+  showVoidDecayTutorial?: boolean;
+  onDismissVoidDecayTutorial?: () => void;
   onApplyCraftOrbToWeapon?: (
     orbId: CraftOrbId,
     weaponId: string
@@ -163,6 +166,8 @@ export function HangarModal({
   craftOrbs,
   showOrbTutorial = false,
   onDismissOrbTutorial,
+  showVoidDecayTutorial = false,
+  onDismissVoidDecayTutorial,
   onApplyCraftOrbToWeapon,
   onApplyCraftOrbToLockedSlot,
   onApplyCraftOrbToModule,
@@ -182,6 +187,7 @@ export function HangarModal({
     showBulletVisibilityTip
   );
   const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(null);
+  const [defenseCubeSelected, setDefenseCubeSelected] = useState<boolean>(false);
 
   useEffect(() => {
     if (!inspectedWeaponId) return;
@@ -364,6 +370,107 @@ export function HangarModal({
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
   const highlightForgeTab =
     showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
+  const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
+
+  // Unified priority spotlight tutorial state inside Hangar
+  const activeSpotlight = (() => {
+    if (readOnly) return null;
+
+    if (showOrdnanceTutorial && activeBay === 'ordnance' && cargo.length > 0) {
+      if (!selectedCargoId) {
+        return {
+          targetSelector: '[data-tutorial-target="ordnance-tutorial-module"]',
+          stepLabel: 'Ordnance Chain · Step 1 of 2',
+          title: 'Select a Module from Cargo',
+          body: 'Weapons fire slots left-to-right. Click the highlighted module below to pick it up so you can chain Rivet Bolt → On-Kill → Arc Spark.',
+          accent: 'sky' as const,
+          onSkip: () => onSkipOrdnanceTutorial?.(),
+        };
+      }
+      return {
+        targetSelector: '[data-tutorial-target="ordnance-tutorial-slot"]',
+        stepLabel: 'Ordnance Chain · Step 2 of 2',
+        title: 'Slot It into Your Chain',
+        body: 'Now click the highlighted open slot above to install the module into your left-to-right firing sequence.',
+        accent: 'sky' as const,
+        onSkip: () => onSkipOrdnanceTutorial?.(),
+      };
+    }
+
+    if (showDefenseTutorial) {
+      if (activeBay !== 'defense') {
+        return {
+          targetSelector: '[data-tutorial-target="hangar-defense-tab"]',
+          stepLabel: 'Defense Grid · Step 1 of 3',
+          title: 'Open the Defense Bay',
+          body: 'Click the highlighted Defense tab to socket your new Power Cubes and boost your Hull, Armor, Evasion, and Energy Shield.',
+          accent: 'emerald' as const,
+          onSkip: () => onSkipDefenseTutorial?.(),
+        };
+      }
+      if (cubeCargo.length > 0) {
+        return {
+          targetSelector: '[data-tutorial-target="defense-tutorial-active"]',
+          stepLabel: defenseCubeSelected
+            ? 'Defense Grid · Step 3 of 3'
+            : 'Defense Grid · Step 2 of 3',
+          title: defenseCubeSelected
+            ? 'Place Cube on the Grid'
+            : 'Pick a Power Cube',
+          body: defenseCubeSelected
+            ? 'Click the highlighted grid cell to socket your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
+            : 'Click the highlighted Power Cube below. Synergy cubes unlock bonus stats when placed in their preferred grid positions.',
+          accent: 'emerald' as const,
+          onSkip: () => onSkipDefenseTutorial?.(),
+        };
+      }
+    }
+
+    if (
+      showVoidDecayTutorial &&
+      activeBay === 'ordnance' &&
+      !inspectionPreview &&
+      decayedSlotCount > 0
+    ) {
+      return {
+        targetSelector: '[data-tutorial-target="void-decay-slot"]',
+        stepLabel: 'Endless Dark · Gear Maintenance',
+        title: 'Void-Decay on Lagging Modules',
+        body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
+        detailNote:
+          'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.',
+        ctaLabel: 'Got It',
+        onCta: () => onDismissVoidDecayTutorial?.(),
+        accent: 'amethyst' as const,
+        onSkip: () => onDismissVoidDecayTutorial?.(),
+      };
+    }
+
+    if (showOrbTutorial && totalCraftOrbs > 0) {
+      if (activeBay !== 'forge') {
+        return {
+          targetSelector: '[data-tutorial-target="hangar-forge-tab"]',
+          stepLabel: 'Craft Forge · Step 1 of 2',
+          title: 'Open the Craft Forge',
+          body: 'You earned a Craft Orb! Click the highlighted Forge tab to upgrade item rarity, raise item level, add sockets, or retune Power Cube synergies.',
+          accent: 'amethyst' as const,
+          onSkip: () => onDismissOrbTutorial?.(),
+        };
+      }
+      return {
+        targetSelector: '[data-tutorial-target="forge-target-picker"]',
+        stepLabel: 'Craft Forge · Step 2 of 2',
+        title: 'Pick Gear to Preview Before → After',
+        body: 'Choose a Craft Orb above, then click any eligible Weapon, Module, or Power Cube here to inspect exact Before → After stats before striking.',
+        ctaLabel: 'Got It',
+        onCta: () => onDismissOrbTutorial?.(),
+        accent: 'amethyst' as const,
+        onSkip: () => onDismissOrbTutorial?.(),
+      };
+    }
+
+    return null;
+  })();
 
   return (
     <div
@@ -464,6 +571,7 @@ export function HangarModal({
               </button>
               <button
                 type="button"
+                data-tutorial-target="hangar-defense-tab"
                 onClick={() => setActiveBay('defense')}
                 className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
@@ -474,7 +582,7 @@ export function HangarModal({
                 }`}
               >
                 {highlightDefenseTab && (
-                  <span className="pointer-events-none absolute -top-2.5 right-1 px-1.5 py-0.2 rounded bg-emerald-400 text-[#071318] text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow animate-pulse">
+                  <span className="pointer-events-none absolute -top-2.5 right-1 px-1.5 py-0.2 rounded bg-emerald-400 text-[#071318] text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow">
                     Click!
                   </span>
                 )}
@@ -496,6 +604,7 @@ export function HangarModal({
               </button>
               <button
                 type="button"
+                data-tutorial-target="hangar-forge-tab"
                 onClick={() => setActiveBay('forge')}
                 className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'forge'
@@ -644,6 +753,7 @@ export function HangarModal({
                 onUnequipRelicSlot={onUnequipRelicSlot}
                 onQuickEquipRelic={onQuickEquipRelic}
                 showDefenseTutorial={showDefenseTutorial}
+                onTutorialStepChange={setDefenseCubeSelected}
               />
             </>
           ) : (
@@ -727,6 +837,7 @@ export function HangarModal({
                   setPinnedInspectModule(null);
                 }}
                 onHoverModule={setHoveredModule}
+                onJumpToForge={() => setActiveBay('forge')}
               />
 
               <OrdnanceCargoPanel
@@ -823,6 +934,22 @@ export function HangarModal({
           </div>
         </div>
       </div>
+
+      {activeSpotlight && (
+        <SpotlightTutorialOverlay
+          active
+          targetSelector={activeSpotlight.targetSelector}
+          stepLabel={activeSpotlight.stepLabel}
+          title={activeSpotlight.title}
+          body={activeSpotlight.body}
+          detailNote={activeSpotlight.detailNote}
+          ctaLabel={activeSpotlight.ctaLabel}
+          onCta={activeSpotlight.onCta}
+          onSkip={activeSpotlight.onSkip}
+          accent={activeSpotlight.accent}
+          zIndexClass="z-50"
+        />
+      )}
     </div>
   );
 }

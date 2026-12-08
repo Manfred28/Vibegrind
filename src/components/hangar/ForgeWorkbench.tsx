@@ -661,7 +661,10 @@ export function ForgeWorkbench({
       {/* SECTION 2: 2-COLUMN WORKBENCH SPLIT (LEFT: TARGET PICKER | RIGHT: BEFORE -> AFTER ANVIL) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT COLUMN (7 cols): TARGET GEAR PICKER */}
-        <section className="lg:col-span-7 rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3">
+        <section
+          data-tutorial-target="forge-target-picker"
+          className="lg:col-span-7 rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
@@ -1149,15 +1152,23 @@ export function ForgeWorkbench({
           </div>
 
           {!resolvedTarget ? (
-            <div className="px-4 py-10 rounded-lg bg-[#111622] border border-dashed border-[#2A3448] text-center space-y-2">
+            <div className="px-4 py-8 rounded-lg bg-[#111622] border border-[#2A3448] text-center space-y-3">
               <div className="flex justify-center">
-                <CraftOrbIcon orbId={selectedOrbId} className="w-10 h-10 opacity-85" />
+                <CraftOrbIcon orbId={selectedOrbId} className="w-11 h-11" />
               </div>
-              <div className="text-xs font-semibold text-[#F4EFE6]">
+              <div className="space-y-1.5 max-w-sm mx-auto">
+                <div className={`font-display text-sm font-bold ${selectedMeta.textClass}`}>
+                  {selectedMeta.name}
+                </div>
+                <div className="text-sm font-semibold text-[#F7F1E5] leading-snug">
+                  {selectedMeta.shortRule}
+                </div>
+                <div className="text-[11px] font-mono-tabular text-[#CBD5E1]">
+                  Targets: {selectedMeta.scopeLabel}
+                </div>
+              </div>
+              <div className="pt-2 border-t border-[#1E2637] text-[11px] text-[#7D8AA0]">
                 Select an item on the left to inspect Before → After stats
-              </div>
-              <div className="text-[11px] text-[#9AA5B8] max-w-xs mx-auto leading-relaxed">
-                {selectedMeta.shortRule}
               </div>
             </div>
           ) : (

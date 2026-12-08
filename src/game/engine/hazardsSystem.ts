@@ -401,7 +401,9 @@ export function updateEnemyHooks(
       const latchR = 16 + PLAYER_HITBOX_RADIUS;
       if (dxP * dxP + dyP * dyP <= latchR * latchR) {
         h.state = 'pulling';
-        h.pullTimer = 0.42;
+        h.pullTimer = 0.44;
+        owner.hookLatched = true;
+        owner.hookBurstRemaining = 0;
         if (p.invulnTimer <= 0) {
           damagePlayer(h.damage, h.accuracy, false, false, `${owner.kind}.hook`);
         }
@@ -426,13 +428,13 @@ export function updateEnemyHooks(
       const dxO = owner.x - p.x;
       const dyO = owner.y - p.y;
       const distO = Math.hypot(dxO, dyO) || 1;
-      const stopDist = owner.radius + 56;
+      const stopDist = owner.radius + 54;
       if (distO > stopDist) {
-        const pullStep = Math.min(distO - stopDist, 540 * dt);
+        const pullStep = Math.min(distO - stopDist, 700 * dt);
         p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dxO / distO) * pullStep));
         p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dyO / distO) * pullStep));
-        p.vx *= 0.65;
-        p.vy *= 0.65;
+        p.vx *= 0.55;
+        p.vy *= 0.55;
       }
       h.x = p.x;
       h.y = p.y;
@@ -443,7 +445,7 @@ export function updateEnemyHooks(
       const dxO = owner.x - h.x;
       const dyO = owner.y - h.y;
       const distO = Math.hypot(dxO, dyO) || 1;
-      const retractStep = 860 * dt;
+      const retractStep = 1120 * dt;
       if (distO <= owner.radius + 14 || distO <= retractStep) {
         world.activeHooks.splice(i, 1);
       } else {

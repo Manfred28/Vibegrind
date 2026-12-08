@@ -47,35 +47,35 @@ export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
 
 /**
  * Barnaby's core hitbox radius (fuselage + inner wing roots on the 70px sprite).
- * Leaves outer canvas wingtips & scarf as a fair graze margin without feeling ghostly.
+ * Leaves only outer canvas wingtips & scarf as a fair graze margin.
  */
-export const PLAYER_HITBOX_RADIUS = 9.5;
+export const PLAYER_HITBOX_RADIUS = 12.0;
 
 /**
- * Enemy bullet collision radii aligned tightly to the painted solid bodies in sprites.ts
+ * Enemy bullet collision radii aligned honestly to the painted solid bodies in sprites.ts
  * (excluding only the soft feathered outer glow halo).
  */
 export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
-  crimson_orb: 6.4,
-  amber_yarn: 7.2,
-  magenta_needle: 5.2,
-  boss_diamond: 6.6,
-  venom_orb: 6.2,
-  silk_bolus: 7.0,
-  crystal_fang: 5.4,
-  magma_glob: 7.6,
-  slag_shard: 5.4,
-  pyro_ring_orb: 6.4,
-  hell_ember: 6.4,
-  bone_lance: 5.5,
-  crimson_bolt: 5.8,
-  void_shard: 5.6,
-  void_orb: 7.4,
-  void_lance: 5.8,
-  void_star: 5.2,
+  crimson_orb: 7.6,
+  amber_yarn: 8.5,
+  magenta_needle: 6.4,
+  boss_diamond: 7.8,
+  venom_orb: 7.4,
+  silk_bolus: 8.4,
+  crystal_fang: 6.5,
+  magma_glob: 9.0,
+  slag_shard: 6.5,
+  pyro_ring_orb: 7.6,
+  hell_ember: 7.6,
+  bone_lance: 6.6,
+  crimson_bolt: 7.0,
+  void_shard: 6.8,
+  void_orb: 8.8,
+  void_lance: 7.0,
+  void_star: 6.4,
   giant_yarn_ball: 168,
-  gold_coin: 6.2,
-  bullion_bar: 6.8,
+  gold_coin: 7.4,
+  bullion_bar: 8.0,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -537,6 +537,8 @@ export interface EnemyUnit {
   dashVy?: number;
   dashChainLeft?: number;
   hookCycleCount?: number;
+  hookBurstRemaining?: number;
+  hookLatched?: boolean;
   burstShotsLeft?: number;
   burstTimer?: number;
   burstDir?: number;

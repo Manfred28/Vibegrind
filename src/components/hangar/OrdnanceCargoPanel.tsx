@@ -117,6 +117,7 @@ export function OrdnanceCargoPanel({
             return (
               <div
                 key={mod.id}
+                data-tutorial-target={isTutorialTarget ? 'ordnance-tutorial-module' : undefined}
                 draggable={!readOnly && !isModuleOrbActive}
                 onDragStart={() =>
                   onSetDragPayload({ source: 'cargo', moduleId: mod.id })
@@ -143,7 +144,7 @@ export function OrdnanceCargoPanel({
                 } ${readOnly ? 'opacity-90' : ''}`}
               >
                 {isTutorialTarget && (
-                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                     1. Click Module
                   </span>
                 )}

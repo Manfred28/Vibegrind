@@ -120,20 +120,20 @@ export function getWarrantDropChance(
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
  */
 export function getBountyClearOrbChance(variant: BountyVariant): number {
-  if (variant === 'double_boss') return 0.36;
-  return 0.22;
+  if (variant === 'double_boss') return 0.58;
+  return 0.42;
 }
 
 /**
- * Physical Craft Orb drop chance during a Bounty sortie (goes to Escrow).
+ * Physical Craft Orb drop chance during a Bounty sortie (goes to Escrow, never consumes gear drop slots).
  */
 export function getBountyCombatOrbDropChance(
   source: DropSource,
   variant: BountyVariant
 ): number {
-  const variantMult = variant === 'double_boss' ? 1.15 : 1.0;
-  if (source === 'boss') return Math.min(0.3, 0.16 * variantMult);
-  if (source === 'elite') return Math.min(0.08, 0.032 * variantMult);
+  const variantMult = variant === 'double_boss' ? 1.18 : 1.0;
+  if (source === 'boss') return Math.min(0.38, 0.24 * variantMult);
+  if (source === 'elite') return Math.min(0.09, 0.048 * variantMult);
   return 0;
 }
 
@@ -273,9 +273,9 @@ export function computeBountyScaling(
     D: -6,
     C: -3,
     B: 0,
-    A: 2,
-    S: 4,
-    'S+': 6,
+    A: 0,
+    S: 0,
+    'S+': 0,
   };
   const enemyAttackLevel = Math.min(
     BOUNTY_MAX_ENEMY_LEVEL,

@@ -107,7 +107,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   tabby_scout: {
     src: './src/assets/images/cat_tabby_scout_1795831762437.jpg',
-    t2Src: './src/assets/images/t2_tabby_scout_1796571907509.jpg',
+    t2Src: './src/assets/images/t2_tabby_scout_1796720692804.jpg',
     maxDim: 256,
     pivotX: 0.5,
     pivotY: 0.57,
@@ -138,14 +138,13 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
-    t2Src: './src/assets/images/t2_boss_zeppelin_1796571906209.jpg',
+    t2Src: './src/assets/images/t2_boss_zeppelin_1796720690821.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   spider_skitter: {
     src: './src/assets/images/spider_skitter_cat_1795944669194.jpg',
-    t2Src: './src/assets/images/t2_spider_skitter_1796571910129.jpg',
     maxDim: 256,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -202,7 +201,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   hell_gargoyle: {
     src: './src/assets/images/hell_gargoyle_v2_1796156394097.jpg',
-    t2Src: './src/assets/images/t2_hell_gargoyle_1796571909094.jpg',
+    t2Src: './src/assets/images/t2_hell_gargoyle_1796720692587.jpg',
     maxDim: 300,
     pivotX: 0.5,
     pivotY: 0.54,
@@ -239,13 +238,13 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   eldritch_mawcat: {
-    src: './src/assets/images/eldritch_mawcat_1796571903225.jpg',
+    src: './src/assets/images/eldritch_mawcat_1796720688511.jpg',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   eldritch_ocular: {
-    src: './src/assets/images/eldritch_ocular_1796571905102.jpg',
+    src: './src/assets/images/eldritch_ocular_1796720689202.jpg',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.54,
@@ -257,7 +256,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.54,
   },
   void_locust: {
-    src: '',
+    src: './src/assets/images/void_locust_1796720689401.jpg',
     maxDim: 224,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -1618,11 +1617,26 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.fill();
   }
 
-  // Optional subtle shape-hugging hostile red outline
+  // High-visibility hostile contrast highlight when explicitly enabled by the player
   if (outlined) {
+    // 1. Dark separation ring so bright enemy shots pop cleanly over explosions & player fire
     traceEnemyShapePath(ctx, style);
-    ctx.strokeStyle = 'rgba(248, 113, 113, 0.74)';
-    ctx.lineWidth = 1.55;
+    ctx.strokeStyle = 'rgba(10, 6, 14, 0.92)';
+    ctx.lineWidth = 4.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // 2. High-luminance crimson-magenta danger rim
+    traceEnemyShapePath(ctx, style);
+    ctx.strokeStyle = '#FF2A5F';
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // 3. Crisp bright white-rose inner edge highlight for unmistakable readability
+    traceEnemyShapePath(ctx, style);
+    ctx.strokeStyle = 'rgba(255, 228, 236, 0.92)';
+    ctx.lineWidth = 0.9;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }

@@ -161,6 +161,7 @@ export function PowerCubeMatrix({
           return (
             <div
               key={idx}
+              data-tutorial-target={isTutorialTarget ? 'defense-tutorial-active' : undefined}
               draggable={!readOnly && Boolean(cube)}
               onDragStart={() => onSetDragCube({ source: 'cell', index: idx })}
               onDragOver={(e) => {
@@ -200,7 +201,7 @@ export function PowerCubeMatrix({
               className={`relative min-h-[88px] sm:min-h-[92px] p-1.5 sm:p-2.5 rounded-lg border flex flex-col justify-between transition-all ${cellStyle}`}
             >
               {isTutorialTarget && (
-                <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md animate-pulse">
+                <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-10 px-2 py-0.5 rounded bg-emerald-400 text-[#071318] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                   {tutorialHighlightLabel}
                 </span>
               )}

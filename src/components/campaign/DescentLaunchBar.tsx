@@ -1,4 +1,4 @@
-import { Lock, Play, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Lock, Play, RotateCcw } from 'lucide-react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
@@ -50,6 +50,7 @@ export function DescentLaunchBar({
   const bountyMeta = activeBounty
     ? BOUNTY_VARIANT_LABELS[activeBounty.variant]
     : null;
+  const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
 
   const bountyCtaClass =
     activeBounty?.variant === 'double_boss'
@@ -166,13 +167,22 @@ export function DescentLaunchBar({
             </span>
             <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
             <ItemTypeIcon type="defense" className="w-3 h-3" />
             <span>
               {defenseProfile.maxHull} HP
               {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
               {castPlan.blocks.length} blk
             </span>
+            {decayedSlotCount > 0 && (
+              <span
+                title={`${decayedSlotCount} equipped module${decayedSlotCount === 1 ? '' : 's'} suffering Endless Dark Void-Decay — inspect Hangar to upgrade or replace`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-950/90 border border-amber-400/70 text-[10px] font-bold text-amber-200"
+              >
+                <AlertTriangle className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                <span>Void-Decay ({decayedSlotCount})</span>
+              </span>
+            )}
           </div>
         </div>
 

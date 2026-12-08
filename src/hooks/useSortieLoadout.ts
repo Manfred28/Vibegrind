@@ -184,6 +184,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     craftOrbs: createEmptyCraftOrbInventory(),
     stagesSinceWarrant: 0,
     firstBountyOrbAwarded: false,
+    freeBountyGranted: false,
     weaponLoadouts: {},
   };
 }
@@ -243,6 +244,9 @@ export function useSortieLoadout() {
   );
   const [firstBountyOrbAwarded, setFirstBountyOrbAwarded] = useState<boolean>(
     Boolean(initialLoaded.state.firstBountyOrbAwarded)
+  );
+  const [freeBountyGranted, setFreeBountyGranted] = useState<boolean>(
+    Boolean(initialLoaded.state.freeBountyGranted)
   );
 
   // Permanent Campaign Inventory (auto-saved to localStorage)
@@ -329,6 +333,7 @@ export function useSortieLoadout() {
       craftOrbs,
       stagesSinceWarrant,
       firstBountyOrbAwarded,
+      freeBountyGranted,
       weaponLoadouts,
     });
   }, [
@@ -355,6 +360,7 @@ export function useSortieLoadout() {
     craftOrbs,
     stagesSinceWarrant,
     firstBountyOrbAwarded,
+    freeBountyGranted,
     weaponLoadouts,
   ]);
 
@@ -501,6 +507,7 @@ export function useSortieLoadout() {
     setCraftOrbs(createEmptyCraftOrbInventory());
     setStagesSinceWarrant(0);
     setFirstBountyOrbAwarded(false);
+    setFreeBountyGranted(false);
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
@@ -1055,6 +1062,33 @@ export function useSortieLoadout() {
     [activeBounties, clearedStageIds]
   );
 
+  const grantFreeStarterBounty = useCallback((): BountyContract | null => {
+    if (freeBountyGranted || !clearedStageIds.includes('act4-4')) {
+      return null;
+    }
+    const preferredStage = clearedStageIds.includes('act1-4')
+      ? 'act1-4'
+      : clearedStageIds[0];
+    const created = createBountyContract(clearedStageIds, activeBounties, {
+      forcedVariant: 'standard',
+      forcedStageId: preferredStage,
+      source: 'warrant_drop',
+      allowReplaceWhenForced: false,
+    });
+    setFreeBountyGranted(true);
+    setHasSavedCampaign(true);
+    if (!created) return null;
+    setActiveBounties((prev) => {
+      const withoutSameStage = prev.filter((b) => b.stageId !== created.stageId);
+      const trimmed =
+        withoutSameStage.length >= MAX_ACTIVE_BOUNTIES
+          ? withoutSameStage.slice(1)
+          : withoutSameStage;
+      return [...trimmed, created];
+    });
+    return created;
+  }, [activeBounties, clearedStageIds, freeBountyGranted]);
+
   const consumeBountyContract = useCallback((contractId: string) => {
     setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
     setHasSavedCampaign(true);
@@ -1320,6 +1354,7 @@ export function useSortieLoadout() {
     craftOrbs,
     stagesSinceWarrant,
     firstBountyOrbAwarded,
+    freeBountyGranted,
     markChatterSeen,
     markCampaignActive,
     selectAct,
@@ -1330,6 +1365,7 @@ export function useSortieLoadout() {
     applyDevDarkJump,
     // Bounties & Craft Orbs
     stampNewBounty,
+    grantFreeStarterBounty,
     consumeBountyContract,
     addCraftOrb,
     grantTestCraftOrbs,

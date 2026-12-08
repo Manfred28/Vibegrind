@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CompiledDefenseProfile,
   DefenseGridState,
@@ -53,6 +53,7 @@ interface DefenseBayProps {
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
   showDefenseTutorial?: boolean;
+  onTutorialStepChange?: (hasSelectedCube: boolean) => void;
 }
 
 export function DefenseBay({
@@ -68,6 +69,7 @@ export function DefenseBay({
   onToggleCubeLock,
   onScrapCube,
   showDefenseTutorial = false,
+  onTutorialStepChange,
 }: DefenseBayProps) {
   const [cargoTab, setCargoTab] = useState<DefenseCargoTab>('all');
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
@@ -76,6 +78,10 @@ export function DefenseBay({
   const [hoveredLine, setHoveredLine] = useState<DefenseHoveredLine | null>(null);
   const [pinnedLine, setPinnedLine] = useState<DefenseHoveredLine | null>(null);
   const [dragCube, setDragCube] = useState<DragCubePayload>(null);
+
+  useEffect(() => {
+    onTutorialStepChange?.(selectedCubeId !== null);
+  }, [onTutorialStepChange, selectedCubeId]);
 
   const activeHighlightCell = hoveredCellIndex ?? selectedCell;
   const linkedHighlightSet = new Set<number>();

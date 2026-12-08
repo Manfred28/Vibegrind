@@ -30,6 +30,8 @@ function loadSavedProgress(): SavedProgress {
     defenseTutorialCompleted: false,
     armorTutorialCompleted: false,
     orbTutorialCompleted: false,
+    voidDecayTutorialCompleted: false,
+    bountyTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
@@ -51,6 +53,8 @@ function loadSavedProgress(): SavedProgress {
       defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
       armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
       orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
+      voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
+      bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
       telemetryEnabled:
@@ -166,6 +170,7 @@ export function loadCampaignSave(): CampaignSaveState | null {
           ? Math.max(0, Math.floor(parsed.stagesSinceWarrant))
           : 0,
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
+      freeBountyGranted: Boolean(parsed.freeBountyGranted),
       weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
     };
   } catch {
@@ -302,6 +307,42 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markVoidDecayTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.voidDecayTutorialCompleted) return prev;
+      const next = { ...prev, voidDecayTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const markBountyTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.bountyTutorialCompleted) return prev;
+      const next = { ...prev, bountyTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const resetAllTutorials = useCallback(() => {
+    setSaved((prev) => {
+      const next: SavedProgress = {
+        ...prev,
+        tutorialCompleted: false,
+        defenseTutorialCompleted: false,
+        armorTutorialCompleted: false,
+        orbTutorialCompleted: false,
+        voidDecayTutorialCompleted: false,
+        bountyTutorialCompleted: false,
+        farmingTipDismissed: false,
+        bulletVisibilityTipDismissed: false,
+      };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const dismissFarmingTip = useCallback(() => {
     setSaved((prev) => {
       if (prev.farmingTipDismissed) return prev;
@@ -349,6 +390,9 @@ export function useSavedProgress() {
     markDefenseTutorialCompleted,
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
+    markVoidDecayTutorialCompleted,
+    markBountyTutorialCompleted,
+    resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
     toggleTelemetry,

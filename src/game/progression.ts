@@ -214,11 +214,11 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   void_mite: 19, // Fragile Depth 21+ swarm diver (~20% standard mob HP)
   void_locust: 21, // Fragile Depth 21+ cross-screen swarm ribbon (~22% standard mob HP)
   treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
-  boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
-  boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
-  boss_ignis: 1920, // Calibrated for Lv 30 Act 3 finale (~22,045 HP at 3-4)
-  boss_purrdition: 2100, // Calibrated for Lv 40 Act 4 finale (~56,000 HP at 4-4)
-  boss_nyx_void: 2260, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
+  boss_zeppelin: 1780, // Calibrated for Lv 10 Act 1 finale (~3,795 HP at 1-4)
+  boss_arachne: 2080, // Calibrated for Lv 20 Act 2 finale (~10,300 HP at 2-4)
+  boss_ignis: 2280, // Calibrated for Lv 30 Act 3 finale (~26,180 HP at 3-4)
+  boss_purrdition: 2480, // Calibrated for Lv 40 Act 4 finale (~66,130 HP at 4-4)
+  boss_nyx_void: 2620, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
 };
 
 /** Canonical trigger proc coefficient & global ICD throttling Noita trigger cascades on fragile swarm packs. */
@@ -287,7 +287,7 @@ export function getCanonicalEnemyHp(
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
     if (isActBoss) {
-      base = Math.max(base, 2150);
+      base = Math.max(base, 2520);
     } else if (
       kind === 'tabby_scout' ||
       kind === 'spider_skitter' ||

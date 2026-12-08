@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  ArrowRight,
   Bug,
   CheckCircle2,
   Compass,
@@ -15,7 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { BOUNTY_VARIANT_LABELS, MAX_ACTIVE_BOUNTIES } from '../game/bounties';
+import {
+  BOUNTY_MUTATORS,
+  BOUNTY_VARIANT_LABELS,
+  MAX_ACTIVE_BOUNTIES,
+} from '../game/bounties';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import type { SortieDebriefBanner } from '../hooks/useWinghoundEngine';
 import {
@@ -41,6 +46,7 @@ import { BrassScripIcon } from './BrassScripIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
+import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 const DEV_HOVER_STORAGE_KEY = 'winghound_dev_hover_info_v1';
 
@@ -91,6 +97,9 @@ interface CampaignMapProps {
   ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
+  onResetTutorials?: () => void;
+  showBountyTutorial?: boolean;
+  onDismissBountyTutorial?: () => void;
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
@@ -135,6 +144,9 @@ export function CampaignMap({
   onDevFightNyx,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
+  onResetTutorials,
+  showBountyTutorial = false,
+  onDismissBountyTutorial,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -153,9 +165,26 @@ export function CampaignMap({
 }: CampaignMapProps) {
   const [showTools, setShowTools] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
   const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
+  const [focusStageRequest, setFocusStageRequest] = useState<{
+    stageId: string;
+    nonce: number;
+  } | null>(null);
+
+  const navigateToBountyStage = (stageId: string) => {
+    const stageCfg = getStageById(stageId);
+    if (!stageCfg.isEndlessDark) {
+      onSelectAct(stageCfg.actNumber);
+    }
+    onSelectStage(stageCfg.id);
+    setFocusStageRequest((prev) => ({
+      stageId: stageCfg.id,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  };
 
   const act = getActConfig(selectedAct);
   const selectedStageRaw = getStageById(selectedStageId);
@@ -399,7 +428,21 @@ export function CampaignMap({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
+                {onResetTutorials && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetTutorials();
+                      setTutorialsResetNotice(true);
+                      window.setTimeout(() => setTutorialsResetNotice(false), 2400);
+                    }}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg border border-sky-400/50 bg-[#141D2D] hover:bg-[#1C2A40] text-xs font-semibold text-sky-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{tutorialsResetNotice ? 'Tutorials Reset!' : 'Reset Tutorials'}</span>
+                  </button>
+                )}
                 {confirmReset && (
                   <button
                     type="button"
@@ -890,6 +933,98 @@ export function CampaignMap({
           </div>
         )}
 
+        {/* PROMINENT CLICKABLE ACTIVE BOUNTY BANNER WITH MODIFIERS */}
+        {activeBounties.length > 0 && (
+          <section
+            data-tutorial-target="bounty-banner"
+            aria-label="Active Bounty Contracts"
+            className="rounded-xl bg-[#180E1C] border border-rose-500/70 shadow-lg shadow-rose-950/35 p-3 sm:px-4 sm:py-3 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-mono-tabular font-bold uppercase tracking-wider text-rose-200">
+                <BountySealIcon
+                  variant={activeBounties[0].variant}
+                  className="w-4 h-4 shrink-0"
+                />
+                <span>
+                  Active Bounty Contract{activeBounties.length === 1 ? '' : `s (${activeBounties.length})`}
+                </span>
+                <span aria-hidden="true" className="text-rose-400/50">·</span>
+                <span className="font-sans normal-case tracking-normal font-medium text-[#CBD5E1]">
+                  Click a contract to jump to its stage on the chart
+                </span>
+              </div>
+              <span className="text-[11px] font-mono-tabular text-amber-200/90">
+                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {activeBounties.map((bounty) => {
+                const stg = getStageById(bounty.stageId);
+                const variantMeta = BOUNTY_VARIANT_LABELS[bounty.variant];
+                const mutatorMeta = BOUNTY_MUTATORS[bounty.mutatorId];
+                const isSelectedBounty = selectedStage.id === bounty.stageId;
+                return (
+                  <button
+                    key={bounty.id}
+                    type="button"
+                    onClick={() => {
+                      navigateToBountyStage(bounty.stageId);
+                      if (showBountyTutorial) onDismissBountyTutorial?.();
+                    }}
+                    className={`w-full text-left min-h-[52px] px-3 py-2 rounded-lg border transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                      isSelectedBounty
+                        ? bounty.variant === 'double_boss'
+                          ? 'bg-[#251335] border-purple-300 ring-1 ring-purple-300/70'
+                          : 'bg-[#291220] border-rose-400 ring-1 ring-rose-400/70'
+                        : bounty.variant === 'double_boss'
+                          ? 'bg-[#1D1128] border-purple-400/55 hover:border-purple-300 hover:bg-[#241533]'
+                          : 'bg-[#21101B] border-rose-500/55 hover:border-rose-400 hover:bg-[#291321]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <BountySealIcon
+                          variant={bounty.variant}
+                          className="w-4 h-4 shrink-0"
+                        />
+                        <span className="font-mono-tabular font-bold text-[#FFFBEB]">
+                          {stg.code} · {stg.name}
+                        </span>
+                        {bounty.variant === 'double_boss' && (
+                          <span
+                            className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400/60 text-purple-200"
+                          >
+                            2× BOSS
+                          </span>
+                        )}
+                        <span aria-hidden="true" className="text-[#64748B]">·</span>
+                        <span
+                          className="font-semibold"
+                          style={{ color: mutatorMeta.accentHex }}
+                        >
+                          {mutatorMeta.name}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#DCE4F0] leading-snug">
+                        {mutatorMeta.shortRule}
+                        <span className="text-rose-200/80 ml-1.5">
+                          ({variantMeta.badge})
+                        </span>
+                      </div>
+                    </div>
+                    <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-rose-200 whitespace-nowrap">
+                      <span>Locate</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* ILLUSTRATED VERTICAL-DESCENT MAP WITH MERGED LAUNCH BAR & HOVER DROP POOLS */}
         <section aria-label="Campaign Descent Map">
           <DescentMapCanvas
@@ -903,12 +1038,33 @@ export function CampaignMap({
             defenseProfile={defenseProfile}
             showFarmingTip={showFarmingTip}
             devHoverInfo={devHoverInfo}
+            focusStageRequest={focusStageRequest}
             onSelectAct={onSelectAct}
             onSelectStage={onSelectStage}
             onLaunchStage={onLaunchStage}
           />
         </section>
       </div>
+
+      {/* BOUNTY SPOTLIGHT TUTORIAL (First Bounty Free) */}
+      <SpotlightTutorialOverlay
+        active={showBountyTutorial && activeBounties.length > 0 && !showTools}
+        targetSelector='[data-tutorial-target="bounty-banner"]'
+        stepLabel="Endless Dark · Bounty Contracts"
+        title="Your First Bounty Is Free!"
+        body="A complimentary Bounty Warrant has been stamped onto your chart. Click this banner anytime to jump straight to an active Bounty and inspect its stage modifier."
+        detailNote="Bounties lock your loadout and hold drops in Escrow for one high-stakes attempt — clearing awards 2–4 gear items (including exclusive Sky Warden odds) plus 0–2 bonus Craft Orbs that never consume gear loot slots."
+        ctaLabel="Locate Bounty"
+        onCta={() => {
+          if (activeBounties[0]) {
+            navigateToBountyStage(activeBounties[0].stageId);
+          }
+          onDismissBountyTutorial?.();
+        }}
+        onSkip={() => onDismissBountyTutorial?.()}
+        accent="rose"
+        zIndexClass="z-40"
+      />
     </div>
   );
 }

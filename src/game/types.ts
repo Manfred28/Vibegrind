@@ -698,6 +698,7 @@ export interface CampaignSaveState {
   craftOrbs?: CraftOrbInventory;
   stagesSinceWarrant?: number;
   firstBountyOrbAwarded?: boolean;
+  freeBountyGranted?: boolean;
   /** Remembered per-weapon open-slot module IDs (weaponId -> slotIndex -> moduleId) */
   weaponLoadouts?: Record<string, Record<number, string>>;
 }
@@ -719,6 +720,8 @@ export interface SavedProgress {
   defenseTutorialCompleted: boolean;
   armorTutorialCompleted: boolean;
   orbTutorialCompleted: boolean;
+  voidDecayTutorialCompleted: boolean;
+  bountyTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;

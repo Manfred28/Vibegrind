@@ -391,23 +391,25 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       }
     }
 
-    // Cathedral Chain-Hook telegraph -> launches tethered claw projectile that yanks Barnaby in!
+    // Cathedral Chain-Hook telegraph -> launches fast tethered claw projectile that yanks Barnaby in!
     if (canHook && e.dashState === 'hook_telegraph') {
       e.vx *= 0.8;
       e.vy *= 0.8;
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
-      if ((e.dashTimer ?? 0) > (e.isTier2 ? 0.16 : 0.22)) {
+      if ((e.dashTimer ?? 0) > (e.isTier2 ? 0.14 : 0.18)) {
         e.telegraphAngle = angleToPlayer;
       }
       e.angle = e.telegraphAngle;
       if ((e.dashTimer ?? 0) <= 0) {
         e.dashState = 'hook_active';
-        e.dashTimer = e.isMiniboss ? 1.75 : e.isTier2 ? 1.25 : 1.45;
+        e.dashTimer = e.isMiniboss ? 1.35 : e.isTier2 ? 1.05 : 1.18;
+        e.hookBurstRemaining = Math.max(0, (e.hookBurstRemaining ?? 1) - 1);
+        e.hookLatched = false;
         const hookAtk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
         const hookSpeed = e.isTier2
-          ? e.isMiniboss ? 940 : 880
-          : e.isMiniboss ? 680 : 600;
+          ? e.isMiniboss ? 1240 : 1140
+          : e.isMiniboss ? 1080 : 960;
         ctx.world.activeHooks.push({
           id: ctx.world.nextHookId++,
           ownerEnemyId: e.id,
@@ -417,7 +419,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
           vy: Math.sin(e.telegraphAngle) * hookSpeed,
           angle: e.telegraphAngle,
           speed: hookSpeed,
-          maxRange: e.isMiniboss ? 560 : e.isTier2 ? 520 : 420,
+          maxRange: e.isMiniboss ? 620 : e.isTier2 ? 560 : 480,
           traveled: 0,
           state: 'extending',
           pullTimer: 0,
@@ -440,7 +442,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
       const hasLiveHook = ctx.world.activeHooks.some((h) => h.ownerEnemyId === e.id);
       if (!hasLiveHook || (e.dashTimer ?? 0) <= 0) {
         const distToPlayer = Math.hypot(ctx.world.player.x - e.x, ctx.world.player.y - e.y);
-        if (distToPlayer < 235) {
+        if (e.hookLatched || distToPlayer < 235) {
           const atk = getScaledEnemyAttack('gargoyle_lance', e.level, true);
           const punishStyle: EnemyBulletStyle = e.isTier2 ? 'void_lance' : 'bone_lance';
           const sweepSpan = e.isMiniboss ? [-1, 0, 1] : [-0.75, 0.75];
@@ -448,10 +450,21 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
             spawnEnemyBullet(ctx.world, e.x, e.y, angleToPlayer + k * 0.24, 250, ENEMY_BULLET_RADII[punishStyle], punishStyle, atk, 3.8);
           }
           soundEngine.playCleaverSlash();
+          e.hookBurstRemaining = 0;
         }
-        e.dashState = 'approach';
-        e.dashTimer = e.isMiniboss ? 2.1 : e.isTier2 ? 2.5 : 3.4;
-        e.targetY = 128 + Math.random() * 90;
+        // Rapid follow-up hook burst (2 consecutive for hooking mobs/elites, 3 for minibosses) if prior hook missed!
+        if (!e.hookLatched && (e.hookBurstRemaining ?? 0) > 0 && canFire) {
+          e.dashState = 'hook_telegraph';
+          e.dashTimer = e.isTier2 ? 0.28 : 0.32;
+          e.telegraphTimer = e.dashTimer;
+          e.telegraphAngle = angleToPlayer;
+        } else {
+          e.hookBurstRemaining = 0;
+          e.hookLatched = false;
+          e.dashState = 'approach';
+          e.dashTimer = e.isMiniboss ? 2.15 : e.isTier2 ? 2.6 : 3.4;
+          e.targetY = 128 + Math.random() * 90;
+        }
       }
       e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
       e.y = Math.max(54, Math.min(WORLD_H - 68, e.y + e.vy * dt));
@@ -544,9 +557,11 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
             const useHook = !e.isMiniboss || e.hookCycleCount % 2 === 1;
             if (useHook) {
               e.dashState = 'hook_telegraph';
-              e.dashTimer = e.isTier2 ? 0.36 : e.isMiniboss ? 0.48 : 0.52;
+              e.dashTimer = e.isTier2 ? 0.42 : e.isMiniboss ? 0.48 : 0.52;
               e.telegraphTimer = e.dashTimer;
               e.telegraphAngle = angleToPlayer;
+              e.hookBurstRemaining = e.isMiniboss ? 3 : 2;
+              e.hookLatched = false;
               if (e.isMiniboss && (e.hookCycleCount === 1 || e.hookCycleCount % 4 === 1)) {
                 spawnFloatingText(ctx.world, e.x, e.y - 34, 'CLAW HOOK!', '#FCA5A5', 1.15);
               }

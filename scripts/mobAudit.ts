@@ -775,6 +775,39 @@ function main(): void {
     }
   }
 
+  // Revised Attack-Mechanic Similarity & Split-Bullet Saturation Report
+  // Explicitly collapses fragment-count variations (e.g., splitting into 5 vs 3 bullets) into one shared
+  // `split_bullet_family` mechanic so movement/speed differences do not mask projectile-mechanic overuse.
+  const splitUsersNormal = combatFps.filter((f) => f.attackTags.includes('split_orb'));
+  const t2SplitBonusUsers: string[] = ['spider_weaver (T2)', 'boss_arachne (T2)', 'eldritch_mawcat (Miniboss)'];
+  console.log('\n--- Revised Attack-Mechanic Similarity: Split-Bullet Family Saturation ---');
+  console.log(
+    `  Rule: Spawning 5 vs 3 (or 4 vs 6) split fragments is the SAME core mechanic ('split_bullet_family'), NOT a distinct attack.`
+  );
+  console.log(
+    `  T1 Normal Split-Bullet Archetypes (${splitUsersNormal.length}/${combatFps.length} combat mobs): ${splitUsersNormal.map((f) => `${f.kind} [${f.originAct}]`).join(', ')}`
+  );
+  console.log(
+    `  Additional Miniboss/T2 Split-Bullet Users: ${t2SplitBonusUsers.join(', ')}`
+  );
+  for (let i = 0; i < splitUsersNormal.length; i += 1) {
+    for (let j = i + 1; j < splitUsersNormal.length; j += 1) {
+      const a = splitUsersNormal[i];
+      const b = splitUsersNormal[j];
+      const aAtk = new Set(a.attackTags.map((t) => (t === 'split_orb' ? 'split_bullet_family' : t)));
+      const bAtk = new Set(b.attackTags.map((t) => (t === 'split_orb' ? 'split_bullet_family' : t)));
+      const sharedAtk = Array.from(aAtk).filter((t) => bAtk.has(t));
+      const unionAtk = new Set([...aAtk, ...bAtk]).size;
+      const atkSim = unionAtk > 0 ? Math.round((sharedAtk.length / unionAtk) * 100) : 0;
+      console.log(
+        `  [SPLIT-FAMILY] ${a.kind} <-> ${b.kind} | Attack-Only Similarity: ${atkSim}% (shared: ${sharedAtk.join(', ')}) | Differentiators: ${a.kind}=[${Array.from(aAtk).filter((t) => !bAtk.has(t)).join(', ') || 'movement only'}] vs ${b.kind}=[${Array.from(bAtk).filter((t) => !aAtk.has(t)).join(', ') || 'movement only'}]`
+      );
+    }
+  }
+  console.log(
+    '  [WORKSHOP QUEUED] See BACKLOG.md -> "Enemy Roster Mechanic Differentiation Workshop" for non-splitting replacement/differentiation levers.'
+  );
+
   // Hard invariant checks
   const failures: string[] = [];
   const notes: string[] = [];

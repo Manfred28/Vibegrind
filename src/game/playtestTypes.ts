@@ -272,8 +272,22 @@ export function formatPlaytestSummaryMarkdown(
     const avgBossLiveDps =
       totalBossCombatSec > 0 ? Math.round(totalBossDamageDealt / totalBossCombatSec) : 0;
 
+    const validTimestamps = records
+      .map((r) => r.timestampIso)
+      .filter((t): t is string => typeof t === 'string' && t.length >= 10)
+      .sort();
+    const fmtShortUtc = (iso: string | undefined): string => {
+      if (!iso || iso.length < 10) return '-';
+      return iso.replace('T', ' ').slice(0, 16);
+    };
+
     lines.push('## Aggregate Metrics');
     lines.push('');
+    if (validTimestamps.length > 0) {
+      lines.push(
+        `- **Date Range (UTC)**: ${fmtShortUtc(validTimestamps[0])} → ${fmtShortUtc(validTimestamps[validTimestamps.length - 1])}`
+      );
+    }
     lines.push(`- **Outcomes**: ${clears} clear / ${deaths} death / ${retreats} retreat / ${timeouts} timeout (${Math.round((clears / records.length) * 100)}% clear rate)`);
     const desktopRuns = records.filter((r) => r.deviceClass === 'desktop');
     const touchRuns = records.filter((r) => r.deviceClass === 'touch');
@@ -313,8 +327,8 @@ export function formatPlaytestSummaryMarkdown(
 
     lines.push('## Stage-by-Stage Log');
     lines.push('');
-    lines.push('| Stage | Lv | Outcome | Time | Dmg Dealt | Live DPS (vs Model) | Boss DPS (vs ST) | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
-    lines.push('| --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |');
+    lines.push('| Date (UTC) | Stage | Lv | Outcome | Time | Dmg Dealt | Live DPS (vs Model) | Boss DPS (vs ST) | Dmg Taken (H/ES) | Hits | Min HP | Drops (W/M/C/R) | Build Tier | Loadout | Flags |');
+    lines.push('| --- | --- | ---: | --- | ---: | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- | --- |');
     for (const r of records) {
       const d = r.dropsByKind;
       const dropStr = `${r.dropsSpawnedTotal} (${d.weapon}/${d.module}/${d.cube}/${d.relic})`;
@@ -351,7 +365,7 @@ export function formatPlaytestSummaryMarkdown(
           : r.buildTier
         : '-';
       lines.push(
-        `| ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${liveDpsStr} | ${bossDpsStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
+        `| ${fmtShortUtc(r.timestampIso)} | ${r.stageCode} ${r.stageName} | ${r.areaLevel} | ${r.outcome} | ${r.durationSec.toFixed(1)}s | ${dealtStr} | ${liveDpsStr} | ${bossDpsStr} | ${takenStr} | ${r.hitsTaken} | ${r.minHullPct}% | ${dropStr} | ${tierStr} | ${r.loadoutSummary} | ${flagStr} |`
       );
     }
     lines.push('');
