@@ -13,6 +13,9 @@ import { TitleScreen } from './components/TitleScreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
+  buildDevBTierKitForAct,
+  buildDevBTierKitForDarkDepth,
+  type DevBTierKit,
   getEndlessDarkStageConfig,
   getHighestUnlockedDarkStage,
   getStageById,
@@ -20,14 +23,38 @@ import {
   isStageUnlocked,
   StageConfig,
 } from './game/campaign';
+import { compileCastPlan } from './game/chainCompiler';
 import { getTotalCraftOrbCount } from './game/craftOrbs';
+import { compileDefenseProfile } from './game/defenseCompiler';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
-import type { BountyVariant } from './game/types';
+import type { BountyVariant, RelicId } from './game/types';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
+
+function compileTransientSandboxLoadout(kit: DevBTierKit) {
+  const weapon =
+    kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+  const castPlan = compileCastPlan(weapon, kit.openSlots);
+  const defenseProfile = compileDefenseProfile(
+    kit.defenseGrid,
+    kit.equippedRelics
+  );
+  const relicSet = new Set<RelicId>();
+  for (const r of kit.equippedRelics) {
+    if (r) relicSet.add(r.relicId);
+  }
+  for (const r of kit.relicCargo) {
+    relicSet.add(r.relicId);
+  }
+  return {
+    castPlan,
+    defenseProfile,
+    ownedRelicIds: Array.from(relicSet),
+  };
+}
 
 interface RecentDefeatSnapshot {
   stageId: string;
@@ -250,39 +277,62 @@ export default function App() {
   }, [run]);
 
   const handleDevFightBoss = useCallback(
-    (actNumber: number, equipActBuild: boolean) => {
+    (actNumber: number, useBenchmarkKit: boolean, startPhase: 1 | 2 | 3) => {
       const bossStage = getStageConfig(actNumber, 4);
       setRecentDefeat(null);
-      if (equipActBuild) {
-        const freshLoadout = loadout.applyDevActJump(actNumber, bossStage.id);
-        run.launchStage(bossStage, {
-          startAtFinaleWave: true,
-          overrideLoadout: freshLoadout,
-        });
-      } else {
-        loadout.selectStage(bossStage.id);
-        run.launchStage(bossStage, { startAtFinaleWave: true });
-      }
+      const overrideLoadout = useBenchmarkKit
+        ? compileTransientSandboxLoadout(buildDevBTierKitForAct(actNumber))
+        : undefined;
+      run.launchStage(bossStage, {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: startPhase,
+        overrideLoadout,
+      });
     },
-    [loadout, run]
+    [run]
+  );
+
+  const handleDevFightTier2Boss = useCallback(
+    (
+      depth: 5 | 15 | 25 | 35 | 45,
+      useBenchmarkKit: boolean,
+      startPhase: 1 | 2 | 3
+    ) => {
+      const bossStage = getEndlessDarkStageConfig(depth);
+      setRecentDefeat(null);
+      const overrideLoadout = useBenchmarkKit
+        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(depth))
+        : undefined;
+      run.launchStage(bossStage, {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: startPhase,
+        overrideLoadout,
+      });
+    },
+    [run]
   );
 
   const handleDevFightNyx = useCallback(
-    (depth: 10 | 20 | 30 | 40 | 50, equipBuild: boolean) => {
+    (
+      depth: 10 | 20 | 30 | 40 | 50,
+      useBenchmarkKit: boolean,
+      startPhase: 1 | 2 | 3
+    ) => {
       const bossStage = getEndlessDarkStageConfig(depth);
       setRecentDefeat(null);
-      if (equipBuild) {
-        const freshLoadout = loadout.applyDevDarkJump(depth, bossStage.id);
-        run.launchStage(bossStage, {
-          startAtFinaleWave: true,
-          overrideLoadout: freshLoadout,
-        });
-      } else {
-        loadout.selectStage(bossStage.id);
-        run.launchStage(bossStage, { startAtFinaleWave: true });
-      }
+      const overrideLoadout = useBenchmarkKit
+        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(depth))
+        : undefined;
+      run.launchStage(bossStage, {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: startPhase,
+        overrideLoadout,
+      });
     },
-    [loadout, run]
+    [run]
   );
 
   const handleDevSpawnBounty = useCallback(
@@ -508,6 +558,7 @@ export default function App() {
               setRecentDefeat(null);
             }}
             onDevFightBoss={handleDevFightBoss}
+            onDevFightTier2Boss={handleDevFightTier2Boss}
             onDevFightNyx={handleDevFightNyx}
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
@@ -573,6 +624,8 @@ export default function App() {
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           activeChatter={run.activeChatter}
           onDismissChatter={run.dismissChatter}
+          onSandboxJumpPhase={run.jumpSandboxBossPhase}
+          onSandboxRestart={run.restartSandboxBoss}
         />
       )}
 
@@ -697,6 +750,9 @@ export default function App() {
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           isBountyRun={Boolean(run.hud.bountyInfo)}
+          isSandboxRun={run.isSandboxRun}
+          onSandboxJumpPhase={run.jumpSandboxBossPhase}
+          onSandboxRestart={run.restartSandboxBoss}
         />
       )}
 

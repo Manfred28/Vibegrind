@@ -67,6 +67,9 @@ export type EnemyAttackKind =
   | 'nyx_volley'
   | 'nyx_beam'
   | 'nyx_heavy'
+  | 'nyx_sanctuary'
+  | 'void_mite_dive'
+  | 'void_locust_spore'
   | 'boss_spread'
   | 'boss_heavy'
   | 'boss_mega_ball'
@@ -256,6 +259,24 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     baseAccuracy: 400,
     isHeavy: true,
     isBoss: true,
+  },
+  nyx_sanctuary: {
+    baseDamage: 26,
+    baseAccuracy: 420,
+    isHeavy: true,
+    isBoss: true,
+  },
+  void_mite_dive: {
+    baseDamage: 15,
+    baseAccuracy: 415,
+    isHeavy: false,
+    isBoss: false,
+  },
+  void_locust_spore: {
+    baseDamage: 12,
+    baseAccuracy: 395,
+    isHeavy: false,
+    isBoss: false,
   },
   boss_spread: {
     baseDamage: 14,

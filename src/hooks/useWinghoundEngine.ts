@@ -290,6 +290,9 @@ export function useWinghoundEngine({
   const exceptionalDropQuippedRef = useRef(false);
   const actIntroTimerRef = useRef<number | null>(null);
   const activeStartAtFinaleRef = useRef(false);
+  const isSandboxRunRef = useRef(false);
+  const hasSandboxOverrideRef = useRef(false);
+  const [isSandboxRun, setIsSandboxRun] = useState(false);
 
   // Bounty & Escrow refs (always fresh inside isolated 60fps canvas callbacks)
   const activeBountyRunRef = useRef<ActiveBountyEscrowSession | null>(null);
@@ -340,11 +343,13 @@ export function useWinghoundEngine({
 
   // Sync recompiled CastPlan immediately into the isolated 60fps engine
   useEffect(() => {
+    if (isSandboxRunRef.current && hasSandboxOverrideRef.current) return;
     engineRef.current?.setCastPlan(castPlan);
   }, [castPlan]);
 
   // Sync recompiled DefenseProfile immediately into the isolated 60fps engine
   useEffect(() => {
+    if (isSandboxRunRef.current && hasSandboxOverrideRef.current) return;
     engineRef.current?.setDefenseProfile(defenseProfile, ownedRelicIds);
   }, [defenseProfile, ownedRelicIds]);
 
@@ -407,6 +412,7 @@ export function useWinghoundEngine({
         setHud(snapshot);
       },
       onLootCollected: (payload) => {
+        if (isSandboxRunRef.current) return;
         const id = toastIdRef.current++;
 
         if (payload.kind === 'warrant') {
@@ -555,7 +561,8 @@ export function useWinghoundEngine({
         }
       },
       onGameOver: (stats) => {
-        if (!telemetryLoggedForStageRef.current) {
+        const sandbox = isSandboxRunRef.current;
+        if (!sandbox && !telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           recordStageCompletedBaronPityRef.current(
             activeStageRef.current.actNumber,
@@ -576,7 +583,7 @@ export function useWinghoundEngine({
         setBazaarSession(null);
 
         // Active Bounty defeat: consume contract (one-attempt) & forfeit Escrow!
-        const bountyRun = activeBountyRunRef.current;
+        const bountyRun = sandbox ? null : activeBountyRunRef.current;
         let finalStats = stats;
         if (bountyRun) {
           consumeBountyContractRef.current(bountyRun.contract.id);
@@ -600,7 +607,14 @@ export function useWinghoundEngine({
         }
 
         setEndStats(finalStats);
-        recordHighScores(finalStats);
+        if (!sandbox) {
+          recordHighScores(finalStats);
+        } else {
+          isSandboxRunRef.current = false;
+          hasSandboxOverrideRef.current = false;
+          setIsSandboxRun(false);
+          setSortieMode('open_bench');
+        }
         engine.setPaused(true);
         setLastSortieDebrief({
           outcome: 'defeat',
@@ -611,8 +625,9 @@ export function useWinghoundEngine({
         setPhase('CAMPAIGN_MAP');
       },
       onVictoryReady: (stats) => {
-        // Stage cleared: record progression and unlock next stage/Act
-        if (!telemetryLoggedForStageRef.current) {
+        const sandbox = isSandboxRunRef.current;
+        // Stage cleared: record progression and unlock next stage/Act (suppressed in Sandbox!)
+        if (!sandbox && !telemetryLoggedForStageRef.current) {
           telemetryLoggedForStageRef.current = true;
           recordStageCompletedBaronPityRef.current(
             activeStageRef.current.actNumber,
@@ -631,7 +646,7 @@ export function useWinghoundEngine({
         cancelPendingActIntro();
         setBazaarSession(null);
 
-        const bountyRun = activeBountyRunRef.current;
+        const bountyRun = sandbox ? null : activeBountyRunRef.current;
         let finalStats = stats;
         if (bountyRun) {
           // 1. Consume contract (one attempt)
@@ -731,22 +746,32 @@ export function useWinghoundEngine({
         }
 
         const clearedStage = activeStageRef.current;
-        recordStageClearRef.current(clearedStage, finalStats);
+        if (!sandbox) {
+          recordStageClearRef.current(clearedStage, finalStats);
+          recordHighScores(finalStats);
+        } else {
+          isSandboxRunRef.current = false;
+          hasSandboxOverrideRef.current = false;
+          setIsSandboxRun(false);
+          setSortieMode('open_bench');
+        }
         setEndStats(finalStats);
-        recordHighScores(finalStats);
         engine.setPaused(true);
 
         const unlockedAct =
+          !sandbox &&
           clearedStage.isBossStage &&
           !clearedStage.isEndlessDark &&
           clearedStage.actNumber < 4
             ? clearedStage.actNumber + 1
             : undefined;
         const unlockedEndlessDark =
+          !sandbox &&
           clearedStage.isBossStage &&
           !clearedStage.isEndlessDark &&
           clearedStage.actNumber === 4;
         const conqueredEndlessDark =
+          !sandbox &&
           Boolean(clearedStage.isEndlessDark) &&
           clearedStage.endlessDepth === ENDLESS_DARK_MAX_STAGE;
 
@@ -771,6 +796,7 @@ export function useWinghoundEngine({
         enqueueChatterRef.current(res.transmission);
       },
       onBaronDefeated: ({ actNumber, stageIndex, areaLevel, scripPurse }) => {
+        if (isSandboxRunRef.current) return;
         addBrassScripRef.current(scripPurse);
         recordBaronSeenInActRef.current(actNumber);
         const session = generateBazaarSession(actNumber, stageIndex, areaLevel);
@@ -861,6 +887,8 @@ export function useWinghoundEngine({
       stage: StageConfig,
       options?: {
         startAtFinaleWave?: boolean;
+        isSandboxRun?: boolean;
+        sandboxStartPhase?: 1 | 2 | 3;
         overrideLoadout?: {
           castPlan: CastPlan;
           defenseProfile: CompiledDefenseProfile;
@@ -869,7 +897,13 @@ export function useWinghoundEngine({
       }
     ) => {
       const startAtFinaleWave = Boolean(options?.startAtFinaleWave);
+      const sandbox = Boolean(options?.isSandboxRun);
+      const sandboxStartPhase: 1 | 2 | 3 = options?.sandboxStartPhase ?? 1;
       activeStartAtFinaleRef.current = startAtFinaleWave;
+      isSandboxRunRef.current = sandbox;
+      hasSandboxOverrideRef.current = Boolean(sandbox && options?.overrideLoadout);
+      setIsSandboxRun(sandbox);
+
       const effectiveCastPlan = options?.overrideLoadout?.castPlan ?? castPlan;
       const effectiveDefenseProfile =
         options?.overrideLoadout?.defenseProfile ?? defenseProfile;
@@ -877,7 +911,9 @@ export function useWinghoundEngine({
         options?.overrideLoadout?.ownedRelicIds ?? ownedRelicIds;
 
       soundEngine.unlock();
-      markCampaignActive();
+      if (!sandbox) {
+        markCampaignActive();
+      }
       clearStageLootLog();
       cancelPendingActIntro();
       clearChatterRef.current();
@@ -888,9 +924,10 @@ export function useWinghoundEngine({
       setToasts([]);
       setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
-      // Check if this stage carries an active Bounty Contract (locks out normal farming until attempted!)
-      const bountyContract =
-        activeBountiesRef.current.find((b) => b.stageId === stage.id) ?? null;
+      // Check if this stage carries an active Bounty Contract (suppressed in Sandbox!)
+      const bountyContract = sandbox
+        ? null
+        : activeBountiesRef.current.find((b) => b.stageId === stage.id) ?? null;
       let activeBountyOption:
         | { contract: BountyContract; scaling: BountyRunScaling }
         | undefined;
@@ -917,7 +954,7 @@ export function useWinghoundEngine({
         setSortieMode('locked_loadout');
       } else {
         activeBountyRunRef.current = null;
-        setSortieMode('open_bench');
+        setSortieMode(sandbox && options?.overrideLoadout ? 'locked_loadout' : 'open_bench');
       }
 
       setPhase('PLAYING');
@@ -933,6 +970,8 @@ export function useWinghoundEngine({
         {
           startAtFinaleWave,
           activeBounty: activeBountyOption,
+          isSandboxRun: sandbox,
+          sandboxStartPhase,
         }
       );
 
@@ -1036,7 +1075,9 @@ export function useWinghoundEngine({
   }, [phase]);
 
   const retreatToCampaignMap = useCallback(() => {
+    const sandbox = isSandboxRunRef.current;
     if (
+      !sandbox &&
       !telemetryLoggedForStageRef.current &&
       engineRef.current &&
       (phase === 'PAUSED' ||
@@ -1060,9 +1101,15 @@ export function useWinghoundEngine({
       );
     }
     // Retreating from an active Bounty consumes the contract (one attempt) and forfeits Escrow
-    if (activeBountyRunRef.current) {
+    if (!sandbox && activeBountyRunRef.current) {
       consumeBountyContractRef.current(activeBountyRunRef.current.contract.id);
       activeBountyRunRef.current = null;
+      setSortieMode('open_bench');
+    }
+    if (sandbox) {
+      isSandboxRunRef.current = false;
+      hasSandboxOverrideRef.current = false;
+      setIsSandboxRun(false);
       setSortieMode('open_bench');
     }
     cancelPendingActIntro();
@@ -1168,6 +1215,10 @@ export function useWinghoundEngine({
   }, [spendBrassScrip]);
 
   const returnTitle = useCallback(() => {
+    isSandboxRunRef.current = false;
+    hasSandboxOverrideRef.current = false;
+    setIsSandboxRun(false);
+    setSortieMode('open_bench');
     cancelPendingActIntro();
     clearChatterRef.current();
     setBazaarSession(null);
@@ -1175,6 +1226,21 @@ export function useWinghoundEngine({
     setPhase('TITLE_MENU');
     engineRef.current?.setPaused(true);
   }, [cancelPendingActIntro]);
+
+  const jumpSandboxBossPhase = useCallback((targetPhase: 1 | 2 | 3) => {
+    if (!isSandboxRunRef.current) return;
+    engineRef.current?.jumpSandboxBossPhase(targetPhase);
+    setPhase('PLAYING');
+    engineRef.current?.setPaused(false);
+  }, []);
+
+  const restartSandboxBoss = useCallback(() => {
+    if (!isSandboxRunRef.current) return;
+    clearChatterRef.current();
+    engineRef.current?.restartSandboxBoss();
+    setPhase('PLAYING');
+    engineRef.current?.setPaused(false);
+  }, []);
 
   const finishBossLootEarly = useCallback(() => {
     engineRef.current?.finishBossLootWindowEarly();
@@ -1335,5 +1401,8 @@ export function useWinghoundEngine({
     returnTitle,
     finishBossLootEarly,
     toggleTouchFocus,
+    isSandboxRun,
+    jumpSandboxBossPhase,
+    restartSandboxBoss,
   };
 }

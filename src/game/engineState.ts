@@ -298,6 +298,8 @@ export type EnemyKind =
   | 'void_tuxedo'
   | 'eldritch_mawcat'
   | 'eldritch_ocular'
+  | 'void_mite'
+  | 'void_locust'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
@@ -429,6 +431,32 @@ export interface BossBeamHazard {
   accuracy: number;
 }
 
+export interface SanctuaryZoneHazard {
+  ownerEnemyId: number;
+  ownerKind?: EnemyKind;
+  kind: 'ring' | 'sector';
+  x: number;
+  y: number;
+  /** Safe radius for 'ring' kind. */
+  radius: number;
+  /** Center angle of safe wedge for 'sector' kind. */
+  sectorAngle: number;
+  /** Half angular width (radians) of safe wedge for 'sector' kind (e.g. PI/4 => 90 deg total). */
+  sectorHalfAngle: number;
+  /** Radians per second rotation for 'sector' kind. */
+  rotationSpeed: number;
+  /** Inner exclusion radius around the boss core for 'sector' kind. */
+  innerExclusionRadius: number;
+  age: number;
+  telegraphSec: number;
+  duration: number;
+  pulseInterval: number;
+  pulseAccum: number;
+  damage: number;
+  accuracy: number;
+  label?: string;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -438,6 +466,9 @@ export interface WaveSpawnEntry {
   isTier2?: boolean;
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
   edge?: SpawnEdge;
+  swarmPackId?: number;
+  swarmRibbonIndex?: number;
+  swarmDir?: 1 | -1;
 }
 
 export interface EnemyUnit {
@@ -540,6 +571,17 @@ export interface EnemyUnit {
   bossSlamLocked?: boolean;
   bossSpecialChatterCount?: number;
   bossSpecialChatterCooldown?: number;
+  /** Boss phase-transition invulnerability & post-setpiece stagger punish state (Arch-Baroness Nyx). */
+  invulnTimer?: number;
+  staggerTimer?: number;
+  staggerDamageMult?: number;
+  phaseSetpieceDone?: 0 | 2 | 3;
+  phaseSetpieceActive?: boolean;
+  /** Deep Endless Dark swarm formation metadata (void_mite / void_locust). */
+  swarmPackId?: number;
+  swarmRibbonIndex?: number;
+  swarmWrapCount?: number;
+  swarmDir?: 1 | -1;
   /** Visual-only animation timers (zero simulation/balance impact). */
   recoilTimer?: number;
   spawnAnimTimer?: number;
@@ -803,7 +845,16 @@ export interface EngineWorldState {
   webSlowZones: WebSlowHazard[];
   activeHooks: EnemyHookState[];
   bossBeams: BossBeamHazard[];
+  sanctuaryZones: SanctuaryZoneHazard[];
   nextHookId: number;
+  /** Global ICD throttling Noita on-hit/on-kill triggers against fragile swarm packs (Depth 21+). */
+  swarmTriggerIcd: number;
+  /** Tracks remaining living members per swarm pack so pack completion rolls 1 unified loot drop. */
+  swarmPackRemaining: Record<number, number>;
+  nextSwarmPackId: number;
+  /** Direct Boss Sandbox flags — suppresses save mutation & Firestore telemetry. */
+  isSandboxRun: boolean;
+  sandboxStartPhase: 1 | 2 | 3;
   modifierClearCrateAwarded: boolean;
   waveRegularDropsSpawned: number;
   stageRegularDropsSpawned: number;
@@ -1196,7 +1247,13 @@ export function createInitialWorldState(): EngineWorldState {
     webSlowZones: [],
     activeHooks: [],
     bossBeams: [],
+    sanctuaryZones: [],
     nextHookId: 1,
+    swarmTriggerIcd: 0,
+    swarmPackRemaining: {},
+    nextSwarmPackId: 1,
+    isSandboxRun: false,
+    sandboxStartPhase: 1,
     modifierClearCrateAwarded: false,
     waveRegularDropsSpawned: 0,
     stageRegularDropsSpawned: 0,

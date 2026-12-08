@@ -74,6 +74,16 @@ export function HudEncounterStrip({
                 {boss.name}
               </span>
               <span className="font-mono-tabular shrink-0 flex items-center gap-1.5">
+                {boss.invulnerable && (
+                  <span className="text-violet-200 font-bold">
+                    {boss.invulnLabel ?? 'INVULNERABLE · SANCTUARY'} ·
+                  </span>
+                )}
+                {!boss.invulnerable && boss.staggered && (
+                  <span className="text-amber-200 font-bold">
+                    STAGGERED +{boss.staggerBonusPct ?? 35}% DMG ·
+                  </span>
+                )}
                 {hasIntactArmor && (
                   <span className="text-slate-200 font-semibold">
                     ARMOR {Math.ceil(armorPct)}% ·
@@ -102,9 +112,13 @@ export function HudEncounterStrip({
             <div className="w-full h-2 sm:h-2.5 rounded-xs bg-[#26202C] overflow-hidden">
               <div
                 className={`h-full transition-[width] duration-75 ${
-                  boss.isMiniboss
-                    ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
-                    : 'bg-gradient-to-r from-rose-600 to-amber-400'
+                  boss.invulnerable
+                    ? 'bg-gradient-to-r from-violet-400 via-fuchsia-300 to-amber-200'
+                    : boss.staggered
+                      ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-200'
+                      : boss.isMiniboss
+                        ? 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                        : 'bg-gradient-to-r from-rose-600 to-amber-400'
                 }`}
                 style={{
                   width: `${Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100))}%`,
@@ -132,6 +146,7 @@ export function HudEncounterStrip({
                     {boss.name}
                   </span>
                   <span className="font-mono-tabular text-purple-200 shrink-0">
+                    {boss.invulnerable ? 'INVULN · ' : boss.staggered ? 'STAGGER +35% · ' : ''}
                     {hasIntactArmor ? `ARM ${Math.ceil(armorPct)}% · ` : ''}
                     {boss.armorBroken ? 'BROKEN · ' : ''}
                     P{boss.phase}/3 · {Math.ceil((boss.hp / boss.maxHp) * 100)}%

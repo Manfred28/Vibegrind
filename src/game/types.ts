@@ -581,6 +581,10 @@ export interface BossHudInfo {
   armorBroken?: boolean;
   phase: 1 | 2 | 3;
   isMiniboss?: boolean;
+  invulnerable?: boolean;
+  invulnLabel?: string;
+  staggered?: boolean;
+  staggerBonusPct?: number;
 }
 
 export interface HudSnapshot {
@@ -630,6 +634,8 @@ export interface HudSnapshot {
   awaitingBazaarWaveAdvance: boolean;
   hasArmoredEnemyOnField?: boolean;
   stageArmorBreaks?: number;
+  isSandboxRun?: boolean;
+  sandboxBossLabel?: string;
 }
 
 export interface RunDropSummary {

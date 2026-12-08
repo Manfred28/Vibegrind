@@ -1,4 +1,4 @@
-import { Crosshair, Lock, Pause, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Crosshair, Lock, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
 import {
   CastPlan,
   HudSnapshot,
@@ -42,6 +42,8 @@ interface HudOverlayProps {
   onDismissBulletVisibilityTip?: () => void;
   activeChatter: ActiveRadioDisplay | null;
   onDismissChatter: () => void;
+  onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
+  onSandboxRestart?: () => void;
 }
 
 export function HudOverlay({
@@ -72,6 +74,8 @@ export function HudOverlay({
   onDismissBulletVisibilityTip,
   activeChatter,
   onDismissChatter,
+  onSandboxJumpPhase,
+  onSandboxRestart,
 }: HudOverlayProps) {
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
@@ -338,6 +342,42 @@ export function HudOverlay({
             </button>
           </div>
         </div>
+
+        {/* Direct Boss Sandbox Quick-Control Strip (visible only in Sandbox mode) */}
+        {hud.isSandboxRun && (
+          <div className="pointer-events-auto mt-1.5 flex items-center justify-end gap-1 flex-wrap">
+            <div className="inline-flex items-center gap-1 rounded-md bg-[#0B101B]/86 backdrop-blur-[2px] border border-sky-400/45 px-2 py-1 text-[10.5px] font-mono-tabular">
+              <span className="text-sky-300 font-bold uppercase tracking-wide pr-1">
+                SANDBOX
+              </span>
+              {onSandboxRestart && (
+                <button
+                  type="button"
+                  onClick={onSandboxRestart}
+                  className="min-h-[28px] px-2 rounded bg-[#162033] hover:bg-[#1E2C45] border border-sky-400/40 text-sky-100 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+              )}
+              {onSandboxJumpPhase &&
+                ([1, 2, 3] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => onSandboxJumpPhase(p)}
+                    className={`min-h-[28px] px-2 rounded border font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                      hud.boss?.phase === p
+                        ? 'bg-sky-500/30 border-sky-300 text-sky-100'
+                        : 'bg-[#121926] hover:bg-[#1C2639] border-[#2E3B52] text-[#CBD5E1]'
+                    }`}
+                  >
+                    P{p}
+                  </button>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* Mobile Row 2: Full-width Boss/Miniboss Bar / Wave Modifier / Wave Banner */}
         {hasEncounterStrip && (

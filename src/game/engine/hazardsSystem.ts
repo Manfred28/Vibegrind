@@ -5,6 +5,7 @@ import {
   EngineWorldState,
   formatEnemyBulletSource,
   PLAYER_HITBOX_RADIUS,
+  SanctuaryZoneHazard,
   spawnBlastRing,
   spawnEnemyBullet,
   spawnExplosionParticles,
@@ -558,6 +559,111 @@ export function updateVolatileBlasts(
         if (dx * dx + dy * dy <= hitR * hitR) {
           damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
         }
+      }
+    }
+  }
+}
+
+export function isPointInSanctuary(
+  z: SanctuaryZoneHazard,
+  px: number,
+  py: number
+): boolean {
+  const dx = px - z.x;
+  const dy = py - z.y;
+  const dist = Math.hypot(dx, dy);
+  if (z.kind === 'ring') {
+    return dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.5;
+  }
+  // Rotating safe sector anchored to Nyx (outside her core hull)
+  if (dist < z.innerExclusionRadius) return false;
+  const ang = Math.atan2(dy, dx);
+  let diff = ang - z.sectorAngle;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return Math.abs(diff) <= z.sectorHalfAngle + 0.04;
+}
+
+/**
+ * Updates Arch-Baroness Nyx's Phase-Transition Sanctuary Zones (Safe Ring & Rotating Safe Sector).
+ * During telegraphSec, the safe pocket locks in visually so Barnaby can fly inside; afterward,
+ * periodic Eclipse pulses strike any airspace outside the Sanctuary.
+ */
+export function updateSanctuaryZones(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.sanctuaryZones.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.sanctuaryZones.length - 1; i >= 0; i -= 1) {
+    const z = world.sanctuaryZones[i];
+    const owner = world.enemies.find((e) => e.id === z.ownerEnemyId && e.hp > 0);
+    if (!owner) {
+      world.sanctuaryZones.splice(i, 1);
+      continue;
+    }
+
+    z.age += dt;
+    if (z.age >= z.duration) {
+      world.sanctuaryZones.splice(i, 1);
+      continue;
+    }
+
+    if (z.kind === 'sector') {
+      z.x = owner.x;
+      z.y = owner.y;
+      if (z.age >= z.telegraphSec * 0.65) {
+        z.sectorAngle += z.rotationSpeed * dt;
+      }
+    }
+
+    // Ambient golden sanctuary motes inside the safe pocket
+    if (Math.random() < dt * 16) {
+      if (z.kind === 'ring') {
+        const a = Math.random() * Math.PI * 2;
+        const r = z.radius * (0.88 + Math.random() * 0.14);
+        spawnParticle(
+          world,
+          z.x + Math.cos(a) * r,
+          z.y + Math.sin(a) * r,
+          -Math.cos(a) * 18,
+          -Math.sin(a) * 18 - 10,
+          2.2,
+          0.32,
+          '#6EE7B7',
+          0.9,
+          'spark'
+        );
+      } else {
+        const a = z.sectorAngle + (Math.random() - 0.5) * z.sectorHalfAngle * 1.9;
+        const r = z.innerExclusionRadius + 45 + Math.random() * 440;
+        spawnParticle(
+          world,
+          z.x + Math.cos(a) * r,
+          z.y + Math.sin(a) * r,
+          (Math.random() - 0.5) * 20,
+          -18,
+          2.2,
+          0.3,
+          '#6EE7B7',
+          0.9,
+          'spark'
+        );
+      }
+    }
+
+    if (z.age < z.telegraphSec) continue;
+
+    z.pulseAccum += dt;
+    if (z.pulseAccum >= z.pulseInterval) {
+      z.pulseAccum -= z.pulseInterval;
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.2);
+      if (p.invulnTimer <= 0 && !isPointInSanctuary(z, p.x, p.y)) {
+        const src = `${z.ownerKind ?? owner.kind}.sanctuary`;
+        damagePlayer(z.damage, z.accuracy, true, true, src);
+        spawnBlastRing(world, p.x, p.y, 46, '#C084FC', false);
       }
     }
   }

@@ -37,6 +37,7 @@ import {
   updateEnemyHooks,
   updateLavaFissures,
   updateRuneSeals,
+  updateSanctuaryZones,
   updateVolatileBlasts,
   updateWebSlowZones,
 } from './engine/hazardsSystem';
@@ -316,6 +317,8 @@ export class WinghoundEngine {
     options?: {
       startAtFinaleWave?: boolean;
       activeBounty?: { contract: BountyContract; scaling: BountyRunScaling };
+      isSandboxRun?: boolean;
+      sandboxStartPhase?: 1 | 2 | 3;
     }
   ): void {
     const w = this.world;
@@ -388,9 +391,15 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.lavaFissures = [];
     w.runeSeals = [];
+    w.sanctuaryZones = [];
     w.webSlowZones = [];
     w.activeHooks = [];
     w.bossBeams = [];
+    w.swarmTriggerIcd = 0;
+    w.swarmPackRemaining = {};
+    w.nextSwarmPackId = 1;
+    w.isSandboxRun = Boolean(options?.isSandboxRun);
+    w.sandboxStartPhase = options?.sandboxStartPhase ?? 1;
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
@@ -689,6 +698,7 @@ export class WinghoundEngine {
     w.flakCooldown = 0;
     w.lavaFissures = [];
     w.runeSeals = [];
+    w.sanctuaryZones = [];
     w.activeHooks = [];
     w.volatileBlasts = [];
     w.modifierClearCrateAwarded = false;
@@ -922,6 +932,109 @@ export class WinghoundEngine {
         edge: pickedEdge,
       });
     }
+
+    // Deep Endless Dark (Depth 21+): inject 1 coordinated fragile swarm pack per pre-finale wave!
+    // Alternates flanking melee-dive Void Mites (odd waves) and cross-screen Eclipse Locust ribbons (even waves).
+    if (stage.isEndlessDark && (stage.endlessDepth ?? 0) >= 21) {
+      const depth = stage.endlessDepth ?? 21;
+      const useLocustRibbon = waveNum % 2 === 0;
+      const packId = w.nextSwarmPackId++;
+      const swarmCount = useLocustRibbon
+        ? Math.min(16, 10 + Math.floor((depth - 21) / 5))
+        : Math.min(14, 10 + Math.floor((depth - 21) / 7));
+      w.swarmPackRemaining[packId] = swarmCount;
+      const locustEdge: SpawnEdge = waveNum % 4 === 0 ? 'right' : 'left';
+      const locustDir: 1 | -1 = locustEdge === 'right' ? -1 : 1;
+
+      for (let s = 0; s < swarmCount; s += 1) {
+        w.waveSpawnQueue.push({
+          kind: useLocustRibbon ? 'void_locust' : 'void_mite',
+          delay: s === 0 ? 0.65 : useLocustRibbon ? 0.14 : 0.16,
+          edge: useLocustRibbon ? locustEdge : s % 2 === 0 ? 'left' : 'right',
+          swarmPackId: packId,
+          swarmRibbonIndex: s,
+          swarmDir: useLocustRibbon ? locustDir : undefined,
+        });
+      }
+      soundEngine.playSwarmChitter();
+    }
+  }
+
+  public jumpSandboxBossPhase(phase: 1 | 2 | 3): void {
+    const w = this.world;
+    if (!w.isSandboxRun) return;
+    w.sandboxStartPhase = phase;
+    clearEnemyBulletsNear(w, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
+    w.bossBeams = [];
+    w.sanctuaryZones = [];
+    w.runeSeals = [];
+    w.lavaFissures = [];
+    w.webSlowZones = [];
+
+    // Heal Barnaby cleanly so phase testing starts from a fair baseline
+    w.player.hp = w.player.maxHp;
+    w.player.shield = w.player.maxShield;
+    w.player.invulnTimer = 0.8;
+
+    const boss = w.enemies.find((e) => ENEMY_ARCHETYPES[e.kind].isBoss && e.hp > 0);
+    if (!boss) {
+      this.restartSandboxBoss();
+      return;
+    }
+    this.applySandboxBossPhase(boss, phase);
+    spawnFloatingText(
+      w,
+      boss.x,
+      boss.y + 72,
+      `SANDBOX · PHASE ${phase}`,
+      '#38BDF8',
+      1.28
+    );
+    this.emitHudSnapshot();
+  }
+
+  public restartSandboxBoss(): void {
+    const w = this.world;
+    if (!w.isSandboxRun || !w.activeStage || !w.castPlan) return;
+    this.startStage(
+      w.activeStage,
+      w.castPlan,
+      w.defenseProfile,
+      Array.from(w.ownedRelicIds),
+      undefined,
+      {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: w.sandboxStartPhase,
+      }
+    );
+  }
+
+  private applySandboxBossPhase(boss: EnemyUnit, phase: 1 | 2 | 3): void {
+    boss.invulnTimer = 0;
+    boss.staggerTimer = 0;
+    boss.phaseSetpieceActive = false;
+    boss.hoseTimer = 0;
+    boss.telegraphTimer = 0;
+    boss.bossLullTimer = 0;
+    boss.bossStepIndex = 0;
+    boss.fireCooldown = 0.45;
+    if (phase === 1) {
+      boss.hp = boss.maxHp;
+      boss.armor = boss.maxArmor;
+      boss.phase = 1;
+      boss.phaseSetpieceDone = 0;
+    } else if (phase === 2) {
+      boss.armor = 0;
+      boss.hp = Math.max(1, Math.ceil(boss.maxHp * 0.665));
+      boss.phase = 1;
+      boss.phaseSetpieceDone = 0;
+    } else {
+      boss.armor = 0;
+      boss.hp = Math.max(1, Math.ceil(boss.maxHp * 0.335));
+      boss.phase = 2;
+      boss.phaseSetpieceDone = 2;
+    }
   }
 
   private spawnEnemy(
@@ -932,7 +1045,8 @@ export class WinghoundEngine {
     isMiniboss = false,
     minibossName?: string,
     isTier2 = false,
-    bossEvolutionTier?: 1 | 2 | 3 | 4 | 5
+    bossEvolutionTier?: 1 | 2 | 3 | 4 | 5,
+    swarmMeta?: { packId?: number; ribbonIndex?: number; dir?: 1 | -1 }
   ): void {
     const w = this.world;
     const handler = ENEMY_ARCHETYPES[kind];
@@ -1027,10 +1141,18 @@ export class WinghoundEngine {
       treasureDir: init.treasureDir,
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
+      swarmPackId: swarmMeta?.packId,
+      swarmRibbonIndex: swarmMeta?.ribbonIndex,
+      swarmDir: swarmMeta?.dir,
       recoilTimer: 0,
       spawnAnimTimer: 0.32,
       phaseShiftTimer: 0,
     });
+
+    const spawned = w.enemies[w.enemies.length - 1];
+    if (w.isSandboxRun && handler.isBoss && !isMiniboss && w.sandboxStartPhase > 1) {
+      this.applySandboxBossPhase(spawned, w.sandboxStartPhase);
+    }
 
     if (isActBossKind(kind) && !isMiniboss) {
       this.callbacks.onBossSpawned?.({
@@ -1057,6 +1179,9 @@ export class WinghoundEngine {
     }
     if (w.doubleBossSpecialStaggerTimer > 0) {
       w.doubleBossSpecialStaggerTimer = Math.max(0, w.doubleBossSpecialStaggerTimer - dt);
+    }
+    if (w.swarmTriggerIcd > 0) {
+      w.swarmTriggerIcd = Math.max(0, w.swarmTriggerIcd - dt);
     }
     w.spawnsThisFrame = 0;
 
@@ -1093,6 +1218,7 @@ export class WinghoundEngine {
     updateBossBeams(w, dt, this.damagePlayerBound);
     updateLavaFissures(w, dt, this.damagePlayerBound);
     updateRuneSeals(w, dt, this.damagePlayerBound);
+    updateSanctuaryZones(w, dt, this.damagePlayerBound);
     updateVolatileBlasts(w, dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
@@ -1309,7 +1435,14 @@ export class WinghoundEngine {
             next.isMiniboss,
             next.minibossName,
             next.isTier2,
-            next.bossEvolutionTier
+            next.bossEvolutionTier,
+            next.swarmPackId !== undefined
+              ? {
+                  packId: next.swarmPackId,
+                  ribbonIndex: next.swarmRibbonIndex,
+                  dir: next.swarmDir,
+                }
+              : undefined
           );
         }
         w.waveSpawnTimer = w.waveSpawnQueue[0]?.delay ?? 0;
@@ -1396,6 +1529,12 @@ export class WinghoundEngine {
       }
       if (e.entryGraceTimer && e.entryGraceTimer > 0) {
         e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
+      }
+      if (e.invulnTimer && e.invulnTimer > 0) {
+        e.invulnTimer = Math.max(0, e.invulnTimer - dt);
+      }
+      if (e.staggerTimer && e.staggerTimer > 0) {
+        e.staggerTimer = Math.max(0, e.staggerTimer - dt);
       }
 
       const dxToP = p.x - e.x;
@@ -1650,6 +1789,38 @@ export class WinghoundEngine {
       return;
     }
 
+    // Deep Endless Dark Swarm Pack completion: roll 1 unified drop when the final member falls
+    if (e.swarmPackId !== undefined) {
+      const rem = (w.swarmPackRemaining[e.swarmPackId] ?? 1) - 1;
+      if (rem > 0) {
+        w.swarmPackRemaining[e.swarmPackId] = rem;
+        return;
+      }
+      delete w.swarmPackRemaining[e.swarmPackId];
+      const packDropChance = Math.min(0.65, 0.36 * stageDiminish);
+      if (Math.random() < packDropChance) {
+        w.waveRegularDropsSpawned += 1;
+        w.stageRegularDropsSpawned += 1;
+        const dropKind = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
+        const dropLevel = w.activeBounty
+          ? rollBountyDropItemLevel(w.activeBounty.scaling, 'regular', false)
+          : w.activeStage
+            ? rollStageDropItemLevel(
+                w.activeStage.actNumber,
+                w.activeStage.stageIndex,
+                e.level,
+                dropKind,
+                'regular',
+                false,
+                Boolean(w.activeStage.isEndlessDark)
+              )
+            : e.level;
+        spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'regular', undefined, luckBoost);
+      }
+      spawnFloatingText(w, e.x, e.y - 18, 'SWARM CLEARED!', '#C4B5FD', 1.04);
+      return;
+    }
+
     if (Math.random() < effectiveDropChance) {
       w.waveRegularDropsSpawned += 1;
       w.stageRegularDropsSpawned += 1;
@@ -1845,6 +2016,13 @@ export class WinghoundEngine {
       armorBroken: b.armorBrokenTimer > 0,
       phase: b.phase,
       isMiniboss: Boolean(b.isMiniboss),
+      invulnerable: (b.invulnTimer ?? 0) > 0,
+      invulnLabel: (b.invulnTimer ?? 0) > 0 ? 'INVULNERABLE · SANCTUARY' : undefined,
+      staggered: (b.staggerTimer ?? 0) > 0,
+      staggerBonusPct:
+        (b.staggerTimer ?? 0) > 0
+          ? Math.round(((b.staggerDamageMult ?? 1.35) - 1) * 100)
+          : undefined,
     }));
     const stage = w.activeStage;
     const waveEnemyLevel =
@@ -1938,6 +2116,10 @@ export class WinghoundEngine {
         (e) => e.maxArmor > 0 && (e.armor > 0 || e.armorBrokenTimer > 0)
       ),
       stageArmorBreaks: w.stageArmorBreaks,
+      isSandboxRun: w.isSandboxRun,
+      sandboxBossLabel: w.isSandboxRun
+        ? `${stage?.finaleName ?? 'Boss'} · Start P${w.sandboxStartPhase}`
+        : undefined,
     });
   }
 }

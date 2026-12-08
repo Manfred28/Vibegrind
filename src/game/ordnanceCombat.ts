@@ -33,9 +33,20 @@ import {
   ENEMY_ARMOR_BROKEN_DURATION,
   ENEMY_ARMOR_BROKEN_VULN,
   ENEMY_ARMOR_INTACT_DR,
+  isSwarmEnemyKind,
+  SWARM_TRIGGER_ICD_SEC,
+  SWARM_TRIGGER_PROC_COEFF,
 } from './progression';
 import { isActBossKind } from './radioChatter';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
+
+function shouldFireTriggerOnEnemy(world: EngineWorldState, enemy: EnemyUnit): boolean {
+  if (!isSwarmEnemyKind(enemy.kind)) return true;
+  if (world.swarmTriggerIcd > 0) return false;
+  if (Math.random() >= SWARM_TRIGGER_PROC_COEFF) return false;
+  world.swarmTriggerIcd = SWARM_TRIGGER_ICD_SEC;
+  return true;
+}
 
 function acquirePlayerBullet(world: EngineWorldState): PlayerBullet | null {
   for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
@@ -69,11 +80,47 @@ function dealEnemyDamage(
 ): void {
   if (dmg <= 0 || enemy.hp <= 0) return;
 
+  // Boss Phase-Transition Invulnerability (Arch-Baroness Nyx Sanctuary setpieces)
+  if ((enemy.invulnTimer ?? 0) > 0) {
+    if (Math.random() < 0.14) {
+      const a = Math.random() * Math.PI * 2;
+      spawnParticle(
+        world,
+        enemy.x + Math.cos(a) * (enemy.radius + 14),
+        enemy.y + Math.sin(a) * (enemy.radius + 14),
+        Math.cos(a) * 120,
+        Math.sin(a) * 120,
+        2.4,
+        0.18,
+        '#FDE68A',
+        0.9,
+        'spark'
+      );
+    }
+    return;
+  }
+
+  // Post-Setpiece Stagger Punish multiplier (+35% damage taken on Nyx after Sanctuary breaks)
+  const staggerMult =
+    (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
+  const scaledDmg = staggerMult > 1 ? Math.max(1, Math.round(dmg * staggerMult)) : dmg;
+
+  // Guard Nyx phase-transition HP thresholds (67% and 34%) so burst builds trigger both setpieces cleanly
+  let hpFloor = 0;
+  if (enemy.kind === 'boss_nyx_void') {
+    const done = enemy.phaseSetpieceDone ?? 0;
+    if (done < 2 && enemy.phase < 2) {
+      hpFloor = Math.max(1, Math.floor(enemy.maxHp * 0.665));
+    } else if (done < 3 && enemy.phase < 3) {
+      hpFloor = Math.max(1, Math.floor(enemy.maxHp * 0.335));
+    }
+  }
+
   let effective = 0;
 
   if (enemy.armor > 0) {
     // Intact Armor applies modest 22% DR to all hits; Piercing deals bonus damage against Armor rather than ignoring DR outright.
-    const mitigated = Math.max(1, Math.round(dmg * (1 - ENEMY_ARMOR_INTACT_DR)));
+    const mitigated = Math.max(1, Math.round(scaledDmg * (1 - ENEMY_ARMOR_INTACT_DR)));
     const armorDmg = Math.max(1, Math.round(mitigated * Math.max(1, armorBonusMult)));
     if (armorDmg < enemy.armor) {
       enemy.armor -= armorDmg;
@@ -90,8 +137,9 @@ function dealEnemyDamage(
         overflowRatio > 0
           ? Math.max(1, Math.round(mitigated * overflowRatio * (1 + ENEMY_ARMOR_BROKEN_VULN)))
           : 0;
-      const hpEffective = Math.min(enemy.hp, hpOverflow);
-      enemy.hp -= hpOverflow;
+      const nextHp = Math.max(hpFloor, enemy.hp - hpOverflow);
+      const hpEffective = Math.max(0, enemy.hp - nextHp);
+      enemy.hp = nextHp;
       effective = brokenAmt + hpEffective;
 
       soundEngine.playArmorBreak();
@@ -103,10 +151,11 @@ function dealEnemyDamage(
   } else {
     const finalDmg =
       enemy.armorBrokenTimer > 0
-        ? Math.max(1, Math.round(dmg * (1 + ENEMY_ARMOR_BROKEN_VULN)))
-        : dmg;
-    effective = Math.min(enemy.hp, finalDmg);
-    enemy.hp -= finalDmg;
+        ? Math.max(1, Math.round(scaledDmg * (1 + ENEMY_ARMOR_BROKEN_VULN)))
+        : scaledDmg;
+    const nextHp = Math.max(hpFloor, enemy.hp - finalDmg);
+    effective = Math.max(0, enemy.hp - nextHp);
+    enemy.hp = nextHp;
   }
 
   world.stageDamageDealt += effective;
@@ -527,6 +576,7 @@ function triggerBulletOnKill(
   ) {
     return;
   }
+  if (!shouldFireTriggerOnEnemy(world, victim)) return;
   for (const trig of b.triggers) {
     if (trig.event !== 'onKill') continue;
     if (b.onKillProcs >= MAX_ON_KILL_PROCS_PER_BULLET) break;
@@ -1389,8 +1439,8 @@ function applyBulletHit(
     spawnSoulWisps(world, b, e.x, e.y, e.hp <= 0 ? e.id : -1);
   }
 
-  // 7. Fire On-Hit & On-Crit triggers (never micro-shrapnel)
-  if (!b.isShrapnel && b.triggers.length > 0) {
+  // 7. Fire On-Hit & On-Crit triggers (never micro-shrapnel; throttled on Depth 21+ swarm packs)
+  if (!b.isShrapnel && b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
     for (const trig of b.triggers) {
       if (trig.event === 'onHit') {
         fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1);
@@ -1756,7 +1806,7 @@ export function updatePlayerBullets(
             triggerBulletOnKill(world, b, victim);
             onEnemyDeath(victim);
           });
-          if (b.triggers.length > 0) {
+          if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
                 fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1);
@@ -1791,7 +1841,7 @@ export function updatePlayerBullets(
             triggerBulletOnKill(world, b, victim);
             onEnemyDeath(victim);
           });
-          if (b.triggers.length > 0) {
+          if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
                 fireTriggerPayload(world, trig, b.x, b.y, proxAim, e.id);
@@ -2049,7 +2099,7 @@ export function updateFireZonesAndStatus(
         dealEnemyDamage(world, e, tickDmg, 'vortex', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
 
-        if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF) {
+        if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF && shouldFireTriggerOnEnemy(world, e)) {
           procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
           const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
           for (const trig of procZone.hitTriggers) {
@@ -2195,7 +2245,11 @@ export function updateFireZonesAndStatus(
           dealEnemyDamage(world, e, zoneDmg, 'napalm', 0, 'dotZone', false);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
 
-          if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF) {
+          if (
+            procZone &&
+            Math.random() < ZONE_TRIGGER_PROC_COEFF &&
+            shouldFireTriggerOnEnemy(world, e)
+          ) {
             procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
             const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
             for (const trig of procZone.hitTriggers) {

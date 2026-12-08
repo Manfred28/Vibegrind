@@ -31,6 +31,10 @@ import {
   voidSphynxHandler,
   voidTuxedoHandler,
 } from './enemies/endlessDarkVoid';
+import {
+  voidLocustHandler,
+  voidMiteHandler,
+} from './enemies/endlessDarkSwarms';
 import { treasureCatHandler } from './enemies/treasureCat';
 import type { EnemyArchetypeHandler } from './enemies/types';
 
@@ -60,6 +64,8 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   void_tuxedo: voidTuxedoHandler,
   eldritch_mawcat: eldritchMawcatHandler,
   eldritch_ocular: eldritchOcularHandler,
+  void_mite: voidMiteHandler,
+  void_locust: voidLocustHandler,
   treasure_cat: treasureCatHandler,
   boss_zeppelin: bossZeppelinHandler,
   boss_arachne: bossArachneHandler,

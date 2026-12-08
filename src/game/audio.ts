@@ -1061,6 +1061,72 @@ class SoundEngine {
     });
     this.playNoiseBurst(now, 0.14, 0.09, 'bandpass', 1800, 3200, 1.8);
   }
+
+  public playSanctuaryLock(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Resonant obsidian bell chime + celestial harmonic shimmer signaling Nyx's Sanctuary setpiece
+    [220, 329.63, 440, 659.25].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.035;
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.985, start + 0.55);
+      gain.gain.setValueAtTime(idx === 0 ? 0.16 : 0.09, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.58);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.6);
+    });
+  }
+
+  public playBossStaggerBreak(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Crisp shattering chord + triumphant golden brass swell signaling +35% Stagger punish window
+    this.playNoiseBurst(now, 0.18, 0.14, 'bandpass', 950, 2600, 1.4);
+    [293.66, 440, 587.33, 880].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + 0.02 + idx * 0.028;
+      osc.type = idx < 2 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, start + 0.34);
+      gain.gain.setValueAtTime(idx < 2 ? 0.12 : 0.14, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.38);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.4);
+    });
+  }
+
+  public playSwarmChitter(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.08) return;
+    this.lastFxTime = now;
+    // Rapid chittering flutter alerting incoming Void Mite / Eclipse Locust swarm wave
+    [720, 960, 840, 1180, 920].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.036;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.78, start + 0.045);
+      gain.gain.setValueAtTime(0.08, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.05);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.055);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

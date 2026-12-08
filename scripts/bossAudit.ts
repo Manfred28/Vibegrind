@@ -15,6 +15,7 @@ import {
   updateEnemyHooks,
   updateLavaFissures,
   updateRuneSeals,
+  updateSanctuaryZones,
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
 import { getCanonicalEnemyHp } from '../src/game/progression';
@@ -194,13 +195,17 @@ function runBossScenario(
   phase: 1 | 2 | 3,
   playerPos: { x: number; y: number },
   durationSec: number,
-  seed: number
+  seed: number,
+  evolutionTier?: 1 | 2 | 3 | 4 | 5
 ): SimulationStats {
   const restore = installSeededRandom(seed);
   try {
     const world = createInitialWorldState();
     const level = getBossAreaLevel(handler.kind);
     const boss = spawnBossIntoWorld(world, handler, level);
+    if (evolutionTier) {
+      boss.bossEvolutionTier = evolutionTier;
+    }
 
     world.player.x = playerPos.x;
     world.player.y = playerPos.y;
@@ -212,6 +217,8 @@ function runBossScenario(
     const targetHpRatio = phase === 1 ? 0.95 : phase === 2 ? 0.55 : 0.22;
     boss.hp = Math.max(1, Math.round(boss.maxHp * targetHpRatio));
     boss.phase = phase;
+    if (phase === 2) boss.phaseSetpieceDone = 2;
+    if (phase === 3) boss.phaseSetpieceDone = 3;
     boss.y = Math.max(boss.y, 130); // Start settled in combat range
     boss.fireCooldown = 0.2;
 
@@ -309,6 +316,13 @@ function runBossScenario(
       for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
         const e = world.enemies[i];
         e.stateTimer += dt;
+        if ((e.invulnTimer ?? 0) > 0) {
+          e.invulnTimer = Math.max(0, (e.invulnTimer ?? 0) - dt);
+        }
+        if ((e.staggerTimer ?? 0) > 0) {
+          e.staggerTimer = Math.max(0, (e.staggerTimer ?? 0) - dt);
+          if ((e.staggerTimer ?? 0) <= 0) e.staggerDamageMult = 1;
+        }
         const h = ENEMY_ARCHETYPES[e.kind];
         const ang = Math.atan2(world.player.y - e.y, world.player.x - e.x);
         const prevFissuresLen = world.lavaFissures.length;
@@ -467,6 +481,7 @@ function runBossScenario(
       updateRuneSeals(world, dt, recordHit);
       updateEnemyHooks(world, dt, recordHit);
       updateBossBeams(world, dt, recordHit);
+      updateSanctuaryZones(world, dt, recordHit);
     }
 
     return stats;
@@ -523,7 +538,7 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
     boss.hp = Math.round(boss.maxHp * 0.62);
     handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
     const p2Phase = boss.phase;
-    const p2Lull = boss.bossLullTimer ?? 0;
+    const p2Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
     const p2NearAfter = countNearPlayer();
 
     // Trigger Phase 2 -> 3
@@ -531,7 +546,7 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
     boss.hp = Math.round(boss.maxHp * 0.28);
     handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
     const p3Phase = boss.phase;
-    const p3Lull = boss.bossLullTimer ?? 0;
+    const p3Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
     const p3NearAfter = countNearPlayer();
 
     const phaseOk =
@@ -569,11 +584,99 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
     const remainingBeams = world.bossBeams.filter((b) => b.ownerEnemyId === boss.id).length;
     const remainingBullets = countNearPlayer();
     const remainingHazards =
-      world.lavaFissures.length + world.webSlowZones.length + world.runeSeals.length;
+      world.lavaFissures.length +
+      world.webSlowZones.length +
+      world.runeSeals.length +
+      world.sanctuaryZones.length;
     const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
     const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
 
     return { phaseOk, phaseDetail, deathOk, deathDetail };
+  } finally {
+    restore();
+  }
+}
+
+function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditCheck {
+  const restore = installSeededRandom(515);
+  try {
+    // 1. Verify Form III Sanctuary Ring (P2) + Rotating Safe Sector (P3) -> Stagger Punish + Death cleanup
+    const world = createInitialWorldState();
+    const boss = spawnBossIntoWorld(world, nyxHandler, 70);
+    boss.bossEvolutionTier = 3;
+    boss.y = 148;
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = 560;
+    const ctx = makeBehaviorCtx(world, 70);
+    const dt = 1 / 60;
+
+    // Trigger P1 -> P2 Sanctuary Ring
+    boss.hp = Math.round(boss.maxHp * 0.65);
+    nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+    const p2Invuln = boss.invulnTimer ?? 0;
+    const p2SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
+
+    // Advance 3.3s so Sanctuary completes and enters Stagger Punish
+    for (let i = 0; i < 200; i += 1) {
+      if ((boss.invulnTimer ?? 0) > 0) boss.invulnTimer = Math.max(0, (boss.invulnTimer ?? 0) - dt);
+      if ((boss.staggerTimer ?? 0) > 0) boss.staggerTimer = Math.max(0, (boss.staggerTimer ?? 0) - dt);
+      nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+      updateSanctuaryZones(world, dt, () => {});
+      if ((boss.staggerTimer ?? 0) > 0) break;
+    }
+    const p2StaggerTimer = boss.staggerTimer ?? 0;
+    const p2StaggerMult = boss.staggerDamageMult ?? 1;
+
+    // Trigger P2 -> P3 Rotating Safe Sector
+    boss.staggerTimer = 0;
+    boss.hp = Math.round(boss.maxHp * 0.32);
+    nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+    const p3Invuln = boss.invulnTimer ?? 0;
+    const p3SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
+
+    // Verify death purges Sanctuary Zone cleanly
+    boss.hp = 0;
+    nyxHandler.onDeath?.(boss, ctx);
+    const sanctuaryLeftAfterDeath = world.sanctuaryZones.length;
+
+    // 2. Verify Form III & V beam sweep quality and edge-camp flank pressure
+    const f3Left = runBossScenario(nyxHandler, 2, { x: 115, y: 580 }, 16.0, 611, 3);
+    const f3Right = runBossScenario(nyxHandler, 2, { x: WORLD_W - 115, y: 580 }, 16.0, 612, 3);
+    const f5Left = runBossScenario(nyxHandler, 3, { x: 115, y: 580 }, 16.0, 613, 5);
+    const f5Right = runBossScenario(nyxHandler, 3, { x: WORLD_W - 115, y: 580 }, 16.0, 614, 5);
+    const beamSweeps = [
+      ...f3Left.beamSweepDegs,
+      ...f3Right.beamSweepDegs,
+      ...f5Left.beamSweepDegs,
+      ...f5Right.beamSweepDegs,
+    ];
+    const minSweep = beamSweeps.length > 0 ? Math.min(...beamSweeps) : 0;
+    const edgeHitsMin = Math.min(
+      f3Left.totalHits,
+      f3Right.totalHits,
+      f5Left.totalHits,
+      f5Right.totalHits
+    );
+
+    const passed =
+      p2Invuln >= 2.5 &&
+      p2SanctuaryMode === 'ring' &&
+      p2StaggerTimer >= 2.0 &&
+      p2StaggerMult >= 1.3 &&
+      p3Invuln >= 2.5 &&
+      p3SanctuaryMode === 'sector' &&
+      sanctuaryLeftAfterDeath === 0 &&
+      beamSweeps.length > 0 &&
+      minSweep >= 22 &&
+      edgeHitsMin >= 1;
+
+    return {
+      id: 'nyx_sanctuary_and_forms',
+      bossKind: 'boss_nyx_void',
+      passed,
+      summary: 'Nyx Forms I–V Sanctuary Setpieces, Stagger Punish & Edge-Camp Beam/Flank Threat',
+      detail: `P2=${p2SanctuaryMode}(inv=${p2Invuln.toFixed(1)}s->stag=${p2StaggerTimer.toFixed(1)}s@${p2StaggerMult.toFixed(2)}x), P3=${p3SanctuaryMode}(inv=${p3Invuln.toFixed(1)}s), deathLeft=${sanctuaryLeftAfterDeath}, beams=${beamSweeps.length}(minSweep=${minSweep.toFixed(0)}°), edgeMinHits=${edgeHitsMin}`,
+    };
   } finally {
     restore();
   }
@@ -788,6 +891,10 @@ function main(): void {
       summary: 'Active Arena Presence (horizontal travel >= 120px)',
       detail: `xSpan=${Math.round(bestXSpan)}px`,
     });
+
+    if (boss.kind === 'boss_nyx_void') {
+      checks.push(testNyxSanctuaryAndForms(boss));
+    }
   }
 
   // 7. Cross-Boss Mechanic Uniqueness (Anti-Clone Gate!)

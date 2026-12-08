@@ -1650,32 +1650,155 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       );
     }
 
-    if (nextPhase !== e.phase) {
+    // Trigger 3s Invulnerable Phase-Transition Sanctuary Setpiece at 67% and 34% HP
+    if (nextPhase > e.phase) {
       e.phase = nextPhase;
+      e.phaseSetpieceDone = nextPhase === 3 ? 3 : 2;
+      e.phaseSetpieceActive = true;
       e.phaseShiftTimer = 1.05;
       e.hoseTimer = 0;
       e.telegraphTimer = 0;
       e.blinkTargetX = undefined;
       e.blinkTargetY = undefined;
+      e.bossSpecialLanes = undefined;
       e.bossStepIndex = 0;
-      e.bossLullTimer = 1.2;
-      e.fireCooldown = 0.45;
+      e.bossLullTimer = 0;
+      e.staggerTimer = 0;
+      e.fireCooldown = 0.72;
       world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
+      world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
+
+      const isDoubleBoss = hasOtherLivingBoss(world, e.id);
+      const setpieceDur = isDoubleBoss ? 2.2 : e.phase === 3 ? 3.1 : 2.95;
+      e.invulnTimer = setpieceDur;
+
+      const sancAtk = getScaledEnemyAttack('nyx_sanctuary', e.level);
+      const useRotatingSector = e.phase === 3 && tier >= 3;
+      if (useRotatingSector) {
+        const startAng = Math.atan2(world.player.y - 148, world.player.x - WORLD_W * 0.5);
+        world.sanctuaryZones.push({
+          ownerEnemyId: e.id,
+          ownerKind: e.kind,
+          kind: 'sector',
+          x: WORLD_W * 0.5,
+          y: 148,
+          radius: 140,
+          sectorAngle: startAng,
+          sectorHalfAngle: Math.PI * 0.25, // 90 deg readable rotating safe wedge
+          rotationSpeed: (tier >= 5 ? 0.5 : 0.42) * (e.orbitDir >= 0 ? 1 : -1),
+          innerExclusionRadius: 94,
+          age: 0,
+          telegraphSec: isDoubleBoss ? 0.85 : 0.96,
+          duration: setpieceDur,
+          pulseInterval: 0.52,
+          pulseAccum: 0,
+          damage: sancAtk.damage,
+          accuracy: sancAtk.accuracy,
+          label: 'ECLIPSE SANCTUARY SECTOR',
+        });
+      } else {
+        const ringOffset = world.player.x < WORLD_W * 0.5 ? 115 : -115;
+        const safeX = Math.max(220, Math.min(WORLD_W - 220, WORLD_W * 0.5 + ringOffset));
+        const safeY = e.phase === 3 ? 450 : 485;
+        world.sanctuaryZones.push({
+          ownerEnemyId: e.id,
+          ownerKind: e.kind,
+          kind: 'ring',
+          x: safeX,
+          y: safeY,
+          radius: e.phase === 3 ? 132 : 148,
+          sectorAngle: Math.PI / 2,
+          sectorHalfAngle: Math.PI / 4,
+          rotationSpeed: 0,
+          innerExclusionRadius: 0,
+          age: 0,
+          telegraphSec: isDoubleBoss ? 0.82 : 0.94,
+          duration: setpieceDur,
+          pulseInterval: 0.52,
+          pulseAccum: 0,
+          damage: sancAtk.damage,
+          accuracy: sancAtk.accuracy,
+          label: 'ECLIPSE SANCTUARY RING',
+        });
+      }
+
       soundEngine.playBossHorn();
+      soundEngine.playSanctuaryLock();
       world.shakeMagnitude = 12;
+      spawnBlastRing(world, e.x, e.y, 136, '#A78BFA', false);
       spawnFloatingText(
         world,
         e.x,
         e.y + 76,
-        e.phase === 2 ? 'ECLIPSE MERIDIAN!' : `${NYX_FORM_LABELS[tier]}!`,
+        e.phase === 2 ? 'ECLIPSE SANCTUARY · ENTER SAFE ZONE!' : `${NYX_FORM_LABELS[tier]} · SANCTUARY!`,
         '#FDE68A',
-        1.36
+        1.34
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 250);
+      clearEnemyBulletsNear(world, world.player.x, world.player.y, 260);
     }
 
-    // Majestic astrolabe hover (anchors calmly while beaming or rift-stepping)
-    const isChanneling = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0;
+    // Active 3s Invulnerable Phase-Transition Setpiece
+    if (e.phaseSetpieceActive) {
+      // Smoothly center Nyx in upper airspace while channeling the Eclipse Sanctuary
+      const prevX = e.x;
+      const prevY = e.y;
+      e.x += (WORLD_W * 0.5 - e.x) * Math.min(1, 3.2 * dt);
+      e.y += (148 - e.y) * Math.min(1, 3.2 * dt);
+      e.targetX = WORLD_W * 0.5;
+      e.vx = (e.x - prevX) / Math.max(0.001, dt);
+      e.vy = (e.y - prevY) / Math.max(0.001, dt);
+      e.angle = Math.PI / 2;
+
+      // Emit slow, readable celestial star rings during the setpiece
+      e.fireCooldown -= dt;
+      if (e.fireCooldown <= 0 && (e.invulnTimer ?? 0) > 0.35) {
+        e.fireCooldown = 0.78;
+        const volleyAtk = getScaledEnemyAttack('nyx_volley', e.level);
+        e.spiralAngle += 0.32;
+        const spokes = tier >= 4 ? 10 : 8;
+        for (let s = 0; s < spokes; s += 1) {
+          const a = e.spiralAngle + (s / spokes) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            e.x,
+            e.y + 22,
+            a,
+            158,
+            ENEMY_BULLET_RADII.void_star,
+            'void_star',
+            volleyAtk,
+            5.0
+          );
+        }
+      }
+
+      if ((e.invulnTimer ?? 0) <= 0) {
+        // Setpiece finished -> reward player with a 2.8s Stagger Punish window (+35% damage taken)!
+        e.phaseSetpieceActive = false;
+        world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
+        e.staggerTimer = 2.8;
+        e.staggerDamageMult = 1.35;
+        e.bossLullTimer = 1.15;
+        e.fireCooldown = 0.52;
+        soundEngine.playBossStaggerBreak();
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 9);
+        spawnBlastRing(world, e.x, e.y, 134, '#FDE047', true);
+        spawnExplosionParticles(world, e.x, e.y, '#FDE047', 22);
+        spawnFloatingText(
+          world,
+          e.x,
+          e.y + 72,
+          'AEGIS SHATTERED · STAGGERED +35% DMG!',
+          '#FDE047',
+          1.32
+        );
+      }
+      return 'keep';
+    }
+
+    // Majestic astrolabe hover (anchors calmly while beaming, staggered, or rift-stepping)
+    const isStaggered = (e.staggerTimer ?? 0) > 0;
+    const isChanneling = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0 || isStaggered;
     const cruiseAmp = isChanneling ? 70 : 300;
     const anchorX = e.targetX || WORLD_W * 0.5;
     const desiredX =
@@ -1697,20 +1820,20 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     const prowY = e.y + 44;
     const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
 
-    // 1. Intentional Celestial Alignment lull (fair DPS & breath window)
+    // 1. Intentional Celestial Alignment lull (fair DPS & breath window, also runs right after Stagger starts)
     if ((e.bossLullTimer ?? 0) > 0) {
       e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
-      if (Math.random() < dt * 12) {
+      if (Math.random() < dt * 14) {
         const a = Math.random() * Math.PI * 2;
         spawnParticle(
           world,
           e.x + Math.cos(a) * 62,
           e.y + Math.sin(a) * 44,
-          Math.cos(a) * 18,
+          Math.cos(a) * 22,
           -20,
           2.6,
           0.36,
-          '#FDE68A',
+          isStaggered ? '#FDE047' : '#FDE68A',
           0.85,
           'spark'
         );
@@ -1781,15 +1904,30 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       }
 
       if (e.telegraphTimer === 0) {
-        const beamDur = tier >= 5 ? 1.15 : 1.02;
+        const beamDur = tier >= 5 ? 1.18 : 1.05;
         const beamAtk = getScaledEnemyAttack('nyx_beam', e.level);
-        const lanes = e.bossSpecialLanes ?? [Math.PI * 0.34, Math.PI * 0.66];
-        const sweepSpan = tier >= 5 ? 0.56 : 0.46;
+        const lanes = e.bossSpecialLanes ?? [Math.PI * 0.43, Math.PI * 0.57];
+        const outwardEdgeSweep = (e.hoseSweepDir ?? 1) > 0;
+        const sweepSpan = outwardEdgeSweep
+          ? tier >= 5
+            ? 1.02
+            : 0.94
+          : tier >= 5
+            ? 0.68
+            : 0.60;
 
-        // Twin sweeping Astrolabe beams sweep symmetrically inward/outward with a fair center/flank refuge!
+        // Twin sweeping Astrolabe beams:
+        //  - Outward Edge-Sweep: opens from center-mid out across BOTH screen edges (x < 240 & x > 1040)!
+        //  - Hemisphere-Anchored Scissor: starts wide around player's hemisphere and scissors inward!
         for (let i = 0; i < lanes.length; i += 1) {
           const startA = lanes[i];
-          const dir = i === 0 ? 1 : -1;
+          const dir = outwardEdgeSweep
+            ? i === 0
+              ? -1
+              : 1
+            : i === 0
+              ? 1
+              : -1;
           world.bossBeams.push({
             ownerEnemyId: e.id,
             style: 'void_astrolabe',
@@ -1798,7 +1936,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             x: e.x + (i === 0 ? -44 : 44),
             y: e.y + 36,
             angle: startA,
-            length: 980,
+            length: 1080,
             halfWidth: tier >= 5 ? 21 : 18,
             age: 0,
             duration: beamDur,
@@ -1862,7 +2000,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
 
       const castVoidGravityWells = (count: number) => {
         const p = world.player;
-        const baseX = Math.max(130, Math.min(WORLD_W - 130, p.x + p.vx * 0.25));
+        const baseX = Math.max(115, Math.min(WORLD_W - 115, p.x + p.vx * 0.25));
         const baseY = Math.max(250, Math.min(WORLD_H - 96, p.y + p.vy * 0.22));
         const offsets =
           count >= 3
@@ -1880,7 +2018,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         for (const off of offsets) {
           if (world.runeSeals.length >= 5) break;
           world.runeSeals.push({
-            x: Math.max(100, Math.min(WORLD_W - 100, baseX + off.dx)),
+            x: Math.max(92, Math.min(WORLD_W - 92, baseX + off.dx)),
             y: Math.max(210, Math.min(WORLD_H - 82, baseY + off.dy)),
             radius: tier >= 5 ? 88 : 78,
             age: 0,
@@ -1896,6 +2034,63 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         emitChatter('void_wells');
       };
 
+      const castLunarFlankCleave = () => {
+        // Curved crescent lances sweeping both left & right vertical edge lanes + angled flank convergence
+        const p = world.player;
+        const leftAim = Math.atan2(540 - (e.y + 18), 115 - (e.x - 62));
+        const rightAim = Math.atan2(540 - (e.y + 18), WORLD_W - 115 - (e.x + 62));
+        const laneCount = e.phase === 3 || tier >= 4 ? 3 : 2;
+        for (let k = 0; k < laneCount; k += 1) {
+          const spread = (k - (laneCount - 1) * 0.5) * 0.14;
+          spawnEnemyBullet(
+            world,
+            e.x - 64,
+            e.y + 18,
+            leftAim + spread,
+            262 + k * 14,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            heavyAtk,
+            4.8,
+            undefined,
+            { amp: 44, freq: 4.6, phase: 0 }
+          );
+          spawnEnemyBullet(
+            world,
+            e.x + 64,
+            e.y + 18,
+            rightAim - spread,
+            262 + k * 14,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            heavyAtk,
+            4.8,
+            undefined,
+            { amp: 44, freq: 4.6, phase: Math.PI }
+          );
+        }
+        // Extra inward crescent rake aimed toward Barnaby's active hemisphere so edge-campers must reposition
+        const rakeTargetX =
+          p.x < 320 ? Math.max(70, p.x) : p.x > WORLD_W - 320 ? Math.min(WORLD_W - 70, p.x) : p.x;
+        const rakeAim = Math.atan2(p.y - prowY, rakeTargetX - prowX);
+        for (const off of [-0.24, -0.08, 0.08, 0.24]) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            rakeAim + off,
+            232,
+            ENEMY_BULLET_RADII.void_shard,
+            'void_shard',
+            volleyAtk,
+            4.6
+          );
+        }
+        e.recoilTimer = 0.18;
+        spawnFloatingText(world, e.x, e.y + 70, 'LUNAR FLANK-CLEAVE!', '#DDD6FE', 1.24);
+        emitChatter('lunar_cleave');
+      };
+
       const startAstrolabeBeams = () => {
         if (hasOtherLivingBoss(world, e.id)) {
           if (world.doubleBossSpecialStaggerTimer > 0) {
@@ -1904,16 +2099,32 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           }
           world.doubleBossSpecialStaggerTimer = 3.2;
         }
-        // Non-player-aimed symmetrical astrolabe ignition lanes (always readable safe zones!)
-        const wideOut = Math.floor(e.spiralAngle) % 2 === 0;
+        // Alternate between Outward Edge-Sweep (clears both screen flanks) & Hemisphere-Anchored Scissor
+        const outwardMode = Math.floor(e.spiralAngle) % 2 === 0;
         e.spiralAngle += 1;
-        e.bossSpecialLanes = wideOut
-          ? [Math.PI * 0.26, Math.PI * 0.74]
-          : [Math.PI * 0.36, Math.PI * 0.64];
+        e.hoseSweepDir = outwardMode ? 1 : -1;
+        if (outwardMode) {
+          // Starts center-mid and sweeps wide out to ~0.11pi (right flank) and ~0.89pi (left flank)
+          e.bossSpecialLanes = [Math.PI * 0.43, Math.PI * 0.57];
+        } else {
+          // Hemisphere-anchored wide scissor biased toward Barnaby's side without single-beam homing
+          const hemiNorm = (WORLD_W * 0.5 - world.player.x) / (WORLD_W * 0.5);
+          const hemiBias = Math.max(-0.22, Math.min(0.22, hemiNorm * 0.22));
+          const rightLane = Math.max(Math.PI * 0.09, Math.min(Math.PI * 0.34, Math.PI * 0.20 + hemiBias));
+          const leftLane = Math.max(Math.PI * 0.66, Math.min(Math.PI * 0.91, Math.PI * 0.80 + hemiBias));
+          e.bossSpecialLanes = [rightLane, leftLane];
+        }
         e.telegraphTimer = tier >= 5 ? 0.78 : 0.88;
         e.bossSpecialTelegraphMax = e.telegraphTimer;
         soundEngine.playThermalCharge();
-        spawnFloatingText(world, e.x, e.y + 72, 'ASTROLABE ECLIPSE BEAMS!', '#FDE68A', 1.32);
+        spawnFloatingText(
+          world,
+          e.x,
+          e.y + 72,
+          outwardMode ? 'ASTROLABE EDGE-SWEEP!' : 'ASTROLABE SCISSOR BEAMS!',
+          '#FDE68A',
+          1.32
+        );
         emitChatter('astrolabe_beams');
       };
 
@@ -1934,7 +2145,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         e.fireCooldown = Math.max(0.68, 0.88 - e.phase * 0.06);
         e.recoilTimer = 0.14;
         const fanCount = e.phase === 3 ? 9 : e.phase === 2 ? 7 : 5;
-        const fanSpan = e.phase === 3 ? 1.38 : 1.1;
+        const fanSpan = e.phase === 3 ? 1.46 : 1.18;
         for (let k = 0; k < fanCount; k += 1) {
           const off = (k / (fanCount - 1) - 0.5) * fanSpan;
           spawnEnemyBullet(
@@ -1965,7 +2176,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         }
         e.bossStepIndex = 1;
       } else if (step === 1) {
-        // Step 1: Splitting Singularity Orbs + Orbital Ring
+        // Step 1: Splitting Singularity Orbs + Lunar Flank-Cleave (Form II+)
         e.fireCooldown = 0.92;
         e.recoilTimer = 0.16;
         const splitSpec = {
@@ -1973,7 +2184,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           count: e.phase === 3 ? 8 : 6,
           speed: 182,
         };
-        const orbOffsets = e.phase === 1 ? [-0.28, 0.28] : [-0.42, 0, 0.42];
+        const orbOffsets = e.phase === 1 ? [-0.32, 0.32] : [-0.46, 0, 0.46];
         for (const off of orbOffsets) {
           spawnEnemyBullet(
             world,
@@ -1987,6 +2198,9 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             1.32,
             splitSpec
           );
+        }
+        if (tier >= 2) {
+          castLunarFlankCleave();
         }
         e.bossStepIndex = 2;
       } else if (step === 2) {
@@ -2015,14 +2229,17 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         }
         e.bossStepIndex = 3;
       } else if (step === 3) {
-        // Step 3: Form III+ Twin Astrolabe Sweep Beams (Form I/II summon escorts or volley)
+        // Step 3: Form III+ Twin Astrolabe Sweep Beams (Form II uses Lunar Flank-Cleave + Escorts; Form I lances)
         if (tier >= 3) {
           startAstrolabeBeams();
         } else if (e.phase >= 2 && summonEscortsIfClear()) {
           e.fireCooldown = 0.9;
+        } else if (tier >= 2) {
+          castLunarFlankCleave();
+          e.fireCooldown = 0.86;
         } else {
           e.fireCooldown = 0.78;
-          for (const off of [-0.36, -0.18, 0, 0.18, 0.36]) {
+          for (const off of [-0.42, -0.21, 0, 0.21, 0.42]) {
             spawnEnemyBullet(
               world,
               prowX,
@@ -2082,6 +2299,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     world.shakeMagnitude = 15;
     world.bossesDefeated += 1;
     world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
+    world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
     world.runeSeals = world.runeSeals.filter((s) => !s.isVoidWell);
     if (!otherBossAlive) {
       clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
@@ -2128,26 +2346,76 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     ctx.save();
     const tier = (e.bossEvolutionTier ?? 1) as 1 | 2 | 3 | 4 | 5;
 
+    // Form IV+: Violet dimensional rift-halo corona beneath Nyx
+    if (tier >= 4) {
+      const coronaR = tier === 5 ? 162 : 144;
+      const pulse = 0.16 + 0.08 * Math.sin(totalTime * (tier === 5 ? 5.2 : 3.6));
+      const coronaGrad = ctx.createRadialGradient(e.x, e.y, 48, e.x, e.y, coronaR);
+      coronaGrad.addColorStop(
+        0,
+        tier === 5 ? `rgba(253, 230, 138, ${(pulse * 1.25).toFixed(2)})` : `rgba(139, 92, 246, ${pulse.toFixed(2)})`
+      );
+      coronaGrad.addColorStop(0.65, `rgba(109, 40, 217, ${(pulse * 0.65).toFixed(2)})`);
+      coronaGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = coronaGrad;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, coronaR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // Rotating tarnished-brass astrolabe orbital rings (1 ring per evolution tier!)
     for (let rIdx = 0; rIdx < tier; rIdx += 1) {
-      const ringR = 86 + rIdx * 16;
+      const ringR = 86 + rIdx * 15;
       const spin = totalTime * (0.35 + rIdx * 0.14) * (rIdx % 2 === 0 ? 1 : -1);
       ctx.strokeStyle =
         rIdx === tier - 1
-          ? 'rgba(253, 230, 138, 0.34)'
-          : 'rgba(196, 174, 128, 0.2)';
-      ctx.lineWidth = rIdx === tier - 1 ? 1.8 : 1.2;
+          ? tier === 5
+            ? 'rgba(254, 240, 138, 0.52)'
+            : 'rgba(253, 230, 138, 0.36)'
+          : 'rgba(196, 174, 128, 0.22)';
+      ctx.lineWidth = rIdx === tier - 1 ? 2.1 : 1.25;
       ctx.beginPath();
-      ctx.arc(e.x, e.y, ringR, spin, spin + Math.PI * 1.65);
+      ctx.arc(e.x, e.y, ringR, spin, spin + Math.PI * 1.68);
       ctx.stroke();
 
-      // Tiny orbital eclipse node pip on each astrolabe ring
+      // Orbital eclipse node pip on each astrolabe ring
       const nodeX = e.x + Math.cos(spin) * ringR;
       const nodeY = e.y + Math.sin(spin) * ringR;
       ctx.fillStyle = rIdx % 2 === 0 ? '#FDE68A' : '#C4B5FD';
       ctx.beginPath();
-      ctx.arc(nodeX, nodeY, 3.2, 0, Math.PI * 2);
+      ctx.arc(nodeX, nodeY, tier === 5 ? 3.8 : 3.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Form II+: Twin lunar-crescent flank arcs distinguishing Form II from Form I
+    if (tier === 2 || tier === 4) {
+      ctx.strokeStyle = tier === 4 ? 'rgba(196, 181, 253, 0.46)' : 'rgba(253, 230, 138, 0.34)';
+      ctx.lineWidth = 2.0;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(
+          e.x + side * 66,
+          e.y + 8,
+          42,
+          side > 0 ? -0.8 : Math.PI - 0.8,
+          side > 0 ? 0.8 : Math.PI + 0.8
+        );
+        ctx.stroke();
+      }
+    }
+
+    // Form V: Radiant 6-point solar-eclipse crown spikes behind Ascendant hull
+    if (tier === 5) {
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.38)';
+      ctx.lineWidth = 1.6;
+      const baseRot = totalTime * 0.22;
+      for (let k = 0; k < 6; k += 1) {
+        const a = baseRot + (k * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.moveTo(e.x + Math.cos(a) * 116, e.y + Math.sin(a) * 116);
+        ctx.lineTo(e.x + Math.cos(a) * 158, e.y + Math.sin(a) * 158);
+        ctx.stroke();
+      }
     }
 
     // Rift-Step destination ring telegraph (Form IV+)
@@ -2193,8 +2461,8 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         const laneA = e.bossSpecialLanes[i];
         const ox = e.x + (i === 0 ? -44 : 44);
         const oy = e.y + 36;
-        const endX = ox + Math.cos(laneA) * 980;
-        const endY = oy + Math.sin(laneA) * 980;
+        const endX = ox + Math.cos(laneA) * 1080;
+        const endY = oy + Math.sin(laneA) * 1080;
 
         ctx.strokeStyle = `rgba(167, 139, 250, ${(0.18 + prog * 0.24 + flash * 0.1).toFixed(2)})`;
         ctx.lineWidth = 28;
@@ -2223,10 +2491,10 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     const rec = computeRecoilKinematics(e, 5.5);
     const hit = computeHitJolt(e);
     const heaveY = Math.sin(totalTime * 2.2) * 3.8;
-    const isChanneling = e.telegraphTimer > 0 || (e.hoseTimer ?? 0) > 0;
+    const isChanneling = e.telegraphTimer > 0 || (e.hoseTimer ?? 0) > 0 || Boolean(e.phaseSetpieceActive);
     const shudder =
-      (e.phaseShiftTimer ?? 0) > 0
-        ? Math.sin(totalTime * 52) * 4.2
+      (e.phaseShiftTimer ?? 0) > 0 || (e.staggerTimer ?? 0) > 0
+        ? Math.sin(totalTime * 52) * ((e.staggerTimer ?? 0) > 0 ? 2.6 : 4.2)
         : isChanneling
           ? Math.sin(totalTime * 34) * 1.6
           : 0;
@@ -2235,14 +2503,15 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     ctx.translate(hit.jitterX + shudder, heaveY + rec.kickY);
     ctx.scale(spawnS * rec.scaleX * hit.scaleX, spawnS * rec.scaleY * hit.scaleY);
 
-    const drawW = 258;
+    const tier = (e.bossEvolutionTier ?? 1) as 1 | 2 | 3 | 4 | 5;
+    const drawW = tier === 5 ? 274 : tier >= 3 ? 264 : 258;
     const drawH = drawW * aspect;
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
     if (e.phase >= 2) {
       const pulse = 0.22 + Math.sin(totalTime * (e.phase === 3 ? 10 : 5.5)) * 0.1;
-      const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 140);
+      const glowGrad = ctx.createRadialGradient(0, 4, 24, 0, 4, 146);
       glowGrad.addColorStop(
         0,
         e.phase === 3 ? `rgba(253, 230, 138, ${pulse})` : `rgba(139, 92, 246, ${pulse})`
@@ -2250,7 +2519,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glowGrad;
       ctx.beginPath();
-      ctx.arc(0, 4, 140, 0, Math.PI * 2);
+      ctx.arc(0, 4, 146, 0, Math.PI * 2);
       ctx.fill();
     }
 

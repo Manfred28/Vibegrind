@@ -32,6 +32,7 @@ import {
   renderEnemyHooks,
   renderLavaFissures,
   renderRuneSeals,
+  renderSanctuaryZones,
   renderVolatileBlasts,
   renderWebSlowZones,
 } from './rendering/hazardsRenderer';
@@ -97,6 +98,7 @@ export function renderGameWorld(
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
   renderLavaFissures(ctx, world);
   renderRuneSeals(ctx, world);
+  renderSanctuaryZones(ctx, world);
   renderVolatileBlasts(ctx, world);
   renderWebSlowZones(ctx, world);
   renderVortexZones(ctx, world);

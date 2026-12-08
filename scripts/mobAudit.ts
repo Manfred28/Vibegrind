@@ -46,7 +46,9 @@ type MovementClass =
   | 'orbit_stalk'
   | 'cruise'
   | 'sine_weave'
-  | 'perch';
+  | 'perch'
+  | 'swarm_dive'
+  | 'swarm_ribbon';
 
 interface MobSimStats {
   totalHits: number;
@@ -121,7 +123,9 @@ function getMobOriginAct(kind: EnemyKind): string {
     kind === 'void_maine_coon' ||
     kind === 'void_tuxedo' ||
     kind === 'eldritch_mawcat' ||
-    kind === 'eldritch_ocular'
+    kind === 'eldritch_ocular' ||
+    kind === 'void_mite' ||
+    kind === 'void_locust'
   ) {
     return 'Endless Dark';
   }
@@ -136,7 +140,7 @@ function getMobAreaLevel(kind: EnemyKind): number {
   if (kind === 'hell_imp' || kind === 'hell_gargoyle' || kind === 'hell_warlock') return 36;
   if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 46;
   if (kind === 'eldritch_mawcat') return 55;
-  if (kind === 'eldritch_ocular') return 65;
+  if (kind === 'eldritch_ocular' || kind === 'void_mite' || kind === 'void_locust') return 65;
   return 10;
 }
 
@@ -506,7 +510,7 @@ function runMobScenario(
 }
 
 function testMinibossDeathCleanup(handler: EnemyArchetypeHandler): boolean {
-  if (!handler.dealsBodyCollisionDamage) return true;
+  if (!handler.dealsBodyCollisionDamage || handler.isSwarmUnit) return true;
   const world = createInitialWorldState();
   const level = getMobAreaLevel(handler.kind);
   const mob = spawnMobIntoWorld(world, handler, level, false, true);
@@ -522,6 +526,8 @@ function testMinibossDeathCleanup(handler: EnemyArchetypeHandler): boolean {
 
 function classifyMovement(handler: EnemyArchetypeHandler, normal: MobSimStats): MovementClass {
   if (!handler.dealsBodyCollisionDamage) return 'drift_escape';
+  if (handler.kind === 'void_mite') return 'swarm_dive';
+  if (handler.kind === 'void_locust') return 'swarm_ribbon';
   if (normal.sawBlink) return 'blink_flank';
   if (normal.sawLungeDive || normal.maxY > WORLD_H * 0.62) return 'chase_lunge';
   const idleFrac = normal.totalFrames > 0 ? normal.lowSpeedFrames / normal.totalFrames : 0;
@@ -552,6 +558,8 @@ function deriveAttackTags(
   const tags: string[] = [];
   const avgSpd = normal.speedSamples > 0 ? normal.speedSum / normal.speedSamples : 0;
 
+  if (handler.kind === 'void_mite') tags.push('swarm_flank_dive');
+  if (handler.kind === 'void_locust') tags.push('swarm_ribbon_spore');
   if (normal.sawBlink) tags.push('blink_ambush');
   if (normal.sawLungeDive) tags.push('melee_lunge');
   if (normal.sawPhaseEcho) tags.push('phase_echo');

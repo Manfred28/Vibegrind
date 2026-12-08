@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Updated**: `2026-12-07`  
-> **Current Baseline Version**: `1.13.0`  
+> **Updated**: `2026-12-08`  
+> **Current Baseline Version**: `1.14.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.13.0` and sequences the next wave of development sessions (Sessions 11–12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.14.0` and sequences the next wave of development sessions (Session 12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -12,7 +12,7 @@ This roadmap tracks shipped milestones through `v1.13.0` and sequences the next 
 
 - **Session 1 — Versioned Live Telemetry & Campaign Signposting *(Shipped — 2026-12-03)***: Canonical versioning (`src/game/version.ts`), zero-PII Firebase Firestore telemetry with opt-out & admin export, and `farmingAdvisor.ts` targeted farming recommendations.
 - **Session 2 — Gilded Baron Bazaar, Brass Scrip & 1930s Radio Chatter *(Shipped — 2026-12-03 · v1.8.0)***: Exponential Brass Scrip salvage economy, Act 2+ Gilded Baron encounter & calm post-wave dock, curated 6-slot Bazaar shelf with Special Deals, cockpit radio banter, and 5 painted portraits.
-- **Sessions 3–4 — Act 1–4 Boss & Miniboss Mechanical Overhaul *(Partially Shipped)***: Reworked Baron von Whiskers, Arachne von Silk, Ignis von Vulcan, and Lord Purr-dition with distinct telegraphs, beams, slams, and miniboss anti-circling. *(Carried forward into Session 11: Direct Boss Sandbox Runner & headless `--boss=<id>` CLI validator.)*
+- **Sessions 3–4 — Act 1–4 Boss & Miniboss Mechanical Overhaul *(Shipped · Boss Sandbox completed in Session 11)***: Reworked Baron von Whiskers, Arachne von Silk, Ignis von Vulcan, and Lord Purr-dition with distinct telegraphs, beams, slams, and miniboss anti-circling; Direct Boss Sandbox Runner & CLI validator shipped in `v1.14.0`.
 - **Session 5 — Mob & Boss Animation + Asset Polish + Music *(Shipped — 2026-12-03)***: 60fps procedural combat animation across all unit archetypes, painted loot crates, bespoke aviation SVG iconography, visual clarity controls, and procedural music engine.
 - **Session 6 — The Endless Dark (D-1..D-50) & Enemy Armor Shells *(Partially Shipped · v1.9.x)***: 50-stage Endless Dark descent (`Area Lv 41–90`), Void enemy roster, Arch-Baroness Nyx (`boss_nyx_void`), fixed T2 guest packs (including faster `hell_gargoyle` hooks), Eclipse Obsidian & Kintsugi Gold Wave 1 redraws, and chance-based Enemy Armor Shells + Piercing Shred. *(Carried forward into Session 12: live `4×4` Defense Power Cube grid unlock progression.)*
 - **Session 7 — Endgame Bounties, Sky Warden Tier, Craft Orbs & `v1.11.0` Balance Pass *(Shipped · v1.10.0–1.11.0)***: Endless Dark Bounty Warrants & 7 run-long mutators, Double Boss Bounties, Escrow Loot, Locked Loadouts, Sky Warden (`warden`) Epic tier, 5 Rare Craft Orbs, sub-`1.0×` Multicast ceiling, and upward Bounty enemy scaling for S/S+ builds.
@@ -73,24 +73,21 @@ This roadmap tracks shipped milestones through `v1.13.0` and sequences the next 
 
 ---
 
-## Session 11 — Direct Boss Sandbox, Nyx Encounter Overhaul & Deep Endless Dark Swarms
+## Session 11 — Direct Boss Sandbox, Nyx Encounter Overhaul & Deep Endless Dark Swarms *(Shipped — 2026-12-08 · v1.14.0)*
 
-*Folds in the incomplete Session 3–4 Boss Runner, upgrades Arch-Baroness Nyx into a memorable multi-phase evolving encounter, and introduces true swarm enemies to Deep Endless Dark.*
+*Completed the Session 3–4 Boss Sandbox Runner, transformed Arch-Baroness Nyx into an evolving multi-phase centerpiece encounter with 3 painted chassis + 4/4 bespoke T2 Act Bosses, and launched Deep Endless Dark swarm formations.*
 
-### Goals
-1. **Direct Boss Sandbox Runner** *(Carried over from Sessions 3–4)*
-   - Dev Drawer launcher to drop straight into any Act Boss (`Baron`, `Arachne`, `Ignis`, `Purr-dition`) or **Nyx Form I–V** at Phase 1, 2, or 3 using either the current save loadout or an Act/Depth-matched benchmark kit.
-   - Matching headless CLI runner (`npm run playtest -- --boss=<id> --form=<1-5>`) for automated dodgeability, laser-coverage, and TTK verification.
-2. **Arch-Baroness Nyx (`boss_nyx_void`) Mechanical & Visual Overhaul**
-   - **Side-Threatening Laser & Flank Pressure**: Fix Astrolabe Eclipse Beams (which currently sweep strictly inward through the center cone and never reach the arena edges) so beams track/sweep the player's hemisphere or pair with a dedicated **Flank-Cleave / Side-Sweep** attack that punishes edge-camping.
-   - **Expanded Boss Decision Space**:
-     - Add **dedicated safe-zone patterns** (e.g., Eclipse Sanctuary Ring / rotating safe sector) that reward spatial reading over raw DPS.
-     - Add brief **invulnerable phase-transition setpieces** (`~2.5–3.5s` signature spectacle at `66%` and `33%` HP followed by a juicy stagger/punish window) so S-tier builds still engage with her evolving kit.
-     - Give **Forms I–V** unmistakable mechanical escalations across D-10, D-20, D-30, D-40, and D-50.
-   - **Visual Evolution** *(from `BACKLOG.md` §6–§7)*: Progressive Form I–V visual upgrades for Nyx + bespoke Eclipse Obsidian & Gold redraws for the remaining 3 T2 Act Bosses (`boss_arachne`, `boss_ignis`, `boss_purrdition`).
-3. **Deep Endless Dark Genuine Swarm Enemies** *(Elevated from `BACKLOG.md` §6)*
-   - Introduce fragile, high-headcount swarm formations (10–16 units) starting in **Deep Endless Dark (Depth 21+)** — e.g., **Void Mite / Eclipse Locust Flocks** using wrap-around cross-screen formations and/or fast flanking melee-dive chasers.
-   - Enforce a **strict trigger proc coefficient (`~0.25–0.35×` or per-cast ICD)** on swarm units for `On-Hit`, `On-Crit`, and `On-Kill` so swarms reward AoE, Pierce, Fork, and Chain Lightning without triggering Overcharge lag or infinite cascade clears.
+### Shipped Deliverables
+1. **Direct Boss Sandbox Runner — UI, Engine & Headless CLI (`CampaignMap.tsx`, `HudOverlay.tsx`, `EndModal.tsx`, `useWinghoundEngine.ts`, `engine.ts`, `scripts/playtest.ts`)**
+   - Upgraded the Dev Boss Test drawer into a **zero-save-mutation, zero-telemetry Direct Boss Sandbox** covering **Act 1–4 Campaign Bosses**, **Tier-2 Void-Touched Act Bosses** (`D-5`, `D-15`, `D-25`, `D-35`, `D-45`), and **Arch-Baroness Nyx Forms I–V** (`D-10`–`D-50`) with a **Starting Phase selector (`P1 · 100%` | `P2 · 66%` | `P3 · 33%`)**, transient **Calibrated Benchmark Kit** vs. **Keep Current Loadout** toggle, and in-flight/pause **Reset & Phase 1/2/3 Jump** controls.
+   - Shipped the matching headless CLI validator (`npm run playtest -- --boss=<id> --form=<1-5> --phase=<1-3> --tier2`) with Sanctuary-aware Pilot AI and per-source damage/setpiece telemetry.
+2. **Arch-Baroness Nyx Mechanical & Visual Overhaul + 3 Remaining T2 Act Boss Redraws (`endlessDarkVoid.ts`, `hazardsSystem.ts`, `hazardsRenderer.ts`, `entitiesRenderer.ts`, `ordnanceCombat.ts`, `sprites.ts`)**
+   - **3s Invulnerable Sanctuary Setpieces → 2.8s `+35%` Stagger Punish**: Hard `66.5%` / `33.5%` HP transition floors guarantee Nyx plays her **Eclipse Sanctuary Ring** (P1→2 & Forms I–II P2→3) and **Rotating 90° Sanctuary Sector** (Forms III–V P2→3) setpieces before shattering into a golden **Staggered (`+35%` damage)** punish window with non-hue-only canvas & HUD signposting.
+   - **Side-Threatening Astrolabe Beams & Lunar Flank-Cleave**: Reworked Form III+ Astrolabe Beams to alternate between **Outward Edge-Sweeps** and **Hemisphere-Anchored Scissor Beams** (`minSweep=34°`), paired with Form II+ **Lunar Flank-Cleave** (`lunar_cleave` radio cues) punishing arena edge-camping (`29/29 boss-audit PASS`).
+   - **Visual Evolution & 4/4 T2 Boss Redraws**: Added 2 painted Nyx chassis evolutions (`boss_nyx_awakened`, `boss_nyx_ascendant`) with live Form I–V overlays, plus bespoke Eclipse Obsidian & Kintsugi Gold redraws for T2 `boss_arachne`, `boss_ignis`, and `boss_purrdition`.
+3. **Deep Endless Dark Swarm Formations (`endlessDarkSwarms.ts`, `ordnanceCombat.ts`, `progression.ts`, `engine.ts`)**
+   - Added **Void Kitten-Mite** (`void_mite`, painted sprite, 10–14 flanking melee-dive packs) and **Eclipse Locust** (`void_locust`, layered procedural Canvas craft, 10–16 sinusoidal wrap-around ribbons) to Depth 21+ waves (`20/20 mob-audit --strict-uniqueness PASS`, `0` overlap pairs).
+   - Enforced a strict **`0.30×` trigger proc coefficient + `0.08s` swarm trigger ICD** across `On-Hit`, `On-Crit`, `On-Kill`, Vortex, and FireZone ticks, `0%` armor shells, and a **unified 1-drop pack-clear loot roll** preventing lag and loot floods.
 
 ---
 

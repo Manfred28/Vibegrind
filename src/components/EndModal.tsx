@@ -1,4 +1,4 @@
-import { Map } from 'lucide-react';
+import { Map, RotateCcw } from 'lucide-react';
 import { StageConfig } from '../game/campaign';
 import { RunStats, VisualSettings } from '../game/types';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
@@ -22,6 +22,9 @@ interface EndModalProps {
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
   isBountyRun?: boolean;
+  isSandboxRun?: boolean;
+  onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
+  onSandboxRestart?: () => void;
 }
 
 const PILOT_PORTRAIT_URL =
@@ -45,6 +48,9 @@ export function EndModal({
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
   isBountyRun = false,
+  isSandboxRun = false,
+  onSandboxJumpPhase,
+  onSandboxRestart,
 }: EndModalProps) {
   const damageDealt = stats.damageDealt ?? 0;
   const hullTaken = stats.damageTakenHull ?? 0;
@@ -222,6 +228,43 @@ export function EndModal({
             onDismissOpacityHighlight={onDismissBulletVisibilityTip}
           />
         </div>
+
+        {/* Direct Boss Sandbox Quick Controls on Pause */}
+        {isSandboxRun && (
+          <div className="mb-4 px-3.5 py-3 rounded-lg bg-[#0F1828] border border-sky-400/50 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-mono-tabular font-bold uppercase tracking-wide text-sky-300">
+                Direct Boss Sandbox
+              </span>
+              <span className="text-[11px] text-[#9AA5B8]">
+                Save &amp; telemetry disabled
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onSandboxRestart && (
+                <button
+                  type="button"
+                  onClick={onSandboxRestart}
+                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#162338] hover:bg-[#1E304D] border border-sky-400/55 text-xs font-semibold text-sky-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restart Boss</span>
+                </button>
+              )}
+              {onSandboxJumpPhase &&
+                ([1, 2, 3] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => onSandboxJumpPhase(p)}
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#141D2D] hover:bg-[#1D2B42] border border-[#324563] hover:border-sky-400 text-xs font-mono-tabular font-semibold text-[#E2E8F0] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Jump Phase {p}
+                  </button>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* Active Bounty Retreat Warning on Pause */}
         {isBountyRun && (

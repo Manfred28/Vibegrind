@@ -48,7 +48,11 @@ export type UnitSpriteKey =
   | 'void_tuxedo'
   | 'eldritch_mawcat'
   | 'eldritch_ocular'
+  | 'void_mite'
+  | 'void_locust'
   | 'boss_nyx_void'
+  | 'boss_nyx_awakened'
+  | 'boss_nyx_ascendant'
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
@@ -160,6 +164,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_arachne: {
     src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
+    t2Src: './src/assets/images/t2_boss_arachne_1796648525159.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -184,6 +189,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_ignis: {
     src: './src/assets/images/boss_ignis_vulcan_1796036794978.jpg',
+    t2Src: './src/assets/images/t2_boss_ignis_1796648527630.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -209,6 +215,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_purrdition: {
     src: './src/assets/images/boss_purrdition_1796038186541.jpg',
+    t2Src: './src/assets/images/t2_boss_purrdition_1796648534160.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -243,8 +250,32 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotX: 0.5,
     pivotY: 0.54,
   },
+  void_mite: {
+    src: './src/assets/images/void_swarm_mite_1796648528835.jpg',
+    maxDim: 224,
+    pivotX: 0.5,
+    pivotY: 0.54,
+  },
+  void_locust: {
+    src: '',
+    maxDim: 224,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
   boss_nyx_void: {
     src: './src/assets/images/boss_nyx_void_1796389383236.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_nyx_awakened: {
+    src: './src/assets/images/boss_nyx_awakened_1796648523834.jpg',
+    maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_nyx_ascendant: {
+    src: './src/assets/images/boss_nyx_ascendant_1796648524489.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -488,16 +519,18 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
     };
     units[key] = asset;
 
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      try {
-        processChromaKeySprite(img, spec.maxDim, asset);
-      } catch {
-        // Keep procedural fallback if canvas pixel read is blocked
-      }
-    };
-    img.src = spec.src;
+    if (spec.src) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        try {
+          processChromaKeySprite(img, spec.maxDim, asset);
+        } catch {
+          // Keep procedural fallback if canvas pixel read is blocked
+        }
+      };
+      img.src = spec.src;
+    }
 
     if (spec.t2Src) {
       const t2Img = new Image();

@@ -74,8 +74,21 @@ interface CampaignMapProps {
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
   onDevJumpDark: (depth: number) => void;
-  onDevFightBoss: (actNumber: number, equipActBuild: boolean) => void;
-  onDevFightNyx: (depth: 10 | 20 | 30 | 40 | 50, equipBuild: boolean) => void;
+  onDevFightBoss: (
+    actNumber: number,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
+  onDevFightTier2Boss: (
+    depth: 5 | 15 | 25 | 35 | 45,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
+  onDevFightNyx: (
+    depth: 10 | 20 | 30 | 40 | 50,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
   playtestRecordCount: number;
@@ -118,6 +131,7 @@ export function CampaignMap({
   onDevJumpAct,
   onDevJumpDark,
   onDevFightBoss,
+  onDevFightTier2Boss,
   onDevFightNyx,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
@@ -141,6 +155,7 @@ export function CampaignMap({
   const [confirmReset, setConfirmReset] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
+  const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
 
   const act = getActConfig(selectedAct);
   const selectedStageRaw = getStageById(selectedStageId);
@@ -409,71 +424,153 @@ export function CampaignMap({
               </div>
             </div>
 
-            {/* Dev Boss Test Arena — jump directly to any Act Boss finale wave */}
-            <div className="pt-3 border-t border-[#222B3D] space-y-2.5">
+            {/* Direct Boss Sandbox — zero-save-mutation, zero-telemetry boss arena */}
+            <div className="pt-3 border-t border-[#222B3D] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B041]">
                   <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                  <span>Dev Boss Test · Skip waves and launch straight into any Act Boss</span>
+                  <span>Direct Boss Sandbox · Zero save mutation · Zero telemetry</span>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={bossTestAutoKit}
-                  onClick={() => setBossTestAutoKit((prev) => !prev)}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    bossTestAutoKit
-                      ? 'bg-amber-500/15 border-[#D4A048] text-[#F5B041]'
-                      : 'bg-[#182030] border-[#32405B] hover:border-[#D4A048]/60 text-[#CBD5E1]'
-                  }`}
-                >
-                  {bossTestAutoKit
-                    ? 'Gear: Calibrated Act Build'
-                    : 'Gear: Keep Current Loadout'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Starting Phase Segmented Control */}
+                  <div
+                    role="group"
+                    aria-label="Sandbox starting boss phase"
+                    className="inline-flex items-center rounded-lg border border-[#32405B] bg-[#121826] p-0.5"
+                  >
+                    {([
+                      { phase: 1 as const, label: 'P1 · 100%' },
+                      { phase: 2 as const, label: 'P2 · 66%' },
+                      { phase: 3 as const, label: 'P3 · 33%' },
+                    ]).map((opt) => (
+                      <button
+                        key={opt.phase}
+                        type="button"
+                        onClick={() => setBossTestStartPhase(opt.phase)}
+                        className={`min-h-[34px] px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          bossTestStartPhase === opt.phase
+                            ? 'bg-sky-500/25 text-sky-200 border border-sky-400/70'
+                            : 'text-[#9AA5B8] hover:text-[#F4EFE6] border border-transparent'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={bossTestAutoKit}
+                    onClick={() => setBossTestAutoKit((prev) => !prev)}
+                    className={`min-h-[38px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      bossTestAutoKit
+                        ? 'bg-amber-500/15 border-[#D4A048] text-[#F5B041]'
+                        : 'bg-[#182030] border-[#32405B] hover:border-[#D4A048]/60 text-[#CBD5E1]'
+                    }`}
+                  >
+                    {bossTestAutoKit
+                      ? 'Kit: Calibrated Benchmark'
+                      : 'Kit: Keep Current Loadout'}
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {[1, 2, 3, 4].map((actNum) => {
-                  const bossStage = getStageConfig(actNum, 4);
-                  return (
-                    <button
-                      key={bossStage.id}
-                      type="button"
-                      onClick={() => {
-                        setShowTools(false);
-                        setConfirmReset(false);
-                        onDevFightBoss(actNum, bossTestAutoKit);
-                      }}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1B1917] hover:bg-[#2A221A] border border-[#D4A048]/45 hover:border-[#F5B041] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {bossStage.finaleName}{' '}
-                      <span className="font-mono-tabular text-[#D4A048]">
-                        ({bossStage.code} · Lv {bossStage.areaLevel})
-                      </span>
-                    </button>
-                  );
-                })}
-                {([10, 20, 30, 40, 50] as const).map((depth) => {
-                  const nyxStage = getEndlessDarkStageConfig(depth);
-                  const roman = (['I', 'II', 'III', 'IV', 'V'] as const)[depth / 10 - 1];
-                  return (
-                    <button
-                      key={nyxStage.id}
-                      type="button"
-                      onClick={() => {
-                        setShowTools(false);
-                        setConfirmReset(false);
-                        onDevFightNyx(depth, bossTestAutoKit);
-                      }}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#17152B] hover:bg-[#231F40] border border-indigo-400/50 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Nyx Form {roman}{' '}
-                      <span className="font-mono-tabular text-indigo-300">
-                        ({nyxStage.code} · Lv {nyxStage.areaLevel})
-                      </span>
-                    </button>
-                  );
-                })}
+
+              {/* Row 1: Campaign Act 1–4 Bosses */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9AA5B8]">
+                  Act 1–4 Campaign Bosses
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[1, 2, 3, 4].map((actNum) => {
+                    const bossStage = getStageConfig(actNum, 4);
+                    return (
+                      <button
+                        key={bossStage.id}
+                        type="button"
+                        onClick={() => {
+                          setShowTools(false);
+                          setConfirmReset(false);
+                          onDevFightBoss(actNum, bossTestAutoKit, bossTestStartPhase);
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1B1917] hover:bg-[#2A221A] border border-[#D4A048]/45 hover:border-[#F5B041] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {bossStage.finaleName}{' '}
+                        <span className="font-mono-tabular text-[#D4A048]">
+                          ({bossStage.code} · Lv {bossStage.areaLevel})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Row 2: Tier-2 Void-Touched Act Bosses */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-300/85">
+                  Tier-2 Void-Touched Act Bosses
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {([
+                    { depth: 5 as const, short: 'T2 Baron' },
+                    { depth: 15 as const, short: 'T2 Arachne' },
+                    { depth: 25 as const, short: 'T2 Ignis' },
+                    { depth: 35 as const, short: 'T2 Purr-dition' },
+                    { depth: 45 as const, short: 'T2 Baron Flagship' },
+                  ]).map((entry) => {
+                    const t2Stage = getEndlessDarkStageConfig(entry.depth);
+                    return (
+                      <button
+                        key={t2Stage.id}
+                        type="button"
+                        onClick={() => {
+                          setShowTools(false);
+                          setConfirmReset(false);
+                          onDevFightTier2Boss(
+                            entry.depth,
+                            bossTestAutoKit,
+                            bossTestStartPhase
+                          );
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1D1628] hover:bg-[#2B1F3C] border border-amber-400/50 hover:border-amber-300 text-xs font-semibold text-amber-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {entry.short}{' '}
+                        <span className="font-mono-tabular text-amber-300">
+                          ({t2Stage.code} · Lv {t2Stage.areaLevel})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Row 3: Arch-Baroness Nyx Forms I–V */}
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-indigo-300/90">
+                  Arch-Baroness Nyx · Forms I–V
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {([10, 20, 30, 40, 50] as const).map((depth) => {
+                    const nyxStage = getEndlessDarkStageConfig(depth);
+                    const roman = (['I', 'II', 'III', 'IV', 'V'] as const)[depth / 10 - 1];
+                    return (
+                      <button
+                        key={nyxStage.id}
+                        type="button"
+                        onClick={() => {
+                          setShowTools(false);
+                          setConfirmReset(false);
+                          onDevFightNyx(depth, bossTestAutoKit, bossTestStartPhase);
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#17152B] hover:bg-[#231F40] border border-indigo-400/50 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Nyx Form {roman}{' '}
+                        <span className="font-mono-tabular text-indigo-300">
+                          ({nyxStage.code} · Lv {nyxStage.areaLevel})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

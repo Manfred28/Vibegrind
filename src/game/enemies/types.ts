@@ -67,6 +67,10 @@ export interface EnemyArchetypeHandler {
   isBoss: boolean;
   usesFixedDropChance: boolean;
   dealsBodyCollisionDamage: boolean;
+  /** Multiplier in (0, 1] throttling onHit/onCrit/onKill Noita trigger cascades against dense swarm packs. */
+  triggerProcCoeff?: number;
+  /** True for fragile Depth 21+ swarm formation units (void_mite, void_locust). */
+  isSwarmUnit?: boolean;
   getRadius: (isElite: boolean, isMiniboss?: boolean) => number;
   getScoreValue: (isElite: boolean, isMiniboss?: boolean) => number;
   getBaseDropChance: (isElite: boolean, isMiniboss?: boolean) => number;

@@ -738,13 +738,66 @@ export function renderEnemies(
       ctx.restore();
     }
 
-    const sprite = atlas.units[e.kind];
+    // Boss Phase-Transition Invulnerable Aegis hex ring (Arch-Baroness Nyx)
+    if ((e.invulnTimer ?? 0) > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const pulse = 0.55 + 0.3 * Math.sin(world.totalTime * 10);
+      const shieldR = e.radius + 22;
+      ctx.strokeStyle = `rgba(253, 230, 138, ${pulse.toFixed(2)})`;
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.14)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = world.totalTime * 0.8 + (k * Math.PI) / 3;
+        const hx = Math.cos(a) * shieldR;
+        const hy = Math.sin(a) * shieldR;
+        if (k === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('INVULNERABLE', 0, -shieldR - 8);
+      ctx.restore();
+    } else if ((e.staggerTimer ?? 0) > 0) {
+      // Post-Setpiece Stagger Punish halo (+35% damage taken)
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const fracR = e.radius + 18;
+      const pulse = 0.65 + 0.3 * Math.sin(world.totalTime * 16);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 3.0;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, fracR, -world.totalTime * 2.4, -world.totalTime * 2.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FDE047';
+      ctx.fillText('STAGGERED · +35% DMG', 0, -fracR - 8);
+      ctx.restore();
+    }
+
+    let sprite = atlas.units[e.kind];
+    if (e.kind === 'boss_nyx_void') {
+      const tier = e.bossEvolutionTier ?? 1;
+      if (tier >= 5 && atlas.units.boss_nyx_ascendant?.ready) {
+        sprite = atlas.units.boss_nyx_ascendant;
+      } else if (tier >= 3 && atlas.units.boss_nyx_awakened?.ready) {
+        sprite = atlas.units.boss_nyx_awakened;
+      }
+    }
     const flash = e.hitFlash > 0;
 
     ctx.save();
     ctx.translate(e.x, e.y);
 
-    if (sprite.ready) {
+    if (sprite && sprite.ready) {
       handler.drawSprite(ctx, e, sprite, flash, world.totalTime);
     } else {
       ctx.rotate(e.angle);

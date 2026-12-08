@@ -7,6 +7,7 @@ import {
   buildDevBTierKitForDarkDepth,
   getActConfig,
   getEndlessDarkStageConfig,
+  getStageConfig,
   getUnlockedModuleIdsForAct,
   pickDropCategoryForBias,
   resolveModuleDroughtKind,
@@ -42,6 +43,7 @@ import {
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from '../src/game/enemyRegistry';
+import { updateSanctuaryZones } from '../src/game/engine/hazardsSystem';
 import {
   clearEnemyBulletsNear,
   clearWorldPools,
@@ -108,6 +110,10 @@ interface PlaytestCliOptions {
   stageTimeoutSec: number;
   seed: number | null;
   outDir: string;
+  bossId: string | null;
+  bossForm: 1 | 2 | 3 | 4 | 5;
+  bossPhase: 1 | 2 | 3;
+  bossTier2: boolean;
 }
 
 interface PilotProfileConfig {
@@ -175,6 +181,10 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     stageTimeoutSec: 180,
     seed: 42,
     outDir: 'playtest-logs',
+    bossId: null,
+    bossForm: 1,
+    bossPhase: 1,
+    bossTier2: false,
   };
 
   for (const arg of argv) {
@@ -212,6 +222,16 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
       opts.seed = val === 'random' ? null : parseInt(val, 10) || 42;
     } else if (key === 'out' && val) {
       opts.outDir = val;
+    } else if (key === 'boss' && val) {
+      opts.bossId = val.toLowerCase();
+    } else if (key === 'form' && val) {
+      const f = Math.max(1, Math.min(5, parseInt(val, 10) || 1));
+      opts.bossForm = f as 1 | 2 | 3 | 4 | 5;
+    } else if (key === 'phase' && val) {
+      const ph = Math.max(1, Math.min(3, parseInt(val, 10) || 1));
+      opts.bossPhase = ph as 1 | 2 | 3;
+    } else if (key === 'tier2') {
+      opts.bossTier2 = val !== 'false' && val !== '0';
     }
   }
   return opts;
@@ -328,6 +348,14 @@ interface PerceptionFrame {
   bossCorridors: Array<{ x: number; y: number; angle: number; halfWidth: number }>;
   loot: Array<{ x: number; y: number }>;
   holdZone: { x: number; y: number; radius: number; completed: boolean } | null;
+  sanctuaryZones: Array<{
+    kind: 'ring' | 'sector';
+    x: number;
+    y: number;
+    radius: number;
+    sectorAngle: number;
+    sectorHalfAngle: number;
+  }>;
 }
 
 class HandicappedPilotAI {
@@ -430,6 +458,14 @@ class HandicappedPilotAI {
             completed: world.holdZone.completed,
           }
         : null,
+      sanctuaryZones: world.sanctuaryZones.map((sz) => ({
+        kind: sz.kind,
+        x: sz.x,
+        y: sz.y,
+        radius: sz.radius,
+        sectorAngle: sz.sectorAngle,
+        sectorHalfAngle: sz.sectorHalfAngle,
+      })),
     };
 
     for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
@@ -555,6 +591,26 @@ class HandicappedPilotAI {
       }
     }
 
+    // Prioritize flying inside active Nyx Sanctuary Safe Ring / Rotating Safe Sector
+    if (perceived.sanctuaryZones.length > 0) {
+      const sz = perceived.sanctuaryZones[0];
+      let targetX = sz.x;
+      let targetY = sz.y;
+      if (sz.kind === 'sector') {
+        const orbitR = 265;
+        targetX = Math.max(90, Math.min(WORLD_W - 90, sz.x + Math.cos(sz.sectorAngle) * orbitR));
+        targetY = Math.max(150, Math.min(WORLD_H - 80, sz.y + Math.sin(sz.sectorAngle) * orbitR));
+      }
+      const dx = targetX - p.x;
+      const dy = targetY - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 28) {
+        const urgency = sz.kind === 'ring' ? (dist > sz.radius * 0.72 ? 8.5 : 3.2) : 7.5;
+        fx += (dx / Math.max(1, dist)) * urgency;
+        fy += (dy / Math.max(1, dist)) * urgency;
+      }
+    }
+
     // Hold-the-Line objective pull when safe
     if (perceived.holdZone && !perceived.holdZone.completed) {
       const dx = perceived.holdZone.x - p.x;
@@ -654,6 +710,15 @@ interface StageSimOverrides {
   enemyAttackLevelOverride?: number;
   bountyMutatorId?: BountyMutatorId;
   companionBossKind?: EnemyKind;
+  startAtFinaleWave?: boolean;
+  sandboxStartPhase?: 1 | 2 | 3;
+  bossMetrics?: {
+    invulnSec: number;
+    staggerSec: number;
+    sanctuaryZonesSeen: number;
+    phasePeak: number;
+    damageBySource: Record<string, number>;
+  };
 }
 
 function simulateStage(
@@ -672,6 +737,8 @@ function simulateStage(
   world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.isEndlessDark ? 4 : stage.actNumber);
   world.biomeRegularKinds = biome.regularEnemyKinds;
   world.totalStageWaves = stage.totalWaves;
+  world.isSandboxRun = Boolean(overrides?.startAtFinaleWave);
+  world.sandboxStartPhase = overrides?.sandboxStartPhase ?? 1;
   world.castPlan = loadout.castPlan;
   world.defenseProfile = loadout.defenseProfile;
   world.ownedRelicIds = new Set(loadout.ownedRelics);
@@ -887,7 +954,8 @@ function simulateStage(
       handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
     );
 
-    world.enemies.push({
+    const isTier2BossUnit = Boolean(stage.isTier2Boss && handler.isBoss);
+    const unit: EnemyUnit = {
       id: world.nextEnemyId++,
       kind,
       level: attackLevel,
@@ -925,12 +993,33 @@ function simulateStage(
       isElite: isElite || isMiniboss,
       isMiniboss,
       minibossName,
+      isTier2: isTier2BossUnit,
+      bossEvolutionTier: handler.isBoss ? stage.bossEvolutionTier : undefined,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
       treasureDir: init.treasureDir,
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
-    });
+    };
+    if (
+      handler.isBoss &&
+      overrides?.sandboxStartPhase &&
+      overrides.sandboxStartPhase > 1
+    ) {
+      unit.y = Math.max(unit.y, 130);
+      if (overrides.sandboxStartPhase === 2) {
+        unit.phase = 2;
+        unit.hp = Math.max(1, Math.round(unit.maxHp * 0.66));
+        unit.phaseSetpieceDone = 2;
+      } else {
+        unit.phase = 3;
+        unit.hp = Math.max(1, Math.round(unit.maxHp * 0.33));
+        unit.phaseSetpieceDone = 3;
+      }
+      unit.bossLullTimer = 0.6;
+    }
+    world.enemies.push(unit);
+    return unit;
   };
 
   const spawnModifierBonusCrate = (x: number, y: number) => {
@@ -1082,6 +1171,32 @@ function simulateStage(
       return;
     }
 
+    if (e.swarmPackId !== undefined) {
+      const rem = (world.swarmPackRemaining[e.swarmPackId] ?? 1) - 1;
+      if (rem > 0) {
+        world.swarmPackRemaining[e.swarmPackId] = rem;
+        return;
+      }
+      delete world.swarmPackRemaining[e.swarmPackId];
+      const luckBoost = world.activeWaveModifier?.rarityLuckBoost ?? 0;
+      const stageDiminish = getStageDropDiminishingMult(world.stageRegularDropsSpawned);
+      if (Math.random() < 0.55 * stageDiminish) {
+        world.waveRegularDropsSpawned += 1;
+        world.stageRegularDropsSpawned += 1;
+        const dropKind = pickDropCategoryForBias(stage.dropBias, world.dropsSinceWeapon);
+        const dropLevel = rollStageDropItemLevel(
+          stage.actNumber,
+          stage.stageIndex,
+          e.level,
+          dropKind,
+          'elite',
+          false
+        );
+        spawnPhysicalLoot(e.x, e.y, dropKind, dropLevel, 'elite', undefined, luckBoost);
+      }
+      return;
+    }
+
     const luckBoost = world.activeWaveModifier?.rarityLuckBoost ?? 0;
     const stageDiminish = getStageDropDiminishingMult(world.stageRegularDropsSpawned);
     const effectiveDropChance = e.dropChance * stageDiminish;
@@ -1124,6 +1239,8 @@ function simulateStage(
     world.runeSeals = [];
     world.webSlowZones = [];
     world.bossBeams = [];
+    world.sanctuaryZones = [];
+    world.swarmPackRemaining = {};
     p.webSlowed = false;
     world.flakCooldown = 0;
     world.modifierClearCrateAwarded = false;
@@ -1208,11 +1325,52 @@ function simulateStage(
         edge: modHandler?.pickSpawnEdge ? modHandler.pickSpawnEdge() : 'top',
       });
     }
+
+    // Deep Endless Dark (Depth 21+) Swarm Formations
+    const depth = stage.isEndlessDark ? (stage.endlessDepth ?? 0) : 0;
+    if (depth >= 21 && !stage.isBossStage && waveNum <= stage.preFinaleWaves) {
+      const useLocustRibbon = (depth + waveNum) % 2 === 0;
+      const packId = world.nextSwarmPackId++;
+      if (useLocustRibbon) {
+        const ribbonCount = Math.min(16, 10 + Math.floor((depth - 21) / 5));
+        const swarmDir: 1 | -1 = waveNum % 2 === 0 ? -1 : 1;
+        const edge: SpawnEdge = swarmDir === 1 ? 'left' : 'right';
+        world.swarmPackRemaining[packId] = ribbonCount;
+        for (let s = 0; s < ribbonCount; s += 1) {
+          world.waveSpawnQueue.push({
+            kind: 'void_locust',
+            delay: s === 0 ? 0.9 : 0.14,
+            edge,
+            swarmPackId: packId,
+            swarmRibbonIndex: s,
+            swarmDir,
+          });
+        }
+      } else {
+        const miteCount = Math.min(14, 10 + Math.floor((depth - 21) / 7));
+        world.swarmPackRemaining[packId] = miteCount;
+        for (let s = 0; s < miteCount; s += 1) {
+          world.waveSpawnQueue.push({
+            kind: 'void_mite',
+            delay: s === 0 ? 0.85 : 0.13,
+            edge: s % 2 === 0 ? 'left' : 'right',
+            swarmPackId: packId,
+            swarmRibbonIndex: s,
+          });
+        }
+      }
+    }
   };
 
-  setupWave(1);
+  if (overrides?.startAtFinaleWave) {
+    world.wave = stage.totalWaves;
+    setupWave(stage.totalWaves);
+  } else {
+    setupWave(1);
+  }
   const dt = 1 / 60;
   const maxSteps = Math.ceil(opts.stageTimeoutSec * 60);
+  const seenSanctuary = new Set<object>();
 
   for (let step = 0; step < maxSteps && outcome === null; step += 1) {
     world.totalTime += dt;
@@ -1225,6 +1383,9 @@ function simulateStage(
     }
     if (world.mobTelegraphStaggerTimer > 0) {
       world.mobTelegraphStaggerTimer = Math.max(0, world.mobTelegraphStaggerTimer - dt);
+    }
+    if (world.swarmTriggerIcd > 0) {
+      world.swarmTriggerIcd = Math.max(0, world.swarmTriggerIcd - dt);
     }
     world.spawnsThisFrame = 0;
 
@@ -1312,7 +1473,17 @@ function simulateStage(
         const edge = next.edge ?? 'top';
         const deferred = modHandler?.onQueuePop?.(modifierCtx, next) ?? false;
         if (!deferred) {
-          spawnEnemy(next.kind, next.isElite, edge, undefined, next.isMiniboss, next.minibossName);
+          const spawned = spawnEnemy(
+            next.kind,
+            next.isElite,
+            edge,
+            undefined,
+            next.isMiniboss,
+            next.minibossName
+          );
+          if (next.swarmPackId !== undefined) spawned.swarmPackId = next.swarmPackId;
+          if (next.swarmRibbonIndex !== undefined) spawned.swarmRibbonIndex = next.swarmRibbonIndex;
+          if (next.swarmDir !== undefined) spawned.swarmDir = next.swarmDir;
         }
         world.waveSpawnTimer = world.waveSpawnQueue[0]?.delay ?? 0;
       }
@@ -1350,6 +1521,24 @@ function simulateStage(
       if (e.entryGraceTimer && e.entryGraceTimer > 0) {
         e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
       }
+      if ((e.invulnTimer ?? 0) > 0) {
+        e.invulnTimer = Math.max(0, (e.invulnTimer ?? 0) - dt);
+        if (overrides?.bossMetrics && ENEMY_ARCHETYPES[e.kind].isBoss) {
+          overrides.bossMetrics.invulnSec += dt;
+        }
+      }
+      if ((e.staggerTimer ?? 0) > 0) {
+        e.staggerTimer = Math.max(0, (e.staggerTimer ?? 0) - dt);
+        if (overrides?.bossMetrics && ENEMY_ARCHETYPES[e.kind].isBoss) {
+          overrides.bossMetrics.staggerSec += dt;
+        }
+        if ((e.staggerTimer ?? 0) <= 0) {
+          e.staggerDamageMult = 1;
+        }
+      }
+      if (overrides?.bossMetrics && ENEMY_ARCHETYPES[e.kind].isBoss) {
+        overrides.bossMetrics.phasePeak = Math.max(overrides.bossMetrics.phasePeak, e.phase);
+      }
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
@@ -1368,6 +1557,12 @@ function simulateStage(
         if (!world.runeSeals[si].ownerKind) world.runeSeals[si].ownerKind = e.kind;
       }
       if (res === 'remove') {
+        if (e.swarmPackId !== undefined && world.swarmPackRemaining[e.swarmPackId] !== undefined) {
+          world.swarmPackRemaining[e.swarmPackId] -= 1;
+          if (world.swarmPackRemaining[e.swarmPackId] <= 0) {
+            delete world.swarmPackRemaining[e.swarmPackId];
+          }
+        }
         world.enemies.splice(i, 1);
         continue;
       }
@@ -1619,6 +1814,20 @@ function simulateStage(
           );
         }
       }
+    }
+
+    // Update Nyx Sanctuary Safe-Ring / Rotating Safe-Sector Setpieces
+    for (const sz of world.sanctuaryZones) {
+      if (!seenSanctuary.has(sz)) {
+        seenSanctuary.add(sz);
+        if (overrides?.bossMetrics) overrides.bossMetrics.sanctuaryZonesSeen += 1;
+      }
+    }
+    updateSanctuaryZones(world, dt, (raw, acc, isBoss, isHeavy, src) => {
+      damagePlayer(raw, acc, isHeavy, isBoss, src ?? 'boss_nyx_void.sanctuary');
+    });
+    if (overrides?.bossMetrics) {
+      overrides.bossMetrics.damageBySource = { ...world.stageDamageTakenBySource };
     }
 
     // Update Act 4 Claw-Chain Hooks (The Scratcher)
@@ -2788,12 +2997,116 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
   console.log(`[DeepPlaytest] Saved report: ${path.relative(process.cwd(), reportPath)}`);
 }
 
+// ==================== DIRECT BOSS SANDBOX CLI VALIDATOR ====================
+
+function runBossSandboxCli(opts: PlaytestCliOptions): void {
+  const id = (opts.bossId ?? '').toLowerCase();
+  let stage: StageConfig;
+  let customLoadout: ReturnType<typeof buildStageLoadout>;
+
+  const compileDarkLoadout = (depth: number) => {
+    const kit = buildDevBTierKitForDarkDepth(depth);
+    const weapon = kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const castPlan = compileCastPlan(weapon, kit.openSlots);
+    const equippedRelics = kit.equippedRelics.filter((r) => r !== null);
+    const defenseProfile = compileDefenseProfile(kit.defenseGrid, equippedRelics);
+    const evalRes = evaluateCastPlan(castPlan, weapon);
+    return {
+      castPlan,
+      defenseProfile,
+      ownedRelics: equippedRelics.map((r) => r.relicId),
+      loadoutSummary: `Dark D-${depth} B-Tier (Wpn Lv${weapon.itemLevel})`,
+      weaponIlvl: weapon.itemLevel,
+      avgLoadoutIlvl: weapon.itemLevel,
+      buildTier: 'B' as const,
+      buildDps: evalRes.singleTargetDps,
+      buildSwarmDps: evalRes.swarmDps,
+    };
+  };
+
+  if (id === 'nyx' || id === 'boss_nyx_void') {
+    const depth = (opts.bossForm * 10) as 10 | 20 | 30 | 40 | 50;
+    stage = getEndlessDarkStageConfig(depth);
+    customLoadout = compileDarkLoadout(depth);
+  } else if (opts.bossTier2) {
+    const t2DepthMap: Record<string, number> = {
+      baron: 5,
+      boss_zeppelin: 5,
+      arachne: 15,
+      boss_arachne: 15,
+      ignis: 25,
+      boss_ignis: 25,
+      purrdition: 35,
+      boss_purrdition: 35,
+    };
+    const depth = t2DepthMap[id] ?? 5;
+    stage = getEndlessDarkStageConfig(depth);
+    customLoadout = compileDarkLoadout(depth);
+  } else {
+    const actMap: Record<string, number> = {
+      baron: 1,
+      boss_zeppelin: 1,
+      arachne: 2,
+      boss_arachne: 2,
+      ignis: 3,
+      boss_ignis: 3,
+      purrdition: 4,
+      boss_purrdition: 4,
+    };
+    const actNum = actMap[id] ?? 1;
+    stage = getStageConfig(actNum, 4);
+    customLoadout = buildStageLoadout(stage, opts.gear);
+  }
+
+  const bossMetrics = {
+    invulnSec: 0,
+    staggerSec: 0,
+    sanctuaryZonesSeen: 0,
+    phasePeak: opts.bossPhase,
+    damageBySource: {} as Record<string, number>,
+  };
+
+  const rec = simulateStage(stage, opts, {
+    customLoadout,
+    startAtFinaleWave: true,
+    sandboxStartPhase: opts.bossPhase,
+    bossMetrics,
+  });
+
+  const dmgEntries = Object.entries(bossMetrics.damageBySource)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([src, amt]) => `${src}=${amt}`)
+    .join(', ');
+
+  console.log('\n=== Winghound Direct Boss Sandbox Validator ===');
+  console.log(
+    `Target: ${stage.finaleName} (${stage.code} · Lv ${stage.areaLevel}${stage.isTier2Boss ? ' · T2 Void' : ''}${stage.bossEvolutionTier ? ` · Form ${stage.bossEvolutionTier}` : ''}) | Start Phase ${opts.bossPhase} | Profile=${opts.profile}`
+  );
+  console.log(
+    `Result: ${rec.outcome.toUpperCase()} in ${rec.durationSec.toFixed(1)}s | Peak Phase=${bossMetrics.phasePeak} | Min HP=${rec.minHullPct}% | Hits=${rec.hitsTaken} | EffDPS=${rec.effectiveDps ?? 0}`
+  );
+  console.log(
+    `Setpieces: SanctuaryZones=${bossMetrics.sanctuaryZonesSeen} | Invuln=${bossMetrics.invulnSec.toFixed(2)}s | StaggerWindow=${bossMetrics.staggerSec.toFixed(2)}s`
+  );
+  console.log(`Damage Breakdown: ${dmgEntries || 'none (no-hit clear)'}`);
+}
+
 // ==================== MAIN HARNESS WITH INCREMENTAL CHECKPOINTING ====================
 
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
   const restoreRandom =
     opts.seed !== null ? installSeededRandom(opts.seed) : () => {};
+
+  if (opts.bossId) {
+    try {
+      runBossSandboxCli(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
 
   if (opts.mode === 'parity') {
     try {

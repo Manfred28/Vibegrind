@@ -21,6 +21,8 @@ export type EnemyArchetypeKind =
   | 'void_tuxedo'
   | 'eldritch_mawcat'
   | 'eldritch_ocular'
+  | 'void_mite'
+  | 'void_locust'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
@@ -209,6 +211,8 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   void_tuxedo: 106,
   eldritch_mawcat: 118,
   eldritch_ocular: 102,
+  void_mite: 19, // Fragile Depth 21+ swarm diver (~20% standard mob HP)
+  void_locust: 21, // Fragile Depth 21+ cross-screen swarm ribbon (~22% standard mob HP)
   treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
   boss_zeppelin: 1480, // Calibrated for Lv 10 Act 1 finale (~3,156 HP at 1-4)
   boss_arachne: 1750, // Calibrated for Lv 20 Act 2 finale (~8,667 HP at 2-4)
@@ -216,6 +220,14 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_purrdition: 2100, // Calibrated for Lv 40 Act 4 finale (~56,000 HP at 4-4)
   boss_nyx_void: 2260, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
 };
+
+/** Canonical trigger proc coefficient & global ICD throttling Noita trigger cascades on fragile swarm packs. */
+export const SWARM_TRIGGER_PROC_COEFF = 0.3;
+export const SWARM_TRIGGER_ICD_SEC = 0.08;
+
+export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
+  return kind === 'void_mite' || kind === 'void_locust';
+}
 
 /**
  * Continuous per-level HP escalation:
@@ -345,7 +357,7 @@ export function getEnemyArmorSpawnChance(
   isMiniboss: boolean,
   options?: EnemyArmorRollOptions
 ): number {
-  if (kind === 'treasure_cat') return 0;
+  if (kind === 'treasure_cat' || isSwarmEnemyKind(kind)) return 0;
   if (options?.forceArmor) return 1.0;
 
   const inferredAct =

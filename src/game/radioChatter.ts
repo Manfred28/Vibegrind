@@ -977,6 +977,13 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
         'Rift-step! Catch my shadow, hound!',
       ],
     },
+    lunar_cleave: {
+      first: 'Hugging the edge? My crescent blades carve every flank!',
+      repeats: [
+        'No safe corners beneath an eclipse sky!',
+        'Lunar flank-cleave—fly to the center if you dare!',
+      ],
+    },
   },
 };
 
