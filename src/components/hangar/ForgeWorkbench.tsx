@@ -32,6 +32,7 @@ import {
 import { CraftOrbIcon } from '../CraftOrbIcon';
 import { PowerCubeIcon } from '../defense/CubeGlyph';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { HANGAR_ASSETS, WORKSHOP_RARITY_TEXT } from './hangarAssets';
 import { ModuleIcon } from './ModuleIcon';
 import { WeaponIcon } from './WeaponIcon';
 
@@ -85,6 +86,7 @@ interface ForgeWorkbenchProps {
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
+  onForgeSuccess?: () => void;
 }
 
 function getDefaultCategoryForOrb(orbId: CraftOrbId, current: TargetCategory): TargetCategory {
@@ -140,6 +142,7 @@ export function ForgeWorkbench({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
+  onForgeSuccess,
 }: ForgeWorkbenchProps) {
   const totalOrbs = getTotalCraftOrbCount(craftOrbs);
 
@@ -162,6 +165,7 @@ export function ForgeWorkbench({
   const [confirmingDestructive, setConfirmingDestructive] = useState(false);
   const [feedback, setFeedback] = useState<ForgeFeedback | null>(null);
   const [forgeFlash, setForgeFlash] = useState(false);
+  const [anvilImgFailed, setAnvilImgFailed] = useState(false);
 
   const selectedMeta = CRAFT_ORB_META[selectedOrbId];
   const selectedOrbCount = craftOrbs[selectedOrbId] ?? 0;
@@ -469,6 +473,7 @@ export function ForgeWorkbench({
     setFeedback(result);
     if (result.ok) {
       setForgeFlash(true);
+      onForgeSuccess?.();
       if (showOrbTutorial && onDismissOrbTutorial) {
         onDismissOrbTutorial();
       }
@@ -570,18 +575,18 @@ export function ForgeWorkbench({
         </div>
       )}
 
-      {/* SECTION 1: 6-ORB SATCHEL */}
-      <section className="rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+      {/* SECTION 1: 6-ORB SATCHEL (clean open bar, no heavy outer box) */}
+      <section className="space-y-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
           <div className="flex items-baseline gap-2.5">
-            <h3 className="font-display text-sm sm:text-base font-bold text-[#F4EFE6]">
+            <h3 className="font-display text-sm sm:text-base font-bold text-[#FAF2E2]">
               Craft Orb Satchel
             </h3>
-            <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+            <span className="text-xs font-mono-tabular text-[#C7B79C]">
               {totalOrbs} banked
             </span>
           </div>
-          <span className="text-xs text-[#9AA5B8]">
+          <span className="text-xs text-[#C7B79C]">
             {totalOrbs === 0
               ? 'Earned from Endless Dark Bounty Contracts & rare Endless Dark Boss drops'
               : selectedMeta.shortRule}
@@ -598,29 +603,29 @@ export function ForgeWorkbench({
                 key={orbId}
                 type="button"
                 onClick={() => handleSelectOrb(orbId)}
-                className={`text-left px-2.5 py-2.5 rounded-lg border transition-all flex items-center gap-2.5 min-h-[58px] cursor-pointer ${
+                className={`text-left px-2.5 py-2 rounded-lg border transition-all flex items-center gap-2 min-h-[54px] cursor-pointer ${
                   isSelected
-                    ? `${meta.bgClass} ${meta.borderClass} ring-1 ring-[#D4A048]`
+                    ? 'bg-gradient-to-b from-[#2E2214] to-[#1A130B] border-[#F5C563] ring-1 ring-[#F5B041]/60 shadow-md'
                     : count > 0
-                      ? 'bg-[#151A28] border-[#2B3548] hover:border-[#D4A048]/60 hover:bg-[#1A2133]'
-                      : 'bg-[#10141F] border-[#1F2736] opacity-55 hover:opacity-80'
+                      ? 'bg-[#17120D]/90 border-[#6B512D]/65 hover:border-[#D4A048] hover:bg-[#201810]'
+                      : 'bg-[#110E0B]/75 border-[#3A2D1C]/50 opacity-55 hover:opacity-80'
                 }`}
               >
-                <CraftOrbIcon orbId={orbId} className="w-8 h-8 shrink-0" />
+                <CraftOrbIcon orbId={orbId} className="w-7 h-7 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
                     <span
                       className={`text-xs font-semibold truncate ${
-                        count > 0 || isSelected ? meta.textClass : 'text-[#9AA5B8]'
+                        count > 0 || isSelected ? meta.textClass : 'text-[#A89A84]'
                       }`}
                     >
                       {meta.name}
                     </span>
-                    <span className="font-mono-tabular text-xs font-bold text-[#F4EFE6] shrink-0">
+                    <span className="font-mono-tabular text-xs font-bold text-[#FAF2E2] shrink-0">
                       ×{count}
                     </span>
                   </div>
-                  <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
+                  <div className="text-[10.5px] text-[#A89A84] truncate mt-0.5">
                     {meta.scopeLabel}
                   </div>
                 </div>
@@ -658,12 +663,12 @@ export function ForgeWorkbench({
         )}
       </section>
 
-      {/* SECTION 2: 2-COLUMN WORKBENCH SPLIT (LEFT: TARGET PICKER | RIGHT: BEFORE -> AFTER ANVIL) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT COLUMN (7 cols): TARGET GEAR PICKER */}
+      {/* SECTION 2: 2-COLUMN WORKBENCH SPLIT (LEFT: TARGET PICKER | RIGHT: PAINTED FORGE ANVIL STAGE) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* LEFT COLUMN (6 cols): TARGET GEAR PICKER */}
         <section
           data-tutorial-target="forge-target-picker"
-          className="lg:col-span-7 rounded-lg bg-[#0E131D] border border-[#242C3C] p-3.5 sm:p-4 space-y-3"
+          className="lg:col-span-6 rounded-xl bg-[#140F0B]/88 border border-[#7E5D33]/45 p-3.5 sm:p-4 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1136,39 +1141,64 @@ export function ForgeWorkbench({
           )}
         </section>
 
-        {/* RIGHT COLUMN (5 cols): ANVIL BEFORE -> AFTER INSPECTOR & CONFIRM */}
+        {/* RIGHT COLUMN (6 cols): PAINTED DIESELPUNK FORGE HEARTH & BRASS ANVIL STAGE */}
         <section
-          className={`lg:col-span-5 rounded-lg bg-[#0E131D] border p-3.5 sm:p-4 space-y-3.5 transition-colors duration-200 ${
-            forgeFlash ? 'border-[#FDE047]' : 'border-[#242C3C]'
+          className={`lg:col-span-6 relative rounded-2xl bg-[#120C08] border overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.72)] transition-colors duration-200 flex flex-col justify-between min-h-[380px] ${
+            forgeFlash ? 'border-[#FDE047]' : 'border-[#B6853D]/65'
           }`}
         >
+          {/* Full-Bleed Painted Dieselpunk Forge Hearth & Riveted Brass Anvil */}
+          {!anvilImgFailed && (
+            <img
+              src={HANGAR_ASSETS.forgeAnvil}
+              alt="Dieselpunk brass anvil beside a glowing coal furnace hearth and hanging aviation workshop tools"
+              referrerPolicy="no-referrer"
+              onError={() => setAnvilImgFailed(true)}
+              className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-88"
+            />
+          )}
+          {/* Warm furnace glow breathing on left hearth */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 hangar-lamp-breath"
+            style={{
+              background:
+                'radial-gradient(ellipse at 18% 55%, rgba(251, 146, 60, 0.24), transparent 52%)',
+            }}
+          />
+          {/* Subtle top/bottom vignette keeping the coal hearth & brass anvil unmistakably visible */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0D0907]/82 via-[#120D09]/34 to-[#0B0A0C]/94"
+          />
+
+          <div className="relative z-10 p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-sm font-bold text-[#F4EFE6]">
-              2. Forge Anvil Preview
+            <h3 className="font-display text-sm sm:text-base font-bold text-[#FAF2E2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
+              2. Brass Anvil Forge
             </h3>
-            <span className="text-xs font-mono-tabular text-[#9AA5B8]">
+            <span className="text-xs font-mono-tabular text-[#F5C563] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
               {selectedMeta.name} · ×{selectedOrbCount}
             </span>
           </div>
 
           {!resolvedTarget ? (
-            <div className="px-4 py-8 rounded-lg bg-[#111622] border border-[#2A3448] text-center space-y-3">
+            <div className="my-auto py-10 px-4 text-center space-y-3">
               <div className="flex justify-center">
-                <CraftOrbIcon orbId={selectedOrbId} className="w-11 h-11" />
+                <div className="w-16 h-16 rounded-full wh-socket-well border-2 border-[#D4A048]/80 flex items-center justify-center shadow-[0_0_24px_rgba(245,176,65,0.32)]">
+                  <CraftOrbIcon orbId={selectedOrbId} className="w-10 h-10" />
+                </div>
               </div>
-              <div className="space-y-1.5 max-w-sm mx-auto">
-                <div className={`font-display text-sm font-bold ${selectedMeta.textClass}`}>
+              <div className="space-y-1 max-w-sm mx-auto">
+                <div className={`font-display text-base font-bold drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] ${selectedMeta.textClass}`}>
                   {selectedMeta.name}
                 </div>
-                <div className="text-sm font-semibold text-[#F7F1E5] leading-snug">
+                <div className="text-sm font-semibold text-[#FAF2E2] leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
                   {selectedMeta.shortRule}
                 </div>
-                <div className="text-[11px] font-mono-tabular text-[#CBD5E1]">
-                  Targets: {selectedMeta.scopeLabel}
+                <div className="text-[11px] font-mono-tabular text-[#DFD2BA] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+                  Targets: {selectedMeta.scopeLabel} · Pick an item on the left to set it on the anvil
                 </div>
-              </div>
-              <div className="pt-2 border-t border-[#1E2637] text-[11px] text-[#7D8AA0]">
-                Select an item on the left to inspect Before → After stats
               </div>
             </div>
           ) : (
@@ -1229,12 +1259,12 @@ export function ForgeWorkbench({
               {/* BEFORE -> AFTER SIDE-BY-SIDE CARDS */}
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-2 items-stretch">
                 {/* BEFORE CARD */}
-                <div className="rounded-lg bg-[#131926] border border-[#283347] p-3 space-y-1.5">
+                <div className="rounded-lg bg-[#110D0A]/84 border border-[#7E5D33]/45 p-3 space-y-1.5 backdrop-blur-[1px]">
                   <div className="text-[11px] font-semibold text-[#9AA5B8]">Before</div>
 
                   {resolvedTarget.kind === 'weapon' && (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.weapon.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.weapon.rarity]}`}>
                         {resolvedTarget.weapon.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
@@ -1248,7 +1278,7 @@ export function ForgeWorkbench({
 
                   {resolvedTarget.kind === 'locked_slot' && (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
                         {resolvedTarget.mod.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
@@ -1263,7 +1293,7 @@ export function ForgeWorkbench({
                   {(resolvedTarget.kind === 'open_slot' ||
                     resolvedTarget.kind === 'cargo_module') && (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
                         {resolvedTarget.mod.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
@@ -1283,7 +1313,7 @@ export function ForgeWorkbench({
                   {(resolvedTarget.kind === 'grid_cube' ||
                     resolvedTarget.kind === 'cargo_cube') && (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.cube.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.cube.rarity]}`}>
                         {resolvedTarget.cube.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
@@ -1313,10 +1343,10 @@ export function ForgeWorkbench({
 
                 {/* AFTER CARD */}
                 <div
-                  className={`rounded-lg border p-3 space-y-1.5 ${
+                  className={`rounded-lg border p-3 space-y-1.5 backdrop-blur-[1px] ${
                     currentValidation?.valid
-                      ? 'bg-[#14202C] border-[#D4A048]/65'
-                      : 'bg-[#111520] border-[#242C3C] opacity-70'
+                      ? 'bg-[#18120B]/88 border-[#D4A048]/65'
+                      : 'bg-[#110D0A]/82 border-[#4A3822]/45 opacity-75'
                   }`}
                 >
                   <div className="text-[11px] font-semibold text-[#FDE047]">After</div>
@@ -1327,7 +1357,7 @@ export function ForgeWorkbench({
                     </div>
                   ) : resolvedTarget.kind === 'weapon' ? (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.weapon.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.weapon.rarity]}`}>
                         {resolvedTarget.weapon.name}
                       </div>
                       <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
@@ -1350,7 +1380,7 @@ export function ForgeWorkbench({
                       resolvedTarget.kind === 'cargo_module') &&
                     selectedOrbId === 'reroll_mod' ? (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[resolvedTarget.mod.rarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
                         {resolvedTarget.mod.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
@@ -1362,7 +1392,7 @@ export function ForgeWorkbench({
                     </>
                   ) : moduleProjection ? (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[moduleProjection.nextRarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[moduleProjection.nextRarity]}`}>
                         {moduleProjection.basePreview.name}
                       </div>
                       <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
@@ -1372,13 +1402,13 @@ export function ForgeWorkbench({
                       <div className="text-[11px] text-[#F4EFE6] leading-snug">
                         {moduleProjection.basePreview.summary}
                       </div>
-                      <div className="text-[11px] text-sky-200/90 leading-snug">
+                      <div className="text-[11px] text-[#E6C792] leading-snug">
                         {moduleProjection.affixNote}
                       </div>
                     </>
                   ) : cubeProjection ? (
                     <>
-                      <div className={`text-xs font-semibold ${RARITY_META[cubeProjection.nextRarity].textClass}`}>
+                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[cubeProjection.nextRarity]}`}>
                         {cubeProjection.projectedCube.name}
                       </div>
                       <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
@@ -1406,7 +1436,7 @@ export function ForgeWorkbench({
                             })()
                           : null}
                       </div>
-                      <div className="text-[11px] text-teal-200 leading-snug">
+                      <div className="text-[11px] text-amber-200 leading-snug">
                         {cubeProjection.nextSynergy
                           ? `${cubeProjection.nextSynergy.name} (${cubeProjection.nextSynergy.bonusText})`
                           : 'Plain High-Output (+25% Base Stat)'}
@@ -1423,9 +1453,9 @@ export function ForgeWorkbench({
               {resolvedTarget.kind === 'grid_cube' &&
                 cubeProjection?.projectedGridProfile &&
                 currentValidation?.valid && (
-                  <div className="rounded-lg bg-[#111926] border border-teal-400/35 px-3 py-2.5 space-y-1.5">
+                  <div className="rounded-lg bg-[#140F0B]/88 border border-[#B6853D]/45 px-3 py-2.5 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold text-teal-200">
+                      <span className="font-semibold text-[#F6D58B]">
                         Live {formatGridCellLabel(resolvedTarget.cellIndex, defenseGrid.cols)} Impact
                       </span>
                       {cubeProjection.nextSynergy ? (
@@ -1491,7 +1521,7 @@ export function ForgeWorkbench({
                     <button
                       type="button"
                       onClick={executeForge}
-                      className="flex-1 min-h-[40px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                      className="wh-btn-crimson flex-1 min-h-[40px] px-4 py-2 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       {selectedOrbId === 'lock_upgrade_mod'
                         ? 'Confirm Permanent Seal'
@@ -1500,7 +1530,7 @@ export function ForgeWorkbench({
                     <button
                       type="button"
                       onClick={() => setConfirmingDestructive(false)}
-                      className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#1A2130] hover:bg-[#242D42] border border-[#333E54] text-xs font-semibold text-[#CBD5E1] cursor-pointer whitespace-nowrap"
+                      className="wh-btn-steel min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Cancel
                     </button>
@@ -1511,10 +1541,10 @@ export function ForgeWorkbench({
                   type="button"
                   disabled={!canExecuteForge}
                   onClick={executeForge}
-                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-lg text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap ${
                     canExecuteForge
-                      ? 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] cursor-pointer'
-                      : 'bg-[#1A2130] text-[#64748B] border border-[#273144] cursor-not-allowed'
+                      ? 'wh-btn-brass cursor-pointer'
+                      : 'bg-[#1A1A20]/90 text-[#736D65] border border-[#35302B] cursor-not-allowed'
                   }`}
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
@@ -1527,12 +1557,13 @@ export function ForgeWorkbench({
                           ? 'Rivet-Seal Slot (+4 iLvl)'
                           : selectedOrbId === 'remove_locked_mod'
                             ? 'Unrivet Slot'
-                            : `Apply ${selectedMeta.name}`}
+                            : `Strike with ${selectedMeta.name}`}
                   </span>
                 </button>
               )}
             </div>
           )}
+          </div>
         </section>
       </div>
     </div>

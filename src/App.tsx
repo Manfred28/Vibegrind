@@ -644,6 +644,21 @@ export default function App() {
             lastSortieDebrief={run.lastSortieDebrief}
             stageLootCount={loadout.stageLootLog.length}
             onDismissDebrief={run.dismissSortieDebrief}
+            muted={saved.muted}
+            musicMuted={saved.musicMuted}
+            autoAimEnabled={saved.autoAimEnabled}
+            radioChatterEnabled={saved.radioChatterEnabled}
+            sortieMode={run.sortieMode}
+            visualSettings={visualSettings}
+            showBulletVisibilityTip={showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+            onToggleMute={toggleMute}
+            onToggleMusicMute={toggleMusicMute}
+            onToggleAutoAim={toggleAutoAim}
+            onToggleRadioChatter={toggleRadioChatter}
+            onChangeSortieMode={run.setSortieMode}
+            onToggleProjectileOutlines={toggleProjectileOutlines}
+            onChangePlayerOpacity={changePlayerOpacity}
           />
         </div>
       )}
@@ -755,13 +770,6 @@ export default function App() {
           onAssignRelicSlot={loadout.assignRelicSlot}
           onUnequipRelicSlot={loadout.unequipRelicSlot}
           onQuickEquipRelic={loadout.quickEquipRelic}
-          visualSettings={visualSettings}
-          onToggleProjectileOutlines={toggleProjectileOutlines}
-          onChangePlayerOpacity={changePlayerOpacity}
-          autoAimEnabled={saved.autoAimEnabled}
-          onToggleAutoAim={toggleAutoAim}
-          radioChatterEnabled={saved.radioChatterEnabled}
-          onToggleRadioChatter={toggleRadioChatter}
           onClose={run.closeHangar}
           launchLabel={
             selectedStageHasBounty
@@ -777,8 +785,6 @@ export default function App() {
           onSkipOrdnanceTutorial={markTutorialCompleted}
           showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
-          showBulletVisibilityTip={showBulletVisibilityTip}
-          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           craftOrbs={loadout.craftOrbs}
           showOrbTutorial={showOrbTutorial}
           onDismissOrbTutorial={markOrbTutorialCompleted}

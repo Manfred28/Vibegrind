@@ -1,4 +1,5 @@
-import { Lock, Unlock } from 'lucide-react';
+import { Lock, Package, Unlock } from 'lucide-react';
+import { useState } from 'react';
 import { getModuleSalvageValue } from '../../game/bazaar';
 import { CRAFT_ORB_META, validateOrbOnModule } from '../../game/craftOrbs';
 import {
@@ -10,6 +11,11 @@ import {
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
+import {
+  HANGAR_ASSETS,
+  MODULE_KIND_RING_STYLES,
+  WORKSHOP_RARITY_TEXT,
+} from './hangarAssets';
 import {
   DragOrdnancePayload,
   formatModuleStatLines,
@@ -49,6 +55,8 @@ export function OrdnanceCargoPanel({
   onSetDragPayload,
   onHoverModule,
 }: OrdnanceCargoPanelProps) {
+  const [crateArtFailed, setCrateArtFailed] = useState(false);
+
   const filteredCargo =
     cargoFilter === 'all'
       ? cargo
@@ -59,27 +67,30 @@ export function OrdnanceCargoPanel({
   const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
 
   return (
-    <section className="pt-5 border-t border-[#222A3A]">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
+    <section className="space-y-2.5">
+      {/* Open Cargo Header & Filter Row (no outer wrapper box) */}
+      <div className="px-0.5 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
-          <ItemTypeIcon type="module" className="w-4 h-4" />
-          <h3 className="text-sm font-semibold text-[#F4EFE6]">Cargo</h3>
-          <span className="text-xs font-mono-tabular text-[#64748B]">
-            {cargo.length}
+          <Package className="w-4 h-4 text-[#D4A048]" />
+          <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#FAF2E2] tracking-wide drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            Ordnance Supply Crates
+          </h3>
+          <span className="text-xs font-mono-tabular text-[#C2AE8E]">
+            {cargo.length} crated
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0E131D] border border-[#252D3D] max-w-full">
+        <div className="flex flex-wrap items-center gap-1 max-w-full">
           {(['all', 'projectile', 'modifier', 'multicast', 'trigger'] as const).map(
             (f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => onChangeFilter(f)}
-                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 ${
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 border ${
                   cargoFilter === f
-                    ? 'bg-[#D4A048] text-[#0B111E]'
-                    : 'text-[#9AA5B8] hover:text-[#F4EFE6]'
+                    ? 'bg-gradient-to-b from-[#F0C872] to-[#C28D33] border-[#FAE1A4] text-[#160E05] shadow-sm'
+                    : 'bg-[#16110C]/85 border-[#5B4326]/65 text-[#C8B99F] hover:border-[#D4A048] hover:text-[#FAF2E2]'
                 }`}
               >
                 {f !== 'all' && (
@@ -96,17 +107,21 @@ export function OrdnanceCargoPanel({
         </div>
       </div>
 
+      {/* Individual Painted Wooden Supply Crates */}
       {filteredCargo.length === 0 ? (
-        <div className="py-6 text-center text-xs text-[#64748B] rounded-lg border border-dashed border-[#262F40]">
-          No banked modules yet. Clear stages to collect ordnance drops.
+        <div className="py-7 text-center text-xs text-[#A8987F] rounded-xl border border-dashed border-[#5B4429]/65 bg-[#120E0A]/65">
+          No crated modules here yet. Clear stages to haul back fresh ordnance drops.
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {filteredCargo.map((mod) => {
             const meta = RARITY_META[mod.rarity];
+            const kindStyle = MODULE_KIND_RING_STYLES[mod.kind];
             const isSelected = selectedCargoId === mod.id;
             const isTutorialTarget =
-              !readOnly && !isModuleOrbActive && tutorialHighlightModuleId === mod.id;
+              !readOnly &&
+              !isModuleOrbActive &&
+              tutorialHighlightModuleId === mod.id;
             const formatted = formatModuleStatLines(mod);
             const orbValidation =
               isModuleOrbActive && activeOrbId
@@ -117,7 +132,9 @@ export function OrdnanceCargoPanel({
             return (
               <div
                 key={mod.id}
-                data-tutorial-target={isTutorialTarget ? 'ordnance-tutorial-module' : undefined}
+                data-tutorial-target={
+                  isTutorialTarget ? 'ordnance-tutorial-module' : undefined
+                }
                 draggable={!readOnly && !isModuleOrbActive}
                 onDragStart={() =>
                   onSetDragPayload({ source: 'cargo', moduleId: mod.id })
@@ -131,120 +148,152 @@ export function OrdnanceCargoPanel({
                 }}
                 onMouseEnter={() => onHoverModule(mod)}
                 onMouseLeave={() => onHoverModule(null)}
-                className={`relative px-3 py-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-all ${
+                className={`group relative rounded-lg border-2 overflow-hidden flex flex-col justify-between transition-all shadow-[0_6px_14px_rgba(0,0,0,0.55)] ${
                   isModuleOrbActive
                     ? isValidOrbTarget && activeOrbMeta
-                      ? `${activeOrbMeta.bgClass} ${activeOrbMeta.borderClass} ring-2 ring-purple-300/70 cursor-pointer`
-                      : 'bg-[#111521] border-[#232B3C] opacity-40 cursor-not-allowed'
+                      ? `${activeOrbMeta.borderClass} ring-2 ring-purple-300/70 cursor-pointer`
+                      : 'border-[#2E241A] opacity-40 cursor-not-allowed'
                     : isTutorialTarget
-                      ? 'bg-sky-950/35 border-sky-400 ring-2 ring-sky-400/85 shadow-[0_0_16px_rgba(56,189,248,0.4)] cursor-pointer'
+                      ? 'border-[#FDE047] ring-2 ring-[#F5B041]/90 shadow-[0_0_16px_rgba(245,176,65,0.5)] cursor-pointer'
                       : isSelected
-                        ? 'bg-[#1F283A] border-[#F5B041] ring-1 ring-[#F5B041] cursor-pointer'
-                        : `bg-[#151B27] ${meta.borderClass} hover:border-[#F5B041]/80 cursor-pointer`
+                        ? 'border-[#FDE047] ring-1 ring-[#F5B041] -translate-y-0.5 cursor-pointer'
+                        : `${kindStyle.crateEdgeClass} hover:-translate-y-0.5 cursor-pointer`
                 } ${readOnly ? 'opacity-90' : ''}`}
               >
-                {isTutorialTarget && (
-                  <span className="pointer-events-none absolute -top-2.5 right-2.5 z-10 px-2 py-0.5 rounded bg-sky-400 text-[#07131E] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
-                    1. Click Module
-                  </span>
-                )}
-                {/* Two-row header: Line 1 = Full Name + Scrap; Line 2 = iLvl · Kind · Rarity */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <div className="shrink-0 mt-0.5">
-                      <ModuleIcon module={mod} size={28} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`text-[13px] sm:text-xs font-semibold leading-snug break-words ${
-                          mod.rarity === 'standard' ? 'text-[#F4EFE6]' : meta.textClass
-                        }`}
-                      >
-                        {mod.name}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
-                        <ItemLevelBadge level={mod.itemLevel} size="xs" />
-                        <span className={KIND_ACCENTS[mod.kind]}>
-                          {KIND_LABELS[mod.kind]}
-                        </span>
-                        <span aria-hidden="true" className="text-[#475569]">·</span>
-                        <span className={meta.textClass}>{meta.label}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {!readOnly && !isModuleOrbActive && (onToggleModuleLock || onScrapModule) && (
-                    <div className="shrink-0 flex items-center gap-1">
-                      {onToggleModuleLock && (
-                        <button
-                          type="button"
-                          aria-pressed={Boolean(mod.locked)}
-                          aria-label={
-                            mod.locked
-                              ? `Unlock ${mod.name} to allow salvage`
-                              : `Lock ${mod.name} to protect from salvage`
-                          }
-                          title={
-                            mod.locked
-                              ? 'Locked — protected from salvage (click to unlock)'
-                              : 'Lock to protect from salvage'
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleModuleLock(mod.id);
-                          }}
-                          className={`min-h-[28px] w-[28px] rounded border inline-flex items-center justify-center transition-colors cursor-pointer ${
-                            mod.locked
-                              ? 'bg-[#2C210F] border-[#F5B041]/80 text-[#FDE047] hover:bg-[#3A2B13]'
-                              : 'bg-[#121723] border-[#2C3549] text-[#64748B] hover:border-[#D4A048]/60 hover:text-[#E5C17B]'
-                          }`}
-                        >
-                          {mod.locked ? (
-                            <Lock className="w-3.5 h-3.5" />
-                          ) : (
-                            <Unlock className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      )}
-                      {onScrapModule && !mod.locked && (
-                        <button
-                          type="button"
-                          aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
-                          title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onHoverModule(null);
-                            onScrapModule(mod.id);
-                          }}
-                          className="min-h-[28px] px-2 py-1 rounded bg-[#1E1911] hover:bg-[#312512] border border-[#D4A048]/40 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
-                        >
-                          <BrassScripIcon size={11} />
-                          <span>+{getModuleSalvageValue(mod)}</span>
-                        </button>
-                      )}
-                    </div>
+                {/* Painted Wooden Ordnance Crate Front Elevation Art */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#23170D]">
+                  {!crateArtFailed && (
+                    <img
+                      src={HANGAR_ASSETS.crateOrdnance}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      onError={() => setCrateArtFailed(true)}
+                      className="w-full h-full object-cover object-center scale-[1.06] opacity-80 group-hover:opacity-92 transition-opacity"
+                    />
                   )}
+                  {/* Soft dark stencil scrim strictly over center wood plank for crisp text contrast */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-b from-[#170F08]/72 via-[#120C07]/76 to-[#0E0905]/86"
+                  />
                 </div>
 
-                {/* Always-visible full core & rolled bonus stats */}
-                <div className="space-y-0.5 pt-1.5 border-t border-[#222B3B]/80">
-                  <div className="text-[11px] font-mono-tabular text-[#CBD5E1] leading-snug">
-                    {formatted.coreLines.join(' · ')}
+                {/* Component-Type Colored Stencil Side Strip */}
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute left-0 top-2 bottom-2 w-[3.5px] rounded-r ${kindStyle.dotBgClass} opacity-90`}
+                />
+
+                {isTutorialTarget && (
+                  <span className="pointer-events-none absolute top-1 right-2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                    1. Click Crate
+                  </span>
+                )}
+
+                <div className="relative z-10 px-3.5 py-2.5 flex flex-col justify-between gap-2">
+                  {/* Header: Icon + Name + iLvl / Kind / Rarity + Lock/Salvage */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="shrink-0 mt-0.5">
+                        <ModuleIcon module={mod} size={28} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] sm:text-xs font-semibold leading-snug text-[#FAF2E2] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] break-words">
+                          {mod.name}
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
+                          <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                          <span className={`font-semibold ${KIND_ACCENTS[mod.kind]}`}>
+                            {KIND_LABELS[mod.kind]}
+                          </span>
+                          <span aria-hidden="true" className="text-[#78654C]">·</span>
+                          <span className={WORKSHOP_RARITY_TEXT[mod.rarity]}>
+                            {meta.label}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {!readOnly &&
+                      !isModuleOrbActive &&
+                      (onToggleModuleLock || onScrapModule) && (
+                        <div className="shrink-0 flex items-center gap-1">
+                          {onToggleModuleLock && (
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(mod.locked)}
+                              aria-label={
+                                mod.locked
+                                  ? `Unlock ${mod.name} to allow salvage`
+                                  : `Lock ${mod.name} to protect from salvage`
+                              }
+                              title={
+                                mod.locked
+                                  ? 'Locked — protected from salvage (click to unlock)'
+                                  : 'Lock to protect from salvage'
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleModuleLock(mod.id);
+                              }}
+                              className={`min-h-[26px] w-[26px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                mod.locked
+                                  ? 'bg-[#33230F]/95 border-[#F5B041]/85 text-[#FDE047]'
+                                  : 'bg-[#140F0B]/85 border-[#594429] text-[#A8967B] hover:border-[#D4A048] hover:text-[#F5C563]'
+                              }`}
+                            >
+                              {mod.locked ? (
+                                <Lock className="w-3 h-3" />
+                              ) : (
+                                <Unlock className="w-3 h-3" />
+                              )}
+                            </button>
+                          )}
+                          {onScrapModule && !mod.locked && (
+                            <button
+                              type="button"
+                              aria-label={`Salvage ${mod.name} for ${getModuleSalvageValue(mod)} Brass Scrip`}
+                              title={`Salvage for +${getModuleSalvageValue(mod)} Brass Scrip`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onHoverModule(null);
+                                onScrapModule(mod.id);
+                              }}
+                              className="min-h-[26px] px-1.5 py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                            >
+                              <BrassScripIcon size={10} />
+                              <span>+{getModuleSalvageValue(mod)}</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
-                  {formatted.bonusLines.length > 0 && (
-                    <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
-                      {formatted.bonusLines.join(' · ')}
+
+                  {/* Stenciled Stats on Crate Plank */}
+                  <div className="space-y-0.5 pt-1.5 border-t border-[#D4A048]/22">
+                    <div className="text-[11px] font-mono-tabular text-[#EAE0CE] leading-snug">
+                      {formatted.coreLines.join(' · ')}
                     </div>
-                  )}
-                  {orbValidation && activeOrbMeta && (
-                    <div
-                      className={`pt-1 text-[10.5px] font-mono-tabular font-semibold ${
-                        orbValidation.valid ? activeOrbMeta.textClass : 'text-[#94A3B8]'
-                      }`}
-                    >
-                      {orbValidation.valid ? orbValidation.preview : orbValidation.reason}
-                    </div>
-                  )}
+                    {formatted.bonusLines.length > 0 && (
+                      <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
+                        {formatted.bonusLines.join(' · ')}
+                      </div>
+                    )}
+                    {orbValidation && activeOrbMeta && (
+                      <div
+                        className={`pt-0.5 text-[10.5px] font-mono-tabular font-semibold ${
+                          orbValidation.valid
+                            ? activeOrbMeta.textClass
+                            : 'text-[#94A3B8]'
+                        }`}
+                      >
+                        {orbValidation.valid
+                          ? orbValidation.preview
+                          : orbValidation.reason}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             );

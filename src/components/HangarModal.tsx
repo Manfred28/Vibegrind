@@ -1,5 +1,5 @@
-import { ChevronDown, Hammer, Lock, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Hammer, Lock, MapPin, Rocket } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import { compileCastPlan } from '../game/chainCompiler';
 import { getTotalCraftOrbCount } from '../game/craftOrbs';
@@ -15,20 +15,24 @@ import {
   ModuleKind,
   PowerCubeItem,
   SortieMode,
-  VisualSettings,
   WeaponItem,
 } from '../game/types';
+import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
 import { BrassScripIcon } from './BrassScripIcon';
 import { DefenseBay } from './DefenseBay';
+import { BarnabyMechanicCorner } from './hangar/BarnabyMechanicCorner';
 import { ForgeWorkbench } from './hangar/ForgeWorkbench';
+import {
+  BarnabyHangarMood,
+  HANGAR_ASSETS,
+  pickBarnabyLine,
+} from './hangar/hangarAssets';
 import { DragOrdnancePayload } from './hangar/moduleFormatting';
 import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
 import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
 import { ItemTypeIcon } from './ItemTypeIcon';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
-import { VisualClarityControls } from './VisualClarityControls';
-import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
 
 interface HangarModalProps {
   mode: 'preflight' | 'mid_run_open' | 'mid_run_locked';
@@ -65,13 +69,6 @@ interface HangarModalProps {
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
-  visualSettings: VisualSettings;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
-  autoAimEnabled: boolean;
-  onToggleAutoAim: () => void;
-  radioChatterEnabled: boolean;
-  onToggleRadioChatter: () => void;
   onClose: () => void;
   launchLabel?: string;
   onLaunchSortie?: () => void;
@@ -79,8 +76,6 @@ interface HangarModalProps {
   onSkipOrdnanceTutorial?: () => void;
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
-  showBulletVisibilityTip?: boolean;
-  onDismissBulletVisibilityTip?: () => void;
   craftOrbs: CraftOrbInventory;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
@@ -109,9 +104,6 @@ interface HangarModalProps {
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
 }
-
-const PILOT_PORTRAIT_URL =
-  './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 
 export function HangarModal({
   mode,
@@ -147,13 +139,6 @@ export function HangarModal({
   onAssignRelicSlot,
   onUnequipRelicSlot,
   onQuickEquipRelic,
-  visualSettings,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
-  autoAimEnabled,
-  onToggleAutoAim,
-  radioChatterEnabled,
-  onToggleRadioChatter,
   onClose,
   launchLabel,
   onLaunchSortie,
@@ -161,8 +146,6 @@ export function HangarModal({
   onSkipOrdnanceTutorial,
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
-  showBulletVisibilityTip = false,
-  onDismissBulletVisibilityTip,
   craftOrbs,
   showOrbTutorial = false,
   onDismissOrbTutorial,
@@ -175,7 +158,11 @@ export function HangarModal({
   onApplyCraftOrbToCube,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
-  const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>('ordnance');
+  const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
+
+  const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>(
+    'ordnance'
+  );
   const [cargoFilter, setCargoFilter] = useState<'all' | ModuleKind>('all');
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedCargoId, setSelectedCargoId] = useState<string | null>(null);
@@ -183,11 +170,36 @@ export function HangarModal({
   const [pinnedInspectModule, setPinnedInspectModule] =
     useState<ModuleItem | null>(null);
   const [dragPayload, setDragPayload] = useState<DragOrdnancePayload>(null);
-  const [mobileSettingsOpen, setMobileSettingsOpen] = useState<boolean>(
-    showBulletVisibilityTip
+  const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(
+    null
   );
-  const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(null);
   const [defenseCubeSelected, setDefenseCubeSelected] = useState<boolean>(false);
+  const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
+
+  const [barnabyLine, setBarnabyLine] = useState<string>(() => {
+    if (readOnly) return pickBarnabyLine('locked');
+    if (decayedSlotCount > 0) return pickBarnabyLine('void_decay');
+    if (isMidStageHangar) return pickBarnabyLine('mid_stage');
+    return pickBarnabyLine('preflight');
+  });
+
+  const sayBarnaby = (mood: BarnabyHangarMood) => {
+    setBarnabyLine((prev) => pickBarnabyLine(mood, prev));
+  };
+
+  // Celebrate when player activates a new defense synergy!
+  const prevActiveSynergiesRef = useRef<number>(
+    defenseProfile.activeSynergyCount
+  );
+  useEffect(() => {
+    if (
+      activeBay === 'defense' &&
+      defenseProfile.activeSynergyCount > prevActiveSynergiesRef.current
+    ) {
+      sayBarnaby('defense_synergy');
+    }
+    prevActiveSynergiesRef.current = defenseProfile.activeSynergyCount;
+  }, [activeBay, defenseProfile.activeSynergyCount]);
 
   useEffect(() => {
     if (!inspectedWeaponId) return;
@@ -199,12 +211,26 @@ export function HangarModal({
     }
   }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
+  const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
+    setActiveBay(nextBay);
+    if (nextBay === 'defense') {
+      sayBarnaby('defense_bay');
+    } else if (nextBay === 'forge') {
+      sayBarnaby('forge_bay');
+    } else if (decayedSlotCount > 0) {
+      sayBarnaby('void_decay');
+    } else {
+      sayBarnaby(readOnly ? 'locked' : isMidStageHangar ? 'mid_stage' : 'preflight');
+    }
+  };
+
   const handleSelectWeapon = (weaponId: string) => {
     setInspectedWeaponId(null);
     setSelectedSlot(null);
     setSelectedCargoId(null);
     setPinnedInspectModule(null);
     onSelectWeapon(weaponId);
+    sayBarnaby('equip_weapon');
   };
 
   const handleInspectWeapon = (weaponId: string | null) => {
@@ -212,6 +238,11 @@ export function HangarModal({
     setSelectedSlot(null);
     setSelectedCargoId(null);
     setPinnedInspectModule(null);
+  };
+
+  const handleScrapWeapon = (weaponId: string) => {
+    onScrapWeapon(weaponId);
+    sayBarnaby('salvage');
   };
 
   const handleScrapModule = (moduleId: string) => {
@@ -222,6 +253,12 @@ export function HangarModal({
       setPinnedInspectModule(null);
     }
     onScrapModule(moduleId);
+    sayBarnaby('salvage');
+  };
+
+  const handleScrapCube = (cubeId: string) => {
+    onScrapCube(cubeId);
+    sayBarnaby('salvage');
   };
 
   const inspectedWeapon = useMemo(
@@ -250,14 +287,22 @@ export function HangarModal({
     };
   }, [cargo, equippedWeapon, inspectedWeapon, openSlots, weaponLoadouts]);
 
-  const activeBenchWeapon = inspectionPreview ? inspectionPreview.weapon : equippedWeapon;
-  const activeBenchOpenSlots = inspectionPreview ? inspectionPreview.openSlots : openSlots;
-  const activeBenchCastPlan = inspectionPreview ? inspectionPreview.castPlan : castPlan;
+  const activeBenchWeapon = inspectionPreview
+    ? inspectionPreview.weapon
+    : equippedWeapon;
+  const activeBenchOpenSlots = inspectionPreview
+    ? inspectionPreview.openSlots
+    : openSlots;
+  const activeBenchCastPlan = inspectionPreview
+    ? inspectionPreview.castPlan
+    : castPlan;
   const benchReadOnly = readOnly || Boolean(inspectionPreview);
 
   const handleSlotClick = (slotIndex: number) => {
     const slotted =
-      activeBenchWeapon.lockedSlots[slotIndex] ?? activeBenchOpenSlots[slotIndex] ?? null;
+      activeBenchWeapon.lockedSlots[slotIndex] ??
+      activeBenchOpenSlots[slotIndex] ??
+      null;
     setPinnedInspectModule(slotted);
 
     if (benchReadOnly) return;
@@ -271,6 +316,7 @@ export function HangarModal({
       onAssignSlot(slotIndex, selectedCargoId);
       setSelectedCargoId(null);
       setSelectedSlot(null);
+      sayBarnaby('slot_module');
       return;
     }
 
@@ -280,6 +326,7 @@ export function HangarModal({
       } else {
         onSwapSlots(selectedSlot, slotIndex);
         setSelectedSlot(null);
+        sayBarnaby('slot_module');
       }
       return;
     }
@@ -294,11 +341,13 @@ export function HangarModal({
       onAssignSlot(selectedSlot, mod.id);
       setSelectedSlot(null);
       setSelectedCargoId(null);
+      sayBarnaby('slot_module');
       return;
     }
     if (selectedCargoId === mod.id) {
       onQuickEquipModule(mod.id);
       setSelectedCargoId(null);
+      sayBarnaby('slot_module');
       return;
     }
     setSelectedCargoId(mod.id);
@@ -313,9 +362,11 @@ export function HangarModal({
     if (dragPayload.source === 'slot') {
       if (dragPayload.slotIndex !== targetSlot) {
         onSwapSlots(dragPayload.slotIndex, targetSlot);
+        sayBarnaby('slot_module');
       }
     } else {
       onAssignSlot(targetSlot, dragPayload.moduleId);
+      sayBarnaby('slot_module');
     }
     setDragPayload(null);
     setSelectedSlot(null);
@@ -327,7 +378,9 @@ export function HangarModal({
     (selectedCargoId
       ? cargo.find((m) => m.id === selectedCargoId) ?? null
       : selectedSlot !== null
-        ? (activeBenchWeapon.lockedSlots[selectedSlot] ?? activeBenchOpenSlots[selectedSlot] ?? null)
+        ? activeBenchWeapon.lockedSlots[selectedSlot] ??
+          activeBenchOpenSlots[selectedSlot] ??
+          null
         : pinnedInspectModule);
 
   const defenseCargoCount = cubeCargo.length;
@@ -350,7 +403,12 @@ export function HangarModal({
   // Interactive click-to-advance Ordnance tutorial target computation
   let tutorialHighlightModuleId: string | null = null;
   let tutorialHighlightSlotIndex: number | null = null;
-  if (showOrdnanceTutorial && !readOnly && activeBay === 'ordnance' && cargo.length > 0) {
+  if (
+    showOrdnanceTutorial &&
+    !readOnly &&
+    activeBay === 'ordnance' &&
+    cargo.length > 0
+  ) {
     if (!selectedCargoId) {
       const preferred =
         cargo.find((m) => m.triggerEvent === 'onKill') ??
@@ -366,11 +424,11 @@ export function HangarModal({
       }
     }
   }
-  const highlightDefenseTab = showDefenseTutorial && !readOnly && activeBay === 'ordnance';
+  const highlightDefenseTab =
+    showDefenseTutorial && !readOnly && activeBay === 'ordnance';
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
   const highlightForgeTab =
     showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
-  const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
 
   // Unified priority spotlight tutorial state inside Hangar
   const activeSpotlight = (() => {
@@ -381,8 +439,8 @@ export function HangarModal({
         return {
           targetSelector: '[data-tutorial-target="ordnance-tutorial-module"]',
           stepLabel: 'Ordnance Chain · Step 1 of 2',
-          title: 'Select a Module from Cargo',
-          body: 'Weapons fire slots left-to-right. Click the highlighted module below to pick it up so you can chain Rivet Bolt → On-Kill → Arc Spark.',
+          title: 'Select a Module from Cargo Crates',
+          body: 'Weapons fire round barrel sockets left-to-right. Click the highlighted crate module below to pick it up so you can chain Rivet Bolt → On-Kill → Arc Spark.',
           accent: 'sky' as const,
           onSkip: () => onSkipOrdnanceTutorial?.(),
         };
@@ -390,8 +448,8 @@ export function HangarModal({
       return {
         targetSelector: '[data-tutorial-target="ordnance-tutorial-slot"]',
         stepLabel: 'Ordnance Chain · Step 2 of 2',
-        title: 'Slot It into Your Chain',
-        body: 'Now click the highlighted open slot above to install the module into your left-to-right firing sequence.',
+        title: 'Seat It into a Round Barrel Socket',
+        body: 'Now click the highlighted open brass socket mounted on Barnaby’s gun to install the module into your left-to-right firing sequence.',
         accent: 'sky' as const,
         onSkip: () => onSkipOrdnanceTutorial?.(),
       };
@@ -401,9 +459,9 @@ export function HangarModal({
       if (activeBay !== 'defense') {
         return {
           targetSelector: '[data-tutorial-target="hangar-defense-tab"]',
-          stepLabel: 'Defense Grid · Step 1 of 3',
+          stepLabel: 'Defense Bulkhead · Step 1 of 3',
           title: 'Open the Defense Bay',
-          body: 'Click the highlighted Defense tab to socket your new Power Cubes and boost your Hull, Armor, Evasion, and Energy Shield.',
+          body: 'Click the highlighted Defense tab to bolt your new Power Cubes into the airframe bulkhead and boost Hull, Armor, Evasion, and Energy Shield.',
           accent: 'emerald' as const,
           onSkip: () => onSkipDefenseTutorial?.(),
         };
@@ -412,14 +470,14 @@ export function HangarModal({
         return {
           targetSelector: '[data-tutorial-target="defense-tutorial-active"]',
           stepLabel: defenseCubeSelected
-            ? 'Defense Grid · Step 3 of 3'
-            : 'Defense Grid · Step 2 of 3',
+            ? 'Defense Bulkhead · Step 3 of 3'
+            : 'Defense Bulkhead · Step 2 of 3',
           title: defenseCubeSelected
-            ? 'Place Cube on the Grid'
+            ? 'Bolt Cube into the Bulkhead'
             : 'Pick a Power Cube',
           body: defenseCubeSelected
-            ? 'Click the highlighted grid cell to socket your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
-            : 'Click the highlighted Power Cube below. Synergy cubes unlock bonus stats when placed in their preferred grid positions.',
+            ? 'Click the highlighted bulkhead cell to install your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
+            : 'Click the highlighted Power Cube crate below. Synergy cubes unlock bonus stats when placed in their preferred bulkhead positions.',
           accent: 'emerald' as const,
           onSkip: () => onSkipDefenseTutorial?.(),
         };
@@ -472,51 +530,72 @@ export function HangarModal({
     return null;
   })();
 
+  const baySubtitle =
+    activeBay === 'ordnance'
+      ? 'Ordnance & Barrel Rigging'
+      : activeBay === 'defense'
+        ? 'Airframe Bulkhead Bay'
+        : 'Brass Anvil & Forge Corner';
+
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/86 p-0 sm:p-6"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#06080E]/88 p-0 sm:p-5 select-none"
       role="dialog"
       aria-modal="true"
-      aria-label="Hangar Loadout"
+      aria-label="Hangar Workshop"
     >
-      <div className="w-full h-full sm:h-auto max-w-[1120px] sm:max-h-[92vh] flex flex-col rounded-none sm:rounded-xl bg-[#121722] border-0 sm:border border-[#D4A048]/40 shadow-2xl shadow-black/75 overflow-hidden">
-        {/* TOP HEADER */}
-        <div className="shrink-0 px-3 sm:px-6 py-2.5 sm:py-3.5 border-b border-[#242C3C] bg-[#0E131D] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-          {/* Row 1 on mobile (Left cluster on desktop): Portrait + Title + (Mobile-only Scrip & Primary CTA) */}
+      <div className="relative w-full h-full sm:h-auto max-w-[1160px] sm:max-h-[94vh] flex flex-col rounded-none sm:rounded-2xl bg-[#110D0A] border-0 sm:border-2 border-[#C7923E]/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden">
+        {/* PAINTED 1930s AVIATION HANGAR INTERIOR BACKDROP */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {!backdropFailed && (
+            <img
+              src={HANGAR_ASSETS.workshopBackdrop}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              onError={() => setBackdropFailed(true)}
+              className="w-full h-full object-cover object-center scale-[1.06] opacity-34"
+            />
+          )}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-[#110D09]/88 via-[#110D0A]/80 to-[#0B0C11]/94"
+          />
+          {/* Subtle warm tungsten lamp wash from top */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 hangar-lamp-breath"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 0%, rgba(245, 176, 65, 0.16), transparent 55%)',
+            }}
+          />
+        </div>
+
+        {/* TOP RIVETED WORKSHOP HEADER BAR */}
+        <header className="relative z-10 shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 border-b-2 border-[#7E5B2B]/55 bg-gradient-to-b from-[#1F170F]/95 to-[#140F0B]/95 shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+          {/* Row 1 on mobile (Left cluster on desktop) */}
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden border border-[#D4A048]/50 bg-[#1D2432] shrink-0">
-                <img
-                  src={PILOT_PORTRAIT_URL}
-                  alt="Barnaby"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover scale-110"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
-                />
-              </div>
-              <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
-                <h2 className="font-display text-base sm:text-xl font-bold text-[#F4EFE6] leading-tight">
-                  Hangar
-                </h2>
-                <span className="text-[11px] sm:text-xs text-[#9AA5B8] truncate">
-                  {mode === 'preflight'
-                    ? 'Campaign Base'
-                    : mode === 'mid_run_locked'
-                      ? 'Locked in Flight'
-                      : isMidStageHangar
-                        ? 'Mid-Stage Bench'
-                        : 'Post-Stage Refit'}
-                </span>
-              </div>
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+                Winghound Hangar
+              </h2>
+              <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] truncate">
+                {mode === 'preflight'
+                  ? 'Campaign Base'
+                  : mode === 'mid_run_locked'
+                    ? 'Locked in Flight'
+                    : isMidStageHangar
+                      ? 'Mid-Stage Pit Stop'
+                      : 'Post-Stage Refit'}
+              </span>
             </div>
 
-            {/* Mobile-only right controls on Row 1: Scrip + Primary Action */}
+            {/* Mobile-only right controls on Row 1 */}
             <div className="flex sm:hidden items-center gap-1.5 shrink-0">
               <div
                 title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-                className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 flex items-center gap-1 text-xs font-mono-tabular font-semibold text-[#FDE047]"
+                className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 flex items-center gap-1 text-xs font-mono-tabular font-bold text-[#FDE047]"
               >
                 <BrassScripIcon size={13} />
                 <span>{brassScrip.toLocaleString()}</span>
@@ -526,15 +605,16 @@ export function HangarModal({
                 <button
                   type="button"
                   onClick={onLaunchSortie}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="wh-btn-brass min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
                 >
-                  {launchLabel ?? 'Launch'}
+                  <Rocket className="w-3.5 h-3.5" />
+                  <span>{launchLabel ?? 'Launch'}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="wh-btn-brass min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   {isMidStageHangar ? 'Resume' : 'Done'}
                 </button>
@@ -542,24 +622,26 @@ export function HangarModal({
             </div>
           </div>
 
-          {/* Row 2 on mobile (Right cluster on desktop): Desktop Scrip, Weapons/Defense Switch, Back to Map, Mobile Settings Toggle, Desktop CTA */}
+          {/* Row 2 on mobile (Right cluster on desktop) */}
           <div className="flex items-center justify-between sm:justify-end flex-wrap gap-2 sm:gap-2.5">
+            {/* Desktop Brass Scrip Purse */}
             <div
               title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-              className="hidden sm:flex min-h-[38px] px-3 py-1 rounded-lg bg-[#0A0E17] border border-[#D4A048]/45 items-center gap-1.5 text-xs font-mono-tabular font-semibold text-[#FDE047]"
+              className="hidden sm:flex min-h-[40px] px-3 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#FDE047]"
             >
               <BrassScripIcon size={15} />
               <span>{brassScrip.toLocaleString()}</span>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142] flex-1 sm:flex-none">
+            {/* Bolted Brass Bay Selector Switch */}
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0C0907]/95 border border-[#6E5027]/65 shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] flex-1 sm:flex-none">
               <button
                 type="button"
-                onClick={() => setActiveBay('ordnance')}
-                className={`flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                onClick={() => handleSwitchBay('ordnance')}
+                className={`flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'ordnance'
-                    ? 'bg-[#D4A048] text-[#0B111E]'
-                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
+                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
                 }`}
               >
                 <ItemTypeIcon
@@ -572,13 +654,13 @@ export function HangarModal({
               <button
                 type="button"
                 data-tutorial-target="hangar-defense-tab"
-                onClick={() => setActiveBay('defense')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                onClick={() => handleSwitchBay('defense')}
+                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
-                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : highlightDefenseTab
-                      ? 'bg-emerald-950/60 text-emerald-200 border border-emerald-400 ring-2 ring-emerald-400/80 shadow-[0_0_14px_rgba(52,211,153,0.45)]'
-                      : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                      ? 'bg-emerald-950/75 text-emerald-200 border border-emerald-400 ring-2 ring-emerald-400/80 shadow-[0_0_14px_rgba(52,211,153,0.45)]'
+                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
                 }`}
               >
                 {highlightDefenseTab && (
@@ -595,7 +677,9 @@ export function HangarModal({
                 {defenseCargoCount > 0 && (
                   <span
                     className={`text-[10px] font-mono-tabular ${
-                      activeBay === 'defense' ? 'text-[#0B111E]/80' : 'text-emerald-300'
+                      activeBay === 'defense'
+                        ? 'text-[#160E05]/80'
+                        : 'text-emerald-300'
                     }`}
                   >
                     ({defenseCargoCount})
@@ -605,13 +689,13 @@ export function HangarModal({
               <button
                 type="button"
                 data-tutorial-target="hangar-forge-tab"
-                onClick={() => setActiveBay('forge')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                onClick={() => handleSwitchBay('forge')}
+                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'forge'
-                    ? 'bg-[#D4A048] text-[#0B111E]'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : highlightForgeTab
-                      ? 'bg-purple-950/60 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
-                      : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                      ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
+                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
                 }`}
               >
                 <Hammer className="w-3.5 h-3.5 shrink-0" />
@@ -619,7 +703,9 @@ export function HangarModal({
                 {totalCraftOrbs > 0 && (
                   <span
                     className={`text-[10px] font-mono-tabular ${
-                      activeBay === 'forge' ? 'text-[#0B111E]/80' : 'text-purple-300'
+                      activeBay === 'forge'
+                        ? 'text-[#160E05]/80'
+                        : 'text-purple-300'
                     }`}
                   >
                     ({totalCraftOrbs})
@@ -632,62 +718,52 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-[#1A2130] hover:bg-[#232C40] border border-[#333E54] text-xs sm:text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+                className="wh-btn-steel min-h-[40px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                Map
-                <span className="hidden sm:inline"> · Back</span>
+                <MapPin className="w-3.5 h-3.5 text-[#D4A048]" />
+                <span>Chart</span>
               </button>
             )}
 
-            {/* Mobile-only compact Flight Controls drawer toggle (keeps bottom chrome collapsed by default) */}
-            <button
-              type="button"
-              aria-expanded={mobileSettingsOpen}
-              aria-label="Toggle Flight & Visual Settings"
-              onClick={() => setMobileSettingsOpen((prev) => !prev)}
-              className={`md:hidden min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                mobileSettingsOpen || showBulletVisibilityTip
-                  ? 'bg-cyan-950/60 border-cyan-400/70 text-cyan-200'
-                  : 'bg-[#1A2130] border-[#333E54] text-[#CBD5E1]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${
-                  mobileSettingsOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {/* Desktop-only Primary CTA */}
+            {/* Desktop Primary CTA */}
             {mode === 'preflight' && onLaunchSortie ? (
               <button
                 type="button"
                 onClick={onLaunchSortie}
-                className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[40px] px-5 py-2 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap"
               >
-                {launchLabel ?? 'Launch'}
+                <Rocket className="w-4 h-4" />
+                <span>{launchLabel ?? 'Launch'}</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={onClose}
-                className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass hidden sm:inline-flex items-center justify-center min-h-[40px] px-5 py-2 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap"
               >
-                {isMidStageHangar ? 'Resume' : 'Done'}
+                {isMidStageHangar ? 'Resume Flight' : 'Done'}
               </button>
             )}
           </div>
-        </div>
+        </header>
 
-        {/* MAIN BODY */}
-        <div className="flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-5 space-y-4 sm:space-y-6">
+        {/* MAIN WORKSHOP FLOOR */}
+        <div className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4">
           {readOnly && (
-            <div className="px-3.5 py-2 rounded-lg bg-[#1A202E] border border-[#D4A048]/35 text-xs text-[#CBD5E1] flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#D4A048] shrink-0" />
-              <span>Loadout locked in flight — collected drops are kept in Cargo.</span>
+            <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
+              <span>
+                Loadout locked in flight — collected drops stay safe in your cargo crates until return.
+              </span>
             </div>
           )}
+
+          {/* BARNABY MECHANIC WORKSHOP PRESENCE */}
+          <BarnabyMechanicCorner
+            line={barnabyLine}
+            bayLabel={baySubtitle}
+            onPoke={() => sayBarnaby('poke')}
+          />
 
           {activeBay === 'forge' ? (
             <ForgeWorkbench
@@ -708,26 +784,28 @@ export function HangarModal({
               onApplyCraftOrbToModule={onApplyCraftOrbToModule}
               onApplyCraftOrbLockUpgrade={onApplyCraftOrbLockUpgrade}
               onApplyCraftOrbToCube={onApplyCraftOrbToCube}
+              onForgeSuccess={() => sayBarnaby('forge_strike')}
             />
           ) : activeBay === 'defense' ? (
             <>
               {showDefenseTutorial && (
-                <div className="px-3.5 py-2.5 rounded-lg bg-[#0F1B24] border border-emerald-400/45 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#0F1E24]/95 border border-emerald-400/50 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
                   <div className="min-w-0">
                     <span className="font-semibold text-emerald-300 mr-1.5">
-                      Defense Grid Tip:
+                      Bulkhead Tip:
                     </span>
                     <span>
-                      Try placing <strong className="text-[#F4EFE6]">Bulkhead Core</strong> in the{' '}
-                      <strong className="text-amber-300">center cell</strong> and{' '}
-                      <strong className="text-[#F4EFE6]">Riveted Seam</strong> directly beside it to trigger both slot bonuses at once — Plain (+25%) cubes work in any cell.
+                      Try bolting{' '}
+                      <strong className="text-[#F4EFE6]">Bulkhead Core</strong> in the{' '}
+                      <strong className="text-amber-300">center bay</strong> and{' '}
+                      <strong className="text-[#F4EFE6]">Riveted Seam</strong> directly beside it to trigger both synergies at once — Plain (+25%) cubes work in any bay.
                     </span>
                   </div>
                   {onSkipDefenseTutorial && (
                     <button
                       type="button"
                       onClick={onSkipDefenseTutorial}
-                      className="shrink-0 px-2.5 py-1 rounded bg-[#1A2633] hover:bg-[#233446] border border-emerald-400/40 text-[11px] font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+                      className="wh-btn-steel shrink-0 px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Got it
                     </button>
@@ -748,7 +826,7 @@ export function HangarModal({
                 onUnequipCubeCell={onUnequipCubeCell}
                 onQuickEquipCube={onQuickEquipCube}
                 onToggleCubeLock={onToggleCubeLock}
-                onScrapCube={onScrapCube}
+                onScrapCube={handleScrapCube}
                 onAssignRelicSlot={onAssignRelicSlot}
                 onUnequipRelicSlot={onUnequipRelicSlot}
                 onQuickEquipRelic={onQuickEquipRelic}
@@ -759,7 +837,7 @@ export function HangarModal({
           ) : (
             <>
               {showOrdnanceTutorial && cargo.length > 0 && (
-                <div className="px-3.5 py-2.5 rounded-lg bg-[#0F1926] border border-sky-400/45 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#0F1B2B]/95 border border-sky-400/50 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-2.5">
                   <div className="min-w-0">
                     <span className="font-semibold text-sky-300 mr-1.5">
                       Chain Briefing:
@@ -767,13 +845,23 @@ export function HangarModal({
                     <span>
                       {selectedCargoId ? (
                         <>
-                          Now click the <strong className="text-sky-200">highlighted slot</strong> above to equip it into your left-to-right chain!
+                          Now click the{' '}
+                          <strong className="text-sky-200">
+                            highlighted round barrel socket
+                          </strong>{' '}
+                          above to seat it into your left-to-right firing chain!
                         </>
                       ) : (
                         <>
-                          Slots fire left-to-right! Click the{' '}
-                          <strong className="text-sky-200">highlighted module</strong> below to start chaining{' '}
-                          <strong className="text-[#F4EFE6]">Rivet Bolt → On-Kill → Arc Spark</strong>.
+                          Barrel sockets fire left-to-right! Click the{' '}
+                          <strong className="text-sky-200">
+                            highlighted crate module
+                          </strong>{' '}
+                          below to start chaining{' '}
+                          <strong className="text-[#F4EFE6]">
+                            Rivet Bolt → On-Kill → Arc Spark
+                          </strong>
+                          .
                         </>
                       )}
                     </span>
@@ -782,7 +870,7 @@ export function HangarModal({
                     <button
                       type="button"
                       onClick={onSkipOrdnanceTutorial}
-                      className="shrink-0 px-2.5 py-1 rounded bg-[#1A2538] hover:bg-[#24334C] border border-sky-400/40 text-[11px] font-semibold text-sky-200 cursor-pointer whitespace-nowrap"
+                      className="wh-btn-steel shrink-0 px-3 py-1 rounded-md text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                     >
                       Got it
                     </button>
@@ -790,6 +878,7 @@ export function HangarModal({
                 </div>
               )}
 
+              {/* TOP: ARMORY WEAPON SHELVES */}
               <WeaponChassisRack
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}
@@ -800,9 +889,10 @@ export function HangarModal({
                 onEquipWeapon={handleSelectWeapon}
                 onApplyOrbToWeapon={() => {}}
                 onToggleWeaponLock={onToggleWeaponLock}
-                onScrapWeapon={onScrapWeapon}
+                onScrapWeapon={handleScrapWeapon}
               />
 
+              {/* MIDDLE: BIPLANE MOUNTED WEAPON WITH ROUND ORDNANCE SOCKETS */}
               <OrdnanceChainBench
                 equippedWeapon={activeBenchWeapon}
                 openSlots={activeBenchOpenSlots}
@@ -829,7 +919,10 @@ export function HangarModal({
                 onApplyOrbToSlot={() => {}}
                 onDropOnSlot={handleDropOnSlot}
                 onSetDragPayload={setDragPayload}
-                onQuickEquipModule={onQuickEquipModule}
+                onQuickEquipModule={(modId) => {
+                  onQuickEquipModule(modId);
+                  sayBarnaby('slot_module');
+                }}
                 onUnequipSlot={onUnequipSlot}
                 onClearSelection={() => {
                   setSelectedSlot(null);
@@ -837,9 +930,10 @@ export function HangarModal({
                   setPinnedInspectModule(null);
                 }}
                 onHoverModule={setHoveredModule}
-                onJumpToForge={() => setActiveBay('forge')}
+                onJumpToForge={() => handleSwitchBay('forge')}
               />
 
+              {/* BOTTOM: STENCILED WOODEN CARGO CRATES */}
               <OrdnanceCargoPanel
                 cargo={cargo}
                 cargoFilter={cargoFilter}
@@ -857,81 +951,6 @@ export function HangarModal({
               />
             </>
           )}
-        </div>
-
-        {/* COMPACT FLIGHT & VISUAL SETTINGS FOOTER (Collapsible on < md to protect mobile scroll height) */}
-        <div
-          className={`${
-            mobileSettingsOpen ? 'flex' : 'hidden md:flex'
-          } shrink-0 px-3.5 sm:px-6 py-2.5 border-t border-[#242C3C] bg-[#0E131D] flex-wrap items-center justify-between gap-x-6 gap-y-2.5`}
-        >
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {/* Auto-Aim (Q) Toggle */}
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={autoAimEnabled}
-                aria-label="Toggle predictive Auto-Aim"
-                onClick={onToggleAutoAim}
-                className={`relative inline-flex items-center shrink-0 w-10 h-5 rounded-full border transition-colors cursor-pointer ${
-                  autoAimEnabled
-                    ? 'bg-[#D4A048]/35 border-[#F5B041]/80'
-                    : 'bg-[#1D2432] border-[#384357]'
-                }`}
-              >
-                <span
-                  className={`inline-block w-3.5 h-3.5 rounded-full transition-transform ${
-                    autoAimEnabled
-                      ? 'translate-x-5 bg-[#F5B041]'
-                      : 'translate-x-0.5 bg-[#9AA5B8]'
-                  }`}
-                />
-              </button>
-              <span className="text-xs font-semibold text-[#F4EFE6] whitespace-nowrap">
-                Auto-Aim <span className="text-[11px] font-mono-tabular font-normal text-[#9AA5B8]">(Q)</span>
-              </span>
-            </div>
-
-            {/* Radio Chatter Toggle */}
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={radioChatterEnabled}
-                aria-label="Toggle cockpit radio chatter"
-                onClick={onToggleRadioChatter}
-                className={`relative inline-flex items-center shrink-0 w-10 h-5 rounded-full border transition-colors cursor-pointer ${
-                  radioChatterEnabled
-                    ? 'bg-emerald-500/35 border-emerald-400/80'
-                    : 'bg-[#1D2432] border-[#384357]'
-                }`}
-              >
-                <span
-                  className={`inline-block w-3.5 h-3.5 rounded-full transition-transform ${
-                    radioChatterEnabled
-                      ? 'translate-x-5 bg-emerald-300'
-                      : 'translate-x-0.5 bg-[#9AA5B8]'
-                  }`}
-                />
-              </button>
-              <span className="text-xs font-semibold text-[#F4EFE6] whitespace-nowrap">
-                Radio Chatter
-              </span>
-            </div>
-          </div>
-
-          <div className="flex-1 min-w-[220px] sm:min-w-[260px]">
-            <VisualClarityControls
-              settings={visualSettings}
-              onToggleOutlines={onToggleProjectileOutlines}
-              onChangeOpacity={onChangePlayerOpacity}
-              layout="inline"
-              idPrefix="hangar"
-              highlightOpacitySlider={showBulletVisibilityTip}
-              onDismissOpacityHighlight={onDismissBulletVisibilityTip}
-            />
-          </div>
         </div>
       </div>
 

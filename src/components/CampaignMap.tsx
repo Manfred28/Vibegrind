@@ -1,17 +1,11 @@
 import {
   ArrowLeft,
   ArrowRight,
-  Bug,
   CheckCircle2,
   Compass,
-  Crosshair,
-  Download,
   PackageCheck,
-  RotateCcw,
+  Settings,
   ShieldAlert,
-  Sliders,
-  Sparkles,
-  Trash2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -19,16 +13,13 @@ import { useState } from 'react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
-  MAX_ACTIVE_BOUNTIES,
 } from '../game/bounties';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import type { SortieDebriefBanner } from '../hooks/useWinghoundEngine';
 import {
   getActConfig,
-  getEndlessDarkStageConfig,
   getEndlessDarkStratum,
   getStageById,
-  getStageConfig,
   StageConfig,
 } from '../game/campaign';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
@@ -38,14 +29,16 @@ import {
   BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
+  SortieMode,
+  VisualSettings,
   WeaponItem,
 } from '../game/types';
-import { AdminTelemetryPanel } from './AdminTelemetryPanel';
 import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
+import { SettingsModal } from './SettingsModal';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 const DEV_HOVER_STORAGE_KEY = 'winghound_dev_hover_info_v1';
@@ -115,6 +108,22 @@ interface CampaignMapProps {
   lastSortieDebrief?: SortieDebriefBanner | null;
   stageLootCount?: number;
   onDismissDebrief?: () => void;
+  // Player Settings (opened via Map Settings modal)
+  muted: boolean;
+  musicMuted: boolean;
+  autoAimEnabled: boolean;
+  radioChatterEnabled: boolean;
+  sortieMode: SortieMode;
+  visualSettings: VisualSettings;
+  showBulletVisibilityTip?: boolean;
+  onDismissBulletVisibilityTip?: () => void;
+  onToggleMute: () => void;
+  onToggleMusicMute: () => void;
+  onToggleAutoAim: () => void;
+  onToggleRadioChatter: () => void;
+  onChangeSortieMode: (mode: SortieMode) => void;
+  onToggleProjectileOutlines: () => void;
+  onChangePlayerOpacity: (opacity: number) => void;
 }
 
 export function CampaignMap({
@@ -162,13 +171,24 @@ export function CampaignMap({
   lastSortieDebrief = null,
   stageLootCount = 0,
   onDismissDebrief,
+  muted,
+  musicMuted,
+  autoAimEnabled,
+  radioChatterEnabled,
+  sortieMode,
+  visualSettings,
+  showBulletVisibilityTip = false,
+  onDismissBulletVisibilityTip,
+  onToggleMute,
+  onToggleMusicMute,
+  onToggleAutoAim,
+  onToggleRadioChatter,
+  onChangeSortieMode,
+  onToggleProjectileOutlines,
+  onChangePlayerOpacity,
 }: CampaignMapProps) {
-  const [showTools, setShowTools] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
-  const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
-  const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
   const [focusStageRequest, setFocusStageRequest] = useState<{
     stageId: string;
     nonce: number;
@@ -227,16 +247,6 @@ export function CampaignMap({
       }
       return next;
     });
-  };
-
-  const handleResetClick = () => {
-    if (!confirmReset) {
-      setConfirmReset(true);
-      return;
-    }
-    setConfirmReset(false);
-    setShowTools(false);
-    onResetCampaign();
   };
 
   return (
@@ -299,7 +309,7 @@ export function CampaignMap({
               type="button"
               onClick={onReturnTitle}
               aria-label="Back to Title Screen"
-              className="flex items-center justify-center w-11 h-11 rounded-lg bg-[#141A26] border border-[#2A3448] hover:border-[#D4A048] text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer shrink-0"
+              className="wh-btn-steel flex items-center justify-center w-11 h-11 rounded-lg text-[#E2E8F0] hover:text-[#FFF8E7] cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
@@ -329,7 +339,7 @@ export function CampaignMap({
           <div className="flex flex-wrap items-center gap-2">
             <div
               title="Brass Scrip — spend at the Gilded Baron Bazaar"
-              className="min-h-[44px] px-3 py-2 rounded-lg bg-[#131924] border border-[#D4A048]/45 flex items-center gap-1.5 text-xs sm:text-sm font-mono-tabular font-semibold text-[#FDE047] whitespace-nowrap"
+              className="min-h-[44px] px-3 py-2 rounded-lg bg-[#16120D]/90 border border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(255,232,163,0.16)] flex items-center gap-1.5 text-xs sm:text-sm font-mono-tabular font-semibold text-[#FDE047] whitespace-nowrap"
             >
               <BrassScripIcon size={16} />
               <span>{brassScrip.toLocaleString()}</span>
@@ -338,419 +348,45 @@ export function CampaignMap({
             <button
               type="button"
               onClick={onOpenHangar}
-              className="min-h-[44px] px-4 py-2 rounded-lg bg-[#151C2A] hover:bg-[#1C2538] border border-[#D4A048]/55 hover:border-[#F5B041] text-sm font-semibold text-[#F4EFE6] flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="wh-btn-brass min-h-[44px] px-4 py-2 rounded-lg text-sm font-display font-bold tracking-wide flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <Wrench className="w-4 h-4 text-[#D4A048]" />
+              <Wrench className="w-4 h-4 text-[#231405]" />
               <span>Hangar</span>
               {totalUnstashedCargo > 0 && (
-                <span className="text-xs font-mono-tabular text-emerald-300">
-                  ({totalUnstashedCargo})
+                <span className="px-1.5 py-0.5 rounded bg-[#1F1306]/25 border border-[#3B2309]/40 text-[11px] font-mono-tabular font-bold text-[#1A1005]">
+                  {totalUnstashedCargo}
                 </span>
               )}
             </button>
 
             <button
               type="button"
-              disabled={playtestRecordCount === 0}
-              onClick={onExportPlaytestMd}
-              title={
-                playtestRecordCount > 0
-                  ? `Export ${playtestRecordCount} logged stage run(s) as Markdown`
-                  : 'Complete a stage to export run stats'
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#131924] hover:bg-[#1B2435] disabled:opacity-45 disabled:cursor-not-allowed border border-[#2A3448] hover:border-emerald-400/75 text-xs font-semibold text-[#CBD5E1] hover:text-[#F4EFE6] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Export Stats</span>
-              {playtestRecordCount > 0 && (
-                <span className="font-mono-tabular text-emerald-300">
-                  ({playtestRecordCount})
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowTools((prev) => !prev);
-                setConfirmReset(false);
-              }}
-              aria-expanded={showTools}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                showTools || devHoverInfo
-                  ? 'bg-[#1D2536] border-sky-400/70 text-sky-300'
-                  : 'bg-[#131924] border-[#2A3448] hover:border-[#475569] text-[#CBD5E1]'
+              onClick={() => setShowSettings(true)}
+              aria-haspopup="dialog"
+              aria-expanded={showSettings}
+              title="Flight, Audio, Visual Clarity & Dev Sandbox Settings"
+              className={`wh-btn-steel min-h-[44px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                devHoverInfo || showBulletVisibilityTip
+                  ? 'border-[#D4A048]/80 text-[#FDE68A]'
+                  : ''
               }`}
             >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Dev / Reset</span>
+              <Settings className="w-4 h-4 text-[#E5B85C]" />
+              <span>Settings</span>
               {devHoverInfo && (
                 <span className="font-mono-tabular text-[10px] text-sky-300">
-                  · Info
+                  · Dev
                 </span>
+              )}
+              {!devHoverInfo && showBulletVisibilityTip && (
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
+                />
               )}
             </button>
           </div>
         </header>
-
-        {/* DEVTOOL ACT SKIPPER, DEV HOVER INSPECTOR, PLAYTEST LOG & CAMPAIGN RESET DRAWER */}
-        {showTools && (
-          <section className="rounded-xl bg-[#111723] border border-sky-500/40 p-4 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Dev Act Skipper · Loads a calibrated B-Tier Build for the chosen Act</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {[1, 2, 3, 4].map((actNum) => {
-                    const preview = getActConfig(actNum);
-                    return (
-                      <button
-                        key={actNum}
-                        type="button"
-                        onClick={() => {
-                          onDevJumpAct(actNum);
-                          setShowTools(false);
-                          setConfirmReset(false);
-                        }}
-                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        Jump Act {actNum}{' '}
-                        <span className="font-mono-tabular text-[#9AA5B8]">
-                          (Lv {preview.minAreaLevel}–{preview.maxAreaLevel})
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {([1, 15, 30, 50] as const).map((depth) => (
-                    <button
-                      key={`dark-${depth}`}
-                      type="button"
-                      onClick={() => {
-                        onDevJumpDark(depth);
-                        setShowTools(false);
-                        setConfirmReset(false);
-                      }}
-                      className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#15182B] hover:bg-[#1E2340] border border-indigo-400/45 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      Dark D-{depth}{' '}
-                      <span className="font-mono-tabular text-indigo-300">
-                        (Lv {40 + depth}{depth === 15 ? ' · T2' : ''})
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 lg:border-l lg:border-[#242F44] lg:pl-4 shrink-0">
-                {onResetTutorials && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onResetTutorials();
-                      setTutorialsResetNotice(true);
-                      window.setTimeout(() => setTutorialsResetNotice(false), 2400);
-                    }}
-                    className="min-h-[40px] px-3 py-1.5 rounded-lg border border-sky-400/50 bg-[#141D2D] hover:bg-[#1C2A40] text-xs font-semibold text-sky-200 flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>{tutorialsResetNotice ? 'Tutorials Reset!' : 'Reset Tutorials'}</span>
-                  </button>
-                )}
-                {confirmReset && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(false)}
-                    className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleResetClick}
-                  className={`min-h-[40px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-                    confirmReset
-                      ? 'bg-rose-600 border-rose-400 text-white hover:bg-rose-500'
-                      : 'bg-[#181D29] border-rose-500/45 text-rose-300 hover:border-rose-400'
-                  }`}
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{confirmReset ? 'Confirm Full Reset' : 'Reset Campaign'}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Direct Boss Sandbox — zero-save-mutation, zero-telemetry boss arena */}
-            <div className="pt-3 border-t border-[#222B3D] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#F5B041]">
-                  <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                  <span>Direct Boss Sandbox · Zero save mutation · Zero telemetry</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Starting Phase Segmented Control */}
-                  <div
-                    role="group"
-                    aria-label="Sandbox starting boss phase"
-                    className="inline-flex items-center rounded-lg border border-[#32405B] bg-[#121826] p-0.5"
-                  >
-                    {([
-                      { phase: 1 as const, label: 'P1 · 100%' },
-                      { phase: 2 as const, label: 'P2 · 66%' },
-                      { phase: 3 as const, label: 'P3 · 33%' },
-                    ]).map((opt) => (
-                      <button
-                        key={opt.phase}
-                        type="button"
-                        onClick={() => setBossTestStartPhase(opt.phase)}
-                        className={`min-h-[34px] px-2.5 py-1 rounded-md text-[11px] font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                          bossTestStartPhase === opt.phase
-                            ? 'bg-sky-500/25 text-sky-200 border border-sky-400/70'
-                            : 'text-[#9AA5B8] hover:text-[#F4EFE6] border border-transparent'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={bossTestAutoKit}
-                    onClick={() => setBossTestAutoKit((prev) => !prev)}
-                    className={`min-h-[38px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                      bossTestAutoKit
-                        ? 'bg-amber-500/15 border-[#D4A048] text-[#F5B041]'
-                        : 'bg-[#182030] border-[#32405B] hover:border-[#D4A048]/60 text-[#CBD5E1]'
-                    }`}
-                  >
-                    {bossTestAutoKit
-                      ? 'Kit: Calibrated Benchmark'
-                      : 'Kit: Keep Current Loadout'}
-                  </button>
-                </div>
-              </div>
-
-              {/* Row 1: Campaign Act 1–4 Bosses */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#9AA5B8]">
-                  Act 1–4 Campaign Bosses
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {[1, 2, 3, 4].map((actNum) => {
-                    const bossStage = getStageConfig(actNum, 4);
-                    return (
-                      <button
-                        key={bossStage.id}
-                        type="button"
-                        onClick={() => {
-                          setShowTools(false);
-                          setConfirmReset(false);
-                          onDevFightBoss(actNum, bossTestAutoKit, bossTestStartPhase);
-                        }}
-                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1B1917] hover:bg-[#2A221A] border border-[#D4A048]/45 hover:border-[#F5B041] text-xs font-semibold text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {bossStage.finaleName}{' '}
-                        <span className="font-mono-tabular text-[#D4A048]">
-                          ({bossStage.code} · Lv {bossStage.areaLevel})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Row 2: Tier-2 Void-Touched Act Bosses */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-amber-300/85">
-                  Tier-2 Void-Touched Act Bosses
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {([
-                    { depth: 5 as const, short: 'T2 Baron' },
-                    { depth: 15 as const, short: 'T2 Arachne' },
-                    { depth: 25 as const, short: 'T2 Ignis' },
-                    { depth: 35 as const, short: 'T2 Purr-dition' },
-                    { depth: 45 as const, short: 'T2 Baron Flagship' },
-                  ]).map((entry) => {
-                    const t2Stage = getEndlessDarkStageConfig(entry.depth);
-                    return (
-                      <button
-                        key={t2Stage.id}
-                        type="button"
-                        onClick={() => {
-                          setShowTools(false);
-                          setConfirmReset(false);
-                          onDevFightTier2Boss(
-                            entry.depth,
-                            bossTestAutoKit,
-                            bossTestStartPhase
-                          );
-                        }}
-                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1D1628] hover:bg-[#2B1F3C] border border-amber-400/50 hover:border-amber-300 text-xs font-semibold text-amber-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        {entry.short}{' '}
-                        <span className="font-mono-tabular text-amber-300">
-                          ({t2Stage.code} · Lv {t2Stage.areaLevel})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Row 3: Arch-Baroness Nyx Forms I–V */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-indigo-300/90">
-                  Arch-Baroness Nyx · Forms I–V
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {([10, 20, 30, 40, 50] as const).map((depth) => {
-                    const nyxStage = getEndlessDarkStageConfig(depth);
-                    const roman = (['I', 'II', 'III', 'IV', 'V'] as const)[depth / 10 - 1];
-                    return (
-                      <button
-                        key={nyxStage.id}
-                        type="button"
-                        onClick={() => {
-                          setShowTools(false);
-                          setConfirmReset(false);
-                          onDevFightNyx(depth, bossTestAutoKit, bossTestStartPhase);
-                        }}
-                        className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#17152B] hover:bg-[#231F40] border border-indigo-400/50 hover:border-indigo-300 text-xs font-semibold text-indigo-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                      >
-                        Nyx Form {roman}{' '}
-                        <span className="font-mono-tabular text-indigo-300">
-                          ({nyxStage.code} · Lv {nyxStage.areaLevel})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Dev Bounty & Craft Orb Sandbox */}
-            <div className="pt-3 border-t border-[#222B3D] space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-rose-300 inline-flex items-center gap-1.5">
-                  <BountySealIcon variant="standard" className="w-4 h-4 shrink-0" />
-                  <span>Dev Bounty &amp; Craft Orb Sandbox</span>
-                </span>
-                <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
-                  Active Bounties: {activeBounties.length}/{MAX_ACTIVE_BOUNTIES}
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDevSpawnBounty('standard');
-                    setShowTools(false);
-                  }}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#23101B] hover:bg-[#321526] border border-rose-500/60 text-xs font-semibold text-rose-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BountySealIcon variant="standard" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Spawn Standard Bounty</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDevSpawnBounty('double_boss');
-                    setShowTools(false);
-                  }}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1F122B] hover:bg-[#2B193D] border border-purple-400/60 text-xs font-semibold text-purple-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BountySealIcon variant="double_boss" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Spawn Twin-Crown Bounty</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onDevGrantTestOrbs}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#121D2D] hover:bg-[#1B2B42] border border-sky-400/55 text-xs font-semibold text-sky-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <CraftOrbIcon orbId="upgrade_mod" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Grant +2 All Craft Orbs</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Dev Extra Hover Info Toggle */}
-            <div className="pt-3 border-t border-[#222B3D] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-[#CBD5E1]">
-                <Bug className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                <span>
-                  <strong className="text-sky-300">Dev Extra Hover Info</strong>
-                  <span className="text-[#9AA5B8] ml-1.5">
-                    Shows drop weight %, boss chase iLvl ranges, wave counts &amp; internal biome data on map hover
-                  </span>
-                </span>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={devHoverInfo}
-                onClick={handleToggleDevHover}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  devHoverInfo
-                    ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                    : 'bg-[#182030] border-[#32405B] hover:border-sky-400/60 text-[#9AA5B8]'
-                }`}
-              >
-                {devHoverInfo ? 'ON · Dev Tooltips' : 'OFF (Default)'}
-              </button>
-            </div>
-
-            {/* Playtest Log Export Row */}
-            <div className="pt-3 border-t border-[#222B3D] flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-[#CBD5E1]">
-                <span className="font-semibold text-emerald-300">Playtest Log</span>
-                <span aria-hidden="true" className="text-[#475569] mx-1.5">·</span>
-                <span className="font-mono-tabular text-[#9AA5B8]">
-                  {playtestRecordCount} stage{playtestRecordCount === 1 ? '' : 's'} recorded
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={playtestRecordCount === 0}
-                  onClick={onExportPlaytestMd}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] disabled:opacity-45 disabled:cursor-not-allowed border border-[#32405B] hover:border-emerald-400 text-xs font-semibold text-[#E2E8F0] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>Export Log (.md)</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={playtestRecordCount === 0}
-                  onClick={onExportPlaytestJson}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#182030] hover:bg-[#222D44] disabled:opacity-45 disabled:cursor-not-allowed border border-[#32405B] hover:border-sky-400 text-xs font-semibold text-[#E2E8F0] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5 text-sky-300" />
-                  <span>Export JSON</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={playtestRecordCount === 0}
-                  onClick={onClearPlaytestLog}
-                  className="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-[#181D29] hover:bg-rose-950/40 disabled:opacity-45 disabled:cursor-not-allowed border border-[#2C3547] hover:border-rose-400/60 text-xs text-[#9AA5B8] hover:text-rose-300 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Clear</span>
-                </button>
-              </div>
-            </div>
-            {/* Live Versioned Cloud Telemetry & Admin Export */}
-            <AdminTelemetryPanel
-              telemetryEnabled={telemetryEnabled}
-              onToggleTelemetry={onToggleTelemetry}
-              uploadedSessionCount={uploadedSessionCount}
-              lastUploadError={lastUploadError}
-            />
-          </section>
-        )}
 
         {/* NON-BLOCKING POST-SORTIE DEBRIEF STRIP (replaces blocking summary modal) */}
         {lastSortieDebrief && (() => {
@@ -849,9 +485,9 @@ export function CampaignMap({
                   <button
                     type="button"
                     onClick={onOpenHangar}
-                    className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1A2232] hover:bg-[#232E44] border border-[#D4A048]/55 text-xs font-semibold text-[#F4EFE6] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="wh-btn-brass min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <Wrench className="w-3.5 h-3.5 text-[#D4A048]" />
+                    <Wrench className="w-3.5 h-3.5 text-[#231405]" />
                     <span>Hangar</span>
                   </button>
                 )}
@@ -860,7 +496,7 @@ export function CampaignMap({
                     type="button"
                     onClick={onDismissDebrief}
                     aria-label="Dismiss debrief"
-                    className="min-h-[34px] px-2 py-1 rounded-lg bg-[#161C29] hover:bg-[#212A3D] border border-[#2C364C] text-xs text-[#9AA5B8] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+                    className="wh-btn-steel min-h-[34px] px-2 py-1 rounded-lg text-xs text-[#9AA5B8] hover:text-[#F4EFE6] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -898,7 +534,7 @@ export function CampaignMap({
                   }
                   onSelectStage(target.id);
                 }}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <ItemTypeIcon
                   type={farmingRecommendation.recommendedStage.dropBias}
@@ -913,7 +549,7 @@ export function CampaignMap({
                 <button
                   type="button"
                   onClick={onDismissRecommendation}
-                  className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#1A2130] hover:bg-[#242D40] border border-[#2F3B52] text-xs text-[#9AA5B8] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+                  className="wh-btn-steel min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs text-[#CBD5E1] hover:text-[#F4EFE6] cursor-pointer whitespace-nowrap"
                 >
                   Dismiss
                 </button>
@@ -1061,9 +697,51 @@ export function CampaignMap({
         </section>
       </div>
 
+      {/* SETTINGS & DEV SANDBOX MODAL */}
+      {showSettings && (
+        <SettingsModal
+          onClose={() => setShowSettings(false)}
+          muted={muted}
+          musicMuted={musicMuted}
+          autoAimEnabled={autoAimEnabled}
+          radioChatterEnabled={radioChatterEnabled}
+          sortieMode={sortieMode}
+          visualSettings={visualSettings}
+          showBulletVisibilityTip={showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={onDismissBulletVisibilityTip}
+          onToggleMute={onToggleMute}
+          onToggleMusicMute={onToggleMusicMute}
+          onToggleAutoAim={onToggleAutoAim}
+          onToggleRadioChatter={onToggleRadioChatter}
+          onChangeSortieMode={onChangeSortieMode}
+          onToggleProjectileOutlines={onToggleProjectileOutlines}
+          onChangePlayerOpacity={onChangePlayerOpacity}
+          onResetCampaign={onResetCampaign}
+          onResetTutorials={onResetTutorials}
+          activeBounties={activeBounties}
+          devHoverInfo={devHoverInfo}
+          onToggleDevHoverInfo={handleToggleDevHover}
+          onDevJumpAct={onDevJumpAct}
+          onDevJumpDark={onDevJumpDark}
+          onDevFightBoss={onDevFightBoss}
+          onDevFightTier2Boss={onDevFightTier2Boss}
+          onDevFightNyx={onDevFightNyx}
+          onDevSpawnBounty={onDevSpawnBounty}
+          onDevGrantTestOrbs={onDevGrantTestOrbs}
+          playtestRecordCount={playtestRecordCount}
+          uploadedSessionCount={uploadedSessionCount}
+          lastUploadError={lastUploadError}
+          telemetryEnabled={telemetryEnabled}
+          onToggleTelemetry={onToggleTelemetry}
+          onExportPlaytestMd={onExportPlaytestMd}
+          onExportPlaytestJson={onExportPlaytestJson}
+          onClearPlaytestLog={onClearPlaytestLog}
+        />
+      )}
+
       {/* BOUNTY SPOTLIGHT TUTORIAL (First Bounty Free) */}
       <SpotlightTutorialOverlay
-        active={showBountyTutorial && activeBounties.length > 0 && !showTools}
+        active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
         targetSelector='[data-tutorial-target="bounty-banner"]'
         stepLabel="Endless Dark · Bounty Contracts"
         title="Your First Bounty Is Free!"

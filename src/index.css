@@ -155,15 +155,184 @@
   animation: radioVuBar 620ms ease-in-out infinite;
 }
 
+@keyframes hangarEngineHum {
+  0%,
+  100% {
+    transform: scale(1.04) translate3d(0px, 0px, 0px);
+  }
+  25% {
+    transform: scale(1.042) translate3d(0.6px, -0.5px, 0px);
+  }
+  50% {
+    transform: scale(1.04) translate3d(-0.5px, 0.5px, 0px);
+  }
+  75% {
+    transform: scale(1.042) translate3d(0.4px, 0.3px, 0px);
+  }
+}
+
+.hangar-engine-hum {
+  animation: hangarEngineHum 3.8s ease-in-out infinite;
+}
+
+@keyframes hangarLampBreath {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.hangar-lamp-breath {
+  animation: hangarLampBreath 5.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sky-drift,
   .bazaar-lantern-glow,
   .bazaar-gold-twinkle,
   .bazaar-mote-float,
   .radio-chatter-enter,
-  .radio-vu-bar {
+  .radio-vu-bar,
+  .hangar-engine-hum,
+  .hangar-lamp-breath {
     animation: none;
   }
+}
+
+/* ============================================================================
+ * 1930s Dieselpunk Aviation Tactile Game Buttons & Workshop Chrome
+ * ============================================================================ */
+
+.wh-btn-brass {
+  background: linear-gradient(180deg, #f3cd78 0%, #d4a048 52%, #a67222 100%);
+  color: #160e05;
+  border: 1px solid #fae1a4;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 232, 0.6),
+    inset 0 -1px 0 rgba(78, 45, 7, 0.45),
+    0 3px 0 #5b390c,
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 140ms ease;
+}
+
+.wh-btn-brass:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 240, 0.72),
+    inset 0 -1px 0 rgba(78, 45, 7, 0.45),
+    0 4px 0 #5b390c,
+    0 8px 18px rgba(0, 0, 0, 0.55);
+}
+
+.wh-btn-brass:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 2px rgba(68, 38, 6, 0.5),
+    0 1px 0 #5b390c,
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.wh-btn-steel {
+  background: linear-gradient(180deg, #273247 0%, #192131 55%, #111724 100%);
+  color: #e8e2d5;
+  border: 1px solid rgba(180, 152, 102, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 3px 0 #090d16,
+    0 5px 12px rgba(0, 0, 0, 0.4);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.wh-btn-steel:hover:not(:disabled) {
+  border-color: rgba(245, 176, 65, 0.78);
+  color: #fff8eb;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.22),
+    0 4px 0 #090d16,
+    0 7px 14px rgba(0, 0, 0, 0.5);
+}
+
+.wh-btn-steel:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.55),
+    0 1px 0 #090d16;
+}
+
+.wh-btn-crimson {
+  background: linear-gradient(180deg, #9f2538 0%, #781726 55%, #550e19 100%);
+  color: #fff4e8;
+  border: 1px solid rgba(251, 146, 160, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 224, 0.26),
+    0 3px 0 #34070e,
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 140ms ease;
+}
+
+.wh-btn-crimson:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.wh-btn-crimson:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #34070e;
+}
+
+.wh-btn-arcane {
+  background: linear-gradient(180deg, #7e4bd4 0%, #5b2ea6 55%, #3d1c75 100%);
+  color: #faf5ff;
+  border: 1px solid rgba(216, 180, 254, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 232, 255, 0.3),
+    0 3px 0 #240f4a,
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease, box-shadow 140ms ease;
+}
+
+.wh-btn-arcane:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+.wh-btn-arcane:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #240f4a;
+}
+
+/* Heavy riveted oak & brass shelf plank */
+.wh-shelf-lip {
+  background: linear-gradient(180deg, #5d3d22 0%, #3d2614 48%, #26160b 100%);
+  border-top: 1px solid rgba(243, 205, 120, 0.42);
+  border-bottom: 2px solid #120904;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 231, 178, 0.22),
+    0 6px 14px rgba(0, 0, 0, 0.65);
+}
+
+/* Tactile riveted wooden supply crate tile */
+.wh-crate-tile {
+  background: linear-gradient(180deg, rgba(39, 28, 19, 0.94) 0%, rgba(25, 18, 13, 0.96) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 205, 120, 0.14),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 4px 10px rgba(0, 0, 0, 0.42);
+}
+
+/* Recessed round machined brass weapon socket */
+.wh-socket-well {
+  background: radial-gradient(circle at 38% 30%, #26211c 0%, #14110f 58%, #0a0908 100%);
+  box-shadow:
+    inset 0 4px 10px rgba(0, 0, 0, 0.9),
+    inset 0 -2px 4px rgba(243, 205, 120, 0.16),
+    0 4px 12px rgba(0, 0, 0, 0.65);
 }
 
 /* Subtle custom scrollbars for Hangar Cargo Hold */

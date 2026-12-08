@@ -151,16 +151,18 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
-## 10. Hangar, Armory & Crafting Stylized UX Revamp *(Queued)*
+## 10. Hangar, Armory & Crafting Stylized UX Revamp *(Shipped — Dec 2026)*
 
-- **Core Vision**: Replace generic card-list panels with a tactile, high-visibility, mobile-aware **1930s dieselpunk aviation workshop** aesthetic that showcases Winghound's painted assets and makes slot relationships instantly readable at a glance.
-- **Hangar (Ordnance Bay) Redesign**:
-  - **Animated Aircraft Blueprint Backdrop**: Render Barnaby's biplane with subtle engine vibration, prop blur, and warm hangar workshop lighting behind the loadout workspace.
-  - **Integrated Weapon & Recessed Module Sockets**: Display the currently equipped weapon chassis mounted visually on the aircraft's nose/wing hardpoints, with **recessed circular mechanical socket holes** embedded directly into the airframe silhouette/blueprint where slotted ordnance modules seat cleanly (showing brass chain links flowing in firing order).
-  - **Mobile-First Visibility**: Ensure touch targets, socket order badges, Void-Decay warnings, and stat diffs stay crisp on both narrow phone screens and wide desktops without hiding the plane illustration.
-- **Armory (Defense Bay) Parallel Redesign**:
-  - Mirror the Hangar's tactile blueprint presentation with an **armored fuselage cutaway / bulkhead grid** showing the `3×3` (and future `4×4`) Power Cube matrix bolted directly into Barnaby's airframe frame, with visual glow feedback for Hull, Shield, and Evasion balance.
-- **Crafting Forge Workspace Exploration**:
-  - Workshop a dedicated **dieselpunk Brass Anvil & Gauge Bench** layout where Craft Orbs slot into a physical socket press, highlighting live Before → After gauges and animated forge sparks on commit while keeping mobile ergonomics effortless.
+- **Shipped Core Overhaul**:
+  - **Painted 1930s Dieselpunk Workshop & Tactile Button System**: Replaced generic dark-slate panels with painted gouache workshop environments (`hangar_workshop_backdrop_*`, `hangar_plane_mount_*`, `hangar_defense_bulkhead_*`, `hangar_forge_anvil_*`, `hangar_crate_wood_texture_*`) and beveled riveted brass/steel/crimson/arcane tactile game buttons (`.wh-btn-*`) across the Hangar, Campaign Map, Launch Bar, and Settings modal.
+  - **Ordnance Hangar Layout**: Armory **Weapon Shelves** mounted overhead (`WeaponChassisRack.tsx`), **recessed round machined brass module sockets** rendered directly over Barnaby's painted biplane nose-cannon mount with directional brass feed conduits & subtle idle engine vibration (`OrdnanceChainBench.tsx`), and riveted wooden **Cargo Hold Crates** below (`OrdnanceCargoPanel.tsx`).
+  - **Barnaby Mechanic Presence**: Added `BarnabyMechanicCorner.tsx` featuring a painted wrench-wielding Barnaby portrait (`hangar_barnaby_mechanic_*`) with live reactive workshop banter on equips, slotting, defense synergies, forging, salvage, and pokes.
+  - **Armory (Defense Bay) & Forge Workbench**: Framed the `3×3` (and future `4×4`) Power Cube matrix inside a painted armored fuselage bulkhead cutaway (`PowerCubeMatrix.tsx`) with matching wooden supply crates (`DefenseCargoPanel.tsx`), and upgraded the Forge preview bench with a painted coal-hearth & brass anvil stage (`ForgeWorkbench.tsx`).
+  - **Settings Menu Relocation**: Removed all settings controls from the Hangar and consolidated Audio, Visual Clarity, Controls, Tutorials/Reset, and all Dev/Sandbox/Telemetry tools into a dedicated **Settings** modal (`SettingsModal.tsx`) accessible directly from the Campaign Map.
+- **Remaining Stretch Polish** *(tracked candidly in `DESIGN_BIBLE.md` §4.4)*:
+  - Per-chassis painted weapon barrel illustrations (currently 1 shared painted biplane cannon mount across all 9 weapon chassis).
+  - Multi-expression Barnaby mechanic portraits (e.g., spark-goggles on forge strike, proud grin on synergy activation) and animated forge hammer/spark burst particles on commit.
+  - Unifying Title Screen secondary buttons with `.wh-btn-*` and adding a painted cockpit-clipboard backdrop to the Settings / Pause modals.
+
 
 

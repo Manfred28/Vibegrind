@@ -13,10 +13,10 @@ export const KIND_LABELS: Record<ModuleKind, string> = {
 };
 
 export const KIND_ACCENTS: Record<ModuleKind, string> = {
-  projectile: 'text-amber-300',
-  modifier: 'text-slate-300',
+  projectile: 'text-[#F6B25E]',
+  modifier: 'text-[#D6C9B4]',
   multicast: 'text-emerald-300',
-  trigger: 'text-sky-300',
+  trigger: 'text-violet-300',
 };
 
 export interface FormattedModuleStats {

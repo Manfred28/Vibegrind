@@ -188,7 +188,6 @@ export function DefenseBay({
 
   const inspectedLine = hoveredLine ?? selectedInspectLine ?? pinnedLine;
 
-  // Interactive walk-through tutorial guidance: highlight next cube -> highlight target cell
   let tutorialHighlightCubeId: string | null = null;
   let tutorialHighlightCubeLabel = 'Click to select';
   let tutorialHighlightCellIndex: number | null = null;
@@ -215,7 +214,6 @@ export function DefenseBay({
         tutorialHighlightCellIndex = centerIdx;
         tutorialHighlightCellLabel = '2. Place Center';
       } else {
-        // Prefer an empty orthogonal neighbor of an occupied cell (e.g. beside center)
         const occupiedIdx = grid.cells.findIndex((c) => c !== null);
         let adjEmpty: number | null = null;
         if (occupiedIdx >= 0) {
@@ -245,42 +243,39 @@ export function DefenseBay({
   }
 
   return (
-    <div className="space-y-6">
-      {/* TOP WORKBENCH: Power Grid + Airframe Defense Stats (Relics tabled to BACKLOG.md) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <PowerCubeMatrix
-          readOnly={readOnly}
-          grid={grid}
-          profile={profile}
-          selectedCell={selectedCell}
-          selectedCubeId={selectedCubeId}
-          linkedHighlightSet={linkedHighlightSet}
-          tutorialHighlightCellIndex={tutorialHighlightCellIndex}
-          tutorialHighlightLabel={tutorialHighlightCellLabel}
-          onCellClick={handleCellClick}
-          onDropOnCell={handleDropOnCell}
-          onSetDragCube={setDragCube}
-          onQuickEquipCube={onQuickEquipCube}
-          onUnequipCubeCell={onUnequipCubeCell}
-          onClearSelection={() => {
-            setSelectedCell(null);
-            setSelectedCubeId(null);
-            setPinnedLine(null);
-          }}
-          onHoverCell={setHoveredCellIndex}
-          onHoverLine={setHoveredLine}
-        />
-
-        <div className="lg:col-span-6 space-y-5 flex flex-col">
+    <div className="space-y-4">
+      {/* FULL-WIDTH BIPLANE CUTAWAY HERO + INTEGRATED AIRFRAME GAUGES */}
+      <PowerCubeMatrix
+        readOnly={readOnly}
+        grid={grid}
+        profile={profile}
+        selectedCell={selectedCell}
+        selectedCubeId={selectedCubeId}
+        linkedHighlightSet={linkedHighlightSet}
+        tutorialHighlightCellIndex={tutorialHighlightCellIndex}
+        tutorialHighlightLabel={tutorialHighlightCellLabel}
+        onCellClick={handleCellClick}
+        onDropOnCell={handleDropOnCell}
+        onSetDragCube={setDragCube}
+        onQuickEquipCube={onQuickEquipCube}
+        onUnequipCubeCell={onUnequipCubeCell}
+        onClearSelection={() => {
+          setSelectedCell(null);
+          setSelectedCubeId(null);
+          setPinnedLine(null);
+        }}
+        onHoverCell={setHoveredCellIndex}
+        onHoverLine={setHoveredLine}
+        footerSlot={
           <DefenseStatsStrip
             profile={profile}
             areaLevel={areaLevel}
             inspectedLine={inspectedLine}
           />
-        </div>
-      </div>
+        }
+      />
 
-      {/* DEFENSE CARGO (Power Cubes) */}
+      {/* STENCILED WOODEN SUPPLY CRATES FOR SPARE POWER CUBES */}
       <DefenseCargoPanel
         readOnly={readOnly}
         cargoTab={cargoTab}

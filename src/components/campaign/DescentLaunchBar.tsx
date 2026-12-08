@@ -54,8 +54,8 @@ export function DescentLaunchBar({
 
   const bountyCtaClass =
     activeBounty?.variant === 'double_boss'
-      ? 'bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-400/70'
-      : 'bg-rose-600/25 hover:bg-rose-600/35 text-rose-100 border border-rose-400/70';
+      ? 'wh-btn-arcane'
+      : 'wh-btn-crimson';
 
   return (
     <div
@@ -190,7 +190,7 @@ export function DescentLaunchBar({
           <button
             type="button"
             onClick={() => onLaunchStage(selectedStage)}
-            className={`min-h-[40px] px-4 py-2 rounded-lg font-semibold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${bountyCtaClass}`}
+            className={`min-h-[42px] px-4 py-2 rounded-lg font-display font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${bountyCtaClass}`}
           >
             <BountySealIcon
               variant={activeBounty.variant}
@@ -202,13 +202,13 @@ export function DescentLaunchBar({
           <button
             type="button"
             onClick={() => onLaunchStage(selectedStage)}
-            title={`${selectedCleared ? 'Start' : 'Start'} ${selectedStage.isEndlessDark ? 'Depth' : 'Stage'} ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-[#161E2E] hover:bg-[#1F2A40] border border-[#C69E5A]/50 hover:border-[#F5B041] text-[#F4EFE6] font-semibold text-xs tracking-wide flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title={`Start ${selectedStage.isEndlessDark ? 'Depth' : 'Stage'} ${selectedStage.code} · ${selectedStage.dropBiasDetail}`}
+            className="wh-btn-brass min-h-[42px] px-4 py-2 rounded-lg font-display font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             {selectedCleared ? (
-              <RotateCcw className="w-3.5 h-3.5 text-[#F5B041]" />
+              <RotateCcw className="w-3.5 h-3.5 text-[#231405]" />
             ) : (
-              <Play className="w-3.5 h-3.5 fill-current text-[#F5B041]" />
+              <Play className="w-3.5 h-3.5 fill-current text-[#231405]" />
             )}
             <span>
               Start {selectedStage.code}
@@ -263,8 +263,8 @@ export function DescentMobileStageGrid({
 
         const bountyBtnClass =
           bounty?.variant === 'double_boss'
-            ? 'bg-purple-500 hover:bg-purple-400 text-[#0B0A16]'
-            : 'bg-rose-600 hover:bg-rose-500 text-[#FFFBEB]';
+            ? 'wh-btn-arcane'
+            : 'wh-btn-crimson';
 
         return (
           <div key={`mob-${stage.id}`} className="flex flex-col gap-1.5">
@@ -339,8 +339,8 @@ export function DescentMobileStageGrid({
                 <button
                   type="button"
                   onClick={() => onLaunchStage(stage)}
-                  className={`min-h-[40px] w-full px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-black/50 transition-colors cursor-pointer whitespace-nowrap ${
-                    bounty ? bountyBtnClass : layout.ctaButtonClass
+                  className={`min-h-[40px] w-full px-3 py-1.5 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    bounty ? bountyBtnClass : 'wh-btn-brass'
                   }`}
                 >
                   {bounty ? (
