@@ -450,11 +450,11 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
           ctx.world.webSlowZones.push({
             x: leadX,
             y: leadY,
-            radius: e.isMiniboss ? 94 : e.isElite ? 82 : 74,
+            radius: e.isMiniboss ? 82 : e.isElite ? 74 : 66,
             age: 0,
             telegraphSec: 0.42,
-            duration: e.isMiniboss ? 6.5 : 5.5,
-            slowMult: 0.38,
+            duration: e.isMiniboss ? 5.4 : 4.6,
+            slowMult: 0.72,
             seed: Math.random() * Math.PI * 2,
           });
           spawnExplosionParticles(ctx.world, leadX, leadY, '#C084FC', 6);
@@ -1127,11 +1127,11 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
           world.webSlowZones.push({
             x: Math.max(110, Math.min(WORLD_W - 110, baseX + o.dx)),
             y: Math.max(250, Math.min(WORLD_H - 84, baseY + o.dy)),
-            radius: e.phase === 3 ? 102 : 94,
+            radius: e.phase === 3 ? 92 : 84,
             age: 0,
             telegraphSec: 0.44,
             duration: 4.0,
-            slowMult: 0.76,
+            slowMult: 0.78,
             seed: Math.random() * 100,
           });
         }

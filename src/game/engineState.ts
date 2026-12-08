@@ -723,6 +723,7 @@ export interface PlayerState {
   hitFlash: number;
   recoilTimer: number;
   webSlowed: boolean;
+  webSlowMult: number;
 }
 
 export interface ViewportMetrics {
@@ -1195,6 +1196,7 @@ export function createInitialWorldState(): EngineWorldState {
       hitFlash: 0,
       recoilTimer: 0,
       webSlowed: false,
+      webSlowMult: 1,
     },
     castPlan: null,
     defenseProfile,

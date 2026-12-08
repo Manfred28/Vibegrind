@@ -26,6 +26,7 @@ export type DamagePlayerFn = (
 export function updateWebSlowZones(world: EngineWorldState, dt: number): void {
   const p = world.player;
   p.webSlowed = false;
+  p.webSlowMult = 1.0;
   if (world.webSlowZones.length === 0) return;
 
   for (let i = world.webSlowZones.length - 1; i >= 0; i -= 1) {
@@ -41,6 +42,7 @@ export function updateWebSlowZones(world: EngineWorldState, dt: number): void {
       const r = z.radius + PLAYER_HITBOX_RADIUS * 0.6;
       if (dx * dx + dy * dy <= r * r) {
         p.webSlowed = true;
+        p.webSlowMult = Math.min(p.webSlowMult, z.slowMult);
       }
     }
   }

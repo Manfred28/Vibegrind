@@ -12,9 +12,9 @@ export function renderSkyArena(
   biome: BiomeActConfig,
   atlas: SpriteAtlas
 ): void {
-  // Endless Dark uses a dedicated minimalist-dark -> progressive Eldritch Maw backdrop (every 10 depths)
+  // Endless Dark uses iterative painted abyssal angler-cat backdrops + progressive animated layers (Strata I–V)
   if (biome.style === 'void') {
-    renderEndlessDarkArenaBackdrop(ctx, world);
+    renderEndlessDarkArenaBackdrop(ctx, world, atlas);
     return;
   }
 

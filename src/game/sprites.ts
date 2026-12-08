@@ -76,12 +76,28 @@ export interface BiomeBackgroundAsset {
   ready: boolean;
 }
 
+export type EndlessDarkBackdropKey = 'open_space' | 'early_void' | 'mid_abyss' | 'angler_maw';
+
+export const ENDLESS_DARK_BACKDROP_URLS: Record<EndlessDarkBackdropKey, string> = {
+  open_space: './src/assets/images/map_space_void_open_1796733337098.jpg',
+  early_void: './src/assets/images/arena_endless_tier12_void_1796732665255.jpg',
+  mid_abyss: './src/assets/images/arena_space_mid_abyss_1796733340251.jpg',
+  angler_maw: './src/assets/images/arena_endless_tier5_angler_maw_1796732667312.jpg',
+};
+
+export function getEndlessDarkBackdropUrl(depth: number): string {
+  if (depth >= 41) return ENDLESS_DARK_BACKDROP_URLS.angler_maw;
+  if (depth >= 21) return ENDLESS_DARK_BACKDROP_URLS.mid_abyss;
+  if (depth >= 6) return ENDLESS_DARK_BACKDROP_URLS.early_void;
+  return ENDLESS_DARK_BACKDROP_URLS.open_space;
+}
+
 export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   twilight_airspace: './src/assets/images/bg_act1_twilight_1796200241041.jpg',
   cinder_caverns: './src/assets/images/bg_act2_caverns_1796200243976.jpg',
   molten_core: './src/assets/images/bg_act3_molten_1796200241598.jpg',
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
-  endless_dark: './src/assets/images/bg_endless_dark_1796389377547.jpg',
+  endless_dark: ENDLESS_DARK_BACKDROP_URLS.open_space,
 };
 
 export interface SpriteAtlas {
@@ -93,6 +109,7 @@ export interface SpriteAtlas {
   enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement>;
   units: Record<UnitSpriteKey, UnitSpriteAsset>;
   backgrounds: Record<BiomeActConfig['id'], BiomeBackgroundAsset>;
+  endlessDarkBackdrops: Record<EndlessDarkBackdropKey, BiomeBackgroundAsset>;
 }
 
 const UNIT_SPRITE_MANIFEST: Record<
@@ -572,6 +589,29 @@ function createBiomeBackgrounds(): Record<BiomeActConfig['id'], BiomeBackgroundA
   }
 
   return backgrounds;
+}
+
+function createEndlessDarkBackdrops(): Record<EndlessDarkBackdropKey, BiomeBackgroundAsset> {
+  const backdrops = {} as Record<EndlessDarkBackdropKey, BiomeBackgroundAsset>;
+  const keys = Object.keys(ENDLESS_DARK_BACKDROP_URLS) as EndlessDarkBackdropKey[];
+
+  for (const key of keys) {
+    const img = new Image();
+    img.decoding = 'async';
+    const asset: BiomeBackgroundAsset = {
+      image: img,
+      ready: false,
+    };
+    backdrops[key] = asset;
+    img.onload = () => {
+      if ((img.naturalWidth || img.width) > 0 && (img.naturalHeight || img.height) > 0) {
+        asset.ready = true;
+      }
+    };
+    img.src = ENDLESS_DARK_BACKDROP_URLS[key];
+  }
+
+  return backdrops;
 }
 
 function tracePlayerShapePath(
@@ -1719,6 +1759,7 @@ export function createSpriteAtlas(): SpriteAtlas {
 
   const units = createUnitSprites();
   const backgrounds = createBiomeBackgrounds();
+  const endlessDarkBackdrops = createEndlessDarkBackdrops();
 
   return {
     player,
@@ -1729,5 +1770,6 @@ export function createSpriteAtlas(): SpriteAtlas {
     enemyOutlined,
     units,
     backgrounds,
+    endlessDarkBackdrops,
   };
 }

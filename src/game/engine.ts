@@ -372,6 +372,7 @@ export class WinghoundEngine {
     p.hitFlash = 0;
     p.recoilTimer = 0;
     p.webSlowed = false;
+    p.webSlowMult = 1;
     w.autoAimTargetId = -1;
 
     const initialWave = options?.startAtFinaleWave ? stage.totalWaves : 1;
@@ -687,6 +688,7 @@ export class WinghoundEngine {
     w.waveSpawnTimer = 0.4;
     w.webSlowZones = [];
     w.player.webSlowed = false;
+    w.player.webSlowMult = 1;
     w.waveClearDelay = 0;
     w.waveClearGraceSec = 2.0;
     w.holdZone = null;
@@ -976,6 +978,8 @@ export class WinghoundEngine {
     w.runeSeals = [];
     w.lavaFissures = [];
     w.webSlowZones = [];
+    w.player.webSlowed = false;
+    w.player.webSlowMult = 1;
 
     // Heal Barnaby cleanly so phase testing starts from a fair baseline
     w.player.hp = w.player.maxHp;
@@ -1257,7 +1261,7 @@ export class WinghoundEngine {
       dt
     );
 
-    const webSlowMult = p.webSlowed ? 0.38 : 1.0;
+    const webSlowMult = p.webSlowed ? p.webSlowMult : 1.0;
     const speedMult =
       w.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
