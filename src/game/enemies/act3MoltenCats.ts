@@ -639,7 +639,7 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
 
     if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
       if ((e.burstShotsLeft ?? 0) > 0) {
-        const spd = Math.min(295, (e.isMiniboss ? 235 : 222) + e.level * 1.9);
+        const spd = Math.min(275, (e.isMiniboss ? 225 : 206) + e.level * 1.6);
         if (e.isMiniboss) {
           const lead = computeLeadAngle(e, ctx.world, spd, 0.55);
           e.telegraphAngle = steerAngleToward(e.telegraphAngle, lead, 2.2 * dt);
@@ -647,10 +647,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         e.burstTimer = (e.burstTimer ?? 0) - dt;
         if (e.burstTimer <= 0) {
           e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
-          e.burstTimer = e.isMiniboss ? 0.15 : 0.17;
+          // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+          e.burstTimer = e.isMiniboss ? 0.18 : 0.22;
           const base = e.telegraphAngle;
           const atk = getScaledEnemyAttack('slag_lance', e.level, e.isElite || Boolean(e.isMiniboss));
-          const waveAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
+          const waveAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.56)), isHeavy: false };
           const perpX = -Math.sin(base);
           const perpY = Math.cos(base);
           const pawOffset = 14;
@@ -659,8 +660,8 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
           const isVoid = Boolean(e.isTier2);
           const serpentStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'pyro_ring_orb';
           const spineStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'slag_shard';
-          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 + perpX * pawOffset, e.y + Math.sin(base) * 18 + perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 44, freq: 5.4, phase: pulsePhase });
-          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 - perpX * pawOffset, e.y + Math.sin(base) * 18 - perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 44, freq: 5.4, phase: pulsePhase + Math.PI });
+          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 + perpX * pawOffset, e.y + Math.sin(base) * 18 + perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 36, freq: 5.2, phase: pulsePhase });
+          spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 18 - perpX * pawOffset, e.y + Math.sin(base) * 18 - perpY * pawOffset, base, spd, ENEMY_BULLET_RADII[serpentStyle], serpentStyle, waveAtk, 5.2, undefined, { amp: 36, freq: 5.2, phase: pulsePhase + Math.PI });
           if ((e.isMiniboss || isVoid) && (e.burstShotsLeft ?? 0) % 2 === 0) {
             spawnEnemyBullet(ctx.world, e.x + Math.cos(base) * 22, e.y + Math.sin(base) * 22, base, spd * 1.24, ENEMY_BULLET_RADII[spineStyle], spineStyle, atk, 4.6);
           }
@@ -673,16 +674,16 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         }
       } else {
         e.fireCooldown -= dt;
-        const chargeSpd = Math.min(295, (e.isMiniboss ? 235 : 222) + e.level * 1.9);
-        if (e.fireCooldown <= 0.42 && e.telegraphTimer === 0) {
-          e.telegraphTimer = 0.42;
-          e.telegraphAngle = computeLeadAngle(e, ctx.world, chargeSpd, e.isMiniboss ? 0.58 : 0.62);
+        const chargeSpd = Math.min(275, (e.isMiniboss ? 225 : 206) + e.level * 1.6);
+        if (e.fireCooldown <= 0.58 && e.telegraphTimer === 0) {
+          e.telegraphTimer = 0.58;
+          e.telegraphAngle = computeLeadAngle(e, ctx.world, chargeSpd, e.isMiniboss ? 0.58 : 0.6);
           soundEngine.playThermalCharge();
         }
         if (e.telegraphTimer > 0) {
           e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-          if (e.telegraphTimer > 0.14) {
-            const lead = computeLeadAngle(e, ctx.world, chargeSpd, e.isMiniboss ? 0.58 : 0.62);
+          if (e.telegraphTimer > 0.22) {
+            const lead = computeLeadAngle(e, ctx.world, chargeSpd, e.isMiniboss ? 0.58 : 0.6);
             e.telegraphAngle = steerAngleToward(e.telegraphAngle, lead, 3.8 * dt);
           }
         }
@@ -692,11 +693,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
             ? 5
             : e.isElite
               ? e.isTier2 ? 4 : 3
-              : 3;
+              : 2;
           e.burstTimer = 0;
           e.fireCooldown = e.isMiniboss
-            ? 2.05
-            : Math.max(2.2, 2.95 - ctx.world.wave * 0.08);
+            ? 2.2
+            : Math.max(2.65, 3.45 - ctx.world.wave * 0.08);
         }
       }
     }
@@ -722,7 +723,7 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
     ctx.stroke();
 
     if (e.telegraphTimer > 0) {
-      const charge = 1 - Math.min(1, e.telegraphTimer / 0.42);
+      const charge = 1 - Math.min(1, e.telegraphTimer / 0.56);
       const len = e.isMiniboss ? 290 : 210;
       const cos = Math.cos(e.telegraphAngle);
       const sin = Math.sin(e.telegraphAngle);

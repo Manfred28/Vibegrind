@@ -43,6 +43,42 @@ import {
 import { isActBossKind } from './radioChatter';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+/** Single-target Boss overlap cap for Magneto-Snare vortices (swarms retain full 1.45× cap & pull). */
+export const VORTEX_BOSS_OVERLAP_CAP = 1.15;
+/** Per-target re-hit ICD for bouncing/returning projectiles to prevent wall-camp multi-frame hits. */
+export const SAW_REHIT_ICD_SEC = 0.22;
+/** Minimum interval between On-Bounce trigger fires from the same bullet (stops corner double-frame spikes). */
+export const BOUNCE_TRIGGER_ICD_SEC = 0.16;
+/** Deep Endless Dark (D-15+) spawn-in ward DR so elites/bosses survive to fire their opening volley. */
+const SPAWN_WARD_DR = 0.75;
+
+function isTargetOnRehitIcd(b: PlayerBullet, enemyId: number, nowSec: number): boolean {
+  for (let i = 0; i < b.rehitCooldownIds.length; i += 1) {
+    if (b.rehitCooldownIds[i] === enemyId) {
+      return nowSec < b.rehitCooldownUntil[i];
+    }
+  }
+  return false;
+}
+
+function recordTargetRehitIcd(
+  b: PlayerBullet,
+  enemyId: number,
+  nowSec: number,
+  icdSec = SAW_REHIT_ICD_SEC
+): void {
+  const until = nowSec + icdSec;
+  for (let i = 0; i < b.rehitCooldownIds.length; i += 1) {
+    if (b.rehitCooldownIds[i] === enemyId) {
+      b.rehitCooldownUntil[i] = until;
+      return;
+    }
+  }
+  b.rehitCooldownIds.push(enemyId);
+  b.rehitCooldownUntil.push(until);
+}
+
 function shouldFireTriggerOnEnemy(world: EngineWorldState, enemy: EnemyUnit): boolean {
   if (!isSwarmEnemyKind(enemy.kind)) return true;
   if (world.swarmTriggerIcd > 0) return false;
@@ -285,6 +321,9 @@ function resetExperimentalBulletFields(slot: PlayerBullet): void {
   slot.staticChainDamageMult = 0;
   slot.brittleFatigueStacks = 0;
   slot.brittleShatterMult = 0;
+  slot.bounceTriggerIcd = 0;
+  slot.rehitCooldownIds.length = 0;
+  slot.rehitCooldownUntil.length = 0;
 }
 
 function dealEnemyDamage(
@@ -319,14 +358,18 @@ function dealEnemyDamage(
     return;
   }
 
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  // Deep Endless Dark (D-15+) brief spawn-in ward DR on elites/minibosses/bosses
+  const spawnWardMult = (enemy.spawnWardTimer ?? 0) > 0 ? 1 - SPAWN_WARD_DR : 1;
+
   // Post-Setpiece Stagger Punish multiplier (+35% damage taken on Nyx after Sanctuary breaks)
   const staggerMult =
     (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
   const mawBossMult =
     enemy.kind === 'boss_maw_leviathan' ? (world.castPlan?.mawBossDamageMult ?? 1) : 1;
-  const combinedMult = staggerMult * mawBossMult;
+  const combinedMult = staggerMult * mawBossMult * spawnWardMult;
   const scaledDmg =
-    combinedMult > 1 ? Math.max(1, Math.round(dmg * combinedMult)) : dmg;
+    combinedMult !== 1 ? Math.max(1, Math.round(dmg * combinedMult)) : dmg;
 
   // Guard Nyx phase-transition HP thresholds (67% and 34%) so burst builds trigger both setpieces cleanly
   let hpFloor = 0;
@@ -861,10 +904,15 @@ export function emitCastNode(
     slot.vfxSeed = Math.random() * 100;
     slot.angle = angle;
     slot.launchAngle = angle;
-    slot.speed = node.speed;
-    slot.baseSpeed = node.speed;
-    slot.vx = Math.cos(angle) * node.speed;
-    slot.vy = Math.sin(angle) * node.speed;
+    // Triggered Sky-Mines deploy near the triggering impact/bounce rather than flying 115px past the target
+    const launchSpd =
+      node.mineTriggerRadius > 0 && node.depth >= 1
+        ? Math.max(95, Math.round(node.speed * 0.42))
+        : node.speed;
+    slot.speed = launchSpd;
+    slot.baseSpeed = launchSpd;
+    slot.vx = Math.cos(angle) * launchSpd;
+    slot.vy = Math.sin(angle) * launchSpd;
     slot.radius = compressed ? node.radius * 1.25 : node.radius;
     const dmg = Math.max(
       2,
@@ -1067,17 +1115,23 @@ function fireBounceTriggers(
   aimAngle: number
 ): void {
   if (b.isShrapnel || b.triggers.length === 0) return;
+  if (b.bounceTriggerIcd > 0) return;
+  let firedAny = false;
   for (const trig of b.triggers) {
     if (trig.event !== 'onBounce') continue;
     const cap = Math.max(1, trig.maxBounceTriggers ?? 2);
     if (b.bounceTriggersUsed >= cap) continue;
     b.bounceTriggersUsed += 1;
+    firedAny = true;
     const target = findNearestEnemy(world, b.x, b.y, -1);
     const resolvedAim = target
       ? Math.atan2(target.y - b.y, target.x - b.x)
       : aimAngle;
     fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1);
     spawnExplosionParticles(world, b.x, b.y, '#F43F5E', 6);
+  }
+  if (firedAny) {
+    b.bounceTriggerIcd = BOUNCE_TRIGGER_ICD_SEC;
   }
 }
 
@@ -1266,7 +1320,8 @@ function spawnForkChildren(
     slot.damage = childDmg;
     slot.baseDamage = childDmg;
     slot.pierce = Math.max(0, b.pierce);
-    slot.bounces = Math.max(0, b.bounces);
+    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+    slot.bounces = Math.min(1, Math.max(0, b.bounces));
     slot.bounceStacks = 0;
     slot.homing = b.homing;
     slot.homingMaxTurnRad = b.homingMaxTurnRad;
@@ -2171,9 +2226,11 @@ function applyBulletHit(
     spawnExplosionParticles(world, b.x, b.y, '#FB923C', 10);
   }
 
-  // 6. Splitting Fork: spawn 2 angled daughter rounds on first impact (strict depth-1 guard)
+  // 6. Splitting Fork: spawn angled daughter rounds strictly once on first impact (depth-1 guard)
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
   if (!b.isShrapnel && b.forkCount > 0 && b.forkDepth < 1) {
     spawnForkChildren(world, b, e);
+    b.forkCount = 0;
   }
 
   // 6b. Soul-Shard Lance Bone-Wisps on Crit or Direct Kill
@@ -2350,6 +2407,9 @@ export function updatePlayerBullets(
     if (!b.active) continue;
 
     b.age += dt;
+    if (b.bounceTriggerIcd > 0) {
+      b.bounceTriggerIcd = Math.max(0, b.bounceTriggerIcd - dt);
+    }
     if (b.age >= b.lifetime) {
       const handleDetKill = (victim: EnemyUnit): void => {
         triggerBulletOnKill(world, b, victim);
@@ -2919,6 +2979,8 @@ export function updatePlayerBullets(
         const e = cell[c];
         if (e.hp <= 0 || e.id === b.lastHitEnemyId) continue;
         if (isOrbiting && b.hitEnemyIds.includes(e.id)) continue;
+        // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+        if (isTargetOnRehitIcd(b, e.id, world.totalTime)) continue;
 
         const dx = b.x - e.x;
         const dy = b.y - e.y;
@@ -2926,6 +2988,9 @@ export function updatePlayerBullets(
         if (dx * dx + dy * dy <= rr * rr) {
           b.lastHitEnemyId = e.id;
           if (!b.hitEnemyIds.includes(e.id)) b.hitEnemyIds.push(e.id);
+          if (b.bounces > 0 || b.bounceDamageRamp > 0 || b.returnApexSec > 0) {
+            recordTargetRehitIcd(b, e.id, world.totalTime);
+          }
           applyBulletHit(world, b, e, onEnemyDeath);
 
           if (isOrbiting) {
@@ -3005,14 +3070,18 @@ export function updatePlayerBullets(
         const pr = b.proximityRadius + e.radius;
         if (dx * dx + dy * dy <= pr * pr) {
           const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
-          const proxPrimaryDmg = Math.max(2, Math.round(b.damage * 0.92));
+          const proxIsCrit = b.critChance > 0 && Math.random() < b.critChance;
+          const proxPrimaryDmg = Math.max(
+            2,
+            Math.round(b.damage * 0.92 * (proxIsCrit && b.critMult > 1 ? b.critMult : 1))
+          );
           dealEnemyDamage(world, e, proxPrimaryDmg, b.sourceArchetype, b.depth, 'direct', true);
           e.hitFlash = 0.08;
           applyBrittlePrimerAndShatter(
             world,
             e,
             proxPrimaryDmg,
-            false,
+            proxIsCrit,
             true,
             b.brittleFatigueStacks,
             b.brittleShatterMult,
@@ -3034,11 +3103,13 @@ export function updatePlayerBullets(
           if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
-                fireTriggerPayload(world, trig, b.x, b.y, proxAim, e.id, onEnemyDeath);
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1, onEnemyDeath);
+              } else if (trig.event === 'onCrit' && proxIsCrit) {
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1, onEnemyDeath);
               }
             }
           }
-          fireExpireTriggers(world, b, proxAim, e.id);
+          fireExpireTriggers(world, b, proxAim, -1);
           consumed = true;
           break;
         }
@@ -3294,9 +3365,18 @@ export function updateFireZonesAndStatus(
       }
       if (top1 > 0) {
         const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
-        const effectiveDps =
-          Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
-          sunderMult;
+        const isBossTarget =
+          e.kind === 'boss_zeppelin' ||
+          e.kind === 'boss_arachne' ||
+          e.kind === 'boss_ignis' ||
+          e.kind === 'boss_purrdition' ||
+          e.kind === 'boss_nyx_void' ||
+          e.kind === 'boss_maw_leviathan';
+        // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+        const overlapDps = isBossTarget
+          ? Math.min(top1 * VORTEX_BOSS_OVERLAP_CAP, top1 + top2 * 0.15)
+          : Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15);
+        const effectiveDps = overlapDps * sunderMult;
         const tickDmg = Math.max(1, Math.round(effectiveDps * VORTEX_TICK_INTERVAL));
         dealEnemyDamage(world, e, tickDmg, 'vortex', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);

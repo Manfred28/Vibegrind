@@ -593,115 +593,120 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       e.angle = angleToPlayer;
 
       if (remY <= 12 || (e.dashTimer ?? 0) <= 0) {
-        // Snap Amethyst Crystal-Split Bolas at the rappel apex!
-        e.telegraphTimer = 0;
-        e.recoilTimer = 0.18;
+        // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+        // Beat 1: Snap converging Twin Silk-Pincer darts framing Barnaby's lane (replaces generic split_orb!),
+        // then hold briefly at rappel apex for Beat 2 (Delayed Web-Snap)!
+        e.recoilTimer = 0.14;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const bolaSpd = Math.min(320, 268 + e.level * 1.8);
-        const base = computeLeadAngle(e, ctx.world, bolaSpd, e.isMiniboss ? 0.72 : 0.85);
+        const pincerAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.84)), isHeavy: false };
+        const dartSpd = Math.min(350, 276 + e.level * 1.8);
+        const base = computeLeadAngle(e, ctx.world, dartSpd, e.isMiniboss ? 0.72 : 0.8);
         const isVoid = Boolean(e.isTier2);
-        const splitSpec = {
-          style: (isVoid ? 'void_shard' : 'crystal_fang') as EnemyBulletStyle,
-          count: e.isMiniboss ? 6 : 4,
-          speed: e.isMiniboss ? 236 : isVoid ? 222 : 214,
-        };
+        const dartStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'crystal_fang';
+        const perpX = -Math.sin(base);
+        const perpY = Math.cos(base);
 
-        if (e.isMiniboss) {
-          for (const off of [-0.28, 0, 0.28]) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base + off) * 18,
-              e.y + Math.sin(base + off) * 18,
-              base + off,
-              off === 0 ? bolaSpd * 1.06 : bolaSpd,
-              ENEMY_BULLET_RADII.silk_bolus,
-              'silk_bolus',
-              atk,
-              0.88,
-              splitSpec
-            );
-          }
-          // Aimed twin crystal fangs flanking the center bola
-          for (const off of [-0.11, 0.11]) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base + off) * 20,
-              e.y + Math.sin(base + off) * 20,
-              base + off,
-              bolaSpd * 1.16,
-              ENEMY_BULLET_RADII.crystal_fang,
-              'crystal_fang',
-              atk,
-              3.4
-            );
-          }
-        } else if (e.isElite || isVoid) {
-          const bolaStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'silk_bolus';
-          for (const off of [-0.16, 0.16]) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base + off) * 16,
-              e.y + Math.sin(base + off) * 16,
-              base + off,
-              bolaSpd,
-              ENEMY_BULLET_RADII[bolaStyle],
-              bolaStyle,
-              atk,
-              0.92,
-              splitSpec
-            );
-          }
-          if (isVoid) {
-            spawnEnemyBullet(
-              ctx.world,
-              e.x + Math.cos(base) * 18,
-              e.y + Math.sin(base) * 18,
-              base,
-              bolaSpd * 1.16,
-              ENEMY_BULLET_RADII.void_lance,
-              'void_lance',
-              atk,
-              3.4
-            );
-          }
-        } else {
-          // Predictive Amethyst Crystal-Split Bola + twin flanking intercept fangs
+        // Converging twin silk-pincer darts scissor inward across Barnaby's vector
+        const pincerPairs = e.isMiniboss ? [1, 2] : [1];
+        for (const pIdx of pincerPairs) {
+          const lat = 20 + pIdx * 10;
+          const inward = pIdx === 1 ? 0.13 : 0.24;
+          const pairSpd = pIdx === 1 ? dartSpd : dartSpd * 0.92;
           spawnEnemyBullet(
             ctx.world,
-            e.x + Math.cos(base) * 16,
-            e.y + Math.sin(base) * 16,
-            base,
-            bolaSpd,
-            ENEMY_BULLET_RADII.silk_bolus,
-            'silk_bolus',
-            atk,
-            0.9,
-            splitSpec
+            e.x - perpX * lat,
+            e.y - perpY * lat,
+            base + inward,
+            pairSpd,
+            ENEMY_BULLET_RADII[dartStyle],
+            dartStyle,
+            pincerAtk,
+            3.3
           );
-          for (const off of [-0.11, 0.11]) {
+          spawnEnemyBullet(
+            ctx.world,
+            e.x + perpX * lat,
+            e.y + perpY * lat,
+            base - inward,
+            pairSpd,
+            ENEMY_BULLET_RADII[dartStyle],
+            dartStyle,
+            pincerAtk,
+            3.3
+          );
+        }
+
+        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 46 : 30, '#E879F9', false);
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#C084FC', 6);
+
+        // Enter Beat 2: taut silk-snap hold before launching the delayed web-snap fang!
+        e.dashState = 'rappel_snap';
+        e.dashTimer = e.isMiniboss ? 0.34 : 0.38;
+        e.telegraphTimer = e.dashTimer;
+        e.telegraphAngle = angleToPlayer;
+      }
+    } else if (e.dashState === 'rappel_snap') {
+      // Hold poised on taut silk thread while locking the delayed Web-Snap fang
+      const anchorX = e.rappelAnchorX ?? e.x;
+      e.vx = (anchorX - e.x) * 5.0;
+      e.vy *= 0.8;
+      e.dashTimer = (e.dashTimer ?? 0) - dt;
+      e.telegraphTimer = Math.max(0, e.dashTimer ?? 0);
+      if ((e.dashTimer ?? 0) > 0.12) {
+        const snapSpd = Math.min(410, 324 + e.level * 1.9);
+        e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, e.isMiniboss ? 0.78 : 0.86);
+      }
+      e.angle = e.telegraphAngle;
+
+      if ((e.dashTimer ?? 0) <= 0) {
+        // Beat 2: Delayed Web-Snap — high-precision venom-crystal snap along the locked silk line!
+        e.telegraphTimer = 0;
+        e.recoilTimer = 0.2;
+        const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
+        const snapSpd = Math.min(410, 324 + e.level * 1.9);
+        const base = e.telegraphAngle;
+        const isVoid = Boolean(e.isTier2);
+        const snapStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'crystal_fang';
+
+        // Core snap fang
+        spawnEnemyBullet(
+          ctx.world,
+          e.x + Math.cos(base) * 20,
+          e.y + Math.sin(base) * 20,
+          base,
+          snapSpd,
+          ENEMY_BULLET_RADII[snapStyle],
+          snapStyle,
+          atk,
+          3.2
+        );
+        // Elites, Miniboss & T2 Void Fangs add tight flanking snap needles
+        if (e.isMiniboss || e.isElite || isVoid) {
+          const flankOffsets = e.isMiniboss ? [-0.18, -0.09, 0.09, 0.18] : [-0.13, 0.13];
+          for (const off of flankOffsets) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base + off) * 18,
               e.y + Math.sin(base + off) * 18,
               base + off,
-              bolaSpd * 1.12,
+              snapSpd * 0.94,
               ENEMY_BULLET_RADII.crystal_fang,
-              'crystal_fang',
+              isVoid ? 'void_shard' : 'crystal_fang',
               atk,
               3.2
             );
           }
         }
 
-        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 52 : 34, '#E879F9', false);
-        spawnExplosionParticles(ctx.world, e.x, e.y, '#C084FC', 8);
+        spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 54 : 36, '#F0ABFC', false);
+        spawnExplosionParticles(ctx.world, e.x, e.y, '#F5D0FE', 9);
 
         // Reel back up the vertical silk line to the cavern ceiling
         e.dashState = 'rappel_reel';
         e.dashTimer = 0.65;
         e.fireCooldown = e.isMiniboss
-          ? Math.max(0.82, 1.15 - e.level * 0.03)
-          : Math.max(1.35, 2.05 - ctx.world.wave * 0.06);
+          ? Math.max(0.86, 1.2 - e.level * 0.03)
+          : Math.max(1.45, 2.15 - ctx.world.wave * 0.06);
       }
     } else {
       // 'rappel_reel': zip swiftly back up the vertical silk line, then choose new ceiling ambush lane
@@ -745,22 +750,25 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
     // Always render the shimmering overhead vertical cavern silk thread anchoring Gloom-Fang!
     const anchorX = e.rappelAnchorX ?? e.x;
     const isDropping = e.dashState === 'rappel_drop';
+    const isSnapping = e.dashState === 'rappel_snap';
     const isReeling = e.dashState === 'rappel_reel';
-    ctx.strokeStyle = isDropping
-      ? 'rgba(245, 208, 254, 0.72)'
-      : isReeling
-        ? 'rgba(216, 180, 254, 0.58)'
-        : 'rgba(192, 132, 252, 0.34)';
-    ctx.lineWidth = isDropping ? 2.1 : 1.35;
+    ctx.strokeStyle = isSnapping
+      ? 'rgba(253, 224, 71, 0.85)'
+      : isDropping
+        ? 'rgba(245, 208, 254, 0.72)'
+        : isReeling
+          ? 'rgba(216, 180, 254, 0.58)'
+          : 'rgba(192, 132, 252, 0.34)';
+    ctx.lineWidth = isSnapping ? 2.4 : isDropping ? 2.1 : 1.35;
     ctx.beginPath();
     ctx.moveTo(anchorX, 0);
     ctx.lineTo(e.x, e.y - e.radius * 0.4);
     ctx.stroke();
 
     // Luminous crystal dewdrop beads twinkling along the silk rappel strand
-    if (isDropping || isReeling) {
+    if (isDropping || isSnapping || isReeling) {
       const steps = 4;
-      ctx.fillStyle = 'rgba(245, 208, 254, 0.8)';
+      ctx.fillStyle = isSnapping ? 'rgba(254, 240, 138, 0.9)' : 'rgba(245, 208, 254, 0.8)';
       for (let k = 1; k < steps; k += 1) {
         const t = k / steps;
         const bx = anchorX + (e.x - anchorX) * t;
@@ -771,7 +779,25 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       }
     }
 
-    // Contracting amethyst bola-ambush halo during rappel drop (replaces recycled Act 1 sniper laser!)
+    // Delayed Web-Snap taut amethyst silk-tension sightline during Beat 2 hold
+    if (isSnapping && e.telegraphTimer > 0) {
+      const prog = 1 - Math.min(1, e.telegraphTimer / 0.38);
+      const len = 185 + prog * 120;
+      const sx = e.x + Math.cos(e.telegraphAngle) * (e.radius + 8);
+      const sy = e.y + Math.sin(e.telegraphAngle) * (e.radius + 8);
+      const ex = e.x + Math.cos(e.telegraphAngle) * len;
+      const ey = e.y + Math.sin(e.telegraphAngle) * len;
+      ctx.strokeStyle = `rgba(240, 171, 252, ${(0.45 + prog * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 1.6 + prog * 1.4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Contracting amethyst pincer halo during rappel drop
     if (isDropping && e.telegraphTimer > 0) {
       const prog = 1 - Math.min(1, e.telegraphTimer / 0.42);
       const haloR = Math.max(12, (e.radius + 22) * (1.2 - prog * 0.52));
@@ -781,7 +807,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       ctx.arc(e.x, e.y, haloR, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Short crystal-bola drop chevrons pointing toward Barnaby
+      // Short crystal-pincer drop chevrons pointing toward Barnaby
       const dist = e.radius + 12 + prog * 10;
       const cx = e.x + Math.cos(e.telegraphAngle) * dist;
       const cy = e.y + Math.sin(e.telegraphAngle) * dist;

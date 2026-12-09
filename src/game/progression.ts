@@ -233,17 +233,18 @@ export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
   return kind === 'void_mite' || kind === 'void_locust';
 }
 
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–90 (The Endless Dark): 1.68× per 10 levels (~+5.3%/Lv) so single Epic spikes stay impactful for ~4–6 levels rather than 11+.
+ *   - Lv 41–90 (The Endless Dark): 1.58× per 10 levels (~+4.7%/Lv) so B-Tier clears D-15/D-30 cleanly within 180s while S-tier unupgraded reach stays +4..+6 depths.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.68, (lvl - 40) / LEVELS_PER_ACT);
+  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.58, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**

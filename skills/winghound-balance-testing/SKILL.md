@@ -16,6 +16,7 @@ last_telemetry_audit_date: none
 > **Last Revised at Game Balance Version**: `1.8.0` (`2026-12-03`)  
 > **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.8.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
 > **Last Audited Live Telemetry**: `none` (`last_telemetry_audit_version` / `last_telemetry_audit_date`)  
+> **Mechanical Decision Log**: `docs/decisions/README.md`  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
 ---

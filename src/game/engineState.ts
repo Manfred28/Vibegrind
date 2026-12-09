@@ -203,6 +203,10 @@ export interface PlayerBullet {
   onKillProcs: number;
   lastHitEnemyId: number;
   hitEnemyIds: number[];
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  bounceTriggerIcd: number;
+  rehitCooldownIds: number[];
+  rehitCooldownUntil: number[];
 }
 
 export interface EvictedZoneExpirePayload {
@@ -665,6 +669,7 @@ export interface EnemyUnit {
     | 'hook_telegraph'
     | 'hook_active'
     | 'rappel_drop'
+    | 'rappel_snap'
     | 'rappel_reel'
     | 'dash_slash';
   dashTimer?: number;
@@ -710,6 +715,10 @@ export interface EnemyUnit {
   bossSpecialChatterCooldown?: number;
   /** Boss phase-transition invulnerability & post-setpiece stagger punish state (Arch-Baroness Nyx). */
   invulnTimer?: number;
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  /** Deep Endless Dark (D-15+) brief spawn-in damage-reduction ward on elites/minibosses/bosses. */
+  spawnWardTimer?: number;
+  spawnWardMax?: number;
   staggerTimer?: number;
   staggerDamageMult?: number;
   phaseSetpieceDone?: 0 | 2 | 3;
@@ -1228,6 +1237,9 @@ export function createInitialWorldState(): EngineWorldState {
       onKillProcs: 0,
       lastHitEnemyId: -1,
       hitEnemyIds: [],
+      bounceTriggerIcd: 0,
+      rehitCooldownIds: [],
+      rehitCooldownUntil: [],
     });
   }
 

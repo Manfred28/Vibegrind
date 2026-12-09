@@ -132,6 +132,9 @@ function getSwarmContactFactor(node: CastNode): number {
 
 /** Mirrors engine.ts Napalm/Vortex top-3 overlapping zone cap: min(top1 * 1.45, top1 + top2 * 0.30 + top3 * 0.15) */
 export const NAPALM_OVERLAP_CAP = 1.45;
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+/** Mirrors ordnanceCombat.ts Magneto-Snare single-target Boss overlap cap (swarms keep 1.45×). */
+export const VORTEX_BOSS_OVERLAP_CAP = 1.15;
 
 interface SingleTargetEval {
   damagePerCast: number;
@@ -302,27 +305,37 @@ function evaluateNodeSingleTarget(
   // Base direct impact damage (Flak shrapnel skips directHitEnemyId in engine.ts so it does not double-hit a lone boss)
   let perHitDmg = node.damage * sigMult;
 
-  // 5. Sawtooth Disc: wall bounce clears hit-lock & ramps damage per bounce (scales with travel reach = speed * lifetime)
+  // 5. Sawtooth Disc: wall bounce clears hit-lock (subject to 0.22s re-hit ICD) & ramps damage per bounce
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
   if (node.bounceDamageRamp > 0 && node.bounces > 0) {
-    const travelReach = Math.min(1.4, Math.max(0.55, (node.speed * node.lifetime) / 950));
+    const travelReach = Math.min(1.32, Math.max(0.55, (node.speed * node.lifetime) / 1020));
     const bounceRehitChance = Math.min(
-      0.72,
-      (0.28 + Math.min(3, node.bounces) * 0.06 + (node.homing > 0 ? 0.14 : 0)) * travelReach
+      0.66,
+      (0.24 + Math.min(3, node.bounces) * 0.055 + (node.homing > 0 ? 0.12 : 0)) * travelReach
     );
-    const avgBounceMult = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 2, 1.15);
+    const avgBounceMult = 1 + node.bounceDamageRamp * Math.min(node.maxBounceStacks || 2, 1.12);
     perHitDmg += node.damage * bounceRehitChance * avgBounceMult;
   }
 
-  // 7. Gyro-Glaive: returning boomerang apex reverses straight back through the boss hitbox (+25% Return Cut)
-  // Calibrated to 60Hz parity (1.93-2.00 hits/shot live => ~85% unguided return, ~94% with Homing).
-  const glaiveReturnHits = node.returnApexSec > 0 ? (node.homing > 0 ? 0.94 : 0.85) : 0;
+  // 7. Gyro-Glaive: returning boomerang apex reverses back through the boss hitbox (+25% Return Cut)
+  // Account for actual outbound reach (0.693 * speed * returnApexSec): wide unchoked low-speed fans lose uptime in live arenas.
+  const glaiveReachPx = node.returnApexSec > 0 ? 0.693 * node.speed * node.returnApexSec : 0;
+  const glaiveReachEff =
+    node.returnApexSec > 0
+      ? node.count > 1 && node.spreadDeg > 16 && node.homing <= 0 && glaiveReachPx < 305
+        ? Math.max(0.52, glaiveReachPx / 330)
+        : 1.0
+      : 1.0;
+  const glaiveReturnHits =
+    node.returnApexSec > 0 ? (node.homing > 0 ? 0.94 : 0.85) * glaiveReachEff : 0;
   if (glaiveReturnHits > 0) {
     perHitDmg += node.damage * sigMult * glaiveReturnHits * (1 + node.returnDamageBonus);
   }
 
   // Splitting Fork: ±24° daughters mostly miss a lone boss unless Homing or Bounce brings them back
-  if (node.forkCount > 0 && node.forkDamageMult > 0) {
-    const forkSingleRehit = node.homing > 0 ? 0.24 : node.bounces > 0 ? 0.14 : 0.04;
+  // Proximity-detonating Sky-Mines explode on arm/proximity rather than forking on hit.
+  if (node.forkCount > 0 && node.forkDamageMult > 0 && node.mineTriggerRadius <= 0) {
+    const forkSingleRehit = node.homing > 0 ? 0.36 : node.bounces > 0 ? 0.14 : 0.04;
     perHitDmg += node.damage * sigMult * node.forkCount * node.forkDamageMult * forkSingleRehit;
   }
 
@@ -380,7 +393,7 @@ function evaluateNodeSingleTarget(
     perHitDmg += node.damage * sigMult * Math.min(0.45, node.brittleShatterMult * shatterEff);
   }
 
-  let damage = directHits * perHitDmg;
+  let damage = directHits * glaiveReachEff * perHitDmg;
   let projectiles = node.count;
 
   // 3. Incendiary Flare: non-stacking Ignite (highest burn DPS wins, refreshes duration)
@@ -414,7 +427,7 @@ function evaluateNodeSingleTarget(
     }
   }
 
-  // 9. Magneto-Snare: magnetic vortex shock zone (Bosses resist pull, take +20% Crush Pulse; dampened overlap)
+  // 9. Magneto-Snare: magnetic vortex shock zone (Bosses resist pull, take Crush Pulse; 1.15× boss overlap cap)
   const vortexZoneDpsEntries: Array<{ dps: number; activeZones: number }> = [];
   if (node.vortexRadius > 0 && node.vortexDpsMult > 0 && node.vortexDuration > 0) {
     const bossVortexHitRate = Math.min(1, contact + 0.15);
@@ -439,7 +452,7 @@ function evaluateNodeSingleTarget(
     node.returnApexSec > 0 ||
     node.projectileType === 'siren' ||
     node.drillDuration > 0;
-  const totalDirectEvents = directHits * (1 + glaiveReturnHits);
+  const totalDirectEvents = directHits * glaiveReachEff * (1 + glaiveReturnHits);
   // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
   // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
   const zoneDurationSt =
@@ -456,11 +469,16 @@ function evaluateNodeSingleTarget(
 
   for (const trig of node.triggers) {
     let procCount = 0;
+    const isTriggeredMine = trig.payload.mineTriggerRadius > 0;
     if (trig.event === 'onHit') {
-      procCount = totalDirectEvents + zoneHitProcsSt;
+      const mineArmEff = isTriggeredMine ? (trig.payload.homing > 0 ? 0.86 : 0.72) : 1.0;
+      procCount = (totalDirectEvents + zoneHitProcsSt) * mineArmEff;
     } else if (trig.event === 'onCrit') {
+      const mineArmEff = isTriggeredMine ? (trig.payload.homing > 0 ? 0.86 : 0.72) : 1.0;
       procCount =
-        (totalDirectEvents + zoneHitProcsSt) * Math.max(0, Math.min(0.95, node.critChance));
+        (totalDirectEvents + zoneHitProcsSt) *
+        Math.max(0, Math.min(0.95, node.critChance)) *
+        mineArmEff;
     } else if (trig.event === 'onTimer') {
       // Pulse Relay: pulses periodically mid-flight AND inside lingering AoE zones (up to maxPulses)
       const maxPulses = trig.maxPulses ?? 3;
@@ -497,37 +515,61 @@ function evaluateNodeSingleTarget(
             : 0.92;
       procCount = node.count * expectedPulses * align;
     } else if (trig.event === 'onExpire') {
-      // Detonating/returning projectiles always expire in-arena; straight rounds expire on impact
-      const baseExpiry = isDetonatingOrReturning ? node.count : directHits;
-      const align =
-        node.pattern === 'ring' && isDetonatingOrReturning
-          ? trig.payload.homing > 0
-            ? Math.min(1, contact + 0.35)
-            : Math.max(contact, 0.32)
-          : 1.0;
+      // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+      // Detonating/returning projectiles always expire in-arena; straight 0-pierce rounds expire on impact.
+      // Straight piercing rounds without bounces (e.g. Soul-Shard Lance) pierce a lone boss and exit the top wall!
+      let baseExpiry: number;
+      let align = 1.0;
+      if (isDetonatingOrReturning) {
+        baseExpiry = node.count;
+        if (node.pattern === 'ring') {
+          align =
+            trig.payload.homing > 0 ? Math.min(1, contact + 0.35) : Math.max(contact, 0.32);
+        }
+      } else if (node.pierce > 0) {
+        const travelDist = node.speed * node.lifetime;
+        if (node.bounces > 0) {
+          baseExpiry = node.count * 0.85;
+          align = trig.payload.homing > 0 ? 0.78 : 0.5;
+        } else if (travelDist <= 420) {
+          baseExpiry = node.count * Math.max(0.25, Math.min(0.92, 1 - (travelDist - 260) / 280));
+          align = trig.payload.homing > 0 ? 0.82 : 0.58;
+        } else {
+          baseExpiry = directHits * 0.08;
+          align = 0.5;
+        }
+      } else {
+        baseExpiry = directHits;
+      }
       procCount = baseExpiry * align;
     } else if (trig.event === 'onBounce') {
       // Triggers strictly on genuine wall ricochet (never on 0-bounce boomerang apex; capped at maxBounceTriggers).
-      // Piercing rounds pass through bosses to reach walls reliably, and live onBounce payloads auto-aim at the
-      // nearest enemy via findNearestEnemy (higher alignment than unguided radial spawns).
+      // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
       const cap = trig.maxBounceTriggers ?? 2;
       const travelDist = Math.max(0, node.speed * node.lifetime);
       const angleBonus =
-        node.pattern === 'ring' ? 1.3 : node.count >= 2 || node.spreadDeg >= 12 ? 1.22 : 1.0;
-      const reachBounces = Math.min(node.bounces, cap, Math.max(0.85, (travelDist * angleBonus) / 760));
+        node.pattern === 'ring' ? 1.25 : node.count >= 2 || node.spreadDeg >= 12 ? 1.16 : 1.0;
+      const reachBounces = Math.min(node.bounces, cap, Math.max(0.75, (travelDist * angleBonus) / 920));
       const bounceTriggers =
         node.bounces > 0
           ? node.pierce > 0
             ? reachBounces
-            : Math.min(cap, Math.max(0.24, (1 - contact) * reachBounces + 0.18))
+            : Math.min(
+                cap,
+                Math.max(
+                  0.2,
+                  (1 - contact * 0.82) * reachBounces * 0.65 + 0.1 * Math.min(2, node.bounces / 2)
+                )
+              )
           : 0;
       const isWallMine = trig.payload.mineTriggerRadius > 0;
-      let align = trig.payload.homing > 0 ? 0.96 : 0.88;
+      let align = trig.payload.homing > 0 ? 0.94 : 0.84;
       if (node.pattern === 'ring') {
-        align = trig.payload.homing > 0 ? 0.92 : 0.82;
+        align = trig.payload.homing > 0 ? 0.9 : 0.8;
       }
       if (isWallMine) {
-        align *= trig.payload.homing > 0 ? 0.72 : 0.52;
+        // Wall-spawned mines arm near the arena edge (far from center targets unless homing steers them inward)
+        align *= trig.payload.homing > 0 ? 0.56 : 0.38;
       }
       procCount = node.count * bounceTriggers * align;
     } else if (trig.event === 'onKill') {
@@ -655,7 +697,15 @@ function evaluateNodeSwarm(
   }
 
   // 7. Gyro-Glaive: outbound + return sweep across pack (+25% Return Cut on return pass)
-  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.85 : 0;
+  // Account for actual outbound reach on wide unchoked low-speed fans (matches ST reach efficiency)
+  const glaiveSwarmReachPx = node.returnApexSec > 0 ? 0.693 * node.speed * node.returnApexSec : 0;
+  const glaiveSwarmReachEff =
+    node.returnApexSec > 0
+      ? node.count > 1 && node.spreadDeg > 16 && node.homing <= 0 && glaiveSwarmReachPx < 305
+        ? Math.max(0.52, glaiveSwarmReachPx / 330)
+        : 1.0
+      : 1.0;
+  const glaiveReturnFactor = node.returnApexSec > 0 ? 0.85 * glaiveSwarmReachEff : 0;
   const glaiveSwarmMult =
     glaiveReturnFactor > 0 ? 1 + glaiveReturnFactor * (1 + node.returnDamageBonus) : 1.0;
 
@@ -666,8 +716,9 @@ function evaluateNodeSwarm(
     node.igniteDpsMult > 0 ? node.igniteDpsMult * ovpDotMult * Math.min(1.6, node.igniteDuration) : 0;
 
   // Splitting Fork: 2 angled daughter rounds reliably cleave flanking swarm cats (depth-1)
+  // Proximity-detonating Sky-Mines explode without forking on hit.
   const forkSwarmBonus =
-    node.forkCount > 0 && node.forkDamageMult > 0
+    node.forkCount > 0 && node.forkDamageMult > 0 && node.mineTriggerRadius <= 0
       ? node.forkCount *
         0.82 *
         node.forkDamageMult *
@@ -741,7 +792,7 @@ function evaluateNodeSwarm(
       drillSwarmBonus +
       brittleSwarmBonus);
 
-  let damage = contactedRounds * damagePerContactedRound;
+  let damage = contactedRounds * glaiveSwarmReachEff * damagePerContactedRound;
   let projectiles = node.count;
   let maxScorchedBonus = node.scorchedDuration > 0 && contactedRounds > 0 ? node.scorchedBonusMult : 0;
   let maxSunderBonus = node.sunderDuration > 0 && contactedRounds > 0 ? node.sunderBonusMult : 0;
@@ -804,7 +855,7 @@ function evaluateNodeSwarm(
     node.returnApexSec > 0 ||
     node.projectileType === 'siren' ||
     node.drillDuration > 0;
-  const hitEvents = contactedRounds * pierceTargets * (1 + glaiveReturnFactor);
+  const hitEvents = contactedRounds * glaiveSwarmReachEff * pierceTargets * (1 + glaiveReturnFactor);
   const zoneDurationSw =
     node.zoneRadius > 0 && node.zoneDuration > 0
       ? node.zoneDuration
@@ -819,12 +870,21 @@ function evaluateNodeSwarm(
 
   for (const trig of node.triggers) {
     let procCount = 0;
+    const isTriggeredMineSw = trig.payload.mineTriggerRadius > 0;
 
     if (trig.event === 'onHit') {
-      procCount = hitEvents + zoneHitProcsSw;
+      const effectiveSwarmHits = isTriggeredMineSw
+        ? Math.min(hitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
+          (trig.payload.homing > 0 ? 0.72 : 0.5)
+        : hitEvents;
+      procCount = effectiveSwarmHits + zoneHitProcsSw;
     } else if (trig.event === 'onCrit') {
+      const effectiveSwarmHits = isTriggeredMineSw
+        ? Math.min(hitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
+          (trig.payload.homing > 0 ? 0.72 : 0.5)
+        : hitEvents;
       procCount =
-        (hitEvents + zoneHitProcsSw) * Math.max(0, Math.min(0.95, node.critChance));
+        (effectiveSwarmHits + zoneHitProcsSw) * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
       const maxPulses = trig.maxPulses ?? 3;
       const pulseInterval = trig.pulseIntervalSec ?? trig.delay ?? 0.55;
@@ -859,20 +919,19 @@ function evaluateNodeSwarm(
       const cap = trig.maxBounceTriggers ?? 2;
       const travelDist = Math.max(0, node.speed * node.lifetime);
       const angleBonus =
-        node.pattern === 'ring' ? 1.3 : node.count >= 2 || node.spreadDeg >= 12 ? 1.22 : 1.0;
-      const reachBounces = Math.min(node.bounces, cap, Math.max(0.9, (travelDist * angleBonus) / 720));
+        node.pattern === 'ring' ? 1.25 : node.count >= 2 || node.spreadDeg >= 12 ? 1.16 : 1.0;
+      const reachBounces = Math.min(node.bounces, cap, Math.max(0.75, (travelDist * angleBonus) / 900));
       const bounceTriggers =
         node.bounces > 0
           ? node.pierce > 0
             ? reachBounces
-            : Math.min(cap, Math.max(0.36, reachBounces * 0.48))
+            : Math.min(cap, Math.max(0.22, reachBounces * 0.36))
           : 0;
-      const wallMineFactor =
-        trig.payload.mineTriggerRadius > 0
-          ? trig.payload.homing > 0
-            ? 0.72
-            : 0.54
-          : 1.0;
+      const wallMineFactor = isTriggeredMineSw
+        ? trig.payload.homing > 0
+          ? 0.56
+          : 0.38
+        : 1.0;
       procCount = node.count * bounceTriggers * wallMineFactor;
     } else if (trig.event === 'onKill') {
       // Scale kill expectation against actual reference-level swarm enemy HP and enforce engine's 3-procs/shot cap
@@ -920,7 +979,8 @@ function evaluateNodeSwarm(
  * Mirrors engine.ts: top1 + top2 * 0.30 + top3 * 0.15, strictly capped at top1 * 1.45.
  */
 function computeDampenedSingleTargetZoneDps(
-  entries: Array<{ dps: number; activeZones: number }>
+  entries: Array<{ dps: number; activeZones: number }>,
+  overlapCap = NAPALM_OVERLAP_CAP
 ): number {
   if (entries.length === 0) return 0;
 
@@ -946,8 +1006,9 @@ function computeDampenedSingleTargetZoneDps(
   const z1 = slots[0] ?? 0;
   const z2 = slots[1] ?? 0;
   const z3 = slots[2] ?? 0;
-  const rawOverlap = z1 + z2 * 0.3 + z3 * 0.15;
-  return Math.min(top1Dps * NAPALM_OVERLAP_CAP, rawOverlap);
+  const rawOverlap =
+    overlapCap <= 1.2 ? z1 + z2 * 0.15 : z1 + z2 * 0.3 + z3 * 0.15;
+  return Math.min(top1Dps * overlapCap, rawOverlap);
 }
 
 /**
@@ -1116,8 +1177,8 @@ export function evaluateCastPlan(
   const swarmScorchMult = 1 + maxSwarmScorchedBonus * 0.55;
   const singleSunderMult = 1 + maxSingleSunderBonus * 0.85;
   const swarmSunderMult = 1 + maxSwarmSunderBonus * 0.55;
-  const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones) * singleScorchMult;
-  const singleVortexDps = computeDampenedSingleTargetZoneDps(allSingleVortexZones);
+  const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones, NAPALM_OVERLAP_CAP) * singleScorchMult;
+  const singleVortexDps = computeDampenedSingleTargetZoneDps(allSingleVortexZones, VORTEX_BOSS_OVERLAP_CAP);
   const swarmNapalmDps = computeSwarmZoneDps(allSwarmNapalmZones, 0.88) * swarmScorchMult;
   const swarmVortexDps = computeSwarmZoneDps(allSwarmVortexZones, 0.94);
 
@@ -1267,7 +1328,7 @@ export function evaluateBuildForAct(
   const swarmRatio = metrics.swarmDps / targetSwarmDps;
   // Weighted blend: single-target boss throughput carries 65%, swarm clear 35%,
   // with a guardrail so a boss-failing on-kill/cleave build cannot grade S/S+ on swarm alone.
-  const cappedSwarmRatio = Math.min(swarmRatio, Math.max(1.25, singleRatio * 2.2));
+  const cappedSwarmRatio = Math.min(swarmRatio, Math.max(1.45, singleRatio * 2.2));
   const ratio = singleRatio * 0.65 + cappedSwarmRatio * 0.35;
 
   let tier: PowerTier = 'D';

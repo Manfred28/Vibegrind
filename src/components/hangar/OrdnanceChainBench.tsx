@@ -103,6 +103,10 @@ export function OrdnanceChainBench({
     .sort((a, b) => a - b);
   const firstDecayedSlotIndex =
     decayedSlotIndices.length > 0 ? decayedSlotIndices[0] : null;
+  const saturatedSlotIndices = Object.keys(castPlan.slotModifierSaturation ?? {})
+    .map((k) => Number(k))
+    .filter((idx) => Number.isInteger(idx))
+    .sort((a, b) => a - b);
 
   // Dynamically scale circle diameter & rail tightness so 8–10 sockets fit on ONE single barrel row
   const slotCount = equippedWeapon.totalSlots;
@@ -202,6 +206,23 @@ export function OrdnanceChainBench({
         </div>
       )}
 
+      {/* Barrel Saturation Notice (4th+ stacked modifier feeding the same projectile) */}
+      {saturatedSlotIndices.length > 0 && !isInspectingPreview && (
+        <div className="px-3.5 py-2 rounded-xl bg-[#241A10]/95 border border-amber-500/60 shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="min-w-0 leading-snug">
+              <span className="font-semibold text-amber-200">
+                Barrel Saturation ({saturatedSlotIndices.length} socket
+                {saturatedSlotIndices.length === 1 ? '' : 's'})
+              </span>
+              <span className="text-[#DED3C1] ml-1.5">
+                Stacking 4+ modifiers onto the same projectile tapers each extra support (#4: 80%, #5: 65%, #6: 50%). Split supports across a Trigger chain for full power.
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
       {/* =====================================================================
           CENTERPIECE: PAINTED BIPLANE WEAPON MOUNT WITH SINGLE-ROW ROUND SOCKETS
          ===================================================================== */}
@@ -337,6 +358,9 @@ export function OrdnanceChainBench({
               const calLag = slottedMod
                 ? castPlan.slotCalibrationLag?.[idx]
                 : undefined;
+              const satInfo = slottedMod
+                ? castPlan.slotModifierSaturation?.[idx]
+                : undefined;
               const kindStyle = slottedMod
                 ? MODULE_KIND_RING_STYLES[slottedMod.kind]
                 : null;
@@ -368,21 +392,25 @@ export function OrdnanceChainBench({
                       ? 'border-[#F5B041] ring-1 ring-[#D4A048]/80 shadow-[0_0_14px_rgba(212,160,72,0.5)] cursor-pointer'
                       : calLag
                         ? 'border-amber-400 ring-1 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)] cursor-pointer'
-                        : isUnused
-                          ? 'border-amber-500/50 opacity-75 hover:opacity-100 cursor-pointer'
-                          : isLocked
-                            ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
-                            : kindStyle
-                              ? `${kindStyle.ringClass} cursor-pointer`
-                              : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
+                        : satInfo
+                          ? 'border-amber-400/85 ring-1 ring-amber-500/55 shadow-[0_0_12px_rgba(245,158,11,0.35)] cursor-pointer'
+                          : isUnused
+                            ? 'border-amber-500/50 opacity-75 hover:opacity-100 cursor-pointer'
+                            : isLocked
+                              ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
+                              : kindStyle
+                                ? `${kindStyle.ringClass} cursor-pointer`
+                                : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
 
               const shortStatLine = isUnused
                 ? 'Needs shot'
                 : calLag
                   ? `-${Math.round((1 - calLag.efficiencyMult) * 100)}% lag`
-                  : formatted
-                    ? formatted.coreLines[0] ?? ''
-                    : '';
+                  : satInfo
+                    ? `${Math.round(satInfo.effectivenessMult * 100)}% eff (#${satInfo.ordinal})`
+                    : formatted
+                      ? formatted.coreLines[0] ?? ''
+                      : '';
 
               const handleActivateSocket = () => {
                 if (isSlotOrbActive && onApplyOrbToSlot) {
@@ -451,6 +479,11 @@ export function OrdnanceChainBench({
                   >
                     {/* ROUND RECESSED MECHANICAL SOCKET */}
                     <div
+                      title={
+                        satInfo
+                          ? `Barrel Saturation: modifier #${satInfo.ordinal} on this projectile runs at ${Math.round(satInfo.effectivenessMult * 100)}% effectiveness. Split across a Trigger chain for 100%.`
+                          : undefined
+                      }
                       className={`relative ${socketSizing.diameter} rounded-full border-[2.5px] wh-socket-well flex items-center justify-center transition-all duration-150 ${ringStateClass}`}
                     >
                       {/* Tutorial Callout OR Selected State Pill */}
@@ -534,13 +567,15 @@ export function OrdnanceChainBench({
                         </span>
                       )}
 
-                      {/* Compact Rim iLvl Stamp */}
+                      {/* Compact Rim iLvl / Saturation Stamp */}
                       {slottedMod && (
                         <span
                           className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 px-1 rounded text-[8.5px] font-mono-tabular font-bold leading-tight whitespace-nowrap shadow ${
                             calLag
                               ? 'bg-purple-950 text-amber-200 border border-amber-400/80'
-                              : 'bg-[#120F0C]/95 text-[#E5D7BE]'
+                              : satInfo
+                                ? 'bg-[#2C1B0B] text-amber-200 border border-amber-400/80'
+                                : 'bg-[#120F0C]/95 text-[#E5D7BE]'
                           }`}
                         >
                           {calLag ? (
@@ -548,6 +583,8 @@ export function OrdnanceChainBench({
                               <AlertTriangle className="w-2 h-2 text-amber-300" />
                               L{slottedMod.itemLevel}
                             </span>
+                          ) : satInfo ? (
+                            `${Math.round(satInfo.effectivenessMult * 100)}%`
                           ) : (
                             `L${slottedMod.itemLevel}`
                           )}
@@ -573,7 +610,7 @@ export function OrdnanceChainBench({
                                 ? 'text-[#FDE047] font-semibold'
                                 : isUnused
                                   ? 'text-amber-300'
-                                  : calLag
+                                  : calLag || satInfo
                                     ? 'text-amber-200'
                                     : 'text-[#DCD1BC]'
                             }`}
@@ -712,6 +749,10 @@ export function OrdnanceChainBench({
                   inspectedSlotIndex !== null
                     ? castPlan.slotCalibrationLag?.[inspectedSlotIndex]
                     : undefined;
+                const inspectedSat =
+                  inspectedSlotIndex !== null
+                    ? castPlan.slotModifierSaturation?.[inspectedSlotIndex]
+                    : undefined;
                 const inspectedUnused =
                   inspectedSlotIndex !== null &&
                   Boolean(castPlan.unusedSlots[inspectedSlotIndex]);
@@ -727,6 +768,11 @@ export function OrdnanceChainBench({
                         <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[10px] font-mono-tabular font-semibold text-[#F5C563]">
                           Socket #{inspectedSlotIndex + 1}
                           {isInspectedLocked ? ' · Riveted' : ''}
+                        </span>
+                      )}
+                      {inspectedSat && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#2C1B0B] border border-amber-400/60 text-[10px] font-mono-tabular font-semibold text-amber-200">
+                          Saturation #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% eff
                         </span>
                       )}
                       <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
@@ -755,13 +801,15 @@ export function OrdnanceChainBench({
                       </span>
                     </div>
 
-                    {(inspectedUnused || inspectedLag) && (
+                    {(inspectedUnused || inspectedLag || inspectedSat) && (
                       <div className="text-[10.5px] font-mono-tabular text-amber-300 leading-snug">
                         {inspectedUnused
                           ? 'Needs a projectile to its right (or after its trigger) to fire.'
                           : inspectedLag
                             ? `Void-Decay active: -${Math.round((1 - inspectedLag.efficiencyMult) * 100)}% module power (upgrade in Forge or swap higher iLvl).`
-                            : null}
+                            : inspectedSat
+                              ? `Barrel Saturation active: modifier #${inspectedSat.ordinal} on this projectile runs at ${Math.round(inspectedSat.effectivenessMult * 100)}% effectiveness (split supports across a Trigger chain for 100%).`
+                              : null}
                       </div>
                     )}
                   </div>

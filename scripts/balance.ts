@@ -74,7 +74,7 @@ import {
   MAX_ACTIVE_MINES,
   MAX_VORTEX_ZONES,
 } from '../src/game/engineState';
-import { compileCastPlan } from '../src/game/chainCompiler';
+import { compileCastPlan, TRIGGER_DEPTH_ATTENUATION } from '../src/game/chainCompiler';
 import {
   ALL_CUBE_TYPES,
   ALL_RELIC_IDS,
@@ -359,7 +359,7 @@ function runInvariantAssertions(
     const onKillMult = MODULE_BLUEPRINTS.on_kill_trigger.triggerDamageMult ?? 2.55;
     const sawBaseDmg = MODULE_BLUEPRINTS.sawtooth_disc.baseDamage ?? 16;
     const expectedD1Mult = Number((0.1 * onHitMult).toFixed(4));
-    const expectedD2Mult = Number((expectedD1Mult * onKillMult * 0.76).toFixed(4)); // Depth 2 attenuation = 0.76×
+    const expectedD2Mult = Number((expectedD1Mult * onKillMult * TRIGGER_DEPTH_ATTENUATION[2]).toFixed(4));
     const expectedD2Dmg = Math.max(1, Math.round(sawBaseDmg * expectedD2Mult));
 
     const ok =
@@ -2779,10 +2779,10 @@ function runInvariantAssertions(
     const nyx90Hp = getCanonicalEnemyHp('boss_nyx_void', 90, false, false);
     const t2Tabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, true);
     const baseTabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, false);
-    // 1.68^4 ≈ 7.97× across 40 Endless Dark levels (Lv 50 -> Lv 90)
+    // 1.60^4 ≈ 6.55× across 40 Endless Dark levels (Lv 50 -> Lv 90)
     const scalingOk =
-      nyx90Hp > nyx50Hp * 7.2 &&
-      nyx90Hp < nyx50Hp * 8.8 &&
+      nyx90Hp > nyx50Hp * 6.0 &&
+      nyx90Hp < nyx50Hp * 7.2 &&
       t2Tabby60Hp > baseTabby60Hp * 1.08 &&
       getItemPowerScale(90, 'ace') > getItemPowerScale(41, 'ace') * 1.9;
 
@@ -3549,6 +3549,67 @@ function runInvariantAssertions(
       name: 'v1.15.0 Session 12A Final Maw: Specialized Chassis Beam-Search Parity (iLvl 90), Max-1 Socket Punch, 4×4 Defense Caps & Shard Economy',
       passed: ok,
       detail: `Std9=${stdPeakSt}(${std9.bestSt.label}) | Pocket5=${pocket5.bestSt.metrics.singleTargetDps}(${pocketRatio.toFixed(2)}×) · Thermal9=${thermal9.bestSt.metrics.singleTargetDps}(${thermalRatio.toFixed(2)}×) · Blast9=${blast9.bestSt.metrics.singleTargetDps}(${blastStRatio.toFixed(2)}× ST/${blastSwRatio.toFixed(2)}× SW) · TenBore10=${tenBore10.bestSt.metrics.singleTargetDps}(${tenBoreRatio.toFixed(2)}×) | Punch1/1=${socketCapOk} | 4×4EHP=${met4x4.heavyEhp}(3×3=${met3x3.heavyEhp}, ARM=${met4x4.swarmArmorMitPct}%, EVA=${met4x4.swarmEvadePct}%) | Shards(M1=${m1},M10=${m10},M20=${m20})`,
+    });
+  }
+
+  // Assertion 52: Cross-Modifier Barrel Saturation & Multi-Stage Chain Ceiling Leadership
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  {
+    const wpn4 = makeOpenWeapon('clockwork_rotary', 'ace', 4, 25);
+    const plan3Mod = compileCastPlan(
+      wpn4,
+      buildOpenSlots(['heavy_brass', 'rapid_breech', 'deadeye_lens', 'rivet_bolt'], 'ace', 25)
+    );
+    const noSatOn3 = Object.keys(plan3Mod.slotModifierSaturation).length === 0;
+
+    const wpn7 = makeOpenWeapon('clockwork_rotary', 'ace', 7, 55);
+    const direct7Slots = buildOpenSlots(
+      ['rapid_breech', 'sniper_choke', 'heavy_drift', 'deadeye_lens', 'heavy_brass', 'tri_fan', 'rivet_bolt'],
+      'ace',
+      55
+    );
+    const planDirect7 = compileCastPlan(wpn7, direct7Slots);
+    const satEntries = Object.values(planDirect7.slotModifierSaturation);
+    const satMetadataOk =
+      satEntries.length === 3 &&
+      satEntries[0].ordinal === 4 &&
+      Math.abs(satEntries[0].effectivenessMult - 0.8) < 0.001 &&
+      satEntries[1].ordinal === 5 &&
+      Math.abs(satEntries[1].effectivenessMult - 0.65) < 0.001 &&
+      satEntries[2].ordinal === 6 &&
+      Math.abs(satEntries[2].effectivenessMult - 0.5) < 0.001;
+
+    const direct7Eval = evaluateCastPlan(planDirect7, wpn7, 55);
+    const chain7Slots = buildOpenSlots(
+      ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine'],
+      'ace',
+      55
+    );
+    const chain7Eval = evaluateCastPlan(compileCastPlan(wpn7, chain7Slots), wpn7, 55);
+    // Multi-stage trigger chain beats 6-mod direct stat-stick at the same 7-slot iLvl 55 budget while direct stays strong & viable
+    const chainCeilingOk =
+      direct7Eval.singleTargetDps > 7000 &&
+      chain7Eval.singleTargetDps > direct7Eval.singleTargetDps * 1.1;
+
+    // Nested D2 Pulse Relay stays capped at 2 pulses (preventing geometric 3x3/4x4 runaway)
+    const wpn8 = makeOpenWeapon('clockwork_rotary', 'ace', 8, 55);
+    const doublePulsePlan = compileCastPlan(
+      wpn8,
+      buildOpenSlots(
+        ['napalm_canister', 'fuse_timer_trigger', 'magneto_snare', 'fuse_timer_trigger', 'heavy_brass', 'arc_spark', 'deadeye_lens', 'rapid_breech'],
+        'ace',
+        55
+      )
+    );
+    const d1Pulses = doublePulsePlan.blocks[0]?.triggers[0]?.maxPulses ?? 0;
+    const d2Pulses = doublePulsePlan.blocks[0]?.triggers[0]?.payload.triggers[0]?.maxPulses ?? 0;
+    const nestedPulseOk = d1Pulses === 3 && d2Pulses === 2;
+
+    const ok = noSatOn3 && satMetadataOk && chainCeilingOk && nestedPulseOk;
+    results.push({
+      name: 'Cross-Modifier Barrel Saturation (4th+ Mod), UI Telemetry & Multi-Stage Chain Ceiling',
+      passed: ok,
+      detail: `3ModSatCount=${Object.keys(plan3Mod.slotModifierSaturation).length} · 6ModSat=[${satEntries.map((s) => `#${s.ordinal}:${Math.round(s.effectivenessMult * 100)}%`).join(',')}] · Direct7=${direct7Eval.singleTargetDps} vs Chain7=${chain7Eval.singleTargetDps} (${(chain7Eval.singleTargetDps / Math.max(1, direct7Eval.singleTargetDps)).toFixed(2)}×) · PulseCap(D1=${d1Pulses},D2=${d2Pulses})`,
     });
   }
 
