@@ -3243,9 +3243,9 @@ function runInvariantAssertions(
     const flakPierceRatio = flakPierce.swarmDps / Math.max(1, flakBare.swarmDps);
     const flakSwarmBoundedOk = flakPierceRatio > 1.05 && flakPierceRatio < 1.85;
 
-    // 5. Softer Offense HP Bounty scaling: D(-8) < C(-4) < B(0) < A(+3) < S(+6) < S+(+9..+16)
-    //    AND decoupled Defense Attack scaling: Glass-Cannon (S+ Off / B Def) keeps Atk Lv at frontier (+0)
-    //    while Fortified (S+ Off / S+ Def) scales Atk Lv +6; loot strictly <= BOUNTY_MAX_ILVL_CAP.
+    // 5. All-tier Bounty scaling: D(-12) < C(-6) < B(-2) < A(+2) < S(+5) < S+(+8..+15)
+    //    AND decoupled Defense Attack scaling (D:-8, C:-5, B:-2, A:0, S:+2, S+:+4)
+    //    AND catapulting loot ABOVE frontierLevel for every tier including D & C (monotonically rising).
     const bD = computeBountyScaling(25, 'D', 0.5, 'D');
     const bC = computeBountyScaling(25, 'C', 0.75, 'C');
     const bB = computeBountyScaling(25, 'B', 1.0, 'B');
@@ -3255,21 +3255,29 @@ function runInvariantAssertions(
     const bSPlusTank = computeBountyScaling(25, 'S+', 4.4, 'S+');
     const bCap = computeBountyScaling(50, 'S+', 6.0, 'S+');
     const bountyScalingOk =
-      bD.enemyLevel === 57 &&
-      bD.enemyAttackLevel === 59 &&
-      bC.enemyLevel === 61 &&
-      bC.enemyAttackLevel === 62 &&
-      bB.enemyLevel === 65 &&
-      bB.enemyAttackLevel === 65 &&
-      bA.enemyLevel === 68 &&
-      bA.enemyAttackLevel === 65 &&
-      bS.enemyLevel === 71 &&
-      bS.enemyAttackLevel === 65 &&
-      bSPlusGlass.enemyLevel >= 74 &&
-      bSPlusGlass.enemyLevel <= 81 &&
-      bSPlusGlass.enemyAttackLevel === 65 &&
+      bD.enemyLevel === 43 &&
+      bD.enemyAttackLevel === 53 &&
+      bC.enemyLevel === 51 &&
+      bC.enemyAttackLevel === 58 &&
+      bB.enemyLevel === 63 &&
+      bB.enemyAttackLevel === 63 &&
+      bA.enemyLevel === 67 &&
+      bA.enemyAttackLevel === 63 &&
+      bS.enemyLevel === 70 &&
+      bS.enemyAttackLevel === 63 &&
+      bSPlusGlass.enemyLevel >= 73 &&
+      bSPlusGlass.enemyLevel <= 80 &&
+      bSPlusGlass.enemyAttackLevel === 63 &&
       bSPlusTank.enemyLevel === bSPlusGlass.enemyLevel &&
-      bSPlusTank.enemyAttackLevel === 71 &&
+      bSPlusTank.enemyAttackLevel === 69 &&
+      // Catapult guarantee: EVERY tier (including D and C) rolls above frontierLevel, rising monotonically
+      bD.lootMinIlvl >= bD.frontierLevel &&
+      bD.lootMaxIlvl >= bD.frontierLevel + 3 &&
+      bD.finaleChaseMax >= bD.frontierLevel + 5 &&
+      bC.finaleChaseMax > bD.finaleChaseMax &&
+      bB.finaleChaseMax > bC.finaleChaseMax &&
+      bA.finaleChaseMax >= bB.finaleChaseMax &&
+      bS.finaleChaseMax >= bA.finaleChaseMax &&
       bSPlusGlass.lootMaxIlvl <= bSPlusGlass.frontierLevel + 6 &&
       bCap.enemyLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
       bCap.enemyAttackLevel <= BOUNTY_MAX_ENEMY_LEVEL &&
