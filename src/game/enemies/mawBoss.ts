@@ -86,7 +86,6 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       e.telegraphTimer = 0;
       world.mawLanterns = world.mawLanterns.filter((l) => l.ownerEnemyId !== e.id);
       world.mawJawRails = world.mawJawRails.filter((r) => r.ownerEnemyId !== e.id);
-      clearEnemyBulletsNear(world, WORLD_W * 0.5, WORLD_H * 0.5, 1600);
 
       soundEngine.playBossHorn();
       soundEngine.playMawSonarPing();
@@ -223,7 +222,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     } else if (step === 2) {
       // Step 2: Signature Mechanic 2 — Lateral Maw Jaw-Snap Cross-Barrage!
       const fangAtk = getScaledEnemyAttack('maw_jaw_fang', e.level);
-      const clampedY = Math.max(195, Math.min(WORLD_H - 135, world.player.y));
+      const clampedY = Math.max(195, Math.min(WORLD_H - 40, world.player.y));
       const railCount = e.phase >= 2 ? 2 : 1;
 
       for (let ri = 0; ri < railCount; ri += 1) {
@@ -232,7 +231,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
             ? clampedY
             : clampedY > WORLD_H * 0.55
               ? Math.max(190, clampedY - 195)
-              : Math.min(WORLD_H - 115, clampedY + 195);
+              : Math.min(WORLD_H - 40, clampedY + 195);
         world.mawJawRails.push({
           ownerEnemyId: e.id,
           y: yPos,
@@ -240,7 +239,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           age: 0,
           telegraphSec: e.phase === 3 ? 0.8 : 0.88,
           fangCountPerSide: e.phase === 3 ? 4 : 3,
-          fangSpeed: (e.phase === 3 ? 292 : 262) * speedBonus,
+          fangSpeed: (e.phase === 3 ? 390 : 345) * speedBonus,
           laneShiftY: ri % 2 === 0 ? 18 : -18,
           damage: fangAtk.damage,
           accuracy: fangAtk.accuracy,
@@ -422,7 +421,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
         vx: Math.cos(a) * 26,
         vy: Math.sin(a) * 20,
         age: 0,
-        maxAge: 42,
+        maxAge: 90,
         kind: 'shard',
         rarity: 'warden',
         label: `${amt} Shards`,

@@ -103,6 +103,7 @@ interface HangarModalProps {
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
+  showExtraDetails?: boolean;
 }
 
 export function HangarModal({
@@ -156,6 +157,7 @@ export function HangarModal({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
+  showExtraDetails = false,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
@@ -813,10 +815,13 @@ export function HangarModal({
           className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
         >
           {readOnly && (
-            <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#2A1812]/95 border border-amber-400/60 text-xs text-[#F5E6CE] flex flex-wrap items-center gap-2 shadow-md shadow-black/35">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 font-mono-tabular font-bold uppercase tracking-wide text-[10.5px] text-amber-300 shrink-0">
+                <Lock className="w-3 h-3" />
+                <span>Weapon Setup Locked</span>
+              </span>
               <span>
-                Loadout locked in flight — collected drops stay safe in your cargo crates until return.
+                Inspect-only during this sortie — weapons, modules, and defense cubes cannot be changed until return. Collected drops stay safe in cargo.
               </span>
             </div>
           )}
@@ -895,6 +900,7 @@ export function HangarModal({
                 onQuickEquipRelic={onQuickEquipRelic}
                 showDefenseTutorial={showDefenseTutorial}
                 onTutorialStepChange={setDefenseCubeSelected}
+                showExtraDetails={showExtraDetails}
               />
             </>
           ) : (
@@ -954,6 +960,7 @@ export function HangarModal({
                 onApplyOrbToWeapon={() => {}}
                 onToggleWeaponLock={onToggleWeaponLock}
                 onScrapWeapon={handleScrapWeapon}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* MIDDLE: BIPLANE MOUNTED WEAPON WITH ROUND ORDNANCE SOCKETS */}
@@ -1000,6 +1007,7 @@ export function HangarModal({
                   setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
                 }}
                 onJumpToForge={() => handleSwitchBay('forge')}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* BOTTOM: STENCILED WOODEN CARGO CRATES */}

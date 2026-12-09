@@ -1101,9 +1101,6 @@ export interface EngineWorldState {
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   activeStageAlreadyCleared: boolean;
-  /** Safe reading grace period during initial stage-start or boss-start radio chatter. */
-  chatterGraceTimer: number;
-  chatterGraceKind: 'stage_start' | 'boss_start' | null;
   swarmWarnings: SwarmEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
@@ -1630,8 +1627,6 @@ export function createInitialWorldState(): EngineWorldState {
     baronSeenInActs: [],
     baronDryStagesInAct: {},
     activeStageAlreadyCleared: false,
-    chatterGraceTimer: 0,
-    chatterGraceKind: null,
     swarmWarnings: [],
     flakZones: [],
     flakCooldown: 0,

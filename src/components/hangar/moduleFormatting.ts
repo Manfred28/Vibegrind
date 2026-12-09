@@ -34,7 +34,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
   if (mod.kind === 'projectile' && mod.baseDamage) {
     coreLines.push(`${mod.baseDamage} dmg`);
     if (mod.attackSpeedMult !== undefined && Math.abs(mod.attackSpeedMult - 1) >= 0.04) {
-      coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Atk Spd`);
+      coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Fire Rate`);
     }
     if (mod.beamRange && mod.beamRange > 0) {
       coreLines.push(
@@ -45,13 +45,13 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     } else if (mod.orbitRadius && mod.orbitRadius > 0) {
       coreLines.push(`Orbit ×${mod.orbitMaxActive ?? 3} (${mod.lifetime ?? 4.4}s)`);
     } else if (mod.sirenDropDelay && mod.sirenDropDelay > 0) {
-      coreLines.push(`Sky-Drop (${mod.explosionRadius ?? 88}px)`);
+      coreLines.push('Sky-Drop Blast');
     } else if (mod.chaffClearCap && mod.chaffClearCap > 0) {
       coreLines.push(
         `Clears ≤${mod.chaffClearCap} Shots (+${Math.round((mod.chaffDamagePerClear ?? 0.18) * 100)}%)`
       );
     } else if (mod.bolaHalfSpan && mod.bolaHalfSpan > 0) {
-      coreLines.push(`${mod.bolaHalfSpan * 2}px Wire Cleave`);
+      coreLines.push('Wire Cleave');
     } else if (mod.drillDuration && mod.drillDuration > 0) {
       coreLines.push(`Drill Latch (×${mod.drillMaxStacks ?? 3})`);
     } else if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
@@ -94,16 +94,16 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`Return +${Math.round((mod.returnDamageBonus ?? 0.25) * 100)}%`);
     }
     if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
-      coreLines.push(`${mod.explosionRadius ?? 76}px Mine`);
+      coreLines.push('Proximity Mine');
     }
     if (mod.vortexRadius && mod.vortexRadius > 0) {
-      coreLines.push(`${mod.vortexRadius}px Vortex`);
+      coreLines.push('Gravity Vortex');
     }
     if (mod.zoneRadius && mod.zoneRadius > 0) {
-      coreLines.push(`${mod.zoneRadius}px Fire Zone`);
+      coreLines.push('Fire Zone');
     }
     if (mod.proximityRadius && mod.proximityRadius > 0) {
-      coreLines.push(`Airburst (${mod.shrapnelCount ?? 4} shrap)`);
+      coreLines.push(`Airburst (${mod.shrapnelCount ?? 4} Shrapnel)`);
     }
     if (mod.igniteDuration && mod.igniteDuration > 0) {
       coreLines.push(`Ignite ${mod.igniteDuration}s`);
@@ -121,9 +121,9 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`+${mod.bounceAdd} Bounce`);
     }
   } else if (mod.kind === 'multicast' && mod.castCount) {
-    coreLines.push(`${mod.castCount}× Cast`);
+    coreLines.push(`${mod.castCount}× Volley`);
     if (mod.damageMult !== undefined) {
-      coreLines.push(`${mod.damageMult.toFixed(2)}× Dmg (mult)`);
+      coreLines.push(`${mod.damageMult.toFixed(2)}× Shot Dmg`);
     }
     if (mod.castPattern === 'ring') {
       coreLines.push('360° Ring');
@@ -139,13 +139,13 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     } else if (mod.triggerEvent === 'onBounce' && mod.maxBounceTriggers) {
       coreLines.push(`Max ${mod.maxBounceTriggers} Bounce`);
     } else if (mod.triggerEvent === 'onHit') {
-      coreLines.push('On Hit / AoE Tick');
+      coreLines.push('On Hit');
     } else if (mod.triggerEvent === 'onKill') {
       coreLines.push('2× On Kill');
     } else if (mod.triggerEvent === 'onCrit') {
-      coreLines.push('On Crit / AoE Crit');
+      coreLines.push('On Crit');
     } else if (mod.triggerEvent === 'onExpire') {
-      coreLines.push('On Expire');
+      coreLines.push('On Fade');
     }
   } else {
     // Modifier: show signature mechanics and native/base stats cleanly in coreLines
@@ -205,7 +205,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.anchorDamageBonus && mod.anchorDamageBonus > 0) {
       coreLines.push(`Stillness: +${Math.round(mod.anchorDamageBonus * 100)}% Dmg`);
       if (mod.anchorAttackSpeedBonus && mod.anchorAttackSpeedBonus > 0) {
-        coreLines.push(`+${Math.round(mod.anchorAttackSpeedBonus * 100)}% Still Atk Spd`);
+        coreLines.push(`+${Math.round(mod.anchorAttackSpeedBonus * 100)}% Still Fire Rate`);
       }
     }
     if (mod.afterburnerDelay && mod.afterburnerDelay > 0) {
@@ -232,17 +232,13 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (basePierce > 0) coreLines.push(`+${Math.round(basePierce)} Pierce`);
     if (mod.bounceAdd) coreLines.push(`+${mod.bounceAdd} Bounce`);
     if (mod.burningBonusMult && mod.burningBonusMult > 0) {
-      coreLines.push(
-        mod.archetypeId === 'thermal_overpressure'
-          ? `+${Math.round(mod.burningBonusMult * 100)}% vs Burn & DoTs`
-          : `+${Math.round(mod.burningBonusMult * 100)}% vs Burn`
-      );
+      coreLines.push(`+${Math.round(mod.burningBonusMult * 100)}% vs Burning`);
     }
     if (mod.damageMult !== undefined && Math.abs(mod.damageMult - 1) >= 0.01) {
       if (mod.damageMult > 1) {
         coreLines.push(`+${Math.round((mod.damageMult - 1) * 100)}% Dmg`);
       } else {
-        coreLines.push(`${mod.damageMult.toFixed(2)}× Dmg (mult)`);
+        coreLines.push(`${mod.damageMult.toFixed(2)}× Shot Dmg`);
       }
     }
     if (baseCrit > 0.01) {
@@ -255,22 +251,22 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push(`-${Math.round((1 - mod.spreadMult) * 100)}% Spread`);
     }
     if (baseRate > 1.02) {
-      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Atk Spd`);
+      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Fire Rate`);
     }
     if (mod.lifetimeMult !== undefined && mod.lifetimeMult > 1.03) {
-      coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Lifetime`);
+      coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Range`);
     }
     if (baseAoe > 1.02) {
-      coreLines.push(`+${Math.round((baseAoe - 1) * 100)}% AoE`);
+      coreLines.push(`+${Math.round((baseAoe - 1) * 100)}% Blast`);
     }
     if (Math.abs(baseSpeed - 1) >= 0.03) {
       const pct = Math.round((baseSpeed - 1) * 100);
-      coreLines.push(`${pct > 0 ? '+' : ''}${pct}% Speed`);
+      coreLines.push(`${pct > 0 ? '+' : ''}${pct}% Shot Spd`);
     }
     if (baseCooldown < -0.005) {
-      coreLines.push(`${Math.round(baseCooldown * 1000)}ms Delay`);
+      coreLines.push(`${Math.round(baseCooldown * 1000)}ms Cycle`);
     } else if (baseCooldown > 0.015) {
-      coreLines.push(`+${Math.round(baseCooldown * 1000)}ms Delay`);
+      coreLines.push(`+${Math.round(baseCooldown * 1000)}ms Cycle`);
     }
   }
 

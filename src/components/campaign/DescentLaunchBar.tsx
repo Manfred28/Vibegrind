@@ -28,6 +28,7 @@ export interface DescentLaunchBarProps {
   castPlan: CastPlan;
   defenseProfile: CompiledDefenseProfile;
   devHoverInfo: boolean;
+  showExtraDetails?: boolean;
   onLaunchStage: (stage: StageConfig) => void;
 }
 
@@ -41,6 +42,7 @@ export function DescentLaunchBar({
   castPlan,
   defenseProfile,
   devHoverInfo,
+  showExtraDetails = false,
   onLaunchStage,
 }: DescentLaunchBarProps) {
   const weaponMeta = RARITY_META[equippedWeapon.rarity];
@@ -170,12 +172,17 @@ export function DescentLaunchBar({
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
             <ItemTypeIcon type="defense" className="w-3 h-3" />
             <span>
-              {defenseProfile.maxHull} HP
-              {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
-              <span title="Firing chain blocks per volley — configure in Hangar → Weapons">
-                {castPlan.blocks.length}{' '}
-                {castPlan.blocks.length === 1 ? 'chain' : 'chains'}
-              </span>
+              {defenseProfile.maxHull} Hull
+              {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} Shield` : ''}
+              {showExtraDetails && (
+                <>
+                  {' '}·{' '}
+                  <span title="Firing chain blocks per volley — configure in Hangar → Weapons">
+                    {castPlan.blocks.length}{' '}
+                    {castPlan.blocks.length === 1 ? 'chain' : 'chains'}
+                  </span>
+                </>
+              )}
             </span>
             {decayedSlotCount > 0 && (
               <span

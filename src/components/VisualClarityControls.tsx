@@ -112,7 +112,7 @@ export function VisualClarityControls({
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-[#F4EFE6]">
-            Bullet &amp; AoE Outlines
+            Shot &amp; Blast Outlines
           </div>
           <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
             <span className="text-emerald-300">Green</span> friendly
@@ -125,7 +125,7 @@ export function VisualClarityControls({
           type="button"
           role="switch"
           aria-checked={settings.projectileOutlines}
-          aria-label="Toggle subtle bullet and AoE outlines"
+          aria-label="Toggle subtle shot and blast outlines"
           onClick={onToggleOutlines}
           className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
             settings.projectileOutlines
@@ -154,7 +154,7 @@ export function VisualClarityControls({
         {highlightOpacitySlider && (
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <span className="text-[10px] font-mono-tabular font-bold uppercase tracking-wide text-cyan-300">
-              Tip: Lower Bullet Opacity for Dense Volleys
+              Tip: Lower Shot Opacity for Dense Volleys
             </span>
             {onDismissOpacityHighlight && (
               <button
@@ -174,7 +174,7 @@ export function VisualClarityControls({
               highlightOpacitySlider ? 'text-cyan-200' : 'text-[#F4EFE6]'
             }`}
           >
-            Player Bullet Opacity
+            Friendly Shot Opacity
           </label>
           <span className="text-xs font-mono-tabular font-semibold text-[#F5B041]">
             {opacityPct}%

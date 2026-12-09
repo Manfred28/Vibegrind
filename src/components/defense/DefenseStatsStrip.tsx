@@ -11,12 +11,14 @@ interface DefenseStatsStripProps {
   profile: CompiledDefenseProfile;
   areaLevel?: number;
   inspectedLine: DefenseHoveredLine | null;
+  showExtraDetails?: boolean;
 }
 
 export function DefenseStatsStrip({
   profile,
   areaLevel = 1,
   inspectedLine,
+  showExtraDetails = false,
 }: DefenseStatsStripProps) {
   const [hoveredStatTip, setHoveredStatTip] = useState<'armor' | 'evasion' | null>(
     null
@@ -51,7 +53,7 @@ export function DefenseStatsStrip({
               <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
                 {profile.hullRegenPerSec > 0
                   ? `+${profile.hullRegenPerSec.toFixed(1)}/s repair`
-                  : 'Airframe HP'}
+                  : 'Airframe'}
               </div>
             </div>
           </div>
@@ -70,7 +72,9 @@ export function DefenseStatsStrip({
               </div>
               <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
                 {profile.maxShield > 0
-                  ? `${profile.esRechargeRate}/s · ${profile.esRechargeDelay}s`
+                  ? showExtraDetails
+                    ? `${profile.esRechargeRate}/s · ${profile.esRechargeDelay}s`
+                    : 'Recharging barrier'
                   : 'No barrier'}
               </div>
             </div>
@@ -82,18 +86,22 @@ export function DefenseStatsStrip({
 
         {/* Armor */}
         <div
-          tabIndex={0}
-          onMouseEnter={() => setHoveredStatTip('armor')}
+          tabIndex={showExtraDetails ? 0 : undefined}
+          onMouseEnter={() => {
+            if (showExtraDetails) setHoveredStatTip('armor');
+          }}
           onMouseLeave={() =>
             setHoveredStatTip((prev) => (prev === 'armor' ? null : prev))
           }
-          onFocus={() => setHoveredStatTip('armor')}
+          onFocus={() => {
+            if (showExtraDetails) setHoveredStatTip('armor');
+          }}
           onBlur={() =>
             setHoveredStatTip((prev) => (prev === 'armor' ? null : prev))
           }
           className="relative md:px-4 flex items-center justify-between gap-2 focus:outline-none"
         >
-          {hoveredStatTip === 'armor' && (
+          {showExtraDetails && hoveredStatTip === 'armor' && (
             <div
               role="tooltip"
               className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-amber-400/70 px-2.5 py-1.5 shadow-xl text-[10.5px] font-mono-tabular text-amber-200"
@@ -108,7 +116,9 @@ export function DefenseStatsStrip({
                 Armor
               </div>
               <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
-                {lightMitPct}% lt · {heavyMitPct}% hvy
+                {showExtraDetails
+                  ? `${lightMitPct}% lt · ${heavyMitPct}% hvy`
+                  : `~${lightMitPct}% block`}
               </div>
             </div>
           </div>
@@ -119,18 +129,22 @@ export function DefenseStatsStrip({
 
         {/* Evasion */}
         <div
-          tabIndex={0}
-          onMouseEnter={() => setHoveredStatTip('evasion')}
+          tabIndex={showExtraDetails ? 0 : undefined}
+          onMouseEnter={() => {
+            if (showExtraDetails) setHoveredStatTip('evasion');
+          }}
           onMouseLeave={() =>
             setHoveredStatTip((prev) => (prev === 'evasion' ? null : prev))
           }
-          onFocus={() => setHoveredStatTip('evasion')}
+          onFocus={() => {
+            if (showExtraDetails) setHoveredStatTip('evasion');
+          }}
           onBlur={() =>
             setHoveredStatTip((prev) => (prev === 'evasion' ? null : prev))
           }
           className="relative md:pl-4 flex items-center justify-between gap-2 focus:outline-none"
         >
-          {hoveredStatTip === 'evasion' && (
+          {showExtraDetails && hoveredStatTip === 'evasion' && (
             <div
               role="tooltip"
               className="pointer-events-none absolute left-0 right-0 bottom-full mb-2 z-20 rounded-lg bg-[#0D0B09] border border-emerald-400/70 px-2.5 py-1.5 shadow-xl text-[10.5px] font-mono-tabular text-emerald-200"
@@ -145,7 +159,9 @@ export function DefenseStatsStrip({
                 Evasion
               </div>
               <div className="text-[10px] font-mono-tabular text-[#B6A993] mt-0.5 truncate">
-                ~{waveEvadePct}% evade (Lv {safeAreaLevel})
+                {showExtraDetails
+                  ? `~${waveEvadePct}% evade (Lv ${safeAreaLevel})`
+                  : `~${waveEvadePct}% dodge`}
               </div>
             </div>
           </div>

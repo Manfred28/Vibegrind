@@ -827,7 +827,6 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.isTier2 ? '#E879F9' : '#F5B041',
         1.32
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 240);
       spawnExplosionParticles(world, e.x - 42, e.y + 12, e.isTier2 ? '#C084FC' : '#FEF3C7', 8);
       spawnExplosionParticles(world, e.x + 42, e.y + 12, e.isTier2 ? '#C084FC' : '#FEF3C7', 8);
     }

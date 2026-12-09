@@ -105,10 +105,11 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.65
         ? e.x + e.vx * dt
         : Math.max(46, Math.min(WORLD_W - 46, e.x + e.vx * dt));
-    e.y =
-      isFlanker && e.stateTimer <= 0.65
+    e.y = isFlanker
+      ? e.stateTimer <= 0.65
         ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H * 0.54, e.y + e.vy * dt));
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(54, Math.min(WORLD_H * 0.54, e.y + e.vy * dt));
     e.angle = angleToPlayer;
 
     // 1) Resolve active Celestial Phase-Echo afterimage delayed crossfire shot!
@@ -401,7 +402,11 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.75
         ? e.x + e.vx * dt
         : Math.max(64, Math.min(WORLD_W - 64, e.x + e.vx * dt));
-    e.y = Math.max(54, Math.min(WORLD_H * 0.56, e.y + e.vy * dt));
+    e.y = isFlanker
+      ? e.stateTimer <= 0.75
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(54, Math.min(WORLD_H * 0.56, e.y + e.vy * dt));
     e.angle = angleToPlayer;
 
     if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
@@ -791,8 +796,10 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.7
         ? e.x + e.vx * dt
         : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker && e.stateTimer <= 0.7
-      ? e.y + e.vy * dt
+    e.y = isFlanker
+      ? e.stateTimer <= 0.7
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
       : Math.max(54, Math.min(WORLD_H * 0.46, e.y + e.vy * dt));
     return 'keep';
   },
@@ -1153,10 +1160,11 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.7
         ? e.x + e.vx * dt
         : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y =
-      isFlanker && e.stateTimer <= 0.7
+    e.y = isFlanker
+      ? e.stateTimer <= 0.7
         ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(54, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
     return 'keep';
   },
 
@@ -1468,10 +1476,11 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.7
         ? e.x + e.vx * dt
         : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
-    e.y =
-      isFlanker && e.stateTimer <= 0.7
+    e.y = isFlanker
+      ? e.stateTimer <= 0.7
         ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H * 0.42, e.y + e.vy * dt));
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(54, Math.min(WORLD_H * 0.42, e.y + e.vy * dt));
     return 'keep';
   },
 
@@ -1741,7 +1750,6 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         '#FDE68A',
         1.34
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 260);
     }
 
     // Active 3s Invulnerable Phase-Transition Setpiece

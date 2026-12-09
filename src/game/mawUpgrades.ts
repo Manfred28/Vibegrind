@@ -199,19 +199,19 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
   },
 
   // ================= TRACK II: ORDNANCE FOUNDRY =================
-  blueprint_compact_powerhouse: {
-    id: 'blueprint_compact_powerhouse',
+  blueprint_heavy_ten_bore: {
+    id: 'blueprint_heavy_ten_bore',
     track: 'foundry',
-    name: "Ace's Pocket Howitzer",
+    name: 'Dreadnought Ten-Bore',
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
-    baseCost: 160,
+    baseCost: 1250,
     costGrowth: 1,
-    unlocksSpecialty: 'compact_powerhouse',
-    shortTag: '4–5 Slots',
+    unlocksSpecialty: 'heavy_ten_bore',
+    shortTag: '10-Slot Heavy',
     description:
-      'High-punch compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
+      '10-slot heavy chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
@@ -222,7 +222,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
-    baseCost: 160,
+    baseCost: 1250,
     costGrowth: 1,
     unlocksSpecialty: 'thermal_igniter',
     shortTag: '9-Slot Burn',
@@ -238,7 +238,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 10,
-    baseCost: 480,
+    baseCost: 3500,
     costGrowth: 1,
     unlocksSpecialty: 'blast_broadhead',
     shortTag: '9-Slot Blast',
@@ -247,19 +247,19 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
-  blueprint_heavy_ten_bore: {
-    id: 'blueprint_heavy_ten_bore',
+  blueprint_compact_powerhouse: {
+    id: 'blueprint_compact_powerhouse',
     track: 'foundry',
-    name: 'Dreadnought Ten-Bore',
+    name: "Ace's Pocket Howitzer",
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 15,
-    baseCost: 1150,
+    baseCost: 8500,
     costGrowth: 1,
-    unlocksSpecialty: 'heavy_ten_bore',
-    shortTag: '10-Slot Heavy',
+    unlocksSpecialty: 'compact_powerhouse',
+    shortTag: '4–5 Slots',
     description:
-      '10-slot pinnacle chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
+      'Pinnacle compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
@@ -386,9 +386,11 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 150,
     costGrowth: 2.35,
     shortTag: '+5 Start Floor',
-    description: 'Unlocks +5 deeper launch floor per rank. Requires clearing 5 floors past target.',
+    description: 'Unlocks +5 deeper post-boss launch floor per rank (M-6, M-11, M-16…). Requires clearing 5 floors past target boss.',
     formatRankEffect: (r) =>
-      r <= 0 ? 'Launch at M-1' : `Launch up to M-${r * 5} (${getMawShardDepthMultiplier(r * 5).toFixed(1)}×)`,
+      r <= 0
+        ? 'Launch at M-1'
+        : `Launch up to M-${r * 5 + 1} (${getMawShardDepthMultiplier(r * 5 + 1).toFixed(1)}×)`,
   },
   celestial_compass: {
     id: 'celestial_compass',
@@ -514,7 +516,7 @@ export function getUnlockedStartDepthOptions(maw: MawProgressState): number[] {
   const rank = Math.max(0, Math.min(MAW_MAX_DROP_WINCH_RANK, maw.upgrades.drop_winch ?? 0));
   const out = [1];
   for (let r = 1; r <= rank; r += 1) {
-    out.push(r * 5);
+    out.push(r * 5 + 1);
   }
   return out;
 }
@@ -561,13 +563,14 @@ export function sanitizeMawProgress(raw?: Partial<MawProgressState> | null): Maw
     typeof raw.bestClearedDepth === 'number' && Number.isFinite(raw.bestClearedDepth)
       ? Math.max(0, Math.floor(raw.bestClearedDepth))
       : 0;
-  const maxPurchasedStart = Math.max(1, (cleanUpgrades.drop_winch ?? 0) * 5);
+  const dropWinchRank = cleanUpgrades.drop_winch ?? 0;
   const rawStart =
     typeof raw.selectedStartDepth === 'number' && Number.isFinite(raw.selectedStartDepth)
       ? Math.max(1, Math.floor(raw.selectedStartDepth))
       : 1;
+  const snappedRank = Math.min(dropWinchRank, Math.floor(rawStart / 5));
   const selectedStartDepth =
-    rawStart <= 1 ? 1 : Math.min(maxPurchasedStart, Math.floor(rawStart / 5) * 5 || 1);
+    rawStart <= 1 || snappedRank <= 0 ? 1 : snappedRank * 5 + 1;
 
   const maxTaunt = Math.min(3, cleanUpgrades.maw_taunt_resonance ?? 0) as 0 | 1 | 2 | 3;
   const rawTaunt =
@@ -775,7 +778,9 @@ export function applyMawUpgradePurchase(
     nextPriority.push(spec.unlocksSpecialty);
   }
   const nextSelectedStart =
-    id === 'drop_winch' ? Math.max(maw.selectedStartDepth, nextRank * 5) : maw.selectedStartDepth;
+    id === 'drop_winch'
+      ? Math.max(maw.selectedStartDepth, nextRank * 5 + 1)
+      : maw.selectedStartDepth;
 
   return {
     ...maw,

@@ -54,6 +54,7 @@ interface OrdnanceChainBenchProps {
   onClearSelection: () => void;
   onHoverModule: (mod: ModuleItem | null, slotIndex?: number | null) => void;
   onJumpToForge?: () => void;
+  showExtraDetails?: boolean;
 }
 
 const TIER_TEXT_CLASSES: Record<ActBuildEvaluation['tier'], string> = {
@@ -91,6 +92,7 @@ export function OrdnanceChainBench({
   onClearSelection,
   onHoverModule,
   onJumpToForge,
+  showExtraDetails = false,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
 
@@ -139,15 +141,27 @@ export function OrdnanceChainBench({
     <section className="space-y-2.5">
       {/* Inspection Preview Banner */}
       {isInspectingPreview && (
-        <div className="px-3.5 py-2 rounded-xl bg-[#1E1A14]/95 border border-[#D4A048]/65 shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div
+          className={`px-3.5 py-2 rounded-xl border shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2.5 text-xs ${
+            canEquipInspected
+              ? 'bg-[#1E1A14]/95 border-[#D4A048]/65'
+              : 'bg-[#261712]/95 border-amber-400/60'
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <Eye className="w-4 h-4 text-[#F5C563] shrink-0" />
+            {canEquipInspected ? (
+              <Eye className="w-4 h-4 text-[#F5C563] shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            )}
             <span className="font-semibold text-[#FAF2E2]">
               Previewing {equippedWeapon.name}
             </span>
             <span className="text-[#CFC4B0]">
-              Mounted weapon unchanged until equipped.
-              {previewOverflowCount > 0 && (
+              {canEquipInspected
+                ? 'Mounted weapon unchanged until equipped.'
+                : 'Weapon setup is locked during this sortie — inspect-only (cannot swap weapons).'}
+              {canEquipInspected && previewOverflowCount > 0 && (
                 <strong className="text-amber-300 ml-1">
                   {previewOverflowCount} slotted module
                   {previewOverflowCount === 1 ? '' : 's'} would move to cargo.
@@ -156,7 +170,7 @@ export function OrdnanceChainBench({
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {canEquipInspected && onEquipInspectedWeapon && (
+            {canEquipInspected && onEquipInspectedWeapon ? (
               <button
                 type="button"
                 onClick={onEquipInspectedWeapon}
@@ -164,6 +178,14 @@ export function OrdnanceChainBench({
               >
                 Mount Weapon
               </button>
+            ) : (
+              <span
+                title="Weapon swapping is locked until this sortie finishes"
+                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1A120E]/90 border border-amber-500/45 text-[11px] font-mono-tabular font-semibold text-amber-300 whitespace-nowrap"
+              >
+                <Lock className="w-3 h-3 shrink-0" />
+                <span>Swap Locked</span>
+              </span>
             )}
             {onCancelInspect && (
               <button
@@ -189,7 +211,9 @@ export function OrdnanceChainBench({
                 {decayedSlotIndices.length === 1 ? '' : 's'})
               </span>
               <span className="text-[#DCE4F0] ml-1.5">
-                Support modules more than 20 iLvl behind your Endless Dark weapon/projectile lose bonus power and add minor volley drag.
+                {showExtraDetails
+                  ? 'Support modules more than 20 iLvl behind your Endless Dark weapon/projectile lose bonus power and add minor volley drag.'
+                  : 'Outdated support modules lose power and slow your volley in the Endless Dark.'}
               </span>
             </div>
           </div>
@@ -213,11 +237,13 @@ export function OrdnanceChainBench({
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="min-w-0 leading-snug">
               <span className="font-semibold text-amber-200">
-                Barrel Saturation ({saturatedSlotIndices.length} socket
+                Barrel Overload ({saturatedSlotIndices.length} socket
                 {saturatedSlotIndices.length === 1 ? '' : 's'})
               </span>
               <span className="text-[#DED3C1] ml-1.5">
-                Stacking 4+ modifiers onto the same projectile tapers each extra support (#4: 80%, #5: 65%, #6: 50%). Split supports across a Trigger chain for full power.
+                {showExtraDetails
+                  ? 'Stacking 4+ modifiers onto the same projectile tapers each extra support (#4: 80%, #5: 65%, #6: 50%). Split supports across a Trigger chain for full power.'
+                  : 'Stacking 4+ modifiers on one shot weakens extra supports. Split supports across a Trigger chain for full power.'}
               </span>
             </div>
           </div>
@@ -297,35 +323,42 @@ export function OrdnanceChainBench({
                     {actEval.tier}
                   </strong>{' '}
                   <span className="text-[#C7BA9F]">
-                    · {actEval.verdictLabel} · {actEval.singleTargetDps} DPS · ~{actEval.actBossTtkSec}s Boss
+                    · {actEval.verdictLabel}
+                    {showExtraDetails && (
+                      <>
+                        {' '}· {actEval.singleTargetDps} DPS · ~{actEval.actBossTtkSec}s Boss
+                      </>
+                    )}
                   </span>
                 </div>
               )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#EFE5D1] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-            <span className="text-[#F5C563] font-bold">
-              {(
-                castPlan.blocks.length / Math.max(0.05, castPlan.totalCycleDuration)
-              ).toFixed(1)}
-              /s
-            </span>
-            {castPlan.blocks.length > 1 && (
-              <>
-                <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                <span>{castPlan.totalCycleDuration.toFixed(2)}s volley</span>
-              </>
-            )}
-            <span aria-hidden="true" className="text-[#8B7351]">·</span>
-            <span>Burst ~{castPlan.estimatedBurst}</span>
-            {castPlan.maxDepth > 0 && (
-              <>
-                <span aria-hidden="true" className="text-[#8B7351]">·</span>
-                <span className="text-violet-300">Depth {castPlan.maxDepth}/3</span>
-              </>
-            )}
-          </div>
+          {showExtraDetails && (
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#EFE5D1] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+              <span className="text-[#F5C563] font-bold">
+                {(
+                  castPlan.blocks.length / Math.max(0.05, castPlan.totalCycleDuration)
+                ).toFixed(1)}
+                /s
+              </span>
+              {castPlan.blocks.length > 1 && (
+                <>
+                  <span aria-hidden="true" className="text-[#8B7351]">·</span>
+                  <span>{castPlan.totalCycleDuration.toFixed(2)}s volley</span>
+                </>
+              )}
+              <span aria-hidden="true" className="text-[#8B7351]">·</span>
+              <span>Burst ~{castPlan.estimatedBurst}</span>
+              {castPlan.maxDepth > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#8B7351]">·</span>
+                  <span className="text-violet-300">Depth {castPlan.maxDepth}/3</span>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ===================================================================
@@ -714,22 +747,26 @@ export function OrdnanceChainBench({
 
         {/* STREAMLINED BOTTOM TELEMETRY & LIVE MODULE INSPECTOR CARD */}
         <div className="relative z-10 px-4 sm:px-5 py-2.5 bg-gradient-to-t from-[#0A0B0F]/96 via-[#0E0D0C]/90 to-transparent space-y-2">
-          <div className="space-y-0.5">
-            {castPlan.summaryLines.map((line, i) => (
-              <div
-                key={i}
-                className="text-[11.5px] font-mono-tabular text-[#E5DAC6] leading-snug"
-              >
-                {line}
-              </div>
-            ))}
+          {((showExtraDetails && castPlan.summaryLines.length > 0) ||
+            castPlan.warnings.length > 0) && (
+            <div className="space-y-0.5">
+              {showExtraDetails &&
+                castPlan.summaryLines.map((line, i) => (
+                  <div
+                    key={i}
+                    className="text-[11.5px] font-mono-tabular text-[#E5DAC6] leading-snug"
+                  >
+                    {line}
+                  </div>
+                ))}
 
-            {castPlan.warnings.map((w, i) => (
-              <div key={i} className="text-[11px] text-amber-300/95">
-                {w}
-              </div>
-            ))}
-          </div>
+              {castPlan.warnings.map((w, i) => (
+                <div key={i} className="text-[11px] text-amber-300/95">
+                  {w}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Dedicated Module Inspector Detail Card */}
           <div
@@ -774,7 +811,7 @@ export function OrdnanceChainBench({
                       )}
                       {inspectedSat && (
                         <span className="px-1.5 py-0.5 rounded bg-[#2C1B0B] border border-amber-400/60 text-[10px] font-mono-tabular font-semibold text-amber-200">
-                          Saturation #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% eff
+                          Overload #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% power
                         </span>
                       )}
                       <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
@@ -808,9 +845,9 @@ export function OrdnanceChainBench({
                         {inspectedUnused
                           ? 'Needs a projectile to its right (or after its trigger) to fire.'
                           : inspectedLag
-                            ? `Void-Decay active: -${Math.round((1 - inspectedLag.efficiencyMult) * 100)}% module power (upgrade in Forge or swap higher iLvl).`
+                            ? `Void-Decay active: -${Math.round((1 - inspectedLag.efficiencyMult) * 100)}% module power (upgrade in Forge or swap higher level).`
                             : inspectedSat
-                              ? `Barrel Saturation active: modifier #${inspectedSat.ordinal} on this projectile runs at ${Math.round(inspectedSat.effectivenessMult * 100)}% effectiveness (split supports across a Trigger chain for 100%).`
+                              ? `Barrel Overload: support #${inspectedSat.ordinal} on this shot runs at ${Math.round(inspectedSat.effectivenessMult * 100)}% power (split supports across a Trigger chain for full power).`
                               : null}
                       </div>
                     )}
@@ -819,7 +856,7 @@ export function OrdnanceChainBench({
               })()
             ) : (
               <div className="text-[11px] text-[#B3A48D]">
-                Hover or tap any round barrel socket or cargo crate below to inspect full module stats &amp; chain behavior.
+                Hover or tap any barrel socket or supply crate below to inspect its details.
               </div>
             )}
           </div>

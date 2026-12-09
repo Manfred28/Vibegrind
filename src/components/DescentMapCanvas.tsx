@@ -64,6 +64,7 @@ interface DescentMapCanvasProps {
   defenseProfile: CompiledDefenseProfile;
   showFarmingTip?: boolean;
   devHoverInfo?: boolean;
+  showExtraDetails?: boolean;
   focusStageRequest?: { stageId: string; nonce: number } | null;
   finalMawUnlocked?: boolean;
   mawProgress?: MawProgressState;
@@ -136,6 +137,7 @@ export function DescentMapCanvas({
   defenseProfile,
   showFarmingTip = false,
   devHoverInfo = false,
+  showExtraDetails = false,
   focusStageRequest = null,
   finalMawUnlocked = false,
   mawProgress,
@@ -2097,6 +2099,7 @@ export function DescentMapCanvas({
           castPlan={castPlan}
           defenseProfile={defenseProfile}
           devHoverInfo={devHoverInfo}
+          showExtraDetails={showExtraDetails}
           onLaunchStage={onLaunchStage}
         />
       </div>

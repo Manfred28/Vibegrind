@@ -203,7 +203,7 @@ export function TitleScreen({
                     Balance Telemetry
                   </div>
                   <div className="text-[10px] text-[#9AA5B8] leading-snug">
-                    Anonymous stage stats only (no PII)
+                    Anonymous flight stats only
                   </div>
                 </div>
                 <button

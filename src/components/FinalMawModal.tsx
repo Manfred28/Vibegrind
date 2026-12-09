@@ -314,7 +314,7 @@ export function FinalMawModal({
                         Launch Floor · Drop-Winch
                       </h3>
                       <p className="text-xs text-[#9BB0C4] mt-0.5">
-                        ~1.16× Shards per floor. Upgrade Drop-Winch to start deeper.
+                        Deeper floors yield richer Abyssal Shards. Upgrade the Drop-Winch to start deeper.
                       </p>
                     </div>
                     <button
