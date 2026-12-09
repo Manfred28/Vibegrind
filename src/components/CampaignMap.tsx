@@ -325,9 +325,9 @@ export function CampaignMap({
         }}
       />
 
-      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4">
+      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col gap-3">
         {/* TOP NAVIGATION HEADER */}
-        <header className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#222B3C]">
+        <header className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#222B3C]">
           <div className="flex items-center gap-3">
             <button
               type="button"

@@ -1,5 +1,5 @@
-import { AlertTriangle, ArrowRight, Check, Lock, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ArrowDown, ArrowRight, Check, Lock, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CRAFT_ORB_META,
   CRAFT_ORB_ORDER,
@@ -167,6 +167,20 @@ export function ForgeWorkbench({
   const [feedback, setFeedback] = useState<ForgeFeedback | null>(null);
   const [forgeFlash, setForgeFlash] = useState(false);
   const [anvilImgFailed, setAnvilImgFailed] = useState(false);
+  const anvilSectionRef = useRef<HTMLElement | null>(null);
+
+  const scrollToAnvil = () => {
+    const el = anvilSectionRef.current;
+    if (!el) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({
+      behavior: prefersReduced ? 'auto' : 'smooth',
+      block: 'start',
+    });
+  };
 
   const selectedMeta = CRAFT_ORB_META[selectedOrbId];
   const selectedOrbCount = craftOrbs[selectedOrbId] ?? 0;
@@ -267,6 +281,12 @@ export function ForgeWorkbench({
         const firstOther = pool.find((id) => id !== currentId) ?? null;
         setSelectedSynergyChoice(firstOther);
       }
+    }
+    // On stacked mobile/tablet layouts (< lg), scroll the Brass Anvil Forge into view smoothly
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      window.requestAnimationFrame(() => {
+        scrollToAnvil();
+      });
     }
   };
 
@@ -604,7 +624,7 @@ export function ForgeWorkbench({
                 key={orbId}
                 type="button"
                 onClick={() => handleSelectOrb(orbId)}
-                className={`text-left px-2.5 py-2 rounded-lg border transition-all flex items-center gap-2 min-h-[54px] cursor-pointer ${
+                className={`text-left px-2 sm:px-2.5 py-2 rounded-lg border transition-all flex items-center gap-1.5 sm:gap-2 min-h-[58px] cursor-pointer ${
                   isSelected
                     ? 'bg-gradient-to-b from-[#2E2214] to-[#1A130B] border-[#F5C563] ring-1 ring-[#F5B041]/60 shadow-md'
                     : count > 0
@@ -612,21 +632,21 @@ export function ForgeWorkbench({
                       : 'bg-[#110E0B]/75 border-[#3A2D1C]/50 opacity-55 hover:opacity-80'
                 }`}
               >
-                <CraftOrbIcon orbId={orbId} className="w-7 h-7 shrink-0" />
+                <CraftOrbIcon orbId={orbId} className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-start justify-between gap-1">
                     <span
-                      className={`text-xs font-semibold truncate ${
+                      className={`text-[11.5px] sm:text-xs font-semibold leading-tight break-words ${
                         count > 0 || isSelected ? meta.textClass : 'text-[#A89A84]'
                       }`}
                     >
                       {meta.name}
                     </span>
-                    <span className="font-mono-tabular text-xs font-bold text-[#FAF2E2] shrink-0">
+                    <span className="font-mono-tabular text-[11px] sm:text-xs font-bold text-[#FAF2E2] shrink-0">
                       ×{count}
                     </span>
                   </div>
-                  <div className="text-[10.5px] text-[#A89A84] truncate mt-0.5">
+                  <div className="text-[10px] sm:text-[10.5px] text-[#A89A84] truncate mt-0.5">
                     {meta.scopeLabel}
                   </div>
                 </div>
@@ -680,7 +700,7 @@ export function ForgeWorkbench({
             </div>
 
             {allowedCategories.length > 1 && (
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142]">
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#283142] w-full sm:w-auto">
                 {allowedCategories.map((cat) => (
                   <button
                     key={cat}
@@ -689,7 +709,7 @@ export function ForgeWorkbench({
                       setCategory(cat);
                       setTarget(null);
                     }}
-                    className={`min-h-[32px] px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap inline-flex items-center ${
                       category === cat
                         ? 'bg-[#D4A048] text-[#0B111E]'
                         : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
@@ -701,6 +721,44 @@ export function ForgeWorkbench({
               </div>
             )}
           </div>
+
+          {/* Mobile/Tablet Immediate Selection Feedback + Quick Jump to Step 2 Anvil */}
+          {resolvedTarget && (() => {
+            const targetName =
+              resolvedTarget.kind === 'weapon'
+                ? resolvedTarget.weapon.name
+                : resolvedTarget.kind === 'grid_cube' || resolvedTarget.kind === 'cargo_cube'
+                  ? resolvedTarget.cube.name
+                  : resolvedTarget.mod.name;
+            return (
+              <div
+                data-testid="forge-mobile-selected-banner"
+                className="lg:hidden px-3 py-2 rounded-lg bg-[#231A0F] border border-[#F5C563]/75 flex items-center justify-between gap-2 text-xs shadow-md"
+              >
+                <div className="min-w-0">
+                  <div className="text-[10px] font-mono-tabular uppercase tracking-wide text-[#F5C563] font-bold">
+                    On Anvil · {selectedMeta.name}
+                  </div>
+                  <div className="font-semibold text-[#FAF2E2] truncate">
+                    {targetName}
+                    {currentValidation && !currentValidation.valid && (
+                      <span className="text-rose-300 font-normal ml-1.5">
+                        ({currentValidation.reason})
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={scrollToAnvil}
+                  className="wh-btn-brass shrink-0 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <span>View Anvil</span>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })()}
 
           {/* WEAPONS / SLOTS LIST */}
           {category === 'weapons' && (
@@ -1146,7 +1204,8 @@ export function ForgeWorkbench({
 
         {/* RIGHT COLUMN (6 cols): PAINTED DIESELPUNK FORGE HEARTH & BRASS ANVIL STAGE */}
         <section
-          className={`lg:col-span-6 relative rounded-2xl bg-[#120C08] border overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.72)] transition-colors duration-200 flex flex-col justify-between min-h-[380px] ${
+          ref={anvilSectionRef}
+          className={`lg:col-span-6 scroll-mt-2 relative rounded-2xl bg-[#120C08] border overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.72)] transition-colors duration-200 flex flex-col justify-between min-h-[380px] ${
             forgeFlash ? 'border-[#FDE047]' : 'border-[#B6853D]/65'
           }`}
         >

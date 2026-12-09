@@ -15,6 +15,7 @@ import { WeaponIcon } from './WeaponIcon';
 interface WeaponChassisRackProps {
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
+  openSlots?: Record<number, ModuleItem | null>;
   inspectedWeaponId: string | null;
   readOnly: boolean;
   activeOrbId?: CraftOrbId | null;
@@ -28,6 +29,7 @@ interface WeaponChassisRackProps {
 export function WeaponChassisRack({
   weapons,
   equippedWeapon,
+  openSlots,
   inspectedWeaponId,
   readOnly,
   activeOrbId = null,
@@ -90,7 +92,25 @@ export function WeaponChassisRack({
               .map(([k, mod]) => [Number(k), mod] as [number, ModuleItem])
               .sort((a, b) => a[0] - b[0]);
             const lockedCount = lockedEntries.length;
-            const openCount = Math.max(0, wpn.totalSlots - lockedCount);
+            const unrivetedCount = Math.max(0, wpn.totalSlots - lockedCount);
+            let filledOpenCount = 0;
+            if (isEquipped && openSlots) {
+              for (let i = 0; i < wpn.totalSlots; i += 1) {
+                if (!wpn.lockedSlots[i] && openSlots[i]) {
+                  filledOpenCount += 1;
+                }
+              }
+            }
+            const filledCount = lockedCount + filledOpenCount;
+            const emptyCount = Math.max(0, wpn.totalSlots - filledCount);
+            const maxSlotCap = getWeaponMaxSlotCap(wpn);
+            const punchedTag = wpn.socketPunched ? ' · Punched' : '';
+            const socketSummaryLabel =
+              isEquipped && openSlots
+                ? `${filledCount}/${wpn.totalSlots} filled · ${emptyCount} empty · ${unrivetedCount} unriveted${punchedTag}`
+                : `${wpn.totalSlots}/${maxSlotCap} sockets · ${unrivetedCount} unriveted${
+                    lockedCount > 0 ? ` · ${lockedCount} riveted` : ''
+                  }${punchedTag}`;
             const canEquip = !readOnly && !isSocketTargeting && !isEquipped;
             const isLocked = Boolean(wpn.locked);
             const canToggleLock =
@@ -208,7 +228,7 @@ export function WeaponChassisRack({
                             e.stopPropagation();
                             onEquipWeapon(wpn.id);
                           }}
-                          className="wh-btn-brass min-h-[26px] px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          className="wh-btn-brass min-h-[38px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 sm:py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
                         >
                           Equip
                         </button>
@@ -231,16 +251,16 @@ export function WeaponChassisRack({
                             e.stopPropagation();
                             onToggleWeaponLock?.(wpn.id);
                           }}
-                          className={`min-h-[26px] w-[26px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
                             isLocked
                               ? 'bg-[#33230F]/95 border-[#F5B041]/85 text-[#FDE047]'
                               : 'bg-[#140F0B]/85 border-[#594429] text-[#A8967B] hover:border-[#D4A048] hover:text-[#F5C563]'
                           }`}
                         >
                           {isLocked ? (
-                            <Lock className="w-3 h-3" />
+                            <Lock className="w-3.5 h-3.5" />
                           ) : (
-                            <Unlock className="w-3 h-3" />
+                            <Unlock className="w-3.5 h-3.5" />
                           )}
                         </button>
                       )}
@@ -253,9 +273,9 @@ export function WeaponChassisRack({
                             e.stopPropagation();
                             onScrapWeapon?.(wpn.id);
                           }}
-                          className="min-h-[26px] px-1.5 py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <BrassScripIcon size={10} />
+                          <BrassScripIcon size={11} />
                           <span>+{getWeaponSalvageValue(wpn)}</span>
                         </button>
                       )}
@@ -263,9 +283,8 @@ export function WeaponChassisRack({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                    <span>
-                      {wpn.totalSlots}/{getWeaponMaxSlotCap(wpn)} sockets ({openCount} open)
-                      {wpn.socketPunched ? ' · Punched' : ''} ·{' '}
+                    <span>{socketSummaryLabel}</span>
+                    <span className="text-[#C7B89F]">
                       {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                       {wpn.baseStats.cadenceMult.toFixed(2)}× Spd
                     </span>

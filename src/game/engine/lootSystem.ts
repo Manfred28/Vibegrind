@@ -136,7 +136,7 @@ export function spawnPhysicalLoot(
   luckBoost = 0
 ): void {
   const cx = Math.max(52, Math.min(WORLD_W - 52, x));
-  const cy = Math.max(52, Math.min(WORLD_H - 52, y));
+  const cy = Math.max(96, Math.min(WORLD_H - 52, y));
   const driftAngle = Math.random() * Math.PI * 2;
   const driftSpeed = 10 + Math.random() * 8;
   const allowedModules =
@@ -445,8 +445,9 @@ export function spawnAbyssalShardDrop(
 
 /**
  * Updates drifting physical loot drops and resolves player scooping.
- * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
- * Abyssal Shard crystals gently magnetize within 155px so fast Maw runs feel silky-smooth.
+ * Preserves the no-map-vacuum rule: pilots must still fly near each crate, with a short-range
+ * slipstream pull (130px) and 56px scoop forgiveness radius (scaled by pickupRadiusMult).
+ * Abyssal Shard crystals gently magnetize within 165px so fast Maw runs feel silky-smooth.
  */
 export function updateLootDrops(
   world: EngineWorldState,
@@ -454,11 +455,14 @@ export function updateLootDrops(
   onLootCollected: (payload: CollectedLootPayload) => void
 ): void {
   const p = world.player;
-  const pickupRadius = 42 * world.defenseProfile.pickupRadiusMult;
+  const radiusMult = world.defenseProfile.pickupRadiusMult;
+  const pickupRadius = 56 * radiusMult;
   const pickupR2 = pickupRadius * pickupRadius;
-  const shardPickupRadius = 60 * world.defenseProfile.pickupRadiusMult;
+  const magnetRadius = 130 * radiusMult;
+  const magnetR2 = magnetRadius * magnetRadius;
+  const shardPickupRadius = 60 * radiusMult;
   const shardPickupR2 = shardPickupRadius * shardPickupRadius;
-  const shardMagnetRadius = 165 * world.defenseProfile.pickupRadiusMult;
+  const shardMagnetRadius = 165 * radiusMult;
   const shardMagnetR2 = shardMagnetRadius * shardMagnetRadius;
 
   for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
@@ -482,12 +486,31 @@ export function updateLootDrops(
         drop.vx *= Math.pow(0.86, dt * 10);
         drop.vy *= Math.pow(0.86, dt * 10);
       }
+      drop.x += drop.vx * dt;
+      drop.y += drop.vy * dt;
+    } else {
+      const preDx = p.x - drop.x;
+      const preDy = p.y - drop.y;
+      const preDist2 = preDx * preDx + preDy * preDy;
+
+      // Short-range physical slipstream pull when Barnaby flies closely past a crate
+      if (preDist2 > 1 && preDist2 <= magnetR2) {
+        const dist = Math.sqrt(preDist2);
+        const t = Math.max(0, 1 - dist / magnetRadius);
+        const pullSpeed = 120 + 340 * t * t;
+        const step = Math.min(dist, pullSpeed * dt);
+        drop.x += (preDx / dist) * step;
+        drop.y += (preDy / dist) * step;
+      } else {
+        drop.x += drop.vx * dt;
+        drop.y += drop.vy * dt;
+      }
     }
 
-    drop.x += drop.vx * dt;
-    drop.y += drop.vy * dt;
     if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
-    if (drop.y < 34 || drop.y > WORLD_H - 34) drop.vy = -drop.vy;
+    if (drop.y < 76 || drop.y > WORLD_H - 38) drop.vy = -drop.vy;
+    drop.x = Math.max(30, Math.min(WORLD_W - 30, drop.x));
+    drop.y = Math.max(72, Math.min(WORLD_H - 34, drop.y));
 
     const dx = p.x - drop.x;
     const dy = p.y - drop.y;

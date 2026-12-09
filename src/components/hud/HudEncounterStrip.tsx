@@ -402,43 +402,42 @@ export function HudEncounterStrip({
         )}
 
       {showTutorialBanner && (
-        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-sky-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
-          <div className="min-w-0">
-            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
-              Flight Briefing · Step{' '}
-              {hud.lootCollectedCount > 0 ? '3/3' : hud.dropsOnField > 0 ? '2/3' : '1/3'}
-            </div>
-            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+        <div className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-sky-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35">
+          <div className="min-w-0 leading-snug">
+            <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300 mr-1.5">
+              Flight Briefing {hud.lootCollectedCount > 0 ? '3/3' : hud.dropsOnField > 0 ? '2/3' : '1/3'} ·
+            </span>
+            <span className="text-[11px] text-[#F4EFE6]">
               {tutorialStepText}
-            </div>
+            </span>
           </div>
           {onSkipTutorial && (
             <button
               type="button"
               onClick={onSkipTutorial}
-              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              className="shrink-0 px-2 py-1 rounded bg-[#182234]/90 hover:bg-[#26324A] border border-[#334155] text-[10.5px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
             >
-              Skip Tutorial
+              Skip
             </button>
           )}
         </div>
       )}
 
       {showDefenseTutorialBanner && (
-        <div className="pointer-events-auto mt-1.5 w-full bg-[#111622]/94 border border-emerald-400/55 rounded-lg px-3 py-2 flex items-center justify-between gap-2.5 shadow-lg shadow-black/45">
-          <div className="min-w-0">
-            <div className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300">
-              Defense Bay Briefing
-            </div>
-            <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
+        <div className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-emerald-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35">
+          <div className="min-w-0 leading-snug">
+            <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300 mr-1.5">
+              Defense Briefing ·
+            </span>
+            <span className="text-[11px] text-[#F4EFE6]">
               {defenseTutorialStepText}
-            </div>
+            </span>
           </div>
           {onSkipDefenseTutorial && (
             <button
               type="button"
               onClick={onSkipDefenseTutorial}
-              className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#1B2435] hover:bg-[#26324A] border border-[#334155] text-[11px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+              className="shrink-0 px-2 py-1 rounded bg-[#182234]/90 hover:bg-[#26324A] border border-[#334155] text-[10.5px] font-medium text-[#CBD5E1] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
             >
               Skip
             </button>

@@ -198,16 +198,19 @@ export function HudOverlay({
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left Cluster: Ultra-compact translucent edge-hugging status bar */}
-          <div className="bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[196px] sm:flex-none sm:w-[214px]">
+          <div className="bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px]">
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
-            <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono-tabular leading-none mb-1">
+            <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-mono-tabular leading-none mb-1">
               <span className="text-[#F4EFE6] font-semibold truncate">
                 {hud.mawInfo
                   ? `MAW M-${hud.mawInfo.depth} · Lv${hud.mawInfo.areaLevel}`
                   : `${hud.stageLabel.split(' ')[0]} · Lv${hud.waveEnemyLevel}`}
               </span>
-              <span className="text-[#CBD5E1] shrink-0">
-                W{hud.wave}/{hud.totalWaves} · {hud.enemiesRemaining}
+              <span className="text-[#CBD5E1] shrink-0" title="Current wave and enemies remaining">
+                W{hud.wave}/{hud.totalWaves} ·{' '}
+                <strong className="text-[#F4EFE6] font-semibold">
+                  {hud.enemiesRemaining} left
+                </strong>
               </span>
             </div>
             {hud.mawInfo && (

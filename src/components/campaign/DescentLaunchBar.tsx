@@ -172,7 +172,10 @@ export function DescentLaunchBar({
             <span>
               {defenseProfile.maxHull} HP
               {defenseProfile.maxShield > 0 ? ` · ${defenseProfile.maxShield} ES` : ''} ·{' '}
-              {castPlan.blocks.length} blk
+              <span title="Firing chain blocks per volley — configure in Hangar → Weapons">
+                {castPlan.blocks.length}{' '}
+                {castPlan.blocks.length === 1 ? 'chain' : 'chains'}
+              </span>
             </span>
             {decayedSlotCount > 0 && (
               <span
