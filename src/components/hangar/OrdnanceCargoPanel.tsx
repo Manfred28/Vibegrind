@@ -277,7 +277,7 @@ export function OrdnanceCargoPanel({
                     </div>
                     {formatted.bonusLines.length > 0 && (
                       <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">
-                        {formatted.bonusLines.join(' · ')}
+                        Bonus: {formatted.bonusLines.join(' · ')}
                       </div>
                     )}
                     {orbValidation && activeOrbMeta && (

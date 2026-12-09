@@ -204,7 +204,7 @@ function ModuleSpecs({ mod }: { mod: ModuleItem }) {
       </div>
       {formatted.bonusLines.length > 0 && (
         <div className="font-mono-tabular text-[10.5px] text-emerald-300 leading-snug">
-          {formatted.bonusLines.join(' · ')}
+          Bonus: {formatted.bonusLines.join(' · ')}
         </div>
       )}
     </>

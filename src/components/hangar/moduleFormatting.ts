@@ -36,7 +36,25 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.attackSpeedMult !== undefined && Math.abs(mod.attackSpeedMult - 1) >= 0.04) {
       coreLines.push(`${mod.attackSpeedMult.toFixed(2)}× Atk Spd`);
     }
-    if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
+    if (mod.beamRange && mod.beamRange > 0) {
+      coreLines.push(
+        mod.baseBounces && mod.baseBounces > 0
+          ? `Piercing Beam · ${mod.baseBounces} Bounce`
+          : 'Piercing Beam'
+      );
+    } else if (mod.orbitRadius && mod.orbitRadius > 0) {
+      coreLines.push(`Orbit ×${mod.orbitMaxActive ?? 3} (${mod.lifetime ?? 4.4}s)`);
+    } else if (mod.sirenDropDelay && mod.sirenDropDelay > 0) {
+      coreLines.push(`Sky-Drop (${mod.explosionRadius ?? 88}px)`);
+    } else if (mod.chaffClearCap && mod.chaffClearCap > 0) {
+      coreLines.push(
+        `Clears ≤${mod.chaffClearCap} Shots (+${Math.round((mod.chaffDamagePerClear ?? 0.18) * 100)}%)`
+      );
+    } else if (mod.bolaHalfSpan && mod.bolaHalfSpan > 0) {
+      coreLines.push(`${mod.bolaHalfSpan * 2}px Wire Cleave`);
+    } else if (mod.drillDuration && mod.drillDuration > 0) {
+      coreLines.push(`Drill Latch (×${mod.drillMaxStacks ?? 3})`);
+    } else if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
       coreLines.push('Close Trap');
     } else if (mod.returnApexSec && mod.returnApexSec > 0) {
       coreLines.push('Close-Mid');
@@ -53,6 +71,12 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       } else {
         coreLines.push('Long Range');
       }
+    }
+    if (mod.armorShredMult && mod.armorShredMult > 0) {
+      coreLines.push(`+${Math.round(mod.armorShredMult * 100)}% Armor Dmg`);
+    }
+    if (mod.basePierce && mod.basePierce > 0 && mod.basePierce < 50) {
+      coreLines.push(`Pierce ${mod.basePierce}`);
     }
     if (mod.critChance && mod.critChance > 0) {
       coreLines.push(`${Math.round(mod.critChance * 100)}% Crit`);
@@ -124,7 +148,8 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push('On Expire');
     }
   } else {
-    // Modifier: show native/base stats cleanly in coreLines (rolled bonusStats appear separately in bonusLines)
+    // Modifier: show signature mechanics and native/base stats cleanly in coreLines
+    // (rolled bonusStats appear separately in bonusLines with combined totals on overlap)
     const bonusMap = new Map<string, number>();
     if (mod.bonusStats) {
       for (const b of mod.bonusStats) {
@@ -143,38 +168,68 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       mod.speedMult !== undefined ? mod.speedMult / (1 + (bonusMap.get('speedMult') ?? 0)) : 1;
     const baseCooldown = mod.cooldownDelta - (bonusMap.get('cooldownDelta') ?? 0);
 
-    if (mod.damageMult !== undefined && Math.abs(mod.damageMult - 1) >= 0.01) {
-      if (mod.damageMult > 1) {
-        coreLines.push(`+${Math.round((mod.damageMult - 1) * 100)}% Dmg`);
-      } else {
-        coreLines.push(`${mod.damageMult.toFixed(2)}× Dmg (mult)`);
+    // Signature / experimental mechanics lead coreLines so cards & sockets never hide them
+    if (mod.thermiteIgniteDpsMult && mod.thermiteIgniteDpsMult > 0) {
+      coreLines.push(
+        `Ignite ${Math.round(mod.thermiteIgniteDpsMult * 100)}%/s (${mod.thermiteIgniteDuration ?? 2.4}s)`
+      );
+    }
+    if (mod.staticChainJumps && mod.staticChainJumps > 0) {
+      coreLines.push(
+        `+${mod.staticChainJumps} Static Arcs (${Math.round((mod.staticChainDamageMult ?? 0.4) * 100)}% Dmg)`
+      );
+    }
+    if (mod.brittleFatigueStacks && mod.brittleFatigueStacks > 0) {
+      coreLines.push(
+        `Fatigue ×5 (${Math.round((mod.brittleShatterMult ?? 0.36) * 100)}% Crit/Blast Shatter)`
+      );
+    }
+    if (mod.armorShredMult && mod.armorShredMult > 0) {
+      coreLines.push(`+${Math.round(mod.armorShredMult * 100)}% Armor Dmg`);
+    }
+    if (mod.concussiveVulnBonus && mod.concussiveVulnBonus > 0) {
+      coreLines.push(`+${Math.round(mod.concussiveVulnBonus * 100)}% vs Broken/Stagger`);
+    }
+    if (mod.focusDamageBonus && mod.focusDamageBonus > 0) {
+      coreLines.push(`Focus: +${Math.round(mod.focusDamageBonus * 100)}% Dmg`);
+      if (mod.focusCritChanceAdd && mod.focusCritChanceAdd > 0) {
+        coreLines.push(`+${Math.round(mod.focusCritChanceAdd * 100)}% Focus Crit`);
+      }
+      if (mod.focusArmorShredAdd && mod.focusArmorShredAdd > 0) {
+        coreLines.push(`+${Math.round(mod.focusArmorShredAdd * 100)}% Focus Armor Dmg`);
+      }
+      if (mod.focusMoveSpeedMult && mod.focusMoveSpeedMult < 0.99) {
+        coreLines.push(`-${Math.round((1 - mod.focusMoveSpeedMult) * 100)}% Focus Spd`);
       }
     }
+    if (mod.anchorDamageBonus && mod.anchorDamageBonus > 0) {
+      coreLines.push(`Stillness: +${Math.round(mod.anchorDamageBonus * 100)}% Dmg`);
+      if (mod.anchorAttackSpeedBonus && mod.anchorAttackSpeedBonus > 0) {
+        coreLines.push(`+${Math.round(mod.anchorAttackSpeedBonus * 100)}% Still Atk Spd`);
+      }
+    }
+    if (mod.afterburnerDelay && mod.afterburnerDelay > 0) {
+      coreLines.push(
+        `Hover ${mod.afterburnerDelay}s → ${(mod.afterburnerSpeedMult ?? 1.85).toFixed(2)}× Spd`
+      );
+      if (mod.afterburnerDamageBonus && mod.afterburnerDamageBonus > 0) {
+        coreLines.push(`+${Math.round(mod.afterburnerDamageBonus * 100)}% Boost Dmg`);
+      }
+    }
+    if (mod.corkscrewAmplitude && mod.corkscrewAmplitude > 0) {
+      coreLines.push('Helical Wave');
+    }
+
     if (mod.homingAdd) {
       const deg = Math.round(mod.homingMaxTurnDeg ?? 22);
       coreLines.push(`Homing (${deg}° curve)`);
-    }
-    if (baseCrit > 0.01) {
-      coreLines.push(`+${Math.round(baseCrit * 100)}% Crit`);
-    }
-    if (mod.critMultAdd) {
-      coreLines.push(`+${mod.critMultAdd.toFixed(2)}× Crit Dmg`);
     }
     if (mod.forkCount) {
       coreLines.push(
         `Fork ×${mod.forkCount} (${Math.round((mod.forkDamageMult ?? 0.55) * 100)}%)`
       );
     }
-    if (mod.spreadMult !== undefined && mod.spreadMult < 0.85) {
-      coreLines.push(`-${Math.round((1 - mod.spreadMult) * 100)}% Spread`);
-    }
-    if (baseRate > 1.02) {
-      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Atk Spd`);
-    }
     if (basePierce > 0) coreLines.push(`+${Math.round(basePierce)} Pierce`);
-    if (mod.armorShredMult && mod.armorShredMult > 0) {
-      coreLines.push(`+${Math.round(mod.armorShredMult * 100)}% Armor Dmg`);
-    }
     if (mod.bounceAdd) coreLines.push(`+${mod.bounceAdd} Bounce`);
     if (mod.burningBonusMult && mod.burningBonusMult > 0) {
       coreLines.push(
@@ -182,6 +237,25 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
           ? `+${Math.round(mod.burningBonusMult * 100)}% vs Burn & DoTs`
           : `+${Math.round(mod.burningBonusMult * 100)}% vs Burn`
       );
+    }
+    if (mod.damageMult !== undefined && Math.abs(mod.damageMult - 1) >= 0.01) {
+      if (mod.damageMult > 1) {
+        coreLines.push(`+${Math.round((mod.damageMult - 1) * 100)}% Dmg`);
+      } else {
+        coreLines.push(`${mod.damageMult.toFixed(2)}× Dmg (mult)`);
+      }
+    }
+    if (baseCrit > 0.01) {
+      coreLines.push(`+${Math.round(baseCrit * 100)}% Crit`);
+    }
+    if (mod.critMultAdd) {
+      coreLines.push(`+${mod.critMultAdd.toFixed(2)}× Crit Dmg`);
+    }
+    if (mod.spreadMult !== undefined && mod.spreadMult < 0.85) {
+      coreLines.push(`-${Math.round((1 - mod.spreadMult) * 100)}% Spread`);
+    }
+    if (baseRate > 1.02) {
+      coreLines.push(`+${Math.round((baseRate - 1) * 100)}% Atk Spd`);
     }
     if (mod.lifetimeMult !== undefined && mod.lifetimeMult > 1.03) {
       coreLines.push(`+${Math.round((mod.lifetimeMult - 1) * 100)}% Lifetime`);
@@ -202,8 +276,57 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
 
   const bonusLines: string[] = [];
   if (mod.bonusStats && mod.bonusStats.length > 0) {
+    // When a Modifier rolls a bonus affix of the same stat type as an innate positive stat,
+    // display the combined total so players clearly see the two rolls stack (never look duplicated).
+    const isMod = mod.kind === 'modifier';
+    const bonusTotals = new Map<string, number>();
+    if (isMod) {
+      for (const b of mod.bonusStats) {
+        bonusTotals.set(b.stat, (bonusTotals.get(b.stat) ?? 0) + b.value);
+      }
+    }
+    const baseRateForOverlap =
+      isMod && mod.attackSpeedMult !== undefined
+        ? mod.attackSpeedMult / (1 + (bonusTotals.get('attackSpeedMult') ?? 0))
+        : 1;
+    const baseCritForOverlap = isMod
+      ? (mod.critChanceAdd ?? 0) - (bonusTotals.get('critChanceAdd') ?? 0)
+      : 0;
+    const baseAoeForOverlap =
+      isMod && mod.aoeMult !== undefined
+        ? mod.aoeMult / (1 + (bonusTotals.get('aoeMult') ?? 0))
+        : 1;
+    const baseSpeedForOverlap =
+      isMod && mod.speedMult !== undefined
+        ? mod.speedMult / (1 + (bonusTotals.get('speedMult') ?? 0))
+        : 1;
+    const basePierceForOverlap = isMod
+      ? (mod.pierceAdd ?? 0) - (bonusTotals.get('pierceAdd') ?? 0)
+      : 0;
+
     for (const b of mod.bonusStats) {
-      bonusLines.push(b.label);
+      let label = b.label;
+      if (isMod) {
+        if (b.stat === 'damageMult' && mod.damageMult !== undefined && mod.damageMult > 1.005) {
+          const combinedPct = Math.round(((mod.damageMult - 1) + (bonusTotals.get('damageMult') ?? b.value)) * 100);
+          label = `${b.label} (+${combinedPct}% total)`;
+        } else if (b.stat === 'attackSpeedMult' && baseRateForOverlap > 1.02 && mod.attackSpeedMult !== undefined) {
+          const combinedPct = Math.round((mod.attackSpeedMult - 1) * 100);
+          label = `${b.label} (+${combinedPct}% total)`;
+        } else if (b.stat === 'critChanceAdd' && baseCritForOverlap > 0.01 && mod.critChanceAdd !== undefined) {
+          const combinedPct = Math.round(mod.critChanceAdd * 100);
+          label = `${b.label} (+${combinedPct}% total)`;
+        } else if (b.stat === 'aoeMult' && baseAoeForOverlap > 1.02 && mod.aoeMult !== undefined) {
+          const combinedPct = Math.round((mod.aoeMult - 1) * 100);
+          label = `${b.label} (+${combinedPct}% total)`;
+        } else if (b.stat === 'speedMult' && baseSpeedForOverlap > 1.03 && mod.speedMult !== undefined) {
+          const combinedPct = Math.round((mod.speedMult - 1) * 100);
+          label = `${b.label} (+${combinedPct}% total)`;
+        } else if (b.stat === 'pierceAdd' && basePierceForOverlap > 0 && mod.pierceAdd !== undefined) {
+          label = `${b.label} (+${Math.round(mod.pierceAdd)} total)`;
+        }
+      }
+      bonusLines.push(label);
     }
   } else if (mod.affixLabel) {
     bonusLines.push(mod.affixLabel);

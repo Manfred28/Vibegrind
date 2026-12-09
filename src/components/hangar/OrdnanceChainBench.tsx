@@ -597,7 +597,9 @@ export function OrdnanceChainBench({
                       {slottedMod ? (
                         <>
                           <div
-                            className={`text-[10px] font-semibold leading-tight truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
+                            className={`${
+                              slotCount >= 9 ? 'text-[9.5px]' : 'text-[10px]'
+                            } font-semibold leading-[1.15] line-clamp-2 break-words drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                               kindStyle ? kindStyle.badgeTextClass : 'text-[#F5EFE2]'
                             }`}
                             title={slottedMod.name}
@@ -791,7 +793,7 @@ export function OrdnanceChainBench({
                         <>
                           <span aria-hidden="true" className="text-[#6B5A42]">·</span>
                           <span className="font-mono-tabular text-emerald-300 font-medium">
-                            {fmt.bonusLines.join(' · ')}
+                            Bonus: {fmt.bonusLines.join(' · ')}
                           </span>
                         </>
                       )}
