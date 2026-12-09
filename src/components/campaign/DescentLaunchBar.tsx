@@ -3,7 +3,7 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
 } from '../../game/bounties';
-import { isStageUnlocked, StageConfig } from '../../game/campaign';
+import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
 import { ENDLESS_DARK_LEVEL_CAP } from '../../game/progression';
 import {
   BountyContract,
@@ -228,7 +228,20 @@ export function DescentLaunchBar({
   );
 }
 
+export interface MobileDarkStratumTab {
+  stratum: number;
+  roman: string;
+  chipLabel: string;
+  firstStageId: string;
+  medallionActiveClass: string;
+  isActive: boolean;
+}
+
 export interface DescentMobileStageGridProps {
+  stratumActs: Array<{ layout: StratumLayout; act: ActConfig }>;
+  selectedAct: number;
+  isEndlessSelected: boolean;
+  darkStrataTabs?: MobileDarkStratumTab[];
   stages: StageConfig[];
   layout: StratumLayout;
   highestUnlockedAct: number;
@@ -236,11 +249,16 @@ export interface DescentMobileStageGridProps {
   selectedStageId: string;
   frontierStageId?: string;
   bountyByStageId?: Map<string, BountyContract>;
+  onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
 }
 
 export function DescentMobileStageGrid({
+  stratumActs,
+  selectedAct,
+  isEndlessSelected,
+  darkStrataTabs = [],
   stages,
   layout,
   highestUnlockedAct,
@@ -248,121 +266,254 @@ export function DescentMobileStageGrid({
   selectedStageId,
   frontierStageId,
   bountyByStageId,
+  onSelectAct,
   onSelectStage,
   onLaunchStage,
 }: DescentMobileStageGridProps) {
   return (
-    <div className="grid grid-cols-2 gap-2 sm:hidden">
-      {stages.map((stage) => {
-        const unlocked = isStageUnlocked(
-          stage,
-          highestUnlockedAct,
-          clearedStageIds
-        );
-        const cleared = clearedStageIds.includes(stage.id);
-        const isSelected = stage.id === selectedStageId;
-        const isFrontier = Boolean(frontierStageId && stage.id === frontierStageId && !cleared);
-        const bounty = bountyByStageId?.get(stage.id) ?? null;
+    <div className="sm:hidden p-3 space-y-3 bg-[#090D18]">
+      {/* Act Sections Selector (2x2 grid, >= 48px touch targets, zero overlap) */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#C8BCA6]">
+          <span>Campaign Acts</span>
+          <span>
+            {isEndlessSelected
+              ? 'Endless Dark'
+              : `Act ${selectedAct} · ${layout.shortBiome}`}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Campaign Acts">
+          {stratumActs.map(({ layout: actLayout, act }) => {
+            const actUnlocked = act.actNumber <= highestUnlockedAct;
+            const isSelectedAct = !isEndlessSelected && act.actNumber === selectedAct;
+            const clearedCount = act.stages.filter((s) =>
+              clearedStageIds.includes(s.id)
+            ).length;
 
-        const bountyBtnClass =
-          bounty?.variant === 'double_boss'
-            ? 'wh-btn-arcane'
-            : 'wh-btn-crimson';
-
-        return (
-          <div key={`mob-${stage.id}`} className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => onSelectStage(stage.id)}
-              className={`w-full text-left rounded-lg border px-2.5 py-2 transition-colors cursor-pointer ${
-                bounty
-                  ? isSelected
-                    ? 'bg-[#22111D] border-rose-400 ring-2 ring-rose-500/45'
-                    : 'bg-[#190F18] border-rose-500/70'
-                  : isSelected
-                    ? `${layout.activeBgClass} ${layout.activeBorderClass}`
-                    : isFrontier
-                      ? 'bg-[#1A1610] border-[#F5B041]/85 ring-1 ring-[#F5B041]/40'
-                      : unlocked
-                        ? 'bg-[#121824] border-[#293448]'
-                        : 'bg-[#0E131D] border-[#1F2636] opacity-70'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1 text-[11px]">
-                <span className="font-mono-tabular font-bold text-[#C8BCA6] inline-flex items-center gap-1">
-                  {bounty && (
-                    <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span>{stage.code}</span>
-                </span>
-                {bounty ? (
-                  <span
-                    className="font-mono-tabular text-[9.5px] font-bold uppercase"
-                    style={{ color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex }}
-                  >
-                    {bounty.variant === 'double_boss' ? 'BOUNTY · 2×' : 'BOUNTY'}
-                  </span>
-                ) : isFrontier ? (
-                  <span className="font-mono-tabular text-[9.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">
-                    NEXT
-                  </span>
-                ) : (
-                  <span
-                    className={`inline-flex items-center gap-0.5 font-mono-tabular font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                  >
-                    <span>+</span>
-                    <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
-                  </span>
-                )}
-              </div>
-              <div className="font-display text-xs font-bold text-[#F4EFE6] truncate mt-0.5">
-                {stage.name}
-              </div>
-              <div className="flex items-center justify-between gap-1 mt-0.5 text-[10px] text-[#9AA5B8]">
+            return (
+              <button
+                key={`mob-act-${act.actNumber}`}
+                type="button"
+                disabled={!actUnlocked}
+                aria-pressed={isSelectedAct}
+                onClick={() => onSelectAct(act.actNumber)}
+                className={`min-h-[52px] w-full text-left rounded-lg border px-2.5 py-2 flex items-center gap-2 transition-colors ${
+                  !actUnlocked
+                    ? 'bg-[#0C1018] border-[#1F2737] text-[#64748B] cursor-not-allowed opacity-75'
+                    : isSelectedAct
+                      ? `${actLayout.activeBgClass} ${actLayout.activeBorderClass} ring-1 ${actLayout.ringClass} text-[#F7F1E5] cursor-pointer`
+                      : 'bg-[#111622] border-[#2C364A] hover:border-[#C8A15A]/70 text-[#E2E8F0] cursor-pointer'
+                }`}
+              >
                 <span
-                  className="truncate font-medium"
-                  style={
-                    bounty
-                      ? { color: BOUNTY_MUTATORS[bounty.mutatorId].accentHex }
-                      : undefined
-                  }
-                >
-                  {bounty
-                    ? BOUNTY_MUTATORS[bounty.mutatorId].name
-                    : stage.dropBiasLabel}
-                </span>
-                <span className={isFrontier ? 'text-[#F5B041] font-semibold' : undefined}>
-                  {bounty ? '1 Try' : cleared ? 'Cleared' : unlocked ? `Lv${stage.areaLevel}` : 'Locked'}
-                </span>
-              </div>
-            </button>
-
-            {isSelected && (
-              unlocked ? (
-                <button
-                  type="button"
-                  onClick={() => onLaunchStage(stage)}
-                  className={`min-h-[40px] w-full px-3 py-1.5 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                    bounty ? bountyBtnClass : 'wh-btn-brass'
+                  className={`w-7 h-7 rounded-full border flex items-center justify-center font-display text-xs font-bold shrink-0 ${
+                    !actUnlocked
+                      ? 'bg-[#121620] border-[#334155] text-[#64748B]'
+                      : isSelectedAct
+                        ? actLayout.medallionActiveClass
+                        : 'bg-[#181E2C] border-[#B89252]/70 text-[#F4EFE6]'
                   }`}
                 >
-                  {bounty ? (
-                    <BountySealIcon variant={bounty.variant} className="w-3.5 h-3.5 shrink-0" />
+                  {!actUnlocked ? (
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                   ) : (
-                    <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span>{actLayout.roman}</span>
                   )}
-                  <span>{bounty ? 'Start Bounty' : 'Start'}</span>
-                </button>
-              ) : (
-                <div className="min-h-[36px] w-full px-2.5 py-1 rounded-lg bg-[#0F1420] border border-[#263044] text-[11px] text-[#8E9BB0] flex items-center justify-center gap-1.5">
-                  <Lock className="w-3 h-3 shrink-0" />
-                  <span>Locked</span>
-                </div>
-              )
-            )}
+                </span>
+                <span className="min-w-0 flex-1 flex flex-col">
+                  <span className="flex items-center justify-between gap-1 text-xs font-bold leading-tight">
+                    <span>Act {act.actNumber}</span>
+                    <span className="font-mono-tabular text-[10px] font-medium opacity-80">
+                      {actUnlocked ? `${clearedCount}/4` : 'Locked'}
+                    </span>
+                  </span>
+                  <span className="text-[10.5px] leading-tight opacity-85 truncate mt-0.5">
+                    {actLayout.shortBiome}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Endless Dark Strata Quick Switcher (when unlocked) */}
+        {darkStrataTabs.length > 0 && (
+          <div className="pt-1 flex items-center gap-1.5 overflow-x-auto">
+            {darkStrataTabs.map((tab) => (
+              <button
+                key={`mob-dark-${tab.stratum}`}
+                type="button"
+                aria-pressed={tab.isActive}
+                onClick={() => onSelectStage(tab.firstStageId)}
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg border font-mono-tabular text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  tab.isActive
+                    ? tab.medallionActiveClass
+                    : 'bg-[#101424] border-[#2C3552] text-[#CBD5E1] hover:border-indigo-400/70'
+                }`}
+              >
+                Dark {tab.roman} ({tab.chipLabel})
+              </button>
+            ))}
           </div>
-        );
-      })}
+        )}
+      </div>
+
+      {/* Stacked Stage Selector (full-width readable rows, >= 48px touch targets, zero overlap) */}
+      <div className="space-y-2" role="list" aria-label="Stages">
+        {stages.map((stage) => {
+          const unlocked = isStageUnlocked(
+            stage,
+            highestUnlockedAct,
+            clearedStageIds
+          );
+          const cleared = clearedStageIds.includes(stage.id);
+          const isSelected = stage.id === selectedStageId;
+          const isFrontier = Boolean(
+            frontierStageId && stage.id === frontierStageId && !cleared
+          );
+          const bounty = bountyByStageId?.get(stage.id) ?? null;
+
+          const bountyBtnClass =
+            bounty?.variant === 'double_boss'
+              ? 'wh-btn-arcane'
+              : 'wh-btn-crimson';
+
+          return (
+            <div
+              key={`mob-${stage.id}`}
+              role="listitem"
+              className="flex items-stretch gap-2"
+            >
+              <button
+                type="button"
+                data-mobile-stage-id={stage.id}
+                aria-pressed={isSelected}
+                onClick={() => onSelectStage(stage.id)}
+                className={`flex-1 min-w-0 min-h-[54px] text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer flex flex-col justify-center ${
+                  bounty
+                    ? isSelected
+                      ? 'bg-[#22111D] border-rose-400 ring-1 ring-rose-500/60'
+                      : 'bg-[#190F18] border-rose-500/70'
+                    : isSelected
+                      ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-1 ${layout.ringClass}`
+                      : isFrontier
+                        ? 'bg-[#1A1610] border-[#F5B041]/85'
+                        : unlocked
+                          ? 'bg-[#121824] border-[#293448]'
+                          : 'bg-[#0E131D] border-[#1F2636] opacity-75'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {bounty && (
+                      <BountySealIcon
+                        variant={bounty.variant}
+                        className="w-3.5 h-3.5 shrink-0"
+                      />
+                    )}
+                    <span
+                      className={`font-mono-tabular text-xs font-bold shrink-0 ${
+                        bounty
+                          ? 'text-[#FFFBEB]'
+                          : isSelected
+                            ? layout.textAccentClass
+                            : 'text-[#D8CFC0]'
+                      }`}
+                    >
+                      {stage.code}
+                    </span>
+                    <span className="font-display text-[13px] font-bold text-[#F4EFE6] truncate">
+                      {stage.name}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {bounty ? (
+                      <span
+                        className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
+                        style={{
+                          color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
+                        }}
+                      >
+                        {bounty.variant === 'double_boss' ? '2× BOUNTY' : 'BOUNTY'}
+                      </span>
+                    ) : isFrontier ? (
+                      <span className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">
+                        NEXT
+                      </span>
+                    ) : (
+                      <span
+                        className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10.5px] font-semibold ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                      >
+                        <span>+</span>
+                        <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-[#9AA5B8]">
+                  <span
+                    className="truncate font-medium"
+                    style={
+                      bounty
+                        ? { color: BOUNTY_MUTATORS[bounty.mutatorId].accentHex }
+                        : undefined
+                    }
+                  >
+                    {bounty
+                      ? BOUNTY_MUTATORS[bounty.mutatorId].name
+                      : stage.dropBiasLabel}
+                  </span>
+                  <span
+                    className={`font-mono-tabular shrink-0 ${
+                      cleared
+                        ? 'text-emerald-300 font-semibold'
+                        : isFrontier
+                          ? 'text-[#F5B041] font-semibold'
+                          : ''
+                    }`}
+                  >
+                    {bounty
+                      ? '1 Try'
+                      : cleared
+                        ? 'Cleared'
+                        : unlocked
+                          ? `Lv ${stage.areaLevel}`
+                          : 'Locked'}
+                  </span>
+                </div>
+              </button>
+
+              {isSelected &&
+                (unlocked ? (
+                  <button
+                    type="button"
+                    onClick={() => onLaunchStage(stage)}
+                    className={`min-h-[54px] min-w-[84px] px-3.5 py-2 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                      bounty ? bountyBtnClass : 'wh-btn-brass'
+                    }`}
+                  >
+                    {bounty ? (
+                      <BountySealIcon
+                        variant={bounty.variant}
+                        className="w-3.5 h-3.5 shrink-0"
+                      />
+                    ) : (
+                      <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                    )}
+                    <span>{bounty ? 'Bounty' : 'Start'}</span>
+                  </button>
+                ) : (
+                  <div className="min-h-[54px] min-w-[84px] px-3 py-2 rounded-lg bg-[#0F1420] border border-[#263044] text-[11px] text-[#8E9BB0] flex items-center justify-center gap-1 shrink-0">
+                    <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Locked</span>
+                  </div>
+                ))}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

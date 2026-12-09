@@ -1,7 +1,11 @@
-export const DESCENT_MAP_IMAGE_URL = new URL(
-  '../../assets/images/campaign_descent_map_1796202339952.jpg',
-  import.meta.url
-).href;
+import campaignDescentMapUrl from '../../assets/images/campaign_descent_map_1796202339952.jpg';
+import spaceDeepMawMapUrl from '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg';
+import spaceTwilightEchoesMapUrl from '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg';
+import spaceSmolderingAbyssMapUrl from '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg';
+import spaceSanctumRuinMapUrl from '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg';
+import spaceVoidOpenMapUrl from '../../assets/images/map_space_void_open_1796733337098.jpg';
+
+export const DESCENT_MAP_IMAGE_URL = campaignDescentMapUrl;
 
 export interface Point {
   x: number; // 0..100 percentage of map width (matches SVG 0..1000 via *10)
@@ -150,30 +154,11 @@ export function buildCurvedSegment(
   return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
 }
 
-const SPACE_VOID_OPEN_MAP_URL = new URL(
-  '../../assets/images/map_space_void_open_1796733337098.jpg',
-  import.meta.url
-).href;
-
-const SPACE_TWILIGHT_ECHOES_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg',
-  import.meta.url
-).href;
-
-const SPACE_SMOLDERING_ABYSS_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg',
-  import.meta.url
-).href;
-
-const SPACE_SANCTUM_RUIN_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg',
-  import.meta.url
-).href;
-
-const SPACE_DEEP_MAW_MAP_URL = new URL(
-  '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg',
-  import.meta.url
-).href;
+const SPACE_VOID_OPEN_MAP_URL = spaceVoidOpenMapUrl;
+const SPACE_TWILIGHT_ECHOES_MAP_URL = spaceTwilightEchoesMapUrl;
+const SPACE_SMOLDERING_ABYSS_MAP_URL = spaceSmolderingAbyssMapUrl;
+const SPACE_SANCTUM_RUIN_MAP_URL = spaceSanctumRuinMapUrl;
+const SPACE_DEEP_MAW_MAP_URL = spaceDeepMawMapUrl;
 
 export const ENDLESS_DARK_MAP_IMAGE_URL = SPACE_VOID_OPEN_MAP_URL;
 

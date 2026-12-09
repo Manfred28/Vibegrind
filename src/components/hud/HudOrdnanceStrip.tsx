@@ -53,7 +53,10 @@ export function HudOrdnanceStrip({
             {hud.focusActive && (
               <span className="text-sky-300 font-semibold">FOCUS</span>
             )}
-            <span>{hud.activePlayerBullets} shots</span>
+            <span>
+              {hud.activePlayerBullets}{' '}
+              {hud.activePlayerBullets === 1 ? 'shot' : 'shots'}
+            </span>
             {hud.overchargeEvents > 0 && (
               <span className="text-emerald-300">OC×{hud.overchargeEvents}</span>
             )}

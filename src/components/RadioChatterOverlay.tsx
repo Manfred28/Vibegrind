@@ -121,18 +121,26 @@ export function RadioChatterOverlay({
                   {chatter.lineIndex + 1}/{chatter.totalLines}
                 </span>
               )}
-              {!isTouchDevice ? (
-                <span className="text-[#CBD5E1]/80">X</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onDismiss}
-                  aria-label="Dismiss radio chatter"
-                  className="pointer-events-auto flex items-center justify-center w-8 h-8 -mr-1.5 -mt-1.5 rounded text-[#CBD5E1] hover:text-[#F4EFE6] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss();
+                }}
+                aria-label="Dismiss radio chatter"
+                title={
+                  isTouchDevice
+                    ? 'Dismiss radio chatter'
+                    : 'Dismiss radio chatter (X)'
+                }
+                className={`pointer-events-auto inline-flex items-center justify-center rounded text-[#CBD5E1] hover:text-[#F4EFE6] hover:bg-white/10 transition-colors cursor-pointer ${
+                  isTouchDevice
+                    ? 'w-8 h-8 -mr-1.5 -mt-1.5'
+                    : 'w-6 h-6 -mr-1 -mt-0.5'
+                }`}
+              >
+                <X className={isTouchDevice ? 'w-4 h-4' : 'w-3.5 h-3.5'} aria-hidden="true" />
+              </button>
             </div>
           </div>
 

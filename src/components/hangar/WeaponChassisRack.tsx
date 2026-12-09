@@ -139,28 +139,29 @@ export function WeaponChassisRack({
               onInspectWeapon(isInspected ? null : wpn.id);
             };
 
+            const cardActionLabel = isSocketTargeting
+              ? isValidOrbTarget
+                ? `Apply socket orb to ${wpn.name}`
+                : `${wpn.name} cannot accept socket orb`
+              : isEquipped
+                ? `Inspect mounted chassis ${wpn.name}`
+                : isInspected
+                  ? `Stop inspecting ${wpn.name}`
+                  : `Inspect ${wpn.name}`;
+
             return (
               <div
                 key={wpn.id}
-                role="button"
-                tabIndex={0}
-                onClick={handleCardClick}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleCardClick();
-                  }
-                }}
                 className={`group relative text-left rounded-xl border overflow-hidden transition-all flex flex-col justify-between shadow-[0_8px_18px_rgba(0,0,0,0.55)] ${
                   isSocketTargeting
                     ? isValidOrbTarget
-                      ? 'bg-purple-950/65 border-purple-400 ring-2 ring-purple-400/65 cursor-pointer'
-                      : 'bg-[#15110D]/80 border-[#382C1E] opacity-45 cursor-not-allowed'
+                      ? 'bg-purple-950/65 border-purple-400 ring-2 ring-purple-400/65'
+                      : 'bg-[#15110D]/80 border-[#382C1E] opacity-45'
                     : isInspected
-                      ? 'bg-[#1D1811] border-[#F5C563] ring-1 ring-[#F5C563]/60 cursor-pointer'
+                      ? 'bg-[#1D1811] border-[#F5C563] ring-1 ring-[#F5C563]/60'
                       : isEquipped
-                        ? 'bg-[#21180E] border-[#F5B041] ring-1 ring-[#F5B041]/55 cursor-pointer'
-                        : 'bg-[#17120D]/92 border-[#755A35]/70 hover:border-[#D4A048] hover:-translate-y-0.5 cursor-pointer'
+                        ? 'bg-[#21180E] border-[#F5B041] ring-1 ring-[#F5B041]/55'
+                        : 'bg-[#17120D]/92 border-[#755A35]/70 hover:border-[#D4A048] hover:-translate-y-0.5'
                 }`}
               >
                 {/* Painted Weapon-Class Peg Rack Illustration Backdrop */}
@@ -187,8 +188,22 @@ export function WeaponChassisRack({
                   />
                 </div>
 
+                {/* Full-card primary interactive button (sibling to Equip/Lock/Salvage controls — zero nested buttons) */}
+                <button
+                  type="button"
+                  onClick={handleCardClick}
+                  disabled={isSocketTargeting && !isValidOrbTarget}
+                  aria-label={cardActionLabel}
+                  aria-pressed={isSocketTargeting ? undefined : isInspected || isEquipped}
+                  className={`absolute inset-0 z-10 w-full h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4A048] ${
+                    isSocketTargeting && !isValidOrbTarget
+                      ? 'cursor-not-allowed'
+                      : 'cursor-pointer'
+                  }`}
+                />
+
                 {/* Weapon Content Layer */}
-                <div className="relative z-10 px-3 py-2.5 flex flex-col gap-1.5">
+                <div className="pointer-events-none relative z-20 px-3 py-2.5 flex flex-col gap-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0 flex-1">
                       <div className="shrink-0 mt-0.5">
@@ -215,7 +230,7 @@ export function WeaponChassisRack({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="pointer-events-auto relative z-30 flex items-center gap-1 shrink-0">
                       {isEquipped && !isSocketTargeting && (
                         <span className="text-[10.5px] font-mono-tabular font-bold uppercase tracking-wide text-[#FDE047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
                           Mounted
@@ -224,10 +239,7 @@ export function WeaponChassisRack({
                       {canEquip && (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEquipWeapon(wpn.id);
-                          }}
+                          onClick={() => onEquipWeapon(wpn.id)}
                           className="wh-btn-brass min-h-[38px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 sm:py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
                         >
                           Equip
@@ -247,10 +259,7 @@ export function WeaponChassisRack({
                               ? 'Locked — protected from salvage (click to unlock)'
                               : 'Lock to protect from salvage'
                           }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleWeaponLock?.(wpn.id);
-                          }}
+                          onClick={() => onToggleWeaponLock?.(wpn.id)}
                           className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
                             isLocked
                               ? 'bg-[#33230F]/95 border-[#F5B041]/85 text-[#FDE047]'
@@ -269,10 +278,7 @@ export function WeaponChassisRack({
                           type="button"
                           aria-label={`Salvage ${wpn.name} for ${getWeaponSalvageValue(wpn)} Brass Scrip`}
                           title={`Salvage for +${getWeaponSalvageValue(wpn)} Brass Scrip`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onScrapWeapon?.(wpn.id);
-                          }}
+                          onClick={() => onScrapWeapon?.(wpn.id)}
                           className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
                           <BrassScripIcon size={11} />
