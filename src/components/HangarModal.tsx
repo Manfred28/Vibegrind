@@ -103,6 +103,7 @@ interface HangarModalProps {
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
+  showExtraDetails?: boolean;
 }
 
 export function HangarModal({
@@ -156,6 +157,7 @@ export function HangarModal({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
+  showExtraDetails = false,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
@@ -898,6 +900,7 @@ export function HangarModal({
                 onQuickEquipRelic={onQuickEquipRelic}
                 showDefenseTutorial={showDefenseTutorial}
                 onTutorialStepChange={setDefenseCubeSelected}
+                showExtraDetails={showExtraDetails}
               />
             </>
           ) : (
@@ -957,6 +960,7 @@ export function HangarModal({
                 onApplyOrbToWeapon={() => {}}
                 onToggleWeaponLock={onToggleWeaponLock}
                 onScrapWeapon={handleScrapWeapon}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* MIDDLE: BIPLANE MOUNTED WEAPON WITH ROUND ORDNANCE SOCKETS */}
@@ -1003,6 +1007,7 @@ export function HangarModal({
                   setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
                 }}
                 onJumpToForge={() => handleSwitchBay('forge')}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* BOTTOM: STENCILED WOODEN CARGO CRATES */}

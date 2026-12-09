@@ -24,6 +24,7 @@ interface WeaponChassisRackProps {
   onApplyOrbToWeapon?: (weaponId: string) => void;
   onToggleWeaponLock?: (weaponId: string) => void;
   onScrapWeapon?: (weaponId: string) => void;
+  showExtraDetails?: boolean;
 }
 
 export function WeaponChassisRack({
@@ -38,6 +39,7 @@ export function WeaponChassisRack({
   onApplyOrbToWeapon,
   onToggleWeaponLock,
   onScrapWeapon,
+  showExtraDetails = false,
 }: WeaponChassisRackProps) {
   const [failedArt, setFailedArt] = useState<Record<string, boolean>>({});
   const isSocketTargeting = !readOnly && activeOrbId === 'add_socket';
@@ -65,16 +67,18 @@ export function WeaponChassisRack({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#DFD1B8]">
-          {inspectedWeapon && (
-            <span className="text-[#F5C563] font-semibold">Inspecting:</span>
-          )}
-          <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
-          <span aria-hidden="true" className="text-[#6B573A]">·</span>
-          <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Atk Spd</span>
-          <span aria-hidden="true" className="text-[#6B573A]">·</span>
-          <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Spd</span>
-        </div>
+        {showExtraDetails && (
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#DFD1B8]">
+            {inspectedWeapon && (
+              <span className="text-[#F5C563] font-semibold">Inspecting:</span>
+            )}
+            <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
+            <span aria-hidden="true" className="text-[#6B573A]">·</span>
+            <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
+            <span aria-hidden="true" className="text-[#6B573A]">·</span>
+            <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
+          </div>
+        )}
       </div>
 
       {/* Weapons Resting Directly on the Riveted Oak Armory Shelf */}
@@ -104,12 +108,15 @@ export function WeaponChassisRack({
             const filledCount = lockedCount + filledOpenCount;
             const emptyCount = Math.max(0, wpn.totalSlots - filledCount);
             const punchedTag = wpn.socketPunched ? ' · Punched' : '';
-            const socketSummaryLabel =
-              isEquipped && openSlots
+            const socketSummaryLabel = showExtraDetails
+              ? isEquipped && openSlots
                 ? `${filledCount}/${wpn.totalSlots} filled · ${emptyCount} empty · ${unrivetedCount} unriveted${punchedTag}`
                 : `${wpn.totalSlots} ${wpn.totalSlots === 1 ? 'socket' : 'sockets'} · ${unrivetedCount} unriveted${
                     lockedCount > 0 ? ` · ${lockedCount} riveted` : ''
-                  }${punchedTag}`;
+                  }${punchedTag}`
+              : isEquipped && openSlots
+                ? `${filledCount}/${wpn.totalSlots} sockets loaded${punchedTag}`
+                : `${wpn.totalSlots} ${wpn.totalSlots === 1 ? 'socket' : 'sockets'}${punchedTag}`;
             const canEquip = !readOnly && !isSocketTargeting && !isEquipped;
             const isLocked = Boolean(wpn.locked);
             const canToggleLock =
@@ -298,10 +305,12 @@ export function WeaponChassisRack({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                     <span>{socketSummaryLabel}</span>
-                    <span className="text-[#C7B89F]">
-                      {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                      {wpn.baseStats.cadenceMult.toFixed(2)}× Spd
-                    </span>
+                    {showExtraDetails && (
+                      <span className="text-[#C7B89F]">
+                        {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                        {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
+                      </span>
+                    )}
                   </div>
 
                   {wpn.specialtyName && (

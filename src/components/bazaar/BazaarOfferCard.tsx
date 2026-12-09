@@ -30,12 +30,14 @@ export interface BazaarOfferCardProps {
   offer: BazaarOffer;
   brassScrip: number;
   onBuy: () => void;
+  showExtraDetails?: boolean;
 }
 
 export function BazaarOfferCard({
   offer,
   brassScrip,
   onBuy,
+  showExtraDetails = false,
 }: BazaarOfferCardProps) {
   const canAfford = brassScrip >= offer.price;
   const shortfall = Math.max(0, offer.price - brassScrip);
@@ -121,7 +123,12 @@ export function BazaarOfferCard({
 
           {/* Mechanical Specs */}
           <div className="pt-2 border-t border-[#222B3B]/80 text-xs space-y-1">
-            {offer.weapon && <WeaponSpecs weapon={offer.weapon} />}
+            {offer.weapon && (
+              <WeaponSpecs
+                weapon={offer.weapon}
+                showExtraDetails={showExtraDetails}
+              />
+            )}
             {offer.module && <ModuleSpecs mod={offer.module} />}
             {offer.cube && <CubeSpecs cube={offer.cube} />}
           </div>
@@ -171,18 +178,29 @@ export function BazaarOfferCard({
   );
 }
 
-function WeaponSpecs({ weapon }: { weapon: WeaponItem }) {
+function WeaponSpecs({
+  weapon,
+  showExtraDetails,
+}: {
+  weapon: WeaponItem;
+  showExtraDetails: boolean;
+}) {
   const lockedMods = Object.values(weapon.lockedSlots);
   return (
     <>
       <div className="font-mono-tabular text-[11px] text-[#CBD5E1]">
-        {weapon.totalSlots} Slots · {weapon.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-        {weapon.baseStats.cadenceMult.toFixed(2)}× Rate
+        {weapon.totalSlots} {weapon.totalSlots === 1 ? 'Socket' : 'Sockets'}
+        {showExtraDetails && (
+          <>
+            {' '}· {weapon.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+            {weapon.baseStats.cadenceMult.toFixed(2)}× Rate
+          </>
+        )}
       </div>
       <div className="text-[11px] text-[#9AA5B8]">
         {lockedMods.length > 0 ? (
           <span>
-            Locked:{' '}
+            Riveted:{' '}
             <span className="text-[#F5B041]">
               {lockedMods.map((m) => m.name).join(', ')}
             </span>
@@ -220,7 +238,7 @@ function CubeSpecs({ cube }: { cube: PowerCubeItem }) {
           +{cube.primaryValue} {cubeMeta.label}
         </span>
         {!cube.synergy && (
-          <span className="text-[#9AA5B8]">Plain +25% High-Output</span>
+          <span className="text-[#9AA5B8]">High-Output (+25%)</span>
         )}
       </div>
       {cube.synergy && (

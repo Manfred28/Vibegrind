@@ -46,6 +46,7 @@ interface BazaarModalProps {
   ) => { count: number; scrip: number };
   onClose: () => void;
   onDepartNextWave: () => void;
+  showExtraDetails?: boolean;
 }
 
 const STAR_GLINTS: ReadonlyArray<{
@@ -94,6 +95,7 @@ export function BazaarModal({
   onBulkScrap,
   onClose,
   onDepartNextWave,
+  showExtraDetails = false,
 }: BazaarModalProps) {
   const [activeTab, setActiveTab] = useState<'shelves' | 'salvage'>('shelves');
   const [backdropFailed, setBackdropFailed] = useState(false);
@@ -397,6 +399,7 @@ export function BazaarModal({
                     offer={offer}
                     brassScrip={brassScrip}
                     onBuy={() => handleBuyOffer(offer)}
+                    showExtraDetails={showExtraDetails}
                   />
                 ))}
               </div>
