@@ -1,9 +1,16 @@
-import { Compass, Layers, Map, RotateCcw, Sparkles } from 'lucide-react';
+import { Compass, Layers, Map, Pause, RotateCcw, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 import { StageConfig } from '../game/campaign';
 import { RunStats, VisualSettings } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
+
+if (typeof window !== 'undefined') {
+  const preloadedPortrait = new Image();
+  preloadedPortrait.src = pilotPortraitUrl;
+}
 
 interface EndModalProps {
   mode?: 'paused' | 'maw_debrief';
@@ -30,9 +37,6 @@ interface EndModalProps {
   onSandboxRestart?: () => void;
 }
 
-const PILOT_PORTRAIT_URL =
-  './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
-
 export function EndModal({
   mode = 'paused',
   stage,
@@ -57,6 +61,7 @@ export function EndModal({
   onSandboxJumpPhase,
   onSandboxRestart,
 }: EndModalProps) {
+  const [portraitFailed, setPortraitFailed] = useState(false);
   const damageDealt = stats.damageDealt ?? 0;
   const hullTaken = stats.damageTakenHull ?? 0;
   const shieldTaken = stats.damageTakenShield ?? 0;
@@ -194,16 +199,19 @@ export function EndModal({
     >
       <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-xl bg-[#141923] border border-[#D4A048]/45 p-6 shadow-2xl shadow-black/70">
         <div className="flex items-center gap-4 mb-5">
-          <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#D4A048]/60 bg-[#1D2432] shrink-0">
-            <img
-              src={PILOT_PORTRAIT_URL}
-              alt="Barnaby pilot emblem"
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover scale-110"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
+          <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#D4A048]/60 bg-[#1D2432] shrink-0 flex items-center justify-center">
+            {!portraitFailed ? (
+              <img
+                src={pilotPortraitUrl}
+                alt="Barnaby pilot emblem"
+                loading="eager"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover scale-110"
+                onError={() => setPortraitFailed(true)}
+              />
+            ) : (
+              <Pause className="w-5 h-5 text-[#F5B041]" aria-hidden="true" />
+            )}
           </div>
           <div>
             <h2 className="font-display text-2xl font-bold text-[#F4EFE6]">
