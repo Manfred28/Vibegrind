@@ -13,7 +13,13 @@ import {
   resolveModuleDroughtKind,
   StageConfig,
 } from '../src/game/campaign';
-import { computeBountyScaling, getPrimaryBossKindForStage } from '../src/game/bounties';
+import {
+  ALL_BOUNTY_MUTATOR_IDS,
+  computeBountyScaling,
+  getBountyClearOrbChance,
+  getPrimaryBossKindForStage,
+  rollBountyDropItemLevel,
+} from '../src/game/bounties';
 import {
   createModuleItem,
   createWeaponItem,
@@ -82,7 +88,7 @@ import {
   RarityRollSource,
   rollStageDropItemLevel,
 } from '../src/game/progression';
-import { BountyMutatorId, ModuleItem, Rarity, RelicId, WeaponItem } from '../src/game/types';
+import { BountyContract, BountyMutatorId, ModuleItem, Rarity, RelicId, WeaponItem } from '../src/game/types';
 import {
   rollWaveModifier,
   WAVE_MODIFIER_HANDLERS,
@@ -92,7 +98,7 @@ import {
 // ==================== CLI CONFIG & SEEDED PRNG ====================
 
 type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
-type PlaytestMode = 'campaign' | 'parity' | 'deep' | 'endless-audit';
+type PlaytestMode = 'campaign' | 'parity' | 'deep' | 'endless-audit' | 'bounty-audit';
 
 interface PlaytestCliOptions {
   mode: PlaytestMode;
@@ -195,7 +201,11 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
 
     if (
       key === 'mode' &&
-      (val === 'campaign' || val === 'parity' || val === 'deep' || val === 'endless-audit')
+      (val === 'campaign' ||
+        val === 'parity' ||
+        val === 'deep' ||
+        val === 'endless-audit' ||
+        val === 'bounty-audit')
     ) {
       opts.mode = val;
     } else if (key === 'acts' && val) {
@@ -619,8 +629,8 @@ class HandicappedPilotAI {
       const dx = perceived.holdZone.x - p.x;
       const dy = perceived.holdZone.y - p.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > perceived.holdZone.radius * 0.55) {
-        const pull = Math.min(1.5, dist / 140);
+      if (dist > perceived.holdZone.radius * 0.45) {
+        const pull = Math.min(3.2, dist / 75);
         fx += (dx / Math.max(1, dist)) * pull;
         fy += (dy / Math.max(1, dist)) * pull;
       }
@@ -739,6 +749,34 @@ function simulateStage(
   world.activeStage = stage;
   world.allowedModuleIds = getUnlockedModuleIdsForAct(stage.isEndlessDark ? 4 : stage.actNumber);
   world.biomeRegularKinds = biome.regularEnemyKinds;
+  if (overrides?.bountyMutatorId) {
+    world.activeBounty = {
+      contract: {
+        id: 'sim_bounty',
+        stageId: stage.id,
+        variant: overrides.companionBossKind ? 'double_boss' : 'standard',
+        mutatorId: overrides.bountyMutatorId,
+        companionBossKind: overrides.companionBossKind as BountyContract['companionBossKind'],
+        createdAt: 0,
+        source: 'dev',
+      },
+      scaling: {
+        frontierLevel: stage.areaLevel,
+        enemyLevel: effectiveAreaLevel,
+        enemyAttackLevel: effectiveAttackLevel,
+        buildTier: 'B',
+        defenseTier: 'B',
+        lootMinIlvl: stage.areaLevel,
+        lootMaxIlvl: stage.areaLevel + 5,
+        finaleChaseMin: stage.areaLevel + 3,
+        finaleChaseMax: stage.areaLevel + 7,
+        wardenChanceBoost: 0.08,
+      },
+      escrowItemCount: 0,
+      escrowOrbCount: 0,
+      escrowScrip: 0,
+    };
+  }
   world.totalStageWaves = stage.totalWaves;
   world.isSandboxRun = Boolean(overrides?.startAtFinaleWave);
   world.sandboxStartPhase = overrides?.sandboxStartPhase ?? 1;
@@ -935,10 +973,10 @@ function simulateStage(
     const attackLevel = effectiveAttackLevel;
     const init = handler.initSpawn({ world, edge, forcedPos });
     const baseHp = getCanonicalEnemyHp(kind, hpLevel, isElite, isMiniboss);
-    // Match engine.ts: Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
+    // Match engine.ts: Double Boss Bounties scale each boss to 62% HP so dual encounters stay crisp and fair
     const hp =
       overrides?.companionBossKind && handler.isBoss
-        ? Math.max(1, Math.round(baseHp * 0.72))
+        ? Math.max(1, Math.round(baseHp * 0.62))
         : baseHp;
     let armor = rollEnemyArmor(kind, hpLevel, isElite, isMiniboss, hp, {
       actNumber: stage.isEndlessDark ? 5 : stage.actNumber,
@@ -1160,6 +1198,23 @@ function simulateStage(
     world.score += e.scoreValue;
 
     if (
+      overrides?.bountyMutatorId === 'volatile_elites' &&
+      e.isElite &&
+      !ENEMY_ARCHETYPES[e.kind].isBoss
+    ) {
+      const blastAtk = getScaledEnemyAttack('body_collision', effectiveAttackLevel, true);
+      world.volatileBlasts.push({
+        x: e.x,
+        y: e.y,
+        radius: 78,
+        age: 0,
+        duration: 0.92,
+        damage: Math.round(blastAtk.damage * 1.15),
+        accuracy: blastAtk.accuracy,
+      });
+    }
+
+    if (
       world.defenseProfile.hasClockworkSiphon &&
       p.siphonThrottleTimer <= 0 &&
       Math.random() < 0.25
@@ -1290,23 +1345,40 @@ function simulateStage(
       return;
     }
 
-    const modifier = rollWaveModifier(
-      waveNum,
-      world.lastWaveModifierId,
-      world.campaignModifierCount,
-      stage.totalWaves,
-      stage.actNumber,
-      world.stageModifierTriggered
-    );
+    const bountyMut = overrides?.bountyMutatorId;
+    const modifier = bountyMut
+      ? null
+      : rollWaveModifier(
+          waveNum,
+          world.lastWaveModifierId,
+          world.campaignModifierCount,
+          stage.totalWaves,
+          stage.actNumber,
+          world.stageModifierTriggered
+        );
     world.activeWaveModifier = modifier;
-    const modHandler = modifier ? WAVE_MODIFIER_HANDLERS[modifier.id] : null;
+    const modHandler = modifier
+      ? WAVE_MODIFIER_HANDLERS[modifier.id]
+      : bountyMut === 'flak_barrage'
+        ? WAVE_MODIFIER_HANDLERS.flak_barrage
+        : bountyMut === 'ace_squadron'
+          ? WAVE_MODIFIER_HANDLERS.ace_squadron
+          : bountyMut === 'crosswind'
+            ? WAVE_MODIFIER_HANDLERS.hold_the_line
+            : null;
     if (modifier && modHandler) {
       world.lastWaveModifierId = modifier.id;
       world.campaignModifierCount += 1;
       world.stageModifierTriggered = true;
       world.stageWaveEvents.push(modifier.id);
     }
-    if (modHandler && modHandler.setupWave(modifierCtx, waveNum)) {
+    if (bountyMut === 'flak_barrage') {
+      WAVE_MODIFIER_HANDLERS.flak_barrage.setupWave(modifierCtx, waveNum);
+    } else if (bountyMut === 'crosswind') {
+      if (WAVE_MODIFIER_HANDLERS.hold_the_line.setupWave(modifierCtx, waveNum)) {
+        return;
+      }
+    } else if (modHandler && modifier && modHandler.setupWave(modifierCtx, waveNum)) {
       return;
     }
 
@@ -1315,33 +1387,49 @@ function simulateStage(
     const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
     const rawBase = baseCount + stageDensityBonus;
+    const bountyCountMult =
+      bountyMut === 'swarm' ? 1.25 : bountyMut === 'ace_squadron' ? 1.1 : 1.0;
+    const bountyDelayMult = bountyMut === 'swarm' ? 0.88 : 1.0;
     const scaledCount = Math.min(
       25,
-      Math.max(rawBase, Math.round(rawBase * (modifier ? modifier.enemyCountMult : 1.0)))
+      Math.max(
+        rawBase,
+        Math.round(rawBase * (modifier ? modifier.enemyCountMult : bountyCountMult))
+      )
     );
     const scaledDelay = Math.max(
       0.34,
-      delayBase * stageDelayMult * (modifier ? modifier.spawnDelayMult : 1.0)
+      delayBase * stageDelayMult * (modifier ? modifier.spawnDelayMult : bountyDelayMult)
     );
 
     let eliteIndices: Set<number>;
-    if (modHandler?.selectEliteIndices) {
+    if (modHandler?.selectEliteIndices && modifier) {
       eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
     } else {
       eliteIndices = new Set<number>();
-      if (waveNum >= 2 || stage.isBossStage) eliteIndices.add(scaledCount - 1);
-      if (stage.isBossStage && waveNum >= 3 && scaledCount >= 6) {
+      if (waveNum >= 2 || stage.isBossStage || Boolean(bountyMut)) eliteIndices.add(scaledCount - 1);
+      if ((stage.isBossStage && waveNum >= 3 && scaledCount >= 6) || Boolean(bountyMut)) {
         eliteIndices.add(Math.floor(scaledCount * 0.5));
+      }
+      if (bountyMut === 'ace_squadron') {
+        eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.25)));
+        eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.78)));
       }
     }
 
+    const swarmEdges: SpawnEdge[] = ['top', 'left', 'right', 'bottom'];
     for (let i = 0; i < scaledCount; i += 1) {
       const kind = biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
       world.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.5 : scaledDelay,
         isElite: eliteIndices.has(i),
-        edge: modHandler?.pickSpawnEdge ? modHandler.pickSpawnEdge() : 'top',
+        edge:
+          modHandler?.pickSpawnEdge && modifier
+            ? modHandler.pickSpawnEdge()
+            : bountyMut === 'swarm'
+              ? swarmEdges[(i + waveNum) % swarmEdges.length]
+              : 'top',
       });
     }
 
@@ -1539,8 +1627,16 @@ function simulateStage(
         }
         world.waveSpawnTimer = world.waveSpawnQueue[0]?.delay ?? 0;
       }
-    } else {
-      const blocking = modHandler ? modHandler.isBlockingWaveClear(world) : false;
+    }
+    const activeBountyModHandler =
+      !world.activeWaveModifier && overrides?.bountyMutatorId === 'flak_barrage'
+        ? WAVE_MODIFIER_HANDLERS.flak_barrage
+        : !world.activeWaveModifier && overrides?.bountyMutatorId === 'crosswind'
+          ? WAVE_MODIFIER_HANDLERS.hold_the_line
+          : null;
+    const effectiveModHandler = modHandler ?? activeBountyModHandler;
+    if (world.waveSpawnQueue.length === 0) {
+      const blocking = effectiveModHandler ? effectiveModHandler.isBlockingWaveClear(world) : false;
       if (world.enemies.length === 0 && world.bossLootWindowSec <= 0 && !blocking) {
         if (world.activeWaveModifier?.guaranteedClearCrate && !world.modifierClearCrateAwarded) {
           world.modifierClearCrateAwarded = true;
@@ -1563,7 +1659,38 @@ function simulateStage(
       }
     }
 
-    modHandler?.update(modifierCtx, dt);
+    // Bounty mutator per-frame updates (crosswind lateral push & volatile_elites blasts)
+    if (overrides?.bountyMutatorId === 'crosswind') {
+      world.crosswindTimer += dt;
+      const cycle = 4.6;
+      const gustDuration = 3.1;
+      const phase = world.crosswindTimer % cycle;
+      const cycleIdx = Math.floor(world.crosswindTimer / cycle);
+      if (phase < gustDuration) {
+        world.crosswindDir = cycleIdx % 2 === 0 ? 1 : -1;
+        const env = Math.sin((phase / gustDuration) * Math.PI);
+        world.crosswindStrength = env;
+        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + 185 * env * world.crosswindDir * dt));
+      } else {
+        world.crosswindDir = 0;
+        world.crosswindStrength = 0;
+      }
+    }
+    for (let vi = world.volatileBlasts.length - 1; vi >= 0; vi -= 1) {
+      const vb = world.volatileBlasts[vi];
+      vb.age += dt;
+      if (vb.age >= vb.duration) {
+        const dx = p.x - vb.x;
+        const dy = p.y - vb.y;
+        const reach = vb.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= reach * reach && p.invulnTimer <= 0) {
+          damagePlayer(vb.damage, vb.accuracy, true, false, 'volatile_elite');
+        }
+        world.volatileBlasts.splice(vi, 1);
+      }
+    }
+
+    effectiveModHandler?.update(modifierCtx, dt);
     rebuildEnemySpatialGrid(world);
 
     // Update enemies
@@ -3394,6 +3521,164 @@ function runEndlessPresetAndStAudit(opts: PlaytestCliOptions): void {
   }
 }
 
+function runBountyBalanceAudit(opts: PlaytestCliOptions): void {
+  const depth = 25;
+  const stage = getEndlessDarkStageConfig(depth);
+  const frontierLevel = stage.areaLevel; // Lv 65
+  const seeds = [42, 101];
+
+  const makeTierRig = (
+    tierLabel: 'D' | 'C' | 'B' | 'A' | 'S' | 'S+',
+    weaponId: string,
+    mods: string[],
+    gearIlvl: number,
+    cubeCount: number,
+    cubeIlvl: number
+  ) => {
+    const wpn = createWeaponItem(weaponId, 'ace', {
+      forcedSlots: mods.length,
+      forcedLockedSlots: {},
+      itemLevel: gearIlvl,
+    });
+    const openSlots: Record<number, ModuleItem | null> = {};
+    for (let i = 0; i < mods.length; i += 1) {
+      openSlots[i] = createModuleItem(mods[i], 'ace', false, gearIlvl);
+    }
+    const castPlan = compileCastPlan(wpn, openSlots);
+    const evalRes = evaluateBuildForAct(castPlan, wpn, stage.actNumber, undefined, {
+      areaLevelOverride: frontierLevel,
+      isEndlessDark: true,
+    });
+    const bKit = buildDevBTierKitForDarkDepth(depth);
+    const grid = bKit.defenseGrid;
+    for (let i = 0; i < grid.cells.length; i += 1) {
+      if (i >= cubeCount) {
+        grid.cells[i] = null;
+      } else if (grid.cells[i]) {
+        grid.cells[i] = createPowerCubeItem(grid.cells[i]!.cubeType, 'ace', {
+          allowAffix: true,
+          synergyId: grid.cells[i]!.synergy?.id ?? null,
+          itemLevel: cubeIlvl,
+        });
+      }
+    }
+    const defenseProfile = compileDefenseProfile(grid, []);
+    const defEval = evaluateDefenseMetrics(defenseProfile, frontierLevel);
+    return {
+      expectedTier: tierLabel,
+      evalRes,
+      defEval,
+      loadout: {
+        castPlan,
+        defenseProfile,
+        ownedRelics: [] as RelicId[],
+        loadoutSummary: `${tierLabel}-Tier Audit (${evalRes.tier}/${defEval.overallTier})`,
+        weaponIlvl: wpn.itemLevel,
+        avgLoadoutIlvl: gearIlvl,
+        buildTier: evalRes.tier,
+        buildDps: evalRes.singleTargetDps,
+        buildSwarmDps: evalRes.swarmDps,
+      },
+    };
+  };
+
+  const tierRigs = [
+    makeTierRig('D', 'sopwith_rivet', ['deadeye_lens', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'], 58, 7, 56),
+    makeTierRig('C', 'sopwith_rivet', ['deadeye_lens', 'twin_barrel', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'arc_spark'], 56, 8, 58),
+    makeTierRig('B', 'sparkcoil_detonator', ['deadeye_lens', 'twin_barrel', 'soul_shard_lance', 'on_hit_trigger', 'heavy_brass', 'whisker_seeker', 'arc_spark'], 65, 9, 65),
+    makeTierRig('A', 'galeforce_twin', ['deadeye_lens', 'twin_barrel', 'rapid_breech', 'soul_shard_lance', 'on_hit_trigger', 'heavy_brass', 'clockwork_mine'], 65, 9, 65),
+    makeTierRig('S', 'galeforce_twin', ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine'], 65, 9, 65),
+    makeTierRig('S+', 'clockwork_rotary', ['deadeye_lens', 'sniper_choke', 'tri_fan', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'magneto_snare'], 65, 9, 65),
+  ];
+
+  console.log(`\n=== 1. BOUNTY ALL-TIER AUDIT (Frontier D-${depth} · Lv ${frontierLevel} · human_avg · 2 seeds) ===`);
+  for (const rig of tierRigs) {
+    const scaling = computeBountyScaling(
+      depth,
+      rig.evalRes.tier,
+      rig.evalRes.ratioToActTarget,
+      rig.defEval.overallTier
+    );
+    // Sample 400 boss cache rolls to measure catapult iLvl delta vs frontier
+    let sumDrop = 0;
+    let maxDrop = 0;
+    for (let s = 0; s < 400; s += 1) {
+      const lv = rollBountyDropItemLevel(scaling, 'boss', true);
+      sumDrop += lv;
+      if (lv > maxDrop) maxDrop = lv;
+    }
+    const avgDelta = (sumDrop / 400 - frontierLevel).toFixed(1);
+    const maxDelta = maxDrop - frontierLevel;
+
+    for (const variant of ['standard', 'double_boss'] as const) {
+      let clears = 0;
+      let durSum = 0;
+      let hpSum = 0;
+      const runs: string[] = [];
+      for (const seed of seeds) {
+        const restore = installSeededRandom(seed);
+        try {
+          const rec = simulateStage(stage, opts, {
+            customLoadout: rig.loadout,
+            enemyLevelOverride: scaling.enemyLevel,
+            enemyAttackLevelOverride: scaling.enemyAttackLevel,
+            bountyMutatorId: variant === 'standard' ? 'armored_fleet' : 'overcharged_munitions',
+            companionBossKind: variant === 'double_boss' ? 'boss_nyx_void' : undefined,
+          });
+          if (rec.outcome === 'clear') clears += 1;
+          durSum += rec.durationSec;
+          hpSum += rec.minHullPct;
+          runs.push(`${rec.outcome[0].toUpperCase()}(${rec.durationSec.toFixed(0)}s,${rec.minHullPct}%)`);
+        } finally {
+          restore();
+        }
+      }
+      const hpDelta = scaling.enemyLevel - frontierLevel;
+      const atkDelta = scaling.enemyAttackLevel - frontierLevel;
+      const orbPct = Math.round(getBountyClearOrbChance(variant) * 100);
+      console.log(
+        `  [${rig.evalRes.tier.padEnd(2)}/${rig.defEval.overallTier.padEnd(2)}] ${variant.padEnd(11)} | HP ${scaling.enemyLevel}(${hpDelta >= 0 ? '+' : ''}${hpDelta}) Atk ${scaling.enemyAttackLevel}(${atkDelta >= 0 ? '+' : ''}${atkDelta}) | Clr=${clears}/${seeds.length} Avg=${(durSum / seeds.length).toFixed(0).padStart(3)}s HP=${String(Math.round(hpSum / seeds.length)).padStart(3)}% | Loot=${Number(avgDelta) >= 0 ? '+' : ''}${avgDelta} avg (${maxDelta >= 0 ? '+' : ''}${maxDelta} max) Wdn+${Math.round(scaling.wardenChanceBoost * 100)}% Orb=${orbPct}% | ${runs.join(' ')}`
+      );
+    }
+  }
+
+  console.log(`\n=== 2. ALL 7 BOUNTY MUTATORS HEAD-TO-HEAD (B-Tier · D-${depth} Lv ${frontierLevel} · 3 seeds) ===`);
+  const bRig = tierRigs[2];
+  const bScaling = computeBountyScaling(
+    depth,
+    bRig.evalRes.tier,
+    bRig.evalRes.ratioToActTarget,
+    bRig.defEval.overallTier
+  );
+  const mutSeeds = [42, 101, 202];
+  for (const mutId of ALL_BOUNTY_MUTATOR_IDS) {
+    let clears = 0;
+    let durSum = 0;
+    let hpSum = 0;
+    const runs: string[] = [];
+    for (const seed of mutSeeds) {
+      const restore = installSeededRandom(seed);
+      try {
+        const rec = simulateStage(stage, opts, {
+          customLoadout: bRig.loadout,
+          enemyLevelOverride: bScaling.enemyLevel,
+          enemyAttackLevelOverride: bScaling.enemyAttackLevel,
+          bountyMutatorId: mutId,
+        });
+        if (rec.outcome === 'clear') clears += 1;
+        durSum += rec.durationSec;
+        hpSum += rec.minHullPct;
+        runs.push(`${rec.outcome[0].toUpperCase()}(${rec.durationSec.toFixed(0)}s,${rec.minHullPct}%)`);
+      } finally {
+        restore();
+      }
+    }
+    console.log(
+      `  [${mutId.padEnd(22)}] Clr=${clears}/${mutSeeds.length} | Avg=${(durSum / mutSeeds.length).toFixed(1).padStart(5)}s | AvgMinHP=${String(Math.round(hpSum / mutSeeds.length)).padStart(3)}% | ${runs.join(' ')}`
+    );
+  }
+}
+
 // ==================== DIRECT BOSS SANDBOX CLI VALIDATOR ====================
 
 function runBossSandboxCli(opts: PlaytestCliOptions): void {
@@ -3526,6 +3811,15 @@ function main(): void {
   if (opts.mode === 'endless-audit') {
     try {
       runEndlessPresetAndStAudit(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
+
+  if (opts.mode === 'bounty-audit') {
+    try {
+      runBountyBalanceAudit(opts);
     } finally {
       restoreRandom();
     }

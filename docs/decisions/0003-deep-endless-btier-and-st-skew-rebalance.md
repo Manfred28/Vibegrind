@@ -31,7 +31,12 @@ Player feedback ("finishing D-50 with the B-tier preset felt very, very hard") t
 4. **ST-Leaning Projectile Polish (`src/game/ordnanceCombat.ts`, `src/game/catalog.ts`, `src/game/balanceAnalyzer.ts`)**:
    - Added **Over-Bore Pop** to `Rivet-Drill` (`DRL`): when a latched target dies with remaining bore duration (`>= 0.5` tick), the drill erupts in a `64px` brass shrapnel burst (`0.55 + remainingTicks × 0.25` tick dmg, capped at 3 ticks) with `armorShredMult` and `onKill` chaining, mirrored in `drillSwarmBonus`.
    - Buffed `On Kill` (`on_kill_trigger`) `triggerDamageMult` from `2.55× → 2.68×`, resolving the 3-slot Swarm alert (`494` vs `487` DPS) and strengthening `ST Primary → On-Kill → AoE/Chain` splices.
-5. **Permanent Regression Guardrails (`scripts/balance.ts`, `scripts/playtest.ts`)**:
+5. **Bounty Rebalance & Full-Spectrum Audit (`src/game/bounties.ts`, `src/game/engine.ts`, `src/game/waveModifiers.ts`, `scripts/playtest.ts`, `package.json`)**:
+   - **Catapult Loot for Every Tier**: Fixed `computeBountyScaling` so D-tier (`+3 max / +5 chase`, `Wdn +5%`) and C-tier (`+4 max / +6 chase`, `Wdn +7%`) now roll strictly **above** `frontierLevel` instead of 2–10 levels below it, preserving strictly rising top-end ceilings through S+.
+   - **All-Tier Clearability with Challenge**: Updated Offense HP scaling to `D:-22, C:-14, B:-2, A:+2, S:+5, S+:+8..+15` (Lv 34 floor for D/C, `Math.log(1.52)` for S+), softened Defense Attack scaling to `D:-8, C:-5, B:-2, A:0, S:+2, S+:+4` with `D` (`-12`) and `C` (`-7`) offense attack caps, and trimmed Double Boss per-boss HP from `0.72× → 0.62×`.
+   - **Full-Stage `flak_barrage` Pacing**: When `world.activeBounty` is active, capped non-finale flak salvos at 5 rings, raised `bountyDodgeMult` `1.08 → 1.22`, and added `+0.55s` salvo cooldown (normal Sky Events untouched).
+   - **Full Bounty Test Coverage**: Wired all 7 Bounty mutators into `scripts/playtest.ts`, added `npm run bounty-audit` (6 tiers × Standard/Double-Boss + all 7 mutators head-to-head + catapult iLvl sampling), and locked in Assertion 49 above-frontier catapult invariants in `scripts/balance.ts`.
+6. **Permanent Regression Guardrails (`scripts/balance.ts`, `scripts/playtest.ts`)**:
    - `Assertion 46` now enforces `0.95× <= ratioToActTarget <= 1.45×` on `buildDevBTierKitForDarkDepth` across D-1, D-15, D-30, D-40, and D-50; Section 14C now includes D-50.
    - `playtest:deep` now defaults to `depths: [1, 15, 30, 45, 50]` and tests both `B-Tier Benchmark` and `Gale-Force Lance→Mine` against Nyx Forms IV–V in Part D2.
    - Added `--mode=endless-audit` to run 5-seed B-tier reliability + ST-skewed vs. Balanced/Swarm deep Endless audits on demand.

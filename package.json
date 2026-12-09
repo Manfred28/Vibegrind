@@ -17,7 +17,8 @@
     "wave-audit": "tsx scripts/waveAudit.ts",
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",
-    "playtest:deep": "tsx scripts/playtest.ts --mode=deep"
+    "playtest:deep": "tsx scripts/playtest.ts --mode=deep",
+    "bounty-audit": "tsx scripts/playtest.ts --mode=bounty-audit"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

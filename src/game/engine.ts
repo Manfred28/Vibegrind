@@ -1322,10 +1322,10 @@ export class WinghoundEngine {
     const mawTauntHpMult = w.isFinalMawRun
       ? MAW_TAUNT_TIERS[w.mawTauntTier].enemyHpMult
       : 1;
-    // Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
+    // Double Boss Bounties scale each boss to 62% HP so dual encounters stay crisp and fair across all tiers
     const hp =
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
-        ? Math.max(1, Math.round(baseHp * 0.72))
+        ? Math.max(1, Math.round(baseHp * 0.62))
         : Math.max(1, Math.round(baseHp * mawTauntHpMult));
     const isArmoredBounty = w.activeBounty?.contract.mutatorId === 'armored_fleet';
     const isAct3IntroRegular =

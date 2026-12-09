@@ -1025,7 +1025,9 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
         // Intense heavy anti-air artillery salvo (calmer during boss finale so boss mechanics stay readable)
         const ringCount = isBountyFinale
           ? 3
-          : Math.min(8, 4 + Math.floor((world.wave + 1) / 2));
+          : world.activeBounty
+            ? Math.min(5, 3 + Math.floor((world.wave + 1) / 2))
+            : Math.min(8, 4 + Math.floor((world.wave + 1) / 2));
         const placed: Array<{ x: number; y: number }> = [];
         for (let r = 0; r < ringCount; r += 1) {
           let fx = 100 + Math.random() * (WORLD_W - 200);
@@ -1043,7 +1045,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             const dist = 18 + Math.random() * 38;
             fx = Math.max(96, Math.min(WORLD_W - 96, leadX + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, leadY + Math.sin(ang) * dist));
-            radius = isBountyFinale ? 78 : 90;
+            radius = isBountyFinale ? 78 : world.activeBounty ? 82 : 90;
             duration = isBountyFinale ? 1.22 : 0.98;
           } else if (r === 1) {
             // Ring 1 brackets a nearby flanking escape corridor (forces deliberate weaving)
@@ -1051,7 +1053,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             const dist = 105 + Math.random() * 58;
             fx = Math.max(96, Math.min(WORLD_W - 96, world.player.x + Math.cos(ang) * dist));
             fy = Math.max(96, Math.min(WORLD_H - 92, world.player.y + Math.sin(ang) * dist));
-            radius = isBountyFinale ? 76 : 86;
+            radius = isBountyFinale ? 76 : world.activeBounty ? 80 : 86;
             duration = isBountyFinale ? 1.28 : 1.04;
           } else {
             // Carpet flak saturation across the combat sky with guaranteed dodge corridors
@@ -1069,7 +1071,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
             }
           }
           placed.push({ x: fx, y: fy });
-          const bountyDodgeMult = world.activeBounty ? 1.08 : 1.0;
+          const bountyDodgeMult = world.activeBounty ? 1.22 : 1.0;
           world.flakZones.push({
             x: fx,
             y: fy,
@@ -1080,7 +1082,7 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
         }
         world.flakCooldown = isBountyFinale
           ? 3.1
-          : Math.max(1.5, 2.2 - world.wave * 0.05);
+          : Math.max(1.5, 2.2 - world.wave * 0.05) + (world.activeBounty ? 0.55 : 0);
       }
     }
 
