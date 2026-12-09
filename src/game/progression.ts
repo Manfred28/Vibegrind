@@ -28,7 +28,8 @@ export type EnemyArchetypeKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_maw_leviathan';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
 
@@ -175,15 +176,17 @@ export const CALIBRATION_LAG_FLOOR = 0.55; // soft floor (never disables mechani
  */
 export function computeModuleCalibrationLag(
   moduleIlvl: number,
-  referenceIlvl: number
+  referenceIlvl: number,
+  extraGraceIlvl = 0
 ): { gapIlvl: number; efficiencyMult: number } {
   const ref = Math.max(1, Math.floor(referenceIlvl));
   const mod = Math.max(1, Math.floor(moduleIlvl));
+  const grace = CALIBRATION_LAG_GRACE_ILVL + Math.max(0, Math.floor(extraGraceIlvl));
   const gapIlvl = Math.max(0, ref - mod);
-  if (ref < CALIBRATION_LAG_START_ILVL || gapIlvl <= CALIBRATION_LAG_GRACE_ILVL) {
+  if (ref < CALIBRATION_LAG_START_ILVL || gapIlvl <= grace) {
     return { gapIlvl, efficiencyMult: 1 };
   }
-  const lagOver = gapIlvl - CALIBRATION_LAG_GRACE_ILVL;
+  const lagOver = gapIlvl - grace;
   const efficiencyMult = Math.max(
     CALIBRATION_LAG_FLOOR,
     Number((1 - lagOver * CALIBRATION_LAG_PER_ILVL).toFixed(3))
@@ -219,6 +222,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_ignis: 2280, // Calibrated for Lv 30 Act 3 finale (~26,180 HP at 3-4)
   boss_purrdition: 2480, // Calibrated for Lv 40 Act 4 finale (~66,130 HP at 4-4)
   boss_nyx_void: 2620, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
+  boss_maw_leviathan: 2740, // Leviathan-Cat Charybdis (Maw-exclusive apex boss, M-5/10/15/...)
 };
 
 /** Canonical trigger proc coefficient & global ICD throttling Noita trigger cascades on fragile swarm packs. */
@@ -282,7 +286,8 @@ export function getCanonicalEnemyHp(
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void';
+    kind === 'boss_nyx_void' ||
+    kind === 'boss_maw_leviathan';
   // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {

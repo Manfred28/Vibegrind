@@ -1,10 +1,12 @@
-import { Map, RotateCcw } from 'lucide-react';
+import { Compass, Layers, Map, RotateCcw, Sparkles } from 'lucide-react';
 import { StageConfig } from '../game/campaign';
 import { RunStats, VisualSettings } from '../game/types';
+import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 interface EndModalProps {
+  mode?: 'paused' | 'maw_debrief';
   stage: StageConfig;
   stats: RunStats;
   visualSettings: VisualSettings;
@@ -19,6 +21,7 @@ interface EndModalProps {
   onResume: () => void;
   onReturnMap: () => void;
   onReturnTitle: () => void;
+  onOpenMawConsole?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
   isBountyRun?: boolean;
@@ -31,6 +34,7 @@ const PILOT_PORTRAIT_URL =
   './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 
 export function EndModal({
+  mode = 'paused',
   stage,
   stats,
   visualSettings,
@@ -45,6 +49,7 @@ export function EndModal({
   onResume,
   onReturnMap,
   onReturnTitle,
+  onOpenMawConsole,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
   isBountyRun = false,
@@ -58,6 +63,127 @@ export function EndModal({
   const totalTaken = hullTaken + shieldTaken;
   const hitsTaken = stats.hitsTaken ?? 0;
   const durationSec = stats.durationSec ?? 0;
+
+  if (mode === 'maw_debrief' && stats.mawOutcome) {
+    const maw = stats.mawOutcome;
+    const isExtracted = maw.extracted;
+    return (
+      <div
+        className="fixed inset-0 z-30 flex items-center justify-center bg-[#04070D]/86 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="The Final Maw Descent Debrief"
+      >
+        <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A111B] border-2 border-teal-400/55 p-6 shadow-2xl shadow-black/85 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
+                <AbyssalShardIcon className="w-7 h-7" />
+              </div>
+              <div>
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                  The Final Maw · Descent Debrief
+                </div>
+                <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
+                  {isExtracted ? 'Extracted Safely' : 'Downed in the Abyss'}
+                </h2>
+              </div>
+            </div>
+            {maw.newBestDepth && (
+              <span className="font-mono-tabular text-[11px] font-bold uppercase text-[#FDE047] inline-flex items-center gap-1 shrink-0">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>New Record</span>
+              </span>
+            )}
+          </div>
+
+          {maw.voidInversionBreachedThisRun && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/75 text-xs text-[#FDE68A] flex items-start gap-2.5">
+              <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
+              <div className="leading-snug">
+                <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10)!</strong>{' '}
+                The Celestial Compass is now unlocked in the Abyssal Refit Ledger — priming your gate into The Eternal Light.
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3 py-3.5 border-y border-[#1E2E42] font-mono-tabular">
+            <div>
+              <div className="text-[10.5px] text-[#8DA2B8]">Floors Cleared</div>
+              <div className="text-base font-bold text-[#FAF2E2]">
+                {maw.deepestDepthCleared > 0
+                  ? `M-${maw.startDepth} → M-${maw.deepestDepthCleared}`
+                  : `Fell on M-${maw.startDepth}`}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] text-[#8DA2B8]">Shards Banked</div>
+              <div className="text-base font-bold text-teal-300">
+                +{maw.shardsEarned.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] text-[#8DA2B8]">Charybdis Slain</div>
+              <div className="text-base font-bold text-[#F5C563]">
+                {maw.bossesDefeated}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 text-xs font-mono-tabular text-[#B6C7D8]">
+            <div>
+              <span className="text-[#7D90A6]">Flight Time: </span>
+              <strong>{durationSec.toFixed(1)}s</strong>
+            </div>
+            <div>
+              <span className="text-[#7D90A6]">Hostiles: </span>
+              <strong>{stats.kills.toLocaleString()}</strong>
+            </div>
+            <div>
+              <span className="text-[#7D90A6]">Dmg Dealt: </span>
+              <strong className="text-[#F5B041]">{damageDealt.toLocaleString()}</strong>
+            </div>
+          </div>
+
+          {maw.bossChaseDrops.length > 0 && (
+            <div className="rounded-xl bg-[#0F1B26] border border-teal-400/40 px-3.5 py-2.5 space-y-1">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                Boss Chase Chassis Secured ({maw.bossChaseDrops.length})
+              </div>
+              <div className="text-xs text-[#FAF2E2] space-y-0.5">
+                {maw.bossChaseDrops.map((drop, idx) => (
+                  <div key={`${drop.label}-${idx}`} className="font-semibold">
+                    · {drop.label} (iLv {drop.itemLevel})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onReturnMap}
+              className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Map className="w-4 h-4" />
+              <span>Return to Chart</span>
+            </button>
+            {onOpenMawConsole && (
+              <button
+                type="button"
+                onClick={onOpenMawConsole}
+                className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Layers className="w-4 h-4 text-[#231405]" />
+                <span>Open Final Maw Console</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

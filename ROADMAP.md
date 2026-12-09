@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Updated**: `2026-12-08`  
-> **Current Baseline Version**: `1.14.0`  
+> **Updated**: `2026-12-09`  
+> **Current Baseline Version**: `1.15.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.14.0` and sequences the next wave of development sessions (Session 12+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.15.0` and sequences the next wave of development sessions (Session 12B+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -91,28 +91,43 @@ This roadmap tracks shipped milestones through `v1.14.0` and sequences the next 
 
 ---
 
-## Session 12+ — Post-Endless Dark Vision: *The Final Maw* & *The Eternal Light*
+## Session 12A — *The Final Maw*, Abyssal Refit Ledger, Charybdis & Specialized Weapon Chassis *(Shipped — 2026-12-09 · v1.15.0)*
 
-*Requires a dedicated design-workshop checkpoint before implementation — especially finalizing the Maw ↔ Eternal Light gameplay hook and checking live itemization telemetry from Sessions 9–11.*
+*Delivered the post-Endless Dark abyssal descent beneath D-50, 4-track permanent Abyssal Refits (including live `3×4`/`4×4` Defense Bulkhead unlocks and purchasable deeper Drop-Winch starts), apex boss Leviathan-Cat Charybdis, and beam-search-calibrated Specialized Weapon Chassis with strict max-1 Socket Punch.*
+
+### Shipped Deliverables & Verified Metrics
+1. ***The Final Maw* Endless Abyssal Descent & Currency-Wave / Boss-Chase Loop (`mawUpgrades.ts`, `engine.ts`, `FinalMawModal.tsx`, `CampaignMap.tsx`)**
+   - Unlocks after clearing Endless Dark D-50 (`dark-50`, plus 1-click Dev Jump & Direct Charybdis Boss Sandbox in Settings).
+   - Non-boss depths (`M-1..4, M-6..9…`) run brisk 2-wave high-tension Abyssal Shard harvests with zero gear clutter and depth-scaling Shard yields; every 5th depth (`M-5, M-10, M-15…`) pits Barnaby against **Leviathan-Cat Charybdis** for **Boss-Only Chase Drops** (unlocked Specialized Weapon Chassis, Sky Warden modules/cubes, guaranteed Craft Orb caches, and heavy Shard troves).
+   - **Void Inversion Breach at Depth 10**: Clearing `M-10` opens the Void Inversion narrative milestone and enables the **Celestial Compass** refit node staging Session 12B (*The Eternal Light*).
+2. **4-Track Abyssal Refit Ledger (`mawUpgrades.ts`, `FinalMawModal.tsx`, `defenseCatalog.ts`, `PowerCubeMatrix.tsx`, `bounties.ts`)**
+   - **Descent Track**: Purchasable **Abyssal Drop-Winch** deeper launch depths (`M-1 → M-6 → M-11 → M-16 → M-21`, gated on clearing `M-10/M-20/M-30/M-40` + exponentially scaling Shards), **Abyssal Harvester** (Shard yield), and **Maw Taunt Resonance** (risk/reward tiers).
+   - **Bulkhead Track**: Live **`3×4` Defense Bulkhead** (`M-5`) and **`4×4` Defense Bulkhead** (`M-15`) grid expansions (preserving existing `3×3` cube coordinates cleanly, `<100%` ARM/EVA caps enforced: `20,059 EHP`, `78%` ARM, `39%` EVA at full `4×4` maxed refits) plus finite exponentially-priced Hull Plating, Aether Capacitor, and Synergy Conduit ranks.
+   - **Foundry Track**: Unlocks the **4 Specialized Weapon Chassis Blueprints**, **Calibration Lag Dampener**, and finite Breech Calibration, Overcharge Condenser, and AP Rifling ranks.
+   - **Hunt Track**: Finite Baron Radar, Warrant Cartography, Warden's Eye, and **Bounty Blueprint Dispatch** (adding unlocked Specialized Chassis into Endless Dark Bounty boss pools) plus the **Celestial Compass** gate for *The Eternal Light*.
+3. **Apex Boss — Leviathan-Cat Charybdis (`mawBoss.ts`, `hazardsSystem.ts`, `hazardsRenderer.ts`, `scripts/bossAudit.ts`)**
+   - Solo 3-phase angler-catfish dreadnought (`0` adds) with painted sprite (`boss_maw_leviathan`), bespoke Maw trench arena (`arena_final_maw_trench`), and 100% unique mechanics: **Abyssal Lantern Lures** emitting pulsing **Notched Ring-Gates** (`±0.56 rad` safe-angle gap), **Lateral Maw Jaw-Snap Cross-Barrage Rails**, and **Crescent Tidal Fans** (`35/35 boss-audit PASS`, `0` safe spots, `0` overlap with all 5 prior bosses).
+4. **9-Slot Standard Cap, 4 Beam-Search-Calibrated Specialized Weapon Chassis & Strict Max-1 Socket Punch (`catalog.ts`, `chainCompiler.ts`, `craftOrbs.ts`, `ForgeWorkbench.tsx`, `scripts/balance.ts`)**
+   - Standardized regular weapon chassis at **9 slots max**; enforced a strict **max 1 Socket Punch per weapon** (`weapon.socketPunched`, persisted and surfaced cleanly in Hangar & Forge).
+   - Shipped 4 build-around Maw-unlocked chassis empirically calibrated via production `sweepBeamSearch` (`iLvl 90 Ace`, `beamWidth=36`, **51/51 balance assertions PASS**, `0/17` parity alerts):
+     - **Ace's Pocket Howitzer (`compact_powerhouse`, 4–5 slots)**: `2.75×` dmg, `1.30×` cadence, `+25%` Crit Mult, zero Calibration Lag (`0.92×` of Std9 peak).
+     - **Furnace-Core Igniter (`thermal_igniter`, 8–9 slots)**: Primary ignite `20%/s (2.2s)`, `+25%` Burn/Scorch, `+12%` vs Burning, `+15%` Zone DPS (`1.02×` of Std9 peak).
+     - **Siege-Mortar Broadhead (`blast_broadhead`, 8–9 slots)**: `+35%` Blast/Zone Radius, `+25%` Zone Duration, `0.30s` Zone Trigger ICD (`0.85×` ST / `0.83×` SW of Std9).
+     - **Dreadnought Ten-Bore (`heavy_ten_bore`, 9–10 slots)**: `0.85×` dmg, `0.82×` cadence, `-20%` Trigger Cast-Time Drag (`0.93×` of Std9 peak — verified not to overpower 9-slot frames).
+
+---
+
+## Session 12B — *The Eternal Light* *(Next Milestone — Staged Behind Maw Depth 10 Void Inversion)*
+
+*Radiant celestial post-endgame stage ladder explicitly balanced around maxed Abyssal Refits, the `4×4` Defense Bulkhead, and Specialized Weapon Chassis.*
 
 ### Core Pillars & Scope
-1. **Narrative & Map Framing**
-   - *The Final Maw* sits as the abyssal pit **beneath The Endless Dark** (accessible rapidly from the Descent Map / top nav once unlocked).
-   - Reaching a milestone depth in The Final Maw (e.g., Maw Depth 10) breaks Barnaby through the void inversion into **The Eternal Light** — a radiant celestial post-endgame stage ladder with new backdrops, skies, and enemies — while Barnaby keeps diving back into the Maw to taunt it / harvest deeper Abyssal essence.
-2. **True Endless Mode (*The Final Maw*) with Checkpoints & Dedicated Meta-Resource**
-   - Checkpoint-based endless descent (e.g., clearing Depth 25 lets future runs launch at Depth 10) with a dedicated **Maw-exclusive boss** (not just recycled bosses).
-   - Drops a dedicated incremental resource (scaling up with depth) spent on escalating upgrades + **depth-milestone unlocks**:
-     - Incremental offense/defense upgrades & **Defense `4×4` Power Cube Grid slot unlocks** *(carried over from Session 6)*.
-     - **Economy & Hunt Track**: Gilded Baron appearance odds, Bounty Warrant cadence/quality upgrades (carefully balanced so Bounties remain exciting events), and drop quality upgrades.
-3. **Expanded Weapon Chassis Archetypes & Chase Gear** *(with `BACKLOG.md` §3)*
-   - Standardize normal chassis ceiling at **9 slots**; introduce bespoke **Specialized Weapon Types** (potentially Bounty-exclusive or Maw-unlocked):
-     - **10-Slot Heavy Chassis** (rare pinnacle frame),
-     - **Low-Slot Powerhouse Chassis** (high base multiplier / special innate trait making 3–5 slot weapons endgame-viable),
-     - **Elemental / Fire Chassis** (innate Burn/Scorch amplification),
-     - **AoE / Blast Chassis** (innate radius & zone-synergy bonuses).
-   - Un-table **1-Slot Build-Defining Keystone Relics** & **Mechanical Legendaries (`mythic`)** (`BACKLOG.md` §3) as Eternal Light / Pinnacle Maw chase drops.
-4. **Maw ↔ Eternal Light Interplay *(Design Workshop Required Before Building)***
-   - Evaluate the proposed *"zero item drops in Maw → push Eternal Light for gear → push Maw for meta-upgrades"* loop against alternative hooks (see `BACKLOG.md` §7 for candidate loop designs so we pick the sharpest, least-tedious endgame cadence).
+1. **Celestial Stage Ladder (`Area Lv 91+`, Unlocked via Void Inversion + *Celestial Compass*)**
+   - Radiant stained-glass & solar-brass celestial skies contrasting The Endless Dark and The Final Maw, with bespoke celestial enemy squadrons and pinnacle celestial bosses scaled for `4×4` Bulkhead EHP and calibrated Specialized Chassis builds.
+   - Maw ↔ Eternal Light loop: push *The Eternal Light* for `iLvl 91+` Sky Warden / Specialized Chassis gear & pinnacle chase drops, then dive deeper into *The Final Maw* (via Drop-Winch checkpoints) to farm exponential Abyssal Shards for higher Refit ranks and Charybdis boss caches.
+2. **Un-Tabled Chase Gear Pillars (`BACKLOG.md` §3)**
+   - **1-Slot Build-Defining Keystone Relics**: Reworked from 3 flat slots to 1 high-impact build-defining keystone slot scaling cleanly with Area Level.
+   - **Mechanical Legendaries (`mythic`)**: Bespoke mechanical twists on Legendary modifiers and signature firing mechanics on Legendary chassis (never raw stat bloat).
 
 ---
 

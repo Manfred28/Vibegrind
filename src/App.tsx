@@ -6,6 +6,7 @@
 import { BazaarModal } from './components/BazaarModal';
 import { CampaignMap } from './components/CampaignMap';
 import { EndModal } from './components/EndModal';
+import { FinalMawModal } from './components/FinalMawModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
@@ -15,6 +16,7 @@ import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  buildFinalMawStageConfig,
   type DevBTierKit,
   getEndlessDarkStageConfig,
   getHighestUnlockedDarkStage,
@@ -86,6 +88,7 @@ export default function App() {
     dismissBulletVisibilityTip,
     toggleTelemetry,
     toggleRadioChatter,
+    toggleExperimentalOrdnance,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
@@ -95,6 +98,7 @@ export default function App() {
   const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
   const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
   const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
+  const [mawModalOpen, setMawModalOpen] = useState(false);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -204,6 +208,7 @@ export default function App() {
     visualSettings,
     autoAimEnabled: saved.autoAimEnabled,
     radioChatterEnabled: saved.radioChatterEnabled,
+    experimentalOrdnance: saved.experimentalOrdnance,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
     defenseProfile: loadout.defenseProfile,
@@ -233,6 +238,10 @@ export default function App() {
     addPurchasedBazaarOffer: loadout.addPurchasedBazaarOffer,
     recordBaronSeenInAct: loadout.recordBaronSeenInAct,
     recordStageCompletedBaronPity: loadout.recordStageCompletedBaronPity,
+    mawProgress: loadout.mawProgress,
+    compiledMawBonuses: loadout.compiledMawBonuses,
+    recordMawDepthCleared: loadout.recordMawDepthCleared,
+    consumeMawBlueprintPriority: loadout.consumeMawBlueprintPriority,
     getLoadoutTelemetryMeta,
     onRecordStageTelemetry: handleRecordStageTelemetry,
   });
@@ -342,6 +351,35 @@ export default function App() {
     },
     [run]
   );
+
+  const handleDevFightCharybdis = useCallback(
+    (
+      depth: 5 | 10 | 20,
+      useBenchmarkKit: boolean,
+      startPhase: 1 | 2 | 3
+    ) => {
+      const mawBossStage = buildFinalMawStageConfig(depth);
+      setRecentDefeat(null);
+      setMawModalOpen(false);
+      const overrideLoadout = useBenchmarkKit
+        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(50))
+        : undefined;
+      run.launchStage(mawBossStage, {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: startPhase,
+        overrideLoadout,
+      });
+    },
+    [run]
+  );
+
+  const handleDevUnlockFinalMaw = useCallback(() => {
+    loadout.applyDevUnlockFinalMaw();
+    run.dismissSortieDebrief();
+    setRecentDefeat(null);
+    setMawModalOpen(true);
+  }, [loadout, run]);
 
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
@@ -594,6 +632,10 @@ export default function App() {
             defenseCargoCount={loadout.cubeCargo.length}
             brassScrip={loadout.brassScrip}
             activeBounties={loadout.activeBounties}
+            maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
+            finalMawUnlocked={loadout.finalMawUnlocked}
+            mawProgress={loadout.mawProgress}
+            onOpenFinalMaw={() => setMawModalOpen(true)}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}
@@ -603,6 +645,7 @@ export default function App() {
               loadout.resetCampaign();
               run.dismissSortieDebrief();
               setRecentDefeat(null);
+              setMawModalOpen(false);
             }}
             onDevJumpAct={(actNum) => {
               loadout.applyDevActJump(actNum);
@@ -614,11 +657,16 @@ export default function App() {
               run.dismissSortieDebrief();
               setRecentDefeat(null);
             }}
+            onDevUnlockFinalMaw={handleDevUnlockFinalMaw}
             onDevFightBoss={handleDevFightBoss}
             onDevFightTier2Boss={handleDevFightTier2Boss}
             onDevFightNyx={handleDevFightNyx}
+            onDevFightCharybdis={handleDevFightCharybdis}
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
+            experimentalOrdnance={saved.experimentalOrdnance}
+            onToggleExperimentalOrdnance={toggleExperimentalOrdnance}
+            onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
             onResetTutorials={handleResetTutorials}
             showBountyTutorial={showBountyTutorial}
             onDismissBountyTutorial={markBountyTutorialCompleted}
@@ -701,6 +749,8 @@ export default function App() {
           onDismissChatter={run.dismissChatter}
           onSandboxJumpPhase={run.jumpSandboxBossPhase}
           onSandboxRestart={run.restartSandboxBoss}
+          onContinueMawDeeper={run.continueMawAfterBoss}
+          onExtractFromMaw={run.extractFromMaw}
         />
       )}
 
@@ -710,6 +760,7 @@ export default function App() {
           session={run.bazaarSession}
           brassScrip={loadout.brassScrip}
           activeBountiesCount={loadout.activeBounties.length}
+          maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           cargo={loadout.cargo}
@@ -798,9 +849,30 @@ export default function App() {
         />
       )}
 
+      {/* The Final Maw Console & Abyssal Refit Ledger */}
+      {run.phase === 'CAMPAIGN_MAP' && mawModalOpen && (
+        <FinalMawModal
+          mawProgress={loadout.mawProgress}
+          compiledBonuses={loadout.compiledMawBonuses}
+          onSelectStartDepth={loadout.selectMawStartDepth}
+          onSelectTauntTier={loadout.selectMawTauntTier}
+          onPurchaseUpgrade={loadout.purchaseMawUpgrade}
+          onLaunchDescent={(startDepth, tauntTier) => {
+            setMawModalOpen(false);
+            run.launchMawRun(startDepth, tauntTier);
+          }}
+          onOpenHangar={() => {
+            setMawModalOpen(false);
+            run.openHangarFromMap();
+          }}
+          onClose={() => setMawModalOpen(false)}
+        />
+      )}
+
       {/* Pause Modal */}
       {run.phase === 'PAUSED' && (
         <EndModal
+          mode="paused"
           stage={run.activeStage}
           stats={run.endStats}
           visualSettings={visualSettings}
@@ -823,6 +895,32 @@ export default function App() {
           onSandboxRestart={run.restartSandboxBoss}
         />
       )}
+
+      {/* Final Maw Descent Debrief Modal (Victory Extraction or Defeat in Abyss) */}
+      {(run.phase === 'VICTORY' || run.phase === 'GAME_OVER') &&
+        run.endStats.mawOutcome && (
+          <EndModal
+            mode="maw_debrief"
+            stage={run.activeStage}
+            stats={run.endStats}
+            visualSettings={visualSettings}
+            onToggleProjectileOutlines={toggleProjectileOutlines}
+            onChangePlayerOpacity={changePlayerOpacity}
+            autoAimEnabled={saved.autoAimEnabled}
+            onToggleAutoAim={toggleAutoAim}
+            musicMuted={saved.musicMuted}
+            onToggleMusicMute={toggleMusicMute}
+            radioChatterEnabled={saved.radioChatterEnabled}
+            onToggleRadioChatter={toggleRadioChatter}
+            onResume={run.openCampaignMap}
+            onReturnMap={run.openCampaignMap}
+            onReturnTitle={run.returnTitle}
+            onOpenMawConsole={() => {
+              run.openCampaignMap();
+              setMawModalOpen(true);
+            }}
+          />
+        )}
 
       {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly when returning to Map after Boss Clear */}
       {run.phase === 'CAMPAIGN_MAP' && run.activeChatter && (

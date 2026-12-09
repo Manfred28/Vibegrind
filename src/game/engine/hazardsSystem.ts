@@ -672,3 +672,164 @@ export function updateSanctuaryZones(
     }
   }
 }
+
+/**
+ * Updates Leviathan-Cat Charybdis's Abyssal Lantern Lure & Notched Ring-Gate hazards.
+ * During telegraphSec, applies a gentle radial tug (zero movement slow) and emits bioluminescent
+ * sparks; on completion, emits a crisp expanding ring of amber-teal star orbs with a guaranteed 42° safe gap.
+ */
+export function updateMawLanterns(world: EngineWorldState, dt: number): void {
+  if (world.mawLanterns.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.mawLanterns.length - 1; i >= 0; i -= 1) {
+    const l = world.mawLanterns[i];
+    l.age += dt;
+
+    // Gentle radial angler-lure tug (capped strictly at 46 px/s, zero movement slow)
+    if (l.age >= 0.18 && l.age < l.telegraphSec) {
+      const dx = l.x - p.x;
+      const dy = l.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const lureRadius = l.radius * 2.15;
+      if (dist > 18 && dist <= lureRadius) {
+        const falloff = 1 - (dist / lureRadius) * 0.6;
+        const pull = Math.min(46, l.pullStrength) * falloff * dt;
+        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pull));
+        p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pull));
+      }
+
+      if (Math.random() < dt * 12) {
+        const a = Math.random() * Math.PI * 2;
+        const r = l.radius * (0.45 + Math.random() * 0.65);
+        spawnParticle(
+          world,
+          l.x + Math.cos(a) * r,
+          l.y + Math.sin(a) * r,
+          -Math.cos(a) * 42,
+          -Math.sin(a) * 42,
+          2.3,
+          0.32,
+          Math.random() < 0.5 ? '#2DD4BF' : '#FDE68A',
+          0.93,
+          'spark'
+        );
+      }
+    }
+
+    if (l.age >= l.telegraphSec) {
+      world.mawLanterns.splice(i, 1);
+      spawnBlastRing(world, l.x, l.y, l.radius * 1.15, '#2DD4BF', false);
+      spawnExplosionParticles(world, l.x, l.y, '#FDE68A', 14);
+      soundEngine.playMawSonarPing();
+
+      const atk = {
+        damage: l.damage,
+        accuracy: l.accuracy,
+        isHeavy: false,
+        isBoss: true,
+      };
+      const count = Math.max(12, l.ringBulletCount);
+      for (let k = 0; k < count; k += 1) {
+        const a = (k / count) * Math.PI * 2;
+        let diff = a - l.gapAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        // Preserve a wide, honest navigable gate gap!
+        if (Math.abs(diff) <= l.gapHalfAngle) continue;
+
+        spawnEnemyBullet(
+          world,
+          l.x + Math.cos(a) * 16,
+          l.y + Math.sin(a) * 16,
+          a,
+          l.ringBulletSpeed,
+          ENEMY_BULLET_RADII.void_star,
+          'void_star',
+          atk,
+          5.6,
+          undefined,
+          undefined,
+          false,
+          'boss_maw_leviathan'
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Updates Leviathan-Cat Charybdis's Lateral Maw Jaw-Snap Cross-Barrage telegraph rails.
+ * After a clear 0.95s horizontal corridor lock, twin staggered fang salvos fire inward from left & right flanks.
+ */
+export function updateMawJawRails(world: EngineWorldState, dt: number): void {
+  if (world.mawJawRails.length === 0) return;
+
+  for (let i = world.mawJawRails.length - 1; i >= 0; i -= 1) {
+    const rail = world.mawJawRails[i];
+    rail.age += dt;
+    if (rail.age >= rail.telegraphSec) {
+      world.mawJawRails.splice(i, 1);
+      soundEngine.playCleaverSlash();
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.8);
+
+      const atk = {
+        damage: rail.damage,
+        accuracy: rail.accuracy,
+        isHeavy: true,
+        isBoss: true,
+      };
+      const count = Math.max(3, rail.fangCountPerSide);
+      const span = Math.max(48, rail.halfHeight * 1.75);
+
+      for (let s = 0; s < count; s += 1) {
+        const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
+        // Left flank fires right (angle 0) along upper-interlocking teeth
+        const leftY = Math.max(
+          42,
+          Math.min(WORLD_H - 42, rail.y + frac * span - rail.laneShiftY)
+        );
+        // Right flank fires left (angle PI) along staggered lower-interlocking teeth
+        const rightY = Math.max(
+          42,
+          Math.min(WORLD_H - 42, rail.y + frac * span + rail.laneShiftY)
+        );
+
+        spawnEnemyBullet(
+          world,
+          18,
+          leftY,
+          0,
+          rail.fangSpeed,
+          ENEMY_BULLET_RADII.void_lance,
+          'void_lance',
+          atk,
+          6.0,
+          undefined,
+          undefined,
+          false,
+          'boss_maw_leviathan'
+        );
+        spawnEnemyBullet(
+          world,
+          WORLD_W - 18,
+          rightY,
+          Math.PI,
+          rail.fangSpeed,
+          ENEMY_BULLET_RADII.void_lance,
+          'void_lance',
+          atk,
+          6.0,
+          undefined,
+          undefined,
+          false,
+          'boss_maw_leviathan'
+        );
+      }
+
+      spawnExplosionParticles(world, 28, rail.y, '#2DD4BF', 8);
+      spawnExplosionParticles(world, WORLD_W - 28, rail.y, '#2DD4BF', 8);
+    }
+  }
+}
+

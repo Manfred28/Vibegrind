@@ -8,6 +8,7 @@ export type RadioSpeakerId =
   | 'ignis'
   | 'purrdition'
   | 'nyx_void'
+  | 'charybdis'
   | 'gilded_baron';
 
 export type RadioPriority = 'story' | 'event' | 'drop';
@@ -117,6 +118,17 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 430,
     chirpVoice: 'boss',
   },
+  charybdis: {
+    id: 'charybdis',
+    name: 'Leviathan-Cat Charybdis',
+    role: 'Sovereign of The Final Maw',
+    portraitUrl: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    initials: 'LC',
+    borderHex: '#2DD4BF',
+    nameHex: '#5EEAD4',
+    chirpPitchHz: 260,
+    chirpVoice: 'boss',
+  },
   gilded_baron: {
     id: 'gilded_baron',
     name: 'The Gilded Baron',
@@ -135,7 +147,8 @@ export type ActBossKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_maw_leviathan';
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_zeppelin: 'baron_whiskers',
@@ -143,6 +156,7 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_ignis: 'ignis',
   boss_purrdition: 'purrdition',
   boss_nyx_void: 'nyx_void',
+  boss_maw_leviathan: 'charybdis',
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
@@ -151,7 +165,8 @@ export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
     kind === 'boss_arachne' ||
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void'
+    kind === 'boss_nyx_void' ||
+    kind === 'boss_maw_leviathan'
   );
 }
 
@@ -760,6 +775,62 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
+  boss_maw_leviathan: {
+    introStoryId: 'boss_charybdis_intro',
+    defeatStoryId: 'boss_charybdis_defeat',
+    firstIntro: [
+      {
+        speaker: 'barnaby',
+        text: "Great biscuits—THAT'S what swallowed the whole sky-floor?! An angler-catfish the size of a battleship!",
+      },
+      {
+        speaker: 'charybdis',
+        text: 'Little brass spark... drifting into the trench where stars go to sink. Follow my lantern.',
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'charybdis',
+        text: 'The brass hound returns to the abyssal current. Let us test your hull against the jaws.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Back again, Charybdis! Mind coughing up a custom weapon chassis this round?",
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'charybdis',
+        text: 'Brighter burns the angler-lure... slip the notched gate or be swallowed whole!',
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'charybdis',
+        text: 'Twin lanterns! Twin jaws! No biplane outruns the Maw!',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'charybdis',
+        text: 'Hrrrgh... my lantern cracked! Sink deeper, terrier—even I guard only the upper gullet.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Look at those glowing Abyssal Shards! Wait—is that golden light shining UP from the bottom of the trench?",
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'barnaby',
+        text: 'Lantern out, chase chassis secured! Do we press deeper or haul these Shards back to the bench?',
+      },
+      {
+        speaker: 'charybdis',
+        text: 'A sharp bite for so small a hound... the deeper trench awaits you.',
+      },
+    ],
+  },
 };
 
 const ROMAN_FORMS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
@@ -986,6 +1057,22 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       repeats: [
         'No safe corners beneath an eclipse sky!',
         'Lunar flank-cleave—fly to the center if you dare!',
+      ],
+    },
+  },
+  boss_maw_leviathan: {
+    lantern_ring_gate: {
+      first: 'Watch the amber notch, little spark—the Abyssal Lantern blooms!',
+      repeats: [
+        'Step through the notched gate—the trench closes around you!',
+        'My angler-lure pulls every stray wing!',
+      ],
+    },
+    jaw_snap_barrage: {
+      first: 'Hold that altitude and my lateral jaws will snap it shut!',
+      repeats: [
+        'Cross-current fangs! Dive above or below the rail!',
+        'Snap shut the trench lane!',
       ],
     },
   },
@@ -1250,5 +1337,73 @@ export function getDoubleBossIntroChatter(): RadioTransmission {
         durationSec: 4.6,
       },
     ],
+  };
+}
+
+// ==================== THE FINAL MAW & ETERNAL LIGHT BREACH CHATTER ====================
+
+export function getMawIntroChatter(
+  startDepth: number,
+  seenChatterIds: ReadonlyArray<string>
+): { transmission: RadioTransmission; markSeenId?: string } {
+  const firstId = 'final_maw_first_descent';
+  if (!seenChatterIds.includes(firstId)) {
+    return {
+      transmission: {
+        id: `${firstId}_first`,
+        priority: 'story',
+        lines: [
+          {
+            speaker: 'barnaby',
+            text: "Past Depth 50 and straight into the Final Maw! No junk clutter down here—just pure glowing Abyssal Shards and whatever lurks every fifth fathom.",
+          },
+          {
+            speaker: 'barnaby',
+            text: "Uncle Buster's compass is pointing straight at a golden glow way below. Let's crack some hulls and see what's down there!",
+          },
+        ],
+      },
+      markSeenId: firstId,
+    };
+  }
+  return {
+    transmission: {
+      id: `final_maw_launch_${startDepth}_${Date.now()}`,
+      priority: 'event',
+      lines: [
+        {
+          speaker: 'barnaby',
+          text:
+            startDepth > 1
+              ? `Drop-Winch engaged—launching straight into Maw Depth M-${startDepth}! Shards are rich down here!`
+              : 'Diving into the Final Maw! Two crisp waves per fathom, Charybdis every fifth—keep those wings nimble!',
+          durationSec: 4.2,
+        },
+      ],
+    },
+  };
+}
+
+export function getMawVoidInversionChatter(
+  seenChatterIds: ReadonlyArray<string>
+): { transmission: RadioTransmission; markSeenId?: string } | null {
+  const breachId = 'final_maw_void_inversion_m10';
+  if (seenChatterIds.includes(breachId)) return null;
+  return {
+    transmission: {
+      id: `${breachId}_first`,
+      priority: 'story',
+      lines: [
+        {
+          speaker: 'barnaby',
+          text: "WAIT A MINUTE—the darkness just flipped inside out! That's not void below M-10... that's pure golden sunlight pouring up from the abyss!",
+        },
+        {
+          speaker: 'barnaby',
+          text: "The Eternal Light! Build the Celestial Compass back at the Abyssal Refit bench—we're punching straight through that sky next!",
+        },
+      ],
+    },
+    markSeenId: breachId,
   };
 }

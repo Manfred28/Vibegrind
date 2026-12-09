@@ -21,6 +21,7 @@ import {
   getEndlessDarkStageConfig,
   getStageConfig,
 } from '../game/campaign';
+import { getMawAreaLevel } from '../game/mawUpgrades';
 import {
   BountyContract,
   BountyVariant,
@@ -56,10 +57,12 @@ export interface SettingsModalProps {
   onResetTutorials?: () => void;
   // Dev & Sandbox Tools
   activeBounties: BountyContract[];
+  maxActiveBounties?: number;
   devHoverInfo: boolean;
   onToggleDevHoverInfo: () => void;
   onDevJumpAct: (targetAct: number) => void;
   onDevJumpDark: (depth: number) => void;
+  onDevUnlockFinalMaw?: () => void;
   onDevFightBoss: (
     actNumber: number,
     useBenchmarkKit: boolean,
@@ -75,8 +78,16 @@ export interface SettingsModalProps {
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
+  onDevFightCharybdis?: (
+    depth: 5 | 10 | 20,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
+  experimentalOrdnance: boolean;
+  onToggleExperimentalOrdnance: () => void;
+  onDevGrantExperimentalKit: () => void;
   // Playtest Log & Telemetry
   playtestRecordCount: number;
   uploadedSessionCount: number;
@@ -108,15 +119,21 @@ export function SettingsModal({
   onResetCampaign,
   onResetTutorials,
   activeBounties,
+  maxActiveBounties = MAX_ACTIVE_BOUNTIES,
   devHoverInfo,
   onToggleDevHoverInfo,
   onDevJumpAct,
   onDevJumpDark,
+  onDevUnlockFinalMaw,
   onDevFightBoss,
   onDevFightTier2Boss,
   onDevFightNyx,
+  onDevFightCharybdis,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
+  experimentalOrdnance,
+  onToggleExperimentalOrdnance,
+  onDevGrantExperimentalKit,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -129,6 +146,7 @@ export function SettingsModal({
   const [activeTab, setActiveTab] = useState<'flight' | 'dev'>('flight');
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
+  const [experimentalGrantNotice, setExperimentalGrantNotice] = useState(false);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
   const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
 
@@ -521,6 +539,21 @@ export function SettingsModal({
                       </span>
                     </button>
                   ))}
+                  {onDevUnlockFinalMaw && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onDevUnlockFinalMaw();
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0D232C] hover:bg-[#133340] border border-teal-400/70 hover:border-teal-300 text-xs font-semibold text-teal-100 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Unlock Final Maw{' '}
+                      <span className="font-mono-tabular text-[#F5C563]">
+                        (Lv 90 + 5,000 Shards)
+                      </span>
+                    </button>
+                  )}
                 </div>
               </section>
 
@@ -684,6 +717,37 @@ export function SettingsModal({
                     })}
                   </div>
                 </div>
+
+                {/* Row 4: The Final Maw · Leviathan-Cat Charybdis */}
+                {onDevFightCharybdis && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-mono-tabular text-teal-300/90">
+                      The Final Maw · Leviathan-Cat Charybdis
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {([5, 10, 20] as const).map((mawDepth) => (
+                        <button
+                          key={`maw-charybdis-${mawDepth}`}
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onDevFightCharybdis(
+                              mawDepth,
+                              bossTestAutoKit,
+                              bossTestStartPhase
+                            );
+                          }}
+                          className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#0C2029] hover:bg-[#13303D] border border-teal-400/55 hover:border-teal-300 text-xs font-semibold text-teal-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Charybdis{' '}
+                          <span className="font-mono-tabular text-[#F5C563]">
+                            (M-{mawDepth} · Lv {getMawAreaLevel(mawDepth)})
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
 
               {/* Dev Bounty & Craft Orb Sandbox */}
@@ -697,7 +761,7 @@ export function SettingsModal({
                     <span>Dev Bounty &amp; Craft Orb Sandbox</span>
                   </span>
                   <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
-                    Active Bounties: {activeBounties.length}/{MAX_ACTIVE_BOUNTIES}
+                    Active Bounties: {activeBounties.length}/{maxActiveBounties}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -739,6 +803,56 @@ export function SettingsModal({
                       className="w-3.5 h-3.5 shrink-0"
                     />
                     <span>Grant +2 All Craft Orbs</span>
+                  </button>
+                </div>
+              </section>
+
+              {/* Experimental Ordnance Lab */}
+              <section className="rounded-xl bg-[#111723]/95 border border-amber-500/40 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2 text-xs text-[#CBD5E1] min-w-0 flex-1">
+                    <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-semibold text-amber-200">
+                        Experimental Ordnance Pool (6 Projectiles · 8 Modifiers)
+                      </div>
+                      <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
+                        Enables Rivet-Drill, Cable-Cutter Bolas, Carbon-Arc Searchlight, Clockwork Escort, Dive-Siren Shell, Propwash Chaff, plus Focus Gimbal, Anchor Brace, Corkscrew, Afterburner, Thermite, Concussive, Static Coil &amp; Brittle Primer in combat drops &amp; Bazaar. OFF keeps drops 100% standard.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={experimentalOrdnance}
+                    onClick={onToggleExperimentalOrdnance}
+                    className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      experimentalOrdnance
+                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                        : 'bg-[#182030] border-[#32405B] hover:border-amber-400/60 text-[#9AA5B8]'
+                    }`}
+                  >
+                    {experimentalOrdnance ? 'ON · Experimental' : 'OFF (Default)'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#222B3D]">
+                  <span className="text-[11px] text-[#9AA5B8]">
+                    Drop 1 iLvl-matched copy of all 14 experimental modules directly into Hangar Cargo for immediate combo testing.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDevGrantExperimentalKit();
+                      setExperimentalGrantNotice(true);
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#241B10] hover:bg-[#332615] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>
+                      {experimentalGrantNotice
+                        ? 'Granted +14 to Cargo!'
+                        : 'Grant Experimental Kit (14)'}
+                    </span>
                   </button>
                 </div>
               </section>

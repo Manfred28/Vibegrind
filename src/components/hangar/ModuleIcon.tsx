@@ -34,6 +34,14 @@ const ARCHETYPE_FRAME_OVERRIDES: Record<string, string> = {
   on_crit_trigger: 'bg-[#211B11] border-yellow-300/55',
   on_expire_trigger: 'bg-[#1B1726] border-violet-400/50',
   on_bounce_trigger: 'bg-[#0E1E2B] border-cyan-400/50',
+  focus_gimbal: 'bg-[#161B29] border-sky-400/55',
+  anchor_brace: 'bg-[#1D1A15] border-amber-500/55',
+  corkscrew_rifling: 'bg-[#132024] border-teal-400/50',
+  delayed_afterburner: 'bg-[#241612] border-orange-500/55',
+  thermite_jacket: 'bg-[#241411] border-red-400/55',
+  concussive_rivet: 'bg-[#1E1C19] border-slate-300/50',
+  static_coil: 'bg-[#0E1E2D] border-cyan-400/55',
+  brittle_primer: 'bg-[#211C13] border-yellow-300/55',
 };
 
 function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'projectile'>) {
@@ -643,6 +651,124 @@ function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'proje
           />
           {/* Contact spark */}
           <circle cx="15" cy="21.8" r="2.6" fill="#FFFFFF" />
+        </g>
+      );
+
+    // ==================== EXPERIMENTAL MODIFIERS (8) ====================
+    case 'focus_gimbal':
+      return (
+        <g>
+          {/* Twin precision gyro gimbal rings locking onto center pip */}
+          <circle cx="16" cy="16" r="10.5" fill="none" stroke="#38BDF8" strokeWidth="1.7" />
+          <ellipse cx="16" cy="16" rx="10.5" ry="4.6" fill="none" stroke="#F5B041" strokeWidth="1.4" />
+          <path d="M16 4 V9 M16 23 V28 M4 16 H9 M23 16 H28" stroke="#E0F2FE" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="16" cy="16" r="2.6" fill="#FEF08A" />
+        </g>
+      );
+
+    case 'anchor_brace':
+      return (
+        <g>
+          {/* Brass aviation anchor / braced turret tripod */}
+          <path
+            d="M16 6 V24 M11.5 10.5 H20.5 M7.5 18.5 C7.5 23.5, 11.5 26, 16 26 C20.5 26, 24.5 23.5, 24.5 18.5"
+            fill="none"
+            stroke="#F5B041"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="16" cy="6.5" r="2.4" fill="none" stroke="#FEF3C7" strokeWidth="1.4" />
+          <polygon points="6,19.5 8.5,16 10.5,19.8" fill="#FEF3C7" />
+          <polygon points="26,19.5 23.5,16 21.5,19.8" fill="#FEF3C7" />
+        </g>
+      );
+
+    case 'corkscrew_rifling':
+      return (
+        <g>
+          {/* Sinusoidal braided flight helix */}
+          <path
+            d="M4 16 C8 6, 12 6, 16 16 C20 26, 24 26, 28 16"
+            fill="none"
+            stroke="#2DD4BF"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M4 16 C8 24, 12 24, 16 16 C20 8, 24 8, 28 16"
+            fill="none"
+            stroke="#F5B041"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeDasharray="2.5 2.5"
+          />
+          <circle cx="27.2" cy="16" r="2.2" fill="#FEF9C3" />
+        </g>
+      );
+
+    case 'delayed_afterburner':
+      return (
+        <g>
+          {/* Staged turbine booster nozzle igniting into blazing jet */}
+          <rect x="6" y="12" width="8" height="8" rx="1.6" fill="#475569" stroke="#D4A048" strokeWidth="1.3" />
+          <path d="M14 11 L27 16 L14 21 Z" fill="#F97316" />
+          <path d="M14 13.3 L23 16 L14 18.7 Z" fill="#FEF08A" />
+          <line x1="4" y1="16" x2="6" y2="16" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      );
+
+    case 'thermite_jacket':
+      return (
+        <g>
+          {/* Incandescent copper-thermite bullet sleeve */}
+          <path
+            d="M7 22 L17 12 L24 8 L20 15 L10 25 Z"
+            fill="#F97316"
+            stroke="#FEF3C7"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <path d="M18 9 C21 5, 25 6, 26 10 C23 11, 20 12, 18 9 Z" fill="#FEF08A" />
+          <circle cx="24" cy="18" r="1.5" fill="#FB923C" />
+          <circle cx="12" cy="9" r="1.4" fill="#FDE047" />
+        </g>
+      );
+
+    case 'concussive_rivet':
+      return (
+        <g>
+          {/* Cracked armor plate struck by heavy brass hammer-rivet */}
+          <path
+            d="M17 6 H25 V26 H17 L20 20 L16 16 L20 12 Z"
+            fill="#475569"
+            stroke="#CBD5E1"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          <path d="M5 16 H17 M13 12 L17.5 16 L13 20" stroke="#F5B041" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M19.5 13 L23 10 M19.5 19 L23.5 22" stroke="#FEF08A" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      );
+
+    case 'static_coil':
+      return (
+        <g>
+          {/* Copper Tesla induction windings with arcing cyan bolt */}
+          <rect x="8.5" y="9" width="10" height="14" rx="2" fill="#78350F" stroke="#F5B041" strokeWidth="1.4" />
+          <path d="M8.5 12.5 H18.5 M8.5 16 H18.5 M8.5 19.5 H18.5" stroke="#FDE68A" strokeWidth="1.2" />
+          <path d="M20 9 L26 14 L22 16 L27 23" fill="none" stroke="#38BDF8" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M20 9 L26 14 L22 16 L27 23" fill="none" stroke="#F0F9FF" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      );
+
+    case 'brittle_primer':
+      return (
+        <g>
+          {/* Shattering amber-white crystal prism */}
+          <polygon points="16,4.5 24,13 20,26 12,26 8,13" fill="#451A03" stroke="#FEF08A" strokeWidth="1.3" strokeLinejoin="round" />
+          <path d="M16 4.5 L16 15.5 L24 13 M16 15.5 L12 26 M16 15.5 L8 13" stroke="#FDE047" strokeWidth="1.4" />
+          <circle cx="16" cy="15.5" r="2.2" fill="#FFFFFF" />
         </g>
       );
 

@@ -190,6 +190,54 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.14, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
       this.playNoiseBurst(now, 0.06, 0.065, 'bandpass', 3200, 1400, 2.4);
+    } else if (type === 'drill') {
+      // Pneumatic rotary auger punch + raspy metallic burr
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.075);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      this.playNoiseBurst(now, 0.075, 0.09, 'bandpass', 1700, 2600, 2.2);
+    } else if (type === 'bolas') {
+      // Whipping taut cable twang + spinning twin-weight whoosh
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(510, now + 0.06);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      this.playNoiseBurst(now, 0.08, 0.075, 'bandpass', 1400, 2400, 1.8);
+    } else if (type === 'beam') {
+      // Carbon-arc searchlight capacitor snap + searing optical crackle
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(320, now + 0.095);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      this.playNoiseBurst(now, 0.085, 0.11, 'highpass', 2800, 4200, 1.6);
+    } else if (type === 'orbital') {
+      // Clockwork brass flywheel release chime + spring ratchet
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.07);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      this.playNoiseBurst(now, 0.045, 0.055, 'bandpass', 2600, 1800, 3.0);
+    } else if (type === 'siren') {
+      // Classic falling dive-bomber Jericho whistle sweep
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.125);
+      this.playNoiseBurst(now, 0.09, 0.06, 'bandpass', 2200, 900, 2.5);
+    } else if (type === 'chaff') {
+      // Wide propwash air-shear swoosh + brass foil scatter hiss
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(96, now + 0.095);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      this.playNoiseBurst(now, 0.11, 0.13, 'bandpass', 1600, 620, 0.9);
     } else {
       // Whirling steel sawblade / glaive launch + metallic zip
       osc.type = 'square';
@@ -1125,6 +1173,47 @@ class SoundEngine {
       gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + 0.055);
+    });
+  }
+  public playMawSonarPing(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Deep abyssal brass bathysphere sonar ping + shimmering teal overtone
+    [392.0, 587.33, 783.99].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.045;
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.96, start + 0.52);
+      gain.gain.setValueAtTime(idx === 0 ? 0.17 : 0.09, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.56);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.58);
+    });
+  }
+
+  public playShardPickup(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.04) return;
+    this.lastFxTime = now;
+    [783.99, 1046.5, 1318.5].forEach((freq, idx) => {
+      if (!this.ctx || !this.masterGain) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const start = now + idx * 0.025;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.11, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + 0.15);
     });
   }
 }

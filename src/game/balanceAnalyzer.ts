@@ -84,6 +84,19 @@ function getSingleTargetContactFactor(node: CastNode): number {
     factor = factor + (0.96 - factor) * chokeLift;
   }
 
+  // Focus Gimbal tightens spread while Focus Mode is active (~62% boss uptime)
+  if (node.pattern !== 'ring' && node.count > 1 && node.focusSpreadMult > 0 && node.focusSpreadMult < 0.95) {
+    const focusTighten = (1 - node.focusSpreadMult) * 0.62;
+    factor = factor + (0.95 - factor) * focusTighten;
+  }
+
+  // Instant hitscan beam & sky-dropped siren maintain high single-target accuracy
+  if (node.projectileType === 'beam' && node.count <= 1) {
+    factor = Math.max(factor, 0.96);
+  } else if (node.projectileType === 'siren') {
+    factor = Math.max(factor, node.count <= 1 ? 0.94 : 0.88);
+  }
+
   if (node.homing > 0) {
     const turnRad = node.homingMaxTurnRad > 0 ? node.homingMaxTurnRad : node.homing * 0.25;
     const homingLift = Math.min(1, turnRad / (Math.PI * 0.5));
@@ -160,26 +173,110 @@ function chainHasBurnSource(plan: CastPlan): boolean {
   return plan.blocks.some((blk) => nodeHasBurnSource(blk));
 }
 
+function nodeHasSunderSource(node: CastNode): boolean {
+  if (node.sunderDuration > 0 && node.sunderBonusMult > 0) return true;
+  for (const trig of node.triggers) {
+    if (nodeHasSunderSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasSunderSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasSunderSource(blk));
+}
+
+function nodeHasBlastSource(node: CastNode): boolean {
+  if (node.explosionRadius > 0 || node.projectileType === 'siren') return true;
+  for (const trig of node.triggers) {
+    if (nodeHasBlastSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasBlastSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasBlastSource(blk));
+}
+
+function nodeHasCritSource(node: CastNode): boolean {
+  if (node.critChance > 0 || node.focusCritChanceAdd > 0) return true;
+  for (const trig of node.triggers) {
+    if (nodeHasCritSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+interface ExperimentalEvalContext {
+  hasBurnSource: boolean;
+  hasSunderSource: boolean;
+  hasBlastOrCritShatter: boolean;
+  hasFocusPenalty: boolean;
+}
+
 function getDirectHitSignatureMult(
   node: CastNode,
   isSingleTarget: boolean,
-  hasBurnSource: boolean
+  ctx: ExperimentalEvalContext
 ): number {
   let mult = 1.0;
 
-  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
-  if (node.critChance > 0 && node.critMult > 1) {
-    mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
+  // 1 & 2. Precision Deadeye Crit + Focus Gimbal (Focus ONLY) + Anchor Brace (additive conditional damage!)
+  const hasFocusMod = node.focusDamageBonus > 0 || node.focusCritChanceAdd > 0;
+  const stillness = ctx.hasFocusPenalty
+    ? isSingleTarget
+      ? 0.58
+      : 0.46
+    : isSingleTarget
+      ? 0.42
+      : 0.35;
+  const anchorDmgAdd = node.anchorDamageBonus > 0 ? node.anchorDamageBonus * stillness : 0;
+
+  if (hasFocusMod) {
+    const focusUptime = isSingleTarget ? 0.62 : 0.42;
+    const baseCrit =
+      node.critChance > 0 && node.critMult > 1
+        ? 1 + Math.min(0.95, node.critChance) * (node.critMult - 1)
+        : 1;
+    const focusedCritChance = Math.min(0.95, Math.max(0, node.critChance + node.focusCritChanceAdd));
+    const focusedCrit =
+      focusedCritChance > 0 && node.critMult > 1
+        ? 1 + focusedCritChance * (node.critMult - 1)
+        : 1;
+    mult *=
+      (1 - focusUptime) * (1 + anchorDmgAdd) * baseCrit +
+      focusUptime * (1 + node.focusDamageBonus + anchorDmgAdd) * focusedCrit;
+  } else {
+    if (node.critChance > 0 && node.critMult > 1) {
+      mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
+    }
+    if (anchorDmgAdd > 0) {
+      mult *= 1 + anchorDmgAdd;
+    }
   }
 
-  // 3. Incendiary Flare / Thermal Overpressure: bonus direct damage vs Burning / Scorched targets.
-  // Requires an actual burn/scorch/fire-zone source somewhere in the chain.
-  if (node.burningBonusMult > 0 && hasBurnSource) {
+  // 3. Delayed Afterburner (~88% of hits connect post-ignition at +damageBonus; ~12% pre-ignition at 0.85x)
+  if (node.afterburnerDelay > 0 && node.afterburnerDamageBonus > 0) {
+    mult *= 0.88 * (1 + node.afterburnerDamageBonus) + 0.12 * 0.85;
+  }
+
+  // 4. Incendiary Flare / Thermite Jacket / Thermal Overpressure: bonus vs Burning / Scorched targets.
+  if (node.burningBonusMult > 0 && ctx.hasBurnSource) {
     const uptime = isSingleTarget ? 0.85 : 0.55;
     mult *= 1 + node.burningBonusMult * uptime;
   }
 
-  // 4. Arc Spark: Static Overload (+15% direct damage vs lone target with no chain neighbor)
+  // 5. Concussive Rivet: bonus vs Sundered, Armor-Broken, or Staggered targets
+  if (node.concussiveVulnBonus > 0) {
+    const vulnUptime = ctx.hasSunderSource
+      ? isSingleTarget
+        ? 0.82
+        : 0.48
+      : isSingleTarget
+        ? 0.14
+        : 0.06;
+    mult *= 1 + node.concussiveVulnBonus * vulnUptime;
+  }
+
+  // 6. Arc Spark: Static Overload (+15% direct damage vs lone target with no chain neighbor)
   if (isSingleTarget && node.loneBonusMult > 0) {
     mult *= 1 + node.loneBonusMult;
   }
@@ -191,11 +288,16 @@ function evaluateNodeSingleTarget(
   node: CastNode,
   cyclesPerSec: number,
   parentProcScale = 1,
-  hasBurnSource = false
+  ctx: ExperimentalEvalContext = {
+    hasBurnSource: false,
+    hasSunderSource: false,
+    hasBlastOrCritShatter: false,
+    hasFocusPenalty: false,
+  }
 ): SingleTargetEval {
   const contact = getSingleTargetContactFactor(node);
   const directHits = node.count * contact;
-  const sigMult = getDirectHitSignatureMult(node, true, hasBurnSource);
+  const sigMult = getDirectHitSignatureMult(node, true, ctx);
 
   // Base direct impact damage (Flak shrapnel skips directHitEnemyId in engine.ts so it does not double-hit a lone boss)
   let perHitDmg = node.damage * sigMult;
@@ -237,6 +339,45 @@ function evaluateNodeSingleTarget(
       node.wispDamageMult *
       Math.min(0.95, node.critChance) *
       0.85;
+  }
+
+  // 12. Experimental: Rivet-Drill — latches onto target and grinds bore ticks (capped by drillMaxStacks)
+  if (node.drillDuration > 0 && node.drillTickDamageMult > 0) {
+    const maxTicks = Math.max(1, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)));
+    const castsPerSec = Math.max(0.2, cyclesPerSec * parentProcScale * Math.max(1, node.count));
+    const maxConcurrent = Math.max(1, node.drillMaxStacks || 3);
+    const popFraction = Math.max(0, Math.min(0.85, (castsPerSec * node.drillDuration - maxConcurrent) / Math.max(1, castsPerSec * node.drillDuration)));
+    // Latched drills tick for full duration; overflow drills beyond 3 stacks instantly DRILL POP for 1.35x!
+    const boreMult = (1 - popFraction) * (maxTicks * node.drillTickDamageMult) + popFraction * 1.35;
+    perHitDmg += node.damage * sigMult * boreMult;
+  }
+
+  // 13. Experimental: Carbon-Arc Searchlight — wall-reflected beam segment can bank-hit boss at 0.55x
+  if (node.projectileType === 'beam' && node.bounces > 0) {
+    const bankChance = Math.min(0.68, node.bounces * 0.56);
+    perHitDmg += node.damage * sigMult * bankChance * 0.55;
+  }
+
+  // 14. Experimental: Clockwork Escort — excess orbitals beyond cap fling at target for 1.35x damage
+  if (node.projectileType === 'orbital') {
+    const orbitCap = Math.max(2, node.orbitMaxActive || 3);
+    const castsPerSec = Math.max(0.3, cyclesPerSec * parentProcScale * Math.max(1, node.count));
+    // Fraction of casts that evict & fling an escort during a 20s boss fight (vs brief startup fill)
+    const flingUptime = Math.max(0.35, Math.min(0.94, 1 - orbitCap / Math.max(orbitCap + 1, castsPerSec * 16)));
+    perHitDmg = node.damage * sigMult * (flingUptime * 1.35 * 0.88 + 0.12);
+  }
+
+  // 15. Experimental: Propwash Chaff Wave — sweeping boss bullets amplifies damage per cleared shot
+  if (node.projectileType === 'chaff' && node.chaffClearCap > 0 && node.chaffDamagePerClear > 0) {
+    const avgCleared = Math.min(node.chaffClearCap, 1.1);
+    perHitDmg *= 1 + avgCleared * node.chaffDamagePerClear;
+  }
+
+  // 16. Experimental: Brittle Primer — stores Fatigue stacks that shatter on any Crit or Blast
+  if (node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter) {
+    const effectiveCrit = Math.min(0.95, node.critChance + node.focusCritChanceAdd * 0.62);
+    const shatterEff = Math.min(0.92, Math.max(0.52, effectiveCrit * 1.45 + 0.45));
+    perHitDmg += node.damage * sigMult * Math.min(0.45, node.brittleShatterMult * shatterEff);
   }
 
   let damage = directHits * perHitDmg;
@@ -295,7 +436,9 @@ function evaluateNodeSingleTarget(
     node.mineTriggerRadius > 0 ||
     node.vortexRadius > 0 ||
     node.slagSplitCount > 0 ||
-    node.returnApexSec > 0;
+    node.returnApexSec > 0 ||
+    node.projectileType === 'siren' ||
+    node.drillDuration > 0;
   const totalDirectEvents = directHits * (1 + glaiveReturnHits);
   // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
   // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
@@ -305,9 +448,10 @@ function evaluateNodeSingleTarget(
       : node.vortexRadius > 0 && node.vortexDuration > 0
         ? node.vortexDuration
         : 0;
+  const zoneIcdSt = Math.max(0.25, node.zoneTriggerIcdSec ?? 0.45);
   const zoneHitProcsSt =
     zoneDurationSt > 0
-      ? directHits * Math.min(2.2, (zoneDurationSt / 0.45) * 0.22 * 0.82)
+      ? directHits * Math.min(2.6, (zoneDurationSt / zoneIcdSt) * 0.22 * 0.82)
       : 0;
 
   for (const trig of node.triggers) {
@@ -329,14 +473,18 @@ function evaluateNodeSingleTarget(
       } else {
         // Mid-flight projectile: only shots that stay alive >= pulseInterval emit mid-flight pulses
         const effectiveFlight =
-          node.returnApexSec > 0 || node.bounces > 0
-            ? node.lifetime * 0.82
-            : node.mineTriggerRadius > 0
-              ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-              : Math.min(
-                  node.lifetime,
-                  (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                );
+          node.projectileType === 'orbital'
+            ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count)))
+            : node.drillDuration > 0
+              ? Math.min(node.lifetime, node.drillDuration + 0.35)
+              : node.returnApexSec > 0 || node.bounces > 0
+                ? node.lifetime * 0.82
+                : node.mineTriggerRadius > 0
+                  ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                  : Math.min(
+                      node.lifetime,
+                      (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                    );
         expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
       }
       const align =
@@ -392,7 +540,7 @@ function evaluateNodeSingleTarget(
         trig.payload,
         cyclesPerSec,
         parentProcScale * procCount,
-        hasBurnSource
+        ctx
       );
       damage += procCount * child.damagePerCast;
       projectiles += procCount * child.projectilesPerCast;
@@ -425,27 +573,50 @@ function evaluateNodeSwarm(
   node: CastNode,
   cyclesPerSec: number,
   parentProcScale = 1,
-  hasBurnSource = false,
+  ctx: ExperimentalEvalContext = {
+    hasBurnSource: false,
+    hasSunderSource: false,
+    hasBlastOrCritShatter: false,
+    hasFocusPenalty: false,
+  },
   swarmAvgEnemyHp: number = BENCHMARK_HP.swarmAvgEnemy
 ): SwarmEval {
   const contact = getSwarmContactFactor(node);
   const contactedRounds = node.count * contact;
-  const sigMult = getDirectHitSignatureMult(node, false, hasBurnSource);
+  const sigMult = getDirectHitSignatureMult(node, false, ctx);
 
-  // Pierce hits additional lined-up cats inside a 5-cat formation
-  const pierceTargets = Math.min(
-    BENCHMARK_HP.swarmPackSize,
-    1 + node.pierce * 0.55
-  );
+  // Pierce hits additional lined-up cats inside a 5-cat formation.
+  // Special spatial geometry for experimental wide/instant archetypes:
+  //  - beam: narrow vertical ray hits ~1.05 column cats + angled wall bounce sweeps
+  //  - chaff: wide crescent sweeps ~1.9-2.2 cats across lanes (bounded by range)
+  //  - bolas: rotating steel-wire span adds extra adjacent cleave
+  let pierceTargets: number;
+  if (node.projectileType === 'beam') {
+    const widthScale = Math.max(0.85, Math.min(1.45, (node.beamWidth || 15) / 15));
+    const bounceCleave = Math.min(2, node.bounces) * 0.85;
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, (1.15 + bounceCleave) * widthScale);
+  } else if (node.projectileType === 'chaff') {
+    const widthBonus = Math.max(0.9, Math.min(1.4, (node.radius || 24) / 24));
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, (1.35 + Math.min(4, node.pierce) * 0.15) * widthBonus);
+  } else {
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
+  }
 
-  // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Flak 0.62x; Napalm/Mortar 0.48x)
+  // Cable-Cutter Bolas rotating wire width widens swarm cleave proportionally with AoE/span
+  if (node.bolaHalfSpan > 0) {
+    const wireExtra = Math.min(0.55, Math.max(0, (node.bolaHalfSpan - 26) / 38));
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra);
+  }
+
+  // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Siren 0.72x; Flak 0.62x; Napalm/Mortar 0.48x)
   const isFlak = node.projectileType === 'flak';
   const isMine = node.projectileType === 'mine';
+  const isSiren = node.projectileType === 'siren';
   const ovpSplashMult =
-    hasBurnSource && node.burningBonusMult > 0 && node.explosionRadius > 0
+    ctx.hasBurnSource && node.burningBonusMult > 0 && node.explosionRadius > 0
       ? 1 + node.burningBonusMult * 0.35
       : 1;
-  const splashScale = (isMine ? 0.85 : isFlak ? 0.62 : 0.48) * ovpSplashMult;
+  const splashScale = (isMine ? 0.85 : isSiren ? 0.72 : isFlak ? 0.62 : 0.48) * ovpSplashMult;
   const splashExtraTargets =
     node.explosionRadius > 0
       ? Math.min(2.2, Math.max(0.15, (node.explosionRadius - 22) / 68))
@@ -512,6 +683,40 @@ function evaluateNodeSwarm(
   const boneWispBonus =
     wispProcRate > 0 ? node.wispCount * node.wispDamageMult * wispProcRate * 0.88 : 0;
 
+  // Static Coil: adds non-triggering static chain arcs on direct hits in Swarms
+  if (node.staticChainJumps > 0 && node.staticChainDamageMult > 0) {
+    let staticSum = 0;
+    let fall = node.staticChainDamageMult;
+    for (let j = 0; j < node.staticChainJumps; j += 1) {
+      staticSum += fall;
+      fall *= 0.8;
+    }
+    arcChainMult += staticSum * 0.82;
+  }
+
+  // Rivet-Drill swarm latch ticks (shorter average dwell than bosses due to swarm TTK)
+  const drillSwarmBonus =
+    node.drillDuration > 0 && node.drillTickDamageMult > 0
+      ? Math.min(3.2, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)) * 0.85) *
+        node.drillTickDamageMult *
+        sigMult
+      : 0;
+
+  // Propwash Chaff cleared-bullet boost in Swarm
+  const chaffSwarmMult =
+    node.projectileType === 'chaff' && node.chaffClearCap > 0 && node.chaffDamagePerClear > 0
+      ? 1 + Math.min(node.chaffClearCap, 0.85) * node.chaffDamagePerClear
+      : 1;
+
+  // Clockwork Escort: flung gears + close-range orbiting cleave in Swarm
+  const orbitalSwarmMult = node.projectileType === 'orbital' ? 1.18 : 1;
+
+  // Brittle Primer swarm shatter EV (partial stacks before quick swarm kills)
+  const brittleSwarmBonus =
+    node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter
+      ? sigMult * Math.min(0.24, node.brittleShatterMult * 0.42)
+      : 0;
+
   // Piercing canisters/mortars detonate ONCE at final impact or fuse end (ordnanceCombat.ts),
   // so radial splash adds extra targets once rather than multiplying every pierced hit.
   const directAndSplashTargets =
@@ -521,12 +726,20 @@ function evaluateNodeSwarm(
 
   const damagePerContactedRound =
     node.damage *
-    (sigMult * directAndSplashTargets * arcChainMult * bounceSwarmMult * glaiveSwarmMult +
+    (sigMult *
+      directAndSplashTargets *
+      arcChainMult *
+      bounceSwarmMult *
+      glaiveSwarmMult *
+      chaffSwarmMult *
+      orbitalSwarmMult +
       shrapnelBonus +
       slagEmberBonus +
       boneWispBonus +
       flareSwarmBurnMult +
-      forkSwarmBonus);
+      forkSwarmBonus +
+      drillSwarmBonus +
+      brittleSwarmBonus);
 
   let damage = contactedRounds * damagePerContactedRound;
   let projectiles = node.count;
@@ -543,8 +756,13 @@ function evaluateNodeSwarm(
     );
     const activeZones = node.count * contact * parentProcScale * cyclesPerSec * node.zoneDuration;
     if (activeZones > 0) {
+      // Static Coil electrifies Napalm fire pools (0.50s ICD static jumps across burning swarm cats)
+      const staticZoneAmp =
+        node.staticChainJumps > 0 && node.staticChainDamageMult > 0
+          ? 1 + Math.min(0.65, node.staticChainJumps * node.staticChainDamageMult * 0.35)
+          : 1;
       napalmSwarmDpsEntries.push({
-        dps: node.damage * node.zoneDpsMult * ovpZoneMult,
+        dps: node.damage * node.zoneDpsMult * ovpZoneMult * staticZoneAmp,
         expectedCoveredCats: spreadCoverage,
         activeZones,
       });
@@ -564,8 +782,13 @@ function evaluateNodeSwarm(
       node.count * contact * parentProcScale * cyclesPerSec * node.vortexDuration
     );
     if (activeZones > 0) {
+      // Static Coil electrifies Magneto-Snare gravity wells (pulled cats stay inside 130px arc range!)
+      const staticVortexAmp =
+        node.staticChainJumps > 0 && node.staticChainDamageMult > 0
+          ? 1 + Math.min(0.75, node.staticChainJumps * node.staticChainDamageMult * 0.42)
+          : 1;
       vortexSwarmDpsEntries.push({
-        dps: node.damage * node.vortexDpsMult,
+        dps: node.damage * node.vortexDpsMult * staticVortexAmp,
         expectedCoveredCats: spreadCoverage,
         activeZones,
       });
@@ -578,7 +801,9 @@ function evaluateNodeSwarm(
     node.mineTriggerRadius > 0 ||
     node.vortexRadius > 0 ||
     node.slagSplitCount > 0 ||
-    node.returnApexSec > 0;
+    node.returnApexSec > 0 ||
+    node.projectileType === 'siren' ||
+    node.drillDuration > 0;
   const hitEvents = contactedRounds * pierceTargets * (1 + glaiveReturnFactor);
   const zoneDurationSw =
     node.zoneRadius > 0 && node.zoneDuration > 0
@@ -586,9 +811,10 @@ function evaluateNodeSwarm(
       : node.vortexRadius > 0 && node.vortexDuration > 0
         ? node.vortexDuration
         : 0;
+  const zoneIcdSw = Math.max(0.25, node.zoneTriggerIcdSec ?? 0.45);
   const zoneHitProcsSw =
     zoneDurationSw > 0
-      ? contactedRounds * Math.min(2.8, (zoneDurationSw / 0.45) * 0.22 * 1.15)
+      ? contactedRounds * Math.min(3.4, (zoneDurationSw / zoneIcdSw) * 0.22 * 1.15)
       : 0;
 
   for (const trig of node.triggers) {
@@ -609,14 +835,21 @@ function evaluateNodeSwarm(
           : Math.min(
               maxPulses,
               Math.floor(
-                (node.returnApexSec > 0 || node.bounces > 0
-                  ? node.lifetime * 0.85
-                  : node.mineTriggerRadius > 0
-                    ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                    : Math.min(
-                        node.lifetime,
-                        (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                      )) / Math.max(0.2, pulseInterval)
+                (node.projectileType === 'orbital'
+                  ? Math.min(
+                      node.lifetime,
+                      (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count))
+                    )
+                  : node.drillDuration > 0
+                    ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                    : node.returnApexSec > 0 || node.bounces > 0
+                      ? node.lifetime * 0.85
+                      : node.mineTriggerRadius > 0
+                        ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                        : Math.min(
+                            node.lifetime,
+                            (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                          )) / Math.max(0.2, pulseInterval)
               )
             );
       procCount = node.count * expectedPulses;
@@ -656,7 +889,7 @@ function evaluateNodeSwarm(
         trig.payload,
         cyclesPerSec,
         parentProcScale * procCount,
-        hasBurnSource,
+        ctx,
         swarmAvgEnemyHp
       );
       damage += procCount * child.damagePerCast;
@@ -809,10 +1042,23 @@ export function evaluateCastPlan(
             3
         );
   const blockCount = Math.max(1, plan.blocks.length);
-  const fullCycleDuration = Math.max(
+  const hasFocusPenalty = (plan.focusMoveSpeedMult ?? 1) < 0.99;
+  const hasAnchorRate = plan.blocks.some((b) => (b.anchorAttackSpeedBonus ?? 0) > 0);
+  let fullCycleDuration = Math.max(
     0.05,
     plan.totalCycleDuration > 0 ? plan.totalCycleDuration : plan.fireInterval * blockCount
   );
+  if (hasAnchorRate && plan.blocks.length > 0) {
+    const avgStillness = hasFocusPenalty ? 0.55 : 0.4;
+    let adjustedDur = 0;
+    for (let bi = 0; bi < plan.blocks.length; bi += 1) {
+      const b = plan.blocks[bi];
+      const wrapped = bi === plan.blocks.length - 1;
+      const scale = 1 + (b.anchorAttackSpeedBonus ?? 0) * avgStillness;
+      adjustedDur += Math.max(0.06, b.castInterval / scale + (wrapped ? plan.cycleResetDelay : 0));
+    }
+    fullCycleDuration = Math.max(0.05, adjustedDur);
+  }
   const cyclesPerSec = 1 / fullCycleDuration;
 
   let stDamagePerCycle = 0;
@@ -830,9 +1076,15 @@ export function evaluateCastPlan(
   const allSwarmNapalmZones: SwarmEval['napalmSwarmDpsEntries'] = [];
   const allSwarmVortexZones: SwarmEval['vortexSwarmDpsEntries'] = [];
 
-  const hasBurnSource = chainHasBurnSource(plan);
+  const evalCtx: ExperimentalEvalContext = {
+    hasBurnSource: chainHasBurnSource(plan),
+    hasSunderSource: chainHasSunderSource(plan),
+    hasBlastOrCritShatter:
+      chainHasBlastSource(plan) || plan.blocks.some((blk) => nodeHasCritSource(blk)),
+    hasFocusPenalty,
+  };
   for (const blk of plan.blocks) {
-    const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1, hasBurnSource);
+    const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1, evalCtx);
     stDamagePerCycle += st.damagePerCast;
     stProjPerCycle += st.projectilesPerCast;
     if (st.maxIgniteDps > maxSingleIgniteDps) {
@@ -847,7 +1099,7 @@ export function evaluateCastPlan(
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
     allSingleVortexZones.push(...st.vortexZoneDpsEntries);
 
-    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1, hasBurnSource, swarmAvgEnemyHp);
+    const sw = evaluateNodeSwarm(blk, cyclesPerSec, 1, evalCtx, swarmAvgEnemyHp);
     swarmDamagePerCycle += sw.damagePerCast;
     swarmProjPerCycle += sw.projectilesPerCast;
     if (sw.maxScorchedBonus > maxSwarmScorchedBonus) {
@@ -1085,11 +1337,18 @@ export function evaluateArmoredTargetTtk(
   // Estimate damage-weighted Armor Bonus multiplier across all nodes in the cast chain
   let weightSum = 0;
   let weightedBonusSum = 0;
+  let weightedConcussiveSum = 0;
   const visitNode = (node: CastNode, scale: number) => {
     const nodeWeight = Math.max(1, node.damage * node.count * scale);
-    const nodeArmorBonus = 1 + Math.min(3, Math.max(0, node.pierce)) * 0.2 + Math.max(0, node.armorShredMult);
+    const focusShred = Math.max(0, node.focusArmorShredAdd ?? 0) * 0.62;
+    const nodeArmorBonus =
+      1 +
+      Math.min(3, Math.max(0, node.pierce)) * 0.2 +
+      Math.max(0, node.armorShredMult) +
+      focusShred;
     weightSum += nodeWeight;
     weightedBonusSum += nodeWeight * nodeArmorBonus;
+    weightedConcussiveSum += nodeWeight * Math.max(0, node.concussiveVulnBonus ?? 0);
     for (const trig of node.triggers) {
       if (trig.event !== 'onKill') {
         visitNode(trig.payload, scale * Math.max(0.4, node.count * 0.75));
@@ -1100,6 +1359,7 @@ export function evaluateArmoredTargetTtk(
     visitNode(blk, 1);
   }
   const weightedArmorBonusMult = weightSum > 0 ? weightedBonusSum / weightSum : 1;
+  const weightedConcussiveBonus = weightSum > 0 ? weightedConcussiveSum / weightSum : 0;
 
   if (targetArmor <= 0) {
     const ttk = targetHp / baseDps;
@@ -1113,12 +1373,12 @@ export function evaluateArmoredTargetTtk(
     };
   }
 
-  // Phase 1: Armor intact — all hits pass through ENEMY_ARMOR_INTACT_DR, piercing deals bonus armor damage
+  // Phase 1: Armor intact — all hits pass through ENEMY_ARMOR_INTACT_DR, piercing/shred deals bonus armor damage
   const armorDps = baseDps * (1 - ENEMY_ARMOR_INTACT_DR) * weightedArmorBonusMult;
   const armorBreakSec = targetArmor / Math.max(1, armorDps);
 
-  // Phase 2: Armor shattered — brief ENEMY_ARMOR_BROKEN_DURATION window at +ENEMY_ARMOR_BROKEN_VULN
-  const brokenDps = baseDps * (1 + ENEMY_ARMOR_BROKEN_VULN);
+  // Phase 2: Armor shattered — brief ENEMY_ARMOR_BROKEN_DURATION window at +ENEMY_ARMOR_BROKEN_VULN (+ Concussive Rivet punish!)
+  const brokenDps = baseDps * (1 + ENEMY_ARMOR_BROKEN_VULN) * (1 + weightedConcussiveBonus);
   const maxWindowDmg = brokenDps * ENEMY_ARMOR_BROKEN_DURATION;
   let hpTimeSec: number;
   if (targetHp <= maxWindowDmg) {

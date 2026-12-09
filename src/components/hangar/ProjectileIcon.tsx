@@ -19,6 +19,12 @@ const FRAME_STYLES: Record<ProjectileArchetype, string> = {
   vortex: 'bg-[#0E1C2B] border-cyan-400/50',
   mortar: 'bg-[#221510] border-orange-500/50',
   soul_lance: 'bg-[#24131B] border-rose-400/50',
+  drill: 'bg-[#201912] border-amber-400/50',
+  bolas: 'bg-[#151D26] border-slate-300/50',
+  beam: 'bg-[#232011] border-yellow-200/55',
+  orbital: 'bg-[#1D1B14] border-[#F5B041]/55',
+  siren: 'bg-[#251513] border-orange-400/55',
+  chaff: 'bg-[#12211C] border-emerald-400/50',
 };
 
 function renderProjectileGlyph(type: ProjectileArchetype) {
@@ -375,6 +381,110 @@ function renderProjectileGlyph(type: ProjectileArchetype) {
             <path d="M12.2 0 L1.5 -1.4 L-8.6 0 L1.5 1.4 Z" fill="#FFFFFF" />
           </g>
         </>
+      );
+
+    case 'drill':
+      return (
+        <g transform="translate(16 16) rotate(-45)">
+          {/* Spiral brass boring auger */}
+          <path
+            d="M12 0 L-5 -5.4 L-8.5 -3.6 L-8.5 3.6 L-5 5.4 Z"
+            fill="#D97706"
+            stroke="#FEF3C7"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M-3 -4.6 L1 -2.8 M0.5 -3.4 L4.5 -1.8 M4 -2.2 L7.5 -0.9 M-3 4.6 L1 2.8 M0.5 3.4 L4.5 1.8"
+            stroke="#451A03"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <polygon points="12.5,0 6.8,-2.2 6.8,2.2" fill="#F8FAFC" />
+        </g>
+      );
+
+    case 'bolas':
+      return (
+        <g transform="translate(16 16)">
+          {/* Taut steel cutter wire */}
+          <line x1="-9.5" y1="8" x2="9.5" y2="-8" stroke="#E2E8F0" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1="-9.5" y1="8" x2="9.5" y2="-8" stroke="#38BDF8" strokeWidth="0.9" strokeLinecap="round" />
+          {/* Twin spinning brass weights */}
+          <circle cx="-9.5" cy="8" r="4.2" fill="#D4A048" stroke="#FEF3C7" strokeWidth="1" />
+          <circle cx="9.5" cy="-8" r="4.2" fill="#D4A048" stroke="#FEF3C7" strokeWidth="1" />
+          <circle cx="-9.5" cy="8" r="1.4" fill="#0F172A" />
+          <circle cx="9.5" cy="-8" r="1.4" fill="#0F172A" />
+        </g>
+      );
+
+    case 'beam':
+      return (
+        <g>
+          {/* Carbon-arc searchlight outer glare & razor beam */}
+          <line x1="5" y1="27" x2="27" y2="5" stroke="#F59E0B" strokeWidth="6.5" strokeLinecap="round" opacity="0.45" />
+          <line x1="5" y1="27" x2="27" y2="5" stroke="#FEF08A" strokeWidth="3.2" strokeLinecap="round" />
+          <line x1="5" y1="27" x2="27" y2="5" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="8" cy="24" r="3.4" fill="#D4A048" stroke="#FFFBEB" strokeWidth="1" />
+          <polygon points="26,2.5 27.2,5.8 30.5,7 27.2,8.2 26,11.5 24.8,8.2 21.5,7 24.8,5.8" fill="#FFFFFF" />
+        </g>
+      );
+
+    case 'orbital':
+      return (
+        <g transform="translate(16 16)">
+          <circle cx="0" cy="0" r="10.2" fill="none" stroke="#F5B041" strokeWidth="1.2" strokeDasharray="3 2.5" opacity="0.7" />
+          {/* Clockwork flywheel escort gear */}
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <rect
+              key={deg}
+              x="-1.3"
+              y="-8.4"
+              width="2.6"
+              height="3.2"
+              rx="0.6"
+              fill="#D4A048"
+              transform={`rotate(${deg})`}
+            />
+          ))}
+          <circle cx="0" cy="0" r="6" fill="#334155" stroke="#FEF3C7" strokeWidth="1.2" />
+          <circle cx="0" cy="0" r="2.4" fill="#FDE047" />
+        </g>
+      );
+
+    case 'siren':
+      return (
+        <g>
+          {/* Target crosshair reticle */}
+          <circle cx="16" cy="21" r="7.2" fill="none" stroke="#FB923C" strokeWidth="1.4" strokeDasharray="3 2" />
+          <path d="M16 12 V29 M7 21 H25" stroke="#F5B041" strokeWidth="1.1" opacity="0.8" />
+          {/* Falling whistling brass bomb */}
+          <path
+            d="M16 19 C13 15, 13 9, 16 4 C19 9, 19 15, 16 19 Z"
+            fill="#F97316"
+            stroke="#FEF3C7"
+            strokeWidth="1"
+          />
+          <path d="M13 7 L11 4.5 H21 L19 7 Z" fill="#D4A048" />
+          <circle cx="16" cy="21" r="2.1" fill="#FEF08A" />
+        </g>
+      );
+
+    case 'chaff':
+      return (
+        <g transform="translate(16 16) rotate(-35)">
+          {/* Wide brass-emerald propwash crescent wave */}
+          <path
+            d="M-4 -11.5 Q9.5 -7 10.5 0 Q9.5 7 -4 11.5 Q3 5 3 0 Q3 -5 -4 -11.5 Z"
+            fill="#34D399"
+            stroke="#FEF3C7"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          <circle cx="-5.5" cy="-4.5" r="1.4" fill="#FDE047" />
+          <circle cx="-7.5" cy="0.5" r="1.6" fill="#A7F3D0" />
+          <circle cx="-5.5" cy="5.5" r="1.4" fill="#FDE047" />
+        </g>
       );
   }
 }

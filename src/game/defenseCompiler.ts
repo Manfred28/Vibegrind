@@ -5,6 +5,7 @@ import {
 import {
   CellSynergyStatus,
   CompiledDefenseProfile,
+  CompiledMawBonuses,
   DefenseGridState,
   DefensiveRelicItem,
   PowerCubeItem,
@@ -76,6 +77,9 @@ export type EnemyAttackKind =
   | 'vault_coin'
   | 'vault_bullion'
   | 'vault_seal'
+  | 'maw_lantern_orb'
+  | 'maw_jaw_fang'
+  | 'maw_heavy'
   | 'body_collision';
 
 export interface EnemyAttackSpec {
@@ -311,6 +315,24 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   vault_seal: {
     baseDamage: 30,
     baseAccuracy: 395,
+    isHeavy: true,
+    isBoss: true,
+  },
+  maw_lantern_orb: {
+    baseDamage: 18,
+    baseAccuracy: 385,
+    isHeavy: false,
+    isBoss: true,
+  },
+  maw_jaw_fang: {
+    baseDamage: 24,
+    baseAccuracy: 405,
+    isHeavy: false,
+    isBoss: true,
+  },
+  maw_heavy: {
+    baseDamage: 33,
+    baseAccuracy: 410,
     isHeavy: true,
     isBoss: true,
   },
@@ -720,7 +742,8 @@ function evaluateSingleCubeSynergy(
  */
 export function compileDefenseProfile(
   grid: DefenseGridState,
-  relicSlots: Array<DefensiveRelicItem | null>
+  relicSlots: Array<DefensiveRelicItem | null>,
+  mawBonuses?: CompiledMawBonuses
 ): CompiledDefenseProfile {
   const rows = Math.max(1, grid.rows);
   const cols = Math.max(1, grid.cols);
@@ -749,7 +772,8 @@ export function compileDefenseProfile(
   const hasCoreMantle = relicSet.has('obsidian_core_mantle');
   const hasCrimsonSoulShard = relicSet.has('crimson_soul_shard');
 
-  const synScale = hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0;
+  const mawSynMult = mawBonuses?.synergyPotencyMult ?? 1.0;
+  const synScale = (hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0) * mawSynMult;
 
   const cellMultipliers = new Array<number>(totalCells).fill(1);
   const cellSynergies: CellSynergyStatus[] = Array.from({ length: totalCells }, (_, idx) => ({
@@ -875,6 +899,21 @@ export function compileDefenseProfile(
     if (!hasDreadnought) {
       shield += convertedHull * 2.2;
       esRechargeRateMult += 0.2;
+    }
+  }
+
+  // Apply Maw Airframe Bulkhead Refit bonuses (strictly preserving <100% PoE armor/evasion caps)
+  if (mawBonuses) {
+    if (mawBonuses.hullArmorMult > 1) {
+      hull *= mawBonuses.hullArmorMult;
+      armor *= mawBonuses.hullArmorMult;
+    }
+    if (mawBonuses.shieldEvasionMult > 1) {
+      shield *= mawBonuses.shieldEvasionMult;
+      evasion *= mawBonuses.shieldEvasionMult;
+    }
+    if (mawBonuses.esDelayDelta < 0) {
+      esRechargeDelay += mawBonuses.esDelayDelta;
     }
   }
 

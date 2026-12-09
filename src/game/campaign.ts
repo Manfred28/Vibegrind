@@ -2,6 +2,7 @@ import {
   ALL_MODULE_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
+  EXPERIMENTAL_MODULE_ARCHETYPES,
   MODULE_BLUEPRINTS,
 } from './catalog';
 import {
@@ -21,6 +22,7 @@ import {
   getActLevelRange,
   getStageAreaLevel,
 } from './progression';
+import { getMawAreaLevel, isMawBossDepth } from './mawUpgrades';
 import {
   DefenseGridState,
   DefensiveRelicItem,
@@ -46,8 +48,9 @@ export interface StageConfig {
     | 'cinder_caverns'
     | 'molten_core'
     | 'ashen_sanctum'
-    | 'endless_dark';
-  /** Stepped Area Level (Campaign Acts 1–4: Lv 1–40; Endless Dark: Lv 41–90). */
+    | 'endless_dark'
+    | 'final_maw';
+  /** Stepped Area Level (Campaign Acts 1–4: Lv 1–40; Endless Dark: Lv 41–90; Final Maw: Lv 90+). */
   areaLevel: number;
   isBossStage: boolean;
   /** Number of combat waves before the finale wave (sub-stage: 2–3, boss stage: 3). */
@@ -63,9 +66,10 @@ export interface StageConfig {
     | 'boss_ignis'
     | 'boss_purrdition'
     | 'boss_nyx_void'
+    | 'boss_maw_leviathan'
   >;
   emphasisLabel: string;
-  /** Finale threat kind (amplified mob for sub-stages, Act/Void Boss for boss stages). */
+  /** Finale threat kind (amplified mob for sub-stages, Act/Void/Maw Boss for boss stages). */
   finaleEnemyKind: Exclude<EnemyArchetypeKind, 'treasure_cat'>;
   finaleName: string;
   dropBias: DropBias;
@@ -84,6 +88,9 @@ export interface StageConfig {
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
   /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses. */
   isTier2Boss?: boolean;
+  /** True during a Final Maw infinite descent sortie. */
+  isFinalMaw?: boolean;
+  mawDepth?: number;
   /** Act pools represented by this stage's fixed Tier-2 guest pack (empty for Depths 1–14). */
   tier2PoolActs?: number[];
   /** Deterministic Tier-2 guest pack fixed to this Endless Dark map (Depth 15+). */
@@ -96,6 +103,7 @@ export interface StageConfig {
       | 'boss_ignis'
       | 'boss_purrdition'
       | 'boss_nyx_void'
+      | 'boss_maw_leviathan'
       | 'void_sphynx'
       | 'void_maine_coon'
       | 'void_tuxedo'
@@ -106,7 +114,7 @@ export interface StageConfig {
   /** Human-readable name for the fixed Tier-2 guest pack on this map (Depth 15+). */
   tier2PackLabel?: string;
   /** Reserved seam for future endgame activities (e.g. Session 7 Bounties). */
-  activityTag?: 'bounty' | null;
+  activityTag?: 'bounty' | 'final_maw' | null;
 }
 
 export interface ActUnlockSummary {
@@ -190,12 +198,20 @@ const ACT_3_SET = new Set([
   ...ACT_3_NEW_UNLOCKS.multicasts,
 ]);
 
-export function getUnlockedModuleIdsForAct(actNumber: number): string[] {
+export function getUnlockedModuleIdsForAct(
+  actNumber: number,
+  includeExperimental = false
+): string[] {
   const act = Math.max(1, Math.floor(actNumber));
-  if (act === 1) return Array.from(ACT_1_SET);
-  if (act === 2) return Array.from(ACT_2_SET);
-  if (act === 3) return Array.from(ACT_3_SET);
-  return [...ALL_MODULE_ARCHETYPES];
+  const base =
+    act === 1
+      ? Array.from(ACT_1_SET)
+      : act === 2
+        ? Array.from(ACT_2_SET)
+        : act === 3
+          ? Array.from(ACT_3_SET)
+          : [...ALL_MODULE_ARCHETYPES];
+  return includeExperimental ? [...base, ...EXPERIMENTAL_MODULE_ARCHETYPES] : base;
 }
 
 export function getActUnlockSummary(actNumber: number): ActUnlockSummary {
@@ -1296,7 +1312,74 @@ export function getStageConfig(actNumber: number, stageIndex: 1 | 2 | 3 | 4): St
   return act.stages[stageIndex - 1];
 }
 
+/**
+ * Builds a StageConfig for a specific Final Maw infinite descent depth (M-1, M-2, ...).
+ * Regular depths run 2 brisk Shard-harvest waves; every 5th depth pits Barnaby against
+ * Leviathan-Cat Charybdis for Boss-Only Chase Drops.
+ */
+export function buildFinalMawStageConfig(depth: number): StageConfig {
+  const safeDepth = Math.max(1, Math.floor(depth));
+  const areaLevel = getMawAreaLevel(safeDepth);
+  const isBoss = isMawBossDepth(safeDepth);
+  const rotation: Array<{
+    kind: 'eldritch_mawcat' | 'void_maine_coon' | 'eldritch_ocular' | 'void_sphynx' | 'void_tuxedo';
+    label: string;
+    title: string;
+  }> = [
+    { kind: 'eldritch_mawcat', label: 'Abyssal Maw-Lynxes', title: 'Trench Maw-Archon' },
+    { kind: 'eldritch_ocular', label: 'Ocular Rift-Siamese', title: 'Abyssal Rift-Seer' },
+    { kind: 'void_maine_coon', label: 'Abyssal Maine Coons', title: 'Hadal Dread-Mane' },
+    { kind: 'void_sphynx', label: 'Void-Walker Sphynxes', title: 'Benthic Phase-Stalker' },
+    { kind: 'void_tuxedo', label: 'Eclipse Tuxedo Duelists', title: 'Trench Monocle Ace' },
+  ];
+  const pick = rotation[(safeDepth - 1) % rotation.length];
+  const tier2Pack = STRATUM_4_5_T2_PACKS[(safeDepth - 1) % STRATUM_4_5_T2_PACKS.length];
+
+  return {
+    id: `maw-${safeDepth}`,
+    actNumber: 10,
+    stageIndex: isBoss ? 4 : (((safeDepth - 1) % 3) + 1 as 1 | 2 | 3),
+    code: `M-${safeDepth}`,
+    name: isBoss ? `Charybdis Trench · M-${safeDepth}` : `Abyssal Descent · M-${safeDepth}`,
+    subtitle: isBoss
+      ? 'Leviathan-Cat Charybdis · Boss-Only Chase Drops & 5× Shard Jackpot'
+      : `2 Abyssal Shard Waves · Zero Gear Clutter · Lv ${areaLevel}`,
+    biomeId: 'final_maw',
+    areaLevel,
+    isBossStage: isBoss,
+    preFinaleWaves: isBoss ? 1 : 2,
+    totalWaves: 2,
+    emphasisEnemyKind: isBoss ? undefined : pick.kind,
+    emphasisLabel: isBoss ? 'Abyssal Vanguard' : pick.label,
+    finaleEnemyKind: isBoss ? 'boss_maw_leviathan' : pick.kind,
+    finaleName: isBoss
+      ? `Leviathan-Cat Charybdis · M-${safeDepth}`
+      : `${pick.title} · M-${safeDepth}`,
+    dropBias: 'boss',
+    dropBiasLabel: isBoss ? 'Maw Boss Chase' : 'Abyssal Shards',
+    dropBiasDetail: isBoss
+      ? 'Guaranteed Craft Orb(s), Specialized Weapon Chassis chance & 5× Shards'
+      : 'Pure Abyssal Shard harvest (zero gear clutter)',
+    finalePlusOneChance: 1.0,
+    finaleChaseBonusMin: 2,
+    finaleChaseBonusMax: 6,
+    isEndlessDark: true,
+    isFinalMaw: true,
+    mawDepth: safeDepth,
+    endlessDepth: 50,
+    darkStratum: 5,
+    tier2PoolActs: [1, 2, 3, 4],
+    tier2PackKinds: [...tier2Pack.kinds],
+    tier2PackLabel: tier2Pack.label,
+    activityTag: 'final_maw',
+  };
+}
+
 export function getStageById(stageId: string): StageConfig {
+  const mawMatch = /^maw-(\d+)$/.exec(stageId);
+  if (mawMatch) {
+    return buildFinalMawStageConfig(Math.max(1, parseInt(mawMatch[1], 10)));
+  }
   const darkMatch = /^dark-(\d+)$/.exec(stageId);
   if (darkMatch) {
     const depth = Math.max(

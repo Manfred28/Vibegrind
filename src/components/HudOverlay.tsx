@@ -1,4 +1,5 @@
-import { Crosshair, Lock, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { ArrowDownCircle, Compass, Crosshair, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
   CastPlan,
   HudSnapshot,
@@ -45,6 +46,8 @@ interface HudOverlayProps {
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
+  onContinueMawDeeper?: () => void;
+  onExtractFromMaw?: () => void;
 }
 
 export function HudOverlay({
@@ -77,6 +80,8 @@ export function HudOverlay({
   onDismissChatter,
   onSandboxJumpPhase,
   onSandboxRestart,
+  onContinueMawDeeper,
+  onExtractFromMaw,
 }: HudOverlayProps) {
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
@@ -197,12 +202,26 @@ export function HudOverlay({
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
             <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono-tabular leading-none mb-1">
               <span className="text-[#F4EFE6] font-semibold truncate">
-                {hud.stageLabel.split(' ')[0]} · Lv{hud.waveEnemyLevel}
+                {hud.mawInfo
+                  ? `MAW M-${hud.mawInfo.depth} · Lv${hud.mawInfo.areaLevel}`
+                  : `${hud.stageLabel.split(' ')[0]} · Lv${hud.waveEnemyLevel}`}
               </span>
               <span className="text-[#CBD5E1] shrink-0">
                 W{hud.wave}/{hud.totalWaves} · {hud.enemiesRemaining}
               </span>
             </div>
+            {hud.mawInfo && (
+              <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none mb-1 text-teal-200">
+                <span>+{hud.mawInfo.shardsThisRun.toLocaleString()} Shards</span>
+                <span className="text-[#F5C563]">
+                  {hud.mawInfo.tauntTier > 0
+                    ? MAW_TAUNT_TIERS[hud.mawInfo.tauntTier].label
+                    : hud.mawInfo.isBossDepth
+                      ? 'Boss Floor'
+                      : `${getMawShardDepthMultiplier(hud.mawInfo.depth).toFixed(1)}×`}
+                </span>
+              </div>
+            )}
 
             {/* Inline Energy Shield Bar (when Max ES > 0) */}
             {hud.maxShield > 0 && (
@@ -424,7 +443,9 @@ export function HudOverlay({
                             ? 'Craft Orb'
                             : t.kind === 'warrant'
                               ? 'Warrant'
-                              : 'Module'}
+                              : t.kind === 'shard'
+                                ? 'Shards'
+                                : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
@@ -522,6 +543,78 @@ export function HudOverlay({
           )}
         </div>
       </div>
+
+      {/* Post-Charybdis Final Maw Boss Decision Overlay */}
+      {hud.mawInfo?.awaitingBossDecision && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/72 p-4">
+          <div className="w-full max-w-[490px] rounded-2xl bg-[#0A121D]/96 border-2 border-teal-400/65 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.88)] space-y-4">
+            <div className="space-y-1">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                The Final Maw · Depth M-{hud.mawInfo.depth} Cleared
+              </div>
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2]">
+                Leviathan-Cat Charybdis Defeated
+              </h3>
+              <p className="text-xs text-[#B6C7D8] leading-snug">
+                All Abyssal Shards and Boss Chase Spoils from this floor are banked permanently. Press deeper for steeper Shard multipliers, or extract safely to spend Shards on Refits.
+              </p>
+            </div>
+
+            {hud.mawInfo.voidInversionJustBreached && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/70 text-xs text-[#FDE68A] flex items-start gap-2.5">
+                <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
+                <div className="leading-snug">
+                  <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
+                  The bottom of the Maw split into celestial radiance. The{' '}
+                  <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Abyssal Refit Ledger.
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3 py-3 border-y border-[#1F3044] font-mono-tabular text-xs">
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
+                  Shards Banked (Run)
+                </div>
+                <div className="text-base font-bold text-teal-200">
+                  +{hud.mawInfo.shardsThisRun.toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
+                  Next Descent Floor
+                </div>
+                <div className="text-base font-bold text-[#F5C563]">
+                  M-{hud.mawInfo.depth + 1} (Lv {hud.mawInfo.areaLevel + 1})
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              {onExtractFromMaw && (
+                <button
+                  type="button"
+                  onClick={onExtractFromMaw}
+                  className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <LogOut className="w-4 h-4 text-teal-300" />
+                  <span>Extract to Maw Console</span>
+                </button>
+              )}
+              {onContinueMawDeeper && (
+                <button
+                  type="button"
+                  onClick={onContinueMawDeeper}
+                  className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowDownCircle className="w-4 h-4 text-[#231405]" />
+                  <span>Descend to M-{hud.mawInfo.depth + 1}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Combat-Paused Armor & Armor Break Briefing Modal */}
       <SpotlightTutorialOverlay

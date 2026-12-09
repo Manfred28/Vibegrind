@@ -301,6 +301,16 @@ export function OrdnanceChainBench({
                   </span>
                 )}
               </div>
+              {equippedWeapon.specialtyName && (
+                <div className="text-[11px] text-teal-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
+                  <strong className="text-teal-300">{equippedWeapon.specialtyName}</strong>
+                  {equippedWeapon.specialtySummary && (
+                    <span className="text-[#D4E3EE] ml-1.5">
+                      · {equippedWeapon.specialtySummary}
+                    </span>
+                  )}
+                </div>
+              )}
               {actEval && (
                 <div className="text-[11px] font-mono-tabular text-[#E3D8C5] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-tight mt-0.5">
                   Act {actEval.actNumber} Tier{' '}

@@ -497,6 +497,22 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 6
     );
+  } else if (e.kind === 'boss_maw_leviathan') {
+    const isLureSpark = Math.random() < 0.62;
+    spawnParticle(
+      world,
+      px,
+      py,
+      side * (16 + Math.random() * 34),
+      -18 - Math.random() * 32,
+      isLureSpark ? 3.2 : 7.8,
+      isLureSpark ? 0.36 : 0.64,
+      isLureSpark ? (e.phase === 3 ? '#FEF08A' : '#2DD4BF') : 'rgba(13, 42, 52, 0.78)',
+      0.93,
+      isLureSpark ? 'spark' : 'smoke',
+      Math.random() * Math.PI * 2,
+      (Math.random() - 0.5) * 5
+    );
   }
 }
 
@@ -510,7 +526,8 @@ function getBiomeFamily(
     kind === 'void_tuxedo' ||
     kind === 'eldritch_mawcat' ||
     kind === 'eldritch_ocular' ||
-    kind === 'boss_nyx_void'
+    kind === 'boss_nyx_void' ||
+    kind === 'boss_maw_leviathan'
   ) {
     return 'void';
   }

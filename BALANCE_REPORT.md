@@ -1,6 +1,6 @@
 # Winghound — Automated Balance & Theorycraft Report
 
-> Generated automatically via `npm run balance` in **8707ms** · Evaluated **10192** builds + **10,000** 5-wave loot sorties directly through the production compilers.
+> Generated automatically via `npm run balance` in **15403ms** · Evaluated **10192** builds + **10,000** 5-wave loot sorties directly through the production compilers.
 
 ## Benchmark Enemy Level & HP Calibration
 - **Stage 1-1 Tabby Scout (Lv 1)**: 62 HP
@@ -29,12 +29,12 @@
 | PASS | Item Level vs Rarity monotonicity: +9 iLvl (Campaign Lv 1–40) & +15 iLvl (Endless Dark Lv 41–90) > +1 Rarity across all 43 archetypes | 1880/1880 deterministic comparisons strictly monotonic (iLvl 1–84) |
 | PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 11/11 Relics verified level-agnostic & Legendary |
 | PASS | 10× Act/Tier Level ↔ iLvl coupling: W1–5=Lv 1–10, W6–10=Lv 11–20, W21–25=Lv 41–50 | Waves 1–25 verified (W1=Lv1, W5=Lv10, W6=Lv11, W10=Lv20, W25=Lv50) · 135/135 drops matched tier iLvl |
-| PASS | 10,000-stage Campaign Loot Economy: ~1.8–2.4 drops/stage, 0% tabled Legendaries & 0% tabled Relics | Mob=2.56% (0 Leg), Elite=10.5% (0 Leg), Finale=1.09 (73.6% Ace, 0% Leg, 0% Relic), Total/Stage=1.91 |
+| PASS | 10,000-stage Campaign Loot Economy: ~1.8–2.4 drops/stage, 0% tabled Legendaries & 0% tabled Relics | Mob=2.58% (0 Leg), Elite=11.1% (0 Leg), Finale=1.09 (73.2% Ace, 0% Leg, 0% Relic), Total/Stage=1.93 |
 | PASS | 10× Gear-Up Curve (2.32× HP / 1.58× Dmg / 1.37× iLvl per 10 Lv): iLvl 1 falls off by Act 3 while geared builds hold | Lv1 Tabby=0.42s, iLvl1 vs Lv21 Tabby=2.3s (Geared Lv27=0.23s), iLvl1 vs Lv41 Tabby=15s, Naked Lv30/50 Heavy=0.88/0.45 hits, Lv20 Boss=11.1s, Lv50 Boss=20.5s (Mitigated=15.2 hits) |
 | PASS | All 11 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold | RVT, FLK, FLR, ARC, SAW, NAP(92->96px), GLV(+25%), MNE(58px), VTX(58->60px), MRT(3 slag, +26% Scorch), SOL(+18% Sunder, 2 wisps) |
 | PASS | Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms | 2×HVY+NAP ST=130/SW=348 (Swarm Clear), Nova+HVY+NAP ST=71/SW=296 vs 2×HVY+RVT ST=141 & 2×HVY+SAW ST=89 |
 | PASS | Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag | Solo NAP=0.912s (1.10/s), Rapid+NAP=0.666s, Multi[ARC/NAP]=0.15s/0.882s (Fast=0.723s, Slow=1.026s), Trig[RVT→ARC vs RVT→NAP]=0.205s vs 0.496s |
-| PASS | Smooth Weapon Slot Ladder: L1–10=3s, L15+=4s+, L21–24=4–5s, L25–30=5s, L45–50=7s, L61+ reaches 9–10s | L10=3-3s, L15=4-4s, L22=4-5s, L25=5-5s, L45=7-7s, L65 Leg max=10s (cap 10) |
+| PASS | Smooth Weapon Slot Ladder: L1–10=3s, L15+=4s+, L25–30=5s, L45–50=7s, L61+ Standard=9s, Ten-Bore=10s, Pocket=5s | L10=3-3s, L15=4-4s, L22=4-5s, L25=5-5s, L45=7-7s, L65 Std max=9s (cap 9), TenBore=10s, Pocket=5s |
 | PASS | Deadeye Lens + On-Crit synergy: 0% crit parent gains nothing; Deadeye+Rivet→Crit spikes cleanly | Arc(0%crit)→CRT→SAW=52 vs Bare Arc=89 · Deadeye+RVT→CRT→SAW=154 vs Deadeye+RVT=122 |
 | PASS | Sniper Choke tightens Triple Fan Boss DPS (+15%+) without collapsing 6-Way Nova ring | Tri+RVT=110 -> Choke+Tri+RVT=164 ST DPS · Choke+Nova pattern=ring |
 | PASS | Heavy Drift slows rounds, extends lifetime, and strictly obeys Napalm 115px cap | Speed 498->115, Life 0.88s->3.18s, Zone 115px (<=115px) |
@@ -44,26 +44,27 @@
 | PASS | Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→41 | EVA 410: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% · ARM 120: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% |
 | PASS | Unified iLvl Slot Bands Across All Chassis Archetypes (L22=4–5s, L42=6–7s) with distinct frame DPS | All frames: L22=4-5s, L42=6-7s · 4s Bulldog ST=930 vs 4s Sopwith ST=808 |
 | PASS | Endless Drop Density Normalization (W6+ throttled, W1–5 intact) & +15% Enemy Bullet Speed | Density[W1=1, W4=1, W6=0.56, W7=0.494, W12=0.37] · EndlessDiminish[1→0.44→0.14] · BulletSpd=1.15× |
-| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~42%) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=42.3% |
+| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~42%) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=41.2% |
 | PASS | Canonical Act Sky Event Unlocks (Act 1 clean, Act 2+ & Endless Dark Gilded Baron-only) & 5-Wave/Event LOOT_FLOOD | A1=[] · A2–5=[treasure_cat] · Flood(3w:5c=true, 5ev=false, 6ev=true | 5wDark:5c=false, 6c=true) |
 | PASS | Act 3 Signature Kit: Magma Mortar + Thermal Overpressure combo & Obsidian Core Mantle (+18% ARM/Hull) | Mortar SW=545 -> Thermal+MRT→EXP→NAP SW=2104 · OVP Burn +64%→+105% · Mantle ARM 302→356, Hull 193→228 |
 | PASS | Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder | Act 3=molten_core (Lv 21–30, Boss=boss_ignis) · Unlocks A1=7 → A2=15 → A3=24 → A4=30/30 |
 | PASS | Act 4 Signature Kit: Soul-Shard Lance + On-Bounce (cap 2) & Crimson Soul-Shard (Hull→ES +20% rate) | SAW ST=484 → RIC+SAW→BNC→EYE+SOL ST=1836 · 0-bounce RVT→BNC=637 <= Bare=770 · SoulShard Hull 100→85, ES 214→247 (11 relics) |
 | PASS | Act 4 Ashen Sanctum (Lv 31–40, Boss Purr-dition) & Act 5+ 4-Biome Cycle (Mk.2) | A4=ashen_sanctum(Lv31–40,boss_purrdition) · Cycle: A5=twilight_airspace → A6=cinder_caverns → A7=molten_core → A8=ashen_sanctum |
-| FAIL | v1.7.0 Overhaul: Additive +Dmg% × Mult Penalties, Stackable Homing Cap, Diminishing Vortex, Loot Weights & Act Evaluator | HVY+HVY+2×=1.686× (exp 1.686×) · Homing=17°/34° · VTX=58→89px · AvgDrop W7.8%/M66.8%/C25.5% · Starter A1(C 0.72×)→A3(D 0.1×) |
+| PASS | v1.7.0 Overhaul: Additive +Dmg% × Mult Penalties, Stackable Homing Cap, Diminishing Vortex, Loot Weights & Act Evaluator | HVY+HVY+2×=1.686× (exp 1.686×) · Homing=17°/34° · VTX=58→89px · AvgDrop W7.8%/M66.8%/C25.5% · Starter A1(C 0.72×)→A3(D 0.1×) |
 | PASS | Zero-Dead-Slot Preset & Benchmark Integrity Audit (Act 1–6 Kits, Curated & Progression Builds) | 29/29 presets & benchmarks verified (0 unused slots, 0 warnings, 0 no-op triggers, 100% Act-unlocked & active cube synergies) |
-| PASS | Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo | ProjBias M88%/C8% (70% atk mods) · ModBias M88%/C8% (95% support) · DefBias C67% · SpiderLunge=40dmg · TutCombo=1blk/1trig |
-| PASS | Intra-Act iLvl Variance & Boss Chase: higher stages lean higher, A1 Boss chase lands 15–19, weapons <= areaLevel | Act 3 Avg Module iLvl: 3-1=21.91 → 3-2=24.05 → 3-3=27.2 → 3-4=29.27 · A1 Boss Chase=169/400 in [15..19] (OOB=0) · WpnViolations=0 |
+| PASS | Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo | ProjBias M88%/C8% (70% atk mods) · ModBias M88%/C8% (90% support) · DefBias C67% · SpiderLunge=40dmg · TutCombo=1blk/1trig |
+| PASS | Intra-Act iLvl Variance & Boss Chase: higher stages lean higher, A1 Boss chase lands 15–19, weapons <= areaLevel | Act 3 Avg Module iLvl: 3-1=21.93 → 3-2=24.02 → 3-3=27.23 → 3-4=29.25 · A1 Boss Chase=189/400 in [15..19] (OOB=0) · WpnViolations=0 |
 | PASS | ES-Unarmored Fix, Weapon+Projectile Drought, Stage Grading, Heavy Drift & Tortie/Gilded Tuning | ES0Arm=40/60hull vs ES2000Arm=40/20hull · WpnDrought=true · ProjDrought=true · A3-1(11s)<A3-4(23.5s) · DriftSpd=0.45/+75ms · GildedHP=520 |
 | PASS | Rarity-First Power Curve (iLvl15 Ace > iLvl25 White), Shotgun Flak Range Tiers & Stage 1-2 Defense Pair | iLvl15Ace=2.27× > iLvl25Std=1.94× < iLvl25Brass=2.41× · Ranges: Flak=285px < Arc=634px < Rivet=1073px < Lance=1160px · Stage1-2PairSynergies=2/2 |
 | PASS | Sawtooth Rebalance, Piercing Tip -4% Trade-off, On-Bounce Buff & Act 5+ Parity/Boss Cycling | SAW=16dmg/0.56×/P1/B2/1.75s · PRC=0.96× · BNC=0.94× · 4-4→5-1 HP: Imp(1971)<Tabby(2188), Purr(66047)<Baron5-1(70686)<Baron5-4(112749) · 5-2 Target=2950 (B) |
 | PASS | v1.7.2 Ricochet Identity, Outlier Trims, Homing Buff, Stage-Scaled Kits & DPS_MODEL_DRIFT Flag | SAW_ramp=0.32 · BNC=0.94× · KIL=2.55× · SOL_wisp=0.3× · HOM=+10%Spd/+8%Crit · Kit4-1(Lv31/6c)→4-4(Lv40/7c) · DriftFlag=true |
-| PASS | v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap | A1→A2=51%, A1→A4=13% · BuyPower[A2=25%, A3=25%, A4=25%] · HoarderA4=41% · WpnSlot=50% (viol=0) · Specials=96/500 · BaronActRate=95% (A1=0) · 2ndWpnCapViol=0 |
+| PASS | v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap | A1→A2=51%, A1→A4=13% · BuyPower[A2=25%, A3=25%, A4=25%] · HoarderA4=41% · WpnSlot=53% (viol=0) · Specials=88/500 · BaronActRate=94% (A1=0) · 2ndWpnCapViol=0 |
 | PASS | v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.68×/10Lv HP, Multicast iLvl & Void Roster | NyxHP Lv50=117223→Lv90=933793 · 5Waves=true · Lv5T2Boss=true · DS(L1=0.8716→L45=0.8959→L80=0.9047) · Dark±2OOB=0/0 · T2Fixed15-50=true · DevKits=true |
 | PASS | Chance-Based Enemy Armor (Act 3 Regulars -> Dark), Ironclad Bounty, Piercing Shred, Thermal Overpressure & Ricochet Scaling | Act1-2=0/1200 · Act3Reg=24% (Spec=0/1200) · Act4Boss=34% · DarkElite=56% · IroncladBounty=300/300 (Cat=0) · PRC(shred 75%→234%, break 6.53s vs 8.65s) · RIC(life 1.06×→1.18×) · OVP(Flare +98% ST, Napalm +124% SW) |
 | PASS | Sawtooth + Ricochet + On-Bounce Cascade Stress Test & Buffed Outlier Payoffs | SAW+RIC+BNC 5s(2589 ST / 6360 SW vs Peer 3766/6364) · 8sCascade=21145 ST (28/s) · 8sMax=24039 ST (70/s) · CritEng=4242 vs Exp=3077 · FireSW=8800 · VtxST=3496 · ForkSW=5561>HVY=2867 |
-| FAIL | v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Decoupled Bounty HP/Atk Scaling | DS(0.86→0.9092) · TF(0.7→0.7688) · 3×+2×=0.6826× · CHK(1.6727×)<HVY(2.1533×) · FLK+PRC SW=1.61× · Bounty@D25(HP D:57/B:65/A:68/S:71/S+:81 · Atk B:65/S+:65, cap:106/96) |
+| PASS | v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Decoupled Bounty HP/Atk Scaling | DS(0.86→0.9092) · TF(0.7→0.7688) · 3×+2×=0.6826× · CHK(1.6727×)<HVY(2.1533×) · FLK+PRC SW=1.61× · Bounty@D25(HP D:57/B:65/A:68/S:71/S+:81 · Atk B:65/S+:71, cap:106/96) |
 | PASS | v1.12.0 Session 9 Itemization Rework: Chassis Scaling, 4-Axis DR, Calibration Lag & Pulse Relay/AoE Procs | Wpn+10/+20=+13.9%/+29.1% · Lock(+3/+4) · Stack(2+2=3,3+2=4) · Depth(1.266→0.9622→0.6836) · NoDblDip=true · Lag(A4=1,G=1,ED=0.55) · PulseNap=2003>Bare=1221 |
+| PASS | v1.15.0 Session 12A Final Maw: Specialized Chassis Beam-Search Parity (iLvl 90), Max-1 Socket Punch, 4×4 Defense Caps & Shard Economy | Std9=155353(CHK → RVT → CRT→ → CRT → HVY → CHK → 3× → 2× → MNE) | Pocket5=142169(0.92×) · Thermal9=158393(1.02×) · Blast9=132061(0.85× ST/0.83× SW) · TenBore10=144857(0.93×) | Punch1/1=true | 4×4EHP=20059(3×3=3831, ARM=78%, EVA=39%) | Shards(M1=14,M10=53,M20=235) |
 
 ## 2. Automated Balance Alerts
 
@@ -255,14 +256,14 @@
 
 ## 10. Simulated 5-Wave Tight Loot Economy (10,000 Sorties)
 
-> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.91** (plus **0%** chance for a timeless Boss Relic).
+> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.93** (plus **0%** chance for a timeless Boss Relic).
 
 | Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Regular Squadron (24 kills) | 2.56% | 0.62 | 78.4% | 19.8% | 1.8% | 0% | Boss Tier |
-| Elite Ace (2 kills) | 10.5% | 0.21 | 29.3% | 52.1% | 18.7% | 0% | Boss Tier |
-| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.4% | 73.6% | 0% | Boss Tier |
-| Boss Bonus Spoil (35% roll) | 35.0% | 0.09 | 16.3% | 55.9% | 27.7% | 0% | Boss Tier |
+| Regular Squadron (24 kills) | 2.58% | 0.62 | 78.3% | 19.9% | 1.7% | 0% | Boss Tier |
+| Elite Ace (2 kills) | 11.1% | 0.22 | 29.5% | 52.8% | 17.7% | 0% | Boss Tier |
+| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.8% | 73.2% | 0% | Boss Tier |
+| Boss Bonus Spoil (35% roll) | 35.0% | 0.09 | 14.7% | 58.6% | 26.7% | 0% | Boss Tier |
 | Boss Timeless Relic Roll | 0% | 0.00 | — | — | — | 100.0% | Timeless |
 
 ## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)

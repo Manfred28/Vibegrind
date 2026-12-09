@@ -13,7 +13,13 @@ export type ProjectileArchetype =
   | 'mine'
   | 'vortex'
   | 'mortar'
-  | 'soul_lance';
+  | 'soul_lance'
+  | 'drill'
+  | 'bolas'
+  | 'beam'
+  | 'orbital'
+  | 'siren'
+  | 'chaff';
 
 export type TriggerEvent =
   | 'onHit'
@@ -205,6 +211,7 @@ export interface ModuleItem {
   shortCode: string;
   summary: string;
   locked?: boolean;
+  isExperimental?: boolean;
   affixLabel?: string;
   bonusStats?: ModuleBonusStat[];
   cooldownDelta: number; // seconds added/subtracted to block cast interval
@@ -260,6 +267,21 @@ export interface ModuleItem {
   sunderBonusMult?: number;
   wispCount?: number;
   wispDamageMult?: number;
+  // Experimental projectile signature mechanics
+  drillDuration?: number;
+  drillTickInterval?: number;
+  drillTickDamageMult?: number;
+  drillMaxStacks?: number;
+  bolaHalfSpan?: number;
+  beamRange?: number;
+  beamWidth?: number;
+  orbitRadius?: number;
+  orbitAngularSpeed?: number;
+  orbitMaxActive?: number;
+  orbitHitCooldown?: number;
+  sirenDropDelay?: number;
+  chaffClearCap?: number;
+  chaffDamagePerClear?: number;
   // Trigger per-shot cap (e.g. On Bounce max 2)
   maxBounceTriggers?: number;
   // Modifier stats
@@ -280,6 +302,27 @@ export interface ModuleItem {
   armorShredMult?: number; // bonus damage multiplier dealt specifically against Enemy Armor Shells
   forkCount?: number;
   forkDamageMult?: number;
+  // Experimental modifier stats
+  focusDamageBonus?: number; // additive +Dmg% active ONLY while Focus Mode is held
+  focusCritChanceAdd?: number; // +Crit chance active ONLY while Focus Mode is held
+  focusArmorShredAdd?: number; // +Armor shred active ONLY while Focus Mode is held
+  focusSpreadMult?: number; // spread multiplier active ONLY while Focus Mode is held
+  focusMoveSpeedMult?: number; // extra movement speed penalty while Focus Mode is held (e.g. 0.78)
+  anchorDamageBonus?: number; // max additive +Dmg% when stationary (scales with stillness)
+  anchorAttackSpeedBonus?: number; // max additive +AS% when stationary (scales with stillness)
+  corkscrewAmplitude?: number; // sinusoidal lateral wave amplitude in world px
+  corkscrewFrequency?: number; // sinusoidal wave rad/s
+  afterburnerDelay?: number; // slow hover stage duration before boost ignition
+  afterburnerSpeedMult?: number; // post-ignition velocity multiplier
+  afterburnerDamageBonus?: number; // additive +Dmg% once afterburner ignites
+  thermiteIgniteDpsMult?: number; // ignite DPS multiplier granted/boosted by Thermite Jacket
+  thermiteIgniteDuration?: number; // ignite duration granted by Thermite Jacket
+  concussiveVulnBonus?: number; // bonus dmg multiplier vs Armor-Broken, Sundered, or Staggered foes
+  staticChainJumps?: number; // added Chain Lightning jumps (direct hits & lingering zones)
+  staticChainRange?: number; // static arc jump radius
+  staticChainDamageMult?: number; // static arc damage fraction
+  brittleFatigueStacks?: number; // Fatigue stacks applied per hit (max 5; shattered by Crit or Blast)
+  brittleShatterMult?: number; // burst damage multiplier per stored Fatigue power on shatter
   // Multicast stats
   castCount?: number;
   castPattern?: MulticastPattern;
@@ -301,6 +344,12 @@ export interface WeaponBaseStats {
   overchargeBonus: number; // extra damage multiplier bonus when overcharge compression kicks in
 }
 
+export type WeaponSpecialtyId =
+  | 'compact_powerhouse'
+  | 'thermal_igniter'
+  | 'blast_broadhead'
+  | 'heavy_ten_bore';
+
 export interface WeaponItem {
   id: string;
   archetypeId: string;
@@ -309,6 +358,16 @@ export interface WeaponItem {
   name: string;
   subtitle: string;
   totalSlots: number;
+  /** Explicit per-chassis slot ceiling (9 standard, 10 Heavy Ten-Bore, 5 Compact Powerhouse). */
+  maxSlots?: number;
+  /** Optional specialized archetype identifier for build-around endgame weapon chassis. */
+  chassisSpecialty?: WeaponSpecialtyId;
+  /** Short specialized archetype badge label (e.g. "Compact Powerhouse", "10-Slot Pinnacle"). */
+  specialtyName?: string;
+  /** Concise human-readable innate chassis mechanic shown in Hangar & Forge. */
+  specialtySummary?: string;
+  /** True once a Socket Punch Craft Orb has been applied (strictly max 1 Socket Punch per weapon). */
+  socketPunched?: boolean;
   /** Optional chassis slot offset relative to standard frames (e.g. -1 or -2 for compact heavy-stat frames). */
   slotOffset?: number;
   baseStats: WeaponBaseStats;
@@ -371,6 +430,7 @@ export interface CastNode {
   zoneDuration: number;
   zoneDpsMult: number;
   zoneTickInterval: number;
+  zoneTriggerIcdSec?: number;
   returnApexSec: number;
   returnDamageBonus: number;
   mineArmDelay: number;
@@ -392,6 +452,39 @@ export interface CastNode {
   armorShredMult: number;
   forkCount: number;
   forkDamageMult: number;
+  // Resolved experimental projectile & modifier parameters (0 when unused)
+  drillDuration: number;
+  drillTickInterval: number;
+  drillTickDamageMult: number;
+  drillMaxStacks: number;
+  bolaHalfSpan: number;
+  beamRange: number;
+  beamWidth: number;
+  orbitRadius: number;
+  orbitAngularSpeed: number;
+  orbitMaxActive: number;
+  orbitHitCooldown: number;
+  sirenDropDelay: number;
+  chaffClearCap: number;
+  chaffDamagePerClear: number;
+  focusDamageBonus: number;
+  focusCritChanceAdd: number;
+  focusArmorShredAdd: number;
+  focusSpreadMult: number;
+  focusMoveSpeedMult: number;
+  anchorDamageBonus: number;
+  anchorAttackSpeedBonus: number;
+  corkscrewAmplitude: number;
+  corkscrewFrequency: number;
+  afterburnerDelay: number;
+  afterburnerSpeedMult: number;
+  afterburnerDamageBonus: number;
+  concussiveVulnBonus: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  brittleFatigueStacks: number;
+  brittleShatterMult: number;
   count: number;
   pattern: MulticastPattern;
   slotIndices: number[];
@@ -407,6 +500,10 @@ export interface CastPlan {
   cycleResetDelay: number; // end-of-weapon cycle reset pause applied when wrapping back to block 0
   totalCycleDuration: number; // sum(block.castInterval) + cycleResetDelay
   overchargeBonus: number;
+  /** Optional bonus damage multiplier vs Maw Bosses from Celestial Compass refit. */
+  mawBossDamageMult?: number;
+  /** Aggregate Focus-mode movement speed multiplier from slotted Focus Gimbal modules (1.0 when none slotted). */
+  focusMoveSpeedMult?: number;
   blocks: CastNode[];
   maxDepth: number;
   estimatedBurst: number;
@@ -539,9 +636,110 @@ export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant' | 'shard';
   itemLevel?: number;
   timestamp: number;
+}
+
+// ==================== THE FINAL MAW & ABYSSAL REFIT LEDGER ====================
+
+export type MawUpgradeTrackId = 'bulkhead' | 'foundry' | 'hunt' | 'descent';
+
+export type MawUpgradeId =
+  | 'bulkhead_3x4'
+  | 'bulkhead_4x4'
+  | 'hull_plating'
+  | 'aether_capacitor'
+  | 'synergy_conduit'
+  | 'breech_calibration'
+  | 'overcharge_condenser'
+  | 'ap_rifling'
+  | 'lag_dampener'
+  | 'blueprint_compact_powerhouse'
+  | 'blueprint_thermal_igniter'
+  | 'blueprint_blast_broadhead'
+  | 'blueprint_heavy_ten_bore'
+  | 'baron_radar'
+  | 'warrant_cartography'
+  | 'wardens_eye'
+  | 'bounty_blueprint_dispatch'
+  | 'drop_winch'
+  | 'abyssal_harvester'
+  | 'maw_taunt_resonance'
+  | 'celestial_compass';
+
+export interface MawProgressState {
+  devUnlocked?: boolean;
+  bestClearedDepth: number;
+  abyssalShards: number;
+  totalShardsEarned: number;
+  upgrades: Partial<Record<MawUpgradeId, number>>;
+  selectedStartDepth: number;
+  selectedTauntTier: 0 | 1 | 2 | 3;
+  eternalLightBreached: boolean;
+  pendingBlueprintPriority: WeaponSpecialtyId[];
+  bossClears: number;
+}
+
+export interface CompiledMawBonuses {
+  // Airframe Bulkhead
+  targetGridRows: number;
+  targetGridCols: number;
+  hullArmorMult: number;
+  shieldEvasionMult: number;
+  esDelayDelta: number;
+  synergyPotencyMult: number;
+  // Ordnance Foundry
+  damageMult: number;
+  cadenceMult: number;
+  overchargeBonusAdd: number;
+  armorShredAdd: number;
+  critChanceAdd: number;
+  calibrationGraceAdd: number;
+  unlockedSpecialties: WeaponSpecialtyId[];
+  // Hunt & Spoils
+  baronOddsMult: number;
+  scripYieldMult: number;
+  maxActiveBounties: number;
+  warrantCostMult: number;
+  wardenLuckAdd: number;
+  orbLuckMult: number;
+  bountySpecializedChassisUnlocked: boolean;
+  // Abyssal Descent & Eternal Light
+  dropWinchRank: number;
+  maxPurchasedStartDepth: number;
+  shardYieldMult: number;
+  maxTauntTier: 0 | 1 | 2 | 3;
+  mawBossDamageMult: number;
+  eternalLightGateReady: boolean;
+}
+
+export interface MawHudInfo {
+  depth: number;
+  areaLevel: number;
+  startDepth: number;
+  tauntTier: 0 | 1 | 2 | 3;
+  isBossDepth: boolean;
+  shardsThisRun: number;
+  depthsClearedThisRun: number;
+  awaitingBossDecision: boolean;
+  bossDepthJustCleared?: number;
+  voidInversionJustBreached?: boolean;
+}
+
+export interface MawRunOutcome {
+  startDepth: number;
+  deepestDepthReached: number;
+  deepestDepthCleared: number;
+  depthsCleared: number;
+  tauntTier: 0 | 1 | 2 | 3;
+  shardsEarned: number;
+  bossesDefeated: number;
+  extracted: boolean;
+  newBestDepth: boolean;
+  voidInversionBreachedThisRun: boolean;
+  bossChaseDrops: RunDropSummary[];
+  bossOrbsEarned: CraftOrbId[];
 }
 
 export type WaveModifierId =
@@ -636,6 +834,7 @@ export interface HudSnapshot {
   stageArmorBreaks?: number;
   isSandboxRun?: boolean;
   sandboxBossLabel?: string;
+  mawInfo?: MawHudInfo | null;
 }
 
 export interface RunDropSummary {
@@ -672,6 +871,7 @@ export interface RunStats {
   evades?: number;
   drops?: RunDropSummary[];
   bountyOutcome?: BountyOutcomeSummary;
+  mawOutcome?: MawRunOutcome;
 }
 
 export interface CampaignSaveState {
@@ -701,6 +901,8 @@ export interface CampaignSaveState {
   freeBountyGranted?: boolean;
   /** Remembered per-weapon open-slot module IDs (weaponId -> slotIndex -> moduleId) */
   weaponLoadouts?: Record<string, Record<number, string>>;
+  /** Post-Endless Dark (D-50+) Final Maw progression, Abyssal Shards & Refit upgrades */
+  mawProgress?: MawProgressState;
 }
 
 export interface VisualSettings {
@@ -726,4 +928,5 @@ export interface SavedProgress {
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
+  experimentalOrdnance: boolean;
 }

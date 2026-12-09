@@ -1416,11 +1416,34 @@ function simulateStage(
       world.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
       (p.webSlowed ? 0.56 : 1.0);
-    const maxSpeed = (ctrl.focus ? 148 : 335) * speedMult;
+    const focusPenalty = ctrl.focus ? (world.castPlan?.focusMoveSpeedMult ?? 1) : 1;
+    const maxSpeed = (ctrl.focus ? 148 * focusPenalty : 335) * speedMult;
     p.vx += (ctrl.moveX * maxSpeed - p.vx) * Math.min(1, 16 * dt);
     p.vy += (ctrl.moveY * maxSpeed - p.vy) * Math.min(1, 16 * dt);
     p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
     p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
+    p.focusActive = ctrl.focus;
+    p.stillnessRatio = Math.max(0, Math.min(1, 1 - Math.hypot(p.vx, p.vy) / 190));
+
+    // Aim target point for sky-dropped ordnance (Dive-Siren Shell)
+    let closestTarget: EnemyUnit | null = null;
+    let closestD2 = Infinity;
+    for (let ei = 0; ei < world.enemies.length; ei += 1) {
+      const e = world.enemies[ei];
+      if (e.hp <= 0) continue;
+      const d2 = (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y);
+      if (d2 < closestD2) {
+        closestD2 = d2;
+        closestTarget = e;
+      }
+    }
+    if (closestTarget) {
+      p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, closestTarget.x));
+      p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, closestTarget.y));
+    } else {
+      p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, p.x + Math.cos(p.aimAngle) * 320));
+      p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, p.y + Math.sin(p.aimAngle) * 320));
+    }
 
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.aegisCooldown > 0) p.aegisCooldown = Math.max(0, p.aegisCooldown - dt);
@@ -1452,13 +1475,23 @@ function simulateStage(
       const nextCursor = (p.castBlockCursor + 1) % blocks.length;
       const wrapped = nextCursor === 0;
       p.castBlockCursor = nextCursor;
+      const anchorSpeedScale = 1 + (block.anchorAttackSpeedBonus ?? 0) * p.stillnessRatio;
       p.fireTimer = Math.max(
         0.06,
-        block.castInterval + (wrapped ? world.castPlan.cycleResetDelay : 0)
+        block.castInterval / anchorSpeedScale + (wrapped ? world.castPlan.cycleResetDelay : 0)
       );
       const noseX = p.x + Math.cos(p.aimAngle) * 20;
       const noseY = p.y + Math.sin(p.aimAngle) * 20;
-      emitCastNode(world, block, noseX, noseY, p.aimAngle, ctrl.focus ? 0.55 : 0.8, -1);
+      emitCastNode(
+        world,
+        block,
+        noseX,
+        noseY,
+        p.aimAngle,
+        ctrl.focus ? 0.55 : 0.8,
+        -1,
+        handleEnemyDeath
+      );
     }
 
     // Wave spawner & modifier lifecycle
@@ -2260,7 +2293,10 @@ function simulateParityPlan(
       const leadX = aimTarget.x + aimTarget.vx * leadSec;
       const leadY = aimTarget.y + aimTarget.vy * leadSec;
       p.aimAngle = Math.atan2(leadY - p.y, leadX - p.x) + aimJitterRad;
+      p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, leadX));
+      p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, leadY));
     }
+    p.stillnessRatio = Math.max(0, Math.min(1, 1 - Math.hypot(p.vx, p.vy) / 190));
 
     p.fireTimer -= dt;
     if (p.fireTimer <= 0 && world.castPlan && world.castPlan.blocks.length > 0) {
@@ -2269,13 +2305,14 @@ function simulateParityPlan(
       const nextCursor = (p.castBlockCursor + 1) % blocks.length;
       const wrapped = nextCursor === 0;
       p.castBlockCursor = nextCursor;
+      const anchorSpeedScale = 1 + (block.anchorAttackSpeedBonus ?? 0) * p.stillnessRatio;
       p.fireTimer = Math.max(
         0.06,
-        block.castInterval + (wrapped ? world.castPlan.cycleResetDelay : 0)
+        block.castInterval / anchorSpeedScale + (wrapped ? world.castPlan.cycleResetDelay : 0)
       );
       const noseX = p.x + Math.cos(p.aimAngle) * 20;
       const noseY = p.y + Math.sin(p.aimAngle) * 20;
-      emitCastNode(world, block, noseX, noseY, p.aimAngle, 0.75, -1);
+      emitCastNode(world, block, noseX, noseY, p.aimAngle, 0.75, -1, handleDeath);
     }
 
     rebuildEnemySpatialGrid(world);

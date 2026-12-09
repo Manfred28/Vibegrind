@@ -10,10 +10,11 @@ import {
   BOUNTY_MUTATORS,
   computeBountyScaling,
   getBountyClearOrbChance,
-  MAX_ACTIVE_BOUNTIES,
+  getMaxActiveBounties,
   rollBountyDropItemLevel,
 } from '../game/bounties';
 import {
+  buildFinalMawStageConfig,
   ENDLESS_DARK_MAX_STAGE,
   getStageById,
   getStageConfig,
@@ -37,6 +38,8 @@ import {
   getBossSpecialAttackChatter,
   getDoubleBossIntroChatter,
   getEndlessDarkIntroChatter,
+  getMawIntroChatter,
+  getMawVoidInversionChatter,
   getWarrantFoundChatter,
 } from '../game/radioChatter';
 import {
@@ -46,9 +49,11 @@ import {
   BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
+  CompiledMawBonuses,
   CraftOrbId,
   GamePhase,
   HudSnapshot,
+  MawProgressState,
   PickupToast,
   Rarity,
   RelicId,
@@ -57,6 +62,7 @@ import {
   SortieMode,
   VisualSettings,
   WeaponItem,
+  WeaponSpecialtyId,
 } from '../game/types';
 import { useRadioChatter } from './useRadioChatter';
 
@@ -119,6 +125,7 @@ export interface UseWinghoundEngineParams {
   visualSettings: VisualSettings;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
+  experimentalOrdnance: boolean;
   castPlan: CastPlan;
   equippedWeapon: WeaponItem;
   defenseProfile: CompiledDefenseProfile;
@@ -173,6 +180,10 @@ export interface UseWinghoundEngineParams {
     buildDps?: number;
     buildSwarmDps?: number;
   };
+  mawProgress: MawProgressState;
+  compiledMawBonuses: CompiledMawBonuses;
+  recordMawDepthCleared: (depth: number, wasBossDepth: boolean) => void;
+  consumeMawBlueprintPriority: (specialty: WeaponSpecialtyId) => void;
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
 
@@ -199,6 +210,7 @@ export function useWinghoundEngine({
   visualSettings,
   autoAimEnabled,
   radioChatterEnabled,
+  experimentalOrdnance,
   castPlan,
   equippedWeapon,
   defenseProfile,
@@ -229,6 +241,10 @@ export function useWinghoundEngine({
   recordBaronSeenInAct,
   recordStageCompletedBaronPity,
   getLoadoutTelemetryMeta,
+  mawProgress,
+  compiledMawBonuses,
+  recordMawDepthCleared,
+  consumeMawBlueprintPriority,
   onRecordStageTelemetry,
 }: UseWinghoundEngineParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -287,6 +303,8 @@ export function useWinghoundEngine({
   markChatterSeenRef.current = markChatterSeen;
   const equippedWeaponRef = useRef(equippedWeapon);
   equippedWeaponRef.current = equippedWeapon;
+  const experimentalOrdnanceRef = useRef(experimentalOrdnance);
+  experimentalOrdnanceRef.current = experimentalOrdnance;
   const exceptionalDropQuippedRef = useRef(false);
   const actIntroTimerRef = useRef<number | null>(null);
   const activeStartAtFinaleRef = useRef(false);
@@ -308,6 +326,15 @@ export function useWinghoundEngine({
   commitBountyEscrowRef.current = commitBountyEscrow;
   const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
   markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
+  const mawProgressRef = useRef(mawProgress);
+  mawProgressRef.current = mawProgress;
+  const compiledMawBonusesRef = useRef(compiledMawBonuses);
+  compiledMawBonusesRef.current = compiledMawBonuses;
+  const recordMawDepthClearedRef = useRef(recordMawDepthCleared);
+  recordMawDepthClearedRef.current = recordMawDepthCleared;
+  const consumeMawBlueprintPriorityRef = useRef(consumeMawBlueprintPriority);
+  consumeMawBlueprintPriorityRef.current = consumeMawBlueprintPriority;
+  const isMawRunRef = useRef(false);
 
   const radio = useRadioChatter({
     enabled: radioChatterEnabled,
@@ -457,7 +484,7 @@ export function useWinghoundEngine({
             ]);
           } else {
             bountyRun.escrowPayloads.push(payload);
-            const summary: RunDropSummary =
+            const summary: RunDropSummary | null =
               payload.kind === 'weapon'
                 ? {
                     kind: 'weapon',
@@ -482,25 +509,29 @@ export function useWinghoundEngine({
                         itemLevel: payload.cube.itemLevel,
                         collected: true,
                       }
-                    : {
-                        kind: 'relic',
-                        label: payload.relic.name,
-                        rarity: 'mythic',
-                        itemLevel: bountyRun.scaling.enemyLevel,
-                        collected: true,
-                      };
-            bountyRun.escrowItems.push(summary);
-            setToasts((prev) => [
-              ...prev.slice(-4),
-              {
-                id,
-                kind: summary.kind,
-                rarity: summary.rarity,
-                label: `[ESCROW] ${summary.label}`,
-                itemLevel: summary.itemLevel,
-                timestamp: Date.now(),
-              },
-            ]);
+                    : payload.kind === 'relic'
+                      ? {
+                          kind: 'relic',
+                          label: payload.relic.name,
+                          rarity: 'mythic',
+                          itemLevel: bountyRun.scaling.enemyLevel,
+                          collected: true,
+                        }
+                      : null;
+            if (summary) {
+              bountyRun.escrowItems.push(summary);
+              setToasts((prev) => [
+                ...prev.slice(-4),
+                {
+                  id,
+                  kind: summary.kind,
+                  rarity: summary.rarity,
+                  label: `[ESCROW] ${summary.label}`,
+                  itemLevel: summary.itemLevel,
+                  timestamp: Date.now(),
+                },
+              ]);
+            }
           }
           engine.syncBountyEscrowCounts(
             bountyRun.escrowPayloads.length,
@@ -510,18 +541,20 @@ export function useWinghoundEngine({
           return;
         }
 
-        // 3. Normal non-Bounty sortie: immediate inventory ingestion
+        // 3. Normal non-Bounty sortie (and Final Maw runs): immediate inventory ingestion
         const toastMeta = collectLootImmediateRef.current(payload);
-        setToasts((prev) => [
-          ...prev.slice(-4),
-          {
-            id,
-            ...toastMeta,
-            timestamp: Date.now(),
-          },
-        ]);
+        if (payload.kind !== 'shard') {
+          setToasts((prev) => [
+            ...prev.slice(-4),
+            {
+              id,
+              ...toastMeta,
+              timestamp: Date.now(),
+            },
+          ]);
+        }
 
-        if (payload.kind === 'orb') return;
+        if (payload.kind === 'orb' || payload.kind === 'shard') return;
 
         const itemLevel =
           payload.kind === 'weapon'
@@ -615,7 +648,13 @@ export function useWinghoundEngine({
           setIsSandboxRun(false);
           setSortieMode('open_bench');
         }
+        const wasMawRun = isMawRunRef.current;
+        isMawRunRef.current = false;
         engine.setPaused(true);
+        if (wasMawRun && finalStats.mawOutcome) {
+          setPhase('GAME_OVER');
+          return;
+        }
         setLastSortieDebrief({
           outcome: 'defeat',
           stage: activeStageRef.current,
@@ -676,6 +715,11 @@ export function useWinghoundEngine({
           for (let r = 0; r < totalCacheRolls; r += 1) {
             const spoilKind = pickDropCategoryForBias(stage.dropBias, 0, cacheWeaponsRolled);
             const spoilIlvl = rollBountyDropItemLevel(bountyRun.scaling, 'boss', true);
+            const mawBonus = compiledMawBonusesRef.current;
+            const effectiveWardenBoost = wardenBoost + mawBonus.wardenLuckAdd;
+            const bountySpecs = mawBonus.bountySpecializedChassisUnlocked
+              ? mawBonus.unlockedSpecialties
+              : undefined;
             if (spoilKind === 'weapon') {
               cacheWeaponsRolled += 1;
               const wItem = rollWeaponDrop(
@@ -684,7 +728,8 @@ export function useWinghoundEngine({
                 'brass',
                 0.24,
                 undefined,
-                wardenBoost
+                effectiveWardenBoost,
+                bountySpecs
               );
               bonusPayloads.push({ kind: 'weapon', weapon: wItem });
               cacheGear.push({
@@ -695,7 +740,13 @@ export function useWinghoundEngine({
                 collected: true,
               });
             } else if (spoilKind === 'cube') {
-              const cItem = rollPowerCubeDrop(spoilIlvl, 'boss', 'brass', 0.24, wardenBoost);
+              const cItem = rollPowerCubeDrop(
+                spoilIlvl,
+                'boss',
+                'brass',
+                0.24,
+                effectiveWardenBoost
+              );
               bonusPayloads.push({ kind: 'cube', cube: cItem });
               cacheGear.push({
                 kind: 'cube',
@@ -713,7 +764,7 @@ export function useWinghoundEngine({
                 undefined,
                 undefined,
                 undefined,
-                wardenBoost
+                effectiveWardenBoost
               );
               bonusPayloads.push({ kind: 'module', module: mItem });
               cacheGear.push({
@@ -736,7 +787,10 @@ export function useWinghoundEngine({
             scriptedFirstOrb = true;
             markFirstBountyOrbAwardedRef.current();
           } else if (existingOrbCount < 2) {
-            const baseOrbChance = getBountyClearOrbChance(bountyRun.contract.variant);
+            const baseOrbChance = getBountyClearOrbChance(
+              bountyRun.contract.variant,
+              compiledMawBonusesRef.current
+            );
             const clearOrbChance = existingOrbCount === 0 ? baseOrbChance : baseOrbChance * 0.45;
             if (Math.random() < clearOrbChance) {
               cacheOrbs.push(rollRandomCraftOrb());
@@ -776,9 +830,13 @@ export function useWinghoundEngine({
           setSortieMode('open_bench');
         }
 
+        const wasMawRun = isMawRunRef.current;
+        isMawRunRef.current = false;
         const clearedStage = activeStageRef.current;
         if (!sandbox) {
-          recordStageClearRef.current(clearedStage, finalStats);
+          if (!wasMawRun) {
+            recordStageClearRef.current(clearedStage, finalStats);
+          }
           recordHighScores(finalStats);
         } else {
           isSandboxRunRef.current = false;
@@ -788,6 +846,11 @@ export function useWinghoundEngine({
         }
         setEndStats(finalStats);
         engine.setPaused(true);
+
+        if (wasMawRun && finalStats.mawOutcome) {
+          setPhase('VICTORY');
+          return;
+        }
 
         const unlockedAct =
           !sandbox &&
@@ -830,7 +893,13 @@ export function useWinghoundEngine({
         if (isSandboxRunRef.current) return;
         addBrassScripRef.current(scripPurse);
         recordBaronSeenInActRef.current(actNumber);
-        const session = generateBazaarSession(actNumber, stageIndex, areaLevel);
+        const session = generateBazaarSession(
+          actNumber,
+          stageIndex,
+          areaLevel,
+          experimentalOrdnanceRef.current,
+          compiledMawBonusesRef.current
+        );
         setBazaarSession(session);
         const res = getBaronFlightChatter('cracked', seenChatterIdsRef.current);
         enqueueChatterRef.current(res.transmission);
@@ -879,6 +948,22 @@ export function useWinghoundEngine({
         engine.setPaused(true);
         soundEngine.playBazaarOpen();
         setPhase('BAZAAR');
+      },
+      onMawDepthCleared: ({ depth, wasBossDepth }) => {
+        if (isSandboxRunRef.current) return;
+        recordMawDepthClearedRef.current(depth, wasBossDepth);
+      },
+      onMawBossChaseDrop: ({ specialtyConsumed }) => {
+        if (isSandboxRunRef.current) return;
+        if (specialtyConsumed) {
+          consumeMawBlueprintPriorityRef.current(specialtyConsumed);
+        }
+      },
+      onMawVoidInversionBreach: () => {
+        const res = getMawVoidInversionChatter(seenChatterIdsRef.current);
+        if (!res) return;
+        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        enqueueChatterRef.current(res.transmission);
       },
     });
 
@@ -988,6 +1073,7 @@ export function useWinghoundEngine({
         setSortieMode(sandbox && options?.overrideLoadout ? 'locked_loadout' : 'open_bench');
       }
 
+      isMawRunRef.current = false;
       setPhase('PLAYING');
       engineRef.current?.startStage(
         stage,
@@ -1003,6 +1089,9 @@ export function useWinghoundEngine({
           activeBounty: activeBountyOption,
           isSandboxRun: sandbox,
           sandboxStartPhase,
+          includeExperimental: experimentalOrdnanceRef.current,
+          mawBonuses: compiledMawBonusesRef.current,
+          unlockedSpecialties: compiledMawBonusesRef.current.unlockedSpecialties,
         }
       );
 
@@ -1067,6 +1156,77 @@ export function useWinghoundEngine({
       ownedRelicIds,
     ]
   );
+
+  const launchMawRun = useCallback(
+    (startDepth?: number, tauntTier?: 0 | 1 | 2 | 3) => {
+      const maw = mawProgressRef.current;
+      const bonuses = compiledMawBonusesRef.current;
+      const depth = Math.max(1, Math.floor(startDepth ?? maw.selectedStartDepth));
+      const taunt = (tauntTier ?? maw.selectedTauntTier) as 0 | 1 | 2 | 3;
+      const stage = buildFinalMawStageConfig(depth);
+
+      activeStartAtFinaleRef.current = false;
+      isSandboxRunRef.current = false;
+      hasSandboxOverrideRef.current = false;
+      isMawRunRef.current = true;
+      setIsSandboxRun(false);
+      activeBountyRunRef.current = null;
+      setSortieMode('open_bench');
+
+      soundEngine.unlock();
+      markCampaignActive();
+      clearStageLootLog();
+      cancelPendingActIntro();
+      clearChatterRef.current();
+      exceptionalDropQuippedRef.current = false;
+      setBazaarSession(null);
+      setLastSortieDebrief(null);
+      setActiveStage(stage);
+      setToasts([]);
+      setTouchFocus(false);
+      telemetryLoggedForStageRef.current = false;
+
+      setPhase('PLAYING');
+      engineRef.current?.startMawRun(
+        depth,
+        taunt,
+        castPlan,
+        defenseProfile,
+        ownedRelicIds,
+        {
+          bonuses,
+          unlockedSpecialties: bonuses.unlockedSpecialties,
+          pendingBlueprintPriority: maw.pendingBlueprintPriority[0] ?? null,
+          priorBestDepth: maw.bestClearedDepth,
+          priorVoidBreach: maw.eternalLightBreached,
+          includeExperimental: experimentalOrdnanceRef.current,
+        }
+      );
+
+      actIntroTimerRef.current = window.setTimeout(() => {
+        actIntroTimerRef.current = null;
+        const intro = getMawIntroChatter(depth, seenChatterIdsRef.current);
+        if (intro.markSeenId) markChatterSeenRef.current(intro.markSeenId);
+        enqueueChatterRef.current(intro.transmission);
+      }, 650);
+    },
+    [
+      cancelPendingActIntro,
+      castPlan,
+      clearStageLootLog,
+      defenseProfile,
+      markCampaignActive,
+      ownedRelicIds,
+    ]
+  );
+
+  const continueMawAfterBoss = useCallback(() => {
+    engineRef.current?.continueMawAfterBoss();
+  }, []);
+
+  const extractFromMaw = useCallback(() => {
+    engineRef.current?.extractFromMaw();
+  }, []);
 
   const dismissSortieDebrief = useCallback(() => {
     setLastSortieDebrief(null);
@@ -1206,7 +1366,10 @@ export function useWinghoundEngine({
     if (!current?.warrantOffer || current.warrantOffer.purchased) {
       return { ok: false };
     }
-    if (activeBountiesRef.current.length >= MAX_ACTIVE_BOUNTIES) {
+    if (
+      activeBountiesRef.current.length >=
+      getMaxActiveBounties(compiledMawBonusesRef.current)
+    ) {
       return { ok: false };
     }
     if (!spendBrassScrip(current.warrantOffer.price)) {
@@ -1426,6 +1589,9 @@ export function useWinghoundEngine({
     dismissChatter: radio.dismissChatter,
     openCampaignMap,
     launchStage,
+    launchMawRun,
+    continueMawAfterBoss,
+    extractFromMaw,
     openHangarFromMap,
     openHangarMidRun,
     closeHangar,

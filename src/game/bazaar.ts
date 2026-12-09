@@ -2,10 +2,10 @@ import {
   getUnlockedModuleIdsForAct,
 } from './campaign';
 import {
-  ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
   MODULE_BLUEPRINTS,
+  STANDARD_WEAPON_ARCHETYPES,
 } from './catalog';
 import {
   ALL_CUBE_TYPES,
@@ -13,6 +13,7 @@ import {
 } from './defenseCatalog';
 import { getActLevelRange } from './progression';
 import {
+  CompiledMawBonuses,
   ModuleItem,
   PowerCubeItem,
   PowerCubeType,
@@ -107,8 +108,13 @@ export function getCubeSalvageValue(cube: PowerCubeItem): number {
 }
 
 /** Immediate Brass Scrip purse burst awarded when cracking open the Gilded Baron. */
-export function getBaronKillPurse(areaLevel: number): number {
-  return roundScrip(35 * getCurrencyLevelScale(areaLevel));
+export function getBaronKillPurse(
+  areaLevel: number,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  return roundScrip(
+    35 * getCurrencyLevelScale(areaLevel) * (mawBonuses?.scripYieldMult ?? 1)
+  );
 }
 
 export function getBazaarItemPrice(
@@ -132,8 +138,13 @@ export function getBazaarRerollCost(areaLevel: number): number {
  * Endgame Brass Scrip sink: Endless Dark (Lv 41+) Gilded Baron Bazaar visits
  * offer a single Bounty Warrant to stamp a new Bounty Contract onto a cleared stage.
  */
-export function getBazaarWarrantPrice(areaLevel: number): number {
-  return roundScrip(110 * getCurrencyLevelScale(areaLevel));
+export function getBazaarWarrantPrice(
+  areaLevel: number,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  return roundScrip(
+    110 * getCurrencyLevelScale(areaLevel) * (mawBonuses?.warrantCostMult ?? 1)
+  );
 }
 
 /**
@@ -177,6 +188,7 @@ export interface BazaarSession {
   rerollsUsed: number;
   maxRerolls: number;
   offers: BazaarOffer[];
+  includeExperimental?: boolean;
   /** Present ONLY in The Endless Dark (areaLevel >= 41) as a Brass Scrip sink. */
   warrantOffer?: BazaarWarrantOffer;
 }
@@ -250,6 +262,7 @@ function createSingleOffer(params: {
   actMin: number;
   actMax: number;
   isSpecialDeal: boolean;
+  includeExperimental: boolean;
   usedModuleArchs: Set<string>;
   usedCubeTypes: Set<PowerCubeType>;
 }): BazaarOffer {
@@ -262,6 +275,7 @@ function createSingleOffer(params: {
     actMin,
     actMax,
     isSpecialDeal,
+    includeExperimental,
     usedModuleArchs,
     usedCubeTypes,
   } = params;
@@ -272,10 +286,10 @@ function createSingleOffer(params: {
   if (slotKind === 'weapon') {
     const wpnMin = Math.max(actMin, areaLevel - 1);
     const wpnLevel = randomInt(wpnMin, areaLevel);
-    const allowedModules = getUnlockedModuleIdsForAct(actNumber);
+    const allowedModules = getUnlockedModuleIdsForAct(actNumber, includeExperimental);
     const wpnPool =
       wpnLevel >= 11
-        ? ALL_WEAPON_ARCHETYPES
+        ? STANDARD_WEAPON_ARCHETYPES
         : [
             'sopwith_rivet',
             'brimstone_flak',
@@ -329,9 +343,9 @@ function createSingleOffer(params: {
   }
 
   // Projectile or Support module
-  const curUnlocked = getUnlockedModuleIdsForAct(actNumber);
+  const curUnlocked = getUnlockedModuleIdsForAct(actNumber, includeExperimental);
   const nextUnlocked = isSpecialDeal
-    ? getUnlockedModuleIdsForAct(actNumber + 1)
+    ? getUnlockedModuleIdsForAct(actNumber + 1, includeExperimental)
     : curUnlocked;
   const curSet = new Set(curUnlocked);
 
@@ -382,7 +396,9 @@ function buildShelfSlotKinds(): BazaarSlotKind[] {
 export function generateBazaarSession(
   actNumber: number,
   stageIndex: 1 | 2 | 3 | 4,
-  areaLevel: number
+  areaLevel: number,
+  includeExperimental = false,
+  mawBonuses?: CompiledMawBonuses
 ): BazaarSession {
   const safeAct = Math.max(1, Math.floor(actNumber));
   const safeArea = Math.max(1, Math.floor(areaLevel));
@@ -414,6 +430,7 @@ export function generateBazaarSession(
       actMin,
       actMax,
       isSpecialDeal: idx === specialDealSlotIdx,
+      includeExperimental,
       usedModuleArchs,
       usedCubeTypes,
     })
@@ -422,7 +439,7 @@ export function generateBazaarSession(
   const warrantOffer: BazaarWarrantOffer | undefined =
     safeArea >= 41
       ? {
-          price: getBazaarWarrantPrice(safeArea),
+          price: getBazaarWarrantPrice(safeArea, mawBonuses),
           purchased: false,
         }
       : undefined;
@@ -437,6 +454,7 @@ export function generateBazaarSession(
     rerollsUsed: 0,
     maxRerolls: BAZAAR_MAX_REROLLS,
     offers,
+    includeExperimental,
     warrantOffer,
   };
 }
@@ -487,6 +505,7 @@ export function rerollBazaarSession(session: BazaarSession): BazaarSession {
       actMin,
       actMax,
       isSpecialDeal: idx === specialDealSlotIdx,
+      includeExperimental: Boolean(session.includeExperimental),
       usedModuleArchs,
       usedCubeTypes,
     });

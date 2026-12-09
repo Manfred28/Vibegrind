@@ -29,6 +29,7 @@ import {
   BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
+  MawProgressState,
   SortieMode,
   VisualSettings,
   WeaponItem,
@@ -37,6 +38,7 @@ import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
+import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SettingsModal } from './SettingsModal';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
@@ -65,6 +67,10 @@ interface CampaignMapProps {
   defenseCargoCount: number;
   brassScrip: number;
   activeBounties: BountyContract[];
+  maxActiveBounties?: number;
+  finalMawUnlocked?: boolean;
+  mawProgress?: MawProgressState;
+  onOpenFinalMaw?: () => void;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -73,6 +79,7 @@ interface CampaignMapProps {
   onResetCampaign: () => void;
   onDevJumpAct: (targetAct: number) => void;
   onDevJumpDark: (depth: number) => void;
+  onDevUnlockFinalMaw?: () => void;
   onDevFightBoss: (
     actNumber: number,
     useBenchmarkKit: boolean,
@@ -88,8 +95,16 @@ interface CampaignMapProps {
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
+  onDevFightCharybdis?: (
+    depth: 5 | 10 | 20,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
+  experimentalOrdnance: boolean;
+  onToggleExperimentalOrdnance: () => void;
+  onDevGrantExperimentalKit: () => void;
   onResetTutorials?: () => void;
   showBountyTutorial?: boolean;
   onDismissBountyTutorial?: () => void;
@@ -140,6 +155,10 @@ export function CampaignMap({
   defenseCargoCount,
   brassScrip,
   activeBounties,
+  maxActiveBounties,
+  finalMawUnlocked = false,
+  mawProgress,
+  onOpenFinalMaw,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -148,11 +167,16 @@ export function CampaignMap({
   onResetCampaign,
   onDevJumpAct,
   onDevJumpDark,
+  onDevUnlockFinalMaw,
   onDevFightBoss,
   onDevFightTier2Boss,
   onDevFightNyx,
+  onDevFightCharybdis,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
+  experimentalOrdnance,
+  onToggleExperimentalOrdnance,
+  onDevGrantExperimentalKit,
   onResetTutorials,
   showBountyTutorial = false,
   onDismissBountyTutorial,
@@ -344,6 +368,21 @@ export function CampaignMap({
               <BrassScripIcon size={16} />
               <span>{brassScrip.toLocaleString()}</span>
             </div>
+
+            {finalMawUnlocked && onOpenFinalMaw && (
+              <button
+                type="button"
+                onClick={onOpenFinalMaw}
+                title="Open The Final Maw Descent Console & Abyssal Refit Ledger"
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#0C212A]/95 hover:bg-[#133240] border border-teal-400/70 hover:border-teal-300 text-xs sm:text-sm font-display font-bold text-teal-100 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40"
+              >
+                <AbyssalShardIcon className="w-4 h-4 shrink-0" />
+                <span>Final Maw</span>
+                <span className="font-mono-tabular text-[11px] font-bold text-[#F5C563]">
+                  {(mawProgress?.abyssalShards ?? 0).toLocaleString()}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -690,6 +729,9 @@ export function CampaignMap({
             showFarmingTip={showFarmingTip}
             devHoverInfo={devHoverInfo}
             focusStageRequest={focusStageRequest}
+            finalMawUnlocked={finalMawUnlocked}
+            mawProgress={mawProgress}
+            onOpenFinalMaw={onOpenFinalMaw}
             onSelectAct={onSelectAct}
             onSelectStage={onSelectStage}
             onLaunchStage={onLaunchStage}
@@ -719,15 +761,21 @@ export function CampaignMap({
           onResetCampaign={onResetCampaign}
           onResetTutorials={onResetTutorials}
           activeBounties={activeBounties}
+          maxActiveBounties={maxActiveBounties}
           devHoverInfo={devHoverInfo}
           onToggleDevHoverInfo={handleToggleDevHover}
           onDevJumpAct={onDevJumpAct}
           onDevJumpDark={onDevJumpDark}
+          onDevUnlockFinalMaw={onDevUnlockFinalMaw}
           onDevFightBoss={onDevFightBoss}
           onDevFightTier2Boss={onDevFightTier2Boss}
           onDevFightNyx={onDevFightNyx}
+          onDevFightCharybdis={onDevFightCharybdis}
           onDevSpawnBounty={onDevSpawnBounty}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
+          experimentalOrdnance={experimentalOrdnance}
+          onToggleExperimentalOrdnance={onToggleExperimentalOrdnance}
+          onDevGrantExperimentalKit={onDevGrantExperimentalKit}
           playtestRecordCount={playtestRecordCount}
           uploadedSessionCount={uploadedSessionCount}
           lastUploadError={lastUploadError}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
 import { sanitizeBountyContracts } from '../game/bounties';
 import { sanitizeCraftOrbInventory } from '../game/craftOrbs';
+import { sanitizeMawProgress } from '../game/mawUpgrades';
 import {
   CampaignSaveState,
   RunStats,
@@ -36,6 +37,7 @@ function loadSavedProgress(): SavedProgress {
     bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
     radioChatterEnabled: true,
+    experimentalOrdnance: false,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -63,6 +65,7 @@ function loadSavedProgress(): SavedProgress {
         typeof parsed.radioChatterEnabled === 'boolean'
           ? parsed.radioChatterEnabled
           : true,
+      experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
     };
   } catch {
     return defaults;
@@ -172,6 +175,7 @@ export function loadCampaignSave(): CampaignSaveState | null {
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
       freeBountyGranted: Boolean(parsed.freeBountyGranted),
       weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
+      mawProgress: sanitizeMawProgress(parsed.mawProgress),
     };
   } catch {
     return null;
@@ -377,6 +381,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleExperimentalOrdnance = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, experimentalOrdnance: !prev.experimentalOrdnance };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   return {
     saved,
     visualSettings,
@@ -397,5 +409,6 @@ export function useSavedProgress() {
     dismissBulletVisibilityTip,
     toggleTelemetry,
     toggleRadioChatter,
+    toggleExperimentalOrdnance,
   };
 }

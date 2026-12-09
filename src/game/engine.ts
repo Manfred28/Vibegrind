@@ -9,6 +9,7 @@ import {
   rollBountyDropItemLevel,
 } from './bounties';
 import {
+  buildFinalMawStageConfig,
   getEndlessDarkStratum,
   getStageConfig,
   getUnlockedModuleIdsForAct,
@@ -36,12 +37,15 @@ import {
   updateEnemyBullets,
   updateEnemyHooks,
   updateLavaFissures,
+  updateMawJawRails,
+  updateMawLanterns,
   updateRuneSeals,
   updateSanctuaryZones,
   updateVolatileBlasts,
   updateWebSlowZones,
 } from './engine/hazardsSystem';
 import {
+  spawnAbyssalShardDrop,
   spawnCraftOrbDrop,
   spawnModifierBonusCrate,
   spawnPhysicalLoot,
@@ -99,13 +103,22 @@ import { isActBossKind } from './radioChatter';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
+  getMawAreaLevel,
+  getMawDepthWaveShardPool,
+  isMawBossDepth,
+  MAW_TAUNT_TIERS,
+  MAW_VOID_INVERSION_DEPTH,
+} from './mawUpgrades';
+import {
   BountyContract,
   BountyRunScaling,
   CastPlan,
   CompiledDefenseProfile,
+  CompiledMawBonuses,
   RelicId,
   RunStats,
   VisualSettings,
+  WeaponSpecialtyId,
 } from './types';
 import {
   emitBossPhaseDamageParticles,
@@ -189,6 +202,8 @@ export class WinghoundEngine {
           castIndex,
           evolutionTier: this.world.activeStage?.bossEvolutionTier,
         }),
+      onMawBossChaseDrop: (payload) =>
+        this.callbacks.onMawBossChaseDrop?.(payload),
     };
 
     this.modifierCtx = {
@@ -319,15 +334,28 @@ export class WinghoundEngine {
       activeBounty?: { contract: BountyContract; scaling: BountyRunScaling };
       isSandboxRun?: boolean;
       sandboxStartPhase?: 1 | 2 | 3;
+      includeExperimental?: boolean;
+      mawBonuses?: CompiledMawBonuses;
+      unlockedSpecialties?: WeaponSpecialtyId[];
+      mawRun?: {
+        startDepth: number;
+        tauntTier: 0 | 1 | 2 | 3;
+        bonuses: CompiledMawBonuses;
+        unlockedSpecialties: WeaponSpecialtyId[];
+        pendingBlueprintPriority: WeaponSpecialtyId | null;
+        priorBestDepth: number;
+        priorVoidBreach: boolean;
+      };
     }
   ): void {
     const w = this.world;
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
     w.activeStage = stage;
+    const incExp = Boolean(options?.includeExperimental);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
     w.allowedModuleIds = options?.activeBounty
-      ? getUnlockedModuleIdsForAct(5)
-      : getUnlockedModuleIdsForAct(stage.actNumber);
+      ? getUnlockedModuleIdsForAct(5, incExp)
+      : getUnlockedModuleIdsForAct(stage.actNumber, incExp);
     w.biomeRegularKinds = this.biome.regularEnemyKinds;
     w.totalStageWaves = stage.totalWaves;
     if (baronHistory) {
@@ -373,6 +401,10 @@ export class WinghoundEngine {
     p.recoilTimer = 0;
     p.webSlowed = false;
     p.webSlowMult = 1;
+    p.focusActive = false;
+    p.stillnessRatio = 0;
+    p.aimTargetX = WORLD_W * 0.5;
+    p.aimTargetY = WORLD_H * 0.35;
     w.autoAimTargetId = -1;
 
     const initialWave = options?.startAtFinaleWave ? stage.totalWaves : 1;
@@ -396,6 +428,8 @@ export class WinghoundEngine {
     w.webSlowZones = [];
     w.activeHooks = [];
     w.bossBeams = [];
+    w.mawLanterns = [];
+    w.mawJawRails = [];
     w.swarmTriggerIcd = 0;
     w.swarmPackRemaining = {};
     w.nextSwarmPackId = 1;
@@ -449,6 +483,41 @@ export class WinghoundEngine {
       stagesSinceWarrant: 0,
       droppedThisRun: false,
     };
+
+    // Final Maw endless descent state
+    if (options?.mawRun && !w.isSandboxRun) {
+      w.isFinalMawRun = true;
+      w.mawDepth = Math.max(1, Math.floor(options.mawRun.startDepth));
+      w.mawStartDepth = w.mawDepth;
+      w.mawTauntTier = options.mawRun.tauntTier;
+      w.mawBonuses = options.mawRun.bonuses;
+      w.mawUnlockedSpecialties = [...options.mawRun.unlockedSpecialties];
+      w.mawPendingBlueprintPriority = options.mawRun.pendingBlueprintPriority;
+      w.mawPriorBestDepth = options.mawRun.priorBestDepth;
+      w.mawPriorVoidBreach = options.mawRun.priorVoidBreach;
+    } else {
+      w.isFinalMawRun = false;
+      w.mawDepth = 1;
+      w.mawStartDepth = 1;
+      w.mawTauntTier = 0;
+      w.mawBonuses = options?.mawBonuses ?? null;
+      w.mawUnlockedSpecialties = options?.unlockedSpecialties
+        ? [...options.unlockedSpecialties]
+        : [];
+      w.mawPendingBlueprintPriority = null;
+      w.mawPriorBestDepth = 0;
+      w.mawPriorVoidBreach = false;
+    }
+    w.mawShardsRunTotal = 0;
+    w.mawShardsCurrentDepth = 0;
+    w.mawWaveShardsRemaining = 0;
+    w.mawBossDefeatedThisDepth = false;
+    w.awaitingMawBossDecision = false;
+    w.mawBossesSlainRun = 0;
+    w.mawChassisDroppedRun = 0;
+    w.mawOrbsDroppedRun = 0;
+    w.mawFirstM10ClearTriggered = false;
+
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -465,6 +534,118 @@ export class WinghoundEngine {
 
     this.setupWave(initialWave);
     this.emitHudSnapshot();
+  }
+
+  public startMawRun(
+    startDepth: number,
+    tauntTier: 0 | 1 | 2 | 3,
+    plan: CastPlan,
+    defenseProfile: CompiledDefenseProfile,
+    ownedRelics: RelicId[],
+    mawContext: {
+      bonuses: CompiledMawBonuses;
+      unlockedSpecialties: WeaponSpecialtyId[];
+      pendingBlueprintPriority: WeaponSpecialtyId | null;
+      priorBestDepth: number;
+      priorVoidBreach: boolean;
+      includeExperimental?: boolean;
+    }
+  ): void {
+    const safeDepth = Math.max(1, Math.floor(startDepth));
+    const stage = buildFinalMawStageConfig(safeDepth);
+    this.startStage(stage, plan, defenseProfile, ownedRelics, undefined, {
+      includeExperimental: mawContext.includeExperimental,
+      mawBonuses: mawContext.bonuses,
+      unlockedSpecialties: mawContext.unlockedSpecialties,
+      mawRun: {
+        startDepth: safeDepth,
+        tauntTier,
+        bonuses: mawContext.bonuses,
+        unlockedSpecialties: mawContext.unlockedSpecialties,
+        pendingBlueprintPriority: mawContext.pendingBlueprintPriority,
+        priorBestDepth: mawContext.priorBestDepth,
+        priorVoidBreach: mawContext.priorVoidBreach,
+      },
+    });
+  }
+
+  private bankFloorShards(): number {
+    const w = this.world;
+    let banked = 0;
+    for (let i = w.lootDrops.length - 1; i >= 0; i -= 1) {
+      const drop = w.lootDrops[i];
+      if (drop.kind === 'shard') {
+        banked += Math.max(1, Math.round(drop.shardAmount ?? 1));
+        w.lootDrops.splice(i, 1);
+      }
+    }
+    if (banked > 0) {
+      w.mawShardsRunTotal += banked;
+      w.mawShardsCurrentDepth += banked;
+      this.callbacks.onLootCollected({ kind: 'shard', amount: banked });
+    }
+    return banked;
+  }
+
+  private resolveMawBossLootWindowEnd(): void {
+    const w = this.world;
+    this.bankFloorShards();
+    w.bossLootWindowSec = 0;
+    this.callbacks.onMawDepthCleared?.({
+      depth: w.mawDepth,
+      shardsBankedFromDepth: w.mawShardsCurrentDepth,
+      wasBossDepth: true,
+    });
+    if (
+      w.mawDepth >= MAW_VOID_INVERSION_DEPTH &&
+      !w.mawPriorVoidBreach &&
+      !w.mawFirstM10ClearTriggered
+    ) {
+      w.mawFirstM10ClearTriggered = true;
+      this.callbacks.onMawVoidInversionBreach?.(w.mawDepth);
+    }
+    w.awaitingMawBossDecision = true;
+    this.emitHudSnapshot();
+  }
+
+  public continueMawAfterBoss(): void {
+    const w = this.world;
+    if (!w.isFinalMawRun || !w.awaitingMawBossDecision) return;
+    this.bankFloorShards();
+    const p = w.player;
+    p.hp = Math.min(p.maxHp, Math.round(p.hp + p.maxHp * 0.35));
+    p.shield = p.maxShield;
+    p.esDelayTimer = 0;
+    p.invulnTimer = 1.1;
+
+    w.mawDepth += 1;
+    w.mawShardsCurrentDepth = 0;
+    w.mawBossDefeatedThisDepth = false;
+    w.awaitingMawBossDecision = false;
+    w.bossLootWindowSec = 0;
+    w.victoryEmittedForBoss = false;
+
+    const nextStage = buildFinalMawStageConfig(w.mawDepth);
+    w.activeStage = nextStage;
+    w.totalStageWaves = nextStage.totalWaves;
+    w.wave = 1;
+    soundEngine.playMawSonarPing();
+    this.setupWave(1);
+    this.paused = false;
+    this.emitHudSnapshot();
+  }
+
+  public extractFromMaw(): void {
+    const w = this.world;
+    if (!w.isFinalMawRun) return;
+    this.bankFloorShards();
+    w.awaitingMawBossDecision = false;
+    w.bossLootWindowSec = 0;
+    w.victoryEmittedForBoss = true;
+    this.paused = true;
+    this.running = false;
+    this.emitHudSnapshot();
+    this.callbacks.onVictoryReady(this.getRunStats(true));
   }
 
   public startNewRun(
@@ -494,6 +675,10 @@ export class WinghoundEngine {
   public finishBossLootWindowEarly(): void {
     const w = this.world;
     if (w.bossLootWindowSec > 0 && !w.victoryEmittedForBoss) {
+      if (w.isFinalMawRun && !w.isSandboxRun) {
+        this.resolveMawBossLootWindowEnd();
+        return;
+      }
       w.bossLootWindowSec = 0;
       w.victoryEmittedForBoss = true;
       this.paused = true;
@@ -540,7 +725,7 @@ export class WinghoundEngine {
   private handleBaronDefeated(x: number, y: number, level: number): void {
     const w = this.world;
     const stage = w.activeStage ?? getStageConfig(1, 1);
-    const scripPurse = getBaronKillPurse(level);
+    const scripPurse = getBaronKillPurse(level, w.mawBonuses ?? undefined);
     const dockX = Math.max(165, Math.min(WORLD_W - 165, x));
     const dockY = Math.max(145, Math.min(WORLD_H - 220, y));
 
@@ -701,10 +886,73 @@ export class WinghoundEngine {
     w.lavaFissures = [];
     w.runeSeals = [];
     w.sanctuaryZones = [];
+    w.mawLanterns = [];
+    w.mawJawRails = [];
     w.activeHooks = [];
     w.volatileBlasts = [];
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
+
+    // Dedicated brisk Final Maw wave / boss cadence (zero Sky Events, pure Shard waves or solo Charybdis!)
+    if (w.isFinalMawRun && !w.isSandboxRun) {
+      w.activeWaveModifier = null;
+      const mawLv = getMawAreaLevel(w.mawDepth);
+      if (isMawBossDepth(w.mawDepth)) {
+        soundEngine.playBossHorn();
+        soundEngine.playMawSonarPing();
+        w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · LEVIATHAN-CAT CHARYBDIS (Lv ${mawLv})`;
+        w.waveBannerTimer = 3.0;
+        w.waveSpawnQueue.push({
+          kind: 'boss_maw_leviathan',
+          delay: 0.95,
+        });
+        return;
+      }
+
+      const totalDepthShards = getMawDepthWaveShardPool(
+        w.mawDepth,
+        w.mawBonuses?.shardYieldMult ?? 1,
+        w.mawTauntTier
+      );
+      const wave1Share = Math.max(4, Math.floor(totalDepthShards * 0.45));
+      w.mawWaveShardsRemaining =
+        waveNum === 1 ? wave1Share : Math.max(4, totalDepthShards - wave1Share);
+      w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · Wave ${waveNum}/${stage.totalWaves} · Lv ${mawLv}`;
+      w.waveBannerTimer = 1.9;
+      w.waveClearGraceSec = 1.35;
+
+      const count = Math.min(11, 7 + Math.floor(w.mawDepth / 8) + (waveNum === 2 ? 2 : 0));
+      const delay = Math.max(0.42, 0.72 - Math.min(0.24, w.mawDepth * 0.008));
+      const voidPool: EnemyKind[] = [
+        'void_sphynx',
+        'void_maine_coon',
+        'void_tuxedo',
+        'eldritch_mawcat',
+        'eldritch_ocular',
+      ];
+      const t2Pool: EnemyKind[] = stage.tier2PackKinds ?? [
+        'magma_caracal',
+        'hell_gargoyle',
+        'siamese_sniper',
+      ];
+
+      for (let i = 0; i < count; i += 1) {
+        const useT2 = i % 3 === 1 && t2Pool.length > 0;
+        const kind = useT2
+          ? t2Pool[(i + w.mawDepth + waveNum) % t2Pool.length]
+          : voidPool[(i * 2 + w.mawDepth + waveNum) % voidPool.length];
+        const isElite = i === count - 1 || (waveNum === 2 && i === Math.floor(count * 0.5));
+        const edge: SpawnEdge = i % 4 === 2 ? 'left' : i % 4 === 3 ? 'right' : 'top';
+        w.waveSpawnQueue.push({
+          kind,
+          delay: i === 0 ? 0.45 : delay,
+          isElite,
+          isTier2: useT2,
+          edge,
+        });
+      }
+      return;
+    }
 
     const totalWaves = stage.totalWaves;
     const bounty = w.activeBounty;
@@ -975,6 +1223,8 @@ export class WinghoundEngine {
     clearEnemyBulletsNear(w, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
     w.bossBeams = [];
     w.sanctuaryZones = [];
+    w.mawLanterns = [];
+    w.mawJawRails = [];
     w.runeSeals = [];
     w.lavaFissures = [];
     w.webSlowZones = [];
@@ -1069,11 +1319,14 @@ export class WinghoundEngine {
     const init = handler.initSpawn({ world: w, edge, forcedPos });
 
     const baseHp = getCanonicalEnemyHp(kind, hpLevel, isElite, isMiniboss, isTier2);
+    const mawTauntHpMult = w.isFinalMawRun
+      ? MAW_TAUNT_TIERS[w.mawTauntTier].enemyHpMult
+      : 1;
     // Double Boss Bounties scale each boss to 72% HP so dual encounters stay crisp and fair
     const hp =
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
         ? Math.max(1, Math.round(baseHp * 0.72))
-        : baseHp;
+        : Math.max(1, Math.round(baseHp * mawTauntHpMult));
     const isArmoredBounty = w.activeBounty?.contract.mutatorId === 'armored_fleet';
     const isAct3IntroRegular =
       !w.scriptedAct3ArmorMobSpawned &&
@@ -1229,6 +1482,8 @@ export class WinghoundEngine {
     updateLavaFissures(w, dt, this.damagePlayerBound);
     updateRuneSeals(w, dt, this.damagePlayerBound);
     updateSanctuaryZones(w, dt, this.damagePlayerBound);
+    updateMawLanterns(w, dt);
+    updateMawJawRails(w, dt);
     updateVolatileBlasts(w, dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
@@ -1240,9 +1495,13 @@ export class WinghoundEngine {
     if (w.bossLootWindowSec > 0) {
       w.bossLootWindowSec = Math.max(0, w.bossLootWindowSec - dt);
       if (w.bossLootWindowSec === 0 && !w.victoryEmittedForBoss) {
-        w.victoryEmittedForBoss = true;
-        this.paused = true;
-        this.callbacks.onVictoryReady(this.getRunStats(true));
+        if (w.isFinalMawRun && !w.isSandboxRun) {
+          this.resolveMawBossLootWindowEnd();
+        } else {
+          w.victoryEmittedForBoss = true;
+          this.paused = true;
+          this.callbacks.onVictoryReady(this.getRunStats(true));
+        }
       }
     }
 
@@ -1266,7 +1525,8 @@ export class WinghoundEngine {
       w.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
       webSlowMult;
-    const maxSpeed = (focus ? 142 : 306) * speedMult;
+    const focusPenalty = focus ? (w.castPlan?.focusMoveSpeedMult ?? 1) : 1;
+    const maxSpeed = (focus ? 142 * focusPenalty : 306) * speedMult;
     const targetVx = moveX * maxSpeed;
     const targetVy = moveY * maxSpeed;
     const isReversingOrBraking =
@@ -1279,12 +1539,54 @@ export class WinghoundEngine {
     p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
     p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
 
+    // Track Focus Mode & Anchor Brace stillness state (1.0 = stationary, 0.0 = >= 190 px/s)
+    p.focusActive = focus;
+    const currentSpeed = Math.hypot(p.vx, p.vy);
+    p.stillnessRatio = Math.max(0, Math.min(1, 1 - currentSpeed / 190));
+
+    // Track exact aim target point for sky-dropped ordnance (Dive-Siren Shell)
+    const inputView = this.input.getView();
+    if (!usingAutoAim && inputView.hasMouseMoved && !inputView.usedTouchInput) {
+      p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, inputView.mouseWorldX));
+      p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, inputView.mouseWorldY));
+    } else {
+      let targetEnemy =
+        w.autoAimTargetId >= 0
+          ? w.enemies.find((e) => e.id === w.autoAimTargetId && e.hp > 0)
+          : undefined;
+      if (!targetEnemy) {
+        let bestDistSq = Infinity;
+        for (let i = 0; i < w.enemies.length; i += 1) {
+          const e = w.enemies[i];
+          if (e.hp <= 0) continue;
+          const d2 = (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y);
+          if (d2 < bestDistSq) {
+            bestDistSq = d2;
+            targetEnemy = e;
+          }
+        }
+      }
+      if (targetEnemy) {
+        p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, targetEnemy.x));
+        p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, targetEnemy.y));
+      } else {
+        p.aimTargetX = Math.max(
+          36,
+          Math.min(WORLD_W - 36, p.x + Math.cos(p.aimAngle) * 340)
+        );
+        p.aimTargetY = Math.max(
+          36,
+          Math.min(WORLD_H - 36, p.y + Math.sin(p.aimAngle) * 340)
+        );
+      }
+    }
+
     // Visual banking based on lateral strafe relative to heading
     const perpSpeed = -Math.sin(p.aimAngle) * p.vx + Math.cos(p.aimAngle) * p.vy;
     const targetBank = Math.max(-1, Math.min(1, perpSpeed / 260));
     p.bank += (targetBank - p.bank) * Math.min(1, 10 * dt);
     p.propAngle += dt * 42;
-    p.scarfPhase += dt * (11 + Math.hypot(p.vx, p.vy) * 0.03);
+    p.scarfPhase += dt * (11 + currentSpeed * 0.03);
 
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
@@ -1340,8 +1642,8 @@ export class WinghoundEngine {
       );
     }
 
-    // Auto-fire along 360° aim vector (suppressed during calm post-wave Bazaar dock)
-    if (!w.awaitingBazaarWaveAdvance) {
+    // Auto-fire along 360° aim vector (suppressed during calm post-wave Bazaar dock or Maw Boss decision)
+    if (!w.awaitingBazaarWaveAdvance && !w.awaitingMawBossDecision) {
       p.fireTimer -= dt;
       if (p.fireTimer <= 0 && w.castPlan && w.castPlan.blocks.length > 0) {
         const blocks = w.castPlan.blocks;
@@ -1349,16 +1651,28 @@ export class WinghoundEngine {
         const nextCursor = (p.castBlockCursor + 1) % blocks.length;
         const wrapped = nextCursor === 0;
         p.castBlockCursor = nextCursor;
+        const anchorSpeedScale =
+          1 + (block.anchorAttackSpeedBonus ?? 0) * p.stillnessRatio;
+        const effectiveInterval = block.castInterval / anchorSpeedScale;
         p.fireTimer = Math.max(
           0.06,
-          block.castInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
+          effectiveInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
         );
 
         const noseX = p.x + Math.cos(p.aimAngle) * 20;
         const noseY = p.y + Math.sin(p.aimAngle) * 20;
         const spreadScale = focus ? 0.55 : usingAutoAim ? 0.65 : 1.0;
 
-        emitCastNode(w, block, noseX, noseY, p.aimAngle, spreadScale, -1);
+        emitCastNode(
+          w,
+          block,
+          noseX,
+          noseY,
+          p.aimAngle,
+          spreadScale,
+          -1,
+          this.handleEnemyDeathBound
+        );
         p.recoilTimer = 0.11;
         soundEngine.playShot(block.projectileType);
       }
@@ -1467,6 +1781,10 @@ export class WinghoundEngine {
 
     const modifierBlocking = modHandler ? modHandler.isBlockingWaveClear(w) : false;
 
+    if (w.awaitingMawBossDecision) {
+      return;
+    }
+
     if (w.enemies.length === 0 && w.bossLootWindowSec <= 0 && !modifierBlocking) {
       // If finale wave already resolved and emitted victory, stop advancing
       if (w.victoryEmittedForBoss) {
@@ -1515,6 +1833,31 @@ export class WinghoundEngine {
         if (w.wave < w.totalStageWaves) {
           w.wave += 1;
           this.setupWave(w.wave);
+        } else if (w.isFinalMawRun && !w.isSandboxRun && !isMawBossDepth(w.mawDepth)) {
+          // Seamless endless depth advance between non-boss Maw depths (auto-banks floor shards!)
+          this.bankFloorShards();
+          const clearedDepth = w.mawDepth;
+          this.callbacks.onMawDepthCleared?.({
+            depth: clearedDepth,
+            shardsBankedFromDepth: w.mawShardsCurrentDepth,
+            wasBossDepth: false,
+          });
+          w.mawDepth += 1;
+          w.mawShardsCurrentDepth = 0;
+          w.mawBossDefeatedThisDepth = false;
+          w.player.shield = w.player.maxShield;
+          w.player.esDelayTimer = 0;
+          w.player.hp = Math.min(
+            w.player.maxHp,
+            Math.round(w.player.hp + w.player.maxHp * 0.1)
+          );
+          const nextStage = buildFinalMawStageConfig(w.mawDepth);
+          w.activeStage = nextStage;
+          w.totalStageWaves = nextStage.totalWaves;
+          w.wave = 1;
+          soundEngine.playMawSonarPing();
+          this.setupWave(1);
+          this.emitHudSnapshot();
         } else {
           // Safeguard if finale cleared without triggering loot window
           w.victoryEmittedForBoss = true;
@@ -1750,10 +2093,15 @@ export class WinghoundEngine {
     }
 
     // Physical Craft Orb drops: primary rate inside Bounties (escrowed), very rare in non-Bounty Endless Dark
-    if (handler.isBoss || e.isElite || e.isMiniboss) {
+    // (Final Maw non-boss waves drop pure Abyssal Shards only; Charybdis handles Boss Chase Drops.)
+    if (!w.isFinalMawRun && (handler.isBoss || e.isElite || e.isMiniboss)) {
       const orbSource = handler.isBoss || e.isMiniboss ? 'boss' : 'elite';
       const orbChance = w.activeBounty
-        ? getBountyCombatOrbDropChance(orbSource, w.activeBounty.contract.variant)
+        ? getBountyCombatOrbDropChance(
+            orbSource,
+            w.activeBounty.contract.variant,
+            w.mawBonuses ?? undefined
+          )
         : w.activeStage?.isEndlessDark
           ? getEndlessDarkCombatOrbDropChance(orbSource)
           : 0;
@@ -1763,6 +2111,30 @@ export class WinghoundEngine {
     }
 
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
+      return;
+    }
+
+    // Final Maw non-boss kills: zero regular gear clutter — pure glowing Abyssal Shard crystals!
+    if (w.isFinalMawRun && !w.isSandboxRun) {
+      const remainingInWave = w.enemies.length + w.waveSpawnQueue.length;
+      if (w.mawWaveShardsRemaining > 0) {
+        if (remainingInWave === 0) {
+          const finalShare = w.mawWaveShardsRemaining;
+          w.mawWaveShardsRemaining = 0;
+          spawnAbyssalShardDrop(w, e.x, e.y, finalShare);
+        } else if (e.isElite || Math.random() < 0.65) {
+          const weight = e.isElite ? 1.8 : 1.0;
+          const share = Math.max(
+            1,
+            Math.min(
+              w.mawWaveShardsRemaining,
+              Math.round((w.mawWaveShardsRemaining / (remainingInWave + 1)) * weight)
+            )
+          );
+          w.mawWaveShardsRemaining = Math.max(0, w.mawWaveShardsRemaining - share);
+          spawnAbyssalShardDrop(w, e.x, e.y, share);
+        }
+      }
       return;
     }
 
@@ -1899,6 +2271,9 @@ export class WinghoundEngine {
     const w = this.world;
     const p = w.player;
     const prof = w.defenseProfile;
+    const effectiveRawDamage = w.isFinalMawRun
+      ? Math.max(1, Math.round(rawDamage * MAW_TAUNT_TIERS[w.mawTauntTier].enemyAtkMult))
+      : rawDamage;
 
     // [1] Ace's Silk Scarf Auto-Evade (25s cooldown)
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
@@ -1933,13 +2308,13 @@ export class WinghoundEngine {
     }
 
     w.stageHitsTaken += 1;
-    w.stageDamageTakenRaw += rawDamage;
+    w.stageDamageTakenRaw += effectiveRawDamage;
 
     // [2.5] Obsidian Core Mantle Safeguard: Heavy landed hit releases 140px slag wave (16s CD)
     if (
       prof.hasCoreMantle &&
       p.coreMantleCooldown <= 0 &&
-      (isHeavy || isBoss || rawDamage >= HEAVY_HIT_RAW_THRESHOLD)
+      (isHeavy || isBoss || effectiveRawDamage >= HEAVY_HIT_RAW_THRESHOLD)
     ) {
       p.coreMantleCooldown = CORE_MANTLE_COOLDOWN_SEC;
       clearEnemyBulletsNear(w, p.x, p.y, CORE_MANTLE_BLAST_RADIUS);
@@ -1953,7 +2328,7 @@ export class WinghoundEngine {
     p.esDelayTimer = prof.esRechargeDelay;
 
     // [3 & 4] Energy Shield absorbs raw unarmored damage FIRST; PoE Armor mitigates Hull overflow ONLY
-    const hit = computeShieldAndHullHit(prof, p.shield, rawDamage, isHeavy, isBoss);
+    const hit = computeShieldAndHullHit(prof, p.shield, effectiveRawDamage, isHeavy, isBoss);
 
     if (hit.shieldAbsorbed > 0) {
       p.shield = Math.max(0, p.shield - hit.shieldAbsorbed);
@@ -2013,6 +2388,9 @@ export class WinghoundEngine {
     clearEnemyBulletsNear(w, p.x, p.y, 85);
 
     if (p.hp <= 0) {
+      if (w.isFinalMawRun && !w.isSandboxRun) {
+        this.bankFloorShards();
+      }
       this.running = false;
       this.paused = true;
       this.emitHudSnapshot();
@@ -2030,6 +2408,7 @@ export class WinghoundEngine {
     if (e.kind === 'boss_ignis') return `${voidPrefix}Ignis von Vulcan`;
     if (e.kind === 'boss_purrdition') return `${voidPrefix}Lord Purr-dition`;
     if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
+    if (e.kind === 'boss_maw_leviathan') return 'Leviathan-Cat Charybdis';
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }
 
@@ -2156,6 +2535,25 @@ export class WinghoundEngine {
       sandboxBossLabel: w.isSandboxRun
         ? `${stage?.finaleName ?? 'Boss'} · Start P${w.sandboxStartPhase}`
         : undefined,
+      mawInfo:
+        w.isFinalMawRun && !w.isSandboxRun
+          ? {
+              depth: w.mawDepth,
+              areaLevel: getMawAreaLevel(w.mawDepth),
+              startDepth: w.mawStartDepth,
+              tauntTier: w.mawTauntTier,
+              isBossDepth: isMawBossDepth(w.mawDepth),
+              shardsThisRun: w.mawShardsRunTotal,
+              depthsClearedThisRun: Math.max(
+                0,
+                w.mawDepth - w.mawStartDepth + (w.awaitingMawBossDecision ? 1 : 0)
+              ),
+              awaitingBossDecision: w.awaitingMawBossDecision,
+              bossDepthJustCleared: w.awaitingMawBossDecision ? w.mawDepth : undefined,
+              voidInversionJustBreached:
+                w.awaitingMawBossDecision && w.mawFirstM10ClearTriggered,
+            }
+          : null,
     });
   }
 }

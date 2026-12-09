@@ -29,9 +29,11 @@ import {
   BountyContract,
   CastPlan,
   CompiledDefenseProfile,
+  MawProgressState,
   WeaponItem,
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
+import { AbyssalShardIcon } from './FinalMawModal';
 import {
   DescentLaunchBar,
   DescentMobileStageGrid,
@@ -63,6 +65,9 @@ interface DescentMapCanvasProps {
   showFarmingTip?: boolean;
   devHoverInfo?: boolean;
   focusStageRequest?: { stageId: string; nonce: number } | null;
+  finalMawUnlocked?: boolean;
+  mawProgress?: MawProgressState;
+  onOpenFinalMaw?: () => void;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -132,6 +137,9 @@ export function DescentMapCanvas({
   showFarmingTip = false,
   devHoverInfo = false,
   focusStageRequest = null,
+  finalMawUnlocked = false,
+  mawProgress,
+  onOpenFinalMaw,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -441,6 +449,17 @@ export function DescentMapCanvas({
                 className="ml-0.5 px-2 py-1 rounded border border-[#D4A048]/55 bg-[#1B1710] hover:bg-[#272013] font-mono-tabular text-[10px] font-semibold text-[#F5B041] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Frontier {frontierStage.code}
+              </button>
+            )}
+
+            {finalMawUnlocked && onOpenFinalMaw && (
+              <button
+                type="button"
+                onClick={onOpenFinalMaw}
+                className="ml-0.5 px-2 py-1 rounded border border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] font-mono-tabular text-[10px] font-semibold text-teal-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <AbyssalShardIcon className="w-3 h-3 shrink-0" />
+                <span>Final Maw</span>
               </button>
             )}
           </div>
@@ -1962,6 +1981,64 @@ export function DescentMapCanvas({
                   </span>
                 </div>
               )}
+
+              {/* THE FINAL MAW TRENCH PORTAL (Unlocked after clearing D-50, or Locked preview below Endless Dark) */}
+              <div
+                className={`relative border-t px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 ${
+                  finalMawUnlocked
+                    ? 'bg-gradient-to-b from-[#07131C] to-[#050A12] border-teal-400/50'
+                    : 'bg-[#04060E] border-[#1F273B]/70'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div
+                    className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
+                      finalMawUnlocked
+                        ? 'bg-[#0D242E] border-teal-400/65 shadow-[0_0_16px_rgba(45,212,191,0.28)]'
+                        : 'bg-[#0C101B] border-[#283247]'
+                    }`}
+                  >
+                    {finalMawUnlocked ? (
+                      <AbyssalShardIcon className="w-5 h-5" />
+                    ) : (
+                      <Lock className="w-4 h-4 text-[#64748B]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-display text-sm sm:text-base font-bold ${
+                          finalMawUnlocked ? 'text-[#FAF2E2]' : 'text-[#8B98AE]'
+                        }`}
+                      >
+                        The Final Maw · Abyssal Trench
+                      </span>
+                      <span className="font-mono-tabular text-[10.5px] text-teal-300">
+                        Area Lv 91+
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#9AA5B8] mt-0.5 leading-snug">
+                      {finalMawUnlocked
+                        ? `Endless Abyssal Shard descent & Leviathan-Cat Charybdis chase bosses · Best ${
+                            mawProgress && mawProgress.bestClearedDepth > 0
+                              ? `M-${mawProgress.bestClearedDepth}`
+                              : 'Uncharted'
+                          } · ${(mawProgress?.abyssalShards ?? 0).toLocaleString()} Shards`
+                        : 'Clear Endless Dark Depth D-50 (Arch-Baroness Nyx · Form V) to breach the Abyssal Trench.'}
+                    </p>
+                  </div>
+                </div>
+                {finalMawUnlocked && onOpenFinalMaw && (
+                  <button
+                    type="button"
+                    onClick={onOpenFinalMaw}
+                    className="wh-btn-brass min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <AbyssalShardIcon className="w-3.5 h-3.5" />
+                    <span>Enter Final Maw</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

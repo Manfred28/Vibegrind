@@ -53,6 +53,7 @@ export type UnitSpriteKey =
   | 'boss_nyx_void'
   | 'boss_nyx_awakened'
   | 'boss_nyx_ascendant'
+  | 'boss_maw_leviathan'
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
@@ -108,6 +109,7 @@ export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   molten_core: './src/assets/images/bg_act3_molten_1796200241598.jpg',
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
   endless_dark: ENDLESS_DARK_BACKDROP_URLS.open_space,
+  final_maw: './src/assets/images/arena_final_maw_trench_1796812375200.jpg',
 };
 
 export interface SpriteAtlas {
@@ -303,6 +305,12 @@ const UNIT_SPRITE_MANIFEST: Record<
   boss_nyx_ascendant: {
     src: './src/assets/images/boss_nyx_ascendant_1796648524489.jpg',
     maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_maw_leviathan: {
+    src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
   },
@@ -738,6 +746,59 @@ function tracePlayerShapePath(
     ctx.lineTo(-4.8 * s, 5.8 * s);
     ctx.lineTo(2.0 * s, 3.2 * s);
     ctx.closePath();
+  } else if (type === 'drill') {
+    // Tapered industrial brass auger cone with flanged tail collar
+    ctx.beginPath();
+    ctx.moveTo(12.8 * s, 0);
+    ctx.lineTo(1.5 * s, -4.6 * s);
+    ctx.lineTo(-6.2 * s, -4.6 * s);
+    ctx.lineTo(-9.2 * s, -3.0 * s);
+    ctx.lineTo(-9.2 * s, 3.0 * s);
+    ctx.lineTo(-6.2 * s, 4.6 * s);
+    ctx.lineTo(1.5 * s, 4.6 * s);
+    ctx.closePath();
+  } else if (type === 'bolas') {
+    // Compact brass counterweight orb (live renderer draws full rotating twin-weight wire)
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.6 * s, 0, Math.PI * 2);
+  } else if (type === 'beam') {
+    // Luminous carbon-arc lens diamond (beams render live as line segments)
+    ctx.beginPath();
+    ctx.moveTo(11 * s, 0);
+    ctx.lineTo(0, -4.2 * s);
+    ctx.lineTo(-11 * s, 0);
+    ctx.lineTo(0, 4.2 * s);
+    ctx.closePath();
+  } else if (type === 'orbital') {
+    // 8-tooth clockwork brass escort flywheel gear
+    const outer = 9.2 * s;
+    const inner = 6.6 * s;
+    const teeth = 8;
+    ctx.beginPath();
+    for (let i = 0; i < teeth * 2; i += 1) {
+      const a = (i / (teeth * 2)) * Math.PI * 2;
+      const rad = i % 2 === 0 ? outer : inner;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+  } else if (type === 'siren') {
+    // Finned whistling brass artillery bomb
+    ctx.beginPath();
+    ctx.moveTo(10.5 * s, 0);
+    ctx.quadraticCurveTo(5.5 * s, -5.0 * s, -4.5 * s, -4.4 * s);
+    ctx.lineTo(-9.5 * s, -6.2 * s);
+    ctx.lineTo(-7.2 * s, 0);
+    ctx.lineTo(-9.5 * s, 6.2 * s);
+    ctx.lineTo(-4.5 * s, 4.4 * s);
+    ctx.quadraticCurveTo(5.5 * s, 5.0 * s, 10.5 * s, 0);
+    ctx.closePath();
+  } else if (type === 'chaff') {
+    // Swept aerodynamic propwash crescent vane
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5 * s, -0.95, 0.95);
+    ctx.arc(-4.2 * s, 0, 8.2 * s, 0.85, -0.85, true);
+    ctx.closePath();
   } else {
     // Sawtooth Disc: 10 asymmetric forward-raked hooked ripper buzzsaw teeth
     const outer = 10.6 * s;
@@ -1168,6 +1229,91 @@ function bakePlayerStamp(
     ctx.lineTo(1.5 * s, 1.4 * s);
     ctx.closePath();
     ctx.fill();
+  } else if (type === 'drill') {
+    // Industrial riveted steel & brass auger bore cone
+    const drillGrad = ctx.createLinearGradient(-9 * s, 0, 13 * s, 0);
+    drillGrad.addColorStop(0, '#78350F');
+    drillGrad.addColorStop(0.42, overcharged ? '#10B981' : '#D97706');
+    drillGrad.addColorStop(0.82, '#FDE68A');
+    drillGrad.addColorStop(1, '#FFFBEB');
+    ctx.fillStyle = drillGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#451A03';
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+
+    // Diagonal spiral flutes etched across the auger bit
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1.35;
+    for (const fx of [-2.8, 1.4, 5.6]) {
+      ctx.beginPath();
+      ctx.moveTo(fx * s, -3.4 * s);
+      ctx.lineTo((fx + 2.5) * s, 3.4 * s);
+      ctx.stroke();
+    }
+  } else if (type === 'bolas') {
+    // Brass counterweight sphere with steel collar
+    const g = ctx.createRadialGradient(-1.5 * s, -1.5 * s, 0.8 * s, 0, 0, 5.6 * s);
+    g.addColorStop(0, '#FEF9C3');
+    g.addColorStop(0.55, overcharged ? '#34D399' : '#38BDF8');
+    g.addColorStop(1, '#0F172A');
+    ctx.fillStyle = g;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  } else if (type === 'beam') {
+    // Carbon-arc focal prism
+    ctx.fillStyle = overcharged ? '#6EE7B7' : '#FEF08A';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  } else if (type === 'orbital') {
+    // Clockwork brass escort flywheel gear with hollow center ring
+    const gearGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1 * s, 0, 0, 9.2 * s);
+    gearGrad.addColorStop(0, '#FEF08A');
+    gearGrad.addColorStop(0.6, overcharged ? '#34D399' : '#D4A048');
+    gearGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = gearGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#451A03';
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.0 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.3 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'siren') {
+    // Whistling brass dive-bomb with crimson nose band
+    const sGrad = ctx.createLinearGradient(-9 * s, 0, 10.5 * s, 0);
+    sGrad.addColorStop(0, '#7C2D12');
+    sGrad.addColorStop(0.5, overcharged ? '#10B981' : '#EA580C');
+    sGrad.addColorStop(0.88, '#FDE047');
+    sGrad.addColorStop(1, '#FFFBEB');
+    ctx.fillStyle = sGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#431407';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  } else if (type === 'chaff') {
+    // Gleaming brass-emerald propwash crescent wave
+    ctx.fillStyle = overcharged ? '#6EE7B7' : '#A7F3D0';
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
   } else {
     // Sawtooth Disc: machined steel 10-tooth ripper buzzsaw with cooling slots & brass arbor
     const discGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1.5 * s, 0, 0, 10.6 * s);
@@ -1708,6 +1854,12 @@ export function createSpriteAtlas(): SpriteAtlas {
     'vortex',
     'mortar',
     'soul_lance',
+    'drill',
+    'bolas',
+    'beam',
+    'orbital',
+    'siren',
+    'chaff',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;

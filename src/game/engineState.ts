@@ -6,6 +6,7 @@ import type {
   BountyRunScaling,
   CastPlan,
   CompiledDefenseProfile,
+  CompiledMawBonuses,
   CraftOrbId,
   DefensiveRelicItem,
   HudSnapshot,
@@ -18,6 +19,7 @@ import type {
   TriggerBinding,
   WaveModifierId,
   WeaponItem,
+  WeaponSpecialtyId,
 } from './types';
 import type { StageConfig } from './campaign';
 import type { StageDropTelemetry } from './playtestTypes';
@@ -35,6 +37,8 @@ export const MAX_VORTEX_ZONES = 6;
 export const MAX_ACTIVE_MINES = 18;
 export const MAX_ARC_BOLTS = 44;
 export const MAX_BLAST_RINGS = 24;
+export const MAX_PLAYER_BEAMS = 24;
+export const MAX_SIREN_DROPS = 18;
 export const MAX_WEB_SLOW_ZONES = 6;
 export const NAPALM_TICK_INTERVAL = 0.25;
 export const VORTEX_TICK_INTERVAL = 0.3;
@@ -128,6 +132,7 @@ export interface PlayerBullet {
   zoneRadius: number;
   zoneDuration: number;
   zoneDpsMult: number;
+  zoneTriggerIcdSec: number;
   returnApexSec: number;
   returnDamageBonus: number;
   hasReversed: boolean;
@@ -153,6 +158,41 @@ export interface PlayerBullet {
   wispDamageMult: number;
   armorShredMult: number;
   bounceTriggersUsed: number;
+  // Experimental projectile & modifier runtime fields
+  drillTargetId: number;
+  drillOffsetX: number;
+  drillOffsetY: number;
+  drillDuration: number;
+  drillTickInterval: number;
+  drillTickTimer: number;
+  drillTickDamageMult: number;
+  drillMaxStacks: number;
+  drillLatched: boolean;
+  bolaHalfSpan: number;
+  spinAngle: number;
+  orbitRadius: number;
+  orbitAngularSpeed: number;
+  orbitAngle: number;
+  orbitDetached: boolean;
+  orbitHitCooldown: number;
+  orbitHitResetTimer: number;
+  chaffClearCap: number;
+  chaffClearedCount: number;
+  chaffDamagePerClear: number;
+  corkscrewAmplitude: number;
+  corkscrewFrequency: number;
+  corkscrewPhase: number;
+  corkscrewPrevOffset: number;
+  afterburnerDelay: number;
+  afterburnerSpeedMult: number;
+  afterburnerDamageBonus: number;
+  afterburnerIgnited: boolean;
+  concussiveVulnBonus: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  brittleFatigueStacks: number;
+  brittleShatterMult: number;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
@@ -177,7 +217,11 @@ export interface ZoneTriggerTransfer {
   critTriggers?: TriggerBinding[];
   pulseTriggers?: TriggerBinding[];
   critChance?: number;
+  hitIcdSec?: number;
   initialPulsesFired?: number;
+  staticChainJumps?: number;
+  staticChainRange?: number;
+  staticChainDamageMult?: number;
 }
 
 export interface FireZone {
@@ -196,9 +240,14 @@ export interface FireZone {
   critTriggers: TriggerBinding[];
   pulseTriggers: TriggerBinding[];
   critChance: number;
+  hitIcdSec: number;
   hitIcdRemaining: number;
   pulseTimer: number;
   pulsesFired: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  staticIcdRemaining: number;
 }
 
 export interface VortexZone {
@@ -220,9 +269,53 @@ export interface VortexZone {
   critTriggers: TriggerBinding[];
   pulseTriggers: TriggerBinding[];
   critChance: number;
+  hitIcdSec: number;
   hitIcdRemaining: number;
   pulseTimer: number;
   pulsesFired: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  staticIcdRemaining: number;
+}
+
+export interface PlayerBeam {
+  active: boolean;
+  /** Up to 4 polyline points (max 3 reflections): x0,y0 -> x1,y1 -> x2,y2 -> x3,y3 -> x4,y4 */
+  ptsX: number[];
+  ptsY: number[];
+  ptCount: number;
+  width: number;
+  age: number;
+  maxAge: number;
+  overcharged: boolean;
+}
+
+export interface SirenDrop {
+  active: boolean;
+  targetX: number;
+  targetY: number;
+  age: number;
+  delay: number;
+  radius: number;
+  damage: number;
+  critChance: number;
+  critMult: number;
+  armorShredMult: number;
+  concussiveVulnBonus: number;
+  burningBonusMult: number;
+  igniteDpsMult: number;
+  igniteDuration: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  brittleFatigueStacks: number;
+  brittleShatterMult: number;
+  overcharged: boolean;
+  depth: number;
+  sourceArchetype: ProjectileArchetype;
+  triggers: TriggerBinding[];
+  angle: number;
 }
 
 export interface ArcBolt {
@@ -305,7 +398,8 @@ export type EnemyKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_maw_leviathan';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -457,6 +551,43 @@ export interface SanctuaryZoneHazard {
   label?: string;
 }
 
+/** Leviathan-Cat Charybdis signature hazard 1: Bioluminescent Angler Lantern Lure & Notched Ring-Gate. */
+export interface MawLanternHazard {
+  ownerEnemyId: number;
+  x: number;
+  y: number;
+  radius: number;
+  /** Gentle radial lure pull strength (px/s) — never applies movement slow. */
+  pullStrength: number;
+  age: number;
+  telegraphSec: number;
+  /** Center angle of the guaranteed 42 deg safe gap in the emitted ring-gate. */
+  gapAngle: number;
+  gapHalfAngle: number;
+  ringBulletCount: number;
+  ringBulletSpeed: number;
+  damage: number;
+  accuracy: number;
+}
+
+/** Leviathan-Cat Charybdis signature hazard 2: Lateral Maw Jaw-Snap Cross-Barrage telegraph rails. */
+export interface MawJawRailHazard {
+  ownerEnemyId: number;
+  /** Target horizontal band Y coordinate locked onto Barnaby's altitude. */
+  y: number;
+  /** Band half-height for the jaw-snap telegraph lane. */
+  halfHeight: number;
+  age: number;
+  telegraphSec: number;
+  /** Number of fang projectiles launched from each arena flank. */
+  fangCountPerSide: number;
+  fangSpeed: number;
+  /** Alternating vertical offset so consecutive snaps never stack on one corridor. */
+  laneShiftY: number;
+  damage: number;
+  accuracy: number;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -502,6 +633,10 @@ export interface EnemyUnit {
   scorchedBonus: number;
   sunderTimer: number;
   sunderBonus: number;
+  fatigueStacks?: number;
+  fatigueTimer?: number;
+  fatigueStoredPower?: number;
+  activeDrillCount?: number;
   retaliationCooldown?: number;
   hoseTimer?: number;
   hoseSweepDir?: number;
@@ -616,7 +751,7 @@ export interface LootDrop {
   vy: number;
   age: number;
   maxAge: number;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant' | 'shard';
   rarity: Rarity;
   itemLevel?: number;
   label: string;
@@ -625,6 +760,7 @@ export interface LootDrop {
   cube?: PowerCubeItem;
   relic?: DefensiveRelicItem;
   craftOrbId?: CraftOrbId;
+  shardAmount?: number;
 }
 
 export type ParticleShape =
@@ -724,6 +860,10 @@ export interface PlayerState {
   recoilTimer: number;
   webSlowed: boolean;
   webSlowMult: number;
+  focusActive: boolean;
+  stillnessRatio: number;
+  aimTargetX: number;
+  aimTargetY: number;
 }
 
 export interface ViewportMetrics {
@@ -739,14 +879,16 @@ export type CollectedLootPayload =
   | { kind: 'cube'; cube: PowerCubeItem }
   | { kind: 'relic'; relic: DefensiveRelicItem }
   | { kind: 'orb'; craftOrbId: CraftOrbId }
-  | { kind: 'warrant' };
+  | { kind: 'warrant' }
+  | { kind: 'shard'; amount: number };
 
 export type EngineActBossKind =
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_maw_leviathan';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -781,6 +923,18 @@ export interface EngineCallbacks {
     evolutionTier?: 1 | 2 | 3 | 4 | 5;
   }) => void;
   onOpenBazaarRequested?: () => void;
+  onMawDepthCleared?: (payload: {
+    depth: number;
+    shardsBankedFromDepth: number;
+    wasBossDepth: boolean;
+  }) => void;
+  onMawBossChaseDrop?: (payload: {
+    depth: number;
+    specialtyConsumed?: WeaponSpecialtyId;
+    chassisDropped: boolean;
+    orbsDropped: number;
+  }) => void;
+  onMawVoidInversionBreach?: (depth: number) => void;
 }
 
 export interface EngineWorldState {
@@ -798,10 +952,14 @@ export interface EngineWorldState {
   vortexZones: VortexZone[];
   arcBolts: ArcBolt[];
   blastRings: BlastRing[];
+  playerBeams: PlayerBeam[];
+  sirenDrops: SirenDrop[];
   activePlayerBulletCount: number;
   activeEnemyBulletCount: number;
   activeMineCount: number;
   spawnsThisFrame: number;
+  chaffClearsThisSec: number;
+  chaffClearWindowTimer: number;
 
   // Spatial hash grid for enemies
   enemyGrid: EnemyUnit[][];
@@ -849,6 +1007,8 @@ export interface EngineWorldState {
   activeHooks: EnemyHookState[];
   bossBeams: BossBeamHazard[];
   sanctuaryZones: SanctuaryZoneHazard[];
+  mawLanterns: MawLanternHazard[];
+  mawJawRails: MawJawRailHazard[];
   nextHookId: number;
   /** Global ICD throttling Noita on-hit/on-kill triggers against fragile swarm packs (Depth 21+). */
   swarmTriggerIcd: number;
@@ -908,6 +1068,26 @@ export interface EngineWorldState {
     stagesSinceWarrant: number;
     droppedThisRun: boolean;
   };
+
+  // The Final Maw endless descent runtime state
+  isFinalMawRun: boolean;
+  mawDepth: number;
+  mawStartDepth: number;
+  mawTauntTier: 0 | 1 | 2 | 3;
+  mawBonuses: CompiledMawBonuses | null;
+  mawShardsRunTotal: number;
+  mawShardsCurrentDepth: number;
+  mawWaveShardsRemaining: number;
+  mawUnlockedSpecialties: WeaponSpecialtyId[];
+  mawPendingBlueprintPriority: WeaponSpecialtyId | null;
+  mawBossDefeatedThisDepth: boolean;
+  awaitingMawBossDecision: boolean;
+  mawBossesSlainRun: number;
+  mawChassisDroppedRun: number;
+  mawOrbsDroppedRun: number;
+  mawFirstM10ClearTriggered: boolean;
+  mawPriorBestDepth: number;
+  mawPriorVoidBreach: boolean;
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -978,6 +1158,7 @@ export function createInitialWorldState(): EngineWorldState {
       zoneRadius: 0,
       zoneDuration: 0,
       zoneDpsMult: 0,
+      zoneTriggerIcdSec: 0.45,
       returnApexSec: 0,
       returnDamageBonus: 0,
       hasReversed: false,
@@ -1003,6 +1184,40 @@ export function createInitialWorldState(): EngineWorldState {
       wispDamageMult: 0,
       armorShredMult: 0,
       bounceTriggersUsed: 0,
+      drillTargetId: -1,
+      drillOffsetX: 0,
+      drillOffsetY: 0,
+      drillDuration: 0,
+      drillTickInterval: 0.25,
+      drillTickTimer: 0,
+      drillTickDamageMult: 0,
+      drillMaxStacks: 0,
+      drillLatched: false,
+      bolaHalfSpan: 0,
+      spinAngle: 0,
+      orbitRadius: 0,
+      orbitAngularSpeed: 0,
+      orbitAngle: 0,
+      orbitDetached: false,
+      orbitHitCooldown: 0.34,
+      orbitHitResetTimer: 0,
+      chaffClearCap: 0,
+      chaffClearedCount: 0,
+      chaffDamagePerClear: 0,
+      corkscrewAmplitude: 0,
+      corkscrewFrequency: 0,
+      corkscrewPhase: 0,
+      corkscrewPrevOffset: 0,
+      afterburnerDelay: 0,
+      afterburnerSpeedMult: 1,
+      afterburnerDamageBonus: 0,
+      afterburnerIgnited: false,
+      concussiveVulnBonus: 0,
+      staticChainJumps: 0,
+      staticChainRange: 0,
+      staticChainDamageMult: 0,
+      brittleFatigueStacks: 0,
+      brittleShatterMult: 0,
       depth: 0,
       overchargeLevel: 0,
       triggers: [],
@@ -1034,9 +1249,14 @@ export function createInitialWorldState(): EngineWorldState {
       critTriggers: [],
       pulseTriggers: [],
       critChance: 0,
+      hitIcdSec: 0.45,
       hitIcdRemaining: 0,
       pulseTimer: 0,
       pulsesFired: 0,
+      staticChainJumps: 0,
+      staticChainRange: 0,
+      staticChainDamageMult: 0,
+      staticIcdRemaining: 0,
     });
   }
 
@@ -1061,9 +1281,58 @@ export function createInitialWorldState(): EngineWorldState {
       critTriggers: [],
       pulseTriggers: [],
       critChance: 0,
+      hitIcdSec: 0.45,
       hitIcdRemaining: 0,
       pulseTimer: 0,
       pulsesFired: 0,
+      staticChainJumps: 0,
+      staticChainRange: 0,
+      staticChainDamageMult: 0,
+      staticIcdRemaining: 0,
+    });
+  }
+
+  const playerBeams: PlayerBeam[] = [];
+  for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) {
+    playerBeams.push({
+      active: false,
+      ptsX: [0, 0, 0, 0, 0],
+      ptsY: [0, 0, 0, 0, 0],
+      ptCount: 0,
+      width: 14,
+      age: 0,
+      maxAge: 0.16,
+      overcharged: false,
+    });
+  }
+
+  const sirenDrops: SirenDrop[] = [];
+  for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
+    sirenDrops.push({
+      active: false,
+      targetX: 0,
+      targetY: 0,
+      age: 0,
+      delay: 0.44,
+      radius: 82,
+      damage: 20,
+      critChance: 0,
+      critMult: 1.5,
+      armorShredMult: 0.65,
+      concussiveVulnBonus: 0,
+      burningBonusMult: 0,
+      igniteDpsMult: 0,
+      igniteDuration: 0,
+      staticChainJumps: 0,
+      staticChainRange: 0,
+      staticChainDamageMult: 0,
+      brittleFatigueStacks: 0,
+      brittleShatterMult: 0,
+      overcharged: false,
+      depth: 0,
+      sourceArchetype: 'siren',
+      triggers: [],
+      angle: -Math.PI / 2,
     });
   }
 
@@ -1197,6 +1466,10 @@ export function createInitialWorldState(): EngineWorldState {
       recoilTimer: 0,
       webSlowed: false,
       webSlowMult: 1,
+      focusActive: false,
+      stillnessRatio: 0,
+      aimTargetX: WORLD_W * 0.5,
+      aimTargetY: WORLD_H * 0.35,
     },
     castPlan: null,
     defenseProfile,
@@ -1209,10 +1482,14 @@ export function createInitialWorldState(): EngineWorldState {
     vortexZones,
     arcBolts,
     blastRings,
+    playerBeams,
+    sirenDrops,
     activePlayerBulletCount: 0,
     activeEnemyBulletCount: 0,
     activeMineCount: 0,
     spawnsThisFrame: 0,
+    chaffClearsThisSec: 0,
+    chaffClearWindowTimer: 0,
     enemyGrid,
     enemies: [],
     lootDrops: [],
@@ -1252,6 +1529,8 @@ export function createInitialWorldState(): EngineWorldState {
     activeHooks: [],
     bossBeams: [],
     sanctuaryZones: [],
+    mawLanterns: [],
+    mawJawRails: [],
     nextHookId: 1,
     swarmTriggerIcd: 0,
     swarmPackRemaining: {},
@@ -1302,6 +1581,24 @@ export function createInitialWorldState(): EngineWorldState {
       stagesSinceWarrant: 0,
       droppedThisRun: false,
     },
+    isFinalMawRun: false,
+    mawDepth: 1,
+    mawStartDepth: 1,
+    mawTauntTier: 0,
+    mawBonuses: null,
+    mawShardsRunTotal: 0,
+    mawShardsCurrentDepth: 0,
+    mawWaveShardsRemaining: 0,
+    mawUnlockedSpecialties: [],
+    mawPendingBlueprintPriority: null,
+    mawBossDefeatedThisDepth: false,
+    awaitingMawBossDecision: false,
+    mawBossesSlainRun: 0,
+    mawChassisDroppedRun: 0,
+    mawOrbsDroppedRun: 0,
+    mawFirstM10ClearTriggered: false,
+    mawPriorBestDepth: 0,
+    mawPriorVoidBreach: false,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
@@ -1337,9 +1634,16 @@ export function clearWorldPools(world: EngineWorldState): void {
   }
   for (let i = 0; i < MAX_ARC_BOLTS; i += 1) world.arcBolts[i].active = false;
   for (let i = 0; i < MAX_BLAST_RINGS; i += 1) world.blastRings[i].active = false;
+  for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) world.playerBeams[i].active = false;
+  for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
+    world.sirenDrops[i].active = false;
+    world.sirenDrops[i].triggers = [];
+  }
   world.activePlayerBulletCount = 0;
   world.activeEnemyBulletCount = 0;
   world.activeMineCount = 0;
+  world.chaffClearsThisSec = 0;
+  world.chaffClearWindowTimer = 0;
 }
 
 export function initWorldClouds(world: EngineWorldState): void {
@@ -1642,9 +1946,14 @@ export function spawnFireZone(
   slot.critTriggers = zoneTriggers?.critTriggers ?? [];
   slot.pulseTriggers = zoneTriggers?.pulseTriggers ?? [];
   slot.critChance = zoneTriggers?.critChance ?? 0;
+  slot.hitIcdSec = zoneTriggers?.hitIcdSec ?? 0.45;
   slot.hitIcdRemaining = 0.15;
   slot.pulseTimer = 0;
   slot.pulsesFired = zoneTriggers?.initialPulsesFired ?? 0;
+  slot.staticChainJumps = zoneTriggers?.staticChainJumps ?? 0;
+  slot.staticChainRange = zoneTriggers?.staticChainRange ?? 0;
+  slot.staticChainDamageMult = zoneTriggers?.staticChainDamageMult ?? 0;
+  slot.staticIcdRemaining = 0.25;
   return evicted;
 }
 
@@ -1709,10 +2018,59 @@ export function spawnVortexZone(
   slot.critTriggers = zoneTriggers?.critTriggers ?? [];
   slot.pulseTriggers = zoneTriggers?.pulseTriggers ?? [];
   slot.critChance = zoneTriggers?.critChance ?? 0;
+  slot.hitIcdSec = zoneTriggers?.hitIcdSec ?? 0.45;
   slot.hitIcdRemaining = 0.15;
   slot.pulseTimer = 0;
   slot.pulsesFired = zoneTriggers?.initialPulsesFired ?? 0;
+  slot.staticChainJumps = zoneTriggers?.staticChainJumps ?? 0;
+  slot.staticChainRange = zoneTriggers?.staticChainRange ?? 0;
+  slot.staticChainDamageMult = zoneTriggers?.staticChainDamageMult ?? 0;
+  slot.staticIcdRemaining = 0.25;
   return evicted;
+}
+
+export function spawnPlayerBeam(
+  world: EngineWorldState,
+  ptsX: readonly number[],
+  ptsY: readonly number[],
+  width: number,
+  overcharged: boolean
+): void {
+  let slot: PlayerBeam | null = null;
+  let oldestIdx = 0;
+  let oldestAge = -1;
+  for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) {
+    const bm = world.playerBeams[i];
+    if (!bm.active) {
+      slot = bm;
+      break;
+    }
+    if (bm.age > oldestAge) {
+      oldestAge = bm.age;
+      oldestIdx = i;
+    }
+  }
+  if (!slot) slot = world.playerBeams[oldestIdx];
+  const count = Math.min(5, ptsX.length);
+  slot.active = true;
+  slot.ptCount = count;
+  for (let k = 0; k < count; k += 1) {
+    slot.ptsX[k] = ptsX[k];
+    slot.ptsY[k] = ptsY[k];
+  }
+  slot.width = width;
+  slot.age = 0;
+  slot.maxAge = 0.17;
+  slot.overcharged = overcharged;
+}
+
+export function acquireSirenDrop(world: EngineWorldState): SirenDrop | null {
+  for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
+    if (!world.sirenDrops[i].active) {
+      return world.sirenDrops[i];
+    }
+  }
+  return null;
 }
 
 export function spawnArcBolt(
@@ -1810,5 +2168,12 @@ export function updateTransientFx(world: EngineWorldState, dt: number): void {
     if (!ring.active) continue;
     ring.age += dt;
     if (ring.age >= ring.maxAge) ring.active = false;
+  }
+
+  for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) {
+    const bm = world.playerBeams[i];
+    if (!bm.active) continue;
+    bm.age += dt;
+    if (bm.age >= bm.maxAge) bm.active = false;
   }
 }

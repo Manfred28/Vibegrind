@@ -5,6 +5,7 @@ import {
   BountyMutatorId,
   BountyRunScaling,
   BountyVariant,
+  CompiledMawBonuses,
 } from './types';
 import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
 
@@ -115,13 +116,21 @@ export function getWarrantDropChance(
   return 0.007 + pitySteps * 0.002;
 }
 
+export function getMaxActiveBounties(mawBonuses?: CompiledMawBonuses): number {
+  return mawBonuses ? mawBonuses.maxActiveBounties : MAX_ACTIVE_BOUNTIES;
+}
+
 /**
  * Bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
  */
-export function getBountyClearOrbChance(variant: BountyVariant): number {
-  if (variant === 'double_boss') return 0.58;
-  return 0.42;
+export function getBountyClearOrbChance(
+  variant: BountyVariant,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  const base = variant === 'double_boss' ? 0.58 : 0.42;
+  const luckMult = mawBonuses?.orbLuckMult ?? 1;
+  return Math.min(0.95, Number((base * luckMult).toFixed(3)));
 }
 
 /**
@@ -129,11 +138,13 @@ export function getBountyClearOrbChance(variant: BountyVariant): number {
  */
 export function getBountyCombatOrbDropChance(
   source: DropSource,
-  variant: BountyVariant
+  variant: BountyVariant,
+  mawBonuses?: CompiledMawBonuses
 ): number {
   const variantMult = variant === 'double_boss' ? 1.18 : 1.0;
-  if (source === 'boss') return Math.min(0.38, 0.24 * variantMult);
-  if (source === 'elite') return Math.min(0.09, 0.048 * variantMult);
+  const luckMult = mawBonuses?.orbLuckMult ?? 1;
+  if (source === 'boss') return Math.min(0.48, 0.24 * variantMult * luckMult);
+  if (source === 'elite') return Math.min(0.14, 0.048 * variantMult * luckMult);
   return 0;
 }
 
@@ -209,10 +220,12 @@ export function createBountyContract(
     forcedMutatorId?: BountyMutatorId;
     source?: BountyContract['source'];
     allowReplaceWhenForced?: boolean;
+    maxActiveBounties?: number;
   }
 ): BountyContract | null {
   const allowAtCap = Boolean(options?.allowReplaceWhenForced);
-  if (!allowAtCap && activeBounties.length >= MAX_ACTIVE_BOUNTIES) {
+  const cap = Math.max(MAX_ACTIVE_BOUNTIES, options?.maxActiveBounties ?? MAX_ACTIVE_BOUNTIES);
+  if (!allowAtCap && activeBounties.length >= cap) {
     return null;
   }
 
@@ -273,9 +286,9 @@ export function computeBountyScaling(
     D: -6,
     C: -3,
     B: 0,
-    A: 0,
-    S: 0,
-    'S+': 0,
+    A: 2,
+    S: 4,
+    'S+': 6,
   };
   const enemyAttackLevel = Math.min(
     BOUNTY_MAX_ENEMY_LEVEL,
@@ -377,7 +390,10 @@ export function rollBountyDropItemLevel(
 /**
  * Sanitizes persisted Bounty contracts loaded from localStorage.
  */
-export function sanitizeBountyContracts(raw: unknown): BountyContract[] {
+export function sanitizeBountyContracts(
+  raw: unknown,
+  maxActiveBounties = MAX_ACTIVE_BOUNTIES + 2
+): BountyContract[] {
   if (!Array.isArray(raw)) return [];
   const seenStages = new Set<string>();
   const validMutators = new Set<string>(ALL_BOUNTY_MUTATOR_IDS);
@@ -423,7 +439,7 @@ export function sanitizeBountyContracts(raw: unknown): BountyContract[] {
           ? c.source
           : 'warrant_drop',
     });
-    if (out.length >= MAX_ACTIVE_BOUNTIES) break;
+    if (out.length >= maxActiveBounties) break;
   }
   return out;
 }

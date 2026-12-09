@@ -3,6 +3,8 @@ import {
   MAX_ARC_BOLTS,
   MAX_BLAST_RINGS,
   MAX_FIRE_ZONES,
+  MAX_PLAYER_BEAMS,
+  MAX_SIREN_DROPS,
   MAX_VORTEX_ZONES,
   PARTICLE_CAP,
   PLAYER_BULLET_CAP,
@@ -316,6 +318,166 @@ export function renderArcBolts(ctx: CanvasRenderingContext2D, world: EngineWorld
     ctx.beginPath();
     ctx.arc(bolt.x2, bolt.y2, 3.4 * lifeFrac, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+export function renderPlayerBeams(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) {
+    const beam = world.playerBeams[i];
+    if (!beam.active || beam.ptCount < 2) continue;
+
+    const lifeFrac = Math.max(0, 1 - beam.age / Math.max(0.01, beam.maxAge));
+    const alpha = lifeFrac * opacity;
+    const width = beam.width * (0.45 + 0.55 * lifeFrac);
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const traceBeam = () => {
+      ctx.beginPath();
+      ctx.moveTo(beam.ptsX[0], beam.ptsY[0]);
+      for (let p = 1; p < beam.ptCount; p += 1) {
+        ctx.lineTo(beam.ptsX[p], beam.ptsY[p]);
+      }
+    };
+
+    if (world.projectileOutlines) {
+      ctx.globalAlpha = alpha * 0.54;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = width + 4.5;
+      traceBeam();
+      ctx.stroke();
+    }
+
+    // Outer warm searchlight carbon-arc bloom
+    ctx.globalAlpha = alpha * 0.38;
+    ctx.strokeStyle = beam.overcharged ? '#34D399' : '#F59E0B';
+    ctx.lineWidth = width * 2.1;
+    traceBeam();
+    ctx.stroke();
+
+    // Primary incandescent brass-gold searchlight beam
+    ctx.globalAlpha = alpha * 0.92;
+    ctx.strokeStyle = beam.overcharged ? '#6EE7B7' : '#FDE047';
+    ctx.lineWidth = width;
+    traceBeam();
+    ctx.stroke();
+
+    // Razor white-hot carbon-arc filament core
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = Math.max(1.5, width * 0.36);
+    traceBeam();
+    ctx.stroke();
+
+    // Lens flare sparks at reflection vertices & terminal endpoint
+    ctx.fillStyle = '#FFFBEB';
+    for (let p = 1; p < beam.ptCount; p += 1) {
+      ctx.beginPath();
+      ctx.arc(beam.ptsX[p], beam.ptsY[p], (width * 0.65 + 2.2) * lifeFrac, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+export function renderSirenDrops(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  const opacity = world.playerProjectileOpacity;
+  for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
+    const s = world.sirenDrops[i];
+    if (!s.active) continue;
+
+    const progress = Math.max(0, Math.min(1, s.age / Math.max(0.05, s.delay)));
+    const r = s.radius;
+    const baseAlpha = Math.max(0.26, opacity * 0.65);
+
+    ctx.save();
+    ctx.translate(s.targetX, s.targetY);
+
+    // Subtle under-layer brass targeting wash (strictly translucent so enemy bullets pop above)
+    const wash = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r);
+    wash.addColorStop(
+      0,
+      s.overcharged
+        ? `rgba(52, 211, 153, ${(0.18 * progress * opacity).toFixed(2)})`
+        : `rgba(245, 158, 11, ${(0.2 * progress * opacity).toFixed(2)})`
+    );
+    wash.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = wash;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer dashed artillery footprint ring
+    ctx.strokeStyle = s.overcharged
+      ? `rgba(110, 231, 183, ${baseAlpha.toFixed(2)})`
+      : `rgba(251, 191, 36, ${baseAlpha.toFixed(2)})`;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, world.totalTime * 1.4, world.totalTime * 1.4 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Contracting timing ring that snaps to center at impact
+    const lockR = Math.max(5, r * (1 - progress * 0.88));
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(baseAlpha * (0.65 + progress * 0.35)).toFixed(2)})`;
+    ctx.lineWidth = 1.6 + progress * 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, lockR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4-point brass artillery reticle ticks
+    ctx.strokeStyle = `rgba(253, 224, 71, ${(baseAlpha * 0.9).toFixed(2)})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k / 4) * Math.PI * 2;
+      ctx.moveTo(Math.cos(a) * (r * 0.25), Math.sin(a) * (r * 0.25));
+      ctx.lineTo(Math.cos(a) * (r * 0.52), Math.sin(a) * (r * 0.52));
+    }
+    ctx.stroke();
+
+    // Falling whistling Dive-Siren bomb streak descending from high altitude!
+    const fallHeight = (1 - progress) * 260;
+    const bombY = -fallHeight;
+    const streakLen = 28 + progress * 22;
+    ctx.globalAlpha = Math.max(0.4, opacity);
+    ctx.strokeStyle = s.overcharged ? '#6EE7B7' : '#FDE047';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, bombY - streakLen);
+    ctx.lineTo(0, bombY);
+    ctx.stroke();
+
+    ctx.fillStyle = s.overcharged ? '#34D399' : '#EA580C';
+    ctx.beginPath();
+    ctx.ellipse(0, bombY, 3.6, 6.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(0, bombY + 2.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (world.projectileOutlines) {
+      ctx.strokeStyle = `rgba(74, 222, 128, ${(0.56 * Math.max(0.45, opacity)).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     ctx.restore();
   }

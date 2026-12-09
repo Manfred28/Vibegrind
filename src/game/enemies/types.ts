@@ -6,7 +6,7 @@ import type {
 } from '../engineState';
 import type { RarityRollSource } from '../progression';
 import type { SpriteAtlas } from '../sprites';
-import type { Rarity } from '../types';
+import type { Rarity, WeaponSpecialtyId } from '../types';
 
 export const TREASURE_CAT_SPEED = 56;
 export const BOSS_ESCORT_RESPAWN_SEC = 14.0;
@@ -56,10 +56,17 @@ export interface EnemyBehaviorContext {
       | 'boss_arachne'
       | 'boss_ignis'
       | 'boss_purrdition'
-      | 'boss_nyx_void',
+      | 'boss_nyx_void'
+      | 'boss_maw_leviathan',
     attackId: string,
     castIndex: number
   ) => void;
+  onMawBossChaseDrop?: (payload: {
+    depth: number;
+    specialtyConsumed?: WeaponSpecialtyId;
+    chassisDropped: boolean;
+    orbsDropped: number;
+  }) => void;
 }
 
 export interface EnemyArchetypeHandler {

@@ -1,7 +1,7 @@
 import { Eye, Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
-import { validateOrbOnWeapon } from '../../game/craftOrbs';
+import { getWeaponMaxSlotCap, validateOrbOnWeapon } from '../../game/craftOrbs';
 import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
@@ -264,11 +264,25 @@ export function WeaponChassisRack({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                     <span>
-                      {wpn.totalSlots} sockets ({openCount} open) ·{' '}
+                      {wpn.totalSlots}/{getWeaponMaxSlotCap(wpn)} sockets ({openCount} open)
+                      {wpn.socketPunched ? ' · Punched' : ''} ·{' '}
                       {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                       {wpn.baseStats.cadenceMult.toFixed(2)}× Spd
                     </span>
                   </div>
+
+                  {wpn.specialtyName && (
+                    <div className="pt-1 border-t border-teal-400/25 text-[10.5px] leading-snug">
+                      <span className="font-semibold text-teal-300">
+                        {wpn.specialtyName}
+                      </span>
+                      {wpn.specialtySummary && (
+                        <span className="text-[#C7D6E4] ml-1.5">
+                          · {wpn.specialtySummary}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {lockedCount > 0 && (
                     <div className="pt-1 border-t border-[#D4A048]/20 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-tight">

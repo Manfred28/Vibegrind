@@ -2,6 +2,7 @@ import { soundEngine } from './audio';
 import { MAX_CHAIN_DEPTH } from './chainCompiler';
 import { getScaledEnemyAttack } from './defenseCompiler';
 import {
+  acquireSirenDrop,
   CELL_SIZE,
   ENEMY_BULLET_RADII,
   EnemyUnit,
@@ -11,6 +12,7 @@ import {
   GRID_ROWS,
   MAX_ACTIVE_MINES,
   MAX_FIRE_ZONES,
+  MAX_SIREN_DROPS,
   MAX_SPAWNS_PER_FRAME,
   MAX_VORTEX_ZONES,
   NAPALM_OVERLAP_CAP,
@@ -24,6 +26,7 @@ import {
   spawnFireZone,
   spawnFloatingText,
   spawnParticle,
+  spawnPlayerBeam,
   spawnVortexZone,
   VORTEX_TICK_INTERVAL,
   WORLD_H,
@@ -60,12 +63,228 @@ function acquirePlayerBullet(world: EngineWorldState): PlayerBullet | null {
 
 function releasePlayerBullet(world: EngineWorldState, b: PlayerBullet): void {
   if (b.active) {
+    if (b.drillLatched && b.drillTargetId >= 0) {
+      for (let i = 0; i < world.enemies.length; i += 1) {
+        const host = world.enemies[i];
+        if (host.id === b.drillTargetId) {
+          host.activeDrillCount = Math.max(0, (host.activeDrillCount ?? 1) - 1);
+          break;
+        }
+      }
+      b.drillLatched = false;
+      b.drillTargetId = -1;
+    }
     b.active = false;
     world.activePlayerBulletCount = Math.max(0, world.activePlayerBulletCount - 1);
     if (b.projectileType === 'mine') {
       world.activeMineCount = Math.max(0, world.activeMineCount - 1);
     }
   }
+}
+
+function pointToSegmentDistSq(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 <= 0.0001) {
+    const ox = px - x1;
+    const oy = py - y1;
+    return ox * ox + oy * oy;
+  }
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+  const cx = x1 + t * dx;
+  const cy = y1 + t * dy;
+  const ox = px - cx;
+  const oy = py - cy;
+  return ox * ox + oy * oy;
+}
+
+function applyConcussiveVulnBonus(
+  enemy: EnemyUnit,
+  dmg: number,
+  concussiveVulnBonus: number
+): number {
+  if (
+    concussiveVulnBonus > 0 &&
+    (enemy.armorBrokenTimer > 0 || enemy.sunderTimer > 0 || (enemy.staggerTimer ?? 0) > 0)
+  ) {
+    return Math.round(dmg * (1 + concussiveVulnBonus));
+  }
+  return dmg;
+}
+
+function applyBrittlePrimerAndShatter(
+  world: EngineWorldState,
+  enemy: EnemyUnit,
+  baseDmg: number,
+  isCrit: boolean,
+  isBlast: boolean,
+  brittleStacks: number,
+  brittleShatterMult: number,
+  archetype: ProjectileArchetype,
+  depth: number,
+  onEnemyDeath?: (e: EnemyUnit) => void
+): void {
+  const currentStacks = enemy.fatigueStacks ?? 0;
+  // Unambiguous trigger: ANY Crit or Blast shatters stored Fatigue stacks!
+  // (If the hitting shot itself also applies Brittle Primer, let single-stack Crit build to 2+ unless it's a Blast,
+  //  so Brittle Primer + high-crit builds naturally shatter every 2nd crit instead of tiny 1-stack pops.)
+  if (
+    currentStacks > 0 &&
+    (isCrit || isBlast) &&
+    (brittleStacks <= 0 || isBlast || currentStacks >= 2)
+  ) {
+    const stored = enemy.fatigueStoredPower ?? 0;
+    const mult = Math.max(0.36, brittleShatterMult || 0.44);
+    const shatterDmg = Math.max(4, Math.round(stored * mult));
+    enemy.fatigueStacks = 0;
+    enemy.fatigueStoredPower = 0;
+    enemy.fatigueTimer = 0;
+
+    if (enemy.hp > 0) {
+      dealEnemyDamage(world, enemy, shatterDmg, archetype, depth, 'secondary', false);
+      enemy.hitFlash = 0.12;
+      spawnBlastRing(
+        world,
+        enemy.x,
+        enemy.y,
+        Math.max(30, enemy.radius + 20),
+        '#FEF08A',
+        true
+      );
+      spawnExplosionParticles(world, enemy.x, enemy.y, '#FEF08A', 10);
+      spawnFloatingText(
+        world,
+        enemy.x,
+        enemy.y - enemy.radius - 16,
+        `SHATTER! ${shatterDmg}`,
+        '#FEF08A',
+        1.06
+      );
+      soundEngine.playCritPing();
+      if (enemy.hp <= 0 && onEnemyDeath) {
+        onEnemyDeath(enemy);
+      }
+    }
+  }
+
+  // Apply fresh Brittle Fatigue stacks if enemy survived
+  if (brittleStacks > 0 && enemy.hp > 0) {
+    const prev = enemy.fatigueStacks ?? 0;
+    const next = Math.min(5, prev + brittleStacks);
+    const added = Math.max(0, next - prev);
+    enemy.fatigueStacks = next;
+    enemy.fatigueTimer = 4.8;
+    if (added > 0) {
+      enemy.fatigueStoredPower = (enemy.fatigueStoredPower ?? 0) + baseDmg * added;
+    } else {
+      enemy.fatigueStoredPower = Math.max(
+        enemy.fatigueStoredPower ?? 0,
+        Math.round(baseDmg * 4.5)
+      );
+    }
+  }
+}
+
+function triggerStaticCoilArcs(
+  world: EngineWorldState,
+  originEnemy: EnemyUnit,
+  baseDmg: number,
+  jumps: number,
+  range: number,
+  dmgMult: number,
+  archetype: ProjectileArchetype,
+  depth: number,
+  overcharged: boolean,
+  onEnemyDeath?: (e: EnemyUnit) => void
+): void {
+  if (jumps <= 0 || range <= 0 || dmgMult <= 0) return;
+  const visited = new Set<number>([originEnemy.id]);
+  let fromX = originEnemy.x;
+  let fromY = originEnemy.y;
+  const range2 = range * range;
+  let arcDmg = Math.max(2, Math.round(baseDmg * dmgMult));
+
+  for (let j = 0; j < jumps; j += 1) {
+    let best: EnemyUnit | null = null;
+    let bestD2 = range2;
+    for (let i = 0; i < world.enemies.length; i += 1) {
+      const cand = world.enemies[i];
+      if (cand.hp <= 0 || visited.has(cand.id)) continue;
+      const dx = cand.x - fromX;
+      const dy = cand.y - fromY;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        best = cand;
+      }
+    }
+    if (!best) break;
+    visited.add(best.id);
+    const sunderAmp = best.sunderTimer > 0 ? 1 + best.sunderBonus : 1;
+    dealEnemyDamage(
+      world,
+      best,
+      Math.max(2, Math.round(arcDmg * sunderAmp)),
+      archetype,
+      depth,
+      'secondary',
+      false
+    );
+    best.hitFlash = Math.max(best.hitFlash, 0.06);
+    spawnArcBolt(world, fromX, fromY, best.x, best.y, overcharged);
+    spawnExplosionParticles(world, best.x, best.y, '#7DD3FC', 3);
+    fromX = best.x;
+    fromY = best.y;
+    arcDmg = Math.max(2, Math.round(arcDmg * 0.8));
+    if (best.hp <= 0 && onEnemyDeath) {
+      onEnemyDeath(best);
+    }
+  }
+}
+
+function resetExperimentalBulletFields(slot: PlayerBullet): void {
+  slot.drillTargetId = -1;
+  slot.drillOffsetX = 0;
+  slot.drillOffsetY = 0;
+  slot.drillDuration = 0;
+  slot.drillTickInterval = 0.25;
+  slot.drillTickTimer = 0;
+  slot.drillTickDamageMult = 0;
+  slot.drillMaxStacks = 0;
+  slot.drillLatched = false;
+  slot.bolaHalfSpan = 0;
+  slot.spinAngle = 0;
+  slot.orbitRadius = 0;
+  slot.orbitAngularSpeed = 0;
+  slot.orbitAngle = 0;
+  slot.orbitDetached = false;
+  slot.orbitHitCooldown = 0.34;
+  slot.orbitHitResetTimer = 0;
+  slot.chaffClearCap = 0;
+  slot.chaffClearedCount = 0;
+  slot.chaffDamagePerClear = 0;
+  slot.corkscrewAmplitude = 0;
+  slot.corkscrewFrequency = 0;
+  slot.corkscrewPhase = 0;
+  slot.corkscrewPrevOffset = 0;
+  slot.afterburnerDelay = 0;
+  slot.afterburnerSpeedMult = 1;
+  slot.afterburnerDamageBonus = 0;
+  slot.afterburnerIgnited = false;
+  slot.concussiveVulnBonus = 0;
+  slot.staticChainJumps = 0;
+  slot.staticChainRange = 0;
+  slot.staticChainDamageMult = 0;
+  slot.brittleFatigueStacks = 0;
+  slot.brittleShatterMult = 0;
 }
 
 function dealEnemyDamage(
@@ -103,7 +322,11 @@ function dealEnemyDamage(
   // Post-Setpiece Stagger Punish multiplier (+35% damage taken on Nyx after Sanctuary breaks)
   const staggerMult =
     (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
-  const scaledDmg = staggerMult > 1 ? Math.max(1, Math.round(dmg * staggerMult)) : dmg;
+  const mawBossMult =
+    enemy.kind === 'boss_maw_leviathan' ? (world.castPlan?.mawBossDamageMult ?? 1) : 1;
+  const combinedMult = staggerMult * mawBossMult;
+  const scaledDmg =
+    combinedMult > 1 ? Math.max(1, Math.round(dmg * combinedMult)) : dmg;
 
   // Guard Nyx phase-transition HP thresholds (67% and 34%) so burst builds trigger both setpieces cleanly
   let hpFloor = 0;
@@ -187,11 +410,347 @@ export function emitCastNode(
   originY: number,
   baseAngle: number,
   spreadScale: number,
-  ignoreEnemyId: number
+  ignoreEnemyId: number,
+  onEnemyDeath?: (e: EnemyUnit) => void
 ): void {
   if (node.depth > MAX_CHAIN_DEPTH) return;
 
+  // Resolve Focus Gimbal (active ONLY while Focus Mode is held) & Anchor Brace (scales with stillness).
+  // Combine conditional damage bonuses additively so Focus + Anchor synergizes cleanly without multiplicative double-dipping.
+  const focusActive = world.player.focusActive;
+  const focusDmgAdd = focusActive && node.focusDamageBonus > 0 ? node.focusDamageBonus : 0;
+  const anchorDmgAdd =
+    node.anchorDamageBonus > 0
+      ? node.anchorDamageBonus * Math.max(0, Math.min(1, world.player.stillnessRatio))
+      : 0;
+  const conditionalDmgMult = 1 + focusDmgAdd + anchorDmgAdd;
+  const resolvedCritChance = Math.min(
+    0.92,
+    node.critChance + (focusActive ? node.focusCritChanceAdd || 0 : 0)
+  );
+  const resolvedArmorShred =
+    node.armorShredMult + (focusActive ? node.focusArmorShredAdd || 0 : 0);
+  const effectiveSpreadScale =
+    spreadScale * (focusActive && node.focusSpreadMult > 0 ? node.focusSpreadMult : 1);
+
   const requested = Math.max(1, node.count);
+  const totalSpreadRad = ((node.spreadDeg * effectiveSpreadScale) * Math.PI) / 180;
+  const fanFloorScale = Math.max(0.28, Math.min(1, node.spreadMult || 1));
+
+  // ---- SPECIAL EXPERIMENTAL ARCHETYPE 1: CARBON-ARC SEARCHLIGHT (HITSCAN BEAM) ----
+  if (node.projectileType === 'beam') {
+    const beamCount = Math.min(requested, 8);
+    const compressionMult =
+      requested > beamCount ? (requested / beamCount) * (1 + (world.castPlan?.overchargeBonus ?? 0.1)) : 1;
+    const beamBaseDmg = Math.max(
+      2,
+      Math.round(node.damage * conditionalDmgMult * compressionMult)
+    );
+    const maxLen = Math.max(240, node.beamRange || 940);
+    const halfWidth = Math.max(5, (node.beamWidth || 14) * 0.5);
+    const maxBounces = Math.max(0, Math.min(3, node.bounces));
+    const maxHitsPerBeam = Math.max(1, node.pierce + 1);
+
+    for (let i = 0; i < beamCount; i += 1) {
+      let angle = baseAngle;
+      if (node.pattern === 'ring' && beamCount > 1) {
+        angle = baseAngle + (i / beamCount) * Math.PI * 2;
+      } else if (beamCount > 1) {
+        const fanSpan = Math.max(
+          totalSpreadRad,
+          0.16 * fanFloorScale * Math.min(beamCount - 1, 4)
+        );
+        const t = i / (beamCount - 1) - 0.5;
+        angle = baseAngle + t * fanSpan;
+      } else if (totalSpreadRad > 0) {
+        angle = baseAngle + (Math.random() - 0.5) * totalSpreadRad;
+      }
+
+      world.stageShotsByProjectile.beam = (world.stageShotsByProjectile.beam ?? 0) + 1;
+
+      const ptsX: number[] = [originX];
+      const ptsY: number[] = [originY];
+      let curX = originX;
+      let curY = originY;
+      let dx = Math.cos(angle);
+      let dy = Math.sin(angle);
+      let remLen = maxLen;
+      let bounceTriggersEmitted = 0;
+
+      for (let seg = 0; seg <= maxBounces && remLen > 8; seg += 1) {
+        let tHit = remLen;
+        let hitVertical = false;
+        let hitHorizontal = false;
+        if (dx > 0.0001) {
+          const t = (WORLD_W - 6 - curX) / dx;
+          if (t > 1 && t < tHit) {
+            tHit = t;
+            hitVertical = true;
+            hitHorizontal = false;
+          }
+        } else if (dx < -0.0001) {
+          const t = (6 - curX) / dx;
+          if (t > 1 && t < tHit) {
+            tHit = t;
+            hitVertical = true;
+            hitHorizontal = false;
+          }
+        }
+        if (dy > 0.0001) {
+          const t = (WORLD_H - 6 - curY) / dy;
+          if (t > 1 && t < tHit) {
+            tHit = t;
+            hitHorizontal = true;
+            hitVertical = false;
+          }
+        } else if (dy < -0.0001) {
+          const t = (6 - curY) / dy;
+          if (t > 1 && t < tHit) {
+            tHit = t;
+            hitHorizontal = true;
+            hitVertical = false;
+          }
+        }
+
+        const nextX = curX + dx * tHit;
+        const nextY = curY + dy * tHit;
+        ptsX.push(nextX);
+        ptsY.push(nextY);
+        curX = nextX;
+        curY = nextY;
+        remLen -= tHit;
+
+        if ((hitVertical || hitHorizontal) && seg < maxBounces) {
+          if (hitVertical) dx = -dx;
+          if (hitHorizontal) dy = -dy;
+          spawnExplosionParticles(world, curX, curY, '#FEF08A', 4);
+          if (node.triggers.length > 0 && bounceTriggersEmitted < 2) {
+            for (const trig of node.triggers) {
+              if (trig.event !== 'onBounce') continue;
+              const cap = Math.max(1, trig.maxBounceTriggers ?? 2);
+              if (bounceTriggersEmitted >= cap) continue;
+              bounceTriggersEmitted += 1;
+              const reflTarget = findNearestEnemy(world, curX, curY, -1);
+              const reflAim = reflTarget
+                ? Math.atan2(reflTarget.y - curY, reflTarget.x - curX)
+                : Math.atan2(dy, dx);
+              fireTriggerPayload(world, trig, curX, curY, reflAim, -1, onEnemyDeath);
+            }
+          }
+        } else {
+          break;
+        }
+      }
+
+      spawnPlayerBeam(world, ptsX, ptsY, node.beamWidth || 14, compressionMult > 1.01);
+
+      // Collect enemies intersected across all segments (reflected bank-shots can re-hit once at 0.55x!)
+      const hitCountByEnemy = new Map<number, number>();
+      let hitsDone = 0;
+      let hitTriggersEmitted = 0;
+
+      for (let s = 0; s < ptsX.length - 1 && hitsDone < maxHitsPerBeam; s += 1) {
+        const sx1 = ptsX[s];
+        const sy1 = ptsY[s];
+        const sx2 = ptsX[s + 1];
+        const sy2 = ptsY[s + 1];
+        const segHitSet = new Set<number>();
+        const candidates: Array<{ enemy: EnemyUnit; dist2: number }> = [];
+        for (let ei = 0; ei < world.enemies.length; ei += 1) {
+          const e = world.enemies[ei];
+          if (e.hp <= 0 || e.id === ignoreEnemyId || segHitSet.has(e.id)) continue;
+          const prevHits = hitCountByEnemy.get(e.id) ?? 0;
+          if (prevHits >= 2) continue;
+          const r = halfWidth + e.radius;
+          if (pointToSegmentDistSq(e.x, e.y, sx1, sy1, sx2, sy2) <= r * r) {
+            const ox = e.x - sx1;
+            const oy = e.y - sy1;
+            candidates.push({ enemy: e, dist2: ox * ox + oy * oy });
+          }
+        }
+        candidates.sort((a, b) => a.dist2 - b.dist2);
+
+        for (let c = 0; c < candidates.length && hitsDone < maxHitsPerBeam; c += 1) {
+          const e = candidates[c].enemy;
+          if (e.hp <= 0) continue;
+          const prevHits = hitCountByEnemy.get(e.id) ?? 0;
+          segHitSet.add(e.id);
+          hitCountByEnemy.set(e.id, prevHits + 1);
+          hitsDone += 1;
+
+          let hitDmg = prevHits > 0 ? Math.max(2, Math.round(beamBaseDmg * 0.55)) : beamBaseDmg;
+          let isCrit = false;
+          if (resolvedCritChance > 0 && Math.random() < resolvedCritChance) {
+            isCrit = true;
+            hitDmg = Math.round(hitDmg * node.critMult);
+            soundEngine.playCritPing();
+          }
+          if (node.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
+            hitDmg = Math.round(hitDmg * (1 + node.burningBonusMult));
+          }
+          if (e.sunderTimer > 0 && e.sunderBonus > 0) {
+            hitDmg = Math.round(hitDmg * (1 + e.sunderBonus));
+          }
+          hitDmg = applyConcussiveVulnBonus(e, hitDmg, node.concussiveVulnBonus);
+          const armorBonusMult =
+            node.pierce > 0 || resolvedArmorShred > 0
+              ? 1 + Math.min(3, node.pierce) * 0.2 + resolvedArmorShred
+              : 1;
+
+          dealEnemyDamage(world, e, hitDmg, 'beam', node.depth, 'direct', true, armorBonusMult);
+          e.hitFlash = isCrit ? 0.11 : 0.08;
+          spawnExplosionParticles(world, e.x, e.y, isCrit ? '#FEF08A' : '#FDE68A', isCrit ? 7 : 4);
+
+          if (node.igniteDpsMult > 0 && node.igniteDuration > 0 && e.hp > 0) {
+            const dotThermalMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.65 : 1;
+            e.igniteDps = Math.max(e.igniteDps, hitDmg * node.igniteDpsMult * dotThermalMult);
+            e.igniteTimer = Math.max(e.igniteTimer, node.igniteDuration);
+          }
+
+          applyBrittlePrimerAndShatter(
+            world,
+            e,
+            hitDmg,
+            isCrit,
+            false,
+            node.brittleFatigueStacks,
+            node.brittleShatterMult,
+            'beam',
+            node.depth,
+            onEnemyDeath
+          );
+
+          if (node.staticChainJumps > 0) {
+            triggerStaticCoilArcs(
+              world,
+              e,
+              hitDmg,
+              node.staticChainJumps,
+              node.staticChainRange,
+              node.staticChainDamageMult,
+              'beam',
+              node.depth,
+              compressionMult > 1.01,
+              onEnemyDeath
+            );
+          }
+
+          if (
+            node.triggers.length > 0 &&
+            hitTriggersEmitted < 2 &&
+            shouldFireTriggerOnEnemy(world, e)
+          ) {
+            const segAim = Math.atan2(sy2 - sy1, sx2 - sx1);
+            let fired = false;
+            for (const trig of node.triggers) {
+              if (trig.event === 'onHit') {
+                fireTriggerPayload(world, trig, e.x, e.y, segAim, e.id, onEnemyDeath);
+                fired = true;
+              } else if (trig.event === 'onCrit' && isCrit) {
+                fireTriggerPayload(world, trig, e.x, e.y, segAim, e.id, onEnemyDeath);
+                fired = true;
+              }
+            }
+            if (fired) hitTriggersEmitted += 1;
+          }
+
+          if (e.hp <= 0) {
+            if (node.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
+              for (const trig of node.triggers) {
+                if (trig.event === 'onKill') {
+                  const nextT = findNearestEnemy(world, e.x, e.y, e.id);
+                  const killAim = nextT
+                    ? Math.atan2(nextT.y - e.y, nextT.x - e.x)
+                    : Math.atan2(sy2 - sy1, sx2 - sx1);
+                  fireTriggerPayload(world, trig, e.x, e.y, killAim, e.id, onEnemyDeath);
+                }
+              }
+            }
+            if (onEnemyDeath) onEnemyDeath(e);
+          }
+        }
+      }
+
+      // Fire On-Expire at beam endpoint
+      if (node.triggers.length > 0 && ptsX.length >= 2) {
+        const endX = ptsX[ptsX.length - 1];
+        const endY = ptsY[ptsY.length - 1];
+        const endAim = Math.atan2(dy, dx);
+        for (const trig of node.triggers) {
+          if (trig.event === 'onExpire') {
+            fireTriggerPayload(world, trig, endX, endY, endAim, -1, onEnemyDeath);
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  // ---- SPECIAL EXPERIMENTAL ARCHETYPE 2: DIVE-SIREN SHELL (SKY-DROP ARTILLERY) ----
+  if (node.projectileType === 'siren') {
+    const dropCount = Math.min(requested, 6);
+    const compressionMult =
+      requested > dropCount ? (requested / dropCount) * (1 + (world.castPlan?.overchargeBonus ?? 0.1)) : 1;
+    const dropDmg = Math.max(
+      4,
+      Math.round(node.damage * conditionalDmgMult * compressionMult)
+    );
+    const baseTarget =
+      node.depth === 0 && (world.player.aimTargetX > 0 || world.player.aimTargetY > 0)
+        ? { x: world.player.aimTargetX, y: world.player.aimTargetY }
+        : (() => {
+            const near = findNearestEnemy(world, originX, originY, ignoreEnemyId);
+            return near
+              ? { x: near.x, y: near.y }
+              : {
+                  x: originX + Math.cos(baseAngle) * 260,
+                  y: originY + Math.sin(baseAngle) * 260,
+                };
+          })();
+
+    for (let i = 0; i < dropCount; i += 1) {
+      const sd = acquireSirenDrop(world);
+      if (!sd) break;
+      let tx = baseTarget.x;
+      let ty = baseTarget.y;
+      if (dropCount > 1) {
+        const ringA = baseAngle + (i / dropCount) * Math.PI * 2;
+        const spreadR = Math.min(86, 36 + dropCount * 9) * Math.max(0.45, node.spreadMult || 1);
+        tx += Math.cos(ringA) * spreadR;
+        ty += Math.sin(ringA) * spreadR;
+      } else if (totalSpreadRad > 0.05) {
+        tx += (Math.random() - 0.5) * 38;
+        ty += (Math.random() - 0.5) * 38;
+      }
+      sd.active = true;
+      sd.targetX = Math.max(44, Math.min(WORLD_W - 44, tx));
+      sd.targetY = Math.max(44, Math.min(WORLD_H - 44, ty));
+      sd.age = 0;
+      sd.delay = Math.max(0.22, node.sirenDropDelay || 0.44);
+      sd.radius = Math.max(54, node.explosionRadius || 82);
+      sd.damage = dropDmg;
+      sd.critChance = resolvedCritChance;
+      sd.critMult = node.critMult;
+      sd.armorShredMult = resolvedArmorShred;
+      sd.concussiveVulnBonus = node.concussiveVulnBonus;
+      sd.burningBonusMult = node.burningBonusMult;
+      sd.igniteDpsMult = node.igniteDpsMult;
+      sd.igniteDuration = node.igniteDuration;
+      sd.staticChainJumps = node.staticChainJumps;
+      sd.staticChainRange = node.staticChainRange;
+      sd.staticChainDamageMult = node.staticChainDamageMult;
+      sd.brittleFatigueStacks = node.brittleFatigueStacks;
+      sd.brittleShatterMult = node.brittleShatterMult;
+      sd.overcharged = compressionMult > 1.01;
+      sd.depth = node.depth;
+      sd.sourceArchetype = 'siren';
+      sd.triggers = node.triggers;
+      sd.angle = baseAngle;
+      world.stageShotsByProjectile.siren = (world.stageShotsByProjectile.siren ?? 0) + 1;
+    }
+    return;
+  }
+
   const remainingBudget = Math.max(0, MAX_SPAWNS_PER_FRAME - world.spawnsThisFrame);
   const remainingPool = Math.max(0, PLAYER_BULLET_CAP - world.activePlayerBulletCount);
   const maxEmittable = Math.min(requested, remainingBudget, remainingPool);
@@ -201,7 +760,8 @@ export function emitCastNode(
   if (maxEmittable <= 0) {
     // Fold full overflow damage into an existing active player bullet near origin!
     world.overchargeEvents += 1;
-    const foldedDamage = node.damage * requested * (1 + overchargeBonus);
+    const foldedDamage =
+      node.damage * conditionalDmgMult * requested * (1 + overchargeBonus);
     for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
       const b = world.playerBullets[i];
       if (b.active) {
@@ -220,9 +780,6 @@ export function emitCastNode(
   if (compressed) {
     world.overchargeEvents += 1;
   }
-
-  const totalSpreadRad = ((node.spreadDeg * spreadScale) * Math.PI) / 180;
-  const fanFloorScale = Math.max(0.28, Math.min(1, node.spreadMult || 1));
 
   for (let i = 0; i < maxEmittable; i += 1) {
     let angle = baseAngle;
@@ -257,11 +814,46 @@ export function emitCastNode(
       }
     }
 
+    // Clockwork Escort hard orbital cap (default 5): evict oldest orbiting escort by flinging it at an enemy!
+    if (node.projectileType === 'orbital') {
+      const orbitCap = Math.max(2, node.orbitMaxActive || 5);
+      let liveOrbitals = 0;
+      let oldestOrb: PlayerBullet | null = null;
+      for (let o = 0; o < PLAYER_BULLET_CAP; o += 1) {
+        const cand = world.playerBullets[o];
+        if (cand.active && cand.projectileType === 'orbital' && !cand.orbitDetached) {
+          liveOrbitals += 1;
+          if (!oldestOrb || cand.age > oldestOrb.age) {
+            oldestOrb = cand;
+          }
+        }
+      }
+      if (liveOrbitals >= orbitCap && oldestOrb) {
+        oldestOrb.orbitDetached = true;
+        oldestOrb.damage = Math.max(3, Math.round(oldestOrb.damage * 1.35));
+        oldestOrb.baseDamage = oldestOrb.damage;
+        const target = findNearestEnemy(world, oldestOrb.x, oldestOrb.y, -1);
+        const flingAngle = target
+          ? Math.atan2(target.y - oldestOrb.y, target.x - oldestOrb.x)
+          : baseAngle;
+        oldestOrb.angle = flingAngle;
+        oldestOrb.speed = 640;
+        oldestOrb.baseSpeed = 640;
+        oldestOrb.vx = Math.cos(flingAngle) * 640;
+        oldestOrb.vy = Math.sin(flingAngle) * 640;
+        oldestOrb.lifetime = oldestOrb.age + 1.15;
+        oldestOrb.lastHitEnemyId = -1;
+        oldestOrb.hitEnemyIds.length = 0;
+        spawnExplosionParticles(world, oldestOrb.x, oldestOrb.y, '#FDE047', 6);
+      }
+    }
+
     const slot = acquirePlayerBullet(world);
     if (!slot) break;
 
     world.spawnsThisFrame += 1;
     slot.active = true;
+    resetExperimentalBulletFields(slot);
     slot.x = originX;
     slot.y = originY;
     slot.originX = originX;
@@ -274,7 +866,10 @@ export function emitCastNode(
     slot.vx = Math.cos(angle) * node.speed;
     slot.vy = Math.sin(angle) * node.speed;
     slot.radius = compressed ? node.radius * 1.25 : node.radius;
-    const dmg = Math.max(2, Math.round(node.damage * compressionRatio));
+    const dmg = Math.max(
+      2,
+      Math.round(node.damage * conditionalDmgMult * compressionRatio)
+    );
     slot.damage = dmg;
     slot.baseDamage = dmg;
     slot.pierce = node.pierce;
@@ -291,7 +886,7 @@ export function emitCastNode(
     slot.isShrapnel = false;
     world.stageShotsByProjectile[node.projectileType] =
       (world.stageShotsByProjectile[node.projectileType] ?? 0) + 1;
-    slot.critChance = node.critChance;
+    slot.critChance = resolvedCritChance;
     slot.critMult = node.critMult;
     slot.accelMult = node.accelMult;
     slot.proximityRadius = node.proximityRadius;
@@ -310,6 +905,7 @@ export function emitCastNode(
     slot.zoneRadius = node.zoneRadius;
     slot.zoneDuration = node.zoneDuration;
     slot.zoneDpsMult = node.zoneDpsMult;
+    slot.zoneTriggerIcdSec = node.zoneTriggerIcdSec ?? 0.45;
     slot.returnApexSec = node.returnApexSec;
     slot.returnDamageBonus = node.returnDamageBonus;
     slot.hasReversed = false;
@@ -332,8 +928,39 @@ export function emitCastNode(
     slot.sunderBonusMult = node.sunderBonusMult;
     slot.wispCount = node.wispCount;
     slot.wispDamageMult = node.wispDamageMult;
-    slot.armorShredMult = node.armorShredMult;
+    slot.armorShredMult = resolvedArmorShred;
     slot.bounceTriggersUsed = 0;
+
+    // Experimental projectile & modifier runtime fields
+    slot.drillDuration = node.drillDuration;
+    slot.drillTickInterval = node.drillTickInterval || 0.25;
+    slot.drillTickDamageMult = node.drillTickDamageMult;
+    slot.drillMaxStacks = node.drillMaxStacks;
+    slot.bolaHalfSpan = node.bolaHalfSpan;
+    slot.spinAngle = angle + Math.PI * 0.5;
+    slot.orbitRadius = node.orbitRadius;
+    slot.orbitAngularSpeed = node.orbitAngularSpeed;
+    slot.orbitAngle = angle + (maxEmittable > 1 ? (i / maxEmittable) * Math.PI * 2 : 0);
+    slot.orbitHitCooldown = node.orbitHitCooldown || 0.34;
+    if (node.projectileType === 'orbital') {
+      slot.x = world.player.x + Math.cos(slot.orbitAngle) * slot.orbitRadius;
+      slot.y = world.player.y + Math.sin(slot.orbitAngle) * slot.orbitRadius;
+    }
+    slot.chaffClearCap = node.chaffClearCap;
+    slot.chaffDamagePerClear = node.chaffDamagePerClear;
+    slot.corkscrewAmplitude = node.corkscrewAmplitude;
+    slot.corkscrewFrequency = node.corkscrewFrequency;
+    slot.corkscrewPhase = i % 2 === 0 ? 0 : Math.PI;
+    slot.afterburnerDelay = node.afterburnerDelay;
+    slot.afterburnerSpeedMult = node.afterburnerSpeedMult || 1;
+    slot.afterburnerDamageBonus = node.afterburnerDamageBonus;
+    slot.concussiveVulnBonus = node.concussiveVulnBonus;
+    slot.staticChainJumps = node.staticChainJumps;
+    slot.staticChainRange = node.staticChainRange;
+    slot.staticChainDamageMult = node.staticChainDamageMult;
+    slot.brittleFatigueStacks = node.brittleFatigueStacks;
+    slot.brittleShatterMult = node.brittleShatterMult;
+
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
     slot.triggers = node.triggers;
@@ -381,9 +1008,10 @@ function fireTriggerPayload(
   x: number,
   y: number,
   angle: number,
-  ignoreEnemyId: number
+  ignoreEnemyId: number,
+  onEnemyDeath?: (e: EnemyUnit) => void
 ): void {
-  emitCastNode(world, trig.payload, x, y, angle, 1.0, ignoreEnemyId);
+  emitCastNode(world, trig.payload, x, y, angle, 1.0, ignoreEnemyId, onEnemyDeath);
   soundEngine.playTriggerCascade(trig.payload.depth);
 }
 
@@ -475,6 +1103,7 @@ function spawnSoulWisps(
     const wispSpd = 540 + Math.random() * 60;
 
     slot.active = true;
+    resetExperimentalBulletFields(slot);
     slot.x = originX;
     slot.y = originY;
     slot.originX = originX;
@@ -621,6 +1250,7 @@ function spawnForkChildren(
     const childSpd = Math.max(260, b.speed);
 
     slot.active = true;
+    resetExperimentalBulletFields(slot);
     slot.x = b.x;
     slot.y = b.y;
     slot.originX = b.x;
@@ -690,6 +1320,14 @@ function spawnForkChildren(
     slot.wispDamageMult = 0;
     slot.armorShredMult = b.armorShredMult;
     slot.bounceTriggersUsed = 0;
+    slot.bolaHalfSpan = b.bolaHalfSpan > 0 ? Math.round(b.bolaHalfSpan * 0.78) : 0;
+    slot.spinAngle = childAngle + Math.PI * 0.5;
+    slot.concussiveVulnBonus = b.concussiveVulnBonus;
+    slot.staticChainJumps = Math.max(0, b.staticChainJumps - 1);
+    slot.staticChainRange = b.staticChainRange;
+    slot.staticChainDamageMult = b.staticChainDamageMult;
+    slot.brittleFatigueStacks = b.brittleFatigueStacks;
+    slot.brittleShatterMult = b.brittleShatterMult;
     slot.depth = b.depth;
     slot.overchargeLevel = b.overchargeLevel;
     slot.triggers = [];
@@ -731,21 +1369,33 @@ function detonateFlakAirburst(
         b.burningBonusMult > 0 && (other.igniteTimer > 0 || other.scorchedTimer > 0)
           ? 1 + b.burningBonusMult * 0.75
           : 1;
-      dealEnemyDamage(
-        world,
-        other,
-        Math.round(splashDmg * burnBoost),
-        b.sourceArchetype,
-        b.depth,
-        'secondary',
-        true
-      );
-      other.hitFlash = 0.07;
-      if (other.hp <= 0) {
-        onEnemyDeath(other);
+        dealEnemyDamage(
+          world,
+          other,
+          Math.round(splashDmg * burnBoost),
+          b.sourceArchetype,
+          b.depth,
+          'secondary',
+          true
+        );
+        other.hitFlash = 0.07;
+        applyBrittlePrimerAndShatter(
+          world,
+          other,
+          Math.round(splashDmg * burnBoost),
+          false,
+          true,
+          b.brittleFatigueStacks,
+          b.brittleShatterMult,
+          b.sourceArchetype,
+          b.depth,
+          onEnemyDeath
+        );
+        if (other.hp <= 0) {
+          onEnemyDeath(other);
+        }
       }
     }
-  }
 
   spawnBlastRing(world, b.x, b.y, rad, '#F5B041', true);
   spawnExplosionParticles(world, b.x, b.y, '#FBBF24', 11);
@@ -766,6 +1416,7 @@ function detonateFlakAirburst(
       const shardSpd = 640 + Math.random() * 90;
 
       slot.active = true;
+      resetExperimentalBulletFields(slot);
       slot.x = b.x;
       slot.y = b.y;
       slot.originX = b.x;
@@ -889,6 +1540,18 @@ function detonateNapalmCanister(
         true
       );
       other.hitFlash = 0.06;
+      applyBrittlePrimerAndShatter(
+        world,
+        other,
+        Math.round(popDmg * burnBoost),
+        false,
+        true,
+        b.brittleFatigueStacks,
+        b.brittleShatterMult,
+        b.sourceArchetype,
+        b.depth,
+        onEnemyDeath
+      );
       if (other.hp <= 0) {
         onEnemyDeath(other);
       }
@@ -924,7 +1587,11 @@ function detonateNapalmCanister(
       critTriggers: zoneCritTriggers,
       pulseTriggers: zonePulseTriggers,
       critChance: b.critChance,
+      hitIcdSec: b.zoneTriggerIcdSec || 0.45,
       initialPulsesFired: b.pulsesFired,
+      staticChainJumps: b.staticChainJumps,
+      staticChainRange: b.staticChainRange,
+      staticChainDamageMult: b.staticChainDamageMult,
     }
   );
   if (evicted) {
@@ -961,6 +1628,18 @@ function detonateSkyMine(
     if (dx * dx + dy * dy <= effR * effR) {
       dealEnemyDamage(world, other, blastDmg, b.sourceArchetype, b.depth, 'secondary', true);
       other.hitFlash = 0.08;
+      applyBrittlePrimerAndShatter(
+        world,
+        other,
+        blastDmg,
+        false,
+        true,
+        b.brittleFatigueStacks,
+        b.brittleShatterMult,
+        b.sourceArchetype,
+        b.depth,
+        onEnemyDeath
+      );
       if (other.hp <= 0) {
         onEnemyDeath(other);
       }
@@ -1031,7 +1710,11 @@ function deployMagnetoVortex(
       critTriggers: zoneCritTriggers,
       pulseTriggers: zonePulseTriggers,
       critChance: b.critChance,
+      hitIcdSec: b.zoneTriggerIcdSec || 0.45,
       initialPulsesFired: b.pulsesFired,
+      staticChainJumps: b.staticChainJumps,
+      staticChainRange: b.staticChainRange,
+      staticChainDamageMult: b.staticChainDamageMult,
     }
   );
   if (evicted) {
@@ -1086,6 +1769,18 @@ function detonateMagmaMortar(
           true
         );
         other.hitFlash = 0.08;
+        applyBrittlePrimerAndShatter(
+          world,
+          other,
+          Math.round(splashDmg * burnBoost),
+          false,
+          true,
+          b.brittleFatigueStacks,
+          b.brittleShatterMult,
+          b.sourceArchetype,
+          b.depth,
+          onEnemyDeath
+        );
         if (other.hp <= 0) {
           onEnemyDeath(other);
         }
@@ -1111,6 +1806,7 @@ function detonateMagmaMortar(
       const emberSpd = 460 + Math.random() * 85;
 
       slot.active = true;
+      resetExperimentalBulletFields(slot);
       slot.x = b.x;
       slot.y = b.y;
       slot.originX = b.x;
@@ -1258,9 +1954,13 @@ function applyBulletHit(
   onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   let hitDamage = b.damage;
+  // Delayed Afterburner pre-ignition strike penalty (rewards timing the hover-to-boost launch)
+  if (!b.isShrapnel && b.afterburnerDelay > 0 && !b.afterburnerIgnited) {
+    hitDamage = Math.max(2, Math.round(hitDamage * 0.85));
+  }
   let isCrit = false;
 
-  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
+  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens / Focus Gimbal modifier)
   if (!b.isShrapnel && b.critChance > 0 && Math.random() < b.critChance) {
     isCrit = true;
     hitDamage = Math.round(hitDamage * b.critMult);
@@ -1274,9 +1974,12 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + b.burningBonusMult));
   }
 
-  // 2b. Universal Sunder vulnerability (applied by Soul-Shard Lance)
+  // 2b. Universal Sunder vulnerability (applied by Soul-Shard Lance) & Concussive Rivet punish
   if (e.sunderTimer > 0 && e.sunderBonus > 0) {
     hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
+  }
+  if (!b.isShrapnel && b.concussiveVulnBonus > 0) {
+    hitDamage = applyConcussiveVulnBonus(e, hitDamage, b.concussiveVulnBonus);
   }
 
   // 2c. Piercing / Armor-Shred bonus damage specifically against intact Enemy Armor Shells
@@ -1385,6 +2088,45 @@ function applyBulletHit(
     }
   }
 
+  // 4b. Static Coil experimental modifier: non-triggering static jumps from direct hits
+  if (!b.isShrapnel && b.staticChainJumps > 0 && b.staticChainRange > 0) {
+    triggerStaticCoilArcs(
+      world,
+      e,
+      hitDamage,
+      b.staticChainJumps,
+      b.staticChainRange,
+      b.staticChainDamageMult,
+      b.sourceArchetype,
+      b.depth,
+      b.overchargeLevel > 0,
+      handleBulletKill
+    );
+  }
+
+  // 4c. Brittle Primer Fatigue stack & Crit/Blast Shatter check
+  const directIsBlast =
+    !b.isShrapnel &&
+    (b.proximityRadius > 0 ||
+      b.zoneRadius > 0 ||
+      b.mineTriggerRadius > 0 ||
+      b.slagSplitCount > 0 ||
+      b.explosionRadius > 0);
+  if (!b.isShrapnel) {
+    applyBrittlePrimerAndShatter(
+      world,
+      e,
+      hitDamage,
+      isCrit,
+      directIsBlast,
+      b.brittleFatigueStacks,
+      b.brittleShatterMult,
+      b.sourceArchetype,
+      b.depth,
+      handleBulletKill
+    );
+  }
+
   // Aim vector toward struck target for reliable boss/single-target trigger delivery
   const dxAim = e.x - b.x;
   const dyAim = e.y - b.y;
@@ -1443,15 +2185,23 @@ function applyBulletHit(
   if (!b.isShrapnel && b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
     for (const trig of b.triggers) {
       if (trig.event === 'onHit') {
-        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1);
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath);
       } else if (trig.event === 'onCrit' && isCrit) {
-        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1);
+        fireTriggerPayload(world, trig, b.x, b.y, hitAim, -1, onEnemyDeath);
       }
     }
   }
 
-  // Fire On-Expire once if this impact detonated a canister/mine/vortex (or consumed last pierce)
-  if (detonatedPayload || b.pierce <= 0) {
+  // Fire On-Expire once if this impact detonated a canister/mine/vortex (or consumed last pierce — except latching Rivet-Drill & orbiting Clockwork Escort!)
+  const willLatchDrill =
+    !b.isShrapnel &&
+    b.drillDuration > 0 &&
+    !b.drillLatched &&
+    b.pierce <= 0 &&
+    e.hp > 0 &&
+    (e.activeDrillCount ?? 0) < Math.max(1, b.drillMaxStacks || 3);
+  const isOrbitingEscort = b.projectileType === 'orbital' && !b.orbitDetached;
+  if ((detonatedPayload || b.pierce <= 0) && !willLatchDrill && !isOrbitingEscort) {
     fireExpireTriggers(world, b, hitAim, -1);
   }
 
@@ -1461,11 +2211,140 @@ function applyBulletHit(
   }
 }
 
+export function updateSirenDrops(
+  world: EngineWorldState,
+  dt: number,
+  onEnemyDeath: (e: EnemyUnit) => void
+): void {
+  for (let i = 0; i < MAX_SIREN_DROPS; i += 1) {
+    const sd = world.sirenDrops[i];
+    if (!sd.active) continue;
+    sd.age += dt;
+    if (sd.age < sd.delay) continue;
+
+    sd.active = false;
+    let triggerEmitted = false;
+    let killsTriggered = 0;
+
+    for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
+      const e = world.enemies[ei];
+      if (e.hp <= 0) continue;
+      const dx = e.x - sd.targetX;
+      const dy = e.y - sd.targetY;
+      const effR = sd.radius + e.radius * 0.45;
+      if (dx * dx + dy * dy > effR * effR) continue;
+
+      let hitDmg = sd.damage;
+      let isCrit = false;
+      if (sd.critChance > 0 && Math.random() < sd.critChance) {
+        isCrit = true;
+        hitDmg = Math.round(hitDmg * sd.critMult);
+        soundEngine.playCritPing();
+      }
+      if (sd.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
+        hitDmg = Math.round(hitDmg * (1 + sd.burningBonusMult));
+      }
+      if (e.sunderTimer > 0 && e.sunderBonus > 0) {
+        hitDmg = Math.round(hitDmg * (1 + e.sunderBonus));
+      }
+      hitDmg = applyConcussiveVulnBonus(e, hitDmg, sd.concussiveVulnBonus);
+      const armorBonusMult = sd.armorShredMult > 0 ? 1 + sd.armorShredMult : 1;
+
+      dealEnemyDamage(world, e, hitDmg, 'siren', sd.depth, 'direct', true, armorBonusMult);
+      e.hitFlash = isCrit ? 0.12 : 0.09;
+
+      if (sd.igniteDpsMult > 0 && sd.igniteDuration > 0 && e.hp > 0) {
+        const dotThermalMult = sd.burningBonusMult > 0 ? 1 + sd.burningBonusMult * 0.65 : 1;
+        e.igniteDps = Math.max(e.igniteDps, hitDmg * sd.igniteDpsMult * dotThermalMult);
+        e.igniteTimer = Math.max(e.igniteTimer, sd.igniteDuration);
+      }
+
+      // Dive-Siren Shell carries the Blast tag: shatters Brittle Fatigue!
+      applyBrittlePrimerAndShatter(
+        world,
+        e,
+        hitDmg,
+        isCrit,
+        true,
+        sd.brittleFatigueStacks,
+        sd.brittleShatterMult,
+        'siren',
+        sd.depth,
+        onEnemyDeath
+      );
+
+      if (sd.staticChainJumps > 0) {
+        triggerStaticCoilArcs(
+          world,
+          e,
+          hitDmg,
+          sd.staticChainJumps,
+          sd.staticChainRange,
+          sd.staticChainDamageMult,
+          'siren',
+          sd.depth,
+          sd.overcharged,
+          onEnemyDeath
+        );
+      }
+
+      if (!triggerEmitted && sd.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
+        triggerEmitted = true;
+        const aimA = Math.atan2(e.y - sd.targetY, e.x - sd.targetX) || sd.angle;
+        for (const trig of sd.triggers) {
+          if (trig.event === 'onHit') {
+            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath);
+          } else if (trig.event === 'onCrit' && isCrit) {
+            fireTriggerPayload(world, trig, sd.targetX, sd.targetY, aimA, -1, onEnemyDeath);
+          }
+        }
+      }
+
+      if (e.hp <= 0) {
+        if (killsTriggered < 2 && sd.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
+          killsTriggered += 1;
+          for (const trig of sd.triggers) {
+            if (trig.event === 'onKill') {
+              const nextT = findNearestEnemy(world, e.x, e.y, e.id);
+              const killAim = nextT ? Math.atan2(nextT.y - e.y, nextT.x - e.x) : sd.angle;
+              fireTriggerPayload(world, trig, e.x, e.y, killAim, e.id, onEnemyDeath);
+            }
+          }
+        }
+        onEnemyDeath(e);
+      }
+    }
+
+    if (sd.triggers.length > 0) {
+      for (const trig of sd.triggers) {
+        if (trig.event === 'onExpire') {
+          fireTriggerPayload(world, trig, sd.targetX, sd.targetY, sd.angle, -1, onEnemyDeath);
+        }
+      }
+    }
+    sd.triggers = [];
+
+    spawnBlastRing(world, sd.targetX, sd.targetY, sd.radius, '#FB923C', true);
+    spawnExplosionParticles(world, sd.targetX, sd.targetY, '#F5B041', 14);
+    soundEngine.playAirburstPop();
+  }
+}
+
 export function updatePlayerBullets(
   world: EngineWorldState,
   dt: number,
   onEnemyDeath: (e: EnemyUnit) => void
 ): void {
+  // Advance global Propwash Chaff 1-second bullet-clear window
+  world.chaffClearWindowTimer += dt;
+  if (world.chaffClearWindowTimer >= 1.0) {
+    world.chaffClearWindowTimer -= 1.0;
+    world.chaffClearsThisSec = 0;
+  }
+
+  // Advance Dive-Siren artillery sky-drops cleanly within the bullet update pass
+  updateSirenDrops(world, dt, onEnemyDeath);
+
   for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
     const b = world.playerBullets[i];
     if (!b.active) continue;
@@ -1493,8 +2372,141 @@ export function updatePlayerBullets(
       continue;
     }
 
-    // Gyro-Glaive: smooth outbound deceleration, single apex reversal (+25% Return Cut), and return sweep
-    if (b.returnApexSec > 0) {
+    // ---- LATCHED RIVET-DRILL AUGER STATE ----
+    if (b.drillLatched) {
+      let host: EnemyUnit | null = null;
+      for (let ei = 0; ei < world.enemies.length; ei += 1) {
+        const cand = world.enemies[ei];
+        if (cand.id === b.drillTargetId && cand.hp > 0) {
+          host = cand;
+          break;
+        }
+      }
+      if (!host) {
+        fireExpireTriggers(world, b, b.angle, -1);
+        releasePlayerBullet(world, b);
+        continue;
+      }
+      b.x = host.x + b.drillOffsetX;
+      b.y = host.y + b.drillOffsetY;
+
+      // Pulse Relay still ticks while Rivet-Drill is boring into the hull!
+      if (!b.isShrapnel && !b.timerFired && b.triggers.length > 0) {
+        let hasTimerTrigger = false;
+        let minInterval = 0.55;
+        let maxPulses = 3;
+        for (const trig of b.triggers) {
+          if (trig.event === 'onTimer') {
+            hasTimerTrigger = true;
+            minInterval = Math.min(minInterval, trig.pulseIntervalSec ?? trig.delay ?? 0.55);
+            maxPulses = Math.max(maxPulses, trig.maxPulses ?? 3);
+          }
+        }
+        if (hasTimerTrigger) {
+          b.pulseTimer += dt;
+          if (b.pulseTimer >= minInterval && b.pulsesFired < maxPulses) {
+            b.pulseTimer -= minInterval;
+            b.pulsesFired += 1;
+            if (b.pulsesFired >= maxPulses) b.timerFired = true;
+            const target = findNearestEnemy(world, b.x, b.y, -1);
+            const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
+            for (const trig of b.triggers) {
+              if (trig.event === 'onTimer') {
+                fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+              }
+            }
+            spawnBlastRing(world, b.x, b.y, 24, '#F5B041', true);
+          }
+        }
+      }
+
+      // Bore tick damage
+      b.drillTickTimer += dt;
+      if (b.drillTickTimer >= b.drillTickInterval) {
+        b.drillTickTimer -= b.drillTickInterval;
+        let tickDmg = Math.max(2, Math.round(b.damage * b.drillTickDamageMult));
+        let isCrit = false;
+        if (b.critChance > 0 && Math.random() < b.critChance) {
+          isCrit = true;
+          tickDmg = Math.round(tickDmg * b.critMult);
+          soundEngine.playCritPing();
+        }
+        if (b.burningBonusMult > 0 && (host.igniteTimer > 0 || host.scorchedTimer > 0)) {
+          tickDmg = Math.round(tickDmg * (1 + b.burningBonusMult));
+        }
+        if (host.sunderTimer > 0 && host.sunderBonus > 0) {
+          tickDmg = Math.round(tickDmg * (1 + host.sunderBonus));
+        }
+        tickDmg = applyConcussiveVulnBonus(host, tickDmg, b.concussiveVulnBonus);
+        const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+
+        dealEnemyDamage(world, host, tickDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
+        host.hitFlash = Math.max(host.hitFlash, isCrit ? 0.09 : 0.05);
+        spawnExplosionParticles(world, b.x, b.y, isCrit ? '#FEF08A' : '#F59E0B', 3);
+
+        if (b.igniteDpsMult > 0 && b.igniteDuration > 0 && host.hp > 0) {
+          const dotThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.65 : 1;
+          host.igniteDps = Math.max(host.igniteDps, tickDmg * b.igniteDpsMult * dotThermalMult);
+          host.igniteTimer = Math.max(host.igniteTimer, b.igniteDuration);
+        }
+
+        const handleDrillKill = (victim: EnemyUnit): void => {
+          triggerBulletOnKill(world, b, victim);
+          onEnemyDeath(victim);
+        };
+
+        applyBrittlePrimerAndShatter(
+          world,
+          host,
+          tickDmg,
+          isCrit,
+          false,
+          b.brittleFatigueStacks,
+          b.brittleShatterMult,
+          'drill',
+          b.depth,
+          handleDrillKill
+        );
+
+        if (b.staticChainJumps > 0 && host.hp > 0) {
+          triggerStaticCoilArcs(
+            world,
+            host,
+            tickDmg,
+            b.staticChainJumps,
+            b.staticChainRange,
+            b.staticChainDamageMult,
+            'drill',
+            b.depth,
+            b.overchargeLevel > 0,
+            handleDrillKill
+          );
+        }
+
+        if (host.hp <= 0) {
+          handleDrillKill(host);
+          fireExpireTriggers(world, b, b.angle, -1);
+          releasePlayerBullet(world, b);
+        }
+      }
+      continue;
+    }
+
+    // ---- CLOCKWORK ESCORT ORBITING STATE ----
+    const isOrbiting = b.projectileType === 'orbital' && !b.orbitDetached;
+    if (isOrbiting) {
+      b.orbitAngle += b.orbitAngularSpeed * dt;
+      b.x = world.player.x + Math.cos(b.orbitAngle) * b.orbitRadius;
+      b.y = world.player.y + Math.sin(b.orbitAngle) * b.orbitRadius;
+      b.angle = b.orbitAngle + Math.PI * 0.5;
+      b.orbitHitResetTimer += dt;
+      if (b.orbitHitResetTimer >= b.orbitHitCooldown) {
+        b.orbitHitResetTimer -= b.orbitHitCooldown;
+        b.lastHitEnemyId = -1;
+        b.hitEnemyIds.length = 0;
+      }
+    } else if (b.returnApexSec > 0) {
+      // Gyro-Glaive: smooth outbound deceleration, single apex reversal (+25% Return Cut), and return sweep
       if (!b.hasReversed) {
         if (b.age >= b.returnApexSec) {
           b.hasReversed = true;
@@ -1539,12 +2551,33 @@ export function updatePlayerBullets(
       }
       b.vx = Math.cos(b.angle) * b.speed;
       b.vy = Math.sin(b.angle) * b.speed;
+    } else if (b.afterburnerDelay > 0) {
+      // Delayed Afterburner: slow hover stage -> explosive high-speed turbine ignition!
+      if (!b.afterburnerIgnited) {
+        if (b.age < b.afterburnerDelay) {
+          b.speed = b.baseSpeed * 0.18;
+          b.vx = Math.cos(b.angle) * b.speed;
+          b.vy = Math.sin(b.angle) * b.speed;
+        } else {
+          b.afterburnerIgnited = true;
+          b.speed = b.baseSpeed * b.afterburnerSpeedMult;
+          b.vx = Math.cos(b.angle) * b.speed;
+          b.vy = Math.sin(b.angle) * b.speed;
+          b.damage = Math.max(2, Math.round(b.baseDamage * (1 + b.afterburnerDamageBonus)));
+          spawnExplosionParticles(world, b.x, b.y, '#FB923C', 5);
+        }
+      }
     } else if (b.accelMult > 0 && b.age <= 0.4) {
       // Rivet Bolt smooth muzzle acceleration ramp
       const t = Math.min(1, b.age / 0.35);
       b.speed = b.baseSpeed * (1 + b.accelMult * t);
       b.vx = Math.cos(b.angle) * b.speed;
       b.vy = Math.sin(b.angle) * b.speed;
+    }
+
+    // Cable-Cutter Bolas continuous spin
+    if (b.bolaHalfSpan > 0) {
+      b.spinAngle += dt * 11.5;
     }
 
     // Check rhythmic Pulse Relay (onTimer) triggers mid-flight (up to maxPulses per shot)
@@ -1571,7 +2604,7 @@ export function updatePlayerBullets(
           const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
           for (const trig of b.triggers) {
             if (trig.event === 'onTimer') {
-              fireTriggerPayload(world, trig, b.x, b.y, aimA, -1);
+              fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
             }
           }
           spawnBlastRing(world, b.x, b.y, 26, '#F5B041', true);
@@ -1580,8 +2613,9 @@ export function updatePlayerBullets(
       }
     }
 
-    // Smooth homing toward nearest cat aircraft (stackable angular deflection cap per shot; brief arming delay on triggered rounds)
+    // Smooth homing toward nearest cat aircraft (skip while orbiting Barnaby)
     if (
+      !isOrbiting &&
       b.homing > 0 &&
       b.mineTriggerRadius <= 0 &&
       (b.depth === 0 || b.isShrapnel || b.age >= 0.06) &&
@@ -1592,7 +2626,6 @@ export function updatePlayerBullets(
         ? Math.max(0, b.homingMaxTurnRad - b.homingTurnUsedRad)
         : Math.PI * 2;
       if (remainingBudget > 0.001) {
-        // Default Homing skips ALL already-pierced targets so pierced shots bend cleanly into fresh enemies!
         const target = findNearestEnemy(world, b.x, b.y, b.lastHitEnemyId, b.hitEnemyIds);
         if (target) {
           const desired = Math.atan2(target.y - b.y, target.x - b.x);
@@ -1611,8 +2644,62 @@ export function updatePlayerBullets(
       }
     }
 
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
+    if (!isOrbiting) {
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      // Corkscrew Rifling perpendicular sine weave
+      if (b.corkscrewAmplitude > 0 && b.corkscrewFrequency > 0) {
+        const nextOffset =
+          Math.sin(b.age * b.corkscrewFrequency + b.corkscrewPhase) * b.corkscrewAmplitude;
+        const deltaOffset = nextOffset - b.corkscrewPrevOffset;
+        b.corkscrewPrevOffset = nextOffset;
+        b.x += -Math.sin(b.angle) * deltaOffset;
+        b.y += Math.cos(b.angle) * deltaOffset;
+      }
+    }
+
+    // Propwash Chaff Wave: clears standard enemy projectiles up to per-wave & global 12/sec cap!
+    if (
+      !b.isShrapnel &&
+      b.chaffClearCap > 0 &&
+      b.chaffClearedCount < b.chaffClearCap &&
+      world.chaffClearsThisSec < 12 &&
+      world.activeEnemyBulletCount > 0
+    ) {
+      const clearR = b.radius + 10;
+      for (let ebi = 0; ebi < world.enemyBullets.length; ebi += 1) {
+        if (b.chaffClearedCount >= b.chaffClearCap || world.chaffClearsThisSec >= 12) break;
+        const eb = world.enemyBullets[ebi];
+        if (!eb.active) continue;
+        // Heavy / boss signature projectiles are immune to chaff clearing
+        if (
+          eb.piercesPlayer ||
+          eb.style === 'giant_yarn_ball' ||
+          eb.style === 'boss_diamond' ||
+          eb.style === 'void_orb' ||
+          (eb.isHeavy && eb.isBoss)
+        ) {
+          continue;
+        }
+        const dx = eb.x - b.x;
+        const dy = eb.y - b.y;
+        const rSum = clearR + eb.radius;
+        if (dx * dx + dy * dy <= rSum * rSum) {
+          eb.active = false;
+          world.activeEnemyBulletCount = Math.max(0, world.activeEnemyBulletCount - 1);
+          b.chaffClearedCount += 1;
+          world.chaffClearsThisSec += 1;
+          b.damage = Math.max(
+            2,
+            Math.round(
+              b.baseDamage * (1 + Math.min(4, b.chaffClearedCount) * b.chaffDamagePerClear)
+            )
+          );
+          spawnParticle(world, eb.x, eb.y, 0, -25, 3.2, 0.2, '#6EE7B7', 0.9, 'spark');
+        }
+      }
+    }
 
     // Subtle archetype-specific flight sparks (strictly gated for 60fps during bullet storms)
     if (!b.isShrapnel && world.activePlayerBulletCount < 180) {
@@ -1676,46 +2763,58 @@ export function updatePlayerBullets(
           b.overchargeLevel > 0 ? '#6EE7B7' : '#BAE6FD',
           0.88
         );
+      } else if (b.afterburnerDelay > 0 && b.afterburnerIgnited && Math.random() < dt * 18) {
+        spawnParticle(
+          world,
+          b.x - Math.cos(b.angle) * 8,
+          b.y - Math.sin(b.angle) * 8,
+          -b.vx * 0.12 + (Math.random() - 0.5) * 26,
+          -b.vy * 0.12 + (Math.random() - 0.5) * 26,
+          2.2,
+          0.18,
+          '#FDE047',
+          0.9
+        );
       }
     }
 
-    // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull
+    // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull (skip while orbiting Barnaby)
     let bounced = false;
     let wallTriggeredApex = false;
-    if (b.x < 4 || b.x > WORLD_W - 4) {
-      if (b.bounces > 0) {
-        b.bounces -= 1;
-        b.vx = -b.vx;
-        b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
-        b.angle = Math.atan2(b.vy, b.vx);
-        bounced = true;
-      } else if (b.returnApexSec > 0 && !b.hasReversed) {
-        b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
-        wallTriggeredApex = true;
-      } else {
-        releasePlayerBullet(world, b);
-        continue;
+    if (!isOrbiting) {
+      if (b.x < 4 || b.x > WORLD_W - 4) {
+        if (b.bounces > 0) {
+          b.bounces -= 1;
+          b.vx = -b.vx;
+          b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
+          b.angle = Math.atan2(b.vy, b.vx);
+          bounced = true;
+        } else if (b.returnApexSec > 0 && !b.hasReversed) {
+          b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
+          wallTriggeredApex = true;
+        } else {
+          releasePlayerBullet(world, b);
+          continue;
+        }
       }
-    }
-    if (b.y < 4 || b.y > WORLD_H - 4) {
-      if (b.bounces > 0) {
-        b.bounces -= 1;
-        b.vy = -b.vy;
-        b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
-        b.angle = Math.atan2(b.vy, b.vx);
-        bounced = true;
-      } else if (b.returnApexSec > 0 && !b.hasReversed) {
-        b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
-        wallTriggeredApex = true;
-      } else {
-        releasePlayerBullet(world, b);
-        continue;
+      if (b.y < 4 || b.y > WORLD_H - 4) {
+        if (b.bounces > 0) {
+          b.bounces -= 1;
+          b.vy = -b.vy;
+          b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
+          b.angle = Math.atan2(b.vy, b.vx);
+          bounced = true;
+        } else if (b.returnApexSec > 0 && !b.hasReversed) {
+          b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
+          wallTriggeredApex = true;
+        } else {
+          releasePlayerBullet(world, b);
+          continue;
+        }
       }
     }
 
     if (wallTriggeredApex) {
-      // High-speed Gyro-Glaives reaching an arena edge before returnApexSec reverse cleanly at the wall
-      // instead of vanishing before their signature return cut!
       b.hasReversed = true;
       b.returnApexSec = Math.min(b.returnApexSec, b.age);
       b.angle = b.angle + Math.PI;
@@ -1730,11 +2829,8 @@ export function updatePlayerBullets(
       b.vy = Math.sin(b.angle) * b.speed;
       spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 5);
     } else if (bounced) {
-      // Refresh homing turn arc after a wall ricochet so homing + bounce bends cleanly toward a target!
       b.homingTurnUsedRad = 0;
       if (b.returnApexSec > 0 && !b.hasReversed) {
-        // An outbound Gyro-Glaive rebounding off a wall transitions directly into its return cut
-        // so it slices back through targets rather than reversing back into the wall moments later.
         b.hasReversed = true;
         b.returnApexSec = Math.min(b.returnApexSec, b.age);
         b.lastHitEnemyId = -1;
@@ -1747,7 +2843,7 @@ export function updatePlayerBullets(
         b.vy = Math.sin(b.angle) * b.speed;
         spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 6);
       } else if (b.bounceDamageRamp > 0 && b.maxBounceStacks > 0) {
-        b.lastHitEnemyId = -1; // Can slice back through the same boss/target!
+        b.lastHitEnemyId = -1;
         b.hitEnemyIds.length = 0;
         b.bounceStacks = Math.min(b.maxBounceStacks, b.bounceStacks + 1);
         b.damage = Math.max(
@@ -1765,31 +2861,108 @@ export function updatePlayerBullets(
       fireBounceTriggers(world, b, b.angle);
     }
 
-    // Spatial hash collision lookup (O(1) cell lookup!)
-    const col = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(b.x / CELL_SIZE)));
-    const row = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(b.y / CELL_SIZE)));
-    const cell = world.enemyGrid[row * GRID_COLS + col];
-
     let consumed = false;
-    for (let c = 0; c < cell.length; c += 1) {
-      const e = cell[c];
-      if (e.hp <= 0 || e.id === b.lastHitEnemyId) continue;
 
-      const dx = b.x - e.x;
-      const dy = b.y - e.y;
-      const rr = b.radius + e.radius;
-      if (dx * dx + dy * dy <= rr * rr) {
-        b.lastHitEnemyId = e.id;
-        if (!b.hitEnemyIds.includes(e.id)) b.hitEnemyIds.push(e.id);
-        applyBulletHit(world, b, e, onEnemyDeath);
+    if (b.bolaHalfSpan > 0) {
+      // Cable-Cutter Bolas: spinning twin-weight wire segment collision across full span!
+      const cosS = Math.cos(b.spinAngle) * b.bolaHalfSpan;
+      const sinS = Math.sin(b.spinAngle) * b.bolaHalfSpan;
+      const x1 = b.x - cosS;
+      const y1 = b.y - sinS;
+      const x2 = b.x + cosS;
+      const y2 = b.y + sinS;
 
-        if (b.pierce > 0 && b.mineTriggerRadius <= 0) {
-          b.pierce -= 1;
-          // Refresh homing curve budget after piercing so homing shots bend into the next un-hit target!
-          b.homingTurnUsedRad = 0;
-        } else {
-          consumed = true;
-          break;
+      for (let ei = 0; ei < world.enemies.length; ei += 1) {
+        const e = world.enemies[ei];
+        if (e.hp <= 0 || e.id === b.lastHitEnemyId || b.hitEnemyIds.includes(e.id)) continue;
+        const hitR = e.radius + 5.5;
+        if (pointToSegmentDistSq(e.x, e.y, x1, y1, x2, y2) <= hitR * hitR) {
+          b.lastHitEnemyId = e.id;
+          b.hitEnemyIds.push(e.id);
+          applyBulletHit(world, b, e, onEnemyDeath);
+          if (b.pierce > 0) {
+            b.pierce -= 1;
+            b.homingTurnUsedRad = 0;
+          } else {
+            consumed = true;
+            break;
+          }
+        }
+      }
+    } else if (b.chaffClearCap > 0) {
+      // Propwash Chaff Wave: wide crescent sweep check across enemy list (can cross grid boundaries)
+      for (let ei = 0; ei < world.enemies.length; ei += 1) {
+        const e = world.enemies[ei];
+        if (e.hp <= 0 || e.id === b.lastHitEnemyId || b.hitEnemyIds.includes(e.id)) continue;
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const rr = b.radius + e.radius;
+        if (dx * dx + dy * dy <= rr * rr) {
+          b.lastHitEnemyId = e.id;
+          b.hitEnemyIds.push(e.id);
+          applyBulletHit(world, b, e, onEnemyDeath);
+          if (b.pierce > 0) {
+            b.pierce -= 1;
+          } else {
+            consumed = true;
+            break;
+          }
+        }
+      }
+    } else {
+      // Spatial hash collision lookup (O(1) cell lookup!)
+      const col = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(b.x / CELL_SIZE)));
+      const row = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(b.y / CELL_SIZE)));
+      const cell = world.enemyGrid[row * GRID_COLS + col];
+
+      for (let c = 0; c < cell.length; c += 1) {
+        const e = cell[c];
+        if (e.hp <= 0 || e.id === b.lastHitEnemyId) continue;
+        if (isOrbiting && b.hitEnemyIds.includes(e.id)) continue;
+
+        const dx = b.x - e.x;
+        const dy = b.y - e.y;
+        const rr = b.radius + e.radius;
+        if (dx * dx + dy * dy <= rr * rr) {
+          b.lastHitEnemyId = e.id;
+          if (!b.hitEnemyIds.includes(e.id)) b.hitEnemyIds.push(e.id);
+          applyBulletHit(world, b, e, onEnemyDeath);
+
+          if (isOrbiting) {
+            // Orbiting Clockwork Escort sweeps cleanly without consuming itself!
+            continue;
+          } else if (b.pierce > 0 && b.mineTriggerRadius <= 0) {
+            b.pierce -= 1;
+            b.homingTurnUsedRad = 0;
+          } else if (!b.isShrapnel && b.drillDuration > 0 && !b.drillLatched && e.hp > 0) {
+            // Rivet-Drill: latch into enemy hull up to maxStacks (3), else instant DRILL POP!
+            const maxStacks = Math.max(1, b.drillMaxStacks || 3);
+            if ((e.activeDrillCount ?? 0) >= maxStacks) {
+              const popDmg = Math.max(4, Math.round(b.damage * 1.35));
+              const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+              dealEnemyDamage(world, e, popDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
+              spawnBlastRing(world, e.x, e.y, Math.max(24, e.radius + 14), '#F59E0B', true);
+              spawnExplosionParticles(world, e.x, e.y, '#FEF08A', 8);
+              if (e.hp <= 0) {
+                triggerBulletOnKill(world, b, e);
+                onEnemyDeath(e);
+              }
+              consumed = true;
+            } else {
+              b.drillLatched = true;
+              b.drillTargetId = e.id;
+              b.drillOffsetX = (b.x - e.x) * 0.65;
+              b.drillOffsetY = (b.y - e.y) * 0.65;
+              b.drillTickTimer = 0;
+              b.lifetime = b.age + b.drillDuration;
+              e.activeDrillCount = (e.activeDrillCount ?? 0) + 1;
+              spawnExplosionParticles(world, b.x, b.y, '#FDE047', 6);
+            }
+            break;
+          } else {
+            consumed = true;
+            break;
+          }
         }
       }
     }
@@ -1811,7 +2984,7 @@ export function updatePlayerBullets(
           if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
-                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1);
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, -1, onEnemyDeath);
               }
             }
           }
@@ -1835,6 +3008,21 @@ export function updatePlayerBullets(
           const proxPrimaryDmg = Math.max(2, Math.round(b.damage * 0.92));
           dealEnemyDamage(world, e, proxPrimaryDmg, b.sourceArchetype, b.depth, 'direct', true);
           e.hitFlash = 0.08;
+          applyBrittlePrimerAndShatter(
+            world,
+            e,
+            proxPrimaryDmg,
+            false,
+            true,
+            b.brittleFatigueStacks,
+            b.brittleShatterMult,
+            b.sourceArchetype,
+            b.depth,
+            (victim) => {
+              triggerBulletOnKill(world, b, victim);
+              onEnemyDeath(victim);
+            }
+          );
           if (e.hp <= 0) {
             triggerBulletOnKill(world, b, e);
             onEnemyDeath(e);
@@ -1846,7 +3034,7 @@ export function updatePlayerBullets(
           if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
             for (const trig of b.triggers) {
               if (trig.event === 'onHit') {
-                fireTriggerPayload(world, trig, b.x, b.y, proxAim, e.id);
+                fireTriggerPayload(world, trig, b.x, b.y, proxAim, e.id, onEnemyDeath);
               }
             }
           }
@@ -1883,6 +3071,9 @@ export function updateFireZonesAndStatus(
     z.age += dt;
     if (z.hitIcdRemaining > 0) {
       z.hitIcdRemaining = Math.max(0, z.hitIcdRemaining - dt);
+    }
+    if (z.staticIcdRemaining > 0) {
+      z.staticIcdRemaining = Math.max(0, z.staticIcdRemaining - dt);
     }
     if (z.age >= z.duration) {
       z.active = false;
@@ -1953,6 +3144,9 @@ export function updateFireZonesAndStatus(
     vz.age += dt;
     if (vz.hitIcdRemaining > 0) {
       vz.hitIcdRemaining = Math.max(0, vz.hitIcdRemaining - dt);
+    }
+    if (vz.staticIcdRemaining > 0) {
+      vz.staticIcdRemaining = Math.max(0, vz.staticIcdRemaining - dt);
     }
     if (vz.age >= vz.duration) {
       vz.active = false;
@@ -2026,7 +3220,8 @@ export function updateFireZonesAndStatus(
         e.kind === 'boss_arachne' ||
         e.kind === 'boss_ignis' ||
         e.kind === 'boss_purrdition' ||
-        e.kind === 'boss_nyx_void'
+        e.kind === 'boss_nyx_void' ||
+        e.kind === 'boss_maw_leviathan'
       ) {
         continue;
       }
@@ -2058,6 +3253,7 @@ export function updateFireZonesAndStatus(
       let top2 = 0;
       let top3 = 0;
       let procZone: (typeof world.vortexZones)[number] | null = null;
+      let staticZone: (typeof world.vortexZones)[number] | null = null;
       for (let vi = 0; vi < MAX_VORTEX_ZONES; vi += 1) {
         const vz = world.vortexZones[vi];
         if (!vz.active) continue;
@@ -2072,12 +3268,16 @@ export function updateFireZonesAndStatus(
           ) {
             procZone = vz;
           }
+          if (!staticZone && vz.staticChainJumps > 0 && vz.staticIcdRemaining <= 0) {
+            staticZone = vz;
+          }
           const isActBoss =
             e.kind === 'boss_zeppelin' ||
             e.kind === 'boss_arachne' ||
             e.kind === 'boss_ignis' ||
             e.kind === 'boss_purrdition' ||
-            e.kind === 'boss_nyx_void';
+            e.kind === 'boss_nyx_void' ||
+            e.kind === 'boss_maw_leviathan';
           const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
           const d = vz.dps * bossMult;
           if (d >= top1) {
@@ -2101,11 +3301,27 @@ export function updateFireZonesAndStatus(
         dealEnemyDamage(world, e, tickDmg, 'vortex', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
 
+        if (staticZone && e.hp > 0) {
+          staticZone.staticIcdRemaining = 0.5;
+          triggerStaticCoilArcs(
+            world,
+            e,
+            Math.max(4, Math.round(tickDmg * 1.45)),
+            staticZone.staticChainJumps,
+            staticZone.staticChainRange,
+            staticZone.staticChainDamageMult,
+            'vortex',
+            0,
+            staticZone.overcharged,
+            onEnemyDeath
+          );
+        }
+
         if (procZone && Math.random() < ZONE_TRIGGER_PROC_COEFF && shouldFireTriggerOnEnemy(world, e)) {
-          procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
+          procZone.hitIcdRemaining = procZone.hitIcdSec || ZONE_TRIGGER_ICD_SEC;
           const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
           for (const trig of procZone.hitTriggers) {
-            fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+            fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1, onEnemyDeath);
           }
           if (
             procZone.critTriggers.length > 0 &&
@@ -2113,7 +3329,7 @@ export function updateFireZonesAndStatus(
             Math.random() < procZone.critChance
           ) {
             for (const trig of procZone.critTriggers) {
-              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1, onEnemyDeath);
             }
           }
         }
@@ -2163,6 +3379,13 @@ export function updateFireZonesAndStatus(
     if (e.armorBrokenTimer > 0) {
       e.armorBrokenTimer = Math.max(0, e.armorBrokenTimer - dt);
     }
+    if ((e.fatigueTimer ?? 0) > 0) {
+      e.fatigueTimer = Math.max(0, (e.fatigueTimer ?? 0) - dt);
+      if (e.fatigueTimer <= 0) {
+        e.fatigueStacks = 0;
+        e.fatigueStoredPower = 0;
+      }
+    }
 
     // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched & Sunder!)
     if (e.igniteTimer > 0) {
@@ -2209,6 +3432,7 @@ export function updateFireZonesAndStatus(
         let top2 = 0;
         let top3 = 0;
         let procZone: (typeof world.fireZones)[number] | null = null;
+        let staticZone: (typeof world.fireZones)[number] | null = null;
 
         for (let zi = 0; zi < MAX_FIRE_ZONES; zi += 1) {
           const z = world.fireZones[zi];
@@ -2223,6 +3447,9 @@ export function updateFireZonesAndStatus(
               (z.hitTriggers.length > 0 || z.critTriggers.length > 0)
             ) {
               procZone = z;
+            }
+            if (!staticZone && z.staticChainJumps > 0 && z.staticIcdRemaining <= 0) {
+              staticZone = z;
             }
             const d = z.dps;
             if (d >= top1) {
@@ -2247,15 +3474,32 @@ export function updateFireZonesAndStatus(
           dealEnemyDamage(world, e, zoneDmg, 'napalm', 0, 'dotZone', false);
           e.hitFlash = Math.max(e.hitFlash, 0.035);
 
+          // Electrified Napalm: Static Coil periodically discharges non-triggering arcs from burning foes!
+          if (staticZone && e.hp > 0) {
+            staticZone.staticIcdRemaining = 0.5;
+            triggerStaticCoilArcs(
+              world,
+              e,
+              Math.max(4, Math.round(zoneDmg * 1.45)),
+              staticZone.staticChainJumps,
+              staticZone.staticChainRange,
+              staticZone.staticChainDamageMult,
+              'napalm',
+              0,
+              staticZone.overcharged,
+              onEnemyDeath
+            );
+          }
+
           if (
             procZone &&
             Math.random() < ZONE_TRIGGER_PROC_COEFF &&
             shouldFireTriggerOnEnemy(world, e)
           ) {
-            procZone.hitIcdRemaining = ZONE_TRIGGER_ICD_SEC;
+            procZone.hitIcdRemaining = procZone.hitIcdSec || ZONE_TRIGGER_ICD_SEC;
             const aimA = Math.atan2(e.y - procZone.y, e.x - procZone.x);
             for (const trig of procZone.hitTriggers) {
-              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+              fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1, onEnemyDeath);
             }
             if (
               procZone.critTriggers.length > 0 &&
@@ -2263,7 +3507,7 @@ export function updateFireZonesAndStatus(
               Math.random() < procZone.critChance
             ) {
               for (const trig of procZone.critTriggers) {
-                fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1);
+                fireTriggerPayload(world, trig, procZone.x, procZone.y, aimA, -1, onEnemyDeath);
               }
             }
           }

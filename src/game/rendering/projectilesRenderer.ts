@@ -228,6 +228,156 @@ export function renderPlayerBullets(
     }
 
     // --- LIVE PER-ARCHETYPE IDENTITY TRAILS & LIGHTNING ---
+    if (b.projectileType === 'bolas') {
+      // Twin rotating brass counterweights linked by a taut steel-cyan cutting wire
+      const halfSpan = Math.max(16, b.bolaHalfSpan || 26);
+      const bx1 = b.x + Math.cos(b.spinAngle) * halfSpan;
+      const by1 = b.y + Math.sin(b.spinAngle) * halfSpan;
+      const bx2 = b.x - Math.cos(b.spinAngle) * halfSpan;
+      const by2 = b.y - Math.sin(b.spinAngle) * halfSpan;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      if (world.projectileOutlines) {
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.56)';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1);
+        ctx.lineTo(bx2, by2);
+        ctx.stroke();
+      }
+      // Subtle spin sweep arc
+      if (fullDetail) {
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.28)'
+          : 'rgba(125, 211, 252, 0.24)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, halfSpan, b.spinAngle - 0.8, b.spinAngle);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, halfSpan, b.spinAngle + Math.PI - 0.8, b.spinAngle + Math.PI);
+        ctx.stroke();
+      }
+      // Taut cutting wire
+      ctx.strokeStyle = isOvercharged ? '#6EE7B7' : '#7DD3FC';
+      ctx.lineWidth = isOvercharged ? 2.6 : 2.1;
+      ctx.beginPath();
+      ctx.moveTo(bx1, by1);
+      ctx.lineTo(bx2, by2);
+      ctx.stroke();
+      ctx.strokeStyle = '#F0F9FF';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(bx1, by1);
+      ctx.lineTo(bx2, by2);
+      ctx.stroke();
+
+      // Twin brass counterweight orbs
+      for (const [wx, wy] of [
+        [bx1, by1],
+        [bx2, by2],
+      ]) {
+        ctx.fillStyle = isOvercharged ? '#34D399' : '#D4A048';
+        ctx.beginPath();
+        ctx.arc(wx, wy, isOvercharged ? 5.6 : 4.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFBEB';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (isOvercharged) {
+        ctx.globalAlpha = prevAlpha;
+      }
+      continue;
+    }
+
+    if (b.projectileType === 'chaff') {
+      // Wide brass-emerald propwash crescent arc (grows brighter as enemy shots are swept!)
+      const r = Math.max(18, b.radius);
+      const boost = Math.min(1, (b.chaffClearedCount ?? 0) * 0.25);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      if (world.projectileOutlines) {
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.62)';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(-r * 0.28, 0, r * 0.92, -0.92, 0.92);
+        ctx.stroke();
+      }
+
+      // Outer aerodynamic slipstream wave
+      ctx.strokeStyle = isOvercharged
+        ? `rgba(110, 231, 183, ${(0.72 + boost * 0.24).toFixed(2)})`
+        : `rgba(167, 243, 208, ${(0.64 + boost * 0.3).toFixed(2)})`;
+      ctx.lineWidth = 4.6 + boost * 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(-r * 0.28, 0, r * 0.92, -0.92, 0.92);
+      ctx.stroke();
+
+      // Inner antique-brass chaff foil shimmer
+      ctx.strokeStyle = boost > 0.2 ? '#FEF08A' : '#D4A048';
+      ctx.lineWidth = 2.0 + boost * 1.1;
+      ctx.beginPath();
+      ctx.arc(-r * 0.28, 0, r * 0.84, -0.78, 0.78);
+      ctx.stroke();
+
+      // Trailing wind shimmer lines
+      if (fullDetail) {
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+        ctx.lineWidth = 1.2;
+        for (const offY of [-r * 0.42, 0, r * 0.42]) {
+          ctx.beginPath();
+          ctx.moveTo(-4, offY);
+          ctx.lineTo(-16 - boost * 8, offY);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      if (isOvercharged) {
+        ctx.globalAlpha = prevAlpha;
+      }
+      continue;
+    }
+
+    // Delayed Afterburner pre-ignition hover glow & post-ignition blazing thruster plume
+    if (b.afterburnerDelay > 0 && fullDetail) {
+      const cos = Math.cos(b.angle);
+      const sin = Math.sin(b.angle);
+      if (!b.afterburnerIgnited) {
+        const pulse = 0.55 + 0.45 * Math.sin(world.totalTime * 26 + i);
+        ctx.save();
+        ctx.strokeStyle = `rgba(251, 146, 60, ${(0.55 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius + 4 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.78)';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
+        ctx.lineTo(b.x - cos * 30, b.y - sin * 30);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
+        ctx.lineTo(b.x - cos * 19, b.y - sin * 19);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (b.projectileType === 'arc') {
       // Actual crackling forked lightning from frame 1!
       renderLiveArcLightning(ctx, world, b, i, isOvercharged, fullDetail);
@@ -396,6 +546,37 @@ export function renderPlayerBullets(
       const lobScale = 0.9 + Math.sin(lifeFrac * Math.PI) * 0.28;
       ctx.scale(lobScale, lobScale);
       ctx.rotate(b.age * 7.5);
+    } else if (b.projectileType === 'drill') {
+      // Rapid vibration & hot friction halo while boring into an enemy hull
+      if (b.drillLatched) {
+        const jitterX = Math.sin(world.totalTime * 68 + i * 2.1) * 1.6;
+        const jitterY = Math.cos(world.totalTime * 62 + i * 1.7) * 1.6;
+        ctx.translate(jitterX, jitterY);
+        ctx.rotate(b.angle);
+        if (fullDetail) {
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(4, 0, 7.5 + Math.sin(world.totalTime * 40 + i) * 1.5, -1.1, 1.1);
+          ctx.stroke();
+        }
+      } else {
+        ctx.rotate(b.angle);
+      }
+    } else if (b.projectileType === 'orbital') {
+      ctx.rotate(b.age * (b.orbitDetached ? 22 : 13));
+      if (fullDetail && !b.orbitDetached) {
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.56)'
+          : 'rgba(253, 224, 71, 0.45)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.2, 0, 1.4);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 11.2, Math.PI, Math.PI + 1.4);
+        ctx.stroke();
+      }
     } else {
       ctx.rotate(b.angle);
     }

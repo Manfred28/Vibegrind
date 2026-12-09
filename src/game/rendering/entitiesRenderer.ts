@@ -24,9 +24,72 @@ export function renderLootDrops(
     vortex: '#0EA5E9',
     mortar: '#EA580C',
     soul_lance: '#FB7185',
+    drill: '#D97706',
+    bolas: '#CBD5E1',
+    beam: '#FEF08A',
+    orbital: '#FBBF24',
+    siren: '#F43F5E',
+    chaff: '#34D399',
   };
 
   for (const drop of world.lootDrops) {
+    if (drop.kind === 'shard') {
+      const bobY = Math.sin(world.totalTime * 4.6 + drop.id * 1.4) * 3.4;
+      const shimmer = 0.85 + Math.sin(world.totalTime * 7.2 + drop.id) * 0.15;
+      const amt = drop.shardAmount ?? 1;
+      ctx.save();
+      ctx.translate(drop.x, drop.y + bobY);
+
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+      glow.addColorStop(0, 'rgba(45, 212, 191, 0.55)');
+      glow.addColorStop(0.55, 'rgba(13, 148, 136, 0.22)');
+      glow.addColorStop(1, 'rgba(13, 148, 136, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Faceted abyssal crystal prism (teal hull + gilded core)
+      ctx.rotate(Math.sin(world.totalTime * 2.8 + drop.id) * 0.18);
+      ctx.fillStyle = '#0F766E';
+      ctx.strokeStyle = '#5EEAD4';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -13 * shimmer);
+      ctx.lineTo(8.5, -2);
+      ctx.lineTo(5.5, 11 * shimmer);
+      ctx.lineTo(-5.5, 11 * shimmer);
+      ctx.lineTo(-8.5, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.moveTo(0, -10 * shimmer);
+      ctx.lineTo(4.5, -1);
+      ctx.lineTo(0, 8 * shimmer);
+      ctx.lineTo(-4.5, -1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#FEF08A';
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(2.4, 0);
+      ctx.lineTo(0, 4);
+      ctx.lineTo(-2.4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#5EEAD4';
+      ctx.fillText(`+${amt} SHARD${amt === 1 ? '' : 'S'}`, drop.x, drop.y + bobY + 25);
+      continue;
+    }
+
     const meta = RARITY_META[drop.rarity];
     const orbMeta = drop.kind === 'orb' && drop.craftOrbId ? CRAFT_ORB_META[drop.craftOrbId] : null;
     const accentHex =
@@ -854,6 +917,30 @@ export function renderEnemies(
         ctx.beginPath();
         ctx.arc(sx, sy, (1 - cycle * 0.5) * (handler.isBoss ? 2.6 : 1.9), 0, Math.PI * 2);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Brittle Primer crystalline Fatigue stack pips (1-5 amber-white diamonds ready for Crit/Blast Shatter)
+    if ((e.fatigueStacks ?? 0) > 0 && (e.fatigueTimer ?? 0) > 0) {
+      const stacks = Math.min(5, e.fatigueStacks ?? 0);
+      const pipSpacing = 8.2;
+      const startX = e.x - ((stacks - 1) * pipSpacing) * 0.5;
+      const pipY = e.y + e.radius + (handler.isBoss ? 14 : 9);
+      const pulse = stacks >= 5 ? 0.85 + 0.15 * Math.sin(world.totalTime * 18 + e.id) : 1;
+      ctx.save();
+      for (let pi = 0; pi < stacks; pi += 1) {
+        const px = startX + pi * pipSpacing;
+        const sz = (stacks >= 5 ? 3.5 : 3.0) * pulse;
+        ctx.save();
+        ctx.translate(px, pipY);
+        ctx.rotate(Math.PI * 0.25);
+        ctx.fillStyle = stacks >= 5 ? '#FFFBEB' : '#FDE047';
+        ctx.strokeStyle = '#92400E';
+        ctx.lineWidth = 1.0;
+        ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
+        ctx.strokeRect(-sz * 0.5, -sz * 0.5, sz, sz);
+        ctx.restore();
       }
       ctx.restore();
     }

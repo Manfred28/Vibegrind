@@ -26,6 +26,7 @@ interface BazaarModalProps {
   session: BazaarSession;
   brassScrip: number;
   activeBountiesCount: number;
+  maxActiveBounties?: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   cargo: ModuleItem[];
@@ -76,6 +77,7 @@ export function BazaarModal({
   session,
   brassScrip,
   activeBountiesCount,
+  maxActiveBounties = MAX_ACTIVE_BOUNTIES,
   weapons,
   equippedWeapon,
   cargo,
@@ -122,7 +124,7 @@ export function BazaarModal({
   const handleBuyWarrant = () => {
     const warrant = session.warrantOffer;
     if (!warrant || warrant.purchased || !onBuyWarrant) return;
-    if (activeBountiesCount >= MAX_ACTIVE_BOUNTIES) return;
+    if (activeBountiesCount >= maxActiveBounties) return;
     if (brassScrip < warrant.price) {
       sayBaron('broke');
       return;
@@ -346,7 +348,7 @@ export function BazaarModal({
                           Sealed Bounty Warrant
                         </span>
                         <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
-                          Endless Dark Exclusive · {activeBountiesCount}/{MAX_ACTIVE_BOUNTIES} Active
+                          Endless Dark Exclusive · {activeBountiesCount}/{maxActiveBounties} Active
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
@@ -358,13 +360,13 @@ export function BazaarModal({
                     type="button"
                     disabled={
                       session.warrantOffer.purchased ||
-                      activeBountiesCount >= MAX_ACTIVE_BOUNTIES
+                      activeBountiesCount >= maxActiveBounties
                     }
                     onClick={handleBuyWarrant}
                     className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       session.warrantOffer.purchased
                         ? 'bg-[#1D2432] border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
-                        : activeBountiesCount >= MAX_ACTIVE_BOUNTIES
+                        : activeBountiesCount >= maxActiveBounties
                           ? 'bg-[#1D2432] border border-[#334155] text-[#9AA5B8] cursor-not-allowed'
                           : brassScrip >= session.warrantOffer.price
                             ? 'bg-rose-600 hover:bg-rose-500 border border-amber-300/60 text-[#FFFBEB] cursor-pointer'
@@ -373,8 +375,8 @@ export function BazaarModal({
                   >
                     {session.warrantOffer.purchased ? (
                       <span>Warrant Stamped</span>
-                    ) : activeBountiesCount >= MAX_ACTIVE_BOUNTIES ? (
-                      <span>Max {MAX_ACTIVE_BOUNTIES} Active</span>
+                    ) : activeBountiesCount >= maxActiveBounties ? (
+                      <span>Max {maxActiveBounties} Active</span>
                     ) : (
                       <>
                         <span>Buy Warrant</span>

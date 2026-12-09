@@ -20,6 +20,8 @@ import {
   renderFloatingTexts,
   renderMineProximityRings,
   renderParticles,
+  renderPlayerBeams,
+  renderSirenDrops,
   renderVortexZones,
 } from './rendering/effectsRenderer';
 import {
@@ -31,6 +33,8 @@ import {
   renderBossBeams,
   renderEnemyHooks,
   renderLavaFissures,
+  renderMawJawRails,
+  renderMawLanterns,
   renderRuneSeals,
   renderSanctuaryZones,
   renderVolatileBlasts,
@@ -99,11 +103,14 @@ export function renderGameWorld(
   renderLavaFissures(ctx, world);
   renderRuneSeals(ctx, world);
   renderSanctuaryZones(ctx, world);
+  renderMawLanterns(ctx, world);
+  renderMawJawRails(ctx, world);
   renderVolatileBlasts(ctx, world);
   renderWebSlowZones(ctx, world);
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
+  renderSirenDrops(ctx, world);
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
@@ -111,6 +118,7 @@ export function renderGameWorld(
   renderEnemyHooks(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
+  renderPlayerBeams(ctx, world);
   renderPlayer(ctx, world, atlas, input.focusActive);
   renderBossBeams(ctx, world);
   renderEnemyBullets(ctx, world, atlas);

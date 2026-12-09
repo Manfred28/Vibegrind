@@ -14,7 +14,11 @@ import {
   getStageById,
   StageConfig,
 } from '../game/campaign';
-import { createStarterKit } from '../game/catalog';
+import {
+  createModuleItem,
+  createStarterKit,
+  EXPERIMENTAL_MODULE_ARCHETYPES,
+} from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
 import {
   createEmptyDefenseState,
@@ -24,8 +28,20 @@ import { compileDefenseProfile } from '../game/defenseCompiler';
 import type { CollectedLootPayload } from '../game/engine';
 import {
   createBountyContract,
-  MAX_ACTIVE_BOUNTIES,
+  getMaxActiveBounties,
 } from '../game/bounties';
+import {
+  applyMawUpgradePurchase,
+  compileMawUpgrades,
+  createInitialMawProgress,
+  getUnlockedStartDepthOptions,
+  isFinalMawUnlocked,
+  MAW_UPGRADE_SPECS,
+  MAW_VOID_INVERSION_DEPTH,
+  resizeDefenseGridPreservingCoords,
+  sanitizeMawProgress,
+  validateMawUpgradePurchase,
+} from '../game/mawUpgrades';
 import {
   applyAddSocketToWeapon,
   applyLockUpgradeToWeaponSlot,
@@ -53,6 +69,8 @@ import {
   CubeSynergyId,
   DefenseGridState,
   DefensiveRelicItem,
+  MawProgressState,
+  MawUpgradeId,
   ModuleItem,
   PickupToast,
   PowerCubeItem,
@@ -60,6 +78,7 @@ import {
   RelicId,
   RunStats,
   WeaponItem,
+  WeaponSpecialtyId,
 } from '../game/types';
 import {
   clearCampaignSave,
@@ -186,6 +205,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     firstBountyOrbAwarded: false,
     freeBountyGranted: false,
     weaponLoadouts: {},
+    mawProgress: createInitialMawProgress(),
   };
 }
 
@@ -274,21 +294,34 @@ export function useSortieLoadout() {
   const [relicCargo, setRelicCargo] = useState<DefensiveRelicItem[]>(
     initialLoaded.state.relicCargo
   );
+  const [mawProgress, setMawProgress] = useState<MawProgressState>(() =>
+    sanitizeMawProgress(initialLoaded.state.mawProgress)
+  );
 
   // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
   const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);
+
+  const compiledMawBonuses = useMemo(
+    () => compileMawUpgrades(mawProgress),
+    [mawProgress]
+  );
+
+  const finalMawUnlocked = useMemo(
+    () => isFinalMawUnlocked(clearedStageIds, mawProgress),
+    [clearedStageIds, mawProgress]
+  );
 
   const equippedWeapon = useMemo(() => {
     return weapons.find((w) => w.id === equippedWeaponId) ?? weapons[0];
   }, [weapons, equippedWeaponId]);
 
   const castPlan = useMemo(() => {
-    return compileCastPlan(equippedWeapon, openSlots);
-  }, [equippedWeapon, openSlots]);
+    return compileCastPlan(equippedWeapon, openSlots, compiledMawBonuses);
+  }, [compiledMawBonuses, equippedWeapon, openSlots]);
 
   const defenseProfile = useMemo(() => {
-    return compileDefenseProfile(defenseGrid, equippedRelics);
-  }, [defenseGrid, equippedRelics]);
+    return compileDefenseProfile(defenseGrid, equippedRelics, compiledMawBonuses);
+  }, [compiledMawBonuses, defenseGrid, equippedRelics]);
 
   const ownedRelicIds = useMemo<RelicId[]>(() => {
     const ids = new Set<RelicId>();
@@ -335,6 +368,7 @@ export function useSortieLoadout() {
       firstBountyOrbAwarded,
       freeBountyGranted,
       weaponLoadouts,
+      mawProgress,
     });
   }, [
     hasSavedCampaign,
@@ -362,6 +396,7 @@ export function useSortieLoadout() {
     firstBountyOrbAwarded,
     freeBountyGranted,
     weaponLoadouts,
+    mawProgress,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -437,6 +472,19 @@ export function useSortieLoadout() {
           label: 'Bounty Warrant',
           rarity: 'warden',
           kind: 'warrant',
+        };
+      }
+      if (payload.kind === 'shard') {
+        const amt = Math.max(1, Math.floor(payload.amount));
+        setMawProgress((prev) => ({
+          ...prev,
+          abyssalShards: prev.abyssalShards + amt,
+          totalShardsEarned: prev.totalShardsEarned + amt,
+        }));
+        return {
+          label: `+${amt} Abyssal Shard${amt === 1 ? '' : 's'}`,
+          rarity: 'warden',
+          kind: 'shard',
         };
       }
       setCargo((prev) => [payload.module, ...prev]);
@@ -517,6 +565,7 @@ export function useSortieLoadout() {
     setCubeCargo(fresh.cubeCargo);
     setEquippedRelics(fresh.equippedRelics);
     setRelicCargo(fresh.relicCargo);
+    setMawProgress(createInitialMawProgress());
     setHasSavedCampaign(false);
   }, []);
 
@@ -591,10 +640,11 @@ export function useSortieLoadout() {
 
       const nextWeapon =
         kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
-      const nextCastPlan = compileCastPlan(nextWeapon, kit.openSlots);
+      const nextCastPlan = compileCastPlan(nextWeapon, kit.openSlots, compiledMawBonuses);
       const nextDefenseProfile = compileDefenseProfile(
         kit.defenseGrid,
-        kit.equippedRelics
+        kit.equippedRelics,
+        compiledMawBonuses
       );
       const nextRelicIds = new Set<RelicId>();
       for (const r of kit.equippedRelics) {
@@ -609,8 +659,142 @@ export function useSortieLoadout() {
         ownedRelicIds: Array.from(nextRelicIds),
       };
     },
+    [compiledMawBonuses]
+  );
+
+  // --- THE FINAL MAW & ABYSSAL REFIT ACTIONS ---
+
+  const recordMawDepthCleared = useCallback(
+    (depth: number, wasBossDepth: boolean) => {
+      const safeDepth = Math.max(1, Math.floor(depth));
+      setMawProgress((prev) => ({
+        ...prev,
+        bestClearedDepth: Math.max(prev.bestClearedDepth, safeDepth),
+        eternalLightBreached:
+          prev.eternalLightBreached || safeDepth >= MAW_VOID_INVERSION_DEPTH,
+        bossClears: wasBossDepth ? prev.bossClears + 1 : prev.bossClears,
+      }));
+      setHasSavedCampaign(true);
+    },
     []
   );
+
+  const consumeMawBlueprintPriority = useCallback((specialty: WeaponSpecialtyId) => {
+    setMawProgress((prev) => ({
+      ...prev,
+      pendingBlueprintPriority: prev.pendingBlueprintPriority.filter(
+        (s) => s !== specialty
+      ),
+    }));
+    setHasSavedCampaign(true);
+  }, []);
+
+  const purchaseMawUpgrade = useCallback(
+    (upgradeId: MawUpgradeId): { ok: boolean; message: string } => {
+      const check = validateMawUpgradePurchase(mawProgress, upgradeId);
+      if (!check.canBuy) {
+        return { ok: false, message: check.lockReason ?? 'Upgrade unavailable.' };
+      }
+      const next = applyMawUpgradePurchase(mawProgress, upgradeId);
+      if (next === mawProgress) {
+        return { ok: false, message: 'Could not apply Abyssal Refit.' };
+      }
+      setMawProgress(next);
+      const nextBonuses = compileMawUpgrades(next);
+      if (
+        nextBonuses.targetGridRows > defenseGrid.rows ||
+        nextBonuses.targetGridCols > defenseGrid.cols
+      ) {
+        setDefenseGrid((prev) =>
+          resizeDefenseGridPreservingCoords(
+            prev,
+            nextBonuses.targetGridRows,
+            nextBonuses.targetGridCols
+          )
+        );
+      }
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      const def = MAW_UPGRADE_SPECS[upgradeId];
+      const rank = next.upgrades[upgradeId] ?? 1;
+      return {
+        ok: true,
+        message: `${def.name} forged (Rank ${rank}/${def.maxRank}).`,
+      };
+    },
+    [defenseGrid.cols, defenseGrid.rows, mawProgress]
+  );
+
+  const selectMawStartDepth = useCallback((depth: number) => {
+    setMawProgress((prev) => {
+      const options = getUnlockedStartDepthOptions(prev);
+      const chosen = options.includes(depth) ? depth : options[options.length - 1] ?? 1;
+      return { ...prev, selectedStartDepth: chosen };
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
+  const selectMawTauntTier = useCallback((tier: 0 | 1 | 2 | 3) => {
+    setMawProgress((prev) => {
+      const maxTier = Math.min(3, prev.upgrades.maw_taunt_resonance ?? 0) as 0 | 1 | 2 | 3;
+      const clamped = Math.max(0, Math.min(maxTier, tier)) as 0 | 1 | 2 | 3;
+      return { ...prev, selectedTauntTier: clamped };
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
+  const applyDevUnlockFinalMaw = useCallback(() => {
+    const kit = buildDevBTierKitForDarkDepth(50);
+    const clearedWithD50 = kit.clearedStageIds.includes('dark-50')
+      ? kit.clearedStageIds
+      : [...kit.clearedStageIds, 'dark-50'];
+    const nextMaw: MawProgressState = {
+      ...mawProgress,
+      devUnlocked: true,
+      abyssalShards: Math.max(mawProgress.abyssalShards, 5000),
+      totalShardsEarned: Math.max(mawProgress.totalShardsEarned, 5000),
+    };
+    const nextBonuses = compileMawUpgrades(nextMaw);
+    const resizedGrid = resizeDefenseGridPreservingCoords(
+      kit.defenseGrid,
+      nextBonuses.targetGridRows,
+      nextBonuses.targetGridCols
+    );
+    setStageLootLog([]);
+    setHighestUnlockedAct(4);
+    setClearedStageIds(clearedWithD50);
+    setSelectedAct(4);
+    setSelectedStageId('dark-50');
+    setBrassScrip(Math.max(kit.startingBrassScrip, 2500));
+    setWeapons(kit.weapons);
+    setEquippedWeaponId(kit.equippedWeaponId);
+    setOpenSlots(kit.openSlots);
+    setWeaponLoadouts({});
+    setCargo(kit.cargo);
+    setDefenseGrid(resizedGrid);
+    setCubeCargo(kit.cubeCargo);
+    setEquippedRelics(kit.equippedRelics);
+    setRelicCargo(kit.relicCargo);
+    setMawProgress(nextMaw);
+    setHasSavedCampaign(true);
+
+    const nextWeapon =
+      kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const nextCastPlan = compileCastPlan(nextWeapon, kit.openSlots, nextBonuses);
+    const nextDefenseProfile = compileDefenseProfile(
+      resizedGrid,
+      kit.equippedRelics,
+      nextBonuses
+    );
+    const nextRelicIds = new Set<RelicId>();
+    for (const r of kit.equippedRelics) if (r) nextRelicIds.add(r.relicId);
+    for (const r of kit.relicCargo) nextRelicIds.add(r.relicId);
+    return {
+      castPlan: nextCastPlan,
+      defenseProfile: nextDefenseProfile,
+      ownedRelicIds: Array.from(nextRelicIds),
+    };
+  }, [mawProgress]);
 
   // --- WEAPON & ORDNANCE BENCH MUTATIONS ---
 
@@ -1046,12 +1230,16 @@ export function useSortieLoadout() {
       source?: BountyContract['source'];
       allowReplaceWhenForced?: boolean;
     }): BountyContract | null => {
-      const created = createBountyContract(clearedStageIds, activeBounties, options);
+      const maxBounties = getMaxActiveBounties(compiledMawBonuses);
+      const created = createBountyContract(clearedStageIds, activeBounties, {
+        ...options,
+        maxActiveBounties: maxBounties,
+      });
       if (!created) return null;
       setActiveBounties((prev) => {
         const withoutSameStage = prev.filter((b) => b.stageId !== created.stageId);
         const trimmed =
-          withoutSameStage.length >= MAX_ACTIVE_BOUNTIES
+          withoutSameStage.length >= maxBounties
             ? withoutSameStage.slice(1)
             : withoutSameStage;
         return [...trimmed, created];
@@ -1059,13 +1247,14 @@ export function useSortieLoadout() {
       setHasSavedCampaign(true);
       return created;
     },
-    [activeBounties, clearedStageIds]
+    [activeBounties, clearedStageIds, compiledMawBonuses]
   );
 
   const grantFreeStarterBounty = useCallback((): BountyContract | null => {
     if (freeBountyGranted || !clearedStageIds.includes('act4-4')) {
       return null;
     }
+    const maxBounties = getMaxActiveBounties(compiledMawBonuses);
     const preferredStage = clearedStageIds.includes('act1-4')
       ? 'act1-4'
       : clearedStageIds[0];
@@ -1074,6 +1263,7 @@ export function useSortieLoadout() {
       forcedStageId: preferredStage,
       source: 'warrant_drop',
       allowReplaceWhenForced: false,
+      maxActiveBounties: maxBounties,
     });
     setFreeBountyGranted(true);
     setHasSavedCampaign(true);
@@ -1081,13 +1271,13 @@ export function useSortieLoadout() {
     setActiveBounties((prev) => {
       const withoutSameStage = prev.filter((b) => b.stageId !== created.stageId);
       const trimmed =
-        withoutSameStage.length >= MAX_ACTIVE_BOUNTIES
+        withoutSameStage.length >= maxBounties
           ? withoutSameStage.slice(1)
           : withoutSameStage;
       return [...trimmed, created];
     });
     return created;
-  }, [activeBounties, clearedStageIds, freeBountyGranted]);
+  }, [activeBounties, clearedStageIds, compiledMawBonuses, freeBountyGranted]);
 
   const consumeBountyContract = useCallback((contractId: string) => {
     setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
@@ -1113,6 +1303,18 @@ export function useSortieLoadout() {
     });
     setHasSavedCampaign(true);
   }, []);
+
+  const grantExperimentalOrdnanceKit = useCallback(() => {
+    const targetLevel = Math.max(1, equippedWeapon.itemLevel);
+    const targetRarity: Rarity =
+      equippedWeapon.rarity === 'standard' ? 'brass' : equippedWeapon.rarity;
+    const granted = EXPERIMENTAL_MODULE_ARCHETYPES.map((archId) =>
+      createModuleItem(archId, targetRarity, true, targetLevel)
+    );
+    setCargo((prev) => [...granted, ...prev]);
+    setHasSavedCampaign(true);
+    soundEngine.playLootPickup('ace', false);
+  }, [equippedWeapon.itemLevel, equippedWeapon.rarity]);
 
   const markFirstBountyOrbAwarded = useCallback(() => {
     setFirstBountyOrbAwarded(true);
@@ -1363,12 +1565,23 @@ export function useSortieLoadout() {
     resetCampaign,
     applyDevActJump,
     applyDevDarkJump,
+    // The Final Maw & Abyssal Refit Ledger
+    mawProgress,
+    compiledMawBonuses,
+    finalMawUnlocked,
+    recordMawDepthCleared,
+    consumeMawBlueprintPriority,
+    purchaseMawUpgrade,
+    selectMawStartDepth,
+    selectMawTauntTier,
+    applyDevUnlockFinalMaw,
     // Bounties & Craft Orbs
     stampNewBounty,
     grantFreeStarterBounty,
     consumeBountyContract,
     addCraftOrb,
     grantTestCraftOrbs,
+    grantExperimentalOrdnanceKit,
     markFirstBountyOrbAwarded,
     recordEndlessStageWarrantPity,
     commitBountyEscrow,

@@ -27,6 +27,23 @@ export function buildRunStats(
   stageCleared = false
 ): RunStats {
   const st = world.activeStage;
+  const drops = world.stageDropsSpawned.map((d) => ({
+    kind: d.kind,
+    label: d.label,
+    rarity: d.rarity,
+    itemLevel: d.itemLevel,
+    collected: d.collected,
+  }));
+
+  const deepestDepthCleared = world.isFinalMawRun
+    ? stageCleared
+      ? world.mawDepth
+      : Math.max(0, world.mawDepth - 1)
+    : 0;
+  const depthsCleared = world.isFinalMawRun
+    ? Math.max(0, deepestDepthCleared - world.mawStartDepth + (deepestDepthCleared >= world.mawStartDepth ? 1 : 0))
+    : 0;
+
   return {
     waveReached: world.wave,
     kills: world.kills,
@@ -59,13 +76,24 @@ export function buildRunStats(
     damageTakenShield: Math.round(world.stageDamageTakenShield),
     hitsTaken: world.stageHitsTaken,
     evades: world.stageEvades,
-    drops: world.stageDropsSpawned.map((d) => ({
-      kind: d.kind,
-      label: d.label,
-      rarity: d.rarity,
-      itemLevel: d.itemLevel,
-      collected: d.collected,
-    })),
+    drops,
+    mawOutcome:
+      world.isFinalMawRun && !world.isSandboxRun
+        ? {
+            startDepth: world.mawStartDepth,
+            deepestDepthReached: world.mawDepth,
+            deepestDepthCleared,
+            depthsCleared,
+            tauntTier: world.mawTauntTier,
+            shardsEarned: world.mawShardsRunTotal,
+            bossesDefeated: world.mawBossesSlainRun,
+            extracted: stageCleared,
+            newBestDepth: deepestDepthCleared > world.mawPriorBestDepth,
+            voidInversionBreachedThisRun: world.mawFirstM10ClearTriggered,
+            bossChaseDrops: drops.filter((d) => d.kind === 'weapon' && d.collected),
+            bossOrbsEarned: [],
+          }
+        : undefined,
   };
 }
 

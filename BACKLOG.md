@@ -1,11 +1,12 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.11.1` baseline) for the prioritized Sessions 8–12+ milestone sequence:
+> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.15.0` baseline) for the prioritized milestone sequence:
 > - **Session 8 *(Shipped · v1.11.1)***: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
-> - **Session 9**: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
-> - **Session 10**: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
-> - **Session 11**: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
-> - **Session 12+**: Post-Endless Dark (*The Final Maw* + *The Eternal Light*, Specialized Weapon Types, `4×4` Defense Unlocks, Relics & Mechanical Legendaries)
+> - **Session 9 *(Shipped · v1.12.0)***: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
+> - **Session 10 *(Shipped · v1.13.0)***: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
+> - **Session 11 *(Shipped · v1.14.0)***: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
+> - **Session 12A *(Shipped · v1.15.0)***: *The Final Maw*, 4-Track Abyssal Refit Ledger (`3×4`/`4×4` Bulkhead, Drop-Winch), Leviathan-Cat Charybdis & 4 Specialized Weapon Chassis (strict max-1 Socket Punch)
+> - **Session 12B *(Next)***: *The Eternal Light* (radiant celestial ladder balanced around Maw Refits, `4×4` Grid & Specialized Chassis + Keystone Relics & Mechanical Legendaries)
 
 Tracked design, content, visual, and mechanical improvements deferred for future passes or scheduled into upcoming milestones.
 
@@ -94,18 +95,14 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Progressive Endless Dark Background Assets *(Deferred Polish)*
 - **Goal**: Paint additional stratum-specific Endless Dark backdrops so the abyss visibly shifts as pilots descend from the Outer Rim (D-1..10) down to the Event Horizon (D-41..50).
 
-### Post-Endless Dark: *The Final Maw* & *The Eternal Light* *(Design Workshop → Session 12+)*
-- **Story & Structure**: *The Final Maw* opens beneath The Endless Dark as a true checkpoint-based endless descent (e.g., clearing Maw Depth 25 unlocks Depth 10 launch checkpoints) featuring a **dedicated Maw Boss** and quick UI access from the map/header. Reaching Maw Depth 10 pierces through the void inversion into **The Eternal Light**, a radiant celestial post-endgame stage ladder; Barnaby can keep diving back into the Maw to taunt it / harvest deeper Abyssal currency.
-- **Maw Meta-Upgrades & Unlocks**: Dedicated escalating resource dropped deeper in the Maw, funding:
-  - Incremental offense/defense nodes & **Defense `4×4` Power Cube Grid slot unlocks** (carried over from Session 6).
-  - Economy & Hunt upgrades: Gilded Baron odds, Bounty availability/quality upgrades (tuned carefully so Bounties stay exciting events), and drop-quality bonuses.
-- **Specialized Weapon Types (9-Slot Standard Cap)**:
-  - Cap regular chassis at **9 slots**, reserving **10 slots** for a dedicated Heavy/Pinnacle weapon type.
-  - Add distinct build-around weapon types (e.g., **Low-Slot Specialist** that makes 3–5 slot frames endgame-viable, **Fire/Thermal Chassis**, **AoE/Blast Chassis**), with select chase frames potentially Bounty-exclusive.
-- **Maw ↔ Eternal Light Interplay Workshop (Candidate Hooks to Evaluate Before Coding)**:
-  1. **Original Concept (Pure Separation — No Gear in Maw)**: Eternal Light drops gear; Maw drops only meta-currency; hitting a wall in Eternal Light sends you into Maw for upgrades, then back to Eternal Light for better gear. *Risk*: Pure-currency runs with zero loot drops can feel dry if players crave item spikes during long endless pushes.
-  2. **Alternative A — Keyed Resonance (Eternal Light Fuels Maw, Maw Refines Gear)**: Eternal Light drops gear + rare **Maw Resonance Keys / Depth Boosters**; Maw drops meta-currency + **unique Maw-only Modifiers/Relics/Crafting Catalysts** (not generic gear spam) at milestone depths so both modes feel exciting in their own way without making Maw a raw-loot replacement.
-  3. **Alternative B — Boss-Only Chase Drops in Maw**: Regular Maw waves drop pure Abyssal currency (clean, zero clutter), while **every 5th/10th Maw Boss** drops a curated high-impact chase reward (Specialized Weapon Chassis, Keystone Relic, or Craft Orb cache) alongside checkpoint unlocks.
+### Post-Endless Dark: *The Final Maw* *(Shipped — Session 12A · v1.15.0)* & *The Eternal Light* *(Queued — Session 12B)*
+- **Shipped in Session 12A (*The Final Maw*)**:
+  - **Locked-In Loop (Boss-Only Chase Drops + Currency Waves)**: Regular Maw depths (`M-1..4, M-6..9…`) run brisk 2-wave Abyssal Shard harvests with zero gear clutter and depth-scaling Shard rewards, while every 5th depth (`M-5, M-10, M-15…`) pits Barnaby against solo apex boss **Leviathan-Cat Charybdis** (`boss_maw_leviathan`) for Boss-Only Chase Drops (unlocked Specialized Weapon Chassis, Sky Warden modules/cubes, Craft Orb caches, and heavy Shard troves).
+  - **4-Track Abyssal Refit Ledger**: Finite, exponentially priced stat ranks paired with structural milestone unlocks — purchasable **Abyssal Drop-Winch** deeper starts (`M-6/11/16/21`), live **`3×4` (`M-5`) & `4×4` (`M-15`) Defense Bulkhead** expansions, **Calibration Lag Dampener**, **Bounty Blueprint Dispatch**, **4 Specialized Chassis Blueprints**, and the **Celestial Compass** gate unlocked after the **Depth 10 Void Inversion**.
+  - **9-Slot Standard Cap, 4 Beam-Search-Calibrated Specialized Chassis & Strict Max-1 Socket Punch**: Capped standard chassis at 9 slots, locked Socket Punch to 1 per weapon (`socketPunched`), and shipped `compact_powerhouse` (5-slot), `thermal_igniter` (9-slot), `blast_broadhead` (9-slot), and `heavy_ten_bore` (10-slot) calibrated to `0.85×–1.02×` of Standard 9-Slot peak (`51/51 balance PASS`).
+- **Queued for Session 12B (*The Eternal Light*)**:
+  - Build the radiant celestial `Area Lv 91+` stage ladder unlocked via Depth 10 Void Inversion + *Celestial Compass*, explicitly balanced around Maw Refits, the `4×4` Defense Bulkhead, and Specialized Weapon Chassis.
+  - Un-table **1-Slot Build-Defining Keystone Relics** & **Mechanical Legendaries (`mythic`)** (§3) as Eternal Light / deep Charybdis chase drops.
 
 ---
 
@@ -163,6 +160,48 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - Per-chassis painted weapon barrel illustrations (currently 1 shared painted biplane cannon mount across all 9 weapon chassis).
   - Multi-expression Barnaby mechanic portraits (e.g., spark-goggles on forge strike, proud grin on synergy activation) and animated forge hammer/spark burst particles on commit.
   - Unifying Title Screen secondary buttons with `.wh-btn-*` and adding a painted cockpit-clipboard backdrop to the Settings / Pause modals.
+
+---
+
+## 11. Focus Mode Onboarding & New Ordnance Module Categories *(Workshopped — Dec 2026)*
+
+### Focus Mode Tutorial & Precision Flight Briefing
+- **Problem Statement**: Most pilots rarely use Focus Mode (`Shift` / Touch Focus toggle) during regular sorties because default movement speed feels sufficient for early waves and the hitbox-reveal + precision-flight value isn't taught explicitly.
+- **Planned Addition**: Add a concise, dismissible **Focus Mode Briefing** (triggered when first encountering dense bullet curtains in Act 2 or when slotting a Focus-synergy module like **Focus Gimbal** / **Anchor Brace**) showing:
+  1. Holding `Shift` (or tapping Focus) reveals Barnaby's tiny `6px` core hitbox and slows movement for threading tight bullet lanes.
+  2. Focus Mode enables precision-payoff modifiers (**Focus Gimbal**) and dramatically improves **Anchor Brace** stillness uptime.
+
+### New Ordnance Module Categories to Explore
+Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modifier`, `Multicast`, `Trigger`) that preserve the left-to-right linear ordnance chain:
+
+1. **Flow / Manifold Modules (Chain-Routing & Cadence Control)**
+   - **Reasoning**: Currently, every chain executes strictly top-to-bottom in uniform alternating Cast Blocks. Flow modules let players shape *how* blocks alternate, split, or charge without adding a 2D node graph.
+   - **Candidate Options**:
+     - *Dual-Feed Linker*: Fires the adjacent projectile block simultaneously with the primary block at a shared cadence penalty (making side-by-side 2-projectile builds genuinely viable without Triggers).
+     - *Clockwork Cam*: Every Nth volley (e.g., 3rd cast) fires the downstream burst block while normal volleys stay lean and fast.
+     - *Split Manifold*: Routes upstream modifiers into *both* of the next two projectile blocks (at a mild efficiency tax) instead of only the first.
+     - *Overcharge Condenser*: Deliberately trades raw fire rate for pre-compressed Overcharge-tier super-shots with clean screen readability.
+
+2. **Formation / Mount Modules (Spatial Geometry & Firing Origin)**
+   - **Reasoning**: Current Multicast (`Twin`, `Tri-Fan`, `6-Way Nova`) only fans outward from the nose cone. Formation modules shift *where* and *when* rounds leave the biplane, opening flanking angles and staggered volleys.
+   - **Candidate Options**:
+     - *3-Round Ripple*: Fires shots sequentially in a tight `0.06s` burst rather than simultaneously, turning single-lane shots into sweeping tracking streams.
+     - *Wingtip Pods*: Shifts projectile spawns outward to Barnaby's left/right wingtips (`±34px`) firing parallel lanes or slight converging crossfire.
+     - *Tail-Gunner / Broadside Mount*: Fires a secondary defense volley rearward or laterally to cover flanks during `360° Swarm` and wrap-around waves.
+
+3. **Reactive / Pilot Triggers *(Provisional — High Balance Risk)***
+   - **Reasoning & Provisional Caveat**: Triggers fired by pilot actions rather than projectile hits (`On Armor Break`, `On Graze`, `On Evade / Shield-Hit`) could bridge the Defense Bay and Ordnance Bench. **However, this category is explicitly provisional**: in an offense-paced shmup, pilots would almost never sacrifice a weapon socket for a reactive trigger over always-on projectile triggers (`On-Hit`, `On-Crit`, `Pulse Relay`) unless its damage/payload scaling were tuned crazily high — which in turn risks swinging into feast-or-famine cheese or encouraging intentional tanking. Evaluate carefully before prototyping (possibly better as a Keystone Relic or Chassis Innate rather than a standard weapon socket).
+   - **Candidate Options**:
+     - *On Armor Break*: Unloads a linked finisher burst whenever Barnaby shatters an enemy's Armor Plating.
+     - *On Graze*: Charges a counter-volley when enemy bullets pass near Barnaby's core hitbox (synergizes with Focus Mode).
+     - *On Evade / Shield-Hit*: Releases a defensive shockwave or counter-barrage when Evasion dodges a shot or Energy Shield absorbs impact.
+
+4. **Breech / Chassis-Wide Tuners (Global Chain Modifiers)**
+   - **Reasoning**: Today, every modifier affects only the *next* projectile block to its right (though `chainCompiler.ts` already supports `applyDirection: 'backward'`). Chassis-wide or reverse-direction tuners reward clever slot ordering and multi-block weapons without forcing duplicate modifier copies.
+   - **Candidate Options**:
+     - *Crossfire Governor*: Applies a smaller global bonus (e.g., `+14%` Fire Rate / Crit) across *all* Cast Blocks on the weapon rather than only one block.
+     - *Retro-Link (Backward Modifier)*: Modifies the projectile block *behind* it in the chain (leveraging existing `applyDirection: 'backward'`), opening rich spatial puzzles around Locked Weapon Slots.
+
 
 
 

@@ -2,6 +2,7 @@ import { computeModuleCalibrationLag } from './progression';
 import {
   CastNode,
   CastPlan,
+  CompiledMawBonuses,
   ModuleItem,
   MulticastPattern,
   SlotCalibrationLag,
@@ -47,6 +48,27 @@ interface PendingModifiers {
   armorShredMultAdd: number;
   forkCount: number;
   forkDamageMult: number;
+  // Experimental modifier envelope fields
+  focusDamageBonus: number;
+  focusCritChanceAdd: number;
+  focusArmorShredAdd: number;
+  focusSpreadMult: number;
+  focusMoveSpeedMult: number;
+  anchorDamageBonus: number;
+  anchorAttackSpeedBonus: number;
+  corkscrewAmplitude: number;
+  corkscrewFrequency: number;
+  afterburnerDelay: number;
+  afterburnerSpeedMult: number;
+  afterburnerDamageBonus: number;
+  thermiteIgniteDpsMult: number;
+  thermiteIgniteDuration: number;
+  concussiveVulnBonus: number;
+  staticChainJumps: number;
+  staticChainRange: number;
+  staticChainDamageMult: number;
+  brittleFatigueStacks: number;
+  brittleShatterMult: number;
   count: number;
   multicastApplied: number;
   pattern: MulticastPattern;
@@ -77,6 +99,26 @@ function createEmptyModifiers(): PendingModifiers {
     armorShredMultAdd: 0,
     forkCount: 0,
     forkDamageMult: 0,
+    focusDamageBonus: 0,
+    focusCritChanceAdd: 0,
+    focusArmorShredAdd: 0,
+    focusSpreadMult: 1,
+    focusMoveSpeedMult: 1,
+    anchorDamageBonus: 0,
+    anchorAttackSpeedBonus: 0,
+    corkscrewAmplitude: 0,
+    corkscrewFrequency: 0,
+    afterburnerDelay: 0,
+    afterburnerSpeedMult: 1,
+    afterburnerDamageBonus: 0,
+    thermiteIgniteDpsMult: 0,
+    thermiteIgniteDuration: 0,
+    concussiveVulnBonus: 0,
+    staticChainJumps: 0,
+    staticChainRange: 0,
+    staticChainDamageMult: 0,
+    brittleFatigueStacks: 0,
+    brittleShatterMult: 0,
     count: 1,
     multicastApplied: 0,
     pattern: 'single',
@@ -129,18 +171,30 @@ export function applyCritMultDiminishingReturns(critMultAdd: number): number {
   return 0.55 + extra / (1 + extra * 1.05);
 }
 
-function getWeaponCadenceMult(weapon: WeaponItem): number {
-  if (weapon.baseStats.cadenceMult && weapon.baseStats.cadenceMult > 0) {
-    return weapon.baseStats.cadenceMult;
-  }
-  return weapon.baseStats.cooldownMult > 0 ? 1 / weapon.baseStats.cooldownMult : 1;
+function getWeaponCadenceMult(
+  weapon: WeaponItem,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  const base =
+    weapon.baseStats.cadenceMult && weapon.baseStats.cadenceMult > 0
+      ? weapon.baseStats.cadenceMult
+      : weapon.baseStats.cooldownMult > 0
+        ? 1 / weapon.baseStats.cooldownMult
+        : 1;
+  return base * (mawBonuses?.cadenceMult ?? 1);
 }
 
 function getProjectileRawFloor(projectileType: CastNode['projectileType']): number {
   if (projectileType === 'napalm') return 0.38;
   if (projectileType === 'vortex') return 0.26;
+  if (projectileType === 'chaff') return 0.26;
   if (projectileType === 'mine') return 0.24;
   if (projectileType === 'mortar') return 0.24;
+  if (projectileType === 'siren') return 0.22;
+  if (projectileType === 'orbital') return 0.2;
+  if (projectileType === 'drill') return 0.16;
+  if (projectileType === 'beam') return 0.16;
+  if (projectileType === 'bolas') return 0.12;
   return 0.09;
 }
 
@@ -163,11 +217,15 @@ function applyModifierToEnvelope(
   item: ModuleItem,
   slotIndex: number,
   referenceIlvl: number,
-  slotCalibrationLag: Record<number, SlotCalibrationLag>
+  slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  calibrationGraceAdd = 0,
+  calibrationImmune = false
 ): void {
   env.slotIndices.push(slotIndex);
 
-  const { gapIlvl, efficiencyMult } = computeModuleCalibrationLag(item.itemLevel, referenceIlvl);
+  const { gapIlvl, efficiencyMult } = calibrationImmune
+    ? { gapIlvl: 0, efficiencyMult: 1 }
+    : computeModuleCalibrationLag(item.itemLevel, referenceIlvl, calibrationGraceAdd);
   if (efficiencyMult < 1) {
     slotCalibrationLag[slotIndex] = { gapIlvl, efficiencyMult, referenceIlvl };
     const slotDrag = Math.max(0.8, 1 - (1 - efficiencyMult) * 0.2);
@@ -221,6 +279,73 @@ function applyModifierToEnvelope(
     env.forkCount = Math.min(3, Math.max(env.forkCount, item.forkCount));
     env.forkDamageMult = Math.max(env.forkDamageMult, item.forkDamageMult ?? 0.58);
   }
+  if (item.focusDamageBonus && item.focusDamageBonus > 0) {
+    env.focusDamageBonus = Math.min(1.1, env.focusDamageBonus + item.focusDamageBonus * efficiencyMult);
+  }
+  if (item.focusCritChanceAdd && item.focusCritChanceAdd > 0) {
+    env.focusCritChanceAdd = Math.min(0.45, env.focusCritChanceAdd + item.focusCritChanceAdd * efficiencyMult);
+  }
+  if (item.focusArmorShredAdd && item.focusArmorShredAdd > 0) {
+    env.focusArmorShredAdd = Math.min(1.2, env.focusArmorShredAdd + item.focusArmorShredAdd * efficiencyMult);
+  }
+  if (item.focusSpreadMult && item.focusSpreadMult > 0) {
+    env.focusSpreadMult *= item.focusSpreadMult;
+  }
+  if (item.focusMoveSpeedMult && item.focusMoveSpeedMult > 0 && item.focusMoveSpeedMult < 1) {
+    env.focusMoveSpeedMult = Math.max(0.6, env.focusMoveSpeedMult * item.focusMoveSpeedMult);
+  }
+  if (item.anchorDamageBonus && item.anchorDamageBonus > 0) {
+    env.anchorDamageBonus = Math.min(0.95, env.anchorDamageBonus + item.anchorDamageBonus * efficiencyMult);
+  }
+  if (item.anchorAttackSpeedBonus && item.anchorAttackSpeedBonus > 0) {
+    env.anchorAttackSpeedBonus = Math.min(
+      0.75,
+      env.anchorAttackSpeedBonus + item.anchorAttackSpeedBonus * efficiencyMult
+    );
+  }
+  if (item.corkscrewAmplitude && item.corkscrewAmplitude > 0) {
+    env.corkscrewAmplitude = Math.min(44, env.corkscrewAmplitude + item.corkscrewAmplitude * 0.85);
+    env.corkscrewFrequency = Math.max(env.corkscrewFrequency, item.corkscrewFrequency ?? 14);
+  }
+  if (item.afterburnerDelay && item.afterburnerDelay > 0) {
+    env.afterburnerDelay = Math.max(env.afterburnerDelay, item.afterburnerDelay);
+    env.afterburnerSpeedMult = Math.min(
+      2.5,
+      Math.max(env.afterburnerSpeedMult, item.afterburnerSpeedMult ?? 1.85)
+    );
+    env.afterburnerDamageBonus = Math.min(
+      0.85,
+      env.afterburnerDamageBonus + (item.afterburnerDamageBonus ?? 0) * efficiencyMult
+    );
+  }
+  if (item.thermiteIgniteDpsMult && item.thermiteIgniteDpsMult > 0) {
+    env.thermiteIgniteDpsMult += item.thermiteIgniteDpsMult * efficiencyMult;
+    env.thermiteIgniteDuration = Math.max(
+      env.thermiteIgniteDuration,
+      item.thermiteIgniteDuration ?? 2.4
+    );
+  }
+  if (item.concussiveVulnBonus && item.concussiveVulnBonus > 0) {
+    env.concussiveVulnBonus = Math.min(
+      0.95,
+      env.concussiveVulnBonus + item.concussiveVulnBonus * efficiencyMult
+    );
+  }
+  if (item.staticChainJumps && item.staticChainJumps > 0) {
+    env.staticChainJumps = Math.min(5, env.staticChainJumps + item.staticChainJumps);
+    env.staticChainRange = Math.max(env.staticChainRange, item.staticChainRange ?? 130);
+    env.staticChainDamageMult = Math.max(
+      env.staticChainDamageMult,
+      (item.staticChainDamageMult ?? 0.42) * efficiencyMult
+    );
+  }
+  if (item.brittleFatigueStacks && item.brittleFatigueStacks > 0) {
+    env.brittleFatigueStacks = Math.min(2, env.brittleFatigueStacks + item.brittleFatigueStacks);
+    env.brittleShatterMult = Math.min(
+      1.1,
+      Math.max(env.brittleShatterMult, (item.brittleShatterMult ?? 0.4) * efficiencyMult)
+    );
+  }
 
   if (item.kind === 'multicast' && item.castCount) {
     // 1st multicast in a block delivers full count; stacked multicasts add bonus shots (castCount - 1)
@@ -244,11 +369,21 @@ function applyModifierToEnvelope(
 function compileEnvelopeForProjectile(
   entries: IndexedModule[],
   referenceIlvl: number,
-  slotCalibrationLag: Record<number, SlotCalibrationLag>
+  slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  calibrationGraceAdd = 0,
+  calibrationImmune = false
 ): PendingModifiers {
   const env = createEmptyModifiers();
   for (const entry of entries) {
-    applyModifierToEnvelope(env, entry.module, entry.slotIndex, referenceIlvl, slotCalibrationLag);
+    applyModifierToEnvelope(
+      env,
+      entry.module,
+      entry.slotIndex,
+      referenceIlvl,
+      slotCalibrationLag,
+      calibrationGraceAdd,
+      calibrationImmune
+    );
   }
   return env;
 }
@@ -346,7 +481,8 @@ function buildNodeFromProjectile(
   weapon: WeaponItem,
   depth: number,
   inheritedDamageMult: number,
-  bonusPierceFromTrigger = 0
+  bonusPierceFromTrigger = 0,
+  mawBonuses?: CompiledMawBonuses
 ): CastNode {
   const baseDamage = proj.baseDamage ?? 14;
   const baseSpeed = proj.baseSpeed ?? 640;
@@ -372,19 +508,28 @@ function buildNodeFromProjectile(
     getProjectileRawFloor(projectileType),
     (projBaseCast + netCooldownDelta) / modRate
   );
-  const cadenceMult = getWeaponCadenceMult(weapon);
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
   const castInterval = Math.max(
     0.065,
     Number((rawCastSec / cadenceMult).toFixed(3))
   );
 
-  const effectiveCritChanceAdd = applyCritChanceDiminishingReturns(env.critChanceAdd);
+  const specialty = weapon.chassisSpecialty;
+  const isCompactPowerhouse = specialty === 'compact_powerhouse';
+  const isThermalIgniter = specialty === 'thermal_igniter';
+  const isBlastBroadhead = specialty === 'blast_broadhead';
+
+  const effectiveCritChanceAdd = applyCritChanceDiminishingReturns(
+    env.critChanceAdd + (mawBonuses?.critChanceAdd ?? 0)
+  );
   const resolvedCritChance = Math.min(
     0.92,
     Number(((proj.critChance ?? 0) + effectiveCritChanceAdd).toFixed(4))
   );
   const baseCritMult = proj.critMult && proj.critMult > 1 ? proj.critMult : 1.55;
-  const effectiveCritMultAdd = applyCritMultDiminishingReturns(env.critMultAdd);
+  const effectiveCritMultAdd = applyCritMultDiminishingReturns(
+    env.critMultAdd + (isCompactPowerhouse ? 0.25 : 0)
+  );
   const resolvedCritMult =
     resolvedCritChance > 0
       ? Number((baseCritMult + effectiveCritMultAdd).toFixed(3))
@@ -394,16 +539,41 @@ function buildNodeFromProjectile(
   const rawSpread = Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg);
   const resolvedSpreadDeg = Number((rawSpread * resolvedSpreadMult).toFixed(1));
 
-  const resolvedAoeMult = Math.min(1.85, Math.max(0.5, env.aoeMult));
-  const resolvedLifetime = Number(
-    Math.min(9.0, Math.max(0.25, baseLife * env.lifetimeMult)).toFixed(2)
+  const broadheadAoeFactor = isBlastBroadhead ? 1.35 : 1;
+  const broadheadZoneDurFactor = isBlastBroadhead ? 1.25 : 1;
+  const resolvedAoeMult = Math.min(
+    isBlastBroadhead ? 2.15 : 1.85,
+    Math.max(0.5, env.aoeMult * broadheadAoeFactor)
   );
+  const resolvedLifetime = Number(
+    Math.min(9.0, Math.max(0.25, baseLife * env.lifetimeMult + env.afterburnerDelay)).toFixed(2)
+  );
+  let resolvedIgniteDpsMult =
+    env.thermiteIgniteDpsMult > 0
+      ? proj.igniteDpsMult && proj.igniteDpsMult > 0
+        ? Number((proj.igniteDpsMult * (1 + Math.min(0.65, env.thermiteIgniteDpsMult * 1.1))).toFixed(4))
+        : Number(Math.min(0.9, env.thermiteIgniteDpsMult).toFixed(4))
+      : proj.igniteDpsMult ?? 0;
+  let resolvedIgniteDuration =
+    env.thermiteIgniteDpsMult > 0
+      ? Math.max(proj.igniteDuration ?? 0, env.thermiteIgniteDuration)
+      : proj.igniteDuration ?? 0;
+  if (isThermalIgniter) {
+    if (depth === 0 && resolvedIgniteDpsMult <= 0) {
+      resolvedIgniteDpsMult = 0.2;
+      resolvedIgniteDuration = Math.max(resolvedIgniteDuration, 2.2);
+    } else if (resolvedIgniteDpsMult > 0) {
+      resolvedIgniteDpsMult = Number(Math.min(1.25, resolvedIgniteDpsMult * 1.25).toFixed(4));
+    }
+  }
+  const zoneRadiusCap = isBlastBroadhead ? 132 : 115;
+  const vortexRadiusCap = isBlastBroadhead ? 128 : 112;
   const resolvedZoneRadius = proj.zoneRadius
-    ? Math.min(115, Math.round(proj.zoneRadius * resolvedAoeMult))
+    ? Math.min(zoneRadiusCap, Math.round(proj.zoneRadius * resolvedAoeMult))
     : 0;
   const resolvedVortexRadius = proj.vortexRadius
     ? Math.min(
-        112,
+        vortexRadiusCap,
         Math.round(proj.vortexRadius * applyVortexAoeDiminishingReturns(resolvedAoeMult))
       )
     : 0;
@@ -419,13 +589,14 @@ function buildNodeFromProjectile(
   const resolvedHomingMaxTurnRad = Number(
     (baseHomingMaxTurnRad * triggerHomingScale).toFixed(4)
   );
+  const mawDamageMult = mawBonuses?.damageMult ?? 1;
 
   return {
     projectileType,
     projectileName: proj.name,
     damage: Math.max(
       1,
-      Math.round(baseDamage * chainDamageMult * weapon.baseStats.damageMult)
+      Math.round(baseDamage * chainDamageMult * weapon.baseStats.damageMult * mawDamageMult)
     ),
     chainDamageMult,
     speed: Math.max(
@@ -451,9 +622,11 @@ function buildNodeFromProjectile(
       : 0,
     shrapnelCount: proj.shrapnelCount ?? 0,
     shrapnelDamageMult: proj.shrapnelDamageMult ?? 0,
-    igniteDpsMult: proj.igniteDpsMult ?? 0,
-    igniteDuration: proj.igniteDuration ?? 0,
-    burningBonusMult: Number(((proj.burningBonusMult ?? 0) + env.burningBonusMultAdd).toFixed(4)),
+    igniteDpsMult: resolvedIgniteDpsMult,
+    igniteDuration: resolvedIgniteDuration,
+    burningBonusMult: Number(
+      ((proj.burningBonusMult ?? 0) + env.burningBonusMultAdd + (isThermalIgniter ? 0.12 : 0)).toFixed(4)
+    ),
     chainJumps: proj.chainJumps ?? 0,
     chainRange: proj.chainRange ?? 0,
     chainFalloff: proj.chainFalloff ?? 0.75,
@@ -463,10 +636,19 @@ function buildNodeFromProjectile(
     maxBounceStacks: proj.maxBounceStacks ?? 0,
     zoneRadius: resolvedZoneRadius,
     zoneDuration: proj.zoneDuration
-      ? Number((proj.zoneDuration * Math.min(1.5, Math.sqrt(env.lifetimeMult))).toFixed(2))
+      ? Number(
+          (
+            proj.zoneDuration *
+            Math.min(1.5, Math.sqrt(env.lifetimeMult)) *
+            broadheadZoneDurFactor
+          ).toFixed(2)
+        )
       : 0,
-    zoneDpsMult: proj.zoneDpsMult ?? 0,
+    zoneDpsMult: proj.zoneDpsMult
+      ? Number((proj.zoneDpsMult * (isThermalIgniter ? 1.15 : 1)).toFixed(4))
+      : 0,
     zoneTickInterval: proj.zoneTickInterval ?? 0.25,
+    zoneTriggerIcdSec: isBlastBroadhead ? 0.3 : 0.45,
     returnApexSec: proj.returnApexSec
       ? Number((proj.returnApexSec * Math.min(1.45, Math.sqrt(env.lifetimeMult))).toFixed(2))
       : 0,
@@ -477,7 +659,13 @@ function buildNodeFromProjectile(
       : 0,
     vortexRadius: resolvedVortexRadius,
     vortexDuration: proj.vortexDuration
-      ? Number((proj.vortexDuration * Math.min(1.45, Math.sqrt(env.lifetimeMult))).toFixed(2))
+      ? Number(
+          (
+            proj.vortexDuration *
+            Math.min(1.45, Math.sqrt(env.lifetimeMult)) *
+            broadheadZoneDurFactor
+          ).toFixed(2)
+        )
       : 0,
     vortexPullSpeed: proj.vortexPullSpeed ?? 0,
     vortexDpsMult: proj.vortexDpsMult ?? 0,
@@ -485,14 +673,64 @@ function buildNodeFromProjectile(
     slagSplitCount: proj.slagSplitCount ?? 0,
     slagDamageMult: proj.slagDamageMult ?? 0,
     scorchedDuration: proj.scorchedDuration ?? 0,
-    scorchedBonusMult: proj.scorchedBonusMult ?? 0,
+    scorchedBonusMult: proj.scorchedBonusMult
+      ? Number((proj.scorchedBonusMult * (isThermalIgniter ? 1.25 : 1)).toFixed(4))
+      : 0,
     sunderDuration: proj.sunderDuration ?? 0,
     sunderBonusMult: proj.sunderBonusMult ?? 0,
     wispCount: proj.wispCount ?? 0,
     wispDamageMult: proj.wispDamageMult ?? 0,
-    armorShredMult: Number(env.armorShredMultAdd.toFixed(4)),
+    armorShredMult: Number(
+      ((proj.armorShredMult ?? 0) + env.armorShredMultAdd + (mawBonuses?.armorShredAdd ?? 0)).toFixed(4)
+    ),
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
+    drillDuration: proj.drillDuration
+      ? Number(
+          Math.min(2.4, Math.max(0.85, proj.drillDuration * Math.sqrt(env.lifetimeMult))).toFixed(2)
+        )
+      : 0,
+    drillTickInterval: proj.drillTickInterval ?? 0,
+    drillTickDamageMult: proj.drillTickDamageMult ?? 0,
+    drillMaxStacks: proj.drillMaxStacks ?? 0,
+    bolaHalfSpan: proj.bolaHalfSpan
+      ? Math.min(68, Math.round(proj.bolaHalfSpan * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    beamRange: proj.beamRange
+      ? Math.min(1320, Math.round(proj.beamRange * Math.sqrt(env.lifetimeMult)))
+      : 0,
+    beamWidth: proj.beamWidth
+      ? Math.min(28, Math.round(proj.beamWidth * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    orbitRadius: proj.orbitRadius
+      ? Math.min(115, Math.round(proj.orbitRadius * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    orbitAngularSpeed: proj.orbitAngularSpeed ?? 0,
+    orbitMaxActive: proj.orbitMaxActive ?? 0,
+    orbitHitCooldown: proj.orbitHitCooldown ?? 0,
+    sirenDropDelay: proj.sirenDropDelay ?? 0,
+    chaffClearCap: proj.chaffClearCap
+      ? Math.min(5, proj.chaffClearCap + (resolvedAoeMult >= 1.3 ? 1 : 0))
+      : 0,
+    chaffDamagePerClear: proj.chaffDamagePerClear ?? 0,
+    focusDamageBonus: Number(env.focusDamageBonus.toFixed(4)),
+    focusCritChanceAdd: Number(env.focusCritChanceAdd.toFixed(4)),
+    focusArmorShredAdd: Number(env.focusArmorShredAdd.toFixed(4)),
+    focusSpreadMult: Math.max(0.35, Number(env.focusSpreadMult.toFixed(3))),
+    focusMoveSpeedMult: Math.max(0.6, Number(env.focusMoveSpeedMult.toFixed(3))),
+    anchorDamageBonus: Number(env.anchorDamageBonus.toFixed(4)),
+    anchorAttackSpeedBonus: Number(env.anchorAttackSpeedBonus.toFixed(4)),
+    corkscrewAmplitude: Number(env.corkscrewAmplitude.toFixed(1)),
+    corkscrewFrequency: env.corkscrewFrequency,
+    afterburnerDelay: env.afterburnerDelay,
+    afterburnerSpeedMult: env.afterburnerSpeedMult,
+    afterburnerDamageBonus: Number(env.afterburnerDamageBonus.toFixed(4)),
+    concussiveVulnBonus: Number(env.concussiveVulnBonus.toFixed(4)),
+    staticChainJumps: env.staticChainJumps,
+    staticChainRange: env.staticChainRange,
+    staticChainDamageMult: Number(env.staticChainDamageMult.toFixed(4)),
+    brittleFatigueStacks: env.brittleFatigueStacks,
+    brittleShatterMult: Number(env.brittleShatterMult.toFixed(4)),
     count: env.count,
     pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
     slotIndices: [...env.slotIndices, slotIndex],
@@ -502,12 +740,18 @@ function buildNodeFromProjectile(
   };
 }
 
-function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
-  const cadenceMult = getWeaponCadenceMult(weapon);
+function buildEmptyWeaponFallbackPrimer(
+  weapon: WeaponItem,
+  mawBonuses?: CompiledMawBonuses
+): CastNode {
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
   return {
     projectileType: 'rivet',
     projectileName: 'Brass Primer',
-    damage: Math.max(1, Math.round(10 * weapon.baseStats.damageMult)),
+    damage: Math.max(
+      1,
+      Math.round(10 * weapon.baseStats.damageMult * (mawBonuses?.damageMult ?? 1))
+    ),
     chainDamageMult: 1,
     speed: Math.round(620 * weapon.baseStats.velocityMult),
     radius: 4.5,
@@ -559,6 +803,38 @@ function buildEmptyWeaponFallbackPrimer(weapon: WeaponItem): CastNode {
     armorShredMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
+    drillDuration: 0,
+    drillTickInterval: 0,
+    drillTickDamageMult: 0,
+    drillMaxStacks: 0,
+    bolaHalfSpan: 0,
+    beamRange: 0,
+    beamWidth: 0,
+    orbitRadius: 0,
+    orbitAngularSpeed: 0,
+    orbitMaxActive: 0,
+    orbitHitCooldown: 0,
+    sirenDropDelay: 0,
+    chaffClearCap: 0,
+    chaffDamagePerClear: 0,
+    focusDamageBonus: 0,
+    focusCritChanceAdd: 0,
+    focusArmorShredAdd: 0,
+    focusSpreadMult: 1,
+    focusMoveSpeedMult: 1,
+    anchorDamageBonus: 0,
+    anchorAttackSpeedBonus: 0,
+    corkscrewAmplitude: 0,
+    corkscrewFrequency: 0,
+    afterburnerDelay: 0,
+    afterburnerSpeedMult: 1,
+    afterburnerDamageBonus: 0,
+    concussiveVulnBonus: 0,
+    staticChainJumps: 0,
+    staticChainRange: 0,
+    staticChainDamageMult: 0,
+    brittleFatigueStacks: 0,
+    brittleShatterMult: 0,
     count: 1,
     pattern: 'single',
     slotIndices: [],
@@ -599,7 +875,8 @@ function attachTrailingTriggerIfPresent(
   unusedSlots: Record<number, boolean>,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
   blockIdx: number,
-  warnings: string[]
+  warnings: string[],
+  mawBonuses?: CompiledMawBonuses
 ): number {
   let cursor = startIdx;
 
@@ -629,7 +906,14 @@ function attachTrailingTriggerIfPresent(
   slotBlockIndex[trigEntry.slotIndex] = blockIdx;
 
   const trigRefIlvl = Math.max(weapon.itemLevel, parentProjIlvl);
-  const trigLag = computeModuleCalibrationLag(trigEntry.module.itemLevel, trigRefIlvl);
+  const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
+  const trigLag = calibrationImmune
+    ? { gapIlvl: 0, efficiencyMult: 1 }
+    : computeModuleCalibrationLag(
+        trigEntry.module.itemLevel,
+        trigRefIlvl,
+        mawBonuses?.calibrationGraceAdd ?? 0
+      );
   if (trigLag.efficiencyMult < 1) {
     slotCalibrationLag[trigEntry.slotIndex] = {
       gapIlvl: trigLag.gapIlvl,
@@ -659,7 +943,8 @@ function attachTrailingTriggerIfPresent(
     unusedSlots,
     slotCalibrationLag,
     blockIdx,
-    warnings
+    warnings,
+    mawBonuses
   );
 
   if (nested.payload) {
@@ -677,11 +962,13 @@ function attachTrailingTriggerIfPresent(
     };
     node.triggers.push(binding);
 
-    // Propagate trigger overhead + 35% of heavy child payload cast-time drag onto parent block
-    const cadenceMult = getWeaponCadenceMult(weapon);
+    // Propagate trigger overhead + heavy child payload cast-time drag onto parent block.
+    // Dreadnought Ten-Bore specialized chassis trims trigger cast-time drag by 20%.
+    const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
+    const dragMult = weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.8 : 1.0;
     const childRawCast = nested.payload.castInterval * cadenceMult;
-    const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO;
-    const addedSec = (trigEntry.module.cooldownDelta + childDrag) / cadenceMult;
+    const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO * dragMult;
+    const addedSec = (trigEntry.module.cooldownDelta * dragMult + childDrag) / cadenceMult;
     const trigAtkSpd =
       trigEntry.module.attackSpeedMult && trigEntry.module.attackSpeedMult > 1
         ? 1 + (trigEntry.module.attackSpeedMult - 1) * trigLag.efficiencyMult
@@ -718,7 +1005,8 @@ function parseTriggerPayload(
   unusedSlots: Record<number, boolean>,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
   blockIdx: number,
-  warnings: string[]
+  warnings: string[],
+  mawBonuses?: CompiledMawBonuses
 ): { payload: CastNode | null; nextIdx: number } {
   if (depth > MAX_CHAIN_DEPTH) {
     for (const m of forwardedMods) {
@@ -770,7 +1058,14 @@ function parseTriggerPayload(
 
     if (entry.module.kind === 'projectile') {
       const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
-      const env = compileEnvelopeForProjectile(pendingEntries, refIlvl, slotCalibrationLag);
+      const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
+      const env = compileEnvelopeForProjectile(
+        pendingEntries,
+        refIlvl,
+        slotCalibrationLag,
+        mawBonuses?.calibrationGraceAdd ?? 0,
+        calibrationImmune
+      );
       const node = buildNodeFromProjectile(
         entry.module,
         entry.slotIndex,
@@ -778,7 +1073,8 @@ function parseTriggerPayload(
         weapon,
         depth,
         inheritedDamageMult,
-        bonusPierceFromTrigger
+        bonusPierceFromTrigger,
+        mawBonuses
       );
       cursor += 1;
 
@@ -799,7 +1095,8 @@ function parseTriggerPayload(
         unusedSlots,
         slotCalibrationLag,
         blockIdx,
-        warnings
+        warnings,
+        mawBonuses
       );
 
       return { payload: node, nextIdx: cursor };
@@ -875,6 +1172,19 @@ function formatNodeTree(node: CastNode): string {
   }
   if (node.wispCount > 0) tags.push(`Wisps ×${node.wispCount}`);
   if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
+  if (node.drillDuration > 0) tags.push(`Drill ${node.drillDuration.toFixed(1)}s`);
+  if (node.bolaHalfSpan > 0) tags.push(`Wire ${node.bolaHalfSpan * 2}px`);
+  if (node.beamRange > 0) tags.push(`Beam ${node.beamRange}px`);
+  if (node.orbitRadius > 0) tags.push(`Orbit ×${node.orbitMaxActive}`);
+  if (node.sirenDropDelay > 0) tags.push(`Drop ${node.sirenDropDelay.toFixed(2)}s`);
+  if (node.chaffClearCap > 0) tags.push(`Clear ≤${node.chaffClearCap}`);
+  if (node.focusDamageBonus > 0) tags.push(`Focus +${Math.round(node.focusDamageBonus * 100)}%`);
+  if (node.anchorDamageBonus > 0) tags.push(`Anchor +${Math.round(node.anchorDamageBonus * 100)}%`);
+  if (node.corkscrewAmplitude > 0) tags.push('Corkscrew');
+  if (node.afterburnerDelay > 0) tags.push(`Boost +${Math.round(node.afterburnerDamageBonus * 100)}%`);
+  if (node.concussiveVulnBonus > 0) tags.push(`Break +${Math.round(node.concussiveVulnBonus * 100)}%`);
+  if (node.staticChainJumps > 0) tags.push(`Static ×${node.staticChainJumps}`);
+  if (node.brittleFatigueStacks > 0) tags.push('Brittle');
   if (node.spreadMult < 0.85) tags.push('Choked');
   if (node.homing > 0) tags.push('Homing');
   if (node.pierce > 0) tags.push(`+${node.pierce}P`);
@@ -919,7 +1229,8 @@ function formatNodeTree(node: CastNode): string {
  */
 export function compileCastPlan(
   weapon: WeaponItem,
-  openSlots: Record<number, ModuleItem | null>
+  openSlots: Record<number, ModuleItem | null>,
+  mawBonuses?: CompiledMawBonuses
 ): CastPlan {
   const ordered: IndexedModule[] = [];
 
@@ -936,6 +1247,8 @@ export function compileCastPlan(
   const slotCalibrationLag: Record<number, SlotCalibrationLag> = {};
   const blocks: CastNode[] = [];
   const warnings: string[] = [];
+  const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
+  const calibrationGraceAdd = mawBonuses?.calibrationGraceAdd ?? 0;
 
   let cursor = 0;
   let pendingEntries: IndexedModule[] = [];
@@ -963,14 +1276,22 @@ export function compileCastPlan(
 
     if (entry.module.kind === 'projectile') {
       const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
-      const env = compileEnvelopeForProjectile(pendingEntries, refIlvl, slotCalibrationLag);
+      const env = compileEnvelopeForProjectile(
+        pendingEntries,
+        refIlvl,
+        slotCalibrationLag,
+        calibrationGraceAdd,
+        calibrationImmune
+      );
       const node = buildNodeFromProjectile(
         entry.module,
         entry.slotIndex,
         env,
         weapon,
         0,
-        1
+        1,
+        0,
+        mawBonuses
       );
       pendingEntries = [];
       cursor += 1;
@@ -991,7 +1312,8 @@ export function compileCastPlan(
         unusedSlots,
         slotCalibrationLag,
         blockIdx,
-        warnings
+        warnings,
+        mawBonuses
       );
 
       blocks.push(node);
@@ -1026,11 +1348,11 @@ export function compileCastPlan(
   }
 
   if (blocks.length === 0) {
-    blocks.push(buildEmptyWeaponFallbackPrimer(weapon));
+    blocks.push(buildEmptyWeaponFallbackPrimer(weapon, mawBonuses));
     warnings.push('No projectile slotted — firing basic Brass Primer.');
   }
 
-  const cadenceMult = getWeaponCadenceMult(weapon);
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
   const cycleResetDelay = Number((BASE_CYCLE_RESET_SEC / cadenceMult).toFixed(3));
   const blockIntervalSum = blocks.reduce((sum, blk) => sum + blk.castInterval, 0);
   const totalCycleDuration = Math.max(
@@ -1044,11 +1366,22 @@ export function compileCastPlan(
 
   let maxDepth = 0;
   let estimatedBurst = 0;
+  let focusMoveSpeedMult = 1;
   const summaryLines: string[] = [];
+
+  const collectFocusPenalty = (n: CastNode): void => {
+    if (n.focusMoveSpeedMult > 0 && n.focusMoveSpeedMult < 1) {
+      focusMoveSpeedMult = Math.max(0.6, focusMoveSpeedMult * n.focusMoveSpeedMult);
+    }
+    for (const t of n.triggers) {
+      collectFocusPenalty(t.payload);
+    }
+  };
 
   blocks.forEach((blk, idx) => {
     maxDepth = Math.max(maxDepth, getNodeMaxDepth(blk));
     estimatedBurst += estimateNodeBurst(blk);
+    collectFocusPenalty(blk);
     const prefix =
       blocks.length > 1
         ? `Volley ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
@@ -1062,7 +1395,11 @@ export function compileCastPlan(
     fireInterval,
     cycleResetDelay,
     totalCycleDuration,
-    overchargeBonus: weapon.baseStats.overchargeBonus,
+    overchargeBonus: Number(
+      (weapon.baseStats.overchargeBonus + (mawBonuses?.overchargeBonusAdd ?? 0)).toFixed(3)
+    ),
+    mawBossDamageMult: mawBonuses?.mawBossDamageMult ?? 1,
+    focusMoveSpeedMult: Number(focusMoveSpeedMult.toFixed(3)),
     blocks,
     maxDepth,
     estimatedBurst,

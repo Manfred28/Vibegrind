@@ -14,6 +14,7 @@ import {
   ModuleItem,
   Rarity,
   WeaponItem,
+  WeaponSpecialtyId,
 } from './types';
 
 let idCounter = 1;
@@ -25,6 +26,7 @@ export function nextUid(prefix: string): string {
 interface ModuleBlueprint {
   archetypeId: string;
   kind: ModuleItem['kind'];
+  isExperimental?: boolean;
   name: string;
   shortCode: string;
   summary: string;
@@ -77,6 +79,21 @@ interface ModuleBlueprint {
   sunderBonusMult?: number;
   wispCount?: number;
   wispDamageMult?: number;
+  // Experimental projectile signature mechanics
+  drillDuration?: number;
+  drillTickInterval?: number;
+  drillTickDamageMult?: number;
+  drillMaxStacks?: number;
+  bolaHalfSpan?: number;
+  beamRange?: number;
+  beamWidth?: number;
+  orbitRadius?: number;
+  orbitAngularSpeed?: number;
+  orbitMaxActive?: number;
+  orbitHitCooldown?: number;
+  sirenDropDelay?: number;
+  chaffClearCap?: number;
+  chaffDamagePerClear?: number;
   maxBounceTriggers?: number;
   damageMult?: number;
   speedMult?: number;
@@ -93,6 +110,27 @@ interface ModuleBlueprint {
   armorShredMult?: number;
   forkCount?: number;
   forkDamageMult?: number;
+  // Experimental modifier stats
+  focusDamageBonus?: number;
+  focusCritChanceAdd?: number;
+  focusArmorShredAdd?: number;
+  focusSpreadMult?: number;
+  focusMoveSpeedMult?: number;
+  anchorDamageBonus?: number;
+  anchorAttackSpeedBonus?: number;
+  corkscrewAmplitude?: number;
+  corkscrewFrequency?: number;
+  afterburnerDelay?: number;
+  afterburnerSpeedMult?: number;
+  afterburnerDamageBonus?: number;
+  thermiteIgniteDpsMult?: number;
+  thermiteIgniteDuration?: number;
+  concussiveVulnBonus?: number;
+  staticChainJumps?: number;
+  staticChainRange?: number;
+  staticChainDamageMult?: number;
+  brittleFatigueStacks?: number;
+  brittleShatterMult?: number;
   castCount?: number;
   castPattern?: ModuleItem['castPattern'];
   triggerEvent?: ModuleItem['triggerEvent'];
@@ -536,9 +574,274 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     triggerDamageMult: 0.94,
     maxBounceTriggers: 2,
   },
+
+  // --- EXPERIMENTAL PROJECTILES (6 · Behind Dev Settings Flag) ---
+  rivet_drill: {
+    archetypeId: 'rivet_drill',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Rivet-Drill',
+    shortCode: 'DRL',
+    summary: 'Latches onto foe & grinds 4 bore ticks (+50% Armor Shred · Max 3/foe)',
+    cooldownDelta: 0.3,
+    attackSpeedMult: 0.9,
+    projectileType: 'drill',
+    baseDamage: 12,
+    baseSpeed: 720,
+    bulletRadius: 7,
+    lifetime: 1.35,
+    baseSpreadDeg: 2.5,
+    basePierce: 0,
+    baseBounces: 0,
+    explosionRadius: 0,
+    critChance: 0.08,
+    critMult: 1.55,
+    armorShredMult: 0.5,
+    drillDuration: 1.25,
+    drillTickInterval: 0.3,
+    drillTickDamageMult: 0.38,
+    drillMaxStacks: 3,
+  },
+  cable_bolas: {
+    archetypeId: 'cable_bolas',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Cable-Cutter Bolas',
+    shortCode: 'BOL',
+    summary: 'Spinning 72px steel-wire cleave · Pierce 2 · Wire width scales w/ AoE',
+    cooldownDelta: 0.24,
+    attackSpeedMult: 0.95,
+    projectileType: 'bolas',
+    baseDamage: 18,
+    baseSpeed: 590,
+    bulletRadius: 10,
+    lifetime: 1.25,
+    baseSpreadDeg: 4,
+    basePierce: 2,
+    baseBounces: 0,
+    explosionRadius: 0,
+    critChance: 0.08,
+    critMult: 1.5,
+    bolaHalfSpan: 36,
+  },
+  carbon_beam: {
+    archetypeId: 'carbon_beam',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Carbon-Arc Searchlight',
+    shortCode: 'RAY',
+    summary: 'Instant piercing beam · 1 Wall Reflection (55% bank-hit) · High Crit',
+    cooldownDelta: 0.3,
+    attackSpeedMult: 0.88,
+    projectileType: 'beam',
+    baseDamage: 21,
+    baseSpeed: 980,
+    bulletRadius: 11,
+    lifetime: 0.9,
+    baseSpreadDeg: 1.2,
+    basePierce: 99,
+    baseBounces: 1,
+    explosionRadius: 0,
+    critChance: 0.15,
+    critMult: 1.65,
+    beamRange: 880,
+    beamWidth: 15,
+  },
+  clockwork_orbital: {
+    archetypeId: 'clockwork_orbital',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Clockwork Escort',
+    shortCode: 'ORB',
+    summary: 'Orbits Barnaby 4.4s (Max 3) · Excess flings at target (+35%) · Pulse carrier',
+    cooldownDelta: 0.28,
+    attackSpeedMult: 0.88,
+    projectileType: 'orbital',
+    baseDamage: 22,
+    baseSpeed: 580,
+    bulletRadius: 13,
+    lifetime: 4.4,
+    baseSpreadDeg: 0,
+    basePierce: 2,
+    baseBounces: 0,
+    explosionRadius: 0,
+    critChance: 0.08,
+    critMult: 1.5,
+    orbitRadius: 92,
+    orbitAngularSpeed: 3.8,
+    orbitMaxActive: 3,
+    orbitHitCooldown: 0.32,
+  },
+  dive_siren: {
+    archetypeId: 'dive_siren',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Dive-Siren Shell',
+    shortCode: 'SRN',
+    summary: 'Sky-drop artillery on aim (0.36s) · Bypasses blockers · +65% Armor Shred',
+    cooldownDelta: 0.36,
+    attackSpeedMult: 0.84,
+    projectileType: 'siren',
+    baseDamage: 34,
+    baseSpeed: 620,
+    bulletRadius: 12,
+    lifetime: 0.36,
+    baseSpreadDeg: 4,
+    basePierce: 0,
+    baseBounces: 0,
+    explosionRadius: 88,
+    critChance: 0.09,
+    critMult: 1.55,
+    armorShredMult: 0.65,
+    sirenDropDelay: 0.36,
+  },
+  propwash_chaff: {
+    archetypeId: 'propwash_chaff',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Propwash Chaff Wave',
+    shortCode: 'CHF',
+    summary: 'Wide wave · Clears ≤3 standard enemy bullets (+18% Dmg ea)',
+    cooldownDelta: 0.32,
+    attackSpeedMult: 0.88,
+    projectileType: 'chaff',
+    baseDamage: 22,
+    baseSpeed: 520,
+    bulletRadius: 24,
+    lifetime: 0.68,
+    baseSpreadDeg: 6,
+    basePierce: 4,
+    baseBounces: 0,
+    explosionRadius: 0,
+    critChance: 0.06,
+    critMult: 1.45,
+    chaffClearCap: 3,
+    chaffDamagePerClear: 0.18,
+  },
+
+  // --- EXPERIMENTAL MODIFIERS (8 · Behind Dev Settings Flag) ---
+  focus_gimbal: {
+    archetypeId: 'focus_gimbal',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Focus Gimbal',
+    shortCode: 'FCS',
+    summary: 'Focus Mode ONLY: +34% Dmg, +14% Crit, +35% Armor Shred · -22% Focus Spd',
+    cooldownDelta: 0,
+    focusDamageBonus: 0.34,
+    focusCritChanceAdd: 0.14,
+    focusArmorShredAdd: 0.35,
+    focusSpreadMult: 0.65,
+    focusMoveSpeedMult: 0.78,
+  },
+  anchor_brace: {
+    archetypeId: 'anchor_brace',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Anchor Brace',
+    shortCode: 'ANC',
+    summary: 'Stillness Bonus: up to +28% Dmg & +24% Attack Spd when holding still',
+    cooldownDelta: 0,
+    anchorDamageBonus: 0.28,
+    anchorAttackSpeedBonus: 0.24,
+  },
+  corkscrew_rifling: {
+    archetypeId: 'corkscrew_rifling',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Corkscrew Rifling',
+    shortCode: 'SPN',
+    summary: 'Helical wave flight · +22% Dmg · +24% Life · +14% Sweep/AoE',
+    cooldownDelta: 0,
+    damageMult: 1.22,
+    speedMult: 0.92,
+    lifetimeMult: 1.24,
+    aoeMult: 1.14,
+    corkscrewAmplitude: 22,
+    corkscrewFrequency: 14,
+  },
+  delayed_afterburner: {
+    archetypeId: 'delayed_afterburner',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Delayed Afterburner',
+    shortCode: 'AFB',
+    summary: 'Hovers 0.36s then ignites (1.85× Spd, +28% Dmg) · Banks volleys',
+    cooldownDelta: 0.01,
+    afterburnerDelay: 0.36,
+    afterburnerSpeedMult: 1.85,
+    afterburnerDamageBonus: 0.28,
+  },
+  thermite_jacket: {
+    archetypeId: 'thermite_jacket',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Thermite Jacket',
+    shortCode: 'THM',
+    summary: '+10% Dmg · Grants Ignite (32%/s) · Unlocks Thermal Overpressure',
+    cooldownDelta: 0,
+    damageMult: 1.1,
+    thermiteIgniteDpsMult: 0.32,
+    thermiteIgniteDuration: 2.4,
+  },
+  concussive_rivet: {
+    archetypeId: 'concussive_rivet',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Concussive Rivet',
+    shortCode: 'CNV',
+    summary: '+55% Armor Shred · +30% Dmg vs Armor-Broken, Sundered, or Staggered',
+    cooldownDelta: 0.01,
+    damageMult: 1.08,
+    armorShredMult: 0.55,
+    concussiveVulnBonus: 0.3,
+  },
+  static_coil: {
+    archetypeId: 'static_coil',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Static Coil',
+    shortCode: 'STC',
+    summary: '+2 Static Arc jumps (Direct Hits & Napalm/Snare Zones) · +6% Dmg',
+    cooldownDelta: 0.01,
+    damageMult: 1.06,
+    staticChainJumps: 2,
+    staticChainRange: 130,
+    staticChainDamageMult: 0.4,
+  },
+  brittle_primer: {
+    archetypeId: 'brittle_primer',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Brittle Primer',
+    shortCode: 'BRT',
+    summary: 'Stacks Fatigue (max 5) · Any Crit or Blast shatters all stacks for Burst',
+    cooldownDelta: 0,
+    damageMult: 1.08,
+    brittleFatigueStacks: 1,
+    brittleShatterMult: 0.36,
+  },
 };
 
-export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS);
+export const EXPERIMENTAL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS).filter(
+  (id) => Boolean(MODULE_BLUEPRINTS[id].isExperimental)
+);
+
+export const EXPERIMENTAL_MODULE_IDS: ReadonlySet<string> = new Set(
+  EXPERIMENTAL_MODULE_ARCHETYPES
+);
+
+export function isExperimentalModule(archetypeId: string): boolean {
+  return EXPERIMENTAL_MODULE_IDS.has(archetypeId);
+}
+
+/** Core non-experimental module pool (default campaign + baseline balance invariants). */
+export const ALL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS).filter(
+  (id) => !MODULE_BLUEPRINTS[id].isExperimental
+);
+
+/** Full pool including experimental ordnance when Dev Experimental Flag is enabled. */
+export const ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL = Object.keys(MODULE_BLUEPRINTS);
 
 /** Chance for Brass+ modules to roll bonus extra-stat affixes (guaranteed on Brass+). */
 export const MODULE_AFFIX_CHANCE: Record<Rarity, number> = {
@@ -891,6 +1194,7 @@ export function createModuleItem(
     name: bp.name,
     shortCode: bp.shortCode,
     summary: bp.summary,
+    isExperimental: bp.isExperimental,
     cooldownDelta: scaledCooldown,
     attackSpeedMult: scaledAttackSpeedMult,
     projectileType: bp.projectileType,
@@ -951,6 +1255,26 @@ export function createModuleItem(
     sunderBonusMult: bp.sunderBonusMult,
     wispCount: bp.wispCount,
     wispDamageMult: bp.wispDamageMult,
+    drillDuration: bp.drillDuration,
+    drillTickInterval: bp.drillTickInterval,
+    drillTickDamageMult: bp.drillTickDamageMult,
+    drillMaxStacks: bp.drillMaxStacks,
+    bolaHalfSpan: bp.bolaHalfSpan
+      ? Math.min(52, Math.round(bp.bolaHalfSpan * (1 + (softScale - 1) * 0.14)))
+      : undefined,
+    beamRange: bp.beamRange,
+    beamWidth: bp.beamWidth
+      ? Math.min(20, Math.round(bp.beamWidth * (1 + (softScale - 1) * 0.12)))
+      : undefined,
+    orbitRadius: bp.orbitRadius,
+    orbitAngularSpeed: bp.orbitAngularSpeed,
+    orbitMaxActive: bp.orbitMaxActive,
+    orbitHitCooldown: bp.orbitHitCooldown,
+    sirenDropDelay: bp.sirenDropDelay,
+    chaffClearCap: bp.chaffClearCap
+      ? Math.min(5, bp.chaffClearCap + (softScale >= 1.55 ? 1 : 0))
+      : undefined,
+    chaffDamagePerClear: bp.chaffDamagePerClear,
     maxBounceTriggers: bp.maxBounceTriggers,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
@@ -963,7 +1287,9 @@ export function createModuleItem(
       ? bp.bounceAdd + Math.min(3, Math.floor(Math.max(0, totalScale - 1) / 1.1))
       : undefined,
     armorShredMult: bp.armorShredMult
-      ? Number(Math.min(2.4, bp.armorShredMult * modScale).toFixed(4))
+      ? bp.kind === 'modifier'
+        ? Number(Math.min(2.4, bp.armorShredMult * modScale).toFixed(4))
+        : bp.armorShredMult
       : undefined,
     homingAdd: bp.homingAdd
       ? Number(Math.min(1.85, bp.homingAdd * (1 + (modScale - 1) * 0.22)).toFixed(3))
@@ -988,6 +1314,50 @@ export function createModuleItem(
     forkCount: bp.forkCount,
     forkDamageMult: bp.forkDamageMult
       ? Number((0.95 - (0.95 - bp.forkDamageMult) / modScale).toFixed(4))
+      : undefined,
+    focusDamageBonus: bp.focusDamageBonus
+      ? Number(Math.min(0.54, bp.focusDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      : undefined,
+    focusCritChanceAdd: bp.focusCritChanceAdd
+      ? Number((0.24 - (0.24 - bp.focusCritChanceAdd) / softScale).toFixed(4))
+      : undefined,
+    focusArmorShredAdd: bp.focusArmorShredAdd
+      ? Number(Math.min(0.75, bp.focusArmorShredAdd * (1 + (softScale - 1) * 0.55)).toFixed(4))
+      : undefined,
+    focusSpreadMult: bp.focusSpreadMult,
+    focusMoveSpeedMult: bp.focusMoveSpeedMult,
+    anchorDamageBonus: bp.anchorDamageBonus
+      ? Number(Math.min(0.46, bp.anchorDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      : undefined,
+    anchorAttackSpeedBonus: bp.anchorAttackSpeedBonus
+      ? Number(Math.min(0.38, bp.anchorAttackSpeedBonus * (1 + (softScale - 1) * 0.4)).toFixed(4))
+      : undefined,
+    corkscrewAmplitude: bp.corkscrewAmplitude,
+    corkscrewFrequency: bp.corkscrewFrequency,
+    afterburnerDelay: bp.afterburnerDelay,
+    afterburnerSpeedMult: bp.afterburnerSpeedMult,
+    afterburnerDamageBonus: bp.afterburnerDamageBonus
+      ? Number(Math.min(0.48, bp.afterburnerDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      : undefined,
+    thermiteIgniteDpsMult: bp.thermiteIgniteDpsMult
+      ? Number(Math.min(0.54, bp.thermiteIgniteDpsMult * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      : undefined,
+    thermiteIgniteDuration: bp.thermiteIgniteDuration,
+    concussiveVulnBonus: bp.concussiveVulnBonus
+      ? Number(Math.min(0.48, bp.concussiveVulnBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
+      : undefined,
+    staticChainJumps: bp.staticChainJumps
+      ? Math.min(3, bp.staticChainJumps + (totalScale >= 3.2 ? 1 : 0))
+      : undefined,
+    staticChainRange: bp.staticChainRange
+      ? Math.min(175, Math.round(bp.staticChainRange * (1 + (softScale - 1) * 0.12)))
+      : undefined,
+    staticChainDamageMult: bp.staticChainDamageMult
+      ? Number(Math.min(0.62, bp.staticChainDamageMult * (1 + (softScale - 1) * 0.42)).toFixed(4))
+      : undefined,
+    brittleFatigueStacks: bp.brittleFatigueStacks,
+    brittleShatterMult: bp.brittleShatterMult
+      ? Number(Math.min(0.52, bp.brittleShatterMult * (1 + (softScale - 1) * 0.35)).toFixed(4))
       : undefined,
     castCount: bp.castCount,
     castPattern: bp.castPattern,
@@ -1024,8 +1394,12 @@ interface WeaponBlueprint {
   overchargeBonus: number;
   /** Optional slot offset relative to standard frame slot roll (e.g. -1 or -2 for compact high-stat archetypes). */
   slotOffset?: number;
-  /** Optional hard upper slot cap for compact archetypes (always >= 3). */
+  /** Optional explicit minimum/maximum slot caps for specialized chassis. */
+  minSlotsFloor?: number;
   maxSlotsCap?: number;
+  /** Optional specialized build-around chassis identity (gated behind Maw Blueprint unlocks). */
+  chassisSpecialty?: WeaponSpecialtyId;
+  specialtySummary?: string;
   /** Thematic module pool used ONLY when this weapon rolls random locked slots (0..3). */
   lockAffinityPool: string[];
 }
@@ -1209,20 +1583,177 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
       'on_bounce_trigger',
     ],
   },
+  // --- MAW-UNLOCKED SPECIALIZED CHASSIS ARCHETYPES (4 Build-Around Endgame Frames) ---
+  compact_powerhouse: {
+    archetypeId: 'compact_powerhouse',
+    name: "Ace's Pocket Howitzer",
+    subtitle: 'Compact Powerhouse',
+    damageMult: 2.75,
+    cadenceMult: 1.3,
+    velocityMult: 1.2,
+    spreadDeg: 1.8,
+    overchargeBonus: 0.2,
+    minSlotsFloor: 4,
+    maxSlotsCap: 5,
+    chassisSpecialty: 'compact_powerhouse',
+    specialtySummary: '4–5 Slot Cap · Heavy Chassis Punch · +25% Crit Mult · Zero Calibration Lag',
+    lockAffinityPool: [
+      'rivet_bolt',
+      'flak_canister',
+      'sawtooth_disc',
+      'soul_shard_lance',
+      'heavy_brass',
+      'deadeye_lens',
+      'sniper_choke',
+      'twin_barrel',
+    ],
+  },
+  thermal_igniter: {
+    archetypeId: 'thermal_igniter',
+    name: 'Furnace-Core Igniter',
+    subtitle: 'Thermal Chassis',
+    damageMult: 0.68,
+    cadenceMult: 0.88,
+    velocityMult: 1.06,
+    spreadDeg: 3.0,
+    overchargeBonus: 0.18,
+    minSlotsFloor: 8,
+    maxSlotsCap: 9,
+    chassisSpecialty: 'thermal_igniter',
+    specialtySummary: 'Primary Hits Ignite (20%/s) · +25% Burn & Scorch · +12% Dmg vs Burning',
+    lockAffinityPool: [
+      'incendiary_flare',
+      'napalm_canister',
+      'magma_mortar',
+      'thermal_overpressure',
+      'heavy_brass',
+      'on_hit_trigger',
+      'fuse_timer_trigger',
+    ],
+  },
+  blast_broadhead: {
+    archetypeId: 'blast_broadhead',
+    name: 'Siege-Mortar Broadhead',
+    subtitle: 'Blast & Zone Chassis',
+    damageMult: 0.94,
+    cadenceMult: 0.98,
+    velocityMult: 0.98,
+    spreadDeg: 4.0,
+    overchargeBonus: 0.22,
+    minSlotsFloor: 8,
+    maxSlotsCap: 9,
+    chassisSpecialty: 'blast_broadhead',
+    specialtySummary: '+35% Blast & Zone Radius · +25% Zone Duration · 0.30s Zone Trigger ICD',
+    lockAffinityPool: [
+      'flak_canister',
+      'napalm_canister',
+      'clockwork_mine',
+      'magneto_snare',
+      'magma_mortar',
+      'heavy_drift',
+      'fuse_timer_trigger',
+      'on_expire_trigger',
+    ],
+  },
+  heavy_ten_bore: {
+    archetypeId: 'heavy_ten_bore',
+    name: 'Dreadnought Ten-Bore',
+    subtitle: '10-Slot Pinnacle',
+    damageMult: 0.85,
+    cadenceMult: 0.82,
+    velocityMult: 1.04,
+    spreadDeg: 4.5,
+    overchargeBonus: 0.24,
+    minSlotsFloor: 9,
+    maxSlotsCap: 10,
+    chassisSpecialty: 'heavy_ten_bore',
+    specialtySummary: '10-Slot Heavy Ceiling · -20% Trigger Cast-Time Drag · Heavy Recoil Cadence',
+    lockAffinityPool: [
+      'on_hit_trigger',
+      'on_crit_trigger',
+      'fuse_timer_trigger',
+      'on_bounce_trigger',
+      'tri_fan',
+      'rivet_bolt',
+      'arc_spark',
+      'sawtooth_disc',
+      'soul_shard_lance',
+    ],
+  },
 };
 
-export const ALL_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS);
+export const SPECIALIZED_WEAPON_ARCHETYPES: WeaponSpecialtyId[] = [
+  'compact_powerhouse',
+  'thermal_igniter',
+  'blast_broadhead',
+  'heavy_ten_bore',
+];
 
+export const WEAPON_SPECIALTY_SPECS: Record<
+  WeaponSpecialtyId,
+  { label: string; minSlots: number; maxSlots: number; summary: string }
+> = {
+  compact_powerhouse: {
+    label: WEAPON_BLUEPRINTS.compact_powerhouse.name,
+    minSlots: WEAPON_BLUEPRINTS.compact_powerhouse.minSlotsFloor ?? 4,
+    maxSlots: WEAPON_BLUEPRINTS.compact_powerhouse.maxSlotsCap ?? 5,
+    summary: WEAPON_BLUEPRINTS.compact_powerhouse.specialtySummary ?? '',
+  },
+  thermal_igniter: {
+    label: WEAPON_BLUEPRINTS.thermal_igniter.name,
+    minSlots: WEAPON_BLUEPRINTS.thermal_igniter.minSlotsFloor ?? 8,
+    maxSlots: WEAPON_BLUEPRINTS.thermal_igniter.maxSlotsCap ?? 9,
+    summary: WEAPON_BLUEPRINTS.thermal_igniter.specialtySummary ?? '',
+  },
+  blast_broadhead: {
+    label: WEAPON_BLUEPRINTS.blast_broadhead.name,
+    minSlots: WEAPON_BLUEPRINTS.blast_broadhead.minSlotsFloor ?? 8,
+    maxSlots: WEAPON_BLUEPRINTS.blast_broadhead.maxSlotsCap ?? 9,
+    summary: WEAPON_BLUEPRINTS.blast_broadhead.specialtySummary ?? '',
+  },
+  heavy_ten_bore: {
+    label: WEAPON_BLUEPRINTS.heavy_ten_bore.name,
+    minSlots: WEAPON_BLUEPRINTS.heavy_ten_bore.minSlotsFloor ?? 9,
+    maxSlots: WEAPON_BLUEPRINTS.heavy_ten_bore.maxSlotsCap ?? 10,
+    summary: WEAPON_BLUEPRINTS.heavy_ten_bore.specialtySummary ?? '',
+  },
+};
+
+export const SPECIALIZED_WEAPON_SET = new Set<string>(SPECIALIZED_WEAPON_ARCHETYPES);
+
+/** Regular campaign & Endless Dark weapon archetypes (capped at 9 slots). */
+export const STANDARD_WEAPON_ARCHETYPES = Object.keys(WEAPON_BLUEPRINTS).filter(
+  (id) => !SPECIALIZED_WEAPON_SET.has(id)
+);
+
+export const ALL_WEAPON_ARCHETYPES = STANDARD_WEAPON_ARCHETYPES;
+export const ALL_WEAPON_ARCHETYPES_WITH_SPECIALIZED = Object.keys(WEAPON_BLUEPRINTS);
+
+export const STANDARD_MAX_WEAPON_SLOTS = 9;
 export const MAX_WEAPON_SLOTS = 10;
 export const MAX_RANDOM_WEAPON_LOCKS = 3;
 export const MAX_PINNACLE_WEAPON_LOCKS = 4;
 export const LOCKED_SLOT_ILVL_BONUS = 3;
+
+export function getWeaponMaxSlots(
+  weaponOrArchetype: Pick<WeaponItem, 'archetypeId' | 'maxSlots' | 'totalSlots'> | string
+): number {
+  if (typeof weaponOrArchetype === 'string') {
+    const bp = WEAPON_BLUEPRINTS[weaponOrArchetype];
+    return bp?.maxSlotsCap ?? STANDARD_MAX_WEAPON_SLOTS;
+  }
+  const bp = WEAPON_BLUEPRINTS[weaponOrArchetype.archetypeId];
+  const specCap = weaponOrArchetype.maxSlots ?? bp?.maxSlotsCap ?? STANDARD_MAX_WEAPON_SLOTS;
+  // Grandfather pre-1.15.0 10-slot regular weapons cleanly without stripping slots
+  return Math.max(specCap, weaponOrArchetype.totalSlots);
+}
 
 export function getLockedSlotIlvlBonus(itemLevel: number): number {
   return itemLevel >= 41 ? 4 : LOCKED_SLOT_ILVL_BONUS;
 }
 
 export function getMaxRandomWeaponLocks(totalSlots: number): number {
+  if (totalSlots <= 5) return Math.min(1, Math.max(0, totalSlots - 3));
   const cap = totalSlots >= 9 ? MAX_PINNACLE_WEAPON_LOCKS : MAX_RANDOM_WEAPON_LOCKS;
   return Math.min(cap, Math.max(0, totalSlots - 2));
 }
@@ -1249,7 +1780,7 @@ function rollWeighted(entries: Array<[number, number]>): number {
  *  - iLvl 35–40 (Mid/Late Act 4): 6 slots
  *  - iLvl 41–44 (Early Act 5): 6–7 slots, iLvl 45–50: 7 slots
  *  - iLvl 51–54 (Early Act 6): 7–8 slots, iLvl 55–60: 8 slots
- *  - iLvl 61+   (Act 7+): 8–10 slots (floor 8, rare 9–10 on Ace/Legendary)
+ *  - iLvl 61+   (Act 7+): regular frames cap cleanly at 8–9 slots (10 slots reserved for Dreadnought Ten-Bore!)
  */
 export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
@@ -1275,23 +1806,39 @@ export function rollWeaponSlotCount(rarity: Rarity, itemLevel = 1): number {
   if (lvl <= 54) return rollBand(7, 8);
   if (lvl <= 60) return 8;
 
-  // iLvl 61+ (Act 7+): pinnacle 8–10 slot chassis
+  // iLvl 61+ (Deep Endless Dark & beyond): regular chassis standardize at 8–9 slots
   if (rarity === 'standard') return rollWeighted([[8, 85], [9, 15]]);
-  if (rarity === 'brass') return rollWeighted([[8, 60], [9, 40]]);
-  if (rarity === 'ace') return rollWeighted([[8, 25], [9, 55], [10, 20]]);
-  if (rarity === 'warden') return rollWeighted([[8, 10], [9, 50], [10, 40]]);
-  return rollWeighted([[9, 40], [10, 60]]);
+  if (rarity === 'brass') return rollWeighted([[8, 55], [9, 45]]);
+  if (rarity === 'ace') return rollWeighted([[8, 25], [9, 75]]);
+  if (rarity === 'warden') return rollWeighted([[8, 10], [9, 90]]);
+  return 9;
 }
 
 /**
- * Resolves weapon slot count directly from Item Level and Rarity (no negative slot offsets).
+ * Resolves weapon slot count for both regular (max 9) and Specialized Weapon Chassis
+ * (Compact Powerhouse 4–5, Thermal/Blast 8–9, Heavy Ten-Bore 9–10).
  */
 export function rollWeaponSlotsForArchetype(
-  _archetypeId: string,
+  archetypeId: string,
   rarity: Rarity,
   itemLevel = 1
 ): number {
-  return Math.max(3, Math.min(MAX_WEAPON_SLOTS, rollWeaponSlotCount(rarity, itemLevel)));
+  const bp = WEAPON_BLUEPRINTS[archetypeId];
+  if (bp?.chassisSpecialty === 'compact_powerhouse') {
+    if (rarity === 'warden' || rarity === 'mythic') return 5;
+    return Math.random() < 0.72 ? 5 : 4;
+  }
+  if (bp?.chassisSpecialty === 'heavy_ten_bore') {
+    if (rarity === 'warden' || rarity === 'mythic') return 10;
+    return Math.random() < 0.65 ? 10 : 9;
+  }
+  if (bp?.chassisSpecialty === 'thermal_igniter' || bp?.chassisSpecialty === 'blast_broadhead') {
+    if (rarity === 'warden' || rarity === 'mythic') return 9;
+    return Math.random() < 0.7 ? 9 : 8;
+  }
+  const cap = bp?.maxSlotsCap ?? STANDARD_MAX_WEAPON_SLOTS;
+  const floor = bp?.minSlotsFloor ?? 3;
+  return Math.max(floor, Math.min(cap, rollWeaponSlotCount(rarity, itemLevel)));
 }
 
 /**
@@ -1332,7 +1879,7 @@ function rollRandomLockedSlots(
   const allowedSet =
     allowedModuleIds && allowedModuleIds.length > 0 ? new Set(allowedModuleIds) : null;
   const globalPool = allowedSet
-    ? ALL_MODULE_ARCHETYPES.filter((id) => allowedSet.has(id))
+    ? ALL_MODULE_ARCHETYPES_WITH_EXPERIMENTAL.filter((id) => allowedSet.has(id))
     : ALL_MODULE_ARCHETYPES;
   const affinityPool = allowedSet
     ? bp.lockAffinityPool.filter((id) => allowedSet.has(id))
@@ -1405,6 +1952,8 @@ export function createWeaponItem(
   const scaledCadence = Number((bp.cadenceMult / cdScale).toFixed(3));
   const scaledCooldown = Number((1 / scaledCadence).toFixed(3));
 
+  const maxSlots = Math.max(totalSlots, bp.maxSlotsCap ?? STANDARD_MAX_WEAPON_SLOTS);
+
   return {
     id: nextUid('wpn'),
     archetypeId: bp.archetypeId,
@@ -1413,6 +1962,11 @@ export function createWeaponItem(
     name: bp.name,
     subtitle: bp.subtitle,
     totalSlots,
+    maxSlots,
+    chassisSpecialty: bp.chassisSpecialty,
+    specialtyName: bp.chassisSpecialty ? bp.subtitle : undefined,
+    specialtySummary: bp.specialtySummary,
+    socketPunched: false,
     slotOffset: bp.slotOffset,
     baseStats: {
       damageMult: Number((bp.damageMult * chassisScale).toFixed(3)),
@@ -1468,6 +2022,18 @@ export function rollModuleDrop(
     'heavy_drift',
     'splitting_fork',
     'thermal_overpressure',
+    ...(allowedSet
+      ? [
+          'focus_gimbal',
+          'anchor_brace',
+          'corkscrew_rifling',
+          'delayed_afterburner',
+          'thermite_jacket',
+          'concussive_rivet',
+          'static_coil',
+          'brittle_primer',
+        ]
+      : []),
   ]);
   const projectiles = filterAllowed([
     'rivet_bolt',
@@ -1481,6 +2047,16 @@ export function rollModuleDrop(
     'magneto_snare',
     'magma_mortar',
     'soul_shard_lance',
+    ...(allowedSet
+      ? [
+          'rivet_drill',
+          'cable_bolas',
+          'carbon_beam',
+          'clockwork_orbital',
+          'dive_siren',
+          'propwash_chaff',
+        ]
+      : []),
   ]);
 
   if (forceKind === 'trigger' && triggers.length > 0) {
@@ -1538,13 +2114,24 @@ export function rollWeaponDrop(
   minRarity?: Rarity,
   luckBoost = 0,
   allowedModuleIds?: string[],
-  wardenChanceBoost = 0
+  wardenChanceBoost = 0,
+  unlockedSpecialties?: WeaponSpecialtyId[]
 ): WeaponItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
   const rarity = rollRarityForSource(source, minRarity, luckBoost, wardenChanceBoost);
+  if (
+    unlockedSpecialties &&
+    unlockedSpecialties.length > 0 &&
+    safeLevel >= 41 &&
+    Math.random() < 0.28
+  ) {
+    const spec =
+      unlockedSpecialties[Math.floor(Math.random() * unlockedSpecialties.length)];
+    return createWeaponItem(spec, rarity, { itemLevel: safeLevel, allowedModuleIds });
+  }
   const pool =
     safeLevel >= 11
-      ? ALL_WEAPON_ARCHETYPES
+      ? STANDARD_WEAPON_ARCHETYPES
       : [
           'sopwith_rivet',
           'brimstone_flak',
@@ -1556,6 +2143,42 @@ export function rollWeaponDrop(
         ];
   const arch = pool[Math.floor(Math.random() * pool.length)];
   return createWeaponItem(arch, rarity, { itemLevel: safeLevel, allowedModuleIds });
+}
+
+/**
+ * Rolls a high-impact Maw Boss chase Specialized Weapon Chassis (or falls back to
+ * a Sky Warden/Ace standard chassis if no Specialized Blueprint has been unlocked yet).
+ */
+export function rollSpecializedWeaponDrop(
+  itemLevel: number,
+  unlockedSpecialties: WeaponSpecialtyId[],
+  options?: {
+    forcedSpecialty?: WeaponSpecialtyId;
+    wardenChanceBoost?: number;
+    allowedModuleIds?: string[];
+  }
+): WeaponItem {
+  const safeLevel = Math.max(41, Math.floor(itemLevel));
+  const rarity = rollRarityForSource(
+    'boss',
+    'ace',
+    0.35,
+    Math.max(0.18, options?.wardenChanceBoost ?? 0.22)
+  );
+  const spec =
+    options?.forcedSpecialty ??
+    (unlockedSpecialties.length > 0
+      ? unlockedSpecialties[Math.floor(Math.random() * unlockedSpecialties.length)]
+      : undefined);
+  const archetypeId =
+    spec ??
+    STANDARD_WEAPON_ARCHETYPES[
+      Math.floor(Math.random() * STANDARD_WEAPON_ARCHETYPES.length)
+    ];
+  return createWeaponItem(archetypeId, rarity, {
+    itemLevel: safeLevel,
+    allowedModuleIds: options?.allowedModuleIds,
+  });
 }
 
 export interface StarterKit {

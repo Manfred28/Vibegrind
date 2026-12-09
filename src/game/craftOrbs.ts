@@ -1,4 +1,5 @@
-import { createModuleItem, MAX_WEAPON_SLOTS } from './catalog';
+import { createModuleItem, getWeaponMaxSlots } from './catalog';
+export { getWeaponMaxSlots as getWeaponMaxSlotCap } from './catalog';
 import {
   computeCubePrimaryBaseValue,
   createPowerCubeItem,
@@ -81,8 +82,9 @@ export const CRAFT_ORB_META: Record<CraftOrbId, CraftOrbMeta> = {
     bgClass: 'bg-purple-950/45',
     targetKind: 'weapon',
     scopeLabel: 'Weapon',
-    shortRule: 'Add +1 open slot to a weapon chassis (max 10)',
-    targetingHint: 'Select any weapon chassis under 10 slots to punch +1 open slot.',
+    shortRule: 'Add +1 open slot to a weapon (max 1 punch per weapon, up to chassis cap)',
+    targetingHint:
+      'Select an unpunched weapon below its chassis slot cap (9 standard · 10 Heavy · 5 Compact).',
   },
   upgrade_mod: {
     id: 'upgrade_mod',
@@ -242,16 +244,24 @@ export function validateOrbOnWeapon(
   if (orbId !== 'add_socket') {
     return { valid: false, preview: '', reason: 'Requires Socket Punch' };
   }
-  if (weapon.totalSlots >= MAX_WEAPON_SLOTS) {
+  if (weapon.socketPunched) {
     return {
       valid: false,
       preview: '',
-      reason: `Max ${MAX_WEAPON_SLOTS} Slots`,
+      reason: 'Already Punched (1/1)',
+    };
+  }
+  const cap = getWeaponMaxSlots(weapon);
+  if (weapon.totalSlots >= cap) {
+    return {
+      valid: false,
+      preview: '',
+      reason: `At Chassis Cap (${cap}/${cap})`,
     };
   }
   return {
     valid: true,
-    preview: `${weapon.totalSlots} Slots → ${weapon.totalSlots + 1} Slots`,
+    preview: `${weapon.totalSlots} Slots → ${weapon.totalSlots + 1} Slots (1/1 Punch · Cap ${cap})`,
   };
 }
 
@@ -437,10 +447,12 @@ export function validateOrbOnPowerCube(
 // ==================== PURE CRAFTING MUTATORS ====================
 
 export function applyAddSocketToWeapon(weapon: WeaponItem): WeaponItem {
-  if (weapon.totalSlots >= MAX_WEAPON_SLOTS) return weapon;
+  const cap = getWeaponMaxSlots(weapon);
+  if (weapon.socketPunched || weapon.totalSlots >= cap) return weapon;
   return {
     ...weapon,
     totalSlots: weapon.totalSlots + 1,
+    socketPunched: true,
   };
 }
 

@@ -14,7 +14,8 @@ export interface BiomeActConfig {
     | 'cinder_caverns'
     | 'molten_core'
     | 'ashen_sanctum'
-    | 'endless_dark';
+    | 'endless_dark'
+    | 'final_maw';
   name: string;
   style: 'sky' | 'cavern' | 'volcanic' | 'sanctum' | 'void';
   outerBleedHex: string;
@@ -30,7 +31,8 @@ export interface BiomeActConfig {
     | 'boss_arachne'
     | 'boss_ignis'
     | 'boss_purrdition'
-    | 'boss_nyx_void';
+    | 'boss_nyx_void'
+    | 'boss_maw_leviathan';
   bossName: string;
   /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
   regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
@@ -229,10 +231,46 @@ export const ENDLESS_DARK_BIOME: BiomeActConfig = {
     `${bossName ?? 'Arch-Baroness Nyx'} · Lv ${bossLevel}`,
 };
 
+export const FINAL_MAW_BIOME: BiomeActConfig = {
+  id: 'final_maw',
+  name: 'The Final Maw',
+  style: 'void',
+  outerBleedHex: '#050811',
+  skyStops: [
+    { offset: 0, color: '#070E1A' },
+    { offset: 0.56, color: '#0B1726' },
+    { offset: 1, color: '#060B14' },
+  ],
+  gridStroke: 'rgba(217, 170, 76, 0.032)',
+  compassStroke: 'rgba(45, 212, 191, 0.052)',
+  borderStroke: 'rgba(217, 170, 76, 0.28)',
+  warmCloudRgb: '217, 170, 76',
+  coolCloudRgb: '45, 212, 191',
+  bossWaveInterval: 5,
+  bossKind: 'boss_maw_leviathan',
+  bossName: 'Leviathan-Cat Charybdis · Abyssal Angler-Sovereign',
+  regularEnemyKinds: ['eldritch_mawcat', 'void_maine_coon', 'eldritch_ocular'],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['eldritch_mawcat', 'void_maine_coon', 'eldritch_ocular'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(12, 7 + waveNum * 2)
+      : Math.min(14, 7 + waveNum * 3),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.32, (isBossStage ? 0.68 : 0.72) - waveNum * 0.07),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Leviathan-Cat Charybdis'} · Lv ${bossLevel}`,
+};
+
 export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
   twilight_airspace: DEFAULT_BIOME_ACT,
   cinder_caverns: CINDER_CAVERNS_BIOME,
   molten_core: MOLTEN_CORE_BIOME,
   ashen_sanctum: ASHEN_SANCTUM_BIOME,
   endless_dark: ENDLESS_DARK_BIOME,
+  final_maw: FINAL_MAW_BIOME,
 };

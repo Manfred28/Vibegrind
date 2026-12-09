@@ -160,13 +160,18 @@ export function spawnPhysicalLoot(
         ? Math.min(90, areaCap + 2)
         : areaCap;
     const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
+    const bountySpecialties =
+      world.activeBounty && world.mawBonuses?.bountySpecializedChassisUnlocked
+        ? world.mawUnlockedSpecialties
+        : undefined;
     const weapon = rollWeaponDrop(
       clampedWeaponLevel,
       source,
       minRarity,
       luckBoost,
       allowedModules,
-      wardenChanceBoost
+      wardenChanceBoost,
+      bountySpecialties
     );
     if (!world.activeBounty && weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
@@ -411,9 +416,37 @@ export function spawnBountyWarrantDrop(
   spawnExplosionParticles(world, cx, cy, '#E11D48', 20);
 }
 
+/** Spawns a physical glowing Abyssal Shard crystal in The Final Maw. */
+export function spawnAbyssalShardDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  amount: number
+): void {
+  const safeAmt = Math.max(1, Math.round(amount));
+  const cx = Math.max(48, Math.min(WORLD_W - 48, x));
+  const cy = Math.max(48, Math.min(WORLD_H - 48, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  const driftSpeed = 14 + Math.random() * 14;
+  world.lootDrops.push({
+    id: world.nextLootId++,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * driftSpeed,
+    vy: Math.sin(driftAngle) * driftSpeed,
+    age: 0,
+    maxAge: 34,
+    kind: 'shard',
+    rarity: 'warden',
+    label: `${safeAmt} Shards`,
+    shardAmount: safeAmt,
+  });
+}
+
 /**
  * Updates drifting physical loot drops and resolves player scooping.
  * Players must fly through fire lanes within 42px (or +35% with Ace's Silk Scarf) before drops expire.
+ * Abyssal Shard crystals gently magnetize within 155px so fast Maw runs feel silky-smooth.
  */
 export function updateLootDrops(
   world: EngineWorldState,
@@ -423,6 +456,10 @@ export function updateLootDrops(
   const p = world.player;
   const pickupRadius = 42 * world.defenseProfile.pickupRadiusMult;
   const pickupR2 = pickupRadius * pickupRadius;
+  const shardPickupRadius = 60 * world.defenseProfile.pickupRadiusMult;
+  const shardPickupR2 = shardPickupRadius * shardPickupRadius;
+  const shardMagnetRadius = 165 * world.defenseProfile.pickupRadiusMult;
+  const shardMagnetR2 = shardMagnetRadius * shardMagnetRadius;
 
   for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
     const drop = world.lootDrops[i];
@@ -432,6 +469,21 @@ export function updateLootDrops(
       continue;
     }
 
+    if (drop.kind === 'shard') {
+      const mdx = p.x - drop.x;
+      const mdy = p.y - drop.y;
+      const md2 = mdx * mdx + mdy * mdy;
+      if (md2 < shardMagnetR2 && md2 > 1) {
+        const dist = Math.sqrt(md2);
+        const pull = 280 * (1 - dist / shardMagnetRadius) + 120;
+        drop.vx += ((mdx / dist) * pull - drop.vx) * Math.min(1, 7 * dt);
+        drop.vy += ((mdy / dist) * pull - drop.vy) * Math.min(1, 7 * dt);
+      } else {
+        drop.vx *= Math.pow(0.86, dt * 10);
+        drop.vy *= Math.pow(0.86, dt * 10);
+      }
+    }
+
     drop.x += drop.vx * dt;
     drop.y += drop.vy * dt;
     if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
@@ -439,8 +491,22 @@ export function updateLootDrops(
 
     const dx = p.x - drop.x;
     const dy = p.y - drop.y;
-    if (dx * dx + dy * dy <= pickupR2) {
+    const activeR2 = drop.kind === 'shard' ? shardPickupR2 : pickupR2;
+    if (dx * dx + dy * dy <= activeR2) {
       world.lootDrops.splice(i, 1);
+
+      if (drop.kind === 'shard') {
+        const amt = Math.max(1, Math.round(drop.shardAmount ?? 1));
+        world.mawShardsRunTotal += amt;
+        world.mawShardsCurrentDepth += amt;
+        world.score += amt * 8;
+        soundEngine.playShardPickup();
+        spawnFloatingText(world, drop.x, drop.y - 12, `+${amt} SHARDS`, '#2DD4BF', 1.05);
+        spawnExplosionParticles(world, drop.x, drop.y, '#2DD4BF', 8);
+        onLootCollected({ kind: 'shard', amount: amt });
+        continue;
+      }
+
       world.lootCollectedCount += 1;
       const tracked = world.stageDropsSpawned.find((d) => d.id === drop.id);
       if (tracked) tracked.collected = true;

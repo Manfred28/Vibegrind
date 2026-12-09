@@ -107,6 +107,12 @@ const PROJECTILE_LABELS: Record<ProjectileArchetype, string> = {
   vortex: 'Magneto-Snare (VTX)',
   mortar: 'Magma Mortar (MGM)',
   soul_lance: 'Soul-Shard Lance (SOL)',
+  drill: 'Rivet-Drill (DRL)',
+  bolas: 'Cable-Cutter Bolas (BOL)',
+  beam: 'Carbon-Arc Searchlight (RAY)',
+  orbital: 'Clockwork Escort (ORB)',
+  siren: 'Dive-Siren Shell (SRN)',
+  chaff: 'Propwash Chaff Wave (CHF)',
 };
 
 export function computeStageAnomalyFlags(

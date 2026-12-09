@@ -4,6 +4,7 @@ import {
   CRAFT_ORB_META,
   CRAFT_ORB_ORDER,
   getTotalCraftOrbCount,
+  getWeaponMaxSlotCap,
   projectCubeCraft,
   projectModuleCraft,
   validateOrbOnLockedSlot,
@@ -741,7 +742,9 @@ export function ForgeWorkbench({
                             </div>
                             <div className="text-[11px] text-[#9AA5B8] font-mono-tabular mt-0.5">
                               {isEquipped ? 'Equipped · ' : 'Armory · '}
-                              {wpn.totalSlots} / 10 Slots · {rarityMeta.label}
+                              {wpn.totalSlots} / {getWeaponMaxSlotCap(wpn)} Slots
+                              {wpn.socketPunched ? ' · Punched 1/1' : ''}
+                              {wpn.specialtyName ? ` · ${wpn.specialtyName}` : ''} · {rarityMeta.label}
                             </div>
                           </div>
                         </div>
@@ -1268,10 +1271,12 @@ export function ForgeWorkbench({
                         {resolvedTarget.weapon.name}
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
-                        {resolvedTarget.weapon.totalSlots} Slots · Lv {resolvedTarget.weapon.itemLevel}
+                        {resolvedTarget.weapon.totalSlots}/{getWeaponMaxSlotCap(resolvedTarget.weapon)} Slots
+                        {resolvedTarget.weapon.socketPunched ? ' · Punched 1/1' : ''} · Lv {resolvedTarget.weapon.itemLevel}
                       </div>
                       <div className="text-[11px] text-[#9AA5B8]">
                         {RARITY_META[resolvedTarget.weapon.rarity].label}
+                        {resolvedTarget.weapon.specialtyName ? ` · ${resolvedTarget.weapon.specialtyName}` : ''}
                       </div>
                     </>
                   )}

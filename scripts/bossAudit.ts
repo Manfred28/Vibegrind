@@ -14,6 +14,8 @@ import {
   updateEnemyBullets,
   updateEnemyHooks,
   updateLavaFissures,
+  updateMawJawRails,
+  updateMawLanterns,
   updateRuneSeals,
   updateSanctuaryZones,
   updateWebSlowZones,
@@ -58,6 +60,8 @@ interface BossFeatureVector {
   usesVoidWells: boolean;
   usesBodyDiveSlam: boolean;
   usesWaveBullets: boolean;
+  usesMawLanterns: boolean;
+  usesMawJawRails: boolean;
   spawnsAdds: boolean;
 }
 
@@ -85,6 +89,8 @@ interface SimulationStats {
   sawVoidWells: boolean;
   sawBodyDiveSlam: boolean;
   sawWaveBullets: boolean;
+  sawMawLanterns: boolean;
+  sawMawJawRails: boolean;
   spawnedAddsCount: number;
 }
 
@@ -93,6 +99,7 @@ function getBossAreaLevel(kind: EnemyKind): number {
   if (kind === 'boss_arachne') return 20;
   if (kind === 'boss_ignis') return 30;
   if (kind === 'boss_purrdition') return 40;
+  if (kind === 'boss_maw_leviathan') return 95;
   return 50;
 }
 
@@ -246,6 +253,8 @@ function runBossScenario(
       sawVoidWells: false,
       sawBodyDiveSlam: false,
       sawWaveBullets: false,
+      sawMawLanterns: false,
+      sawMawJawRails: false,
       spawnedAddsCount: 0,
     };
 
@@ -257,6 +266,8 @@ function runBossScenario(
     const seenFissures = new Set<object>();
     const seenSeals = new Set<object>();
     const seenWebs = new Set<object>();
+    const seenLanterns = new Set<object>();
+    const seenJawRails = new Set<object>();
     let prevSpecialTelegraphActive = false;
     let prevDiveY = boss.y;
     let timeSinceLastHit = 0;
@@ -474,8 +485,29 @@ function runBossScenario(
         }
       }
 
+      // Observe newly spawned Maw Lanterns (Charybdis)
+      for (const l of world.mawLanterns) {
+        stats.sawMawLanterns = true;
+        if (!seenLanterns.has(l)) {
+          seenLanterns.add(l);
+          stats.specialThreatXs.push(l.x);
+          const d = Math.hypot(l.x - playerPos.x, l.y - playerPos.y);
+          stats.specialMinDistToPlayer = Math.min(stats.specialMinDistToPlayer, d);
+        }
+      }
+
+      // Observe newly spawned Maw Jaw-Snap Rails (Charybdis)
+      for (const r of world.mawJawRails) {
+        stats.sawMawJawRails = true;
+        if (!seenJawRails.has(r)) {
+          seenJawRails.add(r);
+        }
+      }
+
       // Step canonical engine hazard & bullet systems
       updateWebSlowZones(world, dt);
+      updateMawLanterns(world, dt);
+      updateMawJawRails(world, dt);
       updateEnemyBullets(world, dt, recordHit);
       updateLavaFissures(world, dt, recordHit);
       updateRuneSeals(world, dt, recordHit);
@@ -587,7 +619,9 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
       world.lavaFissures.length +
       world.webSlowZones.length +
       world.runeSeals.length +
-      world.sanctuaryZones.length;
+      world.sanctuaryZones.length +
+      world.mawLanterns.length +
+      world.mawJawRails.length;
     const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
     const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
 
@@ -682,6 +716,83 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
   }
 }
 
+function testCharybdisLanternAndJawMechanics(
+  charybdisHandler: EnemyArchetypeHandler
+): BossAuditCheck {
+  const restore = installSeededRandom(909);
+  try {
+    const p1 = runBossScenario(charybdisHandler, 1, { x: WORLD_W * 0.5, y: 560 }, 16.0, 911);
+    const p2 = runBossScenario(charybdisHandler, 2, { x: 260, y: 560 }, 16.0, 912);
+    const p3 = runBossScenario(charybdisHandler, 3, { x: WORLD_W - 260, y: 560 }, 16.0, 913);
+
+    const sawLanternsAll = p1.sawMawLanterns && p2.sawMawLanterns && p3.sawMawLanterns;
+    const sawJawsAll = p1.sawMawJawRails && p2.sawMawJawRails && p3.sawMawJawRails;
+    const zeroAdds =
+      p1.spawnedAddsCount === 0 && p2.spawnedAddsCount === 0 && p3.spawnedAddsCount === 0;
+    const zeroSharedHazards =
+      !p1.sawBossBeam &&
+      !p2.sawBossBeam &&
+      !p3.sawBossBeam &&
+      !p1.sawWebZones &&
+      !p2.sawWebZones &&
+      !p3.sawWebZones &&
+      !p1.sawVoidWells &&
+      !p2.sawVoidWells &&
+      !p3.sawVoidWells &&
+      !p1.sawBodyDiveSlam &&
+      !p2.sawBodyDiveSlam &&
+      !p3.sawBodyDiveSlam;
+
+    // Verify death purges both active Maw lanterns and Maw jaw rails cleanly
+    const world = createInitialWorldState();
+    const boss = spawnBossIntoWorld(world, charybdisHandler, 95);
+    const ctx = makeBehaviorCtx(world, 95);
+    world.mawLanterns.push({
+      ownerEnemyId: boss.id,
+      x: 420,
+      y: 420,
+      radius: 76,
+      pullStrength: 36,
+      age: 0.2,
+      telegraphSec: 1.1,
+      gapAngle: 0,
+      gapHalfAngle: 0.36,
+      ringBulletCount: 18,
+      ringBulletSpeed: 180,
+      damage: 30,
+      accuracy: 400,
+    });
+    world.mawJawRails.push({
+      ownerEnemyId: boss.id,
+      y: 520,
+      halfHeight: 54,
+      age: 0.2,
+      telegraphSec: 1.0,
+      fangCountPerSide: 3,
+      fangSpeed: 230,
+      laneShiftY: 18,
+      damage: 34,
+      accuracy: 420,
+    });
+    boss.hp = 0;
+    charybdisHandler.onDeath?.(boss, ctx);
+    const mawHazardsLeft = world.mawLanterns.length + world.mawJawRails.length;
+
+    const passed =
+      sawLanternsAll && sawJawsAll && zeroAdds && zeroSharedHazards && mawHazardsLeft === 0;
+
+    return {
+      id: 'charybdis_lantern_and_jaws',
+      bossKind: 'boss_maw_leviathan',
+      passed,
+      summary: 'Charybdis Solo Apex (0 Adds), Lantern Ring-Gates, Jaw-Snap Rails & Clean Death Purge',
+      detail: `lanternsP1-3=${sawLanternsAll}, jawsP1-3=${sawJawsAll}, adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathMawLeft=${mawHazardsLeft}`,
+    };
+  } finally {
+    restore();
+  }
+}
+
 // ==================== MAIN AUDIT RUNNER ====================
 
 function main(): void {
@@ -717,6 +828,8 @@ function main(): void {
       usesVoidWells: false,
       usesBodyDiveSlam: false,
       usesWaveBullets: false,
+      usesMawLanterns: false,
+      usesMawJawRails: false,
       spawnsAdds: false,
     };
 
@@ -779,6 +892,8 @@ function main(): void {
         vector.usesVoidWells ||= res.sawVoidWells;
         vector.usesBodyDiveSlam ||= res.sawBodyDiveSlam;
         vector.usesWaveBullets ||= res.sawWaveBullets;
+        vector.usesMawLanterns ||= res.sawMawLanterns;
+        vector.usesMawJawRails ||= res.sawMawJawRails;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
       }
     }
@@ -895,6 +1010,9 @@ function main(): void {
     if (boss.kind === 'boss_nyx_void') {
       checks.push(testNyxSanctuaryAndForms(boss));
     }
+    if (boss.kind === 'boss_maw_leviathan') {
+      checks.push(testCharybdisLanternAndJawMechanics(boss));
+    }
   }
 
   // 7. Cross-Boss Mechanic Uniqueness (Anti-Clone Gate!)
@@ -906,6 +1024,8 @@ function main(): void {
     { key: 'usesGiantProjectile', label: 'Giant Screen-Filling Projectile' },
     { key: 'usesMultiLaneSkewer', label: 'Multi-Lane Telegraphed Skewer' },
     { key: 'usesBodyDiveSlam', label: 'Physical Boss Dive-Slam' },
+    { key: 'usesMawLanterns', label: 'Abyssal Lantern Notched Ring-Gate' },
+    { key: 'usesMawJawRails', label: 'Lateral Maw Jaw-Snap Cross-Barrage' },
   ];
 
   const duplicateSpecials: string[] = [];
@@ -927,6 +1047,8 @@ function main(): void {
     'usesVoidWells',
     'usesBodyDiveSlam',
     'usesWaveBullets',
+    'usesMawLanterns',
+    'usesMawJawRails',
     'spawnsAdds',
   ];
   const highOverlapPairs: string[] = [];

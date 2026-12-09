@@ -838,3 +838,145 @@ export function renderSanctuaryZones(
   }
 }
 
+/**
+ * Renders Leviathan-Cat Charybdis's Abyssal Lantern Lure & Notched Ring-Gate telegraph.
+ * Uses crisp bioluminescent teal-amber rings, countdown arc, and an explicit emerald safe-gap notch.
+ */
+export function renderMawLanterns(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.mawLanterns.length === 0) return;
+
+  for (const l of world.mawLanterns) {
+    const t = Math.max(0, Math.min(1, l.age / Math.max(0.1, l.telegraphSec)));
+    const urgent = t > 0.72;
+    ctx.save();
+    ctx.translate(l.x, l.y);
+
+    // Subtle bioluminescent teal lure field
+    const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, l.radius);
+    grad.addColorStop(0, `rgba(253, 230, 138, ${(0.22 + t * 0.25).toFixed(2)})`);
+    grad.addColorStop(0.55, `rgba(45, 212, 191, ${(0.12 + t * 0.16).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, l.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Notched ring-gate preview (shows exact wall arc vs open safe gap!)
+    const wallStart = l.gapAngle + l.gapHalfAngle;
+    const wallEnd = l.gapAngle - l.gapHalfAngle + Math.PI * 2;
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#2DD4BF';
+    ctx.lineWidth = urgent ? 3.4 : 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, l.radius * (0.52 + t * 0.48), wallStart, wallEnd);
+    ctx.stroke();
+
+    // Explicit emerald-gold safe exit chevron marking the 42° ring gap
+    const gapR = l.radius + 10;
+    const gx = Math.cos(l.gapAngle) * gapR;
+    const gy = Math.sin(l.gapAngle) * gapR;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(l.gapAngle);
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-6, -7);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(-6, 7);
+    ctx.stroke();
+    ctx.restore();
+
+    // Glowing brass-amber angler bulb core
+    ctx.fillStyle = '#FEF9C3';
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8 + Math.sin(world.totalTime * 18) * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Non-hue-only countdown sweep
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#F5B041';
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, l.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders Leviathan-Cat Charybdis's Lateral Maw Jaw-Snap Cross-Barrage telegraph rails.
+ * Draws left/right flank fang-lock chevrons and a clean horizontal corridor countdown bar.
+ */
+export function renderMawJawRails(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.mawJawRails.length === 0) return;
+
+  for (const rail of world.mawJawRails) {
+    const t = Math.max(0, Math.min(1, rail.age / Math.max(0.1, rail.telegraphSec)));
+    const urgent = t > 0.72;
+    const topY = rail.y - rail.halfHeight;
+    const bandH = rail.halfHeight * 2;
+
+    ctx.save();
+
+    // Subtle translucent teal-crimson corridor band
+    ctx.fillStyle = urgent
+      ? `rgba(245, 176, 65, ${(0.14 + t * 0.12).toFixed(2)})`
+      : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
+    ctx.fillRect(0, topY, WORLD_W, bandH);
+
+    // Crisp dashed upper & lower jaw boundary rails
+    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
+    ctx.lineWidth = urgent ? 2.4 : 1.6;
+    ctx.setLineDash([12, 8]);
+    ctx.beginPath();
+    ctx.moveTo(0, topY);
+    ctx.lineTo(WORLD_W, topY);
+    ctx.moveTo(0, topY + bandH);
+    ctx.lineTo(WORLD_W, topY + bandH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Converging horizontal progress bars from both flanks toward arena center
+    const barW = (WORLD_W * 0.5) * t;
+    ctx.fillStyle = urgent ? 'rgba(254, 240, 138, 0.42)' : 'rgba(45, 212, 191, 0.24)';
+    ctx.fillRect(0, rail.y - 2, barW, 4);
+    ctx.fillRect(WORLD_W - barW, rail.y - 2, barW, 4);
+
+    // Flank fang-snap chevrons at left & right arena edges (non-hue-only direction cues)
+    ctx.strokeStyle = urgent ? '#FEF08A' : '#2DD4BF';
+    ctx.lineWidth = 2.8;
+    for (const side of [-1, 1]) {
+      const fx = side < 0 ? 22 : WORLD_W - 22;
+      const dir = side < 0 ? 1 : -1;
+      for (const dy of [-rail.halfHeight * 0.55, 0, rail.halfHeight * 0.55]) {
+        ctx.beginPath();
+        ctx.moveTo(fx - dir * 8, rail.y + dy - 9);
+        ctx.lineTo(fx + dir * 10, rail.y + dy);
+        ctx.lineTo(fx - dir * 8, rail.y + dy + 9);
+        ctx.stroke();
+      }
+    }
+
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = urgent ? '#FEF08A' : '#99F6E4';
+    ctx.fillText(
+      `JAW SNAP · ${(Math.max(0, rail.telegraphSec - rail.age)).toFixed(1)}s`,
+      WORLD_W * 0.5,
+      topY - 6
+    );
+
+    ctx.restore();
+  }
+}
+
+
