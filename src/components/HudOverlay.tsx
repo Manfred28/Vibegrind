@@ -1,5 +1,9 @@
 import { ArrowDownCircle, Compass, Crosshair, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
-import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
+import {
+  getMawShardDepthMultiplier,
+  MAW_CHARYBDIS_PORTRAIT_URL,
+  MAW_TAUNT_TIERS,
+} from '../game/mawUpgrades';
 import {
   CastPlan,
   HudSnapshot,
@@ -549,18 +553,27 @@ export function HudOverlay({
 
       {/* Post-Charybdis Final Maw Boss Decision Overlay */}
       {hud.mawInfo?.awaitingBossDecision && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/72 p-4">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/76 p-4">
           <div className="w-full max-w-[490px] rounded-2xl bg-[#0A121D]/96 border-2 border-teal-400/65 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.88)] space-y-4">
-            <div className="space-y-1">
-              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                The Final Maw · Depth M-{hud.mawInfo.depth} Cleared
+            <div className="flex items-center gap-3.5">
+              <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4A048]/65 bg-[#0D1E26] shrink-0 shadow-md">
+                <img
+                  src={MAW_CHARYBDIS_PORTRAIT_URL}
+                  alt="Leviathan-Cat Charybdis"
+                  className="w-full h-full object-cover"
+                />
               </div>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2]">
-                Leviathan-Cat Charybdis Defeated
-              </h3>
-              <p className="text-xs text-[#B6C7D8] leading-snug">
-                All Abyssal Shards and Boss Chase Spoils from this floor are banked permanently. Press deeper for steeper Shard multipliers, or extract safely to spend Shards on Refits.
-              </p>
+              <div className="space-y-1 min-w-0">
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                  Final Maw · Depth M-{hud.mawInfo.depth} Cleared
+                </div>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2] leading-tight">
+                  Charybdis Defeated
+                </h3>
+                <p className="text-xs text-[#B6C7D8] leading-snug">
+                  All Shards &amp; boss drops are kept permanently — nothing is lost if you fall.
+                </p>
+              </div>
             </div>
 
             {hud.mawInfo.voidInversionJustBreached && (
@@ -568,8 +581,7 @@ export function HudOverlay({
                 <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
                 <div className="leading-snug">
                   <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
-                  The bottom of the Maw split into celestial radiance. The{' '}
-                  <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Abyssal Refit Ledger.
+                  The <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Refit Ledger.
                 </div>
               </div>
             )}
@@ -577,7 +589,7 @@ export function HudOverlay({
             <div className="grid grid-cols-2 gap-3 py-3 border-y border-[#1F3044] font-mono-tabular text-xs">
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Shards Banked (Run)
+                  Shards Kept (Run)
                 </div>
                 <div className="text-base font-bold text-teal-200">
                   +{hud.mawInfo.shardsThisRun.toLocaleString()}
@@ -585,7 +597,7 @@ export function HudOverlay({
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Next Descent Floor
+                  Next Floor
                 </div>
                 <div className="text-base font-bold text-[#F5C563]">
                   M-{hud.mawInfo.depth + 1} (Lv {hud.mawInfo.areaLevel + 1})
@@ -601,7 +613,7 @@ export function HudOverlay({
                   className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <LogOut className="w-4 h-4 text-teal-300" />
-                  <span>Extract to Maw Console</span>
+                  <span>Return to Maw Console</span>
                 </button>
               )}
               {onContinueMawDeeper && (

@@ -2,6 +2,7 @@ import { Compass, Layers, Map, Pause, RotateCcw, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 import { StageConfig } from '../game/campaign';
+import { MAW_CHARYBDIS_PORTRAIT_URL } from '../game/mawUpgrades';
 import { RunStats, VisualSettings } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
@@ -82,16 +83,29 @@ export function EndModal({
         <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A111B] border-2 border-teal-400/55 p-6 shadow-2xl shadow-black/85 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
-                <AbyssalShardIcon className="w-7 h-7" />
-              </div>
+              {maw.bossesDefeated > 0 ? (
+                <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#D4A048]/65 bg-[#0E222B] shrink-0 shadow-md">
+                  <img
+                    src={MAW_CHARYBDIS_PORTRAIT_URL}
+                    alt="Leviathan-Cat Charybdis"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
+                  <AbyssalShardIcon className="w-7 h-7" />
+                </div>
+              )}
               <div>
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
                   The Final Maw · Descent Debrief
                 </div>
                 <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
-                  {isExtracted ? 'Extracted Safely' : 'Downed in the Abyss'}
+                  {isExtracted ? 'Descent Complete' : 'Downed in the Abyss'}
                 </h2>
+                <p className="text-xs text-[#9BB0C4] mt-0.5">
+                  All Shards &amp; boss drops collected are kept permanently.
+                </p>
               </div>
             </div>
             {maw.newBestDepth && (
@@ -106,8 +120,8 @@ export function EndModal({
             <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/75 text-xs text-[#FDE68A] flex items-start gap-2.5">
               <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
               <div className="leading-snug">
-                <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10)!</strong>{' '}
-                The Celestial Compass is now unlocked in the Abyssal Refit Ledger — priming your gate into The Eternal Light.
+                <strong className="text-[#FFFBEB]">Void Inversion Breached (M-10)!</strong>{' '}
+                The Celestial Compass is now unlocked in the Refit Ledger.
               </div>
             </div>
           )}
@@ -122,7 +136,7 @@ export function EndModal({
               </div>
             </div>
             <div>
-              <div className="text-[10.5px] text-[#8DA2B8]">Shards Banked</div>
+              <div className="text-[10.5px] text-[#8DA2B8]">Shards Kept</div>
               <div className="text-base font-bold text-teal-300">
                 +{maw.shardsEarned.toLocaleString()}
               </div>

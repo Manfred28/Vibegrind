@@ -44,7 +44,7 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       return {
         x: -26,
         y,
-        vx: 220,
+        vx: 195,
         vy: 35,
         targetX: 160 + Math.random() * 160,
         targetY: y + 40,
@@ -55,7 +55,7 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       return {
         x: WORLD_W + 26,
         y,
-        vx: -220,
+        vx: -195,
         vy: 35,
         targetX: WORLD_W - 160 - Math.random() * 160,
         targetY: y + 40,
@@ -66,7 +66,7 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       x,
       y: -26,
       vx: (Math.random() - 0.5) * 90,
-      vy: 190,
+      vy: 168,
       targetX: x,
       targetY: 160 + Math.random() * 140,
     };
@@ -95,7 +95,7 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       const dx = desiredX - e.x;
       const dy = desiredY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const speed = e.isMiniboss ? 255 : 240;
+      const speed = e.isMiniboss ? 225 : 208;
       e.vx += ((dx / dist) * speed - e.vx) * Math.min(1, 5.2 * dt);
       e.vy += ((dy / dist) * speed - e.vy) * Math.min(1, 5.2 * dt);
       e.x += e.vx * dt;
@@ -105,8 +105,8 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       e.dashTimer = Math.max(0, (e.dashTimer ?? 0.6) - dt);
       if (e.dashTimer <= 0 && canFire && e.x > 36 && e.x < WORLD_W - 36 && e.y > 36) {
         e.dashState = 'telegraph';
-        e.dashTimer = 0.42;
-        e.telegraphTimer = 0.42;
+        e.dashTimer = 0.44;
+        e.telegraphTimer = 0.44;
         e.telegraphAngle = Math.atan2(p.y - e.y, p.x - e.x);
       }
     } else if (e.dashState === 'telegraph') {
@@ -117,13 +117,13 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       e.y += e.vy * dt;
       e.telegraphAngle = Math.atan2(p.y - e.y, p.x - e.x);
       e.angle = e.telegraphAngle;
-      e.dashTimer = Math.max(0, (e.dashTimer ?? 0.42) - dt);
+      e.dashTimer = Math.max(0, (e.dashTimer ?? 0.44) - dt);
       e.telegraphTimer = e.dashTimer;
 
       if (e.dashTimer <= 0) {
         e.dashState = 'lunge';
         e.dashTimer = 0.86;
-        const diveSpeed = e.isMiniboss ? 445 : 415;
+        const diveSpeed = e.isMiniboss ? 375 : 348;
         e.vx = Math.cos(e.telegraphAngle) * diveSpeed;
         e.vy = Math.sin(e.telegraphAngle) * diveSpeed;
         e.angle = e.telegraphAngle;
@@ -153,9 +153,9 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       let diff = angleToPlayer - curAngle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const maxTurn = 0.85 * dt;
+      const maxTurn = 0.72 * dt;
       const nextAngle = curAngle + Math.max(-maxTurn, Math.min(maxTurn, diff));
-      const spd = Math.hypot(e.vx, e.vy) || 410;
+      const spd = Math.hypot(e.vx, e.vy) || 348;
       e.vx = Math.cos(nextAngle) * spd;
       e.vy = Math.sin(nextAngle) * spd;
       e.x = Math.max(18, Math.min(WORLD_W - 18, e.x + e.vx * dt));
@@ -190,8 +190,8 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       const dx = bankX - e.x;
       const dy = bankY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
-      e.vx += ((dx / dist) * 265 - e.vx) * Math.min(1, 4.6 * dt);
-      e.vy += ((dy / dist) * 265 - e.vy) * Math.min(1, 4.6 * dt);
+      e.vx += ((dx / dist) * 232 - e.vx) * Math.min(1, 4.6 * dt);
+      e.vy += ((dy / dist) * 232 - e.vy) * Math.min(1, 4.6 * dt);
       e.x = Math.max(24, Math.min(WORLD_W - 24, e.x + e.vx * dt));
       e.y = Math.max(24, Math.min(WORLD_H - 24, e.y + e.vy * dt));
       e.angle = Math.atan2(e.vy, e.vx);

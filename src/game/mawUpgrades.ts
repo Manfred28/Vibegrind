@@ -16,6 +16,10 @@ export const MAW_MAX_DROP_WINCH_RANK = 12; // Allows buying up to M-60 starting 
 
 export const MAW_ALTAR_BACKDROP_URL =
   './src/assets/images/maw_altar_backdrop_1796812374965.jpg';
+export const MAW_CHARYBDIS_PORTRAIT_URL =
+  './src/assets/images/portrait_charybdis_maw_1796833547109.jpg';
+export const MAW_VOID_INVERSION_BANNER_URL =
+  './src/assets/images/maw_void_inversion_banner_1796833543818.jpg';
 
 export interface MawTauntTierSpec {
   tier: 0 | 1 | 2 | 3;
@@ -35,7 +39,7 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.0,
     shardMult: 1.0,
     orbBonusChance: 0,
-    summary: 'Baseline Abyssal pressure · 1.0× Shards',
+    summary: 'Baseline threat · 1× Shards',
   },
   1: {
     tier: 1,
@@ -44,7 +48,7 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.15,
     shardMult: 1.3,
     orbBonusChance: 0.08,
-    summary: '+15% Enemy HP & Atk · +30% Shards · +8% Boss Orb odds',
+    summary: '+15% Enemy HP & Atk · +30% Shards · +8% Orb',
   },
   2: {
     tier: 2,
@@ -53,7 +57,7 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.3,
     shardMult: 1.65,
     orbBonusChance: 0.16,
-    summary: '+30% Enemy HP & Atk · +65% Shards · +16% Boss Orb odds',
+    summary: '+30% Enemy HP & Atk · +65% Shards · +16% Orb',
   },
   3: {
     tier: 3,
@@ -62,7 +66,7 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.45,
     shardMult: 2.1,
     orbBonusChance: 0.25,
-    summary: '+45% Enemy HP & Atk · +110% Shards · +25% Boss Orb odds',
+    summary: '+45% Enemy HP & Atk · +110% Shards · +25% Orb',
   },
 };
 
@@ -94,25 +98,25 @@ export const MAW_TRACK_META: Record<
   bulkhead: {
     id: 'bulkhead',
     label: 'Airframe Bulkhead',
-    subtitle: 'Defense Core expansion (3×4 & 4×4), Hull, Shield & Synergy conduits',
+    subtitle: '3×4 & 4×4 Core, Hull, Shield & Synergy',
     accentHex: '#38BDF8',
   },
   foundry: {
     id: 'foundry',
     label: 'Ordnance Foundry',
-    subtitle: 'Specialized Chassis blueprints, Calibration Lag relief & weapon output',
+    subtitle: 'All 4 Chassis Blueprints, Dmg & Lag Grace',
     accentHex: '#F59E0B',
   },
   hunt: {
     id: 'hunt',
     label: 'Hunt & Spoils',
-    subtitle: 'Gilded Baron radar, Bounty Warrants, Sky Warden & Blueprint dispatch',
+    subtitle: 'Bounty Chassis Dispatch, Barons & Orbs',
     accentHex: '#C084FC',
   },
   descent: {
     id: 'descent',
     label: 'Abyssal Descent',
-    subtitle: 'Purchasable Drop-Winch starting depths, Shard yield, Taunt & Eternal Light',
+    subtitle: 'Drop-Winch floors, Shards, Taunt & Compass',
     accentHex: '#F5C563',
   },
 };
@@ -136,9 +140,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 140,
     costGrowth: 1,
     shortTag: '12 Bays',
-    description:
-      'Expands the Airframe Defense Core from 3×3 (9 bays) to 3×4 (12 bays, 2 interior cells), preserving existing cube placements.',
-    formatRankEffect: (r) => (r >= 1 ? '3×4 Core Unlocked (12 bays)' : '3×3 Core (9 bays)'),
+    description: 'Expands Defense Core to 3×4 (12 bays, 2 interior). Keeps existing cube placements.',
+    formatRankEffect: (r) => (r >= 1 ? '3×4 Core (12 bays)' : '3×3 Core (9 bays)'),
   },
   bulkhead_4x4: {
     id: 'bulkhead_4x4',
@@ -151,9 +154,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 1200,
     costGrowth: 1,
     shortTag: '16 Bays',
-    description:
-      'Expands the Airframe Defense Core to full 4×4 (16 bays, 4 interior cells) — essential foundation for deep Maw & Eternal Light.',
-    formatRankEffect: (r) => (r >= 1 ? '4×4 Core Unlocked (16 bays)' : '3×4 Core (12 bays)'),
+    description: 'Expands Defense Core to full 4×4 (16 bays, 4 interior) for deep Maw & Eternal Light.',
+    formatRankEffect: (r) => (r >= 1 ? '4×4 Core (16 bays)' : '3×4 Core (12 bays)'),
   },
   hull_plating: {
     id: 'hull_plating',
@@ -165,7 +167,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 35,
     costGrowth: 2.15,
     shortTag: '+5% Hull/Arm',
-    description: 'Reinforces fuselage spars with +5% Max Hull & Armor per rank (up to +50%).',
+    description: '+5% Max Hull & Armor per rank (up to +50%).',
     formatRankEffect: (r) => `+${r * 5}% Max Hull & Armor`,
   },
   aether_capacitor: {
@@ -178,10 +180,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 35,
     costGrowth: 2.15,
     shortTag: '+5% ES/Eva',
-    description:
-      'Tunes gyro-coils for +5% Max Shield & Evasion and -0.05s Shield recharge delay per rank.',
+    description: '+5% Shield & Evasion and -0.05s Shield recharge delay per rank.',
     formatRankEffect: (r) =>
-      `+${r * 5}% Shield & Evasion · -${(r * 0.05).toFixed(2)}s ES Delay`,
+      `+${r * 5}% Shield & Eva · -${(r * 0.05).toFixed(2)}s Delay`,
   },
   synergy_conduit: {
     id: 'synergy_conduit',
@@ -193,74 +194,74 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 340,
     costGrowth: 2.3,
     shortTag: '+8% Synergy',
-    description: 'Amplifies active Power Cube spatial synergy bonuses by +8% per rank (up to +40%).',
-    formatRankEffect: (r) => `+${r * 8}% Spatial Synergy Potency`,
+    description: '+8% Power Cube spatial synergy potency per rank (up to +40%).',
+    formatRankEffect: (r) => `+${r * 8}% Synergy Potency`,
   },
 
   // ================= TRACK II: ORDNANCE FOUNDRY =================
   blueprint_compact_powerhouse: {
     id: 'blueprint_compact_powerhouse',
     track: 'foundry',
-    name: "Blueprint: Ace's Pocket Howitzer",
+    name: "Ace's Pocket Howitzer",
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
     baseCost: 160,
     costGrowth: 1,
     unlocksSpecialty: 'compact_powerhouse',
-    shortTag: '5-Slot Chase',
+    shortTag: '4–5 Slots',
     description:
-      'Unlocks the Compact 4–5 Slot Powerhouse chassis (massive base punch, +Crit Mult, immune to Calibration Lag) for Charybdis chase drops.',
+      'High-punch compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Priority on next Maw Boss' : 'Locked Blueprint',
+      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
   blueprint_thermal_igniter: {
     id: 'blueprint_thermal_igniter',
     track: 'foundry',
-    name: 'Blueprint: Furnace-Core Igniter',
+    name: 'Furnace-Core Igniter',
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
     baseCost: 160,
     costGrowth: 1,
     unlocksSpecialty: 'thermal_igniter',
-    shortTag: 'Thermal Chase',
+    shortTag: '9-Slot Burn',
     description:
-      'Unlocks the 9-Slot Thermal chassis (primary hits ignite, +Burn & Scorch potency, +dmg vs Burning) for Charybdis chase drops.',
+      'Thermal chassis (primary hits ignite, +Burn/Scorch, +dmg vs Burning). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Priority on next Maw Boss' : 'Locked Blueprint',
+      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
   blueprint_blast_broadhead: {
     id: 'blueprint_blast_broadhead',
     track: 'foundry',
-    name: 'Blueprint: Siege-Mortar Broadhead',
+    name: 'Siege-Mortar Broadhead',
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 10,
     baseCost: 480,
     costGrowth: 1,
     unlocksSpecialty: 'blast_broadhead',
-    shortTag: 'Blast Chase',
+    shortTag: '9-Slot Blast',
     description:
-      'Unlocks the 9-Slot AoE/Blast chassis (+35% blast & zone radius, +25% zone duration, faster 0.30s zone trigger ICD).',
+      'AoE Blast chassis (+35% radius, +25% zone duration, 0.30s trigger ICD). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Priority on next Maw Boss' : 'Locked Blueprint',
+      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
   blueprint_heavy_ten_bore: {
     id: 'blueprint_heavy_ten_bore',
     track: 'foundry',
-    name: 'Blueprint: Dreadnought Ten-Bore',
+    name: 'Dreadnought Ten-Bore',
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 15,
     baseCost: 1150,
     costGrowth: 1,
     unlocksSpecialty: 'heavy_ten_bore',
-    shortTag: '10-Slot Chase',
+    shortTag: '10-Slot Heavy',
     description:
-      'Unlocks the 10-Slot Heavy Pinnacle chassis (10-slot ceiling & -20% trigger cast-time drag, balanced by heavier base cadence).',
+      '10-slot pinnacle chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Priority on next Maw Boss' : 'Locked Blueprint',
+      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
   breech_calibration: {
     id: 'breech_calibration',
@@ -272,8 +273,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 30,
     costGrowth: 2.15,
     shortTag: '+4% Dmg',
-    description: 'Precision-hones all weapon breeches for +4% global Ordnance Damage per rank (up to +48%).',
-    formatRankEffect: (r) => `+${r * 4}% Global Ordnance Damage`,
+    description: '+4% global Ordnance Damage per rank (up to +48%).',
+    formatRankEffect: (r) => `+${r * 4}% Ordnance Damage`,
   },
   overcharge_condenser: {
     id: 'overcharge_condenser',
@@ -285,7 +286,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 45,
     costGrowth: 2.2,
     shortTag: '+3% Rate',
-    description: 'Accelerates firing cycle by +3% Weapon Cadence and +0.05× Overcharge bonus per rank.',
+    description: '+3% Weapon Cadence & +0.05× Overcharge bonus per rank.',
     formatRankEffect: (r) =>
       `+${r * 3}% Cadence · +${(r * 0.05).toFixed(2)}× Overcharge`,
   },
@@ -299,9 +300,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 90,
     costGrowth: 2.2,
     shortTag: '+Shred/Crit',
-    description: 'Etches rifled barrels for +10% Armor Shell Shred and +1.5% Crit Chance per rank.',
+    description: '+10% Armor Shell Shred & +1.5% Crit Chance per rank.',
     formatRankEffect: (r) =>
-      `+${r * 10}% Armor Shred · +${(r * 1.5).toFixed(1)}% Crit Chance`,
+      `+${r * 10}% Shred · +${(r * 1.5).toFixed(1)}% Crit`,
   },
   lag_dampener: {
     id: 'lag_dampener',
@@ -313,9 +314,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 320,
     costGrowth: 2.4,
     shortTag: '+4 iLvl Grace',
-    description:
-      'Extends Endgame Calibration Lag grace window by +4 iLvl per rank (20 → 36 iLvl), keeping crafted supports viable deeper into Eternal Light.',
-    formatRankEffect: (r) => `${20 + r * 4} iLvl Calibration Grace`,
+    description: '+4 iLvl Calibration Lag grace per rank (20 → 36 iLvl).',
+    formatRankEffect: (r) => `${20 + r * 4} iLvl Grace`,
   },
 
   // ================= TRACK III: HUNT & SPOILS =================
@@ -330,9 +330,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 1,
     shortTag: 'Bounty Pool',
     description:
-      'Enables your unlocked Specialized Weapon Chassis to drop from Endless Dark Bounty finales (and future Eternal Light stages).',
+      'Adds your unlocked Specialized Weapon Chassis to Endless Dark Bounty drops.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Specialized Chassis active in Bounties' : 'Maw Bosses only',
+      r >= 1 ? 'Active in Endless Dark Bounties' : 'Maw Boss & Eternal Light only',
   },
   baron_radar: {
     id: 'baron_radar',
@@ -344,9 +344,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 55,
     costGrowth: 2.15,
     shortTag: '+Baron/Scrip',
-    description:
-      'Boosts Gilded Baron encounter odds (+5%/rank) in Endless Dark & Eternal Light and increases Brass Scrip salvage yield (+10%/rank).',
-    formatRankEffect: (r) => `+${r * 5}% Baron Odds · +${r * 10}% Scrip Yield`,
+    description: '+5% Gilded Baron odds & +10% Brass Scrip salvage per rank.',
+    formatRankEffect: (r) => `+${r * 5}% Baron · +${r * 10}% Scrip`,
   },
   warrant_cartography: {
     id: 'warrant_cartography',
@@ -358,10 +357,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 110,
     costGrowth: 2.3,
     shortTag: 'Bounty Cap',
-    description:
-      'Cuts Bazaar Bounty Warrant price by 8%/rank; Rank 2 & Rank 4 each raise Max Active Bounties (+1, up to 5).',
+    description: '-8% Warrant price per rank. Ranks 2 & 4 each grant +1 Max Active Bounty.',
     formatRankEffect: (r) =>
-      `-${r * 8}% Warrant Price · Max ${3 + Math.floor(r / 2)} Bounties`,
+      `-${r * 8}% Cost · Max ${3 + Math.floor(r / 2)} Bounties`,
   },
   wardens_eye: {
     id: 'wardens_eye',
@@ -373,9 +371,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 60,
     costGrowth: 2.2,
     shortTag: '+Warden/Orbs',
-    description:
-      'Raises Sky Warden rarity luck (+3%/rank) and Craft Orb drop chance (+6%/rank) across Bounties, Maw Bosses & Eternal Light.',
-    formatRankEffect: (r) => `+${r * 3}% Sky Warden · +${r * 6}% Orb Luck`,
+    description: '+3% Sky Warden luck & +6% Craft Orb drop chance per rank.',
+    formatRankEffect: (r) => `+${r * 3}% Warden · +${r * 6}% Orbs`,
   },
 
   // ================= TRACK IV: ABYSSAL DESCENT =================
@@ -388,26 +385,24 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     requiredDepth: 10,
     baseCost: 150,
     costGrowth: 2.35,
-    shortTag: '+5 Start Depth',
-    description:
-      'Permanently purchases a deeper launch floor (+5 Depths per rank) so runs begin immediately at richer Shard yields. Each rank requires clearing 5 depths beyond that floor.',
+    shortTag: '+5 Start Floor',
+    description: 'Unlocks +5 deeper launch floor per rank. Requires clearing 5 floors past target.',
     formatRankEffect: (r) =>
-      r <= 0 ? 'Launch at M-1' : `Launch up to M-${r * 5} (${getMawShardDepthMultiplier(r * 5).toFixed(1)}× Shards)`,
+      r <= 0 ? 'Launch at M-1' : `Launch up to M-${r * 5} (${getMawShardDepthMultiplier(r * 5).toFixed(1)}×)`,
   },
   celestial_compass: {
     id: 'celestial_compass',
     track: 'descent',
-    name: 'Celestial Compass (Void Inversion)',
+    name: 'Celestial Compass',
     kind: 'milestone',
     maxRank: 1,
     requiredDepth: MAW_VOID_INVERSION_DEPTH,
     baseCost: 520,
     costGrowth: 1,
     shortTag: 'Eternal Light',
-    description:
-      'Stabilizes the Depth 10 Void Inversion breach: grants +12% damage vs Maw Bosses now and unlocks entry to The Eternal Light (Session 12B).',
+    description: '+12% damage vs Maw Bosses and primes the Void Inversion gate into The Eternal Light.',
     formatRankEffect: (r) =>
-      r >= 1 ? '+12% Maw Boss Dmg · Eternal Light Gate Primed' : 'Clear M-10 to unlock',
+      r >= 1 ? '+12% Maw Boss Dmg · Gate Primed' : 'Clear M-10 to unlock',
   },
   abyssal_harvester: {
     id: 'abyssal_harvester',
@@ -419,8 +414,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 40,
     costGrowth: 2.15,
     shortTag: '+15% Shards',
-    description: 'Increases Abyssal Shards extracted from Maw waves and Charybdis by +15% per rank (up to +150%).',
-    formatRankEffect: (r) => `+${r * 15}% Abyssal Shard Yield`,
+    description: '+15% Abyssal Shards earned from Maw waves & Charybdis per rank (up to +150%).',
+    formatRankEffect: (r) => `+${r * 15}% Shard Yield`,
   },
   maw_taunt_resonance: {
     id: 'maw_taunt_resonance',
@@ -432,10 +427,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 260,
     costGrowth: 2.6,
     shortTag: 'Risk / Reward',
-    description:
-      'Unlocks selectable pre-launch Taunt Tiers (+15/30/45% Enemy HP & Atk) for +30/65/110% Abyssal Shards & bonus Boss Craft Orb odds.',
+    description: 'Unlocks Taunt Tiers (+15/30/45% enemy threat) for +30/65/110% Shards & bonus Boss Orbs.',
     formatRankEffect: (r) =>
-      r <= 0 ? 'Standard Threat Only' : `Up to Taunt ${'I'.repeat(r)} Unlocked`,
+      r <= 0 ? 'Standard Only' : `Up to Taunt ${'I'.repeat(r)}`,
   },
 };
 

@@ -961,3 +961,122 @@ export function renderEndlessDarkArenaBackdrop(
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 }
+
+/**
+ * Renders The Final Maw combat backdrop using the bespoke painted abyssal trench artwork
+ * (`arena_final_maw_trench`), paired with subtle rotating brass sonar/astrolabe rings,
+ * drifting bioluminescent plankton motes, and a calm dark center scrim so bullets &
+ * Charybdis's lantern/jaw telegraphs pop cleanly without repeating the giant background fish.
+ */
+export function renderFinalMawArenaBackdrop(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas?: SpriteAtlas
+): void {
+  const t = world.stageElapsedSec;
+  const breath = Math.sin(t * 0.45);
+  const cx = WORLD_W * 0.5;
+  const cy = WORLD_H * 0.5;
+  const depth = Math.max(1, world.mawDepth || world.activeStage?.mawDepth || 1);
+  const postInversion = depth > 10;
+
+  const normX = (world.player.x / WORLD_W - 0.5) * 2;
+  const normY = (world.player.y / WORLD_H - 0.5) * 2;
+  const parallaxX = -normX * 14 + Math.sin(t * 0.15) * 6;
+  const parallaxY = -normY * 9 + Math.cos(t * 0.12) * 4;
+
+  // 1. Deep hadal trench base gradient (zero-flash fallback)
+  const baseGrad = ctx.createRadialGradient(
+    cx + parallaxX * 0.3,
+    cy + parallaxY * 0.3,
+    30,
+    cx,
+    cy,
+    WORLD_W * 0.78
+  );
+  baseGrad.addColorStop(0, postInversion ? '#0C1A24' : '#081420');
+  baseGrad.addColorStop(0.55, '#050C16');
+  baseGrad.addColorStop(1, '#02050B');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // 2. Painted bespoke Final Maw Trench backdrop
+  const trenchBg = atlas?.backgrounds?.final_maw;
+  const slowZoom = 1.0 + Math.sin(t * 0.18) * 0.014;
+  drawPaintedBackdropLayer(
+    ctx,
+    trenchBg,
+    0.88,
+    parallaxX * 0.85,
+    parallaxY * 0.85,
+    slowZoom
+  );
+
+  // Subtle dark center cushion for bullet readability
+  const centerCalm = ctx.createRadialGradient(cx, cy, 24, cx, cy, WORLD_H * 0.58);
+  centerCalm.addColorStop(0, 'rgba(3, 8, 15, 0.36)');
+  centerCalm.addColorStop(0.65, 'rgba(3, 7, 13, 0.12)');
+  centerCalm.addColorStop(1, 'rgba(2, 5, 10, 0)');
+  ctx.fillStyle = centerCalm;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+  // Post-Depth 10 subtle celestial fissure shimmer along the bottom horizon
+  if (postInversion) {
+    const glowAlpha = Math.min(0.18, 0.07 + (depth - 10) * 0.008);
+    const fissureGlow = ctx.createRadialGradient(
+      cx,
+      WORLD_H + 40,
+      20,
+      cx,
+      WORLD_H + 40,
+      WORLD_W * 0.55
+    );
+    fissureGlow.addColorStop(0, `rgba(245, 197, 99, ${glowAlpha.toFixed(3)})`);
+    fissureGlow.addColorStop(0.45, `rgba(45, 212, 191, ${(glowAlpha * 0.45).toFixed(3)})`);
+    fissureGlow.addColorStop(1, 'rgba(2, 6, 12, 0)');
+    ctx.fillStyle = fissureGlow;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  }
+
+  // 3. Subtle rotating brass sonar / astrolabe arcs
+  ctx.save();
+  ctx.translate(parallaxX * 0.5, parallaxY * 0.5);
+  drawCelestialAstrolabeRings(
+    ctx,
+    cx,
+    cy,
+    t,
+    0.075,
+    postInversion ? '234, 196, 118' : '94, 210, 198',
+    3,
+    breath
+  );
+  ctx.restore();
+
+  // 4. Drifting bioluminescent abyssal spores (teal & antique gold)
+  ctx.save();
+  for (let i = 0; i < COSMIC_STAR_DUST.length; i += 1) {
+    const s = COSMIC_STAR_DUST[i];
+    const sy = (s.y - t * (s.speed * 1.15) + parallaxY * 0.25 + WORLD_H * 4) % WORLD_H;
+    const sx =
+      (s.x + Math.sin(t * 0.55 + s.phase) * 9 + parallaxX * 0.25 + WORLD_W) % WORLD_W;
+    const twinkle = 0.45 + Math.sin(t * 1.5 + s.phase) * 0.55;
+    const a = 0.14 + twinkle * 0.22;
+    ctx.fillStyle =
+      i % 3 === 0
+        ? `rgba(245, 197, 99, ${a.toFixed(3)})`
+        : `rgba(94, 234, 212, ${(a * 0.92).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.r * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 5. Deep abyssal edge vignette
+  const vignette = ctx.createRadialGradient(cx, cy, WORLD_H * 0.34, cx, cy, WORLD_W * 0.68);
+  vignette.addColorStop(0, 'rgba(2, 5, 10, 0)');
+  vignette.addColorStop(1, 'rgba(1, 4, 9, 0.62)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+}
+

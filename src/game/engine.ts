@@ -901,10 +901,10 @@ export class WinghoundEngine {
         soundEngine.playBossHorn();
         soundEngine.playMawSonarPing();
         w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · LEVIATHAN-CAT CHARYBDIS (Lv ${mawLv})`;
-        w.waveBannerTimer = 3.0;
+        w.waveBannerTimer = 2.4;
         w.waveSpawnQueue.push({
           kind: 'boss_maw_leviathan',
-          delay: 0.95,
+          delay: 0.55,
         });
         return;
       }
@@ -918,11 +918,11 @@ export class WinghoundEngine {
       w.mawWaveShardsRemaining =
         waveNum === 1 ? wave1Share : Math.max(4, totalDepthShards - wave1Share);
       w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · Wave ${waveNum}/${stage.totalWaves} · Lv ${mawLv}`;
-      w.waveBannerTimer = 1.9;
-      w.waveClearGraceSec = 1.35;
+      w.waveBannerTimer = 1.5;
+      w.waveClearGraceSec = 0.75;
 
       const count = Math.min(11, 7 + Math.floor(w.mawDepth / 8) + (waveNum === 2 ? 2 : 0));
-      const delay = Math.max(0.42, 0.72 - Math.min(0.24, w.mawDepth * 0.008));
+      const delay = Math.max(0.24, 0.5 - Math.min(0.24, w.mawDepth * 0.01));
       const voidPool: EnemyKind[] = [
         'void_sphynx',
         'void_maine_coon',
@@ -945,7 +945,7 @@ export class WinghoundEngine {
         const edge: SpawnEdge = i % 4 === 2 ? 'left' : i % 4 === 3 ? 'right' : 'top';
         w.waveSpawnQueue.push({
           kind,
-          delay: i === 0 ? 0.45 : delay,
+          delay: i === 0 ? 0.25 : delay,
           isElite,
           isTier2: useT2,
           edge,
@@ -1509,6 +1509,9 @@ export class WinghoundEngine {
 
     // Boss / Miniboss physical loot collection grace window
     if (w.bossLootWindowSec > 0) {
+      if (w.isFinalMawRun && !w.isSandboxRun && w.lootDrops.length === 0 && w.bossLootWindowSec > 0.65) {
+        w.bossLootWindowSec = 0.65;
+      }
       w.bossLootWindowSec = Math.max(0, w.bossLootWindowSec - dt);
       if (w.bossLootWindowSec === 0 && !w.victoryEmittedForBoss) {
         if (w.isFinalMawRun && !w.isSandboxRun) {

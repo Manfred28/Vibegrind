@@ -160,8 +160,10 @@ export function spawnPhysicalLoot(
         ? Math.min(90, areaCap + 2)
         : areaCap;
     const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
-    const bountySpecialties =
-      world.activeBounty && world.mawBonuses?.bountySpecializedChassisUnlocked
+    const isEternalLight = world.activeStage?.activityTag === 'eternal_light';
+    const eligibleSpecialties =
+      isEternalLight ||
+      (world.activeBounty && world.mawBonuses?.bountySpecializedChassisUnlocked)
         ? world.mawUnlockedSpecialties
         : undefined;
     const weapon = rollWeaponDrop(
@@ -171,7 +173,7 @@ export function spawnPhysicalLoot(
       luckBoost,
       allowedModules,
       wardenChanceBoost,
-      bountySpecialties
+      eligibleSpecialties
     );
     if (!world.activeBounty && weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
