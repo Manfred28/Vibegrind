@@ -844,6 +844,22 @@ export function renderEnemies(
       ctx.fillStyle = '#FDE047';
       ctx.fillText('STAGGERED · +35% DMG', 0, -fracR - 8);
       ctx.restore();
+    } else if ((e.spawnWardTimer ?? 0) > 0) {
+      // Deep Endless Dark brief Entry Ward (75% DR) shimmer ring
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const maxW = Math.max(0.5, e.spawnWardMax ?? 1.8);
+      const frac = Math.min(1, (e.spawnWardTimer ?? 0) / maxW);
+      const wardR = e.radius + 14;
+      const pulse = 0.45 + 0.25 * Math.sin(world.totalTime * 11);
+      ctx.strokeStyle = `rgba(192, 132, 252, ${(pulse * (0.55 + frac * 0.45)).toFixed(2)})`;
+      ctx.fillStyle = `rgba(139, 92, 246, ${(0.08 * frac).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, wardR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * frac);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     let sprite = atlas.units[e.kind];

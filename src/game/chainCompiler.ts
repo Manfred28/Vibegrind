@@ -6,6 +6,7 @@ import {
   ModuleItem,
   MulticastPattern,
   SlotCalibrationLag,
+  SlotModifierSaturation,
   TriggerBinding,
   WeaponItem,
 } from './types';
@@ -13,12 +14,27 @@ import {
 export const MAX_CHAIN_DEPTH = 3;
 export const BASE_CYCLE_RESET_SEC = 0.03;
 const TRIGGER_DRAG_REF_SEC = 0.19;
-const TRIGGER_DRAG_RATIO = 0.42;
-const TRIGGER_DEPTH_ATTENUATION: Record<number, number> = {
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+const TRIGGER_DRAG_RATIO = 0.34;
+export const TRIGGER_DEPTH_ATTENUATION: Record<number, number> = {
   1: 1.0,
-  2: 0.76,
-  3: 0.54,
+  2: 0.84,
+  3: 0.64,
 };
+
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+/**
+ * Per-projectile cross-modifier saturation weights (1-indexed modifier/multicast count
+ * feeding the same projectile block). Mods #1–3 stay at 100% (preserving Acts 1–4 untouched);
+ * mods #4+ taper smoothly so 6-mod direct stat-sticks don't outpace multi-stage trigger chains.
+ */
+export const MODIFIER_SATURATION_WEIGHTS = [1.0, 1.0, 1.0, 0.8, 0.65, 0.5, 0.4] as const;
+
+export function getModifierSaturationWeight(ordinalInBlock: number): number {
+  if (ordinalInBlock <= 3) return 1.0;
+  const idx = Math.min(MODIFIER_SATURATION_WEIGHTS.length - 1, ordinalInBlock - 1);
+  return MODIFIER_SATURATION_WEIGHTS[idx];
+}
 
 interface IndexedModule {
   slotIndex: number;
@@ -29,6 +45,7 @@ interface PendingModifiers {
   additiveDamageBonus: number; // sum of positive +Dmg% bonuses (additive pool)
   damagePenaltyMult: number; // product of <1 multiplicative penalties (e.g. Double Shot 0.84x)
   calibrationDamageMult: number; // Endless Dark outdated-support calibration drag (1.0 in Acts 1-4)
+  saturationDamageMult: number; // Per-projectile 4th+ stacked modifier barrel-load drag (1.0 for <=3 mods)
   speedMult: number;
   attackSpeedBonusAdd: number; // additive pool of positive +Attack Speed% bonuses (curved via DR)
   attackSpeedPenaltyMult: number; // product of <1 slow penalties
@@ -80,6 +97,7 @@ function createEmptyModifiers(): PendingModifiers {
     additiveDamageBonus: 0,
     damagePenaltyMult: 1,
     calibrationDamageMult: 1,
+    saturationDamageMult: 1,
     speedMult: 1,
     attackSpeedBonusAdd: 0,
     attackSpeedPenaltyMult: 1,
@@ -216,8 +234,10 @@ function applyModifierToEnvelope(
   env: PendingModifiers,
   item: ModuleItem,
   slotIndex: number,
+  ordinalInBlock: number,
   referenceIlvl: number,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   calibrationGraceAdd = 0,
   calibrationImmune = false
 ): void {
@@ -235,27 +255,43 @@ function applyModifierToEnvelope(
     );
   }
 
+  // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+  const satWeight = getModifierSaturationWeight(ordinalInBlock);
+  if (satWeight < 1) {
+    slotModifierSaturation[slotIndex] = {
+      ordinal: ordinalInBlock,
+      effectivenessMult: satWeight,
+    };
+    const satSlotDrag = Math.max(0.84, 1 - (1 - satWeight) * 0.26);
+    env.saturationDamageMult = Math.max(
+      0.66,
+      Number((env.saturationDamageMult * satSlotDrag).toFixed(4))
+    );
+  }
+
+  const statMult = efficiencyMult * satWeight;
+
   if (item.cooldownDelta < 0) {
-    env.cooldownReductionSum += -item.cooldownDelta * efficiencyMult;
+    env.cooldownReductionSum += -item.cooldownDelta * statMult;
   } else if (item.cooldownDelta > 0) {
     env.cooldownPenaltySum += item.cooldownDelta;
   }
 
   if (item.attackSpeedMult && item.attackSpeedMult > 1) {
-    env.attackSpeedBonusAdd += (item.attackSpeedMult - 1) * efficiencyMult;
+    env.attackSpeedBonusAdd += (item.attackSpeedMult - 1) * statMult;
   } else if (item.attackSpeedMult && item.attackSpeedMult > 0 && item.attackSpeedMult < 1) {
     env.attackSpeedPenaltyMult *= item.attackSpeedMult;
   }
 
   if (item.damageMult !== undefined) {
     if (item.damageMult >= 1) {
-      env.additiveDamageBonus += (item.damageMult - 1) * efficiencyMult;
+      env.additiveDamageBonus += (item.damageMult - 1) * statMult;
     } else if (item.damageMult > 0) {
       env.damagePenaltyMult *= item.damageMult;
     }
   }
   if (item.bonusDamageAdd) {
-    env.additiveDamageBonus += item.bonusDamageAdd * efficiencyMult;
+    env.additiveDamageBonus += item.bonusDamageAdd * statMult;
   }
   if (item.speedMult) env.speedMult *= item.speedMult;
   if (item.pierceAdd) env.pierceAdd += item.pierceAdd;
@@ -264,29 +300,32 @@ function applyModifierToEnvelope(
   if (item.homingMaxTurnDeg) env.homingMaxTurnDeg += item.homingMaxTurnDeg;
   if (item.spreadAddDeg) env.spreadAddDeg += item.spreadAddDeg;
   if (item.spreadMult && item.spreadMult > 0) env.spreadMult *= item.spreadMult;
-  if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd * efficiencyMult;
-  if (item.critMultAdd) env.critMultAdd += item.critMultAdd * efficiencyMult;
+  if (item.critChanceAdd) env.critChanceAdd += item.critChanceAdd * statMult;
+  if (item.critMultAdd) env.critMultAdd += item.critMultAdd * statMult;
   if (item.lifetimeMult && item.lifetimeMult > 0) env.lifetimeMult *= item.lifetimeMult;
   if (item.aoeMult && item.aoeMult > 0) env.aoeMult *= item.aoeMult;
   if (item.burningBonusMult && item.burningBonusMult > 0) {
-    env.burningBonusMultAdd += item.burningBonusMult * efficiencyMult;
+    env.burningBonusMultAdd += item.burningBonusMult * statMult;
   }
   if (item.armorShredMult && item.armorShredMult > 0) {
-    env.armorShredMultAdd += item.armorShredMult * efficiencyMult;
+    env.armorShredMultAdd += item.armorShredMult * statMult;
   }
   if (item.forkCount && item.forkCount > 0) {
-    // Cap fork split count at 3 even if stacked; keep best forkDamageMult
+    // Cap fork split count at 3 even if stacked; keep best forkDamageMult (scaled by saturation on 4th+ mod)
     env.forkCount = Math.min(3, Math.max(env.forkCount, item.forkCount));
-    env.forkDamageMult = Math.max(env.forkDamageMult, item.forkDamageMult ?? 0.58);
+    env.forkDamageMult = Math.max(
+      env.forkDamageMult,
+      Number(((item.forkDamageMult ?? 0.58) * (satWeight < 1 ? 0.5 + 0.5 * satWeight : 1)).toFixed(4))
+    );
   }
   if (item.focusDamageBonus && item.focusDamageBonus > 0) {
-    env.focusDamageBonus = Math.min(1.1, env.focusDamageBonus + item.focusDamageBonus * efficiencyMult);
+    env.focusDamageBonus = Math.min(1.1, env.focusDamageBonus + item.focusDamageBonus * statMult);
   }
   if (item.focusCritChanceAdd && item.focusCritChanceAdd > 0) {
-    env.focusCritChanceAdd = Math.min(0.45, env.focusCritChanceAdd + item.focusCritChanceAdd * efficiencyMult);
+    env.focusCritChanceAdd = Math.min(0.45, env.focusCritChanceAdd + item.focusCritChanceAdd * statMult);
   }
   if (item.focusArmorShredAdd && item.focusArmorShredAdd > 0) {
-    env.focusArmorShredAdd = Math.min(1.2, env.focusArmorShredAdd + item.focusArmorShredAdd * efficiencyMult);
+    env.focusArmorShredAdd = Math.min(1.2, env.focusArmorShredAdd + item.focusArmorShredAdd * statMult);
   }
   if (item.focusSpreadMult && item.focusSpreadMult > 0) {
     env.focusSpreadMult *= item.focusSpreadMult;
@@ -295,12 +334,12 @@ function applyModifierToEnvelope(
     env.focusMoveSpeedMult = Math.max(0.6, env.focusMoveSpeedMult * item.focusMoveSpeedMult);
   }
   if (item.anchorDamageBonus && item.anchorDamageBonus > 0) {
-    env.anchorDamageBonus = Math.min(0.95, env.anchorDamageBonus + item.anchorDamageBonus * efficiencyMult);
+    env.anchorDamageBonus = Math.min(0.95, env.anchorDamageBonus + item.anchorDamageBonus * statMult);
   }
   if (item.anchorAttackSpeedBonus && item.anchorAttackSpeedBonus > 0) {
     env.anchorAttackSpeedBonus = Math.min(
       0.75,
-      env.anchorAttackSpeedBonus + item.anchorAttackSpeedBonus * efficiencyMult
+      env.anchorAttackSpeedBonus + item.anchorAttackSpeedBonus * statMult
     );
   }
   if (item.corkscrewAmplitude && item.corkscrewAmplitude > 0) {
@@ -315,11 +354,11 @@ function applyModifierToEnvelope(
     );
     env.afterburnerDamageBonus = Math.min(
       0.85,
-      env.afterburnerDamageBonus + (item.afterburnerDamageBonus ?? 0) * efficiencyMult
+      env.afterburnerDamageBonus + (item.afterburnerDamageBonus ?? 0) * statMult
     );
   }
   if (item.thermiteIgniteDpsMult && item.thermiteIgniteDpsMult > 0) {
-    env.thermiteIgniteDpsMult += item.thermiteIgniteDpsMult * efficiencyMult;
+    env.thermiteIgniteDpsMult += item.thermiteIgniteDpsMult * statMult;
     env.thermiteIgniteDuration = Math.max(
       env.thermiteIgniteDuration,
       item.thermiteIgniteDuration ?? 2.4
@@ -328,7 +367,7 @@ function applyModifierToEnvelope(
   if (item.concussiveVulnBonus && item.concussiveVulnBonus > 0) {
     env.concussiveVulnBonus = Math.min(
       0.95,
-      env.concussiveVulnBonus + item.concussiveVulnBonus * efficiencyMult
+      env.concussiveVulnBonus + item.concussiveVulnBonus * statMult
     );
   }
   if (item.staticChainJumps && item.staticChainJumps > 0) {
@@ -336,14 +375,14 @@ function applyModifierToEnvelope(
     env.staticChainRange = Math.max(env.staticChainRange, item.staticChainRange ?? 130);
     env.staticChainDamageMult = Math.max(
       env.staticChainDamageMult,
-      (item.staticChainDamageMult ?? 0.42) * efficiencyMult
+      (item.staticChainDamageMult ?? 0.42) * statMult
     );
   }
   if (item.brittleFatigueStacks && item.brittleFatigueStacks > 0) {
     env.brittleFatigueStacks = Math.min(2, env.brittleFatigueStacks + item.brittleFatigueStacks);
     env.brittleShatterMult = Math.min(
       1.1,
-      Math.max(env.brittleShatterMult, (item.brittleShatterMult ?? 0.4) * efficiencyMult)
+      Math.max(env.brittleShatterMult, (item.brittleShatterMult ?? 0.4) * statMult)
     );
   }
 
@@ -370,17 +409,21 @@ function compileEnvelopeForProjectile(
   entries: IndexedModule[],
   referenceIlvl: number,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   calibrationGraceAdd = 0,
   calibrationImmune = false
 ): PendingModifiers {
   const env = createEmptyModifiers();
-  for (const entry of entries) {
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
     applyModifierToEnvelope(
       env,
       entry.module,
       entry.slotIndex,
+      i + 1,
       referenceIlvl,
       slotCalibrationLag,
+      slotModifierSaturation,
       calibrationGraceAdd,
       calibrationImmune
     );
@@ -490,10 +533,13 @@ function buildNodeFromProjectile(
   const baseLife = proj.lifetime ?? 1.3;
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
-  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties & Endless Dark calibration drag multiply truly.
+  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties, Endless Dark calibration drag, and 4th+ modifier saturation multiply cleanly.
   const envDamageMult = Math.max(
     0.1,
-    (1 + env.additiveDamageBonus) * env.damagePenaltyMult * env.calibrationDamageMult
+    (1 + env.additiveDamageBonus) *
+      env.damagePenaltyMult *
+      env.calibrationDamageMult *
+      env.saturationDamageMult
   );
   const chainDamageMult = Number((inheritedDamageMult * envDamageMult).toFixed(4));
 
@@ -874,6 +920,7 @@ function attachTrailingTriggerIfPresent(
   slotBlockIndex: Record<number, number>,
   unusedSlots: Record<number, boolean>,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
   warnings: string[],
   mawBonuses?: CompiledMawBonuses
@@ -923,7 +970,7 @@ function attachTrailingTriggerIfPresent(
   }
 
   const childDepth = depth + 1;
-  const depthAtten = TRIGGER_DEPTH_ATTENUATION[childDepth] ?? 0.45;
+  const depthAtten = TRIGGER_DEPTH_ATTENUATION[childDepth] ?? 0.5;
   const rawTrigMult = getTriggerDamageMultiplier(trigEntry.module);
   const trigMult = Number((rawTrigMult * trigLag.efficiencyMult * depthAtten).toFixed(4));
   // Triggered payloads inherit parent multicast/calibration penalties & prior trigger multipliers,
@@ -942,12 +989,21 @@ function attachTrailingTriggerIfPresent(
     slotBlockIndex,
     unusedSlots,
     slotCalibrationLag,
+    slotModifierSaturation,
     blockIdx,
     warnings,
     mawBonuses
   );
 
   if (nested.payload) {
+    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+    // Cap nested D2+ Pulse Relay to 2 pulses to prevent geometric 3x3 / 4x4 pulse runaway while D1 keeps full 3 pulses
+    const resolvedMaxPulses =
+      trigEntry.module.triggerEvent === 'onTimer' && trigEntry.module.maxPulses
+        ? childDepth >= 2
+          ? Math.min(2, trigEntry.module.maxPulses)
+          : trigEntry.module.maxPulses
+        : trigEntry.module.maxPulses;
     const binding: TriggerBinding = {
       event: trigEntry.module.triggerEvent ?? 'onHit',
       delay: trigEntry.module.triggerDelay ?? 0.55,
@@ -955,7 +1011,7 @@ function attachTrailingTriggerIfPresent(
       maxBounceTriggers: trigEntry.module.maxBounceTriggers,
       pulseIntervalSec: trigEntry.module.pulseIntervalSec,
       zonePulseIntervalSec: trigEntry.module.zonePulseIntervalSec,
-      maxPulses: trigEntry.module.maxPulses,
+      maxPulses: resolvedMaxPulses,
       slotIndex: trigEntry.slotIndex,
       triggerName: trigEntry.module.name,
       payload: nested.payload,
@@ -1004,6 +1060,7 @@ function parseTriggerPayload(
   slotBlockIndex: Record<number, number>,
   unusedSlots: Record<number, boolean>,
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
+  slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
   warnings: string[],
   mawBonuses?: CompiledMawBonuses
@@ -1063,6 +1120,7 @@ function parseTriggerPayload(
         pendingEntries,
         refIlvl,
         slotCalibrationLag,
+        slotModifierSaturation,
         mawBonuses?.calibrationGraceAdd ?? 0,
         calibrationImmune
       );
@@ -1094,6 +1152,7 @@ function parseTriggerPayload(
         slotBlockIndex,
         unusedSlots,
         slotCalibrationLag,
+        slotModifierSaturation,
         blockIdx,
         warnings,
         mawBonuses
@@ -1245,6 +1304,7 @@ export function compileCastPlan(
   const slotBlockIndex: Record<number, number> = {};
   const unusedSlots: Record<number, boolean> = {};
   const slotCalibrationLag: Record<number, SlotCalibrationLag> = {};
+  const slotModifierSaturation: Record<number, SlotModifierSaturation> = {};
   const blocks: CastNode[] = [];
   const warnings: string[] = [];
   const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
@@ -1280,6 +1340,7 @@ export function compileCastPlan(
         pendingEntries,
         refIlvl,
         slotCalibrationLag,
+        slotModifierSaturation,
         calibrationGraceAdd,
         calibrationImmune
       );
@@ -1311,6 +1372,7 @@ export function compileCastPlan(
         slotBlockIndex,
         unusedSlots,
         slotCalibrationLag,
+        slotModifierSaturation,
         blockIdx,
         warnings,
         mawBonuses
@@ -1407,6 +1469,7 @@ export function compileCastPlan(
     slotBlockIndex,
     unusedSlots,
     slotCalibrationLag,
+    slotModifierSaturation,
     summaryLines,
     warnings,
   };

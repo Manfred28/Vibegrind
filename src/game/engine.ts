@@ -1359,6 +1359,20 @@ export class WinghoundEngine {
       handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
     );
 
+    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+    // Deep Endless Dark (D-15+, Lv 55+) brief Entry Ward (75% DR) prevents instant spawn-deletion before opening volleys
+    const isDarkWardEligible =
+      Boolean(w.activeStage?.isEndlessDark || w.activeBounty || w.isFinalMawRun) &&
+      hpLevel >= 55 &&
+      (handler.isBoss || isMiniboss || isElite);
+    const spawnWardSec = isDarkWardEligible
+      ? handler.isBoss
+        ? 2.2
+        : isMiniboss
+          ? 1.5
+          : 1.0
+      : 0;
+
     w.enemies.push({
       id: w.nextEnemyId++,
       kind,
@@ -1401,6 +1415,8 @@ export class WinghoundEngine {
       bossEvolutionTier,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
+      spawnWardTimer: spawnWardSec,
+      spawnWardMax: spawnWardSec,
       treasureDir: init.treasureDir,
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
@@ -1890,6 +1906,9 @@ export class WinghoundEngine {
       }
       if (e.invulnTimer && e.invulnTimer > 0) {
         e.invulnTimer = Math.max(0, e.invulnTimer - dt);
+      }
+      if (e.spawnWardTimer && e.spawnWardTimer > 0) {
+        e.spawnWardTimer = Math.max(0, e.spawnWardTimer - dt);
       }
       if (e.staggerTimer && e.staggerTimer > 0) {
         e.staggerTimer = Math.max(0, e.staggerTimer - dt);
@@ -2432,7 +2451,12 @@ export class WinghoundEngine {
       phase: b.phase,
       isMiniboss: Boolean(b.isMiniboss),
       invulnerable: (b.invulnTimer ?? 0) > 0,
-      invulnLabel: (b.invulnTimer ?? 0) > 0 ? 'INVULNERABLE · SANCTUARY' : undefined,
+      invulnLabel:
+        (b.invulnTimer ?? 0) > 0
+          ? 'INVULNERABLE · SANCTUARY'
+          : (b.spawnWardTimer ?? 0) > 0
+            ? 'ENTRY WARD · 75% DR'
+            : undefined,
       staggered: (b.staggerTimer ?? 0) > 0,
       staggerBonusPct:
         (b.staggerTimer ?? 0) > 0

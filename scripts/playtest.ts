@@ -954,6 +954,20 @@ function simulateStage(
       handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
     );
 
+    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+    // Mirror engine.ts deep Endless Dark (D-15+, Lv 55+) Entry Ward (75% DR) on elites/minibosses/bosses
+    const isDarkWardEligible =
+      Boolean(stage.isEndlessDark) &&
+      hpLevel >= 55 &&
+      (handler.isBoss || isMiniboss || isElite);
+    const spawnWardSec = isDarkWardEligible
+      ? handler.isBoss
+        ? 2.2
+        : isMiniboss
+          ? 1.5
+          : 1.0
+      : 0;
+
     const isTier2BossUnit = Boolean(stage.isTier2Boss && handler.isBoss);
     const unit: EnemyUnit = {
       id: world.nextEnemyId++,
@@ -997,6 +1011,8 @@ function simulateStage(
       bossEvolutionTier: handler.isBoss ? stage.bossEvolutionTier : undefined,
       spawnEdge: edge,
       entryGraceTimer: edge !== 'top' ? 0.65 : 0,
+      spawnWardTimer: spawnWardSec,
+      spawnWardMax: spawnWardSec,
       treasureDir: init.treasureDir,
       treasureBaseY: init.treasureBaseY,
       sparkleTimer: 0,
@@ -1553,6 +1569,9 @@ function simulateStage(
       e.stateTimer += dt;
       if (e.entryGraceTimer && e.entryGraceTimer > 0) {
         e.entryGraceTimer = Math.max(0, e.entryGraceTimer - dt);
+      }
+      if (e.spawnWardTimer && e.spawnWardTimer > 0) {
+        e.spawnWardTimer = Math.max(0, e.spawnWardTimer - dt);
       }
       if ((e.invulnTimer ?? 0) > 0) {
         e.invulnTimer = Math.max(0, (e.invulnTimer ?? 0) - dt);
@@ -3022,6 +3041,173 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
   lines.push(
     `**Upgrade Uptake Summary**: Weapons **${uptake.weaponEquipped}/${uptake.weaponRolled} (${wPct}%)** · Projectiles **${uptake.projEquipped}/${uptake.projRolled} (${pPct}%)** · Supports **${uptake.supportEquipped}/${uptake.supportRolled} (${sPct}%)**`
   );
+  lines.push('');
+
+  // ---- Part D1: Sawtooth / Bounce Arena-Geometry Stress Check ----
+  lines.push('## D1. Sawtooth / Bounce Arena-Geometry Stress Check (60Hz · 10s Anchor Matrix)');
+  lines.push('');
+  lines.push(
+    'Verifies Sawtooth Disc & On-Bounce across Top-Wall (`y=75`), Mid-Arena (`y=210`), and Corner (`x=1120, y=110`) target anchors with per-target re-hit ICD (`0.22s`) and bounce-trigger ICD (`0.16s`) — ensuring bounded peak bullets and zero wall-camping cascade exploits.'
+  );
+  lines.push('');
+  lines.push('| Build | Anchor Geometry | Static ST | Live 60Hz DPS | Live/Static | Peak Bullets | Status |');
+  lines.push('|---|---|---:|---:|---:|---:|---|');
+  console.log('[DeepPlaytest] Running Part D1: Sawtooth/Bounce Arena-Geometry Stress Check...');
+
+  const geoBuilds: Array<{ label: string; weaponId: string; mods: string[] }> = [
+    {
+      label: 'SAW+RIC→BNC→MNE (5s)',
+      weaponId: 'valkyrie_seeker',
+      mods: ['tri_fan', 'ricochet_rim', 'sawtooth_disc', 'on_bounce_trigger', 'clockwork_mine'],
+    },
+    {
+      label: 'PRC+DRF×2+FRK+HOM+RPD+SAW (7s)',
+      weaponId: 'clockwork_rotary',
+      mods: ['piercing_nose', 'heavy_drift', 'heavy_drift', 'splitting_fork', 'whisker_seeker', 'rapid_breech', 'sawtooth_disc'],
+    },
+  ];
+  const geoAnchors: Array<{ name: string; ex: number; ey: number; px: number; py: number }> = [
+    { name: 'Top Wall (x=640, y=75)', ex: 640, ey: 75, px: 640, py: 320 },
+    { name: 'Mid Arena (x=640, y=210)', ex: 640, ey: 210, px: 640, py: 520 },
+    { name: 'Corner (x=1120, y=110)', ex: 1120, ey: 110, px: 1020, py: 340 },
+  ];
+
+  for (const gb of geoBuilds) {
+    const wpn = createWeaponItem(gb.weaponId, 'ace', {
+      forcedSlots: gb.mods.length,
+      forcedLockedSlots: {},
+      itemLevel: 55,
+    });
+    const openSlots: Record<number, ModuleItem | null> = {};
+    gb.mods.forEach((mId, idx) => {
+      openSlots[idx] = createModuleItem(mId, 'ace', false, 55);
+    });
+    const plan = compileCastPlan(wpn, openSlots);
+    const staticSt = evaluateCastPlan(plan, wpn, 55).singleTargetDps;
+
+    for (const anchor of geoAnchors) {
+      const world = createInitialWorldState();
+      world.castPlan = plan;
+      world.player.x = anchor.px;
+      world.player.y = anchor.py;
+      world.player.aimAngle = Math.atan2(anchor.ey - anchor.py, anchor.ex - anchor.px);
+      const dummyHp = 50_000_000;
+      world.enemies.push({
+        id: 1,
+        kind: 'boss_nyx_void',
+        level: 55,
+        x: anchor.ex,
+        y: anchor.ey,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI / 2,
+        radius: 44,
+        hp: dummyHp,
+        maxHp: dummyHp,
+        armor: 0,
+        maxArmor: 0,
+        armorBrokenTimer: 0,
+        fireCooldown: 999,
+        stateTimer: 0,
+        telegraphTimer: 0,
+        telegraphAngle: Math.PI / 2,
+        hitFlash: 0,
+        igniteDps: 0,
+        igniteTimer: 0,
+        igniteTickAccum: 0,
+        napalmTickAccum: 0,
+        scorchedTimer: 0,
+        scorchedBonus: 0,
+        sunderTimer: 0,
+        sunderBonus: 0,
+        phase: 1,
+        spiralAngle: 0,
+        orbitDir: 1,
+        targetX: anchor.ex,
+        targetY: anchor.ey,
+        scoreValue: 0,
+        dropChance: 0,
+        isElite: false,
+        isMiniboss: false,
+      });
+
+      const dt = 1 / 60;
+      let fireCd = 0;
+      let peakBullets = 0;
+      let hasNaN = false;
+      for (let step = 0; step < 600; step += 1) {
+        world.totalTime += dt;
+        world.player.aimAngle = Math.atan2(anchor.ey - anchor.py, anchor.ex - anchor.px);
+        fireCd -= dt;
+        if (fireCd <= 0) {
+          fireCd += Math.max(0.05, plan.totalCycleDuration);
+          for (const root of plan.blocks) {
+            emitCastNode(world, root, world.player.x, world.player.y - 12, world.player.aimAngle, 1, -1);
+          }
+        }
+        rebuildEnemySpatialGrid(world);
+        updatePlayerBullets(world, dt, () => {});
+        updateFireZonesAndStatus(world, dt, () => {});
+        let activeBullets = 0;
+        for (let bi = 0; bi < world.playerBullets.length; bi += 1) {
+          if (world.playerBullets[bi].active) activeBullets += 1;
+        }
+        if (activeBullets > peakBullets) peakBullets = activeBullets;
+        if (!Number.isFinite(world.enemies[0].hp)) hasNaN = true;
+      }
+      const dealt = dummyHp - world.enemies[0].hp;
+      const liveDps = Math.round(dealt / 10);
+      const ratio = staticSt > 0 ? liveDps / staticSt : 0;
+      const status = !hasNaN && peakBullets <= 80 && ratio <= 1.85 ? 'PASS' : 'WARN';
+      lines.push(
+        `| ${gb.label} | ${anchor.name} | ${staticSt} | ${liveDps} | ${ratio.toFixed(2)}× | ${peakBullets} | ${status} |`
+      );
+      console.log(
+        `  [Geo ${gb.label}] ${anchor.name.padEnd(26)} | Live=${String(liveDps).padStart(6)} (${ratio.toFixed(2)}× Static ${staticSt}) | peak=${peakBullets} | ${status}`
+      );
+    }
+  }
+  lines.push('');
+
+  // ---- Part D2: Nyx Forms IV–V Human-Dodging Check ----
+  lines.push('## D2. Arch-Baroness Nyx Forms IV–V Human-Dodging Check (`human_avg`)');
+  lines.push('');
+  lines.push(
+    'Tests human-level dodging and phase survivability against evolved `boss_nyx_void` Form IV (`D-40`, Lv80) and Form V (`D-50`, Lv90) with depth-matched rigs.'
+  );
+  lines.push('');
+  lines.push('| Nyx Form | Depth (Lv) | Build | Outcome | Boss TTK | Phase Peak | Invuln / Stagger | Min Hull | Hits |');
+  lines.push('|---|---|---|---|---:|---:|---|---:|---:|');
+  console.log('[DeepPlaytest] Running Part D2: Nyx Forms IV–V Human-Dodging Check...');
+
+  const nyxCases: Array<{ label: string; depth: number; form: 4 | 5 }> = [
+    { label: 'Nyx Form IV', depth: 40, form: 4 },
+    { label: 'Nyx Form V', depth: 50, form: 5 },
+  ];
+  for (const nc of nyxCases) {
+    const nyxStage = getEndlessDarkStageConfig(nc.depth);
+    const topSpec = getDeepGauntletSpecs(nc.depth)[2]; // Gale-Force Lance->Mine (clean S-tier chain)
+    const loadout = buildCustomDarkLoadout(topSpec.label, nc.depth, topSpec.weaponId, topSpec.mods, 40 + nc.depth);
+    const bossMetrics = {
+      invulnSec: 0,
+      staggerSec: 0,
+      sanctuaryZonesSeen: 0,
+      phasePeak: 1,
+      damageBySource: {} as Record<string, number>,
+    };
+    const rec = simulateStage(nyxStage, opts, {
+      customLoadout: loadout,
+      startAtFinaleWave: true,
+      bossMetrics,
+    });
+    const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : `${rec.durationSec.toFixed(1)}s`;
+    lines.push(
+      `| **${nc.label}** | D-${nc.depth} (Lv${nyxStage.areaLevel}) | ${topSpec.label} | **${rec.outcome.toUpperCase()}** | ${bossTtk} | P${bossMetrics.phasePeak} | ${bossMetrics.invulnSec.toFixed(1)}s / ${bossMetrics.staggerSec.toFixed(1)}s | ${rec.minHullPct}% | ${rec.hitsTaken} |`
+    );
+    console.log(
+      `  [${nc.label} D-${nc.depth}] ${rec.outcome.toUpperCase().padEnd(7)} ${bossTtk.padStart(6)} | P${bossMetrics.phasePeak} | inv=${bossMetrics.invulnSec.toFixed(1)}s stag=${bossMetrics.staggerSec.toFixed(1)}s | minHP=${rec.minHullPct}% hits=${rec.hitsTaken}`
+    );
+  }
   lines.push('');
 
   const outDir = path.resolve(process.cwd(), opts.outDir);

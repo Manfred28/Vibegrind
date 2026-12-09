@@ -91,6 +91,7 @@ export function OrdnanceChainBench({
   onJumpToForge,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
+  const [hoveredSlotIdx, setHoveredSlotIdx] = useState<number | null>(null);
 
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
@@ -101,6 +102,10 @@ export function OrdnanceChainBench({
     .sort((a, b) => a - b);
   const firstDecayedSlotIndex =
     decayedSlotIndices.length > 0 ? decayedSlotIndices[0] : null;
+  const saturatedSlotIndices = Object.keys(castPlan.slotModifierSaturation ?? {})
+    .map((k) => Number(k))
+    .filter((idx) => Number.isInteger(idx))
+    .sort((a, b) => a - b);
 
   // Dynamically scale circle diameter & rail tightness so 8–10 sockets fit on ONE single barrel row
   const slotCount = equippedWeapon.totalSlots;
@@ -197,6 +202,24 @@ export function OrdnanceChainBench({
               <span>Open Forge</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Barrel Saturation Notice (4th+ stacked modifier feeding the same projectile) */}
+      {saturatedSlotIndices.length > 0 && !isInspectingPreview && (
+        <div className="px-3.5 py-2 rounded-xl bg-[#241A10]/95 border border-amber-500/60 shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="min-w-0 leading-snug">
+              <span className="font-semibold text-amber-200">
+                Barrel Saturation ({saturatedSlotIndices.length} socket
+                {saturatedSlotIndices.length === 1 ? '' : 's'})
+              </span>
+              <span className="text-[#DED3C1] ml-1.5">
+                Stacking 4+ modifiers onto the same projectile tapers each extra support (#4: 80%, #5: 65%, #6: 50%). Split supports across a Trigger chain for full power.
+              </span>
+            </div>
+          </div>
         </div>
       )}
 
@@ -379,6 +402,9 @@ export function OrdnanceChainBench({
               const calLag = slottedMod
                 ? castPlan.slotCalibrationLag?.[idx]
                 : undefined;
+              const satInfo = slottedMod
+                ? castPlan.slotModifierSaturation?.[idx]
+                : undefined;
               const kindStyle = slottedMod
                 ? MODULE_KIND_RING_STYLES[slottedMod.kind]
                 : null;
@@ -410,21 +436,25 @@ export function OrdnanceChainBench({
                       ? 'border-[#F5B041] ring-1 ring-[#D4A048]/70 shadow-[0_0_14px_rgba(212,160,72,0.45)] cursor-pointer'
                       : calLag
                         ? 'border-amber-400 ring-1 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)] cursor-pointer'
-                        : isUnused
-                          ? 'border-amber-500/50 opacity-70 hover:opacity-100 cursor-pointer'
-                          : isLocked
-                            ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
-                            : kindStyle
-                              ? `${kindStyle.ringClass} cursor-pointer`
-                              : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
+                        : satInfo
+                          ? 'border-amber-400/85 ring-1 ring-amber-500/55 shadow-[0_0_12px_rgba(245,158,11,0.35)] cursor-pointer'
+                          : isUnused
+                            ? 'border-amber-500/50 opacity-70 hover:opacity-100 cursor-pointer'
+                            : isLocked
+                              ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
+                              : kindStyle
+                                ? `${kindStyle.ringClass} cursor-pointer`
+                                : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
 
               const shortStatLine = isUnused
                 ? 'Needs shot'
                 : calLag
                   ? `-${Math.round((1 - calLag.efficiencyMult) * 100)}% lag`
-                  : formatted
-                    ? formatted.coreLines[0] ?? ''
-                    : '';
+                  : satInfo
+                    ? `${Math.round(satInfo.effectivenessMult * 100)}% eff (#${satInfo.ordinal})`
+                    : formatted
+                      ? formatted.coreLines[0] ?? ''
+                      : '';
 
               return (
                 <div
@@ -445,6 +475,11 @@ export function OrdnanceChainBench({
                             ? 'void-decay-slot'
                             : undefined
                       }
+                      title={
+                        satInfo
+                          ? `Barrel Saturation: modifier #${satInfo.ordinal} on this projectile runs at ${Math.round(satInfo.effectivenessMult * 100)}% effectiveness. Split across a Trigger chain for 100%.`
+                          : undefined
+                      }
                       draggable={
                         !readOnly && !isSlotOrbActive && !isLocked && Boolean(slottedMod)
                       }
@@ -464,8 +499,14 @@ export function OrdnanceChainBench({
                         }
                         onSlotClick(idx);
                       }}
-                      onMouseEnter={() => onHoverModule(slottedMod)}
-                      onMouseLeave={() => onHoverModule(null)}
+                      onMouseEnter={() => {
+                        setHoveredSlotIdx(idx);
+                        onHoverModule(slottedMod);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredSlotIdx(null);
+                        onHoverModule(null);
+                      }}
                       onContextMenu={(e) => {
                         if (!readOnly && !isSlotOrbActive && !isLocked && slottedMod) {
                           e.preventDefault();
@@ -543,13 +584,15 @@ export function OrdnanceChainBench({
                         </span>
                       )}
 
-                      {/* Compact Rim iLvl Stamp */}
+                      {/* Compact Rim iLvl / Saturation Stamp */}
                       {slottedMod && (
                         <span
                           className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 px-1 rounded text-[8.5px] font-mono-tabular font-bold leading-tight whitespace-nowrap shadow ${
                             calLag
                               ? 'bg-purple-950 text-amber-200 border border-amber-400/80'
-                              : 'bg-[#120F0C]/95 text-[#E5D7BE]'
+                              : satInfo
+                                ? 'bg-[#2C1B0B] text-amber-200 border border-amber-400/80'
+                                : 'bg-[#120F0C]/95 text-[#E5D7BE]'
                           }`}
                         >
                           {calLag ? (
@@ -557,6 +600,8 @@ export function OrdnanceChainBench({
                               <AlertTriangle className="w-2 h-2 text-amber-300" />
                               L{slottedMod.itemLevel}
                             </span>
+                          ) : satInfo ? (
+                            `${Math.round(satInfo.effectivenessMult * 100)}%`
                           ) : (
                             `L${slottedMod.itemLevel}`
                           )}
@@ -580,7 +625,7 @@ export function OrdnanceChainBench({
                             className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                               isUnused
                                 ? 'text-amber-300'
-                                : calLag
+                                : calLag || satInfo
                                   ? 'text-amber-200'
                                   : 'text-[#DCD1BC]'
                             }`}
@@ -639,6 +684,11 @@ export function OrdnanceChainBench({
               (() => {
                 const inspectedMeta = RARITY_META[inspectedModule.rarity];
                 const fmt = formatModuleStatLines(inspectedModule);
+                const activeInspectedSlot = hoveredSlotIdx ?? selectedSlot;
+                const inspectedSat =
+                  activeInspectedSlot !== null
+                    ? castPlan.slotModifierSaturation?.[activeInspectedSlot]
+                    : undefined;
                 return (
                   <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
                     <ModuleIcon module={inspectedModule} size={20} />
@@ -652,6 +702,14 @@ export function OrdnanceChainBench({
                     <span className={WORKSHOP_RARITY_TEXT[inspectedModule.rarity]}>
                       · {inspectedMeta.label}
                     </span>
+                    {inspectedSat && (
+                      <>
+                        <span aria-hidden="true" className="text-[#594B38]">·</span>
+                        <span className="font-mono-tabular font-semibold text-amber-300">
+                          Barrel Saturation #{inspectedSat.ordinal} ({Math.round(inspectedSat.effectivenessMult * 100)}% eff)
+                        </span>
+                      </>
+                    )}
                     <span aria-hidden="true" className="text-[#594B38]">·</span>
                     <span className="font-mono-tabular text-[#E5DEC9]">
                       {fmt.coreLines.join(' · ')}

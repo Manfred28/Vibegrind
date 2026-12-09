@@ -395,6 +395,14 @@ export interface SlotCalibrationLag {
   referenceIlvl: number;
 }
 
+// See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
+export interface SlotModifierSaturation {
+  /** 1-indexed modifier/multicast ordinal feeding the same projectile block (4th, 5th, 6th, ...) */
+  ordinal: number;
+  /** Effective stat multiplier applied to this saturated support socket (e.g. 0.80, 0.65, 0.50) */
+  effectivenessMult: number;
+}
+
 export interface CastNode {
   projectileType: ProjectileArchetype;
   projectileName: string;
@@ -511,6 +519,7 @@ export interface CastPlan {
   slotBlockIndex: Record<number, number>;
   unusedSlots: Record<number, boolean>;
   slotCalibrationLag: Record<number, SlotCalibrationLag>; // Endless Dark outdated support calibration drag
+  slotModifierSaturation: Record<number, SlotModifierSaturation>; // Per-projectile 4th+ modifier saturation
   summaryLines: string[];
   warnings: string[];
 }

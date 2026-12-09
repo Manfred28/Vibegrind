@@ -5,6 +5,7 @@
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
 > **Boss Design Skill**: `skills/winghound-boss-design/SKILL.md`  
+> **Mechanical Decision Log**: `docs/decisions/README.md`  
 > **Development Backlog**: `BACKLOG.md`  
 > **Scope**: Single authoritative reference for *Winghound*'s design philosophy, art direction, combat readability, mechanical rules, balance governance, extension architecture, and long-term direction. Every new sprite, cat breed, projectile, modifier, trigger, relic, Sky Event, or campaign arc **must** adhere to these pillars.
 
