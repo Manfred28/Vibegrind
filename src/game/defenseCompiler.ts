@@ -636,7 +636,7 @@ function evaluateSingleCubeSynergy(
         active: true,
         linkedCellIndices: matches.map((m) => m.idx),
         primaryBonusPct: 0.36,
-        esRateMultAdd: 0.12,
+        esRateMultAdd: 0.08,
       };
     }
 

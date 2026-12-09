@@ -208,6 +208,14 @@ Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modif
      - *Crossfire Governor*: Applies a smaller global bonus (e.g., `+14%` Fire Rate / Crit) across *all* Cast Blocks on the weapon rather than only one block.
      - *Retro-Link (Backward Modifier)*: Modifies the projectile block *behind* it in the chain (leveraging existing `applyDirection: 'backward'`), opening rich spatial puzzles around Locked Weapon Slots.
 
+---
 
+## 10. Defense Bay & Pillar Tuning
 
-
+### Pure / Heavy Evasion Competitiveness Pass *(Queued)*
+- **Context**: In `v1.16.0`, `4–5 EVA` hybrid grids (`Hull + Eva`, `Shield + Eva`) are competitive, but heavy/pure Evasion investments (`6+` EVA cubes, and the `Evasion Ghostwing` benchmark) remain pool-starved on `100` base Hull and vulnerable to single heavy spikes, while static EHP in `defenseCompiler.ts` does not credit Evasion's real ES-recharge-uptime benefit (evaded hits do not reset `esRechargeDelay`).
+- **Guardrail**: Avoid simply inflating flat `baseEvasion` further, as that buffs `Shield + Evasion` and 2-EVA `Balanced` grids disproportionately (since Evasion protects ES while Armor does not).
+- **Candidate Levers to Explore**:
+  - Add a modest **flat Hull** or **one-shot glancing-blow / dodge-window** payoff on heavy Evasion synergies (`drafting_pair`, `wingtip_slipstream`) or multi-EVA adjacency thresholds so `5–6+` EVA grids gain spike safety without buffing 2-EVA `Balanced` grids.
+  - Model Evasion's ES-recharge-uptime multiplier in `estimateEffectivePools` (`defenseCompiler.ts`) so internal EHP reporting reflects real combat sustain.
+  - Revisit `ghostwing_gyro`'s `-50% ES` conversion penalty when Keystone Relics are un-tabled in Session 12B.
