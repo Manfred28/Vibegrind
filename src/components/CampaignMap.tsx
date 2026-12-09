@@ -274,7 +274,10 @@ export function CampaignMap({
   };
 
   return (
-    <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
+    <div
+      className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#090E1A] text-[#F4EFE6] select-none"
+      style={{ WebkitOverflowScrolling: 'touch' }}
+    >
       {/* Subtle painted Act / Endless Dark 5-stage band backdrop under a deep WCAG-safe scrim */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#04050A]">
         <img
@@ -325,7 +328,7 @@ export function CampaignMap({
         }}
       />
 
-      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col gap-3">
+      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 pt-3 pb-10 sm:py-3.5 flex flex-col gap-3">
         {/* TOP NAVIGATION HEADER */}
         <header className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#222B3C]">
           <div className="flex items-center gap-3">

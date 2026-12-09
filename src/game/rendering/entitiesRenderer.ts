@@ -1,7 +1,12 @@
 import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
-import { PLAYER_HITBOX_RADIUS } from '../engineState';
+import {
+  PLAYER_HITBOX_RADIUS,
+  PLAYER_WING_FORWARD_OFFSET,
+  PLAYER_WING_HALF_SPAN,
+  PLAYER_WING_RADIUS,
+} from '../engineState';
 import type { EngineWorldState } from '../engineState';
 import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
 import { RARITY_META } from '../types';
@@ -560,28 +565,32 @@ export function renderPlayer(
     ctx.restore();
   }
 
-  // Bullet-hell Focus Mode hitbox indicator (exact PLAYER_HITBOX_RADIUS = 9.5px fuselage + inner wing-root core)
+  // Bullet-hell Focus Mode hitbox indicator (true fuselage core + rotated wing capsule)
   if (focus) {
+    const bankSquash = 1 - Math.abs(p.bank ?? 0) * 0.11;
+    const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
+
     ctx.save();
     ctx.translate(p.x, p.y);
+    ctx.rotate(p.aimAngle + (p.bank ?? 0) * 0.12);
 
-    // Subtle outer graze reference ring
-    ctx.strokeStyle = 'rgba(244, 239, 230, 0.55)';
-    ctx.lineWidth = 1.25;
-    ctx.setLineDash([4, 4]);
+    // Rotated wing capsule hitbox
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(
-      0,
-      0,
-      PLAYER_HITBOX_RADIUS + 7,
-      world.totalTime * 2,
-      world.totalTime * 2 + Math.PI * 2
+    ctx.roundRect(
+      PLAYER_WING_FORWARD_OFFSET - PLAYER_WING_RADIUS,
+      -halfSpan - PLAYER_WING_RADIUS,
+      PLAYER_WING_RADIUS * 2,
+      (halfSpan + PLAYER_WING_RADIUS) * 2,
+      PLAYER_WING_RADIUS
     );
+    ctx.fill();
     ctx.stroke();
-    ctx.setLineDash([]);
 
-    // Exact true-size collision boundary
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    // Exact true-size fuselage collision boundary
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.30)';
     ctx.strokeStyle = '#38BDF8';
     ctx.lineWidth = 1.6;
     ctx.beginPath();

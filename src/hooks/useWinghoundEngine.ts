@@ -29,6 +29,7 @@ import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
+  computeRadioLineDurationSec,
   evaluateExceptionalDropChatter,
   getActIntroChatter,
   getBaronFlightChatter,
@@ -41,6 +42,7 @@ import {
   getMawIntroChatter,
   getMawVoidInversionChatter,
   getWarrantFoundChatter,
+  RadioTransmission,
 } from '../game/radioChatter';
 import {
   BountyContract,
@@ -131,6 +133,7 @@ export interface UseWinghoundEngineParams {
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
+  clearedStageIds: string[];
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds: string[];
@@ -216,6 +219,7 @@ export function useWinghoundEngine({
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
+  clearedStageIds,
   baronSeenInActs,
   baronDryStagesInAct,
   seenChatterIds,
@@ -299,6 +303,10 @@ export function useWinghoundEngine({
   const telemetryLoggedForStageRef = useRef(false);
   const seenChatterIdsRef = useRef(seenChatterIds);
   seenChatterIdsRef.current = seenChatterIds;
+  const clearedStageIdsRef = useRef(clearedStageIds);
+  clearedStageIdsRef.current = clearedStageIds;
+  const radioChatterEnabledRef = useRef(radioChatterEnabled);
+  radioChatterEnabledRef.current = radioChatterEnabled;
   const markChatterSeenRef = useRef(markChatterSeen);
   markChatterSeenRef.current = markChatterSeen;
   const equippedWeaponRef = useRef(equippedWeapon);
@@ -346,6 +354,15 @@ export function useWinghoundEngine({
   interruptChatterRef.current = radio.interruptChatter;
   const clearChatterRef = useRef(radio.clearChatter);
   clearChatterRef.current = radio.clearChatter;
+
+  const prevHadChatterRef = useRef(false);
+  useEffect(() => {
+    const hasChatter = Boolean(radio.activeChatter);
+    if (prevHadChatterRef.current && !hasChatter) {
+      engineRef.current?.clearChatterGracePeriod();
+    }
+    prevHadChatterRef.current = hasChatter;
+  }, [radio.activeChatter]);
 
   const cancelPendingActIntro = useCallback(() => {
     if (actIntroTimerRef.current !== null) {
@@ -922,6 +939,16 @@ export function useWinghoundEngine({
           evolutionTier
         );
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        if (radioChatterEnabledRef.current && res.transmission.lines.length > 0) {
+          const graceSec = Math.min(
+            7.0,
+            res.transmission.lines.reduce(
+              (sum, line) => sum + computeRadioLineDurationSec(line),
+              0
+            ) + 0.25
+          );
+          engineRef.current?.setChatterGracePeriod(graceSec, 'boss_start');
+        }
         enqueueChatterRef.current(res.transmission);
       },
       onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
@@ -1086,6 +1113,7 @@ export function useWinghoundEngine({
         },
         {
           startAtFinaleWave,
+          stageAlreadyCleared: clearedStageIdsRef.current.includes(stage.id),
           activeBounty: activeBountyOption,
           isSandboxRun: sandbox,
           sandboxStartPhase,
@@ -1095,12 +1123,35 @@ export function useWinghoundEngine({
         }
       );
 
-      // Beginning-of-Act / Endless Dark Depth & Stratum / Double Boss radio chatter
-      if (bountyContract?.variant === 'double_boss' && startAtFinaleWave) {
+      const scheduleStageIntroChatter = (
+        tx: RadioTransmission,
+        markSeenId?: string,
+        delayMs = 240
+      ) => {
+        if (radioChatterEnabledRef.current && tx.lines.length > 0) {
+          const graceSec = Math.min(
+            7.5,
+            tx.lines.reduce(
+              (sum, line) => sum + computeRadioLineDurationSec(line),
+              0
+            ) +
+              delayMs / 1000 +
+              0.25
+          );
+          engineRef.current?.setChatterGracePeriod(graceSec, 'stage_start');
+        }
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
-          enqueueChatterRef.current(getDoubleBossIntroChatter());
-        }, 650);
+          if (markSeenId) {
+            markChatterSeenRef.current(markSeenId);
+          }
+          enqueueChatterRef.current(tx);
+        }, delayMs);
+      };
+
+      // Beginning-of-Act / Endless Dark Depth & Stratum / Double Boss radio chatter
+      if (bountyContract?.variant === 'double_boss' && startAtFinaleWave) {
+        scheduleStageIntroChatter(getDoubleBossIntroChatter());
       } else if (
         !bountyContract &&
         stage.isEndlessDark &&
@@ -1108,39 +1159,27 @@ export function useWinghoundEngine({
         stage.darkStratum &&
         !startAtFinaleWave
       ) {
-        const depth = stage.endlessDepth;
-        const stratum = stage.darkStratum;
-        actIntroTimerRef.current = window.setTimeout(() => {
-          actIntroTimerRef.current = null;
-          const intro = getEndlessDarkIntroChatter(
-            depth,
-            stratum,
-            seenChatterIdsRef.current
-          );
-          if (!intro) return;
-          if (intro.markSeenId) {
-            markChatterSeenRef.current(intro.markSeenId);
-          }
-          enqueueChatterRef.current(intro.transmission);
-        }, 700);
+        const intro = getEndlessDarkIntroChatter(
+          stage.endlessDepth,
+          stage.darkStratum,
+          seenChatterIdsRef.current
+        );
+        if (intro) {
+          scheduleStageIntroChatter(intro.transmission, intro.markSeenId);
+        }
       } else if (
         !bountyContract &&
         !stage.isEndlessDark &&
         stage.stageIndex === 1 &&
         !startAtFinaleWave
       ) {
-        actIntroTimerRef.current = window.setTimeout(() => {
-          actIntroTimerRef.current = null;
-          const intro = getActIntroChatter(
-            stage.actNumber,
-            seenChatterIdsRef.current
-          );
-          if (!intro) return;
-          if (intro.markSeenId) {
-            markChatterSeenRef.current(intro.markSeenId);
-          }
-          enqueueChatterRef.current(intro.transmission);
-        }, 700);
+        const intro = getActIntroChatter(
+          stage.actNumber,
+          seenChatterIdsRef.current
+        );
+        if (intro) {
+          scheduleStageIntroChatter(intro.transmission, intro.markSeenId);
+        }
       }
     },
     [
@@ -1203,12 +1242,22 @@ export function useWinghoundEngine({
         }
       );
 
+      const mawIntro = getMawIntroChatter(depth, seenChatterIdsRef.current);
+      if (radioChatterEnabledRef.current && mawIntro.transmission.lines.length > 0) {
+        const graceSec = Math.min(
+          7.5,
+          mawIntro.transmission.lines.reduce(
+            (sum, line) => sum + computeRadioLineDurationSec(line),
+            0
+          ) + 0.5
+        );
+        engineRef.current?.setChatterGracePeriod(graceSec, 'stage_start');
+      }
       actIntroTimerRef.current = window.setTimeout(() => {
         actIntroTimerRef.current = null;
-        const intro = getMawIntroChatter(depth, seenChatterIdsRef.current);
-        if (intro.markSeenId) markChatterSeenRef.current(intro.markSeenId);
-        enqueueChatterRef.current(intro.transmission);
-      }, 650);
+        if (mawIntro.markSeenId) markChatterSeenRef.current(mawIntro.markSeenId);
+        enqueueChatterRef.current(mawIntro.transmission);
+      }, 240);
     },
     [
       cancelPendingActIntro,

@@ -46,6 +46,7 @@ interface HudOverlayProps {
   onDismissArmorTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
+  isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
@@ -80,6 +81,7 @@ export function HudOverlay({
   onDismissArmorTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
+  isPlaying = true,
   activeChatter,
   onDismissChatter,
   onSandboxJumpPhase,
@@ -127,8 +129,7 @@ export function HudOverlay({
   const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
     showTutorialBanner && hud.lootCollectedCount > 0
       ? 'sky'
-      : showDefenseTutorialBanner &&
-          !(hud.stageId === 'act1-2' && hud.lootCollectedCount === 0)
+      : showDefenseTutorialBanner
         ? 'emerald'
         : showBulletVisibilityBanner
           ? 'cyan'
@@ -145,19 +146,14 @@ export function HudOverlay({
           ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
           : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
 
-  const defenseTutorialStepText =
-    hud.stageId === 'act1-2' && hud.lootCollectedCount === 0
-      ? hud.dropsOnField > 0
-        ? 'Starter Power Cubes dropped! Fly over both glowing emerald cubes to scoop them.'
-        : 'Down scouts on Stage 1-2 to drop your starter Power Cube pair.'
-      : isTouchDevice
-        ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
-        : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
+  const defenseTutorialStepText = isTouchDevice
+    ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
+    : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
 
   const armorTutorialStepText =
     (hud.stageArmorBreaks ?? 0) > 0
-      ? 'Armor Broken! Shattered foes take +25% damage from all sources for 3.5s — Piercing Tip (PRC) cracks Armor Shells fastest.'
-      : 'Silver Armor Shells cut incoming damage by 22%. Shatter them to trigger a 3.5s Armor-Broken (+25% dmg) burst window — Piercing Tip (PRC) shreds Armor fastest.';
+      ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
+      : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
 
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
@@ -633,15 +629,62 @@ export function HudOverlay({
 
       {/* Combat-Paused Armor & Armor Break Briefing Modal */}
       <SpotlightTutorialOverlay
-        active={showArmorTutorial && Boolean(onDismissArmorTutorial)}
+        active={isPlaying && showArmorTutorial && Boolean(onDismissArmorTutorial)}
         stepLabel="Combat Briefing · Enemy Armor"
         title="Armor Shells & Armor Break"
-        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor cuts all incoming damage by 22%."
-        detailNote="Shattering a foe's Armor triggers ARMOR BREAK (+25% bonus damage from all sources for 3.5s). Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
+        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor reduces incoming damage."
+        detailNote="Shattering a foe's Armor triggers ARMOR BREAK, leaving them vulnerable to bonus damage from all sources for a short burst window. Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
         ctaLabel="Got It · Resume"
         onCta={() => onDismissArmorTutorial?.()}
         onSkip={() => onDismissArmorTutorial?.()}
         accent="brass"
+        zIndexClass="z-40"
+      />
+
+      {/* Combat-Paused Spotlight when a tutorial highlights the HUD Hangar button */}
+      <SpotlightTutorialOverlay
+        active={isPlaying && !showArmorTutorial && hangarHighlightAccent !== null}
+        targetSelector='[data-tutorial-target="hud-hangar-btn"]'
+        stepLabel={
+          hangarHighlightAccent === 'sky'
+            ? 'Ordnance Briefing · Paused'
+            : hangarHighlightAccent === 'emerald'
+              ? 'Defense Bulkhead · Paused'
+              : 'Visual Clarity · Paused'
+        }
+        title={
+          hangarHighlightAccent === 'sky'
+            ? 'Open the Hangar to Chain Modules'
+            : hangarHighlightAccent === 'emerald'
+              ? 'Open the Hangar to Bolt Power Cubes'
+              : 'Adjust Friendly Bullet Opacity'
+        }
+        body={
+          hangarHighlightAccent === 'sky'
+            ? isTouchDevice
+              ? 'Combo modules collected! Tap the highlighted Hangar button to chain Rivet Bolt → On-Kill → Arc Spark.'
+              : 'Combo modules collected! Click the highlighted Hangar button (or press Tab) to chain Rivet Bolt → On-Kill → Arc Spark.'
+            : hangarHighlightAccent === 'emerald'
+              ? isTouchDevice
+                ? 'Power Cubes collected! Tap the highlighted Hangar button to open the Defense Bay and bolt them into your airframe.'
+                : 'Power Cubes collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt them into your airframe.'
+              : 'Lots of friendly shots in the sky! Open the highlighted Hangar button to lower friendly Bullet Opacity so enemy fire stays crisp.'
+        }
+        onSkip={() => {
+          if (hangarHighlightAccent === 'sky') {
+            onSkipTutorial?.();
+          } else if (hangarHighlightAccent === 'emerald') {
+            onSkipDefenseTutorial?.();
+          } else if (hangarHighlightAccent === 'cyan') {
+            onDismissBulletVisibilityTip?.();
+          }
+        }}
+        accent={
+          hangarHighlightAccent === 'emerald'
+            ? 'emerald'
+            : 'sky'
+        }
+        interactiveTarget={true}
         zIndexClass="z-40"
       />
     </div>

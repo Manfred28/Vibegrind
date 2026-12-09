@@ -1651,7 +1651,14 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     }
 
     // Trigger 3s Invulnerable Phase-Transition Sanctuary Setpiece at 67% and 34% HP
-    if (nextPhase > e.phase) {
+    // without interrupting an active telegraph, beam sweep, blink, or setpiece.
+    const isBusyInAction =
+      Boolean(e.phaseSetpieceActive) ||
+      (e.hoseTimer ?? 0) > 0 ||
+      e.telegraphTimer > 0 ||
+      e.blinkTargetX !== undefined ||
+      world.bossBeams.some((b) => b.ownerEnemyId === e.id);
+    if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseSetpieceDone = nextPhase === 3 ? 3 : 2;
       e.phaseSetpieceActive = true;

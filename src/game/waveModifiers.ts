@@ -2,9 +2,9 @@ import { soundEngine } from './audio';
 import { getScaledEnemyAttack } from './defenseCompiler';
 import { TREASURE_CAT_SPEED } from './enemyRegistry';
 import {
+  distToPlayerHitbox,
   EnemyKind,
   EngineWorldState,
-  PLAYER_HITBOX_RADIUS,
   SpawnEdge,
   spawnBlastRing,
   spawnExplosionParticles,
@@ -152,6 +152,7 @@ export interface BaronRollContext {
   stageIndex: 1 | 2 | 3 | 4;
   seenInAct: boolean;
   dryStagesInAct: number;
+  stageAlreadyCleared?: boolean;
 }
 
 /**
@@ -159,8 +160,9 @@ export interface BaronRollContext {
  * - Act 1: always null (events disabled).
  * - Miniboss/Boss finale waves: always null.
  * - Strict cap: at most ONE Wave Event per stage (`stageModifierAlreadyTriggered` guard).
- * - When `baronContext` is provided and the Gilded Baron has not yet appeared in this Act,
- *   escalates Baron encounter odds cleanly across stages X-1 (~15%) -> X-2 (~39%) -> X-3 (~90%+).
+ * - When `baronContext` is provided, the stage has not yet been cleared, and the Gilded Baron
+ *   has not yet appeared in this Act, escalates Baron encounter odds cleanly across stages
+ *   X-1 (~15%) -> X-2 (~39%) -> X-3 (~90%+). Already-cleared stages use base chance only.
  */
 export function rollWaveModifier(
   waveNum: number,
@@ -179,7 +181,7 @@ export function rollWaveModifier(
   if (unlocked.length === 0) return null;
 
   if (baronContext && unlocked.includes('treasure_cat')) {
-    if (!baronContext.seenInAct) {
+    if (!baronContext.seenInAct && !baronContext.stageAlreadyCleared) {
       const baseWaveChance =
         baronContext.stageIndex === 1
           ? 0.08
@@ -1131,18 +1133,18 @@ const flakBarrageModifierHandler: WaveModifierHandler = {
         soundEngine.playFlakDetonate();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.2);
 
-        if (world.player.invulnTimer <= 0) {
-          const dist = Math.hypot(world.player.x - z.x, world.player.y - z.y);
-          if (dist <= z.radius + PLAYER_HITBOX_RADIUS * 0.65) {
-            const waveLv =
-              world.activeBounty?.scaling.enemyAttackLevel ??
-              world.activeBounty?.scaling.enemyLevel ??
-              world.activeStage?.areaLevel ??
-              getEnemyLevel(world.wave, false, false);
-            // Heavy anti-air shell impact (scales crisply with Area Level)
-            const atk = getScaledEnemyAttack('body_collision', waveLv, false);
-            ctx.damagePlayer(atk.damage, atk.accuracy, true, false);
-          }
+        if (
+          world.player.invulnTimer <= 0 &&
+          distToPlayerHitbox(world.player, z.x, z.y) <= z.radius
+        ) {
+          const waveLv =
+            world.activeBounty?.scaling.enemyAttackLevel ??
+            world.activeBounty?.scaling.enemyLevel ??
+            world.activeStage?.areaLevel ??
+            getEnemyLevel(world.wave, false, false);
+          // Heavy anti-air shell impact (scales crisply with Area Level)
+          const atk = getScaledEnemyAttack('body_collision', waveLv, false);
+          ctx.damagePlayer(atk.damage, atk.accuracy, true, false);
         }
       }
     }

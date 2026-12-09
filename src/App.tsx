@@ -214,6 +214,7 @@ export default function App() {
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
+    clearedStageIds: loadout.clearedStageIds,
     baronSeenInActs: loadout.baronSeenInActs,
     baronDryStagesInAct: loadout.baronDryStagesInAct,
     seenChatterIds: loadout.seenChatterIds,
@@ -455,9 +456,8 @@ export default function App() {
 
   const showDefenseTutorial =
     !saved.defenseTutorialCompleted &&
-    (tutorialsJustReset ||
-      (slottedCubeCount < 2 &&
-        (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0)));
+    loadout.cubeCargo.length > 0 &&
+    (tutorialsJustReset || slottedCubeCount < 2);
 
   // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
   useEffect(() => {
@@ -525,11 +525,21 @@ export default function App() {
     !saved.armorTutorialCompleted &&
     run.phase === 'PLAYING';
 
-  // Cleanly pause combat while the Armor & Armor Break briefing modal is open, and resume on dismiss
+  const hasActiveHudMenuTutorial =
+    run.phase === 'PLAYING' &&
+    !run.hud.boss &&
+    run.hud.bossLootWindowSec <= 0 &&
+    ((showStageOneTutorial &&
+      run.hud.stageId === 'act1-1' &&
+      run.hud.lootCollectedCount > 0) ||
+      showDefenseTutorial ||
+      showBulletVisibilityTip);
+
+  // Cleanly pause combat while any HUD spotlight / briefing tutorial is open, and resume on interaction or skip
   useEffect(() => {
     if (run.phase !== 'PLAYING') return;
-    run.setCombatPaused(showArmorTutorial);
-  }, [run.phase, run.setCombatPaused, showArmorTutorial]);
+    run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
+  }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
 
   // First Bounty Free: automatically stamp 1 complimentary Bounty as soon as Endless Dark unlocks
   useEffect(() => {
@@ -574,7 +584,7 @@ export default function App() {
   );
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#090E1A]">
       {/* Isolated 60fps Canvas Viewport (always mounted so ref & pools stay clean) */}
       <div className="absolute inset-0 touch-none">
         <canvas
@@ -736,15 +746,13 @@ export default function App() {
           onFinishBossLootEarly={run.finishBossLootEarly}
           showTutorial={showStageOneTutorial}
           onSkipTutorial={markTutorialCompleted}
-          showDefenseTutorial={
-            showDefenseTutorial &&
-            (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
-          }
+          showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           showArmorTutorial={showArmorTutorial}
           onDismissArmorTutorial={markArmorTutorialCompleted}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+          isPlaying={run.phase === 'PLAYING'}
           activeChatter={run.activeChatter}
           onDismissChatter={run.dismissChatter}
           onSandboxJumpPhase={run.jumpSandboxBossPhase}

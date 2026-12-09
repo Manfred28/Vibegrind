@@ -940,7 +940,8 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
     }
 
-    if (nextPhase !== e.phase) {
+    const isBusyInAction = e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0;
+    if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseShiftTimer = 1.05;
       e.telegraphTimer = 0;

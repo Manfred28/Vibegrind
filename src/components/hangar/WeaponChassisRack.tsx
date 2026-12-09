@@ -1,7 +1,7 @@
 import { Eye, Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
-import { getWeaponMaxSlotCap, validateOrbOnWeapon } from '../../game/craftOrbs';
+import { validateOrbOnWeapon } from '../../game/craftOrbs';
 import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
@@ -103,12 +103,11 @@ export function WeaponChassisRack({
             }
             const filledCount = lockedCount + filledOpenCount;
             const emptyCount = Math.max(0, wpn.totalSlots - filledCount);
-            const maxSlotCap = getWeaponMaxSlotCap(wpn);
             const punchedTag = wpn.socketPunched ? ' · Punched' : '';
             const socketSummaryLabel =
               isEquipped && openSlots
                 ? `${filledCount}/${wpn.totalSlots} filled · ${emptyCount} empty · ${unrivetedCount} unriveted${punchedTag}`
-                : `${wpn.totalSlots}/${maxSlotCap} sockets · ${unrivetedCount} unriveted${
+                : `${wpn.totalSlots} ${wpn.totalSlots === 1 ? 'socket' : 'sockets'} · ${unrivetedCount} unriveted${
                     lockedCount > 0 ? ` · ${lockedCount} riveted` : ''
                   }${punchedTag}`;
             const canEquip = !readOnly && !isSocketTargeting && !isEquipped;

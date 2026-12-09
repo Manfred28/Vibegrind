@@ -1021,7 +1021,11 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
       e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
     }
 
-    if (nextPhase !== e.phase) {
+    const isBusyInAction =
+      (e.hoseTimer ?? 0) > 0 ||
+      e.telegraphTimer > 0 ||
+      world.bossBeams.some((b) => b.ownerEnemyId === e.id);
+    if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseShiftTimer = 1.05;
       e.hoseTimer = 0;
