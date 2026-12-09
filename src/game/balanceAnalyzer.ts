@@ -749,10 +749,10 @@ function evaluateNodeSwarm(
     arcChainMult += staticSum * 0.82;
   }
 
-  // Rivet-Drill swarm latch ticks (shorter average dwell than bosses due to swarm TTK)
+  // Rivet-Drill swarm latch ticks + Over-Bore Pop on early host death (64px shrapnel burst)
   const drillSwarmBonus =
     node.drillDuration > 0 && node.drillTickDamageMult > 0
-      ? Math.min(3.2, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)) * 0.85) *
+      ? (Math.min(3.2, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)) * 0.85) + 0.55) *
         node.drillTickDamageMult *
         sigMult
       : 0;
@@ -1331,10 +1331,11 @@ export function evaluateBuildForAct(
   const targetSwarmDps = Math.round(targetSingleDps * 2.0);
   const singleRatio = metrics.singleTargetDps / targetSingleDps;
   const swarmRatio = metrics.swarmDps / targetSwarmDps;
-  // Weighted blend: single-target boss throughput carries 65%, swarm clear 35%,
-  // with a guardrail so a boss-failing on-kill/cleave build cannot grade S/S+ on swarm alone.
+  // Balanced 50/50 blend with symmetric guardrails so neither a boss-failing swarm rig
+  // nor a wave-stalling pure-ST rig can grade S/S+ on one axis alone.
   const cappedSwarmRatio = Math.min(swarmRatio, Math.max(1.45, singleRatio * 2.2));
-  const ratio = singleRatio * 0.65 + cappedSwarmRatio * 0.35;
+  const cappedSingleRatio = Math.min(singleRatio, Math.max(1.45, swarmRatio * 2.2));
+  const ratio = cappedSingleRatio * 0.5 + cappedSwarmRatio * 0.5;
 
   let tier: PowerTier = 'D';
   let verdictLabel = 'Underpowered';

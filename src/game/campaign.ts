@@ -1731,7 +1731,7 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
     clearedStageIds.push(`dark-${d}`);
   }
 
-  const slots = safeDepth >= 30 ? 8 : safeDepth >= 15 ? 7 : 6;
+  const slots = safeDepth >= 45 ? 9 : safeDepth >= 30 ? 8 : safeDepth >= 15 ? 7 : 6;
   const weapon = createWeaponItem('sparkcoil_detonator', 'ace', {
     forcedSlots: slots,
     forcedLockedSlots: {},
@@ -1754,20 +1754,32 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
             'twin_barrel',
             'soul_shard_lance',
             'on_hit_trigger',
-            'sawtooth_disc',
-            'on_bounce_trigger',
+            'heavy_brass',
+            'whisker_seeker',
             'arc_spark',
           ]
-        : [
-            'deadeye_lens',
-            'twin_barrel',
-            'soul_shard_lance',
-            'on_hit_trigger',
-            'heavy_brass',
-            'sawtooth_disc',
-            'on_bounce_trigger',
-            'arc_spark',
-          ];
+        : slots === 8
+          ? [
+              'deadeye_lens',
+              'twin_barrel',
+              'piercing_nose',
+              'soul_shard_lance',
+              'on_hit_trigger',
+              'heavy_brass',
+              'whisker_seeker',
+              'arc_spark',
+            ]
+          : [
+              'deadeye_lens',
+              'twin_barrel',
+              'piercing_nose',
+              'soul_shard_lance',
+              'on_hit_trigger',
+              'heavy_brass',
+              'whisker_seeker',
+              'ricochet_rim',
+              'arc_spark',
+            ];
 
   const openSlots: Record<number, ModuleItem | null> = {};
   for (let i = 0; i < slots; i += 1) {
@@ -1823,7 +1835,7 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
     synergyId: 'twin_keel_mount',
     itemLevel: gearLevel,
   });
-  if (safeDepth >= 25) {
+  if (safeDepth >= 15) {
     defense.grid.cells[8] = createPowerCubeItem('evasion', 'ace', {
       allowAffix: true,
       synergyId: 'wingtip_slipstream',

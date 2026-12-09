@@ -29,6 +29,12 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Campaign Grinding & Targeted Farming Signposting *(Shipped — 2026-12-03)*
 - **Status**: Shipped `src/game/farmingAdvisor.ts` with plain-language targeted farming signposting on both the post-defeat `EndModal` (with 1-click farm launch) and `CampaignMap` (when returning after a defeat or inspecting an uncleared Boss behind the Act curve).
 
+### Player Guidance — Build-Adjustment Nudges & Unified Guidance Flag *(Queued)*
+- **Goal**: Add contextual, opt-in/toggleable guidance tips that nudge players to adjust their build in specific, actionable ways rather than showing raw numbers alone.
+- **Included Callouts**:
+  - **Low Wave Clear Callout**: Surface a Hangar tip when a build is heavily single-target skewed (e.g., `swarmDps < singleTargetDps * 1.15`, common on pure `Rivet Bolt` / `Incendiary Flare` / `Rivet-Drill` direct stacks), nudging players to splice in 1–2 clear slots (`Piercing Tip`, `Splitting Fork`, `On-Kill`, `Arc Spark`, or an AoE payload).
+  - **Unified Guidance Toggle / Flag**: Gate both the new build-adjustment nudges and the existing `"go to X-Y to farm"` messages (`src/game/farmingAdvisor.ts` in `EndModal` / `CampaignMap`) behind a shared player-guidance flag so veteran players can silence advisory tips cleanly while newer players get coherent, non-spammy coaching.
+
 ---
 
 ## 3. Tabled Endgame Systems (Scheduled for Session 12+)

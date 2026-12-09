@@ -2434,6 +2434,36 @@ export function updatePlayerBullets(
 
     // ---- LATCHED RIVET-DRILL AUGER STATE ----
     if (b.drillLatched) {
+      const triggerDrillOverBorePop = (): void => {
+        const tickInterval = Math.max(0.15, b.drillTickInterval || 0.3);
+        const remainingLife = b.lifetime - b.age;
+        if (remainingLife < tickInterval * 0.5) return;
+        const remainingTicks = Math.min(3, Math.max(1, Math.floor(remainingLife / tickInterval)));
+        const popRadius = 64;
+        const popDmg = Math.max(
+          2,
+          Math.round(b.damage * b.drillTickDamageMult * (0.55 + remainingTicks * 0.25))
+        );
+        const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+        spawnBlastRing(world, b.x, b.y, popRadius, '#F59E0B', true);
+        spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 6);
+        for (let ei = 0; ei < world.enemies.length; ei += 1) {
+          const foe = world.enemies[ei];
+          if (foe.hp <= 0 || foe.id === b.drillTargetId) continue;
+          const dx = foe.x - b.x;
+          const dy = foe.y - b.y;
+          const reach = popRadius + foe.radius;
+          if (dx * dx + dy * dy <= reach * reach) {
+            dealEnemyDamage(world, foe, popDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
+            foe.hitFlash = Math.max(foe.hitFlash, 0.06);
+            if (foe.hp <= 0) {
+              triggerBulletOnKill(world, b, foe);
+              onEnemyDeath(foe);
+            }
+          }
+        }
+      };
+
       let host: EnemyUnit | null = null;
       for (let ei = 0; ei < world.enemies.length; ei += 1) {
         const cand = world.enemies[ei];
@@ -2443,6 +2473,7 @@ export function updatePlayerBullets(
         }
       }
       if (!host) {
+        triggerDrillOverBorePop();
         fireExpireTriggers(world, b, b.angle, -1);
         releasePlayerBullet(world, b);
         continue;
@@ -2545,6 +2576,7 @@ export function updatePlayerBullets(
 
         if (host.hp <= 0) {
           handleDrillKill(host);
+          triggerDrillOverBorePop();
           fireExpireTriggers(world, b, b.angle, -1);
           releasePlayerBullet(world, b);
         }
