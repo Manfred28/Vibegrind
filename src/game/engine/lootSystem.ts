@@ -449,7 +449,7 @@ export function spawnAbyssalShardDrop(
  * Updates drifting physical loot drops and resolves player scooping.
  * Preserves the no-map-vacuum rule: pilots must still fly near each crate, with a short-range
  * slipstream pull (130px) and 56px scoop forgiveness radius (scaled by pickupRadiusMult).
- * Abyssal Shard crystals gently magnetize within 165px so fast Maw runs feel silky-smooth.
+ * Abyssal Shard crystals gently magnetize within 132px so fast Maw runs feel crisp without vacuuming the screen.
  */
 export function updateLootDrops(
   world: EngineWorldState,
@@ -462,9 +462,9 @@ export function updateLootDrops(
   const pickupR2 = pickupRadius * pickupRadius;
   const magnetRadius = 130 * radiusMult;
   const magnetR2 = magnetRadius * magnetRadius;
-  const shardPickupRadius = 60 * radiusMult;
+  const shardPickupRadius = 48 * radiusMult;
   const shardPickupR2 = shardPickupRadius * shardPickupRadius;
-  const shardMagnetRadius = 165 * radiusMult;
+  const shardMagnetRadius = 132 * radiusMult;
   const shardMagnetR2 = shardMagnetRadius * shardMagnetRadius;
 
   for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {

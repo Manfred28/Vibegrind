@@ -454,11 +454,17 @@ function evaluateNodeSingleTarget(
   const totalDirectEvents = directHits * glaiveReachEff * (1 + glaiveReturnHits);
   // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
   // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
+  // Magneto-Snare is hard-capped at 6 active vortices live, so high-cadence vortex spawning culls
+  // older zones early and bounds each zone's effective trigger/pulse lifetime to `6 / spawnRate`.
+  const vortexSpawnRateSt =
+    node.vortexRadius > 0 && node.vortexDuration > 0
+      ? Math.max(0.01, directHits * parentProcScale * cyclesPerSec)
+      : 0;
   const zoneDurationSt =
     node.zoneRadius > 0 && node.zoneDuration > 0
       ? node.zoneDuration
       : node.vortexRadius > 0 && node.vortexDuration > 0
-        ? node.vortexDuration
+        ? Math.min(node.vortexDuration, 6 / vortexSpawnRateSt)
         : 0;
   const zoneIcdSt = Math.max(0.25, node.zoneTriggerIcdSec ?? 0.45);
   const zoneHitProcsSt =
@@ -861,11 +867,15 @@ function evaluateNodeSwarm(
     node.projectileType === 'siren' ||
     node.drillDuration > 0;
   const hitEvents = contactedRounds * glaiveSwarmReachEff * pierceTargets * (1 + glaiveReturnFactor);
+  const vortexSpawnRateSw =
+    node.vortexRadius > 0 && node.vortexDuration > 0
+      ? Math.max(0.01, node.count * contact * parentProcScale * cyclesPerSec)
+      : 0;
   const zoneDurationSw =
     node.zoneRadius > 0 && node.zoneDuration > 0
       ? node.zoneDuration
       : node.vortexRadius > 0 && node.vortexDuration > 0
-        ? node.vortexDuration
+        ? Math.min(node.vortexDuration, 6 / vortexSpawnRateSw)
         : 0;
   const zoneIcdSw = Math.max(0.25, node.zoneTriggerIcdSec ?? 0.45);
   const zoneHitProcsSw =

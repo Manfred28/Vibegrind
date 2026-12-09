@@ -1,21 +1,21 @@
 ---
 name: winghound-balance-testing
 description: Codifies Winghound's core gameplay values, progression curve targets, headless simulator & browser-agent constraints, loot/event guardrails, and static + live balance failure modes. Use whenever running balance tests, auditing progression/loot curves, tuning weapons/modules/defenses/enemies, or adding new combat content.
-skill_version: 1.6.0
-last_revised_game_version: 1.8.0
+skill_version: 1.7.0
+last_revised_game_version: 1.16.0
 revision_staleness_threshold: 3
-last_revised_date: 2026-12-03
-min_valid_telemetry_version: 1.8.0
-last_telemetry_audit_version: none
-last_telemetry_audit_date: none
+last_revised_date: 2026-12-09
+min_valid_telemetry_version: 1.16.0
+last_telemetry_audit_version: 1.15.0
+last_telemetry_audit_date: 2026-12-09
 ---
 
 # Winghound Balance Testing & Playtest Evaluation Skill
 
-> **Skill Version**: `1.6.0`  
-> **Last Revised at Game Balance Version**: `1.8.0` (`2026-12-03`)  
-> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.8.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
-> **Last Audited Live Telemetry**: `none` (`last_telemetry_audit_version` / `last_telemetry_audit_date`)  
+> **Skill Version**: `1.7.0`  
+> **Last Revised at Game Balance Version**: `1.16.0` (`2026-12-09`)  
+> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.16.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
+> **Last Audited Live Telemetry**: `1.15.0` (`2026-12-09`)  
 > **Mechanical Decision Log**: `docs/decisions/README.md`  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)
 
@@ -71,8 +71,11 @@ Calibrate enemy scaling, wave density, and representative per-Act B-tier kits (`
 * **Act 4 (`4-1` → `4-4` The Ashen Sanctum · Boss Lord Purr-dition · Area Lv 31, 34, 37, 40):**
   * **Target Feel**: Charred gothic cathedral ruins patrolled by Brimstone Demon-Cats (`hell_imp` / Rakan-hiss, `hell_gargoyle` / The Scratcher, `hell_warlock` / Arch-Tabby Mal-feline, `boss_purrdition` / Lord Purr-dition) with Crimson Lightning Hose sweeps, Bone-Cage exit-gate seals, and full-catalog endgame combos (`Soul-Shard Lance`, `On Bounce`, `Gyro-Glaive`, `Magneto-Snare`, `Splitting Fork`, `6-Way Nova`, `Crimson Soul-Shard` relic).
   * **Verification**: `ilvl1_carry` fails decisively (`0%` clears). `undergeared_minus1` (Act 3 `iLvl 25` gear) faces steep pressure and should struggle/fail on `4-4` Purr-dition (`Lv 40`). `act_matched_b` (`iLvl 35`, 6-slot chassis, 7 cubes, 1 earned Relic) clears Act 4 reliably with tangible boss tension (`minHP ~20–75%`).
-* **Act 5+ / Deep Escalation (`Lv 41+` · 4-Biome Cycle `Mk.2`/`Mk.3`):**
-  * **Target Feel**: Cycles all 4 unique biomes (`(act - 1) % 4`) with `Mk.2`/`Mk.3` prestige tags; demands full catalog theorycrafting, synergized Power Cube grids, high-slot chains, and earned Boss Relics (`1` Relic realistic by Act 4–5, `2` by Act 6+). Unmitigated hulls are 1-shot by heavies.
+* **The Endless Dark (`D-1` → `D-50` · Area Lv 41–90 · 5 Waves + T2 Bosses / Arch-Baroness Nyx Forms I–V):**
+  * **Target Feel**: 5-wave endgame ladder (`1.52×/10Lv` HP, `1.21×/10Lv` Dmg/Acc, `1.172×/10Lv` iLvl). T2 Void-Touched Act Bosses anchor Lv 5 milestones (`D-5, D-15, D-25, D-35, D-45`) and Arch-Baroness Nyx anchors Lv 10 milestones (`D-10..D-50`).
+  * **Verification**: Calibrated B-tier presets (`buildDevBTierKitForDarkDepth`, `0.95×–1.45×` target) clear `D-1..D-50` reliably (`4/5–5/5` seeds, `~135–155s` in Deep ED) with genuine hull tension; S-tier rigs land `~1.8×–2.4×` B-tier DPS early and never steamroll 15+ depths unupgraded. Verify via `npm run playtest:deep` and `--mode=endless-audit`.
+* **The Final Maw (`M-1+` · Area Lv 91+ · Continuous Descent & Leviathan-Cat Charybdis every 5 depths):**
+  * **Target Feel**: Continuous Shard-farming & chase-blueprint descent (`M-5, M-10, M-15…` solo Charybdis). Specialized Maw chassis (`compact_powerhouse`, `thermal_igniter`, `blast_broadhead`, `heavy_ten_bore`) sit `~1.10×–1.45×` above standard 9-slot Endless weapons in their specialty lane (`MDR-0002`); 4×4 Defense Bay refits strictly obey `<100%` PoE caps.
 
 ---
 
@@ -181,3 +184,4 @@ Evaluate results against §§2–6, fix any anomalies or spec drift, lock in a n
 | `1.4.0` | `1.7.2` | `2026-12-02` | Added 60Hz Projectile Parity & Model-vs-Reality Drift Arena (`npm run playtest:parity`), granular per-projectile/trigger-depth/damage-category/incoming-hazard telemetry with `DPS_MODEL_DRIFT` flag, stage-scaled `buildDevBTierKitForAct(act, stageIndex)` presets, Wave 2 non-boss telegraph staggering, and fixed live Magneto-Snare multi-vortex tick-rate & Flak proximity-shrapnel boss shotgun bugs surfaced by parity testing. |
 | `1.5.0` | `1.7.2` | `2026-12-03` | Added Live Human Telemetry Watermark (`last_telemetry_audit_version` / `last_telemetry_audit_date`), hard legacy log cutoff (`min_valid_telemetry_version` synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts` to block exporting obsolete pre-patch logs), and Desktop vs. Touch/Mobile audience segmentation rules (§4.3). |
 | `1.6.0` | `1.8.0` | `2026-12-03` | Added Gilded Baron Bazaar & exponential Brass Scrip salvage economy (`2.0×/10 iLvls`), Act 2+ Baron escalation & killability tune (`520` base HP), trimmed global weapon drop rates (`WEAPON_DROUGHT_LIMIT=9`), 50% Bazaar Weapon slot (strictly `iLvl <= areaLevel`) + next-Act Special Deal non-weapons (`[actMax+1, actMax+4]`), and locked in Assertion 45 regression coverage. |
+| `1.7.0` | `1.16.0` | `2026-12-09` | Self-audit refresh for Endless Dark (`D-1..D-50`, `MDR-0003`), Final Maw (`M-1+`, `MDR-0002`), and 40-stage `v1.15.0` human telemetry audit: rebalanced Defense Cube pillars (`baseArmor 52→68`, `baseEvasion 52→72`, `baseShield 28→24`, `capacitor_link` ES rate `+12%→+8%`) keeping Balanced grids flat while restoring Hull+Armor & Evasion viability; capped `VTX` zone trigger/pulse lifetime by the live 6-vortex pool limit in `balanceAnalyzer.ts`; bumped `BALANCE_VERSION` & `MIN_VALID_TELEMETRY_VERSION` to `1.16.0`. |
