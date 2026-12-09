@@ -38,6 +38,7 @@ function loadSavedProgress(): SavedProgress {
     telemetryEnabled: true,
     radioChatterEnabled: true,
     experimentalOrdnance: false,
+    showExtraDetails: false,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -66,6 +67,7 @@ function loadSavedProgress(): SavedProgress {
           ? parsed.radioChatterEnabled
           : true,
       experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
+      showExtraDetails: Boolean(parsed.showExtraDetails),
     };
   } catch {
     return defaults;
@@ -389,6 +391,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleExtraDetails = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, showExtraDetails: !prev.showExtraDetails };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   return {
     saved,
     visualSettings,
@@ -410,5 +420,6 @@ export function useSavedProgress() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExtraDetails,
   };
 }

@@ -26,6 +26,8 @@ interface EndModalProps {
   onToggleMusicMute: () => void;
   radioChatterEnabled: boolean;
   onToggleRadioChatter: () => void;
+  showExtraDetails?: boolean;
+  onToggleExtraDetails?: () => void;
   onResume: () => void;
   onReturnMap: () => void;
   onReturnTitle: () => void;
@@ -51,6 +53,8 @@ export function EndModal({
   onToggleMusicMute,
   radioChatterEnabled,
   onToggleRadioChatter,
+  showExtraDetails = false,
+  onToggleExtraDetails,
   onResume,
   onReturnMap,
   onReturnTitle,
@@ -256,9 +260,11 @@ export function EndModal({
             <div className="text-sm font-mono-tabular font-semibold text-rose-300">
               {totalTaken.toLocaleString()}
             </div>
-            <div className="text-[10px] font-mono-tabular text-[#64748B]">
-              {hullTaken}H · {shieldTaken}ES · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
-            </div>
+            {showExtraDetails && (
+              <div className="text-[10px] font-mono-tabular text-[#64748B]">
+                {hullTaken}H · {shieldTaken} Shield · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
+              </div>
+            )}
           </div>
         </div>
 
@@ -367,6 +373,39 @@ export function EndModal({
               />
             </button>
           </div>
+
+          {onToggleExtraDetails && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#F4EFE6]">
+                  Extra Stat Details
+                </div>
+                <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+                  Show exact DPS, volley math &amp; detailed combat readouts
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showExtraDetails}
+                aria-label="Toggle extra stat details"
+                onClick={onToggleExtraDetails}
+                className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+                  showExtraDetails
+                    ? 'bg-emerald-500/35 border-emerald-400/80'
+                    : 'bg-[#1D2432] border-[#384357]'
+                }`}
+              >
+                <span
+                  className={`inline-block w-4 h-4 rounded-full transition-transform ${
+                    showExtraDetails
+                      ? 'translate-x-5 bg-emerald-300'
+                      : 'translate-x-1 bg-[#9AA5B8]'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           <VisualClarityControls
             settings={visualSettings}

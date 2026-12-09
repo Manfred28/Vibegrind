@@ -938,4 +938,5 @@ export interface SavedProgress {
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
   experimentalOrdnance: boolean;
+  showExtraDetails: boolean;
 }

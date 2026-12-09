@@ -215,7 +215,7 @@ export function PowerCubeMatrix({
               <strong className="text-[#FDE047] font-semibold">
                 How Synergies Work:
               </strong>{' '}
-              Place cubes beside matching orthogonal neighbors (↑ ↓ ← →) or in their listed bay (e.g. Center or Corner) to ignite golden synergies for{' '}
+              Place cubes beside matching neighbors (↑ ↓ ← →) or in their favored bay (like Center or Corner) to ignite golden synergies for{' '}
               <strong className="text-emerald-300 font-mono-tabular">+32%–45% bonus stats</strong>{' '}
               &amp; extra perks.{' '}
               <span className="text-[#C8B99F]">

@@ -89,6 +89,7 @@ export default function App() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExtraDetails,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
@@ -706,6 +707,7 @@ export default function App() {
             musicMuted={saved.musicMuted}
             autoAimEnabled={saved.autoAimEnabled}
             radioChatterEnabled={saved.radioChatterEnabled}
+            showExtraDetails={saved.showExtraDetails}
             sortieMode={run.sortieMode}
             visualSettings={visualSettings}
             showBulletVisibilityTip={showBulletVisibilityTip}
@@ -714,6 +716,7 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             onToggleAutoAim={toggleAutoAim}
             onToggleRadioChatter={toggleRadioChatter}
+            onToggleExtraDetails={toggleExtraDetails}
             onChangeSortieMode={run.setSortieMode}
             onToggleProjectileOutlines={toggleProjectileOutlines}
             onChangePlayerOpacity={changePlayerOpacity}
@@ -759,6 +762,7 @@ export default function App() {
           onSandboxRestart={run.restartSandboxBoss}
           onContinueMawDeeper={run.continueMawAfterBoss}
           onExtractFromMaw={run.extractFromMaw}
+          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -785,6 +789,7 @@ export default function App() {
           onBulkScrap={loadout.bulkScrapSpare}
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
+          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -854,6 +859,7 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -892,6 +898,8 @@ export default function App() {
           onToggleMusicMute={toggleMusicMute}
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
+          showExtraDetails={saved.showExtraDetails}
+          onToggleExtraDetails={toggleExtraDetails}
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
@@ -920,6 +928,8 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             radioChatterEnabled={saved.radioChatterEnabled}
             onToggleRadioChatter={toggleRadioChatter}
+            showExtraDetails={saved.showExtraDetails}
+            onToggleExtraDetails={toggleExtraDetails}
             onResume={run.openCampaignMap}
             onReturnMap={run.openCampaignMap}
             onReturnTitle={run.returnTitle}

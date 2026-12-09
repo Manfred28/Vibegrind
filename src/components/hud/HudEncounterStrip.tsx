@@ -22,6 +22,7 @@ export interface HudEncounterStripProps {
   onSkipDefenseTutorial?: () => void;
   onDismissArmorTutorial?: () => void;
   onDismissBulletVisibilityTip?: () => void;
+  showExtraDetails?: boolean;
 }
 
 export function HudEncounterStrip({
@@ -42,6 +43,7 @@ export function HudEncounterStrip({
   onSkipDefenseTutorial,
   onDismissArmorTutorial,
   onDismissBulletVisibilityTip,
+  showExtraDetails = false,
 }: HudEncounterStripProps) {
   const activeBosses =
     hud.bosses && hud.bosses.length > 0
@@ -81,7 +83,9 @@ export function HudEncounterStrip({
                 )}
                 {!boss.invulnerable && boss.staggered && (
                   <span className="text-amber-200 font-bold">
-                    STAGGERED +{boss.staggerBonusPct ?? 35}% DMG ·
+                    {showExtraDetails
+                      ? `STAGGERED +${boss.staggerBonusPct ?? 35}% DMG ·`
+                      : 'STAGGERED ·'}
                   </span>
                 )}
                 {hasIntactArmor && (
@@ -91,12 +95,12 @@ export function HudEncounterStrip({
                 )}
                 {boss.armorBroken && (
                   <span className="text-amber-300 font-semibold">
-                    ARMOR BROKEN +25% ·
+                    {showExtraDetails ? 'ARMOR BROKEN +25% ·' : 'ARMOR BROKEN ·'}
                   </span>
                 )}
                 <span className={boss.isMiniboss ? 'text-amber-300' : 'text-rose-300'}>
                   Lv {boss.level}
-                  {!boss.isMiniboss ? ` · P${boss.phase}/3` : ''} ·{' '}
+                  {showExtraDetails && !boss.isMiniboss ? ` · P${boss.phase}/3` : ''} ·{' '}
                   {Math.ceil((boss.hp / boss.maxHp) * 100)}%
                 </span>
               </span>
@@ -146,10 +150,17 @@ export function HudEncounterStrip({
                     {boss.name}
                   </span>
                   <span className="font-mono-tabular text-purple-200 shrink-0">
-                    {boss.invulnerable ? 'INVULN · ' : boss.staggered ? 'STAGGER +35% · ' : ''}
+                    {boss.invulnerable
+                      ? 'INVULN · '
+                      : boss.staggered
+                        ? showExtraDetails
+                          ? 'STAGGER +35% · '
+                          : 'STAGGER · '
+                        : ''}
                     {hasIntactArmor ? `ARM ${Math.ceil(armorPct)}% · ` : ''}
                     {boss.armorBroken ? 'BROKEN · ' : ''}
-                    P{boss.phase}/3 · {Math.ceil((boss.hp / boss.maxHp) * 100)}%
+                    {showExtraDetails ? `P${boss.phase}/3 · ` : ''}
+                    {Math.ceil((boss.hp / boss.maxHp) * 100)}%
                   </span>
                 </div>
                 {hasIntactArmor && (
@@ -217,7 +228,8 @@ export function HudEncounterStrip({
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
               <span className="truncate">{hud.bountyInfo.mutatorShortRule}</span>
               <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
-                {hud.bountyInfo.scaledAttackLevel !== undefined &&
+                {showExtraDetails &&
+                hud.bountyInfo.scaledAttackLevel !== undefined &&
                 hud.bountyInfo.scaledAttackLevel !== hud.bountyInfo.scaledLevel
                   ? `HP Lv ${hud.bountyInfo.scaledLevel} · Atk Lv ${hud.bountyInfo.scaledAttackLevel}`
                   : `Lv ${hud.bountyInfo.scaledLevel}`}

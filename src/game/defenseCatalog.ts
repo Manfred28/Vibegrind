@@ -563,7 +563,7 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'CORE',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: '+18% Armor & Max Hull · Heavy hit: 140px slag wave (16s CD)',
+    summary: '+18% Armor & Max Hull · Heavy hits unleash a slag wave',
   },
   crimson_soul_shard: {
     relicId: 'crimson_soul_shard',

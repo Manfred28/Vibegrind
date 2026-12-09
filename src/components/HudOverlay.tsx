@@ -53,6 +53,7 @@ interface HudOverlayProps {
   onSandboxRestart?: () => void;
   onContinueMawDeeper?: () => void;
   onExtractFromMaw?: () => void;
+  showExtraDetails?: boolean;
 }
 
 export function HudOverlay({
@@ -88,6 +89,7 @@ export function HudOverlay({
   onSandboxRestart,
   onContinueMawDeeper,
   onExtractFromMaw,
+  showExtraDetails = false,
 }: HudOverlayProps) {
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
@@ -190,6 +192,7 @@ export function HudOverlay({
     onSkipDefenseTutorial,
     onDismissArmorTutorial,
     onDismissBulletVisibilityTip,
+    showExtraDetails,
   };
 
   return (
@@ -207,7 +210,7 @@ export function HudOverlay({
                   : `${hud.stageLabel.split(' ')[0]} · Lv${hud.waveEnemyLevel}`}
               </span>
               <span className="text-[#CBD5E1] shrink-0" title="Current wave and enemies remaining">
-                W{hud.wave}/{hud.totalWaves} ·{' '}
+                Wave {hud.wave}/{hud.totalWaves} ·{' '}
                 <strong className="text-[#F4EFE6] font-semibold">
                   {hud.enemiesRemaining} left
                 </strong>
@@ -226,7 +229,7 @@ export function HudOverlay({
               </div>
             )}
 
-            {/* Inline Energy Shield Bar (when Max ES > 0) */}
+            {/* Inline Energy Shield Bar (when Max Shield > 0) */}
             {hud.maxShield > 0 && (
               <div className="relative w-full h-3.5 rounded-xs bg-[#132133]/85 overflow-hidden mb-1">
                 <div
@@ -239,7 +242,7 @@ export function HudOverlay({
                 />
                 <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9.5px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                   <span className="text-sky-100">
-                    ES{hud.shieldRecharging ? ' ↑' : ''}
+                    SHIELD{hud.shieldRecharging ? ' ↑' : ''}
                   </span>
                   <span className="text-[#F8FAFC]">
                     {hud.shield}/{hud.maxShield}
@@ -268,13 +271,13 @@ export function HudOverlay({
               </div>
             </div>
 
-            {/* Micro Footer: ARM / EVA / Cooldowns + Score on 1 compact line */}
+            {/* Micro Footer: Stage Name (or ARM / EVA when Extra Details is ON) + Cooldowns + Score */}
             <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-mono-tabular leading-none">
               <div className="flex items-center gap-1.5 truncate text-[#9AA5B8]">
-                {hud.armor > 0 && (
+                {showExtraDetails && hud.armor > 0 && (
                   <span className="text-amber-300">A {hud.armorLightMitPct}%</span>
                 )}
-                {hud.evasion > 0 && (
+                {showExtraDetails && hud.evasion > 0 && (
                   <span className="text-emerald-300">E {hud.evadePct}%</span>
                 )}
                 {hud.hasAegisFuse && (
@@ -292,7 +295,7 @@ export function HudOverlay({
                     {hud.coreMantleCooldownSec <= 0 ? 'COR' : `C${Math.ceil(hud.coreMantleCooldownSec)}`}
                   </span>
                 )}
-                {hud.armor === 0 && hud.evasion === 0 && (
+                {(!showExtraDetails || (hud.armor === 0 && hud.evasion === 0)) && (
                   <span className="truncate">{hud.stageLabel.split(' ').slice(1).join(' ')}</span>
                 )}
               </div>
@@ -421,6 +424,7 @@ export function HudOverlay({
             openSlots={openSlots}
             castPlan={castPlan}
             autoAimEnabled={autoAimEnabled}
+            showExtraDetails={showExtraDetails}
           />
         </div>
 
@@ -526,6 +530,7 @@ export function HudOverlay({
               openSlots={openSlots}
               castPlan={castPlan}
               autoAimEnabled={autoAimEnabled}
+              showExtraDetails={showExtraDetails}
             />
           </div>
 

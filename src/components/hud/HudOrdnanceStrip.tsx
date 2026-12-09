@@ -16,6 +16,7 @@ export interface HudOrdnanceStripProps {
   openSlots: Record<number, ModuleItem | null>;
   castPlan: CastPlan;
   autoAimEnabled: boolean;
+  showExtraDetails?: boolean;
 }
 
 export function HudOrdnanceStrip({
@@ -24,6 +25,7 @@ export function HudOrdnanceStrip({
   openSlots,
   castPlan,
   autoAimEnabled,
+  showExtraDetails = false,
 }: HudOrdnanceStripProps) {
   const weaponMeta = RARITY_META[weapon.rarity];
 
@@ -38,10 +40,14 @@ export function HudOrdnanceStrip({
               {weapon.name}
             </span>
             <ItemLevelBadge level={weapon.itemLevel} size="xs" />
-            <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
-            <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
-              {(1 / castPlan.fireInterval).toFixed(1)}/s
-            </span>
+            {showExtraDetails && (
+              <>
+                <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
+                <span className="text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
+                  {(1 / castPlan.fireInterval).toFixed(1)}/s
+                </span>
+              </>
+            )}
           </div>
           <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular text-[#9AA5B8] shrink-0">
             {hud.webSlowed && (
@@ -53,11 +59,13 @@ export function HudOrdnanceStrip({
             {hud.focusActive && (
               <span className="text-sky-300 font-semibold">FOCUS</span>
             )}
-            <span>
-              {hud.activePlayerBullets}{' '}
-              {hud.activePlayerBullets === 1 ? 'shot' : 'shots'}
-            </span>
-            {hud.overchargeEvents > 0 && (
+            {showExtraDetails && (
+              <span>
+                {hud.activePlayerBullets}{' '}
+                {hud.activePlayerBullets === 1 ? 'shot' : 'shots'}
+              </span>
+            )}
+            {showExtraDetails && hud.overchargeEvents > 0 && (
               <span className="text-emerald-300">OC×{hud.overchargeEvents}</span>
             )}
           </div>

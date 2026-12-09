@@ -54,6 +54,7 @@ interface DefenseBayProps {
   onQuickEquipRelic: (relicId: string) => void;
   showDefenseTutorial?: boolean;
   onTutorialStepChange?: (hasSelectedCube: boolean) => void;
+  showExtraDetails?: boolean;
 }
 
 export function DefenseBay({
@@ -70,6 +71,7 @@ export function DefenseBay({
   onScrapCube,
   showDefenseTutorial = false,
   onTutorialStepChange,
+  showExtraDetails = false,
 }: DefenseBayProps) {
   const [cargoTab, setCargoTab] = useState<DefenseCargoTab>('all');
   const [selectedCell, setSelectedCell] = useState<number | null>(null);
@@ -271,6 +273,7 @@ export function DefenseBay({
             profile={profile}
             areaLevel={areaLevel}
             inspectedLine={inspectedLine}
+            showExtraDetails={showExtraDetails}
           />
         }
       />
