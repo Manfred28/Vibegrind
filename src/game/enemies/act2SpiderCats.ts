@@ -735,8 +735,10 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.7
         ? e.x + e.vx * dt
         : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker && e.stateTimer <= 0.7
-      ? e.y + e.vy * dt
+    e.y = isFlanker
+      ? e.stateTimer <= 0.7
+        ? e.y + e.vy * dt
+        : Math.max(46, Math.min(WORLD_H - 48, e.y + e.vy * dt))
       : Math.max(46, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
     return 'keep';
   },

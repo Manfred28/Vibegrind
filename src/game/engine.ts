@@ -1888,8 +1888,7 @@ export class WinghoundEngine {
           w.wave += 1;
           this.setupWave(w.wave);
         } else if (w.isFinalMawRun && !w.isSandboxRun && !isMawBossDepth(w.mawDepth)) {
-          // Seamless endless depth advance between non-boss Maw depths (auto-banks floor shards!)
-          this.bankFloorShards();
+          // Seamless endless depth advance between non-boss Maw depths (floor shards stay on screen to scoop!)
           const clearedDepth = w.mawDepth;
           this.callbacks.onMawDepthCleared?.({
             depth: clearedDepth,

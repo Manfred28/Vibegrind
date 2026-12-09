@@ -139,15 +139,27 @@ export function OrdnanceChainBench({
     <section className="space-y-2.5">
       {/* Inspection Preview Banner */}
       {isInspectingPreview && (
-        <div className="px-3.5 py-2 rounded-xl bg-[#1E1A14]/95 border border-[#D4A048]/65 shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        <div
+          className={`px-3.5 py-2 rounded-xl border shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2.5 text-xs ${
+            canEquipInspected
+              ? 'bg-[#1E1A14]/95 border-[#D4A048]/65'
+              : 'bg-[#261712]/95 border-amber-400/60'
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <Eye className="w-4 h-4 text-[#F5C563] shrink-0" />
+            {canEquipInspected ? (
+              <Eye className="w-4 h-4 text-[#F5C563] shrink-0" />
+            ) : (
+              <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+            )}
             <span className="font-semibold text-[#FAF2E2]">
               Previewing {equippedWeapon.name}
             </span>
             <span className="text-[#CFC4B0]">
-              Mounted weapon unchanged until equipped.
-              {previewOverflowCount > 0 && (
+              {canEquipInspected
+                ? 'Mounted weapon unchanged until equipped.'
+                : 'Weapon setup is locked during this sortie — inspect-only (cannot swap weapons).'}
+              {canEquipInspected && previewOverflowCount > 0 && (
                 <strong className="text-amber-300 ml-1">
                   {previewOverflowCount} slotted module
                   {previewOverflowCount === 1 ? '' : 's'} would move to cargo.
@@ -156,7 +168,7 @@ export function OrdnanceChainBench({
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {canEquipInspected && onEquipInspectedWeapon && (
+            {canEquipInspected && onEquipInspectedWeapon ? (
               <button
                 type="button"
                 onClick={onEquipInspectedWeapon}
@@ -164,6 +176,14 @@ export function OrdnanceChainBench({
               >
                 Mount Weapon
               </button>
+            ) : (
+              <span
+                title="Weapon swapping is locked until this sortie finishes"
+                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1A120E]/90 border border-amber-500/45 text-[11px] font-mono-tabular font-semibold text-amber-300 whitespace-nowrap"
+              >
+                <Lock className="w-3 h-3 shrink-0" />
+                <span>Swap Locked</span>
+              </span>
             )}
             {onCancelInspect && (
               <button
