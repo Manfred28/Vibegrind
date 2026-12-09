@@ -468,7 +468,7 @@ export function DescentMapCanvas({
         {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
         <div
           ref={scrollViewportRef}
-          className="relative w-full max-h-[46vh] min-h-[260px] sm:max-h-[620px] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
+          className="relative w-full max-h-[46vh] min-h-[260px] sm:max-h-[min(620px,calc(100dvh-216px))] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
         >
           {/* ================= TOP: ILLUSTRATED 4:3 CAMPAIGN CHART (ACTS 1–4) ================= */}
           <div
@@ -1063,7 +1063,7 @@ export function DescentMapCanvas({
                           onMouseLeave={() =>
                             setHoveredStageId((cur) => (cur === stage.id ? null : cur))
                           }
-                          className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2.5 sm:py-1.5 sm:w-[130px] md:w-[144px] ${
+                          className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2 sm:py-1.5 sm:w-[148px] md:w-[162px] ${
                             stageBounty
                               ? stageBounty.variant === 'double_boss'
                                 ? `bg-[#1F102B]/96 border-purple-400 ${
@@ -1150,7 +1150,10 @@ export function DescentMapCanvas({
                             )}
                           </div>
 
-                          <div className="hidden sm:block mt-1 font-display text-[11px] md:text-xs font-bold text-[#F7F1E5] leading-tight truncate">
+                          <div
+                            title={stage.name}
+                            className="hidden sm:block mt-1 font-display text-[11px] md:text-[11.5px] font-bold text-[#F7F1E5] leading-tight whitespace-normal"
+                          >
                             {stage.name}
                           </div>
 
@@ -2042,8 +2045,10 @@ export function DescentMapCanvas({
             </div>
           )}
 
-          {/* Generous bottom scroll clearance so the lowest/next frontier stage & its inline Start button stay comfortably visible on desktop and mobile */}
-          <div aria-hidden="true" className="h-28 sm:h-36 bg-[#050712]" />
+          {/* Modest bottom scroll clearance only when Endless Dark nodes are unlocked */}
+          {darkUnlocked && (
+            <div aria-hidden="true" className="h-12 sm:h-14 bg-[#050712]" />
+          )}
         </div>
 
         {/* PINNED SELECTED-STAGE BRIEFING & LOADOUT BAR */}
