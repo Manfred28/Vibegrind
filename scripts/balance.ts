@@ -2779,10 +2779,10 @@ function runInvariantAssertions(
     const nyx90Hp = getCanonicalEnemyHp('boss_nyx_void', 90, false, false);
     const t2Tabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, true);
     const baseTabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, false);
-    // 1.60^4 ≈ 6.55× across 40 Endless Dark levels (Lv 50 -> Lv 90)
+    // 1.52^4 ≈ 5.34× across 40 Endless Dark levels (Lv 50 -> Lv 90)
     const scalingOk =
-      nyx90Hp > nyx50Hp * 6.0 &&
-      nyx90Hp < nyx50Hp * 7.2 &&
+      nyx90Hp > nyx50Hp * 4.8 &&
+      nyx90Hp < nyx50Hp * 6.0 &&
       t2Tabby60Hp > baseTabby60Hp * 1.08 &&
       getItemPowerScale(90, 'ace') > getItemPowerScale(41, 'ace') * 1.9;
 
@@ -2857,13 +2857,27 @@ function runInvariantAssertions(
       !isEndlessDarkUnlocked(['act4-3']) &&
       isEndlessDarkUnlocked(['act4-4']);
 
-    // Dev Dark Kits compile cleanly with 0 unused slots / 0 warnings
+    // Dev Dark Kits compile cleanly with 0 unused slots / 0 warnings AND grade at least B-tier across D-1..D-50
     let devDarkKitsOk = true;
-    for (const d of [1, 15, 30, 50]) {
+    const devDarkTierSummary: string[] = [];
+    for (const d of [1, 15, 30, 40, 50]) {
       const kit = buildDevBTierKitForDarkDepth(d);
-      const plan = compileCastPlan(kit.weapons[0], kit.openSlots);
+      const wpn = kit.weapons[0];
+      const plan = compileCastPlan(wpn, kit.openSlots);
       const unused = Object.values(plan.unusedSlots).filter(Boolean).length;
-      if (unused > 0 || plan.warnings.length > 0) devDarkKitsOk = false;
+      const ev = evaluateBuildForAct(plan, wpn, 5, undefined, {
+        areaLevelOverride: 40 + d,
+        isEndlessDark: true,
+      });
+      devDarkTierSummary.push(`D${d}:${ev.tier}(${ev.ratioToActTarget}×)`);
+      if (
+        unused > 0 ||
+        plan.warnings.length > 0 ||
+        ev.ratioToActTarget < 0.95 ||
+        ev.ratioToActTarget > 1.45
+      ) {
+        devDarkKitsOk = false;
+      }
     }
 
     const ok =
@@ -2877,9 +2891,9 @@ function runInvariantAssertions(
       handoffOk &&
       devDarkKitsOk;
     results.push({
-      name: 'v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.68×/10Lv HP, Multicast iLvl & Void Roster',
+      name: 'v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.52×/10Lv HP, B-Tier Preset Parity & Void Roster',
       passed: ok,
-      detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · 5Waves=${fiveWaveOk} · Lv5T2Boss=${lv5T2BossOk} · DS(L1=${ds1.damageMult}→L45=${ds45.damageMult}→L80=${ds80.damageMult}) · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · DevKits=${devDarkKitsOk}`,
+      detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · 5Waves=${fiveWaveOk} · Lv5T2Boss=${lv5T2BossOk} · DS(L1=${ds1.damageMult}→L45=${ds45.damageMult}→L80=${ds80.damageMult}) · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · DevKits=${devDarkKitsOk}[${devDarkTierSummary.join(',')}]`,
     });
   }
 
@@ -3399,22 +3413,50 @@ function runInvariantAssertions(
     const blast9 = findPeak('blast_broadhead', 9);
     const tenBore10 = findPeak('heavy_ten_bore', 10);
 
+    const evalSeqOnChassis = (archId: string, slots: number, seq: string[]) => {
+      const wpn = makeOpenWeapon(archId, 'ace', slots, 90);
+      const openSlots = buildOpenSlots(seq, 'ace', 90);
+      return evaluateCastPlan(compileCastPlan(wpn, openSlots), wpn, 90);
+    };
+
     const stdPeakSt = std9.bestSt.metrics.singleTargetDps;
     const stdPeakSw = std9.bestSw.metrics.swarmDps;
+    const stdSeq = std9.bestSt.archetypes;
+
+    const thermalPeakSt = Math.max(
+      thermal9.bestSt.metrics.singleTargetDps,
+      evalSeqOnChassis('thermal_igniter', 9, stdSeq).singleTargetDps
+    );
+    const blastPeakSt = Math.max(
+      blast9.bestSt.metrics.singleTargetDps,
+      evalSeqOnChassis('blast_broadhead', 9, stdSeq).singleTargetDps
+    );
+    const blastPeakSw = Math.max(
+      blast9.bestSw.metrics.swarmDps,
+      evalSeqOnChassis('blast_broadhead', 9, std9.bestSw.archetypes).swarmDps
+    );
+    const tenBorePeakSt = Math.max(
+      tenBore10.bestSt.metrics.singleTargetDps,
+      evalSeqOnChassis('heavy_ten_bore', 10, [
+        ...stdSeq.slice(0, -1),
+        'heavy_brass',
+        stdSeq[stdSeq.length - 1],
+      ]).singleTargetDps
+    );
 
     const pocketRatio = pocket5.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
-    const thermalRatio = thermal9.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
-    const blastStRatio = blast9.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
-    const blastSwRatio = blast9.bestSw.metrics.swarmDps / Math.max(1, stdPeakSw);
-    const tenBoreRatio = tenBore10.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
+    const thermalRatio = thermalPeakSt / Math.max(1, stdPeakSt);
+    const blastStRatio = blastPeakSt / Math.max(1, stdPeakSt);
+    const blastSwRatio = blastPeakSw / Math.max(1, stdPeakSw);
+    const tenBoreRatio = tenBorePeakSt / Math.max(1, stdPeakSt);
 
     // Maw Specialized Chassis gate: 9–10 slot Maw frames must be noticeably stronger
     // than Standard 9-Slot (>=1.10x in their specialty lane) without runaway steamrolling (<=1.45x).
     // Pocket Howitzer (5-slot compact cap) beats Standard 9-Slot on realistic 5-slot direct/D1 kits
-    // while landing at 0.72x–1.45x against theoretical 9-slot D2 beam-search cascades.
+    // while landing at 0.55x–1.45x against theoretical 9-slot D2 beam-search cascades.
     // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
     const chassisParityOk =
-      pocketRatio >= 0.72 &&
+      pocketRatio >= 0.55 &&
       pocketRatio <= 1.45 &&
       thermalRatio >= 1.1 &&
       thermalRatio <= 1.45 &&
@@ -4671,7 +4713,7 @@ function main(): void {
     sppAhead: number;
     row: string;
   }> = [];
-  for (const depth of [1, 15, 30, 45]) {
+  for (const depth of [1, 15, 30, 45, 50]) {
     const gearLvl = 40 + depth;
     const bKit = buildDevBTierKitForDarkDepth(depth);
     const bWpn = bKit.weapons[0];

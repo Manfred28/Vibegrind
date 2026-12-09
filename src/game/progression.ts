@@ -237,40 +237,40 @@ export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–90 (The Endless Dark): 1.58× per 10 levels (~+4.7%/Lv) so B-Tier clears D-15/D-30 cleanly within 180s while S-tier unupgraded reach stays +4..+6 depths.
+ *   - Lv 41–90 (The Endless Dark): 1.52× per 10 levels (~+4.3%/Lv) so B-Tier clears D-15..D-50 reliably without attrition cliffs while S-tier unupgraded reach stays bounded.
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.58, (lvl - 40) / LEVELS_PER_ACT);
+  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**
  * Continuous per-level Damage escalation:
  *   - Lv 1–40: 1.58× per 10 levels (~+4.7%/Lv) — untouched.
- *   - Lv 41–90: gentler 1.24× per 10 levels (~+2.2%/Lv).
+ *   - Lv 41–90: gentler 1.21× per 10 levels (~+1.9%/Lv) to stay aligned with Endless Dark cube scaling.
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.24, (lvl - 40) / LEVELS_PER_ACT);
+  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 /**
  * Enemy Accuracy scales in lockstep with Enemy Damage:
  *   - Lv 1–40: 1.58× per 10 levels — untouched.
- *   - Lv 41–90: gentler 1.24× per 10 levels.
+ *   - Lv 41–90: gentler 1.21× per 10 levels.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.24, (lvl - 40) / LEVELS_PER_ACT);
+  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
 }
 
 export function getCanonicalEnemyHp(

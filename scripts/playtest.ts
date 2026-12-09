@@ -92,7 +92,7 @@ import {
 // ==================== CLI CONFIG & SEEDED PRNG ====================
 
 type GearPreset = 'act_matched_b' | 'ilvl1_carry' | 'undergeared_minus1';
-type PlaytestMode = 'campaign' | 'parity' | 'deep';
+type PlaytestMode = 'campaign' | 'parity' | 'deep' | 'endless-audit';
 
 interface PlaytestCliOptions {
   mode: PlaytestMode;
@@ -171,7 +171,7 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     actEnd: 3,
     stageStart: 1,
     stageEnd: 4,
-    depths: [1, 15, 30, 45],
+    depths: [1, 15, 30, 45, 50],
     progressionStages: 12,
     profile: 'human_avg',
     gear: 'act_matched_b',
@@ -193,7 +193,10 @@ function parseArgs(argv: string[]): PlaytestCliOptions {
     const key = eqIdx === -1 ? arg.slice(2) : arg.slice(2, eqIdx);
     const val = eqIdx === -1 ? '' : arg.slice(eqIdx + 1);
 
-    if (key === 'mode' && (val === 'campaign' || val === 'parity' || val === 'deep')) {
+    if (
+      key === 'mode' &&
+      (val === 'campaign' || val === 'parity' || val === 'deep' || val === 'endless-audit')
+    ) {
       opts.mode = val;
     } else if (key === 'acts' && val) {
       [opts.actStart, opts.actEnd] = parseRange(val, 1, 8);
@@ -3187,26 +3190,31 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
   for (const nc of nyxCases) {
     const nyxStage = getEndlessDarkStageConfig(nc.depth);
     const topSpec = getDeepGauntletSpecs(nc.depth)[2]; // Gale-Force Lance->Mine (clean S-tier chain)
-    const loadout = buildCustomDarkLoadout(topSpec.label, nc.depth, topSpec.weaponId, topSpec.mods, 40 + nc.depth);
-    const bossMetrics = {
-      invulnSec: 0,
-      staggerSec: 0,
-      sanctuaryZonesSeen: 0,
-      phasePeak: 1,
-      damageBySource: {} as Record<string, number>,
-    };
-    const rec = simulateStage(nyxStage, opts, {
-      customLoadout: loadout,
-      startAtFinaleWave: true,
-      bossMetrics,
-    });
-    const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : `${rec.durationSec.toFixed(1)}s`;
-    lines.push(
-      `| **${nc.label}** | D-${nc.depth} (Lv${nyxStage.areaLevel}) | ${topSpec.label} | **${rec.outcome.toUpperCase()}** | ${bossTtk} | P${bossMetrics.phasePeak} | ${bossMetrics.invulnSec.toFixed(1)}s / ${bossMetrics.staggerSec.toFixed(1)}s | ${rec.minHullPct}% | ${rec.hitsTaken} |`
-    );
-    console.log(
-      `  [${nc.label} D-${nc.depth}] ${rec.outcome.toUpperCase().padEnd(7)} ${bossTtk.padStart(6)} | P${bossMetrics.phasePeak} | inv=${bossMetrics.invulnSec.toFixed(1)}s stag=${bossMetrics.staggerSec.toFixed(1)}s | minHP=${rec.minHullPct}% hits=${rec.hitsTaken}`
-    );
+    const rigs = [
+      { label: 'B-Tier Benchmark', loadout: buildDarkBTierLoadout(nc.depth) },
+      { label: topSpec.label, loadout: buildCustomDarkLoadout(topSpec.label, nc.depth, topSpec.weaponId, topSpec.mods, 40 + nc.depth) },
+    ];
+    for (const rig of rigs) {
+      const bossMetrics = {
+        invulnSec: 0,
+        staggerSec: 0,
+        sanctuaryZonesSeen: 0,
+        phasePeak: 1,
+        damageBySource: {} as Record<string, number>,
+      };
+      const rec = simulateStage(nyxStage, opts, {
+        customLoadout: rig.loadout,
+        startAtFinaleWave: true,
+        bossMetrics,
+      });
+      const bossTtk = rec.bossCombatSec !== undefined ? `${rec.bossCombatSec.toFixed(1)}s` : `${rec.durationSec.toFixed(1)}s`;
+      lines.push(
+        `| **${nc.label}** | D-${nc.depth} (Lv${nyxStage.areaLevel}) | ${rig.label} | **${rec.outcome.toUpperCase()}** | ${bossTtk} | P${bossMetrics.phasePeak} | ${bossMetrics.invulnSec.toFixed(1)}s / ${bossMetrics.staggerSec.toFixed(1)}s | ${rec.minHullPct}% | ${rec.hitsTaken} |`
+      );
+      console.log(
+        `  [${nc.label} D-${nc.depth}] ${rig.label.padEnd(22)} ${rec.outcome.toUpperCase().padEnd(7)} ${bossTtk.padStart(6)} | P${bossMetrics.phasePeak} | inv=${bossMetrics.invulnSec.toFixed(1)}s stag=${bossMetrics.staggerSec.toFixed(1)}s | minHP=${rec.minHullPct}% hits=${rec.hitsTaken}`
+      );
+    }
   }
   lines.push('');
 
@@ -3218,6 +3226,172 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
     `[DeepPlaytest] Uptake: Wpn ${uptake.weaponEquipped}/${uptake.weaponRolled} (${wPct}%), Proj ${uptake.projEquipped}/${uptake.projRolled} (${pPct}%), Sup ${uptake.supportEquipped}/${uptake.supportRolled} (${sPct}%)`
   );
   console.log(`[DeepPlaytest] Saved report: ${path.relative(process.cwd(), reportPath)}`);
+}
+
+function runEndlessPresetAndStAudit(opts: PlaytestCliOptions): void {
+  const seeds = [42, 101, 202, 303, 404];
+  const presetDepths = [15, 30, 40, 45, 50];
+
+  console.log('\n=== 1. MULTI-SEED B-TIER PRESET AUDIT (human_avg · 5 seeds) ===');
+  for (const depth of presetDepths) {
+    const stage = getEndlessDarkStageConfig(depth);
+    let clears = 0;
+    let totalDur = 0;
+    let totalPreBoss = 0;
+    let preBossCount = 0;
+    let totalBoss = 0;
+    let bossCount = 0;
+    let totalMinHp = 0;
+    const deathSources: Record<string, number> = {};
+    const outcomes: string[] = [];
+
+    for (const seed of seeds) {
+      const restore = installSeededRandom(seed);
+      try {
+        const loadout = buildDarkBTierLoadout(depth);
+        const rec = simulateStage(stage, opts, { customLoadout: loadout });
+        if (rec.outcome === 'clear') clears += 1;
+        totalDur += rec.durationSec;
+        totalMinHp += rec.minHullPct;
+        if (rec.bossCombatSec !== undefined) {
+          totalBoss += rec.bossCombatSec;
+          bossCount += 1;
+          totalPreBoss += Math.max(0, rec.durationSec - rec.bossCombatSec);
+          preBossCount += 1;
+        }
+        outcomes.push(
+          `${rec.outcome[0].toUpperCase()}(W${rec.waveReached}/${rec.totalWaves},${rec.durationSec.toFixed(0)}s,${rec.minHullPct}%)`
+        );
+        if (rec.outcome !== 'clear' && rec.damageTakenBySource) {
+          for (const [k, v] of Object.entries(rec.damageTakenBySource)) {
+            deathSources[k] = (deathSources[k] ?? 0) + v;
+          }
+        }
+      } finally {
+        restore();
+      }
+    }
+
+    const avgDur = (totalDur / seeds.length).toFixed(1);
+    const avgPre = preBossCount > 0 ? (totalPreBoss / preBossCount).toFixed(1) : 'n/a';
+    const avgBoss = bossCount > 0 ? (totalBoss / bossCount).toFixed(1) : 'n/a';
+    const avgHp = Math.round(totalMinHp / seeds.length);
+    const topSrc = Object.entries(deathSources)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, v]) => `${k}=${Math.round(v)}`)
+      .join(', ');
+    console.log(
+      `[D-${String(depth).padStart(2)} Lv${stage.areaLevel}] Clear=${clears}/${seeds.length} | Avg=${avgDur}s (Pre=${avgPre}s, Boss=${avgBoss}s) | AvgMinHP=${avgHp}% | ${outcomes.join(' ')}${topSrc ? ` | FailDmg: ${topSrc}` : ''}`
+    );
+  }
+
+  console.log('\n=== 2. SINGLE-TARGET SKEWED vs BALANCED/SWARM BUILDS (D-30, D-45, D-50 · 2 seeds) ===');
+  const stSpecs: Array<{ label: string; kind: 'ST' | 'BAL' | 'SW'; weaponId: string; mods: string[] }> = [
+    {
+      label: 'Pure ST Crit-Rivet→Rivet',
+      kind: 'ST',
+      weaponId: 'clockwork_rotary',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'Pure ST Monolith 2×2 Rivet',
+      kind: 'ST',
+      weaponId: 'monolith_rail',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'twin_barrel', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'rivet_bolt'],
+    },
+    {
+      label: 'ST Bullpup Flare→Rivet',
+      kind: 'ST',
+      weaponId: 'bullpup_breech',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'heavy_brass', 'incendiary_flare', 'on_hit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'ST Bullpup Drill→Rivet',
+      kind: 'ST',
+      weaponId: 'bullpup_breech',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'rivet_drill', 'on_crit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'ST Monolith Choke Beam→Rivet',
+      kind: 'ST',
+      weaponId: 'monolith_rail',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'carbon_searchlight', 'on_hit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'ST Monolith Lance→Rivet',
+      kind: 'ST',
+      weaponId: 'monolith_rail',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'rivet_bolt'],
+    },
+    {
+      label: 'ST+Mine Monolith 2×2 Rivet',
+      kind: 'ST',
+      weaponId: 'monolith_rail',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'twin_barrel', 'rapid_breech', 'rivet_bolt', 'on_crit_trigger', 'clockwork_mine'],
+    },
+    {
+      label: 'BAL Gale-Force Lance→Mine',
+      kind: 'BAL',
+      weaponId: 'galeforce_twin',
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'soul_shard_lance', 'on_crit_trigger', 'heavy_brass', 'clockwork_mine'],
+    },
+    {
+      label: 'SW Brimstone Mortar→Napalm',
+      kind: 'SW',
+      weaponId: 'brimstone_flak',
+      mods: ['thermal_overpressure', 'heavy_brass', 'twin_barrel', 'magma_mortar', 'on_expire_trigger', 'thermal_overpressure', 'heavy_drift', 'napalm_canister'],
+    },
+  ];
+
+  const auditSeeds = [42, 101];
+  for (const depth of [30, 45, 50]) {
+    const stage = getEndlessDarkStageConfig(depth);
+    const gearIlvl = 40 + depth;
+    console.log(`\n--- D-${depth} (Lv ${stage.areaLevel}) ---`);
+    for (const spec of stSpecs) {
+      let clears = 0;
+      let durSum = 0;
+      let preSum = 0;
+      let preN = 0;
+      let bossSum = 0;
+      let bossN = 0;
+      let hpSum = 0;
+      let tier = '';
+      let stDps = 0;
+      let swDps = 0;
+      const runStrs: string[] = [];
+
+      for (const seed of auditSeeds) {
+        const restore = installSeededRandom(seed);
+        try {
+          const loadout = buildCustomDarkLoadout(spec.label, depth, spec.weaponId, spec.mods, gearIlvl);
+          tier = loadout.buildTier;
+          stDps = loadout.buildDps;
+          swDps = loadout.buildSwarmDps;
+          const rec = simulateStage(stage, opts, { customLoadout: loadout });
+          if (rec.outcome === 'clear') clears += 1;
+          durSum += rec.durationSec;
+          hpSum += rec.minHullPct;
+          if (rec.bossCombatSec !== undefined) {
+            bossSum += rec.bossCombatSec;
+            bossN += 1;
+            preSum += Math.max(0, rec.durationSec - rec.bossCombatSec);
+            preN += 1;
+          }
+          runStrs.push(`${rec.outcome[0].toUpperCase()}(W${rec.waveReached},${rec.durationSec.toFixed(0)}s,${rec.minHullPct}%)`);
+        } finally {
+          restore();
+        }
+      }
+      const swRatio = stDps > 0 ? (swDps / stDps).toFixed(2) : '0.00';
+      const preStr = preN > 0 ? `${(preSum / preN).toFixed(0)}s` : 'n/a';
+      const bossStr = bossN > 0 ? `${(bossSum / bossN).toFixed(0)}s` : 'n/a';
+      console.log(
+        `  [${spec.kind.padEnd(3)}] ${spec.label.padEnd(30)} ${tier.padEnd(2)} | ST=${String(stDps).padStart(5)} SW=${String(swDps).padStart(6)} (${swRatio}×) | Clr=${clears}/${auditSeeds.length} | Avg=${(durSum / auditSeeds.length).toFixed(0).padStart(3)}s (W1-4=${preStr.padStart(3)}, Boss=${bossStr.padStart(3)}) | HP=${String(Math.round(hpSum / auditSeeds.length)).padStart(3)}% | ${runStrs.join(' ')}`
+      );
+    }
+  }
 }
 
 // ==================== DIRECT BOSS SANDBOX CLI VALIDATOR ====================
@@ -3343,6 +3517,15 @@ function main(): void {
   if (opts.mode === 'deep') {
     try {
       runDeepEndgameStressSuite(opts);
+    } finally {
+      restoreRandom();
+    }
+    return;
+  }
+
+  if (opts.mode === 'endless-audit') {
+    try {
+      runEndlessPresetAndStAudit(opts);
     } finally {
       restoreRandom();
     }
