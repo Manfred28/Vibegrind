@@ -481,7 +481,11 @@ export function HangarModal({
     }
   }
   const highlightDefenseTab =
-    showDefenseTutorial && !readOnly && activeBay === 'ordnance';
+    !showOrdnanceTutorial &&
+    showDefenseTutorial &&
+    !readOnly &&
+    activeBay === 'ordnance' &&
+    cubeCargo.length > 0;
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
   const highlightForgeTab =
     showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
@@ -806,7 +810,7 @@ export function HangarModal({
         {/* MAIN WORKSHOP FLOOR */}
         <div
           ref={workshopScrollRef}
-          className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
         >
           {readOnly && (
             <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">

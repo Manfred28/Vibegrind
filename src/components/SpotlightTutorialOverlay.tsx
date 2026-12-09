@@ -109,6 +109,37 @@ export function SpotlightTutorialOverlay({
       return;
     }
 
+    const getVisibleBoundsForElement = (
+      el: HTMLElement,
+      vw: number,
+      vh: number
+    ): { top: number; bottom: number; left: number; right: number } => {
+      let top = 0;
+      let bottom = vh;
+      let left = 0;
+      let right = vw;
+      let parent = el.parentElement;
+      while (parent && parent !== document.body && parent !== document.documentElement) {
+        const style = window.getComputedStyle(parent);
+        const oy = style.overflowY;
+        const ox = style.overflowX;
+        if (oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'clip') {
+          const pr = parent.getBoundingClientRect();
+          top = Math.max(top, pr.top);
+          bottom = Math.min(bottom, pr.bottom);
+        }
+        if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') {
+          const pr = parent.getBoundingClientRect();
+          left = Math.max(left, pr.left);
+          right = Math.min(right, pr.right);
+        }
+        parent = parent.parentElement;
+      }
+      return { top, bottom, left, right };
+    };
+
+    let didAutoScroll = false;
+
     const measure = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -123,19 +154,42 @@ export function SpotlightTutorialOverlay({
         setRect(null);
         return;
       }
-      const r = el.getBoundingClientRect();
+      let r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) {
         setRect(null);
         return;
       }
-      // If the element is completely scrolled off-screen vertically, gently scroll it into view
-      if (r.bottom < 24 || r.top > vh - 24) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+
+      const bounds = getVisibleBoundsForElement(el, vw, vh);
+      const isClippedVertically =
+        r.top < bounds.top + 8 || r.bottom > bounds.bottom - 8;
+      const isClippedHorizontally =
+        r.left < bounds.left + 8 || r.right > bounds.right - 8;
+
+      // Immediately scroll clipped targets into the center of their scroll container so
+      // the spotlight never highlights an area hidden behind a modal header or off-screen.
+      if (!didAutoScroll && (isClippedVertically || isClippedHorizontally)) {
+        didAutoScroll = true;
+        el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
+        r = el.getBoundingClientRect();
       }
-      const top = Math.max(4, r.top - PAD);
-      const left = Math.max(4, r.left - PAD);
-      const right = Math.min(vw - 4, r.right + PAD);
-      const bottom = Math.min(vh - 4, r.bottom + PAD);
+
+      const clampedBounds = getVisibleBoundsForElement(el, vw, vh);
+      // If still completely outside the visible scroll container, fall back to centered card
+      if (
+        r.bottom <= clampedBounds.top + 4 ||
+        r.top >= clampedBounds.bottom - 4 ||
+        r.right <= clampedBounds.left + 4 ||
+        r.left >= clampedBounds.right - 4
+      ) {
+        setRect(null);
+        return;
+      }
+
+      const top = Math.max(clampedBounds.top + 2, Math.max(4, r.top - PAD));
+      const left = Math.max(clampedBounds.left + 2, Math.max(4, r.left - PAD));
+      const right = Math.min(clampedBounds.right - 2, Math.min(vw - 4, r.right + PAD));
+      const bottom = Math.min(clampedBounds.bottom - 2, Math.min(vh - 4, r.bottom + PAD));
       setRect({
         top,
         left,
@@ -153,9 +207,10 @@ export function SpotlightTutorialOverlay({
       rafId = window.requestAnimationFrame(measure);
     };
 
-    // Re-check briefly after mount so layout animations & modal opens settle cleanly
+    // Re-check briefly after mount/target change so layout animations & modal opens settle cleanly
     const settleA = window.setTimeout(measure, 60);
-    const settleB = window.setTimeout(measure, 220);
+    const settleB = window.setTimeout(measure, 180);
+    const settleC = window.setTimeout(measure, 360);
 
     window.addEventListener('resize', scheduleMeasure);
     window.addEventListener('scroll', scheduleMeasure, true);
@@ -171,6 +226,7 @@ export function SpotlightTutorialOverlay({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(settleA);
       window.clearTimeout(settleB);
+      window.clearTimeout(settleC);
       window.removeEventListener('resize', scheduleMeasure);
       window.removeEventListener('scroll', scheduleMeasure, true);
       ro?.disconnect();

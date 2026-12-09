@@ -71,7 +71,7 @@ export function TitleScreen({
     artRetryCount > 0 ? `${keyArtUrl}${keyArtUrl.includes('?') ? '&' : '?'}r=${artRetryCount}` : keyArtUrl;
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0B111E] select-none">
+    <div className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y bg-[#0B111E] select-none">
       {/* Illustrated Vintage Aviation Key-Art Backdrop with gentle sky drift */}
       <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#1B263B] to-[#2B2028]">
         {!artFailed && (

@@ -1,11 +1,13 @@
 import { soundEngine } from '../audio';
 import {
+  distToPlayerHitbox,
   ENEMY_BULLET_CAP,
   ENEMY_BULLET_RADII,
   EngineWorldState,
   formatEnemyBulletSource,
   PLAYER_HITBOX_RADIUS,
   SanctuaryZoneHazard,
+  segmentHitsPlayerHitbox,
   spawnBlastRing,
   spawnEnemyBullet,
   spawnExplosionParticles,
@@ -54,7 +56,6 @@ export function updateEnemyBullets(
   damagePlayer: DamagePlayerFn
 ): void {
   const p = world.player;
-  const playerHitR = PLAYER_HITBOX_RADIUS;
 
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
@@ -127,10 +128,7 @@ export function updateEnemyBullets(
     }
 
     if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
-      const dx = b.x - p.x;
-      const dy = b.y - p.y;
-      const rr = b.radius * 0.95 + playerHitR;
-      if (dx * dx + dy * dy <= rr * rr) {
+      if (distToPlayerHitbox(p, b.x, b.y) <= b.radius * 0.95) {
         if (b.piercesPlayer) {
           b.hasHitPlayer = true;
         } else {
@@ -167,19 +165,14 @@ export function updateLavaFissures(
       soundEngine.playLavaBurst();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.5);
 
-      if (p.invulnTimer <= 0) {
-        const dx = p.x - f.x;
-        const dy = p.y - f.y;
-        const hitR = f.radius + PLAYER_HITBOX_RADIUS;
-        if (dx * dx + dy * dy <= hitR * hitR) {
-          damagePlayer(
-            f.damage,
-            f.accuracy,
-            true,
-            true,
-            f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
-          );
-        }
+      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, f.x, f.y) <= f.radius) {
+        damagePlayer(
+          f.damage,
+          f.accuracy,
+          true,
+          true,
+          f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
+        );
       }
     }
   }
@@ -272,19 +265,14 @@ export function updateRuneSeals(
           );
         }
 
-        if (p.invulnTimer <= 0) {
-          const dx = p.x - s.x;
-          const dy = p.y - s.y;
-          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            damagePlayer(
-              s.damage,
-              s.accuracy,
-              true,
-              true,
-              s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
-            );
-          }
+        if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
+          damagePlayer(
+            s.damage,
+            s.accuracy,
+            true,
+            true,
+            s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
+          );
         }
       }
       continue;
@@ -331,19 +319,14 @@ export function updateRuneSeals(
         soundEngine.playVoidBlink();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
 
-        if (p.invulnTimer <= 0) {
-          const dx = p.x - s.x;
-          const dy = p.y - s.y;
-          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
-          if (dx * dx + dy * dy <= hitR * hitR) {
-            damagePlayer(
-              s.damage,
-              s.accuracy,
-              true,
-              true,
-              s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
-            );
-          }
+        if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
+          damagePlayer(
+            s.damage,
+            s.accuracy,
+            true,
+            true,
+            s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
+          );
         }
       }
       continue;
@@ -357,19 +340,14 @@ export function updateRuneSeals(
       soundEngine.playLavaBurst();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.0);
 
-      if (p.invulnTimer <= 0) {
-        const dx = p.x - s.x;
-        const dy = p.y - s.y;
-        const hitR = s.radius + PLAYER_HITBOX_RADIUS;
-        if (dx * dx + dy * dy <= hitR * hitR) {
-          damagePlayer(
-            s.damage,
-            s.accuracy,
-            true,
-            false,
-            s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal'
-          );
-        }
+      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
+        damagePlayer(
+          s.damage,
+          s.accuracy,
+          true,
+          false,
+          s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal'
+        );
       }
     }
   }
@@ -398,10 +376,7 @@ export function updateEnemyHooks(
       h.y += stepY;
       h.traveled += Math.hypot(stepX, stepY);
 
-      const dxP = p.x - h.x;
-      const dyP = p.y - h.y;
-      const latchR = 16 + PLAYER_HITBOX_RADIUS;
-      if (dxP * dxP + dyP * dyP <= latchR * latchR) {
+      if (distToPlayerHitbox(p, h.x, h.y) <= 16) {
         h.state = 'pulling';
         h.pullTimer = 0.44;
         owner.hookLatched = true;
@@ -520,16 +495,10 @@ export function updateBossBeams(
     const widthScale = Math.min(fadeIn, fadeOut);
     if (widthScale < 0.45 || p.invulnTimer > 0) continue;
 
-    // Exact point-to-segment distance from Barnaby's core to beam centerline
-    const relX = p.x - beam.x;
-    const relY = p.y - beam.y;
-    const proj = Math.max(0, Math.min(beam.length, relX * dxB + relY * dyB));
-    const closestX = beam.x + dxB * proj;
-    const closestY = beam.y + dyB * proj;
-    const distSq = (p.x - closestX) * (p.x - closestX) + (p.y - closestY) * (p.y - closestY);
-    const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
-
-    if (distSq <= hitR * hitR) {
+    // Exact segment distance from beam centerline to Barnaby's fuselage core and wings
+    const endX = beam.x + dxB * beam.length;
+    const endY = beam.y + dyB * beam.length;
+    if (segmentHitsPlayerHitbox(p, beam.x, beam.y, endX, endY, beam.halfWidth * 0.88 * widthScale)) {
       damagePlayer(beam.damage, beam.accuracy, true, true, `${owner.kind}.beam`);
     }
   }
@@ -556,13 +525,8 @@ export function updateVolatileBlasts(
       soundEngine.playAirburstPop();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
 
-      if (p.invulnTimer <= 0) {
-        const dx = p.x - v.x;
-        const dy = p.y - v.y;
-        const hitR = v.radius + PLAYER_HITBOX_RADIUS;
-        if (dx * dx + dy * dy <= hitR * hitR) {
-          damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
-        }
+      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, v.x, v.y) <= v.radius) {
+        damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
       }
     }
   }

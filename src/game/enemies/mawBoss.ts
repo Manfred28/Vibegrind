@@ -72,7 +72,12 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     }
 
     // Scripted Phase Transitions: clean bullet purge + 1.05s recovery breather
-    if (nextPhase > e.phase) {
+    // without interrupting an active telegraph, abyssal lantern, or jaw rail.
+    const isBusyInAction =
+      e.telegraphTimer > 0 ||
+      world.mawLanterns.some((l) => l.ownerEnemyId === e.id) ||
+      world.mawJawRails.some((r) => r.ownerEnemyId === e.id);
+    if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseShiftTimer = 0.9;
       e.bossStepIndex = 0;

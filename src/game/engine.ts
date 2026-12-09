@@ -63,12 +63,12 @@ import {
   clearWorldPools,
   CollectedLootPayload,
   createInitialWorldState,
+  distToPlayerHitbox,
   ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
   EngineCallbacks,
   EngineWorldState,
-  PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   SpawnEdge,
   spawnBlastRing,
@@ -323,6 +323,21 @@ export class WinghoundEngine {
     }
   }
 
+  public setChatterGracePeriod(
+    seconds: number,
+    kind: 'stage_start' | 'boss_start'
+  ): void {
+    const dur = Math.max(0, Math.min(8.0, seconds));
+    if (dur <= 0) return;
+    this.world.chatterGraceTimer = Math.max(this.world.chatterGraceTimer, dur);
+    this.world.chatterGraceKind = kind;
+  }
+
+  public clearChatterGracePeriod(): void {
+    this.world.chatterGraceTimer = 0;
+    this.world.chatterGraceKind = null;
+  }
+
   public startStage(
     stage: StageConfig,
     plan: CastPlan,
@@ -331,6 +346,7 @@ export class WinghoundEngine {
     baronHistory?: { seenInActs: number[]; dryStagesInAct: Record<number, number> },
     options?: {
       startAtFinaleWave?: boolean;
+      stageAlreadyCleared?: boolean;
       activeBounty?: { contract: BountyContract; scaling: BountyRunScaling };
       isSandboxRun?: boolean;
       sandboxStartPhase?: 1 | 2 | 3;
@@ -351,6 +367,9 @@ export class WinghoundEngine {
     const w = this.world;
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
     w.activeStage = stage;
+    w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
+    w.chatterGraceTimer = 0;
+    w.chatterGraceKind = null;
     const incExp = Boolean(options?.includeExperimental);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
     w.allowedModuleIds = options?.activeBounty
@@ -1048,6 +1067,7 @@ export class WinghoundEngine {
             stageIndex: stage.stageIndex,
             seenInAct: w.baronSeenInActs.includes(stage.actNumber),
             dryStagesInAct: w.baronDryStagesInAct[stage.actNumber] ?? 0,
+            stageAlreadyCleared: w.activeStageAlreadyCleared,
           }
         );
     w.activeWaveModifier = modifier;
@@ -1479,15 +1499,30 @@ export class WinghoundEngine {
       return;
     }
 
+    if (w.chatterGraceTimer > 0) {
+      w.chatterGraceTimer = Math.max(0, w.chatterGraceTimer - dt);
+      if (w.chatterGraceTimer === 0) {
+        w.chatterGraceKind = null;
+      }
+    }
+
+    const inStageStartChatterGrace =
+      w.chatterGraceTimer > 0 && w.chatterGraceKind === 'stage_start';
+    const inAnyChatterGrace = w.chatterGraceTimer > 0;
+
     updateWorldClouds(w, dt);
     updateWebSlowZones(w, dt);
     this.updatePlayer(dt);
-    this.updateWaveSpawner(dt);
-    (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
-      this.modifierCtx,
-      dt
-    );
-    this.updateBountyRuntime(dt);
+    if (!inStageStartChatterGrace) {
+      this.updateWaveSpawner(dt);
+    }
+    if (!inAnyChatterGrace) {
+      (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
+        this.modifierCtx,
+        dt
+      );
+      this.updateBountyRuntime(dt);
+    }
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
     updateEnemyHooks(w, dt, this.damagePlayerBound);
@@ -1921,9 +1956,18 @@ export class WinghoundEngine {
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
       const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
-      const canFire = (e.entryGraceTimer ?? 0) <= 0;
+      const canFire = (e.entryGraceTimer ?? 0) <= 0 && w.chatterGraceTimer <= 0;
 
       const handler = ENEMY_ARCHETYPES[e.kind];
+      if (
+        w.chatterGraceTimer > 0 &&
+        w.chatterGraceKind === 'boss_start' &&
+        handler.isBoss
+      ) {
+        // Let the boss glide cleanly into its intro hover while holding fire so the player can read chatter safely
+        e.fireCooldown = Math.max(e.fireCooldown, 0.55);
+        e.bossLullTimer = Math.max(e.bossLullTimer ?? 0, 0.35);
+      }
       const prevPhase = e.phase;
       const prevActiveEnemyBullets = w.activeEnemyBulletCount;
       const prevDashState = e.dashState;
@@ -2010,10 +2054,12 @@ export class WinghoundEngine {
         continue;
       }
 
-      // Check direct collision with Barnaby's fuselage + inner wing-root core hitbox
-      if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
-        const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
-        if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
+      // Check direct collision with Barnaby's composite fuselage + wings hitbox
+      if (
+        handler.dealsBodyCollisionDamage &&
+        p.invulnTimer <= 0 &&
+        distToPlayerHitbox(p, e.x, e.y) < e.radius * 0.84
+      ) {
           const isSkitter = e.kind === 'spider_skitter';
           const isEliteOrMini = e.isElite || Boolean(e.isMiniboss);
           const ramAtk = getScaledEnemyAttack(
@@ -2036,7 +2082,6 @@ export class WinghoundEngine {
             handler.isBoss || Boolean(e.isMiniboss),
             isSkitter && e.dashState === 'lunge' ? 'spider_skitter.lunge' : `${e.kind}.contact`
           );
-        }
       }
     }
   }

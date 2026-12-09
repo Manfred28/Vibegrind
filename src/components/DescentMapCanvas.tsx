@@ -501,7 +501,7 @@ export function DescentMapCanvas({
         {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Desktop/Tablet >= 640px: Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
         <div
           ref={scrollViewportRef}
-          className="hidden sm:block relative w-full sm:max-h-[min(620px,calc(100dvh-216px))] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
+          className="hidden sm:block relative w-full sm:min-h-[260px] sm:max-h-[min(620px,calc(100dvh-216px))] overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#070A16]"
         >
           {/* ================= TOP: ILLUSTRATED 4:3 CAMPAIGN CHART (ACTS 1–4) ================= */}
           <div
