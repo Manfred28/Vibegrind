@@ -323,21 +323,6 @@ export class WinghoundEngine {
     }
   }
 
-  public setChatterGracePeriod(
-    seconds: number,
-    kind: 'stage_start' | 'boss_start'
-  ): void {
-    const dur = Math.max(0, Math.min(8.0, seconds));
-    if (dur <= 0) return;
-    this.world.chatterGraceTimer = Math.max(this.world.chatterGraceTimer, dur);
-    this.world.chatterGraceKind = kind;
-  }
-
-  public clearChatterGracePeriod(): void {
-    this.world.chatterGraceTimer = 0;
-    this.world.chatterGraceKind = null;
-  }
-
   public startStage(
     stage: StageConfig,
     plan: CastPlan,
@@ -368,8 +353,6 @@ export class WinghoundEngine {
     this.biome = BIOME_ACT_REGISTRY[stage.biomeId] ?? DEFAULT_BIOME_ACT;
     w.activeStage = stage;
     w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
-    w.chatterGraceTimer = 0;
-    w.chatterGraceKind = null;
     const incExp = Boolean(options?.includeExperimental);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
     w.allowedModuleIds = options?.activeBounty
@@ -1499,30 +1482,15 @@ export class WinghoundEngine {
       return;
     }
 
-    if (w.chatterGraceTimer > 0) {
-      w.chatterGraceTimer = Math.max(0, w.chatterGraceTimer - dt);
-      if (w.chatterGraceTimer === 0) {
-        w.chatterGraceKind = null;
-      }
-    }
-
-    const inStageStartChatterGrace =
-      w.chatterGraceTimer > 0 && w.chatterGraceKind === 'stage_start';
-    const inAnyChatterGrace = w.chatterGraceTimer > 0;
-
     updateWorldClouds(w, dt);
     updateWebSlowZones(w, dt);
     this.updatePlayer(dt);
-    if (!inStageStartChatterGrace) {
-      this.updateWaveSpawner(dt);
-    }
-    if (!inAnyChatterGrace) {
-      (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
-        this.modifierCtx,
-        dt
-      );
-      this.updateBountyRuntime(dt);
-    }
+    this.updateWaveSpawner(dt);
+    (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
+      this.modifierCtx,
+      dt
+    );
+    this.updateBountyRuntime(dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
     updateEnemyHooks(w, dt, this.damagePlayerBound);
@@ -1955,18 +1923,9 @@ export class WinghoundEngine {
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
       const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
-      const canFire = (e.entryGraceTimer ?? 0) <= 0 && w.chatterGraceTimer <= 0;
+      const canFire = (e.entryGraceTimer ?? 0) <= 0;
 
       const handler = ENEMY_ARCHETYPES[e.kind];
-      if (
-        w.chatterGraceTimer > 0 &&
-        w.chatterGraceKind === 'boss_start' &&
-        handler.isBoss
-      ) {
-        // Let the boss glide cleanly into its intro hover while holding fire so the player can read chatter safely
-        e.fireCooldown = Math.max(e.fireCooldown, 0.55);
-        e.bossLullTimer = Math.max(e.bossLullTimer ?? 0, 0.35);
-      }
       const prevPhase = e.phase;
       const prevActiveEnemyBullets = w.activeEnemyBulletCount;
       const prevDashState = e.dashState;

@@ -855,7 +855,6 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         e.isTier2 ? '#E879F9' : '#FB923C',
         1.35
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 240);
     }
 
     const slamState = e.bossSlamState ?? 'none';

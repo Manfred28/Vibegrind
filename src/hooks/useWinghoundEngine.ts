@@ -29,7 +29,6 @@ import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
-  computeRadioLineDurationSec,
   evaluateExceptionalDropChatter,
   getActIntroChatter,
   getBaronFlightChatter,
@@ -354,15 +353,6 @@ export function useWinghoundEngine({
   interruptChatterRef.current = radio.interruptChatter;
   const clearChatterRef = useRef(radio.clearChatter);
   clearChatterRef.current = radio.clearChatter;
-
-  const prevHadChatterRef = useRef(false);
-  useEffect(() => {
-    const hasChatter = Boolean(radio.activeChatter);
-    if (prevHadChatterRef.current && !hasChatter) {
-      engineRef.current?.clearChatterGracePeriod();
-    }
-    prevHadChatterRef.current = hasChatter;
-  }, [radio.activeChatter]);
 
   const cancelPendingActIntro = useCallback(() => {
     if (actIntroTimerRef.current !== null) {
@@ -939,16 +929,6 @@ export function useWinghoundEngine({
           evolutionTier
         );
         if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
-        if (radioChatterEnabledRef.current && res.transmission.lines.length > 0) {
-          const graceSec = Math.min(
-            7.0,
-            res.transmission.lines.reduce(
-              (sum, line) => sum + computeRadioLineDurationSec(line),
-              0
-            ) + 0.25
-          );
-          engineRef.current?.setChatterGracePeriod(graceSec, 'boss_start');
-        }
         enqueueChatterRef.current(res.transmission);
       },
       onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
@@ -1128,18 +1108,6 @@ export function useWinghoundEngine({
         markSeenId?: string,
         delayMs = 240
       ) => {
-        if (radioChatterEnabledRef.current && tx.lines.length > 0) {
-          const graceSec = Math.min(
-            7.5,
-            tx.lines.reduce(
-              (sum, line) => sum + computeRadioLineDurationSec(line),
-              0
-            ) +
-              delayMs / 1000 +
-              0.25
-          );
-          engineRef.current?.setChatterGracePeriod(graceSec, 'stage_start');
-        }
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
           if (markSeenId) {
@@ -1243,16 +1211,6 @@ export function useWinghoundEngine({
       );
 
       const mawIntro = getMawIntroChatter(depth, seenChatterIdsRef.current);
-      if (radioChatterEnabledRef.current && mawIntro.transmission.lines.length > 0) {
-        const graceSec = Math.min(
-          7.5,
-          mawIntro.transmission.lines.reduce(
-            (sum, line) => sum + computeRadioLineDurationSec(line),
-            0
-          ) + 0.5
-        );
-        engineRef.current?.setChatterGracePeriod(graceSec, 'stage_start');
-      }
       actIntroTimerRef.current = window.setTimeout(() => {
         actIntroTimerRef.current = null;
         if (mawIntro.markSeenId) markChatterSeenRef.current(mawIntro.markSeenId);
