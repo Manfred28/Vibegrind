@@ -585,10 +585,11 @@ function buildNodeFromProjectile(
   const rawSpread = Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg);
   const resolvedSpreadDeg = Number((rawSpread * resolvedSpreadMult).toFixed(1));
 
-  const broadheadAoeFactor = isBlastBroadhead ? 1.35 : 1;
-  const broadheadZoneDurFactor = isBlastBroadhead ? 1.25 : 1;
+  // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
+  const broadheadAoeFactor = isBlastBroadhead ? 1.18 : 1;
+  const broadheadZoneDurFactor = isBlastBroadhead ? 1.15 : 1;
   const resolvedAoeMult = Math.min(
-    isBlastBroadhead ? 2.15 : 1.85,
+    isBlastBroadhead ? 2.0 : 1.85,
     Math.max(0.5, env.aoeMult * broadheadAoeFactor)
   );
   const resolvedLifetime = Number(
@@ -612,8 +613,8 @@ function buildNodeFromProjectile(
       resolvedIgniteDpsMult = Number(Math.min(1.25, resolvedIgniteDpsMult * 1.25).toFixed(4));
     }
   }
-  const zoneRadiusCap = isBlastBroadhead ? 132 : 115;
-  const vortexRadiusCap = isBlastBroadhead ? 128 : 112;
+  const zoneRadiusCap = isBlastBroadhead ? 124 : 115;
+  const vortexRadiusCap = isBlastBroadhead ? 120 : 112;
   const resolvedZoneRadius = proj.zoneRadius
     ? Math.min(zoneRadiusCap, Math.round(proj.zoneRadius * resolvedAoeMult))
     : 0;
@@ -694,7 +695,7 @@ function buildNodeFromProjectile(
       ? Number((proj.zoneDpsMult * (isThermalIgniter ? 1.15 : 1)).toFixed(4))
       : 0,
     zoneTickInterval: proj.zoneTickInterval ?? 0.25,
-    zoneTriggerIcdSec: isBlastBroadhead ? 0.3 : 0.45,
+    zoneTriggerIcdSec: isBlastBroadhead ? 0.38 : 0.45,
     returnApexSec: proj.returnApexSec
       ? Number((proj.returnApexSec * Math.min(1.45, Math.sqrt(env.lifetimeMult))).toFixed(2))
       : 0,
@@ -1021,7 +1022,7 @@ function attachTrailingTriggerIfPresent(
     // Propagate trigger overhead + heavy child payload cast-time drag onto parent block.
     // Dreadnought Ten-Bore specialized chassis trims trigger cast-time drag by 20%.
     const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
-    const dragMult = weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.8 : 1.0;
+    const dragMult = weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.75 : 1.0;
     const childRawCast = nested.payload.castInterval * cadenceMult;
     const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO * dragMult;
     const addedSec = (trigEntry.module.cooldownDelta * dragMult + childDrag) / cadenceMult;

@@ -375,7 +375,6 @@ function evaluateNodeSingleTarget(
   if (node.projectileType === 'orbital') {
     const orbitCap = Math.max(2, node.orbitMaxActive || 3);
     const castsPerSec = Math.max(0.3, cyclesPerSec * parentProcScale * Math.max(1, node.count));
-    // Fraction of casts that evict & fling an escort during a 20s boss fight (vs brief startup fill)
     const flingUptime = Math.max(0.35, Math.min(0.94, 1 - orbitCap / Math.max(orbitCap + 1, castsPerSec * 16)));
     perHitDmg = node.damage * sigMult * (flingUptime * 1.35 * 0.88 + 0.12);
   }
@@ -632,11 +631,16 @@ function evaluateNodeSwarm(
   //  - beam: narrow vertical ray hits ~1.05 column cats + angled wall bounce sweeps
   //  - chaff: wide crescent sweeps ~1.9-2.2 cats across lanes (bounded by range)
   //  - bolas: rotating steel-wire span adds extra adjacent cleave
+  // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
   let pierceTargets: number;
   if (node.projectileType === 'beam') {
     const widthScale = Math.max(0.85, Math.min(1.45, (node.beamWidth || 15) / 15));
     const bounceCleave = Math.min(2, node.bounces) * 0.85;
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, (1.15 + bounceCleave) * widthScale);
+    const chokedOverlapDamp = node.count > 1 && node.spreadDeg < 10 ? 0.45 : 1;
+    pierceTargets = Math.min(
+      BENCHMARK_HP.swarmPackSize,
+      (1.15 + bounceCleave) * widthScale * chokedOverlapDamp
+    );
   } else if (node.projectileType === 'chaff') {
     const widthBonus = Math.max(0.9, Math.min(1.4, (node.radius || 24) / 24));
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, (1.35 + Math.min(4, node.pierce) * 0.15) * widthBonus);
@@ -762,10 +766,11 @@ function evaluateNodeSwarm(
   // Clockwork Escort: flung gears + close-range orbiting cleave in Swarm
   const orbitalSwarmMult = node.projectileType === 'orbital' ? 1.18 : 1;
 
-  // Brittle Primer swarm shatter EV (partial stacks before quick swarm kills)
+  // Brittle Primer swarm shatter EV (blast AoEs shatter multiple fatigued targets at once)
+  const brittleBlastBoost = node.explosionRadius > 0 ? 1.55 : 1;
   const brittleSwarmBonus =
     node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter
-      ? sigMult * Math.min(0.24, node.brittleShatterMult * 0.42)
+      ? sigMult * Math.min(0.42, node.brittleShatterMult * 0.48 * brittleBlastBoost)
       : 0;
 
   // Piercing canisters/mortars detonate ONCE at final impact or fuse end (ordnanceCombat.ts),
