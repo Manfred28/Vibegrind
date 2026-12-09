@@ -750,13 +750,13 @@ export function updateMawJawRails(world: EngineWorldState, dt: number): void {
         const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
         // Left flank fires right (angle 0) along upper-interlocking teeth
         const leftY = Math.max(
-          42,
-          Math.min(WORLD_H - 42, rail.y + frac * span - rail.laneShiftY)
+          24,
+          Math.min(WORLD_H - 14, rail.y + frac * span - rail.laneShiftY)
         );
         // Right flank fires left (angle PI) along staggered lower-interlocking teeth
         const rightY = Math.max(
-          42,
-          Math.min(WORLD_H - 42, rail.y + frac * span + rail.laneShiftY)
+          24,
+          Math.min(WORLD_H - 14, rail.y + frac * span + rail.laneShiftY)
         );
 
         spawnEnemyBullet(

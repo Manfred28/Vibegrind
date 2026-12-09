@@ -199,19 +199,19 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
   },
 
   // ================= TRACK II: ORDNANCE FOUNDRY =================
-  blueprint_compact_powerhouse: {
-    id: 'blueprint_compact_powerhouse',
+  blueprint_heavy_ten_bore: {
+    id: 'blueprint_heavy_ten_bore',
     track: 'foundry',
-    name: "Ace's Pocket Howitzer",
+    name: 'Dreadnought Ten-Bore',
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
-    baseCost: 160,
+    baseCost: 1250,
     costGrowth: 1,
-    unlocksSpecialty: 'compact_powerhouse',
-    shortTag: '4–5 Slots',
+    unlocksSpecialty: 'heavy_ten_bore',
+    shortTag: '10-Slot Heavy',
     description:
-      'High-punch compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
+      '10-slot heavy chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
@@ -222,7 +222,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 5,
-    baseCost: 160,
+    baseCost: 1250,
     costGrowth: 1,
     unlocksSpecialty: 'thermal_igniter',
     shortTag: '9-Slot Burn',
@@ -238,7 +238,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 10,
-    baseCost: 480,
+    baseCost: 3500,
     costGrowth: 1,
     unlocksSpecialty: 'blast_broadhead',
     shortTag: '9-Slot Blast',
@@ -247,19 +247,19 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },
-  blueprint_heavy_ten_bore: {
-    id: 'blueprint_heavy_ten_bore',
+  blueprint_compact_powerhouse: {
+    id: 'blueprint_compact_powerhouse',
     track: 'foundry',
-    name: 'Dreadnought Ten-Bore',
+    name: "Ace's Pocket Howitzer",
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 15,
-    baseCost: 1150,
+    baseCost: 8500,
     costGrowth: 1,
-    unlocksSpecialty: 'heavy_ten_bore',
-    shortTag: '10-Slot Heavy',
+    unlocksSpecialty: 'compact_powerhouse',
+    shortTag: '4–5 Slots',
     description:
-      '10-slot pinnacle chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
+      'Pinnacle compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
     formatRankEffect: (r) =>
       r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
   },

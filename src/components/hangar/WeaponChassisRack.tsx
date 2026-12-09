@@ -244,6 +244,15 @@ export function WeaponChassisRack({
                           Equip
                         </button>
                       )}
+                      {readOnly && !isEquipped && !isSocketTargeting && (
+                        <span
+                          title="Weapon setup is locked during this sortie — cannot swap weapons"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A130D]/90 border border-amber-500/40 text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-amber-300/90 whitespace-nowrap"
+                        >
+                          <Lock className="w-2.5 h-2.5 shrink-0" />
+                          <span>Locked</span>
+                        </span>
+                      )}
                       {canToggleLock && (
                         <button
                           type="button"

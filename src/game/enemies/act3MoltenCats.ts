@@ -106,10 +106,11 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
     if (isBreathing && (e.x <= 60 || e.x >= WORLD_W - 60)) {
       e.burstDir = -(e.burstDir ?? 1);
     }
-    e.y =
-      isFlanker && e.stateTimer <= 0.65
+    e.y = isFlanker
+      ? e.stateTimer <= 0.65
         ? e.y + e.vy * dt
-        : Math.max(48, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
+        : Math.max(48, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(48, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
     e.angle = isBreathing || e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
@@ -410,7 +411,11 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
       isFlanker && e.stateTimer <= 0.75
         ? e.x + e.vx * dt
         : Math.max(66, Math.min(WORLD_W - 66, e.x + e.vx * dt));
-    e.y = Math.max(54, Math.min(WORLD_H * 0.58, e.y + e.vy * dt));
+    e.y = isFlanker
+      ? e.stateTimer <= 0.75
+        ? e.y + e.vy * dt
+        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
+      : Math.max(54, Math.min(WORLD_H * 0.58, e.y + e.vy * dt));
     e.angle = angleToPlayer;
 
     if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
