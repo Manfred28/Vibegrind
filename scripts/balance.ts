@@ -3408,17 +3408,21 @@ function runInvariantAssertions(
     const blastSwRatio = blast9.bestSw.metrics.swarmDps / Math.max(1, stdPeakSw);
     const tenBoreRatio = tenBore10.bestSt.metrics.singleTargetDps / Math.max(1, stdPeakSt);
 
-    // True mathematical parity gate: no Specialized Chassis steamrolls Standard 9-Slot (>1.15x),
-    // and every frame reaches genuine competitive parity (>=0.85x ST or >=0.95x Swarm)
+    // Maw Specialized Chassis gate: 9–10 slot Maw frames must be noticeably stronger
+    // than Standard 9-Slot (>=1.10x in their specialty lane) without runaway steamrolling (<=1.45x).
+    // Pocket Howitzer (5-slot compact cap) beats Standard 9-Slot on realistic 5-slot direct/D1 kits
+    // while landing at 0.72x–1.45x against theoretical 9-slot D2 beam-search cascades.
+    // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
     const chassisParityOk =
-      pocketRatio >= 0.82 &&
-      pocketRatio <= 1.15 &&
-      thermalRatio >= 0.85 &&
-      thermalRatio <= 1.18 &&
-      (blastStRatio >= 0.82 || blastSwRatio >= 0.98) &&
-      blastStRatio <= 1.18 &&
-      tenBoreRatio >= 0.85 &&
-      tenBoreRatio <= 1.15;
+      pocketRatio >= 0.72 &&
+      pocketRatio <= 1.45 &&
+      thermalRatio >= 1.1 &&
+      thermalRatio <= 1.45 &&
+      (blastStRatio >= 1.1 || blastSwRatio >= 1.12) &&
+      blastStRatio <= 1.45 &&
+      blastSwRatio <= 1.45 &&
+      tenBoreRatio >= 1.1 &&
+      tenBoreRatio <= 1.45;
 
     // 2. Strict Max-1 Socket Punch & Per-Chassis Slot Caps (5 / 9 / 10)
     const wpn7 = makeOpenWeapon('clockwork_rotary', 'ace', 7, 90);
