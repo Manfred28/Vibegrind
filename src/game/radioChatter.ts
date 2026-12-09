@@ -122,7 +122,7 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     id: 'charybdis',
     name: 'Leviathan-Cat Charybdis',
     role: 'Sovereign of The Final Maw',
-    portraitUrl: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    portraitUrl: './src/assets/images/portrait_charybdis_maw_1796833547109.jpg',
     initials: 'LC',
     borderHex: '#2DD4BF',
     nameHex: '#5EEAD4',

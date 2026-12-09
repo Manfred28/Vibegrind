@@ -46,14 +46,14 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
   getRadius: () => 78,
   getScoreValue: () => 8500,
   getBaseDropChance: () => ENEMY_DROP_RATES.boss_primary,
-  getInitialFireCooldown: () => 1.25,
+  getInitialFireCooldown: () => 0.85,
 
   initSpawn() {
     return {
       x: WORLD_W * 0.5,
       y: -115,
       vx: 0,
-      vy: 64,
+      vy: 105,
       targetX: WORLD_W * 0.5,
       targetY: 152,
     };
@@ -71,13 +71,13 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       );
     }
 
-    // Scripted Phase Transitions: clean bullet purge + 1.2s recovery breather
+    // Scripted Phase Transitions: clean bullet purge + 1.05s recovery breather
     if (nextPhase > e.phase) {
       e.phase = nextPhase;
-      e.phaseShiftTimer = 0.95;
+      e.phaseShiftTimer = 0.9;
       e.bossStepIndex = 0;
-      e.bossLullTimer = 1.2;
-      e.fireCooldown = 1.2;
+      e.bossLullTimer = 1.05;
+      e.fireCooldown = 0.25;
       e.telegraphTimer = 0;
       world.mawLanterns = world.mawLanterns.filter((l) => l.ownerEnemyId !== e.id);
       world.mawJawRails = world.mawJawRails.filter((r) => r.ownerEnemyId !== e.id);
@@ -99,16 +99,20 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       return 'keep';
     }
 
+    const mawDepth = world.isFinalMawRun ? Math.max(1, world.mawDepth) : 5;
+    const depthPaceBonus = 1 + Math.min(0.22, Math.max(0, mawDepth - 5) * 0.008);
+
     // Active figure-8 trench patrol so there are zero stationary safe corners
-    const phasePace = e.phase === 3 ? 1.18 : e.phase === 2 ? 1.02 : 0.86;
+    const phasePace =
+      (e.phase === 3 ? 1.42 : e.phase === 2 ? 1.24 : 1.06) * depthPaceBonus;
     const desiredX =
-      WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.68 * phasePace) * 310;
+      WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.78 * phasePace) * 310;
     const desiredY =
-      154 + Math.sin(e.stateTimer * 1.36 * phasePace) * 44;
+      154 + Math.sin(e.stateTimer * 1.56 * phasePace) * 44;
 
     const prevX = e.x;
     const prevY = e.y;
-    const lerpRate = e.y < 110 ? 2.4 : 3.2;
+    const lerpRate = e.y < 110 ? 3.2 : 4.2;
     e.x += (desiredX - e.x) * Math.min(1, lerpRate * dt);
     e.y += (desiredY - e.y) * Math.min(1, lerpRate * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
@@ -119,7 +123,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       return 'keep';
     }
 
-    // Mandatory readable breathing lull between choreography steps
+    // Crisp breathing lull between choreography cycles
     if ((e.bossLullTimer ?? 0) > 0) {
       e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
       return 'keep';
@@ -133,7 +137,8 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     const step = (e.bossStepIndex ?? 0) % 4;
     e.bossStepIndex = step + 1;
     const tauntTier = world.isFinalMawRun ? world.mawTauntTier : 0;
-    const speedBonus = 1 + tauntTier * 0.04;
+    const depthSpeedBonus = 1 + Math.min(0.18, Math.max(0, mawDepth - 5) * 0.006);
+    const speedBonus = (1 + tauntTier * 0.04) * depthSpeedBonus;
 
     if (step === 0) {
       // Step 0: Aimed Crescent Tidal Fan (sweeping left/right flanks to prevent corner camping)
@@ -144,7 +149,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       for (let i = 0; i < fanCount; i += 1) {
         const frac = fanCount > 1 ? i / (fanCount - 1) - 0.5 : 0;
         const a = aimCenter + frac * spread;
-        const spd = (202 + (1 - Math.abs(frac) * 2) * 32) * speedBonus;
+        const spd = (236 + (1 - Math.abs(frac) * 2) * 36) * speedBonus;
         spawnEnemyBullet(
           world,
           e.x + Math.cos(a) * 44,
@@ -157,8 +162,8 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           5.4
         );
       }
-      e.fireCooldown = e.phase === 3 ? 1.05 : 1.2;
-      e.bossLullTimer = 0.85;
+      e.fireCooldown = (e.phase === 3 ? 0.72 : 0.84) / depthPaceBonus;
+      e.bossLullTimer = 0.2;
     } else if (step === 1) {
       // Step 1: Signature Mechanic 1 — Abyssal Lantern Lure & Notched Ring-Gate!
       const lanternAtk = getScaledEnemyAttack('maw_lantern_orb', e.level);
@@ -190,11 +195,11 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           radius: 76,
           pullStrength: e.phase === 3 ? 44 : 36,
           age: 0,
-          telegraphSec: e.phase === 3 ? 1.02 : 1.12,
+          telegraphSec: e.phase === 3 ? 0.86 : 0.94,
           gapAngle,
           gapHalfAngle: (21 * Math.PI) / 180, // 42° clean navigable gate
           ringBulletCount: e.phase === 3 ? 20 : 18,
-          ringBulletSpeed: (e.phase === 3 ? 196 : 178) * speedBonus,
+          ringBulletSpeed: (e.phase === 3 ? 228 : 206) * speedBonus,
           damage: lanternAtk.damage,
           accuracy: lanternAtk.accuracy,
         });
@@ -208,8 +213,8 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
         ctx.onBossSpecialChatter?.('boss_maw_leviathan', 'lantern_ring_gate', castIdx);
       }
 
-      e.fireCooldown = e.phase === 3 ? 1.45 : 1.6;
-      e.bossLullTimer = 0.95;
+      e.fireCooldown = (e.phase === 3 ? 0.95 : 1.08) / depthPaceBonus;
+      e.bossLullTimer = 0.25;
     } else if (step === 2) {
       // Step 2: Signature Mechanic 2 — Lateral Maw Jaw-Snap Cross-Barrage!
       const fangAtk = getScaledEnemyAttack('maw_jaw_fang', e.level);
@@ -228,9 +233,9 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           y: yPos,
           halfHeight: 54,
           age: 0,
-          telegraphSec: e.phase === 3 ? 0.94 : 1.04,
+          telegraphSec: e.phase === 3 ? 0.8 : 0.88,
           fangCountPerSide: e.phase === 3 ? 4 : 3,
-          fangSpeed: (e.phase === 3 ? 255 : 228) * speedBonus,
+          fangSpeed: (e.phase === 3 ? 292 : 262) * speedBonus,
           laneShiftY: ri % 2 === 0 ? 18 : -18,
           damage: fangAtk.damage,
           accuracy: fangAtk.accuracy,
@@ -244,10 +249,10 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
         ctx.onBossSpecialChatter?.('boss_maw_leviathan', 'jaw_snap_barrage', castIdx);
       }
 
-      e.fireCooldown = e.phase === 3 ? 1.5 : 1.7;
-      e.bossLullTimer = 1.0;
+      e.fireCooldown = (e.phase === 3 ? 1.0 : 1.12) / depthPaceBonus;
+      e.bossLullTimer = 0.25;
     } else {
-      // Step 3: Counter-Rotating Abyssal Diamond Crossfire (keeps flanks honest)
+      // Step 3: Counter-Rotating Abyssal Diamond Crossfire (keeps flanks honest, followed by brief cycle breather)
       const heavyAtk = getScaledEnemyAttack('maw_heavy', e.level);
       const spokes = e.phase === 3 ? 12 : e.phase === 2 ? 10 : 8;
       e.spiralAngle += 0.37;
@@ -258,15 +263,15 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           e.x + Math.cos(a) * 34,
           e.y + 18 + Math.sin(a) * 26,
           a,
-          (182 + (k % 2) * 26) * speedBonus,
+          (212 + (k % 2) * 30) * speedBonus,
           ENEMY_BULLET_RADII.boss_diamond,
           'boss_diamond',
           heavyAtk,
           5.6
         );
       }
-      e.fireCooldown = e.phase === 3 ? 1.15 : 1.3;
-      e.bossLullTimer = 0.95;
+      e.fireCooldown = (e.phase === 3 ? 0.22 : 0.3) / depthPaceBonus;
+      e.bossLullTimer = 0.8;
     }
 
     return 'keep';
@@ -427,7 +432,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       orbsDropped: orbCount,
     });
 
-    world.bossLootWindowSec = 6.5;
+    world.bossLootWindowSec = 4.0;
     spawnFloatingText(
       world,
       e.x,

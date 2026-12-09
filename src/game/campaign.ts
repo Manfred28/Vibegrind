@@ -114,7 +114,7 @@ export interface StageConfig {
   /** Human-readable name for the fixed Tier-2 guest pack on this map (Depth 15+). */
   tier2PackLabel?: string;
   /** Reserved seam for future endgame activities (e.g. Session 7 Bounties). */
-  activityTag?: 'bounty' | 'final_maw' | null;
+  activityTag?: 'bounty' | 'final_maw' | 'eternal_light' | null;
 }
 
 export interface ActUnlockSummary {

@@ -4,7 +4,10 @@ import type { EngineWorldState } from '../engineState';
 import type { InputSnapshotView } from '../inputController';
 import type { SpriteAtlas } from '../sprites';
 import type { RenderRuntimeFlags } from './types';
-import { renderEndlessDarkArenaBackdrop } from './endlessDarkBackdrop';
+import {
+  renderEndlessDarkArenaBackdrop,
+  renderFinalMawArenaBackdrop,
+} from './endlessDarkBackdrop';
 
 export function renderSkyArena(
   ctx: CanvasRenderingContext2D,
@@ -12,6 +15,12 @@ export function renderSkyArena(
   biome: BiomeActConfig,
   atlas: SpriteAtlas
 ): void {
+  // Final Maw uses its own painted abyssal trench backdrop (zero background fish)
+  if (biome.id === 'final_maw') {
+    renderFinalMawArenaBackdrop(ctx, world, atlas);
+    return;
+  }
+
   // Endless Dark uses iterative painted abyssal angler-cat backdrops + progressive animated layers (Strata I–V)
   if (biome.style === 'void') {
     renderEndlessDarkArenaBackdrop(ctx, world, atlas);
