@@ -1,7 +1,11 @@
-export const DESCENT_MAP_IMAGE_URL = new URL(
-  '../../assets/images/campaign_descent_map_1796202339952.jpg',
-  import.meta.url
-).href;
+import campaignDescentMapUrl from '../../assets/images/campaign_descent_map_1796202339952.jpg';
+import spaceDeepMawMapUrl from '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg';
+import spaceTwilightEchoesMapUrl from '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg';
+import spaceSmolderingAbyssMapUrl from '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg';
+import spaceSanctumRuinMapUrl from '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg';
+import spaceVoidOpenMapUrl from '../../assets/images/map_space_void_open_1796733337098.jpg';
+
+export const DESCENT_MAP_IMAGE_URL = campaignDescentMapUrl;
 
 export interface Point {
   x: number; // 0..100 percentage of map width (matches SVG 0..1000 via *10)
@@ -49,9 +53,9 @@ export const STRATA_LAYOUTS: [
     anchor: { x: 12.5, y: 15.5 },
     stages: [
       { x: 34.5, y: 13.0 },
-      { x: 52.5, y: 18.0 },
-      { x: 70.5, y: 12.6 },
-      { x: 87.5, y: 17.6 },
+      { x: 52.0, y: 18.0 },
+      { x: 69.5, y: 12.6 },
+      { x: 86.6, y: 17.6 },
     ],
     strokeHex: '#F5B041',
     strokeSoftHex: 'rgba(245, 176, 65, 0.34)',
@@ -70,9 +74,9 @@ export const STRATA_LAYOUTS: [
     anchor: { x: 13.8, y: 38.5 },
     stages: [
       { x: 34.5, y: 36.2 },
-      { x: 52.5, y: 41.0 },
-      { x: 70.5, y: 35.8 },
-      { x: 87.5, y: 40.6 },
+      { x: 52.0, y: 41.0 },
+      { x: 69.5, y: 35.8 },
+      { x: 86.6, y: 40.6 },
     ],
     strokeHex: '#C084FC',
     strokeSoftHex: 'rgba(192, 132, 252, 0.34)',
@@ -91,9 +95,9 @@ export const STRATA_LAYOUTS: [
     anchor: { x: 12.5, y: 61.5 },
     stages: [
       { x: 34.5, y: 59.2 },
-      { x: 52.5, y: 63.8 },
-      { x: 70.5, y: 58.8 },
-      { x: 87.5, y: 63.6 },
+      { x: 52.0, y: 63.8 },
+      { x: 69.5, y: 58.8 },
+      { x: 86.6, y: 63.6 },
     ],
     strokeHex: '#FB923C',
     strokeSoftHex: 'rgba(251, 146, 60, 0.34)',
@@ -112,9 +116,9 @@ export const STRATA_LAYOUTS: [
     anchor: { x: 13.8, y: 82.0 },
     stages: [
       { x: 34.5, y: 79.8 },
-      { x: 52.5, y: 83.8 },
-      { x: 70.5, y: 79.4 },
-      { x: 87.5, y: 83.6 },
+      { x: 52.0, y: 83.8 },
+      { x: 69.5, y: 79.4 },
+      { x: 86.6, y: 83.6 },
     ],
     strokeHex: '#FB7185',
     strokeSoftHex: 'rgba(251, 113, 133, 0.34)',
@@ -150,30 +154,11 @@ export function buildCurvedSegment(
   return `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
 }
 
-const SPACE_VOID_OPEN_MAP_URL = new URL(
-  '../../assets/images/map_space_void_open_1796733337098.jpg',
-  import.meta.url
-).href;
-
-const SPACE_TWILIGHT_ECHOES_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg',
-  import.meta.url
-).href;
-
-const SPACE_SMOLDERING_ABYSS_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg',
-  import.meta.url
-).href;
-
-const SPACE_SANCTUM_RUIN_MAP_URL = new URL(
-  '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg',
-  import.meta.url
-).href;
-
-const SPACE_DEEP_MAW_MAP_URL = new URL(
-  '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg',
-  import.meta.url
-).href;
+const SPACE_VOID_OPEN_MAP_URL = spaceVoidOpenMapUrl;
+const SPACE_TWILIGHT_ECHOES_MAP_URL = spaceTwilightEchoesMapUrl;
+const SPACE_SMOLDERING_ABYSS_MAP_URL = spaceSmolderingAbyssMapUrl;
+const SPACE_SANCTUM_RUIN_MAP_URL = spaceSanctumRuinMapUrl;
+const SPACE_DEEP_MAW_MAP_URL = spaceDeepMawMapUrl;
 
 export const ENDLESS_DARK_MAP_IMAGE_URL = SPACE_VOID_OPEN_MAP_URL;
 

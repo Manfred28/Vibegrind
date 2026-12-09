@@ -44,6 +44,7 @@ interface OrdnanceChainBenchProps {
   activeOrbId?: CraftOrbId | null;
   tutorialHighlightSlotIndex?: number | null;
   inspectedModule: ModuleItem | null;
+  inspectedSlotIndex?: number | null;
   onSlotClick: (slotIndex: number) => void;
   onApplyOrbToSlot?: (slotIndex: number, isLocked: boolean) => void;
   onDropOnSlot: (targetSlot: number) => void;
@@ -51,7 +52,7 @@ interface OrdnanceChainBenchProps {
   onQuickEquipModule: (moduleId: string) => void;
   onUnequipSlot: (slotIndex: number) => void;
   onClearSelection: () => void;
-  onHoverModule: (mod: ModuleItem | null) => void;
+  onHoverModule: (mod: ModuleItem | null, slotIndex?: number | null) => void;
   onJumpToForge?: () => void;
 }
 
@@ -80,6 +81,7 @@ export function OrdnanceChainBench({
   activeOrbId = null,
   tutorialHighlightSlotIndex = null,
   inspectedModule,
+  inspectedSlotIndex = null,
   onSlotClick,
   onApplyOrbToSlot,
   onDropOnSlot,
@@ -91,7 +93,6 @@ export function OrdnanceChainBench({
   onJumpToForge,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
-  const [hoveredSlotIdx, setHoveredSlotIdx] = useState<number | null>(null);
 
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
@@ -222,51 +223,6 @@ export function OrdnanceChainBench({
           </div>
         </div>
       )}
-
-      {/* Active Selection Bar */}
-      {!readOnly && (selectedCargoId || selectedSlot !== null) && (
-        <div className="px-3.5 py-2 rounded-xl bg-[#241B11]/95 border border-[#F5B041]/70 shadow-md shadow-black/45 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-[#F8EEDB] font-medium">
-            {selectedCargoId
-              ? 'Click any open brass socket along the barrel to seat this module'
-              : `Socket #${(selectedSlot ?? 0) + 1} selected — click another socket to swap, or pick a crate below`}
-          </span>
-          <div className="flex items-center gap-2">
-            {selectedCargoId && (
-              <button
-                type="button"
-                onClick={() => {
-                  onQuickEquipModule(selectedCargoId);
-                  onClearSelection();
-                }}
-                className="wh-btn-brass min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
-              >
-                Quick Seat
-              </button>
-            )}
-            {selectedSlot !== null && openSlots[selectedSlot] && (
-              <button
-                type="button"
-                onClick={() => {
-                  onUnequipSlot(selectedSlot);
-                  onClearSelection();
-                }}
-                className="wh-btn-crimson min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                Eject
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClearSelection}
-              className="wh-btn-steel min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* =====================================================================
           CENTERPIECE: PAINTED BIPLANE WEAPON MOUNT WITH SINGLE-ROW ROUND SOCKETS
          ===================================================================== */}
@@ -375,16 +331,16 @@ export function OrdnanceChainBench({
         {/* ===================================================================
             COMPACT SINGLE-ROW ROUND SOCKETS OVER THE MOUNTED GUN BARREL
            =================================================================== */}
-        <div className="relative z-10 px-3 sm:px-5 pt-4 pb-5 sm:pt-6 sm:pb-7">
-          <div className="flex items-center justify-between gap-2 mb-3 text-[10.5px] font-mono-tabular text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
+        <div className="relative z-10 px-3 sm:px-5 pt-3 pb-4 sm:pt-5 sm:pb-5">
+          <div className="flex items-center justify-between gap-2 mb-2 text-[10.5px] font-mono-tabular text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
             <span>Breech · Fires Left → Right</span>
             <span className="hidden sm:inline text-[#C9BA9F]">
-              Drag, click to swap, or right-click to eject
+              Click a socket to inspect &amp; swap, drag to reorder, or right-click to eject
             </span>
           </div>
 
           {/* Always ONE clean horizontal barrel rail (lg+ fits all 8–10 slots without wrapping; mobile scrolls smoothly) */}
-          <div className="relative flex flex-nowrap items-start justify-start lg:justify-center overflow-x-auto lg:overflow-x-visible pb-1 pt-2 hangar-scroll">
+          <div className="relative flex flex-nowrap items-start justify-start lg:justify-center overflow-x-auto lg:overflow-x-visible pb-1 pt-5 hangar-scroll">
             {Array.from({ length: slotCount }).map((_, idx) => {
               const lockedMod = equippedWeapon.lockedSlots[idx];
               const slottedMod = lockedMod ?? openSlots[idx] ?? null;
@@ -431,15 +387,15 @@ export function OrdnanceChainBench({
                 : isTutorialTarget
                   ? 'border-[#FDE047] ring-2 ring-[#F5B041]/90 shadow-[0_0_18px_rgba(245,176,65,0.65)] cursor-pointer'
                   : isSelected
-                    ? 'border-[#FDE047] ring-2 ring-[#F5B041] shadow-[0_0_18px_rgba(245,176,65,0.65)] scale-105 cursor-pointer'
+                    ? 'border-[#FDE047] ring-2 ring-[#F5B041] shadow-[0_0_20px_rgba(245,176,65,0.75)] scale-105 cursor-pointer'
                     : isValidTapTarget
-                      ? 'border-[#F5B041] ring-1 ring-[#D4A048]/70 shadow-[0_0_14px_rgba(212,160,72,0.45)] cursor-pointer'
+                      ? 'border-[#F5B041] ring-1 ring-[#D4A048]/80 shadow-[0_0_14px_rgba(212,160,72,0.5)] cursor-pointer'
                       : calLag
                         ? 'border-amber-400 ring-1 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)] cursor-pointer'
                         : satInfo
                           ? 'border-amber-400/85 ring-1 ring-amber-500/55 shadow-[0_0_12px_rgba(245,158,11,0.35)] cursor-pointer'
                           : isUnused
-                            ? 'border-amber-500/50 opacity-70 hover:opacity-100 cursor-pointer'
+                            ? 'border-amber-500/50 opacity-75 hover:opacity-100 cursor-pointer'
                             : isLocked
                               ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
                               : kindStyle
@@ -456,6 +412,14 @@ export function OrdnanceChainBench({
                       ? formatted.coreLines[0] ?? ''
                       : '';
 
+              const handleActivateSocket = () => {
+                if (isSlotOrbActive && onApplyOrbToSlot) {
+                  onApplyOrbToSlot(idx, isLocked);
+                  return;
+                }
+                onSlotClick(idx);
+              };
+
               return (
                 <div
                   key={idx}
@@ -464,63 +428,74 @@ export function OrdnanceChainBench({
                   }`}
                 >
                   <div
-                    className={`flex flex-col items-center min-w-0 ${socketSizing.colClass}`}
+                    role="button"
+                    tabIndex={0}
+                    data-socket-index={idx}
+                    data-tutorial-target={
+                      isTutorialTarget
+                        ? 'ordnance-tutorial-slot'
+                        : firstDecayedSlotIndex === idx
+                          ? 'void-decay-slot'
+                          : undefined
+                    }
+                    aria-label={
+                      slottedMod
+                        ? `Socket ${idx + 1}: ${slottedMod.name}${isLocked ? ' (Riveted)' : ''}${isSelected ? ' (Selected)' : ''}`
+                        : `Socket ${idx + 1}: Empty${isSelected ? ' (Selected)' : ''}`
+                    }
+                    aria-pressed={isSelected}
+                    draggable={
+                      !readOnly && !isSlotOrbActive && !isLocked && Boolean(slottedMod)
+                    }
+                    onDragStart={() =>
+                      onSetDragPayload({ source: 'slot', slotIndex: idx })
+                    }
+                    onDragOver={(e) => {
+                      if (!readOnly && !isSlotOrbActive && !isLocked) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onDrop={() => onDropOnSlot(idx)}
+                    onClick={handleActivateSocket}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleActivateSocket();
+                      }
+                    }}
+                    onMouseEnter={() => onHoverModule(slottedMod, idx)}
+                    onMouseLeave={() => onHoverModule(null, null)}
+                    onFocus={() => {
+                      if (slottedMod) onHoverModule(slottedMod, idx);
+                    }}
+                    onBlur={() => onHoverModule(null, null)}
+                    onContextMenu={(e) => {
+                      if (!readOnly && !isSlotOrbActive && !isLocked && slottedMod) {
+                        e.preventDefault();
+                        onUnequipSlot(idx);
+                      }
+                    }}
+                    className={`group flex flex-col items-center min-w-0 cursor-pointer focus:outline-none ${socketSizing.colClass}`}
                   >
                     {/* ROUND RECESSED MECHANICAL SOCKET */}
                     <div
-                      data-tutorial-target={
-                        isTutorialTarget
-                          ? 'ordnance-tutorial-slot'
-                          : firstDecayedSlotIndex === idx
-                            ? 'void-decay-slot'
-                            : undefined
-                      }
                       title={
                         satInfo
                           ? `Barrel Saturation: modifier #${satInfo.ordinal} on this projectile runs at ${Math.round(satInfo.effectivenessMult * 100)}% effectiveness. Split across a Trigger chain for 100%.`
                           : undefined
                       }
-                      draggable={
-                        !readOnly && !isSlotOrbActive && !isLocked && Boolean(slottedMod)
-                      }
-                      onDragStart={() =>
-                        onSetDragPayload({ source: 'slot', slotIndex: idx })
-                      }
-                      onDragOver={(e) => {
-                        if (!readOnly && !isSlotOrbActive && !isLocked) {
-                          e.preventDefault();
-                        }
-                      }}
-                      onDrop={() => onDropOnSlot(idx)}
-                      onClick={() => {
-                        if (isSlotOrbActive && onApplyOrbToSlot) {
-                          onApplyOrbToSlot(idx, isLocked);
-                          return;
-                        }
-                        onSlotClick(idx);
-                      }}
-                      onMouseEnter={() => {
-                        setHoveredSlotIdx(idx);
-                        onHoverModule(slottedMod);
-                      }}
-                      onMouseLeave={() => {
-                        setHoveredSlotIdx(null);
-                        onHoverModule(null);
-                      }}
-                      onContextMenu={(e) => {
-                        if (!readOnly && !isSlotOrbActive && !isLocked && slottedMod) {
-                          e.preventDefault();
-                          onUnequipSlot(idx);
-                        }
-                      }}
-                      className={`group relative ${socketSizing.diameter} rounded-full border-[2.5px] wh-socket-well flex items-center justify-center transition-all duration-150 ${ringStateClass}`}
+                      className={`relative ${socketSizing.diameter} rounded-full border-[2.5px] wh-socket-well flex items-center justify-center transition-all duration-150 ${ringStateClass}`}
                     >
-                      {/* Tutorial Callout Tag */}
-                      {isTutorialTarget && !isSlotOrbActive && (
+                      {/* Tutorial Callout OR Selected State Pill */}
+                      {isTutorialTarget && !isSlotOrbActive ? (
                         <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#F5B041] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
                           2. Click Socket
                         </span>
-                      )}
+                      ) : isSelected && !isSlotOrbActive ? (
+                        <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 z-20 px-2 py-0.5 rounded bg-[#FDE047] text-[#140D05] text-[9px] font-mono-tabular font-bold uppercase tracking-wide whitespace-nowrap shadow-md">
+                          Selected
+                        </span>
+                      ) : null}
 
                       {/* Subtle Inner Machined Ring */}
                       <span
@@ -542,7 +517,7 @@ export function OrdnanceChainBench({
                         {depth > 0 && slottedMod && !isUnused ? `T${depth}` : ''}
                       </span>
 
-                      {/* Locked Padlock OR Quick Eject Button (Top-Right of Circle) */}
+                      {/* Locked Padlock OR Quick Eject Button (Top-Right of Circle — >=36px mobile hit area) */}
                       {isLocked ? (
                         <span
                           title="Riveted Innate Module"
@@ -562,9 +537,11 @@ export function OrdnanceChainBench({
                               onUnequipSlot(idx);
                               if (selectedSlot === idx) onClearSelection();
                             }}
-                            className="absolute -top-1.5 -right-1 z-10 w-[18px] h-[18px] rounded-full bg-[#1C1414]/95 hover:bg-rose-700 border border-[#6E5643] hover:border-rose-300 text-[#D6C5B2] hover:text-white flex items-center justify-center transition-colors cursor-pointer shadow opacity-80 group-hover:opacity-100"
+                            className="absolute -top-3.5 -right-3.5 sm:-top-2 sm:-right-2 z-20 w-9 h-9 sm:w-6 sm:h-6 rounded-full flex items-center justify-center cursor-pointer group/eject"
                           >
-                            <X className="w-2.5 h-2.5" />
+                            <span className="w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-[#1C1414]/95 group-hover/eject:bg-rose-700 border border-[#7E634C] group-hover/eject:border-rose-300 text-[#E6D6C5] group-hover/eject:text-white flex items-center justify-center transition-colors shadow">
+                              <X className="w-3 h-3 sm:w-2.5 sm:h-2.5" />
+                            </span>
                           </button>
                         )
                       )}
@@ -579,7 +556,13 @@ export function OrdnanceChainBench({
                           />
                         </div>
                       ) : (
-                        <span className="text-xs font-mono-tabular text-[#8E744F]/75">
+                        <span
+                          className={`text-xs font-mono-tabular ${
+                            isValidTapTarget
+                              ? 'text-[#FDE047] font-bold'
+                              : 'text-[#8E744F]/85'
+                          }`}
+                        >
                           +
                         </span>
                       )}
@@ -609,7 +592,7 @@ export function OrdnanceChainBench({
                       )}
                     </div>
 
-                    {/* CLEAN FLOATING LABEL (NO RECTANGULAR BOX) DIRECTLY BENEATH EACH SOCKET */}
+                    {/* CLEAN FLOATING LABEL (CLICKABLE WITH SOCKET) DIRECTLY BENEATH EACH SOCKET */}
                     <div className="mt-2.5 w-full px-0.5 text-center">
                       {slottedMod ? (
                         <>
@@ -623,20 +606,32 @@ export function OrdnanceChainBench({
                           </div>
                           <div
                             className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
-                              isUnused
-                                ? 'text-amber-300'
-                                : calLag || satInfo
-                                  ? 'text-amber-200'
-                                  : 'text-[#DCD1BC]'
+                              isValidTapTarget
+                                ? 'text-[#FDE047] font-semibold'
+                                : isUnused
+                                  ? 'text-amber-300'
+                                  : calLag || satInfo
+                                    ? 'text-amber-200'
+                                    : 'text-[#DCD1BC]'
                             }`}
                             title={shortStatLine}
                           >
-                            {shortStatLine}
+                            {isValidTapTarget ? 'Swap' : shortStatLine}
                           </div>
                         </>
                       ) : (
-                        <div className="text-[9.5px] font-mono-tabular text-[#9A876B] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                          Open
+                        <div
+                          className={`text-[9.5px] font-mono-tabular drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                            isValidTapTarget
+                              ? 'text-[#FDE047] font-semibold'
+                              : 'text-[#9A876B]'
+                          }`}
+                        >
+                          {isValidTapTarget
+                            ? selectedCargoId
+                              ? 'Seat here'
+                              : 'Move here'
+                            : 'Empty'}
                         </div>
                       )}
                     </div>
@@ -659,79 +654,170 @@ export function OrdnanceChainBench({
               );
             })}
           </div>
+
+          {/* Inline Selection & Swap Action Bar (below barrel rail so clicking sockets never shifts them!) */}
+          {!readOnly && (selectedCargoId || selectedSlot !== null) && (() => {
+            const selectedSlotMod =
+              selectedSlot !== null
+                ? equippedWeapon.lockedSlots[selectedSlot] ??
+                  openSlots[selectedSlot] ??
+                  null
+                : null;
+            return (
+              <div className="mt-3 px-3 py-2 rounded-xl bg-[#241B11]/95 border border-[#F5B041]/75 shadow-md shadow-black/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#F8EEDB] font-medium leading-snug">
+                  {selectedCargoId
+                    ? 'Click any unriveted barrel socket above to seat this module'
+                    : selectedSlotMod
+                      ? `Socket #${(selectedSlot ?? 0) + 1} (${selectedSlotMod.name}) selected — click another socket to move/swap, or pick a crate below`
+                      : `Socket #${(selectedSlot ?? 0) + 1} (Empty) selected — click another socket to swap, or pick a crate below`}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {selectedCargoId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onQuickEquipModule(selectedCargoId);
+                        onClearSelection();
+                      }}
+                      className="wh-btn-brass min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      Quick Seat
+                    </button>
+                  )}
+                  {selectedSlot !== null && openSlots[selectedSlot] && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUnequipSlot(selectedSlot);
+                        onClearSelection();
+                      }}
+                      className="wh-btn-crimson min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Eject
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClearSelection}
+                    className="wh-btn-steel min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
-        {/* STREAMLINED BOTTOM TELEMETRY & LIVE MODULE INSPECTOR STRIP */}
-        <div className="relative z-10 px-4 sm:px-5 py-2.5 bg-gradient-to-t from-[#0A0B0F]/95 via-[#0E0D0C]/85 to-transparent space-y-1">
-          {castPlan.summaryLines.map((line, i) => (
-            <div
-              key={i}
-              className="text-[11.5px] font-mono-tabular text-[#E5DAC6] leading-snug"
-            >
-              {line}
-            </div>
-          ))}
+        {/* STREAMLINED BOTTOM TELEMETRY & LIVE MODULE INSPECTOR CARD */}
+        <div className="relative z-10 px-4 sm:px-5 py-2.5 bg-gradient-to-t from-[#0A0B0F]/96 via-[#0E0D0C]/90 to-transparent space-y-2">
+          <div className="space-y-0.5">
+            {castPlan.summaryLines.map((line, i) => (
+              <div
+                key={i}
+                className="text-[11.5px] font-mono-tabular text-[#E5DAC6] leading-snug"
+              >
+                {line}
+              </div>
+            ))}
 
-          {castPlan.warnings.map((w, i) => (
-            <div key={i} className="text-[11px] text-amber-300/95">
-              {w}
-            </div>
-          ))}
+            {castPlan.warnings.map((w, i) => (
+              <div key={i} className="text-[11px] text-amber-300/95">
+                {w}
+              </div>
+            ))}
+          </div>
 
-          {/* Fixed-height inspector readout for hovered/selected socket or crate module */}
-          <div className="pt-1.5 border-t border-[#D4A048]/18 min-h-[34px] flex flex-col justify-center">
+          {/* Dedicated Module Inspector Detail Card */}
+          <div
+            data-testid="ordnance-module-inspector"
+            className={`rounded-lg border px-3 py-2 transition-colors ${
+              inspectedModule
+                ? 'bg-[#16120D]/95 border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(245,197,99,0.16)]'
+                : 'bg-[#100D0A]/70 border-[#D4A048]/20'
+            }`}
+          >
             {inspectedModule ? (
               (() => {
                 const inspectedMeta = RARITY_META[inspectedModule.rarity];
                 const fmt = formatModuleStatLines(inspectedModule);
-                const activeInspectedSlot = hoveredSlotIdx ?? selectedSlot;
-                const inspectedSat =
-                  activeInspectedSlot !== null
-                    ? castPlan.slotModifierSaturation?.[activeInspectedSlot]
+                const isInspectedLocked =
+                  inspectedSlotIndex !== null &&
+                  Boolean(equippedWeapon.lockedSlots[inspectedSlotIndex]);
+                const inspectedLag =
+                  inspectedSlotIndex !== null
+                    ? castPlan.slotCalibrationLag?.[inspectedSlotIndex]
                     : undefined;
+                const inspectedSat =
+                  inspectedSlotIndex !== null
+                    ? castPlan.slotModifierSaturation?.[inspectedSlotIndex]
+                    : undefined;
+                const inspectedUnused =
+                  inspectedSlotIndex !== null &&
+                  Boolean(castPlan.unusedSlots[inspectedSlotIndex]);
                 return (
-                  <div className="text-[11px] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
-                    <ModuleIcon module={inspectedModule} size={20} />
-                    <span className="font-semibold text-[#FAF2E2]">
-                      {inspectedModule.name}
-                    </span>
-                    <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
-                    <span className={KIND_ACCENTS[inspectedModule.kind]}>
-                      {KIND_LABELS[inspectedModule.kind]}
-                    </span>
-                    <span className={WORKSHOP_RARITY_TEXT[inspectedModule.rarity]}>
-                      · {inspectedMeta.label}
-                    </span>
-                    {inspectedSat && (
-                      <>
-                        <span aria-hidden="true" className="text-[#594B38]">·</span>
-                        <span className="font-mono-tabular font-semibold text-amber-300">
-                          Barrel Saturation #{inspectedSat.ordinal} ({Math.round(inspectedSat.effectivenessMult * 100)}% eff)
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
+                      <ModuleIcon module={inspectedModule} size={22} />
+                      <span className="font-display font-bold text-[#FAF2E2]">
+                        {inspectedModule.name}
+                      </span>
+                      <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
+                      {inspectedSlotIndex !== null && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[10px] font-mono-tabular font-semibold text-[#F5C563]">
+                          Socket #{inspectedSlotIndex + 1}
+                          {isInspectedLocked ? ' · Riveted' : ''}
                         </span>
-                      </>
-                    )}
-                    <span aria-hidden="true" className="text-[#594B38]">·</span>
-                    <span className="font-mono-tabular text-[#E5DEC9]">
-                      {fmt.coreLines.join(' · ')}
-                    </span>
-                    {fmt.bonusLines.length > 0 && (
-                      <>
-                        <span aria-hidden="true" className="text-[#594B38]">·</span>
-                        <span className="font-mono-tabular text-emerald-300">
-                          {fmt.bonusLines.join(' · ')}
+                      )}
+                      {inspectedSat && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#2C1B0B] border border-amber-400/60 text-[10px] font-mono-tabular font-semibold text-amber-200">
+                          Saturation #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% eff
                         </span>
-                      </>
+                      )}
+                      <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
+                        {KIND_LABELS[inspectedModule.kind]}
+                      </span>
+                      <span className={`text-[11px] ${WORKSHOP_RARITY_TEXT[inspectedModule.rarity]}`}>
+                        · {inspectedMeta.label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug">
+                      <span className="font-mono-tabular font-semibold text-[#F1E8D6]">
+                        {fmt.coreLines.join(' · ')}
+                      </span>
+                      {fmt.bonusLines.length > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-[#6B5A42]">·</span>
+                          <span className="font-mono-tabular text-emerald-300 font-medium">
+                            {fmt.bonusLines.join(' · ')}
+                          </span>
+                        </>
+                      )}
+                      <span aria-hidden="true" className="text-[#6B5A42]">·</span>
+                      <span className="text-[#C7BCA8]">
+                        {inspectedModule.summary}
+                      </span>
+                    </div>
+
+                    {(inspectedUnused || inspectedLag || inspectedSat) && (
+                      <div className="text-[10.5px] font-mono-tabular text-amber-300 leading-snug">
+                        {inspectedUnused
+                          ? 'Needs a projectile to its right (or after its trigger) to fire.'
+                          : inspectedLag
+                            ? `Void-Decay active: -${Math.round((1 - inspectedLag.efficiencyMult) * 100)}% module power (upgrade in Forge or swap higher iLvl).`
+                            : inspectedSat
+                              ? `Barrel Saturation active: modifier #${inspectedSat.ordinal} on this projectile runs at ${Math.round(inspectedSat.effectivenessMult * 100)}% effectiveness (split supports across a Trigger chain for 100%).`
+                              : null}
+                      </div>
                     )}
-                    <span aria-hidden="true" className="text-[#594B38]">·</span>
-                    <span className="text-[#B8B0A0]">
-                      {inspectedModule.summary}
-                    </span>
                   </div>
                 );
               })()
             ) : (
-              <div className="text-[11px] text-[#9A8E7C]">
-                Hover or tap any round barrel socket or cargo crate below to inspect full chain stats.
+              <div className="text-[11px] text-[#B3A48D]">
+                Hover or tap any round barrel socket or cargo crate below to inspect full module stats &amp; chain behavior.
               </div>
             )}
           </div>

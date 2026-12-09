@@ -167,14 +167,17 @@ export function HangarModal({
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedCargoId, setSelectedCargoId] = useState<string | null>(null);
   const [hoveredModule, setHoveredModule] = useState<ModuleItem | null>(null);
+  const [hoveredSlotIndex, setHoveredSlotIndex] = useState<number | null>(null);
   const [pinnedInspectModule, setPinnedInspectModule] =
     useState<ModuleItem | null>(null);
+  const [pinnedSlotIndex, setPinnedSlotIndex] = useState<number | null>(null);
   const [dragPayload, setDragPayload] = useState<DragOrdnancePayload>(null);
   const [inspectedWeaponId, setInspectedWeaponId] = useState<string | null>(
     null
   );
   const [defenseCubeSelected, setDefenseCubeSelected] = useState<boolean>(false);
   const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
+  const workshopScrollRef = useRef<HTMLDivElement | null>(null);
 
   const [barnabyLine, setBarnabyLine] = useState<string>(() => {
     if (readOnly) return pickBarnabyLine('locked');
@@ -186,6 +189,13 @@ export function HangarModal({
   const sayBarnaby = (mood: BarnabyHangarMood) => {
     setBarnabyLine((prev) => pickBarnabyLine(mood, prev));
   };
+
+  // Always reset modal scroll position to the top when switching between Weapons, Defense, and Forge
+  useEffect(() => {
+    if (workshopScrollRef.current) {
+      workshopScrollRef.current.scrollTop = 0;
+    }
+  }, [activeBay]);
 
   // Celebrate when player activates a new defense synergy!
   const prevActiveSynergiesRef = useRef<number>(
@@ -213,6 +223,9 @@ export function HangarModal({
 
   const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
     setActiveBay(nextBay);
+    if (workshopScrollRef.current) {
+      workshopScrollRef.current.scrollTop = 0;
+    }
     if (nextBay === 'defense') {
       sayBarnaby('defense_bay');
     } else if (nextBay === 'forge') {
@@ -303,17 +316,25 @@ export function HangarModal({
       activeBenchWeapon.lockedSlots[slotIndex] ??
       activeBenchOpenSlots[slotIndex] ??
       null;
-    setPinnedInspectModule(slotted);
 
-    if (benchReadOnly) return;
+    if (benchReadOnly) {
+      setPinnedInspectModule(slotted);
+      setPinnedSlotIndex(slotted ? slotIndex : null);
+      return;
+    }
     if (equippedWeapon.lockedSlots[slotIndex]) {
+      setPinnedInspectModule(slotted);
+      setPinnedSlotIndex(slotIndex);
       setSelectedSlot(null);
       setSelectedCargoId(null);
       return;
     }
 
     if (selectedCargoId) {
+      const incoming = cargo.find((m) => m.id === selectedCargoId) ?? null;
       onAssignSlot(slotIndex, selectedCargoId);
+      setPinnedInspectModule(incoming);
+      setPinnedSlotIndex(incoming ? slotIndex : null);
       setSelectedCargoId(null);
       setSelectedSlot(null);
       sayBarnaby('slot_module');
@@ -323,22 +344,42 @@ export function HangarModal({
     if (selectedSlot !== null) {
       if (selectedSlot === slotIndex) {
         setSelectedSlot(null);
+        setPinnedInspectModule(slotted);
+        setPinnedSlotIndex(slotted ? slotIndex : null);
       } else {
+        const movedFrom = activeBenchOpenSlots[selectedSlot] ?? null;
         onSwapSlots(selectedSlot, slotIndex);
         setSelectedSlot(null);
+        // Keep inspecting whichever module landed in the target socket (or came back to origin)
+        if (movedFrom) {
+          setPinnedInspectModule(movedFrom);
+          setPinnedSlotIndex(slotIndex);
+        } else if (slotted) {
+          setPinnedInspectModule(slotted);
+          setPinnedSlotIndex(selectedSlot);
+        } else {
+          setPinnedInspectModule(null);
+          setPinnedSlotIndex(null);
+        }
         sayBarnaby('slot_module');
       }
       return;
     }
 
+    setPinnedInspectModule(slotted);
+    setPinnedSlotIndex(slotted ? slotIndex : null);
     setSelectedSlot(slotIndex);
   };
 
   const handleCargoClick = (mod: ModuleItem) => {
     setPinnedInspectModule(mod);
+    setPinnedSlotIndex(null);
     if (readOnly) return;
     if (selectedSlot !== null && !equippedWeapon.lockedSlots[selectedSlot]) {
-      onAssignSlot(selectedSlot, mod.id);
+      const targetIdx = selectedSlot;
+      onAssignSlot(targetIdx, mod.id);
+      setPinnedInspectModule(mod);
+      setPinnedSlotIndex(targetIdx);
       setSelectedSlot(null);
       setSelectedCargoId(null);
       sayBarnaby('slot_module');
@@ -361,11 +402,17 @@ export function HangarModal({
     }
     if (dragPayload.source === 'slot') {
       if (dragPayload.slotIndex !== targetSlot) {
+        const moved = activeBenchOpenSlots[dragPayload.slotIndex] ?? null;
         onSwapSlots(dragPayload.slotIndex, targetSlot);
+        setPinnedInspectModule(moved);
+        setPinnedSlotIndex(moved ? targetSlot : null);
         sayBarnaby('slot_module');
       }
     } else {
+      const incoming = cargo.find((m) => m.id === dragPayload.moduleId) ?? null;
       onAssignSlot(targetSlot, dragPayload.moduleId);
+      setPinnedInspectModule(incoming);
+      setPinnedSlotIndex(incoming ? targetSlot : null);
       sayBarnaby('slot_module');
     }
     setDragPayload(null);
@@ -382,6 +429,15 @@ export function HangarModal({
           activeBenchOpenSlots[selectedSlot] ??
           null
         : pinnedInspectModule);
+
+  const inspectedSlotIndex: number | null =
+    hoveredModule !== null
+      ? hoveredSlotIndex
+      : selectedCargoId
+        ? null
+        : selectedSlot !== null
+          ? selectedSlot
+          : pinnedSlotIndex;
 
   const defenseCargoCount = cubeCargo.length;
   const effectiveAct = Math.max(1, Math.ceil(areaLevel / 10));
@@ -576,11 +632,11 @@ export function HangarModal({
         <header className="relative z-10 shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 border-b-2 border-[#7E5B2B]/55 bg-gradient-to-b from-[#1F170F]/95 to-[#140F0B]/95 shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
           {/* Row 1 on mobile (Left cluster on desktop) */}
           <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-baseline gap-2.5 min-w-0">
-              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] whitespace-nowrap">
                 Winghound Hangar
               </h2>
-              <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] truncate">
+              <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] leading-tight whitespace-nowrap">
                 {mode === 'preflight'
                   ? 'Campaign Base'
                   : mode === 'mid_run_locked'
@@ -595,7 +651,7 @@ export function HangarModal({
             <div className="flex sm:hidden items-center gap-1.5 shrink-0">
               <div
                 title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-                className="min-h-[38px] px-2.5 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 flex items-center gap-1 text-xs font-mono-tabular font-bold text-[#FDE047]"
+                className="min-h-[40px] px-2.5 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 flex items-center gap-1 text-xs font-mono-tabular font-bold text-[#FDE047]"
               >
                 <BrassScripIcon size={13} />
                 <span>{brassScrip.toLocaleString()}</span>
@@ -605,7 +661,7 @@ export function HangarModal({
                 <button
                   type="button"
                   onClick={onLaunchSortie}
-                  className="wh-btn-brass min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
+                  className="wh-btn-brass min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap inline-flex items-center gap-1"
                 >
                   <Rocket className="w-3.5 h-3.5" />
                   <span>{launchLabel ?? 'Launch'}</span>
@@ -614,7 +670,7 @@ export function HangarModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="wh-btn-brass min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                  className="wh-btn-brass min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   {isMidStageHangar ? 'Resume' : 'Done'}
                 </button>
@@ -638,7 +694,7 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={() => handleSwitchBay('ordnance')}
-                className={`flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'ordnance'
                     ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
@@ -655,7 +711,7 @@ export function HangarModal({
                 type="button"
                 data-tutorial-target="hangar-defense-tab"
                 onClick={() => handleSwitchBay('defense')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'defense'
                     ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : highlightDefenseTab
@@ -690,7 +746,7 @@ export function HangarModal({
                 type="button"
                 data-tutorial-target="hangar-forge-tab"
                 onClick={() => handleSwitchBay('forge')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
                   activeBay === 'forge'
                     ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
                     : highlightForgeTab
@@ -718,7 +774,7 @@ export function HangarModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="wh-btn-steel min-h-[40px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="wh-btn-steel min-h-[40px] px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#D4A048]" />
                 <span>Chart</span>
@@ -748,7 +804,10 @@ export function HangarModal({
         </header>
 
         {/* MAIN WORKSHOP FLOOR */}
-        <div className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4">
+        <div
+          ref={workshopScrollRef}
+          className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
+        >
           {readOnly && (
             <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">
               <Lock className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
@@ -882,6 +941,7 @@ export function HangarModal({
               <WeaponChassisRack
                 weapons={weapons}
                 equippedWeapon={equippedWeapon}
+                openSlots={openSlots}
                 inspectedWeaponId={inspectedWeaponId}
                 readOnly={readOnly}
                 activeOrbId={null}
@@ -915,6 +975,7 @@ export function HangarModal({
                   inspectionPreview ? null : tutorialHighlightSlotIndex
                 }
                 inspectedModule={inspectedModule}
+                inspectedSlotIndex={inspectedSlotIndex}
                 onSlotClick={handleSlotClick}
                 onApplyOrbToSlot={() => {}}
                 onDropOnSlot={handleDropOnSlot}
@@ -928,8 +989,12 @@ export function HangarModal({
                   setSelectedSlot(null);
                   setSelectedCargoId(null);
                   setPinnedInspectModule(null);
+                  setPinnedSlotIndex(null);
                 }}
-                onHoverModule={setHoveredModule}
+                onHoverModule={(mod, slotIdx) => {
+                  setHoveredModule(mod);
+                  setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
+                }}
                 onJumpToForge={() => handleSwitchBay('forge')}
               />
 
@@ -947,7 +1012,10 @@ export function HangarModal({
                 onToggleModuleLock={onToggleModuleLock}
                 onScrapModule={handleScrapModule}
                 onSetDragPayload={setDragPayload}
-                onHoverModule={setHoveredModule}
+                onHoverModule={(mod) => {
+                  setHoveredModule(mod);
+                  setHoveredSlotIndex(null);
+                }}
               />
             </>
           )}

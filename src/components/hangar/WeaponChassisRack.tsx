@@ -15,6 +15,7 @@ import { WeaponIcon } from './WeaponIcon';
 interface WeaponChassisRackProps {
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
+  openSlots?: Record<number, ModuleItem | null>;
   inspectedWeaponId: string | null;
   readOnly: boolean;
   activeOrbId?: CraftOrbId | null;
@@ -28,6 +29,7 @@ interface WeaponChassisRackProps {
 export function WeaponChassisRack({
   weapons,
   equippedWeapon,
+  openSlots,
   inspectedWeaponId,
   readOnly,
   activeOrbId = null,
@@ -90,7 +92,25 @@ export function WeaponChassisRack({
               .map(([k, mod]) => [Number(k), mod] as [number, ModuleItem])
               .sort((a, b) => a[0] - b[0]);
             const lockedCount = lockedEntries.length;
-            const openCount = Math.max(0, wpn.totalSlots - lockedCount);
+            const unrivetedCount = Math.max(0, wpn.totalSlots - lockedCount);
+            let filledOpenCount = 0;
+            if (isEquipped && openSlots) {
+              for (let i = 0; i < wpn.totalSlots; i += 1) {
+                if (!wpn.lockedSlots[i] && openSlots[i]) {
+                  filledOpenCount += 1;
+                }
+              }
+            }
+            const filledCount = lockedCount + filledOpenCount;
+            const emptyCount = Math.max(0, wpn.totalSlots - filledCount);
+            const maxSlotCap = getWeaponMaxSlotCap(wpn);
+            const punchedTag = wpn.socketPunched ? ' · Punched' : '';
+            const socketSummaryLabel =
+              isEquipped && openSlots
+                ? `${filledCount}/${wpn.totalSlots} filled · ${emptyCount} empty · ${unrivetedCount} unriveted${punchedTag}`
+                : `${wpn.totalSlots}/${maxSlotCap} sockets · ${unrivetedCount} unriveted${
+                    lockedCount > 0 ? ` · ${lockedCount} riveted` : ''
+                  }${punchedTag}`;
             const canEquip = !readOnly && !isSocketTargeting && !isEquipped;
             const isLocked = Boolean(wpn.locked);
             const canToggleLock =
@@ -119,28 +139,29 @@ export function WeaponChassisRack({
               onInspectWeapon(isInspected ? null : wpn.id);
             };
 
+            const cardActionLabel = isSocketTargeting
+              ? isValidOrbTarget
+                ? `Apply socket orb to ${wpn.name}`
+                : `${wpn.name} cannot accept socket orb`
+              : isEquipped
+                ? `Inspect mounted chassis ${wpn.name}`
+                : isInspected
+                  ? `Stop inspecting ${wpn.name}`
+                  : `Inspect ${wpn.name}`;
+
             return (
               <div
                 key={wpn.id}
-                role="button"
-                tabIndex={0}
-                onClick={handleCardClick}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleCardClick();
-                  }
-                }}
                 className={`group relative text-left rounded-xl border overflow-hidden transition-all flex flex-col justify-between shadow-[0_8px_18px_rgba(0,0,0,0.55)] ${
                   isSocketTargeting
                     ? isValidOrbTarget
-                      ? 'bg-purple-950/65 border-purple-400 ring-2 ring-purple-400/65 cursor-pointer'
-                      : 'bg-[#15110D]/80 border-[#382C1E] opacity-45 cursor-not-allowed'
+                      ? 'bg-purple-950/65 border-purple-400 ring-2 ring-purple-400/65'
+                      : 'bg-[#15110D]/80 border-[#382C1E] opacity-45'
                     : isInspected
-                      ? 'bg-[#1D1811] border-[#F5C563] ring-1 ring-[#F5C563]/60 cursor-pointer'
+                      ? 'bg-[#1D1811] border-[#F5C563] ring-1 ring-[#F5C563]/60'
                       : isEquipped
-                        ? 'bg-[#21180E] border-[#F5B041] ring-1 ring-[#F5B041]/55 cursor-pointer'
-                        : 'bg-[#17120D]/92 border-[#755A35]/70 hover:border-[#D4A048] hover:-translate-y-0.5 cursor-pointer'
+                        ? 'bg-[#21180E] border-[#F5B041] ring-1 ring-[#F5B041]/55'
+                        : 'bg-[#17120D]/92 border-[#755A35]/70 hover:border-[#D4A048] hover:-translate-y-0.5'
                 }`}
               >
                 {/* Painted Weapon-Class Peg Rack Illustration Backdrop */}
@@ -167,8 +188,22 @@ export function WeaponChassisRack({
                   />
                 </div>
 
+                {/* Full-card primary interactive button (sibling to Equip/Lock/Salvage controls — zero nested buttons) */}
+                <button
+                  type="button"
+                  onClick={handleCardClick}
+                  disabled={isSocketTargeting && !isValidOrbTarget}
+                  aria-label={cardActionLabel}
+                  aria-pressed={isSocketTargeting ? undefined : isInspected || isEquipped}
+                  className={`absolute inset-0 z-10 w-full h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D4A048] ${
+                    isSocketTargeting && !isValidOrbTarget
+                      ? 'cursor-not-allowed'
+                      : 'cursor-pointer'
+                  }`}
+                />
+
                 {/* Weapon Content Layer */}
-                <div className="relative z-10 px-3 py-2.5 flex flex-col gap-1.5">
+                <div className="pointer-events-none relative z-20 px-3 py-2.5 flex flex-col gap-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2 min-w-0 flex-1">
                       <div className="shrink-0 mt-0.5">
@@ -195,7 +230,7 @@ export function WeaponChassisRack({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="pointer-events-auto relative z-30 flex items-center gap-1 shrink-0">
                       {isEquipped && !isSocketTargeting && (
                         <span className="text-[10.5px] font-mono-tabular font-bold uppercase tracking-wide text-[#FDE047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
                           Mounted
@@ -204,11 +239,8 @@ export function WeaponChassisRack({
                       {canEquip && (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEquipWeapon(wpn.id);
-                          }}
-                          className="wh-btn-brass min-h-[26px] px-2.5 py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          onClick={() => onEquipWeapon(wpn.id)}
+                          className="wh-btn-brass min-h-[38px] sm:min-h-[30px] px-3 sm:px-2.5 py-1 sm:py-0.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
                         >
                           Equip
                         </button>
@@ -227,20 +259,17 @@ export function WeaponChassisRack({
                               ? 'Locked — protected from salvage (click to unlock)'
                               : 'Lock to protect from salvage'
                           }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleWeaponLock?.(wpn.id);
-                          }}
-                          className={`min-h-[26px] w-[26px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          onClick={() => onToggleWeaponLock?.(wpn.id)}
+                          className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
                             isLocked
                               ? 'bg-[#33230F]/95 border-[#F5B041]/85 text-[#FDE047]'
                               : 'bg-[#140F0B]/85 border-[#594429] text-[#A8967B] hover:border-[#D4A048] hover:text-[#F5C563]'
                           }`}
                         >
                           {isLocked ? (
-                            <Lock className="w-3 h-3" />
+                            <Lock className="w-3.5 h-3.5" />
                           ) : (
-                            <Unlock className="w-3 h-3" />
+                            <Unlock className="w-3.5 h-3.5" />
                           )}
                         </button>
                       )}
@@ -249,13 +278,10 @@ export function WeaponChassisRack({
                           type="button"
                           aria-label={`Salvage ${wpn.name} for ${getWeaponSalvageValue(wpn)} Brass Scrip`}
                           title={`Salvage for +${getWeaponSalvageValue(wpn)} Brass Scrip`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onScrapWeapon?.(wpn.id);
-                          }}
-                          className="min-h-[26px] px-1.5 py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                          onClick={() => onScrapWeapon?.(wpn.id)}
+                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <BrassScripIcon size={10} />
+                          <BrassScripIcon size={11} />
                           <span>+{getWeaponSalvageValue(wpn)}</span>
                         </button>
                       )}
@@ -263,9 +289,8 @@ export function WeaponChassisRack({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                    <span>
-                      {wpn.totalSlots}/{getWeaponMaxSlotCap(wpn)} sockets ({openCount} open)
-                      {wpn.socketPunched ? ' · Punched' : ''} ·{' '}
+                    <span>{socketSummaryLabel}</span>
+                    <span className="text-[#C7B89F]">
                       {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
                       {wpn.baseStats.cadenceMult.toFixed(2)}× Spd
                     </span>

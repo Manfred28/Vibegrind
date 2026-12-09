@@ -49,7 +49,7 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.tabby_scout,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.8,
   initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 120 + Math.random() * 120),
+    initStandardEdgeSpawn(edge, forcedPos, 146 + Math.random() * 115),
 
   update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
     const isMiniCharging = Boolean(e.isMiniboss && e.telegraphTimer > 0);
@@ -66,7 +66,7 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
               (e.isMiniboss ? 200 : 135)
         )
       );
-      const desiredY = e.targetY + Math.sin(e.stateTimer * 0.7) * 18;
+      const desiredY = Math.max(126, e.targetY + Math.sin(e.stateTimer * 0.7) * 18);
       const nextVx = (desiredX - e.x) * 2.2;
       const nextVy = (desiredY - e.y) * 2.4;
       const maxSpd = e.isMiniboss ? 175 : 128;

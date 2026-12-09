@@ -109,7 +109,7 @@ export function PowerCubeMatrix({
                   onQuickEquipCube(selectedCubeId);
                   onClearSelection();
                 }}
-                className="wh-btn-brass min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                className="wh-btn-brass min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
               >
                 Quick Bolt
               </button>
@@ -121,7 +121,7 @@ export function PowerCubeMatrix({
                   onUnequipCubeCell(selectedCell);
                   onClearSelection();
                 }}
-                className="wh-btn-crimson min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                className="wh-btn-crimson min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
               >
                 Unbolt
               </button>
@@ -129,7 +129,7 @@ export function PowerCubeMatrix({
             <button
               type="button"
               onClick={onClearSelection}
-              className="wh-btn-steel min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
+              className="wh-btn-steel min-h-[38px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium cursor-pointer"
             >
               Cancel
             </button>
@@ -206,6 +206,24 @@ export function PowerCubeMatrix({
             )}
           </div>
         </div>
+
+        {/* Compact Inline Synergy Onboarding Guide whenever bays are still open/unbolted */}
+        {profile.slottedCubeCount < grid.rows * grid.cols && (
+          <div className="relative z-10 mx-4 sm:mx-5 mt-1.5 px-3 py-2 rounded-lg bg-[#14100B]/88 border border-[#D4A048]/40 backdrop-blur-[2px] flex items-start gap-2 text-[11px] leading-snug text-[#E8DEC9] shadow-md shadow-black/40">
+            <Zap className="w-3.5 h-3.5 mt-0.5 shrink-0 fill-[#F5C563] text-[#F5C563]" />
+            <div className="min-w-0">
+              <strong className="text-[#FDE047] font-semibold">
+                How Synergies Work:
+              </strong>{' '}
+              Place cubes beside matching orthogonal neighbors (↑ ↓ ← →) or in their listed bay (e.g. Center or Corner) to ignite golden synergies for{' '}
+              <strong className="text-emerald-300 font-mono-tabular">+32%–45% bonus stats</strong>{' '}
+              &amp; extra perks.{' '}
+              <span className="text-[#C8B99F]">
+                Plain cubes always grant +25% in any bay.
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* CENTERED COMPACT MECHANICAL CORE BAY NESTLED INSIDE THE PLANE'S FUSELAGE */}
         <div className="relative z-10 px-3 sm:px-6 py-4 sm:py-6 flex justify-center">
@@ -345,9 +363,9 @@ export function PowerCubeMatrix({
                               onUnequipCubeCell(idx);
                               if (selectedCell === idx) onClearSelection();
                             }}
-                            className="p-0.5 text-[#9A8A72] hover:text-rose-300 opacity-75 group-hover:opacity-100 cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] sm:min-w-[24px] sm:min-h-[24px] -mt-2 -mr-2 sm:mt-0 sm:mr-0 inline-flex items-center justify-center rounded-md text-[#B8A88F] hover:text-rose-300 opacity-85 group-hover:opacity-100 cursor-pointer"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
                           </button>
                         )}
                       </div>
@@ -383,10 +401,10 @@ export function PowerCubeMatrix({
                         className={`my-auto text-center text-[10px] font-mono-tabular ${
                           isTutorialTarget
                             ? 'text-emerald-200 font-semibold'
-                            : 'text-[#73624A]'
+                            : 'text-[#8C7B63]'
                         }`}
                       >
-                        {isTutorialTarget ? 'Bolt' : 'Open'}
+                        {isTutorialTarget ? 'Bolt' : 'Empty'}
                       </div>
                     )}
 

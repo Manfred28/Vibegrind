@@ -85,7 +85,7 @@ export function DefenseCargoPanel({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ['all', 'All'],
@@ -99,7 +99,7 @@ export function DefenseCargoPanel({
               key={tab}
               type="button"
               onClick={() => onChangeCargoTab(tab)}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border ${
+              className={`min-h-[38px] sm:min-h-[32px] px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md transition-all whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 border ${
                 activeTab === tab
                   ? 'bg-gradient-to-b from-[#F0C872] to-[#C28D33] border-[#FAE1A4] text-[#160E05] shadow-sm'
                   : 'bg-[#16110C]/85 border-[#5B4326]/65 text-[#C8B99F] hover:border-[#D4A048] hover:text-[#FAF2E2]'
@@ -249,16 +249,16 @@ export function DefenseCargoPanel({
                             e.stopPropagation();
                             onToggleCubeLock(cube.id);
                           }}
-                          className={`min-h-[26px] w-[26px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                          className={`min-h-[38px] min-w-[38px] sm:min-h-[30px] sm:min-w-[30px] rounded-md border inline-flex items-center justify-center transition-colors cursor-pointer ${
                             cube.locked
                               ? 'bg-[#33230F]/95 border-[#F5B041]/85 text-[#FDE047]'
                               : 'bg-[#140F0B]/85 border-[#594429] text-[#A8967B] hover:border-[#D4A048] hover:text-[#F5C563]'
                           }`}
                         >
                           {cube.locked ? (
-                            <Lock className="w-3 h-3" />
+                            <Lock className="w-3.5 h-3.5" />
                           ) : (
-                            <Unlock className="w-3 h-3" />
+                            <Unlock className="w-3.5 h-3.5" />
                           )}
                         </button>
                       )}
@@ -272,9 +272,9 @@ export function DefenseCargoPanel({
                             onHoverLine(null);
                             onScrapCube(cube.id);
                           }}
-                          className="min-h-[26px] px-1.5 py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                          className="min-h-[38px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-md bg-[#1F160D]/90 hover:bg-[#332412] border border-[#9E7539]/70 hover:border-[#FDE047] text-[10.5px] font-mono-tabular font-semibold text-[#FDE047] inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <BrassScripIcon size={10} />
+                          <BrassScripIcon size={11} />
                           <span>+{getCubeSalvageValue(cube)}</span>
                         </button>
                       )}

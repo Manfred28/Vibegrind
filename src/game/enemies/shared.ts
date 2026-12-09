@@ -149,7 +149,8 @@ export function initStandardEdgeSpawn(
   let x = 150 + Math.random() * (WORLD_W - 300);
   let y = -44;
   let targetX = x;
-  let targetY = topTargetY;
+  // Keep top-cruising enemies cleanly below the top HUD / Flight Briefing band (~96px)
+  let targetY = Math.max(132, topTargetY);
 
   if (edge !== 'top') {
     if (forcedPos) {
@@ -157,10 +158,10 @@ export function initStandardEdgeSpawn(
       y = forcedPos.y;
     } else if (edge === 'left') {
       x = -38;
-      y = 110 + Math.random() * (WORLD_H - 240);
+      y = 132 + Math.random() * (WORLD_H - 260);
     } else if (edge === 'right') {
       x = WORLD_W + 38;
-      y = 110 + Math.random() * (WORLD_H - 240);
+      y = 132 + Math.random() * (WORLD_H - 260);
     } else {
       x = 130 + Math.random() * (WORLD_W - 260);
       y = WORLD_H + 38;
@@ -169,7 +170,7 @@ export function initStandardEdgeSpawn(
     targetY =
       edge === 'bottom'
         ? 240 + Math.random() * 170
-        : Math.max(95, Math.min(WORLD_H - 180, y + (Math.random() - 0.5) * 80));
+        : Math.max(132, Math.min(WORLD_H - 180, y + (Math.random() - 0.5) * 80));
   }
 
   return { x, y, vx: 0, vy: 60, targetX, targetY };

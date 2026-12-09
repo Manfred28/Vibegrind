@@ -1,8 +1,14 @@
 import { Eye, Map, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import keyArtUrl from '../assets/images/winghound_title_keyart_1795805156202.jpg';
 import { SavedProgress, SortieMode, VisualSettings } from '../game/types';
 import { VERSION_COMPACT } from '../game/version';
 import { VisualClarityControls } from './VisualClarityControls';
+
+if (typeof window !== 'undefined') {
+  const preloadedKeyArt = new Image();
+  preloadedKeyArt.src = keyArtUrl;
+}
 
 interface TitleScreenProps {
   sortieMode: SortieMode;
@@ -26,8 +32,6 @@ interface TitleScreenProps {
   onToggleTelemetry: () => void;
   onToggleRadioChatter: () => void;
 }
-
-const KEY_ART_URL = './src/assets/images/winghound_title_keyart_1795805156202.jpg';
 
 export function TitleScreen({
   sortieMode,
@@ -53,22 +57,46 @@ export function TitleScreen({
 }: TitleScreenProps) {
   const [showVisuals, setShowVisuals] = useState(false);
   const [confirmNewCampaign, setConfirmNewCampaign] = useState(false);
+  const [artRetryCount, setArtRetryCount] = useState(0);
+  const [artFailed, setArtFailed] = useState(false);
   const hasCustomVisuals =
     visualSettings.projectileOutlines || visualSettings.playerProjectileOpacity < 0.99;
+
+  useEffect(() => {
+    setArtFailed(false);
+    setArtRetryCount(0);
+  }, []);
+
+  const heroArtSrc =
+    artRetryCount > 0 ? `${keyArtUrl}${keyArtUrl.includes('?') ? '&' : '?'}r=${artRetryCount}` : keyArtUrl;
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0B111E] select-none">
       {/* Illustrated Vintage Aviation Key-Art Backdrop with gentle sky drift */}
       <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#1B263B] to-[#2B2028]">
-        <img
-          src={KEY_ART_URL}
-          alt="Barnaby piloting his brass-and-crimson biplane against feline airships at twilight"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-center animate-sky-drift"
-          onError={(e) => {
-            (e.currentTarget as HTMLImageElement).style.display = 'none';
-          }}
-        />
+        {!artFailed && (
+          <img
+            key={artRetryCount}
+            src={heroArtSrc}
+            alt="Barnaby piloting his brass-and-crimson biplane against feline airships at twilight"
+            loading="eager"
+            decoding="sync"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center opacity-100 animate-sky-drift"
+            onLoad={() => {
+              if (artFailed) setArtFailed(false);
+            }}
+            onError={() => {
+              if (artRetryCount < 2) {
+                window.setTimeout(() => {
+                  setArtRetryCount((count) => count + 1);
+                }, 120);
+              } else {
+                setArtFailed(true);
+              }
+            }}
+          />
+        )}
       </div>
 
       {/* Measured contrast scrim strictly protecting the left 45% negative space for legibility */}
@@ -90,8 +118,11 @@ export function TitleScreen({
       {/* Minimal top-right visual clarity & audio toggles */}
       <div className="absolute top-6 right-7 z-20 flex items-center gap-2.5">
         {saved.bestScore > 0 && (
-          <div className="hidden sm:flex items-center gap-2 text-xs text-[#E5DEC9]/80 font-mono-tabular mr-1.5">
-            <span>High Score {saved.bestScore.toLocaleString()}</span>
+          <div className="hidden sm:flex items-center gap-1.5 h-10 px-3 rounded-lg bg-[#0D1320]/85 backdrop-blur-[2px] border border-[#D4A048]/40 text-xs text-[#E5DEC9] font-mono-tabular shadow-md shadow-black/45">
+            <span className="text-[#C8BCA6]">High Score</span>
+            <strong className="text-[#F5C563] font-bold">
+              {saved.bestScore.toLocaleString()}
+            </strong>
           </div>
         )}
 
@@ -351,12 +382,12 @@ export function TitleScreen({
         </div>
 
         {/* Single Flat Control-Hint Line */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#CBD5E1]/85 font-mono-tabular">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#CBD5E1]/90 font-mono-tabular">
           {isTouchDevice ? (
             <>
               <span>Drag Left Move</span>
               <span aria-hidden="true">·</span>
-              <span>Drag Right Aim</span>
+              <span>Drag Right Aim (Auto-Fire)</span>
               <span aria-hidden="true">·</span>
               <span>Focus</span>
               <span aria-hidden="true">·</span>
@@ -366,7 +397,9 @@ export function TitleScreen({
             <>
               <span>WASD Move</span>
               <span aria-hidden="true">·</span>
-              <span>Mouse Aim</span>
+              <span>Mouse Aim (Auto-Fire)</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#F5C563]">Q Auto-Aim</span>
               <span aria-hidden="true">·</span>
               <span>Shift Focus</span>
               <span aria-hidden="true">·</span>

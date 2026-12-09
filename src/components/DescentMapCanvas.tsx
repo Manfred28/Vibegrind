@@ -370,7 +370,7 @@ export function DescentMapCanvas({
             <button
               type="button"
               onClick={() => scrollToElement(actsTopRef.current)}
-              className={`px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`hidden sm:inline-flex px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 !isEndlessSelected
                   ? 'bg-[#D4A048] text-[#0B101B]'
                   : 'text-[#C8BCA6] hover:text-[#F7F1E5] hover:bg-white/10'
@@ -395,7 +395,7 @@ export function DescentMapCanvas({
                   onClick={() =>
                     scrollToElement(darkStratumRefs.current[meta.stratum])
                   }
-                  className={`px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`hidden sm:inline-flex px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActiveStratum
                       ? visual.medallionActiveClass
                       : 'text-[#C8BCA6] hover:text-[#F7F1E5] hover:bg-white/10'
@@ -465,10 +465,43 @@ export function DescentMapCanvas({
           </div>
         </div>
 
-        {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
+        {/* MOBILE ACT & STAGE NAVIGATOR (< 640px — replaces cramped pin canvas for clean >= 44px touch targets) */}
+        <DescentMobileStageGrid
+          stratumActs={stratumActs}
+          selectedAct={selectedAct}
+          isEndlessSelected={isEndlessSelected}
+          darkStrataTabs={visibleDarkStrataGroups.map(({ meta, visual, stages }) => {
+            const lastAvailableDepth =
+              stages[stages.length - 1]?.endlessDepth ?? meta.depthStart;
+            const chipLabel =
+              lastAvailableDepth === meta.depthStart
+                ? `D${meta.depthStart}`
+                : `D${meta.depthStart}–${lastAvailableDepth}`;
+            return {
+              stratum: meta.stratum,
+              roman: meta.roman,
+              chipLabel,
+              firstStageId: stages[0]?.id ?? `dark-${meta.depthStart}`,
+              medallionActiveClass: visual.medallionActiveClass,
+              isActive: isEndlessSelected && selectedStage.darkStratum === meta.stratum,
+            };
+          })}
+          stages={mobileStages}
+          layout={activeLayout}
+          highestUnlockedAct={highestUnlockedAct}
+          clearedStageIds={clearedStageIds}
+          selectedStageId={selectedStage.id}
+          frontierStageId={frontierStage.id}
+          bountyByStageId={bountyByStageId}
+          onSelectAct={onSelectAct}
+          onSelectStage={onSelectStage}
+          onLaunchStage={onLaunchStage}
+        />
+
+        {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Desktop/Tablet >= 640px: Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
         <div
           ref={scrollViewportRef}
-          className="relative w-full max-h-[46vh] min-h-[260px] sm:max-h-[620px] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
+          className="hidden sm:block relative w-full sm:max-h-[min(620px,calc(100dvh-216px))] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#070A16]"
         >
           {/* ================= TOP: ILLUSTRATED 4:3 CAMPAIGN CHART (ACTS 1–4) ================= */}
           <div
@@ -478,6 +511,8 @@ export function DescentMapCanvas({
             <img
               src={DESCENT_MAP_IMAGE_URL}
               alt="Vertical descent cartography chart showing Twilight Airspace, Cinder Caverns, The Molten Core, and The Ashen Sanctum"
+              referrerPolicy="no-referrer"
+              loading="eager"
               className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
               draggable={false}
               onLoad={() => {
@@ -1063,7 +1098,7 @@ export function DescentMapCanvas({
                           onMouseLeave={() =>
                             setHoveredStageId((cur) => (cur === stage.id ? null : cur))
                           }
-                          className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2.5 sm:py-1.5 sm:w-[130px] md:w-[144px] ${
+                          className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2 sm:py-1.5 sm:w-[148px] md:w-[162px] ${
                             stageBounty
                               ? stageBounty.variant === 'double_boss'
                                 ? `bg-[#1F102B]/96 border-purple-400 ${
@@ -1150,7 +1185,10 @@ export function DescentMapCanvas({
                             )}
                           </div>
 
-                          <div className="hidden sm:block mt-1 font-display text-[11px] md:text-xs font-bold text-[#F7F1E5] leading-tight truncate">
+                          <div
+                            title={stage.name}
+                            className="hidden sm:block mt-1 font-display text-[11px] md:text-[11.5px] font-bold text-[#F7F1E5] leading-tight whitespace-normal"
+                          >
                             {stage.name}
                           </div>
 
@@ -2042,8 +2080,10 @@ export function DescentMapCanvas({
             </div>
           )}
 
-          {/* Generous bottom scroll clearance so the lowest/next frontier stage & its inline Start button stay comfortably visible on desktop and mobile */}
-          <div aria-hidden="true" className="h-28 sm:h-36 bg-[#050712]" />
+          {/* Modest bottom scroll clearance only when Endless Dark nodes are unlocked */}
+          {darkUnlocked && (
+            <div aria-hidden="true" className="h-12 sm:h-14 bg-[#050712]" />
+          )}
         </div>
 
         {/* PINNED SELECTED-STAGE BRIEFING & LOADOUT BAR */}
@@ -2060,19 +2100,6 @@ export function DescentMapCanvas({
           onLaunchStage={onLaunchStage}
         />
       </div>
-
-      {/* MOBILE STAGE LIST (< 640px) */}
-      <DescentMobileStageGrid
-        stages={mobileStages}
-        layout={activeLayout}
-        highestUnlockedAct={highestUnlockedAct}
-        clearedStageIds={clearedStageIds}
-        selectedStageId={selectedStage.id}
-        frontierStageId={frontierStage.id}
-        bountyByStageId={bountyByStageId}
-        onSelectStage={onSelectStage}
-        onLaunchStage={onLaunchStage}
-      />
     </div>
   );
 }
