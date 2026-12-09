@@ -1750,7 +1750,6 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         '#FDE68A',
         1.34
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 260);
     }
 
     // Active 3s Invulnerable Phase-Transition Setpiece

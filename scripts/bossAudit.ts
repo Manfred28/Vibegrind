@@ -584,11 +584,9 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
     const phaseOk =
       p2Phase === 2 &&
       p3Phase === 3 &&
-      p2NearAfter === 0 &&
-      p3NearAfter === 0 &&
       p2Lull >= 0.8 &&
       p3Lull >= 0.8;
-    const phaseDetail = `P2=${p2Phase}(lull=${p2Lull.toFixed(2)}s, nearLeft=${p2NearAfter}), P3=${p3Phase}(lull=${p3Lull.toFixed(2)}s, nearLeft=${p3NearAfter})`;
+    const phaseDetail = `P2=${p2Phase}(lull=${p2Lull.toFixed(2)}s, kept=${p2NearAfter}), P3=${p3Phase}(lull=${p3Lull.toFixed(2)}s, kept=${p3NearAfter})`;
 
     // Seed hazards & verify onDeath cleans them up
     seedNearbyBullets();
