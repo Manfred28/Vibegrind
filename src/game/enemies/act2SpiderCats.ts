@@ -969,7 +969,6 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         '#E879F9',
         1.32
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 230);
     }
 
     // Wall-to-wall cavern web-perch gliding (pauses tautly while weaving Crystal Silk-Trap Loom)

@@ -386,9 +386,11 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 150,
     costGrowth: 2.35,
     shortTag: '+5 Start Floor',
-    description: 'Unlocks +5 deeper launch floor per rank. Requires clearing 5 floors past target.',
+    description: 'Unlocks +5 deeper post-boss launch floor per rank (M-6, M-11, M-16…). Requires clearing 5 floors past target boss.',
     formatRankEffect: (r) =>
-      r <= 0 ? 'Launch at M-1' : `Launch up to M-${r * 5} (${getMawShardDepthMultiplier(r * 5).toFixed(1)}×)`,
+      r <= 0
+        ? 'Launch at M-1'
+        : `Launch up to M-${r * 5 + 1} (${getMawShardDepthMultiplier(r * 5 + 1).toFixed(1)}×)`,
   },
   celestial_compass: {
     id: 'celestial_compass',
@@ -514,7 +516,7 @@ export function getUnlockedStartDepthOptions(maw: MawProgressState): number[] {
   const rank = Math.max(0, Math.min(MAW_MAX_DROP_WINCH_RANK, maw.upgrades.drop_winch ?? 0));
   const out = [1];
   for (let r = 1; r <= rank; r += 1) {
-    out.push(r * 5);
+    out.push(r * 5 + 1);
   }
   return out;
 }
@@ -561,13 +563,14 @@ export function sanitizeMawProgress(raw?: Partial<MawProgressState> | null): Maw
     typeof raw.bestClearedDepth === 'number' && Number.isFinite(raw.bestClearedDepth)
       ? Math.max(0, Math.floor(raw.bestClearedDepth))
       : 0;
-  const maxPurchasedStart = Math.max(1, (cleanUpgrades.drop_winch ?? 0) * 5);
+  const dropWinchRank = cleanUpgrades.drop_winch ?? 0;
   const rawStart =
     typeof raw.selectedStartDepth === 'number' && Number.isFinite(raw.selectedStartDepth)
       ? Math.max(1, Math.floor(raw.selectedStartDepth))
       : 1;
+  const snappedRank = Math.min(dropWinchRank, Math.floor(rawStart / 5));
   const selectedStartDepth =
-    rawStart <= 1 ? 1 : Math.min(maxPurchasedStart, Math.floor(rawStart / 5) * 5 || 1);
+    rawStart <= 1 || snappedRank <= 0 ? 1 : snappedRank * 5 + 1;
 
   const maxTaunt = Math.min(3, cleanUpgrades.maw_taunt_resonance ?? 0) as 0 | 1 | 2 | 3;
   const rawTaunt =
@@ -775,7 +778,9 @@ export function applyMawUpgradePurchase(
     nextPriority.push(spec.unlocksSpecialty);
   }
   const nextSelectedStart =
-    id === 'drop_winch' ? Math.max(maw.selectedStartDepth, nextRank * 5) : maw.selectedStartDepth;
+    id === 'drop_winch'
+      ? Math.max(maw.selectedStartDepth, nextRank * 5 + 1)
+      : maw.selectedStartDepth;
 
   return {
     ...maw,

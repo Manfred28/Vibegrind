@@ -1050,7 +1050,6 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
         isVoid ? '#E879F9' : '#F87171',
         1.38
       );
-      clearEnemyBulletsNear(world, world.player.x, world.player.y, 245);
     }
 
     // Majestic sovereign hover (plants near center-stage during Crimson Lightning Hose!)
