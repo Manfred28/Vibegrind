@@ -270,6 +270,7 @@ export interface PlayerBullet {
   orbitHitCooldown: number;
   orbitHitResetTimer: number;
   chaffClearCap: number;
+  chaffClearChance: number;
   chaffClearedCount: number;
   chaffDamagePerClear: number;
   corkscrewAmplitude: number;
@@ -466,6 +467,8 @@ export interface EnemyBullet {
   piercesPlayer: boolean;
   /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
   hasHitPlayer: boolean;
+  /** Cooldown preventing repeated Propwash Chaff clear rolls on the same bullet across frames/volleys. */
+  chaffImmuneTimer: number;
   /** Enemy archetype that fired this projectile (for per-enemy telemetry attribution). */
   ownerKind?: EnemyKind;
 }
@@ -1305,6 +1308,7 @@ export function createInitialWorldState(): EngineWorldState {
       orbitHitCooldown: 0.34,
       orbitHitResetTimer: 0,
       chaffClearCap: 0,
+      chaffClearChance: 0,
       chaffClearedCount: 0,
       chaffDamagePerClear: 0,
       corkscrewAmplitude: 0,
@@ -1498,6 +1502,7 @@ export function createInitialWorldState(): EngineWorldState {
       waveAge: 0,
       piercesPlayer: false,
       hasHitPlayer: false,
+      chaffImmuneTimer: 0,
       ownerKind: undefined,
     });
   }
@@ -1883,6 +1888,7 @@ export function spawnEnemyBullet(
       b.waveAge = 0;
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
+      b.chaffImmuneTimer = 0;
       b.ownerKind = resolvedOwner;
       world.activeEnemyBulletCount += 1;
       return;

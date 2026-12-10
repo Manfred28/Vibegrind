@@ -379,9 +379,14 @@ function evaluateNodeSingleTarget(
     perHitDmg = node.damage * sigMult * (flingUptime * 1.35 * 0.88 + 0.12);
   }
 
-  // 15. Experimental: Propwash Chaff Wave — sweeping boss bullets amplifies damage per cleared shot
-  if (node.projectileType === 'chaff' && node.chaffClearCap > 0 && node.chaffDamagePerClear > 0) {
-    const avgCleared = Math.min(node.chaffClearCap, 1.1);
+  // 15. Experimental: Propwash Chaff Wave — chance-based bullet clearing amplifies damage per cleared shot
+  if (
+    node.projectileType === 'chaff' &&
+    node.chaffClearCap > 0 &&
+    node.chaffClearChance > 0 &&
+    node.chaffDamagePerClear > 0
+  ) {
+    const avgCleared = Math.min(node.chaffClearCap, 2.2 * node.chaffClearChance);
     perHitDmg *= 1 + avgCleared * node.chaffDamagePerClear;
   }
 
@@ -763,10 +768,13 @@ function evaluateNodeSwarm(
         sigMult
       : 0;
 
-  // Propwash Chaff cleared-bullet boost in Swarm
+  // Propwash Chaff cleared-bullet boost in Swarm (scaled by diluted clear chance)
   const chaffSwarmMult =
-    node.projectileType === 'chaff' && node.chaffClearCap > 0 && node.chaffDamagePerClear > 0
-      ? 1 + Math.min(node.chaffClearCap, 0.85) * node.chaffDamagePerClear
+    node.projectileType === 'chaff' &&
+    node.chaffClearCap > 0 &&
+    node.chaffClearChance > 0 &&
+    node.chaffDamagePerClear > 0
+      ? 1 + Math.min(node.chaffClearCap, 1.7 * node.chaffClearChance) * node.chaffDamagePerClear
       : 1;
 
   // Clockwork Escort: flung gears + close-range orbiting cleave in Swarm

@@ -757,8 +757,22 @@ function buildNodeFromProjectile(
     orbitHitCooldown: proj.orbitHitCooldown ?? 0,
     sirenDropDelay: proj.sirenDropDelay ?? 0,
     chaffClearCap: proj.chaffClearCap
-      ? Math.min(5, proj.chaffClearCap + (resolvedAoeMult >= 1.3 ? 1 : 0))
+      ? Math.min(3, proj.chaffClearCap + (resolvedAoeMult >= 1.35 ? 1 : 0))
       : 0,
+    chaffClearChance:
+      proj.chaffClearCap && (proj.chaffClearChance ?? 0.45) > 0
+        ? Number(
+            Math.max(
+              0.06,
+              Math.min(
+                0.6,
+                (proj.chaffClearChance ?? 0.45) *
+                  (env.count > 1 ? 1 / Math.pow(env.count, 0.75) : 1) *
+                  (depth >= 1 ? 0.6 : 1)
+              )
+            ).toFixed(3)
+          )
+        : 0,
     chaffDamagePerClear: proj.chaffDamagePerClear ?? 0,
     focusDamageBonus: Number(env.focusDamageBonus.toFixed(4)),
     focusCritChanceAdd: Number(env.focusCritChanceAdd.toFixed(4)),
@@ -863,6 +877,7 @@ function buildEmptyWeaponFallbackPrimer(
     orbitHitCooldown: 0,
     sirenDropDelay: 0,
     chaffClearCap: 0,
+    chaffClearChance: 0,
     chaffDamagePerClear: 0,
     focusDamageBonus: 0,
     focusCritChanceAdd: 0,
@@ -1237,7 +1252,9 @@ function formatNodeTree(node: CastNode): string {
   if (node.beamRange > 0) tags.push(`Beam ${node.beamRange}px`);
   if (node.orbitRadius > 0) tags.push(`Orbit ×${node.orbitMaxActive}`);
   if (node.sirenDropDelay > 0) tags.push(`Drop ${node.sirenDropDelay.toFixed(2)}s`);
-  if (node.chaffClearCap > 0) tags.push(`Clear ≤${node.chaffClearCap}`);
+  if (node.chaffClearCap > 0) {
+    tags.push(`${Math.round(node.chaffClearChance * 100)}% Clear ≤${node.chaffClearCap}`);
+  }
   if (node.focusDamageBonus > 0) tags.push(`Focus +${Math.round(node.focusDamageBonus * 100)}%`);
   if (node.anchorDamageBonus > 0) tags.push(`Anchor +${Math.round(node.anchorDamageBonus * 100)}%`);
   if (node.corkscrewAmplitude > 0) tags.push('Corkscrew');

@@ -14,6 +14,7 @@ import {
 } from '../engineState';
 import {
   getMawAreaLevel,
+  getMawBossChassisDropChance,
   getMawBossShardJackpot,
   MAW_TAUNT_TIERS,
 } from '../mawUpgrades';
@@ -320,65 +321,74 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     world.mawBossesSlainRun += 1;
     world.mawBossDefeatedThisDepth = true;
 
-    // 1. Guaranteed Specialized Weapon Chassis (if any unlocked) — or Ace/Warden standard 9-slot chassis
+    // 1. Rare Endgame Chase Weapon Chassis (14% base + depth/taunt/luck, capped at 35%)
     let specialtyConsumed: typeof world.mawPendingBlueprintPriority = null;
-    const unlockedSpecs = world.mawUnlockedSpecialties;
-    const chosenSpecialty =
-      world.mawPendingBlueprintPriority &&
-      unlockedSpecs.includes(world.mawPendingBlueprintPriority)
-        ? world.mawPendingBlueprintPriority
-        : unlockedSpecs.length > 0
-          ? unlockedSpecs[Math.floor(Math.random() * unlockedSpecs.length)]
-          : null;
+    const chassisDropChance = getMawBossChassisDropChance(
+      depth,
+      world.mawTauntTier,
+      wardenLuckAdd
+    );
+    const chassisDropped = Math.random() < chassisDropChance;
 
-    const allowedModules =
-      world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
-    const weapon = chosenSpecialty
-      ? rollSpecializedWeaponDrop(areaLevel, unlockedSpecs, {
-          forcedSpecialty: chosenSpecialty,
-          wardenChanceBoost: 0.18 + taunt.orbBonusChance * 0.5 + wardenLuckAdd,
-          allowedModuleIds: allowedModules,
-        })
-      : rollWeaponDrop(
-          areaLevel,
-          'boss',
-          'ace',
-          0.45 + taunt.orbBonusChance,
-          allowedModules,
-          0.14 + wardenLuckAdd
-        );
+    if (chassisDropped) {
+      const unlockedSpecs = world.mawUnlockedSpecialties;
+      const chosenSpecialty =
+        world.mawPendingBlueprintPriority &&
+        unlockedSpecs.includes(world.mawPendingBlueprintPriority)
+          ? world.mawPendingBlueprintPriority
+          : unlockedSpecs.length > 0
+            ? unlockedSpecs[Math.floor(Math.random() * unlockedSpecs.length)]
+            : null;
 
-    if (chosenSpecialty && chosenSpecialty === world.mawPendingBlueprintPriority) {
-      specialtyConsumed = chosenSpecialty;
-      world.mawPendingBlueprintPriority = null;
+      const allowedModules =
+        world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
+      const weapon = chosenSpecialty
+        ? rollSpecializedWeaponDrop(areaLevel, unlockedSpecs, {
+            forcedSpecialty: chosenSpecialty,
+            wardenChanceBoost: 0.18 + taunt.orbBonusChance * 0.5 + wardenLuckAdd,
+            allowedModuleIds: allowedModules,
+          })
+        : rollWeaponDrop(
+            areaLevel,
+            'boss',
+            'ace',
+            0.45 + taunt.orbBonusChance,
+            allowedModules,
+            0.14 + wardenLuckAdd
+          );
+
+      if (chosenSpecialty && chosenSpecialty === world.mawPendingBlueprintPriority) {
+        specialtyConsumed = chosenSpecialty;
+        world.mawPendingBlueprintPriority = null;
+      }
+
+      const weaponDropId = world.nextLootId++;
+      const dropX = Math.max(120, Math.min(WORLD_W - 120, e.x - 42));
+      const dropY = Math.max(120, Math.min(WORLD_H - 180, e.y));
+      world.stageDropsSpawned.push({
+        id: weaponDropId,
+        kind: 'weapon',
+        itemLevel: weapon.itemLevel,
+        rarity: weapon.rarity,
+        label: weapon.name,
+        collected: false,
+      });
+      world.lootDrops.push({
+        id: weaponDropId,
+        x: dropX,
+        y: dropY,
+        vx: -14,
+        vy: 10,
+        age: 0,
+        maxAge: 36,
+        kind: 'weapon',
+        rarity: weapon.rarity,
+        itemLevel: weapon.itemLevel,
+        label: weapon.name,
+        weapon,
+      });
+      world.mawChassisDroppedRun += 1;
     }
-
-    const weaponDropId = world.nextLootId++;
-    const dropX = Math.max(120, Math.min(WORLD_W - 120, e.x - 42));
-    const dropY = Math.max(120, Math.min(WORLD_H - 180, e.y));
-    world.stageDropsSpawned.push({
-      id: weaponDropId,
-      kind: 'weapon',
-      itemLevel: weapon.itemLevel,
-      rarity: weapon.rarity,
-      label: weapon.name,
-      collected: false,
-    });
-    world.lootDrops.push({
-      id: weaponDropId,
-      x: dropX,
-      y: dropY,
-      vx: -14,
-      vy: 10,
-      age: 0,
-      maxAge: 36,
-      kind: 'weapon',
-      rarity: weapon.rarity,
-      itemLevel: weapon.itemLevel,
-      label: weapon.name,
-      weapon,
-    });
-    world.mawChassisDroppedRun += 1;
 
     // 2. Guaranteed Craft Orb + extra Orb chance from Taunt Tier & Warden's Eye refit
     const orbCount =
@@ -432,7 +442,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     ctx.onMawBossChaseDrop?.({
       depth,
       specialtyConsumed: specialtyConsumed ?? undefined,
-      chassisDropped: true,
+      chassisDropped,
       orbsDropped: orbCount,
     });
 
@@ -441,8 +451,10 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       world,
       e.x,
       e.y - 34,
-      `CHARYBDIS SLAIN · +${totalJackpot} SHARDS & CHASE CHASSIS!`,
-      '#2DD4BF',
+      chassisDropped
+        ? `CHARYBDIS SLAIN · +${totalJackpot} SHARDS & CHASE CHASSIS!`
+        : `CHARYBDIS SLAIN · +${totalJackpot} SHARDS & ${orbCount > 1 ? `${orbCount} ORBS` : 'CRAFT ORB'}!`,
+      chassisDropped ? '#FDE047' : '#2DD4BF',
       1.36
     );
 

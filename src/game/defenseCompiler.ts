@@ -176,13 +176,13 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
   },
   // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
   gargoyle_lance: {
-    baseDamage: 26,
+    baseDamage: 22,
     baseAccuracy: 475,
     isHeavy: false,
     isBoss: false,
   },
   warlock_bolt: {
-    baseDamage: 19,
+    baseDamage: 17,
     baseAccuracy: 445,
     isHeavy: false,
     isBoss: false,

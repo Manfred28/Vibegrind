@@ -281,6 +281,7 @@ export interface ModuleItem {
   orbitHitCooldown?: number;
   sirenDropDelay?: number;
   chaffClearCap?: number;
+  chaffClearChance?: number;
   chaffDamagePerClear?: number;
   // Trigger per-shot cap (e.g. On Bounce max 2)
   maxBounceTriggers?: number;
@@ -474,6 +475,7 @@ export interface CastNode {
   orbitHitCooldown: number;
   sirenDropDelay: number;
   chaffClearCap: number;
+  chaffClearChance: number;
   chaffDamagePerClear: number;
   focusDamageBonus: number;
   focusCritChanceAdd: number;
