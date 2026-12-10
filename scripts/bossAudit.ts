@@ -99,6 +99,7 @@ function getBossAreaLevel(kind: EnemyKind): number {
   if (kind === 'boss_arachne') return 20;
   if (kind === 'boss_ignis') return 30;
   if (kind === 'boss_purrdition') return 40;
+  if (kind === 'boss_vault_king') return 85;
   if (kind === 'boss_maw_leviathan') return 95;
   return 50;
 }
@@ -565,30 +566,33 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
       return n;
     };
 
-    // Trigger Phase 1 -> 2
-    seedNearbyBullets();
+    // Trigger Phase 1 -> 2 (keeping live bullets across phase transitions is intentional)
     boss.hp = Math.round(boss.maxHp * 0.62);
     handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
     const p2Phase = boss.phase;
     const p2Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
-    const p2NearAfter = countNearPlayer();
+
+    // If the boss entered a phase-transition setpiece (e.g., Nyx Sanctuary), advance past it before testing P2 -> P3
+    if (boss.phaseSetpieceActive) {
+      boss.invulnTimer = 0;
+      handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+      boss.bossLullTimer = 0;
+    }
 
     // Trigger Phase 2 -> 3
-    seedNearbyBullets();
     boss.hp = Math.round(boss.maxHp * 0.28);
     handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
     const p3Phase = boss.phase;
     const p3Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
-    const p3NearAfter = countNearPlayer();
 
     const phaseOk =
       p2Phase === 2 &&
       p3Phase === 3 &&
       p2Lull >= 0.8 &&
       p3Lull >= 0.8;
-    const phaseDetail = `P2=${p2Phase}(lull=${p2Lull.toFixed(2)}s, kept=${p2NearAfter}), P3=${p3Phase}(lull=${p3Lull.toFixed(2)}s, kept=${p3NearAfter})`;
+    const phaseDetail = `P2=${p2Phase}(lull=${p2Lull.toFixed(2)}s), P3=${p3Phase}(lull=${p3Lull.toFixed(2)}s)`;
 
-    // Seed hazards & verify onDeath cleans them up
+    // Seed bullets & hazards & verify onDeath cleans them up
     seedNearbyBullets();
     world.bossBeams.push({
       ownerEnemyId: boss.id,
@@ -632,7 +636,7 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
 function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditCheck {
   const restore = installSeededRandom(515);
   try {
-    // 1. Verify Form III Sanctuary Ring (P2) + Rotating Safe Sector (P3) -> Stagger Punish + Death cleanup
+    // 1. Verify Form III Sanctuary Ring (P2) + Rotating Safe Sector (P3) -> Clean resume (no Stagger Punish) + Death cleanup
     const world = createInitialWorldState();
     const boss = spawnBossIntoWorld(world, nyxHandler, 70);
     boss.bossEvolutionTier = 3;
@@ -648,19 +652,16 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
     const p2Invuln = boss.invulnTimer ?? 0;
     const p2SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
 
-    // Advance 3.3s so Sanctuary completes and enters Stagger Punish
+    // Advance 3.3s so Sanctuary completes cleanly with zero Stagger Punish multiplier
     for (let i = 0; i < 200; i += 1) {
       if ((boss.invulnTimer ?? 0) > 0) boss.invulnTimer = Math.max(0, (boss.invulnTimer ?? 0) - dt);
-      if ((boss.staggerTimer ?? 0) > 0) boss.staggerTimer = Math.max(0, (boss.staggerTimer ?? 0) - dt);
       nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
       updateSanctuaryZones(world, dt, () => {});
-      if ((boss.staggerTimer ?? 0) > 0) break;
+      if (!boss.phaseSetpieceActive) break;
     }
-    const p2StaggerTimer = boss.staggerTimer ?? 0;
-    const p2StaggerMult = boss.staggerDamageMult ?? 1;
+    const p2ResumedCleanly = !boss.phaseSetpieceActive && (boss.staggerTimer ?? 0) === 0 && (boss.staggerDamageMult ?? 1) === 1;
 
     // Trigger P2 -> P3 Rotating Safe Sector
-    boss.staggerTimer = 0;
     boss.hp = Math.round(boss.maxHp * 0.32);
     nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
     const p3Invuln = boss.invulnTimer ?? 0;
@@ -693,8 +694,7 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
     const passed =
       p2Invuln >= 2.5 &&
       p2SanctuaryMode === 'ring' &&
-      p2StaggerTimer >= 2.0 &&
-      p2StaggerMult >= 1.3 &&
+      p2ResumedCleanly &&
       p3Invuln >= 2.5 &&
       p3SanctuaryMode === 'sector' &&
       sanctuaryLeftAfterDeath === 0 &&
@@ -706,8 +706,8 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
       id: 'nyx_sanctuary_and_forms',
       bossKind: 'boss_nyx_void',
       passed,
-      summary: 'Nyx Forms I–V Sanctuary Setpieces, Stagger Punish & Edge-Camp Beam/Flank Threat',
-      detail: `P2=${p2SanctuaryMode}(inv=${p2Invuln.toFixed(1)}s->stag=${p2StaggerTimer.toFixed(1)}s@${p2StaggerMult.toFixed(2)}x), P3=${p3SanctuaryMode}(inv=${p3Invuln.toFixed(1)}s), deathLeft=${sanctuaryLeftAfterDeath}, beams=${beamSweeps.length}(minSweep=${minSweep.toFixed(0)}°), edgeMinHits=${edgeHitsMin}`,
+      summary: 'Nyx Forms I–V Sanctuary Setpieces, Clean Resume (No Stagger Punish) & Edge-Camp Beam/Flank Threat',
+      detail: `P2=${p2SanctuaryMode}(inv=${p2Invuln.toFixed(1)}s, cleanResume=${p2ResumedCleanly}), P3=${p3SanctuaryMode}(inv=${p3Invuln.toFixed(1)}s), deathLeft=${sanctuaryLeftAfterDeath}, beams=${beamSweeps.length}(minSweep=${minSweep.toFixed(0)}°), edgeMinHits=${edgeHitsMin}`,
     };
   } finally {
     restore();
@@ -983,7 +983,7 @@ function main(): void {
       id: 'pacing_and_lulls',
       bossKind: boss.kind,
       passed: lullOk,
-      summary: 'Phase Shifts Purge Bullets + Breathing Lulls Present',
+      summary: 'Phase Shifts + Breathing Lulls Present',
       detail: `${lifecycle.phaseDetail}, maxCycleLull=${maxIntraPhaseLull.toFixed(2)}s`,
     });
 

@@ -496,6 +496,7 @@ export type EnemyKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
+  | 'boss_vault_king'
   | 'boss_maw_leviathan';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
@@ -573,6 +574,7 @@ export interface RuneSealHazard {
   isVoidWell?: boolean;
   pullStrength?: number;
   gateAngle?: number;
+  gateRotSpeed?: number;
   ownerKind?: EnemyKind;
 }
 
@@ -804,6 +806,11 @@ export interface EnemyUnit {
   bossSlamTargetY?: number;
   bossSlamTimer?: number;
   bossSlamLocked?: boolean;
+  bossSlamChainLeft?: number;
+  bossStreamTimer?: number;
+  bossStreamTick?: number;
+  bossStreamAngle?: number;
+  bossStreamDir?: number;
   bossSpecialChatterCount?: number;
   bossSpecialChatterCooldown?: number;
   /** Boss phase-transition invulnerability & post-setpiece stagger punish state (Arch-Baroness Nyx). */
@@ -990,6 +997,7 @@ export type EngineActBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
+  | 'boss_vault_king'
   | 'boss_maw_leviathan';
 
 export interface EngineCallbacks {

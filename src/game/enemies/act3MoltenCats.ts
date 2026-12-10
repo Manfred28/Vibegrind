@@ -833,13 +833,17 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     }
 
     const isBusyInAction =
-      e.telegraphTimer > 0 || (e.bossSlamState ?? 'none') !== 'none';
+      e.telegraphTimer > 0 ||
+      (e.bossSlamState ?? 'none') !== 'none' ||
+      (e.bossStreamTimer ?? 0) > 0;
     if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseShiftTimer = 1.05;
       e.telegraphTimer = 0;
       e.bossSlamState = 'none';
       e.bossSlamLocked = false;
+      e.bossSlamChainLeft = 0;
+      e.bossStreamTimer = 0;
       e.bossStepIndex = 0;
       e.bossLullTimer = 1.2;
       e.fireCooldown = 0.5;
@@ -859,9 +863,9 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
 
     const slamState = e.bossSlamState ?? 'none';
 
-    // 1. Signature Special: VULCAN CRUCIBLE METEOR SLAM (Telegraph -> Plunge -> Shockwave -> Thruster Ascent!)
+    // 1. Signature Special: VULCAN CRUCIBLE METEOR SLAM (Telegraph -> Plunge -> Shockwave -> [T2 Chain-Slam] -> Thruster Ascent!)
     if (slamState === 'telegraph') {
-      const totalDur = Math.max(0.5, e.bossSpecialTelegraphMax ?? 0.94);
+      const totalDur = Math.max(0.5, e.bossSpecialTelegraphMax ?? 0.88);
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       const progress = 1 - e.telegraphTimer / totalDur;
       const slamR = e.bossSpecialRadius ?? 108;
@@ -871,8 +875,8 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       e.vy = -22 * (1 - progress);
       e.y = Math.max(96, e.y + e.vy * dt);
 
-      // Track Barnaby directly for first 35% of charge, then LOCK impact crater & spawn synced fissure!
-      if (progress < 0.35 && !e.bossSlamLocked) {
+      // Track Barnaby directly for first 42% of charge, then LOCK impact crater & spawn synced fissure!
+      if (progress < 0.42 && !e.bossSlamLocked) {
         const tx = Math.max(115, Math.min(WORLD_W - 115, world.player.x + world.player.vx * 0.22));
         const ty = Math.max(340, Math.min(WORLD_H - 96, world.player.y + world.player.vy * 0.18));
         e.bossSlamTargetX = e.bossSlamTargetX !== undefined ? e.bossSlamTargetX + (tx - e.bossSlamTargetX) * Math.min(1, 9 * dt) : tx;
@@ -882,7 +886,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         const lockX = e.bossSlamTargetX ?? world.player.x;
         const lockY = e.bossSlamTargetY ?? Math.max(360, world.player.y);
         const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
-        const plungeDur = 0.36;
+        const plungeDur = 0.32;
         // Synced lava crater hazard detonates at the exact millisecond Ignis touches down!
         world.lavaFissures.push({
           x: lockX,
@@ -922,7 +926,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         e.bossSlamState = 'plunge';
         e.bossSlamStartX = e.x;
         e.bossSlamStartY = e.y;
-        e.bossSlamTimer = 0.36;
+        e.bossSlamTimer = 0.32;
         soundEngine.playFurnaceBeamRoar();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 8.0);
       }
@@ -930,7 +934,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     }
 
     if (slamState === 'plunge') {
-      const plungeDur = 0.36;
+      const plungeDur = 0.32;
       e.bossSlamTimer = Math.max(0, (e.bossSlamTimer ?? 0) - dt);
       const t = 1 - e.bossSlamTimer / plungeDur;
       // Heavy kinetic acceleration curve (t^1.6) so the plunge feels explosive & weighty
@@ -971,28 +975,14 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         const toPlayer = Math.atan2(world.player.y - e.y, world.player.x - e.x);
         const spokes = e.phase === 3 ? 14 : e.phase === 2 ? 12 : 10;
 
+        // Double-staggered shockwave: brisk inner shards + slower offset outer embers for a readable weave
         for (let s = 0; s < spokes; s += 1) {
           const a = toPlayer + (s / spokes) * Math.PI * 2;
           const isShard = s % 2 === 0;
           const style: EnemyBulletStyle = isVoid
             ? isShard ? 'void_lance' : 'void_star'
             : isShard ? 'slag_shard' : 'pyro_ring_orb';
-          spawnEnemyBullet(world, e.x + Math.cos(a) * 28, e.y + Math.sin(a) * 28, a, isShard ? 245 : 185, ENEMY_BULLET_RADII[style], style, isShard ? heavyAtk : spreadAtk, 4.8);
-        }
-
-        // Void-Touched Ignis signature twist: deploys a pulling Void Gravity Well right at the impact crater!
-        if (isVoid && world.runeSeals.length < 3) {
-          world.runeSeals.push({
-            x: e.x,
-            y: e.y,
-            radius: 124,
-            age: 0,
-            duration: 2.1,
-            damage: Math.round(heavyAtk.damage * 0.78),
-            accuracy: heavyAtk.accuracy,
-            isVoidWell: true,
-            pullStrength: 112,
-          });
+          spawnEnemyBullet(world, e.x + Math.cos(a) * 28, e.y + Math.sin(a) * 28, a, isShard ? 255 : 172, ENEMY_BULLET_RADII[style], style, isShard ? heavyAtk : spreadAtk, 4.8);
         }
 
         if (e.phase >= 2) {
@@ -1012,10 +1002,26 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           }
         }
 
-        e.bossSlamState = 'recover';
-        e.bossSlamStartX = e.x;
-        e.bossSlamStartY = e.y;
-        e.bossSlamTimer = 0.78;
+        // T2 Signature Twist: Twin Crucible Chain-Slam — immediately coil into a 2nd follow-up slam!
+        if (isVoid && (e.bossSlamChainLeft ?? 0) > 0) {
+          e.bossSlamChainLeft = (e.bossSlamChainLeft ?? 1) - 1;
+          e.bossSlamState = 'telegraph';
+          e.bossSlamLocked = false;
+          e.telegraphTimer = 0.76;
+          e.bossSpecialTelegraphMax = 0.76;
+          e.bossSpecialRadius = Math.max(96, (e.bossSpecialRadius ?? 112) - 8);
+          e.bossSlamTargetX = Math.max(115, Math.min(WORLD_W - 115, world.player.x));
+          e.bossSlamTargetY = Math.max(340, Math.min(WORLD_H - 96, world.player.y));
+          e.telegraphAngle = Math.atan2(e.bossSlamTargetY - e.y, e.bossSlamTargetX - e.x);
+          spawnFloatingText(world, e.x, e.y - 36, 'AFTERSHOCK CHAIN-SLAM!', '#E879F9', 1.28);
+          soundEngine.playGiantCannonCharge();
+        } else {
+          e.bossSlamState = 'recover';
+          e.bossSlamStartX = e.x;
+          e.bossSlamStartY = e.y;
+          e.bossSlamTimer = 0.72;
+        }
+
         e.recoilTimer = 0.28;
         soundEngine.playLavaBurst();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 14.0);
@@ -1027,7 +1033,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     }
 
     if (slamState === 'recover') {
-      const recDur = 0.78;
+      const recDur = 0.72;
       e.bossSlamTimer = Math.max(0, (e.bossSlamTimer ?? 0) - dt);
       const t = 1 - e.bossSlamTimer / recDur;
       // Hold dramatic impact crouch for first 20%, then jet smoothly back up to upper foundry gantry!
@@ -1105,6 +1111,32 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
       return 'keep';
     }
 
+    // 2b. T2 Signature Continuous Dorsal Smokestack Ember-Rain (sweeping active-following arc!)
+    if ((e.bossStreamTimer ?? 0) > 0) {
+      e.bossStreamTimer = Math.max(0, (e.bossStreamTimer ?? 0) - dt);
+      e.bossStreamTick = (e.bossStreamTick ?? 0) - dt;
+      if ((e.bossStreamTick ?? 0) <= 0) {
+        e.bossStreamTick = 0.15;
+        e.recoilTimer = 0.08;
+        const dir = e.bossStreamDir ?? 1;
+        const curSweep = (e.bossStreamAngle ?? 0) + dir * 0.13;
+        e.bossStreamAngle = curSweep;
+        const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
+        const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
+        const sweepA = Math.PI * 0.5 + Math.sin(curSweep) * 0.55;
+        for (const side of [-1, 1]) {
+          const sx = e.x + side * 56;
+          const sy = e.y - 8;
+          spawnEnemyBullet(world, sx, sy, sweepA + side * 0.2, 224, ENEMY_BULLET_RADII.void_star, 'void_star', spreadAtk, 4.6);
+          spawnEnemyBullet(world, sx, sy, sweepA + side * 0.48, 192, ENEMY_BULLET_RADII.void_lance, 'void_lance', heavyAtk, 4.6);
+        }
+      }
+      if ((e.bossStreamTimer ?? 0) === 0) {
+        e.fireCooldown = 0.36;
+      }
+      return 'keep';
+    }
+
     // 3. Scripted per-phase choreography
     e.fireCooldown -= dt;
     if (e.fireCooldown <= 0) {
@@ -1129,6 +1161,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         }
         e.bossSlamState = 'telegraph';
         e.bossSlamLocked = false;
+        e.bossSlamChainLeft = isVoid && e.phase >= 2 ? 1 : 0;
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
         e.bossSpecialRadius = craterRadius;
@@ -1138,7 +1171,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         soundEngine.playGiantCannonCharge();
 
         const castIdx = e.bossSpecialChatterCount ?? 0;
-        spawnFloatingText(world, e.x, e.y + 72, isVoid ? 'VOID METEOR SLAM!' : 'CRUCIBLE METEOR SLAM!', isVoid ? '#E879F9' : '#FEF08A', 1.32);
+        spawnFloatingText(world, e.x, e.y + 72, isVoid ? 'TWIN VOID METEOR SLAM!' : 'CRUCIBLE METEOR SLAM!', isVoid ? '#E879F9' : '#FEF08A', 1.32);
         if (castIdx === 0 || (e.bossSpecialChatterCooldown ?? 0) <= 0) {
           ctx.onBossSpecialChatter?.('boss_ignis', 'crucible_slam', castIdx);
           e.bossSpecialChatterCooldown = 9.5;
@@ -1213,14 +1246,22 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           }
           e.bossStepIndex = 1;
         } else if (step === 1) {
-          e.fireCooldown = 0.9;
-          e.recoilTimer = 0.16;
-          for (const off of [-0.42, 0, 0.42]) {
-            spawnEnemyBullet(world, prowX, prowY, aimed + off, 178, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.08, { style: ringStyle, count: 5, speed: 174 });
+          if (isVoid) {
+            e.bossStreamTimer = 1.2;
+            e.bossStreamTick = 0.01;
+            e.bossStreamAngle = (e.bossStreamAngle ?? 0) + 0.5;
+            e.bossStreamDir = world.player.x >= e.x ? 1 : -1;
+            spawnFloatingText(world, e.x, e.y + 68, 'SMOKESTACK EMBER-RAIN!', '#E879F9', 1.24);
+          } else {
+            e.fireCooldown = 0.9;
+            e.recoilTimer = 0.16;
+            for (const off of [-0.42, 0, 0.42]) {
+              spawnEnemyBullet(world, prowX, prowY, aimed + off, 178, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.08, { style: ringStyle, count: 5, speed: 174 });
+            }
           }
           e.bossStepIndex = 2;
         } else if (step === 2) {
-          startCrucibleMeteorSlam(0.86, 112);
+          startCrucibleMeteorSlam(0.84, 112);
           e.bossStepIndex = 3;
         } else {
           e.bossLullTimer = 1.05;
@@ -1237,17 +1278,25 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
           }
           e.bossStepIndex = 1;
         } else if (step === 1) {
-          e.fireCooldown = 0.86;
-          e.recoilTimer = 0.14;
-          const spokes = 12;
-          for (let s = 0; s < spokes; s += 1) {
-            const a = aimed + (s / spokes) * Math.PI * 2;
-            spawnEnemyBullet(world, e.x, e.y + 14, a, 196, ENEMY_BULLET_RADII[ringStyle], ringStyle, spreadAtk);
+          if (isVoid) {
+            e.bossStreamTimer = 1.32;
+            e.bossStreamTick = 0.01;
+            e.bossStreamAngle = (e.bossStreamAngle ?? 0) + 0.6;
+            e.bossStreamDir = world.player.x >= e.x ? -1 : 1;
+            spawnFloatingText(world, e.x, e.y + 68, 'SMOKESTACK EMBER-RAIN!', '#E879F9', 1.24);
+          } else {
+            e.fireCooldown = 0.86;
+            e.recoilTimer = 0.14;
+            const spokes = 12;
+            for (let s = 0; s < spokes; s += 1) {
+              const a = aimed + (s / spokes) * Math.PI * 2;
+              spawnEnemyBullet(world, e.x, e.y + 14, a, 196, ENEMY_BULLET_RADII[ringStyle], ringStyle, spreadAtk);
+            }
+            spawnEnemyBullet(world, prowX, prowY, aimed, 260, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.02, { style: 'slag_shard', count: 6, speed: 196 });
           }
-          spawnEnemyBullet(world, prowX, prowY, aimed, 260, ENEMY_BULLET_RADII[globStyle], globStyle, globAtk, 1.02, { style: isVoid ? 'void_shard' : 'slag_shard', count: 6, speed: 196 });
           e.bossStepIndex = 2;
         } else if (step === 2) {
-          startCrucibleMeteorSlam(0.78, 120);
+          startCrucibleMeteorSlam(0.76, 120);
           e.bossStepIndex = 3;
         } else {
           e.bossLullTimer = 0.96;

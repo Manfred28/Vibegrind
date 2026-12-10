@@ -53,6 +53,7 @@ export type UnitSpriteKey =
   | 'boss_nyx_void'
   | 'boss_nyx_awakened'
   | 'boss_nyx_ascendant'
+  | 'boss_vault_king'
   | 'boss_maw_leviathan'
   | 'loot_weapon'
   | 'loot_module'
@@ -305,6 +306,12 @@ const UNIT_SPRITE_MANIFEST: Record<
   boss_nyx_ascendant: {
     src: './src/assets/images/boss_nyx_ascendant_1796648524489.jpg',
     maxDim: 480,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_vault_king: {
+    src: './src/assets/images/boss_vault_king_1796478950483.jpg',
+    maxDim: 496,
     pivotX: 0.5,
     pivotY: 0.52,
   },

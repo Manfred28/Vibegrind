@@ -1919,6 +1919,9 @@ function simulateStage(
       const s = world.runeSeals[i];
       s.age += dt;
       if (s.isBoneCage) {
+        if (s.gateRotSpeed) {
+          s.gateAngle = (s.gateAngle ?? 0) + s.gateRotSpeed * dt;
+        }
         if (s.age >= 0.48 && s.age < s.duration && p.invulnTimer <= 0) {
           const dx = p.x - s.x;
           const dy = p.y - s.y;
@@ -3357,7 +3360,7 @@ function runDeepEndgameStressSuite(opts: PlaytestCliOptions): void {
 
 function runEndlessPresetAndStAudit(opts: PlaytestCliOptions): void {
   const seeds = [42, 101, 202, 303, 404];
-  const presetDepths = [15, 30, 40, 45, 50];
+  const presetDepths = [15, 25, 30, 35, 40, 45, 50];
 
   console.log('\n=== 1. MULTI-SEED B-TIER PRESET AUDIT (human_avg · 5 seeds) ===');
   for (const depth of presetDepths) {
@@ -3710,6 +3713,9 @@ function runBossSandboxCli(opts: PlaytestCliOptions): void {
     const depth = (opts.bossForm * 10) as 10 | 20 | 30 | 40 | 50;
     stage = getEndlessDarkStageConfig(depth);
     customLoadout = compileDarkLoadout(depth);
+  } else if (id === 'vault_king' || id === 'bullion' || id === 'boss_vault_king') {
+    stage = getEndlessDarkStageConfig(45);
+    customLoadout = compileDarkLoadout(45);
   } else if (opts.bossTier2) {
     const t2DepthMap: Record<string, number> = {
       baron: 5,

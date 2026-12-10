@@ -191,6 +191,9 @@ export function updateRuneSeals(
     s.age += dt;
 
     if (s.isBoneCage) {
+      if (s.gateRotSpeed) {
+        s.gateAngle = (s.gateAngle ?? 0) + s.gateRotSpeed * dt;
+      }
       // Active Bone-Cage perimeter burns if Barnaby crosses the wall outside the two 56° exit gates
       if (s.age >= 0.48 && s.age < s.duration && p.invulnTimer <= 0) {
         const dx = p.x - s.x;
@@ -287,7 +290,7 @@ export function updateRuneSeals(
         const dist = Math.hypot(dx, dy);
         if (dist > 10 && dist <= pullRadius) {
           const falloff = 1 - (dist / pullRadius) * 0.55;
-          const strength = Math.min(82, s.pullStrength ?? 58);
+          const strength = Math.min(135, s.pullStrength ?? 58);
           const pullStep = strength * falloff * dt;
           p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pullStep));
           p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pullStep));

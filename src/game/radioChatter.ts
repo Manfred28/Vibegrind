@@ -8,6 +8,7 @@ export type RadioSpeakerId =
   | 'ignis'
   | 'purrdition'
   | 'nyx_void'
+  | 'vault_king'
   | 'charybdis'
   | 'gilded_baron';
 
@@ -118,6 +119,17 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 430,
     chirpVoice: 'boss',
   },
+  vault_king: {
+    id: 'vault_king',
+    name: 'Grand Sovereign Bullion',
+    role: 'Pinnacle Vault Dreadnought',
+    portraitUrl: './src/assets/images/portrait_vault_king_1796478953312.jpg',
+    initials: 'SB',
+    borderHex: '#FBBF24',
+    nameHex: '#FDE047',
+    chirpPitchHz: 340,
+    chirpVoice: 'boss',
+  },
   charybdis: {
     id: 'charybdis',
     name: 'Leviathan-Cat Charybdis',
@@ -148,6 +160,7 @@ export type ActBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
+  | 'boss_vault_king'
   | 'boss_maw_leviathan';
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
@@ -156,6 +169,7 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_ignis: 'ignis',
   boss_purrdition: 'purrdition',
   boss_nyx_void: 'nyx_void',
+  boss_vault_king: 'vault_king',
   boss_maw_leviathan: 'charybdis',
 };
 
@@ -166,6 +180,7 @@ export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
     kind === 'boss_nyx_void' ||
+    kind === 'boss_vault_king' ||
     kind === 'boss_maw_leviathan'
   );
 }
@@ -775,6 +790,58 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
+  boss_vault_king: {
+    introStoryId: 'boss_vault_king_intro',
+    defeatStoryId: 'boss_vault_king_defeat',
+    firstIntro: [
+      {
+        speaker: 'vault_king',
+        text: 'A ragged hound trespassing inside the Imperial Reserve? Unacceptable! Ready the coin cannons!',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Whoa—a monocled Persian riding a flying bank vault! Mind sharing a few crates of that gold?",
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'vault_king',
+        text: 'Back for another hostile audit, pup? My vault doors do not open for charity!',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Don't worry, Your Bullion-ness—I brought my own brass lockpicks!",
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'vault_king',
+        text: 'Liquidation Protocol engaged! Let us see your biplane dodge solid bullion!',
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'vault_king',
+        text: 'Hostile takeover! Every coin cannon at maximum interest!',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'vault_king',
+        text: 'My reserves! My monocle! You will hear from my celestial accountants, mutt!',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Audit complete! Now let's scoop these spoils and head for Nyx!",
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'vault_king',
+        text: 'Bankrupt again?! Unthinkable!',
+      },
+    ],
+  },
   boss_maw_leviathan: {
     introStoryId: 'boss_charybdis_intro',
     defeatStoryId: 'boss_charybdis_defeat',
@@ -1057,6 +1124,22 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       repeats: [
         'No safe corners beneath an eclipse sky!',
         'Lunar flank-cleave—fly to the center if you dare!',
+      ],
+    },
+  },
+  boss_vault_king: {
+    coin_cascade: {
+      first: 'Behold the Gilded Coin Cascade—follow the moving ledger or be buried in brass!',
+      repeats: [
+        'Four coin cannons at full liquidity! Weave the shifting lane!',
+        'Compound interest incoming, mutt!',
+      ],
+    },
+    bullion_lockbox: {
+      first: 'Vault doors wide open—dodge the bullion bars AND the gilded vault seals!',
+      repeats: [
+        'Solid gold bullion, delivered express!',
+        'Mind the lockbox seals on your flanks!',
       ],
     },
   },

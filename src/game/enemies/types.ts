@@ -57,6 +57,7 @@ export interface EnemyBehaviorContext {
       | 'boss_ignis'
       | 'boss_purrdition'
       | 'boss_nyx_void'
+      | 'boss_vault_king'
       | 'boss_maw_leviathan',
     attackId: string,
     castIndex: number

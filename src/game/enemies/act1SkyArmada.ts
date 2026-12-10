@@ -804,10 +804,11 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
     }
 
-    const isBusyInAction = e.telegraphTimer > 0;
+    const isBusyInAction = e.telegraphTimer > 0 || (e.bossStreamTimer ?? 0) > 0;
     if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.telegraphTimer = 0;
+      e.bossStreamTimer = 0;
       e.bossStepIndex = 0;
       e.bossLullTimer = 1.2;
       e.fireCooldown = 0.25;
@@ -819,8 +820,8 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.y + 72,
         e.isTier2
           ? e.phase === 2
-            ? 'Phase 2 · Eclipse Throttle!'
-            : 'Phase 3 · Void Overdrive!'
+            ? 'Phase 2 · Eclipse Broadside!'
+            : 'Phase 3 · Void Dreadnought!'
           : e.phase === 2
             ? 'Phase 2 · Full Throttle!'
             : 'Phase 3 · Pickelhaube Overdrive!',
@@ -832,13 +833,14 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
     }
 
     const isChargingBall = e.telegraphTimer > 0;
+    const isStreaming = (e.bossStreamTimer ?? 0) > 0;
     const isLull = (e.bossLullTimer ?? 0) > 0;
-    const cruiseAmp = isChargingBall ? 155 : isLull ? 220 : 315;
+    const cruiseAmp = isChargingBall || isStreaming ? 155 : isLull ? 220 : 315;
     const desiredX = WORLD_W * 0.5 + Math.sin(e.stateTimer * 0.58) * cruiseAmp;
     const desiredY = (isChargingBall ? 140 : 148) + Math.sin(e.stateTimer * 1.1) * 20;
     const prevX = e.x;
     const prevY = e.y;
-    const followSpeed = isChargingBall ? 1.15 : 2.0;
+    const followSpeed = isChargingBall || isStreaming ? 1.15 : 2.0;
     e.x += (desiredX - e.x) * Math.min(1, followSpeed * dt);
     e.y += (desiredY - e.y) * Math.min(1, 2.0 * dt);
     e.vx = (e.x - prevX) / Math.max(0.001, dt);
@@ -871,9 +873,52 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       return 'keep';
     }
 
+    // 1b. T2 Signature Continuous Eclipse Broadside Stream (active-following shifting corridor!)
+    if ((e.bossStreamTimer ?? 0) > 0) {
+      e.bossStreamTimer = Math.max(0, (e.bossStreamTimer ?? 0) - dt);
+      e.bossStreamTick = (e.bossStreamTick ?? 0) - dt;
+      if ((e.bossStreamTick ?? 0) <= 0) {
+        const isFlagship = e.level >= 80;
+        e.bossStreamTick = isFlagship ? 0.14 : 0.16;
+        e.recoilTimer = 0.09;
+        const dir = e.bossStreamDir ?? 1;
+        const curSweep = (e.bossStreamAngle ?? 0) + dir * (isFlagship ? 0.14 : 0.12);
+        e.bossStreamAngle = curSweep;
+        const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
+        const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
+        const gapAngle = Math.PI * 0.5 + Math.sin(curSweep) * 0.52;
+        const laneHalfGap = isFlagship ? 0.22 : 0.25;
+        // Twin lateral triple-barrel turrets fire continuous sweeping curtains bracketing a moving safe lane
+        for (const side of [-1, 1]) {
+          const gunX = e.x + side * 70;
+          const gunY = e.y + 18;
+          for (let k = 0; k < 2; k += 1) {
+            const a = gapAngle + side * (laneHalfGap + k * 0.24);
+            const style: EnemyBulletStyle = k === 0 ? 'void_star' : 'void_shard';
+            spawnEnemyBullet(
+              world,
+              gunX,
+              gunY,
+              a,
+              215 + k * 28,
+              ENEMY_BULLET_RADII[style],
+              style,
+              k === 0 ? heavyAtk : spreadAtk,
+              4.6
+            );
+          }
+        }
+      }
+      if ((e.bossStreamTimer ?? 0) === 0) {
+        e.fireCooldown = 0.42;
+      }
+      return 'keep';
+    }
+
     // 2. Signature Special Attack: Telegraphed Colossal Imperial Yarn-Ball Cannon!
     if (e.telegraphTimer > 0) {
       const totalDur = Math.max(0.4, e.bossSpecialTelegraphMax ?? 0.88);
+      const prevTimer = e.telegraphTimer;
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       const progress = 1 - e.telegraphTimer / totalDur;
 
@@ -882,6 +927,30 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
         const clampedAim = Math.max(0.32, Math.min(Math.PI - 0.32, rawAim));
         e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.2 * dt);
+      }
+
+      // Phase 2/3 mid-charge flanking wing curtain so Barnaby weaves while clearing the Yarn-Ball lane
+      const curtainMark = totalDur * 0.46;
+      if (e.phase >= 2 && prevTimer > curtainMark && e.telegraphTimer <= curtainMark) {
+        const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
+        const curtainStyle: EnemyBulletStyle = e.isTier2 ? 'void_shard' : 'amber_yarn';
+        for (const side of [-1, 1]) {
+          const gunX = e.x + side * 68;
+          const gunY = e.y + 18;
+          for (const off of [0.34, 0.58]) {
+            spawnEnemyBullet(
+              world,
+              gunX,
+              gunY,
+              e.telegraphAngle + side * off,
+              186,
+              ENEMY_BULLET_RADII[curtainStyle],
+              curtainStyle,
+              spreadAtk,
+              4.6
+            );
+          }
+        }
       }
 
       // Charging steam & ember draw-in around prow muzzle
@@ -903,57 +972,76 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       }
 
       if (e.telegraphTimer === 0) {
+        const isFlagship = Boolean(e.isTier2 && e.level >= 80);
         const ballRadius = e.bossSpecialRadius ?? 168;
-        const ballSpeed = e.phase === 3 ? 395 : e.phase === 2 ? 365 : 335;
+        const ballSpeed = e.phase === 3 ? 405 : e.phase === 2 ? 375 : 345;
         const ballAtk = getScaledEnemyAttack('boss_mega_ball', e.level);
         const launchAngle = e.telegraphAngle;
 
-        spawnEnemyBullet(
-          world,
-          prowX + Math.cos(launchAngle) * 26,
-          prowY + Math.sin(launchAngle) * 26,
-          launchAngle,
-          ballSpeed,
-          ballRadius,
-          'giant_yarn_ball',
-          ballAtk,
-          6.0,
-          undefined,
-          undefined,
-          true
-        );
+        if (isFlagship && e.phase >= 2) {
+          // D-45 Eclipse Flagship signature: Twin Converging Eclipse Yarn-Balls bracketing a crisp weave corridor!
+          const twinR = Math.round(ballRadius * 0.72);
+          for (const side of [-1, 1]) {
+            const twinA = Math.max(0.28, Math.min(Math.PI - 0.28, launchAngle + side * 0.29));
+            spawnEnemyBullet(
+              world,
+              prowX + side * 38 + Math.cos(twinA) * 20,
+              prowY + Math.sin(twinA) * 20,
+              twinA,
+              ballSpeed * 0.96,
+              twinR,
+              'giant_yarn_ball',
+              ballAtk,
+              6.0,
+              undefined,
+              undefined,
+              true
+            );
+          }
+        } else {
+          spawnEnemyBullet(
+            world,
+            prowX + Math.cos(launchAngle) * 26,
+            prowY + Math.sin(launchAngle) * 26,
+            launchAngle,
+            ballSpeed,
+            ballRadius,
+            'giant_yarn_ball',
+            ballAtk,
+            6.0,
+            undefined,
+            undefined,
+            true
+          );
+        }
 
         if (e.isTier2) {
-          // Void-Touched Baron twist: twin flanking Void-Lance escort rails + Phase 2/3 Gravity Well!
+          // Void-Touched Baron twist: twin flanking Void-Lance escort rails + staggered shard-wake flanks!
           const escortAtk = getScaledEnemyAttack('boss_heavy', e.level);
+          const wakeAtk = getScaledEnemyAttack('boss_spread', e.level);
           for (const side of [-1, 1]) {
             spawnEnemyBullet(
               world,
-              prowX + Math.cos(launchAngle + side * 0.42) * 26,
-              prowY + Math.sin(launchAngle + side * 0.42) * 26,
-              launchAngle + side * 0.42,
-              ballSpeed * 0.96,
+              prowX + Math.cos(launchAngle + side * 0.4) * 26,
+              prowY + Math.sin(launchAngle + side * 0.4) * 26,
+              launchAngle + side * 0.4,
+              ballSpeed * 0.94,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               escortAtk,
               5.0
             );
-          }
-          if (e.phase >= 2 && world.runeSeals.length < 3) {
-            const wellSide = world.player.x > WORLD_W * 0.5 ? -1 : 1;
-            const wellX = Math.max(150, Math.min(WORLD_W - 150, world.player.x + wellSide * 155));
-            const wellY = Math.max(290, Math.min(WORLD_H - 125, world.player.y - 24));
-            world.runeSeals.push({
-              x: wellX,
-              y: wellY,
-              radius: 108,
-              age: 0,
-              duration: 2.15,
-              damage: Math.round(escortAtk.damage * 0.72),
-              accuracy: escortAtk.accuracy,
-              isVoidWell: true,
-              pullStrength: 108,
-            });
+            spawnEnemyBullet(
+              world,
+              e.x + side * 68,
+              e.y + 18,
+              launchAngle + side * 0.24,
+              220,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              wakeAtk,
+              4.8
+            );
           }
         }
 
@@ -964,8 +1052,8 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         spawnExplosionParticles(world, prowX, prowY, e.isTier2 ? '#A855F7' : '#FB923C', 22);
         spawnExplosionParticles(world, prowX, prowY, e.isTier2 ? '#F5D0FE' : '#FEF08A', 12);
 
-        // Give the player clean breathing space to watch & dodge the colossal ball
-        e.fireCooldown = e.phase === 1 ? 0.55 : 0.65;
+        // Clean breathing space that still overlaps the rolling ball with the next beat
+        e.fireCooldown = e.phase === 1 ? 0.38 : 0.42;
       }
       return 'keep';
     }
@@ -1069,24 +1157,32 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
           }
           e.bossStepIndex = 2;
         } else if (step === 2) {
-          // Step 2: Port & starboard twin flank broadsides with wide center avenue
-          e.fireCooldown = 0.92;
-          e.recoilTimer = 0.14;
-          for (const side of [-1, 1]) {
-            const gunX = e.x + side * 66;
-            const gunY = e.y + 20;
-            for (let k = 0; k < 4; k += 1) {
-              const a = Math.PI / 2 + side * (0.14 + k * 0.15);
-              spawnEnemyBullet(
-                world,
-                gunX,
-                gunY,
-                a,
-                182 + k * 14,
-                ENEMY_BULLET_RADII[yarnStyle],
-                yarnStyle,
-                spreadAtk
-              );
+          // Step 2: T2 launches Continuous Eclipse Broadside Stream; T1 fires twin flank broadsides
+          if (isVoid) {
+            e.bossStreamTimer = e.level >= 80 ? 1.55 : 1.35;
+            e.bossStreamTick = 0.01;
+            e.bossStreamAngle = (e.bossStreamAngle ?? 0) + 0.5;
+            e.bossStreamDir = world.player.x >= e.x ? 1 : -1;
+            spawnFloatingText(world, e.x, e.y + 68, 'ECLIPSE BROADSIDE STREAM!', '#E879F9', 1.24);
+          } else {
+            e.fireCooldown = 0.92;
+            e.recoilTimer = 0.14;
+            for (const side of [-1, 1]) {
+              const gunX = e.x + side * 66;
+              const gunY = e.y + 20;
+              for (let k = 0; k < 4; k += 1) {
+                const a = Math.PI / 2 + side * (0.14 + k * 0.15);
+                spawnEnemyBullet(
+                  world,
+                  gunX,
+                  gunY,
+                  a,
+                  182 + k * 14,
+                  ENEMY_BULLET_RADII[yarnStyle],
+                  yarnStyle,
+                  spreadAtk
+                );
+              }
             }
           }
           e.bossStepIndex = 3;
@@ -1147,24 +1243,32 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
           }
           e.bossStepIndex = step + 1;
         } else if (step === 3) {
-          // Step 3: Twin-turret converging diamond broadsides
-          e.fireCooldown = 0.85;
-          e.recoilTimer = 0.15;
-          for (const side of [-1, 1]) {
-            const gunX = e.x + side * 68;
-            const gunY = e.y + 22;
-            const gunAim = Math.atan2(world.player.y - gunY, world.player.x - gunX);
-            for (const off of [-0.36, -0.14, 0.14, 0.36]) {
-              spawnEnemyBullet(
-                world,
-                gunX,
-                gunY,
-                gunAim + off,
-                214,
-                ENEMY_BULLET_RADII[diamondStyle],
-                diamondStyle,
-                spreadAtk
-              );
+          // Step 3: T2 Continuous Eclipse Broadside Stream; T1 Twin-turret converging diamond broadsides
+          if (isVoid) {
+            e.bossStreamTimer = e.level >= 80 ? 1.65 : 1.42;
+            e.bossStreamTick = 0.01;
+            e.bossStreamAngle = (e.bossStreamAngle ?? 0) + 0.6;
+            e.bossStreamDir = world.player.x >= e.x ? -1 : 1;
+            spawnFloatingText(world, e.x, e.y + 68, 'ECLIPSE BROADSIDE STREAM!', '#E879F9', 1.24);
+          } else {
+            e.fireCooldown = 0.85;
+            e.recoilTimer = 0.15;
+            for (const side of [-1, 1]) {
+              const gunX = e.x + side * 68;
+              const gunY = e.y + 22;
+              const gunAim = Math.atan2(world.player.y - gunY, world.player.x - gunX);
+              for (const off of [-0.36, -0.14, 0.14, 0.36]) {
+                spawnEnemyBullet(
+                  world,
+                  gunX,
+                  gunY,
+                  gunAim + off,
+                  214,
+                  ENEMY_BULLET_RADII[diamondStyle],
+                  diamondStyle,
+                  spreadAtk
+                );
+              }
             }
           }
           e.bossStepIndex = 4;
@@ -1449,10 +1553,26 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
 
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, Boolean(e.isTier2));
 
-    // Twin port & starboard dreadnought propeller blurs (spin faster in Phase 2/3)
-    const propSpeed = 42 + (e.phase - 1) * 16;
-    drawSpinningPropBlur(ctx, -drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 1.1, propSpeed);
-    drawSpinningPropBlur(ctx, drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 3.7, propSpeed);
+    // Twin port & starboard dreadnought propeller blurs (T1 only — T2 has painted lateral turrets & rear nacelles)
+    if (!e.isTier2) {
+      const propSpeed = 42 + (e.phase - 1) * 16;
+      drawSpinningPropBlur(ctx, -drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 1.1, propSpeed);
+      drawSpinningPropBlur(ctx, drawW * 0.34, oy + drawH * 0.62, 22, totalTime, 3.7, propSpeed);
+    } else {
+      const throb = 0.65 + 0.35 * Math.sin(totalTime * (12 + e.phase * 4));
+      for (const side of [-1, 1]) {
+        const nx = side * drawW * 0.16;
+        const ny = oy + drawH * 0.12;
+        const ng = ctx.createRadialGradient(nx, ny, 2, nx, ny, 20);
+        ng.addColorStop(0, `rgba(245, 208, 254, ${(0.85 * throb).toFixed(2)})`);
+        ng.addColorStop(0.55, `rgba(168, 85, 247, ${(0.45 * throb).toFixed(2)})`);
+        ng.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 20, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     // Swelling crimson-brass (or Void-amethyst) Imperial Yarn-Ball charge orb at Baron's prow muzzle!
     if (isCharging) {
