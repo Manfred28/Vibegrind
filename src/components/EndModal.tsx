@@ -5,6 +5,7 @@ import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
 import { RunStats, VisualSettings } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
+import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SolarSealIcon } from './SolarSealIcon';
 import { VisualClarityControls } from './VisualClarityControls';
@@ -76,6 +77,7 @@ export function EndModal({
   onSandboxRestart,
 }: EndModalProps) {
   const [portraitFailed, setPortraitFailed] = useState(false);
+  const [clipboardBgFailed, setClipboardBgFailed] = useState(false);
   const damageDealt = stats.damageDealt ?? 0;
   const hullTaken = stats.damageTakenHull ?? 0;
   const shieldTaken = stats.damageTakenShield ?? 0;
@@ -376,7 +378,23 @@ export function EndModal({
       aria-modal="true"
       aria-label="Flight Paused"
     >
-      <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-xl bg-[#141923] border border-[#D4A048]/45 p-6 shadow-2xl shadow-black/70">
+      <div className="relative w-full max-w-[560px] max-h-[90vh] rounded-2xl bg-[#130F0C] border-2 border-[#B6853D]/60 shadow-[0_24px_60px_rgba(0,0,0,0.86)] overflow-hidden flex flex-col">
+        {/* Vintage painted cockpit clipboard texture under high-contrast dark scrim */}
+        {!clipboardBgFailed && (
+          <img
+            src={HANGAR_ASSETS.cockpitClipboard}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => setClipboardBgFailed(true)}
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-28"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#16110D]/86 via-[#121013]/88 to-[#0B0E16]/94"
+        />
+        <div className="relative z-10 overflow-y-auto p-6">
         <div className="flex items-center gap-4 mb-5">
           <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#D4A048]/60 bg-[#1D2432] shrink-0 flex items-center justify-center">
             {!portraitFailed ? (
@@ -625,7 +643,7 @@ export function EndModal({
           <button
             type="button"
             onClick={onResume}
-            className="min-h-[42px] px-5 py-2.5 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] text-[#0B111E] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            className="wh-btn-brass min-h-[42px] px-5 py-2.5 rounded-lg text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
           >
             Resume
           </button>
@@ -633,7 +651,7 @@ export function EndModal({
           <button
             type="button"
             onClick={onReturnMap}
-            className="min-h-[42px] px-4 py-2.5 rounded-lg bg-[#1D2432] hover:bg-[#273144] border border-[#333A48] text-sm font-medium text-[#CBD5E1] hover:text-[#F4EFE6] flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="wh-btn-steel min-h-[42px] px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Map className="w-3.5 h-3.5" />
             <span>Retreat to Map</span>
@@ -642,10 +660,11 @@ export function EndModal({
           <button
             type="button"
             onClick={onReturnTitle}
-            className="min-h-[42px] px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#9AA5B8] hover:text-[#F4EFE6] transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-3.5 py-2.5 rounded-lg text-sm font-medium text-[#C8B99D] hover:text-[#FAF2E2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             Title
           </button>
+        </div>
         </div>
       </div>
     </div>

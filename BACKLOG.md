@@ -22,9 +22,9 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Status**: Shipped bespoke 1930s gouache & ink painted assets for all 4 Defense Power Cubes (`PowerCubeIcon`), plus bespoke SVG iconography for all 10 Modifiers, 3 Multicasts, 6 Triggers (`ModuleIcon`), 9 Weapon Chassis (`WeaponIcon`), 5 Sky Events (`SkyEventIcon`), and 11 Relics (`RelicIcon`) across the Hangar, Defense Bay, HUD chain strip, Campaign Launch Bar, and EndModal.
 - **Ongoing Tracking**: Future art upgrades (e.g., painted weapon plates, painted relic raster art when un-tabled, and acoustic foley/music) are tracked candidly in `DESIGN_BIBLE.md` §4.4 (*Living Asset Quality Register*).
 
-### Boss Sprite Continuity & Silhouette Art Pass *(Queued)*
-- **Nyx Form III–IV (`boss_nyx_awakened`)**: Repaint to preserve Nyx's crowned celestial sphynx identity (bridging `boss_nyx_void` Form I–II → `boss_nyx_ascendant` Form V) instead of the current goggled kintsugi zeppelin-pod look.
-- **T2 Void-Touched Baron (`t2_boss_zeppelin`)**: Repaint with a larger `70/30` critter-over-craft Baron commander silhouette on deck (matching T2 Arachne, T2 Ignis, T2 Purr-dition, and Charybdis) rather than the tiny prow figurehead.
+### Boss Sprite Continuity & Silhouette Art Pass *(Shipped — 2026-12-10)*
+- **Nyx Form III–IV (`boss_nyx_awakened`)**: Repainted (`boss_nyx_awakened_v2_1796911239877.jpg`) as a crowned obsidian celestial sphynx with sweeping brass-ribbed solar wings, bridging `boss_nyx_void` Form I–II → `boss_nyx_ascendant` Form V seamlessly.
+- **T2 Void-Touched Baron (`t2_boss_zeppelin`)**: Repainted (`t2_boss_zeppelin_v2_1796911243067.jpg`) with a bold `70/30` Eclipse Baron commander prow silhouette (Pickelhaube, monocle, kintsugi-gold mustache) matching T2 Arachne, T2 Ignis, T2 Purr-dition, and Charybdis.
 
 ---
 
@@ -95,8 +95,8 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Progressive Boss Mutation Art (`boss_nyx_void` Forms I–V) *(Elevated → Session 11)*
 - **Goal**: Pair Session 11's Arch-Baroness Nyx mechanical overhaul (flank-threatening lasers, safe-zone choreography, brief invulnerable phase setpieces) with distinct visual mutations across Forms I–V (D-10, D-20, D-30, D-40, D-50).
 
-### Progressive Endless Dark Background Assets *(Deferred Polish)*
-- **Goal**: Paint additional stratum-specific Endless Dark backdrops so the abyss visibly shifts as pilots descend from the Outer Rim (D-1..10) down to the Event Horizon (D-41..50).
+### Progressive Endless Dark Background Assets *(Shipped — 2026-12-10)*
+- **Status**: Shipped dedicated border-free Stratum I Outer Rim arena art (`arena_space_stratum1_outer_rim_1796911243631.jpg`), tighter full-bleed `1.11×–1.13×` crop trimming `map_space_stratum2_echoes` edges on the Descent Map, and smooth continuous cross-stratum progression blends across Bands 2, 4, and 6 (`endlessDarkBackdrop.ts`, `descentMapLayout.ts`).
 
 ### Post-Endless Dark: *The Final Maw* *(Shipped — Session 12A · v1.15.0)* & *The Eternal Light* *(Queued — Session 12B)*
 - **Shipped in Session 12A (*The Final Maw*)**:
@@ -159,10 +159,10 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - **Barnaby Mechanic Presence**: Added `BarnabyMechanicCorner.tsx` featuring a painted wrench-wielding Barnaby portrait (`hangar_barnaby_mechanic_*`) with live reactive workshop banter on equips, slotting, defense synergies, forging, salvage, and pokes.
   - **Armory (Defense Bay) & Forge Workbench**: Framed the `3×3` (and future `4×4`) Power Cube matrix inside a painted armored fuselage bulkhead cutaway (`PowerCubeMatrix.tsx`) with matching wooden supply crates (`DefenseCargoPanel.tsx`), and upgraded the Forge preview bench with a painted coal-hearth & brass anvil stage (`ForgeWorkbench.tsx`).
   - **Settings Menu Relocation**: Removed all settings controls from the Hangar and consolidated Audio, Visual Clarity, Controls, Tutorials/Reset, and all Dev/Sandbox/Telemetry tools into a dedicated **Settings** modal (`SettingsModal.tsx`) accessible directly from the Campaign Map.
-- **Remaining Stretch Polish** *(tracked candidly in `DESIGN_BIBLE.md` §4.4)*:
-  - Per-chassis painted weapon barrel illustrations (currently 1 shared painted biplane cannon mount across all 9 weapon chassis).
-  - Multi-expression Barnaby mechanic portraits (e.g., spark-goggles on forge strike, proud grin on synergy activation) and animated forge hammer/spark burst particles on commit.
-  - Unifying Title Screen secondary buttons with `.wh-btn-*` and adding a painted cockpit-clipboard backdrop to the Settings / Pause modals.
+- **Stretch Polish *(Shipped — 2026-12-10)***:
+  - Wired all 4 bespoke painted Maw Specialized Chassis plates (`maw_chassis_{pocket_howitzer,thermal_igniter,blast_broadhead,ten_bore}_*`) across the Armory shelf and class-adaptive Ordnance Bench mount (`hangarAssets.ts`, `OrdnanceChainBench.tsx`).
+  - Shipped 3 reactive Barnaby mechanic portraits (`default`, `spark-goggles` on Forge strikes, `proud grin` on equips/synergies/awakening) in `BarnabyMechanicCorner.tsx` and compositor-only hammer impact/spark burst particles (`ForgeSparkBurst.tsx`) on both the Brass Anvil and Keystone Relic Forge.
+  - Unified Title Screen & Flight Paused buttons with `.wh-btn-brass`/`.wh-btn-steel`/`.wh-btn-crimson` and layered a vintage painted Cockpit Clipboard backdrop (`ui_cockpit_clipboard_backdrop_1796911248774.jpg`) under high-contrast scrims in `SettingsModal.tsx` and `EndModal.tsx`.
 
 ---
 

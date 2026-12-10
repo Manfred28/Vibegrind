@@ -95,8 +95,8 @@ export type EndlessDarkBackdropKey =
   | 'angler_maw';
 
 export const ENDLESS_DARK_BACKDROP_URLS: Record<EndlessDarkBackdropKey, string> = {
-  open_space: './src/assets/images/map_space_void_open_1796733337098.jpg',
-  outer_rim_deep: './src/assets/images/bg_endless_dark_1796389377547.jpg',
+  open_space: './src/assets/images/arena_space_stratum1_outer_rim_1796911243631.jpg',
+  outer_rim_deep: './src/assets/images/map_space_void_open_1796733337098.jpg',
   twilight_echoes: './src/assets/images/arena_space_stratum2_echoes_1796747669356.jpg',
   smoldering_abyss: './src/assets/images/arena_space_stratum3_smoldering_1796747672911.jpg',
   sanctum_ruin: './src/assets/images/arena_space_stratum4_sanctum_1796747676443.jpg',
@@ -177,7 +177,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
-    t2Src: './src/assets/images/t2_boss_zeppelin_1796720690821.jpg',
+    t2Src: './src/assets/images/t2_boss_zeppelin_v2_1796911243067.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -307,7 +307,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   boss_nyx_awakened: {
-    src: './src/assets/images/boss_nyx_awakened_1796648523834.jpg',
+    src: './src/assets/images/boss_nyx_awakened_v2_1796911239877.jpg',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,

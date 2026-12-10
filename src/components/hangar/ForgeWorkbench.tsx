@@ -34,6 +34,7 @@ import { CraftOrbIcon } from '../CraftOrbIcon';
 import { PowerCubeIcon } from '../defense/CubeGlyph';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { SolarSealIcon } from '../SolarSealIcon';
+import { ForgeSparkBurst, getForgeSparkPalette } from './ForgeSparkBurst';
 import { HANGAR_ASSETS, WORKSHOP_RARITY_TEXT } from './hangarAssets';
 import { KeystoneRelicForgePanel } from './KeystoneRelicForgePanel';
 import { ModuleIcon } from './ModuleIcon';
@@ -198,6 +199,10 @@ export function ForgeWorkbench({
   const [confirmingDestructive, setConfirmingDestructive] = useState(false);
   const [feedback, setFeedback] = useState<ForgeFeedback | null>(null);
   const [forgeFlash, setForgeFlash] = useState(false);
+  const [forgeStrike, setForgeStrike] = useState<{ id: number; orbId: CraftOrbId }>({
+    id: 0,
+    orbId: initialOrb,
+  });
   const [anvilImgFailed, setAnvilImgFailed] = useState(false);
   const anvilSectionRef = useRef<HTMLElement | null>(null);
 
@@ -233,10 +238,10 @@ export function ForgeWorkbench({
     setConfirmingDestructive(false);
   }, [selectedOrbId, target, selectedSynergyChoice]);
 
-  // Trigger brief compositor-safe anvil flash on successful craft
+  // Trigger brief compositor-safe anvil flash & recoil on successful craft
   useEffect(() => {
     if (!forgeFlash) return;
-    const t = window.setTimeout(() => setForgeFlash(false), 220);
+    const t = window.setTimeout(() => setForgeFlash(false), 460);
     return () => window.clearTimeout(t);
   }, [forgeFlash]);
 
@@ -526,6 +531,7 @@ export function ForgeWorkbench({
     setFeedback(result);
     if (result.ok) {
       setForgeFlash(true);
+      setForgeStrike((prev) => ({ id: prev.id + 1, orbId: selectedOrbId }));
       onForgeSuccess?.();
       if (showOrbTutorial && onDismissOrbTutorial) {
         onDismissOrbTutorial();
@@ -1290,7 +1296,7 @@ export function ForgeWorkbench({
         <section
           ref={anvilSectionRef}
           className={`lg:col-span-6 scroll-mt-2 relative rounded-2xl bg-[#120C08] border overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.72)] transition-colors duration-200 flex flex-col justify-between min-h-[380px] ${
-            forgeFlash ? 'border-[#FDE047]' : 'border-[#B6853D]/65'
+            forgeFlash ? 'border-[#FDE047] forge-anvil-recoil' : 'border-[#B6853D]/65'
           }`}
         >
           {/* Full-Bleed Painted Dieselpunk Forge Hearth & Riveted Brass Anvil */}
@@ -1316,6 +1322,12 @@ export function ForgeWorkbench({
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0D0907]/82 via-[#120D09]/34 to-[#0B0A0C]/94"
+          />
+
+          {/* Compositor-only hammer impact flash, shockwave ring & orb-tinted ember sparks */}
+          <ForgeSparkBurst
+            strikeId={forgeStrike.id}
+            palette={getForgeSparkPalette(forgeStrike.orbId)}
           />
 
           <div className="relative z-10 p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">

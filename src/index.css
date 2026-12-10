@@ -190,6 +190,96 @@
   animation: hangarLampBreath 5.5s ease-in-out infinite;
 }
 
+@keyframes forgeImpactFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  16% {
+    opacity: 0.92;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+.forge-impact-flash {
+  animation: forgeImpactFlash 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes forgeImpactRing {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.28);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.85);
+  }
+}
+
+.forge-impact-ring {
+  animation: forgeImpactRing 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes forgeSparkFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(var(--spark-rot, 0deg)) scaleX(0.35);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(
+        calc(var(--spark-dx, 0px) * 0.22),
+        calc(var(--spark-dy, 0px) * 0.22),
+        0
+      )
+      rotate(var(--spark-rot, 0deg)) scaleX(1.15);
+  }
+  72% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(
+        var(--spark-dx, 0px),
+        calc(var(--spark-dy, 0px) + 28px),
+        0
+      )
+      rotate(var(--spark-rot, 0deg)) scaleX(0.35);
+  }
+}
+
+.forge-spark-streak {
+  transform-origin: left center;
+  animation: forgeSparkFly 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes forgeAnvilRecoil {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  20% {
+    transform: translate3d(0, 2px, 0) scale(0.994);
+  }
+  55% {
+    transform: translate3d(0, -1px, 0) scale(1.003);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.forge-anvil-recoil {
+  animation: forgeAnvilRecoil 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-sky-drift,
   .bazaar-lantern-glow,
@@ -198,7 +288,11 @@
   .radio-chatter-enter,
   .radio-vu-bar,
   .hangar-engine-hum,
-  .hangar-lamp-breath {
+  .hangar-lamp-breath,
+  .forge-impact-flash,
+  .forge-impact-ring,
+  .forge-spark-streak,
+  .forge-anvil-recoil {
     animation: none;
   }
 }

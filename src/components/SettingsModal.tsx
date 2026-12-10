@@ -37,6 +37,7 @@ import { VERSION_COMPACT } from '../game/version';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
 import { BountySealIcon } from './BountySealIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
+import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { SolarSealIcon } from './SolarSealIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
@@ -175,6 +176,7 @@ export function SettingsModal({
   const [relicsGrantNotice, setRelicsGrantNotice] = useState(false);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
   const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
+  const [clipboardBgFailed, setClipboardBgFailed] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -207,10 +209,26 @@ export function SettingsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full h-full sm:h-auto max-w-[880px] sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-2xl bg-gradient-to-b from-[#1A1510] via-[#131110] to-[#0E111A] border-0 sm:border-2 border-[#C7923E]/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden"
+        className="relative w-full h-full sm:h-auto max-w-[880px] sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-2xl bg-[#130F0C] border-0 sm:border-2 border-[#C7923E]/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden"
       >
+        {/* Vintage painted cockpit clipboard backdrop under high-contrast scrim */}
+        {!clipboardBgFailed && (
+          <img
+            src={HANGAR_ASSETS.cockpitClipboard}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => setClipboardBgFailed(true)}
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-26"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1A1510]/86 via-[#131110]/88 to-[#0E111A]/94"
+        />
+
         {/* TOP HEADER */}
-        <header className="shrink-0 px-4 sm:px-6 py-3.5 border-b-2 border-[#7E5B2B]/50 bg-gradient-to-b from-[#231B12] to-[#17120D] flex flex-wrap items-center justify-between gap-3">
+        <header className="relative z-10 shrink-0 px-4 sm:px-6 py-3.5 border-b-2 border-[#7E5B2B]/50 bg-gradient-to-b from-[#231B12]/90 to-[#17120D]/90 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#2D2113] border border-[#D4A048]/60 flex items-center justify-center shrink-0">
               <Settings className="w-5 h-5 text-[#F5C563]" />
@@ -275,7 +293,7 @@ export function SettingsModal({
         </header>
 
         {/* BODY */}
-        <div className="flex-1 overflow-y-auto hangar-scroll px-4 sm:px-6 py-4 sm:py-5 space-y-5">
+        <div className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-4 sm:px-6 py-4 sm:py-5 space-y-5">
           {activeTab === 'flight' ? (
             <>
               {/* AUDIO & COMMS */}
@@ -1104,7 +1122,7 @@ export function SettingsModal({
         </div>
 
         {/* FOOTER */}
-        <footer className="shrink-0 px-4 sm:px-6 py-3 border-t border-[#5B4326]/50 bg-[#120E0B] flex items-center justify-between gap-3">
+        <footer className="relative z-10 shrink-0 px-4 sm:px-6 py-3 border-t border-[#5B4326]/50 bg-[#120E0B]/92 flex items-center justify-between gap-3">
           <span className="text-[11px] font-mono-tabular text-[#9A8B74]">
             All preferences save automatically to this browser.
           </span>

@@ -614,21 +614,21 @@ export function renderEndlessDarkArenaBackdrop(
   const slowZoom = 1.0 + Math.sin(t * 0.21) * 0.014;
   if (backdrops) {
     if (band === 1) {
-      // Depths 1–5 (Stratum I): Pure open cosmic space & antique-brass astrolabes
+      // Depths 1–5 (Stratum I): Bespoke Outer Rim perimeter astrolabes & calm midnight center
       drawPaintedBackdropLayer(
         ctx,
         backdrops.open_space,
-        0.78,
+        0.84,
         parallaxX * 0.8,
         parallaxY * 0.8,
         slowZoom
       );
     } else if (band === 2) {
-      // Depths 6–10 (Stratum I): Crossfade open space -> deeper midnight astrolabe field (zero creature)
+      // Depths 6–10 (Stratum I -> II approach): Crossfade Outer Rim -> deep starfield + faint Twilight Echoes whisper
       drawPaintedBackdropLayer(
         ctx,
         backdrops.open_space,
-        0.46 - withinBand * 0.24,
+        0.54 - withinBand * 0.28,
         parallaxX * 0.82,
         parallaxY * 0.82,
         slowZoom
@@ -636,57 +636,83 @@ export function renderEndlessDarkArenaBackdrop(
       drawPaintedBackdropLayer(
         ctx,
         backdrops.outer_rim_deep,
-        0.42 + withinBand * 0.28,
+        0.38 + withinBand * 0.24,
         parallaxX * 0.88,
         parallaxY * 0.88,
         slowZoom + 0.008
       );
+      if (withinBand > 0.2) {
+        drawPaintedBackdropLayer(
+          ctx,
+          backdrops.twilight_echoes,
+          (withinBand - 0.2) * 0.22,
+          parallaxX * 0.9,
+          parallaxY * 0.9,
+          slowZoom + 0.012
+        );
+      }
     } else if (band === 3) {
       // Depths 11–15 (Stratum II · Twilight Echoes): Drifting airship wreckage & broken brass gears
       drawPaintedBackdropLayer(
         ctx,
         backdrops.twilight_echoes,
-        0.78,
+        0.80,
         parallaxX * 0.9,
         parallaxY * 0.9,
         slowZoom + 0.006
       );
     } else if (band === 4) {
-      // Depths 16–20 (Stratum II · Twilight Echoes): Deeper derelict haze & uncanny outer comet threads
+      // Depths 16–20 (Stratum II -> III approach): Deeper derelict haze bleeding faintly into Smoldering Abyss
       drawPaintedBackdropLayer(
         ctx,
         backdrops.twilight_echoes,
-        0.82,
+        0.80 - withinBand * 0.22,
         parallaxX * 0.94,
         parallaxY * 0.94,
-        slowZoom + 0.018
+        slowZoom + 0.016
+      );
+      drawPaintedBackdropLayer(
+        ctx,
+        backdrops.smoldering_abyss,
+        0.08 + withinBand * 0.24,
+        parallaxX * 0.98,
+        parallaxY * 0.98,
+        slowZoom + 0.01
       );
     } else if (band === 5) {
       // Depths 21–25 (Stratum III · Smoldering Abyss): Basalt shards, embers & cracked forge-rings
       drawPaintedBackdropLayer(
         ctx,
         backdrops.smoldering_abyss,
-        0.78,
+        0.80,
         parallaxX,
         parallaxY,
         slowZoom
       );
     } else if (band === 6) {
-      // Depths 26–30 (Stratum III · Smoldering Abyss): Deeper volcanic void as the lone ghost-teal lure descends
+      // Depths 26–30 (Stratum III -> IV approach): Volcanic void with Sanctum Ruin silhouettes creeping in
       drawPaintedBackdropLayer(
         ctx,
         backdrops.smoldering_abyss,
-        0.82,
+        0.78 - withinBand * 0.22,
         parallaxX * 1.02,
         parallaxY * 1.02,
-        slowZoom + 0.018
+        slowZoom + 0.016
+      );
+      drawPaintedBackdropLayer(
+        ctx,
+        backdrops.sanctum_ruin,
+        0.08 + withinBand * 0.24,
+        parallaxX * 1.04,
+        parallaxY * 1.04,
+        slowZoom + 0.01
       );
     } else if (band === 7) {
       // Depths 31–35 (Stratum IV · Sanctum Ruin): Shattered gothic arches, shadowed ears & first 2 watching eyes
       drawPaintedBackdropLayer(
         ctx,
         backdrops.sanctum_ruin,
-        0.78,
+        0.80,
         parallaxX * 1.04,
         parallaxY * 1.04,
         slowZoom + 0.008

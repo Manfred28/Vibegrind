@@ -6,6 +6,12 @@ export const HANGAR_ASSETS = {
   planeDefenseCutaway:
     './src/assets/images/hangar_plane_defense_cutaway_1796736709615.jpg',
   barnabyMechanic: './src/assets/images/hangar_barnaby_mechanic_1796735333085.jpg',
+  barnabyForgeGoggles:
+    './src/assets/images/hangar_barnaby_forge_goggles_1796911246364.jpg',
+  barnabyProudGrin:
+    './src/assets/images/hangar_barnaby_proud_grin_1796911249065.jpg',
+  cockpitClipboard:
+    './src/assets/images/ui_cockpit_clipboard_backdrop_1796911248774.jpg',
   defenseBulkhead: './src/assets/images/hangar_defense_bulkhead_1796735333850.jpg',
   forgeAnvil: './src/assets/images/hangar_forge_stage_1796736711318.jpg',
   crateWood: './src/assets/images/hangar_crate_wood_texture_1796735336286.jpg',
@@ -16,12 +22,35 @@ export const HANGAR_ASSETS = {
     './src/assets/images/weapon_class_flak_heavy_1796736712841.jpg',
   weaponClassArcRail:
     './src/assets/images/weapon_class_arc_rail_1796736713744.jpg',
+  mawChassisPocketHowitzer:
+    './src/assets/images/maw_chassis_pocket_howitzer_1796832825716.jpg',
+  mawChassisThermalIgniter:
+    './src/assets/images/maw_chassis_thermal_igniter_1796832826118.jpg',
+  mawChassisBlastBroadhead:
+    './src/assets/images/maw_chassis_blast_broadhead_1796832827097.jpg',
+  mawChassisTenBore:
+    './src/assets/images/maw_chassis_ten_bore_1796832826321.jpg',
 } as const;
 
-export type WeaponVisualClass = 'rotary_twin' | 'flak_heavy' | 'arc_rail';
+export type WeaponVisualClass =
+  | 'rotary_twin'
+  | 'flak_heavy'
+  | 'arc_rail'
+  | 'compact_powerhouse'
+  | 'thermal_igniter'
+  | 'blast_broadhead'
+  | 'heavy_ten_bore';
 
 export function getWeaponVisualClass(archetypeId: string): WeaponVisualClass {
   switch (archetypeId) {
+    case 'compact_powerhouse':
+      return 'compact_powerhouse';
+    case 'thermal_igniter':
+      return 'thermal_igniter';
+    case 'blast_broadhead':
+      return 'blast_broadhead';
+    case 'heavy_ten_bore':
+      return 'heavy_ten_bore';
     case 'brimstone_flak':
     case 'bullpup_breech':
       return 'flak_heavy';
@@ -40,9 +69,133 @@ export function getWeaponVisualClass(archetypeId: string): WeaponVisualClass {
 
 export function getWeaponClassAssetUrl(archetypeId: string): string {
   const cls = getWeaponVisualClass(archetypeId);
-  if (cls === 'flak_heavy') return HANGAR_ASSETS.weaponClassFlakHeavy;
-  if (cls === 'arc_rail') return HANGAR_ASSETS.weaponClassArcRail;
-  return HANGAR_ASSETS.weaponClassRotaryTwin;
+  switch (cls) {
+    case 'compact_powerhouse':
+      return HANGAR_ASSETS.mawChassisPocketHowitzer;
+    case 'thermal_igniter':
+      return HANGAR_ASSETS.mawChassisThermalIgniter;
+    case 'blast_broadhead':
+      return HANGAR_ASSETS.mawChassisBlastBroadhead;
+    case 'heavy_ten_bore':
+      return HANGAR_ASSETS.mawChassisTenBore;
+    case 'flak_heavy':
+      return HANGAR_ASSETS.weaponClassFlakHeavy;
+    case 'arc_rail':
+      return HANGAR_ASSETS.weaponClassArcRail;
+    case 'rotary_twin':
+    default:
+      return HANGAR_ASSETS.weaponClassRotaryTwin;
+  }
+}
+
+export interface WeaponMountStyle {
+  plateUrl: string;
+  lampGlowRgba: string;
+  borderTintClass: string;
+  isMawSpecialized: boolean;
+}
+
+export function getWeaponMountStyle(archetypeId: string): WeaponMountStyle {
+  const cls = getWeaponVisualClass(archetypeId);
+  const plateUrl = getWeaponClassAssetUrl(archetypeId);
+  switch (cls) {
+    case 'compact_powerhouse':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(245, 197, 99, 0.28)',
+        borderTintClass: 'border-[#D4A048]/70',
+        isMawSpecialized: true,
+      };
+    case 'thermal_igniter':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(251, 146, 60, 0.28)',
+        borderTintClass: 'border-amber-500/65',
+        isMawSpecialized: true,
+      };
+    case 'blast_broadhead':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(244, 114, 96, 0.25)',
+        borderTintClass: 'border-orange-400/65',
+        isMawSpecialized: true,
+      };
+    case 'heavy_ten_bore':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(45, 212, 191, 0.24)',
+        borderTintClass: 'border-teal-400/60',
+        isMawSpecialized: true,
+      };
+    case 'flak_heavy':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(234, 138, 66, 0.24)',
+        borderTintClass: 'border-[#B87D3E]/60',
+        isMawSpecialized: false,
+      };
+    case 'arc_rail':
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(125, 211, 252, 0.20)',
+        borderTintClass: 'border-[#8D9CB8]/60',
+        isMawSpecialized: false,
+      };
+    case 'rotary_twin':
+    default:
+      return {
+        plateUrl,
+        lampGlowRgba: 'rgba(253, 211, 108, 0.22)',
+        borderTintClass: 'border-[#A67C3E]/55',
+        isMawSpecialized: false,
+      };
+  }
+}
+
+export type BarnabyPortraitExpression = 'default' | 'forge_goggles' | 'proud_grin';
+
+export function getBarnabyPortraitForMood(mood: BarnabyHangarMood): {
+  expression: BarnabyPortraitExpression;
+  url: string;
+  alt: string;
+  objectPositionClass: string;
+  scaleClass: string;
+  lampGlowRgba: string;
+} {
+  if (mood === 'forge_bay' || mood === 'forge_strike') {
+    return {
+      expression: 'forge_goggles',
+      url: HANGAR_ASSETS.barnabyForgeGoggles,
+      alt: 'Barnaby the Winghound wearing brass spark-goggles with a smithing hammer by the glowing forge hearth',
+      objectPositionClass: 'object-[50%_26%]',
+      scaleClass: 'scale-[1.06] group-hover:scale-[1.11]',
+      lampGlowRgba: 'rgba(251, 146, 60, 0.44)',
+    };
+  }
+  if (
+    mood === 'equip_weapon' ||
+    mood === 'slot_module' ||
+    mood === 'defense_synergy' ||
+    mood === 'poke' ||
+    mood === 'salvage'
+  ) {
+    return {
+      expression: 'proud_grin',
+      url: HANGAR_ASSETS.barnabyProudGrin,
+      alt: 'Barnaby the Winghound grinning proudly with his brass mechanic wrench raised inside the hangar',
+      objectPositionClass: 'object-[50%_24%]',
+      scaleClass: 'scale-[1.06] group-hover:scale-[1.11]',
+      lampGlowRgba: 'rgba(253, 224, 71, 0.40)',
+    };
+  }
+  return {
+    expression: 'default',
+    url: HANGAR_ASSETS.barnabyMechanic,
+    alt: 'Barnaby the Winghound holding a brass wrench inside the hangar',
+    objectPositionClass: 'object-[50%_28%]',
+    scaleClass: 'scale-[1.12] group-hover:scale-[1.17]',
+    lampGlowRgba: 'rgba(245, 176, 65, 0.36)',
+  };
 }
 
 /**

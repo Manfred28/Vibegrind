@@ -16,6 +16,7 @@ import {
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import {
+  getWeaponMountStyle,
   HANGAR_ASSETS,
   MODULE_KIND_RING_STYLES,
   WORKSHOP_RARITY_TEXT,
@@ -100,6 +101,13 @@ export function OrdnanceChainBench({
   showExtraDetails = false,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
+  const [failedChassisPlates, setFailedChassisPlates] = useState<
+    Record<string, boolean>
+  >({});
+  const weaponMountStyle = getWeaponMountStyle(equippedWeapon.archetypeId);
+  const chassisPlateMissing = Boolean(
+    failedChassisPlates[weaponMountStyle.plateUrl]
+  );
 
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
@@ -253,8 +261,10 @@ export function OrdnanceChainBench({
       {/* =====================================================================
           CENTERPIECE: PAINTED BIPLANE WEAPON MOUNT WITH SINGLE-ROW ROUND SOCKETS
          ===================================================================== */}
-      <div className="relative rounded-2xl border border-[#A67C3E]/55 bg-[#120E0B] shadow-[0_14px_34px_rgba(0,0,0,0.7)] overflow-hidden">
-        {/* Painted 1930s Biplane Nose & Horizontal Ordnance Cannon Backdrop */}
+      <div
+        className={`relative rounded-2xl border ${weaponMountStyle.borderTintClass} bg-[#120E0B] shadow-[0_14px_34px_rgba(0,0,0,0.7)] overflow-hidden transition-colors duration-200`}
+      >
+        {/* Painted 1930s Biplane Nose & Per-Chassis Ordnance Cannon Backdrop */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {!mountImgFailed ? (
             <img
@@ -262,7 +272,7 @@ export function OrdnanceChainBench({
               alt="Barnaby's crimson-and-brass biplane nose and horizontal cannon mount resting on hangar trestles"
               referrerPolicy="no-referrer"
               onError={() => setMountImgFailed(true)}
-              className="w-full h-full object-cover object-[42%_48%] hangar-engine-hum opacity-90"
+              className="w-full h-full object-cover object-[42%_48%] hangar-engine-hum opacity-85"
             />
           ) : (
             <div
@@ -274,13 +284,42 @@ export function OrdnanceChainBench({
             />
           )}
 
-          {/* Warm overhead hangar lamp glow */}
+          {/* Per-Chassis / Specialized Maw Painted Ordnance Blueprint Blend on Workshop Bench */}
+          {!chassisPlateMissing && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-y-0 right-0 w-[62%] sm:w-[54%] overflow-hidden"
+              style={{
+                WebkitMaskImage:
+                  'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,1) 100%)',
+                maskImage:
+                  'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,1) 100%)',
+              }}
+            >
+              <img
+                key={weaponMountStyle.plateUrl}
+                src={weaponMountStyle.plateUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                onError={() =>
+                  setFailedChassisPlates((prev) => ({
+                    ...prev,
+                    [weaponMountStyle.plateUrl]: true,
+                  }))
+                }
+                className={`w-full h-full object-cover object-center scale-[1.06] transition-opacity duration-200 ${
+                  weaponMountStyle.isMawSpecialized ? 'opacity-72' : 'opacity-56'
+                }`}
+              />
+            </div>
+          )}
+
+          {/* Warm overhead hangar lamp glow tinted to the mounted weapon class */}
           <div
             aria-hidden="true"
             className="absolute inset-0 hangar-lamp-breath"
             style={{
-              background:
-                'radial-gradient(ellipse at 52% 0%, rgba(253, 211, 108, 0.2), transparent 56%)',
+              background: `radial-gradient(ellipse at 52% 0%, ${weaponMountStyle.lampGlowRgba}, transparent 58%)`,
             }}
           />
 

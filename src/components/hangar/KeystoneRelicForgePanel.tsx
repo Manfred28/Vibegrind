@@ -13,6 +13,7 @@ import {
 import { DefensiveRelicItem } from '../../game/types';
 import { RelicIcon } from '../defense/RelicIcon';
 import { SolarSealIcon } from '../SolarSealIcon';
+import { ForgeSparkBurst, SOLAR_FORGE_PALETTE } from './ForgeSparkBurst';
 
 interface KeystoneRelicForgePanelProps {
   readOnly: boolean;
@@ -56,6 +57,14 @@ export function KeystoneRelicForgePanel({
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(
     null
   );
+  const [strikeId, setStrikeId] = useState(0);
+  const [anvilFlash, setAnvilFlash] = useState(false);
+
+  useEffect(() => {
+    if (!anvilFlash) return;
+    const t = window.setTimeout(() => setAnvilFlash(false), 460);
+    return () => window.clearTimeout(t);
+  }, [anvilFlash]);
 
   useEffect(() => {
     if (initialSelectedRelicId) {
@@ -112,14 +121,22 @@ export function KeystoneRelicForgePanel({
     if (!relic || !onAwakenRelic || !canAwaken) return;
     const res = onAwakenRelic(relic.id);
     setFeedback(res);
-    if (res.ok) onForgeSuccess?.();
+    if (res.ok) {
+      setAnvilFlash(true);
+      setStrikeId((id) => id + 1);
+      onForgeSuccess?.();
+    }
   };
 
   const handleEtch = () => {
     if (!relic || !onEtchRelicImprints || !canEtch) return;
     const res = onEtchRelicImprints(relic.id, activeLockedImprintId);
     setFeedback(res);
-    if (res.ok) onForgeSuccess?.();
+    if (res.ok) {
+      setAnvilFlash(true);
+      setStrikeId((id) => id + 1);
+      onForgeSuccess?.();
+    }
   };
 
   return (
@@ -242,9 +259,14 @@ export function KeystoneRelicForgePanel({
 
           {/* RIGHT: AWAKEN & IMPRINT ANVIL */}
           {relic && bp && (
-            <section className="lg:col-span-7 rounded-xl bg-gradient-to-b from-[#1B140C]/95 to-[#120E0A]/96 border border-[#B6853D]/55 p-4 space-y-4 shadow-[0_12px_28px_rgba(0,0,0,0.45)]">
+            <section
+              className={`lg:col-span-7 relative overflow-hidden rounded-xl bg-gradient-to-b from-[#1B140C]/95 to-[#120E0A]/96 border p-4 space-y-4 shadow-[0_12px_28px_rgba(0,0,0,0.45)] transition-colors duration-200 ${
+                anvilFlash ? 'border-[#FDE047] forge-anvil-recoil' : 'border-[#B6853D]/55'
+              }`}
+            >
+              <ForgeSparkBurst strikeId={strikeId} palette={SOLAR_FORGE_PALETTE} />
               {/* Relic Title Header */}
-              <div className="flex items-start gap-3">
+              <div className="relative z-10 flex items-start gap-3">
                 <RelicIcon relicId={relic.relicId} size={46} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

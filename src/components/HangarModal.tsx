@@ -211,14 +211,21 @@ export function HangarModal({
   const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
   const workshopScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const [barnabyLine, setBarnabyLine] = useState<string>(() => {
-    if (readOnly) return pickBarnabyLine('locked');
-    if (decayedSlotCount > 0) return pickBarnabyLine('void_decay');
-    if (isMidStageHangar) return pickBarnabyLine('mid_stage');
-    return pickBarnabyLine('preflight');
-  });
+  const initialBarnabyMood: BarnabyHangarMood = readOnly
+    ? 'locked'
+    : decayedSlotCount > 0
+      ? 'void_decay'
+      : isMidStageHangar
+        ? 'mid_stage'
+        : 'preflight';
+  const [barnabyMood, setBarnabyMood] =
+    useState<BarnabyHangarMood>(initialBarnabyMood);
+  const [barnabyLine, setBarnabyLine] = useState<string>(() =>
+    pickBarnabyLine(initialBarnabyMood)
+  );
 
   const sayBarnaby = (mood: BarnabyHangarMood) => {
+    setBarnabyMood(mood);
     setBarnabyLine((prev) => pickBarnabyLine(mood, prev));
   };
 
@@ -922,6 +929,7 @@ export function HangarModal({
           <BarnabyMechanicCorner
             line={barnabyLine}
             bayLabel={baySubtitle}
+            mood={barnabyMood}
             onPoke={() => sayBarnaby('poke')}
           />
 

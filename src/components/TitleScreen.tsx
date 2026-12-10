@@ -132,10 +132,10 @@ export function TitleScreen({
             onClick={() => setShowVisuals((v) => !v)}
             aria-label="Bullet outlines and opacity settings"
             aria-expanded={showVisuals}
-            className={`flex items-center gap-2 h-10 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`wh-btn-steel flex items-center gap-2 h-10 px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
               showVisuals || hasCustomVisuals
-                ? 'bg-[#1B2435]/95 border-emerald-400/80 text-emerald-300'
-                : 'bg-[#151A24]/85 border-[#D4A048]/35 text-[#F4EFE6] hover:border-[#D4A048] hover:text-[#F5B041]'
+                ? '!border-emerald-400/85 !text-emerald-300'
+                : ''
             }`}
           >
             <Eye className="w-4 h-4 shrink-0" />
@@ -228,7 +228,7 @@ export function TitleScreen({
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-          className="flex items-center justify-center w-10 h-10 rounded-lg bg-[#151A24]/85 border border-[#D4A048]/35 text-[#F4EFE6] hover:border-[#D4A048] hover:text-[#F5B041] transition-colors cursor-pointer"
+          className="wh-btn-steel flex items-center justify-center w-10 h-10 rounded-lg cursor-pointer shrink-0"
         >
           {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
         </button>
@@ -314,14 +314,14 @@ export function TitleScreen({
             <div className="text-xs font-medium text-[#9AA5B8] mb-2">
               Mid-Stage Bench Rule
             </div>
-            <div className="inline-flex items-center p-1 rounded-lg bg-[#151A24]/90 border border-[#D4A048]/25">
+            <div className="inline-flex items-center p-1 rounded-xl bg-[#14100C]/92 border border-[#8B6735]/55 shadow-inner shadow-black/50">
               <button
                 type="button"
                 onClick={() => onChangeSortieMode('open_bench')}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   sortieMode === 'open_bench'
-                    ? 'bg-[#D4A048] text-[#0B111E]'
-                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
+                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
                 }`}
               >
                 Open Bench
@@ -329,10 +329,10 @@ export function TitleScreen({
               <button
                 type="button"
                 onClick={() => onChangeSortieMode('locked_loadout')}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   sortieMode === 'locked_loadout'
-                    ? 'bg-[#D4A048] text-[#0B111E]'
-                    : 'text-[#CBD5E1] hover:text-[#F4EFE6]'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
+                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
                 }`}
               >
                 Locked Loadout
@@ -350,9 +350,9 @@ export function TitleScreen({
             <button
               type="button"
               onClick={onEnterCampaign}
-              className="min-h-[48px] px-7 py-3 rounded-lg bg-[#D4A048] hover:bg-[#E2B25C] active:translate-y-[1px] text-[#0B111E] font-semibold text-sm tracking-wide flex items-center gap-2 transition-all whitespace-nowrap shrink-0 cursor-pointer shadow-lg shadow-black/35"
+              className="wh-btn-brass min-h-[48px] px-7 py-3 rounded-lg font-bold text-sm tracking-wide flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Map className="w-4 h-4" />
+              <Map className="w-4 h-4 text-[#231405]" />
               <span>{hasSavedCampaign ? 'Continue Campaign' : 'Start Campaign'}</span>
             </button>
 
@@ -368,10 +368,8 @@ export function TitleScreen({
                   onResetAndStartCampaign();
                 }}
                 onMouseLeave={() => setConfirmNewCampaign(false)}
-                className={`min-h-[48px] px-4 py-3 rounded-lg border font-medium text-sm flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  confirmNewCampaign
-                    ? 'bg-rose-600/90 border-rose-400 text-white'
-                    : 'bg-[#151A24]/90 hover:bg-[#1D2432] border-[#333A48] hover:border-rose-400/60 text-[#CBD5E1]'
+                className={`min-h-[48px] px-4 py-3 rounded-lg font-semibold text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                  confirmNewCampaign ? 'wh-btn-crimson' : 'wh-btn-steel'
                 }`}
               >
                 <RotateCcw className="w-3.5 h-3.5" />

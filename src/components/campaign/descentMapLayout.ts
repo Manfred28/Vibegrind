@@ -1,5 +1,6 @@
 import campaignDescentMapUrl from '../../assets/images/campaign_descent_map_1796202339952.jpg';
 import spaceDeepMawMapUrl from '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg';
+import spaceOuterRimMapUrl from '../../assets/images/arena_space_stratum1_outer_rim_1796911243631.jpg';
 import spaceTwilightEchoesMapUrl from '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg';
 import spaceSmolderingAbyssMapUrl from '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg';
 import spaceSanctumRuinMapUrl from '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg';
@@ -190,15 +191,15 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
   // Band 1 (D1–5 · Stratum I Row 1): Pure open outer space & antique-brass astrolabes
   {
     band: 1,
-    imageUrl: SPACE_VOID_OPEN_MAP_URL,
-    imagePosition: '50% 22%',
-    imageScale: 1.06,
-    imageOpacity: 0.78,
-    imageFilter: 'brightness(0.92) contrast(1.04)',
+    imageUrl: spaceOuterRimMapUrl,
+    imagePosition: '50% 42%',
+    imageScale: 1.04,
+    imageOpacity: 0.84,
+    imageFilter: 'brightness(0.95) contrast(1.04)',
     topSeamHex: '#0A0912',
     bottomSeamHex: '#070B18',
     bandWash:
-      'radial-gradient(ellipse at 52% 48%, rgba(129, 140, 248, 0.08) 0%, rgba(7, 11, 24, 0.28) 70%, rgba(5, 7, 16, 0.56) 100%)',
+      'radial-gradient(ellipse at 52% 48%, rgba(129, 140, 248, 0.08) 0%, rgba(7, 11, 24, 0.24) 70%, rgba(5, 7, 16, 0.54) 100%)',
     strokeHex: '#9EB2E2',
     lureCoreHex: '#E0E7FF',
     lureHaloHex: '#818CF8',
@@ -207,8 +208,8 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
   {
     band: 2,
     imageUrl: SPACE_VOID_OPEN_MAP_URL,
-    imagePosition: '50% 88%',
-    imageScale: 1.12,
+    imagePosition: '50% 78%',
+    imageScale: 1.08,
     imageOpacity: 0.80,
     imageFilter: 'brightness(0.84) contrast(1.06)',
     topSeamHex: '#070B18',
@@ -224,7 +225,7 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     band: 3,
     imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
     imagePosition: '50% 24%',
-    imageScale: 1.08, // strips faint outer border cleanly for full-bleed space
+    imageScale: 1.11, // trims outer paper edge cleanly at all aspect ratios
     imageOpacity: 0.74,
     imageFilter: 'brightness(0.82) contrast(1.08)',
     topSeamHex: '#070817',
@@ -240,7 +241,7 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     band: 4,
     imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
     imagePosition: '50% 78%',
-    imageScale: 1.10,
+    imageScale: 1.13,
     imageOpacity: 0.76,
     imageFilter: 'brightness(0.76) contrast(1.10)',
     topSeamHex: '#050613',
