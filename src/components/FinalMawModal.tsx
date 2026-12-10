@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { WEAPON_SPECIALTY_SPECS } from '../game/catalog';
 import {
   getMawAreaLevel,
+  getMawBossChassisDropChance,
   getMawBossShardJackpot,
   getMawDepthWaveShardPool,
   getMawShardDepthMultiplier,
@@ -138,6 +139,13 @@ export function FinalMawModal({
     nextBossDepth,
     compiledBonuses.shardYieldMult,
     selectedTaunt
+  );
+  const nextBossChassisChancePct = Math.round(
+    getMawBossChassisDropChance(
+      nextBossDepth,
+      selectedTaunt,
+      compiledBonuses.wardenLuckAdd
+    ) * 100
   );
 
   const trackUpgrades = getMawUpgradesForTrack(activeTrack);
@@ -444,7 +452,7 @@ export function FinalMawModal({
                   </div>
 
                   <p className="text-xs text-[#C2D1E0] leading-relaxed">
-                    Non-boss floors drop pure glowing <strong className="text-teal-200">Abyssal Shards</strong> with zero gear clutter. Every 5th floor spawns solo apex boss <strong className="text-[#F5C563]">Leviathan-Cat Charybdis</strong> — defeating her awards a 5× Shard jackpot, Craft Orbs, and your unlocked Specialized Weapon Chassis, then lets you descend deeper or extract safely.
+                    Non-boss floors drop pure glowing <strong className="text-teal-200">Abyssal Shards</strong> with zero gear clutter. Every 5th floor spawns solo apex boss <strong className="text-[#F5C563]">Leviathan-Cat Charybdis</strong> — defeating her awards a 5× Shard jackpot, Craft Orbs, and rare Chase Chassis ({nextBossChassisChancePct}%), then lets you descend deeper or extract safely.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">

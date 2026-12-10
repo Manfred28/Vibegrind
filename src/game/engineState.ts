@@ -51,41 +51,102 @@ export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
 export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
 
 /**
- * Barnaby's core hitbox radius (fuselage + inner wing roots on the 70px sprite).
- * Leaves only outer canvas wingtips & scarf as a fair graze margin.
+ * Barnaby's fuselage core hitbox radius on the 70px biplane sprite.
+ * Paired with the rotated wing capsule below so bullets & hazards striking the
+ * painted biplane wings register cleanly instead of phasing through.
  */
 export const PLAYER_HITBOX_RADIUS = 12.0;
-export const PLAYER_WING_FORWARD_OFFSET = 3.0;
-export const PLAYER_WING_HALF_SPAN = 14.0;
-export const PLAYER_WING_RADIUS = 5.5;
+export const PLAYER_WING_HALF_SPAN = 23.0;
+export const PLAYER_WING_RADIUS = 7.0;
+export const PLAYER_WING_FORWARD_OFFSET = 2.5;
 
 /**
- * Signed/clamped distance from world point `(tx, ty)` to Barnaby's composite
- * fuselage circle + rotated biplane wing capsule hitbox (0 when inside).
+ * Returns the world-space endpoints of Barnaby's rotated biplane wing capsule.
+ */
+export function getPlayerWingEndpoints(p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>): {
+  lx: number;
+  ly: number;
+  rx: number;
+  ry: number;
+} {
+  const angle = p.aimAngle + (p.bank ?? 0) * 0.12;
+  const fwdX = Math.cos(angle);
+  const fwdY = Math.sin(angle);
+  // Perpendicular wing axis
+  const wingX = -fwdY;
+  const wingY = fwdX;
+  const bankSquash = 1 - Math.abs(p.bank ?? 0) * 0.11;
+  const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
+  const cx = p.x + fwdX * PLAYER_WING_FORWARD_OFFSET;
+  const cy = p.y + fwdY * PLAYER_WING_FORWARD_OFFSET;
+  return {
+    lx: cx - wingX * halfSpan,
+    ly: cy - wingY * halfSpan,
+    rx: cx + wingX * halfSpan,
+    ry: cy + wingY * halfSpan,
+  };
+}
+
+/**
+ * Signed distance from world point (x, y) to Barnaby's composite biplane hitbox
+ * (fuselage circle union rotated wing capsule). A circle of radius `r` hits Barnaby
+ * iff `distToPlayerHitbox(p, x, y) <= r`.
  */
 export function distToPlayerHitbox(
-  p: { x: number; y: number; aimAngle?: number; bank?: number },
-  tx: number,
-  ty: number
+  p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>,
+  x: number,
+  y: number
 ): number {
-  const dx = tx - p.x;
-  const dy = ty - p.y;
-  const fuselageDist = Math.hypot(dx, dy) - PLAYER_HITBOX_RADIUS;
+  const fuselageDist = Math.hypot(x - p.x, y - p.y) - PLAYER_HITBOX_RADIUS;
 
-  const bank = p.bank ?? 0;
-  const rot = (p.aimAngle ?? -Math.PI / 2) + bank * 0.12;
-  const cos = Math.cos(rot);
-  const sin = Math.sin(rot);
-  const localX = dx * cos + dy * sin;
-  const localY = -dx * sin + dy * cos;
+  const { lx, ly, rx, ry } = getPlayerWingEndpoints(p);
+  const abx = rx - lx;
+  const aby = ry - ly;
+  const abLenSq = abx * abx + aby * aby;
+  let t = 0.5;
+  if (abLenSq > 0.0001) {
+    t = Math.max(0, Math.min(1, ((x - lx) * abx + (y - ly) * aby) / abLenSq));
+  }
+  const closestX = lx + abx * t;
+  const closestY = ly + aby * t;
+  const wingDist = Math.hypot(x - closestX, y - closestY) - PLAYER_WING_RADIUS;
 
-  const bankSquash = 1 - Math.abs(bank) * 0.11;
-  const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
-  const clampedY = Math.max(-halfSpan, Math.min(halfSpan, localY));
-  const wingDist =
-    Math.hypot(localX - PLAYER_WING_FORWARD_OFFSET, localY - clampedY) - PLAYER_WING_RADIUS;
+  return Math.min(fuselageDist, wingDist);
+}
 
-  return Math.max(0, Math.min(fuselageDist, wingDist));
+/**
+ * Checks whether a thick line segment (e.g. a boss sweeping beam) intersects
+ * Barnaby's fuselage core or either wing.
+ */
+export function segmentHitsPlayerHitbox(
+  p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  halfWidth: number
+): boolean {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  const pointToSegDist = (px: number, py: number): number => {
+    const t = lenSq > 0.0001 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq)) : 0;
+    const cx = x1 + dx * t;
+    const cy = y1 + dy * t;
+    return Math.hypot(px - cx, py - cy);
+  };
+
+  if (pointToSegDist(p.x, p.y) <= halfWidth + PLAYER_HITBOX_RADIUS) {
+    return true;
+  }
+  const { lx, ly, rx, ry } = getPlayerWingEndpoints(p);
+  const wingHitR = halfWidth + PLAYER_WING_RADIUS;
+  if (pointToSegDist(lx, ly) <= wingHitR || pointToSegDist(rx, ry) <= wingHitR) {
+    return true;
+  }
+  const mx = (lx + rx) * 0.5;
+  const my = (ly + ry) * 0.5;
+  return pointToSegDist(mx, my) <= wingHitR;
 }
 
 /**

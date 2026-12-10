@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
 import { sanitizeBountyContracts } from '../game/bounties';
-import { sanitizeCraftOrbInventory } from '../game/craftOrbs';
+import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../game/craftOrbs';
 import { RELIC_SLOT_COUNT, sanitizeRelicItem } from '../game/defenseCatalog';
 import { sanitizeEternalLightProgress } from '../game/eternalLight';
 import { sanitizeMawProgress } from '../game/mawUpgrades';
@@ -35,12 +35,14 @@ function loadSavedProgress(): SavedProgress {
     armorTutorialCompleted: false,
     orbTutorialCompleted: false,
     voidDecayTutorialCompleted: false,
+    bountyShopTutorialCompleted: false,
     bountyTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
     radioChatterEnabled: true,
     experimentalOrdnance: false,
+    showExtraDetails: false,
     playerGuidanceEnabled: true,
   };
   try {
@@ -60,6 +62,7 @@ function loadSavedProgress(): SavedProgress {
       armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
       orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
       voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
+      bountyShopTutorialCompleted: Boolean(parsed.bountyShopTutorialCompleted),
       bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
@@ -70,6 +73,7 @@ function loadSavedProgress(): SavedProgress {
           ? parsed.radioChatterEnabled
           : true,
       experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
+      showExtraDetails: Boolean(parsed.showExtraDetails),
       playerGuidanceEnabled:
         typeof parsed.playerGuidanceEnabled === 'boolean'
           ? parsed.playerGuidanceEnabled
@@ -195,6 +199,10 @@ export function loadCampaignSave(): CampaignSaveState | null {
           : 0,
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
       freeBountyGranted: Boolean(parsed.freeBountyGranted),
+      forgeUnlocked:
+        Boolean(parsed.forgeUnlocked) ||
+        getTotalCraftOrbCount(sanitizeCraftOrbInventory(parsed.craftOrbs)) > 0 ||
+        Boolean(parsed.firstBountyOrbAwarded),
       weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
       mawProgress: sanitizeMawProgress(parsed.mawProgress),
       eternalLightProgress: sanitizeEternalLightProgress(parsed.eternalLightProgress),
@@ -342,6 +350,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markBountyShopTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.bountyShopTutorialCompleted) return prev;
+      const next = { ...prev, bountyShopTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const markBountyTutorialCompleted = useCallback(() => {
     setSaved((prev) => {
       if (prev.bountyTutorialCompleted) return prev;
@@ -360,6 +377,7 @@ export function useSavedProgress() {
         armorTutorialCompleted: false,
         orbTutorialCompleted: false,
         voidDecayTutorialCompleted: false,
+        bountyShopTutorialCompleted: false,
         bountyTutorialCompleted: false,
         farmingTipDismissed: false,
         bulletVisibilityTipDismissed: false,
@@ -411,6 +429,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleExtraDetails = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, showExtraDetails: !prev.showExtraDetails };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const togglePlayerGuidance = useCallback(() => {
     setSaved((prev) => {
       const next = {
@@ -450,6 +476,7 @@ export function useSavedProgress() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
@@ -457,6 +484,7 @@ export function useSavedProgress() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExtraDetails,
     togglePlayerGuidance,
     setPlayerGuidanceEnabled,
   };

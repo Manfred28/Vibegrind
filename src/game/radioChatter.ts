@@ -145,12 +145,12 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
   vault_king: {
     id: 'vault_king',
     name: 'Grand Sovereign Bullion',
-    role: 'Imperial Treasury Dreadnought',
-    portraitUrl: './src/assets/images/boss_vault_king_1796478950483.jpg',
+    role: 'Pinnacle Vault Dreadnought',
+    portraitUrl: './src/assets/images/portrait_vault_king_1796478953312.jpg',
     initials: 'SB',
-    borderHex: '#F59E0B',
+    borderHex: '#FBBF24',
     nameHex: '#FDE047',
-    chirpPitchHz: 420,
+    chirpPitchHz: 340,
     chirpVoice: 'boss',
   },
   gilded_baron: {

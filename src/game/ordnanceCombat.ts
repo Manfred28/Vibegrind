@@ -3399,6 +3399,7 @@ export function updateFireZonesAndStatus(
         e.kind === 'boss_ignis' ||
         e.kind === 'boss_purrdition' ||
         e.kind === 'boss_nyx_void' ||
+        e.kind === 'boss_vault_king' ||
         e.kind === 'boss_maw_leviathan' ||
         e.kind === 'boss_solarius_light'
       ) {
@@ -3456,6 +3457,7 @@ export function updateFireZonesAndStatus(
             e.kind === 'boss_ignis' ||
             e.kind === 'boss_purrdition' ||
             e.kind === 'boss_nyx_void' ||
+            e.kind === 'boss_vault_king' ||
             e.kind === 'boss_maw_leviathan' ||
             e.kind === 'boss_solarius_light';
           const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
@@ -3480,6 +3482,7 @@ export function updateFireZonesAndStatus(
           e.kind === 'boss_ignis' ||
           e.kind === 'boss_purrdition' ||
           e.kind === 'boss_nyx_void' ||
+          e.kind === 'boss_vault_king' ||
           e.kind === 'boss_maw_leviathan' ||
           e.kind === 'boss_solarius_light';
         // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md

@@ -47,6 +47,7 @@ export interface SettingsModalProps {
   musicMuted: boolean;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
+  showExtraDetails?: boolean;
   playerGuidanceEnabled?: boolean;
   sortieMode: SortieMode;
   visualSettings: VisualSettings;
@@ -56,6 +57,7 @@ export interface SettingsModalProps {
   onToggleMusicMute: () => void;
   onToggleAutoAim: () => void;
   onToggleRadioChatter: () => void;
+  onToggleExtraDetails?: () => void;
   onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
   onToggleProjectileOutlines: () => void;
@@ -121,6 +123,7 @@ export function SettingsModal({
   musicMuted,
   autoAimEnabled,
   radioChatterEnabled,
+  showExtraDetails = false,
   playerGuidanceEnabled = true,
   sortieMode,
   visualSettings,
@@ -130,6 +133,7 @@ export function SettingsModal({
   onToggleMusicMute,
   onToggleAutoAim,
   onToggleRadioChatter,
+  onToggleExtraDetails,
   onTogglePlayerGuidance,
   onChangeSortieMode,
   onToggleProjectileOutlines,
@@ -466,17 +470,45 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  {/* Bullet Outlines & Opacity */}
-                  <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3.5">
-                    <VisualClarityControls
-                      settings={visualSettings}
-                      onToggleOutlines={onToggleProjectileOutlines}
-                      onChangeOpacity={onChangePlayerOpacity}
-                      compact
-                      idPrefix="map-settings"
-                      highlightOpacitySlider={showBulletVisibilityTip}
-                      onDismissOpacityHighlight={onDismissBulletVisibilityTip}
-                    />
+                  {/* Bullet Outlines, Opacity & Extra Stat Details */}
+                  <div className="space-y-3.5">
+                    <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3.5">
+                      <VisualClarityControls
+                        settings={visualSettings}
+                        onToggleOutlines={onToggleProjectileOutlines}
+                        onChangeOpacity={onChangePlayerOpacity}
+                        compact
+                        idPrefix="map-settings"
+                        highlightOpacitySlider={showBulletVisibilityTip}
+                        onDismissOpacityHighlight={onDismissBulletVisibilityTip}
+                      />
+                    </div>
+
+                    {onToggleExtraDetails && (
+                      <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#F4EFE6]">
+                            Extra Stat Details
+                          </div>
+                          <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
+                            Show exact DPS, volley math, multipliers &amp; detailed combat readouts
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={showExtraDetails}
+                          onClick={onToggleExtraDetails}
+                          className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
+                            showExtraDetails
+                              ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
+                              : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
+                          }`}
+                        >
+                          {showExtraDetails ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </section>
