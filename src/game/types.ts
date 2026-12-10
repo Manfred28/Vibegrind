@@ -132,7 +132,8 @@ export type BountyBossKind =
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
-  | 'boss_nyx_void';
+  | 'boss_nyx_void'
+  | 'boss_vault_king';
 
 export interface BountyContract {
   id: string;

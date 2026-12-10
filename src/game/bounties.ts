@@ -169,7 +169,8 @@ export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
     stage.finaleEnemyKind === 'boss_arachne' ||
     stage.finaleEnemyKind === 'boss_ignis' ||
     stage.finaleEnemyKind === 'boss_purrdition' ||
-    stage.finaleEnemyKind === 'boss_nyx_void'
+    stage.finaleEnemyKind === 'boss_nyx_void' ||
+    stage.finaleEnemyKind === 'boss_vault_king'
   ) {
     return stage.finaleEnemyKind;
   }
@@ -436,7 +437,8 @@ export function sanitizeBountyContracts(
         c.companionBossKind === 'boss_arachne' ||
         c.companionBossKind === 'boss_ignis' ||
         c.companionBossKind === 'boss_purrdition' ||
-        c.companionBossKind === 'boss_nyx_void')
+        c.companionBossKind === 'boss_nyx_void' ||
+        c.companionBossKind === 'boss_vault_king')
         ? c.companionBossKind
         : undefined;
     seenStages.add(c.stageId);
