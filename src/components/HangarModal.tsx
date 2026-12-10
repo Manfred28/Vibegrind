@@ -90,6 +90,7 @@ interface HangarModalProps {
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
   craftOrbs: CraftOrbInventory;
+  forgeUnlocked?: boolean;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
   showVoidDecayTutorial?: boolean;
@@ -116,6 +117,7 @@ interface HangarModalProps {
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
+  showExtraDetails?: boolean;
 }
 
 export function HangarModal({
@@ -168,6 +170,7 @@ export function HangarModal({
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
   craftOrbs,
+  forgeUnlocked = false,
   showOrbTutorial = false,
   onDismissOrbTutorial,
   showVoidDecayTutorial = false,
@@ -177,9 +180,16 @@ export function HangarModal({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
+  showExtraDetails = false,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
+  const isForgeVisible =
+    forgeUnlocked ||
+    getTotalCraftOrbCount(craftOrbs) > 0 ||
+    solarSeals > 0 ||
+    relicCargo.length > 0 ||
+    equippedRelics.some(Boolean);
 
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>(
     'ordnance'
@@ -244,6 +254,7 @@ export function HangarModal({
   }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
   const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
+    if (nextBay === 'forge' && !isForgeVisible) return;
     setActiveBay(nextBay);
     if (nextBay !== 'forge') {
       setFocusForgeRelicId(null);
@@ -551,7 +562,11 @@ export function HangarModal({
     }
   }
   const highlightDefenseTab =
-    showDefenseTutorial && !readOnly && activeBay === 'ordnance';
+    !showOrdnanceTutorial &&
+    showDefenseTutorial &&
+    !readOnly &&
+    activeBay === 'ordnance' &&
+    cubeCargo.length > 0;
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
   const highlightForgeTab =
     showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
@@ -823,32 +838,34 @@ export function HangarModal({
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                data-tutorial-target="hangar-forge-tab"
-                onClick={() => handleSwitchBay('forge')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                  activeBay === 'forge'
-                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
-                    : highlightForgeTab
-                      ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
-                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                }`}
-              >
-                <Hammer className="w-3.5 h-3.5 shrink-0" />
-                <span>Forge</span>
-                {totalCraftOrbs > 0 && (
-                  <span
-                    className={`text-[10px] font-mono-tabular ${
-                      activeBay === 'forge'
-                        ? 'text-[#160E05]/80'
-                        : 'text-purple-300'
-                    }`}
-                  >
-                    ({totalCraftOrbs})
-                  </span>
-                )}
-              </button>
+              {isForgeVisible && (
+                <button
+                  type="button"
+                  data-tutorial-target="hangar-forge-tab"
+                  onClick={() => handleSwitchBay('forge')}
+                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeBay === 'forge'
+                      ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
+                      : highlightForgeTab
+                        ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
+                        : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
+                  }`}
+                >
+                  <Hammer className="w-3.5 h-3.5 shrink-0" />
+                  <span>Forge</span>
+                  {totalCraftOrbs > 0 && (
+                    <span
+                      className={`text-[10px] font-mono-tabular ${
+                        activeBay === 'forge'
+                          ? 'text-[#160E05]/80'
+                          : 'text-purple-300'
+                      }`}
+                    >
+                      ({totalCraftOrbs})
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             {mode === 'preflight' && (
@@ -887,13 +904,16 @@ export function HangarModal({
         {/* MAIN WORKSHOP FLOOR */}
         <div
           ref={workshopScrollRef}
-          className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
+          className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
         >
           {readOnly && (
-            <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#2A1812]/95 border border-amber-400/60 text-xs text-[#F5E6CE] flex flex-wrap items-center gap-2 shadow-md shadow-black/35">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 font-mono-tabular font-bold uppercase tracking-wide text-[10.5px] text-amber-300 shrink-0">
+                <Lock className="w-3 h-3" />
+                <span>Weapon Setup Locked</span>
+              </span>
               <span>
-                Loadout locked in flight — collected drops stay safe in your cargo crates until return.
+                Inspect-only during this sortie — weapons, modules, and defense cubes cannot be changed until return. Collected drops stay safe in cargo.
               </span>
             </div>
           )}
@@ -905,7 +925,7 @@ export function HangarModal({
             onPoke={() => sayBarnaby('poke')}
           />
 
-          {activeBay === 'forge' ? (
+          {isForgeVisible && activeBay === 'forge' ? (
             <ForgeWorkbench
               readOnly={readOnly}
               craftOrbs={craftOrbs}
@@ -986,6 +1006,7 @@ export function HangarModal({
                 onOpenForgeForRelic={handleOpenForgeForRelic}
                 showDefenseTutorial={showDefenseTutorial}
                 onTutorialStepChange={setDefenseCubeSelected}
+                showExtraDetails={showExtraDetails}
               />
             </>
           ) : (
@@ -1045,6 +1066,7 @@ export function HangarModal({
                 onApplyOrbToWeapon={() => {}}
                 onToggleWeaponLock={onToggleWeaponLock}
                 onScrapWeapon={handleScrapWeapon}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* MIDDLE: BIPLANE MOUNTED WEAPON WITH ROUND ORDNANCE SOCKETS */}
@@ -1090,9 +1112,12 @@ export function HangarModal({
                   setHoveredModule(mod);
                   setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
                 }}
-                onJumpToForge={() => handleSwitchBay('forge')}
+                onJumpToForge={
+                  isForgeVisible ? () => handleSwitchBay('forge') : undefined
+                }
                 clearGuidance={clearGuidance}
                 onDisablePlayerGuidance={onDisablePlayerGuidance}
+                showExtraDetails={showExtraDetails}
               />
 
               {/* BOTTOM: STENCILED WOODEN CARGO CRATES */}

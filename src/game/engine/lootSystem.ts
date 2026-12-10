@@ -441,7 +441,7 @@ export function spawnAbyssalShardDrop(
     vx: Math.cos(driftAngle) * driftSpeed,
     vy: Math.sin(driftAngle) * driftSpeed,
     age: 0,
-    maxAge: 34,
+    maxAge: 90,
     kind: 'shard',
     rarity: 'warden',
     label: `${safeAmt} Shards`,
@@ -480,7 +480,7 @@ export function spawnSolarSealDrop(
  * Updates drifting physical loot drops and resolves player scooping.
  * Preserves the no-map-vacuum rule: pilots must still fly near each crate, with a short-range
  * slipstream pull (130px) and 56px scoop forgiveness radius (scaled by pickupRadiusMult).
- * Abyssal Shard crystals gently magnetize within 165px so fast Maw runs feel silky-smooth.
+ * Abyssal Shard crystals & Solar Seals strongly magnetize within 240px so fast endgame runs feel crisp without vacuuming the screen.
  */
 export function updateLootDrops(
   world: EngineWorldState,
@@ -493,9 +493,9 @@ export function updateLootDrops(
   const pickupR2 = pickupRadius * pickupRadius;
   const magnetRadius = 130 * radiusMult;
   const magnetR2 = magnetRadius * magnetRadius;
-  const shardPickupRadius = 60 * radiusMult;
+  const shardPickupRadius = 69 * radiusMult;
   const shardPickupR2 = shardPickupRadius * shardPickupRadius;
-  const shardMagnetRadius = 165 * radiusMult;
+  const shardMagnetRadius = 240 * radiusMult;
   const shardMagnetR2 = shardMagnetRadius * shardMagnetRadius;
 
   for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
@@ -512,9 +512,9 @@ export function updateLootDrops(
       const md2 = mdx * mdx + mdy * mdy;
       if (md2 < shardMagnetR2 && md2 > 1) {
         const dist = Math.sqrt(md2);
-        const pull = 280 * (1 - dist / shardMagnetRadius) + 120;
-        drop.vx += ((mdx / dist) * pull - drop.vx) * Math.min(1, 7 * dt);
-        drop.vy += ((mdy / dist) * pull - drop.vy) * Math.min(1, 7 * dt);
+        const pull = 440 * (1 - dist / shardMagnetRadius) + 180;
+        drop.vx += ((mdx / dist) * pull - drop.vx) * Math.min(1, 10 * dt);
+        drop.vy += ((mdy / dist) * pull - drop.vy) * Math.min(1, 10 * dt);
       } else {
         drop.vx *= Math.pow(0.86, dt * 10);
         drop.vy *= Math.pow(0.86, dt * 10);

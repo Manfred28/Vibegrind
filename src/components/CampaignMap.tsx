@@ -148,6 +148,7 @@ interface CampaignMapProps {
   musicMuted: boolean;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
+  showExtraDetails?: boolean;
   playerGuidanceEnabled?: boolean;
   sortieMode: SortieMode;
   visualSettings: VisualSettings;
@@ -157,6 +158,7 @@ interface CampaignMapProps {
   onToggleMusicMute: () => void;
   onToggleAutoAim: () => void;
   onToggleRadioChatter: () => void;
+  onToggleExtraDetails?: () => void;
   onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
   onToggleProjectileOutlines: () => void;
@@ -227,6 +229,7 @@ export function CampaignMap({
   musicMuted,
   autoAimEnabled,
   radioChatterEnabled,
+  showExtraDetails = false,
   playerGuidanceEnabled = true,
   sortieMode,
   visualSettings,
@@ -236,6 +239,7 @@ export function CampaignMap({
   onToggleMusicMute,
   onToggleAutoAim,
   onToggleRadioChatter,
+  onToggleExtraDetails,
   onTogglePlayerGuidance,
   onChangeSortieMode,
   onToggleProjectileOutlines,
@@ -331,7 +335,10 @@ export function CampaignMap({
   };
 
   return (
-    <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
+    <div
+      className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#090E1A] text-[#F4EFE6] select-none"
+      style={{ WebkitOverflowScrolling: 'touch' }}
+    >
       {/* Subtle painted Act / Endless Dark 5-stage band backdrop under a deep WCAG-safe scrim */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#04050A]">
         <img
@@ -840,6 +847,7 @@ export function CampaignMap({
               defenseProfile={defenseProfile}
               showFarmingTip={playerGuidanceEnabled && showFarmingTip}
               devHoverInfo={devHoverInfo}
+              showExtraDetails={showExtraDetails}
               focusStageRequest={focusStageRequest}
               finalMawUnlocked={finalMawUnlocked}
               mawProgress={mawProgress}
@@ -860,6 +868,7 @@ export function CampaignMap({
           musicMuted={musicMuted}
           autoAimEnabled={autoAimEnabled}
           radioChatterEnabled={radioChatterEnabled}
+          showExtraDetails={showExtraDetails}
           playerGuidanceEnabled={playerGuidanceEnabled}
           sortieMode={sortieMode}
           visualSettings={visualSettings}
@@ -869,6 +878,7 @@ export function CampaignMap({
           onToggleMusicMute={onToggleMusicMute}
           onToggleAutoAim={onToggleAutoAim}
           onToggleRadioChatter={onToggleRadioChatter}
+          onToggleExtraDetails={onToggleExtraDetails}
           onTogglePlayerGuidance={onTogglePlayerGuidance}
           onChangeSortieMode={onChangeSortieMode}
           onToggleProjectileOutlines={onToggleProjectileOutlines}
@@ -905,14 +915,14 @@ export function CampaignMap({
         />
       )}
 
-      {/* BOUNTY SPOTLIGHT TUTORIAL (First Bounty Free) */}
+      {/* BOUNTY SPOTLIGHT TUTORIAL (Post-Run Chart Highlight) */}
       <SpotlightTutorialOverlay
         active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
         targetSelector='[data-tutorial-target="bounty-banner"]'
-        stepLabel="Endless Dark · Bounty Contracts"
-        title="Your First Bounty Is Free!"
-        body="A complimentary Bounty Warrant has been stamped onto your chart. Click this banner anytime to jump straight to an active Bounty and inspect its stage modifier."
-        detailNote="Bounties lock your loadout and hold drops in Escrow for one high-stakes attempt — clearing awards 2–4 gear items (including exclusive Sky Warden odds) plus 0–2 bonus Craft Orbs that never consume gear loot slots."
+        stepLabel="Endless Dark · Active Bounty"
+        title="Bounty Contract Ready"
+        body="Your Bounty Warrant has been stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
+        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run (defeat or retreat forfeits all Escrow loot). Clearing awards 2–4 gear items with exclusive Sky Warden odds plus 0–2 bonus Craft Orbs."
         ctaLabel="Locate Bounty"
         onCta={() => {
           if (activeBounties[0]) {

@@ -76,6 +76,7 @@ export interface StageConfig {
     | 'boss_ignis'
     | 'boss_purrdition'
     | 'boss_nyx_void'
+    | 'boss_vault_king'
     | 'boss_maw_leviathan'
     | 'boss_solarius_light'
   >;
@@ -97,7 +98,7 @@ export interface StageConfig {
   endlessDepth?: number;
   darkStratum?: 1 | 2 | 3 | 4 | 5;
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
-  /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses. */
+  /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses / Pinnacle Vault King. */
   isTier2Boss?: boolean;
   /** True during a Final Maw infinite descent sortie. */
   isFinalMaw?: boolean;
@@ -120,6 +121,7 @@ export interface StageConfig {
       | 'boss_ignis'
       | 'boss_purrdition'
       | 'boss_nyx_void'
+      | 'boss_vault_king'
       | 'boss_maw_leviathan'
       | 'boss_solarius_light'
       | 'void_sphynx'
@@ -1139,7 +1141,7 @@ const ENDLESS_BIAS_CYCLE: ReadonlyArray<{ bias: DropBias; label: string }> = [
 const ENDLESS_T2_MIDBOSS_SPECS: Record<
   1 | 2 | 3 | 4 | 5,
   {
-    kind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
+    kind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' | 'boss_vault_king';
     stageName: string;
     bossName: string;
     subtitle: string;
@@ -1149,31 +1151,31 @@ const ENDLESS_T2_MIDBOSS_SPECS: Record<
     kind: 'boss_zeppelin',
     stageName: 'Eclipse Dreadnought Wake',
     bossName: 'Void-Touched Baron von Whiskers',
-    subtitle: 'T2 Void Boss · Singularity-laced Dreadnought volleys & void-wake yarn-balls',
+    subtitle: 'T2 Void Boss · Continuous Eclipse Broadside streams & void-wake yarn-balls',
   },
   2: {
     kind: 'boss_arachne',
     stageName: 'Abyssal Web-Loom',
     bossName: 'Void-Touched Arachne von Silk',
-    subtitle: 'T2 Void Boss · Rift-silk splitting orb lattices & void brood hatchlings',
+    subtitle: 'T2 Void Boss · Rift-silk Echo Skewers, tripwire looms & void brood hatchlings',
   },
   3: {
     kind: 'boss_ignis',
     stageName: 'Null-Core Crucible',
     bossName: 'Void-Touched Ignis von Vulcan',
-    subtitle: 'T2 Void Boss · Eclipse meteor slams pulling gravity wells & star-lance spokes',
+    subtitle: 'T2 Void Boss · Twin Crucible chain-slams & dorsal smokestack ember-rain',
   },
   4: {
     kind: 'boss_purrdition',
     stageName: 'Ashen Rift Throne',
     bossName: 'Void-Touched Lord Purr-dition',
-    subtitle: 'T2 Void Boss · Abyssal lightning sweeps, void-well bone cages & rift seals',
+    subtitle: 'T2 Void Boss · Forked twin Void-Astrolabe hoses & rotating-gate rift cages',
   },
   5: {
-    kind: 'boss_zeppelin',
-    stageName: 'Dreadnought Event Horizon',
-    bossName: 'Void-Touched Baron · Eclipse Flagship',
-    subtitle: 'T2 Pinnacle Void Boss · Ascendant Baron dreadnought guarding Nyx Form V',
+    kind: 'boss_vault_king',
+    stageName: 'Gilded Vault Horizon',
+    bossName: 'Grand Sovereign Bullion',
+    subtitle: 'Pinnacle Vault Boss · 4-cannon gilded coin cascades & bullion lockbox seals guarding Nyx Form V',
   },
 };
 

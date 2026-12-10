@@ -1053,12 +1053,14 @@ export interface SavedProgress {
   armorTutorialCompleted: boolean;
   orbTutorialCompleted: boolean;
   voidDecayTutorialCompleted: boolean;
+  bountyShopTutorialCompleted: boolean;
   bountyTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
   experimentalOrdnance: boolean;
+  showExtraDetails: boolean;
   /** Unified player guidance switch gating farming/progression nudges and Hangar low wave-clear coaching. */
   playerGuidanceEnabled: boolean;
 }

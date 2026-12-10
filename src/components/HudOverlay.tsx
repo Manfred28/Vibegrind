@@ -42,12 +42,14 @@ interface HudOverlayProps {
   onDismissArmorTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
+  isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
   onContinueMawDeeper?: () => void;
   onExtractFromMaw?: () => void;
+  showExtraDetails?: boolean;
 }
 
 export function HudOverlay({
@@ -76,12 +78,14 @@ export function HudOverlay({
   onDismissArmorTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
+  isPlaying = true,
   activeChatter,
   onDismissChatter,
   onSandboxJumpPhase,
   onSandboxRestart,
   onContinueMawDeeper,
   onExtractFromMaw,
+  showExtraDetails = false,
 }: HudOverlayProps) {
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
@@ -123,8 +127,7 @@ export function HudOverlay({
   const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
     showTutorialBanner && hud.lootCollectedCount > 0
       ? 'sky'
-      : showDefenseTutorialBanner &&
-          !(hud.stageId === 'act1-2' && hud.lootCollectedCount === 0)
+      : showDefenseTutorialBanner
         ? 'emerald'
         : showBulletVisibilityBanner
           ? 'cyan'
@@ -141,19 +144,14 @@ export function HudOverlay({
           ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
           : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
 
-  const defenseTutorialStepText =
-    hud.stageId === 'act1-2' && hud.lootCollectedCount === 0
-      ? hud.dropsOnField > 0
-        ? 'Starter Power Cubes dropped! Fly over both glowing emerald cubes to scoop them.'
-        : 'Down scouts on Stage 1-2 to drop your starter Power Cube pair.'
-      : isTouchDevice
-        ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
-        : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
+  const defenseTutorialStepText = isTouchDevice
+    ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
+    : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
 
   const armorTutorialStepText =
     (hud.stageArmorBreaks ?? 0) > 0
-      ? 'Armor Broken! Shattered foes take +25% damage from all sources for 3.5s — Piercing Tip (PRC) cracks Armor Shells fastest.'
-      : 'Silver Armor Shells cut incoming damage by 22%. Shatter them to trigger a 3.5s Armor-Broken (+25% dmg) burst window — Piercing Tip (PRC) shreds Armor fastest.';
+      ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
+      : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
 
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
@@ -190,7 +188,9 @@ export function HudOverlay({
     onSkipDefenseTutorial,
     onDismissArmorTutorial,
     onDismissBulletVisibilityTip,
+    showExtraDetails,
   };
+  void isPlaying;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-1.5 sm:p-2.5 select-none">

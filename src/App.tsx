@@ -88,6 +88,7 @@ export default function App() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
@@ -95,6 +96,7 @@ export default function App() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExtraDetails,
     togglePlayerGuidance,
     setPlayerGuidanceEnabled,
   } = useSavedProgress();
@@ -222,17 +224,20 @@ export default function App() {
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
+    clearedStageIds: loadout.clearedStageIds,
     baronSeenInActs: loadout.baronSeenInActs,
     baronDryStagesInAct: loadout.baronDryStagesInAct,
     seenChatterIds: loadout.seenChatterIds,
     activeBounties: loadout.activeBounties,
     firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
+    freeBountyGranted: loadout.freeBountyGranted,
     highestUnlockedDarkDepth,
     getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
+    markFreeBountyGranted: loadout.markFreeBountyGranted,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -585,24 +590,6 @@ export default function App() {
     run.setCombatPaused(showArmorTutorial);
   }, [run.phase, run.setCombatPaused, showArmorTutorial]);
 
-  // First Bounty Free: automatically stamp 1 complimentary Bounty as soon as Endless Dark unlocks
-  useEffect(() => {
-    if (
-      run.phase === 'CAMPAIGN_MAP' &&
-      loadout.clearedStageIds.includes('act4-4') &&
-      !loadout.freeBountyGranted &&
-      loadout.activeBounties.length === 0
-    ) {
-      loadout.grantFreeStarterBounty();
-    }
-  }, [
-    loadout,
-    loadout.activeBounties.length,
-    loadout.clearedStageIds,
-    loadout.freeBountyGranted,
-    run.phase,
-  ]);
-
   const handleResetTutorials = useCallback(() => {
     resetAllTutorials();
     setTutorialsJustReset(true);
@@ -622,6 +609,10 @@ export default function App() {
     !saved.voidDecayTutorialCompleted &&
     Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
 
+  const showBountyShopTutorial =
+    !saved.bountyShopTutorialCompleted &&
+    Boolean(run.bazaarSession?.warrantOffer);
+
   const showBountyTutorial =
     !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
 
@@ -630,7 +621,7 @@ export default function App() {
   );
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
+    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#090E1A]">
       {/* Isolated 60fps Canvas Viewport (always mounted so ref & pools stay clean) */}
       <div className="absolute inset-0 touch-none">
         <canvas
@@ -758,6 +749,7 @@ export default function App() {
             musicMuted={saved.musicMuted}
             autoAimEnabled={saved.autoAimEnabled}
             radioChatterEnabled={saved.radioChatterEnabled}
+            showExtraDetails={saved.showExtraDetails}
             playerGuidanceEnabled={saved.playerGuidanceEnabled}
             sortieMode={run.sortieMode}
             visualSettings={visualSettings}
@@ -767,6 +759,7 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             onToggleAutoAim={toggleAutoAim}
             onToggleRadioChatter={toggleRadioChatter}
+            onToggleExtraDetails={toggleExtraDetails}
             onTogglePlayerGuidance={togglePlayerGuidance}
             onChangeSortieMode={run.setSortieMode}
             onToggleProjectileOutlines={toggleProjectileOutlines}
@@ -800,21 +793,20 @@ export default function App() {
           onFinishBossLootEarly={run.finishBossLootEarly}
           showTutorial={showStageOneTutorial}
           onSkipTutorial={markTutorialCompleted}
-          showDefenseTutorial={
-            showDefenseTutorial &&
-            (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
-          }
+          showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           showArmorTutorial={showArmorTutorial}
           onDismissArmorTutorial={markArmorTutorialCompleted}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+          isPlaying={run.phase === 'PLAYING'}
           activeChatter={run.activeChatter}
           onDismissChatter={run.dismissChatter}
           onSandboxJumpPhase={run.jumpSandboxBossPhase}
           onSandboxRestart={run.restartSandboxBoss}
           onContinueMawDeeper={run.continueMawAfterBoss}
           onExtractFromMaw={run.extractFromMaw}
+          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -841,6 +833,13 @@ export default function App() {
           onBulkScrap={loadout.bulkScrapSpare}
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
+          showExtraDetails={saved.showExtraDetails}
+          showBountyShopTutorial={showBountyShopTutorial}
+          onDismissBountyShopTutorial={markBountyShopTutorialCompleted}
+          onSkipBountyTutorial={() => {
+            markBountyShopTutorialCompleted();
+            markBountyTutorialCompleted();
+          }}
         />
       )}
 
@@ -909,6 +908,7 @@ export default function App() {
           showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           craftOrbs={loadout.craftOrbs}
+          forgeUnlocked={loadout.forgeUnlocked}
           showOrbTutorial={showOrbTutorial}
           onDismissOrbTutorial={markOrbTutorialCompleted}
           showVoidDecayTutorial={showVoidDecayTutorial}
@@ -918,6 +918,7 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -958,6 +959,8 @@ export default function App() {
           onToggleMusicMute={toggleMusicMute}
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
+          showExtraDetails={saved.showExtraDetails}
+          onToggleExtraDetails={toggleExtraDetails}
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
@@ -986,6 +989,8 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             radioChatterEnabled={saved.radioChatterEnabled}
             onToggleRadioChatter={toggleRadioChatter}
+            showExtraDetails={saved.showExtraDetails}
+            onToggleExtraDetails={toggleExtraDetails}
             onResume={run.openCampaignMap}
             onReturnMap={run.openCampaignMap}
             onReturnTitle={run.returnTitle}
@@ -1017,6 +1022,8 @@ export default function App() {
               onToggleMusicMute={toggleMusicMute}
               radioChatterEnabled={saved.radioChatterEnabled}
               onToggleRadioChatter={toggleRadioChatter}
+              showExtraDetails={saved.showExtraDetails}
+              onToggleExtraDetails={toggleExtraDetails}
               onResume={run.openCampaignMap}
               onReturnMap={run.openCampaignMap}
               onReturnTitle={run.returnTitle}
