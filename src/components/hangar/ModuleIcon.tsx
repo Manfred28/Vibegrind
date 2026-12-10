@@ -42,6 +42,8 @@ const ARCHETYPE_FRAME_OVERRIDES: Record<string, string> = {
   concussive_rivet: 'bg-[#1E1C19] border-slate-300/50',
   static_coil: 'bg-[#0E1E2D] border-cyan-400/55',
   brittle_primer: 'bg-[#211C13] border-yellow-300/55',
+  retro_link: 'bg-[#1D1528] border-violet-400/60',
+  wingtip_pods: 'bg-[#0F211E] border-emerald-400/60',
 };
 
 function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'projectile'>) {
@@ -769,6 +771,76 @@ function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'proje
           <polygon points="16,4.5 24,13 20,26 12,26 8,13" fill="#451A03" stroke="#FEF08A" strokeWidth="1.3" strokeLinejoin="round" />
           <path d="M16 4.5 L16 15.5 L24 13 M16 15.5 L12 26 M16 15.5 L8 13" stroke="#FDE047" strokeWidth="1.4" />
           <circle cx="16" cy="15.5" r="2.2" fill="#FFFFFF" />
+        </g>
+      );
+
+    case 'retro_link':
+      return (
+        <g>
+          {/* Backward-feeding brass & violet manifold coupler */}
+          <path
+            d="M25.5 11.5 C25.5 8.5, 22.5 7, 19.5 7 H14.5"
+            fill="none"
+            stroke="#D4A048"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <path
+            d="M25.5 20.5 C25.5 23.5, 22.5 25, 19.5 25 H14.5"
+            fill="none"
+            stroke="#D4A048"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <rect x="22" y="11" width="5" height="10" rx="1.5" fill="#4C1D95" stroke="#C4B5FD" strokeWidth="1.2" />
+          {/* Strong left-pointing backward link arrow */}
+          <path
+            d="M21 16 H7.5"
+            stroke="#DDD6FE"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12.5 10.5 L6.5 16 L12.5 21.5"
+            fill="none"
+            stroke="#FDE047"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="24.5" cy="16" r="1.2" fill="#FDE047" />
+        </g>
+      );
+
+    case 'wingtip_pods':
+      return (
+        <g>
+          {/* Biplane wing spar spanning twin outer gun pods */}
+          <path
+            d="M5.5 20.5 H26.5"
+            stroke="#D4A048"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <path
+            d="M13 22.5 L16 14 L19 22.5 Z"
+            fill="#475569"
+            stroke="#CBD5E1"
+            strokeWidth="1.1"
+            strokeLinejoin="round"
+          />
+          {/* Left & right wingtip brass gun pods */}
+          <rect x="4.5" y="15.5" width="4.4" height="9" rx="1.6" fill="#065F46" stroke="#6EE7B7" strokeWidth="1.2" />
+          <rect x="23.1" y="15.5" width="4.4" height="9" rx="1.6" fill="#065F46" stroke="#6EE7B7" strokeWidth="1.2" />
+          {/* Converging golden twin firing lines */}
+          <path
+            d="M6.7 15 L12.8 5.2 M25.3 15 L19.2 5.2"
+            stroke="#FEF08A"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <circle cx="12.8" cy="5.2" r="1.4" fill="#34D399" />
+          <circle cx="19.2" cy="5.2" r="1.4" fill="#34D399" />
         </g>
       );
 

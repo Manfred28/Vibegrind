@@ -221,6 +221,94 @@ const ACT_3_SET = new Set([
   ...ACT_3_NEW_UNLOCKS.multicasts,
 ]);
 
+// ==================== PACED EXPERIMENTAL ORDNANCE UNLOCKS (5 TIERS) ====================
+// When the Experimental Ordnance Pool toggle is ON, experimental modules unlock progressively
+// alongside the campaign mechanics and synergies they pair with rather than flooding Act 1:
+//   Act 1 (+2): Self-contained spatial toys (Cable-Cutter Bolas, Corkscrew Rifling)
+//   Act 2 (+4): Cavern curtains, melee dives & twin mounts (Clockwork Escort, Wingtip Pods, Anchor Brace, Focus Gimbal)
+//   Act 3 (+4): Armor Shells & Thermal debut (Rivet-Drill, Thermite Jacket, Concussive Rivet, Delayed Afterburner)
+//   Act 4 (+3): High-slot locked puzzles, zones & dense skies (Dive-Siren Shell, Static Coil, Retro-Link Coupler)
+//   Endless Dark / Act 5+ (+3): Apex endgame chase ordnance (Carbon-Arc Searchlight, Propwash Chaff, Brittle Primer)
+export interface ExperimentalUnlockTier {
+  actNumber: number;
+  label: string;
+  rationale: string;
+  moduleIds: string[];
+}
+
+export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
+  {
+    actNumber: 1,
+    label: 'Act 1 · Early Toybox',
+    rationale: 'Clean self-contained spatial geometry with zero synergy prerequisites',
+    moduleIds: ['cable_bolas', 'corkscrew_rifling'],
+  },
+  {
+    actNumber: 2,
+    label: 'Act 2 · Cinder Caverns',
+    rationale: 'Pairs with cavern curtains, melee dives & Double Shot formations',
+    moduleIds: ['clockwork_orbital', 'wingtip_pods', 'anchor_brace', 'focus_gimbal'],
+  },
+  {
+    actNumber: 3,
+    label: 'Act 3 · Molten Core',
+    rationale: 'Unlocks alongside Enemy Armor Shells & Thermal Overpressure',
+    moduleIds: ['rivet_drill', 'thermite_jacket', 'concussive_rivet', 'delayed_afterburner'],
+  },
+  {
+    actNumber: 4,
+    label: 'Act 4 · Ashen Sanctum',
+    rationale: 'Solves multi-lock high-slot puzzles & amps Napalm/Vortex zones',
+    moduleIds: ['dive_siren', 'static_coil', 'retro_link'],
+  },
+  {
+    actNumber: 5,
+    label: 'Endless Dark+ (Act 5+)',
+    rationale: 'Apex wall-beam, bullet-clearing counterplay & Fatigue shatter cascades',
+    moduleIds: ['carbon_beam', 'propwash_chaff', 'brittle_primer'],
+  },
+];
+
+const EXPERIMENTAL_UNLOCK_ACT_BY_ID: Record<string, number> = (() => {
+  const map: Record<string, number> = {};
+  for (const tier of EXPERIMENTAL_UNLOCK_TIERS) {
+    for (const id of tier.moduleIds) {
+      map[id] = tier.actNumber;
+    }
+  }
+  return map;
+})();
+
+export function getExperimentalUnlockAct(archetypeId: string): number {
+  return EXPERIMENTAL_UNLOCK_ACT_BY_ID[archetypeId] ?? 5;
+}
+
+export function getUnlockedExperimentalModuleIdsForAct(actNumber: number): string[] {
+  const act = Math.max(1, Math.floor(actNumber));
+  const unlocked: string[] = [];
+  const seen = new Set<string>();
+  for (const tier of EXPERIMENTAL_UNLOCK_TIERS) {
+    if (tier.actNumber <= act) {
+      for (const id of tier.moduleIds) {
+        if (MODULE_BLUEPRINTS[id]?.isExperimental && !seen.has(id)) {
+          unlocked.push(id);
+          seen.add(id);
+        }
+      }
+    }
+  }
+  // Safety net: any future experimental module without an explicit tier unlocks in Endless Dark (Act 5+)
+  if (act >= 5) {
+    for (const id of EXPERIMENTAL_MODULE_ARCHETYPES) {
+      if (!seen.has(id)) {
+        unlocked.push(id);
+        seen.add(id);
+      }
+    }
+  }
+  return unlocked;
+}
+
 export function getUnlockedModuleIdsForAct(
   actNumber: number,
   includeExperimental = false
@@ -234,7 +322,9 @@ export function getUnlockedModuleIdsForAct(
         : act === 3
           ? Array.from(ACT_3_SET)
           : [...ALL_MODULE_ARCHETYPES];
-  return includeExperimental ? [...base, ...EXPERIMENTAL_MODULE_ARCHETYPES] : base;
+  return includeExperimental
+    ? [...base, ...getUnlockedExperimentalModuleIdsForAct(act)]
+    : base;
 }
 
 export function getActUnlockSummary(actNumber: number): ActUnlockSummary {

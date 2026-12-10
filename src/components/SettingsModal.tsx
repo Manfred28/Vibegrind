@@ -18,10 +18,15 @@ import {
 import { useEffect, useState } from 'react';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import {
+  EXPERIMENTAL_UNLOCK_TIERS,
   getActConfig,
   getEndlessDarkStageConfig,
   getStageConfig,
 } from '../game/campaign';
+import {
+  EXPERIMENTAL_MODULE_ARCHETYPES,
+  MODULE_BLUEPRINTS,
+} from '../game/catalog';
 import {
   getEternalLightAreaLevel,
   getEternalLightCrownMeta,
@@ -992,10 +997,10 @@ export function SettingsModal({
                     <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-amber-200">
-                        Experimental Ordnance Pool (6 Projectiles · 8 Modifiers)
+                        Experimental Ordnance Pool (6 Projectiles · 1 Multicast · 9 Modifiers)
                       </div>
                       <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
-                        Enables Rivet-Drill, Cable-Cutter Bolas, Carbon-Arc Searchlight, Clockwork Escort, Dive-Siren Shell, Propwash Chaff, plus Focus Gimbal, Anchor Brace, Corkscrew, Afterburner, Thermite, Concussive, Static Coil &amp; Brittle Primer in combat drops &amp; Bazaar. OFF keeps drops 100% standard.
+                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Endless Dark unlock ladder (including Wingtip Pods &amp; Retro-Link Coupler). OFF keeps drops 100% standard.
                       </p>
                     </div>
                   </div>
@@ -1013,9 +1018,26 @@ export function SettingsModal({
                     {experimentalOrdnance ? 'ON · Experimental' : 'OFF (Default)'}
                   </button>
                 </div>
+                <div className="rounded-lg bg-[#0C111C]/90 border border-[#243047] p-2.5 space-y-1.5">
+                  <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-amber-300/90 font-semibold">
+                    Paced Unlock Schedule (When Enabled)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] leading-snug">
+                    {EXPERIMENTAL_UNLOCK_TIERS.map((tier) => (
+                      <div key={tier.actNumber} className="text-[#9AA5B8]">
+                        <span className="font-semibold text-[#E2E8F0]">
+                          {tier.label}:
+                        </span>{' '}
+                        {tier.moduleIds
+                          .map((id) => MODULE_BLUEPRINTS[id]?.name ?? id)
+                          .join(', ')}
+                      </div>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#222B3D]">
                   <span className="text-[11px] text-[#9AA5B8]">
-                    Drop 1 iLvl-matched copy of all 14 experimental modules directly into Hangar Cargo for immediate combo testing.
+                    Drop 1 iLvl-matched copy of all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules directly into Hangar Cargo for immediate combo testing.
                   </span>
                   <button
                     type="button"
@@ -1028,8 +1050,8 @@ export function SettingsModal({
                     <Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span>
                       {experimentalGrantNotice
-                        ? 'Granted +14 to Cargo!'
-                        : 'Grant Experimental Kit (14)'}
+                        ? `Granted +${EXPERIMENTAL_MODULE_ARCHETYPES.length} to Cargo!`
+                        : `Grant Experimental Kit (${EXPERIMENTAL_MODULE_ARCHETYPES.length})`}
                     </span>
                   </button>
                 </div>

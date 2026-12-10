@@ -96,6 +96,7 @@ interface ModuleBlueprint {
   chaffClearChance?: number;
   chaffDamagePerClear?: number;
   maxBounceTriggers?: number;
+  applyDirection?: ModuleItem['applyDirection'];
   damageMult?: number;
   speedMult?: number;
   pierceAdd?: number;
@@ -134,6 +135,8 @@ interface ModuleBlueprint {
   brittleShatterMult?: number;
   castCount?: number;
   castPattern?: ModuleItem['castPattern'];
+  wingtipSpanPx?: number;
+  wingtipConvergeDeg?: number;
   triggerEvent?: ModuleItem['triggerEvent'];
   triggerDelay?: number;
   triggerDamageMult?: number;
@@ -829,6 +832,37 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     brittleFatigueStacks: 1,
     brittleShatterMult: 0.36,
   },
+  retro_link: {
+    archetypeId: 'retro_link',
+    kind: 'modifier',
+    applyDirection: 'backward',
+    isExperimental: true,
+    name: 'Retro-Link Coupler',
+    shortCode: '←RET',
+    summary: 'Links BACKWARD (←) to the prior shot: +26% Dmg · +14% Fire Rate · +10% Crit',
+    cooldownDelta: 0.015,
+    damageMult: 1.26,
+    attackSpeedMult: 1.14,
+    critChanceAdd: 0.1,
+  },
+
+  // --- EXPERIMENTAL MULTICASTS / FORMATIONS (1 · Behind Dev Settings Flag) ---
+  wingtip_pods: {
+    archetypeId: 'wingtip_pods',
+    kind: 'multicast',
+    isExperimental: true,
+    name: 'Wingtip Pods',
+    shortCode: 'WTP',
+    summary: 'Twin converging wingtip pylons (±34px) · Tight spread · Stacked adds +1 pod',
+    cooldownDelta: 0.05,
+    castCount: 2,
+    castPattern: 'wingtip',
+    wingtipSpanPx: 34,
+    wingtipConvergeDeg: 4.2,
+    damageMult: 0.85,
+    spreadMult: 0.72,
+    spreadAddDeg: 2,
+  },
 };
 
 export const EXPERIMENTAL_MODULE_ARCHETYPES = Object.keys(MODULE_BLUEPRINTS).filter(
@@ -1285,6 +1319,7 @@ export function createModuleItem(
     chaffClearChance: bp.chaffClearChance,
     chaffDamagePerClear: bp.chaffDamagePerClear,
     maxBounceTriggers: bp.maxBounceTriggers,
+    applyDirection: bp.applyDirection,
     damageMult: scaledDamageMult,
     speedMult: scaledSpeedMult,
     // Cap Piercing Tip cleanly at +2..+3 Pierce (avoid wasted +7/+9 Pierce); scaling power moves into armorShredMult!
@@ -1370,6 +1405,8 @@ export function createModuleItem(
       : undefined,
     castCount: bp.castCount,
     castPattern: bp.castPattern,
+    wingtipSpanPx: bp.wingtipSpanPx,
+    wingtipConvergeDeg: bp.wingtipConvergeDeg,
     triggerEvent: bp.triggerEvent,
     triggerDelay: bp.triggerDelay,
     pulseIntervalSec: bp.pulseIntervalSec,
@@ -2029,7 +2066,12 @@ export function rollModuleDrop(
     'on_expire_trigger',
     'on_bounce_trigger',
   ]);
-  const multicasts = filterAllowed(['twin_barrel', 'tri_fan', 'brass_nova']);
+  const multicasts = filterAllowed([
+    'twin_barrel',
+    'tri_fan',
+    'brass_nova',
+    ...(allowedSet ? ['wingtip_pods'] : []),
+  ]);
   const modifiers = filterAllowed([
     'heavy_brass',
     'whisker_seeker',
@@ -2051,6 +2093,7 @@ export function rollModuleDrop(
           'concussive_rivet',
           'static_coil',
           'brittle_primer',
+          'retro_link',
         ]
       : []),
   ]);

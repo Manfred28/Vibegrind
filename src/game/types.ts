@@ -29,7 +29,7 @@ export type TriggerEvent =
   | 'onExpire'
   | 'onBounce';
 
-export type MulticastPattern = 'single' | 'fan' | 'ring';
+export type MulticastPattern = 'single' | 'fan' | 'ring' | 'wingtip';
 
 export type SortieMode = 'open_bench' | 'locked_loadout';
 
@@ -328,6 +328,8 @@ export interface ModuleItem {
   // Multicast stats
   castCount?: number;
   castPattern?: MulticastPattern;
+  wingtipSpanPx?: number; // lateral wingtip pylon offset from origin (Wingtip Pods)
+  wingtipConvergeDeg?: number; // inward convergence angle per wingtip shot (Wingtip Pods)
   // Trigger stats
   triggerEvent?: TriggerEvent;
   triggerDelay?: number; // seconds for onTimer / initial pulse interval
@@ -498,6 +500,8 @@ export interface CastNode {
   brittleShatterMult: number;
   count: number;
   pattern: MulticastPattern;
+  wingtipSpanPx: number;
+  wingtipConvergeDeg: number;
   slotIndices: number[];
   depth: number;
   castInterval: number; // resolved seconds to wait after firing this block (after weapon cadenceMult)

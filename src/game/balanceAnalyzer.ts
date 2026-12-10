@@ -72,6 +72,9 @@ function getSingleTargetContactFactor(node: CastNode): number {
   } else if (node.pattern === 'ring') {
     // 360° nova hits only a slice of its ring against a single boss unless homing curves rounds back
     factor = 0.28;
+  } else if (node.pattern === 'wingtip') {
+    // Twin converging wingtip pylons cross at mid-range for stronger baseline boss contact than a diverging fan
+    factor = node.count <= 3 ? 0.93 : 0.85;
   } else if (node.count <= 3) {
     factor = node.spreadDeg <= 10 ? 0.94 : node.spreadDeg > 28 ? 0.72 : 0.82;
   } else {
@@ -114,6 +117,8 @@ function getSwarmContactFactor(node: CastNode): number {
     factor = 1.0;
   } else if (node.pattern === 'ring') {
     factor = 0.76;
+  } else if (node.pattern === 'wingtip') {
+    factor = 0.9;
   } else {
     factor = 0.92;
   }

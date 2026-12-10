@@ -26,6 +26,7 @@ import {
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
   createWeaponItem,
+  EXPERIMENTAL_MODULE_ARCHETYPES,
   getLockedSlotIlvlBonus,
   getMaxRandomWeaponLocks,
   LOCKED_SLOT_ILVL_BONUS,
@@ -58,9 +59,12 @@ import {
   DROP_BIAS_WEIGHTS,
   ENDLESS_DARK_MAX_STAGE,
   ENDLESS_DARK_T2_START_DEPTH,
+  EXPERIMENTAL_UNLOCK_TIERS,
   getActConfig,
   getEndlessDarkStageConfig,
+  getExperimentalUnlockAct,
   getNextStageConfig,
+  getUnlockedExperimentalModuleIdsForAct,
   getUnlockedModuleIdsForAct,
   isEndlessDarkUnlocked,
   pickDropCategoryForBias,
@@ -3792,6 +3796,112 @@ function runInvariantAssertions(
       name: 'v1.16.0 Session 12B Eternal Light: 1-Slot Keystone Relics (13), Radiant Spire (Lv 91–140), Solar Seals & Cap Safety',
       passed: ok,
       detail: `Relics=${ALL_RELIC_IDS.length} (Slots=${RELIC_SLOT_COUNT}, PreDrop=${BOSS_RELIC_DROP_CHANCE}) · Spire(Lv${lvC1L1}→${lvC5L10}, WpnCap=${STANDARD_MAX_WEAPON_SLOTS}) · Seals(C1L10=${sealsC1L10.totalSeals}→C5L10=${sealsC5L10.totalSeals}) · Rank4Imprints=${r4Slots}/Lock=${lockPreserved} · R5Caps(ARM=${metArm.swarmArmorMitPct}%, EVA=${metEva.swarmEvadePct}%) · Guidance=${guidanceOk}`,
+    });
+  }
+
+  // Assertion 54: Paced Experimental Unlock Ladder (Acts 1–5) + Wingtip Pods & Retro-Link Coupler
+  {
+    const expA1 = getUnlockedExperimentalModuleIdsForAct(1);
+    const expA2 = getUnlockedExperimentalModuleIdsForAct(2);
+    const expA3 = getUnlockedExperimentalModuleIdsForAct(3);
+    const expA4 = getUnlockedExperimentalModuleIdsForAct(4);
+    const expA5 = getUnlockedExperimentalModuleIdsForAct(5);
+    const defaultA5 = getUnlockedModuleIdsForAct(5, false);
+    const fullA5 = getUnlockedModuleIdsForAct(5, true);
+
+    const pacingOk =
+      EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
+      expA1.length === 2 &&
+      expA2.length === 6 &&
+      expA3.length === 10 &&
+      expA4.length === 13 &&
+      expA5.length === 16 &&
+      !expA1.includes('wingtip_pods') &&
+      expA2.includes('wingtip_pods') &&
+      !expA3.includes('retro_link') &&
+      expA4.includes('retro_link') &&
+      !expA4.includes('carbon_beam') &&
+      expA5.includes('carbon_beam') &&
+      getExperimentalUnlockAct('wingtip_pods') === 2 &&
+      getExperimentalUnlockAct('retro_link') === 4 &&
+      getExperimentalUnlockAct('carbon_beam') === 5 &&
+      defaultA5.length === ALL_MODULE_ARCHETYPES.length &&
+      fullA5.length === ALL_MODULE_ARCHETYPES.length + EXPERIMENTAL_MODULE_ARCHETYPES.length;
+
+    // Wingtip Pods: wingtip spatial pattern, strict <1.0x high-iLvl ceiling, competitive ST/Swarm sidegrade vs Double Shot
+    const wpn4 = makeOpenWeapon('clockwork_rotary', 'ace', 4, 45);
+    const wtpLow = createModuleItem('wingtip_pods', 'standard', false, 1);
+    const wtpHigh = createModuleItem('wingtip_pods', 'warden', false, 90);
+    const wtpPlan = compileCastPlan(wpn4, {
+      0: createModuleItem('wingtip_pods', 'ace', false, 45),
+      1: createModuleItem('rivet_bolt', 'ace', false, 45),
+    });
+    const twinPlan = compileCastPlan(wpn4, {
+      0: createModuleItem('twin_barrel', 'ace', false, 45),
+      1: createModuleItem('rivet_bolt', 'ace', false, 45),
+    });
+    const wtpEval = evaluateCastPlan(wtpPlan, wpn4);
+    const twinEval = evaluateCastPlan(twinPlan, wpn4);
+    const wingtipOk =
+      (wtpLow.damageMult ?? 1) < 1 &&
+      (wtpHigh.damageMult ?? 1) < 0.95 &&
+      (wtpHigh.damageMult ?? 0) > (wtpLow.damageMult ?? 0) &&
+      wtpPlan.blocks[0]?.pattern === 'wingtip' &&
+      wtpPlan.blocks[0]?.wingtipSpanPx === 34 &&
+      wtpPlan.blocks[0]?.count === 2 &&
+      wtpEval.singleTargetDps >= twinEval.singleTargetDps * 0.92 &&
+      wtpEval.singleTargetDps <= twinEval.singleTargetDps * 1.25 &&
+      wtpEval.swarmDps >= twinEval.swarmDps * 0.85 &&
+      wtpEval.swarmDps <= twinEval.swarmDps * 1.15;
+
+    // Retro-Link Coupler: buffs Slot-0 Locked Projectile backward while keeping Trigger intact,
+    // buffs trailing triggered child, flags orphaned Slot-0 unused, and obeys 4th-mod saturation!
+    const lockedSlotWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 45);
+    lockedSlotWpn.lockedSlots[0] = createModuleItem('rivet_bolt', 'ace', false, 45);
+    const baseLockedPlan = compileCastPlan(lockedSlotWpn, {
+      1: createModuleItem('on_hit_trigger', 'ace', false, 45),
+      2: createModuleItem('flak_canister', 'ace', false, 45),
+    });
+    const retroLockedPlan = compileCastPlan(lockedSlotWpn, {
+      1: createModuleItem('retro_link', 'ace', false, 45),
+      2: createModuleItem('on_hit_trigger', 'ace', false, 45),
+      3: createModuleItem('flak_canister', 'ace', false, 45),
+    });
+    const retroTailPlan = compileCastPlan(lockedSlotWpn, {
+      1: createModuleItem('on_hit_trigger', 'ace', false, 45),
+      2: createModuleItem('flak_canister', 'ace', false, 45),
+      3: createModuleItem('retro_link', 'ace', false, 45),
+    });
+    const orphanRetroPlan = compileCastPlan(wpn4, {
+      0: createModuleItem('retro_link', 'ace', false, 45),
+      1: createModuleItem('rivet_bolt', 'ace', false, 45),
+    });
+    const satWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 45);
+    const satRetroPlan = compileCastPlan(satWpn, {
+      0: createModuleItem('heavy_brass', 'ace', false, 45),
+      1: createModuleItem('deadeye_lens', 'ace', false, 45),
+      2: createModuleItem('sniper_choke', 'ace', false, 45),
+      3: createModuleItem('rivet_bolt', 'ace', false, 45),
+      4: createModuleItem('retro_link', 'ace', false, 45),
+    });
+    const retroOk =
+      retroLockedPlan.blocks[0].damage > baseLockedPlan.blocks[0].damage &&
+      retroLockedPlan.blocks[0].critChance > baseLockedPlan.blocks[0].critChance &&
+      retroLockedPlan.blocks[0].triggers.length === 1 &&
+      !retroLockedPlan.unusedSlots[1] &&
+      (retroTailPlan.blocks[0].triggers[0]?.payload.damage ?? 0) >
+        (baseLockedPlan.blocks[0].triggers[0]?.payload.damage ?? 0) &&
+      !retroTailPlan.unusedSlots[3] &&
+      Boolean(orphanRetroPlan.unusedSlots[0]) &&
+      satRetroPlan.slotModifierSaturation[4]?.ordinal === 4 &&
+      satRetroPlan.slotModifierSaturation[4]?.effectivenessMult === 0.8;
+
+    const ok = pacingOk && wingtipOk && retroOk;
+    results.push({
+      name: 'Experimental Ordnance Pacing (Acts 1–5: 2→6→10→13→16), Wingtip Pods & Retro-Link Coupler',
+      passed: ok,
+      detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
     });
   }
 

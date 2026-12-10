@@ -540,10 +540,28 @@ export function emitCastNode(
     const maxBounces = Math.max(0, Math.min(3, node.bounces));
     const maxHitsPerBeam = Math.max(1, node.pierce + 1);
 
+    const beamPerpX = -Math.sin(baseAngle);
+    const beamPerpY = Math.cos(baseAngle);
+    const beamWingSpan =
+      node.pattern === 'wingtip' && node.wingtipSpanPx > 0
+        ? node.wingtipSpanPx * (node.depth >= 1 ? 0.6 : 1)
+        : 0;
+    const beamConvergeRad = ((node.wingtipConvergeDeg || 0) * Math.PI) / 180;
+
     for (let i = 0; i < beamCount; i += 1) {
       let angle = baseAngle;
+      let startX = originX;
+      let startY = originY;
       if (node.pattern === 'ring' && beamCount > 1) {
         angle = baseAngle + (i / beamCount) * Math.PI * 2;
+      } else if (node.pattern === 'wingtip' && beamCount > 1 && beamWingSpan > 0) {
+        const side = (i / (beamCount - 1)) * 2 - 1; // -1 left wingtip -> +1 right wingtip
+        startX = Math.max(12, Math.min(WORLD_W - 12, originX + beamPerpX * side * beamWingSpan));
+        startY = Math.max(12, Math.min(WORLD_H - 12, originY + beamPerpY * side * beamWingSpan));
+        angle = baseAngle - side * beamConvergeRad;
+        if (totalSpreadRad > 0) {
+          angle += (Math.random() - 0.5) * totalSpreadRad * 0.45;
+        }
       } else if (beamCount > 1) {
         const fanSpan = Math.max(
           totalSpreadRad,
@@ -557,10 +575,10 @@ export function emitCastNode(
 
       world.stageShotsByProjectile.beam = (world.stageShotsByProjectile.beam ?? 0) + 1;
 
-      const ptsX: number[] = [originX];
-      const ptsY: number[] = [originY];
-      let curX = originX;
-      let curY = originY;
+      const ptsX: number[] = [startX];
+      const ptsY: number[] = [startY];
+      let curX = startX;
+      let curY = startY;
       let dx = Math.cos(angle);
       let dy = Math.sin(angle);
       let remLen = maxLen;
@@ -803,10 +821,19 @@ export function emitCastNode(
       let tx = baseTarget.x;
       let ty = baseTarget.y;
       if (dropCount > 1) {
-        const ringA = baseAngle + (i / dropCount) * Math.PI * 2;
-        const spreadR = Math.min(86, 36 + dropCount * 9) * Math.max(0.45, node.spreadMult || 1);
-        tx += Math.cos(ringA) * spreadR;
-        ty += Math.sin(ringA) * spreadR;
+        if (node.pattern === 'wingtip' && node.wingtipSpanPx > 0) {
+          const side = (i / (dropCount - 1)) * 2 - 1;
+          const pX = -Math.sin(baseAngle);
+          const pY = Math.cos(baseAngle);
+          const bracketR = Math.max(24, node.wingtipSpanPx * 1.15) * Math.max(0.55, node.spreadMult || 1);
+          tx += pX * side * bracketR;
+          ty += pY * side * bracketR;
+        } else {
+          const ringA = baseAngle + (i / dropCount) * Math.PI * 2;
+          const spreadR = Math.min(86, 36 + dropCount * 9) * Math.max(0.45, node.spreadMult || 1);
+          tx += Math.cos(ringA) * spreadR;
+          ty += Math.sin(ringA) * spreadR;
+        }
       } else if (totalSpreadRad > 0.05) {
         tx += (Math.random() - 0.5) * 38;
         ty += (Math.random() - 0.5) * 38;
@@ -870,10 +897,29 @@ export function emitCastNode(
     world.overchargeEvents += 1;
   }
 
+  const perpX = -Math.sin(baseAngle);
+  const perpY = Math.cos(baseAngle);
+  const wingSpan =
+    node.pattern === 'wingtip' && node.wingtipSpanPx > 0
+      ? node.wingtipSpanPx * (node.depth >= 1 ? 0.6 : 1)
+      : 0;
+  const wingConvergeRad = ((node.wingtipConvergeDeg || 0) * Math.PI) / 180;
+
   for (let i = 0; i < maxEmittable; i += 1) {
     let angle = baseAngle;
+    let spawnX = originX;
+    let spawnY = originY;
     if (node.pattern === 'ring' && maxEmittable > 1) {
       angle = baseAngle + (i / maxEmittable) * Math.PI * 2;
+    } else if (node.pattern === 'wingtip' && maxEmittable > 1 && wingSpan > 0) {
+      const side = (i / (maxEmittable - 1)) * 2 - 1; // -1 left wingtip -> +1 right wingtip
+      spawnX = Math.max(12, Math.min(WORLD_W - 12, originX + perpX * side * wingSpan));
+      spawnY = Math.max(12, Math.min(WORLD_H - 12, originY + perpY * side * wingSpan));
+      // Converge inward slightly so twin wingtip rounds cross at mid-range (~460px)
+      angle = baseAngle - side * wingConvergeRad;
+      if (totalSpreadRad > 0) {
+        angle += (Math.random() - 0.5) * totalSpreadRad * 0.45;
+      }
     } else if (maxEmittable > 1) {
       const fanSpan = Math.max(
         totalSpreadRad,
@@ -943,10 +989,10 @@ export function emitCastNode(
     world.spawnsThisFrame += 1;
     slot.active = true;
     resetExperimentalBulletFields(slot);
-    slot.x = originX;
-    slot.y = originY;
-    slot.originX = originX;
-    slot.originY = originY;
+    slot.x = spawnX;
+    slot.y = spawnY;
+    slot.originX = spawnX;
+    slot.originY = spawnY;
     slot.vfxSeed = Math.random() * 100;
     slot.angle = angle;
     slot.launchAngle = angle;

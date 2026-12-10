@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronRight, Compass, Eye, Hammer, Lock, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Compass, Eye, Hammer, Lock, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import {
@@ -469,7 +469,9 @@ export function OrdnanceChainBench({
                                 : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
 
               const shortStatLine = isUnused
-                ? 'Needs shot'
+                ? slottedMod?.applyDirection === 'backward'
+                  ? 'Needs prior shot'
+                  : 'Needs shot'
                 : calLag
                   ? `-${Math.round((1 - calLag.efficiencyMult) * 100)}% lag`
                   : satInfo
@@ -706,18 +708,31 @@ export function OrdnanceChainBench({
                   </div>
 
                   {/* SLIM BRASS FEED CONDUIT BETWEEN ADJACENT SOCKETS */}
-                  {idx < slotCount - 1 && (
-                    <div
-                      aria-hidden="true"
-                      className={`flex items-center -mx-0.5 shrink-0 ${socketSizing.connectorMt}`}
-                    >
+                  {idx < slotCount - 1 && (() => {
+                    const nextMod =
+                      equippedWeapon.lockedSlots[idx + 1] ?? openSlots[idx + 1] ?? null;
+                    const isBackwardFeed = nextMod?.applyDirection === 'backward';
+                    return (
                       <div
-                        className={`h-[3.5px] ${socketSizing.connectorW} rounded-full bg-gradient-to-b from-[#E7BC6A] to-[#7D5317] shadow-[0_1px_3px_rgba(0,0,0,0.8)] relative flex items-center justify-center`}
+                        aria-hidden="true"
+                        className={`flex items-center -mx-0.5 shrink-0 ${socketSizing.connectorMt}`}
                       >
-                        <ChevronRight className="w-3 h-3 text-[#FFF5D6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]" />
+                        <div
+                          className={`h-[3.5px] ${socketSizing.connectorW} rounded-full shadow-[0_1px_3px_rgba(0,0,0,0.8)] relative flex items-center justify-center ${
+                            isBackwardFeed
+                              ? 'bg-gradient-to-b from-violet-300 to-violet-700'
+                              : 'bg-gradient-to-b from-[#E7BC6A] to-[#7D5317]'
+                          }`}
+                        >
+                          {isBackwardFeed ? (
+                            <ChevronLeft className="w-3 h-3 text-[#FDE047] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]" />
+                          ) : (
+                            <ChevronRight className="w-3 h-3 text-[#FFF5D6] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]" />
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             })}

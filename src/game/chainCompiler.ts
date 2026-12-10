@@ -90,6 +90,8 @@ interface PendingModifiers {
   count: number;
   multicastApplied: number;
   pattern: MulticastPattern;
+  wingtipSpanPx: number;
+  wingtipConvergeDeg: number;
   slotIndices: number[];
 }
 
@@ -141,6 +143,8 @@ function createEmptyModifiers(): PendingModifiers {
     count: 1,
     multicastApplied: 0,
     pattern: 'single',
+    wingtipSpanPx: 0,
+    wingtipConvergeDeg: 0,
     slotIndices: [],
   };
 }
@@ -403,8 +407,16 @@ function applyModifierToEnvelope(
     if (efficiencyMult < 1) {
       env.damagePenaltyMult *= Math.sqrt(efficiencyMult);
     }
+    if (item.wingtipSpanPx && item.wingtipSpanPx > 0) {
+      env.wingtipSpanPx = Math.max(env.wingtipSpanPx, item.wingtipSpanPx);
+    }
+    if (item.wingtipConvergeDeg && item.wingtipConvergeDeg > 0) {
+      env.wingtipConvergeDeg = Math.max(env.wingtipConvergeDeg, item.wingtipConvergeDeg);
+    }
     if (item.castPattern === 'ring') {
       env.pattern = 'ring';
+    } else if (item.castPattern === 'wingtip') {
+      if (env.pattern !== 'ring') env.pattern = 'wingtip';
     } else if (env.pattern === 'single') {
       env.pattern = item.castPattern ?? 'fan';
     }
@@ -812,7 +824,14 @@ function buildNodeFromProjectile(
     brittleFatigueStacks: env.brittleFatigueStacks,
     brittleShatterMult: Number(env.brittleShatterMult.toFixed(4)),
     count: env.count,
-    pattern: env.count > 1 ? (env.pattern === 'single' ? 'fan' : env.pattern) : 'single',
+    pattern:
+      env.count > 1
+        ? env.pattern === 'single'
+          ? 'fan'
+          : env.pattern
+        : 'single',
+    wingtipSpanPx: env.wingtipSpanPx,
+    wingtipConvergeDeg: env.wingtipConvergeDeg,
     slotIndices: [...env.slotIndices, slotIndex],
     depth,
     castInterval,
@@ -919,6 +938,8 @@ function buildEmptyWeaponFallbackPrimer(
     brittleShatterMult: 0,
     count: 1,
     pattern: 'single',
+    wingtipSpanPx: 0,
+    wingtipConvergeDeg: 0,
     slotIndices: [],
     depth: 0,
     castInterval: Math.max(0.08, Number((0.18 / cadenceMult).toFixed(3))),
@@ -1153,10 +1174,23 @@ function parseTriggerPayload(
     }
 
     if (entry.module.kind === 'projectile') {
+      // Consume immediately following explicit backward modifiers (e.g. Retro-Link Coupler)
+      // straight into this projectile's envelope so they share full additive +Dmg%, DR,
+      // Endless Dark Calibration Lag, and 4th+ Modifier Saturation math cleanly.
+      const backwardEntries: IndexedModule[] = [];
+      let nextCursor = cursor + 1;
+      while (nextCursor < items.length && isBackwardModifierOrMulticast(items[nextCursor].module)) {
+        const backEntry = items[nextCursor];
+        slotDepths[backEntry.slotIndex] = depth;
+        slotBlockIndex[backEntry.slotIndex] = blockIdx;
+        backwardEntries.push(backEntry);
+        nextCursor += 1;
+      }
+
       const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
       const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
       const env = compileEnvelopeForProjectile(
-        pendingEntries,
+        [...pendingEntries, ...backwardEntries],
         refIlvl,
         slotCalibrationLag,
         slotModifierSaturation,
@@ -1174,7 +1208,7 @@ function parseTriggerPayload(
         mawBonuses,
         defenseProfile
       );
-      cursor += 1;
+      cursor = nextCursor;
 
       // Resolve any chained trigger (including [Mod...] + [Trigger] before next payload)
       const parentTriggerCarry = Number(
@@ -1251,7 +1285,9 @@ function formatNodeTree(node: CastNode): string {
     node.count > 1
       ? node.pattern === 'ring'
         ? `${node.count}× Ring `
-        : `${node.count}× `
+        : node.pattern === 'wingtip'
+          ? `${node.count}× Wingtip `
+          : `${node.count}× `
       : '';
   const tags: string[] = [];
   if (node.critChance > 0) tags.push(`Crit ${Math.round(node.critChance * 100)}%`);
@@ -1379,9 +1415,24 @@ export function compileCastPlan(
     }
 
     if (entry.module.kind === 'projectile') {
+      // Consume immediately following explicit backward modifiers (e.g. Retro-Link Coupler)
+      // straight into this projectile's envelope for unified DR, saturation & calibration lag.
+      const backwardEntries: IndexedModule[] = [];
+      let nextCursor = cursor + 1;
+      while (
+        nextCursor < ordered.length &&
+        isBackwardModifierOrMulticast(ordered[nextCursor].module)
+      ) {
+        const backEntry = ordered[nextCursor];
+        slotDepths[backEntry.slotIndex] = 0;
+        slotBlockIndex[backEntry.slotIndex] = blockIdx;
+        backwardEntries.push(backEntry);
+        nextCursor += 1;
+      }
+
       const refIlvl = Math.max(weapon.itemLevel, entry.module.itemLevel);
       const env = compileEnvelopeForProjectile(
-        pendingEntries,
+        [...pendingEntries, ...backwardEntries],
         refIlvl,
         slotCalibrationLag,
         slotModifierSaturation,
@@ -1400,7 +1451,7 @@ export function compileCastPlan(
         defenseProfile
       );
       pendingEntries = [];
-      cursor += 1;
+      cursor = nextCursor;
 
       const rootTriggerCarry = Number(
         (env.damagePenaltyMult * env.calibrationDamageMult).toFixed(4)

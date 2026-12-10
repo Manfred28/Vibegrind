@@ -128,6 +128,8 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     }
     if (mod.castPattern === 'ring') {
       coreLines.push('360° Ring');
+    } else if (mod.castPattern === 'wingtip') {
+      coreLines.push(`Wingtip Pods (±${mod.wingtipSpanPx ?? 34}px)`);
     } else if (mod.spreadAddDeg) {
       coreLines.push(`${mod.spreadAddDeg}° Fan`);
     }
@@ -170,6 +172,9 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     const baseCooldown = mod.cooldownDelta - (bonusMap.get('cooldownDelta') ?? 0);
 
     // Signature / experimental mechanics lead coreLines so cards & sockets never hide them
+    if (mod.applyDirection === 'backward') {
+      coreLines.push('← Links Prior Shot');
+    }
     if (mod.thermiteIgniteDpsMult && mod.thermiteIgniteDpsMult > 0) {
       coreLines.push(
         `Ignite ${Math.round(mod.thermiteIgniteDpsMult * 100)}%/s (${mod.thermiteIgniteDuration ?? 2.4}s)`
