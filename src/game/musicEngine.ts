@@ -12,6 +12,7 @@ export type MusicTrackId =
   | 'act3'
   | 'act4'
   | 'endless_dark'
+  | 'eternal_light'
   | 'boss'
   | 'bazaar';
 
@@ -281,6 +282,49 @@ const TRACK_PATTERNS: Record<MusicTrackId, TrackPattern> = {
     leadVoice: 'chime',
     chordVoice: 'warm_pad',
     bassVoice: 'sub_brass',
+    gainScale: 0.84,
+  },
+
+  // The Eternal Light: Radiant cathedral brass & celestial chime ascent (D Major / Lydian)
+  eternal_light: {
+    bpm: 120,
+    stepsPerBar: 16,
+    totalSteps: 32,
+    bass: [
+      50, null, null, 57, null, null, 50, null,
+      47, null, null, 54, null, null, 49, null,
+      43, null, null, 50, null, null, 45, null,
+      50, null, 57, null, 52, null, 57, null,
+    ],
+    lead: [
+      74, null, 78, null, 81, null, 80, null,
+      81, null, 78, null, 76, null, 74, null,
+      79, null, 78, null, 76, null, 74, null,
+      73, null, 76, null, 81, null, null, null,
+    ],
+    chord: [
+      [62, 66, 69], null, null, null, null, null, null, null,
+      [59, 66, 69], null, null, null, null, null, null, null,
+      [55, 62, 66], null, null, null, [57, 61, 64], null, null, null,
+      [62, 66, 69], null, null, null, [61, 64, 69], null, null, null,
+    ],
+    kick: [
+      0.85, 0, 0, 0, 0.55, 0, 0, 0, 0.85, 0, 0, 0, 0.6, 0, 0.4, 0,
+      0.85, 0, 0, 0, 0.55, 0, 0, 0, 0.85, 0, 0.45, 0, 0.7, 0, 0.45, 0,
+    ],
+    snare: [
+      0, 0, 0, 0, 0.52, 0, 0, 0.25, 0, 0, 0, 0, 0.52, 0, 0, 0,
+      0, 0, 0, 0, 0.52, 0, 0, 0.25, 0, 0, 0, 0, 0.6, 0, 0.35, 0,
+    ],
+    hat: [
+      0.26, 0.14, 0.34, 0.18, 0.26, 0.14, 0.34, 0.18,
+      0.26, 0.14, 0.34, 0.18, 0.26, 0.14, 0.36, 0.22,
+      0.26, 0.14, 0.34, 0.18, 0.26, 0.14, 0.34, 0.18,
+      0.26, 0.16, 0.36, 0.2, 0.3, 0.2, 0.4, 0.24,
+    ],
+    leadVoice: 'chime',
+    chordVoice: 'organ',
+    bassVoice: 'upright',
     gainScale: 0.84,
   },
 

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import { compileCastPlan } from '../game/chainCompiler';
 import { getTotalCraftOrbCount } from '../game/craftOrbs';
+import { evaluateBuildClearGuidance } from '../game/farmingAdvisor';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -32,6 +33,7 @@ import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
 import { OrdnanceChainBench } from './hangar/OrdnanceChainBench';
 import { WeaponChassisRack } from './hangar/WeaponChassisRack';
 import { ItemTypeIcon } from './ItemTypeIcon';
+import { SolarSealIcon } from './SolarSealIcon';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 interface HangarModalProps {
@@ -69,6 +71,17 @@ interface HangarModalProps {
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
+  solarSeals?: number;
+  eternalLightUnlocked?: boolean;
+  onToggleRelicLock?: (relicId: string) => void;
+  onSalvageRelicForSeals?: (relicId: string) => void;
+  onAwakenRelic?: (relicItemId: string) => { ok: boolean; message: string };
+  onEtchRelicImprints?: (
+    relicItemId: string,
+    lockedImprintId?: string | null
+  ) => { ok: boolean; message: string };
+  playerGuidanceEnabled?: boolean;
+  onDisablePlayerGuidance?: () => void;
   onClose: () => void;
   launchLabel?: string;
   onLaunchSortie?: () => void;
@@ -77,7 +90,6 @@ interface HangarModalProps {
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
   craftOrbs: CraftOrbInventory;
-  forgeUnlocked?: boolean;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
   showVoidDecayTutorial?: boolean;
@@ -104,7 +116,6 @@ interface HangarModalProps {
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
   ) => { ok: boolean; message: string };
-  showExtraDetails?: boolean;
 }
 
 export function HangarModal({
@@ -141,6 +152,14 @@ export function HangarModal({
   onAssignRelicSlot,
   onUnequipRelicSlot,
   onQuickEquipRelic,
+  solarSeals = 0,
+  eternalLightUnlocked = false,
+  onToggleRelicLock,
+  onSalvageRelicForSeals,
+  onAwakenRelic,
+  onEtchRelicImprints,
+  playerGuidanceEnabled = true,
+  onDisablePlayerGuidance,
   onClose,
   launchLabel,
   onLaunchSortie,
@@ -149,7 +168,6 @@ export function HangarModal({
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
   craftOrbs,
-  forgeUnlocked = false,
   showOrbTutorial = false,
   onDismissOrbTutorial,
   showVoidDecayTutorial = false,
@@ -159,15 +177,14 @@ export function HangarModal({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
-  showExtraDetails = false,
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
-  const isForgeVisible = forgeUnlocked || getTotalCraftOrbCount(craftOrbs) > 0;
 
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>(
     'ordnance'
   );
+  const [focusForgeRelicId, setFocusForgeRelicId] = useState<string | null>(null);
   const [cargoFilter, setCargoFilter] = useState<'all' | ModuleKind>('all');
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedCargoId, setSelectedCargoId] = useState<string | null>(null);
@@ -227,8 +244,10 @@ export function HangarModal({
   }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
   const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
-    if (nextBay === 'forge' && !isForgeVisible) return;
     setActiveBay(nextBay);
+    if (nextBay !== 'forge') {
+      setFocusForgeRelicId(null);
+    }
     if (workshopScrollRef.current) {
       workshopScrollRef.current.scrollTop = 0;
     }
@@ -238,9 +257,20 @@ export function HangarModal({
       sayBarnaby('forge_bay');
     } else if (decayedSlotCount > 0) {
       sayBarnaby('void_decay');
+    } else if (clearGuidance && !readOnly) {
+      sayBarnaby('low_wave_clear');
     } else {
       sayBarnaby(readOnly ? 'locked' : isMidStageHangar ? 'mid_stage' : 'preflight');
     }
+  };
+
+  const handleOpenForgeForRelic = (relicId: string) => {
+    setFocusForgeRelicId(relicId);
+    setActiveBay('forge');
+    if (workshopScrollRef.current) {
+      workshopScrollRef.current.scrollTop = 0;
+    }
+    sayBarnaby('forge_bay');
   };
 
   const handleSelectWeapon = (weaponId: string) => {
@@ -445,7 +475,7 @@ export function HangarModal({
           ? selectedSlot
           : pinnedSlotIndex;
 
-  const defenseCargoCount = cubeCargo.length;
+  const defenseCargoCount = cubeCargo.length + relicCargo.length;
   const effectiveAct = Math.max(1, Math.ceil(areaLevel / 10));
   const effectiveStageIndex = Math.min(
     4,
@@ -461,6 +491,40 @@ export function HangarModal({
       ),
     [activeBenchCastPlan, activeBenchWeapon, effectiveAct, effectiveStageIndex]
   );
+
+  const activeFilledSlotCount = useMemo(() => {
+    const lockedCount = Object.values(activeBenchWeapon.lockedSlots).filter(Boolean).length;
+    const openCount = Object.values(activeBenchOpenSlots).filter(Boolean).length;
+    return lockedCount + openCount;
+  }, [activeBenchOpenSlots, activeBenchWeapon.lockedSlots]);
+
+  const clearGuidance = useMemo(
+    () =>
+      playerGuidanceEnabled
+        ? evaluateBuildClearGuidance(
+            actEval.singleTargetDps,
+            actEval.swarmDps,
+            activeFilledSlotCount
+          )
+        : null,
+    [actEval.singleTargetDps, actEval.swarmDps, activeFilledSlotCount, playerGuidanceEnabled]
+  );
+
+  const warnedLowClearRef = useRef(false);
+  useEffect(() => {
+    if (
+      activeBay === 'ordnance' &&
+      !readOnly &&
+      decayedSlotCount === 0 &&
+      clearGuidance &&
+      !warnedLowClearRef.current
+    ) {
+      warnedLowClearRef.current = true;
+      sayBarnaby('low_wave_clear');
+    } else if (!clearGuidance) {
+      warnedLowClearRef.current = false;
+    }
+  }, [activeBay, clearGuidance, decayedSlotCount, readOnly]);
 
   // Interactive click-to-advance Ordnance tutorial target computation
   let tutorialHighlightModuleId: string | null = null;
@@ -487,11 +551,7 @@ export function HangarModal({
     }
   }
   const highlightDefenseTab =
-    !showOrdnanceTutorial &&
-    showDefenseTutorial &&
-    !readOnly &&
-    activeBay === 'ordnance' &&
-    cubeCargo.length > 0;
+    showDefenseTutorial && !readOnly && activeBay === 'ordnance';
   const totalCraftOrbs = getTotalCraftOrbCount(craftOrbs);
   const highlightForgeTab =
     showOrbTutorial && !readOnly && totalCraftOrbs > 0 && activeBay !== 'forge';
@@ -561,9 +621,8 @@ export function HangarModal({
         stepLabel: 'Endless Dark · Gear Maintenance',
         title: 'Void-Decay on Lagging Modules',
         body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
-        detailNote: isForgeVisible
-          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
-          : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
+        detailNote:
+          'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.',
         ctaLabel: 'Got It',
         onCta: () => onDismissVoidDecayTutorial?.(),
         accent: 'amethyst' as const,
@@ -691,13 +750,24 @@ export function HangarModal({
 
           {/* Row 2 on mobile (Right cluster on desktop) */}
           <div className="flex items-center justify-between sm:justify-end flex-wrap gap-2 sm:gap-2.5">
-            {/* Desktop Brass Scrip Purse */}
-            <div
-              title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
-              className="hidden sm:flex min-h-[40px] px-3 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#FDE047]"
-            >
-              <BrassScripIcon size={15} />
-              <span>{brassScrip.toLocaleString()}</span>
+            {/* Desktop Brass Scrip & Solar Seals Purse */}
+            <div className="hidden sm:flex items-center gap-1.5">
+              <div
+                title="Brass Scrip — earned by salvaging spare gear or cracking the Gilded Baron"
+                className="min-h-[40px] px-3 py-1 rounded-lg bg-[#0D0A08]/95 border border-[#D4A048]/55 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] flex items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#FDE047]"
+              >
+                <BrassScripIcon size={15} />
+                <span>{brassScrip.toLocaleString()}</span>
+              </div>
+              {(eternalLightUnlocked || solarSeals > 0) && (
+                <div
+                  title="Solar Seals — earned in The Eternal Light to Awaken Keystone Relics and etch Celestial Imprints"
+                  className="min-h-[40px] px-3 py-1 rounded-lg bg-[#1A1308]/95 border border-[#F5C563]/60 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)] flex items-center gap-1.5 text-xs font-mono-tabular font-bold text-[#FEF08A]"
+                >
+                  <SolarSealIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{solarSeals.toLocaleString()}</span>
+                </div>
+              )}
             </div>
 
             {/* Bolted Brass Bay Selector Switch */}
@@ -753,34 +823,32 @@ export function HangarModal({
                   </span>
                 )}
               </button>
-              {isForgeVisible && (
-                <button
-                  type="button"
-                  data-tutorial-target="hangar-forge-tab"
-                  onClick={() => handleSwitchBay('forge')}
-                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                    activeBay === 'forge'
-                      ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
-                      : highlightForgeTab
-                        ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
-                        : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                  }`}
-                >
-                  <Hammer className="w-3.5 h-3.5 shrink-0" />
-                  <span>Forge</span>
-                  {totalCraftOrbs > 0 && (
-                    <span
-                      className={`text-[10px] font-mono-tabular ${
-                        activeBay === 'forge'
-                          ? 'text-[#160E05]/80'
-                          : 'text-purple-300'
-                      }`}
-                    >
-                      ({totalCraftOrbs})
-                    </span>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                data-tutorial-target="hangar-forge-tab"
+                onClick={() => handleSwitchBay('forge')}
+                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  activeBay === 'forge'
+                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
+                    : highlightForgeTab
+                      ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
+                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
+                }`}
+              >
+                <Hammer className="w-3.5 h-3.5 shrink-0" />
+                <span>Forge</span>
+                {totalCraftOrbs > 0 && (
+                  <span
+                    className={`text-[10px] font-mono-tabular ${
+                      activeBay === 'forge'
+                        ? 'text-[#160E05]/80'
+                        : 'text-purple-300'
+                    }`}
+                  >
+                    ({totalCraftOrbs})
+                  </span>
+                )}
+              </button>
             </div>
 
             {mode === 'preflight' && (
@@ -819,16 +887,13 @@ export function HangarModal({
         {/* MAIN WORKSHOP FLOOR */}
         <div
           ref={workshopScrollRef}
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto touch-pan-y overscroll-y-contain hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
+          className="relative z-10 flex-1 overflow-y-auto hangar-scroll px-3.5 sm:px-6 py-3.5 sm:py-4 space-y-4"
         >
           {readOnly && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#2A1812]/95 border border-amber-400/60 text-xs text-[#F5E6CE] flex flex-wrap items-center gap-2 shadow-md shadow-black/35">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/50 font-mono-tabular font-bold uppercase tracking-wide text-[10.5px] text-amber-300 shrink-0">
-                <Lock className="w-3 h-3" />
-                <span>Weapon Setup Locked</span>
-              </span>
+            <div className="px-3.5 py-2 rounded-xl bg-[#221A11]/90 border border-[#D4A048]/45 text-xs text-[#E8DCC4] flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
               <span>
-                Inspect-only during this sortie — weapons, modules, and defense cubes cannot be changed until return. Collected drops stay safe in cargo.
+                Loadout locked in flight — collected drops stay safe in your cargo crates until return.
               </span>
             </div>
           )}
@@ -840,7 +905,7 @@ export function HangarModal({
             onPoke={() => sayBarnaby('poke')}
           />
 
-          {isForgeVisible && activeBay === 'forge' ? (
+          {activeBay === 'forge' ? (
             <ForgeWorkbench
               readOnly={readOnly}
               craftOrbs={craftOrbs}
@@ -851,6 +916,10 @@ export function HangarModal({
               defenseGrid={defenseGrid}
               cubeCargo={cubeCargo}
               equippedRelics={equippedRelics}
+              relicCargo={relicCargo}
+              solarSeals={solarSeals}
+              eternalLightUnlocked={eternalLightUnlocked}
+              focusRelicId={focusForgeRelicId}
               defenseProfile={defenseProfile}
               showOrbTutorial={showOrbTutorial}
               onDismissOrbTutorial={onDismissOrbTutorial}
@@ -859,6 +928,8 @@ export function HangarModal({
               onApplyCraftOrbToModule={onApplyCraftOrbToModule}
               onApplyCraftOrbLockUpgrade={onApplyCraftOrbLockUpgrade}
               onApplyCraftOrbToCube={onApplyCraftOrbToCube}
+              onAwakenRelic={onAwakenRelic}
+              onEtchRelicImprints={onEtchRelicImprints}
               onForgeSuccess={() => sayBarnaby('forge_strike')}
             />
           ) : activeBay === 'defense' ? (
@@ -895,6 +966,8 @@ export function HangarModal({
                 cubeCargo={cubeCargo}
                 equippedRelics={equippedRelics}
                 relicCargo={relicCargo}
+                solarSeals={solarSeals}
+                eternalLightUnlocked={eternalLightUnlocked}
                 profile={defenseProfile}
                 onAssignCubeCell={onAssignCubeCell}
                 onSwapCubeCells={onSwapCubeCells}
@@ -905,9 +978,14 @@ export function HangarModal({
                 onAssignRelicSlot={onAssignRelicSlot}
                 onUnequipRelicSlot={onUnequipRelicSlot}
                 onQuickEquipRelic={onQuickEquipRelic}
+                onToggleRelicLock={onToggleRelicLock}
+                onSalvageRelicForSeals={(relicId) => {
+                  onSalvageRelicForSeals?.(relicId);
+                  sayBarnaby('salvage');
+                }}
+                onOpenForgeForRelic={handleOpenForgeForRelic}
                 showDefenseTutorial={showDefenseTutorial}
                 onTutorialStepChange={setDefenseCubeSelected}
-                showExtraDetails={showExtraDetails}
               />
             </>
           ) : (
@@ -967,7 +1045,6 @@ export function HangarModal({
                 onApplyOrbToWeapon={() => {}}
                 onToggleWeaponLock={onToggleWeaponLock}
                 onScrapWeapon={handleScrapWeapon}
-                showExtraDetails={showExtraDetails}
               />
 
               {/* MIDDLE: BIPLANE MOUNTED WEAPON WITH ROUND ORDNANCE SOCKETS */}
@@ -1013,10 +1090,9 @@ export function HangarModal({
                   setHoveredModule(mod);
                   setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
                 }}
-                onJumpToForge={
-                  isForgeVisible ? () => handleSwitchBay('forge') : undefined
-                }
-                showExtraDetails={showExtraDetails}
+                onJumpToForge={() => handleSwitchBay('forge')}
+                clearGuidance={clearGuidance}
+                onDisablePlayerGuidance={onDisablePlayerGuidance}
               />
 
               {/* BOTTOM: STENCILED WOODEN CARGO CRATES */}

@@ -15,9 +15,10 @@ export interface BiomeActConfig {
     | 'molten_core'
     | 'ashen_sanctum'
     | 'endless_dark'
-    | 'final_maw';
+    | 'final_maw'
+    | 'eternal_light';
   name: string;
-  style: 'sky' | 'cavern' | 'volcanic' | 'sanctum' | 'void';
+  style: 'sky' | 'cavern' | 'volcanic' | 'sanctum' | 'void' | 'celestial';
   outerBleedHex: string;
   skyStops: ReadonlyArray<SkyGradientStop>;
   gridStroke: string;
@@ -32,7 +33,8 @@ export interface BiomeActConfig {
     | 'boss_ignis'
     | 'boss_purrdition'
     | 'boss_nyx_void'
-    | 'boss_maw_leviathan';
+    | 'boss_maw_leviathan'
+    | 'boss_solarius_light';
   bossName: string;
   /** [light/melee, heavy/area, sniper/flank] regular roster for this biome */
   regularEnemyKinds: [EnemyKind, EnemyKind, EnemyKind];
@@ -266,6 +268,45 @@ export const FINAL_MAW_BIOME: BiomeActConfig = {
     `${bossName ?? 'Leviathan-Cat Charybdis'} · Lv ${bossLevel}`,
 };
 
+export const ETERNAL_LIGHT_BIOME: BiomeActConfig = {
+  id: 'eternal_light',
+  name: 'The Eternal Light',
+  style: 'celestial',
+  outerBleedHex: '#0A0F1F',
+  skyStops: [
+    { offset: 0, color: '#0E1528' },
+    { offset: 0.56, color: '#17223B' },
+    { offset: 1, color: '#25202E' },
+  ],
+  gridStroke: 'rgba(245, 197, 99, 0.042)',
+  compassStroke: 'rgba(245, 197, 99, 0.068)',
+  borderStroke: 'rgba(245, 197, 99, 0.34)',
+  warmCloudRgb: '245, 197, 99',
+  coolCloudRgb: '147, 197, 253',
+  bossWaveInterval: 5,
+  bossKind: 'boss_solarius_light',
+  bossName: 'Arch-Seraph Solarius · Crown of Dawn',
+  regularEnemyKinds: [
+    'light_seraph_ragdoll',
+    'light_bastion_shorthair',
+    'light_oracle_birman',
+  ],
+  pickWaveEnemyKind: (waveNum, emphasisKind) =>
+    pickWithEmphasis(
+      ['light_seraph_ragdoll', 'light_bastion_shorthair', 'light_oracle_birman'],
+      waveNum,
+      emphasisKind
+    ),
+  getWaveBaseCount: (waveNum, isBossStage = false) =>
+    isBossStage
+      ? Math.min(13, 6 + waveNum * 2)
+      : Math.min(14, 6 + waveNum * 2),
+  getWaveBaseDelay: (waveNum, isBossStage = false) =>
+    Math.max(0.35, (isBossStage ? 0.78 : 0.84) - waveNum * 0.07),
+  getBossBannerText: (_waveNum, bossLevel, bossName) =>
+    `${bossName ?? 'Arch-Seraph Solarius'} · Lv ${bossLevel}`,
+};
+
 export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = {
   twilight_airspace: DEFAULT_BIOME_ACT,
   cinder_caverns: CINDER_CAVERNS_BIOME,
@@ -273,4 +314,5 @@ export const BIOME_ACT_REGISTRY: Record<BiomeActConfig['id'], BiomeActConfig> = 
   ashen_sanctum: ASHEN_SANCTUM_BIOME,
   endless_dark: ENDLESS_DARK_BIOME,
   final_maw: FINAL_MAW_BIOME,
+  eternal_light: ETERNAL_LIGHT_BIOME,
 };

@@ -979,4 +979,305 @@ export function renderMawJawRails(
   }
 }
 
+/**
+ * Renders Choir-Hawk Ragdoll & Arch-Seraph Solarius's Delayed Prism Tripwire Lattices.
+ * Draws paired brass anchor pylons, dashed gold telegraph sightline, and incandescent prism beam.
+ */
+export function renderPrismTripwires(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.prismTripwires.length === 0) return;
+
+  for (const wire of world.prismTripwires) {
+    const isActive = wire.age >= wire.telegraphSec;
+    const tTele = Math.max(0, Math.min(1, wire.age / Math.max(0.08, wire.telegraphSec)));
+    const urgent = !isActive && tTele > 0.7;
+
+    ctx.save();
+
+    if (!isActive) {
+      // Crisp dashed sightline between paired brass pylons + converging width rails
+      ctx.strokeStyle = urgent
+        ? 'rgba(254, 240, 138, 0.92)'
+        : `rgba(245, 198, 92, ${(0.42 + tTele * 0.42).toFixed(2)})`;
+      ctx.lineWidth = urgent ? 2.6 : 1.6;
+      ctx.setLineDash([10, 7]);
+      ctx.beginPath();
+      ctx.moveTo(wire.x1, wire.y1);
+      ctx.lineTo(wire.x2, wire.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Converging inner focus ticks showing imminent ignition
+      const dx = wire.x2 - wire.x1;
+      const dy = wire.y2 - wire.y1;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      const railOffset = wire.halfWidth * (1.8 - tTele * 0.8);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.22 + tTele * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(wire.x1 + nx * railOffset, wire.y1 + ny * railOffset);
+      ctx.lineTo(wire.x2 + nx * railOffset, wire.y2 + ny * railOffset);
+      ctx.moveTo(wire.x1 - nx * railOffset, wire.y1 - ny * railOffset);
+      ctx.lineTo(wire.x2 - nx * railOffset, wire.y2 - ny * railOffset);
+      ctx.stroke();
+    } else {
+      const activeAge = wire.age - wire.telegraphSec;
+      const fadeOut = Math.max(0.15, Math.min(1, (wire.activeSec - activeAge) / 0.12));
+      const fullW = wire.halfWidth * 2 * fadeOut;
+
+      // Soft radiant gold corona
+      ctx.strokeStyle = 'rgba(245, 176, 65, 0.44)';
+      ctx.lineWidth = fullW * 1.9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(wire.x1, wire.y1);
+      ctx.lineTo(wire.x2, wire.y2);
+      ctx.stroke();
+
+      // Solid stained-glass prism beam matching exact hitbox width
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = fullW;
+      ctx.beginPath();
+      ctx.moveTo(wire.x1, wire.y1);
+      ctx.lineTo(wire.x2, wire.y2);
+      ctx.stroke();
+
+      // Incandescent white-ivory core filament
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = Math.max(2.5, fullW * 0.42);
+      ctx.beginPath();
+      ctx.moveTo(wire.x1, wire.y1);
+      ctx.lineTo(wire.x2, wire.y2);
+      ctx.stroke();
+    }
+
+    // Paired brass prism anchor pylons at endpoints
+    for (const [px, py] of [
+      [wire.x1, wire.y1],
+      [wire.x2, wire.y2],
+    ]) {
+      ctx.fillStyle = isActive ? '#FEF08A' : '#1E293B';
+      ctx.strokeStyle = isActive ? '#FFFFFF' : '#F5C65C';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 8);
+      ctx.lineTo(px + 6.5, py);
+      ctx.lineTo(px, py + 8);
+      ctx.lineTo(px - 6.5, py);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders Oracle Birman & Arch-Seraph Solarius's Expanding Notched Halo-Mines.
+ * Uses crisp golden ring geometry + explicit emerald-gold walkable breach notch chevrons.
+ */
+export function renderHaloMines(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.haloMines.length === 0) return;
+
+  for (const mine of world.haloMines) {
+    const isExpanding = mine.age >= mine.telegraphSec;
+    const tTele = Math.max(0, Math.min(1, mine.age / Math.max(0.08, mine.telegraphSec)));
+    const curRadius = mine.currentRadius;
+    const tExp = isExpanding
+      ? Math.max(0, Math.min(1, curRadius / Math.max(1, mine.maxRadius)))
+      : 0;
+
+    const wallStart = mine.gapAngle + mine.gapHalfAngle;
+    const wallEnd = mine.gapAngle - mine.gapHalfAngle + Math.PI * 2;
+
+    ctx.save();
+    ctx.translate(mine.x, mine.y);
+
+    if (!isExpanding) {
+      // Subtle telegraph preview of final reach + explicit walkable notch marker
+      ctx.strokeStyle = `rgba(245, 198, 92, ${(0.25 + tTele * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, mine.maxRadius, wallStart, wallEnd);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Inner pulsing halo seed
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+      ctx.beginPath();
+      ctx.arc(0, 0, curRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = tTele > 0.72 ? '#FEF08A' : '#F5C65C';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, curRadius, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      ctx.stroke();
+    } else {
+      const fadeOut = Math.max(0.15, 1 - Math.max(0, tExp - 0.78) / 0.22);
+
+      // Outer golden halo corona
+      ctx.strokeStyle = `rgba(245, 158, 11, ${(0.38 * fadeOut).toFixed(2)})`;
+      ctx.lineWidth = mine.ringThickness * 1.9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, curRadius, wallStart, wallEnd);
+      ctx.stroke();
+
+      // Solid dangerous halo arc (truthful ringThickness)
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.94 * fadeOut).toFixed(2)})`;
+      ctx.lineWidth = mine.ringThickness;
+      ctx.beginPath();
+      ctx.arc(0, 0, curRadius, wallStart, wallEnd);
+      ctx.stroke();
+
+      // Crisp inner highlight rim for 60-30-10 legibility
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.9 * fadeOut).toFixed(2)})`;
+      ctx.lineWidth = Math.max(2, mine.ringThickness * 0.36);
+      ctx.beginPath();
+      ctx.arc(0, 0, curRadius, wallStart, wallEnd);
+      ctx.stroke();
+    }
+
+    // Explicit emerald-gold walkable breach gap chevrons (non-hue-only affordance)
+    const gapR = isExpanding ? curRadius : curRadius + 10;
+    const gx = Math.cos(mine.gapAngle) * gapR;
+    const gy = Math.sin(mine.gapAngle) * gapR;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(mine.gapAngle);
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, -7);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(-5, 7);
+    ctx.stroke();
+    ctx.restore();
+
+    // Dashed emerald safe arc bridging the notch
+    ctx.strokeStyle = 'rgba(110, 231, 183, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(
+      0,
+      0,
+      curRadius,
+      mine.gapAngle - mine.gapHalfAngle * 0.85,
+      mine.gapAngle + mine.gapHalfAngle * 0.85
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders Arch-Seraph Solarius's Stained-Glass Prism Relay Pylons & Refracted Rays.
+ */
+export function renderPrismPylons(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.prismPylons.length === 0) return;
+
+  for (const p of world.prismPylons) {
+    const isActive = p.age >= p.telegraphSec && p.age <= p.telegraphSec + 0.34;
+    const tTele = Math.max(0, Math.min(1, p.age / Math.max(0.08, p.telegraphSec)));
+    const urgent = p.age < p.telegraphSec && tTele > 0.72;
+    const tx = p.x + Math.cos(p.aimAngle) * 920;
+    const ty = p.y + Math.sin(p.aimAngle) * 920;
+    const halfW = p.halfWidth ?? 9;
+
+    ctx.save();
+
+    if (p.age < p.telegraphSec) {
+      // Crisp dashed sightline from relay crystal along locked aim corridor
+      ctx.strokeStyle = urgent
+        ? 'rgba(254, 240, 138, 0.92)'
+        : `rgba(251, 191, 36, ${(0.4 + tTele * 0.45).toFixed(2)})`;
+      ctx.lineWidth = urgent ? 2.8 : 1.7;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Countdown ring around the relay crystal
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#F59E0B';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 19, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      ctx.stroke();
+    } else if (isActive) {
+      const activeAge = p.age - p.telegraphSec;
+      const fadeOut = Math.max(0.15, Math.min(1, (0.34 - activeAge) / 0.12));
+      const fullW = halfW * 2 * fadeOut;
+
+      // Outer golden-cyan stained-glass refraction halo
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      ctx.lineWidth = fullW * 1.9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      // Solid refracted ray matching exact collision halfWidth
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = fullW;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(2, fullW * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    }
+
+    // Rotating octagonal stained-glass brass Prism Relay node
+    ctx.translate(p.x, p.y);
+    ctx.rotate(world.totalTime * 1.6);
+    ctx.fillStyle = isActive ? '#FEF08A' : '#0F172A';
+    ctx.strokeStyle = isActive ? '#FFFFFF' : '#F5C65C';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k % 2 === 0 ? 13 : 8.5;
+      const rx = Math.cos(a) * r;
+      const ry = Math.sin(a) * r;
+      if (k === 0) ctx.moveTo(rx, ry);
+      else ctx.lineTo(rx, ry);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+
 

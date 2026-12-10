@@ -13,14 +13,18 @@ import {
   PowerCubeType,
   Rarity,
   RelicId,
+  RelicImprint,
+  RelicImprintStatKey,
+  RelicRank,
   RelicRole,
 } from './types';
 
 export const DEFAULT_GRID_ROWS = 3;
 export const DEFAULT_GRID_COLS = 3;
-export const RELIC_SLOT_COUNT = 3;
+/** Single build-defining Keystone Relic slot (endgame 1-slot cap). */
+export const RELIC_SLOT_COUNT = 1;
 
-/** Relics are tabled to BACKLOG.md (endgame 1-relic cap + scaling redesign). */
+/** Campaign Acts 1–4 and Endless Dark remain 0% Relic drop; Eternal Light & Maw M-10+ Charybdis drop Keystones explicitly. */
 export const BOSS_RELIC_DROP_CHANCE = 0;
 
 let nextDefenseUid = 1;
@@ -157,7 +161,7 @@ export const CUBE_SYNERGY_BLUEPRINTS: Record<CubeSynergyId, CubeSynergyBlueprint
     name: 'Capacitor Link',
     shortHint: 'Adj. Shield',
     conditionText: 'Adjacent to Shield',
-    bonusText: '+36% ES · +8% Rate',
+    bonusText: '+36% ES · +12% Rate',
   },
   aegis_conductor: {
     id: 'aegis_conductor',
@@ -223,7 +227,7 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
   armor: {
     name: 'Armor Plate',
     shortCode: 'ARM',
-    baseArmor: 68,
+    baseArmor: 52,
     baseEvasion: 0,
     baseShield: 0,
     baseHull: 0,
@@ -234,7 +238,7 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
     name: 'Evasion Gyro',
     shortCode: 'EVA',
     baseArmor: 0,
-    baseEvasion: 72,
+    baseEvasion: 52,
     baseShield: 0,
     baseHull: 0,
     baseEsRateMult: 0,
@@ -245,7 +249,7 @@ const CUBE_BLUEPRINTS: Record<PowerCubeType, CubeBlueprint> = {
     shortCode: 'SHD',
     baseArmor: 0,
     baseEvasion: 0,
-    baseShield: 24,
+    baseShield: 28,
     baseHull: 0,
     baseEsRateMult: 0.03,
     summaryForValue: (v) => `+${v} Max Shield · +3% Rate`,
@@ -473,7 +477,161 @@ export function rollPowerCubeDrop(
   });
 }
 
-// ==================== LEGENDARY DEFENSIVE RELICS (11 UNIQUE) ====================
+// ==================== 1-SLOT KEYSTONE RELICS (13 UNIQUE · RANK 1–5 AWAKENING) ====================
+
+export const MAX_RELIC_RANK: RelicRank = 5;
+
+/** Solar Seal cost to awaken a Keystone Relic to the target Rank (2..5). */
+export const RELIC_AWAKENING_COSTS: Record<2 | 3 | 4 | 5, number> = {
+  2: 240,
+  3: 560,
+  4: 1100,
+  5: 1950,
+};
+
+/** Potency multiplier scaling the Keystone Relic's core stat values across Ranks 1–5. */
+export const RELIC_POTENCY_BY_RANK: Record<RelicRank, number> = {
+  1: 1.0,
+  2: 1.15,
+  3: 1.2, // Unlocks unique Secondary Keystone Twist
+  4: 1.35, // Unlocks 2nd Celestial Imprint slot
+  5: 1.45, // Solar Apex: +25% Celestial Imprint amplification
+};
+
+export const RELIC_IMPRINT_APEX_MULT = 1.25;
+export const RELIC_IMPRINT_REROLL_COST = 95;
+export const RELIC_IMPRINT_LOCKED_REROLL_COST = 190;
+export const RELIC_BASE_SALVAGE_SEALS = 120;
+
+export function getRelicRank(relic?: DefensiveRelicItem | null): RelicRank {
+  const raw = relic?.rank ?? 1;
+  return Math.max(1, Math.min(5, Math.floor(raw))) as RelicRank;
+}
+
+export function getRelicPotencyMult(rank: number): number {
+  const r = Math.max(1, Math.min(5, Math.floor(rank))) as RelicRank;
+  return RELIC_POTENCY_BY_RANK[r];
+}
+
+export function getRelicImprintSlotCount(rank: number): number {
+  return rank >= 4 ? 2 : 1;
+}
+
+export function getNextRelicAwakeningCost(rank: number): number | null {
+  const next = Math.floor(rank) + 1;
+  if (next < 2 || next > 5) return null;
+  return RELIC_AWAKENING_COSTS[next as 2 | 3 | 4 | 5];
+}
+
+export function getRelicSalvageSeals(relic: DefensiveRelicItem): number {
+  const r = getRelicRank(relic);
+  let invested = 0;
+  for (let tier = 2; tier <= r; tier += 1) {
+    invested += RELIC_AWAKENING_COSTS[tier as 2 | 3 | 4 | 5];
+  }
+  return RELIC_BASE_SALVAGE_SEALS + Math.round(invested * 0.4);
+}
+
+export interface RelicImprintBlueprint {
+  statKey: RelicImprintStatKey;
+  baseValue: number;
+  formatLabel: (val: number) => string;
+  formatShort: (val: number) => string;
+}
+
+export const RELIC_IMPRINT_BLUEPRINTS: ReadonlyArray<RelicImprintBlueprint> = [
+  {
+    statKey: 'cadenceMult',
+    baseValue: 0.06,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Ordnance Cadence`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Cadence`,
+  },
+  {
+    statKey: 'armorShredAdd',
+    baseValue: 0.22,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Armor Shred`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Shred`,
+  },
+  {
+    statKey: 'critMultAdd',
+    baseValue: 0.18,
+    formatLabel: (v) => `+${v.toFixed(2)}× Crit Multiplier`,
+    formatShort: (v) => `+${v.toFixed(2)}× Crit`,
+  },
+  {
+    statKey: 'triggerSpeedMult',
+    baseValue: 0.1,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Trigger Payload Speed`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Trig Spd`,
+  },
+  {
+    statKey: 'esRechargeRateMult',
+    baseValue: 0.18,
+    formatLabel: (v) => `+${Math.round(v * 100)}% ES Recharge Rate`,
+    formatShort: (v) => `+${Math.round(v * 100)}% ES Rate`,
+  },
+  {
+    statKey: 'maxHullMult',
+    baseValue: 0.1,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Max Hull`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Hull`,
+  },
+  {
+    statKey: 'synergyPotencyAdd',
+    baseValue: 0.12,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Cube Synergy Potency`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Synergy`,
+  },
+  {
+    statKey: 'bossDamageMult',
+    baseValue: 0.08,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Boss & Miniboss Damage`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Boss Dmg`,
+  },
+  {
+    statKey: 'mobilityPickupMult',
+    baseValue: 0.07,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Flight Speed & +20% Pickup`,
+    formatShort: (v) => `+${Math.round(v * 100)}% Speed`,
+  },
+  {
+    statKey: 'defenseRatingMult',
+    baseValue: 0.11,
+    formatLabel: (v) => `+${Math.round(v * 100)}% Armor & Evasion Rating`,
+    formatShort: (v) => `+${Math.round(v * 100)}% ARM/EVA`,
+  },
+];
+
+export function formatRelicImprintLabel(
+  imprint: RelicImprint,
+  isSolarApex = false
+): string {
+  const bp = RELIC_IMPRINT_BLUEPRINTS.find((b) => b.statKey === imprint.statKey);
+  const eff = imprint.value * (isSolarApex ? RELIC_IMPRINT_APEX_MULT : 1);
+  return bp ? bp.formatLabel(eff) : imprint.label;
+}
+
+export function rollSingleRelicImprint(
+  excludeStatKeys: Set<RelicImprintStatKey> = new Set(),
+  rng: () => number = Math.random
+): RelicImprint {
+  const candidates = RELIC_IMPRINT_BLUEPRINTS.filter(
+    (b) => !excludeStatKeys.has(b.statKey)
+  );
+  const pool = candidates.length > 0 ? candidates : RELIC_IMPRINT_BLUEPRINTS;
+  const bp = pool[Math.floor(rng() * pool.length)];
+  // Slight ±12% roll band around baseValue so etching feels exciting yet fair
+  const rollMult = 0.88 + rng() * 0.24;
+  const val = Number((bp.baseValue * rollMult).toFixed(4));
+  return {
+    id: makeDefenseUid(`imp_${bp.statKey}`),
+    statKey: bp.statKey,
+    label: bp.formatLabel(val),
+    shortLabel: bp.formatShort(val),
+    value: val,
+    locked: false,
+  };
+}
 
 export interface RelicBlueprint {
   relicId: RelicId;
@@ -482,6 +640,8 @@ export interface RelicBlueprint {
   role: RelicRole;
   routeTag: string;
   summary: string;
+  twistTitle: string;
+  twistSummary: string;
 }
 
 export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
@@ -491,7 +651,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'BULW',
     role: 'route',
     routeTag: 'Armor',
-    summary: '100% EVA → ARM · +25% Hull · 90% ARM cap · -12 flat dmg',
+    summary: '100% EVA → ARM · +26% Hull · 90% ARM cap · -6% post-armor dmg',
+    twistTitle: 'Bastion Brace',
+    twistSummary: 'Heavy hits clear nearby bullets (135px) & brace -10% dmg for 3s (14s CD)',
   },
   ghostwing_gyro: {
     relicId: 'ghostwing_gyro',
@@ -499,7 +661,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'GHST',
     role: 'route',
     routeTag: 'Evasion',
-    summary: '50% ES → EVA (2.4×) · +25% EVA · 85% cap · +12% speed on evade',
+    summary: '50% ES → EVA (2.4×) · +26% EVA · 85% cap · +12% speed on evade',
+    twistTitle: 'Slipstream Surge',
+    twistSummary: 'Evading grants +10% Ordnance Cadence for 2.5s',
   },
   aether_dynamo: {
     relicId: 'aether_dynamo',
@@ -507,7 +671,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'DYNA',
     role: 'route',
     routeTag: 'Shield',
-    summary: '+28% Max ES · +35% ES rate · Evade starts ES recharge',
+    summary: '+30% Max ES · +35% ES rate · Evade starts ES recharge',
+    twistTitle: 'Arc Capacitor',
+    twistSummary: 'While ES is actively recharging, gain +12% Ordnance Damage',
   },
   tricore_regulator: {
     relicId: 'tricore_regulator',
@@ -515,7 +681,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'TRIC',
     role: 'route',
     routeTag: 'Synergy',
-    summary: '+35% Synergy bonuses · +12 ARM/EVA & +9 ES per active synergy',
+    summary: '+35% Synergy potency · +4% ARM/EVA & +3% ES per active synergy',
+    twistTitle: 'Harmonic Resonance',
+    twistSummary: 'Every 3 active Cube Synergies add +5% Max Hull & +5% Boss Damage',
   },
   dreadnought_rivets: {
     relicId: 'dreadnought_rivets',
@@ -523,7 +691,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'RIVT',
     role: 'route',
     routeTag: 'Hull',
-    summary: '+55% Max Hull · +2.5 HP/s repair · Max ES = 0',
+    summary: '+55% Max Hull · +2.4% Max Hull/s repair · Max ES = 0',
+    twistTitle: 'Iron Hull Plate',
+    twistSummary: 'Below 65% Hull: -10% incoming hit dmg & +1.6% Max Hull/s extra repair',
   },
   brass_aegis_fuse: {
     relicId: 'brass_aegis_fuse',
@@ -531,7 +701,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'AEGS',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: 'On Shield break: block overflow & 1s safe pulse (14s CD)',
+    summary: 'On Shield break: block overflow & 1.1s safe pulse (14s CD)',
+    twistTitle: 'Capacitor Reset',
+    twistSummary: 'Shield break also restores 35% Max ES once the safe pulse finishes',
   },
   trench_coat_baffle: {
     relicId: 'trench_coat_baffle',
@@ -539,7 +711,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'BAFL',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: '-22% Heavy (≥28) & Boss damage after Armor',
+    summary: '-22% Heavy & Boss damage after Armor · +10% Max Hull',
+    twistTitle: 'Flak Dampener',
+    twistSummary: 'Heavy hits also cut follow-up light volley damage by 12% for 2.5s',
   },
   clockwork_siphon: {
     relicId: 'clockwork_siphon',
@@ -547,7 +721,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'SIPH',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: '25% on kill: +3% ES (min +3) & +1 Hull',
+    summary: '28% on kill: +4% Max ES & +2% Max Hull',
+    twistTitle: 'Boss Leech Gear',
+    twistSummary: 'Every 24 hits on a Boss/Miniboss triggers a Siphon restore (2.5s ICD)',
   },
   aces_silk_scarf: {
     relicId: 'aces_silk_scarf',
@@ -555,7 +731,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'SCRF',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: 'Auto-evade 1 hit every 25s · +35% pickup radius',
+    summary: 'Auto-evade 1 hit every 22s · +35% pickup radius · +5% speed',
+    twistTitle: "Ace's Riposte",
+    twistSummary: 'Auto-evade cooldown drops to 16s & clears bullets in 120px on proc',
   },
   obsidian_core_mantle: {
     relicId: 'obsidian_core_mantle',
@@ -563,7 +741,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'CORE',
     role: 'standalone',
     routeTag: 'Safeguard',
-    summary: '+18% Armor & Max Hull · Heavy hits unleash a slag wave',
+    summary: '+18% Armor & Max Hull · Heavy hit: 140px slag wave (16s CD)',
+    twistTitle: 'Volcanic Counter-Wave',
+    twistSummary: 'Slag wave expands to 185px & inflicts Scorched (+15% dmg taken, 4s)',
   },
   crimson_soul_shard: {
     relicId: 'crimson_soul_shard',
@@ -571,14 +751,48 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'SOUL',
     role: 'route',
     routeTag: 'Shield',
-    summary: '15% Max Hull → +2.2× Max ES · +20% ES rate · 20% on kill: +4% Hull & ES',
+    summary: '15% Max Hull → +2.2× Max ES · +22% ES rate · 22% on kill: +4% Hull & ES',
+    twistTitle: 'Crimson Conduit',
+    twistSummary: 'Above 70% Hull: +0.18× Crit Multiplier & -0.45s ES Recharge Delay',
+  },
+  solar_astrolabe: {
+    relicId: 'solar_astrolabe',
+    name: 'Solar Astrolabe',
+    shortCode: 'ASTR',
+    role: 'route',
+    routeTag: 'Celestial',
+    summary: 'Focus Mode activates Radiant Ward (-18% hit dmg) · +14% Max ES',
+    twistTitle: 'Solar Counter-Pulse',
+    twistSummary: 'Releasing Focus after 0.6s fires a piercing 190px solar pulse (5s ICD)',
+  },
+  cathedral_refractor: {
+    relicId: 'cathedral_refractor',
+    name: 'Cathedral Refractor',
+    shortCode: 'REFR',
+    role: 'route',
+    routeTag: 'Celestial',
+    summary: 'Above 60% ES: +14% Ordnance Damage & +25% Armor Shred',
+    twistTitle: 'Refracted Aegis',
+    twistSummary: 'On Shield break: 160px golden bullet-clear wave & -1.2s ES Delay (14s CD)',
   },
 };
 
 export const ALL_RELIC_IDS: RelicId[] = Object.keys(RELIC_BLUEPRINTS) as RelicId[];
 
-export function createRelicItem(relicId: RelicId): DefensiveRelicItem {
+export function createRelicItem(
+  relicId: RelicId,
+  options?: { rank?: RelicRank; itemLevel?: number }
+): DefensiveRelicItem {
   const bp = RELIC_BLUEPRINTS[relicId];
+  const rank: RelicRank = options?.rank ?? 1;
+  const neededImprints = getRelicImprintSlotCount(rank);
+  const used = new Set<RelicImprintStatKey>();
+  const imprints: RelicImprint[] = [];
+  for (let i = 0; i < neededImprints; i += 1) {
+    const imp = rollSingleRelicImprint(used);
+    used.add(imp.statKey);
+    imprints.push(imp);
+  }
   return {
     id: makeDefenseUid(`relic_${relicId}`),
     relicId: bp.relicId,
@@ -588,14 +802,111 @@ export function createRelicItem(relicId: RelicId): DefensiveRelicItem {
     role: bp.role,
     routeTag: bp.routeTag,
     summary: bp.summary,
+    rank,
+    imprints,
+    locked: false,
   };
 }
 
-export function rollRelicDrop(ownedRelicIds: Set<RelicId> = new Set()): DefensiveRelicItem {
+export function sanitizeRelicItem(raw: DefensiveRelicItem): DefensiveRelicItem {
+  const bp = RELIC_BLUEPRINTS[raw.relicId] ?? RELIC_BLUEPRINTS.ironclad_bulwark;
+  const rank = getRelicRank(raw);
+  const slotCount = getRelicImprintSlotCount(rank);
+  const existingImprints = Array.isArray(raw.imprints) ? raw.imprints.slice(0, slotCount) : [];
+  const used = new Set<RelicImprintStatKey>(existingImprints.map((i) => i.statKey));
+  while (existingImprints.length < slotCount) {
+    const imp = rollSingleRelicImprint(used);
+    used.add(imp.statKey);
+    existingImprints.push(imp);
+  }
+  const rest = { ...raw };
+  delete rest.itemLevel;
+  return {
+    ...rest,
+    relicId: bp.relicId,
+    name: bp.name,
+    shortCode: bp.shortCode,
+    role: bp.role,
+    routeTag: bp.routeTag,
+    summary: bp.summary,
+    rank,
+    imprints: existingImprints,
+    locked: Boolean(raw.locked),
+  };
+}
+
+/**
+ * Awakens a Keystone Relic by +1 Rank (up to Rank 5).
+ * Automatically rolls a 2nd distinct Celestial Imprint upon reaching Rank 4.
+ */
+export function awakenRelicItem(relic: DefensiveRelicItem): DefensiveRelicItem {
+  const clean = sanitizeRelicItem(relic);
+  const curRank = getRelicRank(clean);
+  if (curRank >= MAX_RELIC_RANK) return clean;
+  const nextRank = (curRank + 1) as RelicRank;
+  const imprints = (clean.imprints ?? []).map((imp) => ({ ...imp }));
+  const targetSlots = getRelicImprintSlotCount(nextRank);
+  const used = new Set<RelicImprintStatKey>(imprints.map((i) => i.statKey));
+  while (imprints.length < targetSlots) {
+    const rolled = rollSingleRelicImprint(used);
+    used.add(rolled.statKey);
+    imprints.push(rolled);
+  }
+  return {
+    ...clean,
+    rank: nextRank,
+    imprints,
+  };
+}
+
+/**
+ * Etches / rerolls unlocked Celestial Imprints on a Keystone Relic.
+ * On Rank 4+ Relics, at most 1 Imprint may be locked (preserved across rerolls).
+ */
+export function etchRelicImprints(
+  relic: DefensiveRelicItem,
+  lockedImprintId?: string | null
+): { relic: DefensiveRelicItem; cost: number } {
+  const clean = sanitizeRelicItem(relic);
+  const rank = getRelicRank(clean);
+  const slotCount = getRelicImprintSlotCount(rank);
+  const current = clean.imprints ?? [];
+  const canLock = rank >= 4 && Boolean(lockedImprintId);
+  const lockedEntry = canLock
+    ? current.find((imp) => imp.id === lockedImprintId) ?? null
+    : null;
+
+  const used = new Set<RelicImprintStatKey>();
+  const nextImprints: RelicImprint[] = [];
+  if (lockedEntry) {
+    used.add(lockedEntry.statKey);
+    nextImprints.push({ ...lockedEntry, locked: true });
+  }
+  while (nextImprints.length < slotCount) {
+    const rolled = rollSingleRelicImprint(used);
+    used.add(rolled.statKey);
+    nextImprints.push(rolled);
+  }
+  const cost = lockedEntry
+    ? RELIC_IMPRINT_LOCKED_REROLL_COST
+    : RELIC_IMPRINT_REROLL_COST;
+  return {
+    relic: {
+      ...clean,
+      imprints: nextImprints,
+    },
+    cost,
+  };
+}
+
+export function rollRelicDrop(
+  ownedRelicIds: Set<RelicId> = new Set(),
+  itemLevel = 95
+): DefensiveRelicItem {
   const unowned = ALL_RELIC_IDS.filter((id) => !ownedRelicIds.has(id));
   const pool = unowned.length > 0 ? unowned : ALL_RELIC_IDS;
   const pick = pool[Math.floor(Math.random() * pool.length)];
-  return createRelicItem(pick);
+  return createRelicItem(pick, { rank: 1, itemLevel });
 }
 
 // ==================== DEFENSE STATE FACTORIES ====================
@@ -609,7 +920,7 @@ export interface DefenseInventoryBundle {
 
 /**
  * Default true zero-start progression: players begin every normal sortie with
- * 0 Power Cubes and 0 Legendary Relics, assembling their defense from Wave 1 sky drops.
+ * 0 Power Cubes and 0 Keystone Relics, assembling their defense from Wave 1 sky drops.
  */
 export function createEmptyDefenseState(
   rows = DEFAULT_GRID_ROWS,
@@ -629,8 +940,7 @@ export function createEmptyDefenseState(
 
 /**
  * Opt-in Preflight Test Kit so players/testers can immediately experiment with
- * both Cube-Owned Spatial Synergies (active glow vs inactive cues), Plain High-Output
- * cubes, and Legendary Relics without grinding.
+ * both Cube-Owned Spatial Synergies (active glow vs inactive cues) and Plain High-Output cubes.
  */
 export function createDefenseTestKit(
   rows = DEFAULT_GRID_ROWS,
@@ -641,27 +951,25 @@ export function createDefenseTestKit(
     () => null
   );
 
-  // Pre-slot 4 iLvl 3 showcase cubes demonstrating active synergy highlighting, a High-Output plain cube,
-  // and one inactive synergy ready to be activated by slotting a Shield neighbor.
   if (cells.length >= 5) {
     cells[0] = createPowerCubeItem('evasion', 'brass', {
       allowAffix: false,
-      synergyId: 'wingtip_slipstream', // ACTIVE in corner #1
+      synergyId: 'wingtip_slipstream',
       itemLevel: 3,
     });
     cells[1] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
-      synergyId: 'riveted_seam', // ACTIVE next to Armor in #3
+      synergyId: 'riveted_seam',
       itemLevel: 3,
     });
     cells[2] = createPowerCubeItem('armor', 'brass', {
       allowAffix: false,
-      synergyId: null, // Plain High-Output cube!
+      synergyId: null,
       itemLevel: 3,
     });
     cells[4] = createPowerCubeItem('hull', 'ace', {
       allowAffix: false,
-      synergyId: 'cross_spar_anchor', // Needs Shield adjacent to light up!
+      synergyId: 'cross_spar_anchor',
       itemLevel: 3,
     });
   }
@@ -679,7 +987,10 @@ export function createDefenseTestKit(
     createPowerCubeItem('evasion', 'ace', { allowAffix: false, synergyId: null, itemLevel: 3 }),
   ];
 
-  const equippedRelics: Array<DefensiveRelicItem | null> = [null, null, null];
+  const equippedRelics: Array<DefensiveRelicItem | null> = Array.from(
+    { length: RELIC_SLOT_COUNT },
+    () => null
+  );
   const relicCargo: DefensiveRelicItem[] = [];
 
   return {

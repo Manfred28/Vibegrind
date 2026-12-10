@@ -1,5 +1,6 @@
 import { getStageConfig } from '../campaign';
 import type { EngineWorldState } from '../engineState';
+import { getEternalLightCrownMeta } from '../eternalLight';
 import {
   computeStageAnomalyFlags,
   type PlaytestStageRecord,
@@ -92,6 +93,27 @@ export function buildRunStats(
             voidInversionBreachedThisRun: world.mawFirstM10ClearTriggered,
             bossChaseDrops: drops.filter((d) => d.kind === 'weapon' && d.collected),
             bossOrbsEarned: [],
+          }
+        : undefined,
+    lightOutcome:
+      world.isEternalLightRun && !world.isSandboxRun
+        ? {
+            stageNum: world.lightStageIndex,
+            crown: world.lightCrown,
+            crownRoman: getEternalLightCrownMeta(world.lightCrown).roman,
+            areaLevel: st?.areaLevel ?? 90 + world.lightStageIndex,
+            cleared: stageCleared,
+            sealsEarned: world.lightSealsRunTotal,
+            firstClearBonusSeals: world.lightFirstClearBonusSeals,
+            nextCrownUnlocked:
+              stageCleared &&
+              world.lightStageIndex === 10 &&
+              world.lightCrown >= world.lightPriorHighestCrown &&
+              world.lightCrown < 5
+                ? ((world.lightCrown + 1) as 1 | 2 | 3 | 4 | 5)
+                : undefined,
+            relicDrops: drops.filter((d) => d.kind === 'relic' && d.collected),
+            isSolarius: world.lightStageIndex === 5 || world.lightStageIndex === 10,
           }
         : undefined,
   };

@@ -112,6 +112,7 @@ export type BarnabyHangarMood =
   | 'forge_bay'
   | 'forge_strike'
   | 'salvage'
+  | 'low_wave_clear'
   | 'poke';
 
 const BARNABY_LINES: Record<BarnabyHangarMood, string[]> = {
@@ -162,6 +163,11 @@ const BARNABY_LINES: Record<BarnabyHangarMood, string[]> = {
   salvage: [
     'Melted down clean into Brass Scrip. Save it for the Gilded Baron’s next barge!',
     'Less clutter in the crates, more shiny scrip in the flight pouch.',
+  ],
+  low_wave_clear: [
+    'Hits one cat like a freight train, chief—bolt on some splash, pierce, or an On-Kill arc so tight packs don’t crowd our wings!',
+    'Great boss punch on that barrel, boss! Slip a Fork, Flak, or Chain support into the line if swarms start hugging the airframe.',
+    'Single-target rig looks mean, though thick patrols might get cozy. A little pierce or blast radius keeps the sky breathing room wide.',
   ],
   poke: [
     'Hey! Careful with the goggles—I just polished the brass lenses!',

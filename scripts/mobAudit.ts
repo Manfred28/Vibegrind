@@ -12,7 +12,10 @@ import {
 import {
   updateEnemyBullets,
   updateEnemyHooks,
+  updateHaloMines,
   updateLavaFissures,
+  updatePrismPylons,
+  updatePrismTripwires,
   updateRuneSeals,
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
@@ -71,6 +74,10 @@ interface MobSimStats {
   sawRuneSeal: boolean;
   sawVoidWell: boolean;
   sawClawHook: boolean;
+  sawPrismTripwire: boolean;
+  sawHaloMine: boolean;
+  sawRicochetDisc: boolean;
+  sawDirectionalShield: boolean;
   sawBlink: boolean;
   sawLungeDive: boolean;
   lowSpeedFrames: number;
@@ -132,6 +139,13 @@ function getMobOriginAct(kind: EnemyKind): string {
   ) {
     return 'Endless Dark';
   }
+  if (
+    kind === 'light_seraph_ragdoll' ||
+    kind === 'light_bastion_shorthair' ||
+    kind === 'light_oracle_birman'
+  ) {
+    return 'Eternal Light';
+  }
   if (kind === 'treasure_cat') return 'Sky Event';
   return 'Other';
 }
@@ -144,6 +158,13 @@ function getMobAreaLevel(kind: EnemyKind): number {
   if (kind === 'void_sphynx' || kind === 'void_maine_coon' || kind === 'void_tuxedo') return 46;
   if (kind === 'eldritch_mawcat') return 55;
   if (kind === 'eldritch_ocular' || kind === 'void_mite' || kind === 'void_locust') return 65;
+  if (
+    kind === 'light_seraph_ragdoll' ||
+    kind === 'light_bastion_shorthair' ||
+    kind === 'light_oracle_birman'
+  ) {
+    return 95;
+  }
   return 10;
 }
 
@@ -304,6 +325,10 @@ function runMobScenario(
       sawRuneSeal: false,
       sawVoidWell: false,
       sawClawHook: false,
+      sawPrismTripwire: false,
+      sawHaloMine: false,
+      sawRicochetDisc: false,
+      sawDirectionalShield: false,
       sawBlink: false,
       sawLungeDive: false,
       lowSpeedFrames: 0,
@@ -444,6 +469,7 @@ function runMobScenario(
           frameSpawns.push({ x: b.x, y: b.y, vx: b.baseVx, vy: b.baseVy });
           if (b.waveAmp > 0) stats.sawWavyBullet = true;
           if ((b.splitCount ?? 0) > 0) stats.sawSplitBullet = true;
+          if ((b.bouncesRemaining ?? 0) > 0) stats.sawRicochetDisc = true;
           if (frameJumpDist < 85) {
             const distFromMob = Math.hypot(b.x - mob.x, b.y - mob.y);
             if (distFromMob >= 65) stats.sawPhaseEcho = true;
@@ -492,6 +518,9 @@ function runMobScenario(
       if (world.webSlowZones.length > 0) stats.sawWebSlow = true;
       if (world.lavaFissures.length > 0) stats.sawLavaFissure = true;
       if (world.activeHooks.length > 0) stats.sawClawHook = true;
+      if (world.prismTripwires.length > 0) stats.sawPrismTripwire = true;
+      if (world.haloMines.length > 0) stats.sawHaloMine = true;
+      if ((mob.bastionShieldHalfArc ?? 0) > 0) stats.sawDirectionalShield = true;
       for (const s of world.runeSeals) {
         if (s.isVoidWell) stats.sawVoidWell = true;
         else stats.sawRuneSeal = true;
@@ -502,6 +531,9 @@ function runMobScenario(
       updateLavaFissures(world, dt, recordHit);
       updateRuneSeals(world, dt, recordHit);
       updateEnemyHooks(world, dt, recordHit);
+      updatePrismTripwires(world, dt, recordHit);
+      updateHaloMines(world, dt, recordHit);
+      updatePrismPylons(world, dt, recordHit);
 
       // Sync prevBulletActive after updateEnemyBullets so split children aren't miscounted as direct mob volleys next frame
       // Also inspect split/spawned bullet base speeds so fast split fragments cannot escape speed auditing.
@@ -605,6 +637,10 @@ function deriveAttackTags(
   if (normal.sawRuneSeal || elite.sawRuneSeal) tags.push('rune_seal');
   if (normal.sawVoidWell || elite.sawVoidWell) tags.push('void_well');
   if (normal.sawClawHook || elite.sawClawHook || miniboss.sawClawHook) tags.push('claw_hook');
+  if (normal.sawPrismTripwire || elite.sawPrismTripwire) tags.push('prism_tripwire');
+  if (normal.sawHaloMine || elite.sawHaloMine) tags.push('halo_mine');
+  if (normal.sawRicochetDisc || elite.sawRicochetDisc) tags.push('ricochet_disc');
+  if (normal.sawDirectionalShield || elite.sawDirectionalShield) tags.push('directional_shield');
 
   return tags;
 }
@@ -623,6 +659,10 @@ function estimateSimDifficulty(
     (tags.includes('void_well') ? 1.8 : 0) +
     (tags.includes('rune_seal') ? 1.4 : 0) +
     (tags.includes('lava_fissure') ? 1.4 : 0) +
+    (tags.includes('prism_tripwire') ? 1.6 : 0) +
+    (tags.includes('halo_mine') ? 1.5 : 0) +
+    (tags.includes('directional_shield') ? 1.4 : 0) +
+    (tags.includes('ricochet_disc') ? 1.2 : 0) +
     (tags.includes('blink_ambush') ? 1.3 : 0) +
     (tags.includes('phase_echo') ? 1.3 : 0) +
     (tags.includes('dash_slash') ? 1.1 : 0) +
@@ -875,7 +915,7 @@ function main(): void {
   }
 
   // Per-Act Straight-Line Horizontal Strafe Gate: every Act must have >= 1 combat mob punishing straight-line gliding (>= 2 hits)
-  const REQUIRED_ACTS = ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Endless Dark'];
+  const REQUIRED_ACTS = ['Act 1', 'Act 2', 'Act 3', 'Act 4', 'Endless Dark', 'Eternal Light'];
   console.log('\n--- Straight-Line Strafe Punisher Coverage (Per-Act Gate: >= 1 mob with >= 2 hits) ---');
   for (const act of REQUIRED_ACTS) {
     const actMobs = combatFps.filter((f) => f.originAct === act);

@@ -8,8 +8,9 @@ export type RadioSpeakerId =
   | 'ignis'
   | 'purrdition'
   | 'nyx_void'
-  | 'vault_king'
   | 'charybdis'
+  | 'solarius'
+  | 'vault_king'
   | 'gilded_baron';
 
 export type RadioPriority = 'story' | 'event' | 'drop';
@@ -119,26 +120,37 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 430,
     chirpVoice: 'boss',
   },
-  vault_king: {
-    id: 'vault_king',
-    name: 'Grand Sovereign Bullion',
-    role: 'Pinnacle Vault Dreadnought',
-    portraitUrl: './src/assets/images/portrait_vault_king_1796478953312.jpg',
-    initials: 'SB',
-    borderHex: '#FBBF24',
-    nameHex: '#FDE047',
-    chirpPitchHz: 340,
-    chirpVoice: 'boss',
-  },
   charybdis: {
     id: 'charybdis',
     name: 'Leviathan-Cat Charybdis',
     role: 'Sovereign of The Final Maw',
-    portraitUrl: './src/assets/images/portrait_charybdis_maw_1796833547109.jpg',
+    portraitUrl: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
     initials: 'LC',
     borderHex: '#2DD4BF',
     nameHex: '#5EEAD4',
     chirpPitchHz: 260,
+    chirpVoice: 'boss',
+  },
+  solarius: {
+    id: 'solarius',
+    name: 'Arch-Seraph Solarius',
+    role: 'Cantor of The Eternal Light',
+    portraitUrl: './src/assets/images/boss_solarius_light_1796898492026.jpg',
+    initials: 'AS',
+    borderHex: '#F5B041',
+    nameHex: '#FEF08A',
+    chirpPitchHz: 520,
+    chirpVoice: 'boss',
+  },
+  vault_king: {
+    id: 'vault_king',
+    name: 'Grand Sovereign Bullion',
+    role: 'Imperial Treasury Dreadnought',
+    portraitUrl: './src/assets/images/boss_vault_king_1796478950483.jpg',
+    initials: 'SB',
+    borderHex: '#F59E0B',
+    nameHex: '#FDE047',
+    chirpPitchHz: 420,
     chirpVoice: 'boss',
   },
   gilded_baron: {
@@ -160,8 +172,9 @@ export type ActBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king'
-  | 'boss_maw_leviathan';
+  | 'boss_maw_leviathan'
+  | 'boss_solarius_light'
+  | 'boss_vault_king';
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_zeppelin: 'baron_whiskers',
@@ -169,8 +182,9 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_ignis: 'ignis',
   boss_purrdition: 'purrdition',
   boss_nyx_void: 'nyx_void',
-  boss_vault_king: 'vault_king',
   boss_maw_leviathan: 'charybdis',
+  boss_solarius_light: 'solarius',
+  boss_vault_king: 'vault_king',
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
@@ -180,8 +194,9 @@ export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
     kind === 'boss_nyx_void' ||
-    kind === 'boss_vault_king' ||
-    kind === 'boss_maw_leviathan'
+    kind === 'boss_maw_leviathan' ||
+    kind === 'boss_solarius_light' ||
+    kind === 'boss_vault_king'
   );
 }
 
@@ -790,58 +805,6 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       },
     ],
   },
-  boss_vault_king: {
-    introStoryId: 'boss_vault_king_intro',
-    defeatStoryId: 'boss_vault_king_defeat',
-    firstIntro: [
-      {
-        speaker: 'vault_king',
-        text: 'A ragged hound trespassing inside the Imperial Reserve? Unacceptable! Ready the coin cannons!',
-      },
-      {
-        speaker: 'barnaby',
-        text: "Whoa—a monocled Persian riding a flying bank vault! Mind sharing a few crates of that gold?",
-      },
-    ],
-    repeatIntros: [
-      {
-        speaker: 'vault_king',
-        text: 'Back for another hostile audit, pup? My vault doors do not open for charity!',
-      },
-      {
-        speaker: 'barnaby',
-        text: "Don't worry, Your Bullion-ness—I brought my own brass lockpicks!",
-      },
-    ],
-    phase2: [
-      {
-        speaker: 'vault_king',
-        text: 'Liquidation Protocol engaged! Let us see your biplane dodge solid bullion!',
-      },
-    ],
-    phase3: [
-      {
-        speaker: 'vault_king',
-        text: 'Hostile takeover! Every coin cannon at maximum interest!',
-      },
-    ],
-    firstDefeat: [
-      {
-        speaker: 'vault_king',
-        text: 'My reserves! My monocle! You will hear from my celestial accountants, mutt!',
-      },
-      {
-        speaker: 'barnaby',
-        text: "Audit complete! Now let's scoop these spoils and head for Nyx!",
-      },
-    ],
-    repeatDefeats: [
-      {
-        speaker: 'vault_king',
-        text: 'Bankrupt again?! Unthinkable!',
-      },
-    ],
-  },
   boss_maw_leviathan: {
     introStoryId: 'boss_charybdis_intro',
     defeatStoryId: 'boss_charybdis_defeat',
@@ -895,6 +858,118 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
       {
         speaker: 'charybdis',
         text: 'A sharp bite for so small a hound... the deeper trench awaits you.',
+      },
+    ],
+  },
+  boss_solarius_light: {
+    introStoryId: 'boss_solarius_light_intro',
+    defeatStoryId: 'boss_solarius_light_defeat',
+    firstIntro: [
+      {
+        speaker: 'solarius',
+        text: 'A grease-stained terrier climbs past the abyss into the Radiant Spire? How delightfully presumptuous.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Hold on—golden stained-glass wings and a cathedral cruiser?! Uncle Buster's compass REALLY took the scenic route!",
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'solarius',
+        text: 'The Choir-Bells chime your return, little winghound. Let us weigh your Keystone against the Crown of Dawn.',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Polished my goggles and brought extra rivets, Solarius—ready for another round of stained-glass aerobatics!',
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'solarius',
+        text: 'Refract the choir relays! No shadow survives the meridian lattice!',
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'solarius',
+        text: 'Crown of Dawn at full zenith! Dance through the prisms, hound of brass!',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'solarius',
+        text: 'Splendid flying... my halo-glass rings true! Take these Solar Seals—awaken your Keystone and ascend the higher Crowns.',
+      },
+      {
+        speaker: 'barnaby',
+        text: "Now THAT'S a proper skylight! Solar Seals and a Keystone Relic—wait till the Forge bench sees this!",
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'solarius',
+        text: 'Your wings hold steady even against the zenith. Higher Solar Crowns await your daring, ace.',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Crown cracked, Solar Seals secured! Back to the Forge or straight up to the next Crown?',
+      },
+    ],
+  },
+  boss_vault_king: {
+    introStoryId: 'boss_vault_king_intro',
+    defeatStoryId: 'boss_vault_king_defeat',
+    firstIntro: [
+      {
+        speaker: 'vault_king',
+        text: 'An unlicensed biplane auditing the Imperial Sky-Treasury? Unthinkable! Open the bullion chutes!',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Whoa—a flying bank vault with brass broadsides! Hope my propwash likes loose change!',
+      },
+    ],
+    repeatIntros: [
+      {
+        speaker: 'vault_king',
+        text: 'Back to default on your airspace tariff, little hound? Let the Coin-Cascade balance your ledger!',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Never met a piggy bank I could not crack open—watch the bullion bars!',
+      },
+    ],
+    phase2: [
+      {
+        speaker: 'vault_king',
+        text: 'Engage the Treasury Dial! Seal the vault doors and weigh down his wings!',
+      },
+    ],
+    phase3: [
+      {
+        speaker: 'vault_king',
+        text: 'Full bullion liquidation! Drown the sky in solid gold!',
+      },
+    ],
+    firstDefeat: [
+      {
+        speaker: 'vault_king',
+        text: 'My sovereign bullion! My spotless quarterly ledger—ruined by a terrier!',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Vault cracked! That ought to keep the Hangar stocked in brass rivets for weeks!',
+      },
+    ],
+    repeatDefeats: [
+      {
+        speaker: 'vault_king',
+        text: 'Audit adjourned! Take your spoils and stay out of my vault lanes!',
+      },
+      {
+        speaker: 'barnaby',
+        text: 'Another vault door popped clean off its hinges!',
       },
     ],
   },
@@ -1127,22 +1202,6 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       ],
     },
   },
-  boss_vault_king: {
-    coin_cascade: {
-      first: 'Behold the Gilded Coin Cascade—follow the moving ledger or be buried in brass!',
-      repeats: [
-        'Four coin cannons at full liquidity! Weave the shifting lane!',
-        'Compound interest incoming, mutt!',
-      ],
-    },
-    bullion_lockbox: {
-      first: 'Vault doors wide open—dodge the bullion bars AND the gilded vault seals!',
-      repeats: [
-        'Solid gold bullion, delivered express!',
-        'Mind the lockbox seals on your flanks!',
-      ],
-    },
-  },
   boss_maw_leviathan: {
     lantern_ring_gate: {
       first: 'Watch the amber notch, little spark—the Abyssal Lantern blooms!',
@@ -1156,6 +1215,52 @@ const BOSS_SPECIAL_ATTACK_LINES: Partial<
       repeats: [
         'Cross-current fangs! Dive above or below the rail!',
         'Snap shut the trench lane!',
+      ],
+    },
+  },
+  boss_solarius_light: {
+    prism_relays: {
+      first: 'Set the Stained-Glass Relays! Read the golden lines before they sing!',
+      repeats: [
+        'Refracted lattice—mind the prism anchors!',
+        'Cross-beams of the Choir! Thread the stained glass!',
+      ],
+    },
+    pendulum_curtain: {
+      first: 'The Solar Choir swings—feel the pendulum chime across your wings!',
+      repeats: [
+        'Counter-swing of the Dawn Pendulum!',
+        'No safe corner beneath the golden bell!',
+      ],
+    },
+    halo_ricochet: {
+      first: 'Thread the notched halo—and watch the cathedral walls bank the sun-discs!',
+      repeats: [
+        'Notched halos and banking sun-discs—fly true, terrier!',
+        'Every wall reflects the Eternal Light!',
+      ],
+    },
+  },
+  boss_vault_king: {
+    coin_cascade: {
+      first: 'Open the gilded coin chutes! Try threading four cannons of sovereign gold!',
+      repeats: [
+        'Coin-Cascade sweeping the lane!',
+        'Mind the bullion stream, little terrier!',
+      ],
+    },
+    vault_lockbox: {
+      first: 'Seal the Vault Lockbox! Heavy bullion bars incoming!',
+      repeats: [
+        'Vault seals armed—clear the detonation circles!',
+        'Solid gold bars dead ahead!',
+      ],
+    },
+    treasury_dial: {
+      first: 'Spin the Treasury Dial! Counter-rotating spokes of minted brass!',
+      repeats: [
+        'The Vault Dial turns against you!',
+        'Read the counter-spin or pay the tariff!',
       ],
     },
   },
@@ -1488,5 +1593,51 @@ export function getMawVoidInversionChatter(
       ],
     },
     markSeenId: breachId,
+  };
+}
+
+export function getEternalLightIntroChatter(
+  stageNum: number,
+  crown: number,
+  seenChatterIds: ReadonlyArray<string>
+): { transmission: RadioTransmission; markSeenId?: string } {
+  const firstId = 'eternal_light_first_ascent';
+  if (!seenChatterIds.includes(firstId)) {
+    return {
+      transmission: {
+        id: `${firstId}_first`,
+        priority: 'story',
+        lines: [
+          {
+            speaker: 'barnaby',
+            text: "Whoa—straight through the bottom of the abyss and right out into a golden sky-cathedral! Look at those brass astrolabes!",
+          },
+          {
+            speaker: 'barnaby',
+            text: "Solar Seals, Choir-Hawks, and Keystone Relics at the top of the Spire. Keep your eyes on the prism lines—tally-ho!",
+          },
+        ],
+      },
+      markSeenId: firstId,
+    };
+  }
+  const crownRoman = ROMAN_FORMS[crown] ?? 'I';
+  return {
+    transmission: {
+      id: `eternal_light_launch_${stageNum}_c${crown}_${Date.now()}`,
+      priority: 'event',
+      lines: [
+        {
+          speaker: 'barnaby',
+          text:
+            stageNum === 10
+              ? `Spire Summit L-10 · Crown ${crownRoman}! Arch-Seraph Solarius is waiting at the zenith—let's ring the cathedral bells!`
+              : stageNum === 5
+                ? `Mid-Spire L-5 · Crown ${crownRoman}! Solarius's Solar Herald is ahead—time to claim our Keystone spoils!`
+                : `Ascending Spire Stage L-${stageNum} on Solar Crown ${crownRoman}! Watch those prism tripwires and banking sun-discs!`,
+          durationSec: 4.1,
+        },
+      ],
+    },
   };
 }

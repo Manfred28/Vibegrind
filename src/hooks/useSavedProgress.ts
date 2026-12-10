@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
 import { sanitizeBountyContracts } from '../game/bounties';
-import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../game/craftOrbs';
+import { sanitizeCraftOrbInventory } from '../game/craftOrbs';
+import { RELIC_SLOT_COUNT, sanitizeRelicItem } from '../game/defenseCatalog';
+import { sanitizeEternalLightProgress } from '../game/eternalLight';
 import { sanitizeMawProgress } from '../game/mawUpgrades';
 import {
   CampaignSaveState,
+  DefensiveRelicItem,
   RunStats,
   SavedProgress,
   VisualSettings,
@@ -32,14 +35,13 @@ function loadSavedProgress(): SavedProgress {
     armorTutorialCompleted: false,
     orbTutorialCompleted: false,
     voidDecayTutorialCompleted: false,
-    bountyShopTutorialCompleted: false,
     bountyTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
     telemetryEnabled: true,
     radioChatterEnabled: true,
     experimentalOrdnance: false,
-    showExtraDetails: false,
+    playerGuidanceEnabled: true,
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -58,7 +60,6 @@ function loadSavedProgress(): SavedProgress {
       armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
       orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
       voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
-      bountyShopTutorialCompleted: Boolean(parsed.bountyShopTutorialCompleted),
       bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
@@ -69,7 +70,10 @@ function loadSavedProgress(): SavedProgress {
           ? parsed.radioChatterEnabled
           : true,
       experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
-      showExtraDetails: Boolean(parsed.showExtraDetails),
+      playerGuidanceEnabled:
+        typeof parsed.playerGuidanceEnabled === 'boolean'
+          ? parsed.playerGuidanceEnabled
+          : true,
     };
   } catch {
     return defaults;
@@ -123,6 +127,21 @@ export function loadCampaignSave(): CampaignSaveState | null {
       return null;
     }
 
+    // Migrate legacy multi-slot equippedRelics cleanly to 1-Slot Keystone cap; overflow returns safely to relicCargo
+    const rawEquipped = Array.isArray(parsed.equippedRelics)
+      ? parsed.equippedRelics.filter((r): r is DefensiveRelicItem => Boolean(r))
+      : [];
+    const sanitizedEquipped = rawEquipped.map((r) => sanitizeRelicItem(r));
+    const equippedRelics: Array<DefensiveRelicItem | null> = Array.from(
+      { length: RELIC_SLOT_COUNT },
+      (_, idx) => sanitizedEquipped[idx] ?? null
+    );
+    const overflowEquipped = sanitizedEquipped.slice(RELIC_SLOT_COUNT);
+    const rawRelicCargo = Array.isArray(parsed.relicCargo)
+      ? parsed.relicCargo.filter((r): r is DefensiveRelicItem => Boolean(r)).map((r) => sanitizeRelicItem(r))
+      : [];
+    const relicCargo = [...overflowEquipped, ...rawRelicCargo];
+
     return {
       version: 3,
       highestUnlockedAct:
@@ -145,10 +164,8 @@ export function loadCampaignSave(): CampaignSaveState | null {
       cargo: Array.isArray(parsed.cargo) ? parsed.cargo : [],
       defenseGrid: parsed.defenseGrid,
       cubeCargo: Array.isArray(parsed.cubeCargo) ? parsed.cubeCargo : [],
-      equippedRelics: Array.isArray(parsed.equippedRelics)
-        ? parsed.equippedRelics
-        : [null, null, null],
-      relicCargo: Array.isArray(parsed.relicCargo) ? parsed.relicCargo : [],
+      equippedRelics,
+      relicCargo,
       totalClears: typeof parsed.totalClears === 'number' ? parsed.totalClears : 0,
       totalKills: typeof parsed.totalKills === 'number' ? parsed.totalKills : 0,
       brassScrip:
@@ -178,12 +195,9 @@ export function loadCampaignSave(): CampaignSaveState | null {
           : 0,
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
       freeBountyGranted: Boolean(parsed.freeBountyGranted),
-      forgeUnlocked:
-        Boolean(parsed.forgeUnlocked) ||
-        getTotalCraftOrbCount(sanitizeCraftOrbInventory(parsed.craftOrbs)) > 0 ||
-        Boolean(parsed.firstBountyOrbAwarded),
       weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
       mawProgress: sanitizeMawProgress(parsed.mawProgress),
+      eternalLightProgress: sanitizeEternalLightProgress(parsed.eternalLightProgress),
     };
   } catch {
     return null;
@@ -328,15 +342,6 @@ export function useSavedProgress() {
     });
   }, []);
 
-  const markBountyShopTutorialCompleted = useCallback(() => {
-    setSaved((prev) => {
-      if (prev.bountyShopTutorialCompleted) return prev;
-      const next = { ...prev, bountyShopTutorialCompleted: true };
-      saveProgress(next);
-      return next;
-    });
-  }, []);
-
   const markBountyTutorialCompleted = useCallback(() => {
     setSaved((prev) => {
       if (prev.bountyTutorialCompleted) return prev;
@@ -355,7 +360,6 @@ export function useSavedProgress() {
         armorTutorialCompleted: false,
         orbTutorialCompleted: false,
         voidDecayTutorialCompleted: false,
-        bountyShopTutorialCompleted: false,
         bountyTutorialCompleted: false,
         farmingTipDismissed: false,
         bulletVisibilityTipDismissed: false,
@@ -407,9 +411,26 @@ export function useSavedProgress() {
     });
   }, []);
 
-  const toggleExtraDetails = useCallback(() => {
+  const togglePlayerGuidance = useCallback(() => {
     setSaved((prev) => {
-      const next = { ...prev, showExtraDetails: !prev.showExtraDetails };
+      const next = {
+        ...prev,
+        playerGuidanceEnabled: !prev.playerGuidanceEnabled,
+        farmingTipDismissed: !prev.playerGuidanceEnabled ? false : prev.farmingTipDismissed,
+      };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const setPlayerGuidanceEnabled = useCallback((enabled: boolean) => {
+    setSaved((prev) => {
+      if (prev.playerGuidanceEnabled === enabled) return prev;
+      const next = {
+        ...prev,
+        playerGuidanceEnabled: enabled,
+        farmingTipDismissed: enabled ? false : prev.farmingTipDismissed,
+      };
       saveProgress(next);
       return next;
     });
@@ -429,7 +450,6 @@ export function useSavedProgress() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
-    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
@@ -437,6 +457,7 @@ export function useSavedProgress() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
-    toggleExtraDetails,
+    togglePlayerGuidance,
+    setPlayerGuidanceEnabled,
   };
 }

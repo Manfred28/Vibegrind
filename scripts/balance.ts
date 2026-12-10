@@ -78,12 +78,28 @@ import { compileCastPlan, TRIGGER_DEPTH_ATTENUATION } from '../src/game/chainCom
 import {
   ALL_CUBE_TYPES,
   ALL_RELIC_IDS,
+  awakenRelicItem,
   BOSS_RELIC_DROP_CHANCE,
   createEmptyDefenseState,
   createPowerCubeItem,
   createRelicItem,
+  etchRelicImprints,
+  getNextRelicAwakeningCost,
+  getRelicImprintSlotCount,
+  getRelicSalvageSeals,
+  RELIC_IMPRINT_LOCKED_REROLL_COST,
+  RELIC_IMPRINT_REROLL_COST,
+  RELIC_SLOT_COUNT,
   rollPowerCubeDrop,
 } from '../src/game/defenseCatalog';
+import {
+  ETERNAL_LIGHT_CROWNS,
+  ETERNAL_LIGHT_MAX_STAGE,
+  getEternalLightAreaLevel,
+  getEternalLightCrownMeta,
+  getEternalLightStageSealReward,
+} from '../src/game/eternalLight';
+import { evaluateBuildClearGuidance } from '../src/game/farmingAdvisor';
 import {
   compileDefenseProfile,
   computeArmorMitigation,
@@ -2029,7 +2045,7 @@ function runInvariantAssertions(
       soulProf.maxHull < baseProf.maxHull &&
       soulProf.maxShield > baseProf.maxShield * 1.1 &&
       soulProf.esRechargeRate > baseProf.esRechargeRate * 1.15 &&
-      ALL_RELIC_IDS.length === 11;
+      ALL_RELIC_IDS.length === 13;
 
     results.push({
       name: 'Act 4 Signature Kit: Soul-Shard Lance + On-Bounce (cap 2) & Crimson Soul-Shard (Hull→ES +20% rate)',
@@ -3664,6 +3680,118 @@ function runInvariantAssertions(
       name: 'Cross-Modifier Barrel Saturation (4th+ Mod), UI Telemetry & Multi-Stage Chain Ceiling',
       passed: ok,
       detail: `3ModSatCount=${Object.keys(plan3Mod.slotModifierSaturation).length} · 6ModSat=[${satEntries.map((s) => `#${s.ordinal}:${Math.round(s.effectivenessMult * 100)}%`).join(',')}] · Direct7=${direct7Eval.singleTargetDps} vs Chain7=${chain7Eval.singleTargetDps} (${(chain7Eval.singleTargetDps / Math.max(1, direct7Eval.singleTargetDps)).toFixed(2)}×) · PulseCap(D1=${d1Pulses},D2=${d2Pulses})`,
+    });
+  }
+
+  // Assertion 53: v1.16.0 Session 12B The Eternal Light — Twin Endgame Spire (L-1..L-10 × Crown I-V),
+  // 1-Slot Keystone Relics (13 Keystones), Rank 1-5 Awakening & Imprints, Cap Safety, & Unified Guidance
+  {
+    const slotCountOk = RELIC_SLOT_COUNT === 1 && ALL_RELIC_IDS.length === 13;
+    const preEndgameDropZeroOk = BOSS_RELIC_DROP_CHANCE === 0;
+
+    // Area level spans Lv 91 (Crown I L-1) -> Lv 140 (Crown V L-10), weapon slot cap stays invariant at 8
+    const lvC1L1 = getEternalLightAreaLevel(1, 1);
+    const lvC1L10 = getEternalLightAreaLevel(10, 1);
+    const lvC5L10 = getEternalLightAreaLevel(10, 5);
+    const spireLadderOk =
+      ETERNAL_LIGHT_MAX_STAGE === 10 &&
+      ETERNAL_LIGHT_CROWNS.length === 5 &&
+      lvC1L1 === 91 &&
+      lvC1L10 === 100 &&
+      lvC5L10 === 140 &&
+      STANDARD_MAX_WEAPON_SLOTS === 9 &&
+      rollWeaponSlotCount('warden', 140) <= STANDARD_MAX_WEAPON_SLOTS;
+
+    // Awakening Rank 1 -> 5 unlocks 2nd Imprint at Rank 4 and respects lock during reroll
+    let r = createRelicItem('solar_astrolabe', { rank: 1 });
+    const r1Ref = r;
+    const r1Slots = r.imprints?.length ?? 0;
+    r = awakenRelicItem(awakenRelicItem(awakenRelicItem(r))); // Rank 4
+    const r4Slots = r.imprints?.length ?? 0;
+    const lockedId = r.imprints?.[0]?.id ?? null;
+    const lockedKey = r.imprints?.[0]?.statKey;
+    const etchRes = etchRelicImprints(r, lockedId);
+    const lockPreserved =
+      etchRes.cost === RELIC_IMPRINT_LOCKED_REROLL_COST &&
+      etchRes.relic.imprints?.[0]?.statKey === lockedKey;
+    const r5 = awakenRelicItem(etchRes.relic); // Rank 5
+    const awakeningOk =
+      r1Slots === 1 &&
+      r4Slots === 2 &&
+      getRelicImprintSlotCount(5) === 2 &&
+      r5.rank === 5 &&
+      lockPreserved;
+
+    // Solar Seal economy escalates cleanly across Crown I -> V (1.0x -> 5.2x) and awakening costs scale monotonically
+    const sealsC1L10 = getEternalLightStageSealReward(10, 1, false);
+    const sealsC5L10 = getEternalLightStageSealReward(10, 5, false);
+    const sealEconomyOk =
+      sealsC1L10.totalSeals > 0 &&
+      sealsC5L10.totalSeals >= sealsC1L10.totalSeals * 4.5 &&
+      getEternalLightCrownMeta(5).sealMult === 5.2 &&
+      (getNextRelicAwakeningCost(1) ?? 0) > 0 &&
+      (getNextRelicAwakeningCost(4) ?? 0) > (getNextRelicAwakeningCost(1) ?? 0) &&
+      getNextRelicAwakeningCost(5) === null &&
+      RELIC_IMPRINT_REROLL_COST === 95 &&
+      RELIC_IMPRINT_LOCKED_REROLL_COST === 190 &&
+      getRelicSalvageSeals(r1Ref) >= 100 &&
+      getRelicSalvageSeals(r5) > getRelicSalvageSeals(r1Ref);
+
+    // Cap safety: Rank 5 Keystone Relic + 4×4 Mythic iLvl 140 Defense Bulkhead stays strictly below 100% Armor/Evasion/DR
+    const maxArm4x4 = makeDefenseGrid(
+      4,
+      4,
+      Array.from({ length: 16 }, () => ({ type: 'armor' as const, synergyId: 'riveted_seam' as const })),
+      'mythic',
+      140
+    );
+    const maxEva4x4 = makeDefenseGrid(
+      4,
+      4,
+      Array.from({ length: 16 }, () => ({ type: 'evasion' as const, synergyId: 'wingtip_slipstream' as const })),
+      'mythic',
+      140
+    );
+    const r5Bulwark = createRelicItem('ironclad_bulwark', { rank: 5 });
+    const r5Ghost = createRelicItem('ghostwing_gyro', { rank: 5 });
+    const r5Astrolabe = createRelicItem('solar_astrolabe', { rank: 5 });
+    const r5Refractor = createRelicItem('cathedral_refractor', { rank: 5 });
+    const profArm = compileDefenseProfile(maxArm4x4, [r5Bulwark]);
+    const profEva = compileDefenseProfile(maxEva4x4, [r5Ghost]);
+    const profAst = compileDefenseProfile(maxArm4x4, [r5Astrolabe]);
+    const profRef = compileDefenseProfile(maxEva4x4, [r5Refractor]);
+    const metArm = evaluateDefenseMetrics(profArm, 140);
+    const metEva = evaluateDefenseMetrics(profEva, 140);
+    const capsSafeOk =
+      metArm.swarmArmorMitPct <= 90 &&
+      metEva.swarmEvadePct <= 85 &&
+      profArm.armorCap <= 0.9 &&
+      profEva.evasionCap <= 0.85 &&
+      profAst.hasSolarAstrolabe &&
+      profRef.hasCathedralRefractor;
+
+    // Unified Build Clear Guidance fires only at >= 3 filled slots & swarmDps < singleTargetDps * 1.15
+    const guidanceLow = evaluateBuildClearGuidance(5000, 5200, 4);
+    const guidanceGood = evaluateBuildClearGuidance(5000, 7500, 4);
+    const guidanceEarly = evaluateBuildClearGuidance(5000, 5000, 2);
+    const guidanceOk =
+      guidanceLow !== null &&
+      guidanceGood === null &&
+      guidanceEarly === null;
+
+    const ok =
+      slotCountOk &&
+      preEndgameDropZeroOk &&
+      spireLadderOk &&
+      sealEconomyOk &&
+      awakeningOk &&
+      capsSafeOk &&
+      guidanceOk;
+
+    results.push({
+      name: 'v1.16.0 Session 12B Eternal Light: 1-Slot Keystone Relics (13), Radiant Spire (Lv 91–140), Solar Seals & Cap Safety',
+      passed: ok,
+      detail: `Relics=${ALL_RELIC_IDS.length} (Slots=${RELIC_SLOT_COUNT}, PreDrop=${BOSS_RELIC_DROP_CHANCE}) · Spire(Lv${lvC1L1}→${lvC5L10}, WpnCap=${STANDARD_MAX_WEAPON_SLOTS}) · Seals(C1L10=${sealsC1L10.totalSeals}→C5L10=${sealsC5L10.totalSeals}) · Rank4Imprints=${r4Slots}/Lock=${lockPreserved} · R5Caps(ARM=${metArm.swarmArmorMitPct}%, EVA=${metEva.swarmEvadePct}%) · Guidance=${guidanceOk}`,
     });
   }
 

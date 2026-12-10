@@ -1,10 +1,10 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Updated**: `2026-12-09`  
-> **Current Baseline Version**: `1.15.0`  
+> **Updated**: `2026-12-10`  
+> **Current Baseline Version**: `1.16.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
-This roadmap tracks shipped milestones through `v1.15.0` and sequences the next wave of development sessions (Session 12B+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
+This roadmap tracks shipped milestones through `v1.16.0` and sequences future development sessions (Session 12C+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
 
 ---
 
@@ -117,21 +117,27 @@ This roadmap tracks shipped milestones through `v1.15.0` and sequences the next 
 
 ---
 
-## Session 12B — *The Eternal Light* *(Next Milestone — Staged Behind Maw Depth 10 Void Inversion)*
+## Session 12B — *The Eternal Light* Twin Endgame, Keystone Relics & Unified Guidance *(Shipped — 2026-12-10 · v1.16.0)*
 
-*Radiant celestial post-endgame stage ladder explicitly balanced around maxed Abyssal Refits, the `4×4` Defense Bulkhead, and Specialized Weapon Chassis.*
+*Elevated The Eternal Light into Winghound's extended, repeatable **Twin Endgame** pillar alongside The Final Maw — pairing a 10-Stage Radiant Spire × 5 Solar Crown Ascension Ranks (`Area Lv 91–140`), 3 non-splitting Celestial mobs, pinnacle boss Arch-Seraph Solarius, 1-Slot Keystone Relics with Solar Seals Awakening & Imprints, and unified player guidance.*
 
-### Core Pillars & Scope
-1. **Celestial Stage Ladder (`Area Lv 91+`, Unlocked via Void Inversion + *Celestial Compass*)**
-   - Radiant stained-glass & solar-brass celestial skies contrasting The Endless Dark and The Final Maw, with bespoke celestial enemy squadrons and pinnacle celestial bosses scaled for `4×4` Bulkhead EHP and calibrated Specialized Chassis builds.
-   - Maw ↔ Eternal Light loop: push *The Eternal Light* for `iLvl 91+` Sky Warden / Specialized Chassis gear & pinnacle chase drops, then dive deeper into *The Final Maw* (via Drop-Winch checkpoints) to farm exponential Abyssal Shards for higher Refit ranks and Charybdis boss caches.
-2. **Un-Tabled Chase Gear Pillars (`BACKLOG.md` §3)**
-   - **1-Slot Build-Defining Keystone Relics**: Reworked from 3 flat slots to 1 high-impact build-defining keystone slot scaling cleanly with Area Level.
-   - **Mechanical Legendaries (`mythic`)**: Bespoke mechanical twists on Legendary modifiers and signature firing mechanics on Legendary chassis (never raw stat bloat).
+### Shipped Deliverables & Verified Metrics
+1. **Twin Endgame Spire Ladder (`L-1..L-10` × Solar Crowns `I–V`, Area Lv 91–140)**
+   - Unlocks after breaching Maw `M-10` Void Inversion + unlocking **Celestial Compass** (plus 1-click Dev Unlock in Settings); players alternate between **The Final Maw** (Abyssal Shards, `3×4`/`4×4` Bulkhead, Specialized Chassis) and **The Eternal Light** (`iLvl 91–140` drops, Keystone Relics, Solar Seals).
+   - **5 Solar Crown Ascension Ranks (`Crown I–V`)** escalate enemy resilience, cadence, and Solar Seal yields (`1.0× → 1.55× → 2.35× → 3.5× → 5.2×`), unlocking the next Crown upon defeating **Arch-Seraph Solarius (Crown of Dawn)** on `L-10`. Standard weapon slot caps stay strictly invariant (`9` max; `10` for Ten-Bore).
+2. **Celestial Squadron & Solo Pinnacle Boss — Arch-Seraph Solarius (`eternalLightCelestials.ts`, `solariusBoss.ts`, `hazardsSystem.ts`)**
+   - 3 mechanically distinct, non-splitting Celestial mobs with painted 1930s gouache sprites: **Choir-Hawk Ragdoll** (`light_seraph_ragdoll`, delayed velocity-led Prism Tripwires), **Bastion British Shorthair** (`light_bastion_shorthair`, rotating frontal Solar Shield + wall-ricochet Sun-Discs), and **Oracle Birman** (`light_oracle_birman`, expanding 52° Notched Halo-Mines + braking/curving Solar Sickles) — **`23/23 mob-audit --strict-uniqueness PASS`**, `0` overlap pairs, `6/6` Acts pass anti-strafe gate.
+   - **Arch-Seraph Solarius** (`boss_solarius_light`, solo 0-add boss on `L-5` Aspect I & `L-10` Crown of Dawn + Direct Boss Sandbox Row 5): **Refracted Prism Relay Pylons**, **Choir Pendulum Curtains**, and **Notched Halo-Mines + Wall-Ricochet Sun-Discs** — **`41/41 boss-audit PASS`**, `0` safe spots, `0` shared specials across all 7 bosses.
+3. **1-Slot Build-Defining Keystone Relics & Solar Seals Awakening (`defenseCatalog.ts`, `defenseCompiler.ts`, `RelicRackPanel.tsx`, `KeystoneRelicForgePanel.tsx`)**
+   - Un-tabled Defensive Relics exclusively into Eternal Light endgame (`BOSS_RELIC_DROP_CHANCE = 0` in Acts 1–4 / Endless Dark) with **`RELIC_SLOT_COUNT = 1`** and **13 Endgame Keystones** (11 reworked build-around originals + **Solar Astrolabe** & **Cathedral Refractor**).
+   - Added **Solar Seals** currency, **Rank 1–5 Awakening** (Rank 3 Secondary Keystone Twist, Rank 4 2nd Celestial Imprint slot + lockable rerolls at `95`/`190` Seals, Rank 5 `1.25×` Solar Apex), Relic Lock & Salvage to Solar Seals, and verified `< 100%` defense cap safety at Rank 5 + `4×4` iLvl 140 Bulkhead (`ARM=86%`, `EVA=67%`, **53/53 balance assertions PASS**).
+4. **Unified Player Guidance & Hangar Low Wave-Clear Callouts (`farmingAdvisor.ts`, `OrdnanceChainBench.tsx`, `SettingsModal.tsx`)**
+   - Added persisted `playerGuidanceEnabled` toggle in Settings gating both Campaign/Post-Defeat farming recommendations and Hangar low wave-clear coaching (`>= 3` filled slots & `swarmDps < singleTargetDps * 1.15`, with Barnaby Mechanic chatter & inline **"Hide Tips"** silence control).
 
 ---
 
-## Deferred / Opportunistic Backlog
-- **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Revisit if Session 9's itemization rework leaves multi-block dual-projectile chains underused.
-- **Progressive Endless Dark Stratum Backdrops & Remaining T2 Secondary Mobs** (`BACKLOG.md` §6–§7): Opportunistic art polish passes.
-- **Pinnacle Boss Rush Mode**: Reuse Session 11's Direct Boss Runner to offer a token-gated multi-boss gauntlet once Maw/Eternal Light stabilize.
+## Deferred / Next Candidates (Session 12C+)
+- **Mechanical Legendaries (`mythic`)** (`BACKLOG.md` §3): Bespoke mechanical twists on Legendary modifiers and signature firing mechanics on Legendary weapon chassis (explicitly deferred from 12B to keep chase loops crisp).
+- **Ordnance Flow / Manifold Modules**: Additional late-game chain manipulation primitives once Twin Endgame telemetry matures.
+- **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Revisit if multi-block dual-projectile chains remain underused.
+- **Pinnacle Boss Rush Mode**: Reuse Direct Boss Sandbox to offer a token-gated multi-boss gauntlet (Act 1–4 → Nyx → Charybdis → Solarius).

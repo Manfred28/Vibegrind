@@ -9,6 +9,7 @@ import type {
   CompiledMawBonuses,
   CraftOrbId,
   DefensiveRelicItem,
+  EternalLightCrown,
   HudSnapshot,
   ModuleItem,
   PowerCubeItem,
@@ -50,102 +51,41 @@ export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
 export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
 
 /**
- * Barnaby's fuselage core hitbox radius on the 70px biplane sprite.
- * Paired with the rotated wing capsule below so bullets & hazards striking the
- * painted biplane wings register cleanly instead of phasing through.
+ * Barnaby's core hitbox radius (fuselage + inner wing roots on the 70px sprite).
+ * Leaves only outer canvas wingtips & scarf as a fair graze margin.
  */
 export const PLAYER_HITBOX_RADIUS = 12.0;
-export const PLAYER_WING_HALF_SPAN = 23.0;
-export const PLAYER_WING_RADIUS = 7.0;
-export const PLAYER_WING_FORWARD_OFFSET = 2.5;
+export const PLAYER_WING_FORWARD_OFFSET = 3.0;
+export const PLAYER_WING_HALF_SPAN = 14.0;
+export const PLAYER_WING_RADIUS = 5.5;
 
 /**
- * Returns the world-space endpoints of Barnaby's rotated biplane wing capsule.
- */
-export function getPlayerWingEndpoints(p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>): {
-  lx: number;
-  ly: number;
-  rx: number;
-  ry: number;
-} {
-  const angle = p.aimAngle + (p.bank ?? 0) * 0.12;
-  const fwdX = Math.cos(angle);
-  const fwdY = Math.sin(angle);
-  // Perpendicular wing axis
-  const wingX = -fwdY;
-  const wingY = fwdX;
-  const bankSquash = 1 - Math.abs(p.bank ?? 0) * 0.11;
-  const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
-  const cx = p.x + fwdX * PLAYER_WING_FORWARD_OFFSET;
-  const cy = p.y + fwdY * PLAYER_WING_FORWARD_OFFSET;
-  return {
-    lx: cx - wingX * halfSpan,
-    ly: cy - wingY * halfSpan,
-    rx: cx + wingX * halfSpan,
-    ry: cy + wingY * halfSpan,
-  };
-}
-
-/**
- * Signed distance from world point (x, y) to Barnaby's composite biplane hitbox
- * (fuselage circle union rotated wing capsule). A circle of radius `r` hits Barnaby
- * iff `distToPlayerHitbox(p, x, y) <= r`.
+ * Signed/clamped distance from world point `(tx, ty)` to Barnaby's composite
+ * fuselage circle + rotated biplane wing capsule hitbox (0 when inside).
  */
 export function distToPlayerHitbox(
-  p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>,
-  x: number,
-  y: number
+  p: { x: number; y: number; aimAngle?: number; bank?: number },
+  tx: number,
+  ty: number
 ): number {
-  const fuselageDist = Math.hypot(x - p.x, y - p.y) - PLAYER_HITBOX_RADIUS;
+  const dx = tx - p.x;
+  const dy = ty - p.y;
+  const fuselageDist = Math.hypot(dx, dy) - PLAYER_HITBOX_RADIUS;
 
-  const { lx, ly, rx, ry } = getPlayerWingEndpoints(p);
-  const abx = rx - lx;
-  const aby = ry - ly;
-  const abLenSq = abx * abx + aby * aby;
-  let t = 0.5;
-  if (abLenSq > 0.0001) {
-    t = Math.max(0, Math.min(1, ((x - lx) * abx + (y - ly) * aby) / abLenSq));
-  }
-  const closestX = lx + abx * t;
-  const closestY = ly + aby * t;
-  const wingDist = Math.hypot(x - closestX, y - closestY) - PLAYER_WING_RADIUS;
+  const bank = p.bank ?? 0;
+  const rot = (p.aimAngle ?? -Math.PI / 2) + bank * 0.12;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const localX = dx * cos + dy * sin;
+  const localY = -dx * sin + dy * cos;
 
-  return Math.min(fuselageDist, wingDist);
-}
+  const bankSquash = 1 - Math.abs(bank) * 0.11;
+  const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
+  const clampedY = Math.max(-halfSpan, Math.min(halfSpan, localY));
+  const wingDist =
+    Math.hypot(localX - PLAYER_WING_FORWARD_OFFSET, localY - clampedY) - PLAYER_WING_RADIUS;
 
-/**
- * Checks whether a thick line segment (e.g. a boss sweeping beam) intersects
- * Barnaby's fuselage core or either wing.
- */
-export function segmentHitsPlayerHitbox(
-  p: Pick<PlayerState, 'x' | 'y' | 'aimAngle' | 'bank'>,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  halfWidth: number
-): boolean {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  const pointToSegDist = (px: number, py: number): number => {
-    const t = lenSq > 0.0001 ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq)) : 0;
-    const cx = x1 + dx * t;
-    const cy = y1 + dy * t;
-    return Math.hypot(px - cx, py - cy);
-  };
-
-  if (pointToSegDist(p.x, p.y) <= halfWidth + PLAYER_HITBOX_RADIUS) {
-    return true;
-  }
-  const { lx, ly, rx, ry } = getPlayerWingEndpoints(p);
-  const wingHitR = halfWidth + PLAYER_WING_RADIUS;
-  if (pointToSegDist(lx, ly) <= wingHitR || pointToSegDist(rx, ry) <= wingHitR) {
-    return true;
-  }
-  const mx = (lx + rx) * 0.5;
-  const my = (ly + ry) * 0.5;
-  return pointToSegDist(mx, my) <= wingHitR;
+  return Math.max(0, Math.min(fuselageDist, wingDist));
 }
 
 /**
@@ -173,6 +113,10 @@ export const ENEMY_BULLET_RADII: Record<EnemyBulletStyle, number> = {
   giant_yarn_ball: 168,
   gold_coin: 7.4,
   bullion_bar: 8.0,
+  solar_disc: 8.2,
+  solar_sickle: 7.4,
+  prism_lance: 6.6,
+  solar_orb: 7.6,
 };
 
 /** Global enemy projectile velocity tuning (+15% crisper bullet tempo across all foes). */
@@ -467,10 +411,18 @@ export interface EnemyBullet {
   piercesPlayer: boolean;
   /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
   hasHitPlayer: boolean;
-  /** Cooldown preventing repeated Propwash Chaff clear rolls on the same bullet across frames/volleys. */
-  chaffImmuneTimer: number;
   /** Enemy archetype that fired this projectile (for per-enemy telemetry attribution). */
   ownerKind?: EnemyKind;
+  /** Optional single arena-wall ricochet count (Bastion Shorthair & Solarius Sun-Discs). */
+  bouncesRemaining: number;
+  /** Optional mid-lane brake & sharp curve kinematics (Oracle Birman Solar Sickles). */
+  sickleBrakeAt: number;
+  sickleAccelSpeed: number;
+  sickleCurveRad: number;
+  sickleAge: number;
+  sickleCurved: boolean;
+  /** Single-roll chaff immunity window so failed chaff clears cannot re-roll immediately. */
+  chaffImmuneTimer: number;
 }
 
 export type EnemyKind =
@@ -493,14 +445,18 @@ export type EnemyKind =
   | 'eldritch_ocular'
   | 'void_mite'
   | 'void_locust'
+  | 'light_seraph_ragdoll'
+  | 'light_bastion_shorthair'
+  | 'light_oracle_birman'
   | 'treasure_cat'
   | 'boss_zeppelin'
   | 'boss_arachne'
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king'
-  | 'boss_maw_leviathan';
+  | 'boss_maw_leviathan'
+  | 'boss_solarius_light'
+  | 'boss_vault_king';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -690,6 +646,65 @@ export interface MawJawRailHazard {
   accuracy: number;
 }
 
+/** Choir-Hawk Ragdoll & Solarius signature hazard: Delayed Prism Tripwire Lattice between paired brass pylons. */
+export interface PrismTripwireHazard {
+  ownerEnemyId: number;
+  ownerKind?: EnemyKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  halfWidth: number;
+  age: number;
+  telegraphSec: number;
+  activeSec: number;
+  damage: number;
+  accuracy: number;
+  isBoss?: boolean;
+  firedSound?: boolean;
+}
+
+/** Oracle Birman & Solarius signature hazard: Expanding Notched Halo-Mine with a walkable angular breach gap. */
+export interface HaloMineHazard {
+  ownerEnemyId: number;
+  ownerKind?: EnemyKind;
+  x: number;
+  y: number;
+  age: number;
+  telegraphSec: number;
+  currentRadius: number;
+  maxRadius: number;
+  expandSpeed: number;
+  ringThickness: number;
+  /** Center angle of the walkable safe breach gap in radians. */
+  gapAngle: number;
+  /** Half-angle width of the safe breach gap (radians, e.g. ~0.45-0.58 rad). */
+  gapHalfAngle: number;
+  damage: number;
+  accuracy: number;
+  isBoss?: boolean;
+  hasHitPlayer?: boolean;
+  chimePlayed?: boolean;
+}
+
+/** Arch-Seraph Solarius signature hazard: Stationary Stained-Glass Prism Relay casting telegraphed refracted rays. */
+export interface PrismPylonHazard {
+  ownerEnemyId: number;
+  x: number;
+  y: number;
+  /** Locked ray direction in radians. */
+  aimAngle: number;
+  age: number;
+  telegraphSec: number;
+  duration: number;
+  halfWidth?: number;
+  damage: number;
+  accuracy: number;
+  fired?: boolean;
+  firedSound?: boolean;
+  isBoss?: boolean;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -831,10 +846,20 @@ export interface EnemyUnit {
   swarmRibbonIndex?: number;
   swarmWrapCount?: number;
   swarmDir?: 1 | -1;
+  /** Bastion British Shorthair rotating frontal Solar Shield arc (rad). */
+  bastionShieldAngle?: number;
+  bastionShieldHalfArc?: number;
   /** Visual-only animation timers (zero simulation/balance impact). */
   recoilTimer?: number;
   spawnAnimTimer?: number;
   phaseShiftTimer?: number;
+  /** Bastion British Shorthair rotating frontal Solar Shield Arc. */
+  shieldArcAngle?: number;
+  shieldArcHalf?: number;
+  /** Arch-Seraph Solarius Crown & Aspect state. */
+  solariusCrown?: EternalLightCrown;
+  solariusAspect?: 1 | 2;
+  solariusPendulumDir?: 1 | -1;
 }
 
 export interface VolatileBlastHazard {
@@ -863,7 +888,7 @@ export interface LootDrop {
   vy: number;
   age: number;
   maxAge: number;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant' | 'shard';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant' | 'shard' | 'seal';
   rarity: Rarity;
   itemLevel?: number;
   label: string;
@@ -873,6 +898,7 @@ export interface LootDrop {
   relic?: DefensiveRelicItem;
   craftOrbId?: CraftOrbId;
   shardAmount?: number;
+  sealAmount?: number;
 }
 
 export type ParticleShape =
@@ -976,6 +1002,14 @@ export interface PlayerState {
   stillnessRatio: number;
   aimTargetX: number;
   aimTargetY: number;
+  // Session 12B: Keystone Relic & Awakened Rank 3 runtime trackers
+  solarAstrolabeHoldSec: number;
+  solarAstrolabePulseCd: number;
+  cathedralRefractorCd: number;
+  ironcladBraceTimer: number;
+  trenchDampenTimer: number;
+  clockworkBossHits: number;
+  dreadnoughtUsedLowPlate: boolean;
 }
 
 export interface ViewportMetrics {
@@ -992,7 +1026,8 @@ export type CollectedLootPayload =
   | { kind: 'relic'; relic: DefensiveRelicItem }
   | { kind: 'orb'; craftOrbId: CraftOrbId }
   | { kind: 'warrant' }
-  | { kind: 'shard'; amount: number };
+  | { kind: 'shard'; amount: number }
+  | { kind: 'seal'; amount: number };
 
 export type EngineActBossKind =
   | 'boss_zeppelin'
@@ -1000,8 +1035,9 @@ export type EngineActBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king'
-  | 'boss_maw_leviathan';
+  | 'boss_maw_leviathan'
+  | 'boss_solarius_light'
+  | 'boss_vault_king';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -1111,7 +1147,6 @@ export interface EngineWorldState {
   awaitingBazaarWaveAdvance: boolean;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
-  activeStageAlreadyCleared: boolean;
   swarmWarnings: SwarmEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
@@ -1123,6 +1158,9 @@ export interface EngineWorldState {
   sanctuaryZones: SanctuaryZoneHazard[];
   mawLanterns: MawLanternHazard[];
   mawJawRails: MawJawRailHazard[];
+  prismTripwires: PrismTripwireHazard[];
+  haloMines: HaloMineHazard[];
+  prismPylons: PrismPylonHazard[];
   nextHookId: number;
   /** Global ICD throttling Noita on-hit/on-kill triggers against fragile swarm packs (Depth 21+). */
   swarmTriggerIcd: number;
@@ -1142,6 +1180,7 @@ export interface EngineWorldState {
   scriptedTutorialDropSpawned: boolean;
   scriptedDefenseDropSpawned: boolean;
   scriptedAct3ArmorMobSpawned: boolean;
+  activeStageAlreadyCleared: boolean;
 
   // Stage-level telemetry (shared by in-game logger & headless bot)
   stageElapsedSec: number;
@@ -1202,6 +1241,17 @@ export interface EngineWorldState {
   mawFirstM10ClearTriggered: boolean;
   mawPriorBestDepth: number;
   mawPriorVoidBreach: boolean;
+
+  // The Eternal Light Spire runtime state
+  isEternalLightRun: boolean;
+  lightCrown: EternalLightCrown;
+  lightStageIndex: number;
+  lightSealsRunTotal: number;
+  lightFirstClearBonusSeals: number;
+  lightRelicsDroppedRun: number;
+  lightFirstClearForStage: boolean;
+  lightPriorHighestCrown: EternalLightCrown;
+  lightSolariusAspect?: 1 | 2;
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
@@ -1510,8 +1560,14 @@ export function createInitialWorldState(): EngineWorldState {
       waveAge: 0,
       piercesPlayer: false,
       hasHitPlayer: false,
-      chaffImmuneTimer: 0,
       ownerKind: undefined,
+      bouncesRemaining: 0,
+      sickleBrakeAt: 0,
+      sickleAccelSpeed: 0,
+      sickleCurveRad: 0,
+      sickleAge: 0,
+      sickleCurved: false,
+      chaffImmuneTimer: 0,
     });
   }
 
@@ -1589,6 +1645,13 @@ export function createInitialWorldState(): EngineWorldState {
       stillnessRatio: 0,
       aimTargetX: WORLD_W * 0.5,
       aimTargetY: WORLD_H * 0.35,
+      solarAstrolabeHoldSec: 0,
+      solarAstrolabePulseCd: 0,
+      cathedralRefractorCd: 0,
+      ironcladBraceTimer: 0,
+      trenchDampenTimer: 0,
+      clockworkBossHits: 0,
+      dreadnoughtUsedLowPlate: false,
     },
     castPlan: null,
     defenseProfile,
@@ -1639,7 +1702,6 @@ export function createInitialWorldState(): EngineWorldState {
     awaitingBazaarWaveAdvance: false,
     baronSeenInActs: [],
     baronDryStagesInAct: {},
-    activeStageAlreadyCleared: false,
     swarmWarnings: [],
     flakZones: [],
     flakCooldown: 0,
@@ -1651,6 +1713,9 @@ export function createInitialWorldState(): EngineWorldState {
     sanctuaryZones: [],
     mawLanterns: [],
     mawJawRails: [],
+    prismTripwires: [],
+    haloMines: [],
+    prismPylons: [],
     nextHookId: 1,
     swarmTriggerIcd: 0,
     swarmPackRemaining: {},
@@ -1667,6 +1732,7 @@ export function createInitialWorldState(): EngineWorldState {
     scriptedTutorialDropSpawned: false,
     scriptedDefenseDropSpawned: false,
     scriptedAct3ArmorMobSpawned: false,
+    activeStageAlreadyCleared: false,
     stageElapsedSec: 0,
     stageCombatElapsedSec: 0,
     stageDamageDealt: 0,
@@ -1719,6 +1785,15 @@ export function createInitialWorldState(): EngineWorldState {
     mawFirstM10ClearTriggered: false,
     mawPriorBestDepth: 0,
     mawPriorVoidBreach: false,
+    isEternalLightRun: false,
+    lightCrown: 1,
+    lightStageIndex: 1,
+    lightSealsRunTotal: 0,
+    lightFirstClearBonusSeals: 0,
+    lightRelicsDroppedRun: 0,
+    lightFirstClearForStage: false,
+    lightPriorHighestCrown: 1,
+    lightSolariusAspect: undefined,
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
@@ -1858,7 +1933,13 @@ export function spawnEnemyBullet(
   splitSpec?: { style: EnemyBulletStyle; count: number; speed: number },
   waveSpec?: { amp: number; freq: number; phase?: number },
   piercesPlayer = false,
-  ownerKind?: EnemyKind
+  ownerKind?: EnemyKind,
+  celestialSpec?: {
+    bouncesRemaining?: number;
+    sickleBrakeAt?: number;
+    sickleAccelSpeed?: number;
+    sickleCurveRad?: number;
+  }
 ): void {
   const overcharged =
     world.activeBounty?.contract.mutatorId === 'overcharged_munitions';
@@ -1896,8 +1977,14 @@ export function spawnEnemyBullet(
       b.waveAge = 0;
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
-      b.chaffImmuneTimer = 0;
       b.ownerKind = resolvedOwner;
+      b.bouncesRemaining = celestialSpec?.bouncesRemaining ?? 0;
+      b.sickleBrakeAt = celestialSpec?.sickleBrakeAt ?? 0;
+      b.sickleAccelSpeed = celestialSpec?.sickleAccelSpeed ?? 0;
+      b.sickleCurveRad = celestialSpec?.sickleCurveRad ?? 0;
+      b.sickleAge = 0;
+      b.sickleCurved = false;
+      b.chaffImmuneTimer = 0;
       world.activeEnemyBulletCount += 1;
       return;
     }

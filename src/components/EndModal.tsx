@@ -1,11 +1,12 @@
-import { Compass, Layers, Map, Pause, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, Compass, Crown, Layers, Map, Pause, RotateCcw, Sparkles, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_1795805155837.jpg';
 import { StageConfig } from '../game/campaign';
-import { MAW_CHARYBDIS_PORTRAIT_URL } from '../game/mawUpgrades';
+import { getEternalLightCrownMeta } from '../game/eternalLight';
 import { RunStats, VisualSettings } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
+import { SolarSealIcon } from './SolarSealIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 if (typeof window !== 'undefined') {
@@ -14,7 +15,7 @@ if (typeof window !== 'undefined') {
 }
 
 interface EndModalProps {
-  mode?: 'paused' | 'maw_debrief';
+  mode?: 'paused' | 'maw_debrief' | 'light_debrief';
   stage: StageConfig;
   stats: RunStats;
   visualSettings: VisualSettings;
@@ -26,12 +27,14 @@ interface EndModalProps {
   onToggleMusicMute: () => void;
   radioChatterEnabled: boolean;
   onToggleRadioChatter: () => void;
-  showExtraDetails?: boolean;
-  onToggleExtraDetails?: () => void;
   onResume: () => void;
   onReturnMap: () => void;
   onReturnTitle: () => void;
   onOpenMawConsole?: () => void;
+  onLaunchNextLightStage?: () => void;
+  nextLightStageLabel?: string;
+  onRetryLightStage?: () => void;
+  onOpenHangarFromDebrief?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
   isBountyRun?: boolean;
@@ -53,12 +56,14 @@ export function EndModal({
   onToggleMusicMute,
   radioChatterEnabled,
   onToggleRadioChatter,
-  showExtraDetails = false,
-  onToggleExtraDetails,
   onResume,
   onReturnMap,
   onReturnTitle,
   onOpenMawConsole,
+  onLaunchNextLightStage,
+  nextLightStageLabel,
+  onRetryLightStage,
+  onOpenHangarFromDebrief,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
   isBountyRun = false,
@@ -87,29 +92,16 @@ export function EndModal({
         <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A111B] border-2 border-teal-400/55 p-6 shadow-2xl shadow-black/85 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              {maw.bossesDefeated > 0 ? (
-                <div className="w-14 h-14 rounded-xl overflow-hidden border border-[#D4A048]/65 bg-[#0E222B] shrink-0 shadow-md">
-                  <img
-                    src={MAW_CHARYBDIS_PORTRAIT_URL}
-                    alt="Leviathan-Cat Charybdis"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              ) : (
-                <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
-                  <AbyssalShardIcon className="w-7 h-7" />
-                </div>
-              )}
+              <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
+                <AbyssalShardIcon className="w-7 h-7" />
+              </div>
               <div>
                 <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
                   The Final Maw · Descent Debrief
                 </div>
                 <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
-                  {isExtracted ? 'Descent Complete' : 'Downed in the Abyss'}
+                  {isExtracted ? 'Extracted Safely' : 'Downed in the Abyss'}
                 </h2>
-                <p className="text-xs text-[#9BB0C4] mt-0.5">
-                  All Shards &amp; boss drops collected are kept permanently.
-                </p>
               </div>
             </div>
             {maw.newBestDepth && (
@@ -124,8 +116,8 @@ export function EndModal({
             <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/75 text-xs text-[#FDE68A] flex items-start gap-2.5">
               <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
               <div className="leading-snug">
-                <strong className="text-[#FFFBEB]">Void Inversion Breached (M-10)!</strong>{' '}
-                The Celestial Compass is now unlocked in the Refit Ledger.
+                <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10)!</strong>{' '}
+                The Celestial Compass is now unlocked in the Abyssal Refit Ledger — priming your gate into The Eternal Light.
               </div>
             </div>
           )}
@@ -140,7 +132,7 @@ export function EndModal({
               </div>
             </div>
             <div>
-              <div className="text-[10.5px] text-[#8DA2B8]">Shards Kept</div>
+              <div className="text-[10.5px] text-[#8DA2B8]">Shards Banked</div>
               <div className="text-base font-bold text-teal-300">
                 +{maw.shardsEarned.toLocaleString()}
               </div>
@@ -208,6 +200,171 @@ export function EndModal({
     );
   }
 
+  if (mode === 'light_debrief' && stats.lightOutcome) {
+    const light = stats.lightOutcome;
+    const unlockedCrownMeta = light.nextCrownUnlocked
+      ? getEternalLightCrownMeta(light.nextCrownUnlocked)
+      : null;
+
+    return (
+      <div
+        className="fixed inset-0 z-30 flex items-center justify-center bg-[#060509]/86 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="The Eternal Light Sortie Debrief"
+      >
+        <div className="w-full max-w-[580px] max-h-[90vh] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#1B150E] via-[#13100C] to-[#0C0F18] border-2 border-[#F5C563]/65 p-6 shadow-2xl shadow-black/85 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-xl bg-[#271C0B] border border-[#F5C563]/65 flex items-center justify-center shrink-0">
+                <SolarSealIcon className="w-7 h-7" />
+              </div>
+              <div>
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5C563]">
+                  The Eternal Light · Crown {light.crownRoman} · L-{light.stageNum} (Lv {light.areaLevel})
+                </div>
+                <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
+                  {light.cleared
+                    ? light.isSolarius
+                      ? 'Arch-Seraph Solarius Defeated'
+                      : 'Radiant Spire Tier Cleared'
+                    : 'Driven Back from the Spire'}
+                </h2>
+              </div>
+            </div>
+            {light.firstClearBonusSeals > 0 && light.cleared && (
+              <span className="font-mono-tabular text-[11px] font-bold uppercase text-[#FDE68A] inline-flex items-center gap-1 shrink-0">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>1st Clear</span>
+              </span>
+            )}
+          </div>
+
+          {unlockedCrownMeta && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#221A0B] border border-[#FDE047]/70 text-xs text-[#FEF3C7] flex items-start gap-2.5">
+              <Crown className="w-4 h-4 text-[#FDE047] shrink-0 mt-0.5" />
+              <div className="leading-snug">
+                <strong className="text-[#FFFBEB]">
+                  Solar Crown {unlockedCrownMeta.roman} Unlocked — {unlockedCrownMeta.title}!
+                </strong>{' '}
+                Area Lv {unlockedCrownMeta.minLevel}–{unlockedCrownMeta.maxLevel} ·{' '}
+                <span className="font-mono-tabular font-semibold text-[#FDE047]">
+                  {unlockedCrownMeta.sealMult}× Solar Seals
+                </span>{' '}
+                and boosted Keystone Relic &amp; Sky Warden drops.
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-3 py-3.5 border-y border-[#3B2E1B] font-mono-tabular">
+            <div>
+              <div className="text-[10.5px] text-[#B8A586]">Solar Seals Banked</div>
+              <div className="text-base font-bold text-[#FDE047] inline-flex items-center gap-1">
+                <SolarSealIcon className="w-4 h-4 shrink-0" />
+                <span>+{light.sealsEarned.toLocaleString()}</span>
+              </div>
+              {light.firstClearBonusSeals > 0 && (
+                <div className="text-[10px] text-amber-200/85">
+                  incl. +{light.firstClearBonusSeals.toLocaleString()} 1st clear
+                </div>
+              )}
+            </div>
+            <div>
+              <div className="text-[10.5px] text-[#B8A586]">Ascent Tier</div>
+              <div className="text-base font-bold text-[#FAF2E2]">
+                L-{light.stageNum} · Crown {light.crownRoman}
+              </div>
+              <div className="text-[10px] text-[#A8977D]">
+                Wave {stats.waveReached}/{stage.totalWaves}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10.5px] text-[#B8A586]">Damage Dealt</div>
+              <div className="text-base font-bold text-[#F5B041]">
+                {damageDealt.toLocaleString()}
+              </div>
+              <div className="text-[10px] text-rose-300/90">
+                {totalTaken.toLocaleString()} taken · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 text-xs font-mono-tabular text-[#CFC2AC]">
+            <div>
+              <span className="text-[#8E7F69]">Flight Time: </span>
+              <strong>{durationSec.toFixed(1)}s</strong>
+            </div>
+            <div>
+              <span className="text-[#8E7F69]">Hostiles: </span>
+              <strong>{stats.kills.toLocaleString()}</strong>
+            </div>
+            <div>
+              <span className="text-[#8E7F69]">Loot Scooped: </span>
+              <strong>{stats.lootCollected}</strong>
+            </div>
+          </div>
+
+          {light.relicDrops.length > 0 && (
+            <div className="rounded-xl bg-[#1D160B] border border-[#F5C563]/45 px-3.5 py-2.5 space-y-1">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#FDE047]">
+                Keystone Relics Secured ({light.relicDrops.length})
+              </div>
+              <div className="text-xs text-[#FAF2E2] space-y-0.5">
+                {light.relicDrops.map((drop, idx) => (
+                  <div key={`${drop.label}-${idx}`} className="font-semibold">
+                    · {drop.label} (iLv {drop.itemLevel})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+            {onOpenHangarFromDebrief && (
+              <button
+                type="button"
+                onClick={onOpenHangarFromDebrief}
+                className="wh-btn-steel min-h-[42px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Wrench className="w-4 h-4 text-[#F5C563]" />
+                <span>Hangar &amp; Forge</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onReturnMap}
+              className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Map className="w-4 h-4" />
+              <span>Return to Spire</span>
+            </button>
+            {light.cleared && onLaunchNextLightStage ? (
+              <button
+                type="button"
+                onClick={onLaunchNextLightStage}
+                className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>{nextLightStageLabel ?? 'Next Spire Stage'}</span>
+                <ArrowRight className="w-4 h-4 text-[#231405]" />
+              </button>
+            ) : (
+              onRetryLightStage && (
+                <button
+                  type="button"
+                  onClick={onRetryLightStage}
+                  className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-4 h-4 text-[#231405]" />
+                  <span>Retry L-{light.stageNum}</span>
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/82 p-4"
@@ -260,11 +417,9 @@ export function EndModal({
             <div className="text-sm font-mono-tabular font-semibold text-rose-300">
               {totalTaken.toLocaleString()}
             </div>
-            {showExtraDetails && (
-              <div className="text-[10px] font-mono-tabular text-[#64748B]">
-                {hullTaken}H · {shieldTaken} Shield · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
-              </div>
-            )}
+            <div className="text-[10px] font-mono-tabular text-[#64748B]">
+              {hullTaken}H · {shieldTaken}ES · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
+            </div>
           </div>
         </div>
 
@@ -373,39 +528,6 @@ export function EndModal({
               />
             </button>
           </div>
-
-          {onToggleExtraDetails && (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#F4EFE6]">
-                  Extra Stat Details
-                </div>
-                <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
-                  Show exact DPS, volley math &amp; detailed combat readouts
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showExtraDetails}
-                aria-label="Toggle extra stat details"
-                onClick={onToggleExtraDetails}
-                className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
-                  showExtraDetails
-                    ? 'bg-emerald-500/35 border-emerald-400/80'
-                    : 'bg-[#1D2432] border-[#384357]'
-                }`}
-              >
-                <span
-                  className={`inline-block w-4 h-4 rounded-full transition-transform ${
-                    showExtraDetails
-                      ? 'translate-x-5 bg-emerald-300'
-                      : 'translate-x-1 bg-[#9AA5B8]'
-                  }`}
-                />
-              </button>
-            </div>
-          )}
 
           <VisualClarityControls
             settings={visualSettings}

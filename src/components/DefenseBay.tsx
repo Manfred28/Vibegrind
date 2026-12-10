@@ -14,6 +14,7 @@ import {
 import { DefenseCargoPanel } from './defense/DefenseCargoPanel';
 import { DefenseStatsStrip } from './defense/DefenseStatsStrip';
 import { PowerCubeMatrix } from './defense/PowerCubeMatrix';
+import { RelicRackPanel } from './defense/RelicRackPanel';
 
 function buildCubeInspectLine(
   cube: PowerCubeItem,
@@ -42,6 +43,8 @@ interface DefenseBayProps {
   cubeCargo: PowerCubeItem[];
   equippedRelics: Array<DefensiveRelicItem | null>;
   relicCargo: DefensiveRelicItem[];
+  solarSeals?: number;
+  eternalLightUnlocked?: boolean;
   profile: CompiledDefenseProfile;
   onAssignCubeCell: (cellIndex: number, cubeId: string) => void;
   onSwapCubeCells: (fromIndex: number, toIndex: number) => void;
@@ -52,6 +55,9 @@ interface DefenseBayProps {
   onAssignRelicSlot: (slotIndex: number, relicId: string) => void;
   onUnequipRelicSlot: (slotIndex: number) => void;
   onQuickEquipRelic: (relicId: string) => void;
+  onToggleRelicLock?: (relicId: string) => void;
+  onSalvageRelicForSeals?: (relicId: string) => void;
+  onOpenForgeForRelic?: (relicId: string) => void;
   showDefenseTutorial?: boolean;
   onTutorialStepChange?: (hasSelectedCube: boolean) => void;
   showExtraDetails?: boolean;
@@ -62,6 +68,10 @@ export function DefenseBay({
   areaLevel,
   grid,
   cubeCargo,
+  equippedRelics,
+  relicCargo,
+  solarSeals = 0,
+  eternalLightUnlocked = false,
   profile,
   onAssignCubeCell,
   onSwapCubeCells,
@@ -69,6 +79,11 @@ export function DefenseBay({
   onQuickEquipCube,
   onToggleCubeLock,
   onScrapCube,
+  onAssignRelicSlot,
+  onUnequipRelicSlot,
+  onToggleRelicLock,
+  onSalvageRelicForSeals,
+  onOpenForgeForRelic,
   showDefenseTutorial = false,
   onTutorialStepChange,
   showExtraDetails = false,
@@ -277,6 +292,26 @@ export function DefenseBay({
           />
         }
       />
+
+      {/* 1-SLOT KEYSTONE RELIC SOCKET & VAULT (ENDGAME) */}
+      {(eternalLightUnlocked ||
+        equippedRelics.some(Boolean) ||
+        relicCargo.length > 0 ||
+        solarSeals > 0) && (
+        <RelicRackPanel
+          readOnly={readOnly}
+          equippedRelics={equippedRelics}
+          relicCargo={relicCargo}
+          solarSeals={solarSeals}
+          profile={profile}
+          onAssignRelicSlot={onAssignRelicSlot}
+          onUnequipRelicSlot={onUnequipRelicSlot}
+          onToggleRelicLock={onToggleRelicLock}
+          onSalvageRelicForSeals={onSalvageRelicForSeals}
+          onOpenForgeForRelic={onOpenForgeForRelic}
+          onHoverLine={setHoveredLine}
+        />
+      )}
 
       {/* STENCILED WOODEN SUPPLY CRATES FOR SPARE POWER CUBES */}
       <DefenseCargoPanel

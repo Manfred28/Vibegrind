@@ -32,9 +32,12 @@ import {
 import {
   renderBossBeams,
   renderEnemyHooks,
+  renderHaloMines,
   renderLavaFissures,
   renderMawJawRails,
   renderMawLanterns,
+  renderPrismPylons,
+  renderPrismTripwires,
   renderRuneSeals,
   renderSanctuaryZones,
   renderVolatileBlasts,
@@ -105,6 +108,9 @@ export function renderGameWorld(
   renderSanctuaryZones(ctx, world);
   renderMawLanterns(ctx, world);
   renderMawJawRails(ctx, world);
+  renderHaloMines(ctx, world);
+  renderPrismTripwires(ctx, world);
+  renderPrismPylons(ctx, world);
   renderVolatileBlasts(ctx, world);
   renderWebSlowZones(ctx, world);
   renderVortexZones(ctx, world);

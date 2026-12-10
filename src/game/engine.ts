@@ -19,14 +19,20 @@ import {
 import { rollRandomCraftOrb } from './craftOrbs';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
+  CATHEDRAL_REFRACTOR_COOLDOWN_SEC,
+  CATHEDRAL_REFRACTOR_WAVE_RADIUS,
   computeArmorMitigation,
   computeEvadeChance,
   computeShieldAndHullHit,
+  CORE_MANTLE_AWAKENED_BLAST_RADIUS,
   CORE_MANTLE_BLAST_RADIUS,
   CORE_MANTLE_COOLDOWN_SEC,
   getScaledEnemyAttack,
   HEAVY_HIT_RAW_THRESHOLD,
+  SILK_SCARF_AWAKENED_COOLDOWN_SEC,
   SILK_SCARF_COOLDOWN_SEC,
+  SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC,
+  SOLAR_ASTROLABE_PULSE_RADIUS,
   SOUL_SHARD_KILL_ICD_SEC,
   stepEvasionEntropy,
 } from './defenseCompiler';
@@ -36,9 +42,12 @@ import {
   updateBossBeams,
   updateEnemyBullets,
   updateEnemyHooks,
+  updateHaloMines,
   updateLavaFissures,
   updateMawJawRails,
   updateMawLanterns,
+  updatePrismPylons,
+  updatePrismTripwires,
   updateRuneSeals,
   updateSanctuaryZones,
   updateVolatileBlasts,
@@ -51,8 +60,14 @@ import {
   spawnPhysicalLoot,
   spawnScriptedDefenseCubes,
   spawnScriptedTutorialModule,
+  spawnSolarSealDrop,
   updateLootDrops,
 } from './engine/lootSystem';
+import {
+  getEternalLightCrownMeta,
+  getEternalLightMobSealDrop,
+  getEternalLightStageSealReward,
+} from './eternalLight';
 import {
   buildRunStats,
   buildStageTelemetryRecord,
@@ -115,6 +130,7 @@ import {
   CastPlan,
   CompiledDefenseProfile,
   CompiledMawBonuses,
+  EternalLightCrown,
   RelicId,
   RunStats,
   VisualSettings,
@@ -347,6 +363,13 @@ export class WinghoundEngine {
         priorBestDepth: number;
         priorVoidBreach: boolean;
       };
+      lightRun?: {
+        stageNum: number;
+        crown: EternalLightCrown;
+        isFirstClear: boolean;
+        priorHighestCrown: EternalLightCrown;
+        solariusAspect?: 1 | 2;
+      };
     }
   ): void {
     const w = this.world;
@@ -407,6 +430,13 @@ export class WinghoundEngine {
     p.stillnessRatio = 0;
     p.aimTargetX = WORLD_W * 0.5;
     p.aimTargetY = WORLD_H * 0.35;
+    p.solarAstrolabeHoldSec = 0;
+    p.solarAstrolabePulseCd = 0;
+    p.cathedralRefractorCd = 0;
+    p.ironcladBraceTimer = 0;
+    p.trenchDampenTimer = 0;
+    p.clockworkBossHits = 0;
+    p.dreadnoughtUsedLowPlate = false;
     w.autoAimTargetId = -1;
 
     const initialWave = options?.startAtFinaleWave ? stage.totalWaves : 1;
@@ -432,6 +462,9 @@ export class WinghoundEngine {
     w.bossBeams = [];
     w.mawLanterns = [];
     w.mawJawRails = [];
+    w.prismTripwires = [];
+    w.haloMines = [];
+    w.prismPylons = [];
     w.swarmTriggerIcd = 0;
     w.swarmPackRemaining = {};
     w.nextSwarmPackId = 1;
@@ -520,6 +553,29 @@ export class WinghoundEngine {
     w.mawOrbsDroppedRun = 0;
     w.mawFirstM10ClearTriggered = false;
 
+    // The Eternal Light Spire runtime state
+    if (stage.isEternalLight || options?.lightRun) {
+      w.isEternalLightRun = true;
+      w.lightCrown = options?.lightRun?.crown ?? stage.lightCrown ?? 1;
+      w.lightStageIndex = options?.lightRun?.stageNum ?? stage.lightStageIndex ?? 1;
+      w.lightFirstClearForStage = Boolean(options?.lightRun?.isFirstClear);
+      w.lightPriorHighestCrown = options?.lightRun?.priorHighestCrown ?? w.lightCrown;
+      w.lightSolariusAspect =
+        options?.lightRun?.solariusAspect ??
+        stage.solariusAspect ??
+        (w.lightStageIndex === 5 ? 1 : w.lightStageIndex === 10 ? 2 : undefined);
+    } else {
+      w.isEternalLightRun = false;
+      w.lightCrown = 1;
+      w.lightStageIndex = 1;
+      w.lightFirstClearForStage = false;
+      w.lightPriorHighestCrown = 1;
+      w.lightSolariusAspect = undefined;
+    }
+    w.lightSealsRunTotal = 0;
+    w.lightFirstClearBonusSeals = 0;
+    w.lightRelicsDroppedRun = 0;
+
     w.waveClearGraceSec = 2.0;
     w.score = 0;
     w.kills = 0;
@@ -585,6 +641,32 @@ export class WinghoundEngine {
       w.mawShardsRunTotal += banked;
       w.mawShardsCurrentDepth += banked;
       this.callbacks.onLootCollected({ kind: 'shard', amount: banked });
+    }
+    return banked;
+  }
+
+  private bankFloorSeals(stageCleared = false): number {
+    const w = this.world;
+    let banked = 0;
+    for (let i = w.lootDrops.length - 1; i >= 0; i -= 1) {
+      const drop = w.lootDrops[i];
+      if (drop.kind === 'seal') {
+        banked += Math.max(1, Math.round(drop.sealAmount ?? 1));
+        w.lootDrops.splice(i, 1);
+      }
+    }
+    if (stageCleared && w.isEternalLightRun && !w.isSandboxRun) {
+      const stageBonus = getEternalLightStageSealReward(
+        w.lightStageIndex,
+        w.lightCrown,
+        w.lightFirstClearForStage
+      );
+      banked += stageBonus.totalSeals;
+      w.lightFirstClearBonusSeals = stageBonus.firstClearBonus;
+    }
+    if (banked > 0) {
+      w.lightSealsRunTotal += banked;
+      this.callbacks.onLootCollected({ kind: 'seal', amount: banked });
     }
     return banked;
   }
@@ -680,6 +762,9 @@ export class WinghoundEngine {
       if (w.isFinalMawRun && !w.isSandboxRun) {
         this.resolveMawBossLootWindowEnd();
         return;
+      }
+      if (w.isEternalLightRun && !w.isSandboxRun) {
+        this.bankFloorSeals(true);
       }
       w.bossLootWindowSec = 0;
       w.victoryEmittedForBoss = true;
@@ -890,6 +975,9 @@ export class WinghoundEngine {
     w.sanctuaryZones = [];
     w.mawLanterns = [];
     w.mawJawRails = [];
+    w.prismTripwires = [];
+    w.haloMines = [];
+    w.prismPylons = [];
     w.activeHooks = [];
     w.volatileBlasts = [];
     w.modifierClearCrateAwarded = false;
@@ -1036,10 +1124,11 @@ export class WinghoundEngine {
       return;
     }
 
-    // Active Bounties replace random Sky Events with their single permanent mutator
-    const modifier = bounty
-      ? null
-      : rollWaveModifier(
+    // Active Bounties & Eternal Light replace random Sky Events (pure celestial choreography in Eternal Light)
+    const modifier =
+      bounty || stage.isEternalLight
+        ? null
+        : rollWaveModifier(
           waveNum,
           w.lastWaveModifierId,
           w.campaignModifierCount,
@@ -1228,6 +1317,9 @@ export class WinghoundEngine {
     w.sanctuaryZones = [];
     w.mawLanterns = [];
     w.mawJawRails = [];
+    w.prismTripwires = [];
+    w.haloMines = [];
+    w.prismPylons = [];
     w.runeSeals = [];
     w.lavaFissures = [];
     w.webSlowZones = [];
@@ -1362,10 +1454,14 @@ export class WinghoundEngine {
       handler.getBaseDropChance(isElite, isMiniboss) * modDropMult * densityScale
     );
 
-    // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
-    // Deep Endless Dark (D-15+, Lv 55+) brief Entry Ward (75% DR) prevents instant spawn-deletion before opening volleys
+    // Deep Endless Dark (D-15+, Lv 55+) & Eternal Light brief Entry Ward (75% DR) prevents instant spawn-deletion before opening volleys
     const isDarkWardEligible =
-      Boolean(w.activeStage?.isEndlessDark || w.activeBounty || w.isFinalMawRun) &&
+      Boolean(
+        w.activeStage?.isEndlessDark ||
+          w.activeStage?.isEternalLight ||
+          w.activeBounty ||
+          w.isFinalMawRun
+      ) &&
       hpLevel >= 55 &&
       (handler.isBoss || isMiniboss || isElite);
     const spawnWardSec = isDarkWardEligible
@@ -1429,6 +1525,11 @@ export class WinghoundEngine {
       recoilTimer: 0,
       spawnAnimTimer: 0.32,
       phaseShiftTimer: 0,
+      solariusCrown: kind === 'boss_solarius_light' ? w.lightCrown : undefined,
+      solariusAspect:
+        kind === 'boss_solarius_light'
+          ? (w.lightSolariusAspect ?? (w.lightStageIndex === 5 ? 1 : 2))
+          : undefined,
     });
 
     const spawned = w.enemies[w.enemies.length - 1];
@@ -1503,6 +1604,9 @@ export class WinghoundEngine {
     updateSanctuaryZones(w, dt, this.damagePlayerBound);
     updateMawLanterns(w, dt);
     updateMawJawRails(w, dt);
+    updatePrismTripwires(w, dt, this.damagePlayerBound);
+    updateHaloMines(w, dt, this.damagePlayerBound);
+    updatePrismPylons(w, dt, this.damagePlayerBound);
     updateVolatileBlasts(w, dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
@@ -1520,6 +1624,9 @@ export class WinghoundEngine {
         if (w.isFinalMawRun && !w.isSandboxRun) {
           this.resolveMawBossLootWindowEnd();
         } else {
+          if (w.isEternalLightRun && !w.isSandboxRun) {
+            this.bankFloorSeals(true);
+          }
           w.victoryEmittedForBoss = true;
           this.paused = true;
           this.callbacks.onVictoryReady(this.getRunStats(true));
@@ -1610,7 +1717,23 @@ export class WinghoundEngine {
     p.propAngle += dt * 42;
     p.scarfPhase += dt * (11 + currentSpeed * 0.03);
 
-    if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    if (p.invulnTimer > 0) {
+      p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      // Brass Aegis Fuse Rank 3 Twist (Capacitor Reset): restore 35% Max ES when safe pulse completes
+      if (
+        p.invulnTimer === 0 &&
+        p.dreadnoughtUsedLowPlate &&
+        w.defenseProfile.aegisFuseAwakened &&
+        p.maxShield > 0
+      ) {
+        p.dreadnoughtUsedLowPlate = false;
+        const esRestore = Math.round(p.maxShield * 0.35);
+        p.shield = Math.min(p.maxShield, p.shield + esRestore);
+        p.esDelayTimer = 0;
+        spawnExplosionParticles(w, p.x, p.y, '#38BDF8', 10);
+        spawnFloatingText(w, p.x, p.y - 24, `+${esRestore} ES RESET`, '#7DD3FC', 1.05);
+      }
+    }
     if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt);
     if (p.recoilTimer > 0) p.recoilTimer = Math.max(0, p.recoilTimer - dt);
     if (p.shieldFlash > 0) p.shieldFlash = Math.max(0, p.shieldFlash - dt);
@@ -1629,6 +1752,54 @@ export class WinghoundEngine {
     if (p.siphonThrottleTimer > 0) {
       p.siphonThrottleTimer = Math.max(0, p.siphonThrottleTimer - dt);
     }
+    if (p.solarAstrolabePulseCd > 0) {
+      p.solarAstrolabePulseCd = Math.max(0, p.solarAstrolabePulseCd - dt);
+    }
+    if (p.cathedralRefractorCd > 0) {
+      p.cathedralRefractorCd = Math.max(0, p.cathedralRefractorCd - dt);
+    }
+    if (p.ironcladBraceTimer > 0) {
+      p.ironcladBraceTimer = Math.max(0, p.ironcladBraceTimer - dt);
+    }
+    if (p.trenchDampenTimer > 0) {
+      p.trenchDampenTimer = Math.max(0, p.trenchDampenTimer - dt);
+    }
+
+    // Solar Astrolabe Rank 3 Twist (Solar Counter-Pulse): releasing Focus after 0.6s fires a piercing 190px pulse (5s ICD)
+    if (w.defenseProfile.solarAstrolabeAwakened) {
+      if (focus) {
+        p.solarAstrolabeHoldSec += dt;
+      } else {
+        if (p.solarAstrolabeHoldSec >= 0.6 && p.solarAstrolabePulseCd <= 0) {
+          p.solarAstrolabePulseCd = SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC;
+          clearEnemyBulletsNear(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS);
+          spawnBlastRing(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS, '#FEF08A', true);
+          spawnExplosionParticles(w, p.x, p.y, '#FDE047', 14);
+          spawnFloatingText(w, p.x, p.y - 26, 'SOLAR PULSE!', '#FEF08A', 1.12);
+          soundEngine.playPrismLock();
+          const pulseDmg = Math.max(
+            24,
+            Math.round((w.castPlan?.blocks[0]?.damage ?? 36) * 3.0)
+          );
+          const radSq = SOLAR_ASTROLABE_PULSE_RADIUS * SOLAR_ASTROLABE_PULSE_RADIUS;
+          for (let ei = w.enemies.length - 1; ei >= 0; ei -= 1) {
+            const foe = w.enemies[ei];
+            if (foe.hp <= 0 || (foe.invulnTimer ?? 0) > 0) continue;
+            const dx = foe.x - p.x;
+            const dy = foe.y - p.y;
+            if (dx * dx + dy * dy <= radSq) {
+              foe.hp = Math.max(0, foe.hp - pulseDmg);
+              foe.hitFlash = 0.1;
+              w.stageDamageDealt += pulseDmg;
+              if (foe.hp <= 0) {
+                this.handleEnemyDeath(foe);
+              }
+            }
+          }
+        }
+        p.solarAstrolabeHoldSec = 0;
+      }
+    }
 
     // Energy Shield recharge delay & regeneration
     if (p.maxShield > 0 && p.shield < p.maxShield) {
@@ -1642,9 +1813,14 @@ export class WinghoundEngine {
       }
     }
 
-    // Passive Hull regeneration (Pure Hull Veins & Dreadnought Rivets)
-    if (w.defenseProfile.hullRegenPerSec > 0 && p.hp < p.maxHp && p.hp > 0) {
-      p.hp = Math.min(p.maxHp, p.hp + w.defenseProfile.hullRegenPerSec * dt);
+    // Passive Hull regeneration (Pure Hull Veins & Dreadnought Rivets + Rank 3 Iron Hull Plate)
+    const lowHullBonusRegen =
+      w.defenseProfile.dreadnoughtAwakened && p.hp < p.maxHp * 0.65
+        ? p.maxHp * 0.016
+        : 0;
+    const totalHullRegen = w.defenseProfile.hullRegenPerSec + lowHullBonusRegen;
+    if (totalHullRegen > 0 && p.hp < p.maxHp && p.hp > 0) {
+      p.hp = Math.min(p.maxHp, p.hp + totalHullRegen * dt);
     }
 
     // Subtle propeller exhaust puffs
@@ -1675,7 +1851,10 @@ export class WinghoundEngine {
         p.castBlockCursor = nextCursor;
         const anchorSpeedScale =
           1 + (block.anchorAttackSpeedBonus ?? 0) * p.stillnessRatio;
-        const effectiveInterval = block.castInterval / anchorSpeedScale;
+        const ghostwingCadenceMult =
+          w.defenseProfile.ghostwingAwakened && p.ghostwingBoostTimer > 0 ? 1.1 : 1;
+        const effectiveInterval =
+          block.castInterval / (anchorSpeedScale * ghostwingCadenceMult);
         p.fireTimer = Math.max(
           0.06,
           effectiveInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
@@ -1881,6 +2060,9 @@ export class WinghoundEngine {
           this.emitHudSnapshot();
         } else {
           // Safeguard if finale cleared without triggering loot window
+          if (w.isEternalLightRun && !w.isSandboxRun) {
+            this.bankFloorSeals(true);
+          }
           w.victoryEmittedForBoss = true;
           this.paused = true;
           this.callbacks.onVictoryReady(this.getRunStats(true));
@@ -2053,36 +2235,39 @@ export class WinghoundEngine {
     w.kills += 1;
     w.score += e.scoreValue;
 
-    // Clockwork Siphon relic: 25% chance on kill to restore 3% Max ES (min 3) + 1 Hull HP (0.35s throttle)
+    // Clockwork Siphon relic: 28% chance on kill to restore 4% Max ES + 2% Max Hull (0.35s throttle)
     if (
       w.defenseProfile.hasClockworkSiphon &&
       w.player.siphonThrottleTimer <= 0 &&
-      Math.random() < 0.25
+      Math.random() < 0.28
     ) {
       w.player.siphonThrottleTimer = 0.35;
+      const pot = Math.min(1.45, w.defenseProfile.activeRelicPotencyMult || 1);
       if (w.player.maxShield > 0 && w.player.shield < w.player.maxShield) {
-        const esGain = Math.max(3, Math.round(w.player.maxShield * 0.03));
+        const esGain = Math.max(3, Math.round(w.player.maxShield * 0.04 * pot));
         w.player.shield = Math.min(w.player.maxShield, w.player.shield + esGain);
       }
       if (w.player.hp < w.player.maxHp) {
-        w.player.hp = Math.min(w.player.maxHp, w.player.hp + 1);
+        const hpGain = Math.max(2, Math.round(w.player.maxHp * 0.02 * pot));
+        w.player.hp = Math.min(w.player.maxHp, w.player.hp + hpGain);
       }
       spawnExplosionParticles(w, w.player.x, w.player.y, '#38BDF8', 5);
     }
 
-    // Crimson Soul-Shard relic: 20% chance on kill to restore 4% Hull & 4% ES (0.8s ICD)
+    // Crimson Soul-Shard relic: 22% chance on kill to restore 4% Hull & 4% ES (0.8s ICD)
     if (
       w.defenseProfile.hasCrimsonSoulShard &&
       w.player.soulShardCooldown <= 0 &&
-      Math.random() < 0.2
+      Math.random() < 0.22
     ) {
       w.player.soulShardCooldown = SOUL_SHARD_KILL_ICD_SEC;
+      const pot = Math.min(1.45, w.defenseProfile.activeRelicPotencyMult || 1);
       if (w.player.hp < w.player.maxHp) {
-        const hpGain = Math.max(2, Math.round(w.player.maxHp * 0.04));
+        const hpGain = Math.max(2, Math.round(w.player.maxHp * 0.04 * pot));
         w.player.hp = Math.min(w.player.maxHp, w.player.hp + hpGain);
       }
       if (w.player.maxShield > 0 && w.player.shield < w.player.maxShield) {
-        const esGain = Math.max(3, Math.round(w.player.maxShield * 0.04));
+        const esGain = Math.max(3, Math.round(w.player.maxShield * 0.04 * pot));
         w.player.shield = Math.min(w.player.maxShield, w.player.shield + esGain);
       }
       spawnExplosionParticles(w, w.player.x, w.player.y, '#F43F5E', 6);
@@ -2137,6 +2322,45 @@ export class WinghoundEngine {
 
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
       return;
+    }
+
+    // Eternal Light Spire: drop physical Solar Seals on kills + Miniboss Keystone Relic / chase gear showcase
+    if (w.isEternalLightRun && !w.isSandboxRun) {
+      const sealTier = handler.isBoss
+        ? 'boss'
+        : e.isMiniboss
+          ? 'miniboss'
+          : e.isElite
+            ? 'elite'
+            : 'regular';
+      const sealAmt = getEternalLightMobSealDrop(w.lightCrown, sealTier);
+      if (sealAmt > 0) {
+        spawnSolarSealDrop(w, e.x + 12, e.y + 8, sealAmt);
+      }
+      if (e.isMiniboss && !handler.isBoss) {
+        const crownMeta = getEternalLightCrownMeta(w.lightCrown);
+        const bias = w.activeStage?.dropBias ?? 'boss';
+        const areaLv = w.activeStage?.areaLevel ?? e.level;
+        for (let r = 0; r < 2; r += 1) {
+          const dk = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
+          spawnPhysicalLoot(
+            w,
+            e.x + (r === 0 ? -34 : 34),
+            e.y + 12,
+            dk,
+            areaLv,
+            'boss',
+            'ace',
+            0.2 + crownMeta.wardenBoost
+          );
+        }
+        if (Math.random() < crownMeta.minibossRelicChance) {
+          spawnPhysicalLoot(w, e.x, e.y - 18, 'relic', areaLv, 'boss', 'mythic', 0.25);
+          w.lightRelicsDroppedRun += 1;
+        }
+        w.bossLootWindowSec = 3.5;
+        return;
+      }
     }
 
     // Final Maw non-boss kills: zero regular gear clutter — pure glowing Abyssal Shard crystals!
@@ -2279,7 +2503,7 @@ export class WinghoundEngine {
     const w = this.world;
     const p = w.player;
     if (w.defenseProfile.hasGhostwingBurst) {
-      p.ghostwingBoostTimer = 1.6;
+      p.ghostwingBoostTimer = w.defenseProfile.ghostwingAwakened ? 2.5 : 1.6;
     }
     if (w.defenseProfile.hasAetherDynamo && p.maxShield > 0) {
       p.esDelayTimer = 0;
@@ -2296,17 +2520,30 @@ export class WinghoundEngine {
     const w = this.world;
     const p = w.player;
     const prof = w.defenseProfile;
-    const effectiveRawDamage = w.isFinalMawRun
+    let effectiveRawDamage = w.isFinalMawRun
       ? Math.max(1, Math.round(rawDamage * MAW_TAUNT_TIERS[w.mawTauntTier].enemyAtkMult))
       : rawDamage;
 
-    // [1] Ace's Silk Scarf Auto-Evade (25s cooldown)
+    // [1] Ace's Silk Scarf Auto-Evade (22s CD, or 16s + 120px clear at Rank 3 Ace's Riposte)
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
       w.stageEvades += 1;
-      p.scarfCooldown = SILK_SCARF_COOLDOWN_SEC;
+      p.scarfCooldown = prof.silkScarfAwakened
+        ? SILK_SCARF_AWAKENED_COOLDOWN_SEC
+        : SILK_SCARF_COOLDOWN_SEC;
       p.evadeRingTimer = 0.42;
+      if (prof.silkScarfAwakened) {
+        clearEnemyBulletsNear(w, p.x, p.y, 120);
+        spawnBlastRing(w, p.x, p.y, 120, '#34D399', true);
+      }
       soundEngine.playEvade();
-      spawnFloatingText(w, p.x, p.y - 22, 'SCARF EVADE', '#34D399', 1.05);
+      spawnFloatingText(
+        w,
+        p.x,
+        p.y - 22,
+        prof.silkScarfAwakened ? 'RIPOSTE EVADE!' : 'SCARF EVADE',
+        '#34D399',
+        1.05
+      );
       spawnExplosionParticles(w, p.x, p.y, '#34D399', 10);
       this.handleOnEvadeRelics();
       return;
@@ -2332,18 +2569,68 @@ export class WinghoundEngine {
       }
     }
 
+    const isHeavyIncoming =
+      isHeavy || isBoss || effectiveRawDamage >= HEAVY_HIT_RAW_THRESHOLD;
+
+    // Conditional Keystone Relic DR reductions (all strictly capped & non-invulnerable)
+    let conditionalDr = 0;
+    if (prof.hasSolarAstrolabe && p.focusActive && prof.solarAstrolabeFocusDr > 0) {
+      conditionalDr += prof.solarAstrolabeFocusDr;
+    }
+    if (prof.ironcladAwakened && p.ironcladBraceTimer > 0) {
+      conditionalDr += 0.1;
+    }
+    if (prof.dreadnoughtAwakened && p.hp < p.maxHp * 0.65) {
+      conditionalDr += 0.1;
+    }
+    if (prof.trenchCoatAwakened && !isHeavyIncoming && p.trenchDampenTimer > 0) {
+      conditionalDr += 0.12;
+    }
+    if (conditionalDr > 0) {
+      effectiveRawDamage = Math.max(
+        1,
+        Math.round(effectiveRawDamage * (1 - Math.min(0.45, conditionalDr)))
+      );
+    }
+
     w.stageHitsTaken += 1;
     w.stageDamageTakenRaw += effectiveRawDamage;
 
-    // [2.5] Obsidian Core Mantle Safeguard: Heavy landed hit releases 140px slag wave (16s CD)
-    if (
-      prof.hasCoreMantle &&
-      p.coreMantleCooldown <= 0 &&
-      (isHeavy || isBoss || effectiveRawDamage >= HEAVY_HIT_RAW_THRESHOLD)
-    ) {
+    // [2.4] Ironclad Bulwark Rank 3 Twist (Bastion Brace): heavy hit clears 135px bullets & braces -10% dmg for 3s (14s CD)
+    if (prof.ironcladAwakened && isHeavyIncoming && p.coreMantleCooldown <= 0) {
+      p.coreMantleCooldown = 14;
+      p.ironcladBraceTimer = 3.0;
+      clearEnemyBulletsNear(w, p.x, p.y, 135);
+      spawnBlastRing(w, p.x, p.y, 135, '#F59E0B', true);
+      spawnFloatingText(w, p.x, p.y - 26, 'BASTION BRACE!', '#FDE68A', 1.1);
+    }
+
+    // [2.45] Trench Coat Baffle Rank 3 Twist (Flak Dampener): heavy hits trigger 2.5s light-volley dampening
+    if (prof.trenchCoatAwakened && isHeavyIncoming) {
+      p.trenchDampenTimer = 2.5;
+    }
+
+    // [2.5] Obsidian Core Mantle Safeguard: Heavy landed hit releases 140px (185px + Scorched at R3) slag wave (16s CD)
+    if (prof.hasCoreMantle && p.coreMantleCooldown <= 0 && isHeavyIncoming) {
+      const blastR = prof.coreMantleAwakened
+        ? CORE_MANTLE_AWAKENED_BLAST_RADIUS
+        : CORE_MANTLE_BLAST_RADIUS;
       p.coreMantleCooldown = CORE_MANTLE_COOLDOWN_SEC;
-      clearEnemyBulletsNear(w, p.x, p.y, CORE_MANTLE_BLAST_RADIUS);
-      spawnBlastRing(w, p.x, p.y, CORE_MANTLE_BLAST_RADIUS, '#F97316', true);
+      clearEnemyBulletsNear(w, p.x, p.y, blastR);
+      if (prof.coreMantleAwakened) {
+        const radSq = blastR * blastR;
+        for (let ei = 0; ei < w.enemies.length; ei += 1) {
+          const foe = w.enemies[ei];
+          if (foe.hp <= 0) continue;
+          const dx = foe.x - p.x;
+          const dy = foe.y - p.y;
+          if (dx * dx + dy * dy <= radSq) {
+            foe.scorchedTimer = Math.max(foe.scorchedTimer, 4.0);
+            foe.scorchedBonus = Math.max(foe.scorchedBonus, 0.15);
+          }
+        }
+      }
+      spawnBlastRing(w, p.x, p.y, blastR, '#F97316', true);
       spawnExplosionParticles(w, p.x, p.y, '#FB923C', 14);
       spawnFloatingText(w, p.x, p.y - 26, 'CORE MANTLE!', '#FB923C', 1.15);
       soundEngine.playLavaBurst();
@@ -2365,10 +2652,27 @@ export class WinghoundEngine {
       soundEngine.playShieldAbsorb(hit.shieldBroke);
       spawnExplosionParticles(w, p.x, p.y, '#38BDF8', hit.shieldBroke ? 16 : 9);
 
-      // Brass Aegis Fuse: block all overflow damage on shield break + 1.0s safety pulse (14s CD)
+      // Cathedral Refractor Rank 3 Twist (Refracted Aegis): on Shield break, 160px bullet-clear wave & -1.2s ES Delay (14s CD)
+      if (
+        hit.shieldBroke &&
+        prof.cathedralRefractorAwakened &&
+        p.cathedralRefractorCd <= 0
+      ) {
+        p.cathedralRefractorCd = CATHEDRAL_REFRACTOR_COOLDOWN_SEC;
+        p.esDelayTimer = Math.max(0.4, p.esDelayTimer - 1.2);
+        clearEnemyBulletsNear(w, p.x, p.y, CATHEDRAL_REFRACTOR_WAVE_RADIUS);
+        spawnBlastRing(w, p.x, p.y, CATHEDRAL_REFRACTOR_WAVE_RADIUS, '#FEF08A', true);
+        spawnFloatingText(w, p.x, p.y - 26, 'REFRACTED AEGIS!', '#FEF08A', 1.12);
+        soundEngine.playPrismLock();
+      }
+
+      // Brass Aegis Fuse: block all overflow damage on shield break + 1.1s safety pulse (14s CD)
       if (hit.shieldBroke && prof.hasAegisFuse && p.aegisCooldown <= 0) {
         p.aegisCooldown = AEGIS_FUSE_COOLDOWN_SEC;
-        p.invulnTimer = 1.0;
+        p.invulnTimer = 1.1;
+        if (prof.aegisFuseAwakened) {
+          p.dreadnoughtUsedLowPlate = true;
+        }
         w.shakeMagnitude = 7;
         clearEnemyBulletsNear(w, p.x, p.y, 130);
         spawnFloatingText(w, p.x, p.y - 24, 'AEGIS FUSE!', '#38BDF8', 1.15);
@@ -2416,6 +2720,9 @@ export class WinghoundEngine {
       if (w.isFinalMawRun && !w.isSandboxRun) {
         this.bankFloorShards();
       }
+      if (w.isEternalLightRun && !w.isSandboxRun) {
+        this.bankFloorSeals(false);
+      }
       this.running = false;
       this.paused = true;
       this.emitHudSnapshot();
@@ -2435,6 +2742,11 @@ export class WinghoundEngine {
     if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
     if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
     if (e.kind === 'boss_maw_leviathan') return 'Leviathan-Cat Charybdis';
+    if (e.kind === 'boss_solarius_light') {
+      return e.solariusAspect === 1
+        ? 'Arch-Seraph Solarius · Solar Herald'
+        : 'Arch-Seraph Solarius · Crown of Dawn';
+    }
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }
 
@@ -2510,6 +2822,14 @@ export class WinghoundEngine {
       scarfCooldownSec: Number(p.scarfCooldown.toFixed(1)),
       hasCoreMantle: w.defenseProfile.hasCoreMantle,
       coreMantleCooldownSec: Number(p.coreMantleCooldown.toFixed(1)),
+      hasSolarAstrolabe: w.defenseProfile.hasSolarAstrolabe,
+      solarAstrolabeCooldownSec: Number(p.solarAstrolabePulseCd.toFixed(1)),
+      hasCathedralRefractor: w.defenseProfile.hasCathedralRefractor,
+      cathedralRefractorActive:
+        w.defenseProfile.hasCathedralRefractor &&
+        p.maxShield > 0 &&
+        p.shield / p.maxShield >= 0.6,
+      cathedralRefractorCooldownSec: Number(p.cathedralRefractorCd.toFixed(1)),
       wave: w.wave,
       totalWaves: w.totalStageWaves,
       stageId: stage?.id ?? 'act1-1',
@@ -2583,6 +2903,18 @@ export class WinghoundEngine {
               bossDepthJustCleared: w.awaitingMawBossDecision ? w.mawDepth : undefined,
               voidInversionJustBreached:
                 w.awaitingMawBossDecision && w.mawFirstM10ClearTriggered,
+            }
+          : null,
+      lightInfo:
+        w.isEternalLightRun && !w.isSandboxRun
+          ? {
+              stageNum: w.lightStageIndex,
+              crown: w.lightCrown,
+              crownRoman: getEternalLightCrownMeta(w.lightCrown).roman,
+              areaLevel: stage?.areaLevel ?? waveEnemyLevel,
+              sealsThisRun: w.lightSealsRunTotal,
+              sealMult: getEternalLightCrownMeta(w.lightCrown).sealMult,
+              solariusAspect: w.lightSolariusAspect,
             }
           : null,
     });

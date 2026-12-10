@@ -19,7 +19,9 @@ import {
   buildFinalMawStageConfig,
   type DevBTierKit,
   getEndlessDarkStageConfig,
+  getEternalLightStageConfig,
   getHighestUnlockedDarkStage,
+  getNextStageConfig,
   getStageById,
   getStageConfig,
   isStageUnlocked,
@@ -28,6 +30,10 @@ import {
 import { compileCastPlan } from './game/chainCompiler';
 import { getTotalCraftOrbCount } from './game/craftOrbs';
 import { compileDefenseProfile } from './game/defenseCompiler';
+import {
+  formatEternalLightStageId,
+  getHighestUnlockedLightStage,
+} from './game/eternalLight';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
 import type { BountyVariant, RelicId } from './game/types';
@@ -82,7 +88,6 @@ export default function App() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
-    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
@@ -90,7 +95,8 @@ export default function App() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
-    toggleExtraDetails,
+    togglePlayerGuidance,
+    setPlayerGuidanceEnabled,
   } = useSavedProgress();
 
   const loadout = useSortieLoadout();
@@ -216,20 +222,17 @@ export default function App() {
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,
-    clearedStageIds: loadout.clearedStageIds,
     baronSeenInActs: loadout.baronSeenInActs,
     baronDryStagesInAct: loadout.baronDryStagesInAct,
     seenChatterIds: loadout.seenChatterIds,
     activeBounties: loadout.activeBounties,
     firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
-    freeBountyGranted: loadout.freeBountyGranted,
     highestUnlockedDarkDepth,
     getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
-    markFreeBountyGranted: loadout.markFreeBountyGranted,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -245,6 +248,7 @@ export default function App() {
     recordStageCompletedBaronPity: loadout.recordStageCompletedBaronPity,
     mawProgress: loadout.mawProgress,
     compiledMawBonuses: loadout.compiledMawBonuses,
+    eternalLightProgress: loadout.eternalLightProgress,
     recordMawDepthCleared: loadout.recordMawDepthCleared,
     consumeMawBlueprintPriority: loadout.consumeMawBlueprintPriority,
     getLoadoutTelemetryMeta,
@@ -386,6 +390,49 @@ export default function App() {
     setMawModalOpen(true);
   }, [loadout, run]);
 
+  const handleDevUnlockEternalLight = useCallback(() => {
+    loadout.applyDevUnlockEternalLight();
+    run.dismissSortieDebrief();
+    setRecentDefeat(null);
+    setMawModalOpen(false);
+    loadout.selectStage(formatEternalLightStageId(1, 1));
+  }, [loadout, run]);
+
+  const handleDevGrantAllRelicsAndSeals = useCallback(() => {
+    loadout.grantDevAllRelicsAndSeals();
+  }, [loadout]);
+
+  const handleDevFightSolarius = useCallback(
+    (
+      aspect: 1 | 2,
+      crown: 1 | 3 | 5,
+      useBenchmarkKit: boolean,
+      startPhase: 1 | 2 | 3
+    ) => {
+      const stageNum = aspect === 1 ? 5 : 10;
+      const solariusStage = getEternalLightStageConfig(stageNum, crown);
+      setRecentDefeat(null);
+      setMawModalOpen(false);
+      const overrideLoadout = useBenchmarkKit
+        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(50))
+        : undefined;
+      run.launchStage(solariusStage, {
+        startAtFinaleWave: true,
+        isSandboxRun: true,
+        sandboxStartPhase: startPhase,
+        overrideLoadout,
+      });
+    },
+    [run]
+  );
+
+  const handleEnterEternalLight = useCallback(() => {
+    setMawModalOpen(false);
+    const crown = loadout.eternalLightProgress.selectedCrown;
+    const highest = getHighestUnlockedLightStage(loadout.eternalLightProgress, crown);
+    loadout.selectStage(formatEternalLightStageId(highest, crown));
+  }, [loadout]);
+
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
       setRecentDefeat(null);
@@ -412,6 +459,7 @@ export default function App() {
   );
 
   const mapFarmingRecommendation = useMemo(() => {
+    if (!saved.playerGuidanceEnabled) return null;
     if (run.phase !== 'CAMPAIGN_MAP') return null;
     const stage = run.currentSelectedStage;
     const shouldShowForStage =
@@ -445,6 +493,7 @@ export default function App() {
     recentDefeat,
     run.currentSelectedStage,
     run.phase,
+    saved.playerGuidanceEnabled,
   ]);
 
   const canLaunchSelectedFromPreflight = isStageUnlocked(
@@ -460,8 +509,9 @@ export default function App() {
 
   const showDefenseTutorial =
     !saved.defenseTutorialCompleted &&
-    loadout.cubeCargo.length > 0 &&
-    (tutorialsJustReset || slottedCubeCount < 2);
+    (tutorialsJustReset ||
+      (slottedCubeCount < 2 &&
+        (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0)));
 
   // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
   useEffect(() => {
@@ -529,21 +579,29 @@ export default function App() {
     !saved.armorTutorialCompleted &&
     run.phase === 'PLAYING';
 
-  const hasActiveHudMenuTutorial =
-    run.phase === 'PLAYING' &&
-    !run.hud.boss &&
-    run.hud.bossLootWindowSec <= 0 &&
-    ((showStageOneTutorial &&
-      run.hud.stageId === 'act1-1' &&
-      run.hud.lootCollectedCount > 0) ||
-      showDefenseTutorial ||
-      showBulletVisibilityTip);
-
-  // Cleanly pause combat while any HUD spotlight / briefing tutorial is open, and resume on interaction or skip
+  // Cleanly pause combat while the Armor & Armor Break briefing modal is open, and resume on dismiss
   useEffect(() => {
     if (run.phase !== 'PLAYING') return;
-    run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
-  }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
+    run.setCombatPaused(showArmorTutorial);
+  }, [run.phase, run.setCombatPaused, showArmorTutorial]);
+
+  // First Bounty Free: automatically stamp 1 complimentary Bounty as soon as Endless Dark unlocks
+  useEffect(() => {
+    if (
+      run.phase === 'CAMPAIGN_MAP' &&
+      loadout.clearedStageIds.includes('act4-4') &&
+      !loadout.freeBountyGranted &&
+      loadout.activeBounties.length === 0
+    ) {
+      loadout.grantFreeStarterBounty();
+    }
+  }, [
+    loadout,
+    loadout.activeBounties.length,
+    loadout.clearedStageIds,
+    loadout.freeBountyGranted,
+    run.phase,
+  ]);
 
   const handleResetTutorials = useCallback(() => {
     resetAllTutorials();
@@ -553,7 +611,9 @@ export default function App() {
   }, [resetAllTutorials]);
 
   const showFarmingTip =
-    !saved.farmingTipDismissed && loadout.clearedStageIds.includes('act1-2');
+    saved.playerGuidanceEnabled &&
+    !saved.farmingTipDismissed &&
+    loadout.clearedStageIds.includes('act1-2');
 
   const showOrbTutorial =
     !saved.orbTutorialCompleted && getTotalCraftOrbCount(loadout.craftOrbs) > 0;
@@ -561,10 +621,6 @@ export default function App() {
   const showVoidDecayTutorial =
     !saved.voidDecayTutorialCompleted &&
     Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
-
-  const showBountyShopTutorial =
-    !saved.bountyShopTutorialCompleted &&
-    Boolean(run.bazaarSession?.warrantOffer);
 
   const showBountyTutorial =
     !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
@@ -574,7 +630,7 @@ export default function App() {
   );
 
   return (
-    <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#090E1A]">
+    <main className="relative w-screen h-screen overflow-hidden bg-[#090E1A]">
       {/* Isolated 60fps Canvas Viewport (always mounted so ref & pools stay clean) */}
       <div className="absolute inset-0 touch-none">
         <canvas
@@ -629,13 +685,16 @@ export default function App() {
             castPlan={loadout.castPlan}
             defenseProfile={loadout.defenseProfile}
             cargoCount={loadout.cargo.length}
-            defenseCargoCount={loadout.cubeCargo.length}
+            defenseCargoCount={loadout.cubeCargo.length + loadout.relicCargo.length}
             brassScrip={loadout.brassScrip}
             activeBounties={loadout.activeBounties}
             maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
             finalMawUnlocked={loadout.finalMawUnlocked}
             mawProgress={loadout.mawProgress}
             onOpenFinalMaw={() => setMawModalOpen(true)}
+            eternalLightUnlocked={loadout.eternalLightUnlocked}
+            eternalLightProgress={loadout.eternalLightProgress}
+            onSelectEternalLightCrown={loadout.selectEternalLightCrown}
             onSelectAct={loadout.selectAct}
             onSelectStage={loadout.selectStage}
             onLaunchStage={run.launchStage}
@@ -658,10 +717,13 @@ export default function App() {
               setRecentDefeat(null);
             }}
             onDevUnlockFinalMaw={handleDevUnlockFinalMaw}
+            onDevUnlockEternalLight={handleDevUnlockEternalLight}
+            onDevGrantAllRelicsAndSeals={handleDevGrantAllRelicsAndSeals}
             onDevFightBoss={handleDevFightBoss}
             onDevFightTier2Boss={handleDevFightTier2Boss}
             onDevFightNyx={handleDevFightNyx}
             onDevFightCharybdis={handleDevFightCharybdis}
+            onDevFightSolarius={handleDevFightSolarius}
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
             experimentalOrdnance={saved.experimentalOrdnance}
@@ -696,7 +758,7 @@ export default function App() {
             musicMuted={saved.musicMuted}
             autoAimEnabled={saved.autoAimEnabled}
             radioChatterEnabled={saved.radioChatterEnabled}
-            showExtraDetails={saved.showExtraDetails}
+            playerGuidanceEnabled={saved.playerGuidanceEnabled}
             sortieMode={run.sortieMode}
             visualSettings={visualSettings}
             showBulletVisibilityTip={showBulletVisibilityTip}
@@ -705,7 +767,7 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             onToggleAutoAim={toggleAutoAim}
             onToggleRadioChatter={toggleRadioChatter}
-            onToggleExtraDetails={toggleExtraDetails}
+            onTogglePlayerGuidance={togglePlayerGuidance}
             onChangeSortieMode={run.setSortieMode}
             onToggleProjectileOutlines={toggleProjectileOutlines}
             onChangePlayerOpacity={changePlayerOpacity}
@@ -738,20 +800,21 @@ export default function App() {
           onFinishBossLootEarly={run.finishBossLootEarly}
           showTutorial={showStageOneTutorial}
           onSkipTutorial={markTutorialCompleted}
-          showDefenseTutorial={showDefenseTutorial}
+          showDefenseTutorial={
+            showDefenseTutorial &&
+            (run.hud.stageId === 'act1-2' || loadout.cubeCargo.length > 0)
+          }
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           showArmorTutorial={showArmorTutorial}
           onDismissArmorTutorial={markArmorTutorialCompleted}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-          isPlaying={run.phase === 'PLAYING'}
           activeChatter={run.activeChatter}
           onDismissChatter={run.dismissChatter}
           onSandboxJumpPhase={run.jumpSandboxBossPhase}
           onSandboxRestart={run.restartSandboxBoss}
           onContinueMawDeeper={run.continueMawAfterBoss}
           onExtractFromMaw={run.extractFromMaw}
-          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -778,13 +841,6 @@ export default function App() {
           onBulkScrap={loadout.bulkScrapSpare}
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
-          showExtraDetails={saved.showExtraDetails}
-          showBountyShopTutorial={showBountyShopTutorial}
-          onDismissBountyShopTutorial={markBountyShopTutorialCompleted}
-          onSkipBountyTutorial={() => {
-            markBountyShopTutorialCompleted();
-            markBountyTutorialCompleted();
-          }}
         />
       )}
 
@@ -829,6 +885,14 @@ export default function App() {
           onAssignRelicSlot={loadout.assignRelicSlot}
           onUnequipRelicSlot={loadout.unequipRelicSlot}
           onQuickEquipRelic={loadout.quickEquipRelic}
+          solarSeals={loadout.eternalLightProgress.solarSeals}
+          eternalLightUnlocked={loadout.eternalLightUnlocked}
+          onToggleRelicLock={loadout.toggleRelicLock}
+          onSalvageRelicForSeals={loadout.salvageRelicForSeals}
+          onAwakenRelic={loadout.awakenKeystoneRelic}
+          onEtchRelicImprints={loadout.etchKeystoneRelicImprints}
+          playerGuidanceEnabled={saved.playerGuidanceEnabled}
+          onDisablePlayerGuidance={() => setPlayerGuidanceEnabled(false)}
           onClose={run.closeHangar}
           launchLabel={
             selectedStageHasBounty
@@ -845,7 +909,6 @@ export default function App() {
           showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           craftOrbs={loadout.craftOrbs}
-          forgeUnlocked={loadout.forgeUnlocked}
           showOrbTutorial={showOrbTutorial}
           onDismissOrbTutorial={markOrbTutorialCompleted}
           showVoidDecayTutorial={showVoidDecayTutorial}
@@ -855,7 +918,6 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
-          showExtraDetails={saved.showExtraDetails}
         />
       )}
 
@@ -864,6 +926,8 @@ export default function App() {
         <FinalMawModal
           mawProgress={loadout.mawProgress}
           compiledBonuses={loadout.compiledMawBonuses}
+          eternalLightUnlocked={loadout.eternalLightUnlocked}
+          onEnterEternalLight={handleEnterEternalLight}
           onSelectStartDepth={loadout.selectMawStartDepth}
           onSelectTauntTier={loadout.selectMawTauntTier}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
@@ -894,8 +958,6 @@ export default function App() {
           onToggleMusicMute={toggleMusicMute}
           radioChatterEnabled={saved.radioChatterEnabled}
           onToggleRadioChatter={toggleRadioChatter}
-          showExtraDetails={saved.showExtraDetails}
-          onToggleExtraDetails={toggleExtraDetails}
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
@@ -924,8 +986,6 @@ export default function App() {
             onToggleMusicMute={toggleMusicMute}
             radioChatterEnabled={saved.radioChatterEnabled}
             onToggleRadioChatter={toggleRadioChatter}
-            showExtraDetails={saved.showExtraDetails}
-            onToggleExtraDetails={toggleExtraDetails}
             onResume={run.openCampaignMap}
             onReturnMap={run.openCampaignMap}
             onReturnTitle={run.returnTitle}
@@ -935,6 +995,53 @@ export default function App() {
             }}
           />
         )}
+
+      {/* The Eternal Light Spire Debrief Modal (Victory Clear or Defeat on Spire) */}
+      {(run.phase === 'VICTORY' || run.phase === 'GAME_OVER') &&
+        run.endStats.lightOutcome && (() => {
+          const nextStage = getNextStageConfig(run.activeStage);
+          const canAdvanceNext =
+            run.endStats.lightOutcome.cleared &&
+            nextStage.id !== run.activeStage.id;
+          return (
+            <EndModal
+              mode="light_debrief"
+              stage={run.activeStage}
+              stats={run.endStats}
+              visualSettings={visualSettings}
+              onToggleProjectileOutlines={toggleProjectileOutlines}
+              onChangePlayerOpacity={changePlayerOpacity}
+              autoAimEnabled={saved.autoAimEnabled}
+              onToggleAutoAim={toggleAutoAim}
+              musicMuted={saved.musicMuted}
+              onToggleMusicMute={toggleMusicMute}
+              radioChatterEnabled={saved.radioChatterEnabled}
+              onToggleRadioChatter={toggleRadioChatter}
+              onResume={run.openCampaignMap}
+              onReturnMap={run.openCampaignMap}
+              onReturnTitle={run.returnTitle}
+              nextLightStageLabel={
+                canAdvanceNext ? `Ascend to ${nextStage.code}` : undefined
+              }
+              onLaunchNextLightStage={
+                canAdvanceNext
+                  ? () => {
+                      if (nextStage.lightCrown) {
+                        loadout.selectEternalLightCrown(nextStage.lightCrown);
+                      }
+                      loadout.selectStage(nextStage.id);
+                      run.launchStage(nextStage);
+                    }
+                  : undefined
+              }
+              onRetryLightStage={() => run.launchStage(run.activeStage)}
+              onOpenHangarFromDebrief={() => {
+                run.openCampaignMap();
+                run.openHangarFromMap();
+              }}
+            />
+          );
+        })()}
 
       {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly when returning to Map after Boss Clear */}
       {run.phase === 'CAMPAIGN_MAP' && run.activeChatter && (

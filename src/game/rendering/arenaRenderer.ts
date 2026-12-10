@@ -59,7 +59,9 @@ export function renderSkyArena(
           ? 'rgba(13, 7, 6, 0.30)'
           : biome.style === 'sanctum'
             ? 'rgba(11, 5, 7, 0.32)'
-            : 'rgba(9, 14, 26, 0.32)';
+            : biome.style === 'celestial'
+              ? 'rgba(8, 12, 28, 0.42)'
+              : 'rgba(9, 14, 26, 0.32)';
     ctx.fillStyle = scrimTint;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
@@ -223,6 +225,50 @@ export function renderSkyArena(
     ctx.lineTo(WORLD_W - 48, 492);
     ctx.lineTo(WORLD_W - 86, 476);
     ctx.stroke();
+    ctx.restore();
+  } else if (biome.style === 'celestial') {
+    // Gilded stained-glass cathedral ribs along extreme edges + subtle astrolabe meridian rings (60% calm dark navy playfield)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245, 198, 92, 0.11)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 250, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.arc(
+      WORLD_W * 0.5,
+      WORLD_H * 0.5,
+      142,
+      world.stageElapsedSec * 0.08,
+      world.stageElapsedSec * 0.08 + Math.PI * 2
+    );
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Recessed ivory-gold Gothic cathedral buttresses hugging outer top/bottom edges
+    ctx.fillStyle = 'rgba(12, 18, 38, 0.48)';
+    ctx.strokeStyle = 'rgba(245, 198, 92, 0.24)';
+    ctx.lineWidth = 1.3;
+    const arches = [
+      [115, 0, 74, 28],
+      [430, 0, 68, 20],
+      [850, 0, 68, 20],
+      [1165, 0, 74, 28],
+      [135, WORLD_H, 74, -24],
+      [1145, WORLD_H, 74, -24],
+    ];
+    for (const [cx, cy, w, h] of arches) {
+      ctx.beginPath();
+      ctx.moveTo(cx - w, cy);
+      ctx.lineTo(cx - w * 0.58, cy + h * 0.92);
+      ctx.lineTo(cx, cy + h * 0.45);
+      ctx.lineTo(cx + w * 0.58, cy + h * 0.92);
+      ctx.lineTo(cx + w, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }

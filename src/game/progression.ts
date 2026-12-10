@@ -21,6 +21,9 @@ export type EnemyArchetypeKind =
   | 'void_tuxedo'
   | 'eldritch_mawcat'
   | 'eldritch_ocular'
+  | 'light_seraph_ragdoll'
+  | 'light_bastion_shorthair'
+  | 'light_oracle_birman'
   | 'void_mite'
   | 'void_locust'
   | 'treasure_cat'
@@ -29,8 +32,9 @@ export type EnemyArchetypeKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king'
-  | 'boss_maw_leviathan';
+  | 'boss_maw_leviathan'
+  | 'boss_solarius_light'
+  | 'boss_vault_king';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
 
@@ -71,8 +75,11 @@ export function getActLevelRange(actNumber: number): { min: number; max: number 
 export const ITEM_LEVEL_STEP = 1.028;
 /** Gentler endgame iLvl slope above Lv 40 (+1.6% per iLvl, ~+17.2% per 10 levels) across Endless Dark Lv 41–90. */
 export const ITEM_LEVEL_STEP_ENDLESS = 1.016;
+/** Twin Endgame Eternal Light iLvl slope above Lv 90 (+1.2% per iLvl, ~+12.7% per Crown) across Lv 91–140. */
+export const ITEM_LEVEL_STEP_LIGHT = 1.012;
 export const ENDLESS_DARK_LEVEL_FLOOR = 41;
 export const ENDLESS_DARK_LEVEL_CAP = 90;
+export const ETERNAL_LIGHT_MAX_ILVL = 140;
 
 const ENDLESS_WAVE_LEVEL_OFFSETS = [1, 3, 5, 7, 10] as const;
 
@@ -96,14 +103,22 @@ export function getEnemyLevel(
 /**
  * Flat compounding Item Level multiplier:
  *   - Lv 1–40 (Campaign Acts 1–4): 1.028^(iLvl - 1) (~1.318× per 10 levels) — untouched.
- *   - Lv 41–90 (The Endless Dark): gentler +1.6%/Lv slope (~1.172× per 10 levels) so 50 stages scale cleanly.
+ *   - Lv 41–90 (The Endless Dark): gentler +1.6%/Lv slope (~1.172× per 10 levels) — untouched.
+ *   - Lv 91–140 (The Eternal Light Crowns I–V): smooth +1.2%/Lv endgame slope (~1.127× per Crown).
  */
 export function getItemLevelScale(itemLevel: number): number {
   const lvl = Math.max(1, Math.floor(itemLevel));
   if (lvl <= 40) {
     return Math.pow(ITEM_LEVEL_STEP, lvl - 1);
   }
-  return Math.pow(ITEM_LEVEL_STEP, 39) * Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
+  if (lvl <= 90) {
+    return Math.pow(ITEM_LEVEL_STEP, 39) * Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
+  }
+  return (
+    Math.pow(ITEM_LEVEL_STEP, 39) *
+    Math.pow(ITEM_LEVEL_STEP_ENDLESS, 50) *
+    Math.pow(ITEM_LEVEL_STEP_LIGHT, lvl - 90)
+  );
 }
 
 /**
@@ -152,8 +167,13 @@ export function getWeaponChassisPowerScale(itemLevel: number, rarity: Rarity): n
     return Math.pow(getItemPowerScale(lvl, rarity), 0.34);
   }
   const base40 = Math.pow(getItemPowerScale(40, rarity), 0.34);
-  const edRatio = Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
-  return base40 * Math.pow(edRatio, 0.72);
+  if (lvl <= 90) {
+    const edRatio = Math.pow(ITEM_LEVEL_STEP_ENDLESS, lvl - 40);
+    return base40 * Math.pow(edRatio, 0.72);
+  }
+  const base90 = base40 * Math.pow(Math.pow(ITEM_LEVEL_STEP_ENDLESS, 50), 0.72);
+  const lightRatio = Math.pow(ITEM_LEVEL_STEP_LIGHT, lvl - 90);
+  return base90 * Math.pow(lightRatio, 0.72);
 }
 
 /**
@@ -215,6 +235,9 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   void_tuxedo: 106,
   eldritch_mawcat: 118,
   eldritch_ocular: 102,
+  light_seraph_ragdoll: 92, // Agile celestial prism tripwire skirmisher
+  light_bastion_shorthair: 164, // Armored frontal solar-shield heavy
+  light_oracle_birman: 112, // Mid-lane halo-mine & solar-sickle priestess
   void_mite: 19, // Fragile Depth 21+ swarm diver (~20% standard mob HP)
   void_locust: 21, // Fragile Depth 21+ cross-screen swarm ribbon (~22% standard mob HP)
   treasure_cat: 520, // Gilded Baron slow heavy cargo barge (catch-up Bazaar encounter, debuts Act 2 Lv 11+)
@@ -223,8 +246,9 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_ignis: 2280, // Calibrated for Lv 30 Act 3 finale (~26,180 HP at 3-4)
   boss_purrdition: 2480, // Calibrated for Lv 40 Act 4 finale (~66,130 HP at 4-4)
   boss_nyx_void: 2620, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
-  boss_vault_king: 2560, // Grand Sovereign Bullion (D-45 pinnacle gilded vault boss guarding Nyx Form V)
   boss_maw_leviathan: 2740, // Leviathan-Cat Charybdis (Maw-exclusive apex boss, M-5/10/15/...)
+  boss_solarius_light: 2880, // Arch-Seraph Solarius (Eternal Light Twin Endgame pinnacle boss, L-5 & L-10)
+  boss_vault_king: 2680, // Grand Sovereign Bullion (D-45 / Bounty gilded vault dreadnought)
 };
 
 /** Canonical trigger proc coefficient & global ICD throttling Noita trigger cascades on fragile swarm packs. */
@@ -239,40 +263,64 @@ export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–90 (The Endless Dark): 1.52× per 10 levels (~+4.3%/Lv) so B-Tier clears D-15..D-50 reliably without attrition cliffs while S-tier unupgraded reach stays bounded.
+ *   - Lv 41–90 (The Endless Dark): 1.52× per 10 levels (~+4.3%/Lv) — untouched.
+ *   - Lv 91–140 (The Eternal Light Crowns I–V): 1.44× per Crown (10 levels, ~+3.7%/Lv).
  */
 export function getEnemyHpScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
+  if (lvl <= 90) {
+    return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
+  }
+  return (
+    Math.pow(2.32, 39 / LEVELS_PER_ACT) *
+    Math.pow(1.52, 50 / LEVELS_PER_ACT) *
+    Math.pow(1.44, (lvl - 90) / LEVELS_PER_ACT)
+  );
 }
 
 /**
  * Continuous per-level Damage escalation:
  *   - Lv 1–40: 1.58× per 10 levels (~+4.7%/Lv) — untouched.
- *   - Lv 41–90: gentler 1.21× per 10 levels (~+1.9%/Lv) to stay aligned with Endless Dark cube scaling.
+ *   - Lv 41–90: gentler 1.21× per 10 levels (~+1.9%/Lv) — untouched.
+ *   - Lv 91–140: 1.16× per Crown (10 levels) aligned with Lv 91–140 Cubes, Bulkhead & Awakened Relics.
  */
 export function getEnemyDamageScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
+  if (lvl <= 90) {
+    return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
+  }
+  return (
+    Math.pow(1.58, 39 / LEVELS_PER_ACT) *
+    Math.pow(1.21, 50 / LEVELS_PER_ACT) *
+    Math.pow(1.16, (lvl - 90) / LEVELS_PER_ACT)
+  );
 }
 
 /**
  * Enemy Accuracy scales in lockstep with Enemy Damage:
  *   - Lv 1–40: 1.58× per 10 levels — untouched.
- *   - Lv 41–90: gentler 1.21× per 10 levels.
+ *   - Lv 41–90: gentler 1.21× per 10 levels — untouched.
+ *   - Lv 91–140: 1.16× per Crown.
  */
 export function getEnemyAccuracyScale(enemyLevel: number): number {
   const lvl = Math.max(1, Math.floor(enemyLevel));
   if (lvl <= 40) {
     return Math.pow(1.58, (lvl - 1) / LEVELS_PER_ACT);
   }
-  return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
+  if (lvl <= 90) {
+    return Math.pow(1.58, 39 / LEVELS_PER_ACT) * Math.pow(1.21, (lvl - 40) / LEVELS_PER_ACT);
+  }
+  return (
+    Math.pow(1.58, 39 / LEVELS_PER_ACT) *
+    Math.pow(1.21, 50 / LEVELS_PER_ACT) *
+    Math.pow(1.16, (lvl - 90) / LEVELS_PER_ACT)
+  );
 }
 
 export function getCanonicalEnemyHp(
@@ -290,8 +338,9 @@ export function getCanonicalEnemyHp(
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
     kind === 'boss_nyx_void' ||
-    kind === 'boss_vault_king' ||
-    kind === 'boss_maw_leviathan';
+    kind === 'boss_maw_leviathan' ||
+    kind === 'boss_solarius_light' ||
+    kind === 'boss_vault_king';
   // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
@@ -349,6 +398,7 @@ const HEAVY_ARMOR_CHASSIS_KINDS = new Set<EnemyArchetypeKind>([
   'magma_tortie',
   'hell_gargoyle',
   'void_maine_coon',
+  'light_bastion_shorthair',
 ]);
 
 /**
@@ -461,6 +511,9 @@ export const ENEMY_DROP_RATES = {
   void_tuxedo: 0.034,
   eldritch_mawcat: 0.036,
   eldritch_ocular: 0.036,
+  light_seraph_ragdoll: 0.035,
+  light_bastion_shorthair: 0.04,
+  light_oracle_birman: 0.037,
   elite: 0.17,
   miniboss_primary: 1.0,
   boss_primary: 1.0,
@@ -525,20 +578,34 @@ export function rollStageDropItemLevel(
   kind: 'weapon' | 'module' | 'cube' | 'relic',
   source: RarityRollSource = 'regular',
   allowBossChaseAboveAct = false,
-  isEndlessDark = false
+  isEndlessDark = false,
+  isEternalLight = false
 ): number {
   const safeArea = Math.max(1, Math.floor(areaLevel));
   if (kind === 'relic') return safeArea;
 
-  const { min: actMin, max: actMax } = isEndlessDark
-    ? { min: ENDLESS_DARK_LEVEL_FLOOR, max: ENDLESS_DARK_LEVEL_CAP }
-    : getActLevelRange(actNumber);
+  const { min: actMin, max: actMax } = isEternalLight
+    ? { min: 91, max: ETERNAL_LIGHT_MAX_ILVL }
+    : isEndlessDark
+      ? { min: ENDLESS_DARK_LEVEL_FLOOR, max: ENDLESS_DARK_LEVEL_CAP }
+      : getActLevelRange(actNumber);
   // Higher stage index & tougher enemies push the triangular roll closer to the upper bound
   const stageSkew = (stageIndex - 1) * 0.18; // 0.00, 0.18, 0.36, 0.54
   const sourceSkew =
     source === 'boss' ? 0.42 : source === 'boss_bonus' ? 0.3 : source === 'elite' ? 0.22 : 0;
 
   if (kind === 'weapon') {
+    if (isEternalLight) {
+      // Eternal Light strictly preserves the weapon.itemLevel <= areaLevel invariant
+      const low = Math.max(91, safeArea - 2);
+      const high = Math.min(ETERNAL_LIGHT_MAX_ILVL, safeArea);
+      if (low >= high) return high;
+      const u = Math.min(
+        1,
+        Math.pow(Math.random(), Math.max(0.32, 0.88 - stageSkew * 0.45 - sourceSkew * 0.5))
+      );
+      return Math.max(low, Math.min(high, Math.round(low + u * (high - low))));
+    }
     if (isEndlessDark) {
       const low = Math.max(ENDLESS_DARK_LEVEL_FLOOR, safeArea - 2);
       const high = Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + 2);
@@ -558,23 +625,33 @@ export function rollStageDropItemLevel(
   // Boss finale chase:
   //   - Campaign Acts 1–4: 45% chance for next-Act upper-band chase iLvl (+5..+9)
   //   - Endless Dark Stages 10/20/30/40/50: 45% chance for +3..+6 iLvl, cleanly capped at Lv 90
+  //   - Eternal Light L-5/L-10 Solarius: 45% chance for +2..+4 iLvl, capped at Lv 140
   if (allowBossChaseAboveAct) {
     if (Math.random() < ACT_BOSS_CHASE_CHANCE) {
-      const bonusMin = isEndlessDark ? ENDLESS_BOSS_CHASE_MIN_BONUS : ACT_BOSS_CHASE_MIN_BONUS;
-      const bonusMax = isEndlessDark ? ENDLESS_BOSS_CHASE_MAX_BONUS : ACT_BOSS_CHASE_MAX_BONUS;
-      const chaseLow = isEndlessDark
-        ? Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + bonusMin)
-        : safeArea + bonusMin;
-      const chaseHigh = isEndlessDark
-        ? Math.min(ENDLESS_DARK_LEVEL_CAP, safeArea + bonusMax)
-        : safeArea + bonusMax;
+      const bonusMin = isEternalLight
+        ? 2
+        : isEndlessDark
+          ? ENDLESS_BOSS_CHASE_MIN_BONUS
+          : ACT_BOSS_CHASE_MIN_BONUS;
+      const bonusMax = isEternalLight
+        ? 4
+        : isEndlessDark
+          ? ENDLESS_BOSS_CHASE_MAX_BONUS
+          : ACT_BOSS_CHASE_MAX_BONUS;
+      const cap = isEternalLight
+        ? ETERNAL_LIGHT_MAX_ILVL
+        : isEndlessDark
+          ? ENDLESS_DARK_LEVEL_CAP
+          : 999;
+      const chaseLow = Math.min(cap, safeArea + bonusMin);
+      const chaseHigh = Math.min(cap, safeArea + bonusMax);
       return chaseLow + Math.floor(Math.random() * (chaseHigh - chaseLow + 1));
     }
     const baseLow = Math.max(actMin, safeArea - 1);
     return baseLow + Math.floor(Math.random() * (safeArea - baseLow + 1));
   }
 
-  // Modules & Power Cubes: intra-Act / Endless variance around areaLevel
+  // Modules & Power Cubes: intra-Act / Endless / Light variance around areaLevel
   const low = Math.max(actMin, safeArea - (source === 'boss' ? 1 : 2));
   const high = Math.min(actMax, safeArea + 2);
   if (low >= high) return high;

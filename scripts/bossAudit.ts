@@ -13,9 +13,12 @@ import {
   updateBossBeams,
   updateEnemyBullets,
   updateEnemyHooks,
+  updateHaloMines,
   updateLavaFissures,
   updateMawJawRails,
   updateMawLanterns,
+  updatePrismPylons,
+  updatePrismTripwires,
   updateRuneSeals,
   updateSanctuaryZones,
   updateWebSlowZones,
@@ -62,6 +65,9 @@ interface BossFeatureVector {
   usesWaveBullets: boolean;
   usesMawLanterns: boolean;
   usesMawJawRails: boolean;
+  usesPrismPylons: boolean;
+  usesPrismTripwires: boolean;
+  usesHaloMines: boolean;
   spawnsAdds: boolean;
 }
 
@@ -91,6 +97,9 @@ interface SimulationStats {
   sawWaveBullets: boolean;
   sawMawLanterns: boolean;
   sawMawJawRails: boolean;
+  sawPrismPylons: boolean;
+  sawPrismTripwires: boolean;
+  sawHaloMines: boolean;
   spawnedAddsCount: number;
 }
 
@@ -101,6 +110,7 @@ function getBossAreaLevel(kind: EnemyKind): number {
   if (kind === 'boss_purrdition') return 40;
   if (kind === 'boss_vault_king') return 85;
   if (kind === 'boss_maw_leviathan') return 95;
+  if (kind === 'boss_solarius_light') return 100;
   return 50;
 }
 
@@ -256,6 +266,9 @@ function runBossScenario(
       sawWaveBullets: false,
       sawMawLanterns: false,
       sawMawJawRails: false,
+      sawPrismPylons: false,
+      sawPrismTripwires: false,
+      sawHaloMines: false,
       spawnedAddsCount: 0,
     };
 
@@ -269,6 +282,9 @@ function runBossScenario(
     const seenWebs = new Set<object>();
     const seenLanterns = new Set<object>();
     const seenJawRails = new Set<object>();
+    const seenPrismPylons = new Set<object>();
+    const seenPrismTripwires = new Set<object>();
+    const seenHaloMines = new Set<object>();
     let prevSpecialTelegraphActive = false;
     let prevDiveY = boss.y;
     let timeSinceLastHit = 0;
@@ -294,6 +310,9 @@ function runBossScenario(
         !key.endsWith('.cage') &&
         !key.endsWith('.well') &&
         !key.endsWith('.seal') &&
+        !key.endsWith('.tripwire') &&
+        !key.endsWith('.halo_mine') &&
+        !key.endsWith('.prism_ray') &&
         !key.endsWith('.contact') &&
         key !== 'boss_body_collision' &&
         (boss.burstShotsLeft ?? 0) === 0;
@@ -505,6 +524,53 @@ function runBossScenario(
         }
       }
 
+      // Observe Eternal Light Prism Pylons, Tripwires & Halo-Mines (Solarius)
+      for (const py of world.prismPylons) {
+        stats.sawPrismPylons = true;
+        if (!seenPrismPylons.has(py)) {
+          seenPrismPylons.add(py);
+          // Project refracted ray to player's Y row for tracking fidelity
+          if (Math.sin(py.aimAngle) > 0.08) {
+            const hitX = py.x + (Math.cos(py.aimAngle) / Math.sin(py.aimAngle)) * (playerPos.y - py.y);
+            stats.specialThreatXs.push(hitX);
+            stats.specialMinDistToPlayer = Math.min(
+              stats.specialMinDistToPlayer,
+              Math.abs(hitX - playerPos.x)
+            );
+          } else {
+            stats.specialThreatXs.push(py.x);
+            stats.specialMinDistToPlayer = Math.min(
+              stats.specialMinDistToPlayer,
+              Math.hypot(py.x - playerPos.x, py.y - playerPos.y)
+            );
+          }
+        }
+      }
+      for (const tw of world.prismTripwires) {
+        stats.sawPrismTripwires = true;
+        if (!seenPrismTripwires.has(tw)) {
+          seenPrismTripwires.add(tw);
+          const midX = (tw.x1 + tw.x2) * 0.5;
+          const midY = (tw.y1 + tw.y2) * 0.5;
+          stats.specialThreatXs.push(midX);
+          stats.specialMinDistToPlayer = Math.min(
+            stats.specialMinDistToPlayer,
+            Math.hypot(midX - playerPos.x, midY - playerPos.y)
+          );
+        }
+      }
+      for (const hm of world.haloMines) {
+        stats.sawHaloMines = true;
+        if (!seenHaloMines.has(hm)) {
+          seenHaloMines.add(hm);
+          stats.specialThreatXs.push(hm.x);
+          stats.specialMinDistToPlayer = Math.min(
+            stats.specialMinDistToPlayer,
+            Math.hypot(hm.x - playerPos.x, hm.y - playerPos.y)
+          );
+        }
+      }
+
       // Step canonical engine hazard & bullet systems
       updateWebSlowZones(world, dt);
       updateMawLanterns(world, dt);
@@ -515,6 +581,9 @@ function runBossScenario(
       updateEnemyHooks(world, dt, recordHit);
       updateBossBeams(world, dt, recordHit);
       updateSanctuaryZones(world, dt, recordHit);
+      updatePrismTripwires(world, dt, recordHit);
+      updateHaloMines(world, dt, recordHit);
+      updatePrismPylons(world, dt, recordHit);
     }
 
     return stats;
@@ -623,7 +692,10 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
       world.runeSeals.length +
       world.sanctuaryZones.length +
       world.mawLanterns.length +
-      world.mawJawRails.length;
+      world.mawJawRails.length +
+      world.prismPylons.length +
+      world.prismTripwires.length +
+      world.haloMines.length;
     const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
     const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
 
@@ -791,6 +863,113 @@ function testCharybdisLanternAndJawMechanics(
   }
 }
 
+function testSolariusPrismAndHaloMechanics(
+  solariusHandler: EnemyArchetypeHandler
+): BossAuditCheck {
+  const restore = installSeededRandom(1202);
+  try {
+    const p1 = runBossScenario(solariusHandler, 1, { x: WORLD_W * 0.5, y: 560 }, 18.0, 1211);
+    const p2 = runBossScenario(solariusHandler, 2, { x: 260, y: 560 }, 18.0, 1212);
+    const p3 = runBossScenario(solariusHandler, 3, { x: WORLD_W - 260, y: 560 }, 18.0, 1213);
+
+    const sawPrismsAll = p1.sawPrismPylons && p2.sawPrismPylons && p3.sawPrismPylons;
+    const sawTripwiresAll = p1.sawPrismTripwires && p2.sawPrismTripwires && p3.sawPrismTripwires;
+    const sawHalosAll = p1.sawHaloMines && p2.sawHaloMines && p3.sawHaloMines;
+    const zeroAdds =
+      p1.spawnedAddsCount === 0 && p2.spawnedAddsCount === 0 && p3.spawnedAddsCount === 0;
+    const zeroSharedHazards =
+      !p1.sawBossBeam &&
+      !p2.sawBossBeam &&
+      !p3.sawBossBeam &&
+      !p1.sawWebZones &&
+      !p2.sawWebZones &&
+      !p3.sawWebZones &&
+      !p1.sawVoidWells &&
+      !p2.sawVoidWells &&
+      !p3.sawVoidWells &&
+      !p1.sawMawLanterns &&
+      !p2.sawMawLanterns &&
+      !p3.sawMawLanterns &&
+      !p1.sawMawJawRails &&
+      !p2.sawMawJawRails &&
+      !p3.sawMawJawRails &&
+      !p1.sawBodyDiveSlam &&
+      !p2.sawBodyDiveSlam &&
+      !p3.sawBodyDiveSlam;
+
+    // Verify death purges all active Prism Pylons, Tripwires, and Halo-Mines cleanly
+    const world = createInitialWorldState();
+    const boss = spawnBossIntoWorld(world, solariusHandler, 100);
+    const ctx = makeBehaviorCtx(world, 100);
+    world.prismPylons.push({
+      ownerEnemyId: boss.id,
+      x: 420,
+      y: 360,
+      aimAngle: Math.PI / 2,
+      age: 0.2,
+      telegraphSec: 0.9,
+      duration: 1.5,
+      fired: false,
+      damage: 32,
+      accuracy: 420,
+    });
+    world.prismTripwires.push({
+      ownerEnemyId: boss.id,
+      ownerKind: 'boss_solarius_light',
+      x1: 280,
+      y1: 360,
+      x2: 560,
+      y2: 360,
+      age: 0.2,
+      telegraphSec: 0.85,
+      activeSec: 0.45,
+      halfWidth: 9,
+      damage: 30,
+      accuracy: 420,
+      isBoss: true,
+    });
+    world.haloMines.push({
+      ownerEnemyId: boss.id,
+      ownerKind: 'boss_solarius_light',
+      x: 450,
+      y: 440,
+      currentRadius: 24,
+      maxRadius: 260,
+      expandSpeed: 155,
+      ringThickness: 12,
+      gapAngle: Math.PI / 2,
+      gapHalfAngle: 0.42,
+      age: 0.2,
+      telegraphSec: 0.65,
+      damage: 28,
+      accuracy: 400,
+      isBoss: true,
+    });
+    boss.hp = 0;
+    solariusHandler.onDeath?.(boss, ctx);
+    const lightHazardsLeft =
+      world.prismPylons.length + world.prismTripwires.length + world.haloMines.length;
+
+    const passed =
+      sawPrismsAll &&
+      sawTripwiresAll &&
+      sawHalosAll &&
+      zeroAdds &&
+      zeroSharedHazards &&
+      lightHazardsLeft === 0;
+
+    return {
+      id: 'solarius_prism_and_halo',
+      bossKind: 'boss_solarius_light',
+      passed,
+      summary: 'Solarius Solo Apex (0 Adds), Prism Pylons, Tripwire Lattices, Halo-Mines & Clean Death Purge',
+      detail: `prismsP1-3=${sawPrismsAll}, wiresP1-3=${sawTripwiresAll}, halosP1-3=${sawHalosAll}, adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathLightLeft=${lightHazardsLeft}`,
+    };
+  } finally {
+    restore();
+  }
+}
+
 // ==================== MAIN AUDIT RUNNER ====================
 
 function main(): void {
@@ -828,6 +1007,9 @@ function main(): void {
       usesWaveBullets: false,
       usesMawLanterns: false,
       usesMawJawRails: false,
+      usesPrismPylons: false,
+      usesPrismTripwires: false,
+      usesHaloMines: false,
       spawnsAdds: false,
     };
 
@@ -892,6 +1074,9 @@ function main(): void {
         vector.usesWaveBullets ||= res.sawWaveBullets;
         vector.usesMawLanterns ||= res.sawMawLanterns;
         vector.usesMawJawRails ||= res.sawMawJawRails;
+        vector.usesPrismPylons ||= res.sawPrismPylons;
+        vector.usesPrismTripwires ||= res.sawPrismTripwires;
+        vector.usesHaloMines ||= res.sawHaloMines;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
       }
     }
@@ -1011,6 +1196,9 @@ function main(): void {
     if (boss.kind === 'boss_maw_leviathan') {
       checks.push(testCharybdisLanternAndJawMechanics(boss));
     }
+    if (boss.kind === 'boss_solarius_light') {
+      checks.push(testSolariusPrismAndHaloMechanics(boss));
+    }
   }
 
   // 7. Cross-Boss Mechanic Uniqueness (Anti-Clone Gate!)
@@ -1024,6 +1212,9 @@ function main(): void {
     { key: 'usesBodyDiveSlam', label: 'Physical Boss Dive-Slam' },
     { key: 'usesMawLanterns', label: 'Abyssal Lantern Notched Ring-Gate' },
     { key: 'usesMawJawRails', label: 'Lateral Maw Jaw-Snap Cross-Barrage' },
+    { key: 'usesPrismPylons', label: 'Stained-Glass Refractor Prism Pylons' },
+    { key: 'usesPrismTripwires', label: 'Delayed Prism Tripwire Lattice' },
+    { key: 'usesHaloMines', label: 'Expanding Notched Solar Halo-Mines' },
   ];
 
   const duplicateSpecials: string[] = [];
@@ -1047,6 +1238,9 @@ function main(): void {
     'usesWaveBullets',
     'usesMawLanterns',
     'usesMawJawRails',
+    'usesPrismPylons',
+    'usesPrismTripwires',
+    'usesHaloMines',
     'spawnsAdds',
   ];
   const highOverlapPairs: string[] = [];

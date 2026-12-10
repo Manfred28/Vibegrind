@@ -439,6 +439,22 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       });
     }
 
+    // 4. Twin Endgame Synergy: M-10+ Charybdis carries a repeat Keystone Relic chase drop chance!
+    if (depth >= 10) {
+      const mawRelicChance = depth >= 20 ? 0.28 : 0.18;
+      if (Math.random() < mawRelicChance) {
+        ctx.spawnPhysicalLoot(
+          Math.max(120, Math.min(WORLD_W - 120, e.x)),
+          Math.max(110, Math.min(WORLD_H - 180, e.y - 26)),
+          'relic',
+          areaLevel,
+          'boss',
+          'mythic',
+          0.35
+        );
+      }
+    }
+
     ctx.onMawBossChaseDrop?.({
       depth,
       specialtyConsumed: specialtyConsumed ?? undefined,

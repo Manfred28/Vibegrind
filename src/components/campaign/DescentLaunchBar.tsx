@@ -4,11 +4,17 @@ import {
   BOUNTY_VARIANT_LABELS,
 } from '../../game/bounties';
 import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
+import {
+  clampEternalLightCrown,
+  getEternalLightCrownMeta,
+  getEternalLightStageSealReward,
+} from '../../game/eternalLight';
 import { ENDLESS_DARK_LEVEL_CAP } from '../../game/progression';
 import {
   BountyContract,
   CastPlan,
   CompiledDefenseProfile,
+  EternalLightProgressState,
   RARITY_META,
   WeaponItem,
 } from '../../game/types';
@@ -16,6 +22,7 @@ import { BountySealIcon } from '../BountySealIcon';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ITEM_ICON_META, ItemTypeIcon } from '../ItemTypeIcon';
+import { SolarSealIcon } from '../SolarSealIcon';
 import type { StratumLayout } from './descentMapLayout';
 
 export interface DescentLaunchBarProps {
@@ -24,6 +31,7 @@ export interface DescentLaunchBarProps {
   selectedUnlocked: boolean;
   selectedCleared: boolean;
   activeBounty?: BountyContract | null;
+  lightProgress?: EternalLightProgressState;
   equippedWeapon: WeaponItem;
   castPlan: CastPlan;
   defenseProfile: CompiledDefenseProfile;
@@ -38,6 +46,7 @@ export function DescentLaunchBar({
   selectedUnlocked,
   selectedCleared,
   activeBounty = null,
+  lightProgress,
   equippedWeapon,
   castPlan,
   defenseProfile,
@@ -54,6 +63,22 @@ export function DescentLaunchBar({
     : null;
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
 
+  const isLightStage = Boolean(selectedStage.isEternalLight);
+  const lightCrown = clampEternalLightCrown(
+    selectedStage.lightCrown ?? lightProgress?.selectedCrown ?? 1
+  );
+  const lightCrownMeta = isLightStage ? getEternalLightCrownMeta(lightCrown) : null;
+  const lightStageNum = selectedStage.lightStageIndex ?? 1;
+  const lightSealReward = isLightStage
+    ? getEternalLightStageSealReward(lightStageNum, lightCrown, !selectedCleared)
+    : null;
+  const lightFirstClearRelic =
+    isLightStage &&
+    selectedStage.isBossStage &&
+    !(lightProgress?.firstClearRelicsClaimed ?? []).includes(
+      `c${lightCrown}-s${lightStageNum}`
+    );
+
   const bountyCtaClass =
     activeBounty?.variant === 'double_boss'
       ? 'wh-btn-arcane'
@@ -64,7 +89,9 @@ export function DescentLaunchBar({
       className={`relative z-20 border-t px-3.5 sm:px-5 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
         activeBounty
           ? 'bg-[#140E1A]/96 border-rose-500/55'
-          : 'bg-[#0D111A]/96 border-[#C49A52]/45'
+          : isLightStage
+            ? 'bg-[#14110B]/96 border-[#F6D57A]/55'
+            : 'bg-[#0D111A]/96 border-[#C49A52]/45'
       }`}
     >
       {/* Left: Selected Stage Briefing + Drop Bonus / Bounty Stakes */}
@@ -92,7 +119,11 @@ export function DescentLaunchBar({
           <span
             className={`font-mono-tabular text-xs font-bold ${layout.textAccentClass}`}
           >
-            {selectedStage.isEndlessDark ? `DEPTH ${selectedStage.code}` : `STAGE ${selectedStage.code}`}
+            {isLightStage && lightCrownMeta
+              ? `CROWN ${lightCrownMeta.roman} · ${selectedStage.code}`
+              : selectedStage.isEndlessDark
+                ? `DEPTH ${selectedStage.code}`
+                : `STAGE ${selectedStage.code}`}
           </span>
           <h2 className="font-display text-base sm:text-lg font-bold text-[#F7F1E5] leading-tight">
             {selectedStage.name}
@@ -143,6 +174,21 @@ export function DescentLaunchBar({
               />
               <span className="text-[#CBD5E1]">{selectedStage.dropBiasDetail}</span>
             </span>
+            {isLightStage && lightSealReward && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#FCE8B2]">
+                <span>·</span>
+                <SolarSealIcon size={12} />
+                <span>
+                  +{lightSealReward.totalSeals} Seals
+                  {lightSealReward.firstClearBonus > 0 ? ' (incl. 1st Clear)' : ''}
+                </span>
+              </span>
+            )}
+            {lightFirstClearRelic && (
+              <span className="font-mono-tabular text-[11px] font-semibold text-emerald-300">
+                · 1st Clear: Guaranteed Keystone Relic
+              </span>
+            )}
             {selectedStage.tier2PackLabel && (
               <span className="font-mono-tabular text-[11px] text-[#E5C17B]">
                 · {selectedStage.tier2PackLabel}

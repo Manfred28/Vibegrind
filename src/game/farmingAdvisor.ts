@@ -2,9 +2,11 @@ import { evaluateBuildForAct } from './balanceAnalyzer';
 import {
   getActConfig,
   getEndlessDarkStageConfig,
+  getEternalLightStageConfig,
   isStageUnlocked,
   StageConfig,
 } from './campaign';
+import { clampEternalLightCrown } from './eternalLight';
 import {
   CastPlan,
   CompiledDefenseProfile,
@@ -23,6 +25,34 @@ export interface FarmingRecommendation {
   detail: string;
   targetIlvl: number;
   isRepeat: boolean;
+}
+
+export interface BuildClearGuidance {
+  headline: string;
+  detail: string;
+  swarmToSingleRatio: number;
+}
+
+/**
+ * Evaluates whether a build with 3+ slotted modules is heavily single-target skewed
+ * (swarm DPS < 1.15x single-target DPS) and returns a calm Hangar coaching suggestion
+ * recommending splash, pierce, chain, fork, or zone modules for smoother wave clear.
+ */
+export function evaluateBuildClearGuidance(
+  singleTargetDps: number,
+  swarmDps: number,
+  filledSlotCount: number
+): BuildClearGuidance | null {
+  if (filledSlotCount < 3 || singleTargetDps <= 0) return null;
+  const ratio = swarmDps / Math.max(1, singleTargetDps);
+  if (ratio >= 1.15) return null;
+
+  return {
+    headline: 'Low Wave-Clear Coverage',
+    detail:
+      'Strong boss focus, light pack clear — try bolting on Piercing Tip, Chain/Fork, Splash/Flak ordnance, or an On-Kill trigger to sweep dense squadrons faster.',
+    swarmToSingleRatio: Number(ratio.toFixed(2)),
+  };
 }
 
 export interface FarmingAdvisorInput {
@@ -133,6 +163,38 @@ function findBestFarmStageInEndlessDark(
   }
   // If stuck on Depth 1 before clearing any Dark stage, recommend Act 4-3 or 4-4
   return getActConfig(4).stages[2];
+}
+
+function findBestFarmStageInEternalLight(
+  stageNum: number,
+  crown: number,
+  preferredBiases: DropBias[],
+  clearedStageIds: string[],
+  excludeStageId?: string
+): StageConfig | null {
+  const safeCrown = clampEternalLightCrown(crown);
+  for (const bias of preferredBiases) {
+    for (let s = stageNum; s >= 1; s -= 1) {
+      const candidate = getEternalLightStageConfig(s, safeCrown);
+      if (
+        candidate.id !== excludeStageId &&
+        candidate.dropBias === bias &&
+        clearedStageIds.includes(candidate.id)
+      ) {
+        return candidate;
+      }
+    }
+  }
+  for (let s = stageNum - 1; s >= 1; s -= 1) {
+    const candidate = getEternalLightStageConfig(s, safeCrown);
+    if (!candidate.isBossStage && clearedStageIds.includes(candidate.id)) {
+      return candidate;
+    }
+  }
+  if (safeCrown > 1) {
+    return getEternalLightStageConfig(9, clampEternalLightCrown(safeCrown - 1));
+  }
+  return getEternalLightStageConfig(1, 1);
 }
 
 /**
@@ -278,26 +340,36 @@ export function computeFarmingRecommendation(
       ? ['defense', 'module', 'projectile', 'weapon']
       : ['module', 'projectile', 'defense', 'weapon'];
     headline = `Prep for ${targetStage.isBossStage ? targetStage.finaleName : `${targetStage.isEndlessDark ? 'Depth' : 'Stage'} ${targetStage.code}`}`;
-    detail = targetStage.isEndlessDark
-      ? `Repeat a nearby cleared Endless Dark stage to chase higher-rarity Lv ${Math.max(41, targetIlvl - 2)}–${Math.min(90, targetIlvl + 2)} drops before your next attempt.`
-      : `Repeat a cleared Act ${actNum} stage to chase higher-rarity Lv ${Math.max(1, targetIlvl - 3)}–${targetIlvl} drops before your next attempt.`;
+    detail = targetStage.isEternalLight
+      ? `Farm an earlier Radiant Spire tier for Solar Seals to Awaken your Keystone Relic, or run The Final Maw to upgrade your Bulkhead & Foundry Refits.`
+      : targetStage.isEndlessDark
+        ? `Repeat a nearby cleared Endless Dark stage to chase higher-rarity Lv ${Math.max(41, targetIlvl - 2)}–${Math.min(90, targetIlvl + 2)} drops before your next attempt.`
+        : `Repeat a cleared Act ${actNum} stage to chase higher-rarity Lv ${Math.max(1, targetIlvl - 3)}–${targetIlvl} drops before your next attempt.`;
   }
 
   const recommendedStage =
-    targetStage.isEndlessDark && targetStage.endlessDepth
-      ? findBestFarmStageInEndlessDark(
-          targetStage.endlessDepth,
+    targetStage.isEternalLight && targetStage.lightStageIndex
+      ? findBestFarmStageInEternalLight(
+          targetStage.lightStageIndex,
+          targetStage.lightCrown ?? 1,
           preferredBiases,
           clearedStageIds,
           targetStage.isBossStage ? targetStage.id : undefined
         )
-      : findBestFarmStageInAct(
-          actNum,
-          preferredBiases,
-          highestUnlockedAct,
-          clearedStageIds,
-          targetStage.isBossStage ? targetStage.id : undefined
-        );
+      : targetStage.isEndlessDark && targetStage.endlessDepth
+        ? findBestFarmStageInEndlessDark(
+            targetStage.endlessDepth,
+            preferredBiases,
+            clearedStageIds,
+            targetStage.isBossStage ? targetStage.id : undefined
+          )
+        : findBestFarmStageInAct(
+            actNum,
+            preferredBiases,
+            highestUnlockedAct,
+            clearedStageIds,
+            targetStage.isBossStage ? targetStage.id : undefined
+          );
 
   if (!recommendedStage) return null;
 

@@ -2,6 +2,7 @@ import { computeModuleCalibrationLag } from './progression';
 import {
   CastNode,
   CastPlan,
+  CompiledDefenseProfile,
   CompiledMawBonuses,
   ModuleItem,
   MulticastPattern,
@@ -191,7 +192,8 @@ export function applyCritMultDiminishingReturns(critMultAdd: number): number {
 
 function getWeaponCadenceMult(
   weapon: WeaponItem,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): number {
   const base =
     weapon.baseStats.cadenceMult && weapon.baseStats.cadenceMult > 0
@@ -199,7 +201,11 @@ function getWeaponCadenceMult(
       : weapon.baseStats.cooldownMult > 0
         ? 1 / weapon.baseStats.cooldownMult
         : 1;
-  return base * (mawBonuses?.cadenceMult ?? 1);
+  return (
+    base *
+    (mawBonuses?.cadenceMult ?? 1) *
+    (defenseProfile?.imprintCadenceMult ?? 1)
+  );
 }
 
 function getProjectileRawFloor(projectileType: CastNode['projectileType']): number {
@@ -525,7 +531,8 @@ function buildNodeFromProjectile(
   depth: number,
   inheritedDamageMult: number,
   bonusPierceFromTrigger = 0,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): CastNode {
   const baseDamage = proj.baseDamage ?? 14;
   const baseSpeed = proj.baseSpeed ?? 640;
@@ -554,7 +561,7 @@ function buildNodeFromProjectile(
     getProjectileRawFloor(projectileType),
     (projBaseCast + netCooldownDelta) / modRate
   );
-  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
   const castInterval = Math.max(
     0.065,
     Number((rawCastSec / cadenceMult).toFixed(3))
@@ -574,7 +581,9 @@ function buildNodeFromProjectile(
   );
   const baseCritMult = proj.critMult && proj.critMult > 1 ? proj.critMult : 1.55;
   const effectiveCritMultAdd = applyCritMultDiminishingReturns(
-    env.critMultAdd + (isCompactPowerhouse ? 0.25 : 0)
+    env.critMultAdd +
+      (isCompactPowerhouse ? 0.25 : 0) +
+      (defenseProfile?.imprintCritMultAdd ?? 0)
   );
   const resolvedCritMult =
     resolvedCritChance > 0
@@ -648,7 +657,12 @@ function buildNodeFromProjectile(
     chainDamageMult,
     speed: Math.max(
       115,
-      Math.round(baseSpeed * env.speedMult * weapon.baseStats.velocityMult)
+      Math.round(
+        baseSpeed *
+          env.speedMult *
+          weapon.baseStats.velocityMult *
+          (depth >= 1 ? defenseProfile?.imprintTriggerSpeedMult ?? 1 : 1)
+      )
     ),
     radius: baseRadius,
     lifetime: resolvedLifetime,
@@ -728,7 +742,12 @@ function buildNodeFromProjectile(
     wispCount: proj.wispCount ?? 0,
     wispDamageMult: proj.wispDamageMult ?? 0,
     armorShredMult: Number(
-      ((proj.armorShredMult ?? 0) + env.armorShredMultAdd + (mawBonuses?.armorShredAdd ?? 0)).toFixed(4)
+      (
+        (proj.armorShredMult ?? 0) +
+        env.armorShredMultAdd +
+        (mawBonuses?.armorShredAdd ?? 0) +
+        (defenseProfile?.imprintArmorShredAdd ?? 0)
+      ).toFixed(4)
     ),
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
@@ -803,9 +822,10 @@ function buildNodeFromProjectile(
 
 function buildEmptyWeaponFallbackPrimer(
   weapon: WeaponItem,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): CastNode {
-  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
   return {
     projectileType: 'rivet',
     projectileName: 'Brass Primer',
@@ -939,7 +959,8 @@ function attachTrailingTriggerIfPresent(
   slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
   warnings: string[],
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): number {
   let cursor = startIdx;
 
@@ -1008,7 +1029,8 @@ function attachTrailingTriggerIfPresent(
     slotModifierSaturation,
     blockIdx,
     warnings,
-    mawBonuses
+    mawBonuses,
+    defenseProfile
   );
 
   if (nested.payload) {
@@ -1036,7 +1058,7 @@ function attachTrailingTriggerIfPresent(
 
     // Propagate trigger overhead + heavy child payload cast-time drag onto parent block.
     // Dreadnought Ten-Bore specialized chassis trims trigger cast-time drag by 20%.
-    const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
+    const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
     const dragMult = weapon.chassisSpecialty === 'heavy_ten_bore' ? 0.75 : 1.0;
     const childRawCast = nested.payload.castInterval * cadenceMult;
     const childDrag = Math.max(0, childRawCast - TRIGGER_DRAG_REF_SEC) * TRIGGER_DRAG_RATIO * dragMult;
@@ -1079,7 +1101,8 @@ function parseTriggerPayload(
   slotModifierSaturation: Record<number, SlotModifierSaturation>,
   blockIdx: number,
   warnings: string[],
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): { payload: CastNode | null; nextIdx: number } {
   if (depth > MAX_CHAIN_DEPTH) {
     for (const m of forwardedMods) {
@@ -1148,7 +1171,8 @@ function parseTriggerPayload(
         depth,
         inheritedDamageMult,
         bonusPierceFromTrigger,
-        mawBonuses
+        mawBonuses,
+        defenseProfile
       );
       cursor += 1;
 
@@ -1171,7 +1195,8 @@ function parseTriggerPayload(
         slotModifierSaturation,
         blockIdx,
         warnings,
-        mawBonuses
+        mawBonuses,
+        defenseProfile
       );
 
       return { payload: node, nextIdx: cursor };
@@ -1307,7 +1332,8 @@ function formatNodeTree(node: CastNode): string {
 export function compileCastPlan(
   weapon: WeaponItem,
   openSlots: Record<number, ModuleItem | null>,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  defenseProfile?: CompiledDefenseProfile
 ): CastPlan {
   const ordered: IndexedModule[] = [];
 
@@ -1370,7 +1396,8 @@ export function compileCastPlan(
         0,
         1,
         0,
-        mawBonuses
+        mawBonuses,
+        defenseProfile
       );
       pendingEntries = [];
       cursor += 1;
@@ -1393,7 +1420,8 @@ export function compileCastPlan(
         slotModifierSaturation,
         blockIdx,
         warnings,
-        mawBonuses
+        mawBonuses,
+        defenseProfile
       );
 
       blocks.push(node);
@@ -1428,11 +1456,11 @@ export function compileCastPlan(
   }
 
   if (blocks.length === 0) {
-    blocks.push(buildEmptyWeaponFallbackPrimer(weapon, mawBonuses));
+    blocks.push(buildEmptyWeaponFallbackPrimer(weapon, mawBonuses, defenseProfile));
     warnings.push('No projectile slotted — firing basic Brass Primer.');
   }
 
-  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses);
+  const cadenceMult = getWeaponCadenceMult(weapon, mawBonuses, defenseProfile);
   const cycleResetDelay = Number((BASE_CYCLE_RESET_SEC / cadenceMult).toFixed(3));
   const blockIntervalSum = blocks.reduce((sum, blk) => sum + blk.castInterval, 0);
   const totalCycleDuration = Math.max(

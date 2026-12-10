@@ -1,4 +1,10 @@
 import {
+  getRelicPotencyMult,
+  getRelicRank,
+  RELIC_IMPRINT_APEX_MULT,
+  RELIC_SLOT_COUNT,
+} from './defenseCatalog';
+import {
   getEnemyAccuracyScale,
   getEnemyDamageScale,
 } from './progression';
@@ -28,12 +34,18 @@ export const GHOSTWING_EVASION_CAP = 0.85;
 export const ABSOLUTE_DEFENSE_CAP = 0.92;
 
 export const AEGIS_FUSE_COOLDOWN_SEC = 14;
-export const SILK_SCARF_COOLDOWN_SEC = 25;
+export const SILK_SCARF_COOLDOWN_SEC = 22;
+export const SILK_SCARF_AWAKENED_COOLDOWN_SEC = 16;
 export const CORE_MANTLE_COOLDOWN_SEC = 16;
 export const CORE_MANTLE_BLAST_RADIUS = 140;
+export const CORE_MANTLE_AWAKENED_BLAST_RADIUS = 185;
+export const SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC = 5;
+export const SOLAR_ASTROLABE_PULSE_RADIUS = 190;
+export const CATHEDRAL_REFRACTOR_COOLDOWN_SEC = 14;
+export const CATHEDRAL_REFRACTOR_WAVE_RADIUS = 160;
 export const SOUL_SHARD_KILL_ICD_SEC = 0.8;
 export const HEAVY_HIT_RAW_THRESHOLD = 28;
-export const IRONCLAD_FLAT_POST_ARMOR_DR = 12;
+export const IRONCLAD_FLAT_POST_ARMOR_DR = 0; // Replaced by endgame-scaled percentPostArmorDR
 export const TRICORE_SYNERGY_AMPLIFY = 1.35;
 
 // ==================== CANONICAL ENEMY ATTACK PROFILES ====================
@@ -80,6 +92,13 @@ export type EnemyAttackKind =
   | 'maw_lantern_orb'
   | 'maw_jaw_fang'
   | 'maw_heavy'
+  | 'light_prism_wire'
+  | 'light_sun_disc'
+  | 'light_halo_mine'
+  | 'light_solar_sickle'
+  | 'solarius_prism_beam'
+  | 'solarius_pendulum'
+  | 'solarius_heavy'
   | 'body_collision';
 
 export interface EnemyAttackSpec {
@@ -337,6 +356,48 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isHeavy: true,
     isBoss: true,
   },
+  light_prism_wire: {
+    baseDamage: 24,
+    baseAccuracy: 445,
+    isHeavy: false,
+    isBoss: false,
+  },
+  light_sun_disc: {
+    baseDamage: 20,
+    baseAccuracy: 455,
+    isHeavy: false,
+    isBoss: false,
+  },
+  light_halo_mine: {
+    baseDamage: 27,
+    baseAccuracy: 430,
+    isHeavy: true,
+    isBoss: false,
+  },
+  light_solar_sickle: {
+    baseDamage: 18,
+    baseAccuracy: 465,
+    isHeavy: false,
+    isBoss: false,
+  },
+  solarius_prism_beam: {
+    baseDamage: 26,
+    baseAccuracy: 415,
+    isHeavy: true,
+    isBoss: true,
+  },
+  solarius_pendulum: {
+    baseDamage: 18,
+    baseAccuracy: 385,
+    isHeavy: false,
+    isBoss: true,
+  },
+  solarius_heavy: {
+    baseDamage: 33,
+    baseAccuracy: 415,
+    isHeavy: true,
+    isBoss: true,
+  },
   body_collision: {
     baseDamage: 26,
     baseAccuracy: 430,
@@ -426,6 +487,9 @@ export function computePostArmorDamage(
 ): number {
   const mit = computeArmorMitigation(profile.armor, rawDamage, profile.armorCap);
   let dmg = rawDamage * (1 - mit);
+  if (profile.percentPostArmorDR > 0) {
+    dmg *= 1 - Math.min(0.35, profile.percentPostArmorDR);
+  }
   if (profile.flatPostArmorDR > 0) {
     dmg = Math.max(1, dmg - profile.flatPostArmorDR);
   }
@@ -443,7 +507,7 @@ export interface ShieldHullHitResolution {
 
 /**
  * Resolves a single landed hit against Energy Shield FIRST (NOT mitigated by Armor),
- * then applies PoE Armor mitigation & flat post-armor DR exclusively to any overflow
+ * then applies PoE Armor mitigation & post-armor DR exclusively to any overflow
  * damage that reaches Hull (using full rawDamage as the Armor hit-size denominator).
  */
 export function computeShieldAndHullHit(
@@ -475,6 +539,9 @@ export function computeShieldAndHullHit(
   // Armor applies ONLY to Hull damage, evaluated against the full raw hit magnitude
   const mit = computeArmorMitigation(profile.armor, rawDamage, profile.armorCap);
   let hullDmg = overflowRaw * (1 - mit);
+  if (profile.percentPostArmorDR > 0) {
+    hullDmg *= 1 - Math.min(0.35, profile.percentPostArmorDR);
+  }
   if (profile.flatPostArmorDR > 0) {
     hullDmg = Math.max(1, hullDmg - profile.flatPostArmorDR);
   }
@@ -737,9 +804,9 @@ function evaluateSingleCubeSynergy(
 // ==================== EXTENSIBLE ROWS × COLS GRID COMPILER ====================
 
 /**
- * Compiles any rows × cols Power Cube Grid + up to 3 Legendary Defensive Relics
+ * Compiles any rows × cols Power Cube Grid + 1-Slot Endgame Keystone Relic
+ * (with Rank 1–5 Awakening potency, Rank 3 Secondary Twist, and Celestial Imprints)
  * into a deterministic CompiledDefenseProfile.
- * All grid synergies originate exclusively from individual Power Cubes' rolled traits.
  */
 export function compileDefenseProfile(
   grid: DefenseGridState,
@@ -751,15 +818,21 @@ export function compileDefenseProfile(
   const totalCells = rows * cols;
   const cells = grid.cells;
 
-  // Deduplicate unique relics by relicId (max 1 copy of each unique relic active)
+  // Enforce strict 1-Slot Keystone Relic cap (takes first non-null relic up to RELIC_SLOT_COUNT)
   const equippedRelics: DefensiveRelicItem[] = [];
   const relicSet = new Set<RelicId>();
   for (const r of relicSlots) {
-    if (r && !relicSet.has(r.relicId)) {
+    if (r && !relicSet.has(r.relicId) && equippedRelics.length < RELIC_SLOT_COUNT) {
       relicSet.add(r.relicId);
       equippedRelics.push(r);
     }
   }
+
+  const activeRelic = equippedRelics[0] ?? null;
+  const activeRelicRank = activeRelic ? getRelicRank(activeRelic) : 0;
+  const pot = activeRelic ? getRelicPotencyMult(activeRelicRank) : 1.0;
+  const isAwakened = activeRelicRank >= 3;
+  const isApex = activeRelicRank >= 5;
 
   const hasIronclad = relicSet.has('ironclad_bulwark');
   const hasGhostwing = relicSet.has('ghostwing_gyro');
@@ -772,9 +845,66 @@ export function compileDefenseProfile(
   const hasSilkScarf = relicSet.has('aces_silk_scarf');
   const hasCoreMantle = relicSet.has('obsidian_core_mantle');
   const hasCrimsonSoulShard = relicSet.has('crimson_soul_shard');
+  const hasSolarAstrolabe = relicSet.has('solar_astrolabe');
+  const hasCathedralRefractor = relicSet.has('cathedral_refractor');
+
+  // Compile Celestial Imprints on the active Keystone Relic (amplified 1.25× at Rank 5 Solar Apex)
+  let impCadenceAdd = 0;
+  let impArmorShredAdd = 0;
+  let impCritMultAdd = 0;
+  let impTriggerSpeedAdd = 0;
+  let impEsRechargeRateAdd = 0;
+  let impMaxHullAdd = 0;
+  let impSynergyPotencyAdd = 0;
+  let impBossDamageAdd = 0;
+  let impMobilityAdd = 0;
+  let impPickupAdd = 0;
+  let impDefenseRatingAdd = 0;
+
+  if (activeRelic && Array.isArray(activeRelic.imprints)) {
+    const apexMult = isApex ? RELIC_IMPRINT_APEX_MULT : 1.0;
+    const maxSlots = activeRelicRank >= 4 ? 2 : 1;
+    for (const imp of activeRelic.imprints.slice(0, maxSlots)) {
+      const val = imp.value * apexMult;
+      switch (imp.statKey) {
+        case 'cadenceMult':
+          impCadenceAdd += val;
+          break;
+        case 'armorShredAdd':
+          impArmorShredAdd += val;
+          break;
+        case 'critMultAdd':
+          impCritMultAdd += val;
+          break;
+        case 'triggerSpeedMult':
+          impTriggerSpeedAdd += val;
+          break;
+        case 'esRechargeRateMult':
+          impEsRechargeRateAdd += val;
+          break;
+        case 'maxHullMult':
+          impMaxHullAdd += val;
+          break;
+        case 'synergyPotencyAdd':
+          impSynergyPotencyAdd += val;
+          break;
+        case 'bossDamageMult':
+          impBossDamageAdd += val;
+          break;
+        case 'mobilityPickupMult':
+          impMobilityAdd += val;
+          impPickupAdd += 0.2 * apexMult;
+          break;
+        case 'defenseRatingMult':
+          impDefenseRatingAdd += val;
+          break;
+      }
+    }
+  }
 
   const mawSynMult = mawBonuses?.synergyPotencyMult ?? 1.0;
-  const synScale = (hasTriCore ? TRICORE_SYNERGY_AMPLIFY : 1.0) * mawSynMult;
+  const triCoreSynMult = hasTriCore ? 1 + (TRICORE_SYNERGY_AMPLIFY - 1) * pot : 1.0;
+  const synScale = (triCoreSynMult + impSynergyPotencyAdd) * mawSynMult;
 
   const cellMultipliers = new Array<number>(totalCells).fill(1);
   const cellSynergies: CellSynergyStatus[] = Array.from({ length: totalCells }, (_, idx) => ({
@@ -795,7 +925,7 @@ export function compileDefenseProfile(
   let evasion = 0;
   let armorGlobalPct = 0;
   let shieldGlobalPct = 0;
-  let esRechargeRateMult = 1.0;
+  let esRechargeRateMult = 1.0 + impEsRechargeRateAdd;
   let esRechargeDelay = BASE_ES_RECHARGE_DELAY;
   let hullRegenPerSec = 0;
 
@@ -847,26 +977,36 @@ export function compileDefenseProfile(
     esRechargeDelay += cube.esRechargeDelayDelta;
   }
 
-  // Apply cube-synergy percentage boosts (e.g. Reinforced Frame +12% Armor, Composite Brace +3% Max ES)
   if (armorGlobalPct > 0) armor *= 1 + armorGlobalPct;
   if (shieldGlobalPct > 0) shield *= 1 + shieldGlobalPct;
 
   let flatPostArmorDR = 0;
-  const moveSpeedMult = 1.0;
+  let percentPostArmorDR = 0;
+  let moveSpeedMult = 1.0 + impMobilityAdd;
+  let pickupRadiusMult = 1.0 + impPickupAdd;
 
-  // 2. Apply Legendary Relics in deterministic priority order:
-  //    (a) Synergy scaling -> (b) Conversions -> (c) Multipliers & disables -> (d) Cap overrides
+  // 2. Apply Endgame-Scaled Keystone Relic (Rank 1–5 potency + Rank 3 Secondary Twist)
   if (hasTriCore && activeSynergyCount > 0) {
-    armor += activeSynergyCount * 12;
-    evasion += activeSynergyCount * 12;
-    shield += activeSynergyCount * 9;
+    // Endgame percentage scaling per active synergy (capped cleanly for 4×4 grids)
+    const armEvaPct = Math.min(0.65, activeSynergyCount * 0.04 * pot);
+    const esPct = Math.min(0.5, activeSynergyCount * 0.03 * pot);
+    armor *= 1 + armEvaPct;
+    evasion *= 1 + armEvaPct;
+    shield *= 1 + esPct;
+    if (isAwakened) {
+      const tiers = Math.floor(activeSynergyCount / 3);
+      if (tiers > 0) {
+        hull *= 1 + Math.min(0.25, tiers * 0.05);
+        impBossDamageAdd += Math.min(0.2, tiers * 0.05);
+      }
+    }
   }
 
   if (hasIronclad) {
     armor += evasion;
     evasion = 0;
-    hull *= 1.25;
-    flatPostArmorDR += IRONCLAD_FLAT_POST_ARMOR_DR;
+    hull *= 1 + 0.26 * pot;
+    percentPostArmorDR += Math.min(0.14, 0.06 * pot);
   }
 
   if (hasGhostwing) {
@@ -875,32 +1015,55 @@ export function compileDefenseProfile(
       shield -= convertedEs;
       evasion += convertedEs * 2.4;
     }
-    evasion *= 1.25;
+    evasion *= 1 + 0.26 * pot;
   }
 
   if (hasAetherDynamo) {
-    shield *= 1.28;
-    esRechargeRateMult += 0.35;
+    shield *= 1 + 0.3 * pot;
+    esRechargeRateMult += 0.35 * pot;
   }
 
   if (hasDreadnought) {
-    hull *= 1.55;
-    hullRegenPerSec += 2.5;
+    hull *= 1 + 0.55 * pot;
     shield = 0;
   }
 
+  if (hasTrenchBaffle) {
+    hull *= 1 + 0.1 * pot;
+  }
+
+  if (hasSilkScarf) {
+    pickupRadiusMult += 0.35;
+    moveSpeedMult += 0.05 * pot;
+  }
+
   if (hasCoreMantle) {
-    armor *= 1.18;
-    hull *= 1.18;
+    armor *= 1 + 0.18 * pot;
+    hull *= 1 + 0.18 * pot;
   }
 
   if (hasCrimsonSoulShard) {
     const convertedHull = hull * 0.15;
     hull -= convertedHull;
     if (!hasDreadnought) {
-      shield += convertedHull * 2.2;
-      esRechargeRateMult += 0.2;
+      shield += convertedHull * (2.2 * Math.min(1.22, 1 + (pot - 1) * 0.5));
+      esRechargeRateMult += 0.22 * pot;
     }
+    if (isAwakened) {
+      esRechargeDelay -= 0.45;
+      impCritMultAdd += 0.18;
+    }
+  }
+
+  if (hasSolarAstrolabe) {
+    shield *= 1 + 0.14 * pot;
+  }
+
+  // Apply Celestial Imprint defense multipliers
+  if (impMaxHullAdd > 0) hull *= 1 + impMaxHullAdd;
+  if (impDefenseRatingAdd > 0) {
+    armor *= 1 + impDefenseRatingAdd;
+    evasion *= 1 + impDefenseRatingAdd;
   }
 
   // Apply Maw Airframe Bulkhead Refit bonuses (strictly preserving <100% PoE armor/evasion caps)
@@ -922,6 +1085,12 @@ export function compileDefenseProfile(
   const finalMaxShield = Math.max(0, Math.round(shield));
   const finalArmor = Math.max(0, Math.round(armor));
   const finalEvasion = Math.max(0, Math.round(evasion));
+
+  // Endgame-scaled % Max Hull/s repair for Dreadnought Rivets (stays relevant at Lv 91–140!)
+  if (hasDreadnought) {
+    hullRegenPerSec += finalMaxHull * (0.024 * pot);
+  }
+
   const finalEsDelay = Math.max(
     MIN_ES_RECHARGE_DELAY,
     Number(esRechargeDelay.toFixed(2))
@@ -942,6 +1111,20 @@ export function compileDefenseProfile(
     hasGhostwing ? GHOSTWING_EVASION_CAP : BASE_EVASION_CAP
   );
 
+  const heavyHitDamageMult = hasTrenchBaffle
+    ? Math.max(0.68, Number((1 - 0.22 * pot).toFixed(3)))
+    : 1.0;
+
+  const solarAstrolabeFocusDr = hasSolarAstrolabe
+    ? Math.min(0.28, Number((0.18 * pot).toFixed(3)))
+    : 0;
+  const cathedralRefractorDamageBonus = hasCathedralRefractor
+    ? Math.min(0.24, Number((0.14 * pot).toFixed(3)))
+    : 0;
+  const cathedralRefractorArmorShredAdd = hasCathedralRefractor
+    ? Math.min(0.42, Number((0.25 * pot).toFixed(3)))
+    : 0;
+
   return {
     gridRows: rows,
     gridCols: cols,
@@ -955,9 +1138,10 @@ export function compileDefenseProfile(
     esRechargeRate: finalEsRate,
     hullRegenPerSec: Number(hullRegenPerSec.toFixed(2)),
     flatPostArmorDR: Math.round(flatPostArmorDR),
-    moveSpeedMult: Number(moveSpeedMult.toFixed(3)),
-    pickupRadiusMult: hasSilkScarf ? 1.35 : 1.0,
-    heavyHitDamageMult: hasTrenchBaffle ? 0.78 : 1.0,
+    percentPostArmorDR: Number(Math.min(0.35, percentPostArmorDR).toFixed(4)),
+    moveSpeedMult: Number(Math.min(1.35, moveSpeedMult).toFixed(3)),
+    pickupRadiusMult: Number(Math.min(2.0, pickupRadiusMult).toFixed(3)),
+    heavyHitDamageMult,
     hasAegisFuse,
     hasAetherDynamo,
     hasGhostwingBurst: hasGhostwing,
@@ -965,6 +1149,31 @@ export function compileDefenseProfile(
     hasSilkScarf,
     hasCoreMantle,
     hasCrimsonSoulShard,
+    hasSolarAstrolabe,
+    hasCathedralRefractor,
+    activeRelicRank,
+    activeRelicPotencyMult: pot,
+    ironcladAwakened: hasIronclad && isAwakened,
+    ghostwingAwakened: hasGhostwing && isAwakened,
+    aetherDynamoAwakened: hasAetherDynamo && isAwakened,
+    tricoreAwakened: hasTriCore && isAwakened,
+    dreadnoughtAwakened: hasDreadnought && isAwakened,
+    aegisFuseAwakened: hasAegisFuse && isAwakened,
+    trenchCoatAwakened: hasTrenchBaffle && isAwakened,
+    clockworkSiphonAwakened: hasClockworkSiphon && isAwakened,
+    silkScarfAwakened: hasSilkScarf && isAwakened,
+    coreMantleAwakened: hasCoreMantle && isAwakened,
+    crimsonSoulShardAwakened: hasCrimsonSoulShard && isAwakened,
+    solarAstrolabeAwakened: hasSolarAstrolabe && isAwakened,
+    cathedralRefractorAwakened: hasCathedralRefractor && isAwakened,
+    solarAstrolabeFocusDr,
+    cathedralRefractorDamageBonus,
+    cathedralRefractorArmorShredAdd,
+    imprintCadenceMult: Number((1 + Math.min(0.25, impCadenceAdd)).toFixed(4)),
+    imprintArmorShredAdd: Number(Math.min(0.6, impArmorShredAdd).toFixed(4)),
+    imprintCritMultAdd: Number(Math.min(0.65, impCritMultAdd).toFixed(4)),
+    imprintTriggerSpeedMult: Number((1 + Math.min(0.3, impTriggerSpeedAdd)).toFixed(4)),
+    imprintBossDamageMult: Number((1 + Math.min(0.32, impBossDamageAdd)).toFixed(4)),
     cellMultipliers,
     cellSynergies,
     activeSynergyCount,

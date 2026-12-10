@@ -38,10 +38,10 @@ import {
   getBossSpecialAttackChatter,
   getDoubleBossIntroChatter,
   getEndlessDarkIntroChatter,
+  getEternalLightIntroChatter,
   getMawIntroChatter,
   getMawVoidInversionChatter,
   getWarrantFoundChatter,
-  RadioTransmission,
 } from '../game/radioChatter';
 import {
   BountyContract,
@@ -52,6 +52,7 @@ import {
   CompiledDefenseProfile,
   CompiledMawBonuses,
   CraftOrbId,
+  EternalLightProgressState,
   GamePhase,
   HudSnapshot,
   MawProgressState,
@@ -132,13 +133,11 @@ export interface UseWinghoundEngineParams {
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
-  clearedStageIds: string[];
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
   seenChatterIds: string[];
   activeBounties: BountyContract[];
   firstBountyOrbAwarded: boolean;
-  freeBountyGranted: boolean;
   highestUnlockedDarkDepth: number;
   getBuildTierForFrontier: (frontierLevel: number) => {
     tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
@@ -157,7 +156,6 @@ export interface UseWinghoundEngineParams {
     scrip: number
   ) => void;
   markFirstBountyOrbAwarded: () => void;
-  markFreeBountyGranted: () => void;
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -186,6 +184,7 @@ export interface UseWinghoundEngineParams {
   };
   mawProgress: MawProgressState;
   compiledMawBonuses: CompiledMawBonuses;
+  eternalLightProgress: EternalLightProgressState;
   recordMawDepthCleared: (depth: number, wasBossDepth: boolean) => void;
   consumeMawBlueprintPriority: (specialty: WeaponSpecialtyId) => void;
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
@@ -220,20 +219,17 @@ export function useWinghoundEngine({
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
-  clearedStageIds,
   baronSeenInActs,
   baronDryStagesInAct,
   seenChatterIds,
   activeBounties,
   firstBountyOrbAwarded,
-  freeBountyGranted,
   highestUnlockedDarkDepth,
   getBuildTierForFrontier,
   stampNewBounty,
   consumeBountyContract,
   commitBountyEscrow,
   markFirstBountyOrbAwarded,
-  markFreeBountyGranted,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -250,6 +246,7 @@ export function useWinghoundEngine({
   getLoadoutTelemetryMeta,
   mawProgress,
   compiledMawBonuses,
+  eternalLightProgress,
   recordMawDepthCleared,
   consumeMawBlueprintPriority,
   onRecordStageTelemetry,
@@ -306,10 +303,6 @@ export function useWinghoundEngine({
   const telemetryLoggedForStageRef = useRef(false);
   const seenChatterIdsRef = useRef(seenChatterIds);
   seenChatterIdsRef.current = seenChatterIds;
-  const clearedStageIdsRef = useRef(clearedStageIds);
-  clearedStageIdsRef.current = clearedStageIds;
-  const radioChatterEnabledRef = useRef(radioChatterEnabled);
-  radioChatterEnabledRef.current = radioChatterEnabled;
   const markChatterSeenRef = useRef(markChatterSeen);
   markChatterSeenRef.current = markChatterSeen;
   const equippedWeaponRef = useRef(equippedWeapon);
@@ -329,8 +322,6 @@ export function useWinghoundEngine({
   activeBountiesRef.current = activeBounties;
   const firstBountyOrbAwardedRef = useRef(firstBountyOrbAwarded);
   firstBountyOrbAwardedRef.current = firstBountyOrbAwarded;
-  const freeBountyGrantedRef = useRef(freeBountyGranted);
-  freeBountyGrantedRef.current = freeBountyGranted;
   const stampNewBountyRef = useRef(stampNewBounty);
   stampNewBountyRef.current = stampNewBounty;
   const consumeBountyContractRef = useRef(consumeBountyContract);
@@ -339,10 +330,10 @@ export function useWinghoundEngine({
   commitBountyEscrowRef.current = commitBountyEscrow;
   const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
   markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
-  const markFreeBountyGrantedRef = useRef(markFreeBountyGranted);
-  markFreeBountyGrantedRef.current = markFreeBountyGranted;
   const mawProgressRef = useRef(mawProgress);
   mawProgressRef.current = mawProgress;
+  const eternalLightProgressRef = useRef(eternalLightProgress);
+  eternalLightProgressRef.current = eternalLightProgress;
   const compiledMawBonusesRef = useRef(compiledMawBonuses);
   compiledMawBonusesRef.current = compiledMawBonuses;
   const recordMawDepthClearedRef = useRef(recordMawDepthCleared);
@@ -433,6 +424,8 @@ export function useWinghoundEngine({
       track = 'menu';
     } else if (isBossActive) {
       track = 'boss';
+    } else if (activeStage.isEternalLight) {
+      track = 'eternal_light';
     } else if (activeStage.isEndlessDark) {
       track = 'endless_dark';
     } else {
@@ -442,7 +435,13 @@ export function useWinghoundEngine({
     }
     soundEngine.setMusicTrack(track);
     soundEngine.setMusicDuck(phase === 'PAUSED' || phase === 'HANGAR');
-  }, [activeStage.actNumber, activeStage.isEndlessDark, isBossActive, phase]);
+  }, [
+    activeStage.actNumber,
+    activeStage.isEndlessDark,
+    activeStage.isEternalLight,
+    isBossActive,
+    phase,
+  ]);
 
   // Mount isolated Canvas engine once
   useEffect(() => {
@@ -556,9 +555,9 @@ export function useWinghoundEngine({
           return;
         }
 
-        // 3. Normal non-Bounty sortie (and Final Maw runs): immediate inventory ingestion
+        // 3. Normal non-Bounty sortie (and Final Maw / Eternal Light runs): immediate inventory ingestion
         const toastMeta = collectLootImmediateRef.current(payload);
-        if (payload.kind !== 'shard') {
+        if (payload.kind !== 'shard' && payload.kind !== 'seal') {
           setToasts((prev) => [
             ...prev.slice(-4),
             {
@@ -569,7 +568,9 @@ export function useWinghoundEngine({
           ]);
         }
 
-        if (payload.kind === 'orb' || payload.kind === 'shard') return;
+        if (payload.kind === 'orb' || payload.kind === 'shard' || payload.kind === 'seal') {
+          return;
+        }
 
         const itemLevel =
           payload.kind === 'weapon'
@@ -666,7 +667,10 @@ export function useWinghoundEngine({
         const wasMawRun = isMawRunRef.current;
         isMawRunRef.current = false;
         engine.setPaused(true);
-        if (wasMawRun && finalStats.mawOutcome) {
+        if (
+          (wasMawRun && finalStats.mawOutcome) ||
+          (activeStageRef.current.isEternalLight && finalStats.lightOutcome)
+        ) {
           setPhase('GAME_OVER');
           return;
         }
@@ -862,7 +866,10 @@ export function useWinghoundEngine({
         setEndStats(finalStats);
         engine.setPaused(true);
 
-        if (wasMawRun && finalStats.mawOutcome) {
+        if (
+          (wasMawRun && finalStats.mawOutcome) ||
+          (clearedStage.isEternalLight && finalStats.lightOutcome)
+        ) {
           setPhase('VICTORY');
           return;
         }
@@ -913,8 +920,7 @@ export function useWinghoundEngine({
           stageIndex,
           areaLevel,
           experimentalOrdnanceRef.current,
-          compiledMawBonusesRef.current,
-          !freeBountyGrantedRef.current
+          compiledMawBonusesRef.current
         );
         setBazaarSession(session);
         const res = getBaronFlightChatter('cracked', seenChatterIdsRef.current);
@@ -1090,6 +1096,21 @@ export function useWinghoundEngine({
       }
 
       isMawRunRef.current = false;
+      const lp = eternalLightProgressRef.current;
+      const lightRunOption = stage.isEternalLight
+        ? (() => {
+            const stageNum = stage.lightStageIndex ?? 1;
+            const crown = stage.lightCrown ?? lp.selectedCrown;
+            const cleared = lp.clearedByCrown[crown] ?? [];
+            return {
+              stageNum,
+              crown,
+              isFirstClear: !cleared.includes(stageNum),
+              priorHighestCrown: lp.highestUnlockedCrown,
+              solariusAspect: stage.solariusAspect,
+            };
+          })()
+        : undefined;
       setPhase('PLAYING');
       engineRef.current?.startStage(
         stage,
@@ -1102,33 +1123,41 @@ export function useWinghoundEngine({
         },
         {
           startAtFinaleWave,
-          stageAlreadyCleared: clearedStageIdsRef.current.includes(stage.id),
           activeBounty: activeBountyOption,
           isSandboxRun: sandbox,
           sandboxStartPhase,
           includeExperimental: experimentalOrdnanceRef.current,
           mawBonuses: compiledMawBonusesRef.current,
           unlockedSpecialties: compiledMawBonusesRef.current.unlockedSpecialties,
+          lightRun: lightRunOption,
         }
       );
 
-      const scheduleStageIntroChatter = (
-        tx: RadioTransmission,
-        markSeenId?: string,
-        delayMs = 240
-      ) => {
+      // Beginning-of-Act / Endless Dark / Eternal Light / Double Boss radio chatter
+      if (bountyContract?.variant === 'double_boss' && startAtFinaleWave) {
         actIntroTimerRef.current = window.setTimeout(() => {
           actIntroTimerRef.current = null;
-          if (markSeenId) {
-            markChatterSeenRef.current(markSeenId);
-          }
-          enqueueChatterRef.current(tx);
-        }, delayMs);
-      };
-
-      // Beginning-of-Act / Endless Dark Depth & Stratum / Double Boss radio chatter
-      if (bountyContract?.variant === 'double_boss' && startAtFinaleWave) {
-        scheduleStageIntroChatter(getDoubleBossIntroChatter());
+          enqueueChatterRef.current(getDoubleBossIntroChatter());
+        }, 650);
+      } else if (
+        !bountyContract &&
+        stage.isEternalLight &&
+        stage.lightStageIndex &&
+        !startAtFinaleWave
+      ) {
+        const lStage = stage.lightStageIndex;
+        const lCrown = stage.lightCrown ?? lp.selectedCrown;
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          const intro = getEternalLightIntroChatter(
+            lStage,
+            lCrown,
+            seenChatterIdsRef.current
+          );
+          if (!intro) return;
+          if (intro.markSeenId) markChatterSeenRef.current(intro.markSeenId);
+          enqueueChatterRef.current(intro.transmission);
+        }, 700);
       } else if (
         !bountyContract &&
         stage.isEndlessDark &&
@@ -1136,27 +1165,40 @@ export function useWinghoundEngine({
         stage.darkStratum &&
         !startAtFinaleWave
       ) {
-        const intro = getEndlessDarkIntroChatter(
-          stage.endlessDepth,
-          stage.darkStratum,
-          seenChatterIdsRef.current
-        );
-        if (intro) {
-          scheduleStageIntroChatter(intro.transmission, intro.markSeenId);
-        }
+        const depth = stage.endlessDepth;
+        const stratum = stage.darkStratum;
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          const intro = getEndlessDarkIntroChatter(
+            depth,
+            stratum,
+            seenChatterIdsRef.current
+          );
+          if (!intro) return;
+          if (intro.markSeenId) {
+            markChatterSeenRef.current(intro.markSeenId);
+          }
+          enqueueChatterRef.current(intro.transmission);
+        }, 700);
       } else if (
         !bountyContract &&
         !stage.isEndlessDark &&
+        !stage.isEternalLight &&
         stage.stageIndex === 1 &&
         !startAtFinaleWave
       ) {
-        const intro = getActIntroChatter(
-          stage.actNumber,
-          seenChatterIdsRef.current
-        );
-        if (intro) {
-          scheduleStageIntroChatter(intro.transmission, intro.markSeenId);
-        }
+        actIntroTimerRef.current = window.setTimeout(() => {
+          actIntroTimerRef.current = null;
+          const intro = getActIntroChatter(
+            stage.actNumber,
+            seenChatterIdsRef.current
+          );
+          if (!intro) return;
+          if (intro.markSeenId) {
+            markChatterSeenRef.current(intro.markSeenId);
+          }
+          enqueueChatterRef.current(intro.transmission);
+        }, 700);
       }
     },
     [
@@ -1219,12 +1261,12 @@ export function useWinghoundEngine({
         }
       );
 
-      const mawIntro = getMawIntroChatter(depth, seenChatterIdsRef.current);
       actIntroTimerRef.current = window.setTimeout(() => {
         actIntroTimerRef.current = null;
-        if (mawIntro.markSeenId) markChatterSeenRef.current(mawIntro.markSeenId);
-        enqueueChatterRef.current(mawIntro.transmission);
-      }, 240);
+        const intro = getMawIntroChatter(depth, seenChatterIdsRef.current);
+        if (intro.markSeenId) markChatterSeenRef.current(intro.markSeenId);
+        enqueueChatterRef.current(intro.transmission);
+      }, 650);
     },
     [
       cancelPendingActIntro,
@@ -1388,22 +1430,15 @@ export function useWinghoundEngine({
     ) {
       return { ok: false };
     }
-    const price = current.warrantOffer.price;
-    if (price > 0 && !spendBrassScrip(price)) {
+    if (!spendBrassScrip(current.warrantOffer.price)) {
       return { ok: false };
     }
 
     const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
     if (!stamped) {
       // Refund scrip if somehow no cleared stages were eligible
-      if (price > 0) {
-        addBrassScripRef.current(price);
-      }
+      addBrassScripRef.current(current.warrantOffer.price);
       return { ok: false };
-    }
-
-    if (price === 0) {
-      markFreeBountyGrantedRef.current();
     }
 
     const st = getStageById(stamped.stageId);

@@ -1,13 +1,11 @@
 import { soundEngine } from '../audio';
 import {
-  distToPlayerHitbox,
   ENEMY_BULLET_CAP,
   ENEMY_BULLET_RADII,
   EngineWorldState,
   formatEnemyBulletSource,
   PLAYER_HITBOX_RADIUS,
   SanctuaryZoneHazard,
-  segmentHitsPlayerHitbox,
   spawnBlastRing,
   spawnEnemyBullet,
   spawnExplosionParticles,
@@ -56,14 +54,37 @@ export function updateEnemyBullets(
   damagePlayer: DamagePlayerFn
 ): void {
   const p = world.player;
+  const playerHitR = PLAYER_HITBOX_RADIUS;
 
   for (let i = 0; i < ENEMY_BULLET_CAP; i += 1) {
     const b = world.enemyBullets[i];
     if (!b.active) continue;
 
     b.lifetime -= dt;
-    if (b.chaffImmuneTimer > 0) b.chaffImmuneTimer = Math.max(0, b.chaffImmuneTimer - dt);
-    if (b.waveAmp > 0 && b.waveFreq > 0) {
+    if (b.chaffImmuneTimer > 0) {
+      b.chaffImmuneTimer = Math.max(0, b.chaffImmuneTimer - dt);
+    }
+    // Velocity-Ramping Solar Sickle: glides slow, brakes briefly, then curves sharply at high speed!
+    if (b.sickleBrakeAt !== undefined && b.sickleBrakeAt > 0) {
+      b.waveAge += dt;
+      if (!b.sickleCurved) {
+        const brakeStart = Math.max(0.08, b.sickleBrakeAt - 0.2);
+        if (b.waveAge >= b.sickleBrakeAt) {
+          b.sickleCurved = true;
+          const nextAng = b.angle + (b.sickleCurveRad ?? 0.72);
+          const accelSpd = b.sickleAccelSpeed ?? 292;
+          b.angle = nextAng;
+          b.vx = Math.cos(nextAng) * accelSpd;
+          b.vy = Math.sin(nextAng) * accelSpd;
+          spawnExplosionParticles(world, b.x, b.y, '#FEF08A', 4);
+        } else if (b.waveAge >= brakeStart) {
+          const brakeFrac = (b.waveAge - brakeStart) / Math.max(0.05, b.sickleBrakeAt - brakeStart);
+          const damp = Math.max(0.24, 1 - brakeFrac * 0.72);
+          b.vx = b.baseVx * damp;
+          b.vy = b.baseVy * damp;
+        }
+      }
+    } else if (b.waveAmp > 0 && b.waveFreq > 0) {
       b.waveAge += dt;
       const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
       // Unit perpendicular vector to travel direction
@@ -77,6 +98,49 @@ export function updateEnemyBullets(
     }
     b.x += b.vx * dt;
     b.y += b.vy * dt;
+
+    // Wall-Ricochet Sun-Discs: clean 1-bounce cathedral wall bank with golden glint & chime!
+    if (b.bouncesRemaining && b.bouncesRemaining > 0) {
+      const pad = Math.max(12, b.radius + 4);
+      let bouncedWall = false;
+      if (b.x <= pad && b.vx < 0) {
+        b.x = pad;
+        b.vx = -b.vx;
+        bouncedWall = true;
+      } else if (b.x >= WORLD_W - pad && b.vx > 0) {
+        b.x = WORLD_W - pad;
+        b.vx = -b.vx;
+        bouncedWall = true;
+      }
+      if (b.y <= pad && b.vy < 0) {
+        b.y = pad;
+        b.vy = -b.vy;
+        bouncedWall = true;
+      } else if (b.y >= WORLD_H - pad && b.vy > 0) {
+        b.y = WORLD_H - pad;
+        b.vy = -b.vy;
+        bouncedWall = true;
+      }
+      if (bouncedWall) {
+        b.bouncesRemaining -= 1;
+        // Subtle bank nudge toward Barnaby's altitude so wall-rebounds stay tactically relevant (clamped ±0.35 rad)
+        const spd = Math.max(180, Math.hypot(b.vx, b.vy) * 1.06);
+        let reflAng = Math.atan2(b.vy, b.vx);
+        const toPlayer = Math.atan2(p.y - b.y, p.x - b.x);
+        let diff = toPlayer - reflAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        reflAng += Math.max(-0.34, Math.min(0.34, diff * 0.45));
+        b.angle = reflAng;
+        b.vx = Math.cos(reflAng) * spd;
+        b.vy = Math.sin(reflAng) * spd;
+        b.baseVx = b.vx;
+        b.baseVy = b.vy;
+        spawnBlastRing(world, b.x, b.y, 26, '#FEF08A', false);
+        spawnExplosionParticles(world, b.x, b.y, '#F5B041', 5);
+        soundEngine.playSunDiscRicochet();
+      }
+    }
 
     const expiredByFuse = b.lifetime <= 0;
     const margin = Math.max(30, b.radius + 24);
@@ -129,7 +193,10 @@ export function updateEnemyBullets(
     }
 
     if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
-      if (distToPlayerHitbox(p, b.x, b.y) <= b.radius * 0.95) {
+      const dx = b.x - p.x;
+      const dy = b.y - p.y;
+      const rr = b.radius * 0.95 + playerHitR;
+      if (dx * dx + dy * dy <= rr * rr) {
         if (b.piercesPlayer) {
           b.hasHitPlayer = true;
         } else {
@@ -166,14 +233,19 @@ export function updateLavaFissures(
       soundEngine.playLavaBurst();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.5);
 
-      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, f.x, f.y) <= f.radius) {
-        damagePlayer(
-          f.damage,
-          f.accuracy,
-          true,
-          true,
-          f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
-        );
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - f.x;
+        const dy = p.y - f.y;
+        const hitR = f.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(
+            f.damage,
+            f.accuracy,
+            true,
+            true,
+            f.ownerKind ? `${f.ownerKind}.fissure` : 'lava_fissure'
+          );
+        }
       }
     }
   }
@@ -269,14 +341,19 @@ export function updateRuneSeals(
           );
         }
 
-        if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
-          damagePlayer(
-            s.damage,
-            s.accuracy,
-            true,
-            true,
-            s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
-          );
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            damagePlayer(
+              s.damage,
+              s.accuracy,
+              true,
+              true,
+              s.ownerKind ? `${s.ownerKind}.smash` : 'crimson_smash'
+            );
+          }
         }
       }
       continue;
@@ -291,7 +368,7 @@ export function updateRuneSeals(
         const dist = Math.hypot(dx, dy);
         if (dist > 10 && dist <= pullRadius) {
           const falloff = 1 - (dist / pullRadius) * 0.55;
-          const strength = Math.min(135, s.pullStrength ?? 58);
+          const strength = Math.min(82, s.pullStrength ?? 58);
           const pullStep = strength * falloff * dt;
           p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pullStep));
           p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pullStep));
@@ -323,14 +400,19 @@ export function updateRuneSeals(
         soundEngine.playVoidBlink();
         world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
 
-        if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
-          damagePlayer(
-            s.damage,
-            s.accuracy,
-            true,
-            true,
-            s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
-          );
+        if (p.invulnTimer <= 0) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            damagePlayer(
+              s.damage,
+              s.accuracy,
+              true,
+              true,
+              s.ownerKind ? `${s.ownerKind}.well` : 'void_well'
+            );
+          }
         }
       }
       continue;
@@ -344,14 +426,19 @@ export function updateRuneSeals(
       soundEngine.playLavaBurst();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.0);
 
-      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, s.x, s.y) <= s.radius) {
-        damagePlayer(
-          s.damage,
-          s.accuracy,
-          true,
-          false,
-          s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal'
-        );
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - s.x;
+        const dy = p.y - s.y;
+        const hitR = s.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(
+            s.damage,
+            s.accuracy,
+            true,
+            false,
+            s.ownerKind ? `${s.ownerKind}.seal` : 'rune_seal'
+          );
+        }
       }
     }
   }
@@ -380,7 +467,10 @@ export function updateEnemyHooks(
       h.y += stepY;
       h.traveled += Math.hypot(stepX, stepY);
 
-      if (distToPlayerHitbox(p, h.x, h.y) <= 11) {
+      const dxP = p.x - h.x;
+      const dyP = p.y - h.y;
+      const latchR = 16 + PLAYER_HITBOX_RADIUS;
+      if (dxP * dxP + dyP * dyP <= latchR * latchR) {
         h.state = 'pulling';
         h.pullTimer = 0.44;
         owner.hookLatched = true;
@@ -499,10 +589,16 @@ export function updateBossBeams(
     const widthScale = Math.min(fadeIn, fadeOut);
     if (widthScale < 0.45 || p.invulnTimer > 0) continue;
 
-    // Exact segment distance from beam centerline to Barnaby's fuselage core and wings
-    const endX = beam.x + dxB * beam.length;
-    const endY = beam.y + dyB * beam.length;
-    if (segmentHitsPlayerHitbox(p, beam.x, beam.y, endX, endY, beam.halfWidth * 0.88 * widthScale)) {
+    // Exact point-to-segment distance from Barnaby's core to beam centerline
+    const relX = p.x - beam.x;
+    const relY = p.y - beam.y;
+    const proj = Math.max(0, Math.min(beam.length, relX * dxB + relY * dyB));
+    const closestX = beam.x + dxB * proj;
+    const closestY = beam.y + dyB * proj;
+    const distSq = (p.x - closestX) * (p.x - closestX) + (p.y - closestY) * (p.y - closestY);
+    const hitR = beam.halfWidth * 0.88 * widthScale + PLAYER_HITBOX_RADIUS;
+
+    if (distSq <= hitR * hitR) {
       damagePlayer(beam.damage, beam.accuracy, true, true, `${owner.kind}.beam`);
     }
   }
@@ -529,8 +625,13 @@ export function updateVolatileBlasts(
       soundEngine.playAirburstPop();
       world.shakeMagnitude = Math.max(world.shakeMagnitude, 5.5);
 
-      if (p.invulnTimer <= 0 && distToPlayerHitbox(p, v.x, v.y) <= v.radius) {
-        damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - v.x;
+        const dy = p.y - v.y;
+        const hitR = v.radius + PLAYER_HITBOX_RADIUS;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
+        }
       }
     }
   }
@@ -754,13 +855,13 @@ export function updateMawJawRails(world: EngineWorldState, dt: number): void {
         const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
         // Left flank fires right (angle 0) along upper-interlocking teeth
         const leftY = Math.max(
-          24,
-          Math.min(WORLD_H - 14, rail.y + frac * span - rail.laneShiftY)
+          42,
+          Math.min(WORLD_H - 42, rail.y + frac * span - rail.laneShiftY)
         );
         // Right flank fires left (angle PI) along staggered lower-interlocking teeth
         const rightY = Math.max(
-          24,
-          Math.min(WORLD_H - 14, rail.y + frac * span + rail.laneShiftY)
+          42,
+          Math.min(WORLD_H - 42, rail.y + frac * span + rail.laneShiftY)
         );
 
         spawnEnemyBullet(
@@ -797,6 +898,200 @@ export function updateMawJawRails(world: EngineWorldState, dt: number): void {
 
       spawnExplosionParticles(world, 28, rail.y, '#2DD4BF', 8);
       spawnExplosionParticles(world, WORLD_W - 28, rail.y, '#2DD4BF', 8);
+    }
+  }
+}
+
+/**
+ * Updates Eternal Light Delayed Prism Tripwire Lattices (Choir-Hawk Ragdoll & Arch-Seraph Solarius).
+ * Locks twin brass anchor pylons for `telegraphSec`, then ignites a radiant stained-glass beam for `activeSec`.
+ */
+export function updatePrismTripwires(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.prismTripwires.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.prismTripwires.length - 1; i >= 0; i -= 1) {
+    const w = world.prismTripwires[i];
+    const prevAge = w.age;
+    w.age += dt;
+    const totalDur = w.telegraphSec + w.activeSec;
+
+    if (prevAge < w.telegraphSec && w.age >= w.telegraphSec) {
+      soundEngine.playPrismLock();
+      spawnExplosionParticles(world, w.x1, w.y1, '#FEF08A', 5);
+      spawnExplosionParticles(world, w.x2, w.y2, '#FEF08A', 5);
+    }
+
+    if (w.age >= totalDur) {
+      world.prismTripwires.splice(i, 1);
+      continue;
+    }
+
+    if (w.age >= w.telegraphSec && p.invulnTimer <= 0) {
+      const segDx = w.x2 - w.x1;
+      const segDy = w.y2 - w.y1;
+      const lenSq = segDx * segDx + segDy * segDy;
+      if (lenSq > 1) {
+        const t = Math.max(
+          0,
+          Math.min(1, ((p.x - w.x1) * segDx + (p.y - w.y1) * segDy) / lenSq)
+        );
+        const cx = w.x1 + segDx * t;
+        const cy = w.y1 + segDy * t;
+        const hitR = w.halfWidth + PLAYER_HITBOX_RADIUS;
+        const dSq = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
+        if (dSq <= hitR * hitR) {
+          damagePlayer(
+            w.damage,
+            w.accuracy,
+            Boolean(w.isBoss),
+            Boolean(w.isBoss),
+            `${w.ownerKind ?? 'light_seraph_ragdoll'}.tripwire`
+          );
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Updates Expanding Notched Halo-Mines (Oracle Birman & Arch-Seraph Solarius).
+ * Expands a golden cathedral halo ring outward while maintaining a wide, readable breach notch
+ * (`gapAngle ± gapHalfAngle`) that Barnaby can thread cleanly.
+ */
+export function updateHaloMines(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.haloMines.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.haloMines.length - 1; i >= 0; i -= 1) {
+    const m = world.haloMines[i];
+    const prevAge = m.age;
+    m.age += dt;
+
+    if (prevAge < m.telegraphSec && m.age >= m.telegraphSec) {
+      soundEngine.playHaloMineChime();
+      spawnBlastRing(world, m.x, m.y, m.currentRadius + 16, '#F5B041', false);
+    }
+
+    if (m.age >= m.telegraphSec) {
+      m.currentRadius += m.expandSpeed * dt;
+      if (p.invulnTimer <= 0) {
+        const dx = p.x - m.x;
+        const dy = p.y - m.y;
+        const dist = Math.hypot(dx, dy);
+        if (Math.abs(dist - m.currentRadius) <= m.ringThickness * 0.5 + PLAYER_HITBOX_RADIUS) {
+          const ang = Math.atan2(dy, dx);
+          let diff = ang - m.gapAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          if (Math.abs(diff) > m.gapHalfAngle) {
+            damagePlayer(
+              m.damage,
+              m.accuracy,
+              false,
+              Boolean(m.isBoss),
+              `${m.ownerKind ?? 'light_oracle_birman'}.halo_mine`
+            );
+          }
+        }
+      }
+    }
+
+    if (m.currentRadius >= m.maxRadius) {
+      world.haloMines.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * Updates Arch-Seraph Solarius's Stained-Glass Refractor Prism Pylons.
+ * Locks brass cathedral relays into airspace, then refracts aimed prism lances across the player's lane!
+ */
+export function updatePrismPylons(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.prismPylons.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.prismPylons.length - 1; i >= 0; i -= 1) {
+    const py = world.prismPylons[i];
+    const ownerAlive = world.enemies.some((e) => e.id === py.ownerEnemyId && e.hp > 0);
+    if (!ownerAlive) {
+      world.prismPylons.splice(i, 1);
+      continue;
+    }
+
+    py.age += dt;
+    if (!py.fired && py.age >= py.telegraphSec) {
+      py.fired = true;
+      soundEngine.playPrismLock();
+      spawnBlastRing(world, py.x, py.y, 44, '#FEF08A', false);
+      spawnExplosionParticles(world, py.x, py.y, '#F5B041', 10);
+
+      // Emit a crisp refracted lance + angled flank refraction from the relay
+      const atk = {
+        damage: Math.max(8, Math.round(py.damage * 0.72)),
+        accuracy: py.accuracy,
+        isHeavy: false,
+        isBoss: true,
+      };
+      for (const offset of [-0.24, 0, 0.24]) {
+        const a = py.aimAngle + offset;
+        spawnEnemyBullet(
+          world,
+          py.x + Math.cos(a) * 14,
+          py.y + Math.sin(a) * 14,
+          a,
+          248,
+          ENEMY_BULLET_RADII.prism_lance,
+          'prism_lance',
+          atk,
+          4.8,
+          undefined,
+          undefined,
+          false,
+          'boss_solarius_light'
+        );
+      }
+    }
+
+    // Brief live refracted ray collision along the pylon's locked aim corridor during [telegraphSec, telegraphSec + 0.34s]
+    if (
+      py.age >= py.telegraphSec &&
+      py.age <= py.telegraphSec + 0.34 &&
+      p.invulnTimer <= 0
+    ) {
+      const dxB = Math.cos(py.aimAngle);
+      const dyB = Math.sin(py.aimAngle);
+      const relX = p.x - py.x;
+      const relY = p.y - py.y;
+      const proj = Math.max(0, Math.min(920, relX * dxB + relY * dyB));
+      const cx = py.x + dxB * proj;
+      const cy = py.y + dyB * proj;
+      const hitR = 9 + PLAYER_HITBOX_RADIUS;
+      if ((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy) <= hitR * hitR) {
+        damagePlayer(
+          py.damage,
+          py.accuracy,
+          true,
+          true,
+          'boss_solarius_light.prism_relay'
+        );
+      }
+    }
+
+    if (py.age >= py.duration) {
+      world.prismPylons.splice(i, 1);
     }
   }
 }

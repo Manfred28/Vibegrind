@@ -363,12 +363,34 @@ function dealEnemyDamage(
   // Deep Endless Dark (D-15+) brief spawn-in ward DR on elites/minibosses/bosses
   const spawnWardMult = (enemy.spawnWardTimer ?? 0) > 0 ? 1 - SPAWN_WARD_DR : 1;
 
-  // Post-Setpiece Stagger Punish multiplier (+35% damage taken on Nyx after Sanctuary breaks)
+  // Post-Setpiece Stagger Punish multiplier (+35% damage taken on Nyx/Solarius after stagger)
   const staggerMult =
     (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
   const mawBossMult =
     enemy.kind === 'boss_maw_leviathan' ? (world.castPlan?.mawBossDamageMult ?? 1) : 1;
-  const combinedMult = staggerMult * mawBossMult * spawnWardMult;
+  const isBossOrMini = isActBossKind(enemy.kind) || Boolean(enemy.isMiniboss);
+  const imprintBossMult = isBossOrMini ? (world.defenseProfile.imprintBossDamageMult || 1) : 1;
+  const refractorActive =
+    world.defenseProfile.hasCathedralRefractor &&
+    world.player.maxShield > 0 &&
+    world.player.shield / world.player.maxShield >= 0.6;
+  const refractorMult = refractorActive
+    ? 1 + world.defenseProfile.cathedralRefractorDamageBonus
+    : 1;
+  const aetherArcMult =
+    world.defenseProfile.aetherDynamoAwakened &&
+    world.player.maxShield > 0 &&
+    world.player.shield < world.player.maxShield &&
+    world.player.esDelayTimer <= 0
+      ? 1.12
+      : 1;
+  const combinedMult =
+    staggerMult *
+    mawBossMult *
+    imprintBossMult *
+    refractorMult *
+    aetherArcMult *
+    spawnWardMult;
   const scaledDmg =
     combinedMult !== 1 ? Math.max(1, Math.round(dmg * combinedMult)) : dmg;
 
@@ -428,6 +450,23 @@ function dealEnemyDamage(
   world.stageDamageDealt += effective;
   if (isActBossKind(enemy.kind) || enemy.isMiniboss) {
     world.stageBossDamageDealt += effective;
+    // Clockwork Siphon Rank 3 Twist (Boss Leech Gear): every 24 hits on Boss/Miniboss restores 4% ES + 2% Hull (2.5s ICD)
+    if (world.defenseProfile.clockworkSiphonAwakened && countHit) {
+      world.player.clockworkBossHits += 1;
+      if (world.player.clockworkBossHits >= 24 && world.player.siphonThrottleTimer <= 0) {
+        world.player.clockworkBossHits = 0;
+        world.player.siphonThrottleTimer = 2.5;
+        if (world.player.maxShield > 0 && world.player.shield < world.player.maxShield) {
+          const esGain = Math.max(4, Math.round(world.player.maxShield * 0.04));
+          world.player.shield = Math.min(world.player.maxShield, world.player.shield + esGain);
+        }
+        if (world.player.hp < world.player.maxHp) {
+          const hpGain = Math.max(2, Math.round(world.player.maxHp * 0.02));
+          world.player.hp = Math.min(world.player.maxHp, world.player.hp + hpGain);
+        }
+        spawnExplosionParticles(world, world.player.x, world.player.y, '#38BDF8', 6);
+      }
+    }
   }
   if (archetype) {
     world.stageDamageByProjectile[archetype] =
@@ -472,8 +511,14 @@ export function emitCastNode(
     0.92,
     node.critChance + (focusActive ? node.focusCritChanceAdd || 0 : 0)
   );
+  const refractorActive =
+    world.defenseProfile.hasCathedralRefractor &&
+    world.player.maxShield > 0 &&
+    world.player.shield / world.player.maxShield >= 0.6;
   const resolvedArmorShred =
-    node.armorShredMult + (focusActive ? node.focusArmorShredAdd || 0 : 0);
+    node.armorShredMult +
+    (focusActive ? node.focusArmorShredAdd || 0 : 0) +
+    (refractorActive ? world.defenseProfile.cathedralRefractorArmorShredAdd || 0 : 0);
   const effectiveSpreadScale =
     spreadScale * (focusActive && node.focusSpreadMult > 0 ? node.focusSpreadMult : 1);
 
@@ -2011,6 +2056,27 @@ function applyBulletHit(
   onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   let hitDamage = b.damage;
+  // Bastion British Shorthair: Rotating Frontal Solar Shield Arc deflects non-piercing frontal hits (Piercing, Beams, AoE & flanks bypass cleanly!)
+  if (
+    e.kind === 'light_bastion_shorthair' &&
+    e.shieldArcAngle !== undefined &&
+    e.shieldArcHalf !== undefined &&
+    b.pierce <= 0 &&
+    !b.isShrapnel &&
+    b.projectileType !== 'beam'
+  ) {
+    const impactAngle = Math.atan2(b.y - e.y, b.x - e.x);
+    let diff = impactAngle - e.shieldArcAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) <= e.shieldArcHalf) {
+      hitDamage = Math.max(1, Math.round(hitDamage * 0.25));
+      spawnExplosionParticles(world, b.x, b.y, '#FEF08A', 4);
+      if (Math.random() < 0.25) {
+        soundEngine.playSunDiscRicochet();
+      }
+    }
+  }
   // Delayed Afterburner pre-ignition strike penalty (rewards timing the hover-to-boost launch)
   if (!b.isShrapnel && b.afterburnerDelay > 0 && !b.afterburnerIgnited) {
     hitDamage = Math.max(2, Math.round(hitDamage * 0.85));
@@ -3333,8 +3399,8 @@ export function updateFireZonesAndStatus(
         e.kind === 'boss_ignis' ||
         e.kind === 'boss_purrdition' ||
         e.kind === 'boss_nyx_void' ||
-        e.kind === 'boss_vault_king' ||
-        e.kind === 'boss_maw_leviathan'
+        e.kind === 'boss_maw_leviathan' ||
+        e.kind === 'boss_solarius_light'
       ) {
         continue;
       }
@@ -3390,8 +3456,8 @@ export function updateFireZonesAndStatus(
             e.kind === 'boss_ignis' ||
             e.kind === 'boss_purrdition' ||
             e.kind === 'boss_nyx_void' ||
-            e.kind === 'boss_vault_king' ||
-            e.kind === 'boss_maw_leviathan';
+            e.kind === 'boss_maw_leviathan' ||
+            e.kind === 'boss_solarius_light';
           const bossMult = isActBoss ? 1 + vz.bossBonusMult : 1;
           const d = vz.dps * bossMult;
           if (d >= top1) {
@@ -3414,8 +3480,8 @@ export function updateFireZonesAndStatus(
           e.kind === 'boss_ignis' ||
           e.kind === 'boss_purrdition' ||
           e.kind === 'boss_nyx_void' ||
-          e.kind === 'boss_vault_king' ||
-          e.kind === 'boss_maw_leviathan';
+          e.kind === 'boss_maw_leviathan' ||
+          e.kind === 'boss_solarius_light';
         // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
         const overlapDps = isBossTarget
           ? Math.min(top1 * VORTEX_BOSS_OVERLAP_CAP, top1 + top2 * 0.15)

@@ -540,9 +540,34 @@ export type RelicId =
   | 'clockwork_siphon'
   | 'aces_silk_scarf'
   | 'obsidian_core_mantle'
-  | 'crimson_soul_shard';
+  | 'crimson_soul_shard'
+  | 'solar_astrolabe'
+  | 'cathedral_refractor';
 
 export type RelicRole = 'route' | 'standalone';
+
+export type RelicRank = 1 | 2 | 3 | 4 | 5;
+
+export type RelicImprintStatKey =
+  | 'cadenceMult'
+  | 'armorShredAdd'
+  | 'critMultAdd'
+  | 'triggerSpeedMult'
+  | 'esRechargeRateMult'
+  | 'maxHullMult'
+  | 'synergyPotencyAdd'
+  | 'bossDamageMult'
+  | 'mobilityPickupMult'
+  | 'defenseRatingMult';
+
+export interface RelicImprint {
+  id: string;
+  statKey: RelicImprintStatKey;
+  label: string;
+  shortLabel: string;
+  value: number;
+  locked?: boolean;
+}
 
 export type CubeSynergyId =
   | 'riveted_seam'
@@ -596,6 +621,14 @@ export interface DefensiveRelicItem {
   role: RelicRole;
   routeTag: string;
   summary: string;
+  /** Keystone Awakening Rank (1..5). Defaults to 1 on drops and legacy saves. */
+  rank?: RelicRank;
+  /** Rolled Celestial Imprints (1 slot at R1–R3, 2 slots at R4–R5). */
+  imprints?: RelicImprint[];
+  /** Salvage protection padlock. */
+  locked?: boolean;
+  /** Optional drop Area Level stamp for provenance. */
+  itemLevel?: number;
 }
 
 export interface DefenseGridState {
@@ -625,6 +658,8 @@ export interface CompiledDefenseProfile {
   esRechargeRate: number; // ES restored per second while recharging
   hullRegenPerSec: number;
   flatPostArmorDR: number;
+  /** Post-armor fractional damage reduction from scaled relics (e.g., Dreadnought Rivets), capped strictly < 0.35. */
+  percentPostArmorDR: number;
   moveSpeedMult: number;
   pickupRadiusMult: number;
   heavyHitDamageMult: number;
@@ -635,6 +670,38 @@ export interface CompiledDefenseProfile {
   hasSilkScarf: boolean;
   hasCoreMantle: boolean;
   hasCrimsonSoulShard: boolean;
+  hasSolarAstrolabe: boolean;
+  hasCathedralRefractor: boolean;
+  /** Active Keystone Relic Rank (0 if none equipped, 1..5 if equipped). */
+  activeRelicRank: number;
+  /** Keystone Relic potency multiplier driven by Rank (1.0 at R1 -> 1.45 at R5). */
+  activeRelicPotencyMult: number;
+  /** Rank 3+ Secondary Keystone Twist flags (true only when that Keystone is equipped at Rank >= 3). */
+  ironcladAwakened: boolean;
+  ghostwingAwakened: boolean;
+  aetherDynamoAwakened: boolean;
+  tricoreAwakened: boolean;
+  dreadnoughtAwakened: boolean;
+  aegisFuseAwakened: boolean;
+  trenchCoatAwakened: boolean;
+  clockworkSiphonAwakened: boolean;
+  silkScarfAwakened: boolean;
+  coreMantleAwakened: boolean;
+  crimsonSoulShardAwakened: boolean;
+  solarAstrolabeAwakened: boolean;
+  cathedralRefractorAwakened: boolean;
+  /** Focus Mode hit DR granted by Solar Astrolabe (0 when unequipped, capped <= 0.28). */
+  solarAstrolabeFocusDr: number;
+  /** Conditional Ordnance Damage bonus granted by Cathedral Refractor while ES >= 60%. */
+  cathedralRefractorDamageBonus: number;
+  /** Conditional Armor Shred bonus granted by Cathedral Refractor while ES >= 60%. */
+  cathedralRefractorArmorShredAdd: number;
+  /** Compiled passive Ordnance bonuses from Celestial Imprints (applied inside chainCompiler / ordnanceCombat). */
+  imprintCadenceMult: number;
+  imprintArmorShredAdd: number;
+  imprintCritMultAdd: number;
+  imprintTriggerSpeedMult: number;
+  imprintBossDamageMult: number;
   cellMultipliers: number[];
   cellSynergies: CellSynergyStatus[];
   activeSynergyCount: number;
@@ -648,7 +715,7 @@ export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant' | 'shard';
+  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant' | 'shard' | 'seal';
   itemLevel?: number;
   timestamp: number;
 }
@@ -754,6 +821,46 @@ export interface MawRunOutcome {
   bossOrbsEarned: CraftOrbId[];
 }
 
+// ==================== THE ETERNAL LIGHT (TWIN ENDGAME · RADIANT SPIRE) ====================
+
+export type EternalLightCrown = 1 | 2 | 3 | 4 | 5;
+
+export interface EternalLightProgressState {
+  devUnlocked?: boolean;
+  highestUnlockedCrown: EternalLightCrown;
+  selectedCrown: EternalLightCrown;
+  /** Per-Crown array of cleared Spire stage indices (1..10). */
+  clearedByCrown: Record<EternalLightCrown, number[]>;
+  solarSeals: number;
+  totalSolarSealsEarned: number;
+  solariusClears: number;
+  /** Keys like `c1-s5`, `c1-s10` tracking guaranteed first-clear Keystone Relic claims. */
+  firstClearRelicsClaimed: string[];
+}
+
+export interface EternalLightHudInfo {
+  stageNum: number;
+  crown: EternalLightCrown;
+  crownRoman: 'I' | 'II' | 'III' | 'IV' | 'V';
+  areaLevel: number;
+  sealsThisRun: number;
+  sealMult: number;
+  solariusAspect?: 1 | 2;
+}
+
+export interface EternalLightRunOutcome {
+  stageNum: number;
+  crown: EternalLightCrown;
+  crownRoman: 'I' | 'II' | 'III' | 'IV' | 'V';
+  areaLevel: number;
+  cleared: boolean;
+  sealsEarned: number;
+  firstClearBonusSeals: number;
+  nextCrownUnlocked?: EternalLightCrown;
+  relicDrops: RunDropSummary[];
+  isSolarius: boolean;
+}
+
 export type WaveModifierId =
   | 'hold_the_line'
   | 'treasure_cat'
@@ -814,6 +921,11 @@ export interface HudSnapshot {
   scarfCooldownSec: number;
   hasCoreMantle: boolean;
   coreMantleCooldownSec: number;
+  hasSolarAstrolabe?: boolean;
+  solarAstrolabeCooldownSec?: number;
+  hasCathedralRefractor?: boolean;
+  cathedralRefractorActive?: boolean;
+  cathedralRefractorCooldownSec?: number;
   wave: number;
   totalWaves: number;
   stageId: string;
@@ -847,6 +959,7 @@ export interface HudSnapshot {
   isSandboxRun?: boolean;
   sandboxBossLabel?: string;
   mawInfo?: MawHudInfo | null;
+  lightInfo?: EternalLightHudInfo | null;
 }
 
 export interface RunDropSummary {
@@ -884,6 +997,7 @@ export interface RunStats {
   drops?: RunDropSummary[];
   bountyOutcome?: BountyOutcomeSummary;
   mawOutcome?: MawRunOutcome;
+  lightOutcome?: EternalLightRunOutcome;
 }
 
 export interface CampaignSaveState {
@@ -911,11 +1025,14 @@ export interface CampaignSaveState {
   stagesSinceWarrant?: number;
   firstBountyOrbAwarded?: boolean;
   freeBountyGranted?: boolean;
-  forgeUnlocked?: boolean;
   /** Remembered per-weapon open-slot module IDs (weaponId -> slotIndex -> moduleId) */
   weaponLoadouts?: Record<string, Record<number, string>>;
   /** Post-Endless Dark (D-50+) Final Maw progression, Abyssal Shards & Refit upgrades */
   mawProgress?: MawProgressState;
+  /** Twin Endgame: The Eternal Light Radiant Spire progression, Solar Crowns I–V & Solar Seals */
+  eternalLightProgress?: EternalLightProgressState;
+  /** Whether the Hangar Forge Workbench tab has been unlocked for this pilot save. */
+  forgeUnlocked?: boolean;
 }
 
 export interface VisualSettings {
@@ -936,12 +1053,12 @@ export interface SavedProgress {
   armorTutorialCompleted: boolean;
   orbTutorialCompleted: boolean;
   voidDecayTutorialCompleted: boolean;
-  bountyShopTutorialCompleted: boolean;
   bountyTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
   experimentalOrdnance: boolean;
-  showExtraDetails: boolean;
+  /** Unified player guidance switch gating farming/progression nudges and Hangar low wave-clear coaching. */
+  playerGuidanceEnabled: boolean;
 }

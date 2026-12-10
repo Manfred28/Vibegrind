@@ -95,6 +95,51 @@ export function renderLootDrops(
       continue;
     }
 
+    if (drop.kind === 'seal') {
+      const bobY = Math.sin(world.totalTime * 4.4 + drop.id * 1.5) * 3.2;
+      const shimmer = 0.88 + Math.sin(world.totalTime * 7.6 + drop.id) * 0.12;
+      const amt = drop.sealAmount ?? 1;
+      ctx.save();
+      ctx.translate(drop.x, drop.y + bobY);
+
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.62)');
+      glow.addColorStop(0.52, 'rgba(245, 176, 65, 0.28)');
+      glow.addColorStop(1, 'rgba(245, 176, 65, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 8-point gilded sunburst Solar Seal medallion
+      ctx.rotate(world.totalTime * 0.7 + drop.id);
+      ctx.fillStyle = '#B45309';
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      for (let k = 0; k < 16; k += 1) {
+        const a = (k / 16) * Math.PI * 2;
+        const r = (k % 2 === 0 ? 12.5 : 6.4) * shimmer;
+        if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(`+${amt} SEAL${amt === 1 ? '' : 'S'}`, drop.x, drop.y + bobY + 25);
+      continue;
+    }
+
     const meta = RARITY_META[drop.rarity];
     const orbMeta = drop.kind === 'orb' && drop.craftOrbId ? CRAFT_ORB_META[drop.craftOrbId] : null;
     const accentHex =
@@ -531,6 +576,37 @@ export function renderPlayer(
     ctx.beginPath();
     ctx.arc(0, 0, 32, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Cathedral Refractor active shimmer (>60% ES: +Ordnance Damage & Armor Shred)
+    if (world.defenseProfile.hasCathedralRefractor && p.shield / p.maxShield >= 0.6) {
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.52)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 36, world.totalTime * 1.2, world.totalTime * 1.2 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  // Solar Astrolabe Focus Ward meridian halo when holding Focus Mode
+  if (world.defenseProfile.hasSolarAstrolabe && focus) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(-world.totalTime * 1.1);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.68)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#FEF08A';
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * 34, Math.sin(a) * 34, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -893,6 +969,53 @@ export function renderEnemies(
     }
 
     ctx.restore();
+
+    // Bastion British Shorthair: Rotating Frontal Solar Shield Arc (deflects non-piercing frontal fire)
+    if (
+      e.kind === 'light_bastion_shorthair' &&
+      e.shieldArcAngle !== undefined &&
+      e.shieldArcHalf !== undefined
+    ) {
+      const sR = e.radius + 10;
+      const a0 = e.shieldArcAngle - e.shieldArcHalf;
+      const a1 = e.shieldArcAngle + e.shieldArcHalf;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+
+      // Soft golden barrier aura
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, sR, a0, a1);
+      ctx.stroke();
+
+      // Solid gilded-ivory shield plate arc
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, sR, a0, a1);
+      ctx.stroke();
+
+      // Crisp inner ivory highlight
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, sR - 1.5, a0 + 0.08, a1 - 0.08);
+      ctx.stroke();
+
+      // Riveted brass end-caps marking exact deflecting arc limits
+      ctx.fillStyle = '#D97706';
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = 1.2;
+      for (const capA of [a0, a1]) {
+        ctx.beginPath();
+        ctx.arc(Math.cos(capA) * sR, Math.sin(capA) * sR, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // Unmistakable multi-layered animated Burning Flame VFX drawn OVER burning enemies
     if (e.igniteTimer > 0) {

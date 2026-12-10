@@ -1,9 +1,5 @@
 import { ArrowDownCircle, Compass, Crosshair, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
-import {
-  getMawShardDepthMultiplier,
-  MAW_CHARYBDIS_PORTRAIT_URL,
-  MAW_TAUNT_TIERS,
-} from '../game/mawUpgrades';
+import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
   CastPlan,
   HudSnapshot,
@@ -46,14 +42,12 @@ interface HudOverlayProps {
   onDismissArmorTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
-  isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
   onContinueMawDeeper?: () => void;
   onExtractFromMaw?: () => void;
-  showExtraDetails?: boolean;
 }
 
 export function HudOverlay({
@@ -82,14 +76,12 @@ export function HudOverlay({
   onDismissArmorTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
-  isPlaying = true,
   activeChatter,
   onDismissChatter,
   onSandboxJumpPhase,
   onSandboxRestart,
   onContinueMawDeeper,
   onExtractFromMaw,
-  showExtraDetails = false,
 }: HudOverlayProps) {
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
@@ -131,7 +123,8 @@ export function HudOverlay({
   const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
     showTutorialBanner && hud.lootCollectedCount > 0
       ? 'sky'
-      : showDefenseTutorialBanner
+      : showDefenseTutorialBanner &&
+          !(hud.stageId === 'act1-2' && hud.lootCollectedCount === 0)
         ? 'emerald'
         : showBulletVisibilityBanner
           ? 'cyan'
@@ -148,14 +141,19 @@ export function HudOverlay({
           ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
           : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
 
-  const defenseTutorialStepText = isTouchDevice
-    ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
-    : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
+  const defenseTutorialStepText =
+    hud.stageId === 'act1-2' && hud.lootCollectedCount === 0
+      ? hud.dropsOnField > 0
+        ? 'Starter Power Cubes dropped! Fly over both glowing emerald cubes to scoop them.'
+        : 'Down scouts on Stage 1-2 to drop your starter Power Cube pair.'
+      : isTouchDevice
+        ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
+        : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
 
   const armorTutorialStepText =
     (hud.stageArmorBreaks ?? 0) > 0
-      ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
-      : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
+      ? 'Armor Broken! Shattered foes take +25% damage from all sources for 3.5s — Piercing Tip (PRC) cracks Armor Shells fastest.'
+      : 'Silver Armor Shells cut incoming damage by 22%. Shatter them to trigger a 3.5s Armor-Broken (+25% dmg) burst window — Piercing Tip (PRC) shreds Armor fastest.';
 
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
@@ -192,7 +190,6 @@ export function HudOverlay({
     onSkipDefenseTutorial,
     onDismissArmorTutorial,
     onDismissBulletVisibilityTip,
-    showExtraDetails,
   };
 
   return (
@@ -207,10 +204,12 @@ export function HudOverlay({
               <span className="text-[#F4EFE6] font-semibold truncate">
                 {hud.mawInfo
                   ? `MAW M-${hud.mawInfo.depth} · Lv${hud.mawInfo.areaLevel}`
-                  : `${hud.stageLabel.split(' ')[0]} · Lv${hud.waveEnemyLevel}`}
+                  : hud.lightInfo
+                    ? `L-${hud.lightInfo.stageNum} · C${hud.lightInfo.crownRoman} · Lv${hud.lightInfo.areaLevel}`
+                    : `${hud.stageLabel.split(' ')[0]} · Lv${hud.waveEnemyLevel}`}
               </span>
               <span className="text-[#CBD5E1] shrink-0" title="Current wave and enemies remaining">
-                Wave {hud.wave}/{hud.totalWaves} ·{' '}
+                W{hud.wave}/{hud.totalWaves} ·{' '}
                 <strong className="text-[#F4EFE6] font-semibold">
                   {hud.enemiesRemaining} left
                 </strong>
@@ -228,8 +227,18 @@ export function HudOverlay({
                 </span>
               </div>
             )}
+            {hud.lightInfo && (
+              <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none mb-1 text-amber-200">
+                <span>+{hud.lightInfo.sealsThisRun.toLocaleString()} Seals</span>
+                <span className="text-[#FDE68A]">
+                  {hud.lightInfo.solariusAspect
+                    ? `Solarius ${hud.lightInfo.solariusAspect === 2 ? 'Apex' : 'I'}`
+                    : `Crown ${hud.lightInfo.crownRoman} · ${hud.lightInfo.sealMult}×`}
+                </span>
+              </div>
+            )}
 
-            {/* Inline Energy Shield Bar (when Max Shield > 0) */}
+            {/* Inline Energy Shield Bar (when Max ES > 0) */}
             {hud.maxShield > 0 && (
               <div className="relative w-full h-3.5 rounded-xs bg-[#132133]/85 overflow-hidden mb-1">
                 <div
@@ -242,7 +251,7 @@ export function HudOverlay({
                 />
                 <div className="absolute inset-0 px-1.5 flex items-center justify-between text-[9.5px] sm:text-[10px] font-mono-tabular font-semibold leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
                   <span className="text-sky-100">
-                    SHIELD{hud.shieldRecharging ? ' ↑' : ''}
+                    ES{hud.shieldRecharging ? ' ↑' : ''}
                   </span>
                   <span className="text-[#F8FAFC]">
                     {hud.shield}/{hud.maxShield}
@@ -271,13 +280,13 @@ export function HudOverlay({
               </div>
             </div>
 
-            {/* Micro Footer: Stage Name (or ARM / EVA when Extra Details is ON) + Cooldowns + Score */}
+            {/* Micro Footer: ARM / EVA / Cooldowns + Score on 1 compact line */}
             <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-mono-tabular leading-none">
               <div className="flex items-center gap-1.5 truncate text-[#9AA5B8]">
-                {showExtraDetails && hud.armor > 0 && (
+                {hud.armor > 0 && (
                   <span className="text-amber-300">A {hud.armorLightMitPct}%</span>
                 )}
-                {showExtraDetails && hud.evasion > 0 && (
+                {hud.evasion > 0 && (
                   <span className="text-emerald-300">E {hud.evadePct}%</span>
                 )}
                 {hud.hasAegisFuse && (
@@ -295,7 +304,29 @@ export function HudOverlay({
                     {hud.coreMantleCooldownSec <= 0 ? 'COR' : `C${Math.ceil(hud.coreMantleCooldownSec)}`}
                   </span>
                 )}
-                {(!showExtraDetails || (hud.armor === 0 && hud.evasion === 0)) && (
+                {hud.hasSolarAstrolabe && (
+                  <span className={(hud.solarAstrolabeCooldownSec ?? 0) <= 0 ? 'text-amber-200' : 'text-[#64748B]'}>
+                    {(hud.solarAstrolabeCooldownSec ?? 0) <= 0
+                      ? 'AST'
+                      : `AT${Math.ceil(hud.solarAstrolabeCooldownSec ?? 0)}`}
+                  </span>
+                )}
+                {hud.hasCathedralRefractor && (
+                  <span
+                    className={
+                      (hud.cathedralRefractorCooldownSec ?? 0) > 0
+                        ? 'text-[#64748B]'
+                        : hud.cathedralRefractorActive
+                          ? 'text-amber-300 font-semibold'
+                          : 'text-sky-300/75'
+                    }
+                  >
+                    {(hud.cathedralRefractorCooldownSec ?? 0) > 0
+                      ? `RF${Math.ceil(hud.cathedralRefractorCooldownSec ?? 0)}`
+                      : 'REF'}
+                  </span>
+                )}
+                {hud.armor === 0 && hud.evasion === 0 && (
                   <span className="truncate">{hud.stageLabel.split(' ').slice(1).join(' ')}</span>
                 )}
               </div>
@@ -424,7 +455,6 @@ export function HudOverlay({
             openSlots={openSlots}
             castPlan={castPlan}
             autoAimEnabled={autoAimEnabled}
-            showExtraDetails={showExtraDetails}
           />
         </div>
 
@@ -452,7 +482,9 @@ export function HudOverlay({
                               ? 'Warrant'
                               : t.kind === 'shard'
                                 ? 'Shards'
-                                : 'Module'}
+                                : t.kind === 'seal'
+                                  ? 'Solar Seal'
+                                  : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
@@ -530,7 +562,6 @@ export function HudOverlay({
               openSlots={openSlots}
               castPlan={castPlan}
               autoAimEnabled={autoAimEnabled}
-              showExtraDetails={showExtraDetails}
             />
           </div>
 
@@ -554,27 +585,18 @@ export function HudOverlay({
 
       {/* Post-Charybdis Final Maw Boss Decision Overlay */}
       {hud.mawInfo?.awaitingBossDecision && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/76 p-4">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/72 p-4">
           <div className="w-full max-w-[490px] rounded-2xl bg-[#0A121D]/96 border-2 border-teal-400/65 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.88)] space-y-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-16 h-16 rounded-xl overflow-hidden border border-[#D4A048]/65 bg-[#0D1E26] shrink-0 shadow-md">
-                <img
-                  src={MAW_CHARYBDIS_PORTRAIT_URL}
-                  alt="Leviathan-Cat Charybdis"
-                  className="w-full h-full object-cover"
-                />
+            <div className="space-y-1">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                The Final Maw · Depth M-{hud.mawInfo.depth} Cleared
               </div>
-              <div className="space-y-1 min-w-0">
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                  Final Maw · Depth M-{hud.mawInfo.depth} Cleared
-                </div>
-                <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2] leading-tight">
-                  Charybdis Defeated
-                </h3>
-                <p className="text-xs text-[#B6C7D8] leading-snug">
-                  All Shards &amp; boss drops are kept permanently — nothing is lost if you fall.
-                </p>
-              </div>
+              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2]">
+                Leviathan-Cat Charybdis Defeated
+              </h3>
+              <p className="text-xs text-[#B6C7D8] leading-snug">
+                All Abyssal Shards and Boss Chase Spoils from this floor are banked permanently. Press deeper for steeper Shard multipliers, or extract safely to spend Shards on Refits.
+              </p>
             </div>
 
             {hud.mawInfo.voidInversionJustBreached && (
@@ -582,7 +604,8 @@ export function HudOverlay({
                 <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
                 <div className="leading-snug">
                   <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
-                  The <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Refit Ledger.
+                  The bottom of the Maw split into celestial radiance. The{' '}
+                  <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Abyssal Refit Ledger.
                 </div>
               </div>
             )}
@@ -590,7 +613,7 @@ export function HudOverlay({
             <div className="grid grid-cols-2 gap-3 py-3 border-y border-[#1F3044] font-mono-tabular text-xs">
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Shards Kept (Run)
+                  Shards Banked (Run)
                 </div>
                 <div className="text-base font-bold text-teal-200">
                   +{hud.mawInfo.shardsThisRun.toLocaleString()}
@@ -598,7 +621,7 @@ export function HudOverlay({
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Next Floor
+                  Next Descent Floor
                 </div>
                 <div className="text-base font-bold text-[#F5C563]">
                   M-{hud.mawInfo.depth + 1} (Lv {hud.mawInfo.areaLevel + 1})
@@ -614,7 +637,7 @@ export function HudOverlay({
                   className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 >
                   <LogOut className="w-4 h-4 text-teal-300" />
-                  <span>Return to Maw Console</span>
+                  <span>Extract to Maw Console</span>
                 </button>
               )}
               {onContinueMawDeeper && (
@@ -634,62 +657,15 @@ export function HudOverlay({
 
       {/* Combat-Paused Armor & Armor Break Briefing Modal */}
       <SpotlightTutorialOverlay
-        active={isPlaying && showArmorTutorial && Boolean(onDismissArmorTutorial)}
+        active={showArmorTutorial && Boolean(onDismissArmorTutorial)}
         stepLabel="Combat Briefing · Enemy Armor"
         title="Armor Shells & Armor Break"
-        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor reduces incoming damage."
-        detailNote="Shattering a foe's Armor triggers ARMOR BREAK, leaving them vulnerable to bonus damage from all sources for a short burst window. Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
+        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor cuts all incoming damage by 22%."
+        detailNote="Shattering a foe's Armor triggers ARMOR BREAK (+25% bonus damage from all sources for 3.5s). Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
         ctaLabel="Got It · Resume"
         onCta={() => onDismissArmorTutorial?.()}
         onSkip={() => onDismissArmorTutorial?.()}
         accent="brass"
-        zIndexClass="z-40"
-      />
-
-      {/* Combat-Paused Spotlight when a tutorial highlights the HUD Hangar button */}
-      <SpotlightTutorialOverlay
-        active={isPlaying && !showArmorTutorial && hangarHighlightAccent !== null}
-        targetSelector='[data-tutorial-target="hud-hangar-btn"]'
-        stepLabel={
-          hangarHighlightAccent === 'sky'
-            ? 'Ordnance Briefing · Paused'
-            : hangarHighlightAccent === 'emerald'
-              ? 'Defense Bulkhead · Paused'
-              : 'Visual Clarity · Paused'
-        }
-        title={
-          hangarHighlightAccent === 'sky'
-            ? 'Open the Hangar to Chain Modules'
-            : hangarHighlightAccent === 'emerald'
-              ? 'Open the Hangar to Bolt Power Cubes'
-              : 'Adjust Friendly Bullet Opacity'
-        }
-        body={
-          hangarHighlightAccent === 'sky'
-            ? isTouchDevice
-              ? 'Combo modules collected! Tap the highlighted Hangar button to chain Rivet Bolt → On-Kill → Arc Spark.'
-              : 'Combo modules collected! Click the highlighted Hangar button (or press Tab) to chain Rivet Bolt → On-Kill → Arc Spark.'
-            : hangarHighlightAccent === 'emerald'
-              ? isTouchDevice
-                ? 'Power Cubes collected! Tap the highlighted Hangar button to open the Defense Bay and bolt them into your airframe.'
-                : 'Power Cubes collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt them into your airframe.'
-              : 'Lots of friendly shots in the sky! Open the highlighted Hangar button to lower friendly Bullet Opacity so enemy fire stays crisp.'
-        }
-        onSkip={() => {
-          if (hangarHighlightAccent === 'sky') {
-            onSkipTutorial?.();
-          } else if (hangarHighlightAccent === 'emerald') {
-            onSkipDefenseTutorial?.();
-          } else if (hangarHighlightAccent === 'cyan') {
-            onDismissBulletVisibilityTip?.();
-          }
-        }}
-        accent={
-          hangarHighlightAccent === 'emerald'
-            ? 'emerald'
-            : 'sky'
-        }
-        interactiveTarget={true}
         zIndexClass="z-40"
       />
     </div>

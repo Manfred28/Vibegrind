@@ -22,6 +22,7 @@ import {
   WORLD_W,
 } from '../engineState';
 import { CRAFT_ORB_META } from '../craftOrbs';
+import { getEternalLightCrownMeta } from '../eternalLight';
 import {
   getEnemyLevel,
   RarityRollSource,
@@ -144,26 +145,27 @@ export function spawnPhysicalLoot(
   const areaCap = world.activeStage?.areaLevel ?? itemLevel;
   const dropId = world.nextLootId++;
 
-  // Sky Warden (Epic) drops are strictly Bounty-exclusive.
+  // Sky Warden (Epic) drops: Bounty-exclusive below Lv 91, plus Eternal Light Spire Crown boost (Lv 91–140).
   const wardenChanceBoost = world.activeBounty
     ? world.activeBounty.scaling.wardenChanceBoost
-    : 0;
+    : world.activeStage?.isEternalLight
+      ? getEternalLightCrownMeta(world.activeStage.lightCrown ?? world.lightCrown).wardenBoost
+      : 0;
 
   if (kind === 'weapon') {
     world.dropsSinceWeapon = 0;
     world.stageWeaponsSpawned += 1;
-    // Active Bounties permit top iLvl up to scaling.lootMaxIlvl (decently beyond Endless Dark Lv for B/A/S-tier).
-    // Campaign Acts 1–4 strictly cap weapons at areaLevel; Endless Dark permits ±2 variance (capped at Lv 90).
+    // Active Bounties permit top iLvl up to scaling.lootMaxIlvl.
+    // Campaign Acts 1–4 and Eternal Light strictly cap weapons at areaLevel; Endless Dark permits ±2 variance (capped at Lv 90).
     const weaponAreaCap = world.activeBounty
       ? world.activeBounty.scaling.lootMaxIlvl
       : world.activeStage?.isEndlessDark
         ? Math.min(90, areaCap + 2)
         : areaCap;
     const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
-    const isEternalLight = world.activeStage?.activityTag === 'eternal_light';
-    const eligibleSpecialties =
-      isEternalLight ||
-      (world.activeBounty && world.mawBonuses?.bountySpecializedChassisUnlocked)
+    const bountySpecialties =
+      (world.activeBounty || world.activeStage?.isEternalLight) &&
+      world.mawBonuses?.bountySpecializedChassisUnlocked
         ? world.mawUnlockedSpecialties
         : undefined;
     const weapon = rollWeaponDrop(
@@ -173,7 +175,7 @@ export function spawnPhysicalLoot(
       luckBoost,
       allowedModules,
       wardenChanceBoost,
-      eligibleSpecialties
+      bountySpecialties
     );
     if (!world.activeBounty && weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
@@ -232,11 +234,12 @@ export function spawnPhysicalLoot(
       cube,
     });
   } else if (kind === 'relic') {
-    const relic = rollRelicDrop(world.ownedRelicIds);
+    const relic = rollRelicDrop(world.ownedRelicIds, Math.max(90, itemLevel || areaCap));
+    world.lightRelicsDroppedRun += 1;
     world.stageDropsSpawned.push({
       id: dropId,
       kind: 'relic',
-      itemLevel: areaCap,
+      itemLevel: relic.itemLevel ?? areaCap,
       rarity: 'mythic',
       label: relic.name,
       collected: false,
@@ -248,9 +251,10 @@ export function spawnPhysicalLoot(
       vx: Math.cos(driftAngle) * driftSpeed,
       vy: Math.sin(driftAngle) * driftSpeed,
       age: 0,
-      maxAge: 30,
+      maxAge: 34,
       kind: 'relic',
       rarity: 'mythic',
+      itemLevel: relic.itemLevel ?? areaCap,
       label: relic.name,
       relic,
     });
@@ -437,7 +441,7 @@ export function spawnAbyssalShardDrop(
     vx: Math.cos(driftAngle) * driftSpeed,
     vy: Math.sin(driftAngle) * driftSpeed,
     age: 0,
-    maxAge: 90,
+    maxAge: 34,
     kind: 'shard',
     rarity: 'warden',
     label: `${safeAmt} Shards`,
@@ -445,11 +449,38 @@ export function spawnAbyssalShardDrop(
   });
 }
 
+/** Spawns a physical radiant golden Solar Seal pickup in The Eternal Light Spire. */
+export function spawnSolarSealDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  amount: number
+): void {
+  const safeAmt = Math.max(1, Math.round(amount));
+  const cx = Math.max(48, Math.min(WORLD_W - 48, x));
+  const cy = Math.max(48, Math.min(WORLD_H - 48, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  const driftSpeed = 14 + Math.random() * 14;
+  world.lootDrops.push({
+    id: world.nextLootId++,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * driftSpeed,
+    vy: Math.sin(driftAngle) * driftSpeed,
+    age: 0,
+    maxAge: 36,
+    kind: 'seal',
+    rarity: 'mythic',
+    label: `${safeAmt} Solar Seals`,
+    sealAmount: safeAmt,
+  });
+}
+
 /**
  * Updates drifting physical loot drops and resolves player scooping.
  * Preserves the no-map-vacuum rule: pilots must still fly near each crate, with a short-range
  * slipstream pull (130px) and 56px scoop forgiveness radius (scaled by pickupRadiusMult).
- * Abyssal Shard crystals strongly magnetize within 240px so fast Maw runs feel crisp without vacuuming the screen.
+ * Abyssal Shard crystals gently magnetize within 165px so fast Maw runs feel silky-smooth.
  */
 export function updateLootDrops(
   world: EngineWorldState,
@@ -462,9 +493,9 @@ export function updateLootDrops(
   const pickupR2 = pickupRadius * pickupRadius;
   const magnetRadius = 130 * radiusMult;
   const magnetR2 = magnetRadius * magnetRadius;
-  const shardPickupRadius = 69 * radiusMult;
+  const shardPickupRadius = 60 * radiusMult;
   const shardPickupR2 = shardPickupRadius * shardPickupRadius;
-  const shardMagnetRadius = 240 * radiusMult;
+  const shardMagnetRadius = 165 * radiusMult;
   const shardMagnetR2 = shardMagnetRadius * shardMagnetRadius;
 
   for (let i = world.lootDrops.length - 1; i >= 0; i -= 1) {
@@ -475,15 +506,15 @@ export function updateLootDrops(
       continue;
     }
 
-    if (drop.kind === 'shard') {
+    if (drop.kind === 'shard' || drop.kind === 'seal') {
       const mdx = p.x - drop.x;
       const mdy = p.y - drop.y;
       const md2 = mdx * mdx + mdy * mdy;
       if (md2 < shardMagnetR2 && md2 > 1) {
         const dist = Math.sqrt(md2);
-        const pull = 440 * (1 - dist / shardMagnetRadius) + 180;
-        drop.vx += ((mdx / dist) * pull - drop.vx) * Math.min(1, 10 * dt);
-        drop.vy += ((mdy / dist) * pull - drop.vy) * Math.min(1, 10 * dt);
+        const pull = 280 * (1 - dist / shardMagnetRadius) + 120;
+        drop.vx += ((mdx / dist) * pull - drop.vx) * Math.min(1, 7 * dt);
+        drop.vy += ((mdy / dist) * pull - drop.vy) * Math.min(1, 7 * dt);
       } else {
         drop.vx *= Math.pow(0.86, dt * 10);
         drop.vy *= Math.pow(0.86, dt * 10);
@@ -516,7 +547,8 @@ export function updateLootDrops(
 
     const dx = p.x - drop.x;
     const dy = p.y - drop.y;
-    const activeR2 = drop.kind === 'shard' ? shardPickupR2 : pickupR2;
+    const activeR2 =
+      drop.kind === 'shard' || drop.kind === 'seal' ? shardPickupR2 : pickupR2;
     if (dx * dx + dy * dy <= activeR2) {
       world.lootDrops.splice(i, 1);
 
@@ -529,6 +561,17 @@ export function updateLootDrops(
         spawnFloatingText(world, drop.x, drop.y - 12, `+${amt} SHARDS`, '#2DD4BF', 1.05);
         spawnExplosionParticles(world, drop.x, drop.y, '#2DD4BF', 8);
         onLootCollected({ kind: 'shard', amount: amt });
+        continue;
+      }
+
+      if (drop.kind === 'seal') {
+        const amt = Math.max(1, Math.round(drop.sealAmount ?? 1));
+        world.lightSealsRunTotal += amt;
+        world.score += amt * 10;
+        soundEngine.playSolarSealPickup();
+        spawnFloatingText(world, drop.x, drop.y - 12, `+${amt} SEALS`, '#FDE047', 1.08);
+        spawnExplosionParticles(world, drop.x, drop.y, '#FDE047', 10);
+        onLootCollected({ kind: 'seal', amount: amt });
         continue;
       }
 

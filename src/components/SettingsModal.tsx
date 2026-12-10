@@ -1,5 +1,6 @@
 import {
   Bug,
+  Compass,
   Crosshair,
   Download,
   Music,
@@ -21,6 +22,10 @@ import {
   getEndlessDarkStageConfig,
   getStageConfig,
 } from '../game/campaign';
+import {
+  getEternalLightAreaLevel,
+  getEternalLightCrownMeta,
+} from '../game/eternalLight';
 import { getMawAreaLevel } from '../game/mawUpgrades';
 import {
   BountyContract,
@@ -32,6 +37,7 @@ import { VERSION_COMPACT } from '../game/version';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
 import { BountySealIcon } from './BountySealIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
+import { SolarSealIcon } from './SolarSealIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
 export interface SettingsModalProps {
@@ -41,7 +47,7 @@ export interface SettingsModalProps {
   musicMuted: boolean;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
-  showExtraDetails: boolean;
+  playerGuidanceEnabled?: boolean;
   sortieMode: SortieMode;
   visualSettings: VisualSettings;
   showBulletVisibilityTip?: boolean;
@@ -50,7 +56,7 @@ export interface SettingsModalProps {
   onToggleMusicMute: () => void;
   onToggleAutoAim: () => void;
   onToggleRadioChatter: () => void;
-  onToggleExtraDetails: () => void;
+  onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
@@ -65,6 +71,8 @@ export interface SettingsModalProps {
   onDevJumpAct: (targetAct: number) => void;
   onDevJumpDark: (depth: number) => void;
   onDevUnlockFinalMaw?: () => void;
+  onDevUnlockEternalLight?: () => void;
+  onDevGrantAllRelicsAndSeals?: () => void;
   onDevFightBoss: (
     actNumber: number,
     useBenchmarkKit: boolean,
@@ -82,6 +90,12 @@ export interface SettingsModalProps {
   ) => void;
   onDevFightCharybdis?: (
     depth: 5 | 10 | 20,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
+  onDevFightSolarius?: (
+    aspect: 1 | 2,
+    crown: 1 | 3 | 5,
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
@@ -107,7 +121,7 @@ export function SettingsModal({
   musicMuted,
   autoAimEnabled,
   radioChatterEnabled,
-  showExtraDetails,
+  playerGuidanceEnabled = true,
   sortieMode,
   visualSettings,
   showBulletVisibilityTip = false,
@@ -116,7 +130,7 @@ export function SettingsModal({
   onToggleMusicMute,
   onToggleAutoAim,
   onToggleRadioChatter,
-  onToggleExtraDetails,
+  onTogglePlayerGuidance,
   onChangeSortieMode,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
@@ -129,10 +143,13 @@ export function SettingsModal({
   onDevJumpAct,
   onDevJumpDark,
   onDevUnlockFinalMaw,
+  onDevUnlockEternalLight,
+  onDevGrantAllRelicsAndSeals,
   onDevFightBoss,
   onDevFightTier2Boss,
   onDevFightNyx,
   onDevFightCharybdis,
+  onDevFightSolarius,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
   experimentalOrdnance,
@@ -151,6 +168,7 @@ export function SettingsModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
   const [experimentalGrantNotice, setExperimentalGrantNotice] = useState(false);
+  const [relicsGrantNotice, setRelicsGrantNotice] = useState(false);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
   const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
 
@@ -383,6 +401,33 @@ export function SettingsModal({
                       </button>
                     </div>
 
+                    {onTogglePlayerGuidance && (
+                      <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#F4EFE6] flex items-center gap-1.5">
+                            <Compass className="w-3.5 h-3.5 text-[#F5C563] shrink-0" />
+                            <span>Build &amp; Farming Guidance</span>
+                          </div>
+                          <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
+                            Targeted farm routes &amp; Hangar low wave-clear tips
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={playerGuidanceEnabled}
+                          onClick={onTogglePlayerGuidance}
+                          className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
+                            playerGuidanceEnabled
+                              ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
+                              : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
+                          }`}
+                        >
+                          {playerGuidanceEnabled ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    )}
+
                     <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-[#F4EFE6]">
@@ -421,43 +466,17 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  {/* Bullet Outlines, Opacity & Extra Stat Details */}
-                  <div className="space-y-3.5">
-                    <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3.5">
-                      <VisualClarityControls
-                        settings={visualSettings}
-                        onToggleOutlines={onToggleProjectileOutlines}
-                        onChangeOpacity={onChangePlayerOpacity}
-                        compact
-                        idPrefix="map-settings"
-                        highlightOpacitySlider={showBulletVisibilityTip}
-                        onDismissOpacityHighlight={onDismissBulletVisibilityTip}
-                      />
-                    </div>
-
-                    <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#F4EFE6]">
-                          Extra Stat Details
-                        </div>
-                        <div className="text-[11px] text-[#9E9484] mt-0.5 leading-snug">
-                          Show exact DPS, volley math, multipliers &amp; detailed combat readouts
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={showExtraDetails}
-                        onClick={onToggleExtraDetails}
-                        className={`min-h-[32px] px-3 py-1 rounded-md border text-xs font-mono-tabular font-bold transition-colors cursor-pointer shrink-0 ${
-                          showExtraDetails
-                            ? 'bg-emerald-500/20 border-emerald-400/80 text-emerald-200'
-                            : 'bg-[#181B24] border-[#393F50] text-[#9AA5B8]'
-                        }`}
-                      >
-                        {showExtraDetails ? 'ON' : 'OFF'}
-                      </button>
-                    </div>
+                  {/* Bullet Outlines & Opacity */}
+                  <div className="rounded-lg bg-[#0E1016]/90 border border-[#322B24] p-3.5">
+                    <VisualClarityControls
+                      settings={visualSettings}
+                      onToggleOutlines={onToggleProjectileOutlines}
+                      onChangeOpacity={onChangePlayerOpacity}
+                      compact
+                      idPrefix="map-settings"
+                      highlightOpacitySlider={showBulletVisibilityTip}
+                      onDismissOpacityHighlight={onDismissBulletVisibilityTip}
+                    />
                   </div>
                 </div>
               </section>
@@ -581,6 +600,41 @@ export function SettingsModal({
                       Unlock Final Maw{' '}
                       <span className="font-mono-tabular text-[#F5C563]">
                         (Lv 90 + 5,000 Shards)
+                      </span>
+                    </button>
+                  )}
+                  {onDevUnlockEternalLight && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onDevUnlockEternalLight();
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#251A0B] hover:bg-[#342410] border border-[#F5C563]/75 hover:border-[#FDE047] text-xs font-semibold text-[#FEF3C7] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <SolarSealIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        Unlock Eternal Light{' '}
+                        <span className="font-mono-tabular text-[#FDE047]">
+                          (Lv 91 + Compass + 2,500 Seals)
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                  {onDevGrantAllRelicsAndSeals && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDevGrantAllRelicsAndSeals();
+                        setRelicsGrantNotice(true);
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1F170E] hover:bg-[#2E2113] border border-amber-400/60 hover:border-amber-300 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <SolarSealIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {relicsGrantNotice
+                          ? 'Granted 13 Relics + 4,000 Seals!'
+                          : 'Grant All 13 Relics + 4,000 Seals'}
                       </span>
                     </button>
                   )}
@@ -775,6 +829,50 @@ export function SettingsModal({
                           </span>
                         </button>
                       ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Row 5: The Eternal Light · Arch-Seraph Solarius */}
+                {onDevFightSolarius && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-mono-tabular text-[#FDE047]/90">
+                      The Eternal Light · Arch-Seraph Solarius
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(
+                        [
+                          { aspect: 1 as const, crown: 1 as const, label: 'Solarius Aspect I' },
+                          { aspect: 2 as const, crown: 1 as const, label: 'Crown of Dawn' },
+                          { aspect: 2 as const, crown: 3 as const, label: 'Crown of Dawn' },
+                          { aspect: 2 as const, crown: 5 as const, label: 'Crown of Dawn' },
+                        ]
+                      ).map((entry) => {
+                        const stageNum = entry.aspect === 1 ? 5 : 10;
+                        const cMeta = getEternalLightCrownMeta(entry.crown);
+                        const lv = getEternalLightAreaLevel(stageNum, entry.crown);
+                        return (
+                          <button
+                            key={`light-solarius-${entry.aspect}-c${entry.crown}`}
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onDevFightSolarius(
+                                entry.aspect,
+                                entry.crown,
+                                bossTestAutoKit,
+                                bossTestStartPhase
+                              );
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#241A0C] hover:bg-[#352611] border border-[#F5C563]/60 hover:border-[#FDE047] text-xs font-semibold text-[#FEF3C7] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            {entry.label}{' '}
+                            <span className="font-mono-tabular text-[#FDE047]">
+                              (L-{stageNum} · C{cMeta.roman} · Lv {lv})
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

@@ -129,6 +129,36 @@ function renderRelicGlyph(relicId: RelicId) {
           <polygon points="16,8.5 19.2,14.5 16,22.5 12.8,14.5" fill="#FDA4AF" />
         </g>
       );
+    case 'solar_astrolabe':
+      return (
+        <g>
+          <circle cx="16" cy="16" r="10" fill="#1C150C" stroke="#F6D57A" strokeWidth="1.6" />
+          <ellipse cx="16" cy="16" rx="10" ry="4.4" transform="rotate(30 16 16)" fill="none" stroke="#F5B041" strokeWidth="1.35" />
+          <ellipse cx="16" cy="16" rx="10" ry="4.4" transform="rotate(-30 16 16)" fill="none" stroke="#FEF08A" strokeWidth="1.25" />
+          <circle cx="16" cy="16" r="3.4" fill="#FFFDF5" stroke="#F59E0B" strokeWidth="1.1" />
+        </g>
+      );
+    case 'cathedral_refractor':
+      return (
+        <g>
+          <polygon
+            points="16,4.5 25.5,16 16,27.5 6.5,16"
+            fill="#141C2E"
+            stroke="#F6D57A"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points="16,8.2 21.5,16 16,23.8 10.5,16"
+            fill="#38BDF8"
+            fillOpacity="0.45"
+            stroke="#FFFDF5"
+            strokeWidth="1.2"
+          />
+          <path d="M16 4.5 V27.5 M6.5 16 H25.5" stroke="#FDE68A" strokeWidth="1" opacity="0.85" />
+          <circle cx="16" cy="16" r="2.2" fill="#FFFDF5" />
+        </g>
+      );
   }
 }
 
@@ -138,6 +168,8 @@ export function RelicIcon({
   framed = true,
   className = '',
 }: RelicIconProps) {
+  const isCelestial =
+    relicId === 'solar_astrolabe' || relicId === 'cathedral_refractor';
   const svg = (
     <svg
       width={framed ? Math.round(size * 0.78) : size}
@@ -156,7 +188,11 @@ export function RelicIcon({
   return (
     <span
       style={{ width: size, height: size }}
-      className={`inline-flex items-center justify-center rounded-md border bg-emerald-950/45 border-emerald-400/55 shrink-0 ${className}`}
+      className={`inline-flex items-center justify-center rounded-md border shrink-0 ${
+        isCelestial
+          ? 'bg-amber-950/55 border-[#F6D57A]/70 shadow-[inset_0_0_10px_rgba(246,213,122,0.22)]'
+          : 'bg-emerald-950/45 border-emerald-400/55'
+      } ${className}`}
     >
       {svg}
     </span>

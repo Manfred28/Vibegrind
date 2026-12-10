@@ -22,6 +22,11 @@ import {
   getStageById,
   StageConfig,
 } from '../game/campaign';
+import {
+  formatEternalLightStageId,
+  getEternalLightCrownMeta,
+  getHighestUnlockedLightStage,
+} from '../game/eternalLight';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from '../game/sprites';
 import {
@@ -29,6 +34,8 @@ import {
   BountyVariant,
   CastPlan,
   CompiledDefenseProfile,
+  EternalLightCrown,
+  EternalLightProgressState,
   MawProgressState,
   SortieMode,
   VisualSettings,
@@ -36,11 +43,13 @@ import {
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
+import { EternalLightSpirePanel } from './campaign/EternalLightSpirePanel';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { DescentMapCanvas } from './DescentMapCanvas';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SettingsModal } from './SettingsModal';
+import { SolarSealIcon } from './SolarSealIcon';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 const DEV_HOVER_STORAGE_KEY = 'winghound_dev_hover_info_v1';
@@ -71,6 +80,9 @@ interface CampaignMapProps {
   finalMawUnlocked?: boolean;
   mawProgress?: MawProgressState;
   onOpenFinalMaw?: () => void;
+  eternalLightUnlocked?: boolean;
+  eternalLightProgress?: EternalLightProgressState;
+  onSelectEternalLightCrown?: (crown: EternalLightCrown) => void;
   onSelectAct: (actNumber: number) => void;
   onSelectStage: (stageId: string) => void;
   onLaunchStage: (stage: StageConfig) => void;
@@ -80,6 +92,8 @@ interface CampaignMapProps {
   onDevJumpAct: (targetAct: number) => void;
   onDevJumpDark: (depth: number) => void;
   onDevUnlockFinalMaw?: () => void;
+  onDevUnlockEternalLight?: () => void;
+  onDevGrantAllRelicsAndSeals?: () => void;
   onDevFightBoss: (
     actNumber: number,
     useBenchmarkKit: boolean,
@@ -97,6 +111,12 @@ interface CampaignMapProps {
   ) => void;
   onDevFightCharybdis?: (
     depth: 5 | 10 | 20,
+    useBenchmarkKit: boolean,
+    startPhase: 1 | 2 | 3
+  ) => void;
+  onDevFightSolarius?: (
+    aspect: 1 | 2,
+    crown: 1 | 3 | 5,
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
@@ -128,7 +148,7 @@ interface CampaignMapProps {
   musicMuted: boolean;
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
-  showExtraDetails: boolean;
+  playerGuidanceEnabled?: boolean;
   sortieMode: SortieMode;
   visualSettings: VisualSettings;
   showBulletVisibilityTip?: boolean;
@@ -137,7 +157,7 @@ interface CampaignMapProps {
   onToggleMusicMute: () => void;
   onToggleAutoAim: () => void;
   onToggleRadioChatter: () => void;
-  onToggleExtraDetails: () => void;
+  onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
   onToggleProjectileOutlines: () => void;
   onChangePlayerOpacity: (opacity: number) => void;
@@ -161,6 +181,9 @@ export function CampaignMap({
   finalMawUnlocked = false,
   mawProgress,
   onOpenFinalMaw,
+  eternalLightUnlocked = false,
+  eternalLightProgress,
+  onSelectEternalLightCrown,
   onSelectAct,
   onSelectStage,
   onLaunchStage,
@@ -170,10 +193,13 @@ export function CampaignMap({
   onDevJumpAct,
   onDevJumpDark,
   onDevUnlockFinalMaw,
+  onDevUnlockEternalLight,
+  onDevGrantAllRelicsAndSeals,
   onDevFightBoss,
   onDevFightTier2Boss,
   onDevFightNyx,
   onDevFightCharybdis,
+  onDevFightSolarius,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
   experimentalOrdnance,
@@ -201,7 +227,7 @@ export function CampaignMap({
   musicMuted,
   autoAimEnabled,
   radioChatterEnabled,
-  showExtraDetails,
+  playerGuidanceEnabled = true,
   sortieMode,
   visualSettings,
   showBulletVisibilityTip = false,
@@ -210,7 +236,7 @@ export function CampaignMap({
   onToggleMusicMute,
   onToggleAutoAim,
   onToggleRadioChatter,
-  onToggleExtraDetails,
+  onTogglePlayerGuidance,
   onChangeSortieMode,
   onToggleProjectileOutlines,
   onChangePlayerOpacity,
@@ -224,7 +250,7 @@ export function CampaignMap({
 
   const navigateToBountyStage = (stageId: string) => {
     const stageCfg = getStageById(stageId);
-    if (!stageCfg.isEndlessDark) {
+    if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
       onSelectAct(stageCfg.actNumber);
     }
     onSelectStage(stageCfg.id);
@@ -236,32 +262,59 @@ export function CampaignMap({
 
   const act = getActConfig(selectedAct);
   const selectedStageRaw = getStageById(selectedStageId);
-  const selectedStage = selectedStageRaw.isEndlessDark
+  const isEternalLightSelected = Boolean(
+    selectedStageRaw.isEternalLight && eternalLightUnlocked && eternalLightProgress
+  );
+  const selectedStage = isEternalLightSelected
     ? selectedStageRaw
-    : selectedStageRaw.actNumber === act.actNumber
+    : selectedStageRaw.isEndlessDark
       ? selectedStageRaw
-      : act.stages[0];
+      : selectedStageRaw.actNumber === act.actNumber
+        ? selectedStageRaw
+        : act.stages[0];
 
   const isEndlessSelected = Boolean(selectedStage.isEndlessDark);
   const darkStratum =
     isEndlessSelected && selectedStage.endlessDepth
       ? getEndlessDarkStratum(selectedStage.endlessDepth)
       : null;
+  const lightCrownMeta = isEternalLightSelected
+    ? getEternalLightCrownMeta(
+        selectedStage.lightCrown ?? eternalLightProgress?.selectedCrown ?? 1
+      )
+    : null;
   const activeBiomeId = selectedStage.biomeId;
 
   const isVoidBiome = activeBiomeId === 'endless_dark';
+  const isCelestialBiome = activeBiomeId === 'eternal_light';
   const isCavernAct = activeBiomeId === 'cinder_caverns';
   const isVolcanicAct = activeBiomeId === 'molten_core';
   const isSanctumAct = activeBiomeId === 'ashen_sanctum';
-  const accentText = isVoidBiome
-    ? 'text-indigo-300'
-    : isCavernAct
-      ? 'text-purple-300'
-      : isVolcanicAct
-        ? 'text-orange-300'
-        : isSanctumAct
-          ? 'text-rose-300'
-          : 'text-[#F5B041]';
+  const accentText = isCelestialBiome
+    ? 'text-[#FCE8B2]'
+    : isVoidBiome
+      ? 'text-indigo-300'
+      : isCavernAct
+        ? 'text-purple-300'
+        : isVolcanicAct
+          ? 'text-orange-300'
+          : isSanctumAct
+            ? 'text-rose-300'
+            : 'text-[#F5B041]';
+
+  const handleToggleEternalLightRealm = () => {
+    if (!eternalLightProgress) return;
+    if (isEternalLightSelected) {
+      onSelectStage('dark-50');
+      return;
+    }
+    const crown = eternalLightProgress.selectedCrown;
+    const highestOpen = Math.max(
+      1,
+      getHighestUnlockedLightStage(eternalLightProgress, crown)
+    );
+    onSelectStage(formatEternalLightStageId(highestOpen, crown));
+  };
 
   const totalUnstashedCargo = cargoCount + defenseCargoCount;
 
@@ -278,10 +331,7 @@ export function CampaignMap({
   };
 
   return (
-    <div
-      className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#090E1A] text-[#F4EFE6] select-none"
-      style={{ WebkitOverflowScrolling: 'touch' }}
-    >
+    <div className="relative w-full h-full overflow-y-auto bg-[#090E1A] text-[#F4EFE6] select-none">
       {/* Subtle painted Act / Endless Dark 5-stage band backdrop under a deep WCAG-safe scrim */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#04050A]">
         <img
@@ -332,7 +382,7 @@ export function CampaignMap({
         }}
       />
 
-      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 pt-3 pb-10 sm:py-3.5 flex flex-col gap-3">
+      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col gap-3">
         {/* TOP NAVIGATION HEADER */}
         <header className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#222B3C]">
           <div className="flex items-center gap-3">
@@ -346,7 +396,13 @@ export function CampaignMap({
             </button>
             <div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular text-[#9AA5B8]">
-                <span>{isEndlessSelected ? 'Endless Dark Descent' : 'Campaign Chart'}</span>
+                <span>
+                  {isEternalLightSelected
+                    ? 'Twin Endgame · Radiant Spire'
+                    : isEndlessSelected
+                      ? 'Endless Dark Descent'
+                      : 'Campaign Chart'}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span>{totalClears} Clears</span>
                 <span aria-hidden="true">·</span>
@@ -354,14 +410,18 @@ export function CampaignMap({
               </div>
               <div className="flex flex-wrap items-baseline gap-2.5">
                 <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4EFE6] leading-tight">
-                  {isEndlessSelected && darkStratum
-                    ? `The Endless Dark · Stratum ${darkStratum.roman}`
-                    : act.name}
+                  {isEternalLightSelected && lightCrownMeta
+                    ? `The Eternal Light · Crown ${lightCrownMeta.roman}`
+                    : isEndlessSelected && darkStratum
+                      ? `The Endless Dark · Stratum ${darkStratum.roman}`
+                      : act.name}
                 </h1>
                 <span className={`text-xs font-mono-tabular ${accentText}`}>
-                  {isEndlessSelected && darkStratum
-                    ? `Area Lv ${darkStratum.minLevel}–${darkStratum.maxLevel}`
-                    : `Area Lv ${act.minAreaLevel}–${act.maxAreaLevel}`}
+                  {isEternalLightSelected && lightCrownMeta
+                    ? `Area Lv ${lightCrownMeta.minLevel}–${lightCrownMeta.maxLevel}`
+                    : isEndlessSelected && darkStratum
+                      ? `Area Lv ${darkStratum.minLevel}–${darkStratum.maxLevel}`
+                      : `Area Lv ${act.minAreaLevel}–${act.maxAreaLevel}`}
                 </span>
               </div>
             </div>
@@ -387,6 +447,25 @@ export function CampaignMap({
                 <span>Final Maw</span>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#F5C563]">
                   {(mawProgress?.abyssalShards ?? 0).toLocaleString()}
+                </span>
+              </button>
+            )}
+
+            {eternalLightUnlocked && eternalLightProgress && (
+              <button
+                type="button"
+                onClick={handleToggleEternalLightRealm}
+                title="Switch to The Eternal Light Radiant Spire (Solar Seals & Keystone Relics)"
+                className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                  isEternalLightSelected
+                    ? 'bg-gradient-to-b from-[#3A2B13] to-[#23190B] border-[#FFF2C2] text-[#FFFDF5] ring-1 ring-[#F6D57A]/70'
+                    : 'bg-[#211A0E]/95 hover:bg-[#2F2413] border-[#F6D57A]/70 hover:border-[#FFF2C2] text-[#FCE8B2]'
+                }`}
+              >
+                <SolarSealIcon size={16} />
+                <span>Eternal Light</span>
+                <span className="font-mono-tabular text-[11px] font-bold text-[#FFF2C2]">
+                  {eternalLightProgress.solarSeals.toLocaleString()}
                 </span>
               </button>
             )}
@@ -552,13 +631,13 @@ export function CampaignMap({
           );
         })()}
 
-        {/* TARGETED FARMING SIGNPOSTING (shown after Boss/Miniboss wall or when visibly behind Act curve) */}
-        {farmingRecommendation && (
+        {/* TARGETED FARMING SIGNPOSTING (gated by unified Player Guidance toggle) */}
+        {playerGuidanceEnabled && farmingRecommendation && (
           <div className="rounded-xl bg-[#151822] border border-[#D4A048]/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
             <div className="min-w-0 space-y-0.5 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-[#F5B041]">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
-                <span>Suggested Sortie · {farmingRecommendation.headline}</span>
+                <span>Targeted Farm Route · {farmingRecommendation.headline}</span>
               </div>
               <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
                 {farmingRecommendation.detail}{' '}
@@ -567,7 +646,7 @@ export function CampaignMap({
                   {farmingRecommendation.recommendedStage.name} (
                   {farmingRecommendation.recommendedStage.dropBiasLabel})
                 </strong>{' '}
-                is a strong sortie for upgrades (Lv {farmingRecommendation.targetIlvl}).
+                is your sharpest farm target (Lv {farmingRecommendation.targetIlvl}).
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -575,7 +654,11 @@ export function CampaignMap({
                 type="button"
                 onClick={() => {
                   const target = farmingRecommendation.recommendedStage;
-                  if (!target.isEndlessDark && target.actNumber !== selectedAct) {
+                  if (
+                    !target.isEndlessDark &&
+                    !target.isEternalLight &&
+                    target.actNumber !== selectedAct
+                  ) {
                     onSelectAct(target.actNumber);
                   }
                   onSelectStage(target.id);
@@ -604,18 +687,18 @@ export function CampaignMap({
           </div>
         )}
 
-        {/* REPEATABLE MODULE FARMING TIP (shown after clearing first +Modules stage 1-2) */}
-        {!farmingRecommendation && showFarmingTip && act.actNumber === 1 && (
+        {/* REPEATABLE MODULE FARMING TIP (gated by unified Player Guidance toggle) */}
+        {playerGuidanceEnabled && !farmingRecommendation && showFarmingTip && act.actNumber === 1 && (
           <div className="rounded-xl bg-[#0F1B28] border border-sky-400/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
             <div className="min-w-0 space-y-0.5">
               <div className="text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
-                Flight Tip · Re-fly Stages for Gear
+                Flight Tip · Repeat Stages for Targeted Drops
               </div>
               <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
-                Need extra modifiers or new projectiles for your firing chain? Re-fly cleared stages like{' '}
+                Need extra modifiers or new projectiles for your attack chain? Repeat cleared stages like{' '}
                 <strong className="text-sky-300">1-2 Flak Corridor (+Modules)</strong> or{' '}
                 <strong className="text-orange-300">1-1 Cloudline Patrol (+Projectiles)</strong>{' '}
-                anytime to haul in fresh drops.
+                anytime to farm targeted drops.
               </p>
             </div>
             {onDismissFarmingTip && (
@@ -652,7 +735,7 @@ export function CampaignMap({
                 </span>
               </div>
               <span className="text-[11px] font-mono-tabular text-amber-200/90">
-                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt · Keep Loot on Clear
+                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt
               </span>
             </div>
 
@@ -722,28 +805,50 @@ export function CampaignMap({
           </section>
         )}
 
-        {/* ILLUSTRATED VERTICAL-DESCENT MAP WITH MERGED LAUNCH BAR & HOVER DROP POOLS */}
-        <section aria-label="Campaign Descent Map">
-          <DescentMapCanvas
-            highestUnlockedAct={highestUnlockedAct}
-            clearedStageIds={clearedStageIds}
-            selectedAct={act.actNumber}
-            selectedStage={selectedStage}
-            activeBounties={activeBounties}
-            equippedWeapon={equippedWeapon}
-            castPlan={castPlan}
-            defenseProfile={defenseProfile}
-            showFarmingTip={showFarmingTip}
-            devHoverInfo={devHoverInfo}
-            showExtraDetails={showExtraDetails}
-            focusStageRequest={focusStageRequest}
-            finalMawUnlocked={finalMawUnlocked}
-            mawProgress={mawProgress}
-            onOpenFinalMaw={onOpenFinalMaw}
-            onSelectAct={onSelectAct}
-            onSelectStage={onSelectStage}
-            onLaunchStage={onLaunchStage}
-          />
+        {/* ILLUSTRATED MAP: ETERNAL LIGHT RADIANT SPIRE OR CAMPAIGN/ENDLESS DARK DESCENT */}
+        <section
+          aria-label={
+            isEternalLightSelected
+              ? 'The Eternal Light Radiant Spire Map'
+              : 'Campaign Descent Map'
+          }
+        >
+          {isEternalLightSelected && eternalLightProgress ? (
+            <EternalLightSpirePanel
+              lightProgress={eternalLightProgress}
+              selectedStage={selectedStage}
+              equippedWeapon={equippedWeapon}
+              castPlan={castPlan}
+              defenseProfile={defenseProfile}
+              devHoverInfo={devHoverInfo}
+              finalMawUnlocked={finalMawUnlocked}
+              onSelectCrown={(crown) => onSelectEternalLightCrown?.(crown)}
+              onSelectStage={onSelectStage}
+              onLaunchStage={onLaunchStage}
+              onReturnToCampaignChart={() => onSelectStage('dark-50')}
+              onOpenFinalMaw={onOpenFinalMaw}
+            />
+          ) : (
+            <DescentMapCanvas
+              highestUnlockedAct={highestUnlockedAct}
+              clearedStageIds={clearedStageIds}
+              selectedAct={act.actNumber}
+              selectedStage={selectedStage}
+              activeBounties={activeBounties}
+              equippedWeapon={equippedWeapon}
+              castPlan={castPlan}
+              defenseProfile={defenseProfile}
+              showFarmingTip={playerGuidanceEnabled && showFarmingTip}
+              devHoverInfo={devHoverInfo}
+              focusStageRequest={focusStageRequest}
+              finalMawUnlocked={finalMawUnlocked}
+              mawProgress={mawProgress}
+              onOpenFinalMaw={onOpenFinalMaw}
+              onSelectAct={onSelectAct}
+              onSelectStage={onSelectStage}
+              onLaunchStage={onLaunchStage}
+            />
+          )}
         </section>
       </div>
 
@@ -755,7 +860,7 @@ export function CampaignMap({
           musicMuted={musicMuted}
           autoAimEnabled={autoAimEnabled}
           radioChatterEnabled={radioChatterEnabled}
-          showExtraDetails={showExtraDetails}
+          playerGuidanceEnabled={playerGuidanceEnabled}
           sortieMode={sortieMode}
           visualSettings={visualSettings}
           showBulletVisibilityTip={showBulletVisibilityTip}
@@ -764,7 +869,7 @@ export function CampaignMap({
           onToggleMusicMute={onToggleMusicMute}
           onToggleAutoAim={onToggleAutoAim}
           onToggleRadioChatter={onToggleRadioChatter}
-          onToggleExtraDetails={onToggleExtraDetails}
+          onTogglePlayerGuidance={onTogglePlayerGuidance}
           onChangeSortieMode={onChangeSortieMode}
           onToggleProjectileOutlines={onToggleProjectileOutlines}
           onChangePlayerOpacity={onChangePlayerOpacity}
@@ -777,10 +882,13 @@ export function CampaignMap({
           onDevJumpAct={onDevJumpAct}
           onDevJumpDark={onDevJumpDark}
           onDevUnlockFinalMaw={onDevUnlockFinalMaw}
+          onDevUnlockEternalLight={onDevUnlockEternalLight}
+          onDevGrantAllRelicsAndSeals={onDevGrantAllRelicsAndSeals}
           onDevFightBoss={onDevFightBoss}
           onDevFightTier2Boss={onDevFightTier2Boss}
           onDevFightNyx={onDevFightNyx}
           onDevFightCharybdis={onDevFightCharybdis}
+          onDevFightSolarius={onDevFightSolarius}
           onDevSpawnBounty={onDevSpawnBounty}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
           experimentalOrdnance={experimentalOrdnance}
@@ -797,14 +905,14 @@ export function CampaignMap({
         />
       )}
 
-      {/* BOUNTY SPOTLIGHT TUTORIAL (Post-Run Chart Highlight) */}
+      {/* BOUNTY SPOTLIGHT TUTORIAL (First Bounty Free) */}
       <SpotlightTutorialOverlay
         active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
         targetSelector='[data-tutorial-target="bounty-banner"]'
-        stepLabel="Endless Dark · Active Bounty"
-        title="Bounty Contract Ready"
-        body="Your Bounty Warrant has been stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
-        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run (defeat or retreat forfeits all Escrow loot). Clearing awards 2–4 gear items with exclusive Sky Warden odds plus 0–2 bonus Craft Orbs."
+        stepLabel="Endless Dark · Bounty Contracts"
+        title="Your First Bounty Is Free!"
+        body="A complimentary Bounty Warrant has been stamped onto your chart. Click this banner anytime to jump straight to an active Bounty and inspect its stage modifier."
+        detailNote="Bounties lock your loadout and hold drops in Escrow for one high-stakes attempt — clearing awards 2–4 gear items (including exclusive Sky Warden odds) plus 0–2 bonus Craft Orbs that never consume gear loot slots."
         ctaLabel="Locate Bounty"
         onCta={() => {
           if (activeBounties[0]) {

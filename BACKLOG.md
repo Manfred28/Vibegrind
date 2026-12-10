@@ -1,12 +1,12 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.15.0` baseline) for the prioritized milestone sequence:
+> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.16.0` baseline) for the prioritized milestone sequence:
 > - **Session 8 *(Shipped · v1.11.1)***: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
 > - **Session 9 *(Shipped · v1.12.0)***: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
 > - **Session 10 *(Shipped · v1.13.0)***: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
 > - **Session 11 *(Shipped · v1.14.0)***: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
 > - **Session 12A *(Shipped · v1.15.0)***: *The Final Maw*, 4-Track Abyssal Refit Ledger (`3×4`/`4×4` Bulkhead, Drop-Winch), Leviathan-Cat Charybdis & 4 Specialized Weapon Chassis (strict max-1 Socket Punch)
-> - **Session 12B *(Next)***: *The Eternal Light* (radiant celestial ladder balanced around Maw Refits, `4×4` Grid & Specialized Chassis + Keystone Relics & Mechanical Legendaries)
+> - **Session 12B *(Shipped · v1.16.0)***: *The Eternal Light* Twin Endgame (`L-1..L-10` × Solar Crowns `I–V`, Area Lv 91–140), Celestial Squadron & Arch-Seraph Solarius, 1-Slot Keystone Relics (`13` Keystones + Solar Seals Rank 1–5 Awakening & Imprints), & Unified Player Guidance + Low Wave-Clear Callouts
 
 Tracked design, content, visual, and mechanical improvements deferred for future passes or scheduled into upcoming milestones.
 
@@ -33,24 +33,17 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 ### Campaign Grinding & Targeted Farming Signposting *(Shipped — 2026-12-03)*
 - **Status**: Shipped `src/game/farmingAdvisor.ts` with plain-language targeted farming signposting on both the post-defeat `EndModal` (with 1-click farm launch) and `CampaignMap` (when returning after a defeat or inspecting an uncleared Boss behind the Act curve).
 
-### Player Guidance — Build-Adjustment Nudges & Unified Guidance Flag *(Queued)*
-- **Goal**: Add contextual, opt-in/toggleable guidance tips that nudge players to adjust their build in specific, actionable ways rather than showing raw numbers alone.
-- **Included Callouts**:
-  - **Low Wave Clear Callout**: Surface a Hangar tip when a build is heavily single-target skewed (e.g., `swarmDps < singleTargetDps * 1.15`, common on pure `Rivet Bolt` / `Incendiary Flare` / `Rivet-Drill` direct stacks), nudging players to splice in 1–2 clear slots (`Piercing Tip`, `Splitting Fork`, `On-Kill`, `Arc Spark`, or an AoE payload).
-  - **Unified Guidance Toggle / Flag**: Gate both the new build-adjustment nudges and the existing `"go to X-Y to farm"` messages (`src/game/farmingAdvisor.ts` in `EndModal` / `CampaignMap`) behind a shared player-guidance flag so veteran players can silence advisory tips cleanly while newer players get coherent, non-spammy coaching.
+### Player Guidance — Build-Adjustment Nudges & Unified Guidance Flag *(Shipped — 2026-12-10 · v1.16.0)*
+- **Status**: Shipped persisted `playerGuidanceEnabled` toggle (`useSavedProgress.ts`, `SettingsModal.tsx`) gating both Campaign/Post-Defeat `farmingAdvisor.ts` signposting and Hangar low wave-clear coaching (`evaluateBuildClearGuidance`: triggers at `>= 3` filled slots when `swarmDps < singleTargetDps * 1.15`, paired with Barnaby Mechanic chatter & inline **"Hide Tips"** silence control in `OrdnanceChainBench.tsx`).
 
 ---
 
-## 3. Tabled Endgame Systems (Scheduled for Session 12+)
+## 3. Endgame Chase Systems
 
-### Defensive Relics Rework
-- **Current Status**: Tabled (`BOSS_RELIC_DROP_CHANCE = 0`, UI hidden in Defense Bay; save schema preserved). Target home: **Session 12+** (*The Eternal Light* / *Final Maw* chase drops).
-- **Why Tabled**: Without Act scaling, flat defensive relics behave like endgame chase gear rather than Act 1–4 progression pieces, and 3 simultaneous slots make defensive power spiky and hard to balance.
-- **Planned Rework**:
-  - Limit airframes to **1 active Relic slot** (a build-defining keystone choice).
-  - Scale relic effects cleanly with Area Level or tie them directly to post-Endless Dark progression.
+### Defensive Relics Rework → 1-Slot Keystone Relics & Solar Seals Awakening *(Shipped — 2026-12-10 · v1.16.0)*
+- **Status**: Un-tabled exclusively into *The Eternal Light* Twin Endgame (`BOSS_RELIC_DROP_CHANCE = 0` preserved for Acts 1–4 & Endless Dark). Reworked to **`RELIC_SLOT_COUNT = 1`** across **13 timeless Endgame Keystones** (11 reworked build-defining originals + *Solar Astrolabe* & *Cathedral Refractor*) with **Solar Seals** Rank 1–5 Awakening, Rank 3 Secondary Twists, Rank 4 2nd Celestial Imprint + lockable etching, Rank 5 `1.25×` Solar Apex, and Relic Lock/Salvage.
 
-### Legendary (`mythic`) Tier Rework
+### Legendary (`mythic`) Tier Rework *(Tabled — Deferred to Session 12C+)*
 - **Current Status**: Tabled (zero drop weight in `progression.ts`; Sky Warden is the current Bounty-exclusive ceiling; save schema preserved). Target home: **Session 12+**.
 - **Why Tabled**: Currently `mythic` only multiplies numerical rolls, which dilutes what a Legendary drop should feel like.
 - **Planned Rework**:

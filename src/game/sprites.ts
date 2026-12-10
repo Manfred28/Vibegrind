@@ -21,7 +21,11 @@ export type EnemyBulletStyle =
   | 'void_lance'
   | 'void_star'
   | 'gold_coin'
-  | 'bullion_bar';
+  | 'bullion_bar'
+  | 'solar_disc'
+  | 'solar_sickle'
+  | 'prism_lance'
+  | 'solar_orb';
 
 export type UnitSpriteKey =
   | 'player_barnaby'
@@ -55,6 +59,10 @@ export type UnitSpriteKey =
   | 'boss_nyx_ascendant'
   | 'boss_vault_king'
   | 'boss_maw_leviathan'
+  | 'light_seraph_ragdoll'
+  | 'light_bastion_shorthair'
+  | 'light_oracle_birman'
+  | 'boss_solarius_light'
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
@@ -111,6 +119,7 @@ export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
   endless_dark: ENDLESS_DARK_BACKDROP_URLS.open_space,
   final_maw: './src/assets/images/arena_final_maw_trench_1796812375200.jpg',
+  eternal_light: './src/assets/images/arena_eternal_light_cathedral_1796898496846.jpg',
 };
 
 export interface SpriteAtlas {
@@ -317,6 +326,30 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_maw_leviathan: {
     src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    maxDim: 512,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  light_seraph_ragdoll: {
+    src: './src/assets/images/light_seraph_ragdoll_1796898500722.jpg',
+    maxDim: 296,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  light_bastion_shorthair: {
+    src: './src/assets/images/light_bastion_shorthair_1796898503541.jpg',
+    maxDim: 312,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  light_oracle_birman: {
+    src: './src/assets/images/light_oracle_birman_1796898495376.jpg',
+    maxDim: 296,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_solarius_light: {
+    src: './src/assets/images/boss_solarius_light_1796898492026.jpg',
     maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -1433,6 +1466,28 @@ function traceEnemyShapePath(
     ctx.lineTo(-10.2, 0);
     ctx.lineTo(-8.8, -4.4);
     ctx.closePath();
+  } else if (style === 'solar_disc') {
+    // Radiated brass solar chakram disc
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.8, 0, Math.PI * 2);
+  } else if (style === 'solar_sickle') {
+    // Swept golden celestial crescent blade
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.6, -1.15, 1.15);
+    ctx.arc(-3.6, 0, 6.4, 1.0, -1.0, true);
+    ctx.closePath();
+  } else if (style === 'prism_lance') {
+    // Razor faceted prism needle
+    ctx.beginPath();
+    ctx.moveTo(11.0, 0);
+    ctx.lineTo(-2.5, -4.2);
+    ctx.lineTo(-8.6, 0);
+    ctx.lineTo(-2.5, 4.2);
+    ctx.closePath();
+  } else if (style === 'solar_orb') {
+    // High-contrast cathedral stained-gold choir orb
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
   } else {
     ctx.beginPath();
     ctx.moveTo(8.5, 0);
@@ -1524,6 +1579,25 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     glow.addColorStop(0.48, 'rgba(234, 179, 8, 0.54)');
     glow.addColorStop(0.76, 'rgba(220, 38, 38, 0.3)');
     glow.addColorStop(1, 'rgba(120, 53, 15, 0)');
+  } else if (style === 'solar_disc') {
+    glow.addColorStop(0, 'rgba(255, 251, 235, 0.98)');
+    glow.addColorStop(0.48, 'rgba(245, 158, 11, 0.58)');
+    glow.addColorStop(0.78, 'rgba(217, 119, 6, 0.34)');
+    glow.addColorStop(1, 'rgba(180, 83, 9, 0)');
+  } else if (style === 'solar_sickle') {
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.98)');
+    glow.addColorStop(0.5, 'rgba(251, 113, 133, 0.54)');
+    glow.addColorStop(1, 'rgba(225, 29, 72, 0)');
+  } else if (style === 'prism_lance') {
+    glow.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+    glow.addColorStop(0.48, 'rgba(125, 211, 252, 0.58)');
+    glow.addColorStop(0.78, 'rgba(245, 176, 65, 0.35)');
+    glow.addColorStop(1, 'rgba(14, 116, 144, 0)');
+  } else if (style === 'solar_orb') {
+    glow.addColorStop(0, 'rgba(255, 251, 235, 0.98)');
+    glow.addColorStop(0.48, 'rgba(251, 146, 60, 0.56)');
+    glow.addColorStop(0.8, 'rgba(225, 29, 72, 0.32)');
+    glow.addColorStop(1, 'rgba(159, 18, 57, 0)');
   } else {
     glow.addColorStop(0, 'rgba(255, 59, 92, 0.95)');
     glow.addColorStop(0.55, 'rgba(225, 29, 72, 0.45)');
@@ -1806,6 +1880,77 @@ function bakeEnemyStamp(style: EnemyBulletStyle, outlined: boolean): HTMLCanvasE
     ctx.fillRect(-6.2, -2.0, 12.6, 1.8);
     ctx.fillStyle = '#DC2626';
     ctx.fillRect(-2.2, -1.6, 3.2, 3.2);
+  } else if (style === 'solar_disc') {
+    // Wall-banking solar brass chakram with dark Prussian ink rim & glowing crimson inner ring
+    const dGrad = ctx.createRadialGradient(-1.5, -1.5, 1, 0, 0, 7.8);
+    dGrad.addColorStop(0, '#FFFFFF');
+    dGrad.addColorStop(0.42, '#FDE047');
+    dGrad.addColorStop(0.82, '#F59E0B');
+    dGrad.addColorStop(1, '#B45309');
+    ctx.fillStyle = dGrad;
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1E1B4B';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+    ctx.strokeStyle = '#E11D48';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === 'solar_sickle') {
+    // Curved rose-gold crescent blade with blazing ivory edge
+    const sGrad = ctx.createLinearGradient(-4, -8, 8, 8);
+    sGrad.addColorStop(0, '#FFFBEB');
+    sGrad.addColorStop(0.5, '#FBBF24');
+    sGrad.addColorStop(1, '#F43F5E');
+    ctx.fillStyle = sGrad;
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#31102F';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  } else if (style === 'prism_lance') {
+    // Stained-glass cyan-gold prism dart with white spine
+    const pGrad = ctx.createLinearGradient(-8.6, 0, 11.0, 0);
+    pGrad.addColorStop(0, '#0284C7');
+    pGrad.addColorStop(0.48, '#FDE047');
+    pGrad.addColorStop(1, '#FFFFFF');
+    ctx.fillStyle = pGrad;
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(8.0, 0);
+    ctx.lineTo(-1.0, -1.6);
+    ctx.lineTo(-5.2, 0);
+    ctx.lineTo(-1.0, 1.6);
+    ctx.closePath();
+    ctx.fill();
+  } else if (style === 'solar_orb') {
+    // Radiant gold-crimson choir pendulum orb with dark sapphire ink border for cathedral contrast
+    ctx.fillStyle = '#F59E0B';
+    traceEnemyShapePath(ctx, style);
+    ctx.fill();
+    ctx.strokeStyle = '#1E1B4B';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+    ctx.strokeStyle = '#FB7185';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.9, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = '#F43F5E';
     traceEnemyShapePath(ctx, style);
@@ -1901,6 +2046,10 @@ export function createSpriteAtlas(): SpriteAtlas {
     void_star: bakeEnemyStamp('void_star', false),
     gold_coin: bakeEnemyStamp('gold_coin', false),
     bullion_bar: bakeEnemyStamp('bullion_bar', false),
+    solar_disc: bakeEnemyStamp('solar_disc', false),
+    solar_sickle: bakeEnemyStamp('solar_sickle', false),
+    prism_lance: bakeEnemyStamp('prism_lance', false),
+    solar_orb: bakeEnemyStamp('solar_orb', false),
   };
 
   const enemyOutlined: Record<EnemyBulletStyle, HTMLCanvasElement> = {
@@ -1924,6 +2073,10 @@ export function createSpriteAtlas(): SpriteAtlas {
     void_star: bakeEnemyStamp('void_star', true),
     gold_coin: bakeEnemyStamp('gold_coin', true),
     bullion_bar: bakeEnemyStamp('bullion_bar', true),
+    solar_disc: bakeEnemyStamp('solar_disc', true),
+    solar_sickle: bakeEnemyStamp('solar_sickle', true),
+    prism_lance: bakeEnemyStamp('prism_lance', true),
+    solar_orb: bakeEnemyStamp('solar_orb', true),
   };
 
   const units = createUnitSprites();

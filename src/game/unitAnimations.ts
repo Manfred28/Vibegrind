@@ -315,7 +315,7 @@ export function drawBossPhaseDamageOverlay(
   drawW: number,
   drawH: number,
   totalTime: number,
-  theme: 'brass' | 'cavern' | 'molten' | 'sanctum' | 'void'
+  theme: 'brass' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'celestial'
 ): void {
   const phaseShift = e.phaseShiftTimer ?? 0;
   if (phaseShift > 0) {
@@ -330,7 +330,9 @@ export function drawBossPhaseDamageOverlay(
             ? '#F87171'
             : theme === 'void'
               ? '#C084FC'
-              : '#F5B041';
+              : theme === 'celestial'
+                ? '#FDE047'
+                : '#F5B041';
     ctx.save();
     ctx.globalAlpha = Math.max(0, (1 - p) * 0.85);
     ctx.strokeStyle = ringColor;
@@ -361,9 +363,13 @@ export function drawBossPhaseDamageOverlay(
             ? angry
               ? 'rgba(254, 243, 199, 0.9)'
               : 'rgba(192, 132, 252, 0.68)'
-            : angry
-              ? 'rgba(251, 113, 133, 0.84)'
-              : 'rgba(251, 191, 36, 0.56)';
+            : theme === 'celestial'
+              ? angry
+                ? 'rgba(255, 251, 235, 0.95)'
+                : 'rgba(253, 224, 71, 0.72)'
+              : angry
+                ? 'rgba(251, 113, 133, 0.84)'
+                : 'rgba(251, 191, 36, 0.56)';
 
   const flicker = 0.65 + Math.sin(totalTime * (angry ? 20 : 9) + e.id) * 0.35;
   ctx.save();
@@ -497,22 +503,6 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 6
     );
-  } else if (e.kind === 'boss_vault_king') {
-    const isCoinSpark = Math.random() < 0.62;
-    spawnParticle(
-      world,
-      px,
-      py,
-      side * (16 + Math.random() * 34),
-      -18 - Math.random() * 34,
-      isCoinSpark ? 3.2 : 7.6,
-      isCoinSpark ? 0.36 : 0.64,
-      isCoinSpark ? (e.phase === 3 ? '#FEF08A' : '#FBBF24') : 'rgba(54, 41, 18, 0.78)',
-      0.93,
-      isCoinSpark ? 'spark' : 'smoke',
-      Math.random() * Math.PI * 2,
-      (Math.random() - 0.5) * 5
-    );
   } else if (e.kind === 'boss_maw_leviathan') {
     const isLureSpark = Math.random() < 0.62;
     spawnParticle(
@@ -529,13 +519,37 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 5
     );
+  } else if (e.kind === 'boss_solarius_light') {
+    const isSunShard = Math.random() < 0.68;
+    spawnParticle(
+      world,
+      px,
+      py,
+      side * (20 + Math.random() * 40),
+      -20 - Math.random() * 36,
+      isSunShard ? 3.2 : 7.2,
+      isSunShard ? 0.38 : 0.62,
+      isSunShard ? (e.phase === 3 ? '#FFFBEB' : '#FDE047') : 'rgba(245, 176, 65, 0.45)',
+      0.93,
+      isSunShard ? 'shard' : 'smoke',
+      Math.random() * Math.PI * 2,
+      (Math.random() - 0.5) * 6
+    );
   }
 }
 
 function getBiomeFamily(
   kind: EnemyKind
-): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'treasure' {
-  if (kind === 'treasure_cat' || kind === 'boss_vault_king') return 'treasure';
+): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'celestial' | 'treasure' {
+  if (kind === 'treasure_cat') return 'treasure';
+  if (
+    kind === 'light_seraph_ragdoll' ||
+    kind === 'light_bastion_shorthair' ||
+    kind === 'light_oracle_birman' ||
+    kind === 'boss_solarius_light'
+  ) {
+    return 'celestial';
+  }
   if (
     kind === 'void_sphynx' ||
     kind === 'void_maine_coon' ||
@@ -847,6 +861,54 @@ export function spawnBiomeDeathBurst(
         'spark',
         a,
         0
+      );
+    }
+    return;
+  }
+
+  if (family === 'celestial') {
+    // The Eternal Light: shattering stained-glass prism shards, radiant golden feathers & ivory starburst
+    spawnBlastRing(world, e.x, e.y, 46 * scale, '#FDE047', true);
+    if (isBoss || e.isMiniboss || e.isElite) {
+      spawnBlastRing(world, e.x, e.y, 30 * scale, '#7DD3FC', true);
+    }
+    const glassCount = Math.round(11 * scale);
+    const stainedColors = ['#FDE047', '#7DD3FC', '#FFFBEB', '#F59E0B', '#FDA4AF'];
+    for (let i = 0; i < glassCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 85 + Math.random() * 215 * scale;
+      spawnParticle(
+        world,
+        e.x,
+        e.y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd,
+        4.4 + Math.random() * 2.8,
+        0.38 + Math.random() * 0.34,
+        stainedColors[i % stainedColors.length],
+        0.92,
+        'shard',
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 15
+      );
+    }
+    const featherCount = Math.round(8 * scale);
+    for (let i = 0; i < featherCount; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 55 + Math.random() * 145 * scale;
+      spawnParticle(
+        world,
+        e.x,
+        e.y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd - 12,
+        4.6 + Math.random() * 2.6,
+        0.48 + Math.random() * 0.38,
+        i % 2 === 0 ? '#FFFBEB' : '#FDE68A',
+        0.91,
+        'feather',
+        Math.random() * Math.PI * 2,
+        (Math.random() - 0.5) * 11
       );
     }
     return;

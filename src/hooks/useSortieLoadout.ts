@@ -21,7 +21,16 @@ import {
 } from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
 import {
+  ALL_RELIC_IDS,
+  awakenRelicItem,
   createEmptyDefenseState,
+  createRelicItem,
+  etchRelicImprints,
+  getNextRelicAwakeningCost,
+  getRelicRank,
+  getRelicSalvageSeals,
+  RELIC_IMPRINT_LOCKED_REROLL_COST,
+  RELIC_IMPRINT_REROLL_COST,
   RELIC_SLOT_COUNT,
 } from '../game/defenseCatalog';
 import { compileDefenseProfile } from '../game/defenseCompiler';
@@ -30,6 +39,14 @@ import {
   createBountyContract,
   getMaxActiveBounties,
 } from '../game/bounties';
+import {
+  clampEternalLightCrown,
+  createDefaultEternalLightProgress,
+  formatEternalLightStageId,
+  getEternalLightStageSealReward,
+  isEternalLightUnlocked,
+  sanitizeEternalLightProgress,
+} from '../game/eternalLight';
 import {
   applyMawUpgradePurchase,
   compileMawUpgrades,
@@ -70,6 +87,8 @@ import {
   CubeSynergyId,
   DefenseGridState,
   DefensiveRelicItem,
+  EternalLightCrown,
+  EternalLightProgressState,
   MawProgressState,
   MawUpgradeId,
   ModuleItem,
@@ -208,6 +227,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     forgeUnlocked: false,
     weaponLoadouts: {},
     mawProgress: createInitialMawProgress(),
+    eternalLightProgress: createDefaultEternalLightProgress(),
   };
 }
 
@@ -306,6 +326,10 @@ export function useSortieLoadout() {
   const [mawProgress, setMawProgress] = useState<MawProgressState>(() =>
     sanitizeMawProgress(initialLoaded.state.mawProgress)
   );
+  const [eternalLightProgress, setEternalLightProgress] =
+    useState<EternalLightProgressState>(() =>
+      sanitizeEternalLightProgress(initialLoaded.state.eternalLightProgress)
+    );
 
   // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
   const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);
@@ -320,17 +344,27 @@ export function useSortieLoadout() {
     [clearedStageIds, mawProgress]
   );
 
+  const eternalLightUnlocked = useMemo(
+    () => isEternalLightUnlocked(compiledMawBonuses, eternalLightProgress),
+    [compiledMawBonuses, eternalLightProgress]
+  );
+
   const equippedWeapon = useMemo(() => {
     return weapons.find((w) => w.id === equippedWeaponId) ?? weapons[0];
   }, [weapons, equippedWeaponId]);
 
-  const castPlan = useMemo(() => {
-    return compileCastPlan(equippedWeapon, openSlots, compiledMawBonuses);
-  }, [compiledMawBonuses, equippedWeapon, openSlots]);
-
   const defenseProfile = useMemo(() => {
     return compileDefenseProfile(defenseGrid, equippedRelics, compiledMawBonuses);
   }, [compiledMawBonuses, defenseGrid, equippedRelics]);
+
+  const castPlan = useMemo(() => {
+    return compileCastPlan(
+      equippedWeapon,
+      openSlots,
+      compiledMawBonuses,
+      defenseProfile
+    );
+  }, [compiledMawBonuses, defenseProfile, equippedWeapon, openSlots]);
 
   const ownedRelicIds = useMemo<RelicId[]>(() => {
     const ids = new Set<RelicId>();
@@ -379,6 +413,7 @@ export function useSortieLoadout() {
       forgeUnlocked,
       weaponLoadouts,
       mawProgress,
+      eternalLightProgress,
     });
   }, [
     hasSavedCampaign,
@@ -408,6 +443,7 @@ export function useSortieLoadout() {
     forgeUnlocked,
     weaponLoadouts,
     mawProgress,
+    eternalLightProgress,
   ]);
 
   const markCampaignActive = useCallback(() => {
@@ -422,8 +458,15 @@ export function useSortieLoadout() {
 
   const selectStage = useCallback((stageId: string) => {
     const cfg = getStageById(stageId);
-    if (!cfg.isEndlessDark) {
+    if (!cfg.isEndlessDark && !cfg.isEternalLight && !cfg.isFinalMaw) {
       setSelectedAct(Math.max(1, Math.min(4, cfg.actNumber)));
+    }
+    if (cfg.isEternalLight && cfg.lightCrown) {
+      setEternalLightProgress((prev) =>
+        prev.selectedCrown === cfg.lightCrown
+          ? prev
+          : { ...prev, selectedCrown: cfg.lightCrown! }
+      );
     }
     setSelectedStageId(cfg.id);
   }, []);
@@ -499,6 +542,19 @@ export function useSortieLoadout() {
           kind: 'shard',
         };
       }
+      if (payload.kind === 'seal') {
+        const amt = Math.max(1, Math.floor(payload.amount));
+        setEternalLightProgress((prev) => ({
+          ...prev,
+          solarSeals: prev.solarSeals + amt,
+          totalSolarSealsEarned: prev.totalSolarSealsEarned + amt,
+        }));
+        return {
+          label: `+${amt} Solar Seal${amt === 1 ? '' : 's'}`,
+          rarity: 'mythic',
+          kind: 'seal',
+        };
+      }
       setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
@@ -526,11 +582,47 @@ export function useSortieLoadout() {
       setTotalClears((prev) => prev + 1);
       setTotalKills((prev) => prev + stats.kills);
 
+      if (stage.isEternalLight && stage.lightStageIndex) {
+        const crown = clampEternalLightCrown(stage.lightCrown ?? 1);
+        const sNum = stage.lightStageIndex;
+        setEternalLightProgress((prev) => {
+          const prevList = prev.clearedByCrown[crown] ?? [];
+          const isFirstOnCrown = !prevList.includes(sNum);
+          const reward = getEternalLightStageSealReward(sNum, crown, isFirstOnCrown);
+          const nextList = isFirstOnCrown
+            ? [...prevList, sNum].sort((a, b) => a - b)
+            : prevList;
+          const unlockedNextCrown =
+            sNum === 10 && crown >= prev.highestUnlockedCrown && crown < 5
+              ? ((crown + 1) as EternalLightCrown)
+              : prev.highestUnlockedCrown;
+          const firstRelicKey = `c${crown}-s${sNum}`;
+          const nextClaimed =
+            stage.isBossStage && !prev.firstClearRelicsClaimed.includes(firstRelicKey)
+              ? [...prev.firstClearRelicsClaimed, firstRelicKey]
+              : prev.firstClearRelicsClaimed;
+          return {
+            ...prev,
+            highestUnlockedCrown: unlockedNextCrown,
+            clearedByCrown: {
+              ...prev.clearedByCrown,
+              [crown]: nextList,
+            },
+            solarSeals: prev.solarSeals + reward.totalSeals,
+            totalSolarSealsEarned: prev.totalSolarSealsEarned + reward.totalSeals,
+            solariusClears: stage.isBossStage
+              ? prev.solariusClears + 1
+              : prev.solariusClears,
+            firstClearRelicsClaimed: nextClaimed,
+          };
+        });
+      }
+
       const nextHighestAct =
-        stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4
+        stage.isBossStage && !stage.isEndlessDark && !stage.isEternalLight && stage.actNumber < 4
           ? Math.max(highestUnlockedAct, Math.min(4, stage.actNumber + 1))
           : highestUnlockedAct;
-      if (stage.isBossStage && !stage.isEndlessDark && stage.actNumber < 4) {
+      if (stage.isBossStage && !stage.isEndlessDark && !stage.isEternalLight && stage.actNumber < 4) {
         setHighestUnlockedAct((prev) =>
           Math.max(prev, Math.min(4, stage.actNumber + 1))
         );
@@ -541,7 +633,7 @@ export function useSortieLoadout() {
       const nextStage = stats.bountyOutcome
         ? getLatestAccessibleStage(nextHighestAct, nextCleared)
         : getNextStageConfig(stage);
-      if (!nextStage.isEndlessDark) {
+      if (!nextStage.isEndlessDark && !nextStage.isEternalLight && !nextStage.isFinalMaw) {
         setSelectedAct(Math.max(1, Math.min(4, nextStage.actNumber)));
       }
       setSelectedStageId(nextStage.id);
@@ -579,6 +671,7 @@ export function useSortieLoadout() {
     setEquippedRelics(fresh.equippedRelics);
     setRelicCargo(fresh.relicCargo);
     setMawProgress(createInitialMawProgress());
+    setEternalLightProgress(createDefaultEternalLightProgress());
     setHasSavedCampaign(false);
   }, []);
 
@@ -808,6 +901,258 @@ export function useSortieLoadout() {
       ownedRelicIds: Array.from(nextRelicIds),
     };
   }, [mawProgress]);
+
+  // --- THE ETERNAL LIGHT & KEYSTONE RELIC AWAKENING / IMPRINT ACTIONS ---
+
+  const selectEternalLightCrown = useCallback((crown: EternalLightCrown) => {
+    setEternalLightProgress((prev) => {
+      const clamped = clampEternalLightCrown(
+        Math.min(prev.highestUnlockedCrown, crown)
+      );
+      if (prev.selectedCrown === clamped) return prev;
+      return { ...prev, selectedCrown: clamped };
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
+  const toggleRelicLock = useCallback((relicItemId: string) => {
+    setEquippedRelics((prev) =>
+      prev.map((r) => (r && r.id === relicItemId ? { ...r, locked: !r.locked } : r))
+    );
+    setRelicCargo((prev) =>
+      prev.map((r) => (r.id === relicItemId ? { ...r, locked: !r.locked } : r))
+    );
+    setHasSavedCampaign(true);
+  }, []);
+
+  const salvageRelicForSeals = useCallback(
+    (relicItemId: string): { ok: boolean; seals: number; message: string } => {
+      const target = relicCargo.find((r) => r.id === relicItemId);
+      if (!target) {
+        return { ok: false, seals: 0, message: 'Unequip the Relic before salvaging.' };
+      }
+      if (target.locked) {
+        return { ok: false, seals: 0, message: 'Relic is locked against salvage.' };
+      }
+      const seals = getRelicSalvageSeals(target);
+      setRelicCargo((prev) => prev.filter((r) => r.id !== relicItemId));
+      setEternalLightProgress((prev) => ({
+        ...prev,
+        solarSeals: prev.solarSeals + seals,
+        totalSolarSealsEarned: prev.totalSolarSealsEarned + seals,
+      }));
+      setHasSavedCampaign(true);
+      soundEngine.playCoinClink();
+      return {
+        ok: true,
+        seals,
+        message: `Salvaged ${target.name} for +${seals} Solar Seals.`,
+      };
+    },
+    [relicCargo]
+  );
+
+  const awakenKeystoneRelic = useCallback(
+    (relicItemId: string): { ok: boolean; message: string } => {
+      const eqIdx = equippedRelics.findIndex((r) => r?.id === relicItemId);
+      const target =
+        eqIdx !== -1
+          ? equippedRelics[eqIdx]
+          : relicCargo.find((r) => r.id === relicItemId) ?? null;
+      if (!target) {
+        return { ok: false, message: 'Keystone Relic not found.' };
+      }
+      const rank = getRelicRank(target);
+      const cost = getNextRelicAwakeningCost(rank);
+      if (cost === null) {
+        return { ok: false, message: `${target.name} is already Rank 5 (Solar Apex).` };
+      }
+      if (eternalLightProgress.solarSeals < cost) {
+        return {
+          ok: false,
+          message: `Need ${cost} Solar Seals (have ${eternalLightProgress.solarSeals}).`,
+        };
+      }
+      const upgraded = awakenRelicItem(target);
+      if (eqIdx !== -1) {
+        setEquippedRelics((prev) => {
+          const next = prev.slice();
+          next[eqIdx] = upgraded;
+          return next;
+        });
+      } else {
+        setRelicCargo((prev) =>
+          prev.map((r) => (r.id === relicItemId ? upgraded : r))
+        );
+      }
+      setEternalLightProgress((prev) => ({
+        ...prev,
+        solarSeals: Math.max(0, prev.solarSeals - cost),
+      }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return {
+        ok: true,
+        message: `${upgraded.name} awakened to Rank ${upgraded.rank}!`,
+      };
+    },
+    [equippedRelics, eternalLightProgress.solarSeals, relicCargo]
+  );
+
+  const etchKeystoneRelicImprints = useCallback(
+    (
+      relicItemId: string,
+      lockedImprintId?: string | null
+    ): { ok: boolean; message: string } => {
+      const eqIdx = equippedRelics.findIndex((r) => r?.id === relicItemId);
+      const target =
+        eqIdx !== -1
+          ? equippedRelics[eqIdx]
+          : relicCargo.find((r) => r.id === relicItemId) ?? null;
+      if (!target) {
+        return { ok: false, message: 'Keystone Relic not found.' };
+      }
+      const rank = getRelicRank(target);
+      const willLock =
+        rank >= 4 &&
+        Boolean(lockedImprintId) &&
+        Boolean(target.imprints?.some((imp) => imp.id === lockedImprintId));
+      const cost = willLock
+        ? RELIC_IMPRINT_LOCKED_REROLL_COST
+        : RELIC_IMPRINT_REROLL_COST;
+      if (eternalLightProgress.solarSeals < cost) {
+        return {
+          ok: false,
+          message: `Need ${cost} Solar Seals (have ${eternalLightProgress.solarSeals}).`,
+        };
+      }
+      const { relic: etched } = etchRelicImprints(target, willLock ? lockedImprintId : null);
+      if (eqIdx !== -1) {
+        setEquippedRelics((prev) => {
+          const next = prev.slice();
+          next[eqIdx] = etched;
+          return next;
+        });
+      } else {
+        setRelicCargo((prev) =>
+          prev.map((r) => (r.id === relicItemId ? etched : r))
+        );
+      }
+      setEternalLightProgress((prev) => ({
+        ...prev,
+        solarSeals: Math.max(0, prev.solarSeals - cost),
+      }));
+      setHasSavedCampaign(true);
+      soundEngine.playCraftOrbStrike();
+      return {
+        ok: true,
+        message: `Etched fresh Celestial Imprints on ${etched.name}.`,
+      };
+    },
+    [equippedRelics, eternalLightProgress.solarSeals, relicCargo]
+  );
+
+  const applyDevUnlockEternalLight = useCallback(() => {
+    const kit = buildDevBTierKitForDarkDepth(50);
+    const clearedWithD50 = kit.clearedStageIds.includes('dark-50')
+      ? kit.clearedStageIds
+      : [...kit.clearedStageIds, 'dark-50'];
+    const nextMaw: MawProgressState = {
+      ...mawProgress,
+      devUnlocked: true,
+      bestClearedDepth: Math.max(mawProgress.bestClearedDepth, 10),
+      eternalLightBreached: true,
+      abyssalShards: Math.max(mawProgress.abyssalShards, 6500),
+      totalShardsEarned: Math.max(mawProgress.totalShardsEarned, 6500),
+      upgrades: {
+        ...mawProgress.upgrades,
+        bulkhead_3x4: Math.max(1, mawProgress.upgrades.bulkhead_3x4 ?? 0),
+        celestial_compass: Math.max(1, mawProgress.upgrades.celestial_compass ?? 0),
+      },
+    };
+    const nextBonuses = compileMawUpgrades(nextMaw);
+    const resizedGrid = resizeDefenseGridPreservingCoords(
+      kit.defenseGrid,
+      nextBonuses.targetGridRows,
+      nextBonuses.targetGridCols
+    );
+    const starterKeystone = createRelicItem('solar_astrolabe', { rank: 2, itemLevel: 95 });
+    const spareKeystone = createRelicItem('cathedral_refractor', { rank: 1, itemLevel: 95 });
+    const nextEquippedRelics: Array<DefensiveRelicItem | null> = [starterKeystone];
+    const nextRelicCargo = [spareKeystone, ...relicCargo];
+
+    const nextLight: EternalLightProgressState = {
+      ...eternalLightProgress,
+      devUnlocked: true,
+      highestUnlockedCrown: Math.max(eternalLightProgress.highestUnlockedCrown, 3) as EternalLightCrown,
+      selectedCrown: 1,
+      solarSeals: Math.max(eternalLightProgress.solarSeals, 2500),
+      totalSolarSealsEarned: Math.max(eternalLightProgress.totalSolarSealsEarned, 2500),
+    };
+
+    setStageLootLog([]);
+    setHighestUnlockedAct(4);
+    setClearedStageIds(clearedWithD50);
+    setSelectedAct(4);
+    setSelectedStageId(formatEternalLightStageId(1, 1));
+    setBrassScrip(Math.max(kit.startingBrassScrip, 3000));
+    setWeapons(kit.weapons);
+    setEquippedWeaponId(kit.equippedWeaponId);
+    setOpenSlots(kit.openSlots);
+    setWeaponLoadouts({});
+    setCargo(kit.cargo);
+    setDefenseGrid(resizedGrid);
+    setCubeCargo(kit.cubeCargo);
+    setEquippedRelics(nextEquippedRelics);
+    setRelicCargo(nextRelicCargo);
+    setMawProgress(nextMaw);
+    setEternalLightProgress(nextLight);
+    setHasSavedCampaign(true);
+
+    const nextWeapon =
+      kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const nextDefenseProfile = compileDefenseProfile(
+      resizedGrid,
+      nextEquippedRelics,
+      nextBonuses
+    );
+    const nextCastPlan = compileCastPlan(
+      nextWeapon,
+      kit.openSlots,
+      nextBonuses,
+      nextDefenseProfile
+    );
+    const nextRelicIds = new Set<RelicId>();
+    for (const r of nextEquippedRelics) if (r) nextRelicIds.add(r.relicId);
+    for (const r of nextRelicCargo) nextRelicIds.add(r.relicId);
+    return {
+      castPlan: nextCastPlan,
+      defenseProfile: nextDefenseProfile,
+      ownedRelicIds: Array.from(nextRelicIds),
+    };
+  }, [eternalLightProgress, mawProgress, relicCargo]);
+
+  const grantDevAllRelicsAndSeals = useCallback(() => {
+    const owned = new Set<RelicId>(ownedRelicIds);
+    const toAdd: DefensiveRelicItem[] = [];
+    for (const id of ALL_RELIC_IDS) {
+      if (!owned.has(id)) {
+        toAdd.push(createRelicItem(id, { rank: 1, itemLevel: 100 }));
+      }
+    }
+    if (toAdd.length > 0) {
+      setRelicCargo((prev) => [...toAdd, ...prev]);
+    }
+    setEternalLightProgress((prev) => ({
+      ...prev,
+      devUnlocked: true,
+      highestUnlockedCrown: 5,
+      solarSeals: prev.solarSeals + 4000,
+      totalSolarSealsEarned: prev.totalSolarSealsEarned + 4000,
+    }));
+    setHasSavedCampaign(true);
+    soundEngine.playLootPickup('mythic', true);
+  }, [ownedRelicIds]);
 
   // --- WEAPON & ORDNANCE BENCH MUTATIONS ---
 
@@ -1226,12 +1571,10 @@ export function useSortieLoadout() {
 
   const quickEquipRelic = useCallback(
     (relicItemId: string) => {
-      const emptySlot = equippedRelics.findIndex((r) => r === null);
-      if (emptySlot !== -1) {
-        assignRelicSlot(emptySlot, relicItemId);
-      }
+      // Single Keystone slot: clicking a vaulted relic equips or swaps directly into Slot 0
+      assignRelicSlot(0, relicItemId);
     },
-    [assignRelicSlot, equippedRelics]
+    [assignRelicSlot]
   );
 
   // --- BOUNTY CONTRACTS, ESCROW COMMIT & CRAFT ORB FORGING ---
@@ -1597,6 +1940,16 @@ export function useSortieLoadout() {
     selectMawStartDepth,
     selectMawTauntTier,
     applyDevUnlockFinalMaw,
+    // The Eternal Light Twin Endgame & Keystone Relic Awakening
+    eternalLightProgress,
+    eternalLightUnlocked,
+    selectEternalLightCrown,
+    toggleRelicLock,
+    salvageRelicForSeals,
+    awakenKeystoneRelic,
+    etchKeystoneRelicImprints,
+    applyDevUnlockEternalLight,
+    grantDevAllRelicsAndSeals,
     // Bounties & Craft Orbs
     stampNewBounty,
     grantFreeStarterBounty,

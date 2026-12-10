@@ -1,0 +1,529 @@
+import {
+  CheckCircle2,
+  Crown,
+  Lock,
+  Play,
+  Sparkles,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  getEternalLightStageConfig,
+  StageConfig,
+} from '../../game/campaign';
+import {
+  clampEternalLightCrown,
+  ETERNAL_LIGHT_CROWNS,
+  ETERNAL_LIGHT_MAX_STAGE,
+  formatEternalLightStageId,
+  getEternalLightCrownMeta,
+  getEternalLightStageSealReward,
+  getHighestUnlockedLightStage,
+  isEternalLightStageUnlocked,
+} from '../../game/eternalLight';
+import {
+  CastPlan,
+  CompiledDefenseProfile,
+  EternalLightCrown,
+  EternalLightProgressState,
+  WeaponItem,
+} from '../../game/types';
+import { AbyssalShardIcon } from '../FinalMawModal';
+import { ITEM_ICON_META, ItemTypeIcon } from '../ItemTypeIcon';
+import { SolarSealIcon } from '../SolarSealIcon';
+import { DescentLaunchBar } from './DescentLaunchBar';
+import type { StratumLayout } from './descentMapLayout';
+
+const SPIRE_MAP_URL =
+  './src/assets/images/map_eternal_light_spire_1796898489753.jpg';
+
+/**
+ * Ascending serpentine coordinates from L-1 (bottom dawn gate) up to L-10 (Crown of Dawn apex).
+ * Positioned to frame the central gilded spire cleanly without clipping edges.
+ */
+const SPIRE_NODE_COORDS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 24, y: 89 }, // L-1
+  { x: 52, y: 83 }, // L-2
+  { x: 75, y: 74 }, // L-3
+  { x: 42, y: 66 }, // L-4
+  { x: 26, y: 55 }, // L-5 (Solarius Aspect I)
+  { x: 58, y: 47 }, // L-6
+  { x: 76, y: 37 }, // L-7
+  { x: 46, y: 29 }, // L-8
+  { x: 28, y: 20 }, // L-9
+  { x: 52, y: 10 }, // L-10 (Solarius Crown of Dawn)
+];
+
+const ETERNAL_LIGHT_LAYOUT: StratumLayout = {
+  tierIndex: 0,
+  roman: 'I',
+  shortBiome: 'Eternal Light',
+  elevationLabel: 'Radiant Spire',
+  strokeHex: '#F6D57A',
+  strokeSoftHex: 'rgba(246, 213, 122, 0.35)',
+  activeBgClass: 'bg-[#241B0E]/95',
+  activeBorderClass: 'border-[#F6D57A]',
+  ringClass: 'ring-[#F6D57A]/60',
+  medallionActiveClass:
+    'bg-gradient-to-b from-[#FFF2C2] to-[#D4A048] border-[#FFFBEB] text-[#1A1205]',
+  textAccentClass: 'text-[#FCE8B2]',
+  ctaButtonClass: 'wh-btn-brass',
+  anchor: { x: 50, y: 92 },
+  stages: [
+    { x: 20, y: 80 },
+    { x: 40, y: 60 },
+    { x: 60, y: 40 },
+    { x: 80, y: 20 },
+  ],
+};
+
+interface EternalLightSpirePanelProps {
+  lightProgress: EternalLightProgressState;
+  selectedStage: StageConfig;
+  equippedWeapon: WeaponItem;
+  castPlan: CastPlan;
+  defenseProfile: CompiledDefenseProfile;
+  devHoverInfo: boolean;
+  finalMawUnlocked?: boolean;
+  onSelectCrown: (crown: EternalLightCrown) => void;
+  onSelectStage: (stageId: string) => void;
+  onLaunchStage: (stage: StageConfig) => void;
+  onReturnToCampaignChart: () => void;
+  onOpenFinalMaw?: () => void;
+}
+
+export function EternalLightSpirePanel({
+  lightProgress,
+  selectedStage,
+  equippedWeapon,
+  castPlan,
+  defenseProfile,
+  devHoverInfo,
+  finalMawUnlocked = false,
+  onSelectCrown,
+  onSelectStage,
+  onLaunchStage,
+  onReturnToCampaignChart,
+  onOpenFinalMaw,
+}: EternalLightSpirePanelProps) {
+  const [hoveredStageNum, setHoveredStageNum] = useState<number | null>(null);
+  const [mapImgFailed, setMapImgFailed] = useState(false);
+
+  const activeCrown = clampEternalLightCrown(
+    selectedStage.lightCrown ?? lightProgress.selectedCrown
+  );
+  const crownMeta = getEternalLightCrownMeta(activeCrown);
+  const clearedNums = lightProgress.clearedByCrown[activeCrown] ?? [];
+
+  const stages = useMemo(() => {
+    const out: StageConfig[] = [];
+    for (let s = 1; s <= ETERNAL_LIGHT_MAX_STAGE; s += 1) {
+      out.push(getEternalLightStageConfig(s, activeCrown));
+    }
+    return out;
+  }, [activeCrown]);
+
+  const activeStageNum = selectedStage.lightStageIndex ?? 1;
+  const activeStage = stages[activeStageNum - 1] ?? stages[0];
+  const selectedUnlocked = isEternalLightStageUnlocked(
+    lightProgress,
+    activeCrown,
+    activeStageNum
+  );
+  const selectedCleared = clearedNums.includes(activeStageNum);
+
+  const handleSwitchCrown = (nextCrown: EternalLightCrown) => {
+    if (nextCrown > lightProgress.highestUnlockedCrown) return;
+    onSelectCrown(nextCrown);
+    const highestOpen = Math.max(
+      1,
+      getHighestUnlockedLightStage(lightProgress, nextCrown)
+    );
+    const targetNum = Math.min(activeStageNum, highestOpen);
+    onSelectStage(formatEternalLightStageId(targetNum, nextCrown));
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="relative rounded-xl border border-[#F6D57A]/55 bg-[#0B0E18] shadow-2xl shadow-black/75 overflow-hidden">
+        <div className="pointer-events-none absolute inset-[3px] rounded-[9px] border border-[#FFF2C2]/18 z-30" />
+
+        {/* TOP STICKY CELESTIAL HEADER + SINGLE-LINE SOLAR CROWN I–V SWITCHER */}
+        <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#12100C]/95 border-b border-[#F6D57A]/35">
+          <div className="flex items-center gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-[#FCE8B2]">
+            <Sparkles className="w-3.5 h-3.5 text-[#F6D57A] shrink-0" />
+            <span>
+              Radiant Spire · Crown {crownMeta.roman} ({crownMeta.title})
+            </span>
+            <span className="hidden md:inline text-[#C7B596]">
+              · Lv {crownMeta.minLevel}–{crownMeta.maxLevel} · {crownMeta.sealMult.toFixed(2).replace(/\.00$/, '')}× Seals
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+            {ETERNAL_LIGHT_CROWNS.map((c) => {
+              const unlocked = c.crown <= lightProgress.highestUnlockedCrown;
+              const isSelected = c.crown === activeCrown;
+              const count = (lightProgress.clearedByCrown[c.crown] ?? []).length;
+              return (
+                <button
+                  key={c.crown}
+                  type="button"
+                  disabled={!unlocked}
+                  title={
+                    unlocked
+                      ? `Crown ${c.roman}: ${c.title} (Lv ${c.minLevel}–${c.maxLevel}, ${c.sealMult}× Seals · ${count}/10 cleared)`
+                      : `Clear L-10 on Crown ${ETERNAL_LIGHT_CROWNS[c.crown - 2]?.roman ?? 'I'} to unlock`
+                  }
+                  onClick={() => handleSwitchCrown(c.crown)}
+                  className={`px-2.5 py-1 rounded font-mono-tabular text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    !unlocked
+                      ? 'bg-[#12141E] text-[#5F6C82] border border-[#242D40] cursor-not-allowed'
+                      : isSelected
+                        ? 'bg-gradient-to-b from-[#FFF2C2] to-[#D4A048] text-[#191104] shadow-sm cursor-pointer'
+                        : 'bg-[#1C1710] text-[#E9D7B5] border border-[#6E532E]/65 hover:border-[#F6D57A] cursor-pointer'
+                  }`}
+                >
+                  {!unlocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                  <span>Crown {c.roman}</span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={onReturnToCampaignChart}
+              className="ml-1 px-2.5 py-1 rounded border border-[#4B5870]/70 bg-[#141A26] hover:bg-[#1E2738] font-mono-tabular text-[10px] font-semibold text-[#D8E1EE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Campaign / Dark
+            </button>
+
+            {finalMawUnlocked && onOpenFinalMaw && (
+              <button
+                type="button"
+                onClick={onOpenFinalMaw}
+                className="px-2 py-1 rounded border border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] font-mono-tabular text-[10px] font-semibold text-teal-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <AbyssalShardIcon className="w-3 h-3 shrink-0" />
+                <span>Final Maw</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* CROWN SUMMARY STRIP */}
+        <div className="relative z-20 px-3.5 sm:px-4 py-1.5 bg-[#0F121D]/92 border-b border-[#F6D57A]/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#E6DBC4]">{crownMeta.subtitle}</span>
+          <span className="font-mono-tabular text-[#C7B596]">
+            {clearedNums.length}/10 Cleared on Crown {crownMeta.roman} · Suggested: {crownMeta.prepHint}
+          </span>
+        </div>
+
+        {/* MOBILE STACKED 10-STAGE SPIRE LIST (< 640px) */}
+        <div className="sm:hidden p-3 space-y-2 bg-[#0B0E18]">
+          {[...stages].reverse().map((stage) => {
+            const sNum = stage.lightStageIndex ?? 1;
+            const unlocked = isEternalLightStageUnlocked(
+              lightProgress,
+              activeCrown,
+              sNum
+            );
+            const cleared = clearedNums.includes(sNum);
+            const isSelected = stage.id === activeStage.id;
+            const reward = getEternalLightStageSealReward(
+              sNum,
+              activeCrown,
+              !cleared
+            );
+
+            return (
+              <div key={stage.id} className="flex items-stretch gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectStage(stage.id)}
+                  className={`flex-1 min-w-0 min-h-[54px] text-left rounded-lg border px-3 py-2 flex flex-col justify-center cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#241B0E] border-[#F6D57A] ring-1 ring-[#F6D57A]/65'
+                      : unlocked
+                        ? 'bg-[#141724] border-[#394158]'
+                        : 'bg-[#0E111B] border-[#1F2536] opacity-70'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {stage.isBossStage && (
+                        <Crown className="w-3.5 h-3.5 text-[#F6D57A] shrink-0" />
+                      )}
+                      <span className="font-mono-tabular text-xs font-bold text-[#FCE8B2] shrink-0">
+                        {stage.code}
+                      </span>
+                      <span className="font-display text-xs font-bold text-[#FAF2E2] truncate">
+                        {stage.name}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-semibold text-[#FCE8B2] shrink-0">
+                      <SolarSealIcon size={12} />
+                      <span>+{reward.totalSeals}</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-1 text-[10.5px] text-[#A8B4C7]">
+                    <span className="truncate">{stage.dropBiasLabel}</span>
+                    <span className="font-mono-tabular shrink-0">
+                      {cleared ? 'Cleared' : unlocked ? `Lv ${stage.areaLevel}` : 'Locked'}
+                    </span>
+                  </div>
+                </button>
+                {isSelected && unlocked && (
+                  <button
+                    type="button"
+                    onClick={() => onLaunchStage(stage)}
+                    className="wh-btn-brass min-h-[54px] min-w-[78px] px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Start</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* DESKTOP ILLUSTRATED RADIANT SPIRE ASCENT CANVAS (>= 640px) */}
+        <div className="hidden sm:block relative w-full aspect-[16/10] max-h-[590px] bg-[#0B0E18] overflow-hidden">
+          {!mapImgFailed ? (
+            <img
+              src={SPIRE_MAP_URL}
+              alt="The Eternal Light Radiant Spire ascent chart from L-1 to L-10 Crown of Dawn"
+              referrerPolicy="no-referrer"
+              onError={() => setMapImgFailed(true)}
+              draggable={false}
+              className="absolute inset-0 w-full h-full object-cover object-center scale-[1.08] select-none pointer-events-none"
+            />
+          ) : (
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse at 50% 18%, rgba(246, 213, 122, 0.25), rgba(11, 14, 24, 0.96) 68%)',
+              }}
+            />
+          )}
+
+          {/* Deep gilded twilight vignette for effortless node legibility */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 48%, rgba(10, 13, 24, 0.28) 0%, rgba(9, 12, 22, 0.56) 72%, rgba(7, 9, 17, 0.78) 100%)',
+            }}
+          />
+
+          {/* SVG Serpentine Ascent Trail L-1 -> L-10 */}
+          <svg
+            viewBox="0 0 1000 625"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 w-full h-full z-10"
+            aria-hidden="true"
+          >
+            {SPIRE_NODE_COORDS.slice(0, -1).map((from, idx) => {
+              const to = SPIRE_NODE_COORDS[idx + 1];
+              const nextStageNum = idx + 2;
+              const unlocked = isEternalLightStageUnlocked(
+                lightProgress,
+                activeCrown,
+                nextStageNum
+              );
+              const x1 = from.x * 10;
+              const y1 = from.y * 6.25;
+              const x2 = to.x * 10;
+              const y2 = to.y * 6.25;
+              const cx = (x1 + x2) / 2 + (idx % 2 === 0 ? 36 : -36);
+              const cy = (y1 + y2) / 2;
+              const d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+              return (
+                <g key={`spire-seg-${idx}`}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="rgba(8, 10, 18, 0.8)"
+                    strokeWidth="5.5"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={unlocked ? '#F6D57A' : 'rgba(148, 163, 184, 0.35)'}
+                    strokeWidth={unlocked ? '2.6' : '1.8'}
+                    strokeDasharray={unlocked ? '8 5' : '4 6'}
+                    strokeLinecap="round"
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* 10 Interactive Radiant Spire Nodes */}
+          {stages.map((stage, idx) => {
+            const sNum = stage.lightStageIndex ?? idx + 1;
+            const pt = SPIRE_NODE_COORDS[idx];
+            const unlocked = isEternalLightStageUnlocked(
+              lightProgress,
+              activeCrown,
+              sNum
+            );
+            const cleared = clearedNums.includes(sNum);
+            const isSelected = stage.id === activeStage.id;
+            const isHovered = hoveredStageNum === sNum;
+            const isBoss = Boolean(stage.isBossStage);
+            const reward = getEternalLightStageSealReward(
+              sNum,
+              activeCrown,
+              !cleared
+            );
+            const firstRelicAvailable =
+              isBoss &&
+              !lightProgress.firstClearRelicsClaimed.includes(
+                `c${activeCrown}-s${sNum}`
+              );
+
+            return (
+              <div
+                key={stage.id}
+                style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                  isSelected ? 'z-35' : isHovered ? 'z-40' : 'z-20'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectStage(stage.id)}
+                  onDoubleClick={() => {
+                    if (!unlocked) return;
+                    onSelectStage(stage.id);
+                    onLaunchStage(stage);
+                  }}
+                  onMouseEnter={() => setHoveredStageNum(sNum)}
+                  onMouseLeave={() =>
+                    setHoveredStageNum((cur) => (cur === sNum ? null : cur))
+                  }
+                  className={`group rounded-lg border-2 px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl shadow-black/80 transition-all cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? isBoss
+                        ? 'bg-gradient-to-b from-[#3A2810] to-[#1D1308] border-[#FFF2C2] ring-2 ring-[#F6D57A]/80 text-[#FFFDF5] scale-105'
+                        : 'bg-[#241B0E]/96 border-[#F6D57A] ring-2 ring-[#F6D57A]/65 text-[#FFFDF5] scale-105'
+                      : !unlocked
+                        ? 'bg-[#0C101A]/85 border-[#2B354B]/75 text-[#64748B]'
+                        : isBoss
+                          ? 'bg-[#261B0D]/95 border-[#F6D57A]/85 text-[#FFF4D1] hover:border-[#FFF2C2] hover:scale-105'
+                          : 'bg-[#121624]/92 border-[#C8A15A]/65 text-[#F4EFE6] hover:border-[#F6D57A] hover:scale-105'
+                  }`}
+                >
+                  {isBoss ? (
+                    <Crown
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        unlocked ? 'text-[#F6D57A]' : 'text-[#64748B]'
+                      }`}
+                    />
+                  ) : cleared ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  ) : !unlocked ? (
+                    <Lock className="w-3 h-3 text-[#64748B] shrink-0" />
+                  ) : null}
+
+                  <span className="font-mono-tabular text-xs font-bold">
+                    {stage.code}
+                  </span>
+
+                  <span className="hidden md:inline text-[11px] font-medium opacity-90">
+                    {isBoss
+                      ? sNum === 10
+                        ? 'Crown of Dawn'
+                        : 'Solarius I'
+                      : stage.name}
+                  </span>
+
+                  {!isBoss && unlocked && (
+                    <span
+                      className={`inline-flex items-center text-[10px] ${ITEM_ICON_META[stage.dropBias].colorClass}`}
+                    >
+                      <ItemTypeIcon type={stage.dropBias} className="w-3 h-3" />
+                    </span>
+                  )}
+                </button>
+
+                {/* Inline Start button on selected node */}
+                {isSelected &&
+                  (unlocked ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onLaunchStage(stage);
+                      }}
+                      className="wh-btn-brass absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 min-h-[30px] px-3.5 py-1 rounded-md text-[11px] font-bold tracking-wide flex items-center gap-1.5 shadow-xl shadow-black/90 cursor-pointer whitespace-nowrap"
+                    >
+                      <Play className="w-3 h-3 fill-current shrink-0" />
+                      <span>Start {stage.code}</span>
+                    </button>
+                  ) : (
+                    <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 px-2.5 py-1 rounded-md bg-[#0B0F1A]/95 border border-[#2C364D] text-[10px] font-mono-tabular font-semibold text-[#8B98AE] flex items-center gap-1 whitespace-nowrap">
+                      <Lock className="w-2.5 h-2.5 shrink-0" />
+                      <span>Clear L-{sNum - 1}</span>
+                    </div>
+                  ))}
+
+                {/* Hover Tooltip */}
+                {isHovered && !isSelected && (
+                  <div
+                    className={`pointer-events-none absolute w-[240px] rounded-lg bg-[#0A0E17]/97 border border-[#F6D57A]/60 px-3 py-2 text-[11px] text-[#E7DEC9] shadow-2xl shadow-black/90 space-y-1 ${
+                      pt.y < 32 ? 'top-full mt-2' : 'bottom-full mb-2'
+                    } ${pt.x > 65 ? 'right-0' : pt.x < 35 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold text-[#FFF6DC]">
+                      <span>
+                        {stage.code} · {stage.name}
+                      </span>
+                      <span className="font-mono-tabular text-[10px] text-[#F6D57A]">
+                        Lv {stage.areaLevel}
+                      </span>
+                    </div>
+                    <div className="text-[#CBD5E1]">{stage.dropBiasDetail}</div>
+                    <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10.5px] text-[#FCE8B2] pt-0.5 border-t border-[#F6D57A]/20">
+                      <span className="inline-flex items-center gap-1">
+                        <SolarSealIcon size={11} />
+                        <span>+{reward.totalSeals} Seals</span>
+                      </span>
+                      <span>
+                        {firstRelicAvailable
+                          ? '1st Clear: Guaranteed Relic'
+                          : cleared
+                            ? 'Cleared'
+                            : unlocked
+                              ? '1st Clear Bonus'
+                              : 'Locked'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* BOTTOM LAUNCH BRIEFING BAR */}
+        <DescentLaunchBar
+          layout={ETERNAL_LIGHT_LAYOUT}
+          selectedStage={activeStage}
+          selectedUnlocked={selectedUnlocked}
+          selectedCleared={selectedCleared}
+          lightProgress={lightProgress}
+          equippedWeapon={equippedWeapon}
+          castPlan={castPlan}
+          defenseProfile={defenseProfile}
+          devHoverInfo={devHoverInfo}
+          onLaunchStage={onLaunchStage}
+        />
+      </div>
+    </div>
+  );
+}

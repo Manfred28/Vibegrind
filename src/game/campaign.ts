@@ -24,9 +24,18 @@ import {
 } from './progression';
 import { getMawAreaLevel, isMawBossDepth } from './mawUpgrades';
 import {
+  clampEternalLightCrown,
+  ETERNAL_LIGHT_MAX_STAGE,
+  formatEternalLightStageId,
+  getEternalLightAreaLevel,
+  getEternalLightCrownMeta,
+  parseEternalLightStageId,
+} from './eternalLight';
+import {
   DefenseGridState,
   DefensiveRelicItem,
   DropBias,
+  EternalLightCrown,
   ModuleItem,
   PowerCubeItem,
   Rarity,
@@ -49,11 +58,12 @@ export interface StageConfig {
     | 'molten_core'
     | 'ashen_sanctum'
     | 'endless_dark'
-    | 'final_maw';
-  /** Stepped Area Level (Campaign Acts 1–4: Lv 1–40; Endless Dark: Lv 41–90; Final Maw: Lv 90+). */
+    | 'final_maw'
+    | 'eternal_light';
+  /** Stepped Area Level (Campaign Acts 1–4: Lv 1–40; Endless Dark: Lv 41–90; Eternal Light: Lv 91–140). */
   areaLevel: number;
   isBossStage: boolean;
-  /** Number of combat waves before the finale wave (sub-stage: 2–3, boss stage: 3). */
+  /** Number of combat waves before the finale wave (sub-stage: 2–3, boss stage: 3, Spire: 4). */
   preFinaleWaves: number;
   /** Total waves including finale Miniboss/Boss wave. */
   totalWaves: number;
@@ -66,11 +76,11 @@ export interface StageConfig {
     | 'boss_ignis'
     | 'boss_purrdition'
     | 'boss_nyx_void'
-    | 'boss_vault_king'
     | 'boss_maw_leviathan'
+    | 'boss_solarius_light'
   >;
   emphasisLabel: string;
-  /** Finale threat kind (amplified mob for sub-stages, Act/Void/Maw Boss for boss stages). */
+  /** Finale threat kind (amplified mob for sub-stages, Act/Void/Maw/Light Boss for boss stages). */
   finaleEnemyKind: Exclude<EnemyArchetypeKind, 'treasure_cat'>;
   finaleName: string;
   dropBias: DropBias;
@@ -87,11 +97,17 @@ export interface StageConfig {
   endlessDepth?: number;
   darkStratum?: 1 | 2 | 3 | 4 | 5;
   bossEvolutionTier?: 1 | 2 | 3 | 4 | 5;
-  /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses / Pinnacle Vault King. */
+  /** True on Endless Dark mid-stratum stages (D-5, D-15, D-25, D-35, D-45) featuring Void-Touched T2 Act Bosses. */
   isTier2Boss?: boolean;
   /** True during a Final Maw infinite descent sortie. */
   isFinalMaw?: boolean;
   mawDepth?: number;
+  /** Twin Endgame: The Eternal Light Radiant Spire metadata (L-1..L-10 × Crowns I–V, Lv 91–140). */
+  isEternalLight?: boolean;
+  lightStageIndex?: number;
+  lightCrown?: EternalLightCrown;
+  /** Solarius boss variant: 1 = L-5 Solar Herald, 2 = L-10 Crown of Dawn. */
+  solariusAspect?: 1 | 2;
   /** Act pools represented by this stage's fixed Tier-2 guest pack (empty for Depths 1–14). */
   tier2PoolActs?: number[];
   /** Deterministic Tier-2 guest pack fixed to this Endless Dark map (Depth 15+). */
@@ -104,18 +120,21 @@ export interface StageConfig {
       | 'boss_ignis'
       | 'boss_purrdition'
       | 'boss_nyx_void'
-      | 'boss_vault_king'
       | 'boss_maw_leviathan'
+      | 'boss_solarius_light'
       | 'void_sphynx'
       | 'void_maine_coon'
       | 'void_tuxedo'
       | 'eldritch_mawcat'
       | 'eldritch_ocular'
+      | 'light_seraph_ragdoll'
+      | 'light_bastion_shorthair'
+      | 'light_oracle_birman'
     >
   >;
   /** Human-readable name for the fixed Tier-2 guest pack on this map (Depth 15+). */
   tier2PackLabel?: string;
-  /** Reserved seam for future endgame activities (e.g. Session 7 Bounties). */
+  /** Reserved seam for endgame activities. */
   activityTag?: 'bounty' | 'final_maw' | 'eternal_light' | null;
 }
 
@@ -1120,7 +1139,7 @@ const ENDLESS_BIAS_CYCLE: ReadonlyArray<{ bias: DropBias; label: string }> = [
 const ENDLESS_T2_MIDBOSS_SPECS: Record<
   1 | 2 | 3 | 4 | 5,
   {
-    kind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition' | 'boss_vault_king';
+    kind: 'boss_zeppelin' | 'boss_arachne' | 'boss_ignis' | 'boss_purrdition';
     stageName: string;
     bossName: string;
     subtitle: string;
@@ -1130,31 +1149,31 @@ const ENDLESS_T2_MIDBOSS_SPECS: Record<
     kind: 'boss_zeppelin',
     stageName: 'Eclipse Dreadnought Wake',
     bossName: 'Void-Touched Baron von Whiskers',
-    subtitle: 'T2 Void Boss · Continuous Eclipse Broadside streams & void-wake yarn-balls',
+    subtitle: 'T2 Void Boss · Singularity-laced Dreadnought volleys & void-wake yarn-balls',
   },
   2: {
     kind: 'boss_arachne',
     stageName: 'Abyssal Web-Loom',
     bossName: 'Void-Touched Arachne von Silk',
-    subtitle: 'T2 Void Boss · Rift-silk Echo Skewers, tripwire looms & void brood hatchlings',
+    subtitle: 'T2 Void Boss · Rift-silk splitting orb lattices & void brood hatchlings',
   },
   3: {
     kind: 'boss_ignis',
     stageName: 'Null-Core Crucible',
     bossName: 'Void-Touched Ignis von Vulcan',
-    subtitle: 'T2 Void Boss · Twin Crucible chain-slams & dorsal smokestack ember-rain',
+    subtitle: 'T2 Void Boss · Eclipse meteor slams pulling gravity wells & star-lance spokes',
   },
   4: {
     kind: 'boss_purrdition',
     stageName: 'Ashen Rift Throne',
     bossName: 'Void-Touched Lord Purr-dition',
-    subtitle: 'T2 Void Boss · Forked twin Void-Astrolabe hoses & rotating-gate rift cages',
+    subtitle: 'T2 Void Boss · Abyssal lightning sweeps, void-well bone cages & rift seals',
   },
   5: {
-    kind: 'boss_vault_king',
-    stageName: 'Gilded Vault Horizon',
-    bossName: 'Grand Sovereign Bullion',
-    subtitle: 'Pinnacle Vault Boss · 4-cannon gilded coin cascades & bullion lockbox seals guarding Nyx Form V',
+    kind: 'boss_zeppelin',
+    stageName: 'Dreadnought Event Horizon',
+    bossName: 'Void-Touched Baron · Eclipse Flagship',
+    subtitle: 'T2 Pinnacle Void Boss · Ascendant Baron dreadnought guarding Nyx Form V',
   },
 };
 
@@ -1377,7 +1396,211 @@ export function buildFinalMawStageConfig(depth: number): StageConfig {
   };
 }
 
+// ==================== THE ETERNAL LIGHT (RADIANT SPIRE · L-1..L-10 × CROWNS I–V) ====================
+
+interface EternalLightStageSpec {
+  stageNum: number;
+  name: string;
+  subtitle: string;
+  isBoss: boolean;
+  solariusAspect?: 1 | 2;
+  emphasisKind?: 'light_seraph_ragdoll' | 'light_bastion_shorthair' | 'light_oracle_birman';
+  emphasisLabel: string;
+  finaleKind:
+    | 'light_seraph_ragdoll'
+    | 'light_bastion_shorthair'
+    | 'light_oracle_birman'
+    | 'boss_solarius_light';
+  finaleTitle: string;
+  dropBias: DropBias;
+  dropBiasLabel: string;
+}
+
+const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
+  {
+    stageNum: 1,
+    name: 'Threshold Cloister',
+    subtitle: 'Choir-Hawk Ragdolls anchoring delayed prism tripwire lattices',
+    isBoss: false,
+    emphasisKind: 'light_seraph_ragdoll',
+    emphasisLabel: 'Choir-Hawk Ragdolls',
+    finaleKind: 'light_seraph_ragdoll',
+    finaleTitle: 'Cantor Ragdoll Seraph',
+    dropBias: 'projectile',
+    dropBiasLabel: '+Projectiles · Seals',
+  },
+  {
+    stageNum: 2,
+    name: 'Sun-Buckler Nave',
+    subtitle: 'Bastion Shorthairs deflecting frontal fire & banking ricochet sun-discs',
+    isBoss: false,
+    emphasisKind: 'light_bastion_shorthair',
+    emphasisLabel: 'Bastion Shorthairs',
+    finaleKind: 'light_bastion_shorthair',
+    finaleTitle: 'Aegis-Marshal Shorthair',
+    dropBias: 'defense',
+    dropBiasLabel: '+Defense · Seals',
+  },
+  {
+    stageNum: 3,
+    name: 'Astrolabe Gallery',
+    subtitle: 'Oracle Birmans pulsing notched halo-mines & curving solar sickles',
+    isBoss: false,
+    emphasisKind: 'light_oracle_birman',
+    emphasisLabel: 'Oracle Birmans',
+    finaleKind: 'light_oracle_birman',
+    finaleTitle: 'High Oracle Birman',
+    dropBias: 'module',
+    dropBiasLabel: '+Modules · Seals',
+  },
+  {
+    stageNum: 4,
+    name: 'Refraction Belfry',
+    subtitle: 'Mixed Celestial Choir converging prism lanes & buckler walls',
+    isBoss: false,
+    emphasisKind: 'light_seraph_ragdoll',
+    emphasisLabel: 'Mixed Celestial Choir',
+    finaleKind: 'light_bastion_shorthair',
+    finaleTitle: 'Cathedral Bulwark Warden',
+    dropBias: 'weapon',
+    dropBiasLabel: '+Weapons · Seals',
+  },
+  {
+    stageNum: 5,
+    name: 'Herald’s Transept',
+    subtitle: 'Arch-Seraph Solarius (Aspect I · Solar Herald) · Guaranteed 1st-Clear Keystone Relic',
+    isBoss: true,
+    solariusAspect: 1,
+    emphasisLabel: 'Solar Herald Vanguard',
+    finaleKind: 'boss_solarius_light',
+    finaleTitle: 'Arch-Seraph Solarius · Aspect I (Solar Herald)',
+    dropBias: 'boss',
+    dropBiasLabel: 'Keystone Relic & Seals',
+  },
+  {
+    stageNum: 6,
+    name: 'Gilded Rose-Window',
+    subtitle: 'High-altitude Oracle halo-rings & banking sun-disc crossfire',
+    isBoss: false,
+    emphasisKind: 'light_oracle_birman',
+    emphasisLabel: 'Oracle Birmans',
+    finaleKind: 'light_oracle_birman',
+    finaleTitle: 'Rose-Window Matriarch',
+    dropBias: 'projectile',
+    dropBiasLabel: '+Projectiles · Seals',
+  },
+  {
+    stageNum: 7,
+    name: 'Sanctuary Buttress',
+    subtitle: 'Armored Bastion formations locking mid-lane deflection corridors',
+    isBoss: false,
+    emphasisKind: 'light_bastion_shorthair',
+    emphasisLabel: 'Bastion Shorthairs',
+    finaleKind: 'light_bastion_shorthair',
+    finaleTitle: 'Solar Phalanx Commander',
+    dropBias: 'defense',
+    dropBiasLabel: '+Defense · Seals',
+  },
+  {
+    stageNum: 8,
+    name: 'Choir-Loft Meridian',
+    subtitle: 'Rapid Choir-Hawk tripwire webs layered over Oracle sickles',
+    isBoss: false,
+    emphasisKind: 'light_seraph_ragdoll',
+    emphasisLabel: 'Choir-Hawk Ragdolls',
+    finaleKind: 'light_seraph_ragdoll',
+    finaleTitle: 'Arch-Cantor Seraph',
+    dropBias: 'module',
+    dropBiasLabel: '+Modules · Seals',
+  },
+  {
+    stageNum: 9,
+    name: 'Apse of Pure Gold',
+    subtitle: 'Full Celestial Choir guard before the Crown of Dawn',
+    isBoss: false,
+    emphasisKind: 'light_oracle_birman',
+    emphasisLabel: 'Full Celestial Choir',
+    finaleKind: 'light_oracle_birman',
+    finaleTitle: 'Grand Astrolabe Seer',
+    dropBias: 'weapon',
+    dropBiasLabel: '+Weapons · Seals',
+  },
+  {
+    stageNum: 10,
+    name: 'Crown of Dawn',
+    subtitle: 'Arch-Seraph Solarius (Apex) · Clears unlock the next Solar Crown & Keystone Relic',
+    isBoss: true,
+    solariusAspect: 2,
+    emphasisLabel: 'Radiant Spire Guard',
+    finaleKind: 'boss_solarius_light',
+    finaleTitle: 'Arch-Seraph Solarius · Crown of Dawn',
+    dropBias: 'boss',
+    dropBiasLabel: 'Crown Unlock & Keystone',
+  },
+];
+
+export function getEternalLightStageConfig(
+  stageNum: number,
+  crown: EternalLightCrown = 1
+): StageConfig {
+  const safeStage = Math.max(1, Math.min(ETERNAL_LIGHT_MAX_STAGE, Math.floor(stageNum)));
+  const safeCrown = clampEternalLightCrown(crown);
+  const spec = ETERNAL_LIGHT_SPIRE_SPECS[safeStage - 1];
+  const crownMeta = getEternalLightCrownMeta(safeCrown);
+  const areaLevel = getEternalLightAreaLevel(safeStage, safeCrown);
+  const pseudoStageIndex = (spec.isBoss ? 4 : Math.min(3, Math.ceil((safeStage % 5) / 2))) as
+    | 1
+    | 2
+    | 3
+    | 4;
+
+  return {
+    id: formatEternalLightStageId(safeStage, safeCrown),
+    actNumber: 10 + safeCrown, // 11..15 for telemetry context
+    stageIndex: pseudoStageIndex,
+    code: `L-${safeStage}`,
+    name: spec.name,
+    subtitle: `${spec.subtitle} · Crown ${crownMeta.roman} (${crownMeta.sealMult.toFixed(2).replace(/\.00$/, '')}× Seals)`,
+    biomeId: 'eternal_light',
+    areaLevel,
+    isBossStage: spec.isBoss,
+    preFinaleWaves: 4,
+    totalWaves: 5,
+    emphasisEnemyKind: spec.emphasisKind,
+    emphasisLabel: spec.emphasisLabel,
+    finaleEnemyKind: spec.finaleKind,
+    finaleName: `${spec.finaleTitle} · Crown ${crownMeta.roman}`,
+    dropBias: spec.dropBias,
+    dropBiasLabel: spec.dropBiasLabel,
+    dropBiasDetail: spec.isBoss
+      ? `Solarius Boss Spoils: Solar Seal jackpot, Keystone Relic chase & Lv ${areaLevel}–${Math.min(140, areaLevel + 4)} gear`
+      : `${formatDropBiasDetail(spec.dropBias)} + Solar Seals (${crownMeta.sealMult}× Crown ${crownMeta.roman})`,
+    finalePlusOneChance: spec.isBoss ? ACT_BOSS_CHASE_CHANCE : 0.35,
+    finaleChaseBonusMin: spec.isBoss ? 2 : 1,
+    finaleChaseBonusMax: spec.isBoss ? 4 : 2,
+    isEndlessDark: false,
+    isEternalLight: true,
+    lightStageIndex: safeStage,
+    lightCrown: safeCrown,
+    solariusAspect: spec.solariusAspect,
+    activityTag: 'eternal_light',
+  };
+}
+
+export function getEternalLightStagesForCrown(crown: EternalLightCrown): StageConfig[] {
+  const safeCrown = clampEternalLightCrown(crown);
+  const out: StageConfig[] = [];
+  for (let s = 1; s <= ETERNAL_LIGHT_MAX_STAGE; s += 1) {
+    out.push(getEternalLightStageConfig(s, safeCrown));
+  }
+  return out;
+}
+
 export function getStageById(stageId: string): StageConfig {
+  const lightParsed = parseEternalLightStageId(stageId);
+  if (lightParsed) {
+    return getEternalLightStageConfig(lightParsed.stageNum, lightParsed.crown);
+  }
   const mawMatch = /^maw-(\d+)$/.exec(stageId);
   if (mawMatch) {
     return buildFinalMawStageConfig(Math.max(1, parseInt(mawMatch[1], 10)));
@@ -1402,6 +1625,11 @@ export function isStageUnlocked(
   highestUnlockedAct: number,
   clearedStageIds: string[]
 ): boolean {
+  if (stage.isEternalLight && stage.lightStageIndex) {
+    if (stage.lightStageIndex === 1) return true;
+    const crown = stage.lightCrown ?? 1;
+    return clearedStageIds.includes(formatEternalLightStageId(stage.lightStageIndex - 1, crown));
+  }
   if (stage.isEndlessDark && stage.endlessDepth) {
     if (!isEndlessDarkUnlocked(clearedStageIds)) return false;
     if (stage.endlessDepth === 1) return true;
@@ -1414,6 +1642,14 @@ export function isStageUnlocked(
 }
 
 export function getNextStageConfig(stage: StageConfig): StageConfig {
+  if (stage.isEternalLight && stage.lightStageIndex) {
+    const crown = stage.lightCrown ?? 1;
+    if (stage.lightStageIndex < ETERNAL_LIGHT_MAX_STAGE) {
+      return getEternalLightStageConfig(stage.lightStageIndex + 1, crown);
+    }
+    const nextCrown = clampEternalLightCrown(Math.min(5, crown + 1));
+    return getEternalLightStageConfig(1, nextCrown);
+  }
   if (stage.isEndlessDark && stage.endlessDepth) {
     return getEndlessDarkStageConfig(
       Math.min(ENDLESS_DARK_MAX_STAGE, stage.endlessDepth + 1)

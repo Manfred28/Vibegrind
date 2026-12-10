@@ -33,7 +33,9 @@ import {
 import { CraftOrbIcon } from '../CraftOrbIcon';
 import { PowerCubeIcon } from '../defense/CubeGlyph';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { SolarSealIcon } from '../SolarSealIcon';
 import { HANGAR_ASSETS, WORKSHOP_RARITY_TEXT } from './hangarAssets';
+import { KeystoneRelicForgePanel } from './KeystoneRelicForgePanel';
 import { ModuleIcon } from './ModuleIcon';
 import { WeaponIcon } from './WeaponIcon';
 
@@ -62,6 +64,10 @@ interface ForgeWorkbenchProps {
   defenseGrid: DefenseGridState;
   cubeCargo: PowerCubeItem[];
   equippedRelics: Array<DefensiveRelicItem | null>;
+  relicCargo?: DefensiveRelicItem[];
+  solarSeals?: number;
+  eternalLightUnlocked?: boolean;
+  focusRelicId?: string | null;
   defenseProfile: CompiledDefenseProfile;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
@@ -86,6 +92,11 @@ interface ForgeWorkbenchProps {
     cubeId: string,
     location: { type: 'cargo' } | { type: 'grid'; cellIndex: number },
     targetSynergyId?: CubeSynergyId | null
+  ) => { ok: boolean; message: string };
+  onAwakenRelic?: (relicItemId: string) => { ok: boolean; message: string };
+  onEtchRelicImprints?: (
+    relicItemId: string,
+    lockedImprintId?: string | null
   ) => { ok: boolean; message: string };
   onForgeSuccess?: () => void;
 }
@@ -135,6 +146,10 @@ export function ForgeWorkbench({
   defenseGrid,
   cubeCargo,
   equippedRelics,
+  relicCargo = [],
+  solarSeals = 0,
+  eternalLightUnlocked = false,
+  focusRelicId = null,
   defenseProfile,
   showOrbTutorial = false,
   onDismissOrbTutorial,
@@ -143,9 +158,26 @@ export function ForgeWorkbench({
   onApplyCraftOrbToModule,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
+  onAwakenRelic,
+  onEtchRelicImprints,
   onForgeSuccess,
 }: ForgeWorkbenchProps) {
   const totalOrbs = getTotalCraftOrbCount(craftOrbs);
+  const showRelicBench =
+    eternalLightUnlocked ||
+    solarSeals > 0 ||
+    equippedRelics.some(Boolean) ||
+    relicCargo.length > 0;
+
+  const [forgeMode, setForgeMode] = useState<'orbs' | 'relics'>(() =>
+    focusRelicId ? 'relics' : 'orbs'
+  );
+
+  useEffect(() => {
+    if (focusRelicId) {
+      setForgeMode('relics');
+    }
+  }, [focusRelicId]);
 
   const initialOrb = useMemo<CraftOrbId>(() => {
     if (showOrbTutorial && (craftOrbs.upgrade_mod ?? 0) > 0) return 'upgrade_mod';
@@ -568,6 +600,58 @@ export function ForgeWorkbench({
 
   return (
     <div className="space-y-4">
+      {/* Forge Station Switcher: Craft Orbs vs Keystone Relic Awakening (Solar Seals) */}
+      {showRelicBench && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-[#5B4326]/45">
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setForgeMode('orbs')}
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                forgeMode === 'orbs'
+                  ? 'bg-gradient-to-b from-[#F0C872] to-[#C28D33] border-[#FAE1A4] text-[#160E05]'
+                  : 'bg-[#17120D] border-[#5B4326]/70 text-[#C7B79C] hover:border-[#D4A048] hover:text-[#FAF2E2]'
+              }`}
+            >
+              Craft Orbs ({totalOrbs})
+            </button>
+            <button
+              type="button"
+              onClick={() => setForgeMode('relics')}
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                forgeMode === 'relics'
+                  ? 'bg-gradient-to-b from-[#F6D57A] to-[#C59134] border-[#FFF2C2] text-[#160E05]'
+                  : 'bg-[#17120D] border-[#5B4326]/70 text-[#FCE8B2] hover:border-[#F6D57A]'
+              }`}
+            >
+              <SolarSealIcon size={14} />
+              <span>Keystone Relics</span>
+              <span className="font-mono-tabular opacity-85">
+                · {solarSeals.toLocaleString()}
+              </span>
+            </button>
+          </div>
+          <span className="text-[11px] font-mono-tabular text-[#A8967B]">
+            {forgeMode === 'relics'
+              ? 'Awaken Rank 1–5 & Etch Celestial Imprints'
+              : 'Weapons · Ordnance Modules · Power Cubes'}
+          </span>
+        </div>
+      )}
+
+      {showRelicBench && forgeMode === 'relics' ? (
+        <KeystoneRelicForgePanel
+          readOnly={readOnly}
+          equippedRelics={equippedRelics}
+          relicCargo={relicCargo}
+          solarSeals={solarSeals}
+          initialSelectedRelicId={focusRelicId}
+          onAwakenRelic={onAwakenRelic}
+          onEtchRelicImprints={onEtchRelicImprints}
+          onForgeSuccess={onForgeSuccess}
+        />
+      ) : (
+      <>
       {/* Scripted First-Orb Onboarding Banner */}
       {showOrbTutorial && !readOnly && totalOrbs > 0 && (
         <div className="px-4 py-3 rounded-lg bg-[#151428] border border-purple-400/55 text-xs text-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
@@ -1630,6 +1714,8 @@ export function ForgeWorkbench({
           </div>
         </section>
       </div>
+      </>
+      )}
     </div>
   );
 }
