@@ -497,6 +497,22 @@ export function emitBossPhaseDamageParticles(
       Math.random() * Math.PI * 2,
       (Math.random() - 0.5) * 6
     );
+  } else if (e.kind === 'boss_vault_king') {
+    const isCoinSpark = Math.random() < 0.62;
+    spawnParticle(
+      world,
+      px,
+      py,
+      side * (16 + Math.random() * 34),
+      -18 - Math.random() * 34,
+      isCoinSpark ? 3.2 : 7.6,
+      isCoinSpark ? 0.36 : 0.64,
+      isCoinSpark ? (e.phase === 3 ? '#FEF08A' : '#FBBF24') : 'rgba(54, 41, 18, 0.78)',
+      0.93,
+      isCoinSpark ? 'spark' : 'smoke',
+      Math.random() * Math.PI * 2,
+      (Math.random() - 0.5) * 5
+    );
   } else if (e.kind === 'boss_maw_leviathan') {
     const isLureSpark = Math.random() < 0.62;
     spawnParticle(
@@ -519,7 +535,7 @@ export function emitBossPhaseDamageParticles(
 function getBiomeFamily(
   kind: EnemyKind
 ): 'sky' | 'cavern' | 'molten' | 'sanctum' | 'void' | 'treasure' {
-  if (kind === 'treasure_cat') return 'treasure';
+  if (kind === 'treasure_cat' || kind === 'boss_vault_king') return 'treasure';
   if (
     kind === 'void_sphynx' ||
     kind === 'void_maine_coon' ||
