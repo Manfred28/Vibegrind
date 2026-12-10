@@ -138,6 +138,7 @@ export interface UseWinghoundEngineParams {
   seenChatterIds: string[];
   activeBounties: BountyContract[];
   firstBountyOrbAwarded: boolean;
+  freeBountyGranted: boolean;
   highestUnlockedDarkDepth: number;
   getBuildTierForFrontier: (frontierLevel: number) => {
     tier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
@@ -156,6 +157,7 @@ export interface UseWinghoundEngineParams {
     scrip: number
   ) => void;
   markFirstBountyOrbAwarded: () => void;
+  markFreeBountyGranted: () => void;
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -224,12 +226,14 @@ export function useWinghoundEngine({
   seenChatterIds,
   activeBounties,
   firstBountyOrbAwarded,
+  freeBountyGranted,
   highestUnlockedDarkDepth,
   getBuildTierForFrontier,
   stampNewBounty,
   consumeBountyContract,
   commitBountyEscrow,
   markFirstBountyOrbAwarded,
+  markFreeBountyGranted,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -325,6 +329,8 @@ export function useWinghoundEngine({
   activeBountiesRef.current = activeBounties;
   const firstBountyOrbAwardedRef = useRef(firstBountyOrbAwarded);
   firstBountyOrbAwardedRef.current = firstBountyOrbAwarded;
+  const freeBountyGrantedRef = useRef(freeBountyGranted);
+  freeBountyGrantedRef.current = freeBountyGranted;
   const stampNewBountyRef = useRef(stampNewBounty);
   stampNewBountyRef.current = stampNewBounty;
   const consumeBountyContractRef = useRef(consumeBountyContract);
@@ -333,6 +339,8 @@ export function useWinghoundEngine({
   commitBountyEscrowRef.current = commitBountyEscrow;
   const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
   markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
+  const markFreeBountyGrantedRef = useRef(markFreeBountyGranted);
+  markFreeBountyGrantedRef.current = markFreeBountyGranted;
   const mawProgressRef = useRef(mawProgress);
   mawProgressRef.current = mawProgress;
   const compiledMawBonusesRef = useRef(compiledMawBonuses);
@@ -905,7 +913,8 @@ export function useWinghoundEngine({
           stageIndex,
           areaLevel,
           experimentalOrdnanceRef.current,
-          compiledMawBonusesRef.current
+          compiledMawBonusesRef.current,
+          !freeBountyGrantedRef.current
         );
         setBazaarSession(session);
         const res = getBaronFlightChatter('cracked', seenChatterIdsRef.current);
@@ -1379,15 +1388,22 @@ export function useWinghoundEngine({
     ) {
       return { ok: false };
     }
-    if (!spendBrassScrip(current.warrantOffer.price)) {
+    const price = current.warrantOffer.price;
+    if (price > 0 && !spendBrassScrip(price)) {
       return { ok: false };
     }
 
     const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
     if (!stamped) {
       // Refund scrip if somehow no cleared stages were eligible
-      addBrassScripRef.current(current.warrantOffer.price);
+      if (price > 0) {
+        addBrassScripRef.current(price);
+      }
       return { ok: false };
+    }
+
+    if (price === 0) {
+      markFreeBountyGrantedRef.current();
     }
 
     const st = getStageById(stamped.stageId);

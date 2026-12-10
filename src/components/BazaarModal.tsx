@@ -21,6 +21,7 @@ import {
 import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { SpeakerPortrait } from './RadioChatterOverlay';
+import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 interface BazaarModalProps {
   session: BazaarSession;
@@ -47,6 +48,9 @@ interface BazaarModalProps {
   onClose: () => void;
   onDepartNextWave: () => void;
   showExtraDetails?: boolean;
+  showBountyShopTutorial?: boolean;
+  onDismissBountyShopTutorial?: () => void;
+  onSkipBountyTutorial?: () => void;
 }
 
 const STAR_GLINTS: ReadonlyArray<{
@@ -96,6 +100,9 @@ export function BazaarModal({
   onClose,
   onDepartNextWave,
   showExtraDetails = false,
+  showBountyShopTutorial = false,
+  onDismissBountyShopTutorial,
+  onSkipBountyTutorial,
 }: BazaarModalProps) {
   const [activeTab, setActiveTab] = useState<'shelves' | 'salvage'>('shelves');
   const [backdropFailed, setBackdropFailed] = useState(false);
@@ -132,6 +139,9 @@ export function BazaarModal({
       return;
     }
     onBuyWarrant();
+    if (showBountyShopTutorial) {
+      onDismissBountyShopTutorial?.();
+    }
     sayBaron('buy_special');
   };
 
@@ -338,7 +348,10 @@ export function BazaarModal({
           {activeTab === 'shelves' ? (
             <div className="space-y-3.5">
               {session.warrantOffer && onBuyWarrant && (
-                <div className="rounded-lg bg-[#1A1320] border border-rose-500/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  data-tutorial-target="bazaar-warrant-offer"
+                  className="rounded-lg bg-[#1A1320] border border-rose-500/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <BountySealIcon
                       variant="standard"
@@ -349,12 +362,18 @@ export function BazaarModal({
                         <span className="font-display text-sm font-bold text-[#F4EFE6]">
                           Sealed Bounty Warrant
                         </span>
+                        {session.warrantOffer.price === 0 &&
+                          !session.warrantOffer.purchased && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/60 text-[10px] font-mono-tabular font-bold uppercase tracking-wide text-emerald-200">
+                              First Warrant Free
+                            </span>
+                          )}
                         <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
                           Endless Dark Exclusive · {activeBountiesCount}/{maxActiveBounties} Active
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
-                        Stamps a one-attempt Bounty Contract onto a random cleared stage.
+                        Stamps a 1-attempt Bounty Contract onto a cleared stage for bonus Craft Orbs &amp; 2–4 high-tier drops (Escrow: loot is only kept if you clear the run).
                       </p>
                     </div>
                   </div>
@@ -370,15 +389,24 @@ export function BazaarModal({
                         ? 'bg-[#1D2432] border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
                         : activeBountiesCount >= maxActiveBounties
                           ? 'bg-[#1D2432] border border-[#334155] text-[#9AA5B8] cursor-not-allowed'
-                          : brassScrip >= session.warrantOffer.price
-                            ? 'bg-rose-600 hover:bg-rose-500 border border-amber-300/60 text-[#FFFBEB] cursor-pointer'
-                            : 'bg-[#261924] border border-rose-500/35 text-rose-200/75 cursor-pointer'
+                          : session.warrantOffer.price === 0
+                            ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 text-[#FFFBEB] cursor-pointer'
+                            : brassScrip >= session.warrantOffer.price
+                              ? 'bg-rose-600 hover:bg-rose-500 border border-amber-300/60 text-[#FFFBEB] cursor-pointer'
+                              : 'bg-[#261924] border border-rose-500/35 text-rose-200/75 cursor-pointer'
                     }`}
                   >
                     {session.warrantOffer.purchased ? (
                       <span>Warrant Stamped</span>
                     ) : activeBountiesCount >= maxActiveBounties ? (
                       <span>Max {maxActiveBounties} Active</span>
+                    ) : session.warrantOffer.price === 0 ? (
+                      <>
+                        <span>Claim Warrant</span>
+                        <span className="font-mono-tabular font-bold uppercase text-[#FEF08A]">
+                          FREE
+                        </span>
+                      </>
                     ) : (
                       <>
                         <span>Buy Warrant</span>
@@ -445,6 +473,33 @@ export function BazaarModal({
           </div>
         </div>
       </div>
+
+      {/* BOUNTY WARRANT SHOP TUTORIAL (First Endless Dark Bazaar) */}
+      <SpotlightTutorialOverlay
+        active={
+          showBountyShopTutorial &&
+          Boolean(session.warrantOffer) &&
+          activeTab === 'shelves'
+        }
+        targetSelector='[data-tutorial-target="bazaar-warrant-offer"]'
+        stepLabel="Endless Dark · Bounty Warrants"
+        title={
+          session.warrantOffer?.price === 0
+            ? 'Your First Bounty Warrant Is Free!'
+            : 'Sealed Bounty Warrants'
+        }
+        body={
+          session.warrantOffer?.price === 0
+            ? "The Baron is giving you your first Sealed Bounty Warrant for free. Bounty Warrants stamp a high-stakes contract onto a cleared stage — they're the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds. Claim it now and it will be highlighted on your Campaign Chart after this run."
+            : "Bounty Warrants stamp a high-stakes contract onto a cleared stage. They are the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds — after this run, you'll see active Bounties highlighted on your Campaign Chart."
+        }
+        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run. Defeat or retreat forfeits all Escrow loot."
+        ctaLabel="Got It"
+        onCta={() => onDismissBountyShopTutorial?.()}
+        onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}
+        accent="rose"
+        zIndexClass="z-50"
+      />
     </div>
   );
 }

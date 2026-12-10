@@ -398,7 +398,8 @@ export function generateBazaarSession(
   stageIndex: 1 | 2 | 3 | 4,
   areaLevel: number,
   includeExperimental = false,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  firstWarrantFree = false
 ): BazaarSession {
   const safeAct = Math.max(1, Math.floor(actNumber));
   const safeArea = Math.max(1, Math.floor(areaLevel));
@@ -439,7 +440,9 @@ export function generateBazaarSession(
   const warrantOffer: BazaarWarrantOffer | undefined =
     safeArea >= 41
       ? {
-          price: getBazaarWarrantPrice(safeArea, mawBonuses),
+          price: firstWarrantFree
+            ? 0
+            : getBazaarWarrantPrice(safeArea, mawBonuses),
           purchased: false,
         }
       : undefined;

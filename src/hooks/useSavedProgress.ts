@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { soundEngine } from '../game/audio';
 import { sanitizeBountyContracts } from '../game/bounties';
-import { sanitizeCraftOrbInventory } from '../game/craftOrbs';
+import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../game/craftOrbs';
 import { sanitizeMawProgress } from '../game/mawUpgrades';
 import {
   CampaignSaveState,
@@ -32,6 +32,7 @@ function loadSavedProgress(): SavedProgress {
     armorTutorialCompleted: false,
     orbTutorialCompleted: false,
     voidDecayTutorialCompleted: false,
+    bountyShopTutorialCompleted: false,
     bountyTutorialCompleted: false,
     farmingTipDismissed: false,
     bulletVisibilityTipDismissed: false,
@@ -57,6 +58,7 @@ function loadSavedProgress(): SavedProgress {
       armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
       orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
       voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
+      bountyShopTutorialCompleted: Boolean(parsed.bountyShopTutorialCompleted),
       bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
       farmingTipDismissed: Boolean(parsed.farmingTipDismissed),
       bulletVisibilityTipDismissed: Boolean(parsed.bulletVisibilityTipDismissed),
@@ -176,6 +178,10 @@ export function loadCampaignSave(): CampaignSaveState | null {
           : 0,
       firstBountyOrbAwarded: Boolean(parsed.firstBountyOrbAwarded),
       freeBountyGranted: Boolean(parsed.freeBountyGranted),
+      forgeUnlocked:
+        Boolean(parsed.forgeUnlocked) ||
+        getTotalCraftOrbCount(sanitizeCraftOrbInventory(parsed.craftOrbs)) > 0 ||
+        Boolean(parsed.firstBountyOrbAwarded),
       weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
       mawProgress: sanitizeMawProgress(parsed.mawProgress),
     };
@@ -322,6 +328,15 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const markBountyShopTutorialCompleted = useCallback(() => {
+    setSaved((prev) => {
+      if (prev.bountyShopTutorialCompleted) return prev;
+      const next = { ...prev, bountyShopTutorialCompleted: true };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const markBountyTutorialCompleted = useCallback(() => {
     setSaved((prev) => {
       if (prev.bountyTutorialCompleted) return prev;
@@ -340,6 +355,7 @@ export function useSavedProgress() {
         armorTutorialCompleted: false,
         orbTutorialCompleted: false,
         voidDecayTutorialCompleted: false,
+        bountyShopTutorialCompleted: false,
         bountyTutorialCompleted: false,
         farmingTipDismissed: false,
         bulletVisibilityTipDismissed: false,
@@ -413,6 +429,7 @@ export function useSavedProgress() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
