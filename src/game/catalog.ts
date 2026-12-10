@@ -93,6 +93,7 @@ interface ModuleBlueprint {
   orbitHitCooldown?: number;
   sirenDropDelay?: number;
   chaffClearCap?: number;
+  chaffClearChance?: number;
   chaffDamagePerClear?: number;
   maxBounceTriggers?: number;
   damageMult?: number;
@@ -707,7 +708,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     isExperimental: true,
     name: 'Propwash Chaff Wave',
     shortCode: 'CHF',
-    summary: 'Wide wave · Clears ≤3 standard enemy bullets (+18% Dmg ea)',
+    summary: 'Wide wave · 45% chance to clear ≤2 enemy shots (+22% Dmg ea; lower w/ Multishot)',
     cooldownDelta: 0.32,
     attackSpeedMult: 0.88,
     projectileType: 'chaff',
@@ -721,8 +722,9 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     explosionRadius: 0,
     critChance: 0.06,
     critMult: 1.45,
-    chaffClearCap: 3,
-    chaffDamagePerClear: 0.18,
+    chaffClearCap: 2,
+    chaffClearChance: 0.45,
+    chaffDamagePerClear: 0.22,
   },
 
   // --- EXPERIMENTAL MODIFIERS (8 · Behind Dev Settings Flag) ---
@@ -1278,8 +1280,9 @@ export function createModuleItem(
     orbitHitCooldown: bp.orbitHitCooldown,
     sirenDropDelay: bp.sirenDropDelay,
     chaffClearCap: bp.chaffClearCap
-      ? Math.min(5, bp.chaffClearCap + (softScale >= 1.55 ? 1 : 0))
+      ? Math.min(3, bp.chaffClearCap + (softScale >= 1.65 ? 1 : 0))
       : undefined,
+    chaffClearChance: bp.chaffClearChance,
     chaffDamagePerClear: bp.chaffDamagePerClear,
     maxBounceTriggers: bp.maxBounceTriggers,
     damageMult: scaledDamageMult,

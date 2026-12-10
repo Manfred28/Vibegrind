@@ -47,8 +47,9 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     } else if (mod.sirenDropDelay && mod.sirenDropDelay > 0) {
       coreLines.push('Sky-Drop Blast');
     } else if (mod.chaffClearCap && mod.chaffClearCap > 0) {
+      const clearPct = Math.round((mod.chaffClearChance ?? 0.45) * 100);
       coreLines.push(
-        `Clears ≤${mod.chaffClearCap} Shots (+${Math.round((mod.chaffDamagePerClear ?? 0.18) * 100)}%)`
+        `${clearPct}% Clear ≤${mod.chaffClearCap} Shots (+${Math.round((mod.chaffDamagePerClear ?? 0.22) * 100)}%)`
       );
     } else if (mod.bolaHalfSpan && mod.bolaHalfSpan > 0) {
       coreLines.push('Wire Cleave');

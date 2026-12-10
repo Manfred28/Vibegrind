@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { WEAPON_SPECIALTY_SPECS } from '../game/catalog';
 import {
   getMawAreaLevel,
+  getMawBossChassisDropChance,
   getMawBossShardJackpot,
   getMawDepthWaveShardPool,
   getMawShardDepthMultiplier,
@@ -140,6 +141,13 @@ export function FinalMawModal({
     nextBossDepth,
     compiledBonuses.shardYieldMult,
     selectedTaunt
+  );
+  const nextBossChassisChancePct = Math.round(
+    getMawBossChassisDropChance(
+      nextBossDepth,
+      selectedTaunt,
+      compiledBonuses.wardenLuckAdd
+    ) * 100
   );
 
   const trackUpgrades = getMawUpgradesForTrack(activeTrack);
@@ -470,10 +478,10 @@ export function FinalMawModal({
                       <div className="text-xs text-[#B6C7D8] leading-snug space-y-0.5">
                         <div>
                           <span className="text-teal-300 font-semibold">Waves:</span> Pure Shards (zero gear clutter).{' '}
-                          <span className="text-[#F5C563] font-semibold">Every 5th floor:</span> Charybdis drops 5× Shards, Craft Orbs &amp; Chassis.
+                          <span className="text-[#F5C563] font-semibold">Every 5th floor:</span> Charybdis drops 5× Shards, Craft Orbs &amp; rare Chase Chassis ({nextBossChassisChancePct}%).
                         </div>
                         <div className="text-[11px] text-[#8DA2B8]">
-                          All 4 blueprints can be unlocked — once unlocked, they drop from Charybdis &amp; Eternal Light.
+                          All 4 blueprints can be unlocked — once unlocked, they drop as rare chase chassis from Charybdis &amp; Eternal Light.
                         </div>
                       </div>
                     </div>
@@ -509,7 +517,7 @@ export function FinalMawModal({
                               }`}
                             >
                               {isPriority
-                                ? 'Next Boss 100%'
+                                ? 'Next Chassis Drop'
                                 : unlocked
                                   ? `${meta.minSlots}–${meta.maxSlots} Slots`
                                   : 'Locked'}

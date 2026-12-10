@@ -62,6 +62,7 @@ export function updateEnemyBullets(
     if (!b.active) continue;
 
     b.lifetime -= dt;
+    if (b.chaffImmuneTimer > 0) b.chaffImmuneTimer = Math.max(0, b.chaffImmuneTimer - dt);
     if (b.waveAmp > 0 && b.waveFreq > 0) {
       b.waveAge += dt;
       const baseSpd = Math.hypot(b.baseVx, b.baseVy) || 1;
@@ -376,7 +377,7 @@ export function updateEnemyHooks(
       h.y += stepY;
       h.traveled += Math.hypot(stepX, stepY);
 
-      if (distToPlayerHitbox(p, h.x, h.y) <= 16) {
+      if (distToPlayerHitbox(p, h.x, h.y) <= 11) {
         h.state = 'pulling';
         h.pullTimer = 0.44;
         owner.hookLatched = true;

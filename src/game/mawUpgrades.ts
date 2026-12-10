@@ -489,6 +489,23 @@ export function getMawBossShardJackpot(
 }
 
 /**
+ * Rare endgame chase weapon drop chance from Leviathan-Cat Charybdis in The Final Maw.
+ * Intentionally low (14% base, scaling gently with depth, Taunt Tier, and Warden's Eye,
+ * capped at 35%) so Specialized Weapon Chassis stay true chase items shared with Eternal Light.
+ */
+export function getMawBossChassisDropChance(
+  depth: number,
+  tauntTier: 0 | 1 | 2 | 3 = 0,
+  wardenLuckAdd = 0
+): number {
+  const safeDepth = Math.max(5, Math.floor(depth));
+  const depthBonus = Math.min(0.08, Math.floor(Math.max(0, safeDepth - 5) / 5) * 0.01);
+  const tauntBonus = (MAW_TAUNT_TIERS[tauntTier]?.orbBonusChance ?? 0) * 0.4;
+  const luckBonus = Math.max(0, wardenLuckAdd) * 0.5;
+  return Number(Math.min(0.35, 0.14 + depthBonus + tauntBonus + luckBonus).toFixed(3));
+}
+
+/**
  * Required bestClearedDepth to buy the NEXT rank of an upgrade.
  * Drop-Winch scales dynamically: Rank 1 (start M-5) requires M-10; Rank k (start M-5k) requires M-(5k + 5).
  */
