@@ -54,6 +54,7 @@ import {
   CRAFT_ORB_META,
   CRAFT_ORB_ORDER,
   createEmptyCraftOrbInventory,
+  getTotalCraftOrbCount,
   validateOrbOnLockedSlot,
   validateOrbOnModule,
   validateOrbOnOpenSlot,
@@ -204,6 +205,7 @@ function buildFreshCampaignState(): CampaignSaveState {
     stagesSinceWarrant: 0,
     firstBountyOrbAwarded: false,
     freeBountyGranted: false,
+    forgeUnlocked: false,
     weaponLoadouts: {},
     mawProgress: createInitialMawProgress(),
   };
@@ -267,6 +269,13 @@ export function useSortieLoadout() {
   );
   const [freeBountyGranted, setFreeBountyGranted] = useState<boolean>(
     Boolean(initialLoaded.state.freeBountyGranted)
+  );
+  const [forgeUnlocked, setForgeUnlocked] = useState<boolean>(
+    Boolean(initialLoaded.state.forgeUnlocked) ||
+      getTotalCraftOrbCount(
+        initialLoaded.state.craftOrbs ?? createEmptyCraftOrbInventory()
+      ) > 0 ||
+      Boolean(initialLoaded.state.firstBountyOrbAwarded)
   );
 
   // Permanent Campaign Inventory (auto-saved to localStorage)
@@ -367,6 +376,7 @@ export function useSortieLoadout() {
       stagesSinceWarrant,
       firstBountyOrbAwarded,
       freeBountyGranted,
+      forgeUnlocked,
       weaponLoadouts,
       mawProgress,
     });
@@ -395,6 +405,7 @@ export function useSortieLoadout() {
     stagesSinceWarrant,
     firstBountyOrbAwarded,
     freeBountyGranted,
+    forgeUnlocked,
     weaponLoadouts,
     mawProgress,
   ]);
@@ -461,6 +472,7 @@ export function useSortieLoadout() {
           ...prev,
           [payload.craftOrbId]: (prev[payload.craftOrbId] ?? 0) + 1,
         }));
+        setForgeUnlocked(true);
         return {
           label: meta.name,
           rarity: meta.rarity,
@@ -556,6 +568,7 @@ export function useSortieLoadout() {
     setStagesSinceWarrant(0);
     setFirstBountyOrbAwarded(false);
     setFreeBountyGranted(false);
+    setForgeUnlocked(false);
     setWeapons(fresh.weapons);
     setEquippedWeaponId(fresh.equippedWeaponId);
     setOpenSlots(fresh.openSlots);
@@ -1290,6 +1303,7 @@ export function useSortieLoadout() {
       ...prev,
       [orbId]: Math.min(999, (prev[orbId] ?? 0) + safe),
     }));
+    setForgeUnlocked(true);
     setHasSavedCampaign(true);
   }, []);
 
@@ -1301,6 +1315,7 @@ export function useSortieLoadout() {
       }
       return next;
     });
+    setForgeUnlocked(true);
     setHasSavedCampaign(true);
   }, []);
 
@@ -1318,6 +1333,11 @@ export function useSortieLoadout() {
 
   const markFirstBountyOrbAwarded = useCallback(() => {
     setFirstBountyOrbAwarded(true);
+    setHasSavedCampaign(true);
+  }, []);
+
+  const markFreeBountyGranted = useCallback(() => {
+    setFreeBountyGranted(true);
     setHasSavedCampaign(true);
   }, []);
 
@@ -1359,6 +1379,7 @@ export function useSortieLoadout() {
           }
           return next;
         });
+        setForgeUnlocked(true);
       }
       if (scrip > 0) {
         setBrassScrip((prev) => prev + Math.floor(scrip));
@@ -1557,6 +1578,7 @@ export function useSortieLoadout() {
     stagesSinceWarrant,
     firstBountyOrbAwarded,
     freeBountyGranted,
+    forgeUnlocked,
     markChatterSeen,
     markCampaignActive,
     selectAct,
@@ -1583,6 +1605,7 @@ export function useSortieLoadout() {
     grantTestCraftOrbs,
     grantExperimentalOrdnanceKit,
     markFirstBountyOrbAwarded,
+    markFreeBountyGranted,
     recordEndlessStageWarrantPity,
     commitBountyEscrow,
     applyCraftOrbToWeapon,

@@ -77,6 +77,7 @@ interface HangarModalProps {
   showDefenseTutorial?: boolean;
   onSkipDefenseTutorial?: () => void;
   craftOrbs: CraftOrbInventory;
+  forgeUnlocked?: boolean;
   showOrbTutorial?: boolean;
   onDismissOrbTutorial?: () => void;
   showVoidDecayTutorial?: boolean;
@@ -148,6 +149,7 @@ export function HangarModal({
   showDefenseTutorial = false,
   onSkipDefenseTutorial,
   craftOrbs,
+  forgeUnlocked = false,
   showOrbTutorial = false,
   onDismissOrbTutorial,
   showVoidDecayTutorial = false,
@@ -161,6 +163,7 @@ export function HangarModal({
 }: HangarModalProps) {
   const readOnly = mode === 'mid_run_locked';
   const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
+  const isForgeVisible = forgeUnlocked || getTotalCraftOrbCount(craftOrbs) > 0;
 
   const [activeBay, setActiveBay] = useState<'ordnance' | 'defense' | 'forge'>(
     'ordnance'
@@ -224,6 +227,7 @@ export function HangarModal({
   }, [activeBay, equippedWeapon.id, inspectedWeaponId, weapons]);
 
   const handleSwitchBay = (nextBay: 'ordnance' | 'defense' | 'forge') => {
+    if (nextBay === 'forge' && !isForgeVisible) return;
     setActiveBay(nextBay);
     if (workshopScrollRef.current) {
       workshopScrollRef.current.scrollTop = 0;
@@ -557,8 +561,9 @@ export function HangarModal({
         stepLabel: 'Endless Dark · Gear Maintenance',
         title: 'Void-Decay on Lagging Modules',
         body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
-        detailNote:
-          'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.',
+        detailNote: isForgeVisible
+          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
+          : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
         ctaLabel: 'Got It',
         onCta: () => onDismissVoidDecayTutorial?.(),
         accent: 'amethyst' as const,
@@ -748,32 +753,34 @@ export function HangarModal({
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                data-tutorial-target="hangar-forge-tab"
-                onClick={() => handleSwitchBay('forge')}
-                className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                  activeBay === 'forge'
-                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
-                    : highlightForgeTab
-                      ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
-                      : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                }`}
-              >
-                <Hammer className="w-3.5 h-3.5 shrink-0" />
-                <span>Forge</span>
-                {totalCraftOrbs > 0 && (
-                  <span
-                    className={`text-[10px] font-mono-tabular ${
-                      activeBay === 'forge'
-                        ? 'text-[#160E05]/80'
-                        : 'text-purple-300'
-                    }`}
-                  >
-                    ({totalCraftOrbs})
-                  </span>
-                )}
-              </button>
+              {isForgeVisible && (
+                <button
+                  type="button"
+                  data-tutorial-target="hangar-forge-tab"
+                  onClick={() => handleSwitchBay('forge')}
+                  className={`relative flex-1 sm:flex-none justify-center min-h-[40px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                    activeBay === 'forge'
+                      ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow-[0_2px_6px_rgba(0,0,0,0.5)]'
+                      : highlightForgeTab
+                        ? 'bg-purple-950/75 text-purple-200 border border-purple-400 ring-2 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)]'
+                        : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
+                  }`}
+                >
+                  <Hammer className="w-3.5 h-3.5 shrink-0" />
+                  <span>Forge</span>
+                  {totalCraftOrbs > 0 && (
+                    <span
+                      className={`text-[10px] font-mono-tabular ${
+                        activeBay === 'forge'
+                          ? 'text-[#160E05]/80'
+                          : 'text-purple-300'
+                      }`}
+                    >
+                      ({totalCraftOrbs})
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
             {mode === 'preflight' && (
@@ -833,7 +840,7 @@ export function HangarModal({
             onPoke={() => sayBarnaby('poke')}
           />
 
-          {activeBay === 'forge' ? (
+          {isForgeVisible && activeBay === 'forge' ? (
             <ForgeWorkbench
               readOnly={readOnly}
               craftOrbs={craftOrbs}
@@ -1006,7 +1013,9 @@ export function HangarModal({
                   setHoveredModule(mod);
                   setHoveredSlotIndex(mod ? (slotIdx ?? null) : null);
                 }}
-                onJumpToForge={() => handleSwitchBay('forge')}
+                onJumpToForge={
+                  isForgeVisible ? () => handleSwitchBay('forge') : undefined
+                }
                 showExtraDetails={showExtraDetails}
               />
 

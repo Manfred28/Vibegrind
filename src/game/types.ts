@@ -908,6 +908,7 @@ export interface CampaignSaveState {
   stagesSinceWarrant?: number;
   firstBountyOrbAwarded?: boolean;
   freeBountyGranted?: boolean;
+  forgeUnlocked?: boolean;
   /** Remembered per-weapon open-slot module IDs (weaponId -> slotIndex -> moduleId) */
   weaponLoadouts?: Record<string, Record<number, string>>;
   /** Post-Endless Dark (D-50+) Final Maw progression, Abyssal Shards & Refit upgrades */
@@ -932,6 +933,7 @@ export interface SavedProgress {
   armorTutorialCompleted: boolean;
   orbTutorialCompleted: boolean;
   voidDecayTutorialCompleted: boolean;
+  bountyShopTutorialCompleted: boolean;
   bountyTutorialCompleted: boolean;
   farmingTipDismissed: boolean;
   bulletVisibilityTipDismissed: boolean;

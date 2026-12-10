@@ -652,7 +652,7 @@ export function CampaignMap({
                 </span>
               </div>
               <span className="text-[11px] font-mono-tabular text-amber-200/90">
-                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt
+                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt · Keep Loot on Clear
               </span>
             </div>
 
@@ -797,14 +797,14 @@ export function CampaignMap({
         />
       )}
 
-      {/* BOUNTY SPOTLIGHT TUTORIAL (First Bounty Free) */}
+      {/* BOUNTY SPOTLIGHT TUTORIAL (Post-Run Chart Highlight) */}
       <SpotlightTutorialOverlay
         active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
         targetSelector='[data-tutorial-target="bounty-banner"]'
-        stepLabel="Endless Dark · Bounty Contracts"
-        title="Your First Bounty Is Free!"
-        body="A complimentary Bounty Warrant has been stamped onto your chart. Click this banner anytime to jump straight to an active Bounty and inspect its stage modifier."
-        detailNote="Bounties lock your loadout and hold drops in Escrow for one high-stakes attempt — clearing awards 2–4 gear items (including exclusive Sky Warden odds) plus 0–2 bonus Craft Orbs that never consume gear loot slots."
+        stepLabel="Endless Dark · Active Bounty"
+        title="Bounty Contract Ready"
+        body="Your Bounty Warrant has been stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
+        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run (defeat or retreat forfeits all Escrow loot). Clearing awards 2–4 gear items with exclusive Sky Warden odds plus 0–2 bonus Craft Orbs."
         ctaLabel="Locate Bounty"
         onCta={() => {
           if (activeBounties[0]) {

@@ -82,6 +82,7 @@ export default function App() {
     markArmorTutorialCompleted,
     markOrbTutorialCompleted,
     markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
     resetAllTutorials,
     dismissFarmingTip,
@@ -221,12 +222,14 @@ export default function App() {
     seenChatterIds: loadout.seenChatterIds,
     activeBounties: loadout.activeBounties,
     firstBountyOrbAwarded: loadout.firstBountyOrbAwarded,
+    freeBountyGranted: loadout.freeBountyGranted,
     highestUnlockedDarkDepth,
     getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
+    markFreeBountyGranted: loadout.markFreeBountyGranted,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -542,24 +545,6 @@ export default function App() {
     run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
   }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
 
-  // First Bounty Free: automatically stamp 1 complimentary Bounty as soon as Endless Dark unlocks
-  useEffect(() => {
-    if (
-      run.phase === 'CAMPAIGN_MAP' &&
-      loadout.clearedStageIds.includes('act4-4') &&
-      !loadout.freeBountyGranted &&
-      loadout.activeBounties.length === 0
-    ) {
-      loadout.grantFreeStarterBounty();
-    }
-  }, [
-    loadout,
-    loadout.activeBounties.length,
-    loadout.clearedStageIds,
-    loadout.freeBountyGranted,
-    run.phase,
-  ]);
-
   const handleResetTutorials = useCallback(() => {
     resetAllTutorials();
     setTutorialsJustReset(true);
@@ -576,6 +561,10 @@ export default function App() {
   const showVoidDecayTutorial =
     !saved.voidDecayTutorialCompleted &&
     Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
+
+  const showBountyShopTutorial =
+    !saved.bountyShopTutorialCompleted &&
+    Boolean(run.bazaarSession?.warrantOffer);
 
   const showBountyTutorial =
     !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
@@ -790,6 +779,12 @@ export default function App() {
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
           showExtraDetails={saved.showExtraDetails}
+          showBountyShopTutorial={showBountyShopTutorial}
+          onDismissBountyShopTutorial={markBountyShopTutorialCompleted}
+          onSkipBountyTutorial={() => {
+            markBountyShopTutorialCompleted();
+            markBountyTutorialCompleted();
+          }}
         />
       )}
 
@@ -850,6 +845,7 @@ export default function App() {
           showDefenseTutorial={showDefenseTutorial}
           onSkipDefenseTutorial={markDefenseTutorialCompleted}
           craftOrbs={loadout.craftOrbs}
+          forgeUnlocked={loadout.forgeUnlocked}
           showOrbTutorial={showOrbTutorial}
           onDismissOrbTutorial={markOrbTutorialCompleted}
           showVoidDecayTutorial={showVoidDecayTutorial}
