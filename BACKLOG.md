@@ -22,6 +22,10 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Status**: Shipped bespoke 1930s gouache & ink painted assets for all 4 Defense Power Cubes (`PowerCubeIcon`), plus bespoke SVG iconography for all 10 Modifiers, 3 Multicasts, 6 Triggers (`ModuleIcon`), 9 Weapon Chassis (`WeaponIcon`), 5 Sky Events (`SkyEventIcon`), and 11 Relics (`RelicIcon`) across the Hangar, Defense Bay, HUD chain strip, Campaign Launch Bar, and EndModal.
 - **Ongoing Tracking**: Future art upgrades (e.g., painted weapon plates, painted relic raster art when un-tabled, and acoustic foley/music) are tracked candidly in `DESIGN_BIBLE.md` §4.4 (*Living Asset Quality Register*).
 
+### Boss Sprite Continuity & Silhouette Art Pass *(Queued)*
+- **Nyx Form III–IV (`boss_nyx_awakened`)**: Repaint to preserve Nyx's crowned celestial sphynx identity (bridging `boss_nyx_void` Form I–II → `boss_nyx_ascendant` Form V) instead of the current goggled kintsugi zeppelin-pod look.
+- **T2 Void-Touched Baron (`t2_boss_zeppelin`)**: Repaint with a larger `70/30` critter-over-craft Baron commander silhouette on deck (matching T2 Arachne, T2 Ignis, T2 Purr-dition, and Charybdis) rather than the tiny prow figurehead.
+
 ---
 
 ## 2. Campaign Progression & Loot Signposting

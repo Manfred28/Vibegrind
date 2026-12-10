@@ -2433,6 +2433,7 @@ export class WinghoundEngine {
     if (e.kind === 'boss_ignis') return `${voidPrefix}Ignis von Vulcan`;
     if (e.kind === 'boss_purrdition') return `${voidPrefix}Lord Purr-dition`;
     if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
+    if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
     if (e.kind === 'boss_maw_leviathan') return 'Leviathan-Cat Charybdis';
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }

@@ -942,13 +942,18 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       e.bossSpecialChatterCooldown = Math.max(0, (e.bossSpecialChatterCooldown ?? 0) - dt);
     }
 
-    const isBusyInAction = e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0;
+    const isBusyInAction =
+      e.telegraphTimer > 0 ||
+      (e.burstShotsLeft ?? 0) > 0 ||
+      (e.bossStreamTimer ?? 0) > 0;
     if (nextPhase > e.phase && !isBusyInAction) {
       e.phase = nextPhase;
       e.phaseShiftTimer = 1.05;
       e.telegraphTimer = 0;
       e.bossSpecialLanes = undefined;
       e.burstShotsLeft = 0;
+      e.bossStreamTimer = 0;
+      e.echoTimer = 0;
       e.bossStepIndex = 0;
       e.bossLullTimer = 1.15;
       e.fireCooldown = 0.5;
@@ -972,7 +977,10 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     }
 
     // Wall-to-wall cavern web-perch gliding (pauses tautly while weaving Crystal Silk-Trap Loom)
-    const isCastingTrap = e.telegraphTimer > 0 || (e.burstShotsLeft ?? 0) > 0;
+    const isCastingTrap =
+      e.telegraphTimer > 0 ||
+      (e.burstShotsLeft ?? 0) > 0 ||
+      (e.bossStreamTimer ?? 0) > 0;
     const perch = ARACHNE_PERCHES[(e.bossPerchIndex ?? 0) % ARACHNE_PERCHES.length];
     const swayX = isCastingTrap ? 0 : Math.sin(e.stateTimer * 1.4) * 32;
     const swayY = isCastingTrap ? 0 : Math.cos(e.stateTimer * 2.1) * 14;
@@ -992,6 +1000,32 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     const prowX = e.x;
     const prowY = e.y + 40;
 
+    // 0. T2 Rift-Silk Echo Skewer resolution (delayed gap-shifted counter-volley!)
+    if ((e.echoTimer ?? 0) > 0) {
+      e.echoTimer = Math.max(0, (e.echoTimer ?? 0) - dt);
+      if ((e.echoTimer ?? 0) === 0 && e.bossSpecialLanes && e.bossSpecialLanes.length >= 2) {
+        const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
+        const lanes = e.bossSpecialLanes;
+        for (let i = 0; i < lanes.length - 1; i += 1) {
+          const midA = (lanes[i] + lanes[i + 1]) * 0.5;
+          spawnEnemyBullet(
+            world,
+            prowX + Math.cos(midA) * 18,
+            prowY + Math.sin(midA) * 18,
+            midA,
+            318,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            heavyAtk,
+            4.8
+          );
+        }
+        soundEngine.playSilkLoomStrum();
+        spawnBlastRing(world, prowX, prowY, 64, '#C084FC', false);
+        e.bossSpecialLanes = undefined;
+      }
+    }
+
     // 1. Intentional Loom-Rewind / Brood-Tending breathing lull
     if ((e.bossLullTimer ?? 0) > 0) {
       e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
@@ -1009,6 +1043,46 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
           0.65,
           'web'
         );
+      }
+      return 'keep';
+    }
+
+    // 1b. Phase 3 Continuous Undulating Silk-Ribbon Stream (active-following living corridor!)
+    if ((e.bossStreamTimer ?? 0) > 0) {
+      e.bossStreamTimer = Math.max(0, (e.bossStreamTimer ?? 0) - dt);
+      e.bossStreamTick = (e.bossStreamTick ?? 0) - dt;
+      if ((e.bossStreamTick ?? 0) <= 0) {
+        e.bossStreamTick = 0.16;
+        e.recoilTimer = 0.08;
+        const isVoid = Boolean(e.isTier2);
+        const silkStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'silk_bolus';
+        const spreadAtk = getScaledEnemyAttack('spider_web', e.level);
+        const curPhase = (e.bossStreamAngle ?? 0) + (e.bossStreamDir ?? 1) * 0.11;
+        e.bossStreamAngle = curPhase;
+        const baseAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
+        const sweepCenter = Math.max(0.32, Math.min(Math.PI - 0.32, baseAim + Math.sin(curPhase) * 0.32));
+        for (const side of [-1, 1]) {
+          const gx = e.x + side * 60;
+          const gy = e.y + 24;
+          for (const off of [0.16, 0.44]) {
+            spawnEnemyBullet(
+              world,
+              gx,
+              gy,
+              sweepCenter + side * off,
+              212,
+              ENEMY_BULLET_RADII[silkStyle],
+              silkStyle,
+              spreadAtk,
+              5.0,
+              undefined,
+              { amp: 22, freq: 5.2, phase: curPhase + (side > 0 ? 0 : Math.PI) }
+            );
+          }
+        }
+      }
+      if ((e.bossStreamTimer ?? 0) === 0) {
+        e.fireCooldown = 0.42;
       }
       return 'keep';
     }
@@ -1063,14 +1137,17 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       e.burstTimer = (e.burstTimer ?? 0) - dt;
       if ((e.burstTimer ?? 0) <= 0) {
         e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
-        e.burstTimer = 0.09;
+        e.burstTimer = 0.095;
         e.recoilTimer = 0.11;
         const isVoid = Boolean(e.isTier2);
         const heavyAtk = getScaledEnemyAttack('arachne_heavy', e.level);
         const lanes = e.bossSpecialLanes ?? [e.telegraphAngle];
         const fangSpd = e.phase === 3 ? 355 : e.phase === 2 ? 335 : 310;
+        // Phase 2/3 subtle alternating angular weave so a single static micro-step doesn't auto-dodge all 4 shots
+        const weaveShift =
+          e.phase >= 2 ? ((e.burstShotsLeft ?? 0) % 2 === 0 ? 0.06 : -0.06) : 0;
         for (let i = 0; i < lanes.length; i += 1) {
-          const laneA = lanes[i];
+          const laneA = lanes[i] + weaveShift;
           const isOuter = i === 0 || i === lanes.length - 1;
           const isVoidOuterSplit = isVoid && isOuter && (e.burstShotsLeft ?? 0) === 0;
           const style: EnemyBulletStyle = isVoid
@@ -1098,7 +1175,12 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
           );
         }
         if ((e.burstShotsLeft ?? 0) === 0) {
-          e.bossSpecialLanes = undefined;
+          if (isVoid && e.phase >= 2) {
+            // T2 Rift-Silk Echo Skewer: keep lanes briefly and snap a delayed gap-shifted counter-volley!
+            e.echoTimer = 0.42;
+          } else {
+            e.bossSpecialLanes = undefined;
+          }
           e.fireCooldown = 0.45;
         }
       }
@@ -1134,7 +1216,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         e.bossSpecialLanes = laneOffsets.map((off) => clampedAim + off);
         soundEngine.playSilkLoomStrum();
 
-        // Deploy shimmering violet sticky web-zones around Barnaby's escape flanks (light playable 24% slow)
+        // Deploy shimmering violet sticky web-zones around Barnaby's escape flanks (light playable 22% slow)
         const baseX = Math.max(150, Math.min(WORLD_W - 150, world.player.x + world.player.vx * 0.25));
         const baseY = Math.max(290, Math.min(WORLD_H - 110, world.player.y + world.player.vy * 0.2));
         const offsets =
@@ -1148,13 +1230,17 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 { dx: -138, dy: 10 },
                 { dx: 138, dy: 10 },
               ];
+        const placedWebs: Array<{ x: number; y: number }> = [];
         for (const o of offsets) {
           if (world.webSlowZones.length >= MAX_WEB_SLOW_ZONES) {
             world.webSlowZones.shift();
           }
+          const wx = Math.max(110, Math.min(WORLD_W - 110, baseX + o.dx));
+          const wy = Math.max(250, Math.min(WORLD_H - 84, baseY + o.dy));
+          placedWebs.push({ x: wx, y: wy });
           world.webSlowZones.push({
-            x: Math.max(110, Math.min(WORLD_W - 110, baseX + o.dx)),
-            y: Math.max(250, Math.min(WORLD_H - 84, baseY + o.dy)),
+            x: wx,
+            y: wy,
             radius: e.phase === 3 ? 92 : 84,
             age: 0,
             telegraphSec: 0.44,
@@ -1162,6 +1248,29 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
             slowMult: 0.78,
             seed: Math.random() * 100,
           });
+        }
+
+        // T2 Signature Twist: Rift-Tether Cross-Volley — web flanks snap slow tripwire beads across the loom!
+        if (isVoid && placedWebs.length >= 2) {
+          const wLeft = placedWebs[0];
+          const wRight = placedWebs[1];
+          const tripAtk = getScaledEnemyAttack('spider_web', e.level);
+          for (let ti = 0; ti < 3; ti += 1) {
+            const frac = (ti + 1) / 4;
+            const tx = wLeft.x + (wRight.x - wLeft.x) * frac;
+            const ty = wLeft.y + (wRight.y - wLeft.y) * frac - 120;
+            spawnEnemyBullet(
+              world,
+              tx,
+              Math.max(120, ty),
+              Math.PI * 0.5,
+              174,
+              ENEMY_BULLET_RADII.void_shard,
+              'void_shard',
+              tripAtk,
+              4.2
+            );
+          }
         }
 
         const castIdx = e.bossSpecialChatterCount ?? 0;
@@ -1346,7 +1455,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         }
       } else {
         // Phase 3 ("Widow's Grand Finale"): Aimed Undulating Silk Ribbons -> Brood Hatch -> 5-Lane Grand Trap -> Lull
-        if (step === 0 || step === 1) {
+        if (step === 0) {
           e.fireCooldown = 0.66;
           e.recoilTimer = 0.13;
           // Aimed fluttering sine-wave silk ribbons from twin spinnerets
@@ -1367,7 +1476,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
                 spreadAtk,
                 5.6,
                 undefined,
-                { amp: 24, freq: 5.4, phase: step * Math.PI + k * 0.9 }
+                { amp: 24, freq: 5.4, phase: k * 0.9 }
               );
             }
           }
@@ -1384,8 +1493,15 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
               heavyAtk
             );
           }
-          if (step === 1) advancePerch();
-          e.bossStepIndex = step + 1;
+          e.bossStepIndex = 1;
+        } else if (step === 1) {
+          // Step 1: Continuous Undulating Silk-Ribbon Stream (active-following sine corridor!)
+          e.bossStreamTimer = isVoid ? 1.28 : 1.05;
+          e.bossStreamTick = 0.01;
+          e.bossStreamAngle = (e.bossStreamAngle ?? 0) + 0.4;
+          e.bossStreamDir = world.player.x >= e.x ? 1 : -1;
+          advancePerch();
+          e.bossStepIndex = 2;
         } else if (step === 2) {
           const hatched = triggerBroodHatchBeat();
           if (hatched) {
@@ -1553,16 +1669,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    // 4 pairs of colossal articulated broodmother spider legs beneath thorax
-    drawSpiderLegs(ctx, e, totalTime, {
-      pairs: 4,
-      bodyRx: 46,
-      legLen: 68,
-      strokeHex: '#581C87',
-      highlightHex: e.phase === 3 ? '#F5D0FE' : '#E879F9',
-      speedMult: isCharging ? 1.8 : 0.85 + (e.phase - 1) * 0.35,
-    });
-
+    // Painted T1 & T2 Arachne sprites already include full 8-leg silhouettes — avoid double-limb overlay
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, Boolean(e.isTier2));
 
     // Amethyst spinneret loom-glint while charging Crystal Silk-Trap!

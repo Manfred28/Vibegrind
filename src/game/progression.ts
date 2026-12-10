@@ -29,6 +29,7 @@ export type EnemyArchetypeKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
+  | 'boss_vault_king'
   | 'boss_maw_leviathan';
 
 export const RARITY_ORDER: Rarity[] = ['standard', 'brass', 'ace', 'warden', 'mythic'];
@@ -222,6 +223,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_ignis: 2280, // Calibrated for Lv 30 Act 3 finale (~26,180 HP at 3-4)
   boss_purrdition: 2480, // Calibrated for Lv 40 Act 4 finale (~66,130 HP at 4-4)
   boss_nyx_void: 2620, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
+  boss_vault_king: 2560, // Grand Sovereign Bullion (D-45 pinnacle gilded vault boss guarding Nyx Form V)
   boss_maw_leviathan: 2740, // Leviathan-Cat Charybdis (Maw-exclusive apex boss, M-5/10/15/...)
 };
 
@@ -288,6 +290,7 @@ export function getCanonicalEnemyHp(
     kind === 'boss_ignis' ||
     kind === 'boss_purrdition' ||
     kind === 'boss_nyx_void' ||
+    kind === 'boss_vault_king' ||
     kind === 'boss_maw_leviathan';
   // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.

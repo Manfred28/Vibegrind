@@ -1123,23 +1123,47 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
         const endA = baseA + sweepArc * 0.5 * dir;
         const hoseAtk = getScaledEnemyAttack('purrdition_hose', e.level);
 
-        world.bossBeams.push({
-          ownerEnemyId: e.id,
-          style: isVoid ? 'void_astrolabe' : 'crimson_lightning',
-          originOffsetX: 0,
-          originOffsetY: 42,
-          x: prowX,
-          y: prowY,
-          angle: startA,
-          length: 980,
-          halfWidth: e.phase === 3 ? 23 : 20,
-          age: 0,
-          duration: hoseDur,
-          sweepStartAngle: startA,
-          sweepEndAngle: endA,
-          damage: Math.round(hoseAtk.damage * 1.05),
-          accuracy: hoseAtk.accuracy,
-        });
+        if (isVoid && e.phase >= 2) {
+          // T2 Signature Twist: Forked Twin Void-Astrolabe V-Beam matching his lightning-ribbed wings!
+          const prongOffset = 0.34;
+          for (const side of [-1, 1]) {
+            world.bossBeams.push({
+              ownerEnemyId: e.id,
+              style: 'void_astrolabe',
+              originOffsetX: side * 28,
+              originOffsetY: 38,
+              x: prowX + side * 28,
+              y: prowY - 4,
+              angle: startA + side * prongOffset,
+              length: 980,
+              halfWidth: e.phase === 3 ? 14 : 13,
+              age: 0,
+              duration: hoseDur,
+              sweepStartAngle: startA + side * prongOffset,
+              sweepEndAngle: endA + side * prongOffset,
+              damage: Math.round(hoseAtk.damage * 0.82),
+              accuracy: hoseAtk.accuracy,
+            });
+          }
+        } else {
+          world.bossBeams.push({
+            ownerEnemyId: e.id,
+            style: isVoid ? 'void_astrolabe' : 'crimson_lightning',
+            originOffsetX: 0,
+            originOffsetY: 42,
+            x: prowX,
+            y: prowY,
+            angle: startA,
+            length: 980,
+            halfWidth: e.phase === 3 ? 23 : 20,
+            age: 0,
+            duration: hoseDur,
+            sweepStartAngle: startA,
+            sweepEndAngle: endA,
+            damage: Math.round(hoseAtk.damage * 1.05),
+            accuracy: hoseAtk.accuracy,
+          });
+        }
 
         // Void-Touched T2 twist: emit twin flanking Void-Orb pairs bracketing the sweeping astrolabe beam!
         if (isVoid) {
@@ -1208,7 +1232,7 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
           world,
           e.x,
           e.y + 72,
-          isVoid ? 'VOID LIGHTNING HOSE!' : 'CRIMSON LIGHTNING HOSE!',
+          isVoid ? 'FORKED VOID HOSE!' : 'CRIMSON LIGHTNING HOSE!',
           isVoid ? '#F5D0FE' : '#FEF08A',
           1.3
         );
@@ -1223,6 +1247,9 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
         if (world.runeSeals.some((s) => s.isBoneCage)) return;
         const cageX = Math.max(155, Math.min(WORLD_W - 155, world.player.x));
         const cageY = Math.max(255, Math.min(WORLD_H - 135, world.player.y));
+        const gateRotSpeed = isVoid
+          ? (e.phase === 3 ? 0.46 : 0.38) * (e.orbitDir >= 0 ? 1 : -1)
+          : 0;
         world.runeSeals.push({
           x: cageX,
           y: cageY,
@@ -1233,30 +1260,14 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
           accuracy: runeAtk.accuracy,
           isBoneCage: true,
           gateAngle: Math.random() * Math.PI,
+          gateRotSpeed,
         });
-        // Void-Touched T2 twist: drop a flanking Void Gravity Well off to the side of the Bone-Cage!
-        if (isVoid && world.runeSeals.length < 3) {
-          const wellSide = cageX > WORLD_W * 0.5 ? -1 : 1;
-          const wellX = Math.max(135, Math.min(WORLD_W - 135, cageX + wellSide * 185));
-          const wellY = Math.max(240, Math.min(WORLD_H - 155, cageY - 36));
-          world.runeSeals.push({
-            x: wellX,
-            y: wellY,
-            radius: 104,
-            age: 0,
-            duration: 2.1,
-            damage: Math.round(runeAtk.damage * 0.9),
-            accuracy: runeAtk.accuracy,
-            isVoidWell: true,
-            pullStrength: 104,
-          });
-        }
         soundEngine.playCleaverSlash();
         spawnFloatingText(
           world,
           e.x,
           e.y + 66,
-          isVoid ? 'RIFT-CAGE SEAL!' : 'BONE-CAGE SEAL!',
+          isVoid ? 'ROTATING RIFT-CAGE!' : 'BONE-CAGE SEAL!',
           isVoid ? '#E879F9' : '#FEF3C7',
           1.24
         );

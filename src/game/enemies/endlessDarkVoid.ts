@@ -1664,6 +1664,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     const isBusyInAction =
       Boolean(e.phaseSetpieceActive) ||
       (e.hoseTimer ?? 0) > 0 ||
+      (e.bossStreamTimer ?? 0) > 0 ||
       e.telegraphTimer > 0 ||
       e.blinkTargetX !== undefined ||
       world.bossBeams.some((b) => b.ownerEnemyId === e.id);
@@ -1673,13 +1674,16 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       e.phaseSetpieceActive = true;
       e.phaseShiftTimer = 1.05;
       e.hoseTimer = 0;
+      e.bossStreamTimer = 0;
       e.telegraphTimer = 0;
       e.blinkTargetX = undefined;
       e.blinkTargetY = undefined;
+      e.echoTimer = 0;
       e.bossSpecialLanes = undefined;
       e.bossStepIndex = 0;
       e.bossLullTimer = 0;
       e.staggerTimer = 0;
+      e.staggerDamageMult = 1;
       e.fireCooldown = 0.72;
       world.bossBeams = world.bossBeams.filter((b) => b.ownerEnemyId !== e.id);
       world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
@@ -1788,32 +1792,37 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       }
 
       if ((e.invulnTimer ?? 0) <= 0) {
-        // Setpiece finished -> reward player with a 2.8s Stagger Punish window (+35% damage taken)!
+        // Setpiece finished -> cleanly resume combat with a brief transition breath (no stagger punish damage spike)
         e.phaseSetpieceActive = false;
         world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
-        e.staggerTimer = 2.8;
-        e.staggerDamageMult = 1.35;
-        e.bossLullTimer = 1.15;
-        e.fireCooldown = 0.52;
+        e.staggerTimer = 0;
+        e.staggerDamageMult = 1;
+        e.bossLullTimer = 0.65;
+        e.fireCooldown = 0.35;
         soundEngine.playBossStaggerBreak();
-        world.shakeMagnitude = Math.max(world.shakeMagnitude, 9);
-        spawnBlastRing(world, e.x, e.y, 134, '#FDE047', true);
-        spawnExplosionParticles(world, e.x, e.y, '#FDE047', 22);
+        world.shakeMagnitude = Math.max(world.shakeMagnitude, 7.5);
+        spawnBlastRing(world, e.x, e.y, 128, '#FDE047', true);
+        spawnExplosionParticles(world, e.x, e.y, '#FDE047', 16);
         spawnFloatingText(
           world,
           e.x,
           e.y + 72,
-          'AEGIS SHATTERED · STAGGERED +35% DMG!',
-          '#FDE047',
-          1.32
+          'ECLIPSE AEGIS LIFTED!',
+          '#FDE68A',
+          1.26
         );
       }
       return 'keep';
     }
 
-    // Majestic astrolabe hover (anchors calmly while beaming, staggered, or rift-stepping)
-    const isStaggered = (e.staggerTimer ?? 0) > 0;
-    const isChanneling = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0 || isStaggered;
+    // Tick Form IV+ Rift-Echo Afterimage duration
+    if ((e.echoTimer ?? 0) > 0) {
+      e.echoTimer = Math.max(0, (e.echoTimer ?? 0) - dt);
+    }
+
+    // Majestic astrolabe hover (anchors calmly while beaming, streaming, or rift-stepping)
+    const isStreaming = (e.bossStreamTimer ?? 0) > 0;
+    const isChanneling = (e.hoseTimer ?? 0) > 0 || e.telegraphTimer > 0 || isStreaming;
     const cruiseAmp = isChanneling ? 70 : 300;
     const anchorX = e.targetX || WORLD_W * 0.5;
     const desiredX =
@@ -1835,7 +1844,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
     const prowY = e.y + 44;
     const aimed = Math.atan2(world.player.y - prowY, world.player.x - prowX);
 
-    // 1. Intentional Celestial Alignment lull (fair DPS & breath window, also runs right after Stagger starts)
+    // 1. Intentional Celestial Alignment lull (fair DPS & breath window)
     if ((e.bossLullTimer ?? 0) > 0) {
       e.bossLullTimer = Math.max(0, (e.bossLullTimer ?? 0) - dt);
       if (Math.random() < dt * 14) {
@@ -1848,10 +1857,59 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           -20,
           2.6,
           0.36,
-          isStaggered ? '#FDE047' : '#FDE68A',
+          '#FDE68A',
           0.85,
           'spark'
         );
+      }
+      return 'keep';
+    }
+
+    // 1b. Form V Signature: Continuous Solar Eclipse Wheel (8-spoke rotating star corridors + periodic aimed lances!)
+    if ((e.bossStreamTimer ?? 0) > 0) {
+      e.bossStreamTimer = Math.max(0, (e.bossStreamTimer ?? 0) - dt);
+      e.bossStreamTick = (e.bossStreamTick ?? 0) - dt;
+      const rotDir = e.bossStreamDir ?? 1;
+      e.bossStreamAngle = (e.bossStreamAngle ?? 0) + rotDir * (e.phase === 3 ? 0.82 : 0.68) * dt;
+      if ((e.bossStreamTick ?? 0) <= 0) {
+        e.bossStreamTick = e.phase === 3 ? 0.12 : 0.14;
+        e.recoilTimer = 0.07;
+        const volleyAtk = getScaledEnemyAttack('nyx_volley', e.level);
+        const heavyAtk = getScaledEnemyAttack('nyx_heavy', e.level);
+        const spokes = 8;
+        const baseRot = e.bossStreamAngle ?? 0;
+        for (let s = 0; s < spokes; s += 1) {
+          const a = baseRot + (s / spokes) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            e.x + Math.cos(a) * 32,
+            e.y + 18 + Math.sin(a) * 24,
+            a,
+            e.phase === 3 ? 232 : 214,
+            ENEMY_BULLET_RADII.void_star,
+            'void_star',
+            volleyAtk,
+            5.2
+          );
+        }
+        // Layer an aimed Void-Lance needle every ~4th wheel pulse so players can't passively park in one spoke lane
+        const pulseCount = Math.floor(((e.bossStreamTimer ?? 0) * 100)) % 4;
+        if (pulseCount === 0) {
+          spawnEnemyBullet(
+            world,
+            prowX,
+            prowY,
+            aimed,
+            305,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            heavyAtk,
+            4.5
+          );
+        }
+      }
+      if ((e.bossStreamTimer ?? 0) === 0) {
+        e.fireCooldown = 0.36;
       }
       return 'keep';
     }
@@ -1861,12 +1919,17 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
 
       if (e.blinkTargetX !== undefined && e.blinkTargetY !== undefined) {
-        // Rift-Step Relocation windup (Form IV & V)
+        // Rift-Step Relocation windup (Form IV & V) -> leaves golden Rift-Echo Afterimage at old perch!
         if (e.telegraphTimer === 0) {
           const oldX = e.x;
           const oldY = e.y;
           spawnBlastRing(world, oldX, oldY, 96, '#A78BFA', false);
           spawnExplosionParticles(world, oldX, oldY, '#C4B5FD', 18);
+
+          e.echoX = oldX;
+          e.echoY = oldY;
+          e.echoTimer = 2.6;
+          e.echoMaxTimer = 2.6;
 
           e.x = e.blinkTargetX;
           e.y = e.blinkTargetY;
@@ -1877,8 +1940,9 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           world.shakeMagnitude = Math.max(world.shakeMagnitude, 7.5);
           spawnBlastRing(world, e.x, e.y, 108, '#FDE68A', false);
 
-          // Arrival radial crescent burst
+          // Arrival radial crescent burst + immediate cross-angle lance from Rift-Echo!
           const volleyAtk = getScaledEnemyAttack('nyx_volley', e.level);
+          const heavyAtk = getScaledEnemyAttack('nyx_heavy', e.level);
           const spokes = tier >= 5 ? 12 : 10;
           const arrAim = Math.atan2(world.player.y - e.y, world.player.x - e.x);
           for (let s = 0; s < spokes; s += 1) {
@@ -1895,7 +1959,21 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
               4.6
             );
           }
-          e.fireCooldown = 0.62;
+          const echoAim = Math.atan2(world.player.y - oldY, world.player.x - oldX);
+          for (const off of [-0.18, 0, 0.18]) {
+            spawnEnemyBullet(
+              world,
+              oldX,
+              oldY + 18,
+              echoAim + off,
+              268,
+              ENEMY_BULLET_RADII.void_lance,
+              'void_lance',
+              heavyAtk,
+              4.6
+            );
+          }
+          e.fireCooldown = 0.42;
         }
         return 'keep';
       }
@@ -2189,6 +2267,23 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             { amp: 48, freq: 5.0, phase: side > 0 ? 0 : Math.PI }
           );
         }
+        if ((e.echoTimer ?? 0) > 0 && e.echoX !== undefined && e.echoY !== undefined) {
+          // Form IV+ Rift-Echo Afterimage fires a synchronized cross-angle 3-lance pincer!
+          const echoAim = Math.atan2(world.player.y - (e.echoY + 18), world.player.x - e.echoX);
+          for (const off of [-0.16, 0, 0.16]) {
+            spawnEnemyBullet(
+              world,
+              e.echoX,
+              e.echoY + 18,
+              echoAim + off,
+              265,
+              ENEMY_BULLET_RADII.void_lance,
+              'void_lance',
+              heavyAtk,
+              4.5
+            );
+          }
+        }
         e.bossStepIndex = 1;
       } else if (step === 1) {
         // Step 1: Splitting Singularity Orbs + Lunar Flank-Cleave (Form II+)
@@ -2219,9 +2314,21 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         }
         e.bossStepIndex = 2;
       } else if (step === 2) {
-        // Step 2: Signature Void Gravity Wells (Form I introduces 1 well + Eclipse Ring; Form II+ escalates to 2-3 wells!)
+        // Step 2: Signature Void Gravity Wells (Form I: 1 well + Ring; Form II+: 2-3 wells; Form V: +Orbital Astrolabe Cross-Bursts!)
         if (tier >= 2) {
           castVoidGravityWells(e.phase === 3 || tier >= 5 ? 3 : 2);
+          if (tier >= 5) {
+            // Form V Orbital Astrolabe Node Bursts flanking Nyx's rings
+            for (const side of [-1, 1]) {
+              const nx = Math.max(110, Math.min(WORLD_W - 110, e.x + side * 175));
+              const ny = e.y + 38;
+              spawnBlastRing(world, nx, ny, 48, '#FDE68A', false);
+              for (let k = 0; k < 4; k += 1) {
+                const a = Math.PI * 0.25 + (k * Math.PI) / 2;
+                spawnEnemyBullet(world, nx, ny, a, 218, ENEMY_BULLET_RADII.void_star, 'void_star', volleyAtk, 4.6);
+              }
+            }
+          }
           e.fireCooldown = 0.85;
         } else {
           castVoidGravityWells(1);
@@ -2295,10 +2402,21 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           }
         }
         e.bossStepIndex = 5;
+      } else if (step === 5 && tier >= 5) {
+        // Step 5 (Form V Ascendant Signature): Continuous 6-Spoke Solar Eclipse Wheel (active-following corridors!)
+        e.bossStreamTimer = e.phase === 3 ? 2.25 : 1.85;
+        e.bossStreamTick = 0.01;
+        e.bossStreamAngle = aimed + 0.26;
+        e.bossStreamDir = e.orbitDir >= 0 ? 1 : -1;
+        e.orbitDir = -(e.orbitDir || 1);
+        soundEngine.playThermalCharge();
+        spawnFloatingText(world, e.x, e.y + 72, 'SOLAR ECLIPSE WHEEL!', '#FDE047', 1.32);
+        emitChatter('solar_wheel');
+        e.bossStepIndex = 6;
       } else {
-        // Step 5: Celestial Alignment breathing lull before next cycle
-        e.bossLullTimer = tier >= 5 ? 0.92 : 1.08;
-        e.fireCooldown = 0.34;
+        // Celestial Alignment breathing lull before next cycle
+        e.bossLullTimer = tier >= 5 ? 0.85 : 1.04;
+        e.fireCooldown = 0.32;
         e.bossStepIndex = 0;
       }
     }
@@ -2431,6 +2549,34 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
         ctx.lineTo(e.x + Math.cos(a) * 158, e.y + Math.sin(a) * 158);
         ctx.stroke();
       }
+    }
+
+    // Form IV+ Active Rift-Echo Afterimage mirage & golden tether
+    if ((e.echoTimer ?? 0) > 0 && e.echoX !== undefined && e.echoY !== undefined) {
+      const alpha = Math.min(1, (e.echoTimer ?? 0) / Math.max(0.5, e.echoMaxTimer ?? 2.6));
+      ctx.strokeStyle = `rgba(253, 230, 138, ${(0.28 * alpha).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(e.x, e.y);
+      ctx.lineTo(e.echoX, e.echoY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const eg = ctx.createRadialGradient(e.echoX, e.echoY, 8, e.echoX, e.echoY, 54);
+      eg.addColorStop(0, `rgba(254, 240, 138, ${(0.55 * alpha).toFixed(2)})`);
+      eg.addColorStop(0.6, `rgba(167, 139, 250, ${(0.32 * alpha).toFixed(2)})`);
+      eg.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      ctx.arc(e.echoX, e.echoY, 54, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(253, 230, 138, ${(0.72 * alpha).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(e.echoX, e.echoY, 34, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Rift-Step destination ring telegraph (Form IV+)
