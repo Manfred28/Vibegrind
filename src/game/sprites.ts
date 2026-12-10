@@ -146,7 +146,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   tabby_scout: {
     src: './src/assets/images/cat_tabby_scout_1795831762437.jpg',
-    t2Src: './src/assets/images/t2_tabby_scout_1796720692804.jpg',
+    t2Src: './src/assets/images/t2_tabby_scout_v2_1796911942082.jpg',
     maxDim: 256,
     pivotX: 0.5,
     pivotY: 0.57,
@@ -189,7 +189,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   spider_weaver: {
-    src: './src/assets/images/spider_weaver_cat_1795944669742.jpg',
+    src: './src/assets/images/spider_weaver_cat_v2_1796911936338.jpg',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -226,7 +226,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.58,
   },
   boss_ignis: {
-    src: './src/assets/images/boss_ignis_vulcan_1796036794978.jpg',
+    src: './src/assets/images/boss_ignis_cat_v2_1796911944677.jpg',
     t2Src: './src/assets/images/t2_boss_ignis_1796648527630.jpg',
     maxDim: 480,
     pivotX: 0.5,
@@ -239,7 +239,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.56,
   },
   hell_gargoyle: {
-    src: './src/assets/images/hell_gargoyle_v2_1796156394097.jpg',
+    src: './src/assets/images/hell_gargoyle_cat_v2_1796911945589.jpg',
     t2Src: './src/assets/images/t2_hell_gargoyle_1796720692587.jpg',
     maxDim: 300,
     pivotX: 0.5,
@@ -252,7 +252,7 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   boss_purrdition: {
-    src: './src/assets/images/boss_purrdition_1796038186541.jpg',
+    src: './src/assets/images/boss_purrdition_cat_v2_1796911948783.jpg',
     t2Src: './src/assets/images/t2_boss_purrdition_1796648534160.jpg',
     maxDim: 480,
     pivotX: 0.5,
@@ -277,10 +277,10 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   eldritch_mawcat: {
-    src: './src/assets/images/eldritch_mawcat_1796720688511.jpg',
+    src: './src/assets/images/eldritch_mawcat_v2_1796914553623.jpg',
     maxDim: 296,
     pivotX: 0.5,
-    pivotY: 0.52,
+    pivotY: 0.54,
   },
   eldritch_ocular: {
     src: './src/assets/images/eldritch_ocular_1796720689202.jpg',
@@ -295,10 +295,10 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.54,
   },
   void_locust: {
-    src: './src/assets/images/void_locust_1796720689401.jpg',
-    maxDim: 224,
+    src: './src/assets/images/void_locust_cat_v2_1796911940079.jpg',
+    maxDim: 240,
     pivotX: 0.5,
-    pivotY: 0.52,
+    pivotY: 0.54,
   },
   boss_nyx_void: {
     src: './src/assets/images/boss_nyx_void_1796389383236.jpg',

@@ -388,13 +388,29 @@ export const voidLocustHandler: EnemyArchetypeHandler = {
     return 'keep';
   },
 
-  drawSprite(ctx, e, _sprite, flash, totalTime) {
-    // void_locust intentionally uses crisp multi-layer procedural gouache Canvas craft
-    ctx.rotate(e.angle);
-    drawEclipseLocustCraft(ctx, e, flash, totalTime);
+  drawSprite(ctx, e, sprite, _flash, totalTime) {
+    const aspect = sprite.height / sprite.width;
+    const spawnS = e.stateTimer < 0.25 ? 0.65 + (e.stateTimer / 0.25) * 0.35 : 1;
+    const hitT = Math.min(1, Math.max(0, e.hitFlash / 0.08));
+    const jitterX = hitT > 0 ? Math.sin(totalTime * 75 + e.id) * 2.5 * hitT : 0;
+    const wingBeat = Math.sin(totalTime * 28 + e.id * 0.7) * 0.06;
+    const scaleX = (1 + 0.07 * hitT) * (1 + wingBeat);
+    const scaleY = (1 - 0.06 * hitT) * (1 - wingBeat * 0.5);
+
+    ctx.rotate(e.angle - Math.PI / 2);
+    ctx.translate(jitterX, 0);
+    ctx.scale(spawnS * scaleX, spawnS * scaleY);
+
+    const drawW = e.isMiniboss ? 74 : e.isElite ? 48 : 40;
+    const drawH = drawW * aspect;
+    const ox = -drawW * sprite.pivotX;
+    const oy = -drawH * sprite.pivotY;
+
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
   },
 
   drawProceduralFallback(ctx, e, flash) {
+    ctx.rotate(e.angle);
     drawEclipseLocustCraft(ctx, e, flash, e.stateTimer);
   },
 };
