@@ -138,7 +138,8 @@ export function SpotlightTutorialOverlay({
       return { top, bottom, left, right };
     };
 
-    let didAutoScroll = false;
+    let autoScrollAttempts = 0;
+    const MAX_AUTO_SCROLL_ATTEMPTS = 5;
 
     const measure = () => {
       const vw = window.innerWidth;
@@ -168,8 +169,11 @@ export function SpotlightTutorialOverlay({
 
       // Immediately scroll clipped targets into the center of their scroll container so
       // the spotlight never highlights an area hidden behind a modal header or off-screen.
-      if (!didAutoScroll && (isClippedVertically || isClippedHorizontally)) {
-        didAutoScroll = true;
+      if (
+        autoScrollAttempts < MAX_AUTO_SCROLL_ATTEMPTS &&
+        (isClippedVertically || isClippedHorizontally)
+      ) {
+        autoScrollAttempts += 1;
         el.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'nearest' });
         r = el.getBoundingClientRect();
       }
@@ -231,7 +235,7 @@ export function SpotlightTutorialOverlay({
       window.removeEventListener('scroll', scheduleMeasure, true);
       ro?.disconnect();
     };
-  }, [active, targetSelector]);
+  }, [active, targetSelector, stepLabel]);
 
   useEffect(() => {
     if (!active) return;

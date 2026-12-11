@@ -190,7 +190,6 @@ export function HudOverlay({
     onDismissBulletVisibilityTip,
     showExtraDetails,
   };
-  void isPlaying;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-1.5 sm:p-2.5 select-none">
@@ -657,7 +656,7 @@ export function HudOverlay({
 
       {/* Combat-Paused Armor & Armor Break Briefing Modal */}
       <SpotlightTutorialOverlay
-        active={showArmorTutorial && Boolean(onDismissArmorTutorial)}
+        active={isPlaying && showArmorTutorial && Boolean(onDismissArmorTutorial)}
         stepLabel="Combat Briefing · Enemy Armor"
         title="Armor Shells & Armor Break"
         body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor cuts all incoming damage by 22%."
@@ -666,6 +665,49 @@ export function HudOverlay({
         onCta={() => onDismissArmorTutorial?.()}
         onSkip={() => onDismissArmorTutorial?.()}
         accent="brass"
+        zIndexClass="z-40"
+      />
+
+      {/* Combat-Paused Spotlight when a tutorial highlights the HUD Hangar button */}
+      <SpotlightTutorialOverlay
+        active={isPlaying && !showArmorTutorial && hangarHighlightAccent !== null}
+        targetSelector='[data-tutorial-target="hud-hangar-btn"]'
+        stepLabel={
+          hangarHighlightAccent === 'sky'
+            ? 'Ordnance Briefing · Paused'
+            : hangarHighlightAccent === 'emerald'
+              ? 'Defense Bulkhead · Paused'
+              : 'Visual Clarity · Paused'
+        }
+        title={
+          hangarHighlightAccent === 'sky'
+            ? 'Open the Hangar to Chain Modules'
+            : hangarHighlightAccent === 'emerald'
+              ? 'Open the Hangar to Bolt Power Cubes'
+              : 'Adjust Friendly Bullet Opacity'
+        }
+        body={
+          hangarHighlightAccent === 'sky'
+            ? isTouchDevice
+              ? 'Combo modules collected! Tap the highlighted Hangar button to chain Rivet Bolt → On-Kill → Arc Spark.'
+              : 'Combo modules collected! Click the highlighted Hangar button (or press Tab) to chain Rivet Bolt → On-Kill → Arc Spark.'
+            : hangarHighlightAccent === 'emerald'
+              ? isTouchDevice
+                ? 'Power Cubes collected! Tap the highlighted Hangar button to open the Defense Bay and bolt them into your airframe.'
+                : 'Power Cubes collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt them into your airframe.'
+              : 'Lots of friendly shots in the sky! Open the highlighted Hangar button to lower friendly Bullet Opacity so enemy fire stays crisp.'
+        }
+        onSkip={() => {
+          if (hangarHighlightAccent === 'sky') {
+            onSkipTutorial?.();
+          } else if (hangarHighlightAccent === 'emerald') {
+            onSkipDefenseTutorial?.();
+          } else if (hangarHighlightAccent === 'cyan') {
+            onDismissBulletVisibilityTip?.();
+          }
+        }}
+        accent={hangarHighlightAccent === 'emerald' ? 'emerald' : 'sky'}
+        interactiveTarget={true}
         zIndexClass="z-40"
       />
     </div>
