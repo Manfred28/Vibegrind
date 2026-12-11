@@ -1,3 +1,4 @@
+import { AudioSampleBank, SfxPlaybackOverrides, SfxSampleKey } from './audioSamples';
 import { MusicEngine, MusicTrackId } from './musicEngine';
 import { ProjectileArchetype, Rarity } from './types';
 
@@ -8,11 +9,17 @@ class SoundEngine {
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private music = new MusicEngine();
+  private samples = new AudioSampleBank(() => this.music.onSampleManifestReady());
   private muted = false;
   private lastShotTime = 0;
   private lastHitTime = 0;
   private lastTriggerTime = 0;
   private lastFxTime = 0;
+
+  private tryPlaySample(key: SfxSampleKey, overrides?: SfxPlaybackOverrides): boolean {
+    if (!this.masterGain) return false;
+    return this.samples.tryPlaySfx(key, this.masterGain, overrides);
+  }
 
   private ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
     if (this.noiseBuffer) return this.noiseBuffer;
@@ -69,7 +76,8 @@ class SoundEngine {
       this.masterGain.gain.value = this.muted ? 0 : 0.28;
       this.masterGain.connect(this.ctx.destination);
       const noiseBuf = this.ensureNoiseBuffer(this.ctx);
-      this.music.attach(this.ctx, this.masterGain, noiseBuf);
+      this.samples.init(this.ctx);
+      this.music.attach(this.ctx, this.masterGain, noiseBuf, this.samples);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -110,6 +118,7 @@ class SoundEngine {
 
   public playUiLatch(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('ui_latch')) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -130,6 +139,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this.lastShotTime < 0.045) return;
     this.lastShotTime = now;
+    if (this.tryPlaySample(`shot_${type}`)) return;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -259,6 +269,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this.lastFxTime < 0.05) return;
     this.lastFxTime = now;
+    if (this.tryPlaySample('crit_ping')) return;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -275,6 +286,7 @@ class SoundEngine {
 
   public playArmorBreak(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('armor_break')) return;
     const now = this.ctx.currentTime;
     // Layered metallic armor-plate shatter clang + high harmonic ping
     const clang = this.ctx.createOscillator();
@@ -393,6 +405,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this.lastHitTime < 0.032) return;
     this.lastHitTime = now;
+    if (this.tryPlaySample('hit')) return;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -411,6 +424,7 @@ class SoundEngine {
 
   public playEnemyExplode(isBoss = false): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample(isBoss ? 'boss_explode' : 'enemy_explode')) return;
     const now = this.ctx.currentTime;
     const dur = isBoss ? 0.65 : 0.24;
 
@@ -447,6 +461,7 @@ class SoundEngine {
 
   public playPlayerHit(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('player_hit')) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -467,6 +482,7 @@ class SoundEngine {
 
   public playEvade(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('evade')) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -487,6 +503,7 @@ class SoundEngine {
 
   public playShieldAbsorb(broke: boolean): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample(broke ? 'shield_break' : 'shield_absorb')) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -515,6 +532,9 @@ class SoundEngine {
 
   public playLootPickup(rarity: Rarity, isWeapon: boolean): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    const isRare =
+      isWeapon || rarity === 'ace' || rarity === 'warden' || rarity === 'mythic';
+    if (this.tryPlaySample(isRare ? 'loot_rare' : 'loot_pickup')) return;
     const now = this.ctx.currentTime;
     const notes =
       rarity === 'mythic'
@@ -547,6 +567,7 @@ class SoundEngine {
 
   public playBossHorn(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('boss_horn')) return;
     const now = this.ctx.currentTime;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -639,6 +660,7 @@ class SoundEngine {
 
   public playFlakDetonate(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('flak_detonate')) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -905,6 +927,7 @@ class SoundEngine {
 
   public playCoinClink(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('coin_clink')) return;
     const now = this.ctx.currentTime;
     [1174.66, 1567.98].forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
@@ -925,6 +948,7 @@ class SoundEngine {
 
   public playBazaarOpen(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('bazaar_open')) return;
     const now = this.ctx.currentTime;
     [392.0, 493.88, 587.33, 783.99].forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
@@ -944,6 +968,7 @@ class SoundEngine {
 
   public playBazaarRestock(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('bazaar_restock')) return;
     const now = this.ctx.currentTime;
     [310, 465, 620, 932].forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
@@ -1017,6 +1042,7 @@ class SoundEngine {
 
   public playWarrantStamp(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('warrant_stamp')) return;
     const now = this.ctx.currentTime;
     // Heavy wax-seal thud + crimson brass dispatch fanfare
     const thud = this.ctx.createOscillator();
@@ -1049,6 +1075,7 @@ class SoundEngine {
 
   public playCraftOrbStrike(): void {
     if (this.muted || !this.ctx || !this.masterGain) return;
+    if (this.tryPlaySample('craft_orb_strike')) return;
     const now = this.ctx.currentTime;
     // Crisp anvil ring + shimmering harmonic overtone
     [587.33, 880, 1174.66, 1760].forEach((freq, idx) => {
@@ -1201,6 +1228,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this.lastFxTime < 0.04) return;
     this.lastFxTime = now;
+    if (this.tryPlaySample('shard_pickup')) return;
     [783.99, 1046.5, 1318.5].forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
       const osc = this.ctx.createOscillator();
@@ -1286,6 +1314,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this.lastFxTime < 0.04) return;
     this.lastFxTime = now;
+    if (this.tryPlaySample('solar_seal_pickup')) return;
     // Bright D-major gilded sunburst chime for Solar Seal pickups
     [587.33, 739.99, 880.0, 1174.66].forEach((freq, idx) => {
       if (!this.ctx || !this.masterGain) return;
