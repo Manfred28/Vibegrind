@@ -610,6 +610,14 @@ const INACTIVE_SYNERGY: SynergyEvalResult = {
   hullRegenAdd: 0,
 };
 
+function isPrismConduitCube(cube: PowerCubeItem): boolean {
+  return cube.mythicAspectId === 'prism_conduit';
+}
+
+function neighborMatchesPillar(cube: PowerCubeItem, pillar: PowerCubeType): boolean {
+  return isPrismConduitCube(cube) || cube.cubeType === pillar;
+}
+
 function evaluateSingleCubeSynergy(
   cells: Array<PowerCubeItem | null>,
   rows: number,
@@ -629,7 +637,7 @@ function evaluateSingleCubeSynergy(
 
   switch (trait.id) {
     case 'riveted_seam': {
-      const matches = neighbors.filter((n) => n.cube.cubeType === 'armor');
+      const matches = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'armor'));
       if (matches.length === 0) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
@@ -651,8 +659,18 @@ function evaluateSingleCubeSynergy(
     }
 
     case 'composite_brace': {
-      const distinctTypes = new Set<PowerCubeType>(neighbors.map((n) => n.cube.cubeType));
-      if (distinctTypes.size < 2) return INACTIVE_SYNERGY;
+      const distinctTypes = new Set<PowerCubeType>();
+      let prismWildcards = 0;
+      for (const n of neighbors) {
+        if (isPrismConduitCube(n.cube)) {
+          prismWildcards += 1;
+        } else {
+          distinctTypes.add(n.cube.cubeType);
+        }
+      }
+      // Prism Conduit counts as all 4 defense pillars for adjacent checks (satisfies 2+ types with 1+ neighbors)
+      const effectiveDistinct = distinctTypes.size + (prismWildcards > 0 ? 2 : 0);
+      if (effectiveDistinct < 2) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
         active: true,
@@ -673,7 +691,7 @@ function evaluateSingleCubeSynergy(
     }
 
     case 'drafting_pair': {
-      const matches = neighbors.filter((n) => n.cube.cubeType === 'evasion');
+      const matches = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'evasion'));
       if (matches.length === 0) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
@@ -684,19 +702,24 @@ function evaluateSingleCubeSynergy(
     }
 
     case 'featherweight_edge': {
-      const hasAdjArmor = neighbors.some((n) => n.cube.cubeType === 'armor');
+      // Prism Conduit is a neutral wildcard conduit and does not penalize Featherweight Edge's no-Armor check
+      const hasAdjArmor = neighbors.some(
+        (n) => !isPrismConduitCube(n.cube) && n.cube.cubeType === 'armor'
+      );
       if (!isEdge || hasAdjArmor) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
         active: true,
-        linkedCellIndices: [],
+        linkedCellIndices: neighbors
+          .filter((n) => isPrismConduitCube(n.cube))
+          .map((n) => n.idx),
         primaryBonusPct: 0.36,
         esRateMultAdd: 0.08,
       };
     }
 
     case 'capacitor_link': {
-      const matches = neighbors.filter((n) => n.cube.cubeType === 'shield');
+      const matches = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'shield'));
       if (matches.length === 0) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
@@ -709,7 +732,9 @@ function evaluateSingleCubeSynergy(
 
     case 'aegis_conductor': {
       const matches = neighbors.filter(
-        (n) => n.cube.cubeType === 'shield' || n.cube.cubeType === 'hull'
+        (n) =>
+          neighborMatchesPillar(n.cube, 'shield') ||
+          neighborMatchesPillar(n.cube, 'hull')
       );
       if (matches.length < 2) return INACTIVE_SYNERGY;
       return {
@@ -724,26 +749,37 @@ function evaluateSingleCubeSynergy(
     case 'tri_phase_coil': {
       const rowTypes = new Set<PowerCubeType>();
       const rowLinked: number[] = [];
+      let rowAdjPrism = false;
       for (let cc = 0; cc < cols; cc += 1) {
         const cellIdx = r * cols + cc;
         const item = cells[cellIdx];
         if (item) {
-          rowTypes.add(item.cubeType);
+          if (isPrismConduitCube(item)) {
+            if (Math.abs(cc - c) === 1) rowAdjPrism = true;
+          } else {
+            rowTypes.add(item.cubeType);
+          }
           if (cellIdx !== idx) rowLinked.push(cellIdx);
         }
       }
       const colTypes = new Set<PowerCubeType>();
       const colLinked: number[] = [];
+      let colAdjPrism = false;
       for (let rr = 0; rr < rows; rr += 1) {
         const cellIdx = rr * cols + c;
         const item = cells[cellIdx];
         if (item) {
-          colTypes.add(item.cubeType);
+          if (isPrismConduitCube(item)) {
+            if (Math.abs(rr - r) === 1) colAdjPrism = true;
+          } else {
+            colTypes.add(item.cubeType);
+          }
           if (cellIdx !== idx) colLinked.push(cellIdx);
         }
       }
-      const rowOk = rowTypes.size >= 3;
-      const colOk = colTypes.size >= 3;
+      // Adjacent Prism Conduit fulfills missing pillar types in its orthogonal line
+      const rowOk = rowTypes.size + (rowAdjPrism ? 2 : 0) >= 3;
+      const colOk = colTypes.size + (colAdjPrism ? 2 : 0) >= 3;
       if (!rowOk && !colOk) return INACTIVE_SYNERGY;
       const linkedSet = new Set<number>([
         ...(rowOk ? rowLinked : []),
@@ -770,25 +806,26 @@ function evaluateSingleCubeSynergy(
     }
 
     case 'cross_spar_anchor': {
-      const armorNeighbors = neighbors.filter((n) => n.cube.cubeType === 'armor');
-      const shieldNeighbors = neighbors.filter((n) => n.cube.cubeType === 'shield');
+      const armorNeighbors = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'armor'));
+      const shieldNeighbors = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'shield'));
       if (armorNeighbors.length === 0 || shieldNeighbors.length === 0) {
         return INACTIVE_SYNERGY;
       }
+      const linkedSet = new Set<number>([
+        ...armorNeighbors.map((n) => n.idx),
+        ...shieldNeighbors.map((n) => n.idx),
+      ]);
       return {
         ...INACTIVE_SYNERGY,
         active: true,
-        linkedCellIndices: [
-          ...armorNeighbors.map((n) => n.idx),
-          ...shieldNeighbors.map((n) => n.idx),
-        ],
+        linkedCellIndices: Array.from(linkedSet),
         primaryBonusPct: 0.4,
         shieldFlatAdd: 18,
       };
     }
 
     case 'twin_keel_mount': {
-      const matches = neighbors.filter((n) => n.cube.cubeType === 'hull');
+      const matches = neighbors.filter((n) => neighborMatchesPillar(n.cube, 'hull'));
       if (matches.length === 0) return INACTIVE_SYNERGY;
       return {
         ...INACTIVE_SYNERGY,
@@ -929,24 +966,59 @@ export function compileDefenseProfile(
   let esRechargeDelay = BASE_ES_RECHARGE_DELAY;
   let hullRegenPerSec = 0;
 
+  // Track unique Prism Conduit index (Limit 1 active Prism Conduit in grid)
+  let activePrismIdx = -1;
+  for (let idx = 0; idx < totalCells; idx += 1) {
+    const c = cells[idx];
+    if (c && isPrismConduitCube(c)) {
+      activePrismIdx = idx;
+      break;
+    }
+  }
+
   // 1. Evaluate every slotted cube & its optional personal Synergy Trait
   for (let idx = 0; idx < totalCells; idx += 1) {
     const cube = cells[idx];
     if (!cube) continue;
     slottedCubeCount += 1;
 
+    if (isPrismConduitCube(cube)) {
+      // Prism Conduit drawback: contributes 0 base stats of its own
+      cellMultipliers[idx] = 1;
+      continue;
+    }
+
     if (cube.synergy) {
       totalSynergyCubes += 1;
       const ev = evaluateSingleCubeSynergy(cells, rows, cols, idx, cube);
+      // Check if orthogonally adjacent to the active Prism Conduit for +30% synergy amp
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      let prismAmp = 0;
+      if (activePrismIdx >= 0) {
+        const pr = Math.floor(activePrismIdx / cols);
+        const pc = activePrismIdx % cols;
+        if (Math.abs(r - pr) + Math.abs(c - pc) === 1) {
+          const prismCube = cells[activePrismIdx];
+          prismAmp = prismCube?.prismAdjacentSynergyAmp ?? 0.3;
+        }
+      }
+      const cellSynScale = synScale * (1 + prismAmp);
+
+      const linkedIndices =
+        ev.active && prismAmp > 0 && !ev.linkedCellIndices.includes(activePrismIdx)
+          ? [...ev.linkedCellIndices, activePrismIdx]
+          : ev.linkedCellIndices;
+
       cellSynergies[idx] = {
         cellIndex: idx,
         hasSynergy: true,
         active: ev.active,
         trait: cube.synergy,
-        linkedCellIndices: ev.linkedCellIndices,
+        linkedCellIndices: linkedIndices,
       };
 
-      const mult = ev.active ? 1 + ev.primaryBonusPct * synScale : 1;
+      const mult = ev.active ? 1 + ev.primaryBonusPct * cellSynScale : 1;
       cellMultipliers[idx] = Number(mult.toFixed(2));
 
       armor += cube.armorAdd * (cube.cubeType === 'armor' ? mult : 1);
@@ -956,13 +1028,13 @@ export function compileDefenseProfile(
 
       if (ev.active) {
         activeSynergyCount += 1;
-        hull += ev.hullFlatAdd * synScale;
-        shield += ev.shieldFlatAdd * synScale;
-        armorGlobalPct += ev.armorPctAdd * synScale;
-        shieldGlobalPct += ev.shieldPctAdd * synScale;
-        esRechargeRateMult += ev.esRateMultAdd * synScale;
-        esRechargeDelay += ev.esDelayDelta * synScale;
-        hullRegenPerSec += ev.hullRegenAdd * synScale;
+        hull += ev.hullFlatAdd * cellSynScale;
+        shield += ev.shieldFlatAdd * cellSynScale;
+        armorGlobalPct += ev.armorPctAdd * cellSynScale;
+        shieldGlobalPct += ev.shieldPctAdd * cellSynScale;
+        esRechargeRateMult += ev.esRateMultAdd * cellSynScale;
+        esRechargeDelay += ev.esDelayDelta * cellSynScale;
+        hullRegenPerSec += ev.hullRegenAdd * cellSynScale;
       }
     } else {
       plainCubeCount += 1;
@@ -975,6 +1047,27 @@ export function compileDefenseProfile(
 
     esRechargeRateMult += cube.esRechargeRateMult;
     esRechargeDelay += cube.esRechargeDelayDelta;
+  }
+
+  // Mark the active Prism Conduit cell's synergy status so its UI lights up with linked neighbors
+  if (activePrismIdx >= 0) {
+    const pr = Math.floor(activePrismIdx / cols);
+    const pc = activePrismIdx % cols;
+    const adjNeighbors = getOrthogonalNeighbors(cells, pr, pc, rows, cols);
+    const linkedActive = adjNeighbors
+      .filter((n) => cellSynergies[n.idx]?.active)
+      .map((n) => n.idx);
+    cellSynergies[activePrismIdx] = {
+      cellIndex: activePrismIdx,
+      hasSynergy: true,
+      active: linkedActive.length > 0,
+      linkedCellIndices: linkedActive,
+    };
+    if (linkedActive.length > 0) {
+      cellMultipliers[activePrismIdx] = Number(
+        (1 + (cells[activePrismIdx]?.prismAdjacentSynergyAmp ?? 0.3)).toFixed(2)
+      );
+    }
   }
 
   if (armorGlobalPct > 0) armor *= 1 + armorGlobalPct;

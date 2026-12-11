@@ -12,6 +12,8 @@ import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
 export const MAX_ACTIVE_BOUNTIES = 3;
 export const BOUNTY_MAX_ILVL_CAP = 96;
 export const BOUNTY_MAX_ENEMY_LEVEL = 115;
+export const BOUNTY_ESCALATED_MAX_ILVL_CAP = 140;
+export const BOUNTY_ESCALATED_MAX_ENEMY_LEVEL = 145;
 
 export interface BountyMutatorSpec {
   id: BountyMutatorId;
@@ -278,11 +280,29 @@ export function computeBountyScaling(
   highestUnlockedDarkDepth: number,
   buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
   buildPowerRatio?: number,
-  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'
+  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
+  mawBonuses?: CompiledMawBonuses
 ): BountyRunScaling {
   const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
   const frontierLevel = ENDLESS_DARK_LEVEL_FLOOR - 1 + depth; // 41..90
   const lowTierEnemyFloor = 34;
+
+  // Single Maw Refit upgrade: Abyssal Warrant Overclock boosts Bounty item iLvl & item rarity (NOT orbs)
+  const escalationRank = Math.max(0, mawBonuses?.bountyEscalationRank ?? 0);
+  const ilvlBonus = escalationRank > 0 ? (mawBonuses?.bountyIlvlBonus ?? 0) : 0;
+  const rarityLuckAdd = escalationRank > 0 ? (mawBonuses?.bountyRarityLuckAdd ?? 0) : 0;
+  const escalatedEnemyBonus = escalationRank > 0 ? (mawBonuses?.bountyEnemyLevelBonus ?? 0) : 0;
+  const escalatedAtkBonus = escalationRank > 0 ? Math.round(escalatedEnemyBonus * 0.5) : 0;
+  const maxIlvlCap =
+    escalationRank > 0
+      ? Math.min(BOUNTY_ESCALATED_MAX_ILVL_CAP, Math.max(BOUNTY_MAX_ILVL_CAP, 90 + ilvlBonus))
+      : BOUNTY_MAX_ILVL_CAP;
+  const maxEnemyCap =
+    escalationRank > 0
+      ? Math.min(BOUNTY_ESCALATED_MAX_ENEMY_LEVEL, BOUNTY_MAX_ENEMY_LEVEL + escalatedEnemyBonus)
+      : BOUNTY_MAX_ENEMY_LEVEL;
+  const maxAtkCap =
+    escalationRank > 0 ? Math.min(135, BOUNTY_MAX_ENEMY_LEVEL + escalatedAtkBonus) : BOUNTY_MAX_ENEMY_LEVEL;
 
   const effectiveDefTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D' =
     defenseTier ?? (buildTier === 'D' || buildTier === 'C' ? buildTier : 'B');
@@ -296,45 +316,51 @@ export function computeBountyScaling(
   };
   const maxOffenseAtkCap =
     buildTier === 'D'
-      ? Math.max(lowTierEnemyFloor, frontierLevel - 12)
+      ? Math.max(lowTierEnemyFloor, frontierLevel - 12 + escalatedAtkBonus)
       : buildTier === 'C'
-        ? Math.max(lowTierEnemyFloor, frontierLevel - 7)
-        : BOUNTY_MAX_ENEMY_LEVEL;
+        ? Math.max(lowTierEnemyFloor, frontierLevel - 7 + escalatedAtkBonus)
+        : maxAtkCap;
   const enemyAttackLevel = Math.min(
-    BOUNTY_MAX_ENEMY_LEVEL,
+    maxAtkCap,
     maxOffenseAtkCap,
-    Math.max(lowTierEnemyFloor, frontierLevel + defAttackDelta[effectiveDefTier])
+    Math.max(lowTierEnemyFloor, frontierLevel + defAttackDelta[effectiveDefTier] + escalatedAtkBonus)
   );
 
   if (buildTier === 'D') {
-    const enemyLevel = Math.max(lowTierEnemyFloor, frontierLevel - 22);
+    const enemyLevel = Math.min(
+      maxEnemyCap,
+      Math.max(lowTierEnemyFloor, frontierLevel - 22 + escalatedEnemyBonus)
+    );
     return {
       frontierLevel,
       enemyLevel,
       enemyAttackLevel,
       buildTier,
       defenseTier: effectiveDefTier,
-      lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel),
-      lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 3),
-      finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 2),
-      finaleChaseMax: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 5),
-      wardenChanceBoost: 0.05,
+      lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
+      lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
+      finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
+      finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + 5 + ilvlBonus),
+      wardenChanceBoost: Number((0.05 + rarityLuckAdd).toFixed(3)),
     };
   }
 
   if (buildTier === 'C') {
-    const enemyLevel = Math.max(lowTierEnemyFloor, frontierLevel - 14);
+    const enemyLevel = Math.min(
+      maxEnemyCap,
+      Math.max(lowTierEnemyFloor, frontierLevel - 14 + escalatedEnemyBonus)
+    );
     return {
       frontierLevel,
       enemyLevel,
       enemyAttackLevel,
       buildTier,
       defenseTier: effectiveDefTier,
-      lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel),
-      lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 4),
-      finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 2),
-      finaleChaseMax: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 6),
-      wardenChanceBoost: 0.065,
+      lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
+      lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 4 + ilvlBonus),
+      finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
+      finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + 6 + ilvlBonus),
+      wardenChanceBoost: Number((0.065 + rarityLuckAdd).toFixed(3)),
     };
   }
 
@@ -354,15 +380,16 @@ export function computeBountyScaling(
   }
 
   const enemyLevel = Math.min(
-    BOUNTY_MAX_ENEMY_LEVEL,
-    Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + enemyLevelBonus)
+    maxEnemyCap,
+    Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + enemyLevelBonus + escalatedEnemyBonus)
   );
   const extraTop =
     buildTier === 'S+' ? 6 : buildTier === 'S' ? 6 : buildTier === 'A' ? 5 : 5;
   const chaseTop =
     buildTier === 'S+' ? 9 : buildTier === 'S' ? 9 : buildTier === 'A' ? 8 : 7;
-  const wardenChanceBoost =
+  const baseWardenBoost =
     buildTier === 'S+' ? 0.11 : buildTier === 'S' ? 0.095 : buildTier === 'A' ? 0.085 : 0.08;
+  const wardenChanceBoost = Number((baseWardenBoost + rarityLuckAdd).toFixed(3));
 
   return {
     frontierLevel,
@@ -370,10 +397,10 @@ export function computeBountyScaling(
     enemyAttackLevel,
     buildTier,
     defenseTier: effectiveDefTier,
-    lootMinIlvl: Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel),
-    lootMaxIlvl: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + extraTop),
-    finaleChaseMin: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + 3),
-    finaleChaseMax: Math.min(BOUNTY_MAX_ILVL_CAP, frontierLevel + chaseTop),
+    lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
+    lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + extraTop + ilvlBonus),
+    finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
+    finaleChaseMax: Math.min(maxIlvlCap, frontierLevel + chaseTop + ilvlBonus),
     wardenChanceBoost,
   };
 }

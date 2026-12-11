@@ -1,4 +1,4 @@
-import { createModuleItem, getWeaponMaxSlots } from './catalog';
+import { createModuleItem, createMythicModuleItem, getWeaponMaxSlots } from './catalog';
 export { getWeaponMaxSlots as getWeaponMaxSlotCap } from './catalog';
 import {
   computeCubePrimaryBaseValue,
@@ -288,6 +288,13 @@ export function validateOrbOnModule(
   mod: ModuleItem
 ): CraftValidation {
   if (orbId === 'upgrade_mod') {
+    if (mod.rarity === 'mythic' || mod.mythicAspectId) {
+      return {
+        valid: false,
+        preview: '',
+        reason: 'Mythic (Drop-Only Cap)',
+      };
+    }
     const nextRarity = getNextCraftRarity(mod.rarity);
     if (nextRarity) {
       return {
@@ -319,7 +326,9 @@ export function validateOrbOnModule(
     }
     return {
       valid: true,
-      preview: `Reroll ${RARITY_META[mod.rarity].label} bonus affixes`,
+      preview: mod.mythicAspectId
+        ? `Reroll Mythic affixes (keeps ${mod.mythicAspectName ?? mod.name})`
+        : `Reroll ${RARITY_META[mod.rarity].label} bonus affixes`,
     };
   }
 
@@ -345,6 +354,9 @@ export function validateOrbOnOpenSlot(
   if (!mod) {
     return { valid: false, preview: '', reason: 'Empty slot' };
   }
+  if (mod.rarity === 'mythic' || mod.mythicAspectId) {
+    return { valid: false, preview: '', reason: 'Mythics cannot be riveted' };
+  }
   if (countUnlockedSlots(weapon) <= 1) {
     return {
       valid: false,
@@ -369,7 +381,21 @@ export function validateOrbOnPowerCube(
   cube: PowerCubeItem,
   targetSynergyId?: CubeSynergyId | null
 ): CraftValidation {
+  if (cube.mythicAspectId === 'prism_conduit') {
+    return {
+      valid: false,
+      preview: '',
+      reason: 'Mythic Conduit (Fixed)',
+    };
+  }
   if (orbId === 'upgrade_mod') {
+    if (cube.rarity === 'mythic') {
+      return {
+        valid: false,
+        preview: '',
+        reason: 'Mythic (Drop-Only Cap)',
+      };
+    }
     const nextRarity = getNextCraftRarity(cube.rarity);
     if (nextRarity) {
       return {
@@ -475,6 +501,7 @@ export function applyRemoveLockedSlotFromWeapon(
 }
 
 export function applyUpgradeOrbToModule(mod: ModuleItem): ModuleItem {
+  if (mod.rarity === 'mythic' || mod.mythicAspectId) return mod;
   const nextRarity = getNextCraftRarity(mod.rarity);
   const targetRarity = nextRarity ?? mod.rarity;
   const targetLevel = nextRarity
@@ -490,10 +517,14 @@ export function applyUpgradeOrbToModule(mod: ModuleItem): ModuleItem {
 
 export function applyRerollOrbToModule(mod: ModuleItem): ModuleItem {
   if (mod.rarity === 'standard') return mod;
-  let candidate = createModuleItem(mod.archetypeId, mod.rarity, true, mod.itemLevel);
+  const buildCandidate = () =>
+    mod.mythicAspectId
+      ? createMythicModuleItem(mod.mythicAspectId, mod.itemLevel, true)
+      : createModuleItem(mod.archetypeId, mod.rarity, true, mod.itemLevel);
+  let candidate = buildCandidate();
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (candidate.affixLabel !== mod.affixLabel) break;
-    candidate = createModuleItem(mod.archetypeId, mod.rarity, true, mod.itemLevel);
+    candidate = buildCandidate();
   }
   return {
     ...candidate,

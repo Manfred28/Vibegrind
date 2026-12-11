@@ -129,6 +129,7 @@ export interface UseWinghoundEngineParams {
   autoAimEnabled: boolean;
   radioChatterEnabled: boolean;
   experimentalOrdnance: boolean;
+  experimentalMythics: boolean;
   castPlan: CastPlan;
   equippedWeapon: WeaponItem;
   defenseProfile: CompiledDefenseProfile;
@@ -218,6 +219,7 @@ export function useWinghoundEngine({
   autoAimEnabled,
   radioChatterEnabled,
   experimentalOrdnance,
+  experimentalMythics,
   castPlan,
   equippedWeapon,
   defenseProfile,
@@ -318,6 +320,8 @@ export function useWinghoundEngine({
   equippedWeaponRef.current = equippedWeapon;
   const experimentalOrdnanceRef = useRef(experimentalOrdnance);
   experimentalOrdnanceRef.current = experimentalOrdnance;
+  const experimentalMythicsRef = useRef(experimentalMythics);
+  experimentalMythicsRef.current = experimentalMythics;
   const exceptionalDropQuippedRef = useRef(false);
   const actIntroTimerRef = useRef<number | null>(null);
   const activeStartAtFinaleRef = useRef(false);
@@ -1092,7 +1096,8 @@ export function useWinghoundEngine({
           highestUnlockedDarkDepth,
           buildEval.tier,
           buildEval.powerRatio,
-          defEval.overallTier
+          defEval.overallTier,
+          compiledMawBonusesRef.current
         );
         activeBountyRunRef.current = {
           contract: bountyContract,
@@ -1142,6 +1147,7 @@ export function useWinghoundEngine({
           isSandboxRun: sandbox,
           sandboxStartPhase,
           includeExperimental: experimentalOrdnanceRef.current,
+          experimentalMythics: experimentalMythicsRef.current,
           mawBonuses: compiledMawBonusesRef.current,
           unlockedSpecialties: compiledMawBonusesRef.current.unlockedSpecialties,
           lightRun: lightRunOption,
@@ -1267,6 +1273,7 @@ export function useWinghoundEngine({
           priorBestDepth: maw.bestClearedDepth,
           priorVoidBreach: maw.eternalLightBreached,
           includeExperimental: experimentalOrdnanceRef.current,
+          experimentalMythics: experimentalMythicsRef.current,
         }
       );
 

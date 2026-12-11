@@ -21,6 +21,13 @@ function buildCubeInspectLine(
   isSynergyActive?: boolean
 ): DefenseHoveredLine {
   const rarityLabel = RARITY_META[cube.rarity].label;
+  if (cube.mythicAspectId === 'prism_conduit') {
+    return {
+      title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityLabel} · Limit 1)`,
+      detail: `0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)`,
+      accent: 'emerald',
+    };
+  }
   if (cube.synergy) {
     const statusPrefix = isSynergyActive ? 'Active · ' : '';
     return {

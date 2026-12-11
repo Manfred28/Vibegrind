@@ -102,6 +102,8 @@ import {
 import { InputController } from './inputController';
 import {
   emitCastNode,
+  fireOverboreVentBurst,
+  updateDelayedMythicCasts,
   updateFireZonesAndStatus,
   updatePlayerBullets,
 } from './ordnanceCombat';
@@ -352,6 +354,7 @@ export class WinghoundEngine {
       isSandboxRun?: boolean;
       sandboxStartPhase?: 1 | 2 | 3;
       includeExperimental?: boolean;
+      experimentalMythics?: boolean;
       mawBonuses?: CompiledMawBonuses;
       unlockedSpecialties?: WeaponSpecialtyId[];
       mawRun?: {
@@ -377,6 +380,7 @@ export class WinghoundEngine {
     w.activeStage = stage;
     w.activeStageAlreadyCleared = Boolean(options?.stageAlreadyCleared);
     const incExp = Boolean(options?.includeExperimental);
+    w.experimentalMythics = Boolean(options?.experimentalMythics);
     // Bounties unlock the full endgame module pool so Act 1-3 Bounty drops stay exciting
     w.allowedModuleIds = options?.activeBounty
       ? getUnlockedModuleIdsForAct(5, incExp)
@@ -607,12 +611,14 @@ export class WinghoundEngine {
       priorBestDepth: number;
       priorVoidBreach: boolean;
       includeExperimental?: boolean;
+      experimentalMythics?: boolean;
     }
   ): void {
     const safeDepth = Math.max(1, Math.floor(startDepth));
     const stage = buildFinalMawStageConfig(safeDepth);
     this.startStage(stage, plan, defenseProfile, ownedRelics, undefined, {
       includeExperimental: mawContext.includeExperimental,
+      experimentalMythics: mawContext.experimentalMythics,
       mawBonuses: mawContext.bonuses,
       unlockedSpecialties: mawContext.unlockedSpecialties,
       mawRun: {
@@ -1595,6 +1601,7 @@ export class WinghoundEngine {
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
     updateEnemyHooks(w, dt, this.damagePlayerBound);
+    updateDelayedMythicCasts(w, dt, this.handleEnemyDeathBound);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
@@ -1853,8 +1860,13 @@ export class WinghoundEngine {
           1 + (block.anchorAttackSpeedBonus ?? 0) * p.stillnessRatio;
         const ghostwingCadenceMult =
           w.defenseProfile.ghostwingAwakened && p.ghostwingBoostTimer > 0 ? 1.1 : 1;
+        const apexCadenceMult =
+          w.castPlan.weaponMythicAspectId === 'apex_capacitor' &&
+          w.apexCapacitorSurgeTimer > 0
+            ? 1.12
+            : 1;
         const effectiveInterval =
-          block.castInterval / (anchorSpeedScale * ghostwingCadenceMult);
+          block.castInterval / (anchorSpeedScale * ghostwingCadenceMult * apexCadenceMult);
         p.fireTimer = Math.max(
           0.06,
           effectiveInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
@@ -1874,6 +1886,29 @@ export class WinghoundEngine {
           -1,
           this.handleEnemyDeathBound
         );
+        w.mythicVolleyCounter += 1;
+        if (
+          w.castPlan.weaponMythicAspectId === 'twin_echo_breech' &&
+          w.mythicVolleyCounter % 4 === 0 &&
+          w.delayedMythicCasts.length < 16
+        ) {
+          w.delayedMythicCasts.push({
+            delay: 0.08,
+            node: blocks[0],
+            spreadScale,
+            damageScale: 0.55,
+            suppressTriggers: true,
+            isGhost: true,
+            singleShotOnly: false,
+            originOffsetX: 0,
+            originOffsetY: 0,
+          });
+        } else if (
+          w.castPlan.weaponMythicAspectId === 'overbore_vent' &&
+          w.mythicVolleyCounter % 10 === 0
+        ) {
+          fireOverboreVentBurst(w, blocks[0].damage, this.handleEnemyDeathBound);
+        }
         p.recoilTimer = 0.11;
         soundEngine.playShot(block.projectileType);
       }

@@ -42,6 +42,7 @@ function loadSavedProgress(): SavedProgress {
     telemetryEnabled: true,
     radioChatterEnabled: true,
     experimentalOrdnance: false,
+    experimentalMythics: false,
     showExtraDetails: false,
     playerGuidanceEnabled: true,
   };
@@ -73,6 +74,7 @@ function loadSavedProgress(): SavedProgress {
           ? parsed.radioChatterEnabled
           : true,
       experimentalOrdnance: Boolean(parsed.experimentalOrdnance),
+      experimentalMythics: Boolean(parsed.experimentalMythics),
       showExtraDetails: Boolean(parsed.showExtraDetails),
       playerGuidanceEnabled:
         typeof parsed.playerGuidanceEnabled === 'boolean'
@@ -429,6 +431,14 @@ export function useSavedProgress() {
     });
   }, []);
 
+  const toggleExperimentalMythics = useCallback(() => {
+    setSaved((prev) => {
+      const next = { ...prev, experimentalMythics: !prev.experimentalMythics };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const toggleExtraDetails = useCallback(() => {
     setSaved((prev) => {
       const next = { ...prev, showExtraDetails: !prev.showExtraDetails };
@@ -484,6 +494,7 @@ export function useSavedProgress() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExperimentalMythics,
     toggleExtraDetails,
     togglePlayerGuidance,
     setPlayerGuidanceEnabled,

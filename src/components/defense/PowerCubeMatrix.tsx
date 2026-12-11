@@ -260,21 +260,24 @@ export function PowerCubeMatrix({
                 const pillarStyle = cube ? PILLAR_SOCKET_STYLES[cube.cubeType] : null;
                 const rarityMeta = cube ? RARITY_META[cube.rarity] : null;
 
+                const isPrismConduit = cube?.mythicAspectId === 'prism_conduit';
                 const cellStyle = isTutorialTarget
                   ? 'bg-emerald-950/75 border-emerald-400 ring-2 ring-emerald-400/90 shadow-[0_0_16px_rgba(52,211,153,0.5)] cursor-pointer'
                   : isSelected
                     ? 'bg-[#2C2012]/95 border-[#FDE047] ring-2 ring-[#F5B041] cursor-pointer'
                     : isValidTarget
                       ? 'bg-[#21180E]/90 border-[#D4A048] cursor-pointer'
-                      : cube && pillarStyle
-                        ? `${pillarStyle.base} ${
-                            isSynergyActive
-                              ? pillarStyle.activeGlow
-                              : isLinkedNeighbor
-                                ? 'ring-1 ring-[#F5C563]/75'
-                                : ''
-                          } cursor-pointer`
-                        : 'bg-[#120F0C]/82 border-dashed border-[#785E3A]/60 hover:border-[#D4A048]/80 cursor-pointer';
+                      : isPrismConduit
+                        ? `bg-[#0B201A]/94 border-emerald-400/90 hover:border-emerald-200 ring-1 ring-emerald-400/60 shadow-[inset_0_0_18px_rgba(52,211,153,0.24),0_0_14px_rgba(52,211,153,0.28)] cursor-pointer`
+                        : cube && pillarStyle
+                          ? `${pillarStyle.base} ${
+                              isSynergyActive
+                                ? pillarStyle.activeGlow
+                                : isLinkedNeighbor
+                                  ? 'ring-1 ring-[#F5C563]/75'
+                                  : ''
+                            } cursor-pointer`
+                          : 'bg-[#120F0C]/82 border-dashed border-[#785E3A]/60 hover:border-[#D4A048]/80 cursor-pointer';
 
                 return (
                   <div
@@ -292,7 +295,13 @@ export function PowerCubeMatrix({
                     onMouseEnter={() => {
                       onHoverCell(idx);
                       if (cube && rarityMeta) {
-                        if (cube.synergy) {
+                        if (isPrismConduit) {
+                          onHoverLine({
+                            title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label} · Limit 1)`,
+                            detail: `0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)`,
+                            accent: 'emerald',
+                          });
+                        } else if (cube.synergy) {
                           const statusPrefix = isSynergyActive ? 'Active · ' : '';
                           onHoverLine({
                             title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label})`,
@@ -377,23 +386,36 @@ export function PowerCubeMatrix({
                         <PowerCubeIcon
                           type={cube.cubeType}
                           size={grid.cols >= 4 ? 26 : 32}
-                          activeSynergy={isSynergyActive}
+                          activeSynergy={isSynergyActive || isPrismConduit}
                         />
                         <div className="min-w-0 leading-tight">
-                          <div
-                            className={`text-xs sm:text-sm font-mono-tabular font-bold ${pillarStyle.valueText}`}
-                          >
-                            +{Math.round(cube.primaryValue * mult)}
-                          </div>
-                          {isSynergyActive ? (
-                            <div className="text-[8.5px] font-mono-tabular font-bold text-[#FDE047]">
-                              +{Math.round((mult - 1) * 100)}%
-                            </div>
-                          ) : !cube.synergy ? (
-                            <div className="text-[8.5px] font-mono-tabular text-[#B8AB96]">
-                              +25%
-                            </div>
-                          ) : null}
+                          {isPrismConduit ? (
+                            <>
+                              <div className="text-[11px] sm:text-xs font-mono-tabular font-bold text-emerald-200">
+                                0 Base
+                              </div>
+                              <div className="text-[8.5px] font-mono-tabular font-bold text-emerald-300">
+                                +30% Adj
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div
+                                className={`text-xs sm:text-sm font-mono-tabular font-bold ${pillarStyle.valueText}`}
+                              >
+                                +{Math.round(cube.primaryValue * mult)}
+                              </div>
+                              {isSynergyActive ? (
+                                <div className="text-[8.5px] font-mono-tabular font-bold text-[#FDE047]">
+                                  +{Math.round((mult - 1) * 100)}%
+                                </div>
+                              ) : !cube.synergy ? (
+                                <div className="text-[8.5px] font-mono-tabular text-[#B8AB96]">
+                                  +25%
+                                </div>
+                              ) : null}
+                            </>
+                          )}
                         </div>
                       </div>
                     ) : (
@@ -411,7 +433,11 @@ export function PowerCubeMatrix({
                     {/* Bottom Compact Rule Text */}
                     <div className="text-[8.5px] sm:text-[9px] font-mono-tabular leading-tight truncate text-center">
                       {cube ? (
-                        isSynergyActive ? (
+                        isPrismConduit ? (
+                          <span className="text-emerald-300 font-semibold">
+                            All-4 · Limit 1
+                          </span>
+                        ) : isSynergyActive ? (
                           <span className="text-[#F5D27B] font-semibold">
                             {cube.synergy!.shortHint}
                           </span>

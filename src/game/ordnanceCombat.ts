@@ -322,6 +322,13 @@ function resetExperimentalBulletFields(slot: PlayerBullet): void {
   slot.staticChainDamageMult = 0;
   slot.brittleFatigueStacks = 0;
   slot.brittleShatterMult = 0;
+  slot.fractureDuration = 0;
+  slot.fractureBonusMult = 0;
+  slot.pierceDamageRamp = 0;
+  slot.pierceDamageRampMax = 0;
+  slot.piercesCompleted = 0;
+  slot.resonantStatusBonusMult = 0;
+  slot.isMythicGhost = false;
   slot.bounceTriggerIcd = 0;
   slot.rehitCooldownIds.length = 0;
   slot.rehitCooldownUntil.length = 0;
@@ -481,6 +488,172 @@ function dealEnemyDamage(
   world.stageDamageByCategory[category] += effective;
 }
 
+export interface EmitCastOptions {
+  damageScale?: number;
+  suppressTriggers?: boolean;
+  isGhost?: boolean;
+  singleShotOnly?: boolean;
+  skipRippleQueue?: boolean;
+}
+
+/**
+ * Ticks Mythic delayed casts (Ripple-Feed sequential twin shots & Twin-Echo ghost volleys)
+ * plus Apex Capacitor Overcharge surge timer.
+ */
+export function updateDelayedMythicCasts(
+  world: EngineWorldState,
+  dt: number,
+  onEnemyDeath?: (e: EnemyUnit) => void
+): void {
+  if (world.apexCapacitorSurgeTimer > 0) {
+    world.apexCapacitorSurgeTimer = Math.max(0, world.apexCapacitorSurgeTimer - dt);
+  }
+  if (world.delayedMythicCasts.length === 0) return;
+
+  for (let i = world.delayedMythicCasts.length - 1; i >= 0; i -= 1) {
+    const entry = world.delayedMythicCasts[i];
+    entry.delay -= dt;
+    if (entry.delay > 0) continue;
+    world.delayedMythicCasts.splice(i, 1);
+
+    const p = world.player;
+    const originX = entry.fixedOrigin
+      ? (entry.fixedX ?? p.x)
+      : p.x + Math.cos(p.aimAngle) * 20 + entry.originOffsetX;
+    const originY = entry.fixedOrigin
+      ? (entry.fixedY ?? p.y)
+      : p.y + Math.sin(p.aimAngle) * 20 + entry.originOffsetY;
+    const aimAngle = entry.fixedOrigin ? (entry.fixedAngle ?? p.aimAngle) : p.aimAngle;
+
+    emitCastNode(
+      world,
+      entry.node,
+      originX,
+      originY,
+      aimAngle,
+      entry.spreadScale,
+      -1,
+      onEnemyDeath,
+      {
+        damageScale: entry.damageScale,
+        suppressTriggers: entry.suppressTriggers,
+        isGhost: entry.isGhost,
+        singleShotOnly: entry.singleShotOnly,
+        skipRippleQueue: true,
+      }
+    );
+  }
+}
+
+/**
+ * Overbore Vent-Manifold Mythic Chassis passive:
+ * Every 10th cast vents a free 6-bolt radial slag burst around Barnaby (0.65x primary damage, non-triggering).
+ */
+export function fireOverboreVentBurst(
+  world: EngineWorldState,
+  primaryDamage: number,
+  _onEnemyDeath?: (e: EnemyUnit) => void
+): void {
+  const p = world.player;
+  const ventDamage = Math.max(4, Math.round(primaryDamage * 0.65));
+  const boltCount = 6;
+  const baseAngle = p.aimAngle + Math.PI / boltCount;
+
+  spawnBlastRing(world, p.x, p.y, 64, '#34D399', true);
+  spawnExplosionParticles(world, p.x, p.y, '#6EE7B7', 10);
+
+  for (let i = 0; i < boltCount; i += 1) {
+    const slot = acquirePlayerBullet(world);
+    if (!slot) break;
+    const ang = baseAngle + (i / boltCount) * Math.PI * 2;
+    const spd = 640;
+
+    slot.active = true;
+    resetExperimentalBulletFields(slot);
+    slot.x = p.x + Math.cos(ang) * 16;
+    slot.y = p.y + Math.sin(ang) * 16;
+    slot.originX = slot.x;
+    slot.originY = slot.y;
+    slot.vfxSeed = Math.random() * 100;
+    slot.angle = ang;
+    slot.launchAngle = ang;
+    slot.speed = spd;
+    slot.baseSpeed = spd;
+    slot.vx = Math.cos(ang) * spd;
+    slot.vy = Math.sin(ang) * spd;
+    slot.radius = 6.2;
+    slot.damage = ventDamage;
+    slot.baseDamage = ventDamage;
+    slot.pierce = 1;
+    slot.bounces = 0;
+    slot.bounceStacks = 0;
+    slot.homing = 0;
+    slot.homingMaxTurnRad = 0;
+    slot.homingTurnUsedRad = 0;
+    slot.lifetime = 0.72;
+    slot.age = 0;
+    slot.explosionRadius = 0;
+    slot.projectileType = 'mortar';
+    slot.sourceArchetype = 'mortar';
+    slot.isShrapnel = false;
+    slot.isMythicGhost = true;
+    slot.critChance = 0.14;
+    slot.critMult = 1.6;
+    slot.accelMult = 1;
+    slot.proximityRadius = 0;
+    slot.shrapnelCount = 0;
+    slot.shrapnelDamageMult = 0;
+    slot.igniteDpsMult = 0;
+    slot.igniteDuration = 0;
+    slot.burningBonusMult = 0;
+    slot.chainJumps = 0;
+    slot.chainRange = 0;
+    slot.chainFalloff = 0.7;
+    slot.loneBonusMult = 0;
+    slot.bounceDamageRamp = 0;
+    slot.bounceSpeedRamp = 0;
+    slot.maxBounceStacks = 0;
+    slot.zoneRadius = 0;
+    slot.zoneDuration = 0;
+    slot.zoneDpsMult = 0;
+    slot.zoneTriggerIcdSec = 0.45;
+    slot.returnApexSec = 0;
+    slot.returnDamageBonus = 0;
+    slot.hasReversed = false;
+    slot.mineArmDelay = 0;
+    slot.mineTriggerRadius = 0;
+    slot.mineArmed = false;
+    slot.vortexRadius = 0;
+    slot.vortexDuration = 0;
+    slot.vortexPullSpeed = 0;
+    slot.vortexDpsMult = 0;
+    slot.vortexBossBonusMult = 0;
+    slot.forkCount = 0;
+    slot.forkDamageMult = 0;
+    slot.forkDepth = 0;
+    slot.slagSplitCount = 0;
+    slot.slagDamageMult = 0;
+    slot.scorchedDuration = 0;
+    slot.scorchedBonusMult = 0;
+    slot.sunderDuration = 0;
+    slot.sunderBonusMult = 0;
+    slot.wispCount = 0;
+    slot.wispDamageMult = 0;
+    slot.armorShredMult = 0.25;
+    slot.bounceTriggersUsed = 0;
+    slot.depth = 1;
+    slot.overchargeLevel = 1;
+    slot.triggers = [];
+    slot.timerFired = false;
+    slot.pulseTimer = 0;
+    slot.pulsesFired = 0;
+    slot.expireFired = false;
+    slot.onKillProcs = 0;
+    slot.lastHitEnemyId = -1;
+    slot.hitEnemyIds.length = 0;
+  }
+}
+
 /**
  * Emits a compiled CastNode into the fixed PlayerBullet pool.
  * Implements Overcharge Compression whenever pool or per-frame spawn budget is saturated
@@ -494,7 +667,8 @@ export function emitCastNode(
   baseAngle: number,
   spreadScale: number,
   ignoreEnemyId: number,
-  onEnemyDeath?: (e: EnemyUnit) => void
+  onEnemyDeath?: (e: EnemyUnit) => void,
+  options?: EmitCastOptions
 ): void {
   if (node.depth > MAX_CHAIN_DEPTH) return;
 
@@ -506,11 +680,19 @@ export function emitCastNode(
     node.anchorDamageBonus > 0
       ? node.anchorDamageBonus * Math.max(0, Math.min(1, world.player.stillnessRatio))
       : 0;
-  const conditionalDmgMult = 1 + focusDmgAdd + anchorDmgAdd;
+  const damageScale = options?.damageScale ?? 1;
+  const conditionalDmgMult = (1 + focusDmgAdd + anchorDmgAdd) * damageScale;
   const resolvedCritChance = Math.min(
     0.92,
     node.critChance + (focusActive ? node.focusCritChanceAdd || 0 : 0)
   );
+  const apexCritMultBonus =
+    world.castPlan?.weaponMythicAspectId === 'apex_capacitor' &&
+    world.apexCapacitorSurgeTimer > 0
+      ? 0.18
+      : 0;
+  const effectiveCritMult = node.critMult + apexCritMultBonus;
+  const effectiveTriggers = options?.suppressTriggers ? [] : node.triggers;
   const refractorActive =
     world.defenseProfile.hasCathedralRefractor &&
     world.player.maxShield > 0 &&
@@ -522,7 +704,34 @@ export function emitCastNode(
   const effectiveSpreadScale =
     spreadScale * (focusActive && node.focusSpreadMult > 0 ? node.focusSpreadMult : 1);
 
-  const requested = Math.max(1, node.count);
+  let requested = options?.singleShotOnly ? 1 : Math.max(1, node.count);
+  // Ripple-Feed Twin (Mythic): fires sequential straight twin stream (0.07s stagger, zero auto-tracking)
+  if (
+    !options?.skipRippleQueue &&
+    !options?.singleShotOnly &&
+    node.rippleStaggerSec > 0 &&
+    requested >= 2 &&
+    node.pattern !== 'ring' &&
+    node.pattern !== 'wingtip' &&
+    world.delayedMythicCasts.length < 16
+  ) {
+    requested -= 1;
+    world.delayedMythicCasts.push({
+      delay: node.rippleStaggerSec,
+      node,
+      spreadScale,
+      damageScale,
+      suppressTriggers: Boolean(options?.suppressTriggers),
+      isGhost: Boolean(options?.isGhost),
+      singleShotOnly: true,
+      originOffsetX: 0,
+      originOffsetY: 0,
+      fixedOrigin: node.depth > 0,
+      fixedX: originX,
+      fixedY: originY,
+      fixedAngle: baseAngle,
+    });
+  }
   const totalSpreadRad = ((node.spreadDeg * effectiveSpreadScale) * Math.PI) / 180;
   const fanFloorScale = Math.max(0.28, Math.min(1, node.spreadMult || 1));
 
@@ -531,6 +740,9 @@ export function emitCastNode(
     const beamCount = Math.min(requested, 8);
     const compressionMult =
       requested > beamCount ? (requested / beamCount) * (1 + (world.castPlan?.overchargeBonus ?? 0.1)) : 1;
+    if (compressionMult > 1.01 && world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+      world.apexCapacitorSurgeTimer = 1.5;
+    }
     const beamBaseDmg = Math.max(
       2,
       Math.round(node.damage * conditionalDmgMult * compressionMult)
@@ -686,10 +898,17 @@ export function emitCastNode(
           hitsDone += 1;
 
           let hitDmg = prevHits > 0 ? Math.max(2, Math.round(beamBaseDmg * 0.55)) : beamBaseDmg;
+          if (node.pierceDamageRamp > 0 && hitsDone > 1) {
+            const rampBonus = Math.min(
+              node.pierceDamageRampMax,
+              (hitsDone - 1) * node.pierceDamageRamp
+            );
+            hitDmg = Math.round(hitDmg * (1 + rampBonus));
+          }
           let isCrit = false;
           if (resolvedCritChance > 0 && Math.random() < resolvedCritChance) {
             isCrit = true;
-            hitDmg = Math.round(hitDmg * node.critMult);
+            hitDmg = Math.round(hitDmg * effectiveCritMult);
             soundEngine.playCritPing();
           }
           if (node.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
@@ -697,6 +916,19 @@ export function emitCastNode(
           }
           if (e.sunderTimer > 0 && e.sunderBonus > 0) {
             hitDmg = Math.round(hitDmg * (1 + e.sunderBonus));
+          }
+          if ((e.fractureTimer ?? 0) > 0 && (e.fractureBonus ?? 0) > 0) {
+            hitDmg = Math.round(hitDmg * (1 + (e.fractureBonus ?? 0)));
+          }
+          if (
+            node.resonantStatusBonusMult > 0 &&
+            (e.igniteTimer > 0 ||
+              e.scorchedTimer > 0 ||
+              e.sunderTimer > 0 ||
+              e.armorBrokenTimer > 0 ||
+              (e.fractureTimer ?? 0) > 0)
+          ) {
+            hitDmg = Math.round(hitDmg * (1 + node.resonantStatusBonusMult));
           }
           hitDmg = applyConcussiveVulnBonus(e, hitDmg, node.concussiveVulnBonus);
           const armorBonusMult =
@@ -707,6 +939,11 @@ export function emitCastNode(
           dealEnemyDamage(world, e, hitDmg, 'beam', node.depth, 'direct', true, armorBonusMult);
           e.hitFlash = isCrit ? 0.11 : 0.08;
           spawnExplosionParticles(world, e.x, e.y, isCrit ? '#FEF08A' : '#FDE68A', isCrit ? 7 : 4);
+
+          if (node.fractureDuration > 0 && node.fractureBonusMult > 0 && e.hp > 0) {
+            e.fractureTimer = Math.max(e.fractureTimer ?? 0, node.fractureDuration);
+            e.fractureBonus = Math.max(e.fractureBonus ?? 0, node.fractureBonusMult);
+          }
 
           if (node.igniteDpsMult > 0 && node.igniteDuration > 0 && e.hp > 0) {
             const dotThermalMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.65 : 1;
@@ -743,13 +980,13 @@ export function emitCastNode(
           }
 
           if (
-            node.triggers.length > 0 &&
+            effectiveTriggers.length > 0 &&
             hitTriggersEmitted < 2 &&
             shouldFireTriggerOnEnemy(world, e)
           ) {
             const segAim = Math.atan2(sy2 - sy1, sx2 - sx1);
             let fired = false;
-            for (const trig of node.triggers) {
+            for (const trig of effectiveTriggers) {
               if (trig.event === 'onHit') {
                 fireTriggerPayload(world, trig, e.x, e.y, segAim, e.id, onEnemyDeath);
                 fired = true;
@@ -762,8 +999,8 @@ export function emitCastNode(
           }
 
           if (e.hp <= 0) {
-            if (node.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
-              for (const trig of node.triggers) {
+            if (effectiveTriggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
+              for (const trig of effectiveTriggers) {
                 if (trig.event === 'onKill') {
                   const nextT = findNearestEnemy(world, e.x, e.y, e.id);
                   const killAim = nextT
@@ -846,7 +1083,7 @@ export function emitCastNode(
       sd.radius = Math.max(54, node.explosionRadius || 82);
       sd.damage = dropDmg;
       sd.critChance = resolvedCritChance;
-      sd.critMult = node.critMult;
+      sd.critMult = effectiveCritMult;
       sd.armorShredMult = resolvedArmorShred;
       sd.concussiveVulnBonus = node.concussiveVulnBonus;
       sd.burningBonusMult = node.burningBonusMult;
@@ -858,9 +1095,12 @@ export function emitCastNode(
       sd.brittleFatigueStacks = node.brittleFatigueStacks;
       sd.brittleShatterMult = node.brittleShatterMult;
       sd.overcharged = compressionMult > 1.01;
+      if (sd.overcharged && world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+        world.apexCapacitorSurgeTimer = 1.5;
+      }
       sd.depth = node.depth;
       sd.sourceArchetype = 'siren';
-      sd.triggers = node.triggers;
+      sd.triggers = effectiveTriggers;
       sd.angle = baseAngle;
       world.stageShotsByProjectile.siren = (world.stageShotsByProjectile.siren ?? 0) + 1;
     }
@@ -876,6 +1116,9 @@ export function emitCastNode(
   if (maxEmittable <= 0) {
     // Fold full overflow damage into an existing active player bullet near origin!
     world.overchargeEvents += 1;
+    if (world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+      world.apexCapacitorSurgeTimer = 1.5;
+    }
     const foldedDamage =
       node.damage * conditionalDmgMult * requested * (1 + overchargeBonus);
     for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
@@ -895,6 +1138,9 @@ export function emitCastNode(
     : 1;
   if (compressed) {
     world.overchargeEvents += 1;
+    if (world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+      world.apexCapacitorSurgeTimer = 1.5;
+    }
   }
 
   const perpX = -Math.sin(baseAngle);
@@ -1027,7 +1273,7 @@ export function emitCastNode(
     world.stageShotsByProjectile[node.projectileType] =
       (world.stageShotsByProjectile[node.projectileType] ?? 0) + 1;
     slot.critChance = resolvedCritChance;
-    slot.critMult = node.critMult;
+    slot.critMult = effectiveCritMult;
     slot.accelMult = node.accelMult;
     slot.proximityRadius = node.proximityRadius;
     slot.shrapnelCount = node.shrapnelCount;
@@ -1102,9 +1348,18 @@ export function emitCastNode(
     slot.brittleFatigueStacks = node.brittleFatigueStacks;
     slot.brittleShatterMult = node.brittleShatterMult;
 
+    // Mythic Ordnance runtime fields
+    slot.fractureDuration = node.fractureDuration;
+    slot.fractureBonusMult = node.fractureBonusMult;
+    slot.pierceDamageRamp = node.pierceDamageRamp;
+    slot.pierceDamageRampMax = node.pierceDamageRampMax;
+    slot.piercesCompleted = 0;
+    slot.resonantStatusBonusMult = node.resonantStatusBonusMult;
+    slot.isMythicGhost = Boolean(options?.isGhost);
+
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
-    slot.triggers = node.triggers;
+    slot.triggers = effectiveTriggers;
     slot.timerFired = false;
     slot.pulseTimer = 0;
     slot.pulsesFired = 0;
@@ -2136,6 +2391,15 @@ function applyBulletHit(
     soundEngine.playCritPing();
   }
 
+  // 1b. Skewer Lance Tip (Mythic): +14% damage per enemy already pierced (cap +42%)
+  if (!b.isShrapnel && b.pierceDamageRamp > 0 && b.piercesCompleted > 0) {
+    const rampBonus = Math.min(
+      b.pierceDamageRampMax,
+      b.piercesCompleted * b.pierceDamageRamp
+    );
+    hitDamage = Math.round(hitDamage * (1 + rampBonus));
+  }
+
   // 2. Thermal / Incendiary bonus against already-Burning or Scorched targets
   let flaredUp = false;
   if (!b.isShrapnel && b.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
@@ -2143,9 +2407,23 @@ function applyBulletHit(
     hitDamage = Math.round(hitDamage * (1 + b.burningBonusMult));
   }
 
-  // 2b. Universal Sunder vulnerability (applied by Soul-Shard Lance) & Concussive Rivet punish
+  // 2b. Universal Sunder vulnerability, Mythic Anvil-Breaker Fracture, Resonant Relay & Concussive Rivet punish
   if (e.sunderTimer > 0 && e.sunderBonus > 0) {
     hitDamage = Math.round(hitDamage * (1 + e.sunderBonus));
+  }
+  if ((e.fractureTimer ?? 0) > 0 && (e.fractureBonus ?? 0) > 0) {
+    hitDamage = Math.round(hitDamage * (1 + (e.fractureBonus ?? 0)));
+  }
+  if (
+    !b.isShrapnel &&
+    b.resonantStatusBonusMult > 0 &&
+    (e.igniteTimer > 0 ||
+      e.scorchedTimer > 0 ||
+      e.sunderTimer > 0 ||
+      e.armorBrokenTimer > 0 ||
+      (e.fractureTimer ?? 0) > 0)
+  ) {
+    hitDamage = Math.round(hitDamage * (1 + b.resonantStatusBonusMult));
   }
   if (!b.isShrapnel && b.concussiveVulnBonus > 0) {
     hitDamage = applyConcussiveVulnBonus(e, hitDamage, b.concussiveVulnBonus);
@@ -2232,6 +2510,10 @@ function applyBulletHit(
   if (!b.isShrapnel && b.sunderDuration > 0 && b.sunderBonusMult > 0 && e.hp > 0) {
     e.sunderTimer = Math.max(e.sunderTimer, b.sunderDuration);
     e.sunderBonus = Math.max(e.sunderBonus, b.sunderBonusMult);
+  }
+  if (!b.isShrapnel && b.fractureDuration > 0 && b.fractureBonusMult > 0 && e.hp > 0) {
+    e.fractureTimer = Math.max(e.fractureTimer ?? 0, b.fractureDuration);
+    e.fractureBonus = Math.max(e.fractureBonus ?? 0, b.fractureBonusMult);
   }
 
   const handleBulletKill = (victim: EnemyUnit): void => {
@@ -3095,6 +3377,7 @@ export function updatePlayerBullets(
           applyBulletHit(world, b, e, onEnemyDeath);
           if (b.pierce > 0) {
             b.pierce -= 1;
+            b.piercesCompleted += 1;
             b.homingTurnUsedRad = 0;
           } else {
             consumed = true;
@@ -3116,6 +3399,7 @@ export function updatePlayerBullets(
           applyBulletHit(world, b, e, onEnemyDeath);
           if (b.pierce > 0) {
             b.pierce -= 1;
+            b.piercesCompleted += 1;
           } else {
             consumed = true;
             break;
@@ -3151,6 +3435,7 @@ export function updatePlayerBullets(
             continue;
           } else if (b.pierce > 0 && b.mineTriggerRadius <= 0) {
             b.pierce -= 1;
+            b.piercesCompleted += 1;
             b.homingTurnUsedRad = 0;
           } else if (!b.isShrapnel && b.drillDuration > 0 && !b.drillLatched && e.hp > 0) {
             // Rivet-Drill: latch into enemy hull up to maxStacks (3), else instant DRILL POP!
@@ -3584,9 +3869,10 @@ export function updateFireZonesAndStatus(
     const e = world.enemies[i];
     if (e.hp <= 0) continue;
 
-    // 0. Scorched fire-vulnerability, Sunder universal-vulnerability, & retaliation cooldown decay
+    // 0. Scorched fire-vulnerability, Sunder universal-vulnerability, Mythic Fracture & retaliation cooldown decay
     const scorchedMult = e.scorchedTimer > 0 ? 1 + e.scorchedBonus : 1;
     const sunderMult = e.sunderTimer > 0 ? 1 + e.sunderBonus : 1;
+    const fractureMult = (e.fractureTimer ?? 0) > 0 ? 1 + (e.fractureBonus ?? 0) : 1;
     if ((e.retaliationCooldown ?? 0) > 0) {
       e.retaliationCooldown = Math.max(0, (e.retaliationCooldown ?? 0) - dt);
     }
@@ -3615,6 +3901,12 @@ export function updateFireZonesAndStatus(
         e.sunderBonus = 0;
       }
     }
+    if ((e.fractureTimer ?? 0) > 0) {
+      e.fractureTimer = Math.max(0, (e.fractureTimer ?? 0) - dt);
+      if (e.fractureTimer <= 0) {
+        e.fractureBonus = 0;
+      }
+    }
     if (e.armorBrokenTimer > 0) {
       e.armorBrokenTimer = Math.max(0, e.armorBrokenTimer - dt);
     }
@@ -3626,7 +3918,7 @@ export function updateFireZonesAndStatus(
       }
     }
 
-    // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched & Sunder!)
+    // 1. Incendiary Flare target-sticking Ignite ticks (amplified by Scorched, Sunder & Fracture!)
     if (e.igniteTimer > 0) {
       e.igniteTimer = Math.max(0, e.igniteTimer - dt);
       e.igniteTickAccum += dt;
@@ -3647,7 +3939,7 @@ export function updateFireZonesAndStatus(
         e.igniteTickAccum -= NAPALM_TICK_INTERVAL;
         const burnDmg = Math.max(
           1,
-          Math.round(e.igniteDps * scorchedMult * sunderMult * NAPALM_TICK_INTERVAL)
+          Math.round(e.igniteDps * scorchedMult * sunderMult * fractureMult * NAPALM_TICK_INTERVAL)
         );
         dealEnemyDamage(world, e, burnDmg, 'flare', 0, 'dotZone', false);
         e.hitFlash = Math.max(e.hitFlash, 0.035);
@@ -3708,7 +4000,8 @@ export function updateFireZonesAndStatus(
           const effectiveDps =
             Math.min(top1 * NAPALM_OVERLAP_CAP, top1 + top2 * 0.3 + top3 * 0.15) *
             scorchedMult *
-            sunderMult;
+            sunderMult *
+            fractureMult;
           const zoneDmg = Math.max(1, Math.round(effectiveDps * NAPALM_TICK_INTERVAL));
           dealEnemyDamage(world, e, zoneDmg, 'napalm', 0, 'dotZone', false);
           e.hitFlash = Math.max(e.hitFlash, 0.035);

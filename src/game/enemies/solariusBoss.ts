@@ -1,6 +1,6 @@
 import { soundEngine } from '../audio';
 import { getScaledEnemyAttack } from '../defenseCompiler';
-import { spawnPhysicalLoot, spawnSolarSealDrop } from '../engine/lootSystem';
+import { spawnMythicChaseLoot, spawnPhysicalLoot, spawnSolarSealDrop } from '../engine/lootSystem';
 import {
   clearEnemyBulletsNear,
   ENEMY_BULLET_RADII,
@@ -443,6 +443,29 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
         'ace',
         0.35 + crownMeta.wardenBoost
       );
+    }
+
+    // 4. Experimental Mythic Chase Drops (strictly gated on experimentalMythics && Crown IV–V Solarius)
+    if (world.experimentalMythics && crown >= 4) {
+      const prismChance = crown >= 5 ? 0.09 : 0.05;
+      if (Math.random() < prismChance) {
+        spawnMythicChaseLoot(
+          world,
+          Math.max(110, Math.min(WORLD_W - 110, e.x - 46)),
+          Math.max(100, Math.min(WORLD_H - 165, e.y - 10)),
+          'cube',
+          areaLevel
+        );
+      }
+      if (crown >= 5 && Math.random() < 0.045) {
+        spawnMythicChaseLoot(
+          world,
+          Math.max(110, Math.min(WORLD_W - 110, e.x + 46)),
+          Math.max(100, Math.min(WORLD_H - 165, e.y - 10)),
+          'weapon',
+          areaLevel
+        );
+      }
     }
 
     world.bossLootWindowSec = 6.2;

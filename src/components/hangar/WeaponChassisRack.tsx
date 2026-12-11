@@ -1,6 +1,7 @@
 import { Eye, Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
+import { MYTHIC_WEAPON_ASPECTS } from '../../game/catalog';
 import { validateOrbOnWeapon } from '../../game/craftOrbs';
 import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
@@ -323,6 +324,17 @@ export function WeaponChassisRack({
                           · {wpn.specialtySummary}
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {wpn.mythicAspectId && MYTHIC_WEAPON_ASPECTS[wpn.mythicAspectId] && (
+                    <div className="pt-1 border-t border-emerald-400/35 text-[10.5px] leading-snug">
+                      <span className="font-semibold text-emerald-300">
+                        Mythic · {MYTHIC_WEAPON_ASPECTS[wpn.mythicAspectId].name}
+                      </span>
+                      <span className="text-[#D4F0E5] ml-1.5">
+                        · {MYTHIC_WEAPON_ASPECTS[wpn.mythicAspectId].aspectSummary}
+                      </span>
                     </div>
                   )}
 

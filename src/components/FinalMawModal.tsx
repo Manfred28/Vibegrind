@@ -521,16 +521,12 @@ export function FinalMawModal({
                     <h3 className="font-display text-base font-bold text-[#FAF2E2]">
                       {compiledBonuses.eternalLightGateReady || eternalLightUnlocked
                         ? 'Twin Endgame · The Eternal Light Open'
-                        : mawProgress.eternalLightBreached
-                          ? 'Forge the Celestial Compass'
-                          : 'Pierce the Trench Floor'}
+                        : 'Pierce the Trench Floor'}
                     </h3>
                     <p className="text-xs text-[#C2D1E0] leading-relaxed">
                       {compiledBonuses.eternalLightGateReady || eternalLightUnlocked
-                        ? 'Your Celestial Compass holds the Void Inversion open (+12% damage vs Maw Bosses). Ascend the 10-Stage Radiant Spire (Solar Crowns I–V) to claim Keystone Relics and Solar Seals, then return to push deeper Maw floors.'
-                        : mawProgress.eternalLightBreached
-                          ? 'Depth M-10 cracked the bottom of the Maw into blinding radiance. Purchase the Celestial Compass in the Abyssal Descent track to gain +12% vs Maw Bosses and open The Eternal Light.'
-                          : `Defeat Charybdis at Depth M-${MAW_VOID_INVERSION_DEPTH} to trigger the Void Inversion event and unlock the Celestial Compass leading into The Eternal Light.`}
+                        ? 'Depth M-10 split the Maw floor straight into celestial radiance — no key or currency required. Ascend the 10-Stage Radiant Spire (Solar Crowns I–V) to challenge Solarius for Keystone Relics and Solar Seals, then return to push deeper Maw floors.'
+                        : `Defeat Charybdis at Depth M-${MAW_VOID_INVERSION_DEPTH} to trigger the Void Inversion event and open The Eternal Light directly — zero key or currency cost.`}
                     </p>
                     {(compiledBonuses.eternalLightGateReady || eternalLightUnlocked) &&
                       onEnterEternalLight && (

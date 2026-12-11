@@ -4,6 +4,7 @@ import type { EnemyBulletStyle } from './sprites';
 import type {
   BountyContract,
   BountyRunScaling,
+  CastNode,
   CastPlan,
   CompiledDefenseProfile,
   CompiledMawBonuses,
@@ -292,6 +293,14 @@ export interface PlayerBullet {
   staticChainDamageMult: number;
   brittleFatigueStacks: number;
   brittleShatterMult: number;
+  // Mythic Ordnance runtime fields
+  fractureDuration: number;
+  fractureBonusMult: number;
+  pierceDamageRamp: number;
+  pierceDamageRampMax: number;
+  piercesCompleted: number;
+  resonantStatusBonusMult: number;
+  isMythicGhost: boolean;
   depth: number;
   overchargeLevel: number;
   triggers: TriggerBinding[];
@@ -306,6 +315,22 @@ export interface PlayerBullet {
   bounceTriggerIcd: number;
   rehitCooldownIds: number[];
   rehitCooldownUntil: number[];
+}
+
+export interface DelayedMythicCast {
+  delay: number;
+  node: CastNode;
+  spreadScale: number;
+  damageScale: number;
+  suppressTriggers: boolean;
+  isGhost: boolean;
+  singleShotOnly: boolean;
+  originOffsetX: number;
+  originOffsetY: number;
+  fixedOrigin?: boolean;
+  fixedX?: number;
+  fixedY?: number;
+  fixedAngle?: number;
 }
 
 export interface EvictedZoneExpirePayload {
@@ -921,6 +946,9 @@ export interface EnemyUnit {
   solariusCrown?: EternalLightCrown;
   solariusAspect?: 1 | 2;
   solariusPendulumDir?: 1 | -1;
+  /** Anvil-Breaker Mythic Fracture debuff (non-stacking +dmg taken). */
+  fractureTimer?: number;
+  fractureBonus?: number;
 }
 
 export interface VolatileBlastHazard {
@@ -1314,6 +1342,12 @@ export interface EngineWorldState {
   lightPriorHighestCrown: EternalLightCrown;
   lightSolariusAspect?: 1 | 2;
 
+  // Experimental Mythics runtime state
+  experimentalMythics: boolean;
+  mythicVolleyCounter: number;
+  apexCapacitorSurgeTimer: number;
+  delayedMythicCasts: DelayedMythicCast[];
+
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
   playerProjectileOpacity: number;
@@ -1444,6 +1478,13 @@ export function createInitialWorldState(): EngineWorldState {
       staticChainDamageMult: 0,
       brittleFatigueStacks: 0,
       brittleShatterMult: 0,
+      fractureDuration: 0,
+      fractureBonusMult: 0,
+      pierceDamageRamp: 0,
+      pierceDamageRampMax: 0,
+      piercesCompleted: 0,
+      resonantStatusBonusMult: 0,
+      isMythicGhost: false,
       depth: 0,
       overchargeLevel: 0,
       triggers: [],
@@ -1855,6 +1896,10 @@ export function createInitialWorldState(): EngineWorldState {
     lightFirstClearForStage: false,
     lightPriorHighestCrown: 1,
     lightSolariusAspect: undefined,
+    experimentalMythics: false,
+    mythicVolleyCounter: 0,
+    apexCapacitorSurgeTimer: 0,
+    delayedMythicCasts: [],
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
@@ -1900,6 +1945,9 @@ export function clearWorldPools(world: EngineWorldState): void {
   world.activeMineCount = 0;
   world.chaffClearsThisSec = 0;
   world.chaffClearWindowTimer = 0;
+  world.mythicVolleyCounter = 0;
+  world.apexCapacitorSurgeTimer = 0;
+  world.delayedMythicCasts.length = 0;
 }
 
 export function initWorldClouds(world: EngineWorldState): void {

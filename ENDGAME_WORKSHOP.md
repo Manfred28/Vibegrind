@@ -25,7 +25,7 @@
 ## 2. Candidate Endgame Activities
 
 ### Idea 1 — The Grand Armada Gauntlet *(Pinnacle Boss Rush)*
-- **Core Loop**: A token-gated, zero-filler multi-boss ladder reusing the Direct Boss Sandbox engine infrastructure (e.g., 4 T2 Act Bosses → Arch-Baroness Nyx Form V → Leviathan-Cat Charybdis → Arch-Seraph Solarius).
+- **Core Loop**: A free-entry, zero-filler multi-boss ladder (no drop/currency key gate) reusing the Direct Boss Sandbox engine infrastructure (e.g., 4 T2 Act Bosses → Arch-Baroness Nyx Form V → Leviathan-Cat Charybdis → Arch-Seraph Solarius).
 - **Distinct Skill & Build Test**: Tests **sustained single-target DPS + long-fight defensive endurance** across radically different dodge grammars (sweep beams, silk looms, notched ring-gates, prism pylons) without Hangar swaps mid-run.
 - **Risk/Reward Twist — Inter-Boss Field Refits**: Between kills, Barnaby recovers only partial Hull/ES (e.g., `35%` Hull) and chooses **1 of 3 Field Refits** carrying explicit trade-offs:
   - *Overbore Rifling*: `+22%` Weapon Damage, but next boss fires `+12%` faster.
@@ -60,10 +60,10 @@
 
 ---
 
-### Idea 4 — Eclipse & Dawn Convergence *(Cross-Pillar Pinnacle Keys)*
-- **Core Loop**: Unlocked after clearing both **The Final Maw `M-15`** and **The Eternal Light `Crown III`**. Pilots craft a single-use **Convergence Key** in the Forge by spending **both Abyssal Shards + Solar Seals**, opening a bespoke remixed **Convergence Arena**.
+### Idea 4 — Eclipse & Dawn Convergence *(Cross-Pillar Pinnacle Encounter)*
+- **Core Loop**: Unlocked directly after clearing both **The Final Maw `M-15`** and **The Eternal Light `Crown III`** — zero drop, key, or currency gate to enter the Convergence Arena.
 - **Distinct Skill & Build Test**: Tests true **end-to-end mastery** of both Twin Endgame pillars inside hybrid hazard choreography — e.g., **Charybdis Lantern Notched Ring-Gates** overlapping with **Solarius Prism Relay Pylons**, or a two-stage **Eclipse & Dawn Apex Duo** encounter.
-- **Risk/Reward Twist — Dual-Pillar Key Modifiers**: Spending extra Shards/Seals when forging the Key optionally imbues it with **Apex Resonance** (`+25%` Boss HP & tighter safe gaps for guaranteed Pinnacle chase rewards).
+- **Risk/Reward Twist — Optional Apex Resonance Modifiers**: Pilots can optionally toggle **Apex Resonance** (`+25%` Boss HP & tighter safe gaps) for elevated Pinnacle chase rewards without gating boss access behind drops or currency.
 - **Reward Niche**: Unifying late-game sink for maxed Abyssal Shards + Solar Seals, awarding **Chassis Infusion Cores**, **Keystone Relic Perfection Seals** (re-rolling/upgrading both Imprint slots), and exclusive **Mechanical Legendary (`mythic`)** drops.
 - **Extension Seams**: Reuses Maw Refit + Eternal Light Forge UI, `hazardsSystem.ts` notched rings + prism relays, and `bossAudit` safe-spot verification.
 - **Guardrails**: Hybrid hazard timings must be strictly phase-staggered so a Prism Relay beam never seals the only breach notch of a Lantern Ring-Gate (`boss-audit` zero-unavoidable-overlap check).

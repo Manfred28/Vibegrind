@@ -6,6 +6,7 @@ import {
   CompiledMawBonuses,
   ModuleItem,
   MulticastPattern,
+  MythicModuleAspectId,
   SlotCalibrationLag,
   SlotModifierSaturation,
   TriggerBinding,
@@ -92,6 +93,12 @@ interface PendingModifiers {
   pattern: MulticastPattern;
   wingtipSpanPx: number;
   wingtipConvergeDeg: number;
+  fractureDuration: number;
+  fractureBonusMult: number;
+  rippleStaggerSec: number;
+  pierceDamageRamp: number;
+  pierceDamageRampMax: number;
+  mythicAspects: MythicModuleAspectId[];
   slotIndices: number[];
 }
 
@@ -145,6 +152,12 @@ function createEmptyModifiers(): PendingModifiers {
     pattern: 'single',
     wingtipSpanPx: 0,
     wingtipConvergeDeg: 0,
+    fractureDuration: 0,
+    fractureBonusMult: 0,
+    rippleStaggerSec: 0,
+    pierceDamageRamp: 0,
+    pierceDamageRampMax: 0,
+    mythicAspects: [],
     slotIndices: [],
   };
 }
@@ -421,6 +434,25 @@ function applyModifierToEnvelope(
       env.pattern = item.castPattern ?? 'fan';
     }
   }
+
+  // Mythic Ordnance Aspect propagation (Unique-Per-Mythic enforced in compileCastPlan)
+  if (item.fractureDuration && item.fractureDuration > 0 && item.fractureBonusMult) {
+    env.fractureDuration = Math.max(env.fractureDuration, item.fractureDuration);
+    env.fractureBonusMult = Math.max(env.fractureBonusMult, item.fractureBonusMult);
+  }
+  if (item.rippleStaggerSec && item.rippleStaggerSec > 0) {
+    env.rippleStaggerSec = Math.max(env.rippleStaggerSec, item.rippleStaggerSec);
+  }
+  if (item.pierceDamageRamp && item.pierceDamageRamp > 0) {
+    env.pierceDamageRamp = Math.max(env.pierceDamageRamp, item.pierceDamageRamp);
+    env.pierceDamageRampMax = Math.max(
+      env.pierceDamageRampMax,
+      item.pierceDamageRampMax ?? 0.42
+    );
+  }
+  if (item.mythicAspectId && !env.mythicAspects.includes(item.mythicAspectId)) {
+    env.mythicAspects.push(item.mythicAspectId);
+  }
 }
 
 function compileEnvelopeForProjectile(
@@ -544,7 +576,8 @@ function buildNodeFromProjectile(
   inheritedDamageMult: number,
   bonusPierceFromTrigger = 0,
   mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile
+  defenseProfile?: CompiledDefenseProfile,
+  resonantStatusBonusFromTrigger = 0
 ): CastNode {
   const baseDamage = proj.baseDamage ?? 14;
   const baseSpeed = proj.baseSpeed ?? 640;
@@ -832,6 +865,13 @@ function buildNodeFromProjectile(
         : 'single',
     wingtipSpanPx: env.wingtipSpanPx,
     wingtipConvergeDeg: env.wingtipConvergeDeg,
+    fractureDuration: env.fractureDuration,
+    fractureBonusMult: Number(env.fractureBonusMult.toFixed(4)),
+    rippleStaggerSec: env.rippleStaggerSec,
+    pierceDamageRamp: Number(env.pierceDamageRamp.toFixed(4)),
+    pierceDamageRampMax: Number(env.pierceDamageRampMax.toFixed(4)),
+    resonantStatusBonusMult: Number(resonantStatusBonusFromTrigger.toFixed(4)),
+    mythicAspects: env.mythicAspects.length > 0 ? [...env.mythicAspects] : undefined,
     slotIndices: [...env.slotIndices, slotIndex],
     depth,
     castInterval,
@@ -940,6 +980,12 @@ function buildEmptyWeaponFallbackPrimer(
     pattern: 'single',
     wingtipSpanPx: 0,
     wingtipConvergeDeg: 0,
+    fractureDuration: 0,
+    fractureBonusMult: 0,
+    rippleStaggerSec: 0,
+    pierceDamageRamp: 0,
+    pierceDamageRampMax: 0,
+    resonantStatusBonusMult: 0,
     slotIndices: [],
     depth: 0,
     castInterval: Math.max(0.08, Number((0.18 / cadenceMult).toFixed(3))),
@@ -1041,7 +1087,7 @@ function attachTrailingTriggerIfPresent(
     weapon,
     childDepth,
     childInheritedMult,
-    trigEntry.module.pierceAdd ?? 0,
+    (trigEntry.module.pierceAdd ?? 0) + (trigEntry.module.resonantPayloadPierceAdd ?? 0),
     interveningMods,
     slotDepths,
     slotBlockIndex,
@@ -1051,7 +1097,8 @@ function attachTrailingTriggerIfPresent(
     blockIdx,
     warnings,
     mawBonuses,
-    defenseProfile
+    defenseProfile,
+    trigEntry.module.resonantStatusBonusMult ?? 0
   );
 
   if (nested.payload) {
@@ -1071,6 +1118,7 @@ function attachTrailingTriggerIfPresent(
       pulseIntervalSec: trigEntry.module.pulseIntervalSec,
       zonePulseIntervalSec: trigEntry.module.zonePulseIntervalSec,
       maxPulses: resolvedMaxPulses,
+      resonantStatusBonusMult: trigEntry.module.resonantStatusBonusMult,
       slotIndex: trigEntry.slotIndex,
       triggerName: trigEntry.module.name,
       payload: nested.payload,
@@ -1123,7 +1171,8 @@ function parseTriggerPayload(
   blockIdx: number,
   warnings: string[],
   mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile
+  defenseProfile?: CompiledDefenseProfile,
+  resonantStatusBonusFromTrigger = 0
 ): { payload: CastNode | null; nextIdx: number } {
   if (depth > MAX_CHAIN_DEPTH) {
     for (const m of forwardedMods) {
@@ -1206,7 +1255,8 @@ function parseTriggerPayload(
         inheritedDamageMult,
         bonusPierceFromTrigger,
         mawBonuses,
-        defenseProfile
+        defenseProfile,
+        resonantStatusBonusFromTrigger
       );
       cursor = nextCursor;
 
@@ -1323,6 +1373,12 @@ function formatNodeTree(node: CastNode): string {
   if (node.concussiveVulnBonus > 0) tags.push(`Break +${Math.round(node.concussiveVulnBonus * 100)}%`);
   if (node.staticChainJumps > 0) tags.push(`Static ×${node.staticChainJumps}`);
   if (node.brittleFatigueStacks > 0) tags.push('Brittle');
+  if (node.fractureDuration > 0) tags.push(`Fracture +${Math.round(node.fractureBonusMult * 100)}%`);
+  if (node.rippleStaggerSec > 0) tags.push('Ripple');
+  if (node.pierceDamageRamp > 0) tags.push(`Skewer +${Math.round(node.pierceDamageRamp * 100)}%/P`);
+  if (node.resonantStatusBonusMult > 0) {
+    tags.push(`Resonant +${Math.round(node.resonantStatusBonusMult * 100)}%`);
+  }
   if (node.spreadMult < 0.85) tags.push('Choked');
   if (node.homing > 0) tags.push('Homing');
   if (node.pierce > 0) tags.push(`+${node.pierce}P`);
@@ -1372,12 +1428,41 @@ export function compileCastPlan(
   defenseProfile?: CompiledDefenseProfile
 ): CastPlan {
   const ordered: IndexedModule[] = [];
+  const seenMythicAspects = new Set<MythicModuleAspectId>();
+  const duplicateMythicSlots: Record<number, boolean> = {};
+  const warnings: string[] = [];
 
   for (let i = 0; i < weapon.totalSlots; i += 1) {
     const mod = weapon.lockedSlots[i] ?? openSlots[i] ?? null;
-    if (mod) {
-      ordered.push({ slotIndex: i, module: mod });
+    if (!mod) continue;
+    if (mod.mythicAspectId) {
+      if (seenMythicAspects.has(mod.mythicAspectId)) {
+        duplicateMythicSlots[i] = true;
+        warnings.push(
+          `Duplicate Mythic (${mod.name}) at Slot ${i + 1} suppressed — Limit 1 of each Mythic Aspect per weapon.`
+        );
+        // Strip duplicate Mythic twist fields so same-Mythic stacking is impossible even if forced in save data
+        const stripped: ModuleItem = {
+          ...mod,
+          mythicAspectId: undefined,
+          fractureDuration: undefined,
+          fractureBonusMult: undefined,
+          rippleStaggerSec: undefined,
+          pierceDamageRamp: undefined,
+          pierceDamageRampMax: undefined,
+          resonantStatusBonusMult: undefined,
+          resonantPayloadPierceAdd: undefined,
+          armorShredMult:
+            mod.mythicAspectId === 'anvil_breaker' && mod.armorShredMult
+              ? Math.max(0, Number((mod.armorShredMult - 0.4).toFixed(4)))
+              : mod.armorShredMult,
+        };
+        ordered.push({ slotIndex: i, module: stripped });
+        continue;
+      }
+      seenMythicAspects.add(mod.mythicAspectId);
     }
+    ordered.push({ slotIndex: i, module: mod });
   }
 
   const slotDepths: Record<number, number> = {};
@@ -1386,7 +1471,6 @@ export function compileCastPlan(
   const slotCalibrationLag: Record<number, SlotCalibrationLag> = {};
   const slotModifierSaturation: Record<number, SlotModifierSaturation> = {};
   const blocks: CastNode[] = [];
-  const warnings: string[] = [];
   const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
   const calibrationGraceAdd = mawBonuses?.calibrationGraceAdd ?? 0;
 
@@ -1551,6 +1635,7 @@ export function compileCastPlan(
   return {
     weaponId: weapon.id,
     weaponName: weapon.name,
+    weaponMythicAspectId: weapon.mythicAspectId,
     fireInterval,
     cycleResetDelay,
     totalCycleDuration,
@@ -1565,6 +1650,8 @@ export function compileCastPlan(
     slotDepths,
     slotBlockIndex,
     unusedSlots,
+    duplicateMythicSlots:
+      Object.keys(duplicateMythicSlots).length > 0 ? duplicateMythicSlots : undefined,
     slotCalibrationLag,
     slotModifierSaturation,
     summaryLines,

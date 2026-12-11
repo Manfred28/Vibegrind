@@ -110,7 +110,7 @@ export const MAW_TRACK_META: Record<
   hunt: {
     id: 'hunt',
     label: 'Hunt & Spoils',
-    subtitle: 'Bounty Chassis Dispatch, Barons & Orbs',
+    subtitle: 'Bounty Overclock, Chassis Dispatch, Barons & Orbs',
     accentHex: '#C084FC',
   },
   descent: {
@@ -374,6 +374,23 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     description: '+3% Sky Warden luck & +6% Craft Orb drop chance per rank.',
     formatRankEffect: (r) => `+${r * 3}% Warden · +${r * 6}% Orbs`,
   },
+  bounty_escalation: {
+    id: 'bounty_escalation',
+    track: 'hunt',
+    name: 'Abyssal Warrant Overclock',
+    kind: 'stat',
+    maxRank: 10,
+    requiredDepth: 5,
+    baseCost: 160,
+    costGrowth: 2.1,
+    shortTag: 'Bounty Lv/Rarity',
+    description:
+      'Escalates Endless Dark Bounty item iLvl (+5/rank up to Lv 140) & item rarity luck (+4% Sky Warden/rank, excludes Craft Orbs); scales Bounty enemy level to match.',
+    formatRankEffect: (r) =>
+      r <= 0
+        ? 'Standard Bounties (up to Lv 96)'
+        : `Up to Lv ${Math.min(140, 90 + r * 5)} · +${r * 4}% Item Rarity`,
+  },
 
   // ================= TRACK IV: ABYSSAL DESCENT =================
   drop_winch: {
@@ -401,10 +418,10 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     requiredDepth: MAW_VOID_INVERSION_DEPTH,
     baseCost: 520,
     costGrowth: 1,
-    shortTag: 'Eternal Light',
-    description: '+12% damage vs Maw Bosses and primes the Void Inversion gate into The Eternal Light.',
+    shortTag: '+12% Maw Boss',
+    description: '+12% damage vs Maw Bosses (Charybdis). Optional Refit — Eternal Light opens directly upon clearing M-10.',
     formatRankEffect: (r) =>
-      r >= 1 ? '+12% Maw Boss Dmg · Gate Primed' : 'Clear M-10 to unlock',
+      r >= 1 ? '+12% Maw Boss Dmg' : 'Clear M-10 to unlock',
   },
   abyssal_harvester: {
     id: 'abyssal_harvester',
@@ -516,6 +533,10 @@ export function getMawUpgradeRequiredDepthForNextRank(
   if (id === 'drop_winch') {
     const targetStart = (Math.max(0, currentRank) + 1) * 5;
     return targetStart + 5;
+  }
+  if (id === 'bounty_escalation') {
+    // Rank 1 requires M-5, Rank 2 M-10, ..., Rank 10 M-50 (matches target Bounty area level!)
+    return (Math.max(0, currentRank) + 1) * 5;
   }
   return MAW_UPGRADE_SPECS[id].requiredDepth;
 }
@@ -651,6 +672,10 @@ export const ZERO_MAW_BONUSES: CompiledMawBonuses = {
   wardenLuckAdd: 0,
   orbLuckMult: 1,
   bountySpecializedChassisUnlocked: false,
+  bountyEscalationRank: 0,
+  bountyIlvlBonus: 0,
+  bountyRarityLuckAdd: 0,
+  bountyEnemyLevelBonus: 0,
   dropWinchRank: 0,
   maxPurchasedStartDepth: 1,
   shardYieldMult: 1,
@@ -676,6 +701,7 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
   const dropWinchRank = r('drop_winch');
   const warrantRank = r('warrant_cartography');
   const compassRank = r('celestial_compass');
+  const bountyEscalationRank = r('bounty_escalation');
 
   return {
     targetGridRows: has4x4 ? 4 : 3,
@@ -698,12 +724,16 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
     wardenLuckAdd: Number((r('wardens_eye') * 0.03).toFixed(3)),
     orbLuckMult: Number((1 + r('wardens_eye') * 0.06).toFixed(3)),
     bountySpecializedChassisUnlocked: r('bounty_blueprint_dispatch') >= 1,
+    bountyEscalationRank,
+    bountyIlvlBonus: bountyEscalationRank * 5,
+    bountyRarityLuckAdd: Number((bountyEscalationRank * 0.04).toFixed(3)),
+    bountyEnemyLevelBonus: bountyEscalationRank * 4,
     dropWinchRank,
     maxPurchasedStartDepth: dropWinchRank > 0 ? dropWinchRank * 5 : 1,
     shardYieldMult: Number((1 + r('abyssal_harvester') * 0.15).toFixed(3)),
     maxTauntTier: Math.min(3, r('maw_taunt_resonance')) as 0 | 1 | 2 | 3,
     mawBossDamageMult: compassRank >= 1 ? 1.12 : 1,
-    eternalLightGateReady: Boolean(maw.eternalLightBreached && compassRank >= 1),
+    eternalLightGateReady: Boolean(maw.eternalLightBreached),
   };
 }
 
