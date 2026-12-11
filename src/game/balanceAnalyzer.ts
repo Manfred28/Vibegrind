@@ -546,16 +546,18 @@ function evaluateNodeSingleTarget(
         const effectiveFlight =
           node.projectileType === 'orbital'
             ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count)))
-            : node.drillDuration > 0
-              ? Math.min(node.lifetime, node.drillDuration + 0.35)
-              : node.returnApexSec > 0 || node.bounces > 0
-                ? node.lifetime * 0.82
-                : node.mineTriggerRadius > 0
-                  ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                  : Math.min(
-                      node.lifetime,
-                      (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                    );
+            : node.projectileType === 'chaff'
+              ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
+              : node.drillDuration > 0
+                ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                : node.returnApexSec > 0 || node.bounces > 0
+                  ? node.lifetime * 0.82
+                  : node.mineTriggerRadius > 0
+                    ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                    : Math.min(
+                        node.lifetime,
+                        (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                      );
         expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
       }
       const align =
@@ -967,16 +969,18 @@ function evaluateNodeSwarm(
                       node.lifetime,
                       (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count))
                     )
-                  : node.drillDuration > 0
-                    ? Math.min(node.lifetime, node.drillDuration + 0.35)
-                    : node.returnApexSec > 0 || node.bounces > 0
-                      ? node.lifetime * 0.85
-                      : node.mineTriggerRadius > 0
-                        ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                        : Math.min(
-                            node.lifetime,
-                            (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                          )) / Math.max(0.2, pulseInterval)
+                  : node.projectileType === 'chaff'
+                    ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
+                    : node.drillDuration > 0
+                      ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                      : node.returnApexSec > 0 || node.bounces > 0
+                        ? node.lifetime * 0.85
+                        : node.mineTriggerRadius > 0
+                          ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                          : Math.min(
+                              node.lifetime,
+                              (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                            )) / Math.max(0.2, pulseInterval)
               )
             );
       procCount = node.count * expectedPulses;

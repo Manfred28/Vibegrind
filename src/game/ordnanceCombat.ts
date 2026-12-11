@@ -1017,14 +1017,22 @@ export function emitCastNode(
         }
       }
 
-      // Fire On-Expire at beam endpoint
+      // Fire On-Expire at beam endpoint & Pulse Relay (onTimer) once at beam midpoint
       if (node.triggers.length > 0 && ptsX.length >= 2) {
         const endX = ptsX[ptsX.length - 1];
         const endY = ptsY[ptsY.length - 1];
         const endAim = Math.atan2(dy, dx);
+        const midX = (ptsX[0] + ptsX[1]) * 0.5;
+        const midY = (ptsY[0] + ptsY[1]) * 0.5;
+        const midTarget = findNearestEnemy(world, midX, midY, -1);
+        const midAim = midTarget
+          ? Math.atan2(midTarget.y - midY, midTarget.x - midX)
+          : Math.atan2(ptsY[1] - ptsY[0], ptsX[1] - ptsX[0]);
         for (const trig of node.triggers) {
           if (trig.event === 'onExpire') {
             fireTriggerPayload(world, trig, endX, endY, endAim, -1, onEnemyDeath);
+          } else if (trig.event === 'onTimer') {
+            fireTriggerPayload(world, trig, midX, midY, midAim, -1, onEnemyDeath);
           }
         }
       }

@@ -638,7 +638,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   carbon_beam: {
     archetypeId: 'carbon_beam',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Carbon-Arc Searchlight',
     shortCode: 'RAY',
     summary: 'Instant piercing beam · 1 Wall Reflection (55% bank-hit) · High Crit',
@@ -687,7 +686,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   dive_siren: {
     archetypeId: 'dive_siren',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Dive-Siren Shell',
     shortCode: 'SRN',
     summary: 'Sky-drop artillery on aim (0.36s) · Bypasses blockers · +65% Armor Shred',
@@ -710,7 +708,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   propwash_chaff: {
     archetypeId: 'propwash_chaff',
     kind: 'projectile',
-    isExperimental: true,
     name: 'Propwash Chaff Wave',
     shortCode: 'CHF',
     summary: 'Wide wave · 45% chance to clear ≤2 enemy shots (+22% Dmg ea; lower w/ Multishot)',
@@ -750,7 +747,6 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
   corkscrew_rifling: {
     archetypeId: 'corkscrew_rifling',
     kind: 'modifier',
-    isExperimental: true,
     name: 'Corkscrew Rifling',
     shortCode: 'SPN',
     summary: 'Helical wave flight · +22% Dmg · +24% Life · +14% Sweep/AoE',
@@ -837,11 +833,10 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     critChanceAdd: 0.07,
   },
 
-  // --- EXPERIMENTAL MULTICASTS / FORMATIONS (1 · Behind Dev Settings Flag) ---
+  // --- GRADUATED MULTICASTS / FORMATIONS ---
   wingtip_pods: {
     archetypeId: 'wingtip_pods',
     kind: 'multicast',
-    isExperimental: true,
     name: 'Wingtip Pods',
     shortCode: 'WTP',
     summary: 'Twin converging wingtip pylons (±34px) · Tight spread · Stacked adds +1 pod',
@@ -1706,7 +1701,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     archetypeId: 'heavy_ten_bore',
     name: 'Dreadnought Ten-Bore',
     subtitle: '10-Slot Pinnacle',
-    damageMult: 0.88,
+    damageMult: 0.9,
     cadenceMult: 0.88,
     velocityMult: 1.04,
     spreadDeg: 4.5,
@@ -2059,14 +2054,15 @@ export function rollModuleDrop(
   ]);
   const multicasts = filterAllowed([
     'twin_barrel',
+    'wingtip_pods',
     'tri_fan',
     'brass_nova',
-    ...(allowedSet ? ['wingtip_pods'] : []),
   ]);
   const modifiers = filterAllowed([
     'heavy_brass',
     'whisker_seeker',
     'piercing_nose',
+    'corkscrew_rifling',
     'ricochet_rim',
     'rapid_breech',
     'deadeye_lens',
@@ -2077,7 +2073,6 @@ export function rollModuleDrop(
     ...(allowedSet
       ? [
           'focus_gimbal',
-          'corkscrew_rifling',
           'delayed_afterburner',
           'thermite_jacket',
           'concussive_rivet',
@@ -2099,14 +2094,14 @@ export function rollModuleDrop(
     'magneto_snare',
     'magma_mortar',
     'soul_shard_lance',
+    'dive_siren',
+    'carbon_beam',
+    'propwash_chaff',
     ...(allowedSet
       ? [
           'rivet_drill',
           'cable_bolas',
-          'carbon_beam',
           'clockwork_orbital',
-          'dive_siren',
-          'propwash_chaff',
         ]
       : []),
   ]);

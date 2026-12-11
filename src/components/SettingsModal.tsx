@@ -1004,10 +1004,10 @@ export function SettingsModal({
                     <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-amber-200">
-                        Experimental Ordnance Pool (6 Projectiles · 1 Multicast · 8 Modifiers)
+                        Experimental Ordnance Pool (3 Projectiles · 7 Modifiers)
                       </div>
                       <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
-                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Endless Dark unlock ladder (including Wingtip Pods &amp; Retro-Link Coupler). OFF keeps drops 100% standard.
+                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Endless Dark unlock ladder (including Tether-reworked Cable-Cutter Bolas &amp; Retro-Link Coupler). OFF keeps drops 100% standard.
                       </p>
                     </div>
                   </div>
