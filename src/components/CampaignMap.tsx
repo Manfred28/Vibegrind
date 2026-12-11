@@ -112,7 +112,7 @@ interface CampaignMapProps {
     startPhase: 1 | 2 | 3
   ) => void;
   onDevFightCharybdis?: (
-    depth: 5 | 10 | 20,
+    depth: 5 | 10 | 15 | 25 | 35,
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
@@ -748,11 +748,15 @@ export function CampaignMap({
                         <span className="font-mono-tabular font-bold text-[#FFFBEB]">
                           {stg.code} · {stg.name}
                         </span>
-                        {bounty.variant === 'double_boss' && (
+                        {bounty.variant !== 'standard' && (
                           <span
-                            className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400/60 text-purple-200"
+                            className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#140E1C]/90 border"
+                            style={{
+                              borderColor: `${variantMeta.accentHex}85`,
+                              color: variantMeta.accentHex,
+                            }}
                           >
-                            2× BOSS
+                            {variantMeta.badge}
                           </span>
                         )}
                         <span aria-hidden="true" className="text-[#64748B]">·</span>

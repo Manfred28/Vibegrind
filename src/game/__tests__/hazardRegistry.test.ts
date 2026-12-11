@@ -3,19 +3,37 @@ import { createInitialWorldState } from '../engineState';
 import { HAZARD_REGISTRY, resetWorldHazards } from '../engine/hazardRegistry';
 
 describe('hazardRegistry', () => {
-  it('registers all 12 arena hazards with unique keys', () => {
+  it('registers all 18 arena hazards with unique keys', () => {
     const keys = HAZARD_REGISTRY.map((h) => h.key);
-    expect(keys.length).toBe(12);
+    expect(keys.length).toBe(18);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('clears every registered hazard array and player webSlow state on reset', () => {
+  it('clears every registered hazard array, stormEye, and player webSlow state on reset', () => {
     const world = createInitialWorldState();
     world.lavaFissures.push({} as never);
     world.runeSeals.push({} as never);
     world.sanctuaryZones.push({} as never);
     world.mawLanterns.push({} as never);
     world.mawJawRails.push({} as never);
+    world.mawVortexes.push({} as never);
+    world.sirenBeacons.push({} as never);
+    world.heistFlares.push({} as never);
+    world.stormEye = {
+      x: 640,
+      y: 360,
+      targetX: 640,
+      targetY: 360,
+      radius: 260,
+      minRadius: 170,
+      shrinkRate: 4,
+      driftSpeed: 30,
+      tickAccum: 0.4,
+      damage: 14,
+      accuracy: 100,
+    };
+    world.empSqualls.push({} as never);
+    world.twinLinkConduits.push({} as never);
     world.haloMines.push({} as never);
     world.prismTripwires.push({} as never);
     world.prismPylons.push({} as never);
@@ -33,6 +51,12 @@ describe('hazardRegistry', () => {
     expect(world.sanctuaryZones).toHaveLength(0);
     expect(world.mawLanterns).toHaveLength(0);
     expect(world.mawJawRails).toHaveLength(0);
+    expect(world.mawVortexes).toHaveLength(0);
+    expect(world.sirenBeacons).toHaveLength(0);
+    expect(world.heistFlares).toHaveLength(0);
+    expect(world.stormEye).toBeNull();
+    expect(world.empSqualls).toHaveLength(0);
+    expect(world.twinLinkConduits).toHaveLength(0);
     expect(world.haloMines).toHaveLength(0);
     expect(world.prismTripwires).toHaveLength(0);
     expect(world.prismPylons).toHaveLength(0);

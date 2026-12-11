@@ -5,6 +5,7 @@ import {
   ENEMY_BULLET_RADII,
   EngineWorldState,
   formatEnemyBulletSource,
+  hasActiveBountyMutator,
   PLAYER_HITBOX_RADIUS,
   SanctuaryZoneHazard,
   segmentHitsPlayerHitbox,
@@ -101,38 +102,39 @@ export function updateEnemyBullets(
     b.x += b.vx * dt;
     b.y += b.vy * dt;
 
-    // Wall-Ricochet Sun-Discs: clean 1-bounce cathedral wall bank with golden glint & chime!
+    // Wall-Ricochet Sun-Discs & Ricochet Airspace Bounty heavy shell rebounds
+    const bounds = world.arenaBounds;
     if (b.bouncesRemaining && b.bouncesRemaining > 0) {
       const pad = Math.max(12, b.radius + 4);
       let bouncedWall = false;
-      if (b.x <= pad && b.vx < 0) {
-        b.x = pad;
+      if (b.x <= bounds.minX + pad && b.vx < 0) {
+        b.x = bounds.minX + pad;
         b.vx = -b.vx;
         bouncedWall = true;
-      } else if (b.x >= WORLD_W - pad && b.vx > 0) {
-        b.x = WORLD_W - pad;
+      } else if (b.x >= bounds.maxX - pad && b.vx > 0) {
+        b.x = bounds.maxX - pad;
         b.vx = -b.vx;
         bouncedWall = true;
       }
-      if (b.y <= pad && b.vy < 0) {
-        b.y = pad;
+      if (b.y <= bounds.minY + pad && b.vy < 0) {
+        b.y = bounds.minY + pad;
         b.vy = -b.vy;
         bouncedWall = true;
-      } else if (b.y >= WORLD_H - pad && b.vy > 0) {
-        b.y = WORLD_H - pad;
+      } else if (b.y >= bounds.maxY - pad && b.vy > 0) {
+        b.y = bounds.maxY - pad;
         b.vy = -b.vy;
         bouncedWall = true;
       }
       if (bouncedWall) {
         b.bouncesRemaining -= 1;
-        // Subtle bank nudge toward Barnaby's altitude so wall-rebounds stay tactically relevant (clamped ±0.35 rad)
-        const spd = Math.max(180, Math.hypot(b.vx, b.vy) * 1.06);
+        // Subtle bank nudge toward Barnaby's altitude so wall-rebounds stay tactically relevant (clamped ±0.34 rad)
+        const spd = Math.max(180, Math.hypot(b.vx, b.vy) * 1.05);
         let reflAng = Math.atan2(b.vy, b.vx);
         const toPlayer = Math.atan2(p.y - b.y, p.x - b.x);
         let diff = toPlayer - reflAng;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        reflAng += Math.max(-0.34, Math.min(0.34, diff * 0.45));
+        reflAng += Math.max(-0.34, Math.min(0.34, diff * 0.4));
         b.angle = reflAng;
         b.vx = Math.cos(reflAng) * spd;
         b.vy = Math.sin(reflAng) * spd;
@@ -147,7 +149,10 @@ export function updateEnemyBullets(
     const expiredByFuse = b.lifetime <= 0;
     const margin = Math.max(30, b.radius + 24);
     const outOfBounds =
-      b.x < -margin || b.x > WORLD_W + margin || b.y < -margin || b.y > WORLD_H + margin;
+      b.x < bounds.minX - margin ||
+      b.x > bounds.maxX + margin ||
+      b.y < bounds.minY - margin ||
+      b.y > bounds.maxY + margin;
 
     if (expiredByFuse || outOfBounds) {
       b.active = false;
@@ -715,10 +720,15 @@ export function updateSanctuaryZones(
 export function updateMawLanterns(world: EngineWorldState, dt: number): void {
   if (world.mawLanterns.length === 0) return;
   const p = world.player;
+  const bounds = world.arenaBounds;
 
   for (let i = world.mawLanterns.length - 1; i >= 0; i -= 1) {
     const l = world.mawLanterns[i];
     l.age += dt;
+    // M-25+ Abyssal Twin-Lure mutation: slowly rotate the 42° safe notch during telegraph
+    if (l.gapRotSpeed && l.age < l.telegraphSec) {
+      l.gapAngle += l.gapRotSpeed * dt;
+    }
 
     // Gentle radial angler-lure tug (capped strictly at 46 px/s, zero movement slow)
     if (l.age >= 0.18 && l.age < l.telegraphSec) {
@@ -729,8 +739,8 @@ export function updateMawLanterns(world: EngineWorldState, dt: number): void {
       if (dist > 18 && dist <= lureRadius) {
         const falloff = 1 - (dist / lureRadius) * 0.6;
         const pull = Math.min(46, l.pullStrength) * falloff * dt;
-        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + (dx / dist) * pull));
-        p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + (dy / dist) * pull));
+        p.x = Math.max(bounds.minX + 24, Math.min(bounds.maxX - 24, p.x + (dx / dist) * pull));
+        p.y = Math.max(bounds.minY + 24, Math.min(bounds.maxY - 24, p.y + (dy / dist) * pull));
       }
 
       if (Math.random() < dt * 12) {
@@ -793,11 +803,12 @@ export function updateMawLanterns(world: EngineWorldState, dt: number): void {
 }
 
 /**
- * Updates Leviathan-Cat Charybdis's Lateral Maw Jaw-Snap Cross-Barrage telegraph rails.
- * After a clear 0.95s horizontal corridor lock, twin staggered fang salvos fire inward from left & right flanks.
+ * Updates Leviathan-Cat Charybdis's Lateral or Vertical Maw Jaw-Snap Cross-Barrage telegraph rails.
+ * Supports both horizontal flank snaps and M-15+ Trench Undertow vertical top/bottom snaps.
  */
 export function updateMawJawRails(world: EngineWorldState, dt: number): void {
   if (world.mawJawRails.length === 0) return;
+  const bounds = world.arenaBounds;
 
   for (let i = world.mawJawRails.length - 1; i >= 0; i -= 1) {
     const rail = world.mawJawRails[i];
@@ -816,53 +827,98 @@ export function updateMawJawRails(world: EngineWorldState, dt: number): void {
       const count = Math.max(3, rail.fangCountPerSide);
       const span = Math.max(48, rail.halfHeight * 1.75);
 
-      for (let s = 0; s < count; s += 1) {
-        const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
-        // Left flank fires right (angle 0) along upper-interlocking teeth
-        const leftY = Math.max(
-          24,
-          Math.min(WORLD_H - 14, rail.y + frac * span - rail.laneShiftY)
-        );
-        // Right flank fires left (angle PI) along staggered lower-interlocking teeth
-        const rightY = Math.max(
-          24,
-          Math.min(WORLD_H - 14, rail.y + frac * span + rail.laneShiftY)
-        );
+      if (rail.axis === 'vertical') {
+        const cx = rail.x ?? WORLD_W * 0.5;
+        for (let s = 0; s < count; s += 1) {
+          const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
+          const topX = Math.max(
+            bounds.minX + 24,
+            Math.min(bounds.maxX - 24, cx + frac * span - rail.laneShiftY)
+          );
+          const botX = Math.max(
+            bounds.minX + 24,
+            Math.min(bounds.maxX - 24, cx + frac * span + rail.laneShiftY)
+          );
+          spawnEnemyBullet(
+            world,
+            topX,
+            bounds.minY + 18,
+            Math.PI * 0.5,
+            rail.fangSpeed,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            atk,
+            6.0,
+            undefined,
+            undefined,
+            false,
+            'boss_maw_leviathan'
+          );
+          spawnEnemyBullet(
+            world,
+            botX,
+            bounds.maxY - 18,
+            -Math.PI * 0.5,
+            rail.fangSpeed,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            atk,
+            6.0,
+            undefined,
+            undefined,
+            false,
+            'boss_maw_leviathan'
+          );
+        }
+        spawnExplosionParticles(world, cx, bounds.minY + 28, '#2DD4BF', 8);
+        spawnExplosionParticles(world, cx, bounds.maxY - 28, '#2DD4BF', 8);
+      } else {
+        for (let s = 0; s < count; s += 1) {
+          const frac = count > 1 ? s / (count - 1) - 0.5 : 0;
+          const leftY = Math.max(
+            bounds.minY + 24,
+            Math.min(bounds.maxY - 14, rail.y + frac * span - rail.laneShiftY)
+          );
+          const rightY = Math.max(
+            bounds.minY + 24,
+            Math.min(bounds.maxY - 14, rail.y + frac * span + rail.laneShiftY)
+          );
 
-        spawnEnemyBullet(
-          world,
-          18,
-          leftY,
-          0,
-          rail.fangSpeed,
-          ENEMY_BULLET_RADII.void_lance,
-          'void_lance',
-          atk,
-          6.0,
-          undefined,
-          undefined,
-          false,
-          'boss_maw_leviathan'
-        );
-        spawnEnemyBullet(
-          world,
-          WORLD_W - 18,
-          rightY,
-          Math.PI,
-          rail.fangSpeed,
-          ENEMY_BULLET_RADII.void_lance,
-          'void_lance',
-          atk,
-          6.0,
-          undefined,
-          undefined,
-          false,
-          'boss_maw_leviathan'
-        );
+          spawnEnemyBullet(
+            world,
+            bounds.minX + 18,
+            leftY,
+            0,
+            rail.fangSpeed,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            atk,
+            6.0,
+            undefined,
+            undefined,
+            false,
+            'boss_maw_leviathan'
+          );
+          spawnEnemyBullet(
+            world,
+            bounds.maxX - 18,
+            rightY,
+            Math.PI,
+            rail.fangSpeed,
+            ENEMY_BULLET_RADII.void_lance,
+            'void_lance',
+            atk,
+            6.0,
+            undefined,
+            undefined,
+            false,
+            'boss_maw_leviathan'
+          );
+        }
+
+        spawnExplosionParticles(world, bounds.minX + 28, rail.y, '#2DD4BF', 8);
+        spawnExplosionParticles(world, bounds.maxX - 28, rail.y, '#2DD4BF', 8);
       }
-
-      spawnExplosionParticles(world, 28, rail.y, '#2DD4BF', 8);
-      spawnExplosionParticles(world, WORLD_W - 28, rail.y, '#2DD4BF', 8);
     }
   }
 }
@@ -1060,4 +1116,316 @@ export function updatePrismPylons(
     }
   }
 }
+
+// ==================== DEEP FINAL MAW & ENDGAME BOUNTY NEW HAZARDS ====================
+
+/**
+ * Updates Deep Final Maw (M-11+) Vortex Drift & Sunken Arachne whirlpools.
+ * Gently curves Barnaby's flight path and bends slow enemy projectiles tangentially.
+ */
+export function updateMawVortexes(world: EngineWorldState, dt: number): void {
+  if (world.mawVortexes.length === 0) return;
+  const p = world.player;
+  const bounds = world.arenaBounds;
+
+  for (let i = world.mawVortexes.length - 1; i >= 0; i -= 1) {
+    const v = world.mawVortexes[i];
+    v.age += dt;
+    if (v.age >= v.duration) {
+      world.mawVortexes.splice(i, 1);
+      continue;
+    }
+
+    // Gentle tangential + slight inward drift on Barnaby (capped so movement always wins cleanly)
+    const dx = v.x - p.x;
+    const dy = v.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 14 && dist <= v.radius) {
+      const falloff = 1 - (dist / v.radius) * 0.55;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const tx = -ny * v.dir;
+      const ty = nx * v.dir;
+      const pushX = (nx * v.pullStrength + tx * v.swirlStrength) * falloff * dt;
+      const pushY = (ny * v.pullStrength + ty * v.swirlStrength) * falloff * dt;
+      p.x = Math.max(bounds.minX + 24, Math.min(bounds.maxX - 24, p.x + pushX));
+      p.y = Math.max(bounds.minY + 24, Math.min(bounds.maxY - 24, p.y + pushY));
+    }
+
+    // Gently bend slow enemy projectiles passing through the whirlpool
+    for (let bi = 0; bi < ENEMY_BULLET_CAP; bi += 1) {
+      const b = world.enemyBullets[bi];
+      if (!b.active) continue;
+      const bdx = v.x - b.x;
+      const bdy = v.y - b.y;
+      const bDistSq = bdx * bdx + bdy * bdy;
+      if (bDistSq > 196 && bDistSq < v.radius * v.radius) {
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd > 60 && spd < 310) {
+          const bDist = Math.sqrt(bDistSq);
+          const falloff = 1 - bDist / v.radius;
+          const turnRad = v.dir * 0.85 * falloff * dt;
+          const nextAng = Math.atan2(b.vy, b.vx) + turnRad;
+          b.angle = nextAng;
+          b.vx = Math.cos(nextAng) * spd;
+          b.vy = Math.sin(nextAng) * spd;
+          b.baseVx = b.vx;
+          b.baseVy = b.vy;
+        }
+      }
+    }
+
+    if (Math.random() < dt * 10) {
+      const a = Math.random() * Math.PI * 2;
+      const r = v.radius * (0.25 + Math.random() * 0.7);
+      spawnParticle(
+        world,
+        v.x + Math.cos(a) * r,
+        v.y + Math.sin(a) * r,
+        -Math.sin(a) * v.dir * 52,
+        Math.cos(a) * v.dir * 52,
+        2.1,
+        0.38,
+        '#38BDF8',
+        0.95,
+        'spark'
+      );
+    }
+  }
+}
+
+/**
+ * Updates Deep Final Maw (M-11+) optional Siren Beacon Trench Relays.
+ * Flying within triggerRadius for 1.1s awakens the beacon (handled by engine to spawn ambush + double Shards).
+ */
+export function updateSirenBeacons(world: EngineWorldState, dt: number): void {
+  if (world.sirenBeacons.length === 0) return;
+  const p = world.player;
+  const bounds = world.arenaBounds;
+
+  for (let i = world.sirenBeacons.length - 1; i >= 0; i -= 1) {
+    const b = world.sirenBeacons[i];
+    if (b.state === 'awakened' || b.state === 'expired') {
+      world.sirenBeacons.splice(i, 1);
+      continue;
+    }
+    b.age += dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    if (b.x < bounds.minX + 110 || b.x > bounds.maxX - 110) b.vx = -b.vx;
+    if (b.y < bounds.minY + 130 || b.y > bounds.maxY - 190) b.vy = -b.vy;
+
+    if (b.age >= b.maxAge) {
+      b.state = 'expired';
+      spawnFloatingText(world, b.x, b.y - 16, 'SIREN RELAY DRIFTED AWAY', '#94A3B8', 0.95);
+      world.sirenBeacons.splice(i, 1);
+      continue;
+    }
+
+    const dist = Math.hypot(p.x - b.x, p.y - b.y);
+    if (dist <= b.triggerRadius) {
+      b.state = 'charging';
+      b.chargeSec += dt;
+      if (b.chargeSec >= 1.1) {
+        b.state = 'awakened';
+        world.mawSirenTriggered = true;
+        soundEngine.playMawSonarPing();
+        soundEngine.playBossHorn();
+        spawnBlastRing(world, b.x, b.y, 130, '#F59E0B', false);
+        spawnExplosionParticles(world, b.x, b.y, '#FDE047', 18);
+        spawnFloatingText(
+          world,
+          b.x,
+          b.y - 24,
+          'SIREN AWAKENED · 2× FLOOR SHARDS & ELITE AMBUSH!',
+          '#FDE047',
+          1.25
+        );
+      }
+    } else {
+      b.state = 'drifting';
+      b.chargeSec = Math.max(0, b.chargeSec - dt * 0.5);
+    }
+  }
+}
+
+/**
+ * Updates Endgame Bounty EMP Squall sweeping lightning walls.
+ * Threading the copper safe gap restores ES + grants 3.5s EMP Overcharge;
+ * clipping the live arc deals moderate damage & applies 1.4s cadence jam.
+ */
+export function updateEmpSqualls(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.empJamTimer > 0) {
+    world.empJamTimer = Math.max(0, world.empJamTimer - dt);
+  }
+  if (world.empOverchargeTimer > 0) {
+    world.empOverchargeTimer = Math.max(0, world.empOverchargeTimer - dt);
+  }
+  if (world.empSqualls.length === 0) return;
+
+  const p = world.player;
+  const bounds = world.arenaBounds;
+
+  for (let i = world.empSqualls.length - 1; i >= 0; i -= 1) {
+    const sq = world.empSqualls[i];
+    sq.age += dt;
+    if (sq.age < sq.telegraphSec) continue;
+
+    sq.pos += sq.speed * dt;
+    const done =
+      sq.axis === 'horizontal'
+        ? sq.pos > bounds.maxY + 48
+        : sq.pos > bounds.maxX + 48;
+    if (done) {
+      world.empSqualls.splice(i, 1);
+      continue;
+    }
+
+    if (!sq.triggeredPlayer) {
+      const playerAxisCoord = sq.axis === 'horizontal' ? p.y : p.x;
+      const playerPerpCoord = sq.axis === 'horizontal' ? p.x : p.y;
+      if (Math.abs(playerAxisCoord - sq.pos) <= sq.halfThickness + PLAYER_HITBOX_RADIUS) {
+        sq.triggeredPlayer = true;
+        const inGap = Math.abs(playerPerpCoord - sq.gapCenter) <= sq.gapHalfWidth;
+        if (inGap) {
+          // Clean thread through copper grounding gap: ES boost + Overcharge!
+          if (p.maxShield > 0) {
+            p.shield = Math.min(p.maxShield, p.shield + Math.max(20, Math.round(p.maxShield * 0.25)));
+            p.esDelayTimer = 0;
+            p.shieldFlash = 0.35;
+          }
+          world.empOverchargeTimer = Math.max(world.empOverchargeTimer, 3.6);
+          soundEngine.playEscrowUnlock();
+          spawnBlastRing(world, p.x, p.y, 68, '#22D3EE', true);
+          spawnFloatingText(world, p.x, p.y - 26, 'GROUNDED! +20% OVERCHARGE', '#22D3EE', 1.05);
+        } else if (p.invulnTimer <= 0) {
+          world.empJamTimer = Math.max(world.empJamTimer, 1.35);
+          soundEngine.playShot('arc');
+          damagePlayer(sq.damage, sq.accuracy, false, false, 'bounty.emp_squall');
+          spawnFloatingText(world, p.x, p.y - 26, 'EMP JAM!', '#F43F5E', 1.05);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Updates Endgame Bounty Twin-Link Conduits tethering elite pairs until one falls.
+ */
+export function updateTwinLinkConduits(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.twinLinkConduits.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.twinLinkConduits.length - 1; i >= 0; i -= 1) {
+    const link = world.twinLinkConduits[i];
+    const eA = world.enemies.find((e) => e.id === link.enemyAId && e.hp > 0);
+    const eB = world.enemies.find((e) => e.id === link.enemyBId && e.hp > 0);
+    if (!eA || !eB) {
+      world.twinLinkConduits.splice(i, 1);
+      continue;
+    }
+
+    link.age += dt;
+    if (link.hitCooldown > 0) {
+      link.hitCooldown = Math.max(0, link.hitCooldown - dt);
+    }
+
+    if (link.age >= link.telegraphSec && link.hitCooldown <= 0 && p.invulnTimer <= 0) {
+      if (segmentHitsPlayerHitbox(p, eA.x, eA.y, eB.x, eB.y, 7)) {
+        link.hitCooldown = 0.55;
+        soundEngine.playShot('arc');
+        damagePlayer(link.damage, link.accuracy, false, false, 'bounty.twin_link');
+      }
+    }
+  }
+}
+
+/**
+ * Updates Endgame Bounty Black-Market Heist mid-stage crimson Signal Flare.
+ * Flying inside for 0.85s activates Double-or-Nothing (handled in engine).
+ */
+export function updateHeistFlares(world: EngineWorldState, dt: number): void {
+  if (world.heistFlares.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.heistFlares.length - 1; i >= 0; i -= 1) {
+    const f = world.heistFlares[i];
+    if (f.state !== 'active') {
+      world.heistFlares.splice(i, 1);
+      continue;
+    }
+    f.age += dt;
+    if (f.age >= f.maxAge) {
+      f.state = 'expired';
+      spawnFloatingText(world, f.x, f.y - 18, 'HEIST FLARE BURNED OUT', '#94A3B8', 0.95);
+      world.heistFlares.splice(i, 1);
+      continue;
+    }
+
+    const dist = Math.hypot(p.x - f.x, p.y - f.y);
+    if (dist <= f.radius) {
+      f.chargeSec += dt;
+      if (f.chargeSec >= 0.85) {
+        f.state = 'claimed';
+      }
+    } else {
+      f.chargeSec = Math.max(0, f.chargeSec - dt * 0.6);
+    }
+  }
+}
+
+/**
+ * Updates Endgame Bounty Eye of the Storm shrinking/drifting calm pocket.
+ * Deals rhythmic storm-wall tick damage if Barnaby flies outside the ring.
+ */
+export function updateStormEye(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  const eye = world.stormEye;
+  if (!eye) return;
+  if (!hasActiveBountyMutator(world, 'eye_of_storm')) {
+    world.stormEye = null;
+    return;
+  }
+
+  // Smoothly shrink down to minRadius and gently drift toward target
+  eye.radius = Math.max(eye.minRadius, eye.radius - eye.shrinkRate * dt);
+  const dx = eye.targetX - eye.x;
+  const dy = eye.targetY - eye.y;
+  const distToTarget = Math.hypot(dx, dy);
+  if (distToTarget < 18) {
+    eye.targetX = 320 + Math.random() * (WORLD_W - 640);
+    eye.targetY = 200 + Math.random() * (WORLD_H - 360);
+  } else {
+    const step = Math.min(distToTarget, eye.driftSpeed * dt);
+    eye.x += (dx / distToTarget) * step;
+    eye.y += (dy / distToTarget) * step;
+  }
+
+  const p = world.player;
+  const playerDist = Math.hypot(p.x - eye.x, p.y - eye.y);
+  if (playerDist > eye.radius + 6) {
+    eye.tickAccum += dt;
+    if (eye.tickAccum >= 0.65) {
+      eye.tickAccum = 0;
+      if (p.invulnTimer <= 0) {
+        damagePlayer(eye.damage, eye.accuracy, false, false, 'bounty.eye_of_storm');
+        spawnFloatingText(world, p.x, p.y - 24, 'STORM WALL!', '#38BDF8', 0.92);
+      }
+    }
+  } else {
+    eye.tickAccum = Math.max(0, eye.tickAccum - dt * 0.8);
+  }
+}
+
 

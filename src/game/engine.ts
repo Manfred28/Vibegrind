@@ -3,9 +3,11 @@ import { getBaronKillPurse } from './bazaar';
 import { BIOME_ACT_REGISTRY, BiomeActConfig, DEFAULT_BIOME_ACT } from './biomes';
 import {
   BOUNTY_MUTATORS,
+  BOUNTY_VARIANT_LABELS,
   getBountyCombatOrbDropChance,
   getEndlessDarkCombatOrbDropChance,
   getPrimaryBossKindForStage,
+  pickCompatibleSecondaryMutator,
   rollBountyDropItemLevel,
 } from './bounties';
 import {
@@ -36,6 +38,8 @@ import {
   SOUL_SHARD_KILL_ICD_SEC,
   stepEvasionEntropy,
 } from './defenseCompiler';
+import { awardFinalMawBossRewards } from './enemies/mawBoss';
+import { updateSunkenApexCustomMove } from './enemies/sunkenApex';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
 import {
   resetWorldHazards,
@@ -69,6 +73,7 @@ import {
   clearEnemyBulletsNear,
   clearWorldPools,
   CollectedLootPayload,
+  computeArenaBounds,
   createInitialWorldState,
   distToPlayerHitbox,
   ENEMY_BULLET_RADII,
@@ -76,6 +81,7 @@ import {
   EnemyUnit,
   EngineCallbacks,
   EngineWorldState,
+  hasActiveBountyMutator,
   rebuildEnemySpatialGrid,
   SpawnEdge,
   spawnBlastRing,
@@ -112,6 +118,16 @@ import { isActBossKind } from './radioChatter';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
+  compileActiveMawBargains,
+  getCumulativeMawMutations,
+  MAW_BARGAIN_SPECS,
+  MAW_EVENT_SPECS,
+  pickMawEventForDepth,
+  rollMawBargainOffers,
+  rollSunkenApexHijack,
+  SUNKEN_APEX_SPECS,
+} from './mawDeepEvents';
+import {
   getMawAreaLevel,
   getMawDepthWaveShardPool,
   isMawBossDepth,
@@ -120,11 +136,13 @@ import {
 } from './mawUpgrades';
 import {
   BountyContract,
+  BountyMutatorId,
   BountyRunScaling,
   CastPlan,
   CompiledDefenseProfile,
   CompiledMawBonuses,
   EternalLightCrown,
+  MawBargainId,
   RelicId,
   RunStats,
   VisualSettings,
@@ -193,7 +211,7 @@ export class WinghoundEngine {
 
     this.input = new InputController(
       this.canvas,
-      () => this.viewport,
+      () => this.getEffectiveViewport(),
       () => this.running && !this.paused,
       () => this.world.player.aimAngle,
       this.handleCanvasWorldClick.bind(this)
@@ -331,6 +349,14 @@ export class WinghoundEngine {
     if (this.running) {
       this.emitHudSnapshot();
     }
+  }
+
+  public isBountyHeistDoubled(): boolean {
+    return Boolean(this.world.activeBounty?.heistDoubled);
+  }
+
+  public getBountySecondaryMutator(): BountyMutatorId | null {
+    return this.world.activeBounty?.secondaryMutatorId ?? null;
   }
 
   public startStage(
@@ -492,13 +518,29 @@ export class WinghoundEngine {
           escrowItemCount: 0,
           escrowOrbCount: 0,
           escrowScrip: 0,
+          secondaryMutatorId: null,
+          heistDoubled: false,
+          convoyPodsTotal: 0,
+          convoyPodsBroken: 0,
+          bossRushStage: 0,
+          stalkerSpawnedOnWave: false,
+          rivalSpawnedThisStage: false,
+          rivalStolenCount: 0,
         }
       : null;
+    if (w.activeBounty?.contract.variant === 'boss_rush') {
+      w.totalStageWaves = 3;
+    } else if (w.activeBounty?.contract.variant === 'convoy_intercept') {
+      w.totalStageWaves = 2;
+    }
     w.crosswindTimer = 0;
     w.crosswindDir = 0;
     w.crosswindStrength = 0;
     w.volatileBlasts = [];
     w.doubleBossSpecialStaggerTimer = 0;
+    w.empSquallTimer = 4.6;
+    w.empJamTimer = 0;
+    w.empOverchargeTimer = 0;
     w.warrantDropContext = {
       eligible: false,
       stagesSinceWarrant: 0,
@@ -538,6 +580,26 @@ export class WinghoundEngine {
     w.mawChassisDroppedRun = 0;
     w.mawOrbsDroppedRun = 0;
     w.mawFirstM10ClearTriggered = false;
+    w.mawActiveEvent = null;
+    w.mawLegEventOffset = 1 + Math.floor(Math.random() * 4);
+    w.mawSirenTriggered = false;
+    w.mawSonarTimer = 0;
+    w.mawSonarPulseRadius = 0;
+    w.mawActiveBargains = [];
+    w.mawBargainOffers = [];
+    w.mawSunkenApexName = null;
+    w.mawEchoPhantom = null;
+
+    // Recompute active arena bounds & clamp player spawn inside corridors/trenches
+    w.arenaBounds = computeArenaBounds(w);
+    w.player.x = Math.max(
+      w.arenaBounds.minX + 48,
+      Math.min(w.arenaBounds.maxX - 48, w.player.x)
+    );
+    w.player.y = Math.max(
+      w.arenaBounds.minY + 48,
+      Math.min(w.arenaBounds.maxY - 48, w.player.y)
+    );
 
     // The Eternal Light Spire runtime state
     if (stage.isEternalLight || options?.lightRun) {
@@ -577,6 +639,26 @@ export class WinghoundEngine {
     this.paused = false;
 
     this.setupWave(initialWave);
+    if (hasActiveBountyMutator(w, 'eye_of_storm') && !w.stormEye) {
+      const stormAtk = getScaledEnemyAttack(
+        'body_collision',
+        w.activeBounty?.scaling.enemyAttackLevel ?? stage.areaLevel,
+        false
+      );
+      w.stormEye = {
+        x: WORLD_W * 0.5,
+        y: WORLD_H * 0.52,
+        targetX: 340 + Math.random() * (WORLD_W - 680),
+        targetY: 200 + Math.random() * (WORLD_H - 360),
+        radius: 440,
+        minRadius: 215,
+        shrinkRate: 2.8,
+        driftSpeed: 38,
+        tickAccum: 0,
+        damage: Math.max(10, Math.round(stormAtk.damage * 0.55)),
+        accuracy: stormAtk.accuracy,
+      };
+    }
     this.emitHudSnapshot();
   }
 
@@ -676,14 +758,34 @@ export class WinghoundEngine {
       w.mawFirstM10ClearTriggered = true;
       this.callbacks.onMawVoidInversionBreach?.(w.mawDepth);
     }
+    w.mawBargainOffers = rollMawBargainOffers(w.mawDepth, w.mawActiveBargains);
     w.awaitingMawBossDecision = true;
     this.emitHudSnapshot();
   }
 
-  public continueMawAfterBoss(): void {
+  public continueMawAfterBoss(selectedBargainId?: MawBargainId): void {
     const w = this.world;
     if (!w.isFinalMawRun || !w.awaitingMawBossDecision) return;
     this.bankFloorShards();
+    if (selectedBargainId && w.mawBargainOffers.includes(selectedBargainId)) {
+      w.mawActiveBargains.push(selectedBargainId);
+      const spec = MAW_BARGAIN_SPECS[selectedBargainId];
+      spawnFloatingText(
+        w,
+        w.player.x,
+        w.player.y - 38,
+        `PACT SEALED · ${spec.name.toUpperCase()}`,
+        spec.accentHex,
+        1.22
+      );
+    }
+    w.mawBargainOffers = [];
+    w.mawSunkenApexName = null;
+    w.mawActiveEvent = null;
+    w.mawSirenTriggered = false;
+    w.mawEchoPhantom = null;
+    w.mawLegEventOffset = 1 + Math.floor(Math.random() * 4);
+
     const p = w.player;
     p.hp = Math.min(p.maxHp, Math.round(p.hp + p.maxHp * 0.35));
     p.shield = p.maxShield;
@@ -696,6 +798,10 @@ export class WinghoundEngine {
     w.awaitingMawBossDecision = false;
     w.bossLootWindowSec = 0;
     w.victoryEmittedForBoss = false;
+
+    w.arenaBounds = computeArenaBounds(w);
+    p.x = Math.max(w.arenaBounds.minX + 36, Math.min(w.arenaBounds.maxX - 36, p.x));
+    p.y = Math.max(w.arenaBounds.minY + 36, Math.min(w.arenaBounds.maxY - 36, p.y));
 
     const nextStage = buildFinalMawStageConfig(w.mawDepth);
     w.activeStage = nextStage;
@@ -870,16 +976,31 @@ export class WinghoundEngine {
    * without setting `activeWaveModifier` so Bounties never grant wave-event drop boosts or bonus clear crates.
    */
   private getBountyWaveModifierHandler(): WaveModifierHandler | null {
-    const bounty = this.world.activeBounty;
-    if (!bounty) return null;
-    const mutId = bounty.contract.mutatorId;
-    if (mutId === 'flak_barrage') return WAVE_MODIFIER_HANDLERS.flak_barrage;
-    const isPreFinale = this.world.wave < this.world.totalStageWaves;
+    const w = this.world;
+    if (!w.activeBounty) return null;
+    if (hasActiveBountyMutator(w, 'flak_barrage')) return WAVE_MODIFIER_HANDLERS.flak_barrage;
+    if (w.activeBounty.contract.variant === 'boss_rush') return null;
+    const isPreFinale = w.wave < w.totalStageWaves;
     if (!isPreFinale) return null;
-    if (mutId === 'swarm') return WAVE_MODIFIER_HANDLERS.swarm;
-    if (mutId === 'ace_squadron') return WAVE_MODIFIER_HANDLERS.ace_squadron;
-    if (mutId === 'crosswind') return WAVE_MODIFIER_HANDLERS.hold_the_line;
+    if (hasActiveBountyMutator(w, 'swarm')) return WAVE_MODIFIER_HANDLERS.swarm;
+    if (hasActiveBountyMutator(w, 'ace_squadron')) return WAVE_MODIFIER_HANDLERS.ace_squadron;
+    if (hasActiveBountyMutator(w, 'crosswind')) return WAVE_MODIFIER_HANDLERS.hold_the_line;
     return null;
+  }
+
+  private getEffectiveViewport(): ViewportMetrics {
+    const zoom = this.world.arenaBounds.cameraZoom || 1;
+    if (zoom === 1) return this.viewport;
+    const base = this.viewport;
+    const zoomedScale = base.viewScale * zoom;
+    const centerScreenX = base.viewOffsetX + WORLD_W * 0.5 * base.viewScale;
+    const centerScreenY = base.viewOffsetY + WORLD_H * 0.5 * base.viewScale;
+    return {
+      dpr: base.dpr,
+      viewScale: zoomedScale,
+      viewOffsetX: centerScreenX - WORLD_W * 0.5 * zoomedScale,
+      viewOffsetY: centerScreenY - WORLD_H * 0.5 * zoomedScale,
+    };
   }
 
   private resize(): void {
@@ -931,7 +1052,7 @@ export class WinghoundEngine {
         this.world,
         this.atlas,
         this.biome,
-        this.viewport,
+        this.getEffectiveViewport(),
         this.input.getView(),
         { running: this.running, paused: this.paused },
         this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler()
@@ -958,17 +1079,64 @@ export class WinghoundEngine {
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
+    const prevStormEye = hasActiveBountyMutator(w, 'eye_of_storm') ? w.stormEye : null;
     resetWorldHazards(w);
+    if (prevStormEye) {
+      w.stormEye = prevStormEye;
+    }
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
-    // Dedicated brisk Final Maw wave / boss cadence (zero Sky Events, pure Shard waves or solo Charybdis!)
+    // Dedicated brisk Final Maw wave / boss cadence (zero Sky Events, pure Shard waves or solo Charybdis / Sunken Apex!)
     if (w.isFinalMawRun && !w.isSandboxRun) {
       w.activeWaveModifier = null;
+      w.arenaBounds = computeArenaBounds(w);
+      const ab = w.arenaBounds;
+      const centerX = (ab.minX + ab.maxX) * 0.5;
+      const centerY = (ab.minY + ab.maxY) * 0.5;
       const mawLv = getMawAreaLevel(w.mawDepth);
+      const compiledBargains = compileActiveMawBargains(w.mawActiveBargains);
+
       if (isMawBossDepth(w.mawDepth)) {
+        w.mawActiveEvent = null;
+        w.mawSirenTriggered = false;
         soundEngine.playBossHorn();
         soundEngine.playMawSonarPing();
+
+        const hijackKind = rollSunkenApexHijack(w.mawDepth);
+        if (hijackKind) {
+          const spec = SUNKEN_APEX_SPECS[hijackKind];
+          w.mawSunkenApexName = spec.displayName;
+          w.waveBannerText = `SUNKEN APEX · M-${w.mawDepth} · ${spec.displayName.toUpperCase()} (Lv ${mawLv})`;
+          w.waveBannerTimer = 2.8;
+          this.spawnEnemy(
+            hijackKind,
+            false,
+            'top',
+            { x: centerX, y: -115 },
+            false,
+            spec.displayName,
+            true,
+            hijackKind === 'boss_nyx_void' ? 2 : undefined
+          );
+          const apex = w.enemies[w.enemies.length - 1];
+          if (apex) {
+            const mawBossHp = Math.max(
+              1,
+              Math.round(
+                getCanonicalEnemyHp('boss_maw_leviathan', mawLv, false, false, false) *
+                  MAW_TAUNT_TIERS[w.mawTauntTier].enemyHpMult
+              )
+            );
+            apex.hp = mawBossHp;
+            apex.maxHp = mawBossHp;
+            apex.sunkenApex = true;
+            apex.sunkenApexAbilityTimer = 5.0;
+          }
+          return;
+        }
+
+        w.mawSunkenApexName = null;
         w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · LEVIATHAN-CAT CHARYBDIS (Lv ${mawLv})`;
         w.waveBannerTimer = 2.4;
         w.waveSpawnQueue.push({
@@ -978,16 +1146,58 @@ export class WinghoundEngine {
         return;
       }
 
-      const totalDepthShards = getMawDepthWaveShardPool(
-        w.mawDepth,
-        w.mawBonuses?.shardYieldMult ?? 1,
-        w.mawTauntTier
+      if (waveNum === 1) {
+        w.mawActiveEvent = pickMawEventForDepth(w.mawDepth, w.mawLegEventOffset);
+        w.mawSirenTriggered = false;
+        w.mawSonarTimer = 0;
+        w.mawSonarPulseRadius = 0;
+      }
+
+      // Spawn dedicated M-11+ Maw Event hazards
+      if (w.mawActiveEvent === 'siren_beacon' && waveNum === 1) {
+        w.sirenBeacons.push({
+          x: centerX + (Math.random() < 0.5 ? -160 : 160),
+          y: centerY - 25,
+          vx: (Math.random() < 0.5 ? 1 : -1) * 26,
+          vy: 14,
+          radius: 56,
+          age: 0,
+          maxAge: 34,
+          chargeSec: 0,
+          triggerRadius: 68,
+          state: 'drifting',
+        });
+      } else if (w.mawActiveEvent === 'vortex_drift') {
+        const vx = centerX + (waveNum % 2 === 1 ? -140 : 140);
+        const vy = centerY + 15;
+        w.mawVortexes.push({
+          x: Math.max(ab.minX + 165, Math.min(ab.maxX - 165, vx)),
+          y: Math.max(ab.minY + 175, Math.min(ab.maxY - 155, vy)),
+          radius: 210,
+          pullStrength: 58,
+          swirlStrength: 78,
+          age: 0,
+          duration: 75,
+          dir: waveNum % 2 === 1 ? 1 : -1,
+        });
+      }
+
+      const eventShardMult = w.mawActiveEvent === 'blackout_trench' ? 1.15 : 1.0;
+      const totalDepthShards = Math.round(
+        getMawDepthWaveShardPool(
+          w.mawDepth,
+          (w.mawBonuses?.shardYieldMult ?? 1) * compiledBargains.shardMult,
+          w.mawTauntTier
+        ) * eventShardMult
       );
       const wave1Share = Math.max(4, Math.floor(totalDepthShards * 0.45));
       w.mawWaveShardsRemaining =
         waveNum === 1 ? wave1Share : Math.max(4, totalDepthShards - wave1Share);
-      w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · Wave ${waveNum}/${stage.totalWaves} · Lv ${mawLv}`;
-      w.waveBannerTimer = 1.5;
+      const eventLabel = w.mawActiveEvent
+        ? ` · ${MAW_EVENT_SPECS[w.mawActiveEvent].name.toUpperCase()}`
+        : '';
+      w.waveBannerText = `FINAL MAW · M-${w.mawDepth} · Wave ${waveNum}/${stage.totalWaves}${eventLabel} · Lv ${mawLv}`;
+      w.waveBannerTimer = w.mawActiveEvent && waveNum === 1 ? 2.4 : 1.5;
       w.waveClearGraceSec = 0.75;
 
       const count = Math.min(11, 7 + Math.floor(w.mawDepth / 8) + (waveNum === 2 ? 2 : 0));
@@ -1020,23 +1230,127 @@ export class WinghoundEngine {
           edge,
         });
       }
+
+      // Predator Scent Abyssal Bargain: append Void-Touched elite ambush pair(s)
+      if (compiledBargains.predatorScentStacks > 0) {
+        const pairCount = compiledBargains.predatorScentStacks * 2;
+        for (let pi = 0; pi < pairCount; pi += 1) {
+          w.waveSpawnQueue.push({
+            kind: pi % 2 === 0 ? 'eldritch_mawcat' : 'void_sphynx',
+            delay: 0.45,
+            isElite: true,
+            isTier2: false,
+            edge: pi % 2 === 0 ? 'left' : 'right',
+          });
+        }
+      }
       return;
     }
 
-    const totalWaves = stage.totalWaves;
+    const totalWaves = w.totalStageWaves;
     const bounty = w.activeBounty;
     const areaLevel = bounty ? bounty.scaling.enemyLevel : stage.areaLevel;
     const isFinaleWave = waveNum >= totalWaves;
+    const ab = w.arenaBounds;
+    const centerX = (ab.minX + ab.maxX) * 0.5;
+    const centerY = (ab.minY + ab.maxY) * 0.5;
+
+    // Tri-Ace Warrant (Boss Rush): 3 consecutive scaled boss rounds, zero trash waves!
+    if (bounty && bounty.contract.variant === 'boss_rush') {
+      w.activeWaveModifier = null;
+      soundEngine.playBossHorn();
+      if (waveNum === 1) {
+        soundEngine.playWarrantStamp();
+      } else {
+        // Brief breather heal between Tri-Ace boss rounds
+        w.player.hp = Math.min(w.player.maxHp, Math.round(w.player.hp + w.player.maxHp * 0.25));
+        w.player.shield = w.player.maxShield;
+        w.player.esDelayTimer = 0;
+      }
+      bounty.bossRushStage = waveNum;
+      const rushKinds =
+        bounty.contract.bossRushKinds && bounty.contract.bossRushKinds.length >= 3
+          ? bounty.contract.bossRushKinds
+          : (['boss_zeppelin', 'boss_arachne', 'boss_ignis'] as EnemyKind[]);
+      const bossKind = rushKinds[Math.min(rushKinds.length - 1, waveNum - 1)];
+      const hpScale = waveNum === 1 ? 0.55 : waveNum === 2 ? 0.65 : 0.8;
+      const evoTier = Math.min(2, Math.max(1, Math.ceil((areaLevel - 40) / 10))) as 1 | 2;
+      w.waveBannerText = `TRI-ACE WARRANT · ROUND ${waveNum}/3 (Lv ${areaLevel})`;
+      w.waveBannerTimer = 2.8;
+      this.spawnEnemy(
+        bossKind,
+        false,
+        'top',
+        { x: centerX, y: -115 },
+        false,
+        undefined,
+        Boolean(stage.isEndlessDark && bossKind !== 'boss_nyx_void'),
+        bossKind === 'boss_nyx_void' ? evoTier : undefined
+      );
+      const spawnedBoss = w.enemies[w.enemies.length - 1];
+      if (spawnedBoss) {
+        spawnedBoss.hp = Math.max(1, Math.round(spawnedBoss.hp * hpScale));
+        spawnedBoss.maxHp = spawnedBoss.hp;
+      }
+      if (hasActiveBountyMutator(w, 'flak_barrage')) {
+        WAVE_MODIFIER_HANDLERS.flak_barrage.setupWave(this.modifierCtx, waveNum);
+      }
+      return;
+    }
 
     if (isFinaleWave) {
       w.activeWaveModifier = null;
       soundEngine.playBossHorn();
       const escortKind = this.biome.regularEnemyKinds[0];
 
-      if (bounty && bounty.contract.variant === 'double_boss') {
+      if (bounty && bounty.contract.variant === 'convoy_intercept') {
+        w.waveBannerText = `CONVOY INTERCEPT · ARMORED CARGO DREADNOUGHT (Lv ${areaLevel})`;
+        w.waveBannerTimer = 3.0;
+        bounty.convoyPodsTotal = 3;
+        bounty.convoyPodsBroken = 0;
+        this.spawnEnemy(
+          'boss_zeppelin',
+          false,
+          'top',
+          { x: centerX, y: -115 },
+          false,
+          'Armored Cargo Dreadnought',
+          Boolean(stage.isEndlessDark)
+        );
+        const flagship = w.enemies[w.enemies.length - 1];
+        if (flagship) {
+          flagship.isConvoyBarge = true;
+          flagship.hp = Math.max(1, Math.round(flagship.hp * 0.85));
+          flagship.maxHp = flagship.hp;
+          const podHp = Math.max(120, Math.round(flagship.maxHp * 0.24));
+          for (let pi = 0; pi < 3; pi += 1) {
+            const ang = (pi / 3) * Math.PI * 2;
+            this.spawnEnemy(
+              'tabby_scout',
+              true,
+              'top',
+              {
+                x: flagship.x + Math.cos(ang) * 105,
+                y: flagship.y + Math.sin(ang) * 75,
+              },
+              false,
+              `Escrow Cargo Pod ${pi + 1}`
+            );
+            const pod = w.enemies[w.enemies.length - 1];
+            if (pod) {
+              pod.isConvoyPod = true;
+              pod.convoyPodIndex = pi;
+              pod.hp = podHp;
+              pod.maxHp = podHp;
+              pod.radius = 28;
+            }
+          }
+        }
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left', isElite: true });
+        w.waveSpawnQueue.push({ kind: escortKind, delay: 0.9, edge: 'right', isElite: true });
+      } else if (bounty && bounty.contract.variant === 'double_boss') {
         const primaryBoss = getPrimaryBossKindForStage(stage.id);
         const companionBoss = bounty.contract.companionBossKind ?? 'boss_nyx_void';
-        // Cap Nyx Void-Sovereign inside Bounties to Form I or Form II so Twin-Crown arenas stay readable
         const evoTier = Math.min(
           2,
           Math.max(1, Math.ceil((areaLevel - 40) / 10))
@@ -1047,7 +1361,7 @@ export class WinghoundEngine {
           primaryBoss,
           false,
           'top',
-          { x: WORLD_W * 0.33, y: -115 },
+          { x: ab.minX + (ab.maxX - ab.minX) * 0.33, y: -115 },
           false,
           undefined,
           Boolean(stage.isEndlessDark && primaryBoss !== 'boss_nyx_void'),
@@ -1057,7 +1371,7 @@ export class WinghoundEngine {
           companionBoss,
           false,
           'top',
-          { x: WORLD_W * 0.67, y: -115 },
+          { x: ab.minX + (ab.maxX - ab.minX) * 0.67, y: -115 },
           false,
           undefined,
           Boolean(stage.isEndlessDark && companionBoss !== 'boss_nyx_void'),
@@ -1097,7 +1411,7 @@ export class WinghoundEngine {
         w.waveSpawnQueue.push({ kind: escortKind, delay: 1.8, edge: 'left' });
         w.waveSpawnQueue.push({ kind: escortKind, delay: 0.6, edge: 'right' });
       }
-      if (bounty?.contract.mutatorId === 'flak_barrage') {
+      if (hasActiveBountyMutator(w, 'flak_barrage')) {
         WAVE_MODIFIER_HANDLERS.flak_barrage.setupWave(this.modifierCtx, waveNum);
       }
       return;
@@ -1127,11 +1441,68 @@ export class WinghoundEngine {
       : this.getBountyWaveModifierHandler();
 
     if (bounty) {
+      bounty.stalkerSpawnedOnWave = false;
       const mut = BOUNTY_MUTATORS[bounty.contract.mutatorId];
-      w.waveBannerText = `BOUNTY · Wave ${waveNum}/${totalWaves} · ${mut.name} (Lv ${areaLevel})`;
+      const secMut = bounty.secondaryMutatorId ? BOUNTY_MUTATORS[bounty.secondaryMutatorId] : null;
+      const variantPrefix = BOUNTY_VARIANT_LABELS[bounty.contract.variant];
+      w.waveBannerText = `${variantPrefix.badge.toUpperCase()} · Wave ${waveNum}/${totalWaves} · ${mut.name}${secMut ? ` + ${secMut.name}` : ''} (Lv ${areaLevel})`;
       w.waveBannerTimer = waveNum === 1 ? 3.2 : 2.1;
       if (waveNum === 1) {
         soundEngine.playWarrantStamp();
+      }
+      // Black Market Heist: drop crimson Signal Flare mid-stage on Wave 2!
+      if (
+        bounty.contract.variant === 'black_market_heist' &&
+        waveNum === 2 &&
+        !bounty.heistDoubled
+      ) {
+        w.heistFlares.push({
+          x: centerX,
+          y: centerY - 20,
+          radius: 58,
+          age: 0,
+          maxAge: 24,
+          chargeSec: 0,
+          state: 'active',
+        });
+        soundEngine.playWarrantStamp();
+        spawnFloatingText(
+          w,
+          centerX,
+          centerY - 92,
+          'BLACK MARKET FLARE · HOLD RING FOR 2× SPOILS!',
+          '#FB7185',
+          1.22
+        );
+      }
+      // Stalker Hunt (Hunter's Mark): warp in an unkillable Stalker Ace mid-wave to harry Barnaby!
+      if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1) {
+        const stalkerKind = getPrimaryBossKindForStage(stage.id);
+        this.spawnEnemy(
+          stalkerKind,
+          false,
+          'top',
+          { x: centerX + (waveNum % 2 === 1 ? -190 : 190), y: -95 },
+          false,
+          'Stalker Hunter Ace',
+          Boolean(stage.isEndlessDark && stalkerKind !== 'boss_nyx_void'),
+          stalkerKind === 'boss_nyx_void' ? 1 : undefined
+        );
+        const stalker = w.enemies[w.enemies.length - 1];
+        if (stalker) {
+          stalker.isStalker = true;
+          stalker.stalkerRetreatTimer = 6.5;
+          stalker.hp = Math.max(1, Math.round(stalker.hp * 0.72));
+          stalker.maxHp = stalker.hp;
+          spawnFloatingText(
+            w,
+            stalker.x,
+            ab.minY + 95,
+            'HUNTER STALKER INBOUND!',
+            '#A855F7',
+            1.2
+          );
+        }
       }
     } else if (modifier && modHandler) {
       w.lastWaveModifierId = modifier.id;
@@ -1152,7 +1523,6 @@ export class WinghoundEngine {
 
     const baseCount = this.biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
-    // Slight mob density ramp nearing the end of each Act (Stage 1..4: +0/+0/+1/+2)
     const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
     const earlyActTrim = !bounty && !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2 ? -1 : 0;
     const earlyActDelayMult =
@@ -1162,14 +1532,12 @@ export class WinghoundEngine {
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
     const rawBase = Math.max(4, baseCount + stageDensityBonus + earlyActTrim);
 
-    const bountyCountMult =
-      bounty?.contract.mutatorId === 'swarm'
-        ? 1.25
-        : bounty?.contract.mutatorId === 'ace_squadron'
-          ? 1.1
-          : 1.0;
-    const bountyDelayMult =
-      bounty?.contract.mutatorId === 'swarm' ? 0.88 : 1.0;
+    const bountyCountMult = hasActiveBountyMutator(w, 'swarm')
+      ? 1.25
+      : hasActiveBountyMutator(w, 'ace_squadron')
+        ? 1.1
+        : 1.0;
+    const bountyDelayMult = hasActiveBountyMutator(w, 'swarm') ? 0.88 : 1.0;
 
     const scaledCount = Math.min(
       24,
@@ -1197,8 +1565,7 @@ export class WinghoundEngine {
       if ((stage.isBossStage && waveNum >= 3 && scaledCount >= 6) || Boolean(bounty)) {
         eliteIndices.add(Math.floor(scaledCount * 0.5));
       }
-      // Permanent Ace Escort Detail mutator adds extra veteran elites every wave
-      if (bounty?.contract.mutatorId === 'ace_squadron') {
+      if (hasActiveBountyMutator(w, 'ace_squadron')) {
         eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.25)));
         eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.78)));
       }
@@ -1215,7 +1582,6 @@ export class WinghoundEngine {
         darkStratum.t2MixRatio > 0 &&
         fixedT2Pack.length > 0
     );
-    // Deterministic pack cadence: interleave the map's single fixed T2 guest pack cleanly into Void waves
     const t2Stride = darkStratum && darkStratum.t2MixRatio >= 0.45 ? 2 : 3;
     let t2PackCursor = waveNum % Math.max(1, fixedT2Pack.length);
 
@@ -1248,7 +1614,7 @@ export class WinghoundEngine {
       }
       const pickedEdge: SpawnEdge = modHandler?.pickSpawnEdge
         ? modHandler.pickSpawnEdge()
-        : bounty?.contract.mutatorId === 'swarm'
+        : hasActiveBountyMutator(w, 'swarm')
           ? swarmEdges[(i + waveNum) % swarmEdges.length]
           : 'top';
       w.waveSpawnQueue.push({
@@ -1390,7 +1756,7 @@ export class WinghoundEngine {
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
         ? Math.max(1, Math.round(baseHp * 0.62))
         : Math.max(1, Math.round(baseHp * mawTauntHpMult));
-    const isArmoredBounty = w.activeBounty?.contract.mutatorId === 'armored_fleet';
+    const isArmoredBounty = hasActiveBountyMutator(w, 'armored_fleet');
     const isAct3IntroRegular =
       !w.scriptedAct3ArmorMobSpawned &&
       !w.activeBounty &&
@@ -1551,6 +1917,12 @@ export class WinghoundEngine {
       return;
     }
 
+    if (w.empJamTimer > 0) {
+      w.empJamTimer = Math.max(0, w.empJamTimer - dt);
+    }
+    if (w.empOverchargeTimer > 0) {
+      w.empOverchargeTimer = Math.max(0, w.empOverchargeTimer - dt);
+    }
     updateWorldClouds(w, dt);
     updateWorldHazards(w, 'prePlayer', dt, this.damagePlayerBound);
     this.updatePlayer(dt);
@@ -1560,6 +1932,7 @@ export class WinghoundEngine {
       dt
     );
     this.updateBountyRuntime(dt);
+    this.updateMawRuntime(dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
     updateWorldHazards(w, 'postEnemies', dt, this.damagePlayerBound);
@@ -1610,9 +1983,11 @@ export class WinghoundEngine {
     );
 
     const webSlowMult = p.webSlowed ? p.webSlowMult : 1.0;
+    const overdriveMoveMult = hasActiveBountyMutator(w, 'overdrive_airspace') ? 1.2 : 1.0;
     const speedMult =
       w.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
+      overdriveMoveMult *
       webSlowMult;
     const focusPenalty = focus ? (w.castPlan?.focusMoveSpeedMult ?? 1) : 1;
     const maxSpeed = (focus ? 142 * focusPenalty : 306) * speedMult;
@@ -1625,8 +2000,9 @@ export class WinghoundEngine {
     p.vx += (targetVx - p.vx) * blend;
     p.vy += (targetVy - p.vy) * blend;
 
-    p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
-    p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
+    const ab = w.arenaBounds;
+    p.x = Math.max(ab.minX + 24, Math.min(ab.maxX - 24, p.x + p.vx * dt));
+    p.y = Math.max(ab.minY + 24, Math.min(ab.maxY - 24, p.y + p.vy * dt));
 
     // Track Focus Mode & Anchor Brace stillness state (1.0 = stationary, 0.0 = >= 190 px/s)
     p.focusActive = focus;
@@ -1636,8 +2012,8 @@ export class WinghoundEngine {
     // Track exact aim target point for sky-dropped ordnance (Dive-Siren Shell)
     const inputView = this.input.getView();
     if (!usingAutoAim && inputView.hasMouseMoved && !inputView.usedTouchInput) {
-      p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, inputView.mouseWorldX));
-      p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, inputView.mouseWorldY));
+      p.aimTargetX = Math.max(ab.minX + 36, Math.min(ab.maxX - 36, inputView.mouseWorldX));
+      p.aimTargetY = Math.max(ab.minY + 36, Math.min(ab.maxY - 36, inputView.mouseWorldY));
     } else {
       let targetEnemy =
         w.autoAimTargetId >= 0
@@ -1656,16 +2032,16 @@ export class WinghoundEngine {
         }
       }
       if (targetEnemy) {
-        p.aimTargetX = Math.max(36, Math.min(WORLD_W - 36, targetEnemy.x));
-        p.aimTargetY = Math.max(36, Math.min(WORLD_H - 36, targetEnemy.y));
+        p.aimTargetX = Math.max(ab.minX + 36, Math.min(ab.maxX - 36, targetEnemy.x));
+        p.aimTargetY = Math.max(ab.minY + 36, Math.min(ab.maxY - 36, targetEnemy.y));
       } else {
         p.aimTargetX = Math.max(
-          36,
-          Math.min(WORLD_W - 36, p.x + Math.cos(p.aimAngle) * 340)
+          ab.minX + 36,
+          Math.min(ab.maxX - 36, p.x + Math.cos(p.aimAngle) * 340)
         );
         p.aimTargetY = Math.max(
-          36,
-          Math.min(WORLD_H - 36, p.y + Math.sin(p.aimAngle) * 340)
+          ab.minY + 36,
+          Math.min(ab.maxY - 36, p.y + Math.sin(p.aimAngle) * 340)
         );
       }
     }
@@ -1818,8 +2194,16 @@ export class WinghoundEngine {
           w.apexCapacitorSurgeTimer > 0
             ? 1.12
             : 1;
+        const overdriveCadenceMult = hasActiveBountyMutator(w, 'overdrive_airspace') ? 1.2 : 1;
+        const empCadenceMult =
+          w.empJamTimer > 0 ? 0.58 : w.empOverchargeTimer > 0 ? 1.2 : 1;
         const effectiveInterval =
-          block.castInterval / (anchorSpeedScale * ghostwingCadenceMult * apexCadenceMult);
+          block.castInterval /
+          (anchorSpeedScale *
+            ghostwingCadenceMult *
+            apexCadenceMult *
+            overdriveCadenceMult *
+            empCadenceMult);
         p.fireTimer = Math.max(
           0.06,
           effectiveInterval + (wrapped ? w.castPlan.cycleResetDelay : 0)
@@ -1913,11 +2297,11 @@ export class WinghoundEngine {
     const bounty = w.activeBounty;
     if (!bounty) return;
 
-    const mutatorId = bounty.contract.mutatorId;
     const p = w.player;
+    const ab = w.arenaBounds;
 
-    // 1. Crosswind Hold: brisk, strong lateral wind gusts fighting your Hold-the-Line positioning
-    if (mutatorId === 'crosswind') {
+    // 1. Crosswind Hold: brisk lateral wind gusts fighting Hold-the-Line positioning
+    if (hasActiveBountyMutator(w, 'crosswind')) {
       w.crosswindTimer += dt;
       const cycle = 4.6;
       const gustDuration = 3.1;
@@ -1925,14 +2309,249 @@ export class WinghoundEngine {
       const cycleIdx = Math.floor(w.crosswindTimer / cycle);
       if (phase < gustDuration) {
         w.crosswindDir = cycleIdx % 2 === 0 ? 1 : -1;
-        // Smooth bell-curve gust envelope
         const env = Math.sin((phase / gustDuration) * Math.PI);
         w.crosswindStrength = env;
         const pushSpeed = 185 * env * w.crosswindDir;
-        p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + pushSpeed * dt));
+        p.x = Math.max(ab.minX + 24, Math.min(ab.maxX - 24, p.x + pushSpeed * dt));
       } else {
         w.crosswindDir = 0;
         w.crosswindStrength = 0;
+      }
+    }
+
+    // 2. EMP Squall Front: periodic sweeping lightning line with copper safe gap
+    if (hasActiveBountyMutator(w, 'emp_squall') && w.enemies.length > 0) {
+      w.empSquallTimer -= dt;
+      if (w.empSquallTimer <= 0) {
+        w.empSquallTimer = 7.4;
+        const atk = getScaledEnemyAttack('body_collision', bounty.scaling.enemyAttackLevel, true);
+        const spanX = ab.maxX - ab.minX;
+        const gapCenter = ab.minX + 140 + Math.random() * Math.max(120, spanX - 280);
+        w.empSqualls.push({
+          axis: 'horizontal',
+          pos: ab.minY - 12,
+          speed: 195,
+          gapCenter,
+          gapHalfWidth: 74,
+          age: 0,
+          telegraphSec: 0.75,
+          halfThickness: 12,
+          damage: Math.max(12, Math.round(atk.damage * 0.72)),
+          accuracy: atk.accuracy,
+          triggeredPlayer: false,
+        });
+        soundEngine.playMawSonarPing();
+      }
+    }
+
+    // 3. Twin-Link Conduits: tether living elite pairs with an arcing beam
+    if (hasActiveBountyMutator(w, 'twin_link') && w.twinLinkConduits.length < 2) {
+      const tetheredIds = new Set<number>();
+      for (let i = 0; i < w.twinLinkConduits.length; i += 1) {
+        tetheredIds.add(w.twinLinkConduits[i].enemyAId);
+        tetheredIds.add(w.twinLinkConduits[i].enemyBId);
+      }
+      const freeElites = w.enemies.filter(
+        (e) =>
+          e.hp > 0 &&
+          e.isElite &&
+          !e.isConvoyPod &&
+          !e.isBountyRival &&
+          !ENEMY_ARCHETYPES[e.kind].isBoss &&
+          !tetheredIds.has(e.id)
+      );
+      if (freeElites.length >= 2) {
+        const atk = getScaledEnemyAttack('body_collision', bounty.scaling.enemyAttackLevel, true);
+        w.twinLinkConduits.push({
+          enemyAId: freeElites[0].id,
+          enemyBId: freeElites[1].id,
+          age: 0,
+          telegraphSec: 0.85,
+          damage: Math.max(10, Math.round(atk.damage * 0.6)),
+          accuracy: atk.accuracy,
+          hitCooldown: 0,
+        });
+      }
+    }
+
+    // 4. Bounty Hunter Rival: dives in mid-sortie when floor drops appear to snatch Escrow crates
+    if (
+      hasActiveBountyMutator(w, 'bounty_rival') &&
+      !bounty.rivalSpawnedThisStage &&
+      w.enemies.length > 0 &&
+      (w.lootDrops.length > 0 || w.wave >= 2)
+    ) {
+      bounty.rivalSpawnedThisStage = true;
+      const edge: SpawnEdge = Math.random() < 0.5 ? 'left' : 'right';
+      this.spawnEnemy(
+        'siamese_sniper',
+        true,
+        edge,
+        {
+          x: edge === 'left' ? ab.minX - 24 : ab.maxX + 24,
+          y: ab.minY + (ab.maxY - ab.minY) * 0.42,
+        },
+        false,
+        'Mercenary Bounty Rival'
+      );
+      const rival = w.enemies[w.enemies.length - 1];
+      if (rival) {
+        rival.isBountyRival = true;
+        rival.rivalEscapeTimer = 11.5;
+        rival.hp = Math.max(1, Math.round(rival.hp * 2.1));
+        rival.maxHp = rival.hp;
+        rival.radius = 28;
+        soundEngine.playWarrantStamp();
+        spawnFloatingText(
+          w,
+          (ab.minX + ab.maxX) * 0.5,
+          ab.minY + 115,
+          'RIVAL MERCENARY INBOUND · INTERCEPT FOR DOUBLE SPOILS!',
+          '#F59E0B',
+          1.22
+        );
+      }
+    }
+
+    // 5. Black Market Heist: activate 2nd compatible mutator + double Escrow spoils when Flare is claimed!
+    if (bounty.contract.variant === 'black_market_heist' && !bounty.heistDoubled) {
+      const claimed = w.heistFlares.find((f) => f.state === 'claimed');
+      if (claimed) {
+        bounty.heistDoubled = true;
+        const secId = pickCompatibleSecondaryMutator(bounty.contract.mutatorId);
+        bounty.secondaryMutatorId = secId;
+        const secSpec = BOUNTY_MUTATORS[secId];
+        w.arenaBounds = computeArenaBounds(w);
+        p.x = Math.max(w.arenaBounds.minX + 24, Math.min(w.arenaBounds.maxX - 24, p.x));
+        p.y = Math.max(w.arenaBounds.minY + 24, Math.min(w.arenaBounds.maxY - 24, p.y));
+        if (secId === 'eye_of_storm' && !w.stormEye) {
+          const stormAtk = getScaledEnemyAttack(
+            'body_collision',
+            bounty.scaling.enemyAttackLevel,
+            false
+          );
+          w.stormEye = {
+            x: WORLD_W * 0.5,
+            y: WORLD_H * 0.52,
+            targetX: 340 + Math.random() * (WORLD_W - 680),
+            targetY: 200 + Math.random() * (WORLD_H - 360),
+            radius: 440,
+            minRadius: 215,
+            shrinkRate: 2.8,
+            driftSpeed: 38,
+            tickAccum: 0,
+            damage: Math.max(10, Math.round(stormAtk.damage * 0.55)),
+            accuracy: stormAtk.accuracy,
+          };
+        }
+        w.waveBannerText = `HEIST ESCALATED · 2× SPOILS · +${secSpec.name.toUpperCase()}`;
+        w.waveBannerTimer = 3.2;
+        soundEngine.playWarrantStamp();
+        soundEngine.playBossHorn();
+        spawnBlastRing(w, claimed.x, claimed.y, 130, '#FB7185', true);
+        spawnFloatingText(
+          w,
+          claimed.x,
+          claimed.y - 36,
+          `2× SPOILS LOCKED · +${secSpec.name.toUpperCase()}!`,
+          '#FB7185',
+          1.3
+        );
+        this.emitHudSnapshot();
+      }
+    }
+  }
+
+  private updateMawRuntime(dt: number): void {
+    const w = this.world;
+    if (!w.isFinalMawRun || w.isSandboxRun) return;
+    const ab = w.arenaBounds;
+
+    // 1. Blackout Trench periodic sonar ping pulse
+    if (w.mawActiveEvent === 'blackout_trench') {
+      w.mawSonarTimer += dt;
+      if (w.mawSonarTimer >= 3.6) {
+        w.mawSonarTimer = 0;
+        w.mawSonarPulseRadius = 12;
+        soundEngine.playMawSonarPing();
+      }
+      if (w.mawSonarPulseRadius > 0) {
+        w.mawSonarPulseRadius += 560 * dt;
+        if (w.mawSonarPulseRadius > 940) {
+          w.mawSonarPulseRadius = 0;
+        }
+      }
+    }
+
+    // 2. Siren Beacon awakening: spawn 2 Void elites + double remaining floor Shards!
+    if (w.mawActiveEvent === 'siren_beacon') {
+      for (let i = 0; i < w.sirenBeacons.length; i += 1) {
+        const b = w.sirenBeacons[i];
+        if (b.state === 'awakened' && b.age < 1000) {
+          b.age = 1000; // one-shot latch
+          w.mawWaveShardsRemaining = Math.max(8, w.mawWaveShardsRemaining * 2);
+          soundEngine.playBossHorn();
+          soundEngine.playMawSonarPing();
+          spawnBlastRing(w, b.x, b.y, 125, '#2DD4BF', true);
+          spawnFloatingText(
+            w,
+            b.x,
+            b.y - 42,
+            'SIREN AWAKENED · 2× SHARDS & BONUS ORB ODDS!',
+            '#2DD4BF',
+            1.26
+          );
+          this.spawnEnemy('eldritch_mawcat', true, 'left');
+          this.spawnEnemy('eldritch_ocular', true, 'right');
+          this.emitHudSnapshot();
+        }
+      }
+    }
+
+    // 3. M-35+ Echo Leviathan spectral mirror attack
+    const echo = w.mawEchoPhantom;
+    if (echo && echo.active) {
+      echo.age += dt;
+      if (!echo.fired && echo.age >= echo.telegraphSec) {
+        echo.fired = true;
+        soundEngine.playMawSonarPing();
+        if (echo.mirroredAction === 'jaw_snap') {
+          const fangAtk = getScaledEnemyAttack('maw_jaw_fang', echo.level);
+          w.mawJawRails.push({
+            ownerEnemyId: -999,
+            y: Math.max(ab.minY + 190, Math.min(ab.maxY - 48, w.player.y)),
+            axis: 'horizontal',
+            halfHeight: 50,
+            age: 0,
+            telegraphSec: 0.78,
+            fangCountPerSide: 3,
+            fangSpeed: 365,
+            laneShiftY: 16,
+            damage: fangAtk.damage,
+            accuracy: fangAtk.accuracy,
+          });
+        } else {
+          const atk = getScaledEnemyAttack('maw_lantern_orb', echo.level);
+          const aim = Math.atan2(w.player.y - echo.y, w.player.x - echo.x);
+          for (let i = 0; i < 7; i += 1) {
+            const frac = i / 6 - 0.5;
+            const a = aim + frac * 1.08;
+            spawnEnemyBullet(
+              w,
+              echo.x + Math.cos(a) * 32,
+              echo.y + Math.sin(a) * 28,
+              a,
+              240 + (1 - Math.abs(frac) * 2) * 30,
+              ENEMY_BULLET_RADII.void_star,
+              'void_star',
+              atk,
+              5.2
+            );
+          }
+        }
+      }
+      if (echo.age >= echo.duration) {
+        w.mawEchoPhantom = null;
       }
     }
   }
@@ -2182,6 +2801,98 @@ export class WinghoundEngine {
         this.callbacks.onBaronEscaped?.();
       }
 
+      // Special Bounty / Deep Maw unit behaviors:
+      if (e.isStalker) {
+        e.stalkerRetreatTimer = Math.max(0, (e.stalkerRetreatTimer ?? 6.5) - dt);
+        if (e.stalkerRetreatTimer <= 0 || e.hp <= Math.ceil(e.maxHp * 0.26)) {
+          spawnBlastRing(w, e.x, e.y, 95, '#A855F7', false);
+          spawnExplosionParticles(w, e.x, e.y, '#C084FC', 14);
+          spawnFloatingText(
+            w,
+            e.x,
+            e.y - 24,
+            'STALKER WARPED OUT!',
+            '#C084FC',
+            1.15
+          );
+          w.enemies.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (e.isConvoyPod) {
+        const barge = w.enemies.find((u) => u.isConvoyBarge && u.hp > 0);
+        if (!barge) {
+          this.handleEnemyDeath(e);
+          continue;
+        }
+        const orbitAng = w.totalTime * 0.95 + ((e.convoyPodIndex ?? 0) / 3) * Math.PI * 2;
+        const desiredX = barge.x + Math.cos(orbitAng) * 108;
+        const desiredY = barge.y + Math.sin(orbitAng) * 76;
+        e.x += (desiredX - e.x) * Math.min(1, 8 * dt);
+        e.y += (desiredY - e.y) * Math.min(1, 8 * dt);
+        e.vx = 0;
+        e.vy = 0;
+        e.angle = angleToP;
+        continue;
+      }
+
+      if (e.isBountyRival) {
+        e.rivalEscapeTimer = Math.max(0, (e.rivalEscapeTimer ?? 10) - dt);
+        const abR = w.arenaBounds;
+        let targetX = (abR.minX + abR.maxX) * 0.5 + Math.sin(w.totalTime * 2.1) * 260;
+        let targetY = abR.minY + 180 + Math.cos(w.totalTime * 1.6) * 85;
+        let chasingDropIdx = -1;
+        if (e.rivalEscapeTimer > 0 && w.lootDrops.length > 0) {
+          let bestD2 = Infinity;
+          for (let li = 0; li < w.lootDrops.length; li += 1) {
+            const d = w.lootDrops[li];
+            const d2 = (d.x - e.x) * (d.x - e.x) + (d.y - e.y) * (d.y - e.y);
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              chasingDropIdx = li;
+            }
+          }
+          if (chasingDropIdx >= 0) {
+            targetX = w.lootDrops[chasingDropIdx].x;
+            targetY = w.lootDrops[chasingDropIdx].y;
+          }
+        } else if (e.rivalEscapeTimer <= 0) {
+          targetX = e.x < (abR.minX + abR.maxX) * 0.5 ? abR.minX - 110 : abR.maxX + 110;
+          targetY = abR.minY - 80;
+        }
+        const dxR = targetX - e.x;
+        const dyR = targetY - e.y;
+        const distR = Math.hypot(dxR, dyR);
+        const spd = e.rivalEscapeTimer <= 0 ? 310 : 225;
+        if (distR > 4) {
+          e.vx = (dxR / distR) * spd;
+          e.vy = (dyR / distR) * spd;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+        }
+        e.angle = Math.atan2(e.vy, e.vx);
+        if (chasingDropIdx >= 0 && distR < 34) {
+          w.lootDrops.splice(chasingDropIdx, 1);
+          if (w.activeBounty) {
+            w.activeBounty.rivalStolenCount = (w.activeBounty.rivalStolenCount ?? 0) + 1;
+          }
+          spawnFloatingText(w, e.x, e.y - 22, 'RIVAL SNATCHED LOOT!', '#F59E0B', 1.1);
+        }
+        if (
+          e.rivalEscapeTimer <= 0 &&
+          (e.x < abR.minX - 70 || e.x > abR.maxX + 70 || e.y < abR.minY - 50)
+        ) {
+          spawnFloatingText(w, p.x, abR.minY + 95, 'RIVAL ESCAPED!', '#F87171', 1.15);
+          w.enemies.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (e.sunkenApex) {
+        updateSunkenApexCustomMove(e, this.enemyBehaviorCtx, dt, angleToP);
+      }
+
       if (outcome === 'remove') {
         w.enemies.splice(i, 1);
         continue;
@@ -2279,8 +2990,9 @@ export class WinghoundEngine {
 
     // Volatile Elites Bounty mutator: slain Elites drop a telegraphed crimson blast ring
     if (
-      w.activeBounty?.contract.mutatorId === 'volatile_elites' &&
+      hasActiveBountyMutator(w, 'volatile_elites') &&
       e.isElite &&
+      !e.isConvoyPod &&
       !handler.isBoss
     ) {
       const blastAtk = getScaledEnemyAttack('body_collision', e.level, true);
@@ -2295,8 +3007,77 @@ export class WinghoundEngine {
       });
     }
 
+    // Specialized M-20+ Sunken Apex guest boss hijack: full Maw Boss Chase Drops!
+    if (e.sunkenApex && w.isFinalMawRun && !w.isSandboxRun) {
+      awardFinalMawBossRewards(
+        e,
+        this.enemyBehaviorCtx,
+        (e.minibossName ?? 'SUNKEN APEX').toUpperCase()
+      );
+      return;
+    }
+
+    // Convoy Intercept Cargo Pod cracked: bonus Escrow gear + high Orb chance!
+    if (e.isConvoyPod && w.activeBounty) {
+      w.activeBounty.convoyPodsBroken = (w.activeBounty.convoyPodsBroken ?? 0) + 1;
+      const dropLevel = rollBountyDropItemLevel(w.activeBounty.scaling, 'elite', false);
+      const dropKind = pickDropCategoryForBias(
+        w.activeStage?.dropBias ?? 'boss',
+        w.dropsSinceWeapon,
+        w.stageWeaponsSpawned
+      );
+      spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'elite', 'ace', 0.25);
+      if (Math.random() < 0.55) {
+        spawnCraftOrbDrop(w, e.x + 22, e.y - 10, rollRandomCraftOrb());
+      }
+      spawnBlastRing(w, e.x, e.y, 72, '#F59E0B', true);
+      spawnFloatingText(
+        w,
+        e.x,
+        e.y - 24,
+        `CARGO POD CRACKED (${w.activeBounty.convoyPodsBroken}/${w.activeBounty.convoyPodsTotal ?? 3})!`,
+        '#FDE047',
+        1.16
+      );
+      return;
+    }
+
+    // Mercenary Bounty Rival intercepted: refund stolen drops + double spoils!
+    if (e.isBountyRival && w.activeBounty) {
+      const stolen = w.activeBounty.rivalStolenCount ?? 0;
+      const bonusCrates = Math.max(1, 1 + stolen);
+      const dropLevel = rollBountyDropItemLevel(w.activeBounty.scaling, 'boss', false);
+      for (let bi = 0; bi < bonusCrates; bi += 1) {
+        const dropKind = pickDropCategoryForBias(
+          w.activeStage?.dropBias ?? 'boss',
+          w.dropsSinceWeapon,
+          w.stageWeaponsSpawned
+        );
+        spawnPhysicalLoot(
+          w,
+          e.x + (bi - bonusCrates * 0.5) * 28,
+          e.y,
+          dropKind,
+          dropLevel,
+          'elite',
+          'ace',
+          0.3
+        );
+      }
+      spawnCraftOrbDrop(w, e.x + 18, e.y - 16, rollRandomCraftOrb());
+      spawnBlastRing(w, e.x, e.y, 92, '#FDE047', true);
+      spawnFloatingText(
+        w,
+        e.x,
+        e.y - 28,
+        'RIVAL DOWN · DOUBLE SPOILS!',
+        '#FDE047',
+        1.24
+      );
+      return;
+    }
+
     // Physical Craft Orb drops: primary rate inside Bounties (escrowed), very rare in non-Bounty Endless Dark
-    // (Final Maw non-boss waves drop pure Abyssal Shards only; Charybdis handles Boss Chase Drops.)
     if (!w.isFinalMawRun && (handler.isBoss || e.isElite || e.isMiniboss)) {
       const orbSource = handler.isBoss || e.isMiniboss ? 'boss' : 'elite';
       const orbChance = w.activeBounty
@@ -2314,6 +3095,22 @@ export class WinghoundEngine {
     }
 
     if (handler.onDeath && handler.onDeath(e, this.enemyBehaviorCtx)) {
+      // Tri-Ace Warrant (Boss Rush): Rounds 1 & 2 advance to the next boss instead of ending the stage!
+      if (
+        w.activeBounty?.contract.variant === 'boss_rush' &&
+        w.wave < w.totalStageWaves
+      ) {
+        w.bossLootWindowSec = 0;
+        w.waveClearGraceSec = 1.6;
+        spawnFloatingText(
+          w,
+          e.x,
+          e.y - 36,
+          `BOSS ${w.wave}/3 DOWN · NEXT ACE INBOUND!`,
+          '#FDE047',
+          1.3
+        );
+      }
       return;
     }
 
@@ -2376,6 +3173,11 @@ export class WinghoundEngine {
           w.mawWaveShardsRemaining = Math.max(0, w.mawWaveShardsRemaining - share);
           spawnAbyssalShardDrop(w, e.x, e.y, share);
         }
+      }
+      // Awakened Siren Beacon bonus Craft Orb roll on final enemy clear of the wave!
+      if (w.mawSirenTriggered && remainingInWave === 0 && Math.random() < 0.65) {
+        spawnCraftOrbDrop(w, e.x + 22, e.y - 12, rollRandomCraftOrb());
+        spawnFloatingText(w, e.x, e.y - 28, 'SIREN CACHE · CRAFT ORB!', '#2DD4BF', 1.16);
       }
       return;
     }
@@ -2516,6 +3318,9 @@ export class WinghoundEngine {
     let effectiveRawDamage = w.isFinalMawRun
       ? Math.max(1, Math.round(rawDamage * MAW_TAUNT_TIERS[w.mawTauntTier].enemyAtkMult))
       : rawDamage;
+    if (hasActiveBountyMutator(w, 'overdrive_airspace')) {
+      effectiveRawDamage = Math.max(1, Math.round(effectiveRawDamage * 1.25));
+    }
 
     // [1] Ace's Silk Scarf Auto-Evade (22s CD, or 16s + 120px clear at Rank 3 Ace's Riposte)
     if (prof.hasSilkScarf && p.scarfCooldown <= 0) {
@@ -2724,6 +3529,15 @@ export class WinghoundEngine {
   }
 
   private resolveBossDisplayName(e: EnemyUnit): string {
+    if (e.sunkenApex && e.minibossName) {
+      return e.minibossName;
+    }
+    if (e.isConvoyBarge && e.minibossName) {
+      return e.minibossName;
+    }
+    if (e.isStalker && e.minibossName) {
+      return e.minibossName;
+    }
     if (e.isMiniboss) {
       return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
     }
@@ -2863,6 +3677,26 @@ export class WinghoundEngine {
               escrowScrip: w.activeBounty.escrowScrip,
               scaledLevel: w.activeBounty.scaling.enemyLevel,
               scaledAttackLevel: w.activeBounty.scaling.enemyAttackLevel,
+              secondaryMutatorId: w.activeBounty.secondaryMutatorId ?? undefined,
+              secondaryMutatorName: w.activeBounty.secondaryMutatorId
+                ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].name
+                : undefined,
+              secondaryMutatorShortRule: w.activeBounty.secondaryMutatorId
+                ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].shortRule
+                : undefined,
+              heistDoubled: w.activeBounty.heistDoubled || undefined,
+              convoyPodsBroken:
+                (w.activeBounty.convoyPodsTotal ?? 0) > 0
+                  ? w.activeBounty.convoyPodsBroken ?? 0
+                  : undefined,
+              convoyPodsTotal:
+                (w.activeBounty.convoyPodsTotal ?? 0) > 0
+                  ? w.activeBounty.convoyPodsTotal
+                  : undefined,
+              bossRushStage:
+                w.activeBounty.contract.variant === 'boss_rush'
+                  ? w.activeBounty.bossRushStage || w.wave
+                  : undefined,
             }
           : null,
       bossLootWindowSec: w.bossLootWindowSec,
@@ -2896,6 +3730,16 @@ export class WinghoundEngine {
               bossDepthJustCleared: w.awaitingMawBossDecision ? w.mawDepth : undefined,
               voidInversionJustBreached:
                 w.awaitingMawBossDecision && w.mawFirstM10ClearTriggered,
+              activeEvent: w.mawActiveEvent ?? undefined,
+              activeEventName: w.mawActiveEvent
+                ? MAW_EVENT_SPECS[w.mawActiveEvent].name
+                : undefined,
+              activeBargains:
+                w.mawActiveBargains.length > 0 ? [...w.mawActiveBargains] : undefined,
+              bargainOffers:
+                w.mawBargainOffers.length > 0 ? [...w.mawBargainOffers] : undefined,
+              activeMutations: getCumulativeMawMutations(w.mawDepth),
+              sunkenApexName: w.mawSunkenApexName ?? undefined,
             }
           : null,
       lightInfo:

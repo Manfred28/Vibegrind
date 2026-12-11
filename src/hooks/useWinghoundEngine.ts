@@ -48,6 +48,7 @@ import {
   CastPlan,
   CompiledDefenseProfile,
   CompiledMawBonuses,
+  MawBargainId,
   CraftOrbId,
   EternalLightProgressState,
   GamePhase,
@@ -725,6 +726,8 @@ export function useWinghoundEngine({
           consumeBountyContractRef.current(bountyRun.contract.id);
 
           // 2. Roll Bounty Clear Spoils & independent Craft Orb rewards via pure resolver
+          const heistDoubled = engine.isBountyHeistDoubled();
+          const secondaryMutatorId = engine.getBountySecondaryMutator();
           const {
             bonusPayloads,
             cacheGear,
@@ -738,6 +741,7 @@ export function useWinghoundEngine({
             escrowOrbCount: bountyRun.escrowOrbs.length,
             firstBountyOrbAwarded: firstBountyOrbAwardedRef.current,
             mawBonuses: compiledMawBonusesRef.current,
+            heistDoubled,
           });
           if (scriptedFirstOrb) {
             markFirstBountyOrbAwardedRef.current();
@@ -752,11 +756,17 @@ export function useWinghoundEngine({
           soundEngine.playEscrowUnlock();
 
           const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
+          const secMutMeta = secondaryMutatorId
+            ? BOUNTY_MUTATORS[secondaryMutatorId]
+            : null;
           const outcome: BountyOutcomeSummary = {
             cleared: true,
             variant: bountyRun.contract.variant,
             mutatorId: bountyRun.contract.mutatorId,
             mutatorName: mutMeta.name,
+            secondaryMutatorId: secondaryMutatorId ?? undefined,
+            secondaryMutatorName: secMutMeta?.name,
+            heistDoubled: heistDoubled || undefined,
             scaledLevel: bountyRun.scaling.enemyLevel,
             escrowItems: [...bountyRun.escrowItems],
             escrowOrbs: [...bountyRun.escrowOrbs],
@@ -1204,8 +1214,8 @@ export function useWinghoundEngine({
     ]
   );
 
-  const continueMawAfterBoss = useCallback(() => {
-    engineRef.current?.continueMawAfterBoss();
+  const continueMawAfterBoss = useCallback((bargainId?: MawBargainId) => {
+    engineRef.current?.continueMawAfterBoss(bargainId);
   }, []);
 
   const extractFromMaw = useCallback(() => {

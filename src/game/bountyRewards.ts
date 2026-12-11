@@ -23,6 +23,7 @@ export interface ResolveBountyClearSpoilsInput {
   escrowOrbCount: number;
   firstBountyOrbAwarded: boolean;
   mawBonuses: CompiledMawBonuses;
+  heistDoubled?: boolean;
   rng?: () => number;
 }
 
@@ -35,8 +36,8 @@ export interface BountyClearSpoilsResult {
 
 /**
  * Pure, testable resolver for Bounty clear cache spoils (targeting 2–4 total items
- * across Escrow + Cache) and independent Craft Orb bonus rolls (0–2 orbs, with a
- * scripted Temper Forge Orb on a pilot's first-ever Bounty clear).
+ * across Escrow + Cache, or up to 6 when Black-Market Heist Double-or-Nothing is active)
+ * and independent Craft Orb bonus rolls.
  */
 export function resolveBountyClearSpoils({
   stage,
@@ -46,18 +47,29 @@ export function resolveBountyClearSpoils({
   escrowOrbCount,
   firstBountyOrbAwarded,
   mawBonuses,
+  heistDoubled = false,
   rng = Math.random,
 }: ResolveBountyClearSpoilsInput): BountyClearSpoilsResult {
   const bonusPayloads: CollectedLootPayload[] = [];
   const cacheGear: RunDropSummary[] = [];
-  const wardenBoost = scaling.wardenChanceBoost;
+  const wardenBoost =
+    scaling.wardenChanceBoost +
+    (variant === 'boss_rush' ? 0.04 : 0) +
+    (heistDoubled ? 0.05 : 0);
   const baseCacheRolls =
-    variant === 'double_boss' ? 2 : escrowItemCount < 1 ? 2 : 1;
+    variant === 'double_boss' || variant === 'boss_rush'
+      ? 2
+      : escrowItemCount < 1
+        ? 2
+        : 1;
   const extraCacheRoll =
     escrowItemCount + baseCacheRolls < 3 && rng() < 0.55 ? 1 : 0;
+  const maxTotalItems = heistDoubled ? 6 : 4;
+  const heistMultiplier = heistDoubled ? 2 : 1;
+  const rawRolls = (baseCacheRolls + extraCacheRoll) * heistMultiplier;
   const totalCacheRolls = Math.max(
     1,
-    Math.min(Math.max(1, 4 - escrowItemCount), baseCacheRolls + extraCacheRoll)
+    Math.min(Math.max(1, maxTotalItems - escrowItemCount), rawRolls)
   );
   let cacheWeaponsRolled = 0;
 
@@ -126,22 +138,35 @@ export function resolveBountyClearSpoils({
     }
   }
 
-  // Independent Craft Orb reward rolls (target 0–2 total orbs per Bounty clear;
+  // Independent Craft Orb reward rolls (target 0–2 total orbs per Bounty clear,
+  // or up to 3 when Black-Market Heist Double-or-Nothing succeeds;
   // scripted 1st-ever Bounty clear awards 1 Temper Forge Orb for the crafting intro).
   const cacheOrbs: CraftOrbId[] = [];
   let scriptedFirstOrb = false;
+  const maxOrbs = heistDoubled ? 3 : 2;
   if (!firstBountyOrbAwarded) {
     cacheOrbs.push('upgrade_mod');
     scriptedFirstOrb = true;
-  } else if (escrowOrbCount < 2) {
+  } else if (escrowOrbCount < maxOrbs) {
     const baseOrbChance = getBountyClearOrbChance(variant, mawBonuses);
-    const clearOrbChance = escrowOrbCount === 0 ? baseOrbChance : baseOrbChance * 0.45;
+    const clearOrbChance =
+      escrowOrbCount === 0
+        ? Math.min(0.95, baseOrbChance + (heistDoubled ? 0.25 : 0))
+        : baseOrbChance * (heistDoubled ? 0.72 : 0.45);
     if (rng() < clearOrbChance) {
       cacheOrbs.push(rollRandomCraftOrb());
     }
     if (
-      escrowOrbCount + cacheOrbs.length === 1 &&
-      rng() < (variant === 'double_boss' ? 0.28 : 0.16)
+      escrowOrbCount + cacheOrbs.length < maxOrbs &&
+      escrowOrbCount + cacheOrbs.length >= 1 &&
+      rng() <
+        (variant === 'boss_rush'
+          ? 0.36
+          : variant === 'double_boss'
+            ? 0.28
+            : heistDoubled
+              ? 0.45
+              : 0.16)
     ) {
       cacheOrbs.push(rollRandomCraftOrb());
     }

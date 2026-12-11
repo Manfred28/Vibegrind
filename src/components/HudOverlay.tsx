@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react';
 import { ArrowDownCircle, Compass, Crosshair, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { MAW_BARGAIN_SPECS, MAW_MUTATION_SPECS } from '../game/mawDeepEvents';
 import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
   CastPlan,
   HudSnapshot,
+  MawBargainId,
   ModuleItem,
   PickupToast,
   RARITY_META,
@@ -47,7 +50,7 @@ interface HudOverlayProps {
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
-  onContinueMawDeeper?: () => void;
+  onContinueMawDeeper?: (bargainId?: MawBargainId) => void;
   onExtractFromMaw?: () => void;
   showExtraDetails?: boolean;
 }
@@ -87,6 +90,14 @@ export function HudOverlay({
   onExtractFromMaw,
   showExtraDetails = false,
 }: HudOverlayProps) {
+  const [selectedBargain, setSelectedBargain] = useState<MawBargainId | null>(null);
+  const awaitingMawDecision = Boolean(hud.mawInfo?.awaitingBossDecision);
+  useEffect(() => {
+    if (!awaitingMawDecision) {
+      setSelectedBargain(null);
+    }
+  }, [awaitingMawDecision]);
+
   const hpPct =
     hud.maxHp > 0 ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 0;
   const esPct =
@@ -215,15 +226,33 @@ export function HudOverlay({
               </span>
             </div>
             {hud.mawInfo && (
-              <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none mb-1 text-teal-200">
-                <span>+{hud.mawInfo.shardsThisRun.toLocaleString()} Shards</span>
-                <span className="text-[#F5C563]">
-                  {hud.mawInfo.tauntTier > 0
-                    ? MAW_TAUNT_TIERS[hud.mawInfo.tauntTier].label
-                    : hud.mawInfo.isBossDepth
-                      ? 'Boss Floor'
-                      : `${getMawShardDepthMultiplier(hud.mawInfo.depth).toFixed(1)}×`}
-                </span>
+              <div className="space-y-0.5 mb-1">
+                <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none text-teal-200">
+                  <span>+{hud.mawInfo.shardsThisRun.toLocaleString()} Shards</span>
+                  <span className="text-[#F5C563]">
+                    {hud.mawInfo.tauntTier > 0
+                      ? MAW_TAUNT_TIERS[hud.mawInfo.tauntTier].label
+                      : hud.mawInfo.sunkenApexName
+                        ? 'Sunken Apex'
+                        : hud.mawInfo.isBossDepth
+                          ? 'Boss Floor'
+                          : `${getMawShardDepthMultiplier(hud.mawInfo.depth).toFixed(1)}×`}
+                  </span>
+                </div>
+                {(hud.mawInfo.activeEventName ||
+                  (hud.mawInfo.activeBargains && hud.mawInfo.activeBargains.length > 0)) && (
+                  <div className="flex items-center justify-between gap-1 text-[9px] font-mono-tabular leading-none text-[#94A3B8]">
+                    <span className="truncate text-cyan-200/90">
+                      {hud.mawInfo.activeEventName ?? 'Abyssal Pacts'}
+                    </span>
+                    {hud.mawInfo.activeBargains && hud.mawInfo.activeBargains.length > 0 && (
+                      <span className="shrink-0 text-amber-300/95">
+                        {hud.mawInfo.activeBargains.length} Pact
+                        {hud.mawInfo.activeBargains.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             {hud.lightInfo && (
@@ -584,77 +613,173 @@ export function HudOverlay({
         </div>
       </div>
 
-      {/* Post-Charybdis Final Maw Boss Decision Overlay */}
-      {hud.mawInfo?.awaitingBossDecision && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/72 p-4">
-          <div className="w-full max-w-[490px] rounded-2xl bg-[#0A121D]/96 border-2 border-teal-400/65 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.88)] space-y-4">
-            <div className="space-y-1">
-              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                The Final Maw · Depth M-{hud.mawInfo.depth} Cleared
+      {/* Post-Charybdis / Sunken Apex Final Maw Boss Decision Overlay */}
+      {hud.mawInfo?.awaitingBossDecision && (() => {
+        const mawInfo = hud.mawInfo;
+        const offers = mawInfo.bargainOffers ?? [];
+        const activeBargains = mawInfo.activeBargains ?? [];
+        const activeMutations = mawInfo.activeMutations ?? [];
+        const stackLookup = new Map<MawBargainId, number>();
+        for (const id of activeBargains) {
+          stackLookup.set(id, (stackLookup.get(id) ?? 0) + 1);
+        }
+        return (
+          <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#04080F]/76 p-4">
+            <div className="w-full max-w-[540px] max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A121D]/96 border-2 border-teal-400/65 p-5 shadow-[0_20px_60px_rgba(0,0,0,0.88)] space-y-4">
+              <div className="space-y-1">
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                  The Final Maw · Depth M-{mawInfo.depth} Cleared
+                </div>
+                <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2]">
+                  {mawInfo.sunkenApexName
+                    ? `${mawInfo.sunkenApexName} Defeated`
+                    : 'Leviathan-Cat Charybdis Defeated'}
+                </h3>
+                <p className="text-xs text-[#B6C7D8] leading-snug">
+                  All Abyssal Shards and Boss Chase Spoils from this floor are banked permanently. Press deeper for steeper multipliers, or extract safely to spend Shards on Refits.
+                </p>
               </div>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#FAF2E2]">
-                Leviathan-Cat Charybdis Defeated
-              </h3>
-              <p className="text-xs text-[#B6C7D8] leading-snug">
-                All Abyssal Shards and Boss Chase Spoils from this floor are banked permanently. Press deeper for steeper Shard multipliers, or extract safely to spend Shards on Refits.
-              </p>
-            </div>
 
-            {hud.mawInfo.voidInversionJustBreached && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/70 text-xs text-[#FDE68A] flex items-start gap-2.5">
-                <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
-                <div className="leading-snug">
-                  <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
-                  The bottom of the Maw split into celestial radiance —{' '}
-                  <strong className="text-teal-200">The Eternal Light</strong> is now open directly on the Campaign Chart!
+              {mawInfo.voidInversionJustBreached && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/70 text-xs text-[#FDE68A] flex items-start gap-2.5">
+                  <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
+                  <div className="leading-snug">
+                    <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
+                    The bottom of the Maw split into celestial radiance —{' '}
+                    <strong className="text-teal-200">The Eternal Light</strong> is now open directly on the Campaign Chart!
+                  </div>
                 </div>
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 py-3 border-y border-[#1F3044] font-mono-tabular text-xs">
-              <div>
-                <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Shards Banked (Run)
-                </div>
-                <div className="text-base font-bold text-teal-200">
-                  +{hud.mawInfo.shardsThisRun.toLocaleString()}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
-                  Next Descent Floor
-                </div>
-                <div className="text-base font-bold text-[#F5C563]">
-                  M-{hud.mawInfo.depth + 1} (Lv {hud.mawInfo.areaLevel + 1})
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2.5">
-              {onExtractFromMaw && (
-                <button
-                  type="button"
-                  onClick={onExtractFromMaw}
-                  className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <LogOut className="w-4 h-4 text-teal-300" />
-                  <span>Extract to Maw Console</span>
-                </button>
               )}
-              {onContinueMawDeeper && (
-                <button
-                  type="button"
-                  onClick={onContinueMawDeeper}
-                  className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <ArrowDownCircle className="w-4 h-4 text-[#231405]" />
-                  <span>Descend to M-{hud.mawInfo.depth + 1}</span>
-                </button>
+
+              <div className="grid grid-cols-2 gap-3 py-2.5 border-y border-[#1F3044] font-mono-tabular text-xs">
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
+                    Shards Banked (Run)
+                  </div>
+                  <div className="text-base font-bold text-teal-200">
+                    +{mawInfo.shardsThisRun.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide text-[#8DA2B8]">
+                    Next Descent Floor
+                  </div>
+                  <div className="text-base font-bold text-[#F5C563]">
+                    M-{mawInfo.depth + 1} (Lv {mawInfo.areaLevel + 1})
+                  </div>
+                </div>
+              </div>
+
+              {offers.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono-tabular font-bold uppercase tracking-wide text-amber-300">
+                      Abyssal Bargains · Optional Run Pact
+                    </span>
+                    <span className="text-[10px] text-[#94A3B8]">
+                      {selectedBargain ? 'Click again to decline' : 'Pick 1 or descend clean'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {offers.map((id) => {
+                      const spec = MAW_BARGAIN_SPECS[id];
+                      const currentStacks = stackLookup.get(id) ?? 0;
+                      const isSelected = selectedBargain === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedBargain((prev) => (prev === id ? null : id))
+                          }
+                          className={`w-full text-left rounded-xl border px-3 py-2.5 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#122633] border-amber-300 ring-1 ring-amber-300/70'
+                              : 'bg-[#0D1826]/90 border-[#22354C] hover:border-teal-400/60 hover:bg-[#102030]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span
+                              className="font-display font-bold"
+                              style={{ color: spec.accentHex }}
+                            >
+                              {spec.name}
+                            </span>
+                            <span className="font-mono-tabular text-[10px] text-[#CBD5E1]">
+                              Stack {currentStacks}/{spec.maxStacks}
+                              {isSelected ? ' → +1' : ''}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[11px] text-rose-200/90 leading-snug">
+                            Risk: {spec.downside}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-teal-200/95 leading-snug">
+                            Boon: {spec.upside}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
+
+              {(activeBargains.length > 0 || activeMutations.length > 0) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-mono-tabular text-[#9AA5B8]">
+                  {stackLookup.size > 0 && (
+                    <span>
+                      Active Pacts:{' '}
+                      <span className="text-amber-200">
+                        {Array.from(stackLookup.entries())
+                          .map(([id, stacks]) => `${MAW_BARGAIN_SPECS[id].name} ×${stacks}`)
+                          .join(', ')}
+                      </span>
+                    </span>
+                  )}
+                  {activeMutations.length > 0 && (
+                    <span>
+                      Maw Mutations:{' '}
+                      <span className="text-teal-200">
+                        {activeMutations.map((m) => MAW_MUTATION_SPECS[m].name).join(' · ')}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                {onExtractFromMaw && (
+                  <button
+                    type="button"
+                    onClick={onExtractFromMaw}
+                    className="wh-btn-steel min-h-[42px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <LogOut className="w-4 h-4 text-teal-300" />
+                    <span>Extract to Maw Console</span>
+                  </button>
+                )}
+                {onContinueMawDeeper && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const chosen = selectedBargain ?? undefined;
+                      setSelectedBargain(null);
+                      onContinueMawDeeper(chosen);
+                    }}
+                    className="wh-btn-brass min-h-[42px] px-5 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowDownCircle className="w-4 h-4 text-[#231405]" />
+                    <span>
+                      {selectedBargain
+                        ? `Seal Pact & Descend to M-${mawInfo.depth + 1}`
+                        : `Descend to M-${mawInfo.depth + 1}`}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Combat-Paused Armor & Armor Break Briefing Modal */}
       <SpotlightTutorialOverlay

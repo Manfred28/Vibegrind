@@ -880,8 +880,8 @@ export function renderMawLanterns(
     ctx.save();
     ctx.translate(gx, gy);
     ctx.rotate(l.gapAngle);
-    ctx.strokeStyle = '#6EE7B7';
-    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = l.gapRotSpeed ? '#FDE047' : '#6EE7B7';
+    ctx.lineWidth = l.gapRotSpeed ? 2.8 : 2.4;
     ctx.beginPath();
     ctx.moveTo(-6, -7);
     ctx.lineTo(5, 0);
@@ -910,70 +910,120 @@ export function renderMawLanterns(
 }
 
 /**
- * Renders Leviathan-Cat Charybdis's Lateral Maw Jaw-Snap Cross-Barrage telegraph rails.
- * Draws left/right flank fang-lock chevrons and a clean horizontal corridor countdown bar.
+ * Renders Leviathan-Cat Charybdis's Lateral or Vertical Maw Jaw-Snap Cross-Barrage telegraph rails.
+ * Draws flank fang-lock chevrons and a clean corridor countdown bar respecting active arenaBounds.
  */
 export function renderMawJawRails(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState
 ): void {
   if (world.mawJawRails.length === 0) return;
+  const bounds = world.arenaBounds;
+  const arenaW = bounds.maxX - bounds.minX;
+  const arenaH = bounds.maxY - bounds.minY;
 
   for (const rail of world.mawJawRails) {
     const t = Math.max(0, Math.min(1, rail.age / Math.max(0.1, rail.telegraphSec)));
     const urgent = t > 0.72;
-    const topY = rail.y - rail.halfHeight;
-    const bandH = rail.halfHeight * 2;
 
     ctx.save();
 
-    // Subtle translucent teal-crimson corridor band
-    ctx.fillStyle = urgent
-      ? `rgba(245, 176, 65, ${(0.14 + t * 0.12).toFixed(2)})`
-      : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
-    ctx.fillRect(0, topY, WORLD_W, bandH);
+    if (rail.axis === 'vertical') {
+      const cx = rail.x ?? WORLD_W * 0.5;
+      const leftX = cx - rail.halfHeight;
+      const bandW = rail.halfHeight * 2;
 
-    // Crisp dashed upper & lower jaw boundary rails
-    ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
-    ctx.lineWidth = urgent ? 2.4 : 1.6;
-    ctx.setLineDash([12, 8]);
-    ctx.beginPath();
-    ctx.moveTo(0, topY);
-    ctx.lineTo(WORLD_W, topY);
-    ctx.moveTo(0, topY + bandH);
-    ctx.lineTo(WORLD_W, topY + bandH);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.fillStyle = urgent
+        ? `rgba(245, 176, 65, ${(0.14 + t * 0.12).toFixed(2)})`
+        : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
+      ctx.fillRect(leftX, bounds.minY, bandW, arenaH);
 
-    // Converging horizontal progress bars from both flanks toward arena center
-    const barW = (WORLD_W * 0.5) * t;
-    ctx.fillStyle = urgent ? 'rgba(254, 240, 138, 0.42)' : 'rgba(45, 212, 191, 0.24)';
-    ctx.fillRect(0, rail.y - 2, barW, 4);
-    ctx.fillRect(WORLD_W - barW, rail.y - 2, barW, 4);
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = urgent ? 2.4 : 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(leftX, bounds.minY);
+      ctx.lineTo(leftX, bounds.maxY);
+      ctx.moveTo(leftX + bandW, bounds.minY);
+      ctx.lineTo(leftX + bandW, bounds.maxY);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    // Flank fang-snap chevrons at left & right arena edges (non-hue-only direction cues)
-    ctx.strokeStyle = urgent ? '#FEF08A' : '#2DD4BF';
-    ctx.lineWidth = 2.8;
-    for (const side of [-1, 1]) {
-      const fx = side < 0 ? 22 : WORLD_W - 22;
-      const dir = side < 0 ? 1 : -1;
-      for (const dy of [-rail.halfHeight * 0.55, 0, rail.halfHeight * 0.55]) {
-        ctx.beginPath();
-        ctx.moveTo(fx - dir * 8, rail.y + dy - 9);
-        ctx.lineTo(fx + dir * 10, rail.y + dy);
-        ctx.lineTo(fx - dir * 8, rail.y + dy + 9);
-        ctx.stroke();
+      const barH = arenaH * 0.5 * t;
+      ctx.fillStyle = urgent ? 'rgba(254, 240, 138, 0.42)' : 'rgba(45, 212, 191, 0.24)';
+      ctx.fillRect(cx - 2, bounds.minY, 4, barH);
+      ctx.fillRect(cx - 2, bounds.maxY - barH, 4, barH);
+
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#2DD4BF';
+      ctx.lineWidth = 2.8;
+      for (const side of [-1, 1]) {
+        const fy = side < 0 ? bounds.minY + 22 : bounds.maxY - 22;
+        const dir = side < 0 ? 1 : -1;
+        for (const dx of [-rail.halfHeight * 0.55, 0, rail.halfHeight * 0.55]) {
+          ctx.beginPath();
+          ctx.moveTo(cx + dx - 9, fy - dir * 8);
+          ctx.lineTo(cx + dx, fy + dir * 10);
+          ctx.lineTo(cx + dx + 9, fy - dir * 8);
+          ctx.stroke();
+        }
       }
-    }
 
-    ctx.font = '700 11px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = urgent ? '#FEF08A' : '#99F6E4';
-    ctx.fillText(
-      `JAW SNAP · ${(Math.max(0, rail.telegraphSec - rail.age)).toFixed(1)}s`,
-      WORLD_W * 0.5,
-      topY - 6
-    );
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = urgent ? '#FEF08A' : '#99F6E4';
+      ctx.fillText(
+        `VERTICAL JAW · ${Math.max(0, rail.telegraphSec - rail.age).toFixed(1)}s`,
+        cx,
+        bounds.minY + 46
+      );
+    } else {
+      const topY = rail.y - rail.halfHeight;
+      const bandH = rail.halfHeight * 2;
+
+      ctx.fillStyle = urgent
+        ? `rgba(245, 176, 65, ${(0.14 + t * 0.12).toFixed(2)})`
+        : `rgba(45, 212, 191, ${(0.07 + t * 0.1).toFixed(2)})`;
+      ctx.fillRect(bounds.minX, topY, arenaW, bandH);
+
+      ctx.strokeStyle = urgent ? '#FEF08A' : 'rgba(45, 212, 191, 0.72)';
+      ctx.lineWidth = urgent ? 2.4 : 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(bounds.minX, topY);
+      ctx.lineTo(bounds.maxX, topY);
+      ctx.moveTo(bounds.minX, topY + bandH);
+      ctx.lineTo(bounds.maxX, topY + bandH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const barW = arenaW * 0.5 * t;
+      ctx.fillStyle = urgent ? 'rgba(254, 240, 138, 0.42)' : 'rgba(45, 212, 191, 0.24)';
+      ctx.fillRect(bounds.minX, rail.y - 2, barW, 4);
+      ctx.fillRect(bounds.maxX - barW, rail.y - 2, barW, 4);
+
+      ctx.strokeStyle = urgent ? '#FEF08A' : '#2DD4BF';
+      ctx.lineWidth = 2.8;
+      for (const side of [-1, 1]) {
+        const fx = side < 0 ? bounds.minX + 22 : bounds.maxX - 22;
+        const dir = side < 0 ? 1 : -1;
+        for (const dy of [-rail.halfHeight * 0.55, 0, rail.halfHeight * 0.55]) {
+          ctx.beginPath();
+          ctx.moveTo(fx - dir * 8, rail.y + dy - 9);
+          ctx.lineTo(fx + dir * 10, rail.y + dy);
+          ctx.lineTo(fx - dir * 8, rail.y + dy + 9);
+          ctx.stroke();
+        }
+      }
+
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = urgent ? '#FEF08A' : '#99F6E4';
+      ctx.fillText(
+        `JAW SNAP · ${Math.max(0, rail.telegraphSec - rail.age).toFixed(1)}s`,
+        (bounds.minX + bounds.maxX) * 0.5,
+        topY - 6
+      );
+    }
 
     ctx.restore();
   }
@@ -1278,6 +1328,352 @@ export function renderPrismPylons(
     ctx.restore();
   }
 }
+
+// ==================== DEEP FINAL MAW & ENDGAME BOUNTY NEW HAZARD RENDERERS ====================
+
+export function renderMawVortexes(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.mawVortexes.length === 0) return;
+  for (const v of world.mawVortexes) {
+    const fade = Math.min(1, Math.min(v.age / 0.5, (v.duration - v.age) / 0.6));
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.globalAlpha = Math.max(0.15, fade);
+
+    const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, v.radius);
+    grad.addColorStop(0, 'rgba(14, 165, 233, 0.24)');
+    grad.addColorStop(0.55, 'rgba(45, 212, 191, 0.11)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, v.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4 rotating eddy spiral arcs
+    const baseRot = world.totalTime * 1.45 * v.dir;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 4; k += 1) {
+      const startA = baseRot + (k * Math.PI) / 2;
+      ctx.beginPath();
+      for (let s = 0; s <= 14; s += 1) {
+        const frac = s / 14;
+        const r = 16 + frac * (v.radius - 20);
+        const a = startA + frac * 1.65 * v.dir;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(45, 212, 191, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, v.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+}
+
+export function renderSirenBeacons(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.sirenBeacons.length === 0) return;
+  for (const b of world.sirenBeacons) {
+    const progress = Math.max(0, Math.min(1, b.chargeSec / 1.1));
+    const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 6);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    // Outer proximity trigger ring
+    ctx.fillStyle =
+      b.state === 'charging'
+        ? 'rgba(245, 158, 11, 0.16)'
+        : 'rgba(45, 212, 191, 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0, b.triggerRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle =
+      b.state === 'charging' ? '#FDE047' : `rgba(245, 158, 11, ${(0.45 + pulse * 0.35).toFixed(2)})`;
+    ctx.lineWidth = b.state === 'charging' ? 2.6 : 1.7;
+    ctx.setLineDash([9, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.triggerRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (progress > 0) {
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, b.triggerRadius + 4, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Brass-and-teal Trench Relay buoy core
+    ctx.fillStyle = '#0F1F29';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = b.state === 'charging' ? '#FEF08A' : '#2DD4BF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 7 + pulse * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '700 10.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FDE68A';
+    ctx.fillText(
+      b.state === 'charging'
+        ? `AWAKENING SIREN · ${Math.round(progress * 100)}%`
+        : 'SIREN RELAY · FLY CLOSE FOR 2× SHARDS',
+      0,
+      -b.triggerRadius - 8
+    );
+
+    ctx.restore();
+  }
+}
+
+export function renderEmpSqualls(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.empSqualls.length === 0) return;
+  const bounds = world.arenaBounds;
+
+  for (const sq of world.empSqualls) {
+    const isTelegraph = sq.age < sq.telegraphSec;
+    const t = Math.max(0, Math.min(1, sq.age / Math.max(0.1, sq.telegraphSec)));
+    ctx.save();
+
+    const drawSegment = (x1: number, y1: number, x2: number, y2: number) => {
+      if (isTelegraph) {
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(0.35 + t * 0.5).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+        ctx.lineWidth = sq.halfThickness * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#67E8F9';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    };
+
+    const gapLo = sq.gapCenter - sq.gapHalfWidth;
+    const gapHi = sq.gapCenter + sq.gapHalfWidth;
+
+    if (sq.axis === 'horizontal') {
+      drawSegment(bounds.minX, sq.pos, Math.max(bounds.minX, gapLo), sq.pos);
+      drawSegment(Math.min(bounds.maxX, gapHi), sq.pos, bounds.maxX, sq.pos);
+
+      // Copper grounding safe gap pylons & label
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(gapLo, sq.pos - 10, gapHi - gapLo, 20);
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FDE047';
+      ctx.fillText(
+        isTelegraph ? `EMP SQUALL · SAFE GAP` : 'SAFE GAP · +OVERCHARGE',
+        sq.gapCenter,
+        sq.pos - 14
+      );
+    } else {
+      drawSegment(sq.pos, bounds.minY, sq.pos, Math.max(bounds.minY, gapLo));
+      drawSegment(sq.pos, Math.min(bounds.maxY, gapHi), sq.pos, bounds.maxY);
+
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(sq.pos - 10, gapLo, 20, gapHi - gapLo);
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FDE047';
+      ctx.fillText('SAFE GAP', sq.pos, gapLo - 8);
+    }
+
+    ctx.restore();
+  }
+}
+
+export function renderTwinLinkConduits(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.twinLinkConduits.length === 0) return;
+  for (const link of world.twinLinkConduits) {
+    const eA = world.enemies.find((e) => e.id === link.enemyAId && e.hp > 0);
+    const eB = world.enemies.find((e) => e.id === link.enemyBId && e.hp > 0);
+    if (!eA || !eB) continue;
+
+    const active = link.age >= link.telegraphSec;
+    ctx.save();
+    if (!active) {
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(eA.x, eA.y);
+      ctx.lineTo(eB.x, eB.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Crackling violet-gold tether beam
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.42)';
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(eA.x, eA.y);
+      ctx.lineTo(eB.x, eB.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#C4B5FD';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(eA.x, eA.y);
+      const steps = 6;
+      for (let s = 1; s < steps; s += 1) {
+        const frac = s / steps;
+        const jx = (Math.sin(world.totalTime * 28 + s * 3.1) * 5);
+        const jy = (Math.cos(world.totalTime * 24 + s * 2.3) * 5);
+        ctx.lineTo(
+          eA.x + (eB.x - eA.x) * frac + jx,
+          eA.y + (eB.y - eA.y) * frac + jy
+        );
+      }
+      ctx.lineTo(eB.x, eB.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function renderHeistFlares(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.heistFlares.length === 0) return;
+  for (const f of world.heistFlares) {
+    if (f.state !== 'active') continue;
+    const progress = Math.max(0, Math.min(1, f.chargeSec / 0.85));
+    const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 8);
+    ctx.save();
+    ctx.translate(f.x, f.y);
+
+    const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, f.radius);
+    grad.addColorStop(0, 'rgba(244, 63, 94, 0.34)');
+    grad.addColorStop(0.65, 'rgba(52, 211, 153, 0.14)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(251, 113, 133, ${(0.6 + pulse * 0.35).toFixed(2)})`;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (progress > 0) {
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.radius + 5, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10 + pulse * 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '700 10.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#6EE7B7';
+    ctx.fillText(
+      `DOUBLE OR NOTHING · +1 MUTATOR → 2× SPOILS (${Math.ceil(f.maxAge - f.age)}s)`,
+      0,
+      -f.radius - 10
+    );
+    ctx.restore();
+  }
+}
+
+export function renderStormEye(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  const eye = world.stormEye;
+  if (!eye) return;
+  const bounds = world.arenaBounds;
+  ctx.save();
+
+  // Dim storm danger zone outside the calm circular eye using even-odd fill
+  ctx.fillStyle = 'rgba(7, 19, 36, 0.46)';
+  ctx.beginPath();
+  ctx.rect(bounds.minX - 40, bounds.minY - 40, bounds.maxX - bounds.minX + 80, bounds.maxY - bounds.minY + 80);
+  ctx.arc(eye.x, eye.y, eye.radius, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
+
+  // Crisp glowing storm wall boundary
+  ctx.strokeStyle = '#38BDF8';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.arc(eye.x, eye.y, eye.radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.arc(eye.x, eye.y, eye.radius - 8, world.totalTime * 0.4, world.totalTime * 0.4 + Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.font = '700 10.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#BAE6FD';
+  ctx.fillText('EYE OF THE STORM · STAY INSIDE', eye.x, Math.max(24, eye.y - eye.radius + 18));
+
+  ctx.restore();
+}
+
 
 
 
