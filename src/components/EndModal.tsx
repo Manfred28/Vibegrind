@@ -439,9 +439,11 @@ export function EndModal({
             <div className="text-sm font-mono-tabular font-semibold text-rose-300">
               {totalTaken.toLocaleString()}
             </div>
-            <div className="text-[10px] font-mono-tabular text-[#64748B]">
-              {hullTaken}H · {shieldTaken}ES · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
-            </div>
+            {showExtraDetails && (
+              <div className="text-[10px] font-mono-tabular text-[#64748B]">
+                {hullTaken}H · {shieldTaken} Shield · {hitsTaken} hit{hitsTaken === 1 ? '' : 's'}
+              </div>
+            )}
           </div>
         </div>
 

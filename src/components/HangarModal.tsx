@@ -637,8 +637,9 @@ export function HangarModal({
         stepLabel: 'Endless Dark · Gear Maintenance',
         title: 'Void-Decay on Lagging Modules',
         body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
-        detailNote:
-          'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.',
+        detailNote: isForgeVisible
+          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
+          : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
         ctaLabel: 'Got It',
         onCta: () => onDismissVoidDecayTutorial?.(),
         accent: 'amethyst' as const,
