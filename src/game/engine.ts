@@ -1905,9 +1905,14 @@ export class WinghoundEngine {
           });
         } else if (
           w.castPlan.weaponMythicAspectId === 'overbore_vent' &&
-          w.mythicVolleyCounter % 10 === 0
+          w.mythicVolleyCounter % 8 === 0
         ) {
-          fireOverboreVentBurst(w, blocks[0].damage, this.handleEnemyDeathBound);
+          fireOverboreVentBurst(
+            w,
+            blocks[0].damage,
+            blocks[0].count,
+            this.handleEnemyDeathBound
+          );
         }
         p.recoilTimer = 0.11;
         soundEngine.playShot(block.projectileType);

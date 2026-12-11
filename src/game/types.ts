@@ -352,6 +352,7 @@ export interface ModuleItem {
   rippleStaggerSec?: number; // Ripple-Feed Twin: sequential fire stagger in seconds
   pierceDamageRamp?: number; // Skewer Lance Tip: +dmg% per enemy pierced
   pierceDamageRampMax?: number; // Skewer Lance Tip: cap on pierce damage ramp
+  eliteBossBonusMult?: number; // Skewer Lance Tip: bonus dmg vs Elites & Bosses
   resonantStatusBonusMult?: number; // Resonant Relay: bonus payload dmg vs Burning/Sundered/Broken/Fractured
   resonantPayloadPierceAdd?: number; // Resonant Relay: bonus pierce granted to triggered payload
   // Trigger stats
@@ -537,6 +538,7 @@ export interface CastNode {
   rippleStaggerSec: number;
   pierceDamageRamp: number;
   pierceDamageRampMax: number;
+  eliteBossBonusMult: number;
   resonantStatusBonusMult: number;
   mythicAspects?: MythicModuleAspectId[];
   slotIndices: number[];

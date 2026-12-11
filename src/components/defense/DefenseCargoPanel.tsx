@@ -147,7 +147,7 @@ export function DefenseCargoPanel({
                       ? {
                           title: `${cube.name} (${rarityMeta.label} · Limit 1)`,
                           detail:
-                            '0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)',
+                            '0 Base Stats · Wildcard All-4 Pillars · +60% Adjacent Active Synergies (respects caps)',
                           accent: 'emerald',
                         }
                       : cube.synergy
@@ -313,7 +313,7 @@ export function DefenseCargoPanel({
                         ·
                       </span>
                       <span className="font-mono-tabular text-[#D9F4E8]">
-                        +30% Adjacent Active Synergies (0 base stats)
+                        +60% Adjacent Active Synergies (0 base stats)
                       </span>
                     </div>
                   ) : cube.synergy ? (

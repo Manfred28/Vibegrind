@@ -296,9 +296,10 @@ export function PowerCubeMatrix({
                       onHoverCell(idx);
                       if (cube && rarityMeta) {
                         if (isPrismConduit) {
+                          const ampPct = Math.round((cube.prismAdjacentSynergyAmp ?? 0.6) * 100);
                           onHoverLine({
                             title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityMeta.label} · Limit 1)`,
-                            detail: `0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)`,
+                            detail: `0 Base Stats · Wildcard All-4 Pillars · +${ampPct}% Adjacent Active Synergies (respects caps)`,
                             accent: 'emerald',
                           });
                         } else if (cube.synergy) {
@@ -336,16 +337,24 @@ export function PowerCubeMatrix({
                     )}
 
                     {/* Top Row: Pillar Tag + Level + Golden Synergy Spark / Remove */}
-                    <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none">
+                    <div
+                      className={`flex items-center justify-between gap-0.5 font-mono-tabular leading-none ${
+                        grid.cols >= 4 ? 'text-[8.5px] sm:text-[9px]' : 'text-[9.5px]'
+                      }`}
+                    >
                       <span
-                        className={`font-bold flex items-center gap-0.5 truncate ${
-                          cubeMeta ? cubeMeta.textClass : 'text-[#73644F]'
+                        className={`min-w-0 font-bold flex items-center gap-0.5 truncate ${
+                          isPrismConduit
+                            ? 'text-emerald-300'
+                            : cubeMeta
+                              ? cubeMeta.textClass
+                              : 'text-[#73644F]'
                         }`}
                       >
                         {cube ? (
                           <>
-                            <span>{cube.shortCode}</span>
-                            <span className="text-[8.5px] text-[#BFB39D] font-normal">
+                            <span className="shrink-0">{cube.shortCode}</span>
+                            <span className="text-[8px] text-[#BFB39D] font-normal truncate">
                               L{cube.itemLevel}
                             </span>
                           </>
@@ -360,7 +369,7 @@ export function PowerCubeMatrix({
                             title="Synergy Active"
                             className="inline-flex items-center text-[#FDE047]"
                           >
-                            <Zap className="w-3 h-3 fill-[#FDE047] text-[#FDE047]" />
+                            <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-[#FDE047] text-[#FDE047]" />
                           </span>
                         )}
                         {cube && !readOnly && (
@@ -372,9 +381,13 @@ export function PowerCubeMatrix({
                               onUnequipCubeCell(idx);
                               if (selectedCell === idx) onClearSelection();
                             }}
-                            className="min-w-[36px] min-h-[36px] sm:min-w-[24px] sm:min-h-[24px] -mt-2 -mr-2 sm:mt-0 sm:mr-0 inline-flex items-center justify-center rounded-md text-[#B8A88F] hover:text-rose-300 opacity-85 group-hover:opacity-100 cursor-pointer"
+                            className={`min-w-[28px] min-h-[28px] -mt-1.5 -mr-1.5 sm:mt-0 sm:mr-0 inline-flex items-center justify-center rounded-md text-[#B8A88F] hover:text-rose-300 opacity-85 group-hover:opacity-100 cursor-pointer ${
+                              grid.cols >= 4
+                                ? 'sm:min-w-[18px] sm:min-h-[18px]'
+                                : 'sm:min-w-[22px] sm:min-h-[22px]'
+                            }`}
                           >
-                            <X className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+                            <X className="w-3 h-3" />
                           </button>
                         )}
                       </div>
@@ -395,7 +408,7 @@ export function PowerCubeMatrix({
                                 0 Base
                               </div>
                               <div className="text-[8.5px] font-mono-tabular font-bold text-emerald-300">
-                                +30% Adj
+                                +{Math.round((cube.prismAdjacentSynergyAmp ?? 0.6) * 100)}% Adj
                               </div>
                             </>
                           ) : (

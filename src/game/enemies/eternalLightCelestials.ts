@@ -14,7 +14,7 @@ import {
   computeRecoilKinematics,
   computeSpawnScale,
 } from '../unitAnimations';
-import { handleMinibossDeathIfApplicable } from './shared';
+import { drawUnitSpriteWithFlash, handleMinibossDeathIfApplicable } from './shared';
 import type { EnemyArchetypeHandler } from './types';
 
 function getLightCadenceMult(crown: number | undefined, isEternalLight: boolean): number {
@@ -198,12 +198,15 @@ export const lightSeraphRagdollHandler: EnemyArchetypeHandler = {
     ctx.translate(jolt.jitterX, glide + rec.kickY);
     ctx.rotate(Math.max(-0.22, Math.min(0.22, e.vx * 0.0011)));
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
-    ctx.drawImage(
-      flash ? sprite.hitFlash : sprite.canvas,
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
       -drawW * sprite.pivotX,
       -drawH * sprite.pivotY,
       drawW,
-      drawH
+      drawH,
+      e.hitFlash,
+      false
     );
     ctx.restore();
   },
@@ -378,12 +381,15 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
     ctx.save();
     ctx.translate(jolt.jitterX, bob + rec.kickY);
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
-    ctx.drawImage(
-      flash ? sprite.hitFlash : sprite.canvas,
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
       -drawW * sprite.pivotX,
       -drawH * sprite.pivotY,
       drawW,
-      drawH
+      drawH,
+      e.hitFlash,
+      false
     );
     ctx.restore();
   },
@@ -551,12 +557,15 @@ export const lightOracleBirmanHandler: EnemyArchetypeHandler = {
     ctx.save();
     ctx.translate(jolt.jitterX, hover + rec.kickY);
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
-    ctx.drawImage(
-      flash ? sprite.hitFlash : sprite.canvas,
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
       -drawW * sprite.pivotX,
       -drawH * sprite.pivotY,
       drawW,
-      drawH
+      drawH,
+      e.hitFlash,
+      false
     );
     ctx.restore();
   },
