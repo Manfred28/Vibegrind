@@ -16,6 +16,7 @@ import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  buildDevBTierKitForEndgameLevel,
   buildFinalMawStageConfig,
   type DevBTierKit,
   getEndlessDarkStageConfig,
@@ -58,11 +59,17 @@ function compileTransientSandboxLoadout(kit: DevBTierKit) {
     relicSet.add(r.relicId);
   }
   return {
+    weapon,
+    openSlots: kit.openSlots,
+    defenseGrid: kit.defenseGrid,
+    equippedRelics: kit.equippedRelics,
     castPlan,
     defenseProfile,
     ownedRelicIds: Array.from(relicSet),
   };
 }
+
+type TransientSandboxLoadout = ReturnType<typeof compileTransientSandboxLoadout>;
 
 interface RecentDefeatSnapshot {
   stageId: string;
@@ -110,6 +117,8 @@ export default function App() {
   const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
   const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
+  const [sandboxOverrideLoadout, setSandboxOverrideLoadout] =
+    useState<TransientSandboxLoadout | null>(null);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -316,6 +325,7 @@ export default function App() {
       const overrideLoadout = useBenchmarkKit
         ? compileTransientSandboxLoadout(buildDevBTierKitForAct(actNumber))
         : undefined;
+      setSandboxOverrideLoadout(overrideLoadout ?? null);
       run.launchStage(bossStage, {
         startAtFinaleWave: true,
         isSandboxRun: true,
@@ -337,6 +347,7 @@ export default function App() {
       const overrideLoadout = useBenchmarkKit
         ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(depth))
         : undefined;
+      setSandboxOverrideLoadout(overrideLoadout ?? null);
       run.launchStage(bossStage, {
         startAtFinaleWave: true,
         isSandboxRun: true,
@@ -358,6 +369,7 @@ export default function App() {
       const overrideLoadout = useBenchmarkKit
         ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(depth))
         : undefined;
+      setSandboxOverrideLoadout(overrideLoadout ?? null);
       run.launchStage(bossStage, {
         startAtFinaleWave: true,
         isSandboxRun: true,
@@ -378,8 +390,11 @@ export default function App() {
       setRecentDefeat(null);
       setMawModalOpen(false);
       const overrideLoadout = useBenchmarkKit
-        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(50))
+        ? compileTransientSandboxLoadout(
+            buildDevBTierKitForEndgameLevel(mawBossStage.areaLevel)
+          )
         : undefined;
+      setSandboxOverrideLoadout(overrideLoadout ?? null);
       run.launchStage(mawBossStage, {
         startAtFinaleWave: true,
         isSandboxRun: true,
@@ -421,8 +436,11 @@ export default function App() {
       setRecentDefeat(null);
       setMawModalOpen(false);
       const overrideLoadout = useBenchmarkKit
-        ? compileTransientSandboxLoadout(buildDevBTierKitForDarkDepth(50))
+        ? compileTransientSandboxLoadout(
+            buildDevBTierKitForEndgameLevel(solariusStage.areaLevel)
+          )
         : undefined;
+      setSandboxOverrideLoadout(overrideLoadout ?? null);
       run.launchStage(solariusStage, {
         startAtFinaleWave: true,
         isSandboxRun: true,
@@ -789,43 +807,47 @@ export default function App() {
       {(run.phase === 'PLAYING' ||
         run.phase === 'HANGAR' ||
         run.phase === 'BAZAAR' ||
-        run.phase === 'PAUSED') && (
-        <HudOverlay
-          hud={run.hud}
-          weapon={loadout.equippedWeapon}
-          openSlots={loadout.openSlots}
-          castPlan={loadout.castPlan}
-          sortieMode={run.sortieMode}
-          muted={saved.muted}
-          autoAimEnabled={saved.autoAimEnabled}
-          isTouchDevice={run.isTouchDevice}
-          touchFocus={run.touchFocus}
-          toasts={run.toasts}
-          onOpenHangar={handleOpenHangarMidRun}
-          onOpenBazaar={run.bazaarSession ? run.openBazaar : undefined}
-          onAdvanceBazaarWave={run.advanceWaveFromBazaar}
-          onTogglePause={run.togglePause}
-          onToggleMute={toggleMute}
-          onToggleTouchFocus={run.toggleTouchFocus}
-          onFinishBossLootEarly={run.finishBossLootEarly}
-          showTutorial={showStageOneTutorial}
-          onSkipTutorial={markTutorialCompleted}
-          showDefenseTutorial={showDefenseTutorial}
-          onSkipDefenseTutorial={markDefenseTutorialCompleted}
-          showArmorTutorial={showArmorTutorial}
-          onDismissArmorTutorial={markArmorTutorialCompleted}
-          showBulletVisibilityTip={showBulletVisibilityTip}
-          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-          isPlaying={run.phase === 'PLAYING'}
-          activeChatter={run.activeChatter}
-          onDismissChatter={run.dismissChatter}
-          onSandboxJumpPhase={run.jumpSandboxBossPhase}
-          onSandboxRestart={run.restartSandboxBoss}
-          onContinueMawDeeper={run.continueMawAfterBoss}
-          onExtractFromMaw={run.extractFromMaw}
-          showExtraDetails={saved.showExtraDetails}
-        />
-      )}
+        run.phase === 'PAUSED') && (() => {
+        const activeSandboxOverride =
+          run.isSandboxRun && sandboxOverrideLoadout ? sandboxOverrideLoadout : null;
+        return (
+          <HudOverlay
+            hud={run.hud}
+            weapon={activeSandboxOverride?.weapon ?? loadout.equippedWeapon}
+            openSlots={activeSandboxOverride?.openSlots ?? loadout.openSlots}
+            castPlan={activeSandboxOverride?.castPlan ?? loadout.castPlan}
+            sortieMode={run.sortieMode}
+            muted={saved.muted}
+            autoAimEnabled={saved.autoAimEnabled}
+            isTouchDevice={run.isTouchDevice}
+            touchFocus={run.touchFocus}
+            toasts={run.toasts}
+            onOpenHangar={handleOpenHangarMidRun}
+            onOpenBazaar={run.bazaarSession ? run.openBazaar : undefined}
+            onAdvanceBazaarWave={run.advanceWaveFromBazaar}
+            onTogglePause={run.togglePause}
+            onToggleMute={toggleMute}
+            onToggleTouchFocus={run.toggleTouchFocus}
+            onFinishBossLootEarly={run.finishBossLootEarly}
+            showTutorial={showStageOneTutorial}
+            onSkipTutorial={markTutorialCompleted}
+            showDefenseTutorial={showDefenseTutorial}
+            onSkipDefenseTutorial={markDefenseTutorialCompleted}
+            showArmorTutorial={showArmorTutorial}
+            onDismissArmorTutorial={markArmorTutorialCompleted}
+            showBulletVisibilityTip={showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+            isPlaying={run.phase === 'PLAYING'}
+            activeChatter={run.activeChatter}
+            onDismissChatter={run.dismissChatter}
+            onSandboxJumpPhase={run.jumpSandboxBossPhase}
+            onSandboxRestart={run.restartSandboxBoss}
+            onContinueMawDeeper={run.continueMawAfterBoss}
+            onExtractFromMaw={run.extractFromMaw}
+            showExtraDetails={saved.showExtraDetails}
+          />
+        );
+      })()}
 
       {/* Gilded Baron Bazaar Modal */}
       {run.phase === 'BAZAAR' && run.bazaarSession && (
@@ -861,7 +883,12 @@ export default function App() {
       )}
 
       {/* Campaign Base or Mid-Stage Hangar & Ordnance/Defense Workbench */}
-      {(run.phase === 'PREFLIGHT' || run.phase === 'HANGAR') && (
+      {(run.phase === 'PREFLIGHT' || run.phase === 'HANGAR') && (() => {
+        const inspectSandboxOverride =
+          run.phase === 'HANGAR' && run.isSandboxRun && sandboxOverrideLoadout
+            ? sandboxOverrideLoadout
+            : null;
+        return (
         <HangarModal
           mode={run.hangarModalMode}
           isMidStageHangar={run.isMidStageHangar}
@@ -872,17 +899,23 @@ export default function App() {
               : run.hud.waveEnemyLevel
           }
           brassScrip={loadout.brassScrip}
-          weapons={loadout.weapons}
-          equippedWeapon={loadout.equippedWeapon}
-          openSlots={loadout.openSlots}
+          weapons={
+            inspectSandboxOverride ? [inspectSandboxOverride.weapon] : loadout.weapons
+          }
+          equippedWeapon={inspectSandboxOverride?.weapon ?? loadout.equippedWeapon}
+          openSlots={inspectSandboxOverride?.openSlots ?? loadout.openSlots}
           weaponLoadouts={loadout.weaponLoadouts}
           cargo={loadout.cargo}
-          castPlan={loadout.castPlan}
-          defenseGrid={loadout.defenseGrid}
+          castPlan={inspectSandboxOverride?.castPlan ?? loadout.castPlan}
+          defenseGrid={inspectSandboxOverride?.defenseGrid ?? loadout.defenseGrid}
           cubeCargo={loadout.cubeCargo}
-          equippedRelics={loadout.equippedRelics}
+          equippedRelics={
+            inspectSandboxOverride?.equippedRelics ?? loadout.equippedRelics
+          }
           relicCargo={loadout.relicCargo}
-          defenseProfile={loadout.defenseProfile}
+          defenseProfile={
+            inspectSandboxOverride?.defenseProfile ?? loadout.defenseProfile
+          }
           onSelectWeapon={loadout.selectWeapon}
           onAssignSlot={loadout.assignSlot}
           onSwapSlots={loadout.swapSlots}
@@ -937,7 +970,8 @@ export default function App() {
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
           showExtraDetails={saved.showExtraDetails}
         />
-      )}
+        );
+      })()}
 
       {/* The Final Maw Console & Abyssal Refit Ledger */}
       {run.phase === 'CAMPAIGN_MAP' && mawModalOpen && (

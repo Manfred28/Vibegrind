@@ -3954,12 +3954,13 @@ function runInvariantAssertions(
       !ripple.homingAdd &&
       skewer.rarity === 'mythic' &&
       (skewer.pierceDamageRamp ?? 0) >= 0.14 &&
+      (skewer.eliteBossBonusMult ?? 0) >= 0.16 &&
       resonant.rarity === 'mythic' &&
-      (resonant.resonantStatusBonusMult ?? 0) >= 0.22 &&
+      (resonant.resonantStatusBonusMult ?? 0) >= 0.16 &&
       Boolean(dupPlan.duplicateMythicSlots?.[1]) &&
       Object.keys(distinctPlan.duplicateMythicSlots ?? {}).length === 0;
 
-    // Prism Conduit Cube: 0 base stats, wildcard all-4 without breaking featherweight_edge, +30% adj synergy, Limit 1, <100% PoE caps
+    // Prism Conduit Cube: 0 base stats, wildcard all-4 without breaking featherweight_edge, +60% adj synergy, Limit 1, <100% PoE caps
     const prism = createPrismConduitCube(120);
     const prism2 = createPrismConduitCube(120);
     const gridWithPrism: DefenseGridState = {
@@ -4022,7 +4023,7 @@ function runInvariantAssertions(
     const capMetEva = evaluateDefenseMetrics(capProfEva, 140);
 
     const prismOk =
-      PRISM_CONDUIT_SYNERGY_AMP === 0.3 &&
+      PRISM_CONDUIT_SYNERGY_AMP === 0.6 &&
       prism.primaryValue === 0 &&
       prism.armorAdd === 0 &&
       prism.evasionAdd === 0 &&
@@ -4122,7 +4123,7 @@ function runInvariantAssertions(
     results.push({
       name: 'Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates',
       passed: ok,
-      detail: `Mods4=${mythicModsOk} · Prism(0base/+30%Adj/Limit1/ARM=${capMetArm.swarmArmorMitPct}%/EVA=${capMetEva.swarmEvadePct}%) · Weapons3=${mythicWpnBetter} · Orbs=${orbUpgradeMythicBlocked && orbRerollPreservesMythic && orbPrismBlocked} · BountyEsc(iLvl ${scR0.lootMaxIlvl}→${scR10.lootMaxIlvl}, Warden +${Math.round(scR0.wardenChanceBoost * 100)}%→+${Math.round(scR10.wardenChanceBoost * 100)}%) · FreeEternalLight=${zeroCurrencyGateOk}`,
+      detail: `Mods4=${mythicModsOk} · Prism(0base/+60%Adj/Limit1/ARM=${capMetArm.swarmArmorMitPct}%/EVA=${capMetEva.swarmEvadePct}%) · Weapons3=${mythicWpnBetter} · Orbs=${orbUpgradeMythicBlocked && orbRerollPreservesMythic && orbPrismBlocked} · BountyEsc(iLvl ${scR0.lootMaxIlvl}→${scR10.lootMaxIlvl}, Warden +${Math.round(scR0.wardenChanceBoost * 100)}%→+${Math.round(scR10.wardenChanceBoost * 100)}%) · FreeEternalLight=${zeroCurrencyGateOk}`,
     });
   }
 

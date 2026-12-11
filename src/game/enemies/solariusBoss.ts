@@ -22,6 +22,7 @@ import {
   computeSpawnScale,
   drawBossPhaseDamageOverlay,
 } from '../unitAnimations';
+import { drawUnitSpriteWithFlash } from './shared';
 import type { EnemyArchetypeHandler } from './types';
 
 /**
@@ -521,12 +522,15 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
     ctx.setLineDash([]);
     ctx.restore();
 
-    ctx.drawImage(
-      flash ? sprite.hitFlash : sprite.canvas,
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
       -drawW * sprite.pivotX,
       -drawH * sprite.pivotY,
       drawW,
-      drawH
+      drawH,
+      e.hitFlash,
+      true
     );
 
     drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'celestial');

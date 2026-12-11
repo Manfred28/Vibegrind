@@ -298,6 +298,7 @@ export interface PlayerBullet {
   fractureBonusMult: number;
   pierceDamageRamp: number;
   pierceDamageRampMax: number;
+  eliteBossBonusMult: number;
   piercesCompleted: number;
   resonantStatusBonusMult: number;
   isMythicGhost: boolean;
@@ -1346,6 +1347,7 @@ export interface EngineWorldState {
   experimentalMythics: boolean;
   mythicVolleyCounter: number;
   apexCapacitorSurgeTimer: number;
+  apexCapacitorCritCounter: number;
   delayedMythicCasts: DelayedMythicCast[];
 
   // Juice, Visual Settings & Metrics
@@ -1482,6 +1484,7 @@ export function createInitialWorldState(): EngineWorldState {
       fractureBonusMult: 0,
       pierceDamageRamp: 0,
       pierceDamageRampMax: 0,
+      eliteBossBonusMult: 0,
       piercesCompleted: 0,
       resonantStatusBonusMult: 0,
       isMythicGhost: false,
@@ -1899,6 +1902,7 @@ export function createInitialWorldState(): EngineWorldState {
     experimentalMythics: false,
     mythicVolleyCounter: 0,
     apexCapacitorSurgeTimer: 0,
+    apexCapacitorCritCounter: 0,
     delayedMythicCasts: [],
     projectileOutlines: false,
     playerProjectileOpacity: 1.0,
@@ -1947,6 +1951,7 @@ export function clearWorldPools(world: EngineWorldState): void {
   world.chaffClearWindowTimer = 0;
   world.mythicVolleyCounter = 0;
   world.apexCapacitorSurgeTimer = 0;
+  world.apexCapacitorCritCounter = 0;
   world.delayedMythicCasts.length = 0;
 }
 

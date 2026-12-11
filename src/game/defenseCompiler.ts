@@ -1000,7 +1000,7 @@ export function compileDefenseProfile(
         const pc = activePrismIdx % cols;
         if (Math.abs(r - pr) + Math.abs(c - pc) === 1) {
           const prismCube = cells[activePrismIdx];
-          prismAmp = prismCube?.prismAdjacentSynergyAmp ?? 0.3;
+          prismAmp = prismCube?.prismAdjacentSynergyAmp ?? 0.6;
         }
       }
       const cellSynScale = synScale * (1 + prismAmp);
@@ -1065,7 +1065,7 @@ export function compileDefenseProfile(
     };
     if (linkedActive.length > 0) {
       cellMultipliers[activePrismIdx] = Number(
-        (1 + (cells[activePrismIdx]?.prismAdjacentSynergyAmp ?? 0.3)).toFixed(2)
+        (1 + (cells[activePrismIdx]?.prismAdjacentSynergyAmp ?? 0.6)).toFixed(2)
       );
     }
   }

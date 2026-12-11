@@ -479,13 +479,13 @@ export function rollPowerCubeDrop(
 
 // ==================== MYTHIC DEFENSE POWER CUBE (PRISM CONDUIT · WITH DRAWBACK) ====================
 
-export const PRISM_CONDUIT_SYNERGY_AMP = 0.3;
+export const PRISM_CONDUIT_SYNERGY_AMP = 0.6;
 
 /**
  * Creates the Mythic Prism Conduit Defense Power Cube.
  * Drawback: carries ZERO base defense stats (0 Hull / Armor / Shield / Evasion & no affixes).
  * Payoff: counts as all 4 defense pillars for orthogonally adjacent synergy checks and amplifies
- * adjacent cubes' active synergy bonuses by +30% (Unique Equipped: Limit 1 in Defense Bay).
+ * adjacent cubes' active synergy bonuses by +60% (Unique Equipped: Limit 1 in Defense Bay).
  */
 export function createPrismConduitCube(itemLevel: number): PowerCubeItem {
   const safeLevel = Math.max(1, Math.floor(itemLevel));
@@ -496,7 +496,7 @@ export function createPrismConduitCube(itemLevel: number): PowerCubeItem {
     itemLevel: safeLevel,
     name: 'Prism Conduit',
     shortCode: 'PRM',
-    summary: '0 Base Stats · Wildcard Adj. Pillar · +30% Adj. Synergies',
+    summary: '0 Base Stats · Wildcard Adj. Pillar · +60% Adj. Synergies',
     primaryValue: 0,
     isPlainBoosted: false,
     synergy: undefined,
@@ -510,7 +510,7 @@ export function createPrismConduitCube(itemLevel: number): PowerCubeItem {
     mythicAspectId: 'prism_conduit',
     mythicAspectName: 'Prism Conduit',
     mythicAspectSummary:
-      '0 Base Stats · Counts as all 4 defense pillars for adjacent cubes & amplifies adjacent active synergies by +30% (Limit 1)',
+      '0 Base Stats · Counts as all 4 defense pillars for adjacent cubes & amplifies adjacent active synergies by +60% (Limit 1)',
     prismAdjacentSynergyAmp: PRISM_CONDUIT_SYNERGY_AMP,
   };
 }
