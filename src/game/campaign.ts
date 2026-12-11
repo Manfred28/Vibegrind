@@ -247,7 +247,7 @@ export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
     actNumber: 2,
     label: 'Act 2 · Cinder Caverns',
     rationale: 'Pairs with cavern curtains, melee dives & Double Shot formations',
-    moduleIds: ['clockwork_orbital', 'wingtip_pods', 'anchor_brace', 'focus_gimbal'],
+    moduleIds: ['clockwork_orbital', 'wingtip_pods', 'focus_gimbal'],
   },
   {
     actNumber: 3,

@@ -2,6 +2,7 @@ import {
   FLOATING_TEXT_CAP,
   MAX_ARC_BOLTS,
   MAX_BLAST_RINGS,
+  MAX_BOLA_TETHERS,
   MAX_FIRE_ZONES,
   MAX_PLAYER_BEAMS,
   MAX_SIREN_DROPS,
@@ -227,6 +228,52 @@ export function renderBlastRings(ctx: CanvasRenderingContext2D, world: EngineWor
 
 export function renderArcBolts(ctx: CanvasRenderingContext2D, world: EngineWorldState): void {
   const opacity = world.playerProjectileOpacity;
+
+  // Render active Cable-Cutter Bolas Twin-Target Tethers (taut steel-cyan cable between linked foes)
+  for (let i = 0; i < MAX_BOLA_TETHERS; i += 1) {
+    const t = world.bolaTethers[i];
+    if (!t.active) continue;
+    let enemyA: (typeof world.enemies)[number] | undefined;
+    let enemyB: (typeof world.enemies)[number] | undefined;
+    for (let ei = 0; ei < world.enemies.length; ei += 1) {
+      const u = world.enemies[ei];
+      if (u.id === t.enemyAId) enemyA = u;
+      else if (u.id === t.enemyBId) enemyB = u;
+    }
+    if (!enemyA || !enemyB || enemyA.hp <= 0 || enemyB.hp <= 0) continue;
+    const fade = Math.min(1, t.timer / 0.35);
+    const alpha = Math.max(0.2, opacity * 0.85) * fade;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(125, 211, 252, ${(alpha * 0.42).toFixed(3)})`;
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(enemyA.x, enemyA.y);
+    ctx.lineTo(enemyB.x, enemyB.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(226, 232, 240, ${(alpha * 0.92).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    ctx.lineDashOffset = -world.totalTime * 42;
+    ctx.beginPath();
+    ctx.moveTo(enemyA.x, enemyA.y);
+    ctx.lineTo(enemyB.x, enemyB.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Brass collar anchor rings on each bound target
+    ctx.strokeStyle = `rgba(245, 176, 65, ${(alpha * 0.85).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(enemyA.x, enemyA.y, Math.max(12, enemyA.radius * 0.72), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(enemyB.x, enemyB.y, Math.max(12, enemyB.radius * 0.72), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (let i = 0; i < MAX_ARC_BOLTS; i += 1) {
     const bolt = world.arcBolts[i];
     if (!bolt.active) continue;

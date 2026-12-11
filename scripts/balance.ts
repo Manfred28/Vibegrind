@@ -3827,12 +3827,12 @@ function runInvariantAssertions(
 
     const pacingOk =
       EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 15 &&
       expA1.length === 2 &&
-      expA2.length === 6 &&
-      expA3.length === 10 &&
-      expA4.length === 13 &&
-      expA5.length === 16 &&
+      expA2.length === 5 &&
+      expA3.length === 9 &&
+      expA4.length === 12 &&
+      expA5.length === 15 &&
       !expA1.includes('wingtip_pods') &&
       expA2.includes('wingtip_pods') &&
       !expA3.includes('retro_link') &&
@@ -3915,7 +3915,7 @@ function runInvariantAssertions(
 
     const ok = pacingOk && wingtipOk && retroOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 2→6→10→13→16), Wingtip Pods & Retro-Link Coupler',
+      name: 'Experimental Ordnance Pacing (Acts 1–5: 2→5→9→12→15), Wingtip Pods & Retro-Link Coupler',
       passed: ok,
       detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
     });

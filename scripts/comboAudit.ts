@@ -757,6 +757,120 @@ function getCuratedStressSpecs(): ComboSpec[] {
   ];
 }
 
+// ==================== SUITE C: EXPERIMENTAL VS STANDARD 60HZ POWER AUDIT ====================
+
+interface ExperimentalBenchmarkSpec {
+  group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)' | 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)' | 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)' | 'Modifier Swap (3x+X+SRN)' | 'Playtest v1.16.0 Signature Builds';
+  label: string;
+  isExperimental: boolean;
+  moduleIds: string[];
+}
+
+function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
+  return [
+    // C1: D1 Payload Shootout (identical 7-slot engine, swapping D1 payload)
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Rivet Bolt (RVT)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'rivet_bolt'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Arc Spark (ARC)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'arc_spark'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Flak Canister (FLK)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'flak_canister'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'STD: Soul-Shard Lance (SOL)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'soul_lance'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Clockwork Escort (ORB)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'clockwork_orbital'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Rivet-Drill (DRL)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'rivet_drill'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Dive-Siren Shell (SRN)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Carbon-Arc Searchlight (RAY)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
+    { group: 'D1 Payload (3x+HVY+RVT->HIT->3x+X)', label: 'EXP: Propwash Chaff Wave (CHF)', isExperimental: true, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'propwash_chaff'] },
+
+    // C2: D0 Carrier Shootout (identical 7-slot trigger engine feeding 3x SRN)
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Rivet Bolt (RVT)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'rivet_bolt', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Magneto-Snare (VTX)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'magneto_snare', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'STD: Flak Canister (FLK)', isExperimental: false, moduleIds: ['tri_fan', 'wingtip_pods', 'flak_canister', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Propwash Chaff Wave (CHF)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Cable-Cutter Bolas (BOL)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'cable_bolas', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Carbon-Arc Searchlight (RAY)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'carbon_beam', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+
+    // C3: Multicast Swap (identical 6-slot D1 chain, swapping D0 multicast)
+    { group: 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)', label: 'STD: Twin Barrel (2x)', isExperimental: false, moduleIds: ['twin_barrel', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)', label: 'STD: Triple Fan (3x)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)', label: 'STD: Ripple-Feed Twin (RPL)', isExperimental: false, moduleIds: ['ripple_twin', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)', label: 'EXP: Wingtip Pods (WTP)', isExperimental: true, moduleIds: ['wingtip_pods', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+
+    // C4: Single-Slot Modifier Swap (3x + MOD + SRN; <-RET placed after SRN)
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'STD: Heavy Brass (HVY)', isExperimental: false, moduleIds: ['tri_fan', 'heavy_brass', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'STD: Rapid Breech (RPD)', isExperimental: false, moduleIds: ['tri_fan', 'rapid_breech', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'STD: Deadeye Lens (CRT)', isExperimental: false, moduleIds: ['tri_fan', 'deadeye_lens', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'STD: Sniper Choke (CHK)', isExperimental: false, moduleIds: ['tri_fan', 'sniper_choke', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Corkscrew Rifling (SPN)', isExperimental: true, moduleIds: ['tri_fan', 'corkscrew_rifling', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Delayed Afterburner (AFB)', isExperimental: true, moduleIds: ['tri_fan', 'delayed_afterburner', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Thermite Jacket (THM)', isExperimental: true, moduleIds: ['tri_fan', 'thermite_jacket', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Concussive Rivet (CNV)', isExperimental: true, moduleIds: ['tri_fan', 'concussive_rivet', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Static Coil (STC)', isExperimental: true, moduleIds: ['tri_fan', 'static_coil', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Brittle Primer (BRT)', isExperimental: true, moduleIds: ['tri_fan', 'brittle_primer', 'dive_siren'] },
+    { group: 'Modifier Swap (3x+X+SRN)', label: 'EXP: Retro-Link Coupler (<-RET)', isExperimental: true, moduleIds: ['tri_fan', 'dive_siren', 'retro_link'] },
+
+    // C5: Exact Playtest v1.16.0 Signature Builds
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-6: 3x+WTP+RVT->HIT->HVY+3x+SRN', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'rivet_bolt', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'dive_siren'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-8: 3x+WTP+RVT->HIT->BRT+3x+SRN', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'rivet_bolt', 'on_hit_trigger', 'brittle_primer', 'tri_fan', 'dive_siren'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-12: 3x+WTP+CHF+HVY->HIT->3x+BOL', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'cable_bolas'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-13: 3x+WTP+VTX+HVY->HIT->3x+RAY', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'magneto_snare', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'carbon_beam'] },
+    { group: 'Playtest v1.16.0 Signature Builds', label: 'D-15: 3x+WTP+CHF+HVY->HIT->3x+CHK+RAY', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'propwash_chaff', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'sniper_choke', 'carbon_beam'] },
+  ];
+}
+
+function runExperimentalPowerAudit(seed: number, itemLevel: number, rarity: Rarity): string[] {
+  const specs = getExperimentalBenchmarkSpecs();
+  const failures: string[] = [];
+  const groups = Array.from(new Set(specs.map((s) => s.group)));
+
+  console.log(`\n--- Suite C: Experimental vs Standard 60Hz Power Audit (Lv ${itemLevel} Ace) ---`);
+  for (const group of groups) {
+    const groupSpecs = specs.filter((s) => s.group === group);
+    const results = groupSpecs.map((spec, idx) => {
+      const weapon = makeWeapon(spec.moduleIds.length, rarity, itemLevel);
+      const plan = compileCastPlan(weapon, buildSlots(spec.moduleIds, rarity, itemLevel));
+      const stat = evaluateCastPlan(plan, weapon);
+      const simSeed = seed + 40_000 + groups.indexOf(group) * 100 + idx * 7;
+      const boss = simulatePlan60Hz(plan, 'boss', 6.5, simSeed, 4500);
+      const swarm = simulatePlan60Hz(plan, 'swarm', 6.5, simSeed + 1, 1800);
+      if (boss.sawNaN || swarm.sawNaN) {
+        failures.push(`Suite C [${spec.label}]: NaN detected`);
+      }
+      return {
+        spec,
+        staticBoss: stat.singleTargetDps,
+        liveBoss: boss.liveDps,
+        bossDrift: driftPct(boss.liveDps, stat.singleTargetDps),
+        staticSwarm: stat.swarmDps,
+        liveSwarm: swarm.liveDps,
+        swarmDrift: driftPct(swarm.liveDps, stat.swarmDps),
+        peakB: Math.max(boss.peakActiveBullets, swarm.peakActiveBullets),
+      };
+    });
+
+    const stdRows = results.filter((r) => !r.spec.isExperimental);
+    const stdMedBoss = stdRows.length > 0 ? Math.max(1, median(stdRows.map((r) => r.liveBoss))) : 0;
+    const stdMedSwarm = stdRows.length > 0 ? Math.max(1, median(stdRows.map((r) => r.liveSwarm))) : 0;
+
+    console.log(`\n  [${group}]`);
+    console.log(
+      '  | Build                                    | Static ST | Live ST | vsStd | Drift  | Static SW | Live SW | vsStd | SWDrift |'
+    );
+    console.log(
+      '  | ---------------------------------------- | --------- | ------- | ----- | ------ | --------- | ------- | ----- | ------- |'
+    );
+    for (const r of results) {
+      const bRatio = stdMedBoss > 0 ? `${(r.liveBoss / stdMedBoss).toFixed(2)}x` : '-';
+      const sRatio = stdMedSwarm > 0 ? `${(r.liveSwarm / stdMedSwarm).toFixed(2)}x` : '-';
+      const bDriftStr = `${r.bossDrift >= 0 ? '+' : ''}${r.bossDrift}%`;
+      const sDriftStr = `${r.swarmDrift >= 0 ? '+' : ''}${r.swarmDrift}%`;
+      console.log(
+        `  | ${r.spec.label.slice(0, 40).padEnd(40)} | ${String(r.staticBoss).padStart(9)} | ${String(r.liveBoss).padStart(7)} | ${bRatio.padStart(5)} | ${bDriftStr.padStart(6)} | ${String(r.staticSwarm).padStart(9)} | ${String(r.liveSwarm).padStart(7)} | ${sRatio.padStart(5)} | ${sDriftStr.padStart(7)} |`
+      );
+    }
+  }
+
+  return failures;
+}
+
 // ==================== CLI ENTRYPOINT ====================
 
 function parseNumericArg(prefix: string, fallback: number): number {
@@ -936,12 +1050,15 @@ function main(): void {
     }
   }
 
-  const allFailures = [...suiteA.hardFailures, ...suiteBFailures];
+  // --- SUITE C ---
+  const suiteCFailures = runExperimentalPowerAudit(seed, itemLevel, rarity);
+
+  const allFailures = [...suiteA.hardFailures, ...suiteBFailures, ...suiteCFailures];
   const elapsedSec = ((Date.now() - startMs) / 1000).toFixed(2);
   console.log('\n--- Combo Audit Gate Summary ---');
   if (allFailures.length === 0) {
     console.log(
-      `  [PASS] All ${suiteA.rows.length} pairwise pairs + ${rows.length} multi-slot builds passed in ${elapsedSec}s.`
+      `  [PASS] All ${suiteA.rows.length} pairwise pairs + ${rows.length} multi-slot builds + ${getExperimentalBenchmarkSpecs().length} experimental head-to-head builds passed in ${elapsedSec}s.`
     );
     process.exit(0);
   } else {

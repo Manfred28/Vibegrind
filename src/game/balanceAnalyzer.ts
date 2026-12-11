@@ -702,10 +702,11 @@ function evaluateNodeSwarm(
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
 
-  // Cable-Cutter Bolas rotating wire width widens swarm cleave proportionally with AoE/span
+  // Cable-Cutter Bolas: rotating wire width + Twin-Target Tether (28% shared dmg + snap burst on kill)
   if (node.bolaHalfSpan > 0) {
     const wireExtra = Math.min(0.55, Math.max(0, (node.bolaHalfSpan - 26) / 38));
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra);
+    const tetherSwarmBonus = node.pierce >= 1 ? 0.52 : 0;
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra + tetherSwarmBonus);
   }
 
   // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Siren 0.72x; Flak 0.62x; Napalm/Mortar 0.48x)
