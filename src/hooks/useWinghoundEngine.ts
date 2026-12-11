@@ -365,6 +365,7 @@ export function useWinghoundEngine({
   interruptChatterRef.current = radio.interruptChatter;
   const clearChatterRef = useRef(radio.clearChatter);
   clearChatterRef.current = radio.clearChatter;
+  const lastBossSpecialChatterAtRef = useRef(0);
 
   const cancelPendingActIntro = useCallback(() => {
     if (actIntroTimerRef.current !== null) {
@@ -859,6 +860,7 @@ export function useWinghoundEngine({
         ]);
       },
       onBossSpawned: ({ bossKind, evolutionTier }) => {
+        lastBossSpecialChatterAtRef.current = 0;
         const res = getBossIntroChatter(
           bossKind,
           seenChatterIdsRef.current,
@@ -869,12 +871,17 @@ export function useWinghoundEngine({
       },
       onBossPhaseShift: ({ bossKind, phase: bossPhase }) => {
         enqueueChatterRef.current(getBossPhaseChatter(bossKind, bossPhase), {
-          replaceQueuedPrefix: `boss_phase_${bossKind}_`,
+          replaceQueuedPrefix: `${bossKind}_phase_`,
         });
       },
       onBossSpecialChatter: ({ bossKind, attackId, castIndex }) => {
+        const now = Date.now();
+        if (now - lastBossSpecialChatterAtRef.current < 12000) return;
         const tx = getBossSpecialAttackChatter(bossKind, attackId, castIndex);
-        if (tx) enqueueChatterRef.current(tx, { skipIfBusy: true });
+        if (tx) {
+          lastBossSpecialChatterAtRef.current = now;
+          enqueueChatterRef.current(tx, { skipIfBusy: true });
+        }
       },
       onBossDefeated: ({ bossKind, evolutionTier }) => {
         const res = getBossDefeatChatter(

@@ -58,7 +58,7 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     id: 'barnaby',
     name: 'Barnaby',
     role: 'Winghound Ace',
-    portraitUrl: './src/assets/images/barnaby_pilot_portrait_1795805155837.jpg',
+    portraitUrl: './src/assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg',
     initials: 'BW',
     borderHex: '#D4A048',
     nameHex: '#F5B041',
@@ -547,13 +547,13 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
     phase2: [
       {
         speaker: 'baron_whiskers',
-        text: "Impudent mutt! Full throttle on the brass turbines—let's see you dodge imperial steel!",
+        text: 'Full throttle on the brass turbines! All cannons forward!',
       },
     ],
     phase3: [
       {
         speaker: 'baron_whiskers',
-        text: 'My Pickelhaube! You scratched the spike! All batteries, fire EVERYTHING!',
+        text: 'You scratched my Pickelhaube! All batteries, fire!',
       },
     ],
     firstDefeat: [
@@ -603,13 +603,13 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
     phase2: [
       {
         speaker: 'arachne',
-        text: "Such rude wing-work! Let's weave these tunnels a little tighter, shall we?",
+        text: 'Rude wing-work! Weave these tunnels tighter.',
       },
     ],
     phase3: [
       {
         speaker: 'arachne',
-        text: 'Tearing my best silk?! Fine—no tea, just fangs!',
+        text: 'Tearing my best silk?! No tea. Just fangs.',
       },
     ],
     firstDefeat: [
@@ -1109,159 +1109,79 @@ export function getBossSpeakerId(bossKind: ActBossKind): RadioSpeakerId {
 }
 
 const BOSS_SPECIAL_ATTACK_LINES: Partial<
-  Record<ActBossKind, Record<string, { first: string; repeats: ReadonlyArray<string> }>>
+  Record<ActBossKind, Record<string, { first: string }>>
 > = {
   boss_zeppelin: {
     imperial_yarn_ball: {
       first: 'Taste my ball, flying terrier!',
-      repeats: [
-        'Behold Imperial ordnance—taste my ball!',
-        'Catch THIS yarn-ball, mangy hound!',
-        'Duck, little dog! My ball waits for no one!',
-      ],
     },
   },
   boss_arachne: {
     silk_loom_trap: {
-      first: 'Hold still, noisy fly—let me hem your wings!',
-      repeats: [
-        'Tangled in silk, skewered in amethyst—exquisite!',
-        'Stop twitching! You are ruining my crystal embroidery!',
-        'Thread the needle, little pup—if you can!',
-      ],
+      first: 'Hold still, fly. Let me hem your wings.',
     },
     brood_hatch: {
-      first: 'Rise, my little darlings—snip his tailfeathers!',
-      repeats: [
-        'Dinner bell, hatchlings! Fetch me that biplane!',
-        'Out of the cocoons, kittens—play with the doggy!',
-      ],
+      first: 'Out of the cocoons, hatchlings! Snip his tail!',
     },
   },
   boss_ignis: {
     crucible_slam: {
-      first: 'Brace for impact, dog-iron! CRUCIBLE METEOR SLAM!',
-      repeats: [
-        'Redline thrusters! Feel the weight of the Iron Anvil!',
-        'Lock the blast crater—nowhere to run, flying terrier!',
-        'Twelve hundred tons of feline foundry fury coming down!',
-      ],
+      first: 'BRACE FOR IMPACT! CRUCIBLE METEOR SLAM!',
     },
     tectonic_caldera: {
-      first: 'The crucible cracks! Watch your paws, pup!',
-      repeats: [
-        'Stomp the anvil—let the caldera roar!',
-        'No safe floor in my forge, flying terrier!',
-      ],
+      first: 'THE CRUCIBLE CRACKS! WATCH YOUR PAWS!',
     },
   },
   boss_purrdition: {
     crimson_lightning: {
-      first: 'Behold the Crimson Hose of Purr-dition! Fry, little hound!',
-      repeats: [
-        'Dance beneath my Crimson Lightning, mortal pup!',
-        'Not even nine lives could dodge this voltage!',
-        'High-voltage damnation—straight from the Sanctum!',
-      ],
+      first: 'Behold the Crimson Lightning! Fry, hound!',
     },
     bone_cage_smash: {
-      first: 'Trapped in my Bone-Cage—kneel before the Paw of Doom!',
-      repeats: [
-        'Find the emerald gate, little dog—before the sky falls!',
-        'No catnip, no mercy—Sovereign Smash!',
-      ],
+      first: 'Trapped in the Bone-Cage! Sovereign Smash!',
     },
   },
   boss_nyx_void: {
     void_wells: {
-      first: 'Pull inward, little star—feel the Void Wells close!',
-      repeats: [
-        'Gravity bends to my astrolabe—break free if you can!',
-        'Collapse the orbit! Nowhere to drift, terrier!',
-      ],
+      first: 'Pull inward. Feel the Void Wells close.',
     },
     astrolabe_beams: {
-      first: 'Meridians aligned—behold the Astrolabe Eclipse Sweep!',
-      repeats: [
-        'Twin golden horizons—slice the airspace!',
-        'Mind the brass beams, little pilot!',
-      ],
+      first: 'Meridians aligned! Astrolabe Eclipse Sweep!',
     },
     rift_step: {
-      first: 'Too slow—my flagship sails between the stars!',
-      repeats: [
-        'Blink and you miss the constellation!',
-        'Rift-step! Catch my shadow, hound!',
-      ],
+      first: 'Too slow. Catch my shadow, hound.',
     },
     lunar_cleave: {
-      first: 'Hugging the edge? My crescent blades carve every flank!',
-      repeats: [
-        'No safe corners beneath an eclipse sky!',
-        'Lunar flank-cleave—fly to the center if you dare!',
-      ],
+      first: 'Hugging the edge? Crescent blades on both flanks!',
     },
   },
   boss_maw_leviathan: {
     lantern_ring_gate: {
-      first: 'Watch the amber notch, little spark—the Abyssal Lantern blooms!',
-      repeats: [
-        'Step through the notched gate—the trench closes around you!',
-        'My angler-lure pulls every stray wing!',
-      ],
+      first: 'Watch the amber notch. The lantern blooms.',
     },
     jaw_snap_barrage: {
-      first: 'Hold that altitude and my lateral jaws will snap it shut!',
-      repeats: [
-        'Cross-current fangs! Dive above or below the rail!',
-        'Snap shut the trench lane!',
-      ],
+      first: 'Hold that lane and my jaws snap it shut.',
     },
   },
   boss_solarius_light: {
     prism_relays: {
-      first: 'Set the Stained-Glass Relays! Read the golden lines before they sing!',
-      repeats: [
-        'Refracted lattice—mind the prism anchors!',
-        'Cross-beams of the Choir! Thread the stained glass!',
-      ],
+      first: 'Set the Stained-Glass Relays! Read the lines!',
     },
     pendulum_curtain: {
-      first: 'The Solar Choir swings—feel the pendulum chime across your wings!',
-      repeats: [
-        'Counter-swing of the Dawn Pendulum!',
-        'No safe corner beneath the golden bell!',
-      ],
+      first: 'The Dawn Pendulum swings!',
     },
     halo_ricochet: {
-      first: 'Thread the notched halo—and watch the cathedral walls bank the sun-discs!',
-      repeats: [
-        'Notched halos and banking sun-discs—fly true, terrier!',
-        'Every wall reflects the Eternal Light!',
-      ],
+      first: 'Thread the notched halo! Watch the bank shots!',
     },
   },
   boss_vault_king: {
     coin_cascade: {
-      first: 'Open the gilded coin chutes! Try threading four cannons of sovereign gold!',
-      repeats: [
-        'Coin-Cascade sweeping the lane!',
-        'Mind the bullion stream, little terrier!',
-      ],
+      first: 'Open the gilded chutes! Sovereign Coin-Cascade!',
     },
     vault_lockbox: {
-      first: 'Seal the Vault Lockbox! Heavy bullion bars incoming!',
-      repeats: [
-        'Vault seals armed—clear the detonation circles!',
-        'Solid gold bars dead ahead!',
-      ],
+      first: 'Seal the Vault Lockbox! Bullion bars incoming!',
     },
     treasury_dial: {
-      first: 'Spin the Treasury Dial! Counter-rotating spokes of minted brass!',
-      repeats: [
-        'The Vault Dial turns against you!',
-        'Read the counter-spin or pay the tariff!',
-      ],
+      first: 'Spin the Treasury Dial! Read the counter-spin!',
     },
   },
 };
@@ -1271,17 +1191,18 @@ export function getBossSpecialAttackChatter(
   attackId: string,
   castIndex = 0
 ): RadioTransmission | null {
+  // Only call out each signature boss attack on its first cast per encounter to avoid mid-fight spam.
+  if (castIndex > 0) return null;
   const spec = BOSS_SPECIAL_ATTACK_LINES[bossKind]?.[attackId];
   if (!spec) return null;
-  const text = castIndex <= 0 ? spec.first : pickRandom(spec.repeats);
   return {
     id: `${bossKind}_${attackId}_${castIndex}_${Date.now()}`,
     priority: 'event',
     lines: [
       {
         speaker: BOSS_KIND_TO_SPEAKER[bossKind],
-        text,
-        durationSec: 3.3,
+        text: spec.first,
+        durationSec: 2.8,
       },
     ],
   };

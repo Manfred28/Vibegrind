@@ -1,6 +1,6 @@
 import { ArrowRight, Compass, Crown, Layers, Map, Pause, RotateCcw, Sparkles, Wrench } from 'lucide-react';
 import { useState } from 'react';
-import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_1795805155837.jpg';
+import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg';
 import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
