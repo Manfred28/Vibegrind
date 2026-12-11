@@ -50,9 +50,11 @@ import { AbyssalShardIcon } from './FinalMawModal';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
 import { SettingsModal } from './SettingsModal';
 import { SolarSealIcon } from './SolarSealIcon';
+import { useSettings } from '../contexts/SettingsContext';
+import { STORAGE_KEYS } from '../game/persistence/storageKeys';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
-const DEV_HOVER_STORAGE_KEY = 'winghound_dev_hover_info_v1';
+const DEV_HOVER_STORAGE_KEY = STORAGE_KEYS.DEV_HOVER_INFO;
 
 function loadDevHoverPreference(): boolean {
   try {
@@ -122,11 +124,7 @@ interface CampaignMapProps {
   ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
-  experimentalOrdnance: boolean;
-  onToggleExperimentalOrdnance: () => void;
   onDevGrantExperimentalKit: () => void;
-  experimentalMythics: boolean;
-  onToggleExperimentalMythics: () => void;
   onDevGrantMythicKit: () => void;
   onResetTutorials?: () => void;
   showBountyTutorial?: boolean;
@@ -134,8 +132,6 @@ interface CampaignMapProps {
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
-  telemetryEnabled: boolean;
-  onToggleTelemetry: () => void;
   onExportPlaytestMd: () => void;
   onExportPlaytestJson: () => void;
   onClearPlaytestLog: () => void;
@@ -146,26 +142,11 @@ interface CampaignMapProps {
   lastSortieDebrief?: SortieDebriefBanner | null;
   stageLootCount?: number;
   onDismissDebrief?: () => void;
-  // Player Settings (opened via Map Settings modal)
-  muted: boolean;
-  musicMuted: boolean;
-  autoAimEnabled: boolean;
-  radioChatterEnabled: boolean;
-  showExtraDetails?: boolean;
-  playerGuidanceEnabled?: boolean;
+  // Sortie Mode & Visibility Tip
   sortieMode: SortieMode;
-  visualSettings: VisualSettings;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
-  onToggleMute: () => void;
-  onToggleMusicMute: () => void;
-  onToggleAutoAim: () => void;
-  onToggleRadioChatter: () => void;
-  onToggleExtraDetails?: () => void;
-  onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
 }
 
 export function CampaignMap({
@@ -207,11 +188,7 @@ export function CampaignMap({
   onDevFightSolarius,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
-  experimentalOrdnance,
-  onToggleExperimentalOrdnance,
   onDevGrantExperimentalKit,
-  experimentalMythics,
-  onToggleExperimentalMythics,
   onDevGrantMythicKit,
   onResetTutorials,
   showBountyTutorial = false,
@@ -219,8 +196,6 @@ export function CampaignMap({
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
-  telemetryEnabled,
-  onToggleTelemetry,
   onExportPlaytestMd,
   onExportPlaytestJson,
   onClearPlaytestLog,
@@ -231,26 +206,14 @@ export function CampaignMap({
   lastSortieDebrief = null,
   stageLootCount = 0,
   onDismissDebrief,
-  muted,
-  musicMuted,
-  autoAimEnabled,
-  radioChatterEnabled,
-  showExtraDetails = false,
-  playerGuidanceEnabled = true,
   sortieMode,
-  visualSettings,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
-  onToggleMute,
-  onToggleMusicMute,
-  onToggleAutoAim,
-  onToggleRadioChatter,
-  onToggleExtraDetails,
-  onTogglePlayerGuidance,
   onChangeSortieMode,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
 }: CampaignMapProps) {
+  const {
+    saved: { playerGuidanceEnabled, showExtraDetails },
+  } = useSettings();
   const [showSettings, setShowSettings] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
   const [focusStageRequest, setFocusStageRequest] = useState<{
@@ -870,25 +833,10 @@ export function CampaignMap({
       {showSettings && (
         <SettingsModal
           onClose={() => setShowSettings(false)}
-          muted={muted}
-          musicMuted={musicMuted}
-          autoAimEnabled={autoAimEnabled}
-          radioChatterEnabled={radioChatterEnabled}
-          showExtraDetails={showExtraDetails}
-          playerGuidanceEnabled={playerGuidanceEnabled}
           sortieMode={sortieMode}
-          visualSettings={visualSettings}
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={onDismissBulletVisibilityTip}
-          onToggleMute={onToggleMute}
-          onToggleMusicMute={onToggleMusicMute}
-          onToggleAutoAim={onToggleAutoAim}
-          onToggleRadioChatter={onToggleRadioChatter}
-          onToggleExtraDetails={onToggleExtraDetails}
-          onTogglePlayerGuidance={onTogglePlayerGuidance}
           onChangeSortieMode={onChangeSortieMode}
-          onToggleProjectileOutlines={onToggleProjectileOutlines}
-          onChangePlayerOpacity={onChangePlayerOpacity}
           onResetCampaign={onResetCampaign}
           onResetTutorials={onResetTutorials}
           activeBounties={activeBounties}
@@ -907,17 +855,11 @@ export function CampaignMap({
           onDevFightSolarius={onDevFightSolarius}
           onDevSpawnBounty={onDevSpawnBounty}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
-          experimentalOrdnance={experimentalOrdnance}
-          onToggleExperimentalOrdnance={onToggleExperimentalOrdnance}
           onDevGrantExperimentalKit={onDevGrantExperimentalKit}
-          experimentalMythics={experimentalMythics}
-          onToggleExperimentalMythics={onToggleExperimentalMythics}
           onDevGrantMythicKit={onDevGrantMythicKit}
           playtestRecordCount={playtestRecordCount}
           uploadedSessionCount={uploadedSessionCount}
           lastUploadError={lastUploadError}
-          telemetryEnabled={telemetryEnabled}
-          onToggleTelemetry={onToggleTelemetry}
           onExportPlaytestMd={onExportPlaytestMd}
           onExportPlaytestJson={onExportPlaytestJson}
           onClearPlaytestLog={onClearPlaytestLog}

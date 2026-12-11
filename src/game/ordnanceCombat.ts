@@ -20,6 +20,7 @@ import {
   NAPALM_TICK_INTERVAL,
   PLAYER_BULLET_CAP,
   PlayerBullet,
+  resetPlayerBulletExperimentalFields,
   spawnArcBolt,
   spawnBlastRing,
   spawnEnemyBullet,
@@ -289,52 +290,33 @@ function triggerStaticCoilArcs(
 }
 
 function resetExperimentalBulletFields(slot: PlayerBullet): void {
-  slot.drillTargetId = -1;
-  slot.drillOffsetX = 0;
-  slot.drillOffsetY = 0;
-  slot.drillDuration = 0;
-  slot.drillTickInterval = 0.25;
-  slot.drillTickTimer = 0;
-  slot.drillTickDamageMult = 0;
-  slot.drillMaxStacks = 0;
-  slot.drillLatched = false;
-  slot.bolaHalfSpan = 0;
-  slot.spinAngle = 0;
-  slot.orbitRadius = 0;
-  slot.orbitAngularSpeed = 0;
-  slot.orbitAngle = 0;
-  slot.orbitDetached = false;
-  slot.orbitHitCooldown = 0.34;
-  slot.orbitHitResetTimer = 0;
-  slot.chaffClearCap = 0;
-  slot.chaffClearChance = 0;
-  slot.chaffClearedCount = 0;
-  slot.chaffDamagePerClear = 0;
-  slot.corkscrewAmplitude = 0;
-  slot.corkscrewFrequency = 0;
-  slot.corkscrewPhase = 0;
-  slot.corkscrewPrevOffset = 0;
-  slot.afterburnerDelay = 0;
-  slot.afterburnerSpeedMult = 1;
-  slot.afterburnerDamageBonus = 0;
-  slot.afterburnerIgnited = false;
-  slot.concussiveVulnBonus = 0;
-  slot.staticChainJumps = 0;
-  slot.staticChainRange = 0;
-  slot.staticChainDamageMult = 0;
-  slot.brittleFatigueStacks = 0;
-  slot.brittleShatterMult = 0;
-  slot.fractureDuration = 0;
-  slot.fractureBonusMult = 0;
-  slot.pierceDamageRamp = 0;
-  slot.pierceDamageRampMax = 0;
-  slot.eliteBossBonusMult = 0;
-  slot.piercesCompleted = 0;
-  slot.resonantStatusBonusMult = 0;
-  slot.isMythicGhost = false;
-  slot.bounceTriggerIcd = 0;
-  slot.rehitCooldownIds.length = 0;
-  slot.rehitCooldownUntil.length = 0;
+  resetPlayerBulletExperimentalFields(slot);
+}
+
+function partitionZoneTriggers(b: PlayerBullet): {
+  deferredExpire: TriggerBinding[];
+  hitTriggers: TriggerBinding[];
+  critTriggers: TriggerBinding[];
+  pulseTriggers: TriggerBinding[];
+} {
+  if (b.isShrapnel || b.triggers.length === 0) {
+    return { deferredExpire: [], hitTriggers: [], critTriggers: [], pulseTriggers: [] };
+  }
+  const deferredExpire: TriggerBinding[] = [];
+  const hitTriggers: TriggerBinding[] = [];
+  const critTriggers: TriggerBinding[] = [];
+  const pulseTriggers: TriggerBinding[] = [];
+  for (let i = 0; i < b.triggers.length; i += 1) {
+    const t = b.triggers[i];
+    if (t.event === 'onExpire' && !b.expireFired) deferredExpire.push(t);
+    else if (t.event === 'onHit') hitTriggers.push(t);
+    else if (t.event === 'onCrit') critTriggers.push(t);
+    else if (t.event === 'onTimer') pulseTriggers.push(t);
+  }
+  if (deferredExpire.length > 0) {
+    b.expireFired = true;
+  }
+  return { deferredExpire, hitTriggers, critTriggers, pulseTriggers };
 }
 
 function dealEnemyDamage(
@@ -1994,16 +1976,12 @@ function detonateNapalmCanister(
   const zoneThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.75 : 1;
   const zoneDps = Math.max(4, b.damage * b.zoneDpsMult * zoneThermalMult);
   // Hand off On-Expire, On-Hit, On-Crit, and Pulse Relay triggers to the lingering Fire Zone
-  const deferredExpire =
-    !b.isShrapnel && !b.expireFired
-      ? b.triggers.filter((t) => t.event === 'onExpire')
-      : [];
-  if (deferredExpire.length > 0) {
-    b.expireFired = true;
-  }
-  const zoneHitTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onHit') : [];
-  const zoneCritTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onCrit') : [];
-  const zonePulseTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onTimer') : [];
+  const {
+    deferredExpire,
+    hitTriggers: zoneHitTriggers,
+    critTriggers: zoneCritTriggers,
+    pulseTriggers: zonePulseTriggers,
+  } = partitionZoneTriggers(b);
   const evicted = spawnFireZone(
     world,
     b.x,
@@ -2115,16 +2093,12 @@ function deployMagnetoVortex(
 
   const vortexDps = Math.max(4, b.damage * Math.max(0.5, b.vortexDpsMult));
   // Transfer On-Expire, On-Hit, On-Crit, and Pulse Relay triggers to the Gravity Well
-  const deferredExpire =
-    !b.isShrapnel && !b.expireFired
-      ? b.triggers.filter((t) => t.event === 'onExpire')
-      : [];
-  if (deferredExpire.length > 0) {
-    b.expireFired = true;
-  }
-  const zoneHitTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onHit') : [];
-  const zoneCritTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onCrit') : [];
-  const zonePulseTriggers = !b.isShrapnel ? b.triggers.filter((t) => t.event === 'onTimer') : [];
+  const {
+    deferredExpire,
+    hitTriggers: zoneHitTriggers,
+    critTriggers: zoneCritTriggers,
+    pulseTriggers: zonePulseTriggers,
+  } = partitionZoneTriggers(b);
   const evicted = spawnVortexZone(
     world,
     b.x,
@@ -2845,6 +2819,205 @@ export function updateSirenDrops(
   }
 }
 
+export type BulletFuseKind = 'flak' | 'napalm' | 'skyMine' | 'vortex' | 'magmaMortar';
+
+/**
+ * Classifies a projectile's fuse-end detonation behavior so fuse dispatch uses an
+ * explicit registry instead of ad-hoc field checks.
+ */
+export function resolveBulletFuseKind(b: PlayerBullet): BulletFuseKind | null {
+  if (b.isShrapnel) return null;
+  if (b.proximityRadius > 0) return 'flak';
+  if (b.zoneRadius > 0) return 'napalm';
+  if (b.mineTriggerRadius > 0) return 'skyMine';
+  if (b.vortexRadius > 0) return 'vortex';
+  if (b.slagSplitCount > 0) return 'magmaMortar';
+  return null;
+}
+
+type BulletFuseHandler = (
+  world: EngineWorldState,
+  b: PlayerBullet,
+  onKill: (victim: EnemyUnit) => void
+) => void;
+
+const BULLET_FUSE_HANDLERS: Record<BulletFuseKind, BulletFuseHandler> = {
+  flak: (world, b, onKill) => detonateFlakAirburst(world, b, -1, false, onKill),
+  napalm: (world, b, onKill) => detonateNapalmCanister(world, b, -1, false, onKill),
+  skyMine: (world, b, onKill) => detonateSkyMine(world, b, -1, onKill),
+  vortex: (world, b, onKill) => deployMagnetoVortex(world, b, -1, onKill),
+  magmaMortar: (world, b, onKill) => detonateMagmaMortar(world, b, -1, false, onKill),
+};
+
+function tickBulletPulseTriggers(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  dt: number,
+  onEnemyDeath: (e: EnemyUnit) => void,
+  ringRadius: number,
+  emitParticles: boolean
+): void {
+  if (b.isShrapnel || b.timerFired || b.triggers.length === 0) return;
+  let hasTimerTrigger = false;
+  let minInterval = 0.55;
+  let maxPulses = 3;
+  for (const trig of b.triggers) {
+    if (trig.event === 'onTimer') {
+      hasTimerTrigger = true;
+      minInterval = Math.min(minInterval, trig.pulseIntervalSec ?? trig.delay ?? 0.55);
+      maxPulses = Math.max(maxPulses, trig.maxPulses ?? 3);
+    }
+  }
+  if (!hasTimerTrigger) return;
+  b.pulseTimer += dt;
+  if (b.pulseTimer >= minInterval && b.pulsesFired < maxPulses) {
+    b.pulseTimer -= minInterval;
+    b.pulsesFired += 1;
+    if (b.pulsesFired >= maxPulses) {
+      b.timerFired = true;
+    }
+    const target = findNearestEnemy(world, b.x, b.y, -1);
+    const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
+    for (const trig of b.triggers) {
+      if (trig.event === 'onTimer') {
+        fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
+      }
+    }
+    spawnBlastRing(world, b.x, b.y, ringRadius, '#F5B041', true);
+    if (emitParticles) {
+      spawnExplosionParticles(world, b.x, b.y, '#F5B041', 6);
+    }
+  }
+}
+
+function updateLatchedDrillBullet(
+  world: EngineWorldState,
+  b: PlayerBullet,
+  dt: number,
+  onEnemyDeath: (e: EnemyUnit) => void
+): void {
+  const triggerDrillOverBorePop = (): void => {
+    const tickInterval = Math.max(0.15, b.drillTickInterval || 0.3);
+    const remainingLife = b.lifetime - b.age;
+    if (remainingLife < tickInterval * 0.5) return;
+    const remainingTicks = Math.min(3, Math.max(1, Math.floor(remainingLife / tickInterval)));
+    const popRadius = 64;
+    const popDmg = Math.max(
+      2,
+      Math.round(b.damage * b.drillTickDamageMult * (0.55 + remainingTicks * 0.25))
+    );
+    const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+    spawnBlastRing(world, b.x, b.y, popRadius, '#F59E0B', true);
+    spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 6);
+    for (let ei = 0; ei < world.enemies.length; ei += 1) {
+      const foe = world.enemies[ei];
+      if (foe.hp <= 0 || foe.id === b.drillTargetId) continue;
+      const dx = foe.x - b.x;
+      const dy = foe.y - b.y;
+      const reach = popRadius + foe.radius;
+      if (dx * dx + dy * dy <= reach * reach) {
+        dealEnemyDamage(world, foe, popDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
+        foe.hitFlash = Math.max(foe.hitFlash, 0.06);
+        if (foe.hp <= 0) {
+          triggerBulletOnKill(world, b, foe);
+          onEnemyDeath(foe);
+        }
+      }
+    }
+  };
+
+  let host: EnemyUnit | null = null;
+  for (let ei = 0; ei < world.enemies.length; ei += 1) {
+    const cand = world.enemies[ei];
+    if (cand.id === b.drillTargetId && cand.hp > 0) {
+      host = cand;
+      break;
+    }
+  }
+  if (!host) {
+    triggerDrillOverBorePop();
+    fireExpireTriggers(world, b, b.angle, -1);
+    releasePlayerBullet(world, b);
+    return;
+  }
+  b.x = host.x + b.drillOffsetX;
+  b.y = host.y + b.drillOffsetY;
+
+  // Pulse Relay still ticks while Rivet-Drill is boring into the hull!
+  tickBulletPulseTriggers(world, b, dt, onEnemyDeath, 24, false);
+
+  // Bore tick damage
+  b.drillTickTimer += dt;
+  if (b.drillTickTimer >= b.drillTickInterval) {
+    b.drillTickTimer -= b.drillTickInterval;
+    let tickDmg = Math.max(2, Math.round(b.damage * b.drillTickDamageMult));
+    let isCrit = false;
+    if (b.critChance > 0 && Math.random() < b.critChance) {
+      isCrit = true;
+      tickDmg = Math.round(tickDmg * b.critMult);
+      soundEngine.playCritPing();
+    }
+    if (b.burningBonusMult > 0 && (host.igniteTimer > 0 || host.scorchedTimer > 0)) {
+      tickDmg = Math.round(tickDmg * (1 + b.burningBonusMult));
+    }
+    if (host.sunderTimer > 0 && host.sunderBonus > 0) {
+      tickDmg = Math.round(tickDmg * (1 + host.sunderBonus));
+    }
+    tickDmg = applyConcussiveVulnBonus(host, tickDmg, b.concussiveVulnBonus);
+    const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
+
+    dealEnemyDamage(world, host, tickDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
+    host.hitFlash = Math.max(host.hitFlash, isCrit ? 0.09 : 0.05);
+    spawnExplosionParticles(world, b.x, b.y, isCrit ? '#FEF08A' : '#F59E0B', 3);
+
+    if (b.igniteDpsMult > 0 && b.igniteDuration > 0 && host.hp > 0) {
+      const dotThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.65 : 1;
+      host.igniteDps = Math.max(host.igniteDps, tickDmg * b.igniteDpsMult * dotThermalMult);
+      host.igniteTimer = Math.max(host.igniteTimer, b.igniteDuration);
+    }
+
+    const handleDrillKill = (victim: EnemyUnit): void => {
+      triggerBulletOnKill(world, b, victim);
+      onEnemyDeath(victim);
+    };
+
+    applyBrittlePrimerAndShatter(
+      world,
+      host,
+      tickDmg,
+      isCrit,
+      false,
+      b.brittleFatigueStacks,
+      b.brittleShatterMult,
+      'drill',
+      b.depth,
+      handleDrillKill
+    );
+
+    if (b.staticChainJumps > 0 && host.hp > 0) {
+      triggerStaticCoilArcs(
+        world,
+        host,
+        tickDmg,
+        b.staticChainJumps,
+        b.staticChainRange,
+        b.staticChainDamageMult,
+        'drill',
+        b.depth,
+        b.overchargeLevel > 0,
+        handleDrillKill
+      );
+    }
+
+    if (host.hp <= 0) {
+      handleDrillKill(host);
+      triggerDrillOverBorePop();
+      fireExpireTriggers(world, b, b.angle, -1);
+      releasePlayerBullet(world, b);
+    }
+  }
+}
+
 export function updatePlayerBullets(
   world: EngineWorldState,
   dt: number,
@@ -2873,17 +3046,10 @@ export function updatePlayerBullets(
         triggerBulletOnKill(world, b, victim);
         onEnemyDeath(victim);
       };
-      // Airburst Flak, Napalm, Sky-Mine & Magneto-Snare detonate cleanly at fuse end!
-      if (!b.isShrapnel && b.proximityRadius > 0) {
-        detonateFlakAirburst(world, b, -1, false, handleDetKill);
-      } else if (!b.isShrapnel && b.zoneRadius > 0) {
-        detonateNapalmCanister(world, b, -1, false, handleDetKill);
-      } else if (!b.isShrapnel && b.mineTriggerRadius > 0) {
-        detonateSkyMine(world, b, -1, handleDetKill);
-      } else if (!b.isShrapnel && b.vortexRadius > 0) {
-        deployMagnetoVortex(world, b, -1, handleDetKill);
-      } else if (!b.isShrapnel && b.slagSplitCount > 0) {
-        detonateMagmaMortar(world, b, -1, false, handleDetKill);
+      // Airburst Flak, Napalm, Sky-Mine, Magneto-Snare & Magma Mortar detonate cleanly at fuse end!
+      const fuseKind = resolveBulletFuseKind(b);
+      if (fuseKind) {
+        BULLET_FUSE_HANDLERS[fuseKind](world, b, handleDetKill);
       }
       fireExpireTriggers(world, b, b.angle, -1);
       releasePlayerBullet(world, b);
@@ -2892,153 +3058,7 @@ export function updatePlayerBullets(
 
     // ---- LATCHED RIVET-DRILL AUGER STATE ----
     if (b.drillLatched) {
-      const triggerDrillOverBorePop = (): void => {
-        const tickInterval = Math.max(0.15, b.drillTickInterval || 0.3);
-        const remainingLife = b.lifetime - b.age;
-        if (remainingLife < tickInterval * 0.5) return;
-        const remainingTicks = Math.min(3, Math.max(1, Math.floor(remainingLife / tickInterval)));
-        const popRadius = 64;
-        const popDmg = Math.max(
-          2,
-          Math.round(b.damage * b.drillTickDamageMult * (0.55 + remainingTicks * 0.25))
-        );
-        const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
-        spawnBlastRing(world, b.x, b.y, popRadius, '#F59E0B', true);
-        spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 6);
-        for (let ei = 0; ei < world.enemies.length; ei += 1) {
-          const foe = world.enemies[ei];
-          if (foe.hp <= 0 || foe.id === b.drillTargetId) continue;
-          const dx = foe.x - b.x;
-          const dy = foe.y - b.y;
-          const reach = popRadius + foe.radius;
-          if (dx * dx + dy * dy <= reach * reach) {
-            dealEnemyDamage(world, foe, popDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
-            foe.hitFlash = Math.max(foe.hitFlash, 0.06);
-            if (foe.hp <= 0) {
-              triggerBulletOnKill(world, b, foe);
-              onEnemyDeath(foe);
-            }
-          }
-        }
-      };
-
-      let host: EnemyUnit | null = null;
-      for (let ei = 0; ei < world.enemies.length; ei += 1) {
-        const cand = world.enemies[ei];
-        if (cand.id === b.drillTargetId && cand.hp > 0) {
-          host = cand;
-          break;
-        }
-      }
-      if (!host) {
-        triggerDrillOverBorePop();
-        fireExpireTriggers(world, b, b.angle, -1);
-        releasePlayerBullet(world, b);
-        continue;
-      }
-      b.x = host.x + b.drillOffsetX;
-      b.y = host.y + b.drillOffsetY;
-
-      // Pulse Relay still ticks while Rivet-Drill is boring into the hull!
-      if (!b.isShrapnel && !b.timerFired && b.triggers.length > 0) {
-        let hasTimerTrigger = false;
-        let minInterval = 0.55;
-        let maxPulses = 3;
-        for (const trig of b.triggers) {
-          if (trig.event === 'onTimer') {
-            hasTimerTrigger = true;
-            minInterval = Math.min(minInterval, trig.pulseIntervalSec ?? trig.delay ?? 0.55);
-            maxPulses = Math.max(maxPulses, trig.maxPulses ?? 3);
-          }
-        }
-        if (hasTimerTrigger) {
-          b.pulseTimer += dt;
-          if (b.pulseTimer >= minInterval && b.pulsesFired < maxPulses) {
-            b.pulseTimer -= minInterval;
-            b.pulsesFired += 1;
-            if (b.pulsesFired >= maxPulses) b.timerFired = true;
-            const target = findNearestEnemy(world, b.x, b.y, -1);
-            const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
-            for (const trig of b.triggers) {
-              if (trig.event === 'onTimer') {
-                fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
-              }
-            }
-            spawnBlastRing(world, b.x, b.y, 24, '#F5B041', true);
-          }
-        }
-      }
-
-      // Bore tick damage
-      b.drillTickTimer += dt;
-      if (b.drillTickTimer >= b.drillTickInterval) {
-        b.drillTickTimer -= b.drillTickInterval;
-        let tickDmg = Math.max(2, Math.round(b.damage * b.drillTickDamageMult));
-        let isCrit = false;
-        if (b.critChance > 0 && Math.random() < b.critChance) {
-          isCrit = true;
-          tickDmg = Math.round(tickDmg * b.critMult);
-          soundEngine.playCritPing();
-        }
-        if (b.burningBonusMult > 0 && (host.igniteTimer > 0 || host.scorchedTimer > 0)) {
-          tickDmg = Math.round(tickDmg * (1 + b.burningBonusMult));
-        }
-        if (host.sunderTimer > 0 && host.sunderBonus > 0) {
-          tickDmg = Math.round(tickDmg * (1 + host.sunderBonus));
-        }
-        tickDmg = applyConcussiveVulnBonus(host, tickDmg, b.concussiveVulnBonus);
-        const armorBonusMult = b.armorShredMult > 0 ? 1 + b.armorShredMult : 1;
-
-        dealEnemyDamage(world, host, tickDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
-        host.hitFlash = Math.max(host.hitFlash, isCrit ? 0.09 : 0.05);
-        spawnExplosionParticles(world, b.x, b.y, isCrit ? '#FEF08A' : '#F59E0B', 3);
-
-        if (b.igniteDpsMult > 0 && b.igniteDuration > 0 && host.hp > 0) {
-          const dotThermalMult = b.burningBonusMult > 0 ? 1 + b.burningBonusMult * 0.65 : 1;
-          host.igniteDps = Math.max(host.igniteDps, tickDmg * b.igniteDpsMult * dotThermalMult);
-          host.igniteTimer = Math.max(host.igniteTimer, b.igniteDuration);
-        }
-
-        const handleDrillKill = (victim: EnemyUnit): void => {
-          triggerBulletOnKill(world, b, victim);
-          onEnemyDeath(victim);
-        };
-
-        applyBrittlePrimerAndShatter(
-          world,
-          host,
-          tickDmg,
-          isCrit,
-          false,
-          b.brittleFatigueStacks,
-          b.brittleShatterMult,
-          'drill',
-          b.depth,
-          handleDrillKill
-        );
-
-        if (b.staticChainJumps > 0 && host.hp > 0) {
-          triggerStaticCoilArcs(
-            world,
-            host,
-            tickDmg,
-            b.staticChainJumps,
-            b.staticChainRange,
-            b.staticChainDamageMult,
-            'drill',
-            b.depth,
-            b.overchargeLevel > 0,
-            handleDrillKill
-          );
-        }
-
-        if (host.hp <= 0) {
-          handleDrillKill(host);
-          triggerDrillOverBorePop();
-          fireExpireTriggers(world, b, b.angle, -1);
-          releasePlayerBullet(world, b);
-        }
-      }
+      updateLatchedDrillBullet(world, b, dt, onEnemyDeath);
       continue;
     }
 
@@ -3131,37 +3151,7 @@ export function updatePlayerBullets(
     }
 
     // Check rhythmic Pulse Relay (onTimer) triggers mid-flight (up to maxPulses per shot)
-    if (!b.isShrapnel && !b.timerFired && b.triggers.length > 0) {
-      let hasTimerTrigger = false;
-      let minInterval = 0.55;
-      let maxPulses = 3;
-      for (const trig of b.triggers) {
-        if (trig.event === 'onTimer') {
-          hasTimerTrigger = true;
-          minInterval = Math.min(minInterval, trig.pulseIntervalSec ?? trig.delay ?? 0.55);
-          maxPulses = Math.max(maxPulses, trig.maxPulses ?? 3);
-        }
-      }
-      if (hasTimerTrigger) {
-        b.pulseTimer += dt;
-        if (b.pulseTimer >= minInterval && b.pulsesFired < maxPulses) {
-          b.pulseTimer -= minInterval;
-          b.pulsesFired += 1;
-          if (b.pulsesFired >= maxPulses) {
-            b.timerFired = true;
-          }
-          const target = findNearestEnemy(world, b.x, b.y, -1);
-          const aimA = target ? Math.atan2(target.y - b.y, target.x - b.x) : b.angle;
-          for (const trig of b.triggers) {
-            if (trig.event === 'onTimer') {
-              fireTriggerPayload(world, trig, b.x, b.y, aimA, -1, onEnemyDeath);
-            }
-          }
-          spawnBlastRing(world, b.x, b.y, 26, '#F5B041', true);
-          spawnExplosionParticles(world, b.x, b.y, '#F5B041', 6);
-        }
-      }
-    }
+    tickBulletPulseTriggers(world, b, dt, onEnemyDeath, 26, true);
 
     // Smooth homing toward nearest cat aircraft (skip while orbiting Barnaby)
     if (

@@ -11,6 +11,7 @@ import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import { SettingsProvider } from './contexts/SettingsContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
@@ -81,14 +82,12 @@ interface RecentDefeatSnapshot {
 }
 
 export default function App() {
+  const settingsState = useSavedProgress();
   const {
     saved,
     visualSettings,
     recordHighScores,
     toggleMute,
-    toggleMusicMute,
-    toggleProjectileOutlines,
-    changePlayerOpacity,
     toggleAutoAim,
     markTutorialCompleted,
     markDefenseTutorialCompleted,
@@ -100,14 +99,8 @@ export default function App() {
     resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
-    toggleTelemetry,
-    toggleRadioChatter,
-    toggleExperimentalOrdnance,
-    toggleExperimentalMythics,
-    toggleExtraDetails,
-    togglePlayerGuidance,
     setPlayerGuidanceEnabled,
-  } = useSavedProgress();
+  } = settingsState;
 
   const loadout = useSortieLoadout();
   const playtestLog = usePlaytestLogger(saved.telemetryEnabled);
@@ -653,6 +646,7 @@ export default function App() {
   );
 
   return (
+    <SettingsProvider value={settingsState}>
     <main className="fixed inset-0 w-full h-full overflow-hidden bg-[#090E1A]">
       {/* Isolated 60fps Canvas Viewport (always mounted so ref & pools stay clean) */}
       <div className="absolute inset-0 touch-none">
@@ -677,19 +671,7 @@ export default function App() {
               setRecentDefeat(null);
               run.openCampaignMap();
             }}
-            saved={saved}
-            muted={saved.muted}
-            musicMuted={saved.musicMuted}
             isTouchDevice={run.isTouchDevice}
-            visualSettings={visualSettings}
-            telemetryEnabled={saved.telemetryEnabled}
-            radioChatterEnabled={saved.radioChatterEnabled}
-            onToggleMute={toggleMute}
-            onToggleMusicMute={toggleMusicMute}
-            onToggleProjectileOutlines={toggleProjectileOutlines}
-            onChangePlayerOpacity={changePlayerOpacity}
-            onToggleTelemetry={toggleTelemetry}
-            onToggleRadioChatter={toggleRadioChatter}
           />
         </div>
       )}
@@ -749,11 +731,7 @@ export default function App() {
             onDevFightSolarius={handleDevFightSolarius}
             onDevSpawnBounty={handleDevSpawnBounty}
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
-            experimentalOrdnance={saved.experimentalOrdnance}
-            onToggleExperimentalOrdnance={toggleExperimentalOrdnance}
             onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
-            experimentalMythics={saved.experimentalMythics}
-            onToggleExperimentalMythics={toggleExperimentalMythics}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
             onResetTutorials={handleResetTutorials}
             showBountyTutorial={showBountyTutorial}
@@ -761,8 +739,6 @@ export default function App() {
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}
-            telemetryEnabled={saved.telemetryEnabled}
-            onToggleTelemetry={toggleTelemetry}
             onExportPlaytestMd={playtestLog.exportMarkdown}
             onExportPlaytestJson={playtestLog.exportJson}
             onClearPlaytestLog={playtestLog.clearRecords}
@@ -780,25 +756,10 @@ export default function App() {
             lastSortieDebrief={run.lastSortieDebrief}
             stageLootCount={loadout.stageLootLog.length}
             onDismissDebrief={run.dismissSortieDebrief}
-            muted={saved.muted}
-            musicMuted={saved.musicMuted}
-            autoAimEnabled={saved.autoAimEnabled}
-            radioChatterEnabled={saved.radioChatterEnabled}
-            showExtraDetails={saved.showExtraDetails}
-            playerGuidanceEnabled={saved.playerGuidanceEnabled}
             sortieMode={run.sortieMode}
-            visualSettings={visualSettings}
             showBulletVisibilityTip={showBulletVisibilityTip}
             onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-            onToggleMute={toggleMute}
-            onToggleMusicMute={toggleMusicMute}
-            onToggleAutoAim={toggleAutoAim}
-            onToggleRadioChatter={toggleRadioChatter}
-            onToggleExtraDetails={toggleExtraDetails}
-            onTogglePlayerGuidance={togglePlayerGuidance}
             onChangeSortieMode={run.setSortieMode}
-            onToggleProjectileOutlines={toggleProjectileOutlines}
-            onChangePlayerOpacity={changePlayerOpacity}
           />
         </div>
       )}
@@ -1001,17 +962,6 @@ export default function App() {
           mode="paused"
           stage={run.activeStage}
           stats={run.endStats}
-          visualSettings={visualSettings}
-          onToggleProjectileOutlines={toggleProjectileOutlines}
-          onChangePlayerOpacity={changePlayerOpacity}
-          autoAimEnabled={saved.autoAimEnabled}
-          onToggleAutoAim={toggleAutoAim}
-          musicMuted={saved.musicMuted}
-          onToggleMusicMute={toggleMusicMute}
-          radioChatterEnabled={saved.radioChatterEnabled}
-          onToggleRadioChatter={toggleRadioChatter}
-          showExtraDetails={saved.showExtraDetails}
-          onToggleExtraDetails={toggleExtraDetails}
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
@@ -1031,17 +981,6 @@ export default function App() {
             mode="maw_debrief"
             stage={run.activeStage}
             stats={run.endStats}
-            visualSettings={visualSettings}
-            onToggleProjectileOutlines={toggleProjectileOutlines}
-            onChangePlayerOpacity={changePlayerOpacity}
-            autoAimEnabled={saved.autoAimEnabled}
-            onToggleAutoAim={toggleAutoAim}
-            musicMuted={saved.musicMuted}
-            onToggleMusicMute={toggleMusicMute}
-            radioChatterEnabled={saved.radioChatterEnabled}
-            onToggleRadioChatter={toggleRadioChatter}
-            showExtraDetails={saved.showExtraDetails}
-            onToggleExtraDetails={toggleExtraDetails}
             onResume={run.openCampaignMap}
             onReturnMap={run.openCampaignMap}
             onReturnTitle={run.returnTitle}
@@ -1064,17 +1003,6 @@ export default function App() {
               mode="light_debrief"
               stage={run.activeStage}
               stats={run.endStats}
-              visualSettings={visualSettings}
-              onToggleProjectileOutlines={toggleProjectileOutlines}
-              onChangePlayerOpacity={changePlayerOpacity}
-              autoAimEnabled={saved.autoAimEnabled}
-              onToggleAutoAim={toggleAutoAim}
-              musicMuted={saved.musicMuted}
-              onToggleMusicMute={toggleMusicMute}
-              radioChatterEnabled={saved.radioChatterEnabled}
-              onToggleRadioChatter={toggleRadioChatter}
-              showExtraDetails={saved.showExtraDetails}
-              onToggleExtraDetails={toggleExtraDetails}
               onResume={run.openCampaignMap}
               onReturnMap={run.openCampaignMap}
               onReturnTitle={run.returnTitle}
@@ -1112,5 +1040,6 @@ export default function App() {
         </div>
       )}
     </main>
+    </SettingsProvider>
   );
 }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { soundEngine } from '../game/audio';
+import { CAMPAIGN_SAVE_VERSION } from '../game/persistence/storageKeys';
 import {
   BazaarOffer,
   getCubeSalvageValue,
@@ -205,7 +206,7 @@ function buildFreshCampaignState(): CampaignSaveState {
   const starter = createStarterKit();
   const defense = createEmptyDefenseState();
   return {
-    version: 3,
+    version: CAMPAIGN_SAVE_VERSION,
     highestUnlockedAct: 1,
     clearedStageIds: [],
     selectedAct: 1,
@@ -236,12 +237,65 @@ function buildFreshCampaignState(): CampaignSaveState {
   };
 }
 
+type NormalizedCampaignState = Required<CampaignSaveState>;
+type StateUpdater<T> = T | ((prev: T) => T);
+
+type CampaignAction =
+  | {
+      type: 'SET_FIELD';
+      key: keyof NormalizedCampaignState;
+      value: StateUpdater<NormalizedCampaignState[keyof NormalizedCampaignState]>;
+    }
+  | { type: 'REPLACE_ALL'; next: NormalizedCampaignState };
+
+function campaignStateReducer(
+  state: NormalizedCampaignState,
+  action: CampaignAction
+): NormalizedCampaignState {
+  if (action.type === 'REPLACE_ALL') {
+    return action.next;
+  }
+  const prevVal = state[action.key];
+  const nextVal =
+    typeof action.value === 'function'
+      ? (action.value as (p: typeof prevVal) => typeof prevVal)(prevVal)
+      : action.value;
+  if (Object.is(prevVal, nextVal)) {
+    return state;
+  }
+  return {
+    ...state,
+    [action.key]: nextVal,
+  };
+}
+
+function normalizeInitialCampaignState(raw: CampaignSaveState): NormalizedCampaignState {
+  const craftOrbs = raw.craftOrbs ?? createEmptyCraftOrbInventory();
+  return {
+    ...raw,
+    version: CAMPAIGN_SAVE_VERSION,
+    seenChatterIds: raw.seenChatterIds ?? [],
+    activeBounties: raw.activeBounties ?? [],
+    craftOrbs,
+    stagesSinceWarrant: raw.stagesSinceWarrant ?? 0,
+    firstBountyOrbAwarded: Boolean(raw.firstBountyOrbAwarded),
+    freeBountyGranted: Boolean(raw.freeBountyGranted),
+    forgeUnlocked:
+      Boolean(raw.forgeUnlocked) ||
+      getTotalCraftOrbCount(craftOrbs) > 0 ||
+      Boolean(raw.firstBountyOrbAwarded),
+    weaponLoadouts: raw.weaponLoadouts ?? {},
+    mawProgress: sanitizeMawProgress(raw.mawProgress),
+    eternalLightProgress: sanitizeEternalLightProgress(raw.eternalLightProgress),
+  };
+}
+
 export function useSortieLoadout() {
   const initialLoaded = useMemo(() => {
     const existing = loadCampaignSave();
     return {
       hadSave: existing !== null,
-      state: existing ?? buildFreshCampaignState(),
+      state: normalizeInitialCampaignState(existing ?? buildFreshCampaignState()),
     };
   }, []);
 
@@ -249,92 +303,83 @@ export function useSortieLoadout() {
     initialLoaded.hadSave
   );
 
-  // Campaign progression state
-  const [highestUnlockedAct, setHighestUnlockedAct] = useState<number>(
-    initialLoaded.state.highestUnlockedAct
-  );
-  const [clearedStageIds, setClearedStageIds] = useState<string[]>(
-    initialLoaded.state.clearedStageIds
-  );
-  const [selectedAct, setSelectedAct] = useState<number>(
-    initialLoaded.state.selectedAct
-  );
-  const [selectedStageId, setSelectedStageId] = useState<string>(
-    initialLoaded.state.selectedStageId
-  );
-  const [totalClears, setTotalClears] = useState<number>(
-    initialLoaded.state.totalClears
-  );
-  const [totalKills, setTotalKills] = useState<number>(
-    initialLoaded.state.totalKills
-  );
-  const [brassScrip, setBrassScrip] = useState<number>(
-    initialLoaded.state.brassScrip
-  );
-  const [baronSeenInActs, setBaronSeenInActs] = useState<number[]>(
-    initialLoaded.state.baronSeenInActs
-  );
-  const [baronDryStagesInAct, setBaronDryStagesInAct] = useState<
-    Record<number, number>
-  >(initialLoaded.state.baronDryStagesInAct);
-  const [seenChatterIds, setSeenChatterIds] = useState<string[]>(
-    initialLoaded.state.seenChatterIds ?? []
-  );
-  const [activeBounties, setActiveBounties] = useState<BountyContract[]>(
-    initialLoaded.state.activeBounties ?? []
-  );
-  const [craftOrbs, setCraftOrbs] = useState<CraftOrbInventory>(
-    initialLoaded.state.craftOrbs ?? createEmptyCraftOrbInventory()
-  );
-  const [stagesSinceWarrant, setStagesSinceWarrant] = useState<number>(
-    initialLoaded.state.stagesSinceWarrant ?? 0
-  );
-  const [firstBountyOrbAwarded, setFirstBountyOrbAwarded] = useState<boolean>(
-    Boolean(initialLoaded.state.firstBountyOrbAwarded)
-  );
-  const [freeBountyGranted, setFreeBountyGranted] = useState<boolean>(
-    Boolean(initialLoaded.state.freeBountyGranted)
-  );
-  const [forgeUnlocked, setForgeUnlocked] = useState<boolean>(
-    Boolean(initialLoaded.state.forgeUnlocked) ||
-      getTotalCraftOrbCount(
-        initialLoaded.state.craftOrbs ?? createEmptyCraftOrbInventory()
-      ) > 0 ||
-      Boolean(initialLoaded.state.firstBountyOrbAwarded)
+  // Single unified persisted CampaignSaveState reducer (replaces 27 separate useStates)
+  const [campaign, dispatchCampaign] = useReducer(
+    campaignStateReducer,
+    initialLoaded.state
   );
 
-  // Permanent Campaign Inventory (auto-saved to localStorage)
-  const [weapons, setWeapons] = useState<WeaponItem[]>(initialLoaded.state.weapons);
-  const [equippedWeaponId, setEquippedWeaponId] = useState<string>(
-    initialLoaded.state.equippedWeaponId
-  );
-  const [openSlots, setOpenSlots] = useState<Record<number, ModuleItem | null>>(
-    initialLoaded.state.openSlots
-  );
-  const [weaponLoadouts, setWeaponLoadouts] = useState<
-    Record<string, Record<number, string>>
-  >(initialLoaded.state.weaponLoadouts ?? {});
-  const [cargo, setCargo] = useState<ModuleItem[]>(initialLoaded.state.cargo);
-
-  const [defenseGrid, setDefenseGrid] = useState<DefenseGridState>(
-    initialLoaded.state.defenseGrid
-  );
-  const [cubeCargo, setCubeCargo] = useState<PowerCubeItem[]>(
-    initialLoaded.state.cubeCargo
-  );
-  const [equippedRelics, setEquippedRelics] = useState<
-    Array<DefensiveRelicItem | null>
-  >(initialLoaded.state.equippedRelics);
-  const [relicCargo, setRelicCargo] = useState<DefensiveRelicItem[]>(
-    initialLoaded.state.relicCargo
-  );
-  const [mawProgress, setMawProgress] = useState<MawProgressState>(() =>
-    sanitizeMawProgress(initialLoaded.state.mawProgress)
-  );
-  const [eternalLightProgress, setEternalLightProgress] =
-    useState<EternalLightProgressState>(() =>
-      sanitizeEternalLightProgress(initialLoaded.state.eternalLightProgress)
+  const makeFieldSetter = <K extends keyof NormalizedCampaignState>(key: K) =>
+    useCallback(
+      (value: StateUpdater<NormalizedCampaignState[K]>) => {
+        dispatchCampaign({
+          type: 'SET_FIELD',
+          key,
+          value: value as StateUpdater<
+            NormalizedCampaignState[keyof NormalizedCampaignState]
+          >,
+        });
+      },
+      [key]
     );
+
+  const {
+    highestUnlockedAct,
+    clearedStageIds,
+    selectedAct,
+    selectedStageId,
+    totalClears,
+    totalKills,
+    brassScrip,
+    baronSeenInActs,
+    baronDryStagesInAct,
+    seenChatterIds,
+    activeBounties,
+    craftOrbs,
+    stagesSinceWarrant,
+    firstBountyOrbAwarded,
+    freeBountyGranted,
+    forgeUnlocked,
+    weapons,
+    equippedWeaponId,
+    openSlots,
+    weaponLoadouts,
+    cargo,
+    defenseGrid,
+    cubeCargo,
+    equippedRelics,
+    relicCargo,
+    mawProgress,
+    eternalLightProgress,
+  } = campaign;
+
+  const setHighestUnlockedAct = makeFieldSetter('highestUnlockedAct');
+  const setClearedStageIds = makeFieldSetter('clearedStageIds');
+  const setSelectedAct = makeFieldSetter('selectedAct');
+  const setSelectedStageId = makeFieldSetter('selectedStageId');
+  const setTotalClears = makeFieldSetter('totalClears');
+  const setTotalKills = makeFieldSetter('totalKills');
+  const setBrassScrip = makeFieldSetter('brassScrip');
+  const setBaronSeenInActs = makeFieldSetter('baronSeenInActs');
+  const setBaronDryStagesInAct = makeFieldSetter('baronDryStagesInAct');
+  const setSeenChatterIds = makeFieldSetter('seenChatterIds');
+  const setActiveBounties = makeFieldSetter('activeBounties');
+  const setCraftOrbs = makeFieldSetter('craftOrbs');
+  const setStagesSinceWarrant = makeFieldSetter('stagesSinceWarrant');
+  const setFirstBountyOrbAwarded = makeFieldSetter('firstBountyOrbAwarded');
+  const setFreeBountyGranted = makeFieldSetter('freeBountyGranted');
+  const setForgeUnlocked = makeFieldSetter('forgeUnlocked');
+  const setWeapons = makeFieldSetter('weapons');
+  const setEquippedWeaponId = makeFieldSetter('equippedWeaponId');
+  const setOpenSlots = makeFieldSetter('openSlots');
+  const setWeaponLoadouts = makeFieldSetter('weaponLoadouts');
+  const setCargo = makeFieldSetter('cargo');
+  const setDefenseGrid = makeFieldSetter('defenseGrid');
+  const setCubeCargo = makeFieldSetter('cubeCargo');
+  const setEquippedRelics = makeFieldSetter('equippedRelics');
+  const setRelicCargo = makeFieldSetter('relicCargo');
+  const setMawProgress = makeFieldSetter('mawProgress');
+  const setEternalLightProgress = makeFieldSetter('eternalLightProgress');
 
   // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
   const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);
@@ -390,66 +435,8 @@ export function useSortieLoadout() {
       return;
     }
     if (!hasSavedCampaign) return;
-    saveCampaignState({
-      version: 3,
-      highestUnlockedAct,
-      clearedStageIds,
-      selectedAct,
-      selectedStageId,
-      weapons,
-      equippedWeaponId,
-      openSlots,
-      cargo,
-      defenseGrid,
-      cubeCargo,
-      equippedRelics,
-      relicCargo,
-      totalClears,
-      totalKills,
-      brassScrip,
-      baronSeenInActs,
-      baronDryStagesInAct,
-      seenChatterIds,
-      activeBounties,
-      craftOrbs,
-      stagesSinceWarrant,
-      firstBountyOrbAwarded,
-      freeBountyGranted,
-      forgeUnlocked,
-      weaponLoadouts,
-      mawProgress,
-      eternalLightProgress,
-    });
-  }, [
-    hasSavedCampaign,
-    highestUnlockedAct,
-    clearedStageIds,
-    selectedAct,
-    selectedStageId,
-    weapons,
-    equippedWeaponId,
-    openSlots,
-    cargo,
-    defenseGrid,
-    cubeCargo,
-    equippedRelics,
-    relicCargo,
-    totalClears,
-    totalKills,
-    brassScrip,
-    baronSeenInActs,
-    baronDryStagesInAct,
-    seenChatterIds,
-    activeBounties,
-    craftOrbs,
-    stagesSinceWarrant,
-    firstBountyOrbAwarded,
-    freeBountyGranted,
-    forgeUnlocked,
-    weaponLoadouts,
-    mawProgress,
-    eternalLightProgress,
-  ]);
+    saveCampaignState(campaign);
+  }, [hasSavedCampaign, campaign]);
 
   const markCampaignActive = useCallback(() => {
     setHasSavedCampaign(true);

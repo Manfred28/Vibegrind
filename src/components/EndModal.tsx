@@ -1,9 +1,10 @@
 import { ArrowRight, Compass, Crown, Layers, Map, Pause, RotateCcw, Sparkles, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_1795805155837.jpg';
+import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
-import { RunStats, VisualSettings } from '../game/types';
+import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
@@ -19,17 +20,6 @@ interface EndModalProps {
   mode?: 'paused' | 'maw_debrief' | 'light_debrief';
   stage: StageConfig;
   stats: RunStats;
-  visualSettings: VisualSettings;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
-  autoAimEnabled: boolean;
-  onToggleAutoAim: () => void;
-  musicMuted: boolean;
-  onToggleMusicMute: () => void;
-  radioChatterEnabled: boolean;
-  onToggleRadioChatter: () => void;
-  showExtraDetails?: boolean;
-  onToggleExtraDetails?: () => void;
   onResume: () => void;
   onReturnMap: () => void;
   onReturnTitle: () => void;
@@ -50,17 +40,6 @@ export function EndModal({
   mode = 'paused',
   stage,
   stats,
-  visualSettings,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
-  autoAimEnabled,
-  onToggleAutoAim,
-  musicMuted,
-  onToggleMusicMute,
-  radioChatterEnabled,
-  onToggleRadioChatter,
-  showExtraDetails = false,
-  onToggleExtraDetails,
   onResume,
   onReturnMap,
   onReturnTitle,
@@ -76,6 +55,17 @@ export function EndModal({
   onSandboxJumpPhase,
   onSandboxRestart,
 }: EndModalProps) {
+  const {
+    saved,
+    visualSettings,
+    toggleProjectileOutlines: onToggleProjectileOutlines,
+    changePlayerOpacity: onChangePlayerOpacity,
+    toggleAutoAim: onToggleAutoAim,
+    toggleMusicMute: onToggleMusicMute,
+    toggleRadioChatter: onToggleRadioChatter,
+    toggleExtraDetails: onToggleExtraDetails,
+  } = useSettings();
+  const { autoAimEnabled, musicMuted, radioChatterEnabled, showExtraDetails } = saved;
   const [portraitFailed, setPortraitFailed] = useState(false);
   const [clipboardBgFailed, setClipboardBgFailed] = useState(false);
   const damageDealt = stats.damageDealt ?? 0;

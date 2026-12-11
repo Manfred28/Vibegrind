@@ -1380,141 +1380,202 @@ export interface EngineWorldState {
   totalTime: number;
 }
 
+/**
+ * Resets all experimental / specialty projectile fields on a pooled PlayerBullet in-place
+ * (zero allocations on the hot combat path).
+ */
+export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
+  slot.drillTargetId = -1;
+  slot.drillOffsetX = 0;
+  slot.drillOffsetY = 0;
+  slot.drillDuration = 0;
+  slot.drillTickInterval = 0.25;
+  slot.drillTickTimer = 0;
+  slot.drillTickDamageMult = 0;
+  slot.drillMaxStacks = 0;
+  slot.drillLatched = false;
+  slot.bolaHalfSpan = 0;
+  slot.spinAngle = 0;
+  slot.orbitRadius = 0;
+  slot.orbitAngularSpeed = 0;
+  slot.orbitAngle = 0;
+  slot.orbitDetached = false;
+  slot.orbitHitCooldown = 0.34;
+  slot.orbitHitResetTimer = 0;
+  slot.chaffClearCap = 0;
+  slot.chaffClearChance = 0;
+  slot.chaffClearedCount = 0;
+  slot.chaffDamagePerClear = 0;
+  slot.corkscrewAmplitude = 0;
+  slot.corkscrewFrequency = 0;
+  slot.corkscrewPhase = 0;
+  slot.corkscrewPrevOffset = 0;
+  slot.afterburnerDelay = 0;
+  slot.afterburnerSpeedMult = 1;
+  slot.afterburnerDamageBonus = 0;
+  slot.afterburnerIgnited = false;
+  slot.concussiveVulnBonus = 0;
+  slot.staticChainJumps = 0;
+  slot.staticChainRange = 0;
+  slot.staticChainDamageMult = 0;
+  slot.brittleFatigueStacks = 0;
+  slot.brittleShatterMult = 0;
+  slot.fractureDuration = 0;
+  slot.fractureBonusMult = 0;
+  slot.pierceDamageRamp = 0;
+  slot.pierceDamageRampMax = 0;
+  slot.eliteBossBonusMult = 0;
+  slot.piercesCompleted = 0;
+  slot.resonantStatusBonusMult = 0;
+  slot.isMythicGhost = false;
+  slot.bounceTriggerIcd = 0;
+  slot.rehitCooldownIds.length = 0;
+  slot.rehitCooldownUntil.length = 0;
+}
+
+/**
+ * Single source of truth for pooled PlayerBullet default values.
+ */
+export function createDefaultPlayerBullet(): PlayerBullet {
+  const slot: PlayerBullet = {
+    active: false,
+    x: 0,
+    y: 0,
+    originX: 0,
+    originY: 0,
+    vfxSeed: 0,
+    vx: 0,
+    vy: 0,
+    angle: 0,
+    speed: 0,
+    baseSpeed: 0,
+    radius: 5,
+    damage: 10,
+    baseDamage: 10,
+    pierce: 0,
+    bounces: 0,
+    bounceStacks: 0,
+    homing: 0,
+    homingMaxTurnRad: 0,
+    homingTurnUsedRad: 0,
+    lifetime: 1,
+    age: 0,
+    explosionRadius: 0,
+    projectileType: 'rivet',
+    sourceArchetype: 'rivet',
+    isShrapnel: false,
+    critChance: 0,
+    critMult: 1,
+    accelMult: 0,
+    proximityRadius: 0,
+    shrapnelCount: 0,
+    shrapnelDamageMult: 0,
+    igniteDpsMult: 0,
+    igniteDuration: 0,
+    burningBonusMult: 0,
+    chainJumps: 0,
+    chainRange: 0,
+    chainFalloff: 0.75,
+    loneBonusMult: 0,
+    bounceDamageRamp: 0,
+    bounceSpeedRamp: 0,
+    maxBounceStacks: 0,
+    zoneRadius: 0,
+    zoneDuration: 0,
+    zoneDpsMult: 0,
+    zoneTriggerIcdSec: 0.45,
+    returnApexSec: 0,
+    returnDamageBonus: 0,
+    hasReversed: false,
+    launchAngle: 0,
+    mineArmDelay: 0,
+    mineTriggerRadius: 0,
+    mineArmed: false,
+    vortexRadius: 0,
+    vortexDuration: 0,
+    vortexPullSpeed: 0,
+    vortexDpsMult: 0,
+    vortexBossBonusMult: 0,
+    forkCount: 0,
+    forkDamageMult: 0,
+    forkDepth: 0,
+    slagSplitCount: 0,
+    slagDamageMult: 0,
+    scorchedDuration: 0,
+    scorchedBonusMult: 0,
+    sunderDuration: 0,
+    sunderBonusMult: 0,
+    wispCount: 0,
+    wispDamageMult: 0,
+    armorShredMult: 0,
+    bounceTriggersUsed: 0,
+    drillTargetId: -1,
+    drillOffsetX: 0,
+    drillOffsetY: 0,
+    drillDuration: 0,
+    drillTickInterval: 0.25,
+    drillTickTimer: 0,
+    drillTickDamageMult: 0,
+    drillMaxStacks: 0,
+    drillLatched: false,
+    bolaHalfSpan: 0,
+    spinAngle: 0,
+    orbitRadius: 0,
+    orbitAngularSpeed: 0,
+    orbitAngle: 0,
+    orbitDetached: false,
+    orbitHitCooldown: 0.34,
+    orbitHitResetTimer: 0,
+    chaffClearCap: 0,
+    chaffClearChance: 0,
+    chaffClearedCount: 0,
+    chaffDamagePerClear: 0,
+    corkscrewAmplitude: 0,
+    corkscrewFrequency: 0,
+    corkscrewPhase: 0,
+    corkscrewPrevOffset: 0,
+    afterburnerDelay: 0,
+    afterburnerSpeedMult: 1,
+    afterburnerDamageBonus: 0,
+    afterburnerIgnited: false,
+    concussiveVulnBonus: 0,
+    staticChainJumps: 0,
+    staticChainRange: 0,
+    staticChainDamageMult: 0,
+    brittleFatigueStacks: 0,
+    brittleShatterMult: 0,
+    fractureDuration: 0,
+    fractureBonusMult: 0,
+    pierceDamageRamp: 0,
+    pierceDamageRampMax: 0,
+    eliteBossBonusMult: 0,
+    piercesCompleted: 0,
+    resonantStatusBonusMult: 0,
+    isMythicGhost: false,
+    depth: 0,
+    overchargeLevel: 0,
+    triggers: [],
+    timerFired: false,
+    pulseTimer: 0,
+    pulsesFired: 0,
+    expireFired: false,
+    onKillProcs: 0,
+    lastHitEnemyId: -1,
+    hitEnemyIds: [],
+    bounceTriggerIcd: 0,
+    rehitCooldownIds: [],
+    rehitCooldownUntil: [],
+  };
+  return slot;
+}
+
 export function createInitialWorldState(): EngineWorldState {
   const emptyDef = createEmptyDefenseState();
   const defenseProfile = compileDefenseProfile(emptyDef.grid, emptyDef.equippedRelics);
 
   const playerBullets: PlayerBullet[] = [];
   for (let i = 0; i < PLAYER_BULLET_CAP; i += 1) {
-    playerBullets.push({
-      active: false,
-      x: 0,
-      y: 0,
-      originX: 0,
-      originY: 0,
-      vfxSeed: 0,
-      vx: 0,
-      vy: 0,
-      angle: 0,
-      speed: 0,
-      baseSpeed: 0,
-      radius: 5,
-      damage: 10,
-      baseDamage: 10,
-      pierce: 0,
-      bounces: 0,
-      bounceStacks: 0,
-      homing: 0,
-      homingMaxTurnRad: 0,
-      homingTurnUsedRad: 0,
-      lifetime: 1,
-      age: 0,
-      explosionRadius: 0,
-      projectileType: 'rivet',
-      sourceArchetype: 'rivet',
-      isShrapnel: false,
-      critChance: 0,
-      critMult: 1,
-      accelMult: 0,
-      proximityRadius: 0,
-      shrapnelCount: 0,
-      shrapnelDamageMult: 0,
-      igniteDpsMult: 0,
-      igniteDuration: 0,
-      burningBonusMult: 0,
-      chainJumps: 0,
-      chainRange: 0,
-      chainFalloff: 0.75,
-      loneBonusMult: 0,
-      bounceDamageRamp: 0,
-      bounceSpeedRamp: 0,
-      maxBounceStacks: 0,
-      zoneRadius: 0,
-      zoneDuration: 0,
-      zoneDpsMult: 0,
-      zoneTriggerIcdSec: 0.45,
-      returnApexSec: 0,
-      returnDamageBonus: 0,
-      hasReversed: false,
-      launchAngle: 0,
-      mineArmDelay: 0,
-      mineTriggerRadius: 0,
-      mineArmed: false,
-      vortexRadius: 0,
-      vortexDuration: 0,
-      vortexPullSpeed: 0,
-      vortexDpsMult: 0,
-      vortexBossBonusMult: 0,
-      forkCount: 0,
-      forkDamageMult: 0,
-      forkDepth: 0,
-      slagSplitCount: 0,
-      slagDamageMult: 0,
-      scorchedDuration: 0,
-      scorchedBonusMult: 0,
-      sunderDuration: 0,
-      sunderBonusMult: 0,
-      wispCount: 0,
-      wispDamageMult: 0,
-      armorShredMult: 0,
-      bounceTriggersUsed: 0,
-      drillTargetId: -1,
-      drillOffsetX: 0,
-      drillOffsetY: 0,
-      drillDuration: 0,
-      drillTickInterval: 0.25,
-      drillTickTimer: 0,
-      drillTickDamageMult: 0,
-      drillMaxStacks: 0,
-      drillLatched: false,
-      bolaHalfSpan: 0,
-      spinAngle: 0,
-      orbitRadius: 0,
-      orbitAngularSpeed: 0,
-      orbitAngle: 0,
-      orbitDetached: false,
-      orbitHitCooldown: 0.34,
-      orbitHitResetTimer: 0,
-      chaffClearCap: 0,
-      chaffClearChance: 0,
-      chaffClearedCount: 0,
-      chaffDamagePerClear: 0,
-      corkscrewAmplitude: 0,
-      corkscrewFrequency: 0,
-      corkscrewPhase: 0,
-      corkscrewPrevOffset: 0,
-      afterburnerDelay: 0,
-      afterburnerSpeedMult: 1,
-      afterburnerDamageBonus: 0,
-      afterburnerIgnited: false,
-      concussiveVulnBonus: 0,
-      staticChainJumps: 0,
-      staticChainRange: 0,
-      staticChainDamageMult: 0,
-      brittleFatigueStacks: 0,
-      brittleShatterMult: 0,
-      fractureDuration: 0,
-      fractureBonusMult: 0,
-      pierceDamageRamp: 0,
-      pierceDamageRampMax: 0,
-      eliteBossBonusMult: 0,
-      piercesCompleted: 0,
-      resonantStatusBonusMult: 0,
-      isMythicGhost: false,
-      depth: 0,
-      overchargeLevel: 0,
-      triggers: [],
-      timerFired: false,
-      pulseTimer: 0,
-      pulsesFired: 0,
-      expireFired: false,
-      onKillProcs: 0,
-      lastHitEnemyId: -1,
-      hitEnemyIds: [],
-      bounceTriggerIcd: 0,
-      rehitCooldownIds: [],
-      rehitCooldownUntil: [],
-    });
+    playerBullets.push(createDefaultPlayerBullet());
   }
 
   const fireZones: FireZone[] = [];

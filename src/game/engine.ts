@@ -38,20 +38,12 @@ import {
 } from './defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
 import {
+  resetWorldHazards,
+  updateWorldHazards,
+} from './engine/hazardRegistry';
+import {
   DamagePlayerFn,
-  updateBossBeams,
   updateEnemyBullets,
-  updateEnemyHooks,
-  updateHaloMines,
-  updateLavaFissures,
-  updateMawJawRails,
-  updateMawLanterns,
-  updatePrismPylons,
-  updatePrismTripwires,
-  updateRuneSeals,
-  updateSanctuaryZones,
-  updateVolatileBlasts,
-  updateWebSlowZones,
 } from './engine/hazardsSystem';
 import {
   spawnAbyssalShardDrop,
@@ -458,17 +450,7 @@ export class WinghoundEngine {
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
-    w.lavaFissures = [];
-    w.runeSeals = [];
-    w.sanctuaryZones = [];
-    w.webSlowZones = [];
-    w.activeHooks = [];
-    w.bossBeams = [];
-    w.mawLanterns = [];
-    w.mawJawRails = [];
-    w.prismTripwires = [];
-    w.haloMines = [];
-    w.prismPylons = [];
+    resetWorldHazards(w);
     w.swarmTriggerIcd = 0;
     w.swarmPackRemaining = {};
     w.nextSwarmPackId = 1;
@@ -976,16 +958,7 @@ export class WinghoundEngine {
     w.swarmWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
-    w.lavaFissures = [];
-    w.runeSeals = [];
-    w.sanctuaryZones = [];
-    w.mawLanterns = [];
-    w.mawJawRails = [];
-    w.prismTripwires = [];
-    w.haloMines = [];
-    w.prismPylons = [];
-    w.activeHooks = [];
-    w.volatileBlasts = [];
+    resetWorldHazards(w);
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
 
@@ -1319,18 +1292,7 @@ export class WinghoundEngine {
     if (!w.isSandboxRun) return;
     w.sandboxStartPhase = phase;
     clearEnemyBulletsNear(w, WORLD_W * 0.5, WORLD_H * 0.5, 2000);
-    w.bossBeams = [];
-    w.sanctuaryZones = [];
-    w.mawLanterns = [];
-    w.mawJawRails = [];
-    w.prismTripwires = [];
-    w.haloMines = [];
-    w.prismPylons = [];
-    w.runeSeals = [];
-    w.lavaFissures = [];
-    w.webSlowZones = [];
-    w.player.webSlowed = false;
-    w.player.webSlowMult = 1;
+    resetWorldHazards(w);
 
     // Heal Barnaby cleanly so phase testing starts from a fair baseline
     w.player.hp = w.player.maxHp;
@@ -1590,7 +1552,7 @@ export class WinghoundEngine {
     }
 
     updateWorldClouds(w, dt);
-    updateWebSlowZones(w, dt);
+    updateWorldHazards(w, 'prePlayer', dt, this.damagePlayerBound);
     this.updatePlayer(dt);
     this.updateWaveSpawner(dt);
     (this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler())?.update(
@@ -1600,21 +1562,12 @@ export class WinghoundEngine {
     this.updateBountyRuntime(dt);
     rebuildEnemySpatialGrid(w);
     this.updateEnemies(dt);
-    updateEnemyHooks(w, dt, this.damagePlayerBound);
+    updateWorldHazards(w, 'postEnemies', dt, this.damagePlayerBound);
     updateDelayedMythicCasts(w, dt, this.handleEnemyDeathBound);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
-    updateBossBeams(w, dt, this.damagePlayerBound);
-    updateLavaFissures(w, dt, this.damagePlayerBound);
-    updateRuneSeals(w, dt, this.damagePlayerBound);
-    updateSanctuaryZones(w, dt, this.damagePlayerBound);
-    updateMawLanterns(w, dt);
-    updateMawJawRails(w, dt);
-    updatePrismTripwires(w, dt, this.damagePlayerBound);
-    updateHaloMines(w, dt, this.damagePlayerBound);
-    updatePrismPylons(w, dt, this.damagePlayerBound);
-    updateVolatileBlasts(w, dt, this.damagePlayerBound);
+    updateWorldHazards(w, 'postBullets', dt, this.damagePlayerBound);
     updateLootDrops(w, dt, this.callbacks.onLootCollected);
     this.updateCrackedBaron(dt);
     updateParticles(w, dt);

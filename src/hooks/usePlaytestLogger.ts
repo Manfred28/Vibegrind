@@ -7,6 +7,7 @@ import {
   getAnonymousSessionId,
   sendStageTelemetry,
 } from '../game/telemetry';
+import { STORAGE_KEYS } from '../game/persistence/storageKeys';
 import {
   BALANCE_VERSION,
   BUILD_ID,
@@ -15,7 +16,7 @@ import {
   isTelemetryVersionEligible,
 } from '../game/version';
 
-const STORAGE_KEY = 'winghound_playtest_log_v1';
+const STORAGE_KEY = STORAGE_KEYS.PLAYTEST_LOG;
 const MAX_RECORDS = 40;
 
 function loadStoredRecords(): PlaytestStageRecord[] {
