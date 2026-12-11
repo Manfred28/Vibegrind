@@ -8,6 +8,8 @@ import {
 import type { InputSnapshotView } from './inputController';
 import {
   renderAimReticle,
+  renderArenaBoundsOverlay,
+  renderBlackoutTrenchOverlay,
   renderBountyCrosswind,
   renderCrackedBaron,
   renderSkyArena,
@@ -40,11 +42,54 @@ import type { WaveModifierHandler } from './waveModifiers';
 
 export type { RenderRuntimeFlags } from './rendering/types';
 
+function renderMawEchoPhantom(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
+  atlas: SpriteAtlas
+): void {
+  const echo = world.mawEchoPhantom;
+  if (!echo || !echo.active) return;
+  const fadeIn = Math.min(1, echo.age / 0.3);
+  const fadeOut = Math.min(1, Math.max(0, (echo.duration - echo.age) / 0.45));
+  const alpha = fadeIn * fadeOut * 0.62;
+  if (alpha <= 0.02) return;
+
+  ctx.save();
+  ctx.translate(echo.x, echo.y + Math.sin(world.totalTime * 4) * 5);
+  ctx.globalAlpha = alpha;
+
+  const aura = ctx.createRadialGradient(0, 0, 14, 0, 0, 118);
+  aura.addColorStop(0, 'rgba(94, 234, 212, 0.55)');
+  aura.addColorStop(0.65, 'rgba(45, 212, 191, 0.22)');
+  aura.addColorStop(1, 'rgba(13, 148, 136, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, 0, 118, 0, Math.PI * 2);
+  ctx.fill();
+
+  const sprite = atlas.units.boss_maw_leviathan;
+  if (sprite?.ready && sprite.canvas) {
+    const drawW = 216;
+    const drawH = drawW * (sprite.height / sprite.width);
+    ctx.drawImage(sprite.canvas, -drawW * sprite.pivotX, -drawH * sprite.pivotY, drawW, drawH);
+  } else {
+    ctx.fillStyle = 'rgba(45, 212, 191, 0.55)';
+    ctx.strokeStyle = '#99F6E4';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 68, 48, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 /**
  * Pure Canvas 2D world renderer. Mutates zero simulation state and enforces strict
  * depth-layer ordering (Sky -> Modifier Under-Layer -> Hazards -> Zones ->
- * Loot -> Enemies -> Player Bullets -> Arc Bolts -> Player -> Enemy Bullets ->
- * Particles -> Floating Texts -> Reticle -> Border -> Touch Sticks).
+ * Loot -> Enemies -> Echo Phantom -> Player -> Blackout Trench -> Bullets ->
+ * Arena Walls -> Particles -> Floating Texts -> Reticle -> Border -> Touch Sticks).
  */
 export function renderGameWorld(
   ctx: CanvasRenderingContext2D,
@@ -82,9 +127,14 @@ export function renderGameWorld(
   );
   ctx.scale(viewport.viewScale, viewport.viewScale);
 
-  // Clip to 1280x720 wide sky arena
+  // Clip to full visible arena (supports High Altitude expanded 1600x900 view too!)
+  const ab = world.arenaBounds;
+  const clipMinX = Math.min(0, ab.minX);
+  const clipMinY = Math.min(0, ab.minY);
+  const clipMaxX = Math.max(WORLD_W, ab.maxX);
+  const clipMaxY = Math.max(WORLD_H, ab.maxY);
   ctx.beginPath();
-  ctx.rect(0, 0, WORLD_W, WORLD_H);
+  ctx.rect(clipMinX, clipMinY, clipMaxX - clipMinX, clipMaxY - clipMinY);
   ctx.clip();
 
   renderSkyArena(ctx, world, biome, atlas);
@@ -98,14 +148,18 @@ export function renderGameWorld(
   renderBlastRings(ctx, world);
   renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
+  renderMawEchoPhantom(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderWorldHazards(ctx, world, 'aboveEnemies');
+  renderPlayer(ctx, world, atlas, input.focusActive);
+  renderWorldHazards(ctx, world, 'abovePlayer');
+  // Blackout Trench shroud renders BEFORE bullets so enemy & player projectiles remain 100% emissive!
+  renderBlackoutTrenchOverlay(ctx, world);
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
   renderPlayerBeams(ctx, world);
-  renderPlayer(ctx, world, atlas, input.focusActive);
-  renderWorldHazards(ctx, world, 'abovePlayer');
   renderEnemyBullets(ctx, world, atlas);
+  renderArenaBoundsOverlay(ctx, world);
   renderParticles(ctx, world);
   renderFloatingTexts(ctx, world);
   renderAimReticle(ctx, input, flags);
@@ -113,7 +167,12 @@ export function renderGameWorld(
   // Subtle brass arena perimeter line
   ctx.strokeStyle = biome.borderStroke;
   ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, WORLD_W - 2, WORLD_H - 2);
+  ctx.strokeRect(
+    clipMinX + 1,
+    clipMinY + 1,
+    clipMaxX - clipMinX - 2,
+    clipMaxY - clipMinY - 2
+  );
 
   ctx.restore();
 

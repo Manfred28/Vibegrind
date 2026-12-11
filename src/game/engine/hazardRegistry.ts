@@ -1,30 +1,42 @@
 import type { EngineWorldState } from '../engineState';
 import {
   renderBossBeams,
+  renderEmpSqualls,
   renderEnemyHooks,
   renderHaloMines,
+  renderHeistFlares,
   renderLavaFissures,
   renderMawJawRails,
   renderMawLanterns,
+  renderMawVortexes,
   renderPrismPylons,
   renderPrismTripwires,
   renderRuneSeals,
   renderSanctuaryZones,
+  renderSirenBeacons,
+  renderStormEye,
+  renderTwinLinkConduits,
   renderVolatileBlasts,
   renderWebSlowZones,
 } from '../rendering/hazardsRenderer';
 import {
   type DamagePlayerFn,
   updateBossBeams,
+  updateEmpSqualls,
   updateEnemyHooks,
   updateHaloMines,
+  updateHeistFlares,
   updateLavaFissures,
   updateMawJawRails,
   updateMawLanterns,
+  updateMawVortexes,
   updatePrismPylons,
   updatePrismTripwires,
   updateRuneSeals,
   updateSanctuaryZones,
+  updateSirenBeacons,
+  updateStormEye,
+  updateTwinLinkConduits,
   updateVolatileBlasts,
   updateWebSlowZones,
 } from './hazardsSystem';
@@ -99,6 +111,68 @@ export const HAZARD_REGISTRY: readonly HazardDescriptor[] = [
     render: renderMawJawRails,
     reset: (w) => {
       w.mawJawRails = [];
+    },
+  },
+  {
+    key: 'mawVortexes',
+    updatePhase: 'postBullets',
+    renderLayer: 'ground',
+    update: (w, dt) => updateMawVortexes(w, dt),
+    render: renderMawVortexes,
+    reset: (w) => {
+      w.mawVortexes = [];
+    },
+  },
+  {
+    key: 'sirenBeacons',
+    updatePhase: 'postEnemies',
+    renderLayer: 'ground',
+    update: (w, dt) => updateSirenBeacons(w, dt),
+    render: renderSirenBeacons,
+    reset: (w) => {
+      w.sirenBeacons = [];
+    },
+  },
+  {
+    key: 'heistFlares',
+    updatePhase: 'postEnemies',
+    renderLayer: 'ground',
+    update: (w, dt) => updateHeistFlares(w, dt),
+    render: renderHeistFlares,
+    reset: (w) => {
+      w.heistFlares = [];
+    },
+  },
+  {
+    key: 'stormEye',
+    updatePhase: 'postBullets',
+    renderLayer: 'ground',
+    update: updateStormEye,
+    render: renderStormEye,
+    reset: (w) => {
+      w.stormEye = null;
+    },
+  },
+  {
+    key: 'empSqualls',
+    updatePhase: 'postBullets',
+    renderLayer: 'aboveEnemies',
+    update: updateEmpSqualls,
+    render: renderEmpSqualls,
+    reset: (w) => {
+      w.empSqualls = [];
+      w.empJamTimer = 0;
+      w.empOverchargeTimer = 0;
+    },
+  },
+  {
+    key: 'twinLinkConduits',
+    updatePhase: 'postEnemies',
+    renderLayer: 'aboveEnemies',
+    update: updateTwinLinkConduits,
+    render: renderTwinLinkConduits,
+    reset: (w) => {
+      w.twinLinkConduits = [];
     },
   },
   {

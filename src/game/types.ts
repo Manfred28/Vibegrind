@@ -116,7 +116,13 @@ export type CraftOrbId =
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
 
-export type BountyVariant = 'standard' | 'double_boss';
+export type BountyVariant =
+  | 'standard'
+  | 'double_boss'
+  | 'convoy_intercept'
+  | 'boss_rush'
+  | 'stalker_hunt'
+  | 'black_market_heist';
 
 export type BountyMutatorId =
   | 'flak_barrage'
@@ -125,7 +131,16 @@ export type BountyMutatorId =
   | 'crosswind'
   | 'overcharged_munitions'
   | 'volatile_elites'
-  | 'armored_fleet';
+  | 'armored_fleet'
+  | 'canyon_corridor'
+  | 'low_ceiling'
+  | 'eye_of_storm'
+  | 'high_altitude'
+  | 'ricochet_walls'
+  | 'emp_squall'
+  | 'twin_link'
+  | 'bounty_rival'
+  | 'overdrive_airspace';
 
 export type BountyBossKind =
   | 'boss_zeppelin'
@@ -141,6 +156,7 @@ export interface BountyContract {
   variant: BountyVariant;
   mutatorId: BountyMutatorId;
   companionBossKind?: BountyBossKind;
+  bossRushKinds?: BountyBossKind[];
   createdAt: number;
   source: 'warrant_drop' | 'bazaar_purchase' | 'dev';
 }
@@ -165,6 +181,13 @@ export interface BountyHudInfo {
   mutatorId: BountyMutatorId;
   mutatorName: string;
   mutatorShortRule: string;
+  secondaryMutatorId?: BountyMutatorId | null;
+  secondaryMutatorName?: string | null;
+  secondaryMutatorShortRule?: string | null;
+  heistDoubled?: boolean;
+  convoyPodsBroken?: number;
+  convoyPodsTotal?: number;
+  bossRushStage?: number;
   accentHex: string;
   escrowItemCount: number;
   escrowOrbCount: number;
@@ -177,6 +200,9 @@ export interface BountyOutcomeSummary {
   variant: BountyVariant;
   mutatorId: BountyMutatorId;
   mutatorName: string;
+  secondaryMutatorId?: BountyMutatorId;
+  secondaryMutatorName?: string;
+  heistDoubled?: boolean;
   scaledLevel: number;
   cleared: boolean;
   escrowItems: RunDropSummary[];
@@ -848,6 +874,18 @@ export interface CompiledMawBonuses {
   eternalLightGateReady: boolean;
 }
 
+export type MawEventId = 'siren_beacon' | 'blackout_trench' | 'vortex_drift';
+
+export type MawBargainId =
+  | 'crushing_depth'
+  | 'predator_scent'
+  | 'overclocked_lanterns';
+
+export type MawMutationId =
+  | 'trench_undertow'
+  | 'abyssal_twin_lure'
+  | 'echo_leviathan';
+
 export interface MawHudInfo {
   depth: number;
   areaLevel: number;
@@ -859,6 +897,13 @@ export interface MawHudInfo {
   awaitingBossDecision: boolean;
   bossDepthJustCleared?: number;
   voidInversionJustBreached?: boolean;
+  activeEvent?: MawEventId | null;
+  activeEventName?: string | null;
+  activeEventStatus?: string | null;
+  activeBargains?: MawBargainId[];
+  bargainOffers?: MawBargainId[];
+  activeMutations?: MawMutationId[];
+  sunkenApexName?: string | null;
 }
 
 export interface MawRunOutcome {
@@ -874,6 +919,7 @@ export interface MawRunOutcome {
   voidInversionBreachedThisRun: boolean;
   bossChaseDrops: RunDropSummary[];
   bossOrbsEarned: CraftOrbId[];
+  activeBargains?: MawBargainId[];
 }
 
 // ==================== THE ETERNAL LIGHT (TWIN ENDGAME · RADIANT SPIRE) ====================

@@ -275,3 +275,65 @@ Remaining structural, UI, and tooling tech-debt items tracked for future passes:
   - Factor shared CLI/reporting helpers out of `scripts/balance.ts` (5,601 LOC) and `scripts/playtest.ts` (3,927 LOC) into `scripts/lib/`.
   - Wire `firestore.rules.test.ts` to run against the Firebase Emulator Suite via an npm script.
 
+---
+
+## 13. Deep Final Maw & Endgame Bounty Expansion *(Workshopped — Dec 2026)*
+
+Planned gameplay variety pass for deeper *Final Maw* legs (`M-11+`) and *Endless Dark Bounties* (arena geometry, new variants, and interactive mutators).
+
+### Deep Final Maw (`M-11+`)
+- **Dedicated Maw Events (1 per 5-floor leg, `M-11+`)**:
+  - *Siren Beacon / Trench Relay*: Optional drifting relay on a non-boss floor; flying near it awakens a bonus elite ambush / 3rd frenzy wave for bonus Shards + Craft Orb/Warden odds, while ignoring it clears safely at baseline.
+  - *Blackout Trench / Sonar Pulse (`M-21+`)*: Dims outer airspace while Barnaby's nose-lamp and periodic teal sonar pulses illuminate enemy silhouettes (keeping enemy projectiles bright/emissive for fair readability).
+  - *Vortex Drift / Undertow*: Off-center whirlpool gently curves Barnaby and slow projectiles around a focal point.
+- **Post-Charybdis "Abyssal Bargains" (Run-Only Stacking Depth Pacts)**:
+  - Upgrade the post-Charybdis *Cash Out vs. Descend* decision with a pick-1-of-2/3 stacking pact for the next 5-floor leg.
+  - **Economy Guardrail**: Keep Shard bonus multipliers modest (e.g., **`+15%–20%` Shards** rather than `+40%`) so stacking pacts do not blow out the exponential `1.16×/depth` Shard curve.
+  - Candidate pacts: *Crushing Depth* (narrower arena bounds for `+15%–20%` Shards), *Predator Scent* (Void-Touched elite pairs for +1 guaranteed Orb on next Charybdis kill), *Overclocked Lanterns* (extra Charybdis Lantern Ring-Gate for elevated Specialized Chassis / Relic odds).
+- **Cumulative Depth-Tiered Charybdis Mutations (`M-15`, `M-25`, `M-35+`)**:
+  - Unlock into a **cumulative pool / rotating mix** so earlier mutations stay active and continue appearing at deeper depths instead of being replaced:
+    - `M-15+` *Trench Undertow*: Lateral Maw Jaw-Snap rails alternate horizontal and vertical.
+    - `M-25+` *Abyssal Twin-Lure*: Lantern Ring-Gates slowly rotate their 42° safe notch during the telegraph.
+    - `M-35+` *Echo Leviathan*: At 50% HP, a brief phantom silhouette mirrors a Jaw-Snap or Tidal Fan before re-merging.
+- **Specialized Guest "Sunken Apex" Hijacks (`M-20+`)**:
+  - ~20% chance on deep boss floors (or mid-leg cache ambushes) for a Maw-drowned Echo of Nyx or an Act Boss to hijack the encounter.
+  - **Design Requirement**: Every Sunken Apex guest must be a specialized abyssal variant featuring **at least 1 bespoke Maw-themed custom move** (never a plain stat-scaled repeat).
+
+### Endgame Bounties — Map Size, Variants & Interactive Events
+- **Arena Geometry / Playable Map Size Modifiers**:
+  - *Canyon Corridor (The Pinch)*: Storm walls / cliffs narrow left & right bounds (`~720×720` vertical arcade strip), amplifying Focus weaving and wall-bounce/ricochet ordnance.
+  - *Low Ceiling / Trench Run*: Top or bottom ~25% sealed off into a wide shallow corridor.
+  - *Shrinking Eye of the Storm*: Moving circular safe pocket that slowly tightens and drifts across waves/finale.
+  - *High-Altitude Theater*: Zoomed-out camera (`~1.25×` world view) for large Swarm / Convoy engagements.
+- **New Bounty Variants** (beyond `Standard` & `Twin-Crown Double Boss`):
+  - *Ironclad Convoy / Intercept*: Armored cargo zeppelin / linked barges with destructible loot pods + fighter escorts.
+  - *Tri-Ace Warrant (Boss Rush)*: 3 back-to-back scaled Miniboss / T2 Boss fights (skipping trash waves) with elevated Orb/Warden odds.
+  - *Hunted / Stalker Bounty*: Roaming unkillable Hunter Ace warps in briefly during pre-finale waves before the final showdown.
+  - *Black-Market Heist (Double or Nothing)*: Mid-stage Signal Flare gamble allowing pilots to add a 2nd Mutator in exchange for doubling Escrow loot.
+- **New Interactive Bounty Mutators / Events**:
+  - *Scrap-Magnet / Ricochet Walls*: Arena borders bounce player ricochet projectiles and select enemy heavy shells once.
+  - *EMP Squall*: Periodic sweeping lightning front with a copper grounding gap that recharges ES / grants brief Overcharge if threaded cleanly.
+  - *Twin-Link Conduits*: Tethered elite pairs linked by a volatile lane until one is destroyed.
+  - *Bounty Hunter Rival*: Rival mercenary ace dives in to steal uncollected Escrow crates; shoot down for double spoils.
+  - *Overdrive Airspace*: Turbo glass-cannon airspace (+20% movement/fire cadence, +25% damage dealt & taken).
+
+### Balance & Combat Verification Checklist *(Required Per Addition)*
+Every item above must pass dedicated balance, stress, and playability testing before shipping:
+- [ ] **Siren Beacon / Trench Relay**: Verify opt-in bonus wave Shard & Orb EV stays aligned with the `1.16×/depth` Maw Shard economy and never soft-locks wave clear if ignored.
+- [ ] **Blackout Trench / Sonar Pulse**: Verify bullet visibility/contrast across all enemy projectile types and ensure off-screen/dimmed spawns respect fair telegraph windows.
+- [ ] **Vortex Drift / Undertow**: Test pull force vs. player thrust, Focus Mode speed, and slow/fast projectile trajectories so it never traps low-speed builds or breaks homing/chain behavior.
+- [ ] **Abyssal Bargains (Post-Charybdis Pacts)**: Simulate 3–5 stacked bargains across `M-1..M-35` in `scripts/balance.ts` to confirm modest Shard bonuses (`+15%–20%`) don't outpace Drop-Winch progression or trivialize Refit costs, and verify worst-case pact combos remain survivable.
+- [ ] **Cumulative Charybdis Mutations (`M-15+`)**: Audit via `scripts/bossAudit.ts` and Boss Sandbox across all combinations of horizontal/vertical Jaw-Snaps, rotating Lantern notches, and Echo mirrors to ensure zero unavoidable overlap or safe-spot exploits.
+- [ ] **Sunken Apex Guest Bosses (`M-20+`)**: Audit each guest boss's custom Maw move in `scripts/bossAudit.ts`, verify distinct attack signatures, and check TTK / damage parity against Charybdis at equivalent Maw depths.
+- [ ] **Arena Geometry Modifiers (Pinch, Low Ceiling, Eye of the Storm, High-Altitude)**: Verify enemy spawn clamps, boss patrol paths, loot drop bounds, and projectile wall-bounce coordinates adapt cleanly to reduced/expanded bounds without spawning hazards on top of Barnaby or stranding drops outside playable space.
+- [ ] **Ironclad Convoy / Intercept Bounty**: Tune pod HP and barge escape speed across D-tier through S+-tier Bounty build scaling so C/B builds can crack pods without S+ builds instagibbing the entire convoy before escorts matter.
+- [ ] **Tri-Ace Warrant (Boss Rush Bounty)**: Check sustained EHP / ES recharge pacing between consecutive bosses and verify Orb/Warden EV doesn't completely eclipse Standard or Twin-Crown Bounties.
+- [ ] **Hunted / Stalker Bounty**: Verify warp-in telegraph duration and exit timing don't create unfair overlap with heavy wave formations or existing mutators.
+- [ ] **Black-Market Heist (Double or Nothing)**: Audit incompatible/deadly 2-mutator combinations (e.g., *Eye of the Storm* + *Flak Barrage* or *Canyon Corridor* + *360° Swarm*) and cap Escrow doubling so Orb/Warden inflation stays controlled.
+- [ ] **Scrap-Magnet / Ricochet Walls**: Stress-test 60Hz projectile pool caps with high-multicast/ricochet player builds and ensure bounced enemy heavy shells stay readable and capped to 1 bounce.
+- [ ] **EMP Squall**: Tune sweep speed, grounding-gap width, and jam penalty so Focus Mode reliably threads the gap and ES-recharge/Overcharge reward feels worth taking the risk.
+- [ ] **Twin-Link Conduits**: Verify tether beam spawn delay/telegraph, break-on-kill cleanup, and safe spacing when paired with *Ace Squadron* or narrow arena bounds.
+- [ ] **Bounty Hunter Rival**: Tune rival flight speed, HP, and steal radius across build tiers so players have a fair intercept window without feeling forced to suicide into bullet curtains for crates.
+- [ ] **Overdrive Airspace**: Test burst-damage spike lethality against low-Hull / pure-Evasion defense grids in `scripts/balance.ts` so +25% damage taken doesn't create unfair 1-shot cliffs.
+
+

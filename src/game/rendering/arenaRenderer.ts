@@ -1,5 +1,5 @@
 import type { BiomeActConfig } from '../biomes';
-import { WORLD_H, WORLD_W } from '../engineState';
+import { hasActiveBountyMutator, WORLD_H, WORLD_W } from '../engineState';
 import type { EngineWorldState } from '../engineState';
 import type { InputSnapshotView } from '../inputController';
 import type { SpriteAtlas } from '../sprites';
@@ -27,13 +27,19 @@ export function renderSkyArena(
     return;
   }
 
+  const ab = world.arenaBounds;
+  const fillMinX = Math.min(0, ab.minX);
+  const fillMinY = Math.min(0, ab.minY);
+  const fillW = Math.max(WORLD_W, ab.maxX) - fillMinX;
+  const fillH = Math.max(WORLD_H, ab.maxY) - fillMinY;
+
   // Base procedural sky gradient fallback (always rendered first so there is zero flash while loading)
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, WORLD_H);
+  const skyGrad = ctx.createLinearGradient(0, fillMinY, 0, fillMinY + fillH);
   for (const stop of biome.skyStops) {
     skyGrad.addColorStop(stop.offset, stop.color);
   }
   ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
   // Painted bespoke Act background with gentle breathing + player parallax (zero edge seam via 1.05x bleed)
   const bgAsset = atlas.backgrounds[biome.id];
@@ -45,10 +51,10 @@ export function renderSkyArena(
     const driftY = Math.cos(world.stageElapsedSec * 0.11) * 7 - normY * 10;
     ctx.drawImage(
       bgAsset.image,
-      -bleed + driftX,
-      -bleed + driftY,
-      WORLD_W + bleed * 2,
-      WORLD_H + bleed * 2
+      fillMinX - bleed + driftX,
+      fillMinY - bleed + driftY,
+      fillW + bleed * 2,
+      fillH + bleed * 2
     );
 
     // Calibrated 60-30-10 darkening scrim + subtle vignette so enemy bullets and telegraphs stay razor-sharp
@@ -63,20 +69,20 @@ export function renderSkyArena(
               ? 'rgba(8, 12, 28, 0.42)'
               : 'rgba(9, 14, 26, 0.32)';
     ctx.fillStyle = scrimTint;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
     const vignette = ctx.createRadialGradient(
       WORLD_W * 0.5,
       WORLD_H * 0.5,
-      WORLD_H * 0.28,
+      fillH * 0.28,
       WORLD_W * 0.5,
       WORLD_H * 0.5,
-      WORLD_W * 0.64
+      fillW * 0.64
     );
     vignette.addColorStop(0, 'rgba(6, 9, 16, 0.06)');
     vignette.addColorStop(1, 'rgba(5, 7, 14, 0.44)');
     ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
   }
 
   // Faint aviation navigation chart grid lines
@@ -540,7 +546,7 @@ export function renderBountyCrosswind(
   world: EngineWorldState
 ): void {
   if (
-    world.activeBounty?.contract.mutatorId !== 'crosswind' ||
+    !hasActiveBountyMutator(world, 'crosswind') ||
     world.crosswindStrength <= 0.05
   ) {
     return;
@@ -696,6 +702,162 @@ export function renderTouchSticks(
     ctx.arc(drawCurrX, drawCurrY, 18, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Renders sealed arena walls for Canyon Corridor, Low Ceiling, Crushing Depth,
+ * plus electromagnetic bumper rails for Ricochet Walls and subtle speed-line framing for Overdrive.
+ */
+export function renderArenaBoundsOverlay(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  const ab = world.arenaBounds;
+  const isRicochet = hasActiveBountyMutator(world, 'ricochet_walls');
+  const isOverdrive = hasActiveBountyMutator(world, 'overdrive_airspace');
+  const isCrushing = world.isFinalMawRun && ab.minX > 0;
+
+  ctx.save();
+
+  // Left & right sealed walls (Canyon Corridor or Crushing Depth)
+  if (ab.minX > 1) {
+    const leftGrad = ctx.createLinearGradient(0, 0, ab.minX, 0);
+    leftGrad.addColorStop(0, isCrushing ? '#040B14' : '#120D0B');
+    leftGrad.addColorStop(1, isCrushing ? 'rgba(8, 30, 44, 0.92)' : 'rgba(38, 26, 18, 0.90)');
+    ctx.fillStyle = leftGrad;
+    ctx.fillRect(0, 0, ab.minX, WORLD_H);
+
+    const rightGrad = ctx.createLinearGradient(ab.maxX, 0, WORLD_W, 0);
+    rightGrad.addColorStop(0, isCrushing ? 'rgba(8, 30, 44, 0.92)' : 'rgba(38, 26, 18, 0.90)');
+    rightGrad.addColorStop(1, isCrushing ? '#040B14' : '#120D0B');
+    ctx.fillStyle = rightGrad;
+    ctx.fillRect(ab.maxX, 0, WORLD_W - ab.maxX, WORLD_H);
+
+    // Subtle hazard seam lines along inner canyon/trench edges
+    ctx.strokeStyle = isCrushing ? 'rgba(45, 212, 191, 0.72)' : 'rgba(245, 158, 11, 0.74)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ab.minX, 0);
+    ctx.lineTo(ab.minX, WORLD_H);
+    ctx.moveTo(ab.maxX, 0);
+    ctx.lineTo(ab.maxX, WORLD_H);
+    ctx.stroke();
+
+    ctx.strokeStyle = isCrushing ? 'rgba(94, 234, 212, 0.25)' : 'rgba(251, 191, 36, 0.24)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(ab.minX - 10, 0);
+    ctx.lineTo(ab.minX - 10, WORLD_H);
+    ctx.moveTo(ab.maxX + 10, 0);
+    ctx.lineTo(ab.maxX + 10, WORLD_H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Top & bottom sealed trench walls (Low Ceiling)
+  if (ab.minY > 1) {
+    const topGrad = ctx.createLinearGradient(0, 0, 0, ab.minY);
+    topGrad.addColorStop(0, '#1C0D08');
+    topGrad.addColorStop(1, 'rgba(67, 20, 7, 0.90)');
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, WORLD_W, ab.minY);
+
+    const botGrad = ctx.createLinearGradient(0, ab.maxY, 0, WORLD_H);
+    botGrad.addColorStop(0, 'rgba(67, 20, 7, 0.90)');
+    botGrad.addColorStop(1, '#1C0D08');
+    ctx.fillStyle = botGrad;
+    ctx.fillRect(0, ab.maxY, WORLD_W, WORLD_H - ab.maxY);
+
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, ab.minY);
+    ctx.lineTo(WORLD_W, ab.minY);
+    ctx.moveTo(0, ab.maxY);
+    ctx.lineTo(WORLD_W, ab.maxY);
+    ctx.stroke();
+  }
+
+  // Electromagnetic Ricochet Bumper Rails along the active perimeter
+  if (isRicochet) {
+    const pulse = 0.65 + 0.35 * Math.sin(world.totalTime * 6.5);
+    ctx.strokeStyle = `rgba(34, 211, 238, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(ab.minX + 2, ab.minY + 2, ab.maxX - ab.minX - 4, ab.maxY - ab.minY - 4);
+  }
+
+  // Subtle amber-gold perimeter aura for Overdrive Airspace
+  if (isOverdrive) {
+    const pulse = 0.22 + 0.14 * Math.sin(world.totalTime * 9);
+    ctx.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(ab.minX + 3, ab.minY + 3, ab.maxX - ab.minX - 6, ab.maxY - ab.minY - 6);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Renders the M-21+ Blackout Trench atmospheric darkness shroud with Barnaby's
+ * nose-lamp cutout + periodic teal sonar ping wave. Drawn BEFORE bullets so all
+ * enemy and player projectiles stay 100% emissive and readable.
+ */
+export function renderBlackoutTrenchOverlay(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (!world.isFinalMawRun || world.mawActiveEvent !== 'blackout_trench') return;
+
+  const p = world.player;
+  const ab = world.arenaBounds;
+  ctx.save();
+
+  // Radial visibility pocket centered slightly ahead of Barnaby's nose-lamp
+  const lampX = p.x + Math.cos(p.aimAngle) * 58;
+  const lampY = p.y + Math.sin(p.aimAngle) * 58;
+  const darkness = ctx.createRadialGradient(lampX, lampY, 96, lampX, lampY, 340);
+  darkness.addColorStop(0, 'rgba(3, 8, 18, 0)');
+  darkness.addColorStop(0.55, 'rgba(3, 8, 18, 0.36)');
+  darkness.addColorStop(1, 'rgba(2, 6, 15, 0.80)');
+  ctx.fillStyle = darkness;
+  ctx.fillRect(ab.minX, ab.minY, ab.maxX - ab.minX, ab.maxY - ab.minY);
+
+  // Subtle golden nose-lamp beam glow
+  const coneGrad = ctx.createRadialGradient(p.x, p.y, 12, lampX, lampY, 220);
+  coneGrad.addColorStop(0, 'rgba(254, 240, 138, 0.14)');
+  coneGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+  ctx.fillStyle = coneGrad;
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.arc(p.x, p.y, 245, p.aimAngle - 0.42, p.aimAngle + 0.42);
+  ctx.closePath();
+  ctx.fill();
+
+  // Expanding teal sonar ping ring exposing enemy silhouettes across the trench
+  if (world.mawSonarPulseRadius > 0) {
+    const alpha = Math.max(0, 1 - world.mawSonarPulseRadius / 940);
+    ctx.strokeStyle = `rgba(45, 212, 191, ${(alpha * 0.72).toFixed(2)})`;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, world.mawSonarPulseRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Ping highlight circles on enemies currently crossed by the sonar ring
+    for (const e of world.enemies) {
+      if (e.hp <= 0) continue;
+      const dist = Math.hypot(e.x - p.x, e.y - p.y);
+      if (Math.abs(dist - world.mawSonarPulseRadius) < 110) {
+        ctx.strokeStyle = `rgba(94, 234, 212, ${(alpha * 0.85).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
   }
 
   ctx.restore();

@@ -706,8 +706,74 @@ export function renderEnemies(
       ctx.restore();
     }
 
-    // Miniboss double gold-crimson crown ring OR Elite brass halo ring
-    if (e.isMiniboss && !handler.isBoss) {
+    // Specialized Sunken Apex abyssal teal-gold crown ring
+    if (e.sunkenApex) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      const aura = ctx.createRadialGradient(0, 0, e.radius * 0.35, 0, 0, e.radius + 38);
+      aura.addColorStop(0, 'rgba(45, 212, 191, 0.30)');
+      aura.addColorStop(0.65, 'rgba(20, 184, 166, 0.14)');
+      aura.addColorStop(1, 'rgba(13, 148, 136, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(world.totalTime * 0.65);
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([14, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else if (e.isStalker) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(-world.totalTime * 1.4);
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else if (e.isConvoyPod) {
+      const barge = world.enemies.find((u) => u.isConvoyBarge && u.hp > 0);
+      if (barge) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 176, 65, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(barge.x, barge.y);
+        ctx.lineTo(e.x, e.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (e.isBountyRival) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 2.2);
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else if (e.isMiniboss && !handler.isBoss) {
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(world.totalTime * 0.85);

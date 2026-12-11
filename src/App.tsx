@@ -375,7 +375,7 @@ export default function App() {
 
   const handleDevFightCharybdis = useCallback(
     (
-      depth: 5 | 10 | 20,
+      depth: 5 | 10 | 15 | 25 | 35,
       useBenchmarkKit: boolean,
       startPhase: 1 | 2 | 3
     ) => {

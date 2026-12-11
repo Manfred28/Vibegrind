@@ -651,10 +651,15 @@ export function updateLootDrops(
       }
     }
 
-    if (drop.x < 34 || drop.x > WORLD_W - 34) drop.vx = -drop.vx;
-    if (drop.y < 76 || drop.y > WORLD_H - 38) drop.vy = -drop.vy;
-    drop.x = Math.max(30, Math.min(WORLD_W - 30, drop.x));
-    drop.y = Math.max(72, Math.min(WORLD_H - 34, drop.y));
+    const ab = world.arenaBounds;
+    const minLx = ab.minX + 34;
+    const maxLx = ab.maxX - 34;
+    const minLy = ab.minY + 66;
+    const maxLy = ab.maxY - 38;
+    if (drop.x < minLx || drop.x > maxLx) drop.vx = -drop.vx;
+    if (drop.y < minLy || drop.y > maxLy) drop.vy = -drop.vy;
+    drop.x = Math.max(ab.minX + 30, Math.min(ab.maxX - 30, drop.x));
+    drop.y = Math.max(ab.minY + 62, Math.min(ab.maxY - 34, drop.y));
 
     const dx = p.x - drop.x;
     const dy = p.y - drop.y;

@@ -109,9 +109,15 @@ export function DescentLaunchBar({
               >
                 BOUNTY
               </span>
-              {activeBounty.variant === 'double_boss' && (
-                <span className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/60 text-purple-200">
-                  2× BOSS
+              {activeBounty.variant !== 'standard' && (
+                <span
+                  className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#150E20]/85 border"
+                  style={{
+                    borderColor: `${bountyMeta.accentHex}80`,
+                    color: bountyMeta.accentHex,
+                  }}
+                >
+                  {bountyMeta.badge}
                 </span>
               )}
             </span>
@@ -488,7 +494,9 @@ export function DescentMobileStageGrid({
                           color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
                         }}
                       >
-                        {bounty.variant === 'double_boss' ? '2× BOUNTY' : 'BOUNTY'}
+                        {bounty.variant === 'standard'
+                          ? 'BOUNTY'
+                          : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
                       </span>
                     ) : isFrontier ? (
                       <span className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">

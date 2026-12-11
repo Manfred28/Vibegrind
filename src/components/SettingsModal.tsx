@@ -82,7 +82,7 @@ export interface SettingsModalProps {
     startPhase: 1 | 2 | 3
   ) => void;
   onDevFightCharybdis?: (
-    depth: 5 | 10 | 20,
+    depth: 5 | 10 | 15 | 25 | 35,
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
@@ -855,7 +855,7 @@ export function SettingsModal({
                       The Final Maw · Leviathan-Cat Charybdis
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {([5, 10, 20] as const).map((mawDepth) => (
+                      {([5, 10, 15, 25, 35] as const).map((mawDepth) => (
                         <button
                           key={`maw-charybdis-${mawDepth}`}
                           type="button"
@@ -965,7 +965,63 @@ export function SettingsModal({
                       variant="double_boss"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Spawn Twin-Crown Bounty</span>
+                    <span>Twin-Crown</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDevSpawnBounty('convoy_intercept');
+                      onClose();
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#24190C] hover:bg-[#322211] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BountySealIcon
+                      variant="convoy_intercept"
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>Convoy</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDevSpawnBounty('boss_rush');
+                      onClose();
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#261A09] hover:bg-[#38270D] border border-yellow-400/60 text-xs font-semibold text-yellow-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BountySealIcon
+                      variant="boss_rush"
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>Boss Rush</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDevSpawnBounty('stalker_hunt');
+                      onClose();
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#1B1330] hover:bg-[#261B44] border border-violet-400/60 text-xs font-semibold text-violet-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BountySealIcon
+                      variant="stalker_hunt"
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>Stalker</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDevSpawnBounty('black_market_heist');
+                      onClose();
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2B0F1A] hover:bg-[#3C1524] border border-rose-400/60 text-xs font-semibold text-rose-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <BountySealIcon
+                      variant="black_market_heist"
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span>Heist</span>
                   </button>
                   <button
                     type="button"
