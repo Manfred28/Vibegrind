@@ -419,6 +419,7 @@ export class MusicEngine {
   private ctx: AudioContext | null = null;
   private busGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private sampleBank: import('./audioSamples').AudioSampleBank | null = null;
 
   private activeTrack: MusicTrackId = 'menu';
   private masterMuted = false;
@@ -429,14 +430,29 @@ export class MusicEngine {
   private nextNoteTime = 0;
   private timerId: number | null = null;
 
-  public attach(ctx: AudioContext, destination: AudioNode, noiseBuffer: AudioBuffer): void {
+  private activeSampleTrack: MusicTrackId | null = null;
+  private activeSampleSource: AudioBufferSourceNode | null = null;
+  private activeSampleGain: GainNode | null = null;
+  private sampleLoadSeq = 0;
+
+  public attach(
+    ctx: AudioContext,
+    destination: AudioNode,
+    noiseBuffer: AudioBuffer,
+    sampleBank?: import('./audioSamples').AudioSampleBank
+  ): void {
     if (this.ctx === ctx) return;
     this.ctx = ctx;
     this.noiseBuffer = noiseBuffer;
+    this.sampleBank = sampleBank ?? null;
     this.busGain = ctx.createGain();
     this.busGain.gain.value = this.computeTargetGain();
     this.busGain.connect(destination);
-    this.startSchedulerIfNeeded();
+    this.syncPlayback();
+  }
+
+  public onSampleManifestReady(): void {
+    this.syncPlayback();
   }
 
   public setTrack(track: MusicTrackId): void {
@@ -447,18 +463,19 @@ export class MusicEngine {
       this.nextNoteTime = Math.max(this.ctx.currentTime + 0.04, this.nextNoteTime);
     }
     this.updateGainRamp(0.18);
+    this.syncPlayback();
   }
 
   public setMasterMuted(muted: boolean): void {
     this.masterMuted = muted;
     this.updateGainRamp(0.05);
-    this.startSchedulerIfNeeded();
+    this.syncPlayback();
   }
 
   public setMusicMuted(muted: boolean): void {
     this.musicMuted = muted;
     this.updateGainRamp(0.08);
-    this.startSchedulerIfNeeded();
+    this.syncPlayback();
   }
 
   public isMusicMuted(): boolean {
@@ -486,13 +503,122 @@ export class MusicEngine {
     );
   }
 
+  private stopScheduler(): void {
+    if (this.timerId !== null) {
+      window.clearInterval(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  private stopSampledTrack(fadeOutSec = 0.28): void {
+    const src = this.activeSampleSource;
+    const gain = this.activeSampleGain;
+    this.activeSampleSource = null;
+    this.activeSampleGain = null;
+    this.activeSampleTrack = null;
+
+    if (!src) return;
+    if (this.ctx && gain && fadeOutSec > 0) {
+      const now = this.ctx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeOutSec);
+      try {
+        src.stop(now + fadeOutSec + 0.04);
+      } catch {
+        // Source may already be stopped
+      }
+    } else {
+      try {
+        src.stop();
+      } catch {
+        // Source may already be stopped
+      }
+    }
+  }
+
+  private startSampledBuffer(
+    track: MusicTrackId,
+    buffer: AudioBuffer,
+    gainScale: number,
+    loopStart?: number,
+    loopEnd?: number
+  ): void {
+    if (!this.ctx || !this.busGain) return;
+    this.stopSampledTrack(0.28);
+    this.stopScheduler();
+
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    if (loopStart !== undefined && loopStart < buffer.duration) {
+      src.loopStart = loopStart;
+    }
+    if (loopEnd !== undefined && loopEnd > (loopStart ?? 0) && loopEnd <= buffer.duration) {
+      src.loopEnd = loopEnd;
+    }
+
+    const trackGain = this.ctx.createGain();
+    trackGain.gain.setValueAtTime(0.0001, now);
+    // Sampled tracks are mastered louder than raw WebAudio synth patterns; scale cleanly into busGain
+    trackGain.gain.exponentialRampToValueAtTime(Math.max(0.05, gainScale * 1.4), now + 0.35);
+
+    src.connect(trackGain);
+    trackGain.connect(this.busGain);
+    src.start(now);
+
+    this.activeSampleSource = src;
+    this.activeSampleGain = trackGain;
+    this.activeSampleTrack = track;
+  }
+
+  private syncPlayback(): void {
+    if (!this.ctx) return;
+    if (this.masterMuted || this.musicMuted) {
+      this.sampleLoadSeq += 1;
+      this.stopScheduler();
+      this.stopSampledTrack(0.12);
+      return;
+    }
+
+    const track = this.activeTrack;
+    const spec = this.sampleBank?.getMusicSpec(track) ?? null;
+
+    if (!spec || !this.sampleBank) {
+      this.sampleLoadSeq += 1;
+      this.stopSampledTrack(0.24);
+      this.startSchedulerIfNeeded();
+      return;
+    }
+
+    if (this.activeSampleTrack === track && this.activeSampleSource) {
+      this.stopScheduler();
+      return;
+    }
+
+    const cached = this.sampleBank.getCachedMusicBuffer(track);
+    if (cached) {
+      this.sampleLoadSeq += 1;
+      this.startSampledBuffer(track, cached, spec.gain, spec.loopStart, spec.loopEnd);
+      return;
+    }
+
+    // Load asynchronously; keep procedural fallback running until decoded (or permanently if load fails)
+    this.stopSampledTrack(0.24);
+    this.startSchedulerIfNeeded();
+    const seq = ++this.sampleLoadSeq;
+    void this.sampleBank.loadMusicBuffer(track).then((buf) => {
+      if (!buf || seq !== this.sampleLoadSeq) return;
+      if (this.masterMuted || this.musicMuted || this.activeTrack !== track) return;
+      this.startSampledBuffer(track, buf, spec.gain, spec.loopStart, spec.loopEnd);
+    });
+  }
+
   private startSchedulerIfNeeded(): void {
     if (!this.ctx) return;
     if (this.masterMuted || this.musicMuted) {
-      if (this.timerId !== null) {
-        window.clearInterval(this.timerId);
-        this.timerId = null;
-      }
+      this.stopScheduler();
       return;
     }
     if (this.timerId !== null) return;
