@@ -1701,7 +1701,7 @@ export const WEAPON_BLUEPRINTS: Record<string, WeaponBlueprint> = {
     archetypeId: 'heavy_ten_bore',
     name: 'Dreadnought Ten-Bore',
     subtitle: '10-Slot Pinnacle',
-    damageMult: 0.9,
+    damageMult: 1.0,
     cadenceMult: 0.88,
     velocityMult: 1.04,
     spreadDeg: 4.5,

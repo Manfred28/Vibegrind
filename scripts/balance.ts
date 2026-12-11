@@ -2815,10 +2815,10 @@ function runInvariantAssertions(
     const nyx90Hp = getCanonicalEnemyHp('boss_nyx_void', 90, false, false);
     const t2Tabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, true);
     const baseTabby60Hp = getCanonicalEnemyHp('tabby_scout', 60, false, false, false);
-    // 1.52^4 ≈ 5.34× across 40 Endless Dark levels (Lv 50 -> Lv 90)
+    // 1.52 × 1.66^3 ≈ 6.95× across 40 Endless Dark levels (Lv 50 -> Lv 90: 1.52× to Lv60, 1.66× Lv61–90)
     const scalingOk =
-      nyx90Hp > nyx50Hp * 4.8 &&
-      nyx90Hp < nyx50Hp * 6.0 &&
+      nyx90Hp > nyx50Hp * 6.2 &&
+      nyx90Hp < nyx50Hp * 7.6 &&
       t2Tabby60Hp > baseTabby60Hp * 1.08 &&
       getItemPowerScale(90, 'ace') > getItemPowerScale(41, 'ace') * 1.9;
 
@@ -2927,7 +2927,7 @@ function runInvariantAssertions(
       handoffOk &&
       devDarkKitsOk;
     results.push({
-      name: 'v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.52×/10Lv HP, B-Tier Preset Parity & Void Roster',
+      name: 'v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.52×→1.66×/10Lv HP, B-Tier Preset Parity & Void Roster',
       passed: ok,
       detail: `NyxHP Lv50=${nyx50Hp}→Lv90=${nyx90Hp} · 5Waves=${fiveWaveOk} · Lv5T2Boss=${lv5T2BossOk} · DS(L1=${ds1.damageMult}→L45=${ds45.damageMult}→L80=${ds80.damageMult}) · Dark±2OOB=${darkDropOob}/${darkBossChaseOob} · T2Fixed15-50=${t2ScheduleOk} · DevKits=${devDarkKitsOk}[${devDarkTierSummary.join(',')}]`,
     });

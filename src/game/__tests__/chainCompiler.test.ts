@@ -86,4 +86,66 @@ describe('chainCompiler', () => {
     expect(applyVortexAoeDiminishingReturns(1.0)).toBe(1.0);
     expect(applyVortexAoeDiminishingReturns(3.0)).toBeLessThan(3.0);
   });
+
+  it('anchors Endless Dark Void-Decay to stageAreaLevel even when camping an older weapon', () => {
+    const weapon55 = createWeaponItem('sparkcoil_detonator', 'ace', {
+      forcedSlots: 5,
+      forcedLockedSlots: {},
+      itemLevel: 55,
+    });
+    const slots = {
+      0: createModuleItem('tri_fan', 'ace', false, 55),
+      1: createModuleItem('arc_spark', 'ace', false, 55),
+      2: createModuleItem('on_hit_trigger', 'ace', false, 55),
+      3: createModuleItem('flak_canister', 'ace', false, 55),
+    };
+
+    const atLevel = compileCastPlan(weapon55, slots, undefined, undefined, 58);
+    expect(Object.keys(atLevel.slotCalibrationLag)).toHaveLength(0);
+
+    const campedDeep = compileCastPlan(weapon55, slots, undefined, undefined, 70);
+    expect(campedDeep.slotCalibrationLag[0]?.efficiencyMult).toBe(0.65);
+    expect(campedDeep.slotCalibrationLag[2]?.efficiencyMult).toBe(0.65);
+    expect(campedDeep.blocks[0].triggers[0].payload.damage).toBeLessThan(
+      atLevel.blocks[0].triggers[0].payload.damage
+    );
+  });
+
+  it('dampens cross-block multicast stacking and widens stacked Wingtip Pods spread', () => {
+    const weapon = createWeaponItem('sparkcoil_detonator', 'ace', {
+      forcedSlots: 6,
+      forcedLockedSlots: {},
+      itemLevel: 55,
+    });
+    const soloWtp = compileCastPlan(weapon, {
+      0: createModuleItem('wingtip_pods', 'ace', false, 55),
+      1: createModuleItem('arc_spark', 'ace', false, 55),
+    });
+    const stackedWtp = compileCastPlan(weapon, {
+      0: createModuleItem('tri_fan', 'ace', false, 55),
+      1: createModuleItem('wingtip_pods', 'ace', false, 55),
+      2: createModuleItem('arc_spark', 'ace', false, 55),
+    });
+    expect(soloWtp.blocks[0].wingtipConvergeDeg).toBeGreaterThan(0);
+    expect(stackedWtp.blocks[0].wingtipConvergeDeg).toBe(0);
+    expect(stackedWtp.blocks[0].spreadDeg).toBeGreaterThan(soloWtp.blocks[0].spreadDeg);
+
+    const singleCarrierChain = compileCastPlan(weapon, {
+      0: createModuleItem('arc_spark', 'ace', false, 55),
+      1: createModuleItem('on_hit_trigger', 'ace', false, 55),
+      2: createModuleItem('tri_fan', 'ace', false, 55),
+      3: createModuleItem('flak_canister', 'ace', false, 55),
+    });
+    const doubleMulticastChain = compileCastPlan(weapon, {
+      0: createModuleItem('tri_fan', 'ace', false, 55),
+      1: createModuleItem('arc_spark', 'ace', false, 55),
+      2: createModuleItem('on_hit_trigger', 'ace', false, 55),
+      3: createModuleItem('tri_fan', 'ace', false, 55),
+      4: createModuleItem('flak_canister', 'ace', false, 55),
+    });
+    const singleChildMult = singleCarrierChain.blocks[0].triggers[0].payload.chainDamageMult;
+    const doubleChildMult = doubleMulticastChain.blocks[0].triggers[0].payload.chainDamageMult;
+    // Double-multicast child inherits carrier penalty (0.70x) AND cross-block damper (0.84x)
+    expect(doubleChildMult).toBeLessThan(singleChildMult * 0.7);
+  });
 });

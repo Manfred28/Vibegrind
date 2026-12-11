@@ -1,4 +1,8 @@
-import { computeModuleCalibrationLag } from './progression';
+import {
+  CALIBRATION_LAG_START_ILVL,
+  computeModuleCalibrationLag,
+  computeStageVoidDecay,
+} from './progression';
 import {
   CastNode,
   CastPlan,
@@ -36,6 +40,16 @@ export function getModifierSaturationWeight(ordinalInBlock: number): number {
   if (ordinalInBlock <= 3) return 1.0;
   const idx = Math.min(MODIFIER_SATURATION_WEIGHTS.length - 1, ordinalInBlock - 1);
   return MODIFIER_SATURATION_WEIGHTS[idx];
+}
+
+/**
+ * Cross-block multicast damper for triggered payloads (depth >= 1) that ALSO slot a multicast
+ * when their parent carrier already fired multiple shots (e.g. `3x + WTP -> HIT -> 3x + FLK`).
+ * Prevents quadratic carrier x payload shot multiplication from dodging single-block saturation.
+ */
+export function getCrossBlockMulticastDamper(parentMulticastCount: number): number {
+  if (parentMulticastCount <= 1) return 1.0;
+  return parentMulticastCount >= 4 ? 0.78 : 0.84;
 }
 
 interface IndexedModule {
@@ -255,6 +269,30 @@ function isBackwardModifierOrMulticast(item: ModuleItem): boolean {
   );
 }
 
+function resolveSlotVoidDecay(
+  moduleIlvl: number,
+  weaponProjRefIlvl: number,
+  stageAreaAnchor: number,
+  extraGraceIlvl: number
+): { gapIlvl: number; efficiencyMult: number; referenceIlvl: number } {
+  const weaponLag = computeModuleCalibrationLag(moduleIlvl, weaponProjRefIlvl, extraGraceIlvl);
+  if (stageAreaAnchor >= CALIBRATION_LAG_START_ILVL) {
+    const stageLag = computeStageVoidDecay(moduleIlvl, stageAreaAnchor, extraGraceIlvl);
+    if (stageLag.efficiencyMult <= weaponLag.efficiencyMult) {
+      return {
+        gapIlvl: stageLag.gapIlvl,
+        efficiencyMult: stageLag.efficiencyMult,
+        referenceIlvl: stageAreaAnchor,
+      };
+    }
+  }
+  return {
+    gapIlvl: weaponLag.gapIlvl,
+    efficiencyMult: weaponLag.efficiencyMult,
+    referenceIlvl: weaponProjRefIlvl,
+  };
+}
+
 function applyModifierToEnvelope(
   env: PendingModifiers,
   item: ModuleItem,
@@ -264,18 +302,27 @@ function applyModifierToEnvelope(
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
   slotModifierSaturation: Record<number, SlotModifierSaturation>,
   calibrationGraceAdd = 0,
-  calibrationImmune = false
+  calibrationImmune = false,
+  stageAreaAnchor = 0
 ): void {
   env.slotIndices.push(slotIndex);
 
-  const { gapIlvl, efficiencyMult } = calibrationImmune
-    ? { gapIlvl: 0, efficiencyMult: 1 }
-    : computeModuleCalibrationLag(item.itemLevel, referenceIlvl, calibrationGraceAdd);
+  const {
+    gapIlvl,
+    efficiencyMult,
+    referenceIlvl: effectiveRefIlvl,
+  } = calibrationImmune
+    ? { gapIlvl: 0, efficiencyMult: 1, referenceIlvl }
+    : resolveSlotVoidDecay(item.itemLevel, referenceIlvl, stageAreaAnchor, calibrationGraceAdd);
   if (efficiencyMult < 1) {
-    slotCalibrationLag[slotIndex] = { gapIlvl, efficiencyMult, referenceIlvl };
-    const slotDrag = Math.max(0.8, 1 - (1 - efficiencyMult) * 0.2);
+    slotCalibrationLag[slotIndex] = {
+      gapIlvl,
+      efficiencyMult,
+      referenceIlvl: effectiveRefIlvl,
+    };
+    const slotDrag = Math.max(0.75, 1 - (1 - efficiencyMult) * 0.28);
     env.calibrationDamageMult = Math.max(
-      0.62,
+      0.5,
       Number((env.calibrationDamageMult * slotDrag).toFixed(4))
     );
   }
@@ -420,7 +467,7 @@ function applyModifierToEnvelope(
     }
     env.multicastApplied += 1;
     if (efficiencyMult < 1) {
-      env.damagePenaltyMult *= Math.sqrt(efficiencyMult);
+      env.damagePenaltyMult *= efficiencyMult;
     }
     if (item.wingtipSpanPx && item.wingtipSpanPx > 0) {
       env.wingtipSpanPx = Math.max(env.wingtipSpanPx, item.wingtipSpanPx);
@@ -466,7 +513,8 @@ function compileEnvelopeForProjectile(
   slotCalibrationLag: Record<number, SlotCalibrationLag>,
   slotModifierSaturation: Record<number, SlotModifierSaturation>,
   calibrationGraceAdd = 0,
-  calibrationImmune = false
+  calibrationImmune = false,
+  stageAreaAnchor = 0
 ): PendingModifiers {
   const env = createEmptyModifiers();
   for (let i = 0; i < entries.length; i += 1) {
@@ -480,7 +528,8 @@ function compileEnvelopeForProjectile(
       slotCalibrationLag,
       slotModifierSaturation,
       calibrationGraceAdd,
-      calibrationImmune
+      calibrationImmune,
+      stageAreaAnchor
     );
   }
   return env;
@@ -582,7 +631,8 @@ function buildNodeFromProjectile(
   bonusPierceFromTrigger = 0,
   mawBonuses?: CompiledMawBonuses,
   defenseProfile?: CompiledDefenseProfile,
-  resonantStatusBonusFromTrigger = 0
+  resonantStatusBonusFromTrigger = 0,
+  parentMulticastCount = 1
 ): CastNode {
   const baseDamage = proj.baseDamage ?? 14;
   const baseSpeed = proj.baseSpeed ?? 640;
@@ -590,13 +640,19 @@ function buildNodeFromProjectile(
   const baseLife = proj.lifetime ?? 1.3;
   const baseSpread = proj.baseSpreadDeg ?? 3;
 
-  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties, Endless Dark calibration drag, and 4th+ modifier saturation multiply cleanly.
+  // Positive modifier % Dmg bonuses combine additively; negative/multicast penalties, Endless Dark calibration drag,
+  // 4th+ modifier saturation, and cross-block multicast stacking multiply cleanly.
+  const crossBlockMulticastDamper =
+    depth >= 1 && env.multicastApplied > 0 && parentMulticastCount > 1
+      ? getCrossBlockMulticastDamper(parentMulticastCount)
+      : 1;
   const envDamageMult = Math.max(
     0.1,
     (1 + env.additiveDamageBonus) *
       env.damagePenaltyMult *
       env.calibrationDamageMult *
-      env.saturationDamageMult
+      env.saturationDamageMult *
+      crossBlockMulticastDamper
   );
   const chainDamageMult = Number((inheritedDamageMult * envDamageMult).toFixed(4));
 
@@ -640,9 +696,15 @@ function buildNodeFromProjectile(
       ? Number((baseCritMult + effectiveCritMultAdd).toFixed(3))
       : 1;
 
+  // Stacking Wingtip Pods with another multicast (e.g. Triple Fan) widens the salvo instead of acting as a free Choke.
+  const isStackedWingtip = env.multicastApplied >= 2 && env.pattern === 'wingtip';
   const resolvedSpreadMult = Math.max(0.25, Number(env.spreadMult.toFixed(3)));
-  const rawSpread = Math.max(0, baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg);
+  const rawSpread = Math.max(
+    0,
+    baseSpread + env.spreadAddDeg + weapon.baseStats.spreadDeg + (isStackedWingtip ? 10 : 0)
+  );
   const resolvedSpreadDeg = Number((rawSpread * resolvedSpreadMult).toFixed(1));
+  const resolvedWingtipConvergeDeg = isStackedWingtip ? 0 : env.wingtipConvergeDeg;
 
   // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
   const broadheadAoeFactor = isBlastBroadhead ? 1.18 : 1;
@@ -869,7 +931,7 @@ function buildNodeFromProjectile(
           : env.pattern
         : 'single',
     wingtipSpanPx: env.wingtipSpanPx,
-    wingtipConvergeDeg: env.wingtipConvergeDeg,
+    wingtipConvergeDeg: resolvedWingtipConvergeDeg,
     fractureDuration: env.fractureDuration,
     fractureBonusMult: Number(env.fractureBonusMult.toFixed(4)),
     rippleStaggerSec: env.rippleStaggerSec,
@@ -1034,7 +1096,9 @@ function attachTrailingTriggerIfPresent(
   blockIdx: number,
   warnings: string[],
   mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile
+  defenseProfile?: CompiledDefenseProfile,
+  stageAreaAnchor = 0,
+  parentMulticastCount = 1
 ): number {
   let cursor = startIdx;
 
@@ -1066,17 +1130,18 @@ function attachTrailingTriggerIfPresent(
   const trigRefIlvl = Math.max(weapon.itemLevel, parentProjIlvl);
   const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
   const trigLag = calibrationImmune
-    ? { gapIlvl: 0, efficiencyMult: 1 }
-    : computeModuleCalibrationLag(
+    ? { gapIlvl: 0, efficiencyMult: 1, referenceIlvl: trigRefIlvl }
+    : resolveSlotVoidDecay(
         trigEntry.module.itemLevel,
         trigRefIlvl,
+        stageAreaAnchor,
         mawBonuses?.calibrationGraceAdd ?? 0
       );
   if (trigLag.efficiencyMult < 1) {
     slotCalibrationLag[trigEntry.slotIndex] = {
       gapIlvl: trigLag.gapIlvl,
       efficiencyMult: trigLag.efficiencyMult,
-      referenceIlvl: trigRefIlvl,
+      referenceIlvl: trigLag.referenceIlvl,
     };
   }
 
@@ -1105,7 +1170,9 @@ function attachTrailingTriggerIfPresent(
     warnings,
     mawBonuses,
     defenseProfile,
-    trigEntry.module.resonantStatusBonusMult ?? 0
+    trigEntry.module.resonantStatusBonusMult ?? 0,
+    stageAreaAnchor,
+    Math.max(parentMulticastCount, node.count)
   );
 
   if (nested.payload) {
@@ -1179,7 +1246,9 @@ function parseTriggerPayload(
   warnings: string[],
   mawBonuses?: CompiledMawBonuses,
   defenseProfile?: CompiledDefenseProfile,
-  resonantStatusBonusFromTrigger = 0
+  resonantStatusBonusFromTrigger = 0,
+  stageAreaAnchor = 0,
+  parentMulticastCount = 1
 ): { payload: CastNode | null; nextIdx: number } {
   if (depth > MAX_CHAIN_DEPTH) {
     for (const m of forwardedMods) {
@@ -1251,7 +1320,8 @@ function parseTriggerPayload(
         slotCalibrationLag,
         slotModifierSaturation,
         mawBonuses?.calibrationGraceAdd ?? 0,
-        calibrationImmune
+        calibrationImmune,
+        stageAreaAnchor
       );
       const node = buildNodeFromProjectile(
         entry.module,
@@ -1263,7 +1333,8 @@ function parseTriggerPayload(
         bonusPierceFromTrigger,
         mawBonuses,
         defenseProfile,
-        resonantStatusBonusFromTrigger
+        resonantStatusBonusFromTrigger,
+        parentMulticastCount
       );
       cursor = nextCursor;
 
@@ -1287,7 +1358,9 @@ function parseTriggerPayload(
         blockIdx,
         warnings,
         mawBonuses,
-        defenseProfile
+        defenseProfile,
+        stageAreaAnchor,
+        Math.max(parentMulticastCount, node.count)
       );
 
       return { payload: node, nextIdx: cursor };
@@ -1438,7 +1511,8 @@ export function compileCastPlan(
   weapon: WeaponItem,
   openSlots: Record<number, ModuleItem | null>,
   mawBonuses?: CompiledMawBonuses,
-  defenseProfile?: CompiledDefenseProfile
+  defenseProfile?: CompiledDefenseProfile,
+  stageAreaLevel?: number
 ): CastPlan {
   const ordered: IndexedModule[] = [];
   const seenMythicAspects = new Set<MythicModuleAspectId>();
@@ -1487,6 +1561,11 @@ export function compileCastPlan(
   const blocks: CastNode[] = [];
   const calibrationImmune = weapon.chassisSpecialty === 'compact_powerhouse';
   const calibrationGraceAdd = mawBonuses?.calibrationGraceAdd ?? 0;
+  // In Endless Dark+ (Lv 41+), anchor Void-Decay to at least the stage's area level so camping an old weapon cannot dodge decay.
+  const stageAreaAnchor =
+    stageAreaLevel && stageAreaLevel >= CALIBRATION_LAG_START_ILVL
+      ? Math.floor(stageAreaLevel)
+      : 0;
 
   let cursor = 0;
   let pendingEntries: IndexedModule[] = [];
@@ -1535,7 +1614,8 @@ export function compileCastPlan(
         slotCalibrationLag,
         slotModifierSaturation,
         calibrationGraceAdd,
-        calibrationImmune
+        calibrationImmune,
+        stageAreaAnchor
       );
       const node = buildNodeFromProjectile(
         entry.module,
@@ -1570,7 +1650,9 @@ export function compileCastPlan(
         blockIdx,
         warnings,
         mawBonuses,
-        defenseProfile
+        defenseProfile,
+        stageAreaAnchor,
+        node.count
       );
 
       blocks.push(node);
