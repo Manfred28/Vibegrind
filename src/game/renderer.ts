@@ -29,20 +29,7 @@ import {
   renderLootDrops,
   renderPlayer,
 } from './rendering/entitiesRenderer';
-import {
-  renderBossBeams,
-  renderEnemyHooks,
-  renderHaloMines,
-  renderLavaFissures,
-  renderMawJawRails,
-  renderMawLanterns,
-  renderPrismPylons,
-  renderPrismTripwires,
-  renderRuneSeals,
-  renderSanctuaryZones,
-  renderVolatileBlasts,
-  renderWebSlowZones,
-} from './rendering/hazardsRenderer';
+import { renderWorldHazards } from './engine/hazardRegistry';
 import {
   renderEnemyBullets,
   renderPlayerBullets,
@@ -103,16 +90,7 @@ export function renderGameWorld(
   renderSkyArena(ctx, world, biome, atlas);
   renderBountyCrosswind(ctx, world);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
-  renderLavaFissures(ctx, world);
-  renderRuneSeals(ctx, world);
-  renderSanctuaryZones(ctx, world);
-  renderMawLanterns(ctx, world);
-  renderMawJawRails(ctx, world);
-  renderHaloMines(ctx, world);
-  renderPrismTripwires(ctx, world);
-  renderPrismPylons(ctx, world);
-  renderVolatileBlasts(ctx, world);
-  renderWebSlowZones(ctx, world);
+  renderWorldHazards(ctx, world, 'ground');
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);
   renderMineProximityRings(ctx, world);
@@ -121,12 +99,12 @@ export function renderGameWorld(
   renderLootDrops(ctx, world, atlas);
   renderCrackedBaron(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
-  renderEnemyHooks(ctx, world);
+  renderWorldHazards(ctx, world, 'aboveEnemies');
   renderPlayerBullets(ctx, world, atlas);
   renderArcBolts(ctx, world);
   renderPlayerBeams(ctx, world);
   renderPlayer(ctx, world, atlas, input.focusActive);
-  renderBossBeams(ctx, world);
+  renderWorldHazards(ctx, world, 'abovePlayer');
   renderEnemyBullets(ctx, world, atlas);
   renderParticles(ctx, world);
   renderFloatingTexts(ctx, world);

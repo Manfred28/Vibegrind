@@ -7,3 +7,4 @@ coverage/
 .env*
 !.env.example
 playtest-logs/
+public/assets/aistudio/

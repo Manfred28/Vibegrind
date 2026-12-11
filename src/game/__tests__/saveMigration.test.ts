@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { createWeaponItem } from '../catalog';
+import { createRelicItem } from '../defenseCatalog';
+import {
+  DEFAULT_SAVED_PROGRESS,
+  migrateCampaignSave,
+  parseSavedProgress,
+} from '../persistence/saveMigration';
+import { CAMPAIGN_SAVE_VERSION } from '../persistence/storageKeys';
+
+describe('saveMigration', () => {
+  it('parses and clamps SavedProgress with safe defaults', () => {
+    expect(parseSavedProgress(null)).toEqual(DEFAULT_SAVED_PROGRESS);
+    const parsed = parseSavedProgress({
+      bestScore: 9999,
+      muted: true,
+      playerProjectileOpacity: 0.05,
+      telemetryEnabled: false,
+    });
+    expect(parsed.bestScore).toBe(9999);
+    expect(parsed.muted).toBe(true);
+    expect(parsed.playerProjectileOpacity).toBe(0.3);
+    expect(parsed.telemetryEnabled).toBe(false);
+    expect(parsed.radioChatterEnabled).toBe(true);
+  });
+
+  it('migrates legacy v1 and v2 campaign saves forward to current version without wiping', () => {
+    const weapon = createWeaponItem('sopwith_rivet', 'standard', { itemLevel: 5 });
+    const legacyV1 = {
+      version: 1,
+      highestUnlockedAct: 2,
+      clearedStageIds: ['act1-1', 'act1-4'],
+      selectedAct: 2,
+      selectedStageId: 'act2-1',
+      weapons: [weapon],
+      equippedWeaponId: weapon.id,
+      openSlots: {},
+      cargo: [],
+      defenseGrid: { rows: 3, cols: 3, cells: Array(9).fill(null) },
+    };
+
+    const migrated = migrateCampaignSave(legacyV1);
+    expect(migrated).not.toBeNull();
+    expect(migrated?.version).toBe(CAMPAIGN_SAVE_VERSION);
+    expect(migrated?.highestUnlockedAct).toBe(2);
+    expect(migrated?.brassScrip).toBe(0);
+    expect(migrated?.activeBounties).toEqual([]);
+  });
+
+  it('moves overflow legacy equippedRelics safely into relicCargo', () => {
+    const weapon = createWeaponItem('sopwith_rivet', 'standard', { itemLevel: 50 });
+    const r1 = createRelicItem('ironclad_bulwark');
+    const r2 = createRelicItem('ghostwing_gyro');
+
+    const migrated = migrateCampaignSave({
+      version: CAMPAIGN_SAVE_VERSION,
+      weapons: [weapon],
+      equippedWeaponId: weapon.id,
+      defenseGrid: { rows: 3, cols: 3, cells: Array(9).fill(null) },
+      equippedRelics: [r1, r2],
+      relicCargo: [],
+    });
+
+    expect(migrated).not.toBeNull();
+    expect(migrated?.equippedRelics).toHaveLength(1);
+    expect(migrated?.equippedRelics[0]?.relicId).toBe('ironclad_bulwark');
+    expect(migrated?.relicCargo.some((r) => r.relicId === 'ghostwing_gyro')).toBe(true);
+  });
+
+  it('rejects corrupt or unsupported future save versions cleanly', () => {
+    expect(migrateCampaignSave(null)).toBeNull();
+    expect(migrateCampaignSave({ version: 999 })).toBeNull();
+    expect(
+      migrateCampaignSave({
+        version: CAMPAIGN_SAVE_VERSION,
+        weapons: [],
+        equippedWeaponId: 'missing',
+        defenseGrid: { rows: 3, cols: 3, cells: [] },
+      })
+    ).toBeNull();
+  });
+});

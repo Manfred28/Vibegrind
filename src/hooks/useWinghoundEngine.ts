@@ -9,21 +9,17 @@ import {
 import {
   BOUNTY_MUTATORS,
   computeBountyScaling,
-  getBountyClearOrbChance,
   getMaxActiveBounties,
-  rollBountyDropItemLevel,
 } from '../game/bounties';
+import { resolveBountyClearSpoils } from '../game/bountyRewards';
 import {
   buildFinalMawStageConfig,
   ENDLESS_DARK_MAX_STAGE,
   getStageById,
   getStageConfig,
-  pickDropCategoryForBias,
   StageConfig,
 } from '../game/campaign';
-import { rollModuleDrop, rollWeaponDrop } from '../game/catalog';
-import { CRAFT_ORB_META, rollRandomCraftOrb } from '../game/craftOrbs';
-import { rollPowerCubeDrop } from '../game/defenseCatalog';
+import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
@@ -727,116 +723,23 @@ export function useWinghoundEngine({
           // 1. Consume contract (one attempt)
           consumeBountyContractRef.current(bountyRun.contract.id);
 
-          // 2. Roll Bounty Clear Spoils targeting 2–4 total items per Bounty clear (Escrow + Cache),
-          // completely independent of Craft Orb drops (orbs never consume item slots).
-          const stage = activeStageRef.current;
-          const bonusPayloads: CollectedLootPayload[] = [];
-          const cacheGear: RunDropSummary[] = [];
-          const wardenBoost = bountyRun.scaling.wardenChanceBoost;
-          const escrowGearCount = bountyRun.escrowItems.length;
-          const baseCacheRolls =
-            bountyRun.contract.variant === 'double_boss'
-              ? 2
-              : escrowGearCount < 1
-                ? 2
-                : 1;
-          const extraCacheRoll =
-            escrowGearCount + baseCacheRolls < 3 && Math.random() < 0.55 ? 1 : 0;
-          const totalCacheRolls = Math.max(
-            1,
-            Math.min(Math.max(1, 4 - escrowGearCount), baseCacheRolls + extraCacheRoll)
-          );
-          let cacheWeaponsRolled = 0;
-
-          for (let r = 0; r < totalCacheRolls; r += 1) {
-            const spoilKind = pickDropCategoryForBias(stage.dropBias, 0, cacheWeaponsRolled);
-            const spoilIlvl = rollBountyDropItemLevel(bountyRun.scaling, 'boss', true);
-            const mawBonus = compiledMawBonusesRef.current;
-            const effectiveWardenBoost = wardenBoost + mawBonus.wardenLuckAdd;
-            const bountySpecs = mawBonus.bountySpecializedChassisUnlocked
-              ? mawBonus.unlockedSpecialties
-              : undefined;
-            if (spoilKind === 'weapon') {
-              cacheWeaponsRolled += 1;
-              const wItem = rollWeaponDrop(
-                Math.min(spoilIlvl, bountyRun.scaling.lootMaxIlvl),
-                'boss',
-                'brass',
-                0.24,
-                undefined,
-                effectiveWardenBoost,
-                bountySpecs
-              );
-              bonusPayloads.push({ kind: 'weapon', weapon: wItem });
-              cacheGear.push({
-                kind: 'weapon',
-                label: wItem.name,
-                rarity: wItem.rarity,
-                itemLevel: wItem.itemLevel,
-                collected: true,
-              });
-            } else if (spoilKind === 'cube') {
-              const cItem = rollPowerCubeDrop(
-                spoilIlvl,
-                'boss',
-                'brass',
-                0.24,
-                effectiveWardenBoost
-              );
-              bonusPayloads.push({ kind: 'cube', cube: cItem });
-              cacheGear.push({
-                kind: 'cube',
-                label: cItem.name,
-                rarity: cItem.rarity,
-                itemLevel: cItem.itemLevel,
-                collected: true,
-              });
-            } else {
-              const mItem = rollModuleDrop(
-                spoilIlvl,
-                'boss',
-                'brass',
-                0.24,
-                undefined,
-                undefined,
-                undefined,
-                effectiveWardenBoost
-              );
-              bonusPayloads.push({ kind: 'module', module: mItem });
-              cacheGear.push({
-                kind: 'module',
-                label: mItem.name,
-                rarity: mItem.rarity,
-                itemLevel: mItem.itemLevel,
-                collected: true,
-              });
-            }
-          }
-
-          // 3. Independent Craft Orb reward rolls (target 0–2 total orbs per Bounty clear;
-          // scripted 1st-ever Bounty clear awards 1 Temper Forge Orb for the crafting intro).
-          const cacheOrbs: CraftOrbId[] = [];
-          let scriptedFirstOrb = false;
-          const existingOrbCount = bountyRun.escrowOrbs.length;
-          if (!firstBountyOrbAwardedRef.current) {
-            cacheOrbs.push('upgrade_mod');
-            scriptedFirstOrb = true;
+          // 2. Roll Bounty Clear Spoils & independent Craft Orb rewards via pure resolver
+          const {
+            bonusPayloads,
+            cacheGear,
+            cacheOrbs,
+            scriptedFirstOrb,
+          } = resolveBountyClearSpoils({
+            stage: activeStageRef.current,
+            variant: bountyRun.contract.variant,
+            scaling: bountyRun.scaling,
+            escrowItemCount: bountyRun.escrowItems.length,
+            escrowOrbCount: bountyRun.escrowOrbs.length,
+            firstBountyOrbAwarded: firstBountyOrbAwardedRef.current,
+            mawBonuses: compiledMawBonusesRef.current,
+          });
+          if (scriptedFirstOrb) {
             markFirstBountyOrbAwardedRef.current();
-          } else if (existingOrbCount < 2) {
-            const baseOrbChance = getBountyClearOrbChance(
-              bountyRun.contract.variant,
-              compiledMawBonusesRef.current
-            );
-            const clearOrbChance = existingOrbCount === 0 ? baseOrbChance : baseOrbChance * 0.45;
-            if (Math.random() < clearOrbChance) {
-              cacheOrbs.push(rollRandomCraftOrb());
-            }
-            if (
-              existingOrbCount + cacheOrbs.length === 1 &&
-              Math.random() < (bountyRun.contract.variant === 'double_boss' ? 0.28 : 0.16)
-            ) {
-              cacheOrbs.push(rollRandomCraftOrb());
-            }
           }
 
           // 4. Release & permanently commit all Escrow drops + Bounty Spoils + Orbs

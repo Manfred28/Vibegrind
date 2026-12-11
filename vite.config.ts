@@ -17,7 +17,7 @@ function resolvePackageVersion(): string {
   } catch {
     // Fallback below
   }
-  return '1.7.2';
+  return '1.16.0';
 }
 
 function resolveBuildId(buildTimeIso: string): string {

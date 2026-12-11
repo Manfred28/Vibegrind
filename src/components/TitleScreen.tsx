@@ -1,7 +1,8 @@
 import { Eye, Map, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import keyArtUrl from '../assets/images/winghound_title_keyart_1795805156202.jpg';
-import { SavedProgress, SortieMode, VisualSettings } from '../game/types';
+import { useSettings } from '../contexts/SettingsContext';
+import { SortieMode } from '../game/types';
 import { VERSION_COMPACT } from '../game/version';
 import { VisualClarityControls } from './VisualClarityControls';
 
@@ -18,19 +19,7 @@ interface TitleScreenProps {
   clearedStageCount: number;
   onEnterCampaign: () => void;
   onResetAndStartCampaign: () => void;
-  saved: SavedProgress;
-  muted: boolean;
-  musicMuted: boolean;
   isTouchDevice: boolean;
-  visualSettings: VisualSettings;
-  telemetryEnabled: boolean;
-  radioChatterEnabled: boolean;
-  onToggleMute: () => void;
-  onToggleMusicMute: () => void;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
-  onToggleTelemetry: () => void;
-  onToggleRadioChatter: () => void;
 }
 
 export function TitleScreen({
@@ -41,20 +30,19 @@ export function TitleScreen({
   clearedStageCount,
   onEnterCampaign,
   onResetAndStartCampaign,
-  saved,
-  muted,
-  musicMuted,
   isTouchDevice,
-  visualSettings,
-  telemetryEnabled,
-  radioChatterEnabled,
-  onToggleMute,
-  onToggleMusicMute,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
-  onToggleTelemetry,
-  onToggleRadioChatter,
 }: TitleScreenProps) {
+  const {
+    saved,
+    visualSettings,
+    toggleMute: onToggleMute,
+    toggleMusicMute: onToggleMusicMute,
+    toggleProjectileOutlines: onToggleProjectileOutlines,
+    changePlayerOpacity: onChangePlayerOpacity,
+    toggleTelemetry: onToggleTelemetry,
+    toggleRadioChatter: onToggleRadioChatter,
+  } = useSettings();
+  const { muted, musicMuted, telemetryEnabled, radioChatterEnabled } = saved;
   const [showVisuals, setShowVisuals] = useState(false);
   const [confirmNewCampaign, setConfirmNewCampaign] = useState(false);
   const [artRetryCount, setArtRetryCount] = useState(0);

@@ -216,3 +216,42 @@ Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modif
   - Add a modest **flat Hull** or **one-shot glancing-blow / dodge-window** payoff on heavy Evasion synergies (`drafting_pair`, `wingtip_slipstream`) or multi-EVA adjacency thresholds so `5–6+` EVA grids gain spike safety without buffing 2-EVA `Balanced` grids.
   - Model Evasion's ES-recharge-uptime multiplier in `estimateEffectivePools` (`defenseCompiler.ts`) so internal EHP reporting reflects real combat sustain.
   - Revisit `ghostwing_gyro`'s `-50% ES` conversion penalty when Keystone Relics are un-tabled in Session 12B.
+
+---
+
+## 12. Engineering & Maintainability Tech Debt *(Audited — Dec 2026)*
+
+> **Completed in Initial Refactor Pass**: CI typecheck/test/audit gates & lockfile standardization (`.github/workflows/deploy.yml`, `package.json`), unused/debug asset pruning (`public/assets/aistudio/`, 27 unreferenced images), Vitest unit-test suite (`src/game/__tests__/`), unified `HAZARD_REGISTRY` (`src/game/engine/hazardRegistry.ts`), versioned save migration pipeline (`src/game/persistence/`), `SettingsContext` (`src/contexts/SettingsContext.tsx`), unified bullet defaults + fuse-behavior registry + deduplicated trigger helpers (`engineState.ts`, `ordnanceCombat.ts`), pure `bountyRewards.ts` resolver, and `CampaignSaveState` `useReducer` consolidation in `useSortieLoadout.ts`.
+
+Remaining structural, UI, and tooling tech-debt items tracked for future passes:
+
+### Engine & Simulation Extendability
+- **Move per-boss & enemy special cases into `ENEMY_ARCHETYPES`** *(High Value / Medium Effort)*:
+  - Currently ~125 `.kind === '...'` checks are scattered across `engine.ts`, `ordnanceCombat.ts`, `hazardsSystem.ts`, `entitiesRenderer.ts`, and `lootSystem.ts` (e.g., `resolveBossDisplayName` 8-branch chain, inline boss damage multipliers for `boss_maw_leviathan` / `boss_nyx_void`), causing a new boss to touch 13–14 files.
+  - Extend `EnemyArchetypeHandler` (`src/game/enemyRegistry.ts`) with optional `displayName`, `damageTakenMult`, `onWaveSetup`, `spriteKey`, and `lootTable` hooks.
+- **Complete `PlayerBullet` discriminated payload & full `BulletBehavior` lifecycle** *(High Value / High Effort)*:
+  - Follow up on the fuse-behavior registry by moving weapon-specific flat fields on `PlayerBullet` (127 fields) into a typed per-behavior `payload` and extending the registry to cover `onTick`, `onHit`, `onExpire`, and `render` (splitting the 489-line `renderPlayerBullets`).
+- **Seedable RNG (`world.rng`) & named combat constants** *(Medium Value / Low-Medium Effort)*:
+  - Replace ~150 scattered `Math.random()` calls across `ordnanceCombat.ts`, `engine.ts`, `hazardsSystem.ts`, and `lootSystem.ts` with an injectable `world.rng` (e.g., `mulberry32`) for deterministic regression tests and reproducible playtest runs. Pull inline combat tuning numbers and hex color literals into per-system `TUNING`/`PALETTE` constants.
+- **Decompose `WinghoundEngine` (`engine.ts`) & `createInitialWorldState` (`engineState.ts`)** *(Medium Value / Medium Effort)*:
+  - Extract `waveDirector.ts` (`setupWave`, 354 LOC), `deathRewards.ts` (`handleEnemyDeath`, 272 LOC), and a pure `hudSnapshot.ts` (`emitHudSnapshot`, 166 LOC) so `engine.ts` stays a thin loop/lifecycle shell. Split `createInitialWorldState` (556 LOC) into sub-factories (`createPlayer`, `createBulletPool`, `createHazardState`, `createBountyState`).
+
+### React UI & Hooks Cleanup
+- **Slice `useSortieLoadout.ts` actions & split `useWinghoundEngine.ts` effects** *(Medium Value / Medium Effort)*:
+  - Build on the unified `CampaignSaveState` reducer by extracting domain action modules (`inventory`, `forge`, `bounties`, `endgame`, `devCheats`). Split `useWinghoundEngine.ts` keyboard and music effects into small focused hooks (`useGameHotkeys`, `useAdaptiveMusic`) and fix the suppressed `exhaustive-deps` on the engine-mount effect.
+- **Decompose oversized UI components** *(Medium Value / Medium Effort)*:
+  - `DescentMapCanvas.tsx` (2,108 LOC): extract shared `ActChart`, `EndlessDarkStratum`, `StageWaypoint`, `StageStartButton`, and `MapTooltip` components to eliminate duplication between Acts 1–4 and Endless Dark.
+  - `ForgeWorkbench.tsx` (1,733 LOC): split into `OrbPicker`, `TargetPicker`, and `ForgePreview`.
+  - Extract a shared `<ModalShell>` + `useEscapeKey` hook (currently duplicated across 6 modals with inconsistent `z-30`/`z-40` layers).
+  - Extract a declarative `useTutorials` registry hook to pull the 6 tutorial effects out of `App.tsx`, add a `DevToolsContext` for remaining dev/telemetry props on `CampaignMap`/`SettingsModal`, replace the 4 near-identical `handleDevFight*` callbacks with a shared `launchSandboxBoss` helper, and move `getLoadoutTelemetryMeta` into `src/game/telemetry.ts`.
+
+### Tooling, Assets & Repo Hygiene
+- **Tighten TypeScript & wire ESLint** *(Medium Value / Medium Effort)*:
+  - Enable `strict: true` in `tsconfig.json` (splitting browser app vs `scripts/` configs) and configure ESLint with `typescript-eslint` + `eslint-plugin-react-hooks`, wiring it into `npm run lint` and CI.
+- **Replace Vite copy-all asset plugin & timestamped filenames** *(Medium Value / Medium Effort)*:
+  - Migrate `'./src/assets/images/...'` string paths (e.g., `sprites.ts`, `hangarAssets.ts`) to standard Vite static asset imports (or stable filenames in `public/`) so assets are content-hashed, tree-shaken, and free of AI Studio timestamp suffixes.
+- **Organize docs, audit scripts & Firestore rules test** *(Low-Medium Value / Low-Medium Effort)*:
+  - Move root markdown docs (`DESIGN_BIBLE.md`, `BALANCE_REPORT.md`, `ENEMY_ROSTER_AUDIT.md`, `ROADMAP.md`, `ENDGAME_WORKSHOP.md`, `security_spec.md`) under `docs/` alongside `docs/decisions/` and add a concise root `README.md`.
+  - Factor shared CLI/reporting helpers out of `scripts/balance.ts` (5,601 LOC) and `scripts/playtest.ts` (3,927 LOC) into `scripts/lib/`.
+  - Wire `firestore.rules.test.ts` to run against the Firebase Emulator Suite via an npm script.
+

@@ -32,11 +32,11 @@ import {
   getEternalLightCrownMeta,
 } from '../game/eternalLight';
 import { getMawAreaLevel } from '../game/mawUpgrades';
+import { useSettings } from '../contexts/SettingsContext';
 import {
   BountyContract,
   BountyVariant,
   SortieMode,
-  VisualSettings,
 } from '../game/types';
 import { VERSION_COMPACT } from '../game/version';
 import { AdminTelemetryPanel } from './AdminTelemetryPanel';
@@ -48,26 +48,11 @@ import { VisualClarityControls } from './VisualClarityControls';
 
 export interface SettingsModalProps {
   onClose: () => void;
-  // Player Flight, Audio & Visual Settings
-  muted: boolean;
-  musicMuted: boolean;
-  autoAimEnabled: boolean;
-  radioChatterEnabled: boolean;
-  showExtraDetails?: boolean;
-  playerGuidanceEnabled?: boolean;
+  // Sortie Mode & Visibility Tip
   sortieMode: SortieMode;
-  visualSettings: VisualSettings;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
-  onToggleMute: () => void;
-  onToggleMusicMute: () => void;
-  onToggleAutoAim: () => void;
-  onToggleRadioChatter: () => void;
-  onToggleExtraDetails?: () => void;
-  onTogglePlayerGuidance?: () => void;
   onChangeSortieMode: (mode: SortieMode) => void;
-  onToggleProjectileOutlines: () => void;
-  onChangePlayerOpacity: (opacity: number) => void;
   // Campaign & Tutorials
   onResetCampaign: () => void;
   onResetTutorials?: () => void;
@@ -109,18 +94,12 @@ export interface SettingsModalProps {
   ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
   onDevGrantTestOrbs: () => void;
-  experimentalOrdnance: boolean;
-  onToggleExperimentalOrdnance: () => void;
   onDevGrantExperimentalKit: () => void;
-  experimentalMythics?: boolean;
-  onToggleExperimentalMythics?: () => void;
   onDevGrantMythicKit?: () => void;
   // Playtest Log & Telemetry
   playtestRecordCount: number;
   uploadedSessionCount: number;
   lastUploadError?: string | null;
-  telemetryEnabled: boolean;
-  onToggleTelemetry: () => void;
   onExportPlaytestMd: () => void;
   onExportPlaytestJson: () => void;
   onClearPlaytestLog: () => void;
@@ -128,25 +107,10 @@ export interface SettingsModalProps {
 
 export function SettingsModal({
   onClose,
-  muted,
-  musicMuted,
-  autoAimEnabled,
-  radioChatterEnabled,
-  showExtraDetails = false,
-  playerGuidanceEnabled = true,
   sortieMode,
-  visualSettings,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
-  onToggleMute,
-  onToggleMusicMute,
-  onToggleAutoAim,
-  onToggleRadioChatter,
-  onToggleExtraDetails,
-  onTogglePlayerGuidance,
   onChangeSortieMode,
-  onToggleProjectileOutlines,
-  onChangePlayerOpacity,
   onResetCampaign,
   onResetTutorials,
   activeBounties,
@@ -165,21 +129,41 @@ export function SettingsModal({
   onDevFightSolarius,
   onDevSpawnBounty,
   onDevGrantTestOrbs,
-  experimentalOrdnance,
-  onToggleExperimentalOrdnance,
   onDevGrantExperimentalKit,
-  experimentalMythics = false,
-  onToggleExperimentalMythics,
   onDevGrantMythicKit,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
-  telemetryEnabled,
-  onToggleTelemetry,
   onExportPlaytestMd,
   onExportPlaytestJson,
   onClearPlaytestLog,
 }: SettingsModalProps) {
+  const {
+    saved,
+    visualSettings,
+    toggleMute: onToggleMute,
+    toggleMusicMute: onToggleMusicMute,
+    toggleAutoAim: onToggleAutoAim,
+    toggleRadioChatter: onToggleRadioChatter,
+    toggleExtraDetails: onToggleExtraDetails,
+    togglePlayerGuidance: onTogglePlayerGuidance,
+    toggleProjectileOutlines: onToggleProjectileOutlines,
+    changePlayerOpacity: onChangePlayerOpacity,
+    toggleExperimentalOrdnance: onToggleExperimentalOrdnance,
+    toggleExperimentalMythics: onToggleExperimentalMythics,
+    toggleTelemetry: onToggleTelemetry,
+  } = useSettings();
+  const {
+    muted,
+    musicMuted,
+    autoAimEnabled,
+    radioChatterEnabled,
+    showExtraDetails,
+    playerGuidanceEnabled,
+    experimentalOrdnance,
+    experimentalMythics,
+    telemetryEnabled,
+  } = saved;
   const [activeTab, setActiveTab] = useState<'flight' | 'dev'>('flight');
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
