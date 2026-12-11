@@ -98,6 +98,7 @@ interface PendingModifiers {
   rippleStaggerSec: number;
   pierceDamageRamp: number;
   pierceDamageRampMax: number;
+  eliteBossBonusMult: number;
   mythicAspects: MythicModuleAspectId[];
   slotIndices: number[];
 }
@@ -157,6 +158,7 @@ function createEmptyModifiers(): PendingModifiers {
     rippleStaggerSec: 0,
     pierceDamageRamp: 0,
     pierceDamageRampMax: 0,
+    eliteBossBonusMult: 0,
     mythicAspects: [],
     slotIndices: [],
   };
@@ -449,6 +451,9 @@ function applyModifierToEnvelope(
       env.pierceDamageRampMax,
       item.pierceDamageRampMax ?? 0.42
     );
+  }
+  if (item.eliteBossBonusMult && item.eliteBossBonusMult > 0) {
+    env.eliteBossBonusMult = Math.max(env.eliteBossBonusMult, item.eliteBossBonusMult);
   }
   if (item.mythicAspectId && !env.mythicAspects.includes(item.mythicAspectId)) {
     env.mythicAspects.push(item.mythicAspectId);
@@ -870,6 +875,7 @@ function buildNodeFromProjectile(
     rippleStaggerSec: env.rippleStaggerSec,
     pierceDamageRamp: Number(env.pierceDamageRamp.toFixed(4)),
     pierceDamageRampMax: Number(env.pierceDamageRampMax.toFixed(4)),
+    eliteBossBonusMult: Number(env.eliteBossBonusMult.toFixed(4)),
     resonantStatusBonusMult: Number(resonantStatusBonusFromTrigger.toFixed(4)),
     mythicAspects: env.mythicAspects.length > 0 ? [...env.mythicAspects] : undefined,
     slotIndices: [...env.slotIndices, slotIndex],
@@ -985,6 +991,7 @@ function buildEmptyWeaponFallbackPrimer(
     rippleStaggerSec: 0,
     pierceDamageRamp: 0,
     pierceDamageRampMax: 0,
+    eliteBossBonusMult: 0,
     resonantStatusBonusMult: 0,
     slotIndices: [],
     depth: 0,
@@ -1375,7 +1382,13 @@ function formatNodeTree(node: CastNode): string {
   if (node.brittleFatigueStacks > 0) tags.push('Brittle');
   if (node.fractureDuration > 0) tags.push(`Fracture +${Math.round(node.fractureBonusMult * 100)}%`);
   if (node.rippleStaggerSec > 0) tags.push('Ripple');
-  if (node.pierceDamageRamp > 0) tags.push(`Skewer +${Math.round(node.pierceDamageRamp * 100)}%/P`);
+  if (node.pierceDamageRamp > 0) {
+    tags.push(
+      node.eliteBossBonusMult > 0
+        ? `Skewer +${Math.round(node.pierceDamageRamp * 100)}%/P · +${Math.round(node.eliteBossBonusMult * 100)}% Boss`
+        : `Skewer +${Math.round(node.pierceDamageRamp * 100)}%/P`
+    );
+  }
   if (node.resonantStatusBonusMult > 0) {
     tags.push(`Resonant +${Math.round(node.resonantStatusBonusMult * 100)}%`);
   }
@@ -1450,6 +1463,7 @@ export function compileCastPlan(
           rippleStaggerSec: undefined,
           pierceDamageRamp: undefined,
           pierceDamageRampMax: undefined,
+          eliteBossBonusMult: undefined,
           resonantStatusBonusMult: undefined,
           resonantPayloadPierceAdd: undefined,
           armorShredMult:

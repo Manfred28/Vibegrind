@@ -8,6 +8,7 @@ import {
 import {
   createEmptyDefenseState,
   createPowerCubeItem,
+  createRelicItem,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
 } from './defenseCatalog';
@@ -2196,3 +2197,71 @@ export function buildDevBTierKitForDarkDepth(depth: number): DevBTierKit {
     startingBrassScrip: 1800 + safeDepth * 45,
   };
 }
+
+/**
+ * Generates an area-level-matched Endgame benchmark kit (Lv 91–140) for Final Maw (Charybdis)
+ * and Eternal Light (Solarius) Direct Boss Sandbox runs: 9-slot Sky Warden weapon + modules,
+ * 4×4 Defense Bulkhead with 16 synergy cubes, and an awakened Keystone Relic.
+ */
+export function buildDevBTierKitForEndgameLevel(areaLevel: number): DevBTierKit {
+  const gearLevel = Math.max(91, Math.min(140, Math.floor(areaLevel)));
+  const base = buildDevBTierKitForDarkDepth(50);
+  const rarity = gearLevel >= 100 ? 'warden' : 'ace';
+  const weapon = createWeaponItem('sparkcoil_detonator', rarity, {
+    forcedSlots: 9,
+    forcedLockedSlots: {},
+    itemLevel: gearLevel,
+  });
+
+  const chainTemplate = [
+    'deadeye_lens',
+    'twin_barrel',
+    'piercing_nose',
+    'soul_shard_lance',
+    'on_hit_trigger',
+    'heavy_brass',
+    'sniper_choke',
+    'tri_fan',
+    'arc_spark',
+  ];
+  const openSlots: Record<number, ModuleItem | null> = {};
+  for (let i = 0; i < 9; i += 1) {
+    openSlots[i] = createModuleItem(chainTemplate[i], rarity, false, gearLevel);
+  }
+
+  // 4×4 Endgame Bulkhead with 16 active synergy cubes
+  const defense = createEmptyDefenseState(4, 4);
+  const types: Array<'armor' | 'hull' | 'shield' | 'evasion'> = [
+    'armor',
+    'hull',
+    'shield',
+    'evasion',
+  ];
+  for (let idx = 0; idx < 16; idx += 1) {
+    const r = Math.floor(idx / 4);
+    const c = idx % 4;
+    const cubeType = types[(r + c) % 4];
+    defense.grid.cells[idx] = createPowerCubeItem(cubeType, rarity, {
+      allowAffix: true,
+      synergyId: 'tri_phase_coil',
+      itemLevel: gearLevel,
+    });
+  }
+  const relicRank = (gearLevel >= 130 ? 5 : gearLevel >= 115 ? 4 : gearLevel >= 100 ? 3 : 2) as
+    | 2
+    | 3
+    | 4
+    | 5;
+  defense.equippedRelics = [createRelicItem('brass_aegis_fuse', { rank: relicRank })];
+
+  return {
+    ...base,
+    weapons: [weapon],
+    equippedWeaponId: weapon.id,
+    openSlots,
+    defenseGrid: defense.grid,
+    equippedRelics: defense.equippedRelics,
+    relicCargo: [],
+  };
+}
+

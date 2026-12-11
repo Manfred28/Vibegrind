@@ -313,7 +313,7 @@ function getDirectHitSignatureMult(
     mult *= 1 + node.loneBonusMult;
   }
 
-  // 7. Mythic Resonant Relay: +22% triggered payload dmg vs Burning, Sundered, Armor-Broken, or Fractured foes
+  // 7. Mythic Resonant Relay: +16% triggered payload dmg vs Burning, Sundered, Armor-Broken, or Fractured foes
   if (node.resonantStatusBonusMult > 0) {
     const hasPrimedStatus = Boolean(ctx.hasBurnSource || ctx.hasSunderSource || ctx.hasFractureSource);
     const uptime = hasPrimedStatus ? (isSingleTarget ? 0.85 : 0.62) : isSingleTarget ? 0.12 : 0.08;
@@ -321,10 +321,15 @@ function getDirectHitSignatureMult(
   }
 
   // 8. Mythic Skewer Lance Tip: +14% damage per enemy pierced (cap +42%) in Swarm formations
+  //    +16% damage vs Elites & Bosses (full uptime on Boss ST, ~20% elite share in Swarms)
   if (!isSingleTarget && node.pierceDamageRamp > 0 && node.pierce > 0) {
     const avgPriorPierces = Math.min(3, node.pierce * 0.5);
     const rampBonus = Math.min(node.pierceDamageRampMax, avgPriorPierces * node.pierceDamageRamp);
     mult *= 1 + rampBonus;
+  }
+  if (node.eliteBossBonusMult > 0) {
+    const eliteBossUptime = isSingleTarget ? 1.0 : 0.2;
+    mult *= 1 + node.eliteBossBonusMult * eliteBossUptime;
   }
 
   return mult;
@@ -1274,15 +1279,24 @@ export function evaluateCastPlan(
     mythicStBonusDps = baseHit * 0.55 * echoPerSec;
     mythicSwBonusDps = b0.damage * b0.count * getSwarmContactFactor(b0) * getDirectHitSignatureMult(b0, false, evalCtx) * 0.55 * echoPerSec;
   } else if (plan.weaponMythicAspectId === 'overbore_vent' && plan.blocks.length > 0) {
-    // Every 10th cast vents 6 radial bolts at 0.65x Block 1 damage
-    const ventPerSec = (cyclesPerSec * blockCount) / 10;
-    const boltDmg = plan.blocks[0].damage * 0.65;
-    mythicStBonusDps = boltDmg * 1.2 * ventPerSec;
-    mythicSwBonusDps = boltDmg * 3.8 * ventPerSec;
+    // Every 8th cast vents 6 forward-converging slag bolts at 0.85x volley-scaled Block 1 damage
+    const b0 = plan.blocks[0];
+    const ventPerSec = (cyclesPerSec * blockCount) / 8;
+    const volleyScale = Math.sqrt(Math.min(3, Math.max(1, b0.count)));
+    const boltDmg = b0.damage * 0.85 * volleyScale;
+    mythicStBonusDps = boltDmg * 3.4 * ventPerSec;
+    mythicSwBonusDps = boltDmg * 5.2 * ventPerSec;
   } else if (plan.weaponMythicAspectId === 'apex_capacitor') {
-    // Overcharge Compression grants 1.5s of +12% Cadence & +18% Crit Multiplier
-    const surgeUptime = projectilesPerSec >= 350 ? 0.65 : projectilesPerSec >= 120 ? 0.3 : 0.08;
-    mythicChassisMult = 1 + surgeUptime * 0.14;
+    // Overcharge Compression OR every 8th Critical Hit grants 1.5s of +12% Cadence & +18% Crit Multiplier
+    const overchargeUptime = projectilesPerSec >= 350 ? 0.65 : projectilesPerSec >= 120 ? 0.3 : 0.05;
+    const avgCritChance =
+      plan.blocks.length > 0
+        ? plan.blocks.reduce((sum, b) => sum + Math.max(0.05, b.critChance), 0) / plan.blocks.length
+        : 0.1;
+    const expectedCritsPerSec = projectilesPerSec * avgCritChance * 0.85;
+    const critSurgeUptime = Math.min(0.75, (expectedCritsPerSec / 8) * 1.5);
+    const surgeUptime = Math.max(overchargeUptime, critSurgeUptime);
+    mythicChassisMult = 1 + surgeUptime * 0.16;
   }
 
   const singleTargetDps = Math.round(

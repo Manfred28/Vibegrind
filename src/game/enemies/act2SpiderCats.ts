@@ -260,7 +260,7 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    const drawW = e.isMiniboss ? 124 : e.isElite ? 92 : 76;
+    const drawW = e.isMiniboss ? 132 : e.isElite ? 100 : 84;
     const drawH = drawW * aspect;
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 4.5);
@@ -282,11 +282,11 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       spawnS * rec.scaleY * hit.scaleY * stretchY
     );
 
-    // 4 pairs of articulated skittering chitinous spider legs beneath carapace
+    // Subtle articulated spider-rig struts skittering beneath the brass saddle
     drawSpiderLegs(ctx, e, totalTime, {
-      pairs: 4,
-      bodyRx: drawW * 0.24,
-      legLen: drawW * 0.34,
+      pairs: 3,
+      bodyRx: drawW * 0.19,
+      legLen: drawW * 0.24,
       strokeHex: '#7E22CE',
       highlightHex: '#E879F9',
       speedMult: isLunging ? 1.6 : 1.15,
@@ -324,7 +324,6 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
 
 /**
  * Crystal-Web Weaver: Mid-range cavern artillery spidercat knitting luminous silk-orb arcs.
- * NOTE: The generated spider_weaver sprite faces UP in raw pixels, so we rotate by `Math.PI`!
  */
 export const spiderWeaverHandler: EnemyArchetypeHandler = {
   kind: 'spider_weaver',
@@ -476,23 +475,22 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
     const rec = computeRecoilKinematics(e, 5.5);
     const hit = computeHitJolt(e);
     const pulse = Math.sin(totalTime * 5.2 + e.id) * 0.045;
-    // Raw spider_weaver art faces UP (-Y) -> rotate +Math.PI/2 from angle (180° flip vs south-facing sprites)
-    ctx.rotate(e.angle + Math.PI / 2 + Math.sin(totalTime * 3.8 + e.id) * 0.04);
-    ctx.translate(hit.jitterX, -rec.kickY);
+    // v2 spider_weaver sprite faces straight DOWN (+Y, 6 o'clock), matching all standard enemies
+    ctx.rotate(e.angle - Math.PI / 2 + Math.sin(totalTime * 3.8 + e.id) * 0.04);
+    ctx.translate(hit.jitterX, rec.kickY);
     ctx.scale(
       spawnS * rec.scaleX * hit.scaleX * (1 + pulse),
       spawnS * rec.scaleY * hit.scaleY * (1 - pulse * 0.7)
     );
 
-    // 3 pairs of articulated violet weaver legs (invertedForward = true because raw sprite faces UP)
+    // Subtle articulated weaver harness struts beneath the painted brass rig
     drawSpiderLegs(ctx, e, totalTime, {
       pairs: 3,
-      bodyRx: drawW * 0.25,
-      legLen: drawW * 0.34,
+      bodyRx: drawW * 0.21,
+      legLen: drawW * 0.25,
       strokeHex: '#6B21A8',
       highlightHex: '#F0ABFC',
       speedMult: 0.9,
-      invertedForward: true,
     });
 
     const ox = -drawW * sprite.pivotX;
@@ -500,11 +498,7 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
     drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
 
     if (rec.flashFrac > 0.15) {
-      ctx.save();
-      ctx.translate(0, oy + drawH * 0.1);
-      ctx.scale(1, -1);
-      drawMuzzleFlash(ctx, 0, 0, rec.flashFrac, '#C084FC', e.isMiniboss ? 14 : 10);
-      ctx.restore();
+      drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#C084FC', e.isMiniboss ? 14 : 10);
     }
   },
 
@@ -832,7 +826,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
 
   drawSprite(ctx, e, sprite, _flash, totalTime) {
     const aspect = sprite.height / sprite.width;
-    const drawH = e.isMiniboss ? 142 : e.isElite ? 110 : 92;
+    const drawH = e.isMiniboss ? 148 : e.isElite ? 116 : 98;
     const drawW = drawH / aspect;
     const spawnS = computeSpawnScale(e);
     const rec = computeRecoilKinematics(e, 6.5);
@@ -850,11 +844,11 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       spawnS * rec.scaleY * hit.scaleY * stretchY
     );
 
-    // 3 pairs of articulated venom-fang legs gripping the silk line
+    // Subtle articulated rappel-rig struts behind the brass silk-spool harness
     drawSpiderLegs(ctx, e, totalTime, {
       pairs: 3,
-      bodyRx: drawW * 0.24,
-      legLen: drawW * 0.34,
+      bodyRx: drawW * 0.2,
+      legLen: drawW * 0.25,
       strokeHex: '#581C87',
       highlightHex: '#E879F9',
       speedMult: isDropping || isReeling ? 1.55 : 0.95,

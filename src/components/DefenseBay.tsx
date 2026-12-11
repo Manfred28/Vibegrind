@@ -24,7 +24,7 @@ function buildCubeInspectLine(
   if (cube.mythicAspectId === 'prism_conduit') {
     return {
       title: `${cube.name} · iLvl ${cube.itemLevel} (${rarityLabel} · Limit 1)`,
-      detail: `0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)`,
+      detail: `0 Base Stats · Wildcard All-4 Pillars · +60% Adjacent Active Synergies (respects caps)`,
       accent: 'emerald',
     };
   }

@@ -2300,8 +2300,9 @@ export const MYTHIC_MODULE_ASPECTS: Record<MythicModuleAspectId, MythicModuleAsp
     shortCode: 'SKW',
     aspectName: 'Skewer Lance',
     summary:
-      'Unique Mythic · Pierces foes · +14% damage per enemy pierced (cap +42%)',
-    aspectSummary: '+14% damage per enemy pierced (cap +42%) · Limit 1',
+      'Unique Mythic · Pierces foes · +14% dmg per enemy pierced (cap +42%) & +16% dmg vs Elites & Bosses',
+    aspectSummary:
+      '+14% dmg per enemy pierced (cap +42%) & +16% dmg vs Elites & Bosses · Limit 1',
   },
   resonant_relay: {
     id: 'resonant_relay',
@@ -2310,9 +2311,9 @@ export const MYTHIC_MODULE_ASPECTS: Record<MythicModuleAspectId, MythicModuleAsp
     shortCode: 'RES',
     aspectName: 'Resonant Relay',
     summary:
-      'Unique Mythic · On-Hit payload gains +1 Pierce & +22% dmg vs Burning, Sundered, Broken, or Fractured foes',
+      'Unique Mythic · On-Hit payload gains +1 Pierce & +16% dmg vs Burning, Sundered, Broken, or Fractured foes',
     aspectSummary:
-      'Triggered payload gains +1 Pierce & +22% dmg vs Burning, Sundered, Armor-Broken, or Fractured targets · Limit 1',
+      'Triggered payload gains +1 Pierce & +16% dmg vs Burning, Sundered, Armor-Broken, or Fractured targets · Limit 1',
   },
 };
 
@@ -2349,7 +2350,7 @@ export const MYTHIC_WEAPON_ASPECTS: Record<MythicWeaponAspectId, MythicWeaponAsp
     subtitle: 'Mythic Vent Chassis',
     aspectName: 'Overbore Vent-Manifold',
     aspectSummary:
-      'Every 10th cast vents a free 6-bolt radial slag burst around Barnaby (0.65× primary dmg)',
+      'Every 8th cast vents a free 6-bolt forward-converging slag barrage (0.85× volley-scaled primary dmg)',
   },
   apex_capacitor: {
     id: 'apex_capacitor',
@@ -2358,7 +2359,7 @@ export const MYTHIC_WEAPON_ASPECTS: Record<MythicWeaponAspectId, MythicWeaponAsp
     subtitle: 'Mythic Capacitor Chassis',
     aspectName: 'Apex Capacitor Frame',
     aspectSummary:
-      'Triggering Overcharge Compression grants 1.5s of +12% Cadence & +18% Crit Mult',
+      'Overcharge Compression or every 8th Critical Hit grants 1.5s of +12% Cadence & +18% Crit Mult',
   },
 };
 
@@ -2398,9 +2399,10 @@ export function createMythicModuleItem(
   } else if (aspectId === 'skewer_lance') {
     item.pierceDamageRamp = 0.14;
     item.pierceDamageRampMax = 0.42;
+    item.eliteBossBonusMult = 0.16;
   } else if (aspectId === 'resonant_relay') {
     item.resonantPayloadPierceAdd = 1;
-    item.resonantStatusBonusMult = 0.22;
+    item.resonantStatusBonusMult = 0.16;
   }
 
   return item;

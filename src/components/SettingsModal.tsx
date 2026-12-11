@@ -1075,7 +1075,7 @@ export function SettingsModal({
                           Experimental Mythic Chase Drops (4 Modules · 1 Cube · 3 Weapons)
                         </div>
                         <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
-                          Independent end-end-game chase pool: 4 Unique-Per-Mythic Ordnance Modules, 1 zero-stat Prism Conduit Defense Cube (+30% adjacent synergy), and 3 very rare Mythic Weapon Chassis. Never drops from Gilded Baron, Campaign, or standard Endless Dark.
+                          Independent end-end-game chase pool: 4 Unique-Per-Mythic Ordnance Modules, 1 zero-stat Prism Conduit Defense Cube (+60% adjacent synergy), and 3 very rare Mythic Weapon Chassis. Never drops from Gilded Baron, Campaign, or standard Endless Dark.
                         </p>
                       </div>
                     </div>
@@ -1104,7 +1104,7 @@ export function SettingsModal({
                       <span className="font-semibold text-emerald-200">
                         Eternal Light (Crown IV–V Solarius):
                       </span>{' '}
-                      5% / 9% Prism Conduit Defense Cube (0 base stats · wildcard all-4 · +30% adj synergy)
+                      5% / 9% Prism Conduit Defense Cube (0 base stats · wildcard all-4 · +60% adj synergy)
                     </div>
                     <div className="sm:col-span-2">
                       <span className="font-semibold text-emerald-200">

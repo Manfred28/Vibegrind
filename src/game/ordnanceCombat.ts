@@ -328,6 +328,7 @@ function resetExperimentalBulletFields(slot: PlayerBullet): void {
   slot.fractureBonusMult = 0;
   slot.pierceDamageRamp = 0;
   slot.pierceDamageRampMax = 0;
+  slot.eliteBossBonusMult = 0;
   slot.piercesCompleted = 0;
   slot.resonantStatusBonusMult = 0;
   slot.isMythicGhost = false;
@@ -549,17 +550,21 @@ export function updateDelayedMythicCasts(
 
 /**
  * Overbore Vent-Manifold Mythic Chassis passive:
- * Every 10th cast vents a free 6-bolt radial slag burst around Barnaby (0.65x primary damage, non-triggering).
+ * Every 8th cast vents a free 6-bolt forward-converging slag barrage
+ * (0.85x volley-scaled primary damage, non-triggering, +1 Pierce).
  */
 export function fireOverboreVentBurst(
   world: EngineWorldState,
   primaryDamage: number,
+  primaryCount = 1,
   _onEnemyDeath?: (e: EnemyUnit) => void
 ): void {
   const p = world.player;
-  const ventDamage = Math.max(4, Math.round(primaryDamage * 0.65));
+  const volleyScale = Math.sqrt(Math.min(3, Math.max(1, primaryCount)));
+  const ventDamage = Math.max(4, Math.round(primaryDamage * 0.85 * volleyScale));
   const boltCount = 6;
-  const baseAngle = p.aimAngle + Math.PI / boltCount;
+  // 4 tight forward-converging slag bolts (-14°, -4.5°, +4.5°, +14°) + 2 sweeping flank bolts (±38°)
+  const fanOffsetsDeg = [-38, -14, -4.5, 4.5, 14, 38];
 
   spawnBlastRing(world, p.x, p.y, 64, '#34D399', true);
   spawnExplosionParticles(world, p.x, p.y, '#6EE7B7', 10);
@@ -567,8 +572,8 @@ export function fireOverboreVentBurst(
   for (let i = 0; i < boltCount; i += 1) {
     const slot = acquirePlayerBullet(world);
     if (!slot) break;
-    const ang = baseAngle + (i / boltCount) * Math.PI * 2;
-    const spd = 640;
+    const ang = p.aimAngle + ((fanOffsetsDeg[i] ?? 0) * Math.PI) / 180;
+    const spd = 720;
 
     slot.active = true;
     resetExperimentalBulletFields(slot);
@@ -907,11 +912,24 @@ export function emitCastNode(
             );
             hitDmg = Math.round(hitDmg * (1 + rampBonus));
           }
+          if (
+            node.eliteBossBonusMult > 0 &&
+            (isActBossKind(e.kind) || e.isMiniboss || e.isElite)
+          ) {
+            hitDmg = Math.round(hitDmg * (1 + node.eliteBossBonusMult));
+          }
           let isCrit = false;
           if (resolvedCritChance > 0 && Math.random() < resolvedCritChance) {
             isCrit = true;
             hitDmg = Math.round(hitDmg * effectiveCritMult);
             soundEngine.playCritPing();
+            if (world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+              world.apexCapacitorCritCounter += 1;
+              if (world.apexCapacitorCritCounter >= 8) {
+                world.apexCapacitorCritCounter = 0;
+                world.apexCapacitorSurgeTimer = 1.5;
+              }
+            }
           }
           if (node.burningBonusMult > 0 && (e.igniteTimer > 0 || e.scorchedTimer > 0)) {
             hitDmg = Math.round(hitDmg * (1 + node.burningBonusMult));
@@ -1363,6 +1381,7 @@ export function emitCastNode(
     slot.fractureBonusMult = node.fractureBonusMult;
     slot.pierceDamageRamp = node.pierceDamageRamp;
     slot.pierceDamageRampMax = node.pierceDamageRampMax;
+    slot.eliteBossBonusMult = node.eliteBossBonusMult;
     slot.piercesCompleted = 0;
     slot.resonantStatusBonusMult = node.resonantStatusBonusMult;
     slot.isMythicGhost = Boolean(options?.isGhost);
@@ -2399,15 +2418,29 @@ function applyBulletHit(
     isCrit = true;
     hitDamage = Math.round(hitDamage * b.critMult);
     soundEngine.playCritPing();
+    if (world.castPlan?.weaponMythicAspectId === 'apex_capacitor') {
+      world.apexCapacitorCritCounter += 1;
+      if (world.apexCapacitorCritCounter >= 8) {
+        world.apexCapacitorCritCounter = 0;
+        world.apexCapacitorSurgeTimer = 1.5;
+      }
+    }
   }
 
-  // 1b. Skewer Lance Tip (Mythic): +14% damage per enemy already pierced (cap +42%)
+  // 1b. Skewer Lance Tip (Mythic): +14% dmg per enemy pierced (cap +42%) & +16% dmg vs Elites & Bosses
   if (!b.isShrapnel && b.pierceDamageRamp > 0 && b.piercesCompleted > 0) {
     const rampBonus = Math.min(
       b.pierceDamageRampMax,
       b.piercesCompleted * b.pierceDamageRamp
     );
     hitDamage = Math.round(hitDamage * (1 + rampBonus));
+  }
+  if (
+    !b.isShrapnel &&
+    b.eliteBossBonusMult > 0 &&
+    (isActBossKind(e.kind) || e.isMiniboss || e.isElite)
+  ) {
+    hitDamage = Math.round(hitDamage * (1 + b.eliteBossBonusMult));
   }
 
   // 2. Thermal / Incendiary bonus against already-Burning or Scorched targets

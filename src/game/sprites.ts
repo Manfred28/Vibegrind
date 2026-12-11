@@ -183,22 +183,22 @@ const UNIT_SPRITE_MANIFEST: Record<
     pivotY: 0.52,
   },
   spider_skitter: {
-    src: './src/assets/images/spider_skitter_cat_1795944669194.jpg',
-    maxDim: 256,
+    src: './src/assets/images/spider_skitter_cat_v3_1796985549618.jpg',
+    maxDim: 288,
     pivotX: 0.5,
-    pivotY: 0.52,
+    pivotY: 0.56,
   },
   spider_weaver: {
     src: './src/assets/images/spider_weaver_cat_v2_1796911936338.jpg',
     maxDim: 288,
     pivotX: 0.5,
-    pivotY: 0.52,
+    pivotY: 0.54,
   },
   spider_fang: {
-    src: './src/assets/images/spider_fang_cat_1795944670751.jpg',
+    src: './src/assets/images/spider_fang_cat_v2_1796985524102.jpg',
     maxDim: 288,
     pivotX: 0.5,
-    pivotY: 0.56,
+    pivotY: 0.58,
   },
   boss_arachne: {
     src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
