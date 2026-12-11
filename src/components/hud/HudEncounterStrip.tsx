@@ -209,12 +209,41 @@ export function HudEncounterStrip({
                   2× BOSS
                 </span>
               )}
+              {hud.bountyInfo.variant === 'boss_rush' && (
+                <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/85 border border-amber-400/65 text-amber-200 shrink-0">
+                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/3
+                </span>
+              )}
+              {hud.bountyInfo.variant === 'convoy_intercept' && (
+                <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-400/60 text-amber-200 shrink-0">
+                  PODS {hud.bountyInfo.convoyPodsBroken ?? 0}/{hud.bountyInfo.convoyPodsTotal ?? 3}
+                </span>
+              )}
+              {hud.bountyInfo.variant === 'stalker_hunt' && (
+                <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-violet-950/80 border border-violet-400/60 text-violet-200 shrink-0">
+                  STALKER
+                </span>
+              )}
+              {hud.bountyInfo.variant === 'black_market_heist' && (
+                <span
+                  className={`font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${
+                    hud.bountyInfo.heistDoubled
+                      ? 'bg-rose-950/90 border-amber-300/80 text-amber-200'
+                      : 'bg-rose-950/80 border-rose-400/60 text-rose-200'
+                  }`}
+                >
+                  {hud.bountyInfo.heistDoubled ? 'HEIST 2×' : 'HEIST'}
+                </span>
+              )}
               <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span
                 className="font-semibold truncate"
                 style={{ color: hud.bountyInfo.accentHex }}
               >
                 {hud.bountyInfo.mutatorName}
+                {hud.bountyInfo.secondaryMutatorName
+                  ? ` + ${hud.bountyInfo.secondaryMutatorName}`
+                  : ''}
               </span>
             </span>
             <span className="font-mono-tabular text-[10px] text-[#E2E8F0] shrink-0">
@@ -226,7 +255,12 @@ export function HudEncounterStrip({
           </div>
           {!hasBoss && (
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
-              <span className="truncate">{hud.bountyInfo.mutatorShortRule}</span>
+              <span className="truncate">
+                {hud.bountyInfo.mutatorShortRule}
+                {hud.bountyInfo.secondaryMutatorShortRule
+                  ? ` · ${hud.bountyInfo.secondaryMutatorShortRule}`
+                  : ''}
+              </span>
               <span className="font-mono-tabular text-[#CBD5E1] shrink-0">
                 {showExtraDetails &&
                 hud.bountyInfo.scaledAttackLevel !== undefined &&

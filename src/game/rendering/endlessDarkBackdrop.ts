@@ -222,11 +222,13 @@ function drawPaintedBackdropLayer(
   alpha: number,
   parallaxX: number,
   parallaxY: number,
-  zoom: number
+  zoom: number,
+  extraBleedX = 0,
+  extraBleedY = 0
 ): void {
   if (!asset?.ready || alpha <= 0.005) return;
-  const bleedX = 44 + (zoom - 1) * WORLD_W * 0.5;
-  const bleedY = 32 + (zoom - 1) * WORLD_H * 0.5;
+  const bleedX = 44 + extraBleedX + (zoom - 1) * WORLD_W * 0.5;
+  const bleedY = 32 + extraBleedY + (zoom - 1) * WORLD_H * 0.5;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.drawImage(
@@ -575,6 +577,16 @@ export function renderEndlessDarkArenaBackdrop(
   const parallaxX = -normX * 14 + Math.sin(t * 0.16) * 6;
   const parallaxY = -normY * 9 + Math.cos(t * 0.13) * 4;
 
+  const ab = world.arenaBounds;
+  const fillMinX = Math.min(0, ab.minX);
+  const fillMinY = Math.min(0, ab.minY);
+  const fillMaxX = Math.max(WORLD_W, ab.maxX);
+  const fillMaxY = Math.max(WORLD_H, ab.maxY);
+  const fillW = fillMaxX - fillMinX;
+  const fillH = fillMaxY - fillMinY;
+  const extraBleedX = Math.max(0, -ab.minX, ab.maxX - WORLD_W);
+  const extraBleedY = Math.max(0, -ab.minY, ab.maxY - WORLD_H);
+
   // 1. Progressive 10-Band Outer-Space Base Gradient (zero-flash fallback + depth foundation)
   const baseGrad = ctx.createRadialGradient(
     cx + parallaxX * 0.35,
@@ -582,7 +594,7 @@ export function renderEndlessDarkArenaBackdrop(
     24,
     cx,
     cy,
-    WORLD_W * 0.78
+    Math.max(WORLD_W, fillW) * 0.78
   );
   if (band <= 2) {
     baseGrad.addColorStop(0, band === 1 ? '#182442' : '#141D39');
@@ -606,17 +618,23 @@ export function renderEndlessDarkArenaBackdrop(
     baseGrad.addColorStop(1, '#020205');
   }
   ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
   // 2. Iterative Rock-Free Outer-Space Painted Backdrops (one bespoke atmosphere per Stratum;
   //    Angler-Catfish Maw strictly withheld until Stratum V: Depths 41–50!)
   const backdrops = atlas?.endlessDarkBackdrops;
   const slowZoom = 1.0 + Math.sin(t * 0.21) * 0.014;
+  const drawLayer = (
+    asset: BiomeBackgroundAsset | undefined,
+    alpha: number,
+    px: number,
+    py: number,
+    z: number
+  ) => drawPaintedBackdropLayer(ctx, asset, alpha, px, py, z, extraBleedX, extraBleedY);
   if (backdrops) {
     if (band === 1) {
       // Depths 1–5 (Stratum I): Bespoke Outer Rim perimeter astrolabes & calm midnight center
-      drawPaintedBackdropLayer(
-        ctx,
+      drawLayer(
         backdrops.open_space,
         0.84,
         parallaxX * 0.8,
@@ -624,129 +642,29 @@ export function renderEndlessDarkArenaBackdrop(
         slowZoom
       );
     } else if (band === 2) {
-      // Depths 6–10 (Stratum I -> II approach): Crossfade Outer Rim -> deep starfield + faint Twilight Echoes whisper
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.open_space,
-        0.54 - withinBand * 0.28,
-        parallaxX * 0.82,
-        parallaxY * 0.82,
-        slowZoom
-      );
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.outer_rim_deep,
-        0.38 + withinBand * 0.24,
-        parallaxX * 0.88,
-        parallaxY * 0.88,
-        slowZoom + 0.008
-      );
+      drawLayer(backdrops.open_space, 0.54 - withinBand * 0.28, parallaxX * 0.82, parallaxY * 0.82, slowZoom);
+      drawLayer(backdrops.outer_rim_deep, 0.38 + withinBand * 0.24, parallaxX * 0.88, parallaxY * 0.88, slowZoom + 0.008);
       if (withinBand > 0.2) {
-        drawPaintedBackdropLayer(
-          ctx,
-          backdrops.twilight_echoes,
-          (withinBand - 0.2) * 0.22,
-          parallaxX * 0.9,
-          parallaxY * 0.9,
-          slowZoom + 0.012
-        );
+        drawLayer(backdrops.twilight_echoes, (withinBand - 0.2) * 0.22, parallaxX * 0.9, parallaxY * 0.9, slowZoom + 0.012);
       }
     } else if (band === 3) {
-      // Depths 11–15 (Stratum II · Twilight Echoes): Drifting airship wreckage & broken brass gears
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.twilight_echoes,
-        0.80,
-        parallaxX * 0.9,
-        parallaxY * 0.9,
-        slowZoom + 0.006
-      );
+      drawLayer(backdrops.twilight_echoes, 0.80, parallaxX * 0.9, parallaxY * 0.9, slowZoom + 0.006);
     } else if (band === 4) {
-      // Depths 16–20 (Stratum II -> III approach): Deeper derelict haze bleeding faintly into Smoldering Abyss
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.twilight_echoes,
-        0.80 - withinBand * 0.22,
-        parallaxX * 0.94,
-        parallaxY * 0.94,
-        slowZoom + 0.016
-      );
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.smoldering_abyss,
-        0.08 + withinBand * 0.24,
-        parallaxX * 0.98,
-        parallaxY * 0.98,
-        slowZoom + 0.01
-      );
+      drawLayer(backdrops.twilight_echoes, 0.80 - withinBand * 0.22, parallaxX * 0.94, parallaxY * 0.94, slowZoom + 0.016);
+      drawLayer(backdrops.smoldering_abyss, 0.08 + withinBand * 0.24, parallaxX * 0.98, parallaxY * 0.98, slowZoom + 0.01);
     } else if (band === 5) {
-      // Depths 21–25 (Stratum III · Smoldering Abyss): Basalt shards, embers & cracked forge-rings
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.smoldering_abyss,
-        0.80,
-        parallaxX,
-        parallaxY,
-        slowZoom
-      );
+      drawLayer(backdrops.smoldering_abyss, 0.80, parallaxX, parallaxY, slowZoom);
     } else if (band === 6) {
-      // Depths 26–30 (Stratum III -> IV approach): Volcanic void with Sanctum Ruin silhouettes creeping in
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.smoldering_abyss,
-        0.78 - withinBand * 0.22,
-        parallaxX * 1.02,
-        parallaxY * 1.02,
-        slowZoom + 0.016
-      );
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.sanctum_ruin,
-        0.08 + withinBand * 0.24,
-        parallaxX * 1.04,
-        parallaxY * 1.04,
-        slowZoom + 0.01
-      );
+      drawLayer(backdrops.smoldering_abyss, 0.78 - withinBand * 0.22, parallaxX * 1.02, parallaxY * 1.02, slowZoom + 0.016);
+      drawLayer(backdrops.sanctum_ruin, 0.08 + withinBand * 0.24, parallaxX * 1.04, parallaxY * 1.04, slowZoom + 0.01);
     } else if (band === 7) {
-      // Depths 31–35 (Stratum IV · Sanctum Ruin): Shattered gothic arches, shadowed ears & first 2 watching eyes
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.sanctum_ruin,
-        0.80,
-        parallaxX * 1.04,
-        parallaxY * 1.04,
-        slowZoom + 0.008
-      );
+      drawLayer(backdrops.sanctum_ruin, 0.80, parallaxX * 1.04, parallaxY * 1.04, slowZoom + 0.008);
     } else if (band === 8) {
-      // Depths 36–40 (Stratum IV · Sanctum Ruin): Tightening gravitational vortex & 4 watching eyes (still no jaw!)
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.sanctum_ruin,
-        0.84,
-        parallaxX * 1.06,
-        parallaxY * 1.06,
-        slowZoom + 0.022
-      );
+      drawLayer(backdrops.sanctum_ruin, 0.84, parallaxX * 1.06, parallaxY * 1.06, slowZoom + 0.022);
     } else if (band === 9) {
-      // Depths 41–45 (Stratum V · Event Horizon): FULL ANGLER-CATFISH MAW REVEAL!
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.angler_maw,
-        0.82,
-        parallaxX * 1.08,
-        parallaxY * 1.08,
-        slowZoom + 0.008
-      );
+      drawLayer(backdrops.angler_maw, 0.82, parallaxX * 1.08, parallaxY * 1.08, slowZoom + 0.008);
     } else {
-      // Depths 46–50 (Stratum V · Event Horizon): Peak Event Horizon Crown (all 6 golden eyes awakened)
-      drawPaintedBackdropLayer(
-        ctx,
-        backdrops.angler_maw,
-        0.86 + withinBand * 0.04,
-        parallaxX * 1.1,
-        parallaxY * 1.1,
-        slowZoom + 0.02
-      );
+      drawLayer(backdrops.angler_maw, 0.86 + withinBand * 0.04, parallaxX * 1.1, parallaxY * 1.1, slowZoom + 0.02);
     }
   }
 
@@ -764,7 +682,7 @@ export function renderEndlessDarkArenaBackdrop(
     10: 'rgba(2, 2, 6, 0.50)',
   };
   ctx.fillStyle = scrimByBand[band];
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
   // Calm obsidian center cushion so the 60% active combat playfield stays super clean
   const centerCalm = ctx.createRadialGradient(cx, cy, 20, cx, cy, WORLD_H * 0.56);
@@ -774,7 +692,7 @@ export function renderEndlessDarkArenaBackdrop(
   centerCalm.addColorStop(0.65, 'rgba(3, 4, 10, 0.10)');
   centerCalm.addColorStop(1, 'rgba(2, 2, 6, 0)');
   ctx.fillStyle = centerCalm;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 
   // 3. Drifting Cosmic Nebulae (rich in Bands 1–4, receding into pitch-black deep space in Bands 5–10)
   const nebulaStrengthByBand: Record<EndlessBand, number> = {
@@ -981,11 +899,11 @@ export function renderEndlessDarkArenaBackdrop(
   ctx.restore();
 
   // 6. Deep Edge Vignette sealing the dark cosmic combat frame
-  const vignette = ctx.createRadialGradient(cx, cy, WORLD_H * 0.34, cx, cy, WORLD_W * 0.68);
+  const vignette = ctx.createRadialGradient(cx, cy, Math.max(WORLD_H, fillH) * 0.34, cx, cy, Math.max(WORLD_W, fillW) * 0.68);
   vignette.addColorStop(0, 'rgba(2, 3, 8, 0)');
   vignette.addColorStop(1, band >= 5 ? 'rgba(1, 1, 5, 0.58)' : 'rgba(2, 3, 8, 0.44)');
   ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 }
 
 /**

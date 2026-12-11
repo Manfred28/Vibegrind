@@ -2,7 +2,9 @@ import { createEmptyDefenseState } from './defenseCatalog';
 import { BASE_HULL_HP, compileDefenseProfile } from './defenseCompiler';
 import type { EnemyBulletStyle } from './sprites';
 import type {
+  BountyBossKind,
   BountyContract,
+  BountyMutatorId,
   BountyRunScaling,
   CastNode,
   CastPlan,
@@ -12,6 +14,8 @@ import type {
   DefensiveRelicItem,
   EternalLightCrown,
   HudSnapshot,
+  MawBargainId,
+  MawEventId,
   ModuleItem,
   PowerCubeItem,
   ProjectileArchetype,
@@ -23,12 +27,32 @@ import type {
   WeaponItem,
   WeaponSpecialtyId,
 } from './types';
+import { compileActiveMawBargains } from './mawDeepEvents';
 import type { StageConfig } from './campaign';
 import type { StageDropTelemetry } from './playtestTypes';
 import type { WaveModifierSpec } from './waveModifiers';
 
 export const WORLD_W = 1280;
 export const WORLD_H = 720;
+
+export interface ArenaBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  /** Visual & input zoom factor (< 1 zooms out for High-Altitude Theater, 1.0 = default). */
+  cameraZoom: number;
+  kind: 'standard' | 'canyon_corridor' | 'low_ceiling' | 'crushing_depth' | 'high_altitude';
+}
+
+export const DEFAULT_ARENA_BOUNDS: ArenaBounds = {
+  minX: 0,
+  maxX: WORLD_W,
+  minY: 0,
+  maxY: WORLD_H,
+  cameraZoom: 1,
+  kind: 'standard',
+};
 
 export const PLAYER_BULLET_CAP = 2000;
 export const ENEMY_BULLET_CAP = 1200;
@@ -721,28 +745,133 @@ export interface MawLanternHazard {
   /** Center angle of the guaranteed 42 deg safe gap in the emitted ring-gate. */
   gapAngle: number;
   gapHalfAngle: number;
+  /** Optional safe-gap angular rotation speed (rad/s) for M-25+ Abyssal Twin-Lure mutation. */
+  gapRotSpeed?: number;
   ringBulletCount: number;
   ringBulletSpeed: number;
   damage: number;
   accuracy: number;
 }
 
-/** Leviathan-Cat Charybdis signature hazard 2: Lateral Maw Jaw-Snap Cross-Barrage telegraph rails. */
+/** Leviathan-Cat Charybdis signature hazard 2: Lateral or Vertical Maw Jaw-Snap Cross-Barrage telegraph rails. */
 export interface MawJawRailHazard {
   ownerEnemyId: number;
-  /** Target horizontal band Y coordinate locked onto Barnaby's altitude. */
+  /** Target horizontal band Y coordinate (or center Y for vertical rails). */
   y: number;
-  /** Band half-height for the jaw-snap telegraph lane. */
+  /** Optional center X coordinate when `axis === 'vertical'` (M-15+ Trench Undertow). */
+  x?: number;
+  /** Axis of jaw snap: 'horizontal' (left/right flanks) or 'vertical' (top/bottom plunges). */
+  axis?: 'horizontal' | 'vertical';
+  /** Band half-height (or half-width for vertical rails) for the jaw-snap telegraph lane. */
   halfHeight: number;
   age: number;
   telegraphSec: number;
   /** Number of fang projectiles launched from each arena flank. */
   fangCountPerSide: number;
   fangSpeed: number;
-  /** Alternating vertical offset so consecutive snaps never stack on one corridor. */
+  /** Alternating lateral offset so consecutive snaps never stack on one corridor. */
   laneShiftY: number;
   damage: number;
   accuracy: number;
+}
+
+/** Deep Final Maw (M-11+) & Sunken Arachne hazard: Off-center whirlpool curving player & slow bullets. */
+export interface MawVortexHazard {
+  x: number;
+  y: number;
+  radius: number;
+  /** Angular swirl strength (px/s). */
+  swirlStrength: number;
+  /** Gentle inward pull (px/s). */
+  pullStrength: number;
+  age: number;
+  duration: number;
+  dir: 1 | -1;
+}
+
+/** Deep Final Maw (M-11+) optional interactive relay: approach to trigger elite frenzy for 2× Shards + Orb luck. */
+export interface SirenBeaconHazard {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  age: number;
+  maxAge: number;
+  chargeSec: number;
+  triggerRadius: number;
+  state: 'drifting' | 'charging' | 'awakened' | 'expired';
+}
+
+/** Endgame Bounty Mutator: Periodic sweeping lightning wall with a navigable copper grounding gap. */
+export interface EmpSquallHazard {
+  /** Axis of sweep: 'horizontal' sweeps top->bottom; 'vertical' sweeps left->right. */
+  axis: 'horizontal' | 'vertical';
+  /** Current sweep coordinate along the travel axis. */
+  pos: number;
+  /** Travel velocity along axis (px/s). */
+  speed: number;
+  /** Center coordinate of the copper grounding safe gap perpendicular to travel. */
+  gapCenter: number;
+  /** Half-width of the copper grounding safe gap (px). */
+  gapHalfWidth: number;
+  /** Telegraph countdown before sweep moves. */
+  age: number;
+  telegraphSec: number;
+  halfThickness: number;
+  damage: number;
+  accuracy: number;
+  triggeredPlayer: boolean;
+}
+
+/** Endgame Bounty Mutator: High-voltage volatile beam linking paired elites until one falls. */
+export interface TwinLinkConduitHazard {
+  enemyAId: number;
+  enemyBId: number;
+  age: number;
+  telegraphSec: number;
+  damage: number;
+  accuracy: number;
+  hitCooldown: number;
+}
+
+/** Endgame Bounty Variant (Black-Market Heist): Mid-stage crimson flare to double Escrow spoils & add 2nd Mutator. */
+export interface HeistFlareHazard {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  maxAge: number;
+  chargeSec: number;
+  state: 'active' | 'claimed' | 'expired';
+}
+
+/** Endgame Bounty Mutator (Eye of the Storm): Shrinking drifting circular calm pocket. */
+export interface StormEyeHazard {
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  radius: number;
+  minRadius: number;
+  shrinkRate: number;
+  driftSpeed: number;
+  tickAccum: number;
+  damage: number;
+  accuracy: number;
+}
+
+/** Deep Final Maw (M-35+) Echo Leviathan phantom mirror state. */
+export interface MawEchoPhantomState {
+  active: boolean;
+  x: number;
+  y: number;
+  age: number;
+  telegraphSec: number;
+  duration: number;
+  mirroredAction: 'jaw_snap' | 'tidal_fan';
+  fired: boolean;
+  level: number;
 }
 
 /** Choir-Hawk Ragdoll & Solarius signature hazard: Delayed Prism Tripwire Lattice between paired brass pylons. */
@@ -962,6 +1091,22 @@ export interface EnemyUnit {
   /** Anvil-Breaker Mythic Fracture debuff (non-stacking +dmg taken). */
   fractureTimer?: number;
   fractureBonus?: number;
+  /** Deep Final Maw (M-20+) Sunken Apex specialized guest boss flags. */
+  sunkenApex?: boolean;
+  sunkenApexAbilityTimer?: number;
+  sunkenApexMoveCount?: number;
+  /** Deep Final Maw (M-35+) Echo Leviathan trigger tracker. */
+  mawEchoTriggered?: boolean;
+  /** Endgame Bounty specialized encounter roles. */
+  isStalker?: boolean;
+  stalkerRetreatTimer?: number;
+  isConvoyBarge?: boolean;
+  isConvoyPod?: boolean;
+  convoyPodIndex?: number;
+  isBountyRival?: boolean;
+  rivalStolenLoot?: LootDrop[];
+  rivalEscapeTimer?: number;
+  tetherPartnerId?: number;
 }
 
 export interface VolatileBlastHazard {
@@ -980,6 +1125,16 @@ export interface ActiveBountyRuntime {
   escrowItemCount: number;
   escrowOrbCount: number;
   escrowScrip: number;
+  secondaryMutatorId?: BountyMutatorId | null;
+  heistDoubled?: boolean;
+  heistFlareSpawned?: boolean;
+  convoyPodsBroken?: number;
+  convoyPodsTotal?: number;
+  bossRushStage?: number;
+  bossRushQueue?: BountyBossKind[];
+  stalkerSpawnedOnWave?: boolean;
+  rivalSpawnedThisStage?: boolean;
+  rivalStolenCount?: number;
 }
 
 export interface LootDrop {
@@ -1314,10 +1469,18 @@ export interface EngineWorldState {
 
   // Endgame Bounties runtime state
   activeBounty: ActiveBountyRuntime | null;
+  arenaBounds: ArenaBounds;
   crosswindTimer: number;
   crosswindDir: -1 | 0 | 1;
   crosswindStrength: number;
   volatileBlasts: VolatileBlastHazard[];
+  empSqualls: EmpSquallHazard[];
+  empSquallTimer: number;
+  empJamTimer: number;
+  empOverchargeTimer: number;
+  twinLinkConduits: TwinLinkConduitHazard[];
+  heistFlares: HeistFlareHazard[];
+  stormEye: StormEyeHazard | null;
   doubleBossSpecialStaggerTimer: number;
   warrantDropContext: {
     eligible: boolean;
@@ -1344,6 +1507,19 @@ export interface EngineWorldState {
   mawFirstM10ClearTriggered: boolean;
   mawPriorBestDepth: number;
   mawPriorVoidBreach: boolean;
+  // Deep Final Maw (M-11+) events, bargains, mutations & Sunken Apex state
+  mawActiveBargains: MawBargainId[];
+  mawBargainOffers: MawBargainId[];
+  mawActiveEvent: MawEventId | null;
+  mawLegEventOffset: number;
+  mawSirenTriggered: boolean;
+  mawSonarTimer: number;
+  mawSonarPulseRadius: number;
+  mawVortexes: MawVortexHazard[];
+  sirenBeacons: SirenBeaconHazard[];
+  mawEchoPhantom: MawEchoPhantomState | null;
+  mawSunkenApexBoss: Exclude<BountyBossKind, 'boss_vault_king'> | null;
+  mawSunkenApexName: string | null;
 
   // The Eternal Light Spire runtime state
   isEternalLightRun: boolean;
@@ -1951,10 +2127,18 @@ export function createInitialWorldState(): EngineWorldState {
     mobTelegraphStaggerTimer: 0,
     activeEnemyUpdateKind: null,
     activeBounty: null,
+    arenaBounds: { ...DEFAULT_ARENA_BOUNDS },
     crosswindTimer: 0,
     crosswindDir: 0,
     crosswindStrength: 0,
     volatileBlasts: [],
+    empSqualls: [],
+    empSquallTimer: 5.5,
+    empJamTimer: 0,
+    empOverchargeTimer: 0,
+    twinLinkConduits: [],
+    heistFlares: [],
+    stormEye: null,
     doubleBossSpecialStaggerTimer: 0,
     warrantDropContext: {
       eligible: false,
@@ -1979,6 +2163,18 @@ export function createInitialWorldState(): EngineWorldState {
     mawFirstM10ClearTriggered: false,
     mawPriorBestDepth: 0,
     mawPriorVoidBreach: false,
+    mawActiveBargains: [],
+    mawBargainOffers: [],
+    mawActiveEvent: null,
+    mawLegEventOffset: 1,
+    mawSirenTriggered: false,
+    mawSonarTimer: 0,
+    mawSonarPulseRadius: 0,
+    mawVortexes: [],
+    sirenBeacons: [],
+    mawEchoPhantom: null,
+    mawSunkenApexBoss: null,
+    mawSunkenApexName: null,
     isEternalLightRun: false,
     lightCrown: 1,
     lightStageIndex: 1,
@@ -2147,12 +2343,17 @@ export function spawnEnemyBullet(
     sickleCurveRad?: number;
   }
 ): void {
-  const overcharged =
-    world.activeBounty?.contract.mutatorId === 'overcharged_munitions';
+  const overcharged = hasActiveBountyMutator(world, 'overcharged_munitions');
   const effectiveSpeed = speed * ENEMY_BULLET_SPEED_MULT * (overcharged ? 1.16 : 1.0);
   const effectiveDamage = overcharged
     ? Math.max(1, Math.round(attack.damage * 1.14))
     : attack.damage;
+  const ricochetExtra =
+    attack.isHeavy &&
+    !celestialSpec?.bouncesRemaining &&
+    hasActiveBountyMutator(world, 'ricochet_walls')
+      ? 1
+      : 0;
   const bvx = Math.cos(angle) * effectiveSpeed;
   const bvy = Math.sin(angle) * effectiveSpeed;
   const resolvedOwner = ownerKind ?? world.activeEnemyUpdateKind ?? undefined;
@@ -2184,7 +2385,7 @@ export function spawnEnemyBullet(
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
       b.ownerKind = resolvedOwner;
-      b.bouncesRemaining = celestialSpec?.bouncesRemaining ?? 0;
+      b.bouncesRemaining = (celestialSpec?.bouncesRemaining ?? 0) + ricochetExtra;
       b.sickleBrakeAt = celestialSpec?.sickleBrakeAt ?? 0;
       b.sickleAccelSpeed = celestialSpec?.sickleAccelSpeed ?? 0;
       b.sickleCurveRad = celestialSpec?.sickleCurveRad ?? 0;
@@ -2632,3 +2833,69 @@ export function updateTransientFx(world: EngineWorldState, dt: number): void {
     if (bm.age >= bm.maxAge) bm.active = false;
   }
 }
+
+/**
+ * Checks whether a Bounty mutator is active as either the primary contract mutator
+ * or the Black-Market Heist secondary mutator.
+ */
+export function hasActiveBountyMutator(
+  world: EngineWorldState,
+  mutatorId: BountyMutatorId
+): boolean {
+  const b = world.activeBounty;
+  if (!b) return false;
+  return b.contract.mutatorId === mutatorId || b.secondaryMutatorId === mutatorId;
+}
+
+/**
+ * Computes effective playable arena bounds & camera zoom from active Bounty geometry
+ * mutators (`canyon_corridor`, `low_ceiling`, `high_altitude`) or Maw `crushing_depth` bargains.
+ */
+export function computeArenaBounds(world: EngineWorldState): ArenaBounds {
+  if (hasActiveBountyMutator(world, 'canyon_corridor')) {
+    return {
+      minX: 280,
+      maxX: WORLD_W - 280, // 720px wide vertical canyon
+      minY: 0,
+      maxY: WORLD_H,
+      cameraZoom: 1,
+      kind: 'canyon_corridor',
+    };
+  }
+  if (hasActiveBountyMutator(world, 'low_ceiling')) {
+    return {
+      minX: 0,
+      maxX: WORLD_W,
+      minY: 148,
+      maxY: WORLD_H - 148, // ~424px tall horizontal trench
+      cameraZoom: 1,
+      kind: 'low_ceiling',
+    };
+  }
+  if (hasActiveBountyMutator(world, 'high_altitude')) {
+    // 1.25× wide theater: zoom out to 0.80 so [-160..1440] x [-90..810] fits cleanly in 1280×720
+    return {
+      minX: -160,
+      maxX: WORLD_W + 160,
+      minY: -90,
+      maxY: WORLD_H + 90,
+      cameraZoom: 0.8,
+      kind: 'high_altitude',
+    };
+  }
+  if (world.isFinalMawRun && world.mawActiveBargains.length > 0) {
+    const compiled = compileActiveMawBargains(world.mawActiveBargains);
+    if (compiled.lateralInsetPx > 0) {
+      return {
+        minX: compiled.lateralInsetPx,
+        maxX: WORLD_W - compiled.lateralInsetPx,
+        minY: 0,
+        maxY: WORLD_H,
+        cameraZoom: 1,
+        kind: 'crushing_depth',
+      };
+    }
+  }
+  return { ...DEFAULT_ARENA_BOUNDS };
+}
+

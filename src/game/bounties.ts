@@ -27,21 +27,21 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   flak_barrage: {
     id: 'flak_barrage',
     name: 'Full-Stage Flak Barrage',
-    shortRule: 'Telegraphed anti-air flak salvos carpet every wave (standard Bounty rewards)',
+    shortRule: 'Telegraphed anti-air flak salvos carpet every wave',
     accentHex: '#F59E0B',
     reusesSkyEvent: true,
   },
   ace_squadron: {
     id: 'ace_squadron',
     name: 'Full-Stage Ace Squadron',
-    shortRule: 'Heavy veteran elite escorts reinforce every wave (standard Bounty rewards)',
+    shortRule: 'Heavy veteran elite escorts reinforce every wave',
     accentHex: '#FB923C',
     reusesSkyEvent: true,
   },
   swarm: {
     id: 'swarm',
     name: 'Full-Stage 360° Swarm',
-    shortRule: '4-flank simultaneous swarm bursts across every wave (standard Bounty rewards)',
+    shortRule: '4-flank simultaneous swarm bursts across every wave',
     accentHex: '#F43F5E',
     reusesSkyEvent: true,
   },
@@ -73,6 +73,69 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
     accentHex: '#CBD5E1',
     reusesSkyEvent: false,
   },
+  canyon_corridor: {
+    id: 'canyon_corridor',
+    name: 'Canyon Corridor',
+    shortRule: 'Narrow storm cliffs pinch left/right airspace (~720px corridor) · Wall-bounce shots shine',
+    accentHex: '#D97706',
+    reusesSkyEvent: false,
+  },
+  low_ceiling: {
+    id: 'low_ceiling',
+    name: 'Low Ceiling Trench',
+    shortRule: 'Burning cloud deck & cliff floor seal top/bottom 22% into a fast horizontal dogfight',
+    accentHex: '#FB7185',
+    reusesSkyEvent: false,
+  },
+  eye_of_storm: {
+    id: 'eye_of_storm',
+    name: 'Eye of the Storm',
+    shortRule: 'A drifting circular storm wall tightens around the arena · Stay inside the calm pocket',
+    accentHex: '#0EA5E9',
+    reusesSkyEvent: false,
+  },
+  high_altitude: {
+    id: 'high_altitude',
+    name: 'High-Altitude Theater',
+    shortRule: 'Zoomed-out 1.25× skybox expands playable airspace for sprawling aerial engagements',
+    accentHex: '#60A5FA',
+    reusesSkyEvent: false,
+  },
+  ricochet_walls: {
+    id: 'ricochet_walls',
+    name: 'Ricochet Airspace',
+    shortRule: 'Magnetic storm walls grant +1 bounce to player shots & rebound heavy enemy shells once',
+    accentHex: '#34D399',
+    reusesSkyEvent: false,
+  },
+  emp_squall: {
+    id: 'emp_squall',
+    name: 'EMP Squall Front',
+    shortRule: 'Sweeping lightning wall with a copper safe gap · Thread gap for ES + Overcharge; clip jams guns',
+    accentHex: '#22D3EE',
+    reusesSkyEvent: false,
+  },
+  twin_link: {
+    id: 'twin_link',
+    name: 'Twin-Link Conduits',
+    shortRule: 'Elite pairs spawn tethered by a volatile high-voltage beam until one falls',
+    accentHex: '#A78BFA',
+    reusesSkyEvent: false,
+  },
+  bounty_rival: {
+    id: 'bounty_rival',
+    name: 'Bounty Hunter Rival',
+    shortRule: 'A mercenary ace dives in to snatch uncollected Escrow drops · Shoot down for double spoils',
+    accentHex: '#FBBF24',
+    reusesSkyEvent: false,
+  },
+  overdrive_airspace: {
+    id: 'overdrive_airspace',
+    name: 'Overdrive Airspace',
+    shortRule: 'Turbo glass-cannon skies: +20% speed & fire rate, +25% damage dealt & taken',
+    accentHex: '#F472B6',
+    reusesSkyEvent: false,
+  },
 };
 
 export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
@@ -83,6 +146,66 @@ export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
   'overcharged_munitions',
   'volatile_elites',
   'armored_fleet',
+  'canyon_corridor',
+  'low_ceiling',
+  'eye_of_storm',
+  'high_altitude',
+  'ricochet_walls',
+  'emp_squall',
+  'twin_link',
+  'bounty_rival',
+  'overdrive_airspace',
+];
+
+const GEOMETRY_MUTATORS = new Set<BountyMutatorId>([
+  'canyon_corridor',
+  'low_ceiling',
+  'eye_of_storm',
+  'high_altitude',
+]);
+
+/**
+ * Guardrail preventing unfair or conflicting mutator combinations (e.g., Black-Market Heist 2nd mutator).
+ */
+export function isIncompatibleMutatorPair(
+  a: BountyMutatorId,
+  b: BountyMutatorId
+): boolean {
+  if (a === b) return true;
+  // Never stack two arena geometry modifiers simultaneously
+  if (GEOMETRY_MUTATORS.has(a) && GEOMETRY_MUTATORS.has(b)) return true;
+  const pair = new Set<BountyMutatorId>([a, b]);
+  // Avoid unfair dense bullet/area-denial overlap inside shrunken corridors/eyes
+  if (pair.has('eye_of_storm') && (pair.has('flak_barrage') || pair.has('crosswind'))) {
+    return true;
+  }
+  if (pair.has('canyon_corridor') && (pair.has('swarm') || pair.has('crosswind'))) {
+    return true;
+  }
+  if (pair.has('low_ceiling') && pair.has('swarm')) {
+    return true;
+  }
+  return false;
+}
+
+export function pickCompatibleSecondaryMutator(
+  primary: BountyMutatorId,
+  rng: () => number = Math.random
+): BountyMutatorId {
+  // Prefer crisp combat mutators for mid-stage Heist activation (never suddenly shrink/zoom arena geometry mid-fight)
+  const candidates = ALL_BOUNTY_MUTATOR_IDS.filter(
+    (m) => !GEOMETRY_MUTATORS.has(m) && !isIncompatibleMutatorPair(primary, m)
+  );
+  return candidates[Math.floor(rng() * candidates.length)] ?? 'overcharged_munitions';
+}
+
+export const ALL_BOUNTY_VARIANTS: BountyVariant[] = [
+  'standard',
+  'double_boss',
+  'convoy_intercept',
+  'boss_rush',
+  'stalker_hunt',
+  'black_market_heist',
 ];
 
 export const BOUNTY_VARIANT_LABELS: Record<
@@ -98,6 +221,26 @@ export const BOUNTY_VARIANT_LABELS: Record<
     title: 'Twin-Crown Bounty',
     badge: 'BOUNTY · 2× BOSS',
     accentHex: '#C084FC',
+  },
+  convoy_intercept: {
+    title: 'Ironclad Convoy',
+    badge: 'BOUNTY · CONVOY',
+    accentHex: '#F59E0B',
+  },
+  boss_rush: {
+    title: 'Tri-Ace Warrant',
+    badge: 'BOUNTY · 3× BOSS RUSH',
+    accentHex: '#FB7185',
+  },
+  stalker_hunt: {
+    title: 'Hunted Warrant',
+    badge: 'BOUNTY · STALKER',
+    accentHex: '#38BDF8',
+  },
+  black_market_heist: {
+    title: 'Black-Market Heist',
+    badge: 'BOUNTY · DOUBLE OR NOTHING',
+    accentHex: '#34D399',
   },
 };
 
@@ -130,7 +273,16 @@ export function getBountyClearOrbChance(
   variant: BountyVariant,
   mawBonuses?: CompiledMawBonuses
 ): number {
-  const base = variant === 'double_boss' ? 0.58 : 0.42;
+  const base =
+    variant === 'boss_rush'
+      ? 0.66
+      : variant === 'double_boss'
+        ? 0.58
+        : variant === 'convoy_intercept' || variant === 'stalker_hunt'
+          ? 0.5
+          : variant === 'black_market_heist'
+            ? 0.46
+            : 0.42;
   const luckMult = mawBonuses?.orbLuckMult ?? 1;
   return Math.min(0.95, Number((base * luckMult).toFixed(3)));
 }
@@ -143,10 +295,17 @@ export function getBountyCombatOrbDropChance(
   variant: BountyVariant,
   mawBonuses?: CompiledMawBonuses
 ): number {
-  const variantMult = variant === 'double_boss' ? 1.18 : 1.0;
+  const variantMult =
+    variant === 'boss_rush'
+      ? 1.24
+      : variant === 'double_boss'
+        ? 1.18
+        : variant === 'convoy_intercept' || variant === 'stalker_hunt'
+          ? 1.1
+          : 1.0;
   const luckMult = mawBonuses?.orbLuckMult ?? 1;
-  if (source === 'boss') return Math.min(0.48, 0.24 * variantMult * luckMult);
-  if (source === 'elite') return Math.min(0.14, 0.048 * variantMult * luckMult);
+  if (source === 'boss') return Math.min(0.52, 0.24 * variantMult * luckMult);
+  if (source === 'elite') return Math.min(0.16, 0.048 * variantMult * luckMult);
   return 0;
 }
 
@@ -204,6 +363,25 @@ function pickCompanionBossKind(primary: BountyBossKind): BountyBossKind {
   return pool[Math.floor(Math.random() * pool.length)] ?? 'boss_nyx_void';
 }
 
+function pickBossRushLineup(primary: BountyBossKind): BountyBossKind[] {
+  const pool = DOUBLE_BOSS_POOL.filter((b) => b !== primary);
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return [pool[0] ?? 'boss_zeppelin', pool[1] ?? 'boss_arachne', primary];
+}
+
+function rollRandomBountyVariant(): BountyVariant {
+  const r = Math.random();
+  if (r < 0.34) return 'standard';
+  if (r < 0.52) return 'double_boss';
+  if (r < 0.66) return 'convoy_intercept';
+  if (r < 0.78) return 'boss_rush';
+  if (r < 0.9) return 'stalker_hunt';
+  return 'black_market_heist';
+}
+
 let bountyUidCounter = 1;
 function nextBountyUid(): string {
   bountyUidCounter += 1;
@@ -242,15 +420,25 @@ export function createBountyContract(
     return null;
   }
 
-  const variant: BountyVariant =
-    options?.forcedVariant ?? (Math.random() < 0.24 ? 'double_boss' : 'standard');
+  const variant: BountyVariant = options?.forcedVariant ?? rollRandomBountyVariant();
+  // Boss Rush & Convoy avoid pure-wave Sky Event mutators that don't fit their bespoke structure
+  const eligibleMutators =
+    variant === 'boss_rush'
+      ? ALL_BOUNTY_MUTATOR_IDS.filter(
+          (m) => m !== 'crosswind' && m !== 'swarm' && m !== 'twin_link'
+        )
+      : variant === 'convoy_intercept'
+        ? ALL_BOUNTY_MUTATOR_IDS.filter((m) => m !== 'crosswind')
+        : ALL_BOUNTY_MUTATOR_IDS;
   const mutatorId: BountyMutatorId =
     options?.forcedMutatorId ??
-    ALL_BOUNTY_MUTATOR_IDS[Math.floor(Math.random() * ALL_BOUNTY_MUTATOR_IDS.length)];
+    eligibleMutators[Math.floor(Math.random() * eligibleMutators.length)];
 
   const primaryBoss = getPrimaryBossKindForStage(stageId);
   const companionBossKind =
     variant === 'double_boss' ? pickCompanionBossKind(primaryBoss) : undefined;
+  const bossRushKinds =
+    variant === 'boss_rush' ? pickBossRushLineup(primaryBoss) : undefined;
 
   return {
     id: nextBountyUid(),
@@ -258,6 +446,7 @@ export function createBountyContract(
     variant,
     mutatorId,
     companionBossKind,
+    bossRushKinds,
     createdAt: Date.now(),
     source: options?.source ?? 'warrant_drop',
   };
@@ -439,34 +628,46 @@ export function sanitizeBountyContracts(
   const seenStages = new Set<string>();
   const validMutators = new Set<string>(ALL_BOUNTY_MUTATOR_IDS);
   const out: BountyContract[] = [];
+  const validVariants = new Set<string>(ALL_BOUNTY_VARIANTS);
+  const validBossKinds = new Set<string>([
+    'boss_zeppelin',
+    'boss_arachne',
+    'boss_ignis',
+    'boss_purrdition',
+    'boss_nyx_void',
+    'boss_vault_king',
+  ]);
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const c = item as Omit<
       Partial<BountyContract>,
-      'variant' | 'source' | 'companionBossKind'
+      'variant' | 'source' | 'companionBossKind' | 'bossRushKinds'
     > & {
       variant?: string;
       source?: string;
       companionBossKind?: string;
+      bossRushKinds?: unknown;
     };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
     // Drop legacy removed baron_ambush contracts cleanly from older saves
     if (c.variant === 'baron_ambush') continue;
     const variant: BountyVariant =
-      c.variant === 'double_boss' ? 'double_boss' : 'standard';
+      typeof c.variant === 'string' && validVariants.has(c.variant)
+        ? (c.variant as BountyVariant)
+        : 'standard';
     const mutatorId: BountyMutatorId =
       typeof c.mutatorId === 'string' && validMutators.has(c.mutatorId)
         ? (c.mutatorId as BountyMutatorId)
         : 'flak_barrage';
     const companionBossKind =
-      c.companionBossKind &&
-      (c.companionBossKind === 'boss_zeppelin' ||
-        c.companionBossKind === 'boss_arachne' ||
-        c.companionBossKind === 'boss_ignis' ||
-        c.companionBossKind === 'boss_purrdition' ||
-        c.companionBossKind === 'boss_nyx_void' ||
-        c.companionBossKind === 'boss_vault_king')
-        ? c.companionBossKind
+      typeof c.companionBossKind === 'string' && validBossKinds.has(c.companionBossKind)
+        ? (c.companionBossKind as BountyBossKind)
+        : undefined;
+    const bossRushKinds =
+      variant === 'boss_rush' && Array.isArray(c.bossRushKinds)
+        ? c.bossRushKinds.filter(
+            (k): k is BountyBossKind => typeof k === 'string' && validBossKinds.has(k)
+          )
         : undefined;
     seenStages.add(c.stageId);
     out.push({
@@ -475,6 +676,12 @@ export function sanitizeBountyContracts(
       variant,
       mutatorId,
       companionBossKind,
+      bossRushKinds:
+        bossRushKinds && bossRushKinds.length >= 3
+          ? bossRushKinds.slice(0, 3)
+          : variant === 'boss_rush'
+            ? pickBossRushLineup(getPrimaryBossKindForStage(c.stageId))
+            : undefined,
       createdAt: typeof c.createdAt === 'number' ? c.createdAt : Date.now(),
       source:
         c.source === 'bazaar_purchase' || c.source === 'dev'

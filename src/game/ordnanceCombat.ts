@@ -10,6 +10,7 @@ import {
   findNearestEnemy,
   GRID_COLS,
   GRID_ROWS,
+  hasActiveBountyMutator,
   MAX_ACTIVE_MINES,
   MAX_BOLA_TETHERS,
   MAX_FIRE_ZONES,
@@ -359,7 +360,9 @@ function dealEnemyDamage(
   const staggerMult =
     (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
   const mawBossMult =
-    enemy.kind === 'boss_maw_leviathan' ? (world.castPlan?.mawBossDamageMult ?? 1) : 1;
+    enemy.kind === 'boss_maw_leviathan' || enemy.sunkenApex
+      ? (world.castPlan?.mawBossDamageMult ?? 1)
+      : 1;
   const isBossOrMini = isActBossKind(enemy.kind) || Boolean(enemy.isMiniboss);
   const imprintBossMult = isBossOrMini ? (world.defenseProfile.imprintBossDamageMult || 1) : 1;
   const refractorActive =
@@ -376,19 +379,26 @@ function dealEnemyDamage(
     world.player.esDelayTimer <= 0
       ? 1.12
       : 1;
+  const overdriveMult = hasActiveBountyMutator(world, 'overdrive_airspace') ? 1.25 : 1;
+  const empOverchargeMult = world.empOverchargeTimer > 0 ? 1.2 : 1;
   const combinedMult =
     staggerMult *
     mawBossMult *
     imprintBossMult *
     refractorMult *
     aetherArcMult *
-    spawnWardMult;
+    spawnWardMult *
+    overdriveMult *
+    empOverchargeMult;
   const scaledDmg =
     combinedMult !== 1 ? Math.max(1, Math.round(dmg * combinedMult)) : dmg;
 
-  // Guard Nyx phase-transition HP thresholds (67% and 34%) so burst builds trigger both setpieces cleanly
+  // Guard Nyx phase-transition HP thresholds (67% and 34%) so burst builds trigger both setpieces cleanly,
+  // and prevent pre-finale Stalker ambushes from dying before their finale showdown.
   let hpFloor = 0;
-  if (enemy.kind === 'boss_nyx_void') {
+  if (enemy.isStalker) {
+    hpFloor = Math.max(1, Math.floor(enemy.maxHp * 0.25));
+  } else if (enemy.kind === 'boss_nyx_void') {
     const done = enemy.phaseSetpieceDone ?? 0;
     if (done < 2 && enemy.phase < 2) {
       hpFloor = Math.max(1, Math.floor(enemy.maxHp * 0.665));
@@ -1269,7 +1279,8 @@ export function emitCastNode(
     slot.damage = dmg;
     slot.baseDamage = dmg;
     slot.pierce = node.pierce;
-    slot.bounces = node.bounces;
+    slot.bounces =
+      node.bounces + (hasActiveBountyMutator(world, 'ricochet_walls') ? 1 : 0);
     slot.bounceStacks = 0;
     slot.homing = node.homing;
     slot.homingMaxTurnRad = node.homingMaxTurnRad;
@@ -3328,31 +3339,32 @@ export function updatePlayerBullets(
     // Arena wall bounce, outbound Gyro-Glaive wall-apex reversal, or cull (skip while orbiting Barnaby)
     let bounced = false;
     let wallTriggeredApex = false;
+    const ab = world.arenaBounds;
     if (!isOrbiting) {
-      if (b.x < 4 || b.x > WORLD_W - 4) {
+      if (b.x < ab.minX + 4 || b.x > ab.maxX - 4) {
         if (b.bounces > 0) {
           b.bounces -= 1;
           b.vx = -b.vx;
-          b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
+          b.x = Math.max(ab.minX + 5, Math.min(ab.maxX - 5, b.x));
           b.angle = Math.atan2(b.vy, b.vx);
           bounced = true;
         } else if (b.returnApexSec > 0 && !b.hasReversed) {
-          b.x = Math.max(5, Math.min(WORLD_W - 5, b.x));
+          b.x = Math.max(ab.minX + 5, Math.min(ab.maxX - 5, b.x));
           wallTriggeredApex = true;
         } else {
           releasePlayerBullet(world, b);
           continue;
         }
       }
-      if (b.y < 4 || b.y > WORLD_H - 4) {
+      if (b.y < ab.minY + 4 || b.y > ab.maxY - 4) {
         if (b.bounces > 0) {
           b.bounces -= 1;
           b.vy = -b.vy;
-          b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
+          b.y = Math.max(ab.minY + 5, Math.min(ab.maxY - 5, b.y));
           b.angle = Math.atan2(b.vy, b.vx);
           bounced = true;
         } else if (b.returnApexSec > 0 && !b.hasReversed) {
-          b.y = Math.max(5, Math.min(WORLD_H - 5, b.y));
+          b.y = Math.max(ab.minY + 5, Math.min(ab.maxY - 5, b.y));
           wallTriggeredApex = true;
         } else {
           releasePlayerBullet(world, b);
@@ -3808,8 +3820,9 @@ export function updateFireZonesAndStatus(
         const dist = Math.sqrt(d2);
         const pullFactor = 0.45 + 0.55 * Math.min(1, dist / vz.radius);
         const step = Math.min(dist - 12, vz.pullSpeed * pullFactor * dt);
-        e.x = Math.max(28, Math.min(WORLD_W - 28, e.x + (dx / dist) * step));
-        e.y = Math.max(28, Math.min(WORLD_H - 28, e.y + (dy / dist) * step));
+        const abV = world.arenaBounds;
+        e.x = Math.max(abV.minX + 28, Math.min(abV.maxX - 28, e.x + (dx / dist) * step));
+        e.y = Math.max(abV.minY + 28, Math.min(abV.maxY - 28, e.y + (dy / dist) * step));
       }
     }
   }
