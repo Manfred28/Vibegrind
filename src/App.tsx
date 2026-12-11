@@ -225,6 +225,7 @@ export default function App() {
     experimentalMythics: saved.experimentalMythics,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
+    openSlots: loadout.openSlots,
     defenseProfile: loadout.defenseProfile,
     ownedRelicIds: loadout.ownedRelicIds,
     selectedStageId: loadout.selectedStageId,

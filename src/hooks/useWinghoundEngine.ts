@@ -19,6 +19,7 @@ import {
   getStageConfig,
   StageConfig,
 } from '../game/campaign';
+import { compileCastPlan } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
@@ -53,6 +54,7 @@ import {
   GamePhase,
   HudSnapshot,
   MawProgressState,
+  ModuleItem,
   PickupToast,
   Rarity,
   RelicId,
@@ -128,6 +130,7 @@ export interface UseWinghoundEngineParams {
   experimentalMythics: boolean;
   castPlan: CastPlan;
   equippedWeapon: WeaponItem;
+  openSlots: Record<number, ModuleItem | null>;
   defenseProfile: CompiledDefenseProfile;
   ownedRelicIds: RelicId[];
   selectedStageId: string;
@@ -218,6 +221,7 @@ export function useWinghoundEngine({
   experimentalMythics,
   castPlan,
   equippedWeapon,
+  openSlots,
   defenseProfile,
   ownedRelicIds,
   selectedStageId,
@@ -388,11 +392,22 @@ export function useWinghoundEngine({
     engineRef.current?.setAutoAimEnabled(autoAimEnabled);
   }, [autoAimEnabled]);
 
-  // Sync recompiled CastPlan immediately into the isolated 60fps engine
+  // Sync recompiled CastPlan immediately into the isolated 60fps engine (anchored to active stage/bounty level)
   useEffect(() => {
     if (isSandboxRunRef.current && hasSandboxOverrideRef.current) return;
-    engineRef.current?.setCastPlan(castPlan);
-  }, [castPlan]);
+    const activeAreaLv = Math.max(
+      activeStage.areaLevel,
+      activeBountyRunRef.current?.scaling.frontierLevel ?? 0
+    );
+    const anchoredPlan = compileCastPlan(
+      equippedWeapon,
+      openSlots,
+      compiledMawBonusesRef.current,
+      defenseProfile,
+      activeAreaLv
+    );
+    engineRef.current?.setCastPlan(anchoredPlan);
+  }, [activeStage.areaLevel, castPlan, defenseProfile, equippedWeapon, openSlots]);
 
   // Sync recompiled DefenseProfile immediately into the isolated 60fps engine
   useEffect(() => {
@@ -1040,10 +1055,23 @@ export function useWinghoundEngine({
             };
           })()
         : undefined;
+      const launchAreaLevel = Math.max(
+        stage.areaLevel,
+        activeBountyOption?.scaling.frontierLevel ?? 0
+      );
+      const launchCastPlan =
+        options?.overrideLoadout?.castPlan ??
+        compileCastPlan(
+          equippedWeapon,
+          openSlots,
+          compiledMawBonusesRef.current,
+          effectiveDefenseProfile,
+          launchAreaLevel
+        );
       setPhase('PLAYING');
       engineRef.current?.startStage(
         stage,
-        effectiveCastPlan,
+        launchCastPlan,
         effectiveDefenseProfile,
         effectiveOwnedRelics,
         {
@@ -1133,9 +1161,11 @@ export function useWinghoundEngine({
       castPlan,
       clearStageLootLog,
       defenseProfile,
+      equippedWeapon,
       getBuildTierForFrontier,
       highestUnlockedDarkDepth,
       markCampaignActive,
+      openSlots,
       ownedRelicIds,
     ]
   );
@@ -1169,11 +1199,18 @@ export function useWinghoundEngine({
       setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
 
+      const mawCastPlan = compileCastPlan(
+        equippedWeapon,
+        openSlots,
+        bonuses,
+        defenseProfile,
+        stage.areaLevel
+      );
       setPhase('PLAYING');
       engineRef.current?.startMawRun(
         depth,
         taunt,
-        castPlan,
+        mawCastPlan,
         defenseProfile,
         ownedRelicIds,
         {
@@ -1199,7 +1236,9 @@ export function useWinghoundEngine({
       castPlan,
       clearStageLootLog,
       defenseProfile,
+      equippedWeapon,
       markCampaignActive,
+      openSlots,
       ownedRelicIds,
     ]
   );

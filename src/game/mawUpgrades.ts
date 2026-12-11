@@ -313,9 +313,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     requiredDepth: 10,
     baseCost: 320,
     costGrowth: 2.4,
-    shortTag: '+4 iLvl Grace',
-    description: '+4 iLvl Calibration Lag grace per rank (20 → 36 iLvl).',
-    formatRankEffect: (r) => `${20 + r * 4} iLvl Grace`,
+    shortTag: '+2 iLvl Grace',
+    description: '+2 iLvl Void-Decay grace per rank (5 → 13 iLvl).',
+    formatRankEffect: (r) => `${5 + r * 2} iLvl Grace`,
   },
 
   // ================= TRACK III: HUNT & SPOILS =================
@@ -715,7 +715,7 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
     overchargeBonusAdd: Number((r('overcharge_condenser') * 0.05).toFixed(2)),
     armorShredAdd: Number((r('ap_rifling') * 0.1).toFixed(3)),
     critChanceAdd: Number((r('ap_rifling') * 0.015).toFixed(4)),
-    calibrationGraceAdd: r('lag_dampener') * 4,
+    calibrationGraceAdd: r('lag_dampener') * 2,
     unlockedSpecialties,
     baronOddsMult: Number((1 + r('baron_radar') * 0.05).toFixed(3)),
     scripYieldMult: Number((1 + r('baron_radar') * 0.1).toFixed(3)),

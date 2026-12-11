@@ -341,14 +341,20 @@ export function HangarModal({
       inspectedWeapon,
       weaponLoadouts?.[inspectedWeapon.id]
     );
-    const previewPlan = compileCastPlan(inspectedWeapon, resolved.nextOpen);
+    const previewPlan = compileCastPlan(
+      inspectedWeapon,
+      resolved.nextOpen,
+      undefined,
+      undefined,
+      areaLevel
+    );
     return {
       weapon: inspectedWeapon,
       openSlots: resolved.nextOpen,
       castPlan: previewPlan,
       overflowCount: resolved.restoredFromMemory ? 0 : resolved.overflowCount,
     };
-  }, [cargo, equippedWeapon, inspectedWeapon, openSlots, weaponLoadouts]);
+  }, [areaLevel, cargo, equippedWeapon, inspectedWeapon, openSlots, weaponLoadouts]);
 
   const activeBenchWeapon = inspectionPreview
     ? inspectionPreview.weapon
@@ -636,7 +642,7 @@ export function HangarModal({
         targetSelector: '[data-tutorial-target="void-decay-slot"]',
         stepLabel: 'Endless Dark · Gear Maintenance',
         title: 'Void-Decay on Lagging Modules',
-        body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
+        body: 'In Endless Dark, support modules more than 5 item levels behind your weapon, projectile, or stage level suffer Void-Decay — tapering gently from 6–10 levels behind, then escalating steeply.',
         detailNote: isForgeVisible
           ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
           : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',

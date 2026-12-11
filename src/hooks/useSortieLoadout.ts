@@ -407,14 +407,25 @@ export function useSortieLoadout() {
     return compileDefenseProfile(defenseGrid, equippedRelics, compiledMawBonuses);
   }, [compiledMawBonuses, defenseGrid, equippedRelics]);
 
+  const selectedStageAreaLevel = useMemo(() => {
+    return getStageById(selectedStageId)?.areaLevel ?? 0;
+  }, [selectedStageId]);
+
   const castPlan = useMemo(() => {
     return compileCastPlan(
       equippedWeapon,
       openSlots,
       compiledMawBonuses,
-      defenseProfile
+      defenseProfile,
+      selectedStageAreaLevel
     );
-  }, [compiledMawBonuses, defenseProfile, equippedWeapon, openSlots]);
+  }, [
+    compiledMawBonuses,
+    defenseProfile,
+    equippedWeapon,
+    openSlots,
+    selectedStageAreaLevel,
+  ]);
 
   const ownedRelicIds = useMemo<RelicId[]>(() => {
     const ids = new Set<RelicId>();

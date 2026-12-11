@@ -186,13 +186,55 @@ export function getTriggerPowerScale(itemLevel: number, rarity: Rarity): number 
 }
 
 export const CALIBRATION_LAG_START_ILVL = ENDLESS_DARK_LEVEL_FLOOR; // 41 — Acts 1–4 completely exempt
-export const CALIBRATION_LAG_GRACE_ILVL = 20; // <=20 iLvl behind = 100% efficiency (protects +20 iLvl chase upgrades)
-export const CALIBRATION_LAG_PER_ILVL = 0.02; // -2% per iLvl beyond grace window
-export const CALIBRATION_LAG_FLOOR = 0.55; // soft floor (never disables mechanics)
+export const CALIBRATION_LAG_GRACE_ILVL = 5; // Stage Void-Decay: <=5 iLvl behind stage = 100% efficiency
+export const CALIBRATION_LAG_MILD_BAND_ILVL = 5; // 6–10 iLvl behind stage = gentle warning ramp (-2%/iLvl -> 90% at 10)
+export const CALIBRATION_LAG_MILD_PER_ILVL = 0.02; // -2% per iLvl in the mild band (6–10 behind)
+export const CALIBRATION_LAG_STEEP_PER_ILVL = 0.05; // -5% per iLvl beyond 10 behind
+export const CALIBRATION_LAG_FLOOR = 0.35; // soft floor (never disables mechanics, reached at 21+ iLvl behind stage)
+
+/** Weapon-to-module calibration lag keeps a 20 iLvl chase-upgrade grace so equipping a +10/+20 weapon never regresses DPS. */
+export const CALIBRATION_LAG_WEAPON_GRACE_ILVL = 20;
+export const CALIBRATION_LAG_PER_ILVL = 0.02;
+export const CALIBRATION_LAG_WEAPON_FLOOR = 0.55;
 
 /**
- * Computes Endless Dark "Outdated Module" Calibration Lag for a support module
- * (modifier, multicast, or trigger) slotted into a high-level Endless Dark cast block.
+ * Computes Endless Dark Stage-Anchored Void-Decay for a support module (modifier, multicast, or trigger)
+ * against the active Endless Dark+ Stage Area Level.
+ * Two-stage curve beyond grace:
+ *   - 0..grace (default 5 iLvl behind stage): 100% efficiency
+ *   - grace+1..grace+5 (default 6–10 iLvl behind stage): gentle -2%/iLvl (98% -> 90%)
+ *   - grace+6+ (default 11+ iLvl behind stage): escalating -5%/iLvl down to 35% floor
+ * Completely inactive in Campaign Acts 1–4 (`stageAreaLevel < 41`).
+ */
+export function computeStageVoidDecay(
+  moduleIlvl: number,
+  stageAreaLevel: number,
+  extraGraceIlvl = 0
+): { gapIlvl: number; efficiencyMult: number } {
+  const ref = Math.max(1, Math.floor(stageAreaLevel));
+  const mod = Math.max(1, Math.floor(moduleIlvl));
+  const grace = CALIBRATION_LAG_GRACE_ILVL + Math.max(0, Math.floor(extraGraceIlvl));
+  const gapIlvl = Math.max(0, ref - mod);
+  if (ref < CALIBRATION_LAG_START_ILVL || gapIlvl <= grace) {
+    return { gapIlvl, efficiencyMult: 1 };
+  }
+  const lagOver = gapIlvl - grace;
+  const mildLevels = Math.min(CALIBRATION_LAG_MILD_BAND_ILVL, lagOver);
+  const steepLevels = Math.max(0, lagOver - CALIBRATION_LAG_MILD_BAND_ILVL);
+  const totalDrop =
+    mildLevels * CALIBRATION_LAG_MILD_PER_ILVL +
+    steepLevels * CALIBRATION_LAG_STEEP_PER_ILVL;
+  const efficiencyMult = Math.max(
+    CALIBRATION_LAG_FLOOR,
+    Number((1 - totalDrop).toFixed(3))
+  );
+  return { gapIlvl, efficiencyMult };
+}
+
+/**
+ * Computes weapon/projectile-anchored Calibration Lag for a support module (modifier, multicast, or trigger).
+ * Uses a generous 20 iLvl grace window so equipping a higher-iLvl weapon/projectile drop never regresses DPS,
+ * while still preventing Act 1 iLvl 1 support exploits on high-iLvl Endless Dark weapons.
  * Completely inactive in Campaign Acts 1–4 (`referenceIlvl < 41`).
  */
 export function computeModuleCalibrationLag(
@@ -202,14 +244,14 @@ export function computeModuleCalibrationLag(
 ): { gapIlvl: number; efficiencyMult: number } {
   const ref = Math.max(1, Math.floor(referenceIlvl));
   const mod = Math.max(1, Math.floor(moduleIlvl));
-  const grace = CALIBRATION_LAG_GRACE_ILVL + Math.max(0, Math.floor(extraGraceIlvl));
+  const grace = CALIBRATION_LAG_WEAPON_GRACE_ILVL + Math.max(0, Math.floor(extraGraceIlvl));
   const gapIlvl = Math.max(0, ref - mod);
   if (ref < CALIBRATION_LAG_START_ILVL || gapIlvl <= grace) {
     return { gapIlvl, efficiencyMult: 1 };
   }
   const lagOver = gapIlvl - grace;
   const efficiencyMult = Math.max(
-    CALIBRATION_LAG_FLOOR,
+    CALIBRATION_LAG_WEAPON_FLOOR,
     Number((1 - lagOver * CALIBRATION_LAG_PER_ILVL).toFixed(3))
   );
   return { gapIlvl, efficiencyMult };
@@ -263,7 +305,8 @@ export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–90 (The Endless Dark): 1.52× per 10 levels (~+4.3%/Lv) — untouched.
+ *   - Lv 41–60 (Endless Dark D-1–D-20): 1.52× per 10 levels (~+4.3%/Lv) — smooth Act 4 handoff.
+ *   - Lv 61–90 (Deep Endless Dark D-21–D-50): 1.66× per 10 levels (~+5.2%/Lv) — keeps S+ rigs honest.
  *   - Lv 91–140 (The Eternal Light Crowns I–V): 1.44× per Crown (10 levels, ~+3.7%/Lv).
  */
 export function getEnemyHpScale(enemyLevel: number): number {
@@ -271,12 +314,17 @@ export function getEnemyHpScale(enemyLevel: number): number {
   if (lvl <= 40) {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
+  const base40 = Math.pow(2.32, 39 / LEVELS_PER_ACT);
+  if (lvl <= 60) {
+    return base40 * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
+  }
+  const base60 = base40 * Math.pow(1.52, 20 / LEVELS_PER_ACT);
   if (lvl <= 90) {
-    return Math.pow(2.32, 39 / LEVELS_PER_ACT) * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
+    return base60 * Math.pow(1.66, (lvl - 60) / LEVELS_PER_ACT);
   }
   return (
-    Math.pow(2.32, 39 / LEVELS_PER_ACT) *
-    Math.pow(1.52, 50 / LEVELS_PER_ACT) *
+    base60 *
+    Math.pow(1.66, 30 / LEVELS_PER_ACT) *
     Math.pow(1.44, (lvl - 90) / LEVELS_PER_ACT)
   );
 }

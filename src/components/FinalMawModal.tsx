@@ -28,6 +28,7 @@ import {
   MAW_VOID_INVERSION_DEPTH,
   validateMawUpgradePurchase,
 } from '../game/mawUpgrades';
+import { CALIBRATION_LAG_GRACE_ILVL } from '../game/progression';
 import {
   CompiledMawBonuses,
   MawProgressState,
@@ -567,7 +568,7 @@ export function FinalMawModal({
                     <div>
                       <span className="text-[#8DA2B8]">Calib. Grace: </span>
                       <strong className="text-purple-300">
-                        {20 + compiledBonuses.calibrationGraceAdd} iLvl
+                        {CALIBRATION_LAG_GRACE_ILVL + compiledBonuses.calibrationGraceAdd} iLvl
                       </strong>
                     </div>
                   </div>

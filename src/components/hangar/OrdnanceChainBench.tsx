@@ -230,7 +230,7 @@ export function OrdnanceChainBench({
               </span>
               <span className="text-[#DCE4F0] ml-1.5">
                 {showExtraDetails
-                  ? 'Support modules more than 20 iLvl behind your Endless Dark weapon/projectile lose bonus power and add minor volley drag.'
+                  ? 'Support modules more than 5 iLvl behind your Endless Dark weapon, projectile, or stage level lose power (slow ramp 6–10 behind, steeper beyond 10).'
                   : 'Outdated support modules lose power and slow your volley in the Endless Dark.'}
               </span>
             </div>
