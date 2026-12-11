@@ -202,6 +202,19 @@ export interface ModuleBonusStat {
   label: string;
 }
 
+export type MythicModuleAspectId =
+  | 'anvil_breaker'
+  | 'ripple_feed'
+  | 'skewer_lance'
+  | 'resonant_relay';
+
+export type MythicWeaponAspectId =
+  | 'twin_echo_breech'
+  | 'overbore_vent'
+  | 'apex_capacitor';
+
+export type MythicCubeAspectId = 'prism_conduit';
+
 export interface ModuleItem {
   id: string;
   archetypeId: string;
@@ -213,6 +226,9 @@ export interface ModuleItem {
   summary: string;
   locked?: boolean;
   isExperimental?: boolean;
+  mythicAspectId?: MythicModuleAspectId;
+  mythicAspectName?: string;
+  mythicAspectSummary?: string;
   affixLabel?: string;
   bonusStats?: ModuleBonusStat[];
   cooldownDelta: number; // seconds added/subtracted to block cast interval
@@ -330,6 +346,14 @@ export interface ModuleItem {
   castPattern?: MulticastPattern;
   wingtipSpanPx?: number; // lateral wingtip pylon offset from origin (Wingtip Pods)
   wingtipConvergeDeg?: number; // inward convergence angle per wingtip shot (Wingtip Pods)
+  // Mythic Ordnance Aspect parameters (unique per mythicAspectId in weapon chain)
+  fractureDuration?: number; // Anvil-Breaker Shot: duration of Fracture debuff
+  fractureBonusMult?: number; // Anvil-Breaker Shot: +dmg taken multiplier (non-stacking)
+  rippleStaggerSec?: number; // Ripple-Feed Twin: sequential fire stagger in seconds
+  pierceDamageRamp?: number; // Skewer Lance Tip: +dmg% per enemy pierced
+  pierceDamageRampMax?: number; // Skewer Lance Tip: cap on pierce damage ramp
+  resonantStatusBonusMult?: number; // Resonant Relay: bonus payload dmg vs Burning/Sundered/Broken/Fractured
+  resonantPayloadPierceAdd?: number; // Resonant Relay: bonus pierce granted to triggered payload
   // Trigger stats
   triggerEvent?: TriggerEvent;
   triggerDelay?: number; // seconds for onTimer / initial pulse interval
@@ -374,6 +398,10 @@ export interface WeaponItem {
   socketPunched?: boolean;
   /** Optional chassis slot offset relative to standard frames (e.g. -1 or -2 for compact heavy-stat frames). */
   slotOffset?: number;
+  /** Optional Mythic Legendary Weapon Chassis signature mechanic (very rare apex drop). */
+  mythicAspectId?: MythicWeaponAspectId;
+  mythicAspectName?: string;
+  mythicAspectSummary?: string;
   baseStats: WeaponBaseStats;
   /** Fixed innate modules riveted into specific slot indices (cannot be removed or moved). */
   lockedSlots: Record<number, ModuleItem>;
@@ -388,6 +416,7 @@ export interface TriggerBinding {
   pulseIntervalSec?: number;
   zonePulseIntervalSec?: number;
   maxPulses?: number;
+  resonantStatusBonusMult?: number;
   slotIndex: number;
   triggerName: string;
   payload: CastNode;
@@ -502,6 +531,14 @@ export interface CastNode {
   pattern: MulticastPattern;
   wingtipSpanPx: number;
   wingtipConvergeDeg: number;
+  // Resolved Mythic Ordnance Aspect parameters (0 when unused)
+  fractureDuration: number;
+  fractureBonusMult: number;
+  rippleStaggerSec: number;
+  pierceDamageRamp: number;
+  pierceDamageRampMax: number;
+  resonantStatusBonusMult: number;
+  mythicAspects?: MythicModuleAspectId[];
   slotIndices: number[];
   depth: number;
   castInterval: number; // resolved seconds to wait after firing this block (after weapon cadenceMult)
@@ -511,6 +548,7 @@ export interface CastNode {
 export interface CastPlan {
   weaponId: string;
   weaponName: string;
+  weaponMythicAspectId?: MythicWeaponAspectId;
   fireInterval: number; // effective average seconds per cast across all blocks (totalCycleDuration / blocks.length)
   cycleResetDelay: number; // end-of-weapon cycle reset pause applied when wrapping back to block 0
   totalCycleDuration: number; // sum(block.castInterval) + cycleResetDelay
@@ -525,6 +563,8 @@ export interface CastPlan {
   slotDepths: Record<number, number>; // slotIndex -> depth (0 primary, 1..3 trigger depth)
   slotBlockIndex: Record<number, number>;
   unusedSlots: Record<number, boolean>;
+  /** Slots whose Mythic Aspect was suppressed because an identical Mythic Aspect is already equipped earlier in the weapon. */
+  duplicateMythicSlots?: Record<number, boolean>;
   slotCalibrationLag: Record<number, SlotCalibrationLag>; // Endless Dark outdated support calibration drag
   slotModifierSaturation: Record<number, SlotModifierSaturation>; // Per-projectile 4th+ modifier saturation
   summaryLines: string[];
@@ -613,6 +653,10 @@ export interface PowerCubeItem {
   hullAdd: number;
   esRechargeRateMult: number; // additive bonus e.g. 0.08 => +8% ES recharge rate
   esRechargeDelayDelta: number; // negative seconds reduce delay
+  mythicAspectId?: MythicCubeAspectId;
+  mythicAspectName?: string;
+  mythicAspectSummary?: string;
+  prismAdjacentSynergyAmp?: number; // e.g. 0.30 => +30% synergy potency to orthogonally adjacent cubes
   locked?: boolean;
 }
 
@@ -746,6 +790,7 @@ export type MawUpgradeId =
   | 'warrant_cartography'
   | 'wardens_eye'
   | 'bounty_blueprint_dispatch'
+  | 'bounty_escalation'
   | 'drop_winch'
   | 'abyssal_harvester'
   | 'maw_taunt_resonance'
@@ -788,6 +833,10 @@ export interface CompiledMawBonuses {
   wardenLuckAdd: number;
   orbLuckMult: number;
   bountySpecializedChassisUnlocked: boolean;
+  bountyEscalationRank: number;
+  bountyIlvlBonus: number;
+  bountyRarityLuckAdd: number;
+  bountyEnemyLevelBonus: number;
   // Abyssal Descent & Eternal Light
   dropWinchRank: number;
   maxPurchasedStartDepth: number;
@@ -1064,6 +1113,7 @@ export interface SavedProgress {
   telemetryEnabled: boolean;
   radioChatterEnabled: boolean;
   experimentalOrdnance: boolean;
+  experimentalMythics: boolean;
   showExtraDetails: boolean;
   /** Unified player guidance switch gating farming/progression nudges and Hangar low wave-clear coaching. */
   playerGuidanceEnabled: boolean;

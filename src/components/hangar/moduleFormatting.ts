@@ -115,6 +115,11 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.bounceDamageRamp && mod.bounceDamageRamp > 0) {
       coreLines.push(`+${Math.round(mod.bounceDamageRamp * 100)}%/Bounce`);
     }
+    if (mod.fractureDuration && mod.fractureBonusMult) {
+      coreLines.push(
+        `Fracture ${mod.fractureDuration}s (+${Math.round(mod.fractureBonusMult * 100)}% Dmg Taken)`
+      );
+    }
     if (mod.pierceAdd && mod.pierceAdd > 0) {
       coreLines.push(`+${mod.pierceAdd} Pierce`);
     }
@@ -126,7 +131,9 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.damageMult !== undefined) {
       coreLines.push(`${mod.damageMult.toFixed(2)}× Shot Dmg`);
     }
-    if (mod.castPattern === 'ring') {
+    if (mod.rippleStaggerSec && mod.rippleStaggerSec > 0) {
+      coreLines.push(`Staggered Twin (${mod.rippleStaggerSec}s · Straight)`);
+    } else if (mod.castPattern === 'ring') {
       coreLines.push('360° Ring');
     } else if (mod.castPattern === 'wingtip') {
       coreLines.push(`Wingtip Pods (±${mod.wingtipSpanPx ?? 34}px)`);
@@ -149,6 +156,11 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push('On Crit');
     } else if (mod.triggerEvent === 'onExpire') {
       coreLines.push('On Fade');
+    }
+    if (mod.resonantStatusBonusMult && mod.resonantStatusBonusMult > 0) {
+      coreLines.push(
+        `+${mod.resonantPayloadPierceAdd ?? 1} Pierce · +${Math.round(mod.resonantStatusBonusMult * 100)}% vs Primed`
+      );
     }
   } else {
     // Modifier: show signature mechanics and native/base stats cleanly in coreLines
@@ -235,6 +247,11 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
         `Fork ×${mod.forkCount} (${Math.round((mod.forkDamageMult ?? 0.55) * 100)}%)`
       );
     }
+    if (mod.pierceDamageRamp && mod.pierceDamageRamp > 0) {
+      coreLines.push(
+        `+${Math.round(mod.pierceDamageRamp * 100)}%/Pierce (Cap +${Math.round((mod.pierceDamageRampMax ?? 0.42) * 100)}%)`
+      );
+    }
     if (basePierce > 0) coreLines.push(`+${Math.round(basePierce)} Pierce`);
     if (mod.bounceAdd) coreLines.push(`+${mod.bounceAdd} Bounce`);
     if (mod.burningBonusMult && mod.burningBonusMult > 0) {
@@ -274,6 +291,10 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     } else if (baseCooldown > 0.015) {
       coreLines.push(`+${Math.round(baseCooldown * 1000)}ms Cycle`);
     }
+  }
+
+  if (mod.mythicAspectId) {
+    coreLines.push('Unique · Limit 1');
   }
 
   const bonusLines: string[] = [];

@@ -125,6 +125,9 @@ interface CampaignMapProps {
   experimentalOrdnance: boolean;
   onToggleExperimentalOrdnance: () => void;
   onDevGrantExperimentalKit: () => void;
+  experimentalMythics: boolean;
+  onToggleExperimentalMythics: () => void;
+  onDevGrantMythicKit: () => void;
   onResetTutorials?: () => void;
   showBountyTutorial?: boolean;
   onDismissBountyTutorial?: () => void;
@@ -207,6 +210,9 @@ export function CampaignMap({
   experimentalOrdnance,
   onToggleExperimentalOrdnance,
   onDevGrantExperimentalKit,
+  experimentalMythics,
+  onToggleExperimentalMythics,
+  onDevGrantMythicKit,
   onResetTutorials,
   showBountyTutorial = false,
   onDismissBountyTutorial,
@@ -904,6 +910,9 @@ export function CampaignMap({
           experimentalOrdnance={experimentalOrdnance}
           onToggleExperimentalOrdnance={onToggleExperimentalOrdnance}
           onDevGrantExperimentalKit={onDevGrantExperimentalKit}
+          experimentalMythics={experimentalMythics}
+          onToggleExperimentalMythics={onToggleExperimentalMythics}
+          onDevGrantMythicKit={onDevGrantMythicKit}
           playtestRecordCount={playtestRecordCount}
           uploadedSessionCount={uploadedSessionCount}
           lastUploadError={lastUploadError}

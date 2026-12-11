@@ -2,6 +2,7 @@ import { soundEngine } from '../audio';
 import { rollSpecializedWeaponDrop, rollWeaponDrop } from '../catalog';
 import { CRAFT_ORB_META, rollRandomCraftOrb } from '../craftOrbs';
 import { getScaledEnemyAttack } from '../defenseCompiler';
+import { spawnMythicChaseLoot } from '../engine/lootSystem';
 import {
   clearEnemyBulletsNear,
   ENEMY_BULLET_RADII,
@@ -452,6 +453,32 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
           'mythic',
           0.35
         );
+      }
+    }
+
+    // 5. Experimental Mythic Chase Drops (strictly gated on experimentalMythics && deep Maw M-20+/M-25+)
+    if (world.experimentalMythics && depth >= 20) {
+      const mythicModChance = Math.min(0.09, 0.04 + Math.floor((depth - 20) / 5) * 0.015);
+      if (Math.random() < mythicModChance) {
+        spawnMythicChaseLoot(
+          world,
+          Math.max(110, Math.min(WORLD_W - 110, e.x - 42)),
+          Math.max(100, Math.min(WORLD_H - 165, e.y - 12)),
+          'module',
+          areaLevel
+        );
+      }
+      if (depth >= 25) {
+        const mythicWeaponChance = Math.min(0.05, 0.025 + Math.floor((depth - 25) / 5) * 0.008);
+        if (Math.random() < mythicWeaponChance) {
+          spawnMythicChaseLoot(
+            world,
+            Math.max(110, Math.min(WORLD_W - 110, e.x + 42)),
+            Math.max(100, Math.min(WORLD_H - 165, e.y - 12)),
+            'weapon',
+            areaLevel
+          );
+        }
       }
     }
 

@@ -9,10 +9,14 @@ import {
 } from '../src/game/balanceAnalyzer';
 import {
   ALL_BOUNTY_MUTATOR_IDS,
+  BOUNTY_ESCALATED_MAX_ENEMY_LEVEL,
+  BOUNTY_ESCALATED_MAX_ILVL_CAP,
   BOUNTY_MAX_ENEMY_LEVEL,
   BOUNTY_MAX_ILVL_CAP,
   BOUNTY_MUTATORS,
   computeBountyScaling,
+  getBountyClearOrbChance,
+  getBountyCombatOrbDropChance,
   sanitizeBountyContracts,
 } from '../src/game/bounties';
 import {
@@ -23,8 +27,12 @@ import {
 } from '../src/game/bazaar';
 import {
   ALL_MODULE_ARCHETYPES,
+  ALL_MYTHIC_MODULE_ASPECT_IDS,
+  ALL_MYTHIC_WEAPON_ASPECT_IDS,
   ALL_WEAPON_ARCHETYPES,
   createModuleItem,
+  createMythicModuleItem,
+  createMythicWeaponItem,
   createWeaponItem,
   EXPERIMENTAL_MODULE_ARCHETYPES,
   getLockedSlotIlvlBonus,
@@ -41,6 +49,9 @@ import {
 } from '../src/game/catalog';
 import {
   applyAddSocketToWeapon,
+  applyRerollOrbToModule,
+  validateOrbOnModule,
+  validateOrbOnPowerCube,
   validateOrbOnWeapon,
 } from '../src/game/craftOrbs';
 import {
@@ -86,22 +97,26 @@ import {
   BOSS_RELIC_DROP_CHANCE,
   createEmptyDefenseState,
   createPowerCubeItem,
+  createPrismConduitCube,
   createRelicItem,
   etchRelicImprints,
   getNextRelicAwakeningCost,
   getRelicImprintSlotCount,
   getRelicSalvageSeals,
+  PRISM_CONDUIT_SYNERGY_AMP,
   RELIC_IMPRINT_LOCKED_REROLL_COST,
   RELIC_IMPRINT_REROLL_COST,
   RELIC_SLOT_COUNT,
   rollPowerCubeDrop,
 } from '../src/game/defenseCatalog';
 import {
+  createDefaultEternalLightProgress,
   ETERNAL_LIGHT_CROWNS,
   ETERNAL_LIGHT_MAX_STAGE,
   getEternalLightAreaLevel,
   getEternalLightCrownMeta,
   getEternalLightStageSealReward,
+  isEternalLightUnlocked,
 } from '../src/game/eternalLight';
 import { evaluateBuildClearGuidance } from '../src/game/farmingAdvisor';
 import {
@@ -133,6 +148,7 @@ import {
   getStageDropDiminishingMult,
   getWaveDropDensityScale,
   getWaveDropDiminishingMult,
+  SOURCE_RARITY_WEIGHTS,
   RARITY_ORDER,
   rollEnemyArmor,
   rollRarityForSource,
@@ -3902,6 +3918,211 @@ function runInvariantAssertions(
       name: 'Experimental Ordnance Pacing (Acts 1–5: 2→6→10→13→16), Wingtip Pods & Retro-Link Coupler',
       passed: ok,
       detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
+    });
+  }
+
+  // Assertion 55: Experimental Mythic Chase Drops (4 Unique-Per-Mythic Modules, Zero-Base Prism Conduit Cube,
+  // 3 No-Drawback Mythic Weapons), Craft Orb Protections, Maw Bounty Escalation (No Orb Boost), & Zero-Currency Eternal Light Unlock
+  {
+    const anvil = createMythicModuleItem('anvil_breaker', 120);
+    const ripple = createMythicModuleItem('ripple_feed', 120);
+    const skewer = createMythicModuleItem('skewer_lance', 120);
+    const resonant = createMythicModuleItem('resonant_relay', 120);
+
+    const wpn5 = makeOpenWeapon('clockwork_rotary', 'warden', 5, 120);
+    // Unique-Per-Mythic: 2 copies of Ripple-Feed flags slot 1 duplicate; 2 distinct Mythics have 0 duplicates
+    const dupPlan = compileCastPlan(wpn5, {
+      0: ripple,
+      1: createMythicModuleItem('ripple_feed', 120),
+      2: anvil,
+    });
+    const distinctPlan = compileCastPlan(wpn5, {
+      0: ripple,
+      1: skewer,
+      2: anvil,
+      3: resonant,
+      4: createModuleItem('arc_spark', 'warden', false, 120),
+    });
+    const mythicModsOk =
+      ALL_MYTHIC_MODULE_ASPECT_IDS.length === 4 &&
+      anvil.rarity === 'mythic' &&
+      (anvil.fractureBonusMult ?? 0) >= 0.12 &&
+      (anvil.fractureDuration ?? 0) === 1.5 &&
+      ripple.rarity === 'mythic' &&
+      (ripple.rippleStaggerSec ?? 0) === 0.07 &&
+      (ripple.damageMult ?? 0) >= 0.84 &&
+      !ripple.homingAdd &&
+      skewer.rarity === 'mythic' &&
+      (skewer.pierceDamageRamp ?? 0) >= 0.14 &&
+      resonant.rarity === 'mythic' &&
+      (resonant.resonantStatusBonusMult ?? 0) >= 0.22 &&
+      Boolean(dupPlan.duplicateMythicSlots?.[1]) &&
+      Object.keys(distinctPlan.duplicateMythicSlots ?? {}).length === 0;
+
+    // Prism Conduit Cube: 0 base stats, wildcard all-4 without breaking featherweight_edge, +30% adj synergy, Limit 1, <100% PoE caps
+    const prism = createPrismConduitCube(120);
+    const prism2 = createPrismConduitCube(120);
+    const gridWithPrism: DefenseGridState = {
+      rows: 3,
+      cols: 3,
+      cells: [
+        createPowerCubeItem('evasion', 'warden', { synergyId: 'featherweight_edge', itemLevel: 120 }),
+        prism,
+        createPowerCubeItem('armor', 'warden', { synergyId: 'riveted_seam', itemLevel: 120 }),
+        null,
+        createPowerCubeItem('shield', 'warden', { synergyId: 'capacitor_link', itemLevel: 120 }),
+        null,
+        null,
+        null,
+        null,
+      ],
+    };
+    const gridWithoutPrism: DefenseGridState = {
+      rows: 3,
+      cols: 3,
+      cells: [
+        gridWithPrism.cells[0],
+        null,
+        gridWithPrism.cells[2],
+        null,
+        gridWithPrism.cells[4],
+        null,
+        null,
+        null,
+        null,
+      ],
+    };
+    const gridTwoPrisms: DefenseGridState = {
+      ...gridWithPrism,
+      cells: gridWithPrism.cells.map((c, idx) => (idx === 7 ? prism2 : c)),
+    };
+    const profWithPrism = compileDefenseProfile(gridWithPrism, []);
+    const profNoPrism = compileDefenseProfile(gridWithoutPrism, []);
+    const profTwoPrisms = compileDefenseProfile(gridTwoPrisms, []);
+    // Maxed 4x4 cap safety check with Prism Conduit + R5 Relic
+    const capGridArm = makeDefenseGrid(
+      4,
+      4,
+      Array.from({ length: 16 }, () => ({ type: 'armor' as const, synergyId: 'riveted_seam' as const })),
+      'mythic',
+      140
+    );
+    capGridArm.cells[5] = createPrismConduitCube(140);
+    const capProfArm = compileDefenseProfile(capGridArm, [createRelicItem('ironclad_bulwark', { rank: 5 })]);
+    const capMetArm = evaluateDefenseMetrics(capProfArm, 140);
+    const capGridEva = makeDefenseGrid(
+      4,
+      4,
+      Array.from({ length: 16 }, () => ({ type: 'evasion' as const, synergyId: 'wingtip_slipstream' as const })),
+      'mythic',
+      140
+    );
+    capGridEva.cells[5] = createPrismConduitCube(140);
+    const capProfEva = compileDefenseProfile(capGridEva, [createRelicItem('ghostwing_gyro', { rank: 5 })]);
+    const capMetEva = evaluateDefenseMetrics(capProfEva, 140);
+
+    const prismOk =
+      PRISM_CONDUIT_SYNERGY_AMP === 0.3 &&
+      prism.primaryValue === 0 &&
+      prism.armorAdd === 0 &&
+      prism.evasionAdd === 0 &&
+      prism.shieldAdd === 0 &&
+      prism.hullAdd === 0 &&
+      prism.rarity === 'mythic' &&
+      profWithPrism.cellSynergies[0]?.active === true && // featherweight_edge NOT broken by Prism Conduit!
+      profWithPrism.cellSynergies[2]?.active === true && // riveted_seam ignited by Prism wildcard!
+      profWithPrism.cellSynergies[4]?.active === true && // capacitor_link ignited by Prism wildcard!
+      profWithPrism.cellMultipliers[2] > profNoPrism.cellMultipliers[2] &&
+      profTwoPrisms.armor === profWithPrism.armor && // Limit 1 suppresses 2nd Prism Conduit!
+      capMetArm.swarmArmorMitPct <= 90 &&
+      capMetEva.swarmEvadePct <= 85;
+
+    // 3 No-Drawback Mythic Weapon Chassis: strictly beat identical Warden chassis of same slots/iLvl
+    const baseSlots = buildOpenSlots(
+      ['twin_barrel', 'heavy_brass', 'deadeye_lens', 'rivet_bolt', 'on_hit_trigger', 'arc_spark'],
+      'warden',
+      120
+    );
+    const mythicWpnBetter = ALL_MYTHIC_WEAPON_ASPECT_IDS.every((aspectId) => {
+      const mw = createMythicWeaponItem(aspectId, 120);
+      const cleanMw: WeaponItem = { ...mw, totalSlots: 6, lockedSlots: {} };
+      const wardenSameArch = makeOpenWeapon(mw.archetypeId, 'warden', 6, 120);
+      const baseEv = evaluateCastPlan(compileCastPlan(wardenSameArch, baseSlots), wardenSameArch, 120);
+      const ev = evaluateCastPlan(compileCastPlan(cleanMw, baseSlots), cleanMw, 120);
+      return mw.rarity === 'mythic' && mw.mythicAspectId === aspectId && ev.singleTargetDps > baseEv.singleTargetDps;
+    });
+
+    // Craft Orb Protections & Zero Natural Mythic Leakage
+    const orbUpgradeMythicBlocked = !validateOrbOnModule('upgrade_mod', anvil).valid;
+    const rerolledMythic = applyRerollOrbToModule(anvil);
+    const orbRerollPreservesMythic =
+      rerolledMythic.rarity === 'mythic' && rerolledMythic.mythicAspectId === 'anvil_breaker';
+    const orbPrismBlocked =
+      !validateOrbOnPowerCube('upgrade_mod', prism).valid &&
+      !validateOrbOnPowerCube('reroll_mod', prism).valid &&
+      !validateOrbOnPowerCube('tune_cube_synergy', prism).valid;
+    const zeroNaturalMythicOk = Object.values(SOURCE_RARITY_WEIGHTS).every((w) => w.mythic === 0);
+
+    // Maw Bounty Escalation (bounty_escalation): depth M-5..M-50, boosts iLvl (96->140) & item rarity (+4%/rank), NEVER orbs
+    const mawR0 = createInitialMawProgress();
+    const mawR10 = {
+      ...mawR0,
+      bestClearedDepth: 50,
+      eternalLightBreached: true,
+      upgrades: { bounty_escalation: 10 },
+    };
+    const bonR0 = compileMawUpgrades(mawR0);
+    const bonR10 = compileMawUpgrades(mawR10);
+    const scBase = computeBountyScaling(50, 'S', undefined, 'S');
+    const scR0 = computeBountyScaling(50, 'S', undefined, 'S', bonR0);
+    const scR10 = computeBountyScaling(50, 'S', undefined, 'S', bonR10);
+    const orbClearSame =
+      getBountyClearOrbChance('double_boss', bonR10) ===
+      getBountyClearOrbChance('double_boss', bonR0);
+    const orbCombatSame =
+      getBountyCombatOrbDropChance('boss', 'double_boss', bonR10) ===
+      getBountyCombatOrbDropChance('boss', 'double_boss', bonR0);
+    const bountyEscOk =
+      getMawUpgradeRequiredDepthForNextRank('bounty_escalation', 0) === 5 &&
+      getMawUpgradeRequiredDepthForNextRank('bounty_escalation', 9) === 50 &&
+      getMawUpgradeNextCost('bounty_escalation', 0) === 160 &&
+      getMawUpgradeNextCost('bounty_escalation', 5) > getMawUpgradeNextCost('bounty_escalation', 0) * 30 &&
+      scR0.lootMaxIlvl === scBase.lootMaxIlvl &&
+      scR0.lootMaxIlvl <= BOUNTY_MAX_ILVL_CAP &&
+      scR10.lootMaxIlvl === BOUNTY_ESCALATED_MAX_ILVL_CAP &&
+      scR10.enemyLevel > scR0.enemyLevel &&
+      scR10.enemyLevel <= BOUNTY_ESCALATED_MAX_ENEMY_LEVEL &&
+      scR10.wardenChanceBoost > scR0.wardenChanceBoost + 0.35 &&
+      orbClearSame &&
+      orbCombatSame;
+
+    // Zero Currency Gate on Eternal Light: clearing Maw M-10 unlocks Eternal Light directly with 0 Shards spent on Celestial Compass
+    const mawM10NoCompass = {
+      ...createInitialMawProgress(),
+      bestClearedDepth: 10,
+      eternalLightBreached: true,
+      upgrades: {},
+    };
+    const bonM10NoCompass = compileMawUpgrades(mawM10NoCompass);
+    const zeroCurrencyGateOk =
+      bonM10NoCompass.eternalLightGateReady === true &&
+      isEternalLightUnlocked(bonM10NoCompass, createDefaultEternalLightProgress()) === true;
+
+    const ok =
+      mythicModsOk &&
+      prismOk &&
+      mythicWpnBetter &&
+      orbUpgradeMythicBlocked &&
+      orbRerollPreservesMythic &&
+      orbPrismBlocked &&
+      zeroNaturalMythicOk &&
+      bountyEscOk &&
+      zeroCurrencyGateOk;
+
+    results.push({
+      name: 'Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates',
+      passed: ok,
+      detail: `Mods4=${mythicModsOk} · Prism(0base/+30%Adj/Limit1/ARM=${capMetArm.swarmArmorMitPct}%/EVA=${capMetEva.swarmEvadePct}%) · Weapons3=${mythicWpnBetter} · Orbs=${orbUpgradeMythicBlocked && orbRerollPreservesMythic && orbPrismBlocked} · BountyEsc(iLvl ${scR0.lootMaxIlvl}→${scR10.lootMaxIlvl}, Warden +${Math.round(scR0.wardenChanceBoost * 100)}%→+${Math.round(scR10.wardenChanceBoost * 100)}%) · FreeEternalLight=${zeroCurrencyGateOk}`,
     });
   }
 

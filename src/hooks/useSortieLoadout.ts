@@ -15,7 +15,11 @@ import {
   StageConfig,
 } from '../game/campaign';
 import {
+  ALL_MYTHIC_MODULE_ASPECT_IDS,
+  ALL_MYTHIC_WEAPON_ASPECT_IDS,
   createModuleItem,
+  createMythicModuleItem,
+  createMythicWeaponItem,
   createStarterKit,
   EXPERIMENTAL_MODULE_ARCHETYPES,
 } from '../game/catalog';
@@ -24,6 +28,7 @@ import {
   ALL_RELIC_IDS,
   awakenRelicItem,
   createEmptyDefenseState,
+  createPrismConduitCube,
   createRelicItem,
   etchRelicImprints,
   getNextRelicAwakeningCost,
@@ -1201,19 +1206,46 @@ export function useSortieLoadout() {
       const incoming = cargo.find((m) => m.id === moduleId);
       if (!incoming) return;
 
+      // Unique-Per-Mythic: cannot stack two copies of the same Mythic module on one weapon.
+      let displacedDuplicateOpenIdx: number | null = null;
+      let displacedDuplicateMod: ModuleItem | null = null;
+      if (incoming.mythicAspectId) {
+        for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
+          if (i === slotIndex) continue;
+          const lockedMod = equippedWeapon.lockedSlots[i];
+          if (lockedMod?.mythicAspectId === incoming.mythicAspectId) {
+            // Same Mythic already riveted into a locked slot — cannot slot a duplicate
+            return;
+          }
+          const openMod = openSlots[i];
+          if (openMod?.mythicAspectId === incoming.mythicAspectId) {
+            displacedDuplicateOpenIdx = i;
+            displacedDuplicateMod = openMod;
+          }
+        }
+      }
+
       const displaced = openSlots[slotIndex] ?? null;
 
-      setOpenSlots((prev) => ({
-        ...prev,
-        [slotIndex]: incoming,
-      }));
+      setOpenSlots((prev) => {
+        const next = { ...prev, [slotIndex]: incoming };
+        if (displacedDuplicateOpenIdx !== null) {
+          next[displacedDuplicateOpenIdx] = null;
+        }
+        return next;
+      });
       setCargo((prev) => {
         const withoutIncoming = prev.filter((m) => m.id !== moduleId);
-        return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
+        const returned: ModuleItem[] = [];
+        if (displaced) returned.push(displaced);
+        if (displacedDuplicateMod && displacedDuplicateMod.id !== displaced?.id) {
+          returned.push(displacedDuplicateMod);
+        }
+        return returned.length > 0 ? [...returned, ...withoutIncoming] : withoutIncoming;
       });
       setHasSavedCampaign(true);
     },
-    [cargo, equippedWeapon.lockedSlots, openSlots]
+    [cargo, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
   );
 
   const swapSlots = useCallback(
@@ -1469,15 +1501,35 @@ export function useSortieLoadout() {
       const incoming = cubeCargo.find((c) => c.id === cubeId);
       if (!incoming) return;
 
+      // Limit 1 active Prism Conduit in Defense Bay: relocating replaces any existing Prism Conduit cleanly
+      let displacedDuplicateIdx = -1;
+      let displacedDuplicateCube: PowerCubeItem | null = null;
+      if (incoming.mythicAspectId === 'prism_conduit') {
+        displacedDuplicateIdx = defenseGrid.cells.findIndex(
+          (c, idx) => idx !== cellIndex && c?.mythicAspectId === 'prism_conduit'
+        );
+        if (displacedDuplicateIdx !== -1) {
+          displacedDuplicateCube = defenseGrid.cells[displacedDuplicateIdx];
+        }
+      }
+
       const displaced = defenseGrid.cells[cellIndex];
       setDefenseGrid((prev) => {
         const nextCells = prev.cells.slice();
+        if (displacedDuplicateIdx !== -1) {
+          nextCells[displacedDuplicateIdx] = null;
+        }
         nextCells[cellIndex] = incoming;
         return { ...prev, cells: nextCells };
       });
       setCubeCargo((prev) => {
         const withoutIncoming = prev.filter((c) => c.id !== cubeId);
-        return displaced ? [displaced, ...withoutIncoming] : withoutIncoming;
+        const returned: PowerCubeItem[] = [];
+        if (displaced) returned.push(displaced);
+        if (displacedDuplicateCube && displacedDuplicateCube.id !== displaced?.id) {
+          returned.push(displacedDuplicateCube);
+        }
+        return returned.length > 0 ? [...returned, ...withoutIncoming] : withoutIncoming;
       });
       setHasSavedCampaign(true);
     },
@@ -1673,6 +1725,22 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
     soundEngine.playLootPickup('ace', false);
   }, [equippedWeapon.itemLevel, equippedWeapon.rarity]);
+
+  const grantMythicPrototypeKit = useCallback(() => {
+    const targetLevel = Math.max(105, equippedWeapon.itemLevel);
+    const mythicMods = ALL_MYTHIC_MODULE_ASPECT_IDS.map((aspectId) =>
+      createMythicModuleItem(aspectId, targetLevel)
+    );
+    const prismCube = createPrismConduitCube(targetLevel);
+    const mythicWeapons = ALL_MYTHIC_WEAPON_ASPECT_IDS.map((aspectId) =>
+      createMythicWeaponItem(aspectId, Math.min(90, targetLevel))
+    );
+    setCargo((prev) => [...mythicMods, ...prev]);
+    setCubeCargo((prev) => [prismCube, ...prev]);
+    setWeapons((prev) => [...mythicWeapons, ...prev]);
+    setHasSavedCampaign(true);
+    soundEngine.playLootPickup('mythic', true);
+  }, [equippedWeapon.itemLevel]);
 
   const markFirstBountyOrbAwarded = useCallback(() => {
     setFirstBountyOrbAwarded(true);
@@ -1957,6 +2025,7 @@ export function useSortieLoadout() {
     addCraftOrb,
     grantTestCraftOrbs,
     grantExperimentalOrdnanceKit,
+    grantMythicPrototypeKit,
     markFirstBountyOrbAwarded,
     markFreeBountyGranted,
     recordEndlessStageWarrantPity,

@@ -112,6 +112,9 @@ export interface SettingsModalProps {
   experimentalOrdnance: boolean;
   onToggleExperimentalOrdnance: () => void;
   onDevGrantExperimentalKit: () => void;
+  experimentalMythics?: boolean;
+  onToggleExperimentalMythics?: () => void;
+  onDevGrantMythicKit?: () => void;
   // Playtest Log & Telemetry
   playtestRecordCount: number;
   uploadedSessionCount: number;
@@ -165,6 +168,9 @@ export function SettingsModal({
   experimentalOrdnance,
   onToggleExperimentalOrdnance,
   onDevGrantExperimentalKit,
+  experimentalMythics = false,
+  onToggleExperimentalMythics,
+  onDevGrantMythicKit,
   playtestRecordCount,
   uploadedSessionCount,
   lastUploadError = null,
@@ -178,6 +184,7 @@ export function SettingsModal({
   const [confirmReset, setConfirmReset] = useState(false);
   const [tutorialsResetNotice, setTutorialsResetNotice] = useState(false);
   const [experimentalGrantNotice, setExperimentalGrantNotice] = useState(false);
+  const [mythicGrantNotice, setMythicGrantNotice] = useState(false);
   const [relicsGrantNotice, setRelicsGrantNotice] = useState(false);
   const [bossTestAutoKit, setBossTestAutoKit] = useState(true);
   const [bossTestStartPhase, setBossTestStartPhase] = useState<1 | 2 | 3>(1);
@@ -1056,6 +1063,80 @@ export function SettingsModal({
                   </button>
                 </div>
               </section>
+
+              {/* Experimental Mythic Chase Drops (Independent Endgame Prototype Toggle) */}
+              {onToggleExperimentalMythics && (
+                <section className="rounded-xl bg-[#0D1A18]/95 border border-emerald-400/45 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-2 text-xs text-[#CBD5E1] min-w-0 flex-1">
+                      <Sparkles className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="font-semibold text-emerald-200">
+                          Experimental Mythic Chase Drops (4 Modules · 1 Cube · 3 Weapons)
+                        </div>
+                        <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
+                          Independent end-end-game chase pool: 4 Unique-Per-Mythic Ordnance Modules, 1 zero-stat Prism Conduit Defense Cube (+30% adjacent synergy), and 3 very rare Mythic Weapon Chassis. Never drops from Gilded Baron, Campaign, or standard Endless Dark.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={experimentalMythics}
+                      onClick={onToggleExperimentalMythics}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-mono-tabular font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        experimentalMythics
+                          ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                          : 'bg-[#131F22] border-[#2C4246] hover:border-emerald-400/60 text-[#9AA5B8]'
+                      }`}
+                    >
+                      {experimentalMythics ? 'ON · Mythic Chase' : 'OFF (Default)'}
+                    </button>
+                  </div>
+                  <div className="rounded-lg bg-[#091315]/90 border border-emerald-500/25 p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] leading-snug text-[#9AA5B8]">
+                    <div>
+                      <span className="font-semibold text-emerald-200">
+                        Deep Final Maw (M-20+ Charybdis):
+                      </span>{' '}
+                      4%→9% Unique Mythic Modules (Anvil-Breaker, Ripple-Feed, Skewer Lance, Resonant Relay)
+                    </div>
+                    <div>
+                      <span className="font-semibold text-emerald-200">
+                        Eternal Light (Crown IV–V Solarius):
+                      </span>{' '}
+                      5% / 9% Prism Conduit Defense Cube (0 base stats · wildcard all-4 · +30% adj synergy)
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-semibold text-emerald-200">
+                        Apex Weapon Chassis (M-25+ Charybdis · Crown V Solarius):
+                      </span>{' '}
+                      Very rare 2.5%→5% Twin-Echo Breech, Overbore Vent-Manifold, and Apex Capacitor Frame
+                    </div>
+                  </div>
+                  {onDevGrantMythicKit && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-500/20">
+                      <span className="text-[11px] text-[#9AA5B8]">
+                        Drop 1 iLvl-matched copy of all 8 Mythic prototypes (4 Modules, 1 Prism Conduit Cube, 3 Weapon Chassis) into Hangar Cargo for immediate testing.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDevGrantMythicKit();
+                          setMythicGrantNotice(true);
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0E241E] hover:bg-[#14332A] border border-emerald-400/60 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Wrench className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                        <span>
+                          {mythicGrantNotice
+                            ? 'Granted +8 Mythics to Cargo!'
+                            : 'Grant Mythic Prototype Kit (8)'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Dev Hover Info, Playtest Log & Cloud Telemetry */}
               <section className="rounded-xl bg-[#111723]/95 border border-[#2C374F] p-4 space-y-3.5">

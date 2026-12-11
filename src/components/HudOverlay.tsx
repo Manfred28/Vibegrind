@@ -605,8 +605,8 @@ export function HudOverlay({
                 <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
                 <div className="leading-snug">
                   <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
-                  The bottom of the Maw split into celestial radiance. The{' '}
-                  <strong className="text-teal-200">Celestial Compass</strong> is now unlocked in the Abyssal Refit Ledger.
+                  The bottom of the Maw split into celestial radiance —{' '}
+                  <strong className="text-teal-200">The Eternal Light</strong> is now open directly on the Campaign Chart!
                 </div>
               </div>
             )}

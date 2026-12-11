@@ -75,6 +75,9 @@ function getSingleTargetContactFactor(node: CastNode): number {
   } else if (node.pattern === 'wingtip') {
     // Twin converging wingtip pylons cross at mid-range for stronger baseline boss contact than a diverging fan
     factor = node.count <= 3 ? 0.93 : 0.85;
+  } else if (node.rippleStaggerSec > 0 && node.count >= 2) {
+    // Ripple-Feed Twin fires sequentially straight down the aim line (zero auto-tracking)
+    factor = 0.96;
   } else if (node.count <= 3) {
     factor = node.spreadDeg <= 10 ? 0.94 : node.spreadDeg > 28 ? 0.72 : 0.82;
   } else {
@@ -213,9 +216,30 @@ function nodeHasCritSource(node: CastNode): boolean {
   return false;
 }
 
+function nodeHasFractureSource(node: CastNode): boolean {
+  if (node.fractureDuration > 0 && node.fractureBonusMult > 0) return true;
+  for (const trig of node.triggers) {
+    if (nodeHasFractureSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasFractureSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasFractureSource(blk));
+}
+
+function getMaxFractureBonus(node: CastNode): number {
+  let maxVal = node.fractureDuration > 0 ? node.fractureBonusMult : 0;
+  for (const trig of node.triggers) {
+    maxVal = Math.max(maxVal, getMaxFractureBonus(trig.payload));
+  }
+  return maxVal;
+}
+
 interface ExperimentalEvalContext {
   hasBurnSource: boolean;
   hasSunderSource: boolean;
+  hasFractureSource?: boolean;
   hasBlastOrCritShatter: boolean;
   hasFocusPenalty: boolean;
 }
@@ -287,6 +311,20 @@ function getDirectHitSignatureMult(
   // 6. Arc Spark: Static Overload (+15% direct damage vs lone target with no chain neighbor)
   if (isSingleTarget && node.loneBonusMult > 0) {
     mult *= 1 + node.loneBonusMult;
+  }
+
+  // 7. Mythic Resonant Relay: +22% triggered payload dmg vs Burning, Sundered, Armor-Broken, or Fractured foes
+  if (node.resonantStatusBonusMult > 0) {
+    const hasPrimedStatus = Boolean(ctx.hasBurnSource || ctx.hasSunderSource || ctx.hasFractureSource);
+    const uptime = hasPrimedStatus ? (isSingleTarget ? 0.85 : 0.62) : isSingleTarget ? 0.12 : 0.08;
+    mult *= 1 + node.resonantStatusBonusMult * uptime;
+  }
+
+  // 8. Mythic Skewer Lance Tip: +14% damage per enemy pierced (cap +42%) in Swarm formations
+  if (!isSingleTarget && node.pierceDamageRamp > 0 && node.pierce > 0) {
+    const avgPriorPierces = Math.min(3, node.pierce * 0.5);
+    const rampBonus = Math.min(node.pierceDamageRampMax, avgPriorPierces * node.pierceDamageRamp);
+    mult *= 1 + rampBonus;
   }
 
   return mult;
@@ -1168,11 +1206,14 @@ export function evaluateCastPlan(
   const evalCtx: ExperimentalEvalContext = {
     hasBurnSource: chainHasBurnSource(plan),
     hasSunderSource: chainHasSunderSource(plan),
+    hasFractureSource: chainHasFractureSource(plan),
     hasBlastOrCritShatter:
       chainHasBlastSource(plan) || plan.blocks.some((blk) => nodeHasCritSource(blk)),
     hasFocusPenalty,
   };
+  let maxFractureBonus = 0;
   for (const blk of plan.blocks) {
+    maxFractureBonus = Math.max(maxFractureBonus, getMaxFractureBonus(blk));
     const st = evaluateNodeSingleTarget(blk, cyclesPerSec, 1, evalCtx);
     stDamagePerCycle += st.damagePerCast;
     stProjPerCycle += st.projectilesPerCast;
@@ -1205,23 +1246,58 @@ export function evaluateCastPlan(
   const swarmScorchMult = 1 + maxSwarmScorchedBonus * 0.55;
   const singleSunderMult = 1 + maxSingleSunderBonus * 0.85;
   const swarmSunderMult = 1 + maxSwarmSunderBonus * 0.55;
+  const singleFractureMult = 1 + maxFractureBonus * 0.85;
+  const swarmFractureMult = 1 + maxFractureBonus * 0.55;
   const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones, NAPALM_OVERLAP_CAP) * singleScorchMult;
   const singleVortexDps = computeDampenedSingleTargetZoneDps(allSingleVortexZones, VORTEX_BOSS_OVERLAP_CAP);
   const swarmNapalmDps = computeSwarmZoneDps(allSwarmNapalmZones, 0.88) * swarmScorchMult;
   const swarmVortexDps = computeSwarmZoneDps(allSwarmVortexZones, 0.94);
 
+  const projectilesPerSec = Math.round(
+    Math.max(stProjPerCycle, swarmProjPerCycle) * cyclesPerSec
+  );
+
+  // Mythic Weapon Chassis passive contribution (cleanly bounded)
+  let mythicStBonusDps = 0;
+  let mythicSwBonusDps = 0;
+  let mythicChassisMult = 1;
+  if (plan.weaponMythicAspectId === 'twin_echo_breech' && plan.blocks.length > 0) {
+    // Every 4th volley fires a staggered 0.55x non-triggering ghost echo of Block 1
+    const b0 = plan.blocks[0];
+    const echoPerSec = (cyclesPerSec * blockCount) / 4;
+    const baseHit = b0.damage * b0.count * getSingleTargetContactFactor(b0) * getDirectHitSignatureMult(b0, true, evalCtx);
+    mythicStBonusDps = baseHit * 0.55 * echoPerSec;
+    mythicSwBonusDps = b0.damage * b0.count * getSwarmContactFactor(b0) * getDirectHitSignatureMult(b0, false, evalCtx) * 0.55 * echoPerSec;
+  } else if (plan.weaponMythicAspectId === 'overbore_vent' && plan.blocks.length > 0) {
+    // Every 10th cast vents 6 radial bolts at 0.65x Block 1 damage
+    const ventPerSec = (cyclesPerSec * blockCount) / 10;
+    const boltDmg = plan.blocks[0].damage * 0.65;
+    mythicStBonusDps = boltDmg * 1.2 * ventPerSec;
+    mythicSwBonusDps = boltDmg * 3.8 * ventPerSec;
+  } else if (plan.weaponMythicAspectId === 'apex_capacitor') {
+    // Overcharge Compression grants 1.5s of +12% Cadence & +18% Crit Multiplier
+    const surgeUptime = projectilesPerSec >= 350 ? 0.65 : projectilesPerSec >= 120 ? 0.3 : 0.08;
+    mythicChassisMult = 1 + surgeUptime * 0.14;
+  }
+
   const singleTargetDps = Math.round(
-    (stDamagePerCycle * cyclesPerSec +
+    ((stDamagePerCycle * cyclesPerSec +
+      mythicStBonusDps +
       maxSingleIgniteDps * singleScorchMult +
       singleNapalmDps +
       singleVortexDps) *
-      singleSunderMult
+      singleSunderMult *
+      singleFractureMult) *
+      mythicChassisMult
   );
   const swarmDps = Math.round(
-    (swarmDamagePerCycle * cyclesPerSec + swarmNapalmDps + swarmVortexDps) * swarmSunderMult
-  );
-  const projectilesPerSec = Math.round(
-    Math.max(stProjPerCycle, swarmProjPerCycle) * cyclesPerSec
+    ((swarmDamagePerCycle * cyclesPerSec +
+      mythicSwBonusDps +
+      swarmNapalmDps +
+      swarmVortexDps) *
+      swarmSunderMult *
+      swarmFractureMult) *
+      mythicChassisMult
   );
 
   // Count actively used vs unused slots

@@ -123,7 +123,7 @@ export function EndModal({
               <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
               <div className="leading-snug">
                 <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10)!</strong>{' '}
-                The Celestial Compass is now unlocked in the Abyssal Refit Ledger — priming your gate into The Eternal Light.
+                The Eternal Light is now open directly — ascend the Radiant Spire anytime with zero key or currency cost.
               </div>
             </div>
           )}

@@ -6,10 +6,13 @@ import {
 import {
   createModuleItem,
   rollModuleDrop,
+  rollMythicModuleDrop,
+  rollMythicWeaponDrop,
   rollWeaponDrop,
 } from '../catalog';
 import {
   createPowerCubeItem,
+  createPrismConduitCube,
   rollPowerCubeDrop,
   rollRelicDrop,
 } from '../defenseCatalog';
@@ -309,6 +312,114 @@ export function spawnPhysicalLoot(
       module,
     });
   }
+}
+
+/**
+ * Spawns an Experimental Mythic chase drop (dedicated end-end-game boss reward).
+ * Strictly gated behind `world.experimentalMythics === true`.
+ */
+export function spawnMythicChaseLoot(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  kind: 'module' | 'weapon' | 'cube',
+  itemLevel: number
+): boolean {
+  if (!world.experimentalMythics) return false;
+  const cx = Math.max(64, Math.min(WORLD_W - 64, x));
+  const cy = Math.max(96, Math.min(WORLD_H - 64, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  const driftSpeed = 9 + Math.random() * 6;
+  const areaCap = world.activeStage?.areaLevel ?? itemLevel;
+  const dropId = world.nextLootId++;
+
+  if (kind === 'module') {
+    const mod = rollMythicModuleDrop(itemLevel);
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'module',
+      itemLevel: mod.itemLevel,
+      rarity: 'mythic',
+      label: mod.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 42,
+      kind: 'module',
+      rarity: 'mythic',
+      itemLevel: mod.itemLevel,
+      label: mod.name,
+      module: mod,
+    });
+    spawnFloatingText(world, cx, cy - 30, `MYTHIC MODULE: ${mod.name.toUpperCase()}!`, '#34D399', 1.32);
+    spawnExplosionParticles(world, cx, cy, '#34D399', 24);
+    return true;
+  }
+
+  if (kind === 'cube') {
+    const cube = createPrismConduitCube(itemLevel);
+    world.stageDropsSpawned.push({
+      id: dropId,
+      kind: 'cube',
+      itemLevel: cube.itemLevel,
+      rarity: 'mythic',
+      label: cube.name,
+      collected: false,
+    });
+    world.lootDrops.push({
+      id: dropId,
+      x: cx,
+      y: cy,
+      vx: Math.cos(driftAngle) * driftSpeed,
+      vy: Math.sin(driftAngle) * driftSpeed,
+      age: 0,
+      maxAge: 42,
+      kind: 'cube',
+      rarity: 'mythic',
+      itemLevel: cube.itemLevel,
+      label: cube.name,
+      cube,
+    });
+    spawnFloatingText(world, cx, cy - 30, 'MYTHIC CUBE: PRISM CONDUIT!', '#34D399', 1.32);
+    spawnExplosionParticles(world, cx, cy, '#34D399', 24);
+    return true;
+  }
+
+  const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, areaCap));
+  const allowedModules =
+    world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
+  const weapon = rollMythicWeaponDrop(clampedWeaponLevel, allowedModules);
+  world.stageDropsSpawned.push({
+    id: dropId,
+    kind: 'weapon',
+    itemLevel: weapon.itemLevel,
+    rarity: 'mythic',
+    label: weapon.name,
+    collected: false,
+  });
+  world.lootDrops.push({
+    id: dropId,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * driftSpeed,
+    vy: Math.sin(driftAngle) * driftSpeed,
+    age: 0,
+    maxAge: 42,
+    kind: 'weapon',
+    rarity: 'mythic',
+    itemLevel: weapon.itemLevel,
+    label: weapon.name,
+    weapon,
+  });
+  spawnFloatingText(world, cx, cy - 30, `MYTHIC CHASSIS: ${weapon.name.toUpperCase()}!`, '#34D399', 1.36);
+  spawnExplosionParticles(world, cx, cy, '#34D399', 28);
+  return true;
 }
 
 export function spawnModifierBonusCrate(

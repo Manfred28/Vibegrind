@@ -211,6 +211,14 @@ export function OrdnanceCargoPanel({
                           <span className={WORKSHOP_RARITY_TEXT[mod.rarity]}>
                             {meta.label}
                           </span>
+                          {mod.mythicAspectId && (
+                            <>
+                              <span aria-hidden="true" className="text-[#78654C]">·</span>
+                              <span className="font-mono-tabular font-semibold text-emerald-300">
+                                Unique
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

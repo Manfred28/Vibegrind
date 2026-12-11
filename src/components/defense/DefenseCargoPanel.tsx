@@ -125,6 +125,7 @@ export function DefenseCargoPanel({
             const cubeMeta = CUBE_TYPE_META[cube.cubeType];
             const pillarAccent = PILLAR_CRATE_ACCENTS[cube.cubeType];
             const rarityMeta = RARITY_META[cube.rarity];
+            const isPrismConduit = cube.mythicAspectId === 'prism_conduit';
             const isSelected = selectedCubeId === cube.id;
             const isTutorialTarget =
               !readOnly && tutorialHighlightCubeId === cube.id;
@@ -142,19 +143,26 @@ export function DefenseCargoPanel({
                 onClick={() => onCargoCubeClick(cube)}
                 onMouseEnter={() =>
                   onHoverLine(
-                    cube.synergy
+                    isPrismConduit
                       ? {
-                          title: `${cube.name} (${rarityMeta.label})`,
-                          detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
-                          accent: 'gold',
-                        }
-                      : {
-                          title: `${cube.name} (${rarityMeta.label})`,
-                          detail: cube.affixLabel
-                            ? `Plain +25% · ${cube.summary} · ${cube.affixLabel}`
-                            : `Plain +25% · ${cube.summary}`,
+                          title: `${cube.name} (${rarityMeta.label} · Limit 1)`,
+                          detail:
+                            '0 Base Stats · Wildcard All-4 Pillars · +30% Adjacent Active Synergies (respects caps)',
                           accent: 'emerald',
                         }
+                      : cube.synergy
+                        ? {
+                            title: `${cube.name} (${rarityMeta.label})`,
+                            detail: `${cube.synergy.conditionText} → ${cube.synergy.bonusText}${cube.affixLabel ? ` · ${cube.affixLabel}` : ''}`,
+                            accent: 'gold',
+                          }
+                        : {
+                            title: `${cube.name} (${rarityMeta.label})`,
+                            detail: cube.affixLabel
+                              ? `Plain +25% · ${cube.summary} · ${cube.affixLabel}`
+                              : `Plain +25% · ${cube.summary}`,
+                            accent: 'emerald',
+                          }
                   )
                 }
                 onMouseLeave={() => onHoverLine(null)}
@@ -163,7 +171,9 @@ export function DefenseCargoPanel({
                     ? 'border-emerald-400 ring-2 ring-emerald-400/85 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
                     : isSelected
                       ? 'border-[#FDE047] ring-1 ring-[#F5B041] -translate-y-0.5'
-                      : `${pillarAccent.border} hover:-translate-y-0.5`
+                      : isPrismConduit
+                        ? 'border-emerald-400/85 hover:border-emerald-200 hover:-translate-y-0.5'
+                        : `${pillarAccent.border} hover:-translate-y-0.5`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
                 {/* Painted Wooden Supply Crate Front Elevation */}
@@ -213,24 +223,37 @@ export function DefenseCargoPanel({
                           >
                             {rarityMeta.label}
                           </span>
-                          {!cube.synergy && (
+                          {isPrismConduit ? (
+                            <>
+                              <span aria-hidden="true" className="text-[#78654C]">·</span>
+                              <span className="font-mono-tabular font-semibold text-emerald-300">
+                                Limit 1
+                              </span>
+                            </>
+                          ) : !cube.synergy ? (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>
                               <span className="font-mono-tabular text-[#C4B49C]">
                                 Plain +25%
                               </span>
                             </>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span
-                        className={`text-xs font-mono-tabular font-bold ${cubeMeta.textClass}`}
-                      >
-                        +{cube.primaryValue}
-                      </span>
+                      {isPrismConduit ? (
+                        <span className="text-[11px] font-mono-tabular font-bold text-emerald-300">
+                          0 Base
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-xs font-mono-tabular font-bold ${cubeMeta.textClass}`}
+                        >
+                          +{cube.primaryValue}
+                        </span>
+                      )}
                       {!readOnly && onToggleCubeLock && (
                         <button
                           type="button"
@@ -281,7 +304,19 @@ export function DefenseCargoPanel({
                     </div>
                   </div>
 
-                  {cube.synergy && (
+                  {isPrismConduit ? (
+                    <div className="mt-1.5 pt-1.5 border-t border-emerald-400/25 text-[10.5px] leading-snug text-emerald-200/95">
+                      <span className="font-semibold text-emerald-300">
+                        Wildcard All-4 Pillars
+                      </span>
+                      <span aria-hidden="true" className="text-[#78654B] mx-1">
+                        ·
+                      </span>
+                      <span className="font-mono-tabular text-[#D9F4E8]">
+                        +30% Adjacent Active Synergies (0 base stats)
+                      </span>
+                    </div>
+                  ) : cube.synergy ? (
                     <div className="mt-1.5 pt-1.5 border-t border-[#D4A048]/22 flex items-start gap-1.5 text-[10.5px] leading-snug">
                       <Star className="w-3 h-3 mt-0.5 fill-[#F5B041] text-[#F5B041] shrink-0" />
                       <div className="min-w-0 break-words">
@@ -296,7 +331,7 @@ export function DefenseCargoPanel({
                         </span>
                       </div>
                     </div>
-                  )}
+                  ) : null}
 
                   {cube.affixLabel && (
                     <div className="mt-1 text-[10px] font-mono-tabular text-emerald-300 leading-snug break-words">

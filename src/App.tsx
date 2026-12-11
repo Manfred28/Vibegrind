@@ -96,6 +96,7 @@ export default function App() {
     toggleTelemetry,
     toggleRadioChatter,
     toggleExperimentalOrdnance,
+    toggleExperimentalMythics,
     toggleExtraDetails,
     togglePlayerGuidance,
     setPlayerGuidanceEnabled,
@@ -219,6 +220,7 @@ export default function App() {
     autoAimEnabled: saved.autoAimEnabled,
     radioChatterEnabled: saved.radioChatterEnabled,
     experimentalOrdnance: saved.experimentalOrdnance,
+    experimentalMythics: saved.experimentalMythics,
     castPlan: loadout.castPlan,
     equippedWeapon: loadout.equippedWeapon,
     defenseProfile: loadout.defenseProfile,
@@ -732,6 +734,9 @@ export default function App() {
             experimentalOrdnance={saved.experimentalOrdnance}
             onToggleExperimentalOrdnance={toggleExperimentalOrdnance}
             onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
+            experimentalMythics={saved.experimentalMythics}
+            onToggleExperimentalMythics={toggleExperimentalMythics}
+            onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
             onResetTutorials={handleResetTutorials}
             showBountyTutorial={showBountyTutorial}
             onDismissBountyTutorial={markBountyTutorialCompleted}

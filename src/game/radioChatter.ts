@@ -1588,7 +1588,7 @@ export function getMawVoidInversionChatter(
         },
         {
           speaker: 'barnaby',
-          text: "The Eternal Light! Build the Celestial Compass back at the Abyssal Refit bench—we're punching straight through that sky next!",
+          text: "The Eternal Light! The breach is wide open—let's fly straight up that radiant spire next!",
         },
       ],
     },

@@ -12,6 +12,8 @@ import {
   ModuleBonusStat,
   ModuleBonusStatKey,
   ModuleItem,
+  MythicModuleAspectId,
+  MythicWeaponAspectId,
   Rarity,
   WeaponItem,
   WeaponSpecialtyId,
@@ -2271,4 +2273,196 @@ export function createStarterKit(): StarterKit {
     },
     cargo: [],
   };
+}
+
+// ==================== EXPERIMENTAL MYTHIC CHASE ASPECTS (4 MODULES + 3 WEAPONS) ====================
+
+export interface MythicModuleAspectSpec {
+  id: MythicModuleAspectId;
+  baseArchetypeId: string;
+  name: string;
+  shortCode: string;
+  aspectName: string;
+  summary: string;
+  aspectSummary: string;
+}
+
+export const MYTHIC_MODULE_ASPECTS: Record<MythicModuleAspectId, MythicModuleAspectSpec> = {
+  anvil_breaker: {
+    id: 'anvil_breaker',
+    baseArchetypeId: 'heavy_brass',
+    name: 'Anvil-Breaker Shot',
+    shortCode: 'ANV',
+    aspectName: 'Anvil-Breaker',
+    summary:
+      'Unique Mythic · Heavy impact · Hits apply 1.5s Fracture (+12% dmg taken) & +40% Armor Shred',
+    aspectSummary:
+      'Direct hits apply 1.5s Fracture (+12% dmg taken, non-stacking) & +40% Armor Shred · Limit 1',
+  },
+  ripple_feed: {
+    id: 'ripple_feed',
+    baseArchetypeId: 'twin_barrel',
+    name: 'Ripple-Feed Twin',
+    shortCode: 'RPL',
+    aspectName: 'Ripple-Feed',
+    summary:
+      'Unique Mythic · Fires 2 straight shots 0.07s apart in a tight sequential burst',
+    aspectSummary:
+      'Fires 2 straight shots 0.07s sequentially in a tight stream (higher damage & tighter spread) · Limit 1',
+  },
+  skewer_lance: {
+    id: 'skewer_lance',
+    baseArchetypeId: 'piercing_nose',
+    name: 'Skewer Lance Tip',
+    shortCode: 'SKW',
+    aspectName: 'Skewer Lance',
+    summary:
+      'Unique Mythic · Pierces foes · +14% damage per enemy pierced (cap +42%)',
+    aspectSummary: '+14% damage per enemy pierced (cap +42%) · Limit 1',
+  },
+  resonant_relay: {
+    id: 'resonant_relay',
+    baseArchetypeId: 'on_hit_trigger',
+    name: 'Resonant Relay',
+    shortCode: 'RES',
+    aspectName: 'Resonant Relay',
+    summary:
+      'Unique Mythic · On-Hit payload gains +1 Pierce & +22% dmg vs Burning, Sundered, Broken, or Fractured foes',
+    aspectSummary:
+      'Triggered payload gains +1 Pierce & +22% dmg vs Burning, Sundered, Armor-Broken, or Fractured targets · Limit 1',
+  },
+};
+
+export const ALL_MYTHIC_MODULE_ASPECT_IDS: MythicModuleAspectId[] = [
+  'anvil_breaker',
+  'ripple_feed',
+  'skewer_lance',
+  'resonant_relay',
+];
+
+export interface MythicWeaponAspectSpec {
+  id: MythicWeaponAspectId;
+  preferredArchetypes: string[];
+  name: string;
+  subtitle: string;
+  aspectName: string;
+  aspectSummary: string;
+}
+
+export const MYTHIC_WEAPON_ASPECTS: Record<MythicWeaponAspectId, MythicWeaponAspectSpec> = {
+  twin_echo_breech: {
+    id: 'twin_echo_breech',
+    preferredArchetypes: ['galeforce_twin', 'sopwith_rivet', 'monolith_rail'],
+    name: 'Twin-Echo Breech',
+    subtitle: 'Mythic Echo Chassis',
+    aspectName: 'Twin-Echo Breech',
+    aspectSummary:
+      'Every 4th volley fires a staggered 0.08s non-triggering ghost echo of Block 1 at 55% dmg',
+  },
+  overbore_vent: {
+    id: 'overbore_vent',
+    preferredArchetypes: ['brimstone_flak', 'bullpup_breech', 'sky_howitzer'],
+    name: 'Overbore Vent-Manifold',
+    subtitle: 'Mythic Vent Chassis',
+    aspectName: 'Overbore Vent-Manifold',
+    aspectSummary:
+      'Every 10th cast vents a free 6-bolt radial slag burst around Barnaby (0.65× primary dmg)',
+  },
+  apex_capacitor: {
+    id: 'apex_capacitor',
+    preferredArchetypes: ['valkyrie_seeker', 'spitfire_micro', 'aether_carousel'],
+    name: 'Apex Capacitor Frame',
+    subtitle: 'Mythic Capacitor Chassis',
+    aspectName: 'Apex Capacitor Frame',
+    aspectSummary:
+      'Triggering Overcharge Compression grants 1.5s of +12% Cadence & +18% Crit Mult',
+  },
+};
+
+export const ALL_MYTHIC_WEAPON_ASPECT_IDS: MythicWeaponAspectId[] = [
+  'twin_echo_breech',
+  'overbore_vent',
+  'apex_capacitor',
+];
+
+/**
+ * Creates one of the 4 strictly-better Unique-Per-Mythic Ordnance Modules.
+ * Enforces unique-per-aspect in both Hangar equip and chainCompiler.
+ */
+export function createMythicModuleItem(
+  aspectId: MythicModuleAspectId,
+  itemLevel: number,
+  rollAffix = true
+): ModuleItem {
+  const spec = MYTHIC_MODULE_ASPECTS[aspectId];
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const item = createModuleItem(spec.baseArchetypeId, 'mythic', rollAffix, safeLevel);
+  item.name = spec.name;
+  item.shortCode = spec.shortCode;
+  item.summary = spec.summary;
+  item.mythicAspectId = spec.id;
+  item.mythicAspectName = spec.aspectName;
+  item.mythicAspectSummary = spec.aspectSummary;
+
+  if (aspectId === 'anvil_breaker') {
+    item.fractureDuration = 1.5;
+    item.fractureBonusMult = 0.12;
+    item.armorShredMult = Number(((item.armorShredMult ?? 0) + 0.4).toFixed(4));
+  } else if (aspectId === 'ripple_feed') {
+    item.rippleStaggerSec = 0.07;
+    item.spreadAddDeg = 2;
+    item.damageMult = Math.max(item.damageMult ?? 0.84, 0.84);
+  } else if (aspectId === 'skewer_lance') {
+    item.pierceDamageRamp = 0.14;
+    item.pierceDamageRampMax = 0.42;
+  } else if (aspectId === 'resonant_relay') {
+    item.resonantPayloadPierceAdd = 1;
+    item.resonantStatusBonusMult = 0.22;
+  }
+
+  return item;
+}
+
+export function rollMythicModuleDrop(itemLevel: number): ModuleItem {
+  const aspectId =
+    ALL_MYTHIC_MODULE_ASPECT_IDS[
+      Math.floor(Math.random() * ALL_MYTHIC_MODULE_ASPECT_IDS.length)
+    ] ?? 'anvil_breaker';
+  return createMythicModuleItem(aspectId, itemLevel, true);
+}
+
+/**
+ * Creates one of the 3 very-rare Legendary Weapon Chassis (full slot ceiling, zero drawback, bespoke firing aspect).
+ */
+export function createMythicWeaponItem(
+  aspectId: MythicWeaponAspectId,
+  itemLevel: number,
+  options?: CreateWeaponOptions
+): WeaponItem {
+  const spec = MYTHIC_WEAPON_ASPECTS[aspectId];
+  const arch =
+    spec.preferredArchetypes[Math.floor(Math.random() * spec.preferredArchetypes.length)] ??
+    'sopwith_rivet';
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  const wpn = createWeaponItem(arch, 'mythic', {
+    ...options,
+    itemLevel: safeLevel,
+  });
+  wpn.name = spec.name;
+  wpn.subtitle = spec.subtitle;
+  wpn.mythicAspectId = spec.id;
+  wpn.mythicAspectName = spec.aspectName;
+  wpn.mythicAspectSummary = spec.aspectSummary;
+  return wpn;
+}
+
+export function rollMythicWeaponDrop(
+  itemLevel: number,
+  allowedModuleIds?: string[]
+): WeaponItem {
+  const aspectId =
+    ALL_MYTHIC_WEAPON_ASPECT_IDS[
+      Math.floor(Math.random() * ALL_MYTHIC_WEAPON_ASPECT_IDS.length)
+    ] ?? 'twin_echo_breech';
+  return createMythicWeaponItem(aspectId, itemLevel, { allowedModuleIds });
 }

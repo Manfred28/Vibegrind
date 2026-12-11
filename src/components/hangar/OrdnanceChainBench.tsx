@@ -1,6 +1,7 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Compass, Eye, Hammer, Lock, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
+import { MYTHIC_WEAPON_ASPECTS } from '../../game/catalog';
 import {
   CRAFT_ORB_META,
   validateOrbOnLockedSlot,
@@ -119,6 +120,10 @@ export function OrdnanceChainBench({
   const firstDecayedSlotIndex =
     decayedSlotIndices.length > 0 ? decayedSlotIndices[0] : null;
   const saturatedSlotIndices = Object.keys(castPlan.slotModifierSaturation ?? {})
+    .map((k) => Number(k))
+    .filter((idx) => Number.isInteger(idx))
+    .sort((a, b) => a - b);
+  const duplicateMythicSlotIndices = Object.keys(castPlan.duplicateMythicSlots ?? {})
     .map((k) => Number(k))
     .filter((idx) => Number.isInteger(idx))
     .sort((a, b) => a - b);
@@ -262,6 +267,24 @@ export function OrdnanceChainBench({
           </div>
         </div>
       )}
+      {/* Unique-Per-Mythic Duplicate Warning Strip */}
+      {duplicateMythicSlotIndices.length > 0 && !isInspectingPreview && (
+        <div className="px-3.5 py-2 rounded-xl bg-[#10241D]/95 border border-emerald-400/70 shadow-lg shadow-black/45 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+            <div className="min-w-0 leading-snug">
+              <span className="font-semibold text-emerald-200">
+                Unique Mythic Limit ({duplicateMythicSlotIndices.length} duplicate socket
+                {duplicateMythicSlotIndices.length === 1 ? '' : 's'})
+              </span>
+              <span className="text-[#D2E8DE] ml-1.5">
+                Each Mythic module aspect is Limit 1 per weapon — duplicate copies are suppressed until removed or swapped.
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* =====================================================================
           CENTERPIECE: PAINTED BIPLANE WEAPON MOUNT WITH SINGLE-ROW ROUND SOCKETS
          ===================================================================== */}
@@ -360,6 +383,17 @@ export function OrdnanceChainBench({
                   )}
                 </div>
               )}
+              {equippedWeapon.mythicAspectId &&
+                MYTHIC_WEAPON_ASPECTS[equippedWeapon.mythicAspectId] && (
+                  <div className="text-[11px] text-emerald-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
+                    <strong className="text-emerald-300">
+                      Mythic · {MYTHIC_WEAPON_ASPECTS[equippedWeapon.mythicAspectId].name}
+                    </strong>
+                    <span className="text-[#D6EFE4] ml-1.5">
+                      · {MYTHIC_WEAPON_ASPECTS[equippedWeapon.mythicAspectId].aspectSummary}
+                    </span>
+                  </div>
+                )}
               {actEval && (
                 <div className="text-[11px] font-mono-tabular text-[#E3D8C5] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-tight mt-0.5">
                   Act {actEval.actNumber} Tier{' '}
