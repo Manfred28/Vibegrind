@@ -229,12 +229,8 @@ export function HangarModal({
     setBarnabyLine((prev) => pickBarnabyLine(mood, prev));
   };
 
-  // Always reset modal scroll position to the top when switching between Weapons, Defense, and Forge
-  useEffect(() => {
-    if (workshopScrollRef.current) {
-      workshopScrollRef.current.scrollTop = 0;
-    }
-  }, [activeBay]);
+  // Note: scroll position is reset synchronously inside handleSwitchBay / handleOpenForgeForRelic
+  // before React re-renders, so it never overrides SpotlightTutorialOverlay's scrollIntoView.
 
   // Celebrate when player activates a new defense synergy!
   const prevActiveSynergiesRef = useRef<number>(
@@ -603,7 +599,7 @@ export function HangarModal({
       };
     }
 
-    if (showDefenseTutorial) {
+    if (showDefenseTutorial && cubeCargo.length > 0) {
       if (activeBay !== 'defense') {
         return {
           targetSelector: '[data-tutorial-target="hangar-defense-tab"]',
@@ -614,22 +610,20 @@ export function HangarModal({
           onSkip: () => onSkipDefenseTutorial?.(),
         };
       }
-      if (cubeCargo.length > 0) {
-        return {
-          targetSelector: '[data-tutorial-target="defense-tutorial-active"]',
-          stepLabel: defenseCubeSelected
-            ? 'Defense Bulkhead · Step 3 of 3'
-            : 'Defense Bulkhead · Step 2 of 3',
-          title: defenseCubeSelected
-            ? 'Bolt Cube into the Bulkhead'
-            : 'Pick a Power Cube',
-          body: defenseCubeSelected
-            ? 'Click the highlighted bulkhead cell to install your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
-            : 'Click the highlighted Power Cube crate below. Synergy cubes unlock bonus stats when placed in their preferred bulkhead positions.',
-          accent: 'emerald' as const,
-          onSkip: () => onSkipDefenseTutorial?.(),
-        };
-      }
+      return {
+        targetSelector: '[data-tutorial-target="defense-tutorial-active"]',
+        stepLabel: defenseCubeSelected
+          ? 'Defense Bulkhead · Step 3 of 3'
+          : 'Defense Bulkhead · Step 2 of 3',
+        title: defenseCubeSelected
+          ? 'Bolt Cube into the Bulkhead'
+          : 'Pick a Power Cube',
+        body: defenseCubeSelected
+          ? 'Click the highlighted bulkhead cell to install your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
+          : 'Click the highlighted Power Cube crate below. Synergy cubes unlock bonus stats when placed in their preferred bulkhead positions.',
+        accent: 'emerald' as const,
+        onSkip: () => onSkipDefenseTutorial?.(),
+      };
     }
 
     if (
@@ -643,8 +637,9 @@ export function HangarModal({
         stepLabel: 'Endless Dark · Gear Maintenance',
         title: 'Void-Decay on Lagging Modules',
         body: 'In Endless Dark, support modules more than 20 item levels behind your weapon or projectile suffer Void-Decay — weakening that module’s bonuses (or trigger payload multiplier) and adding minor volley drag.',
-        detailNote:
-          'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.',
+        detailNote: isForgeVisible
+          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
+          : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
         ctaLabel: 'Got It',
         onCta: () => onDismissVoidDecayTutorial?.(),
         accent: 'amethyst' as const,

@@ -516,9 +516,8 @@ export default function App() {
 
   const showDefenseTutorial =
     !saved.defenseTutorialCompleted &&
-    (tutorialsJustReset ||
-      (slottedCubeCount < 2 &&
-        (loadout.clearedStageIds.includes('act1-1') || loadout.cubeCargo.length > 0)));
+    loadout.cubeCargo.length > 0 &&
+    (tutorialsJustReset || slottedCubeCount < 2);
 
   // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
   useEffect(() => {
@@ -586,11 +585,24 @@ export default function App() {
     !saved.armorTutorialCompleted &&
     run.phase === 'PLAYING';
 
-  // Cleanly pause combat while the Armor & Armor Break briefing modal is open, and resume on dismiss
+  const showHudStageOneBanner =
+    showStageOneTutorial && run.hud.stageId === 'act1-1';
+  const hasActiveHudMenuTutorial =
+    run.phase === 'PLAYING' &&
+    !run.hud.boss &&
+    run.hud.bossLootWindowSec <= 0 &&
+    ((showHudStageOneBanner && run.hud.lootCollectedCount > 0) ||
+      (!showHudStageOneBanner && showDefenseTutorial) ||
+      (!showHudStageOneBanner &&
+        !showDefenseTutorial &&
+        !showArmorTutorial &&
+        showBulletVisibilityTip));
+
+  // Cleanly pause combat while any HUD spotlight / briefing tutorial is open, and resume on interaction or skip
   useEffect(() => {
     if (run.phase !== 'PLAYING') return;
-    run.setCombatPaused(showArmorTutorial);
-  }, [run.phase, run.setCombatPaused, showArmorTutorial]);
+    run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
+  }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
 
   const handleResetTutorials = useCallback(() => {
     resetAllTutorials();

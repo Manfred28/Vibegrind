@@ -650,7 +650,7 @@ export function CampaignMap({
             <div className="min-w-0 space-y-0.5 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-[#F5B041]">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
-                <span>Targeted Farm Route · {farmingRecommendation.headline}</span>
+                <span>Suggested Sortie · {farmingRecommendation.headline}</span>
               </div>
               <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
                 {farmingRecommendation.detail}{' '}
@@ -659,7 +659,7 @@ export function CampaignMap({
                   {farmingRecommendation.recommendedStage.name} (
                   {farmingRecommendation.recommendedStage.dropBiasLabel})
                 </strong>{' '}
-                is your sharpest farm target (Lv {farmingRecommendation.targetIlvl}).
+                is a strong sortie for upgrades (Lv {farmingRecommendation.targetIlvl}).
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -705,13 +705,13 @@ export function CampaignMap({
           <div className="rounded-xl bg-[#0F1B28] border border-sky-400/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-black/35">
             <div className="min-w-0 space-y-0.5">
               <div className="text-[11px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300">
-                Flight Tip · Repeat Stages for Targeted Drops
+                Flight Tip · Re-fly Stages for Gear
               </div>
               <p className="text-xs sm:text-sm text-[#E2E8F0] leading-snug">
-                Need extra modifiers or new projectiles for your attack chain? Repeat cleared stages like{' '}
+                Need extra modifiers or new projectiles for your firing chain? Re-fly cleared stages like{' '}
                 <strong className="text-sky-300">1-2 Flak Corridor (+Modules)</strong> or{' '}
                 <strong className="text-orange-300">1-1 Cloudline Patrol (+Projectiles)</strong>{' '}
-                anytime to farm targeted drops.
+                anytime to haul in fresh drops.
               </p>
             </div>
             {onDismissFarmingTip && (
@@ -748,7 +748,7 @@ export function CampaignMap({
                 </span>
               </div>
               <span className="text-[11px] font-mono-tabular text-amber-200/90">
-                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt
+                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt · Keep Loot on Clear
               </span>
             </div>
 
