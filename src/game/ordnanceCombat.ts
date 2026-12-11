@@ -11,6 +11,7 @@ import {
   GRID_COLS,
   GRID_ROWS,
   MAX_ACTIVE_MINES,
+  MAX_BOLA_TETHERS,
   MAX_FIRE_ZONES,
   MAX_SIREN_DROPS,
   MAX_SPAWNS_PER_FRAME,
@@ -25,6 +26,7 @@ import {
   spawnExplosionParticles,
   spawnFireZone,
   spawnFloatingText,
+  spawnOrRefreshBolaTether,
   spawnParticle,
   spawnPlayerBeam,
   spawnVortexZone,
@@ -1033,14 +1035,22 @@ export function emitCastNode(
         }
       }
 
-      // Fire On-Expire at beam endpoint
+      // Fire On-Expire at beam endpoint & Pulse Relay (onTimer) once at beam midpoint
       if (node.triggers.length > 0 && ptsX.length >= 2) {
         const endX = ptsX[ptsX.length - 1];
         const endY = ptsY[ptsY.length - 1];
         const endAim = Math.atan2(dy, dx);
+        const midX = (ptsX[0] + ptsX[1]) * 0.5;
+        const midY = (ptsY[0] + ptsY[1]) * 0.5;
+        const midTarget = findNearestEnemy(world, midX, midY, -1);
+        const midAim = midTarget
+          ? Math.atan2(midTarget.y - midY, midTarget.x - midX)
+          : Math.atan2(ptsY[1] - ptsY[0], ptsX[1] - ptsX[0]);
         for (const trig of node.triggers) {
           if (trig.event === 'onExpire') {
             fireTriggerPayload(world, trig, endX, endY, endAim, -1, onEnemyDeath);
+          } else if (trig.event === 'onTimer') {
+            fireTriggerPayload(world, trig, midX, midY, midAim, -1, onEnemyDeath);
           }
         }
       }
@@ -2479,6 +2489,25 @@ function applyBulletHit(
     true,
     armorBonusMult
   );
+  if (!b.isShrapnel && hitDamage > 0) {
+    // Cable-Cutter Bolas Twin-Target Tether: echo shared direct damage across any taut steel wire!
+    for (let ti = 0; ti < MAX_BOLA_TETHERS; ti += 1) {
+      const tether = world.bolaTethers[ti];
+      if (!tether.active) continue;
+      let partnerId = -1;
+      if (tether.enemyAId === e.id) partnerId = tether.enemyBId;
+      else if (tether.enemyBId === e.id) partnerId = tether.enemyAId;
+      if (partnerId === -1) continue;
+      const partner = world.enemies.find((u) => u.id === partnerId && u.hp > 0);
+      if (!partner) continue;
+      const shared = Math.max(1, Math.round(hitDamage * tether.sharePct));
+      dealEnemyDamage(world, partner, shared, 'bolas', tether.depth, 'secondary', false, 1);
+      partner.hitFlash = Math.max(partner.hitFlash, 0.06);
+      if (partner.hp <= 0) {
+        onEnemyDeath(partner);
+      }
+    }
+  }
   e.hitFlash = isCrit ? 0.11 : 0.08;
   soundEngine.playHit();
 
@@ -3408,6 +3437,18 @@ export function updatePlayerBullets(
           b.lastHitEnemyId = e.id;
           b.hitEnemyIds.push(e.id);
           applyBulletHit(world, b, e, onEnemyDeath);
+          if (b.hitEnemyIds.length >= 2) {
+            const prevId = b.hitEnemyIds[b.hitEnemyIds.length - 2];
+            spawnOrRefreshBolaTether(
+              world,
+              prevId,
+              e.id,
+              1.8,
+              0.28,
+              Math.max(4, Math.round(b.damage * 0.65)),
+              b.depth
+            );
+          }
           if (b.pierce > 0) {
             b.pierce -= 1;
             b.piercesCompleted += 1;
@@ -4081,6 +4122,39 @@ export function updateFireZonesAndStatus(
             onEnemyDeath(e);
           }
         }
+      }
+    }
+  }
+
+  // Cable-Cutter Bolas Twin-Target Tethers: decay timer and trigger Snap Burst if one bound target falls
+  for (let ti = 0; ti < MAX_BOLA_TETHERS; ti += 1) {
+    const t = world.bolaTethers[ti];
+    if (!t.active) continue;
+    t.timer -= dt;
+    if (t.timer <= 0) {
+      t.active = false;
+      continue;
+    }
+    let enemyA: EnemyUnit | undefined;
+    let enemyB: EnemyUnit | undefined;
+    for (let ei = 0; ei < world.enemies.length; ei += 1) {
+      const u = world.enemies[ei];
+      if (u.id === t.enemyAId) enemyA = u;
+      else if (u.id === t.enemyBId) enemyB = u;
+    }
+    const aAlive = Boolean(enemyA && enemyA.hp > 0);
+    const bAlive = Boolean(enemyB && enemyB.hp > 0);
+    if (aAlive && bAlive) continue;
+    // One or both fell — snap the wire!
+    t.active = false;
+    const survivor = aAlive ? enemyA : bAlive ? enemyB : undefined;
+    if (survivor && t.snapDamage > 0) {
+      dealEnemyDamage(world, survivor, t.snapDamage, 'bolas', t.depth, 'secondary', false, 1.25);
+      survivor.hitFlash = Math.max(survivor.hitFlash, 0.12);
+      spawnBlastRing(world, survivor.x, survivor.y, Math.max(22, survivor.radius + 10), '#7DD3FC', false);
+      spawnExplosionParticles(world, survivor.x, survivor.y, '#FDE68A', 5);
+      if (survivor.hp <= 0) {
+        onEnemyDeath(survivor);
       }
     }
   }

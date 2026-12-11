@@ -3825,23 +3825,32 @@ function runInvariantAssertions(
     const defaultA5 = getUnlockedModuleIdsForAct(5, false);
     const fullA5 = getUnlockedModuleIdsForAct(5, true);
 
+    const stdA1 = getUnlockedModuleIdsForAct(1, false);
+    const stdA2 = getUnlockedModuleIdsForAct(2, false);
+    const stdA4 = getUnlockedModuleIdsForAct(4, false);
+
     const pacingOk =
       EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
-      expA1.length === 2 &&
-      expA2.length === 6 &&
-      expA3.length === 10 &&
-      expA4.length === 13 &&
-      expA5.length === 16 &&
-      !expA1.includes('wingtip_pods') &&
-      expA2.includes('wingtip_pods') &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 10 &&
+      expA1.length === 1 &&
+      expA2.length === 3 &&
+      expA3.length === 7 &&
+      expA4.length === 9 &&
+      expA5.length === 10 &&
+      stdA1.includes('corkscrew_rifling') &&
+      !stdA1.includes('wingtip_pods') &&
+      stdA2.includes('wingtip_pods') &&
+      stdA4.includes('dive_siren') &&
+      stdA4.includes('carbon_beam') &&
+      stdA4.includes('propwash_chaff') &&
+      expA1.includes('cable_bolas') &&
       !expA3.includes('retro_link') &&
       expA4.includes('retro_link') &&
-      !expA4.includes('carbon_beam') &&
-      expA5.includes('carbon_beam') &&
-      getExperimentalUnlockAct('wingtip_pods') === 2 &&
+      !expA4.includes('brittle_primer') &&
+      expA5.includes('brittle_primer') &&
+      getExperimentalUnlockAct('cable_bolas') === 1 &&
       getExperimentalUnlockAct('retro_link') === 4 &&
-      getExperimentalUnlockAct('carbon_beam') === 5 &&
+      getExperimentalUnlockAct('brittle_primer') === 5 &&
       defaultA5.length === ALL_MODULE_ARCHETYPES.length &&
       fullA5.length === ALL_MODULE_ARCHETYPES.length + EXPERIMENTAL_MODULE_ARCHETYPES.length;
 
@@ -3915,7 +3924,7 @@ function runInvariantAssertions(
 
     const ok = pacingOk && wingtipOk && retroOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 2→6→10→13→16), Wingtip Pods & Retro-Link Coupler',
+      name: 'Experimental Ordnance Pacing (Acts 1–5: 1→3→7→9→10), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Retro-Link Coupler',
       passed: ok,
       detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
     });

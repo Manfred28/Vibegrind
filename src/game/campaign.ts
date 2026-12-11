@@ -174,7 +174,7 @@ export interface ActConfig {
 export const ACT_1_UNLOCKS = {
   projectiles: ['rivet_bolt', 'flak_canister', 'arc_spark'],
   triggers: ['on_kill_trigger'],
-  modifiers: ['heavy_brass', 'piercing_nose', 'whisker_seeker'],
+  modifiers: ['heavy_brass', 'piercing_nose', 'whisker_seeker', 'corkscrew_rifling'],
   multicasts: [] as string[],
 };
 
@@ -182,7 +182,7 @@ export const ACT_2_NEW_UNLOCKS = {
   projectiles: ['incendiary_flare', 'sawtooth_disc'],
   triggers: ['on_hit_trigger', 'fuse_timer_trigger'],
   modifiers: ['rapid_breech', 'ricochet_rim', 'deadeye_lens'],
-  multicasts: ['twin_barrel'],
+  multicasts: ['twin_barrel', 'wingtip_pods'],
 };
 
 export const ACT_3_NEW_UNLOCKS = {
@@ -193,7 +193,14 @@ export const ACT_3_NEW_UNLOCKS = {
 };
 
 export const ACT_4_NEW_UNLOCKS = {
-  projectiles: ['gyro_glaive', 'magneto_snare', 'soul_shard_lance'],
+  projectiles: [
+    'gyro_glaive',
+    'magneto_snare',
+    'soul_shard_lance',
+    'dive_siren',
+    'carbon_beam',
+    'propwash_chaff',
+  ],
   triggers: ['on_bounce_trigger'],
   modifiers: ['splitting_fork'],
   multicasts: ['brass_nova'],
@@ -223,13 +230,13 @@ const ACT_3_SET = new Set([
 ]);
 
 // ==================== PACED EXPERIMENTAL ORDNANCE UNLOCKS (5 TIERS) ====================
-// When the Experimental Ordnance Pool toggle is ON, experimental modules unlock progressively
+// When the Experimental Ordnance Pool toggle is ON, remaining experimental modules unlock progressively
 // alongside the campaign mechanics and synergies they pair with rather than flooding Act 1:
-//   Act 1 (+2): Self-contained spatial toys (Cable-Cutter Bolas, Corkscrew Rifling)
-//   Act 2 (+4): Cavern curtains, melee dives & twin mounts (Clockwork Escort, Wingtip Pods, Anchor Brace, Focus Gimbal)
+//   Act 1 (+1): Twin-Target Tether rework (Cable-Cutter Bolas)
+//   Act 2 (+2): Cavern curtains & precision focus (Clockwork Escort, Focus Gimbal)
 //   Act 3 (+4): Armor Shells & Thermal debut (Rivet-Drill, Thermite Jacket, Concussive Rivet, Delayed Afterburner)
-//   Act 4 (+3): High-slot locked puzzles, zones & dense skies (Dive-Siren Shell, Static Coil, Retro-Link Coupler)
-//   Endless Dark / Act 5+ (+3): Apex endgame chase ordnance (Carbon-Arc Searchlight, Propwash Chaff, Brittle Primer)
+//   Act 4 (+2): High-slot locked puzzles & zone arcs (Static Coil, Retro-Link Coupler)
+//   Endless Dark / Act 5+ (+1): Fatigue shatter cascades (Brittle Primer)
 export interface ExperimentalUnlockTier {
   actNumber: number;
   label: string;
@@ -241,14 +248,14 @@ export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
   {
     actNumber: 1,
     label: 'Act 1 · Early Toybox',
-    rationale: 'Clean self-contained spatial geometry with zero synergy prerequisites',
-    moduleIds: ['cable_bolas', 'corkscrew_rifling'],
+    rationale: 'Reworked Twin-Target Tether geometry for early pack testing',
+    moduleIds: ['cable_bolas'],
   },
   {
     actNumber: 2,
     label: 'Act 2 · Cinder Caverns',
-    rationale: 'Pairs with cavern curtains, melee dives & Double Shot formations',
-    moduleIds: ['clockwork_orbital', 'wingtip_pods', 'anchor_brace', 'focus_gimbal'],
+    rationale: 'Pairs with cavern curtains, melee dives & precision Focus weaving',
+    moduleIds: ['clockwork_orbital', 'focus_gimbal'],
   },
   {
     actNumber: 3,
@@ -260,13 +267,13 @@ export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
     actNumber: 4,
     label: 'Act 4 · Ashen Sanctum',
     rationale: 'Solves multi-lock high-slot puzzles & amps Napalm/Vortex zones',
-    moduleIds: ['dive_siren', 'static_coil', 'retro_link'],
+    moduleIds: ['static_coil', 'retro_link'],
   },
   {
     actNumber: 5,
     label: 'Endless Dark+ (Act 5+)',
-    rationale: 'Apex wall-beam, bullet-clearing counterplay & Fatigue shatter cascades',
-    moduleIds: ['carbon_beam', 'propwash_chaff', 'brittle_primer'],
+    rationale: 'Fatigue shatter cascades for high-crit & blast endgame rigs',
+    moduleIds: ['brittle_primer'],
   },
 ];
 

@@ -1,6 +1,6 @@
 # Winghound — Automated Balance & Theorycraft Report
 
-> Generated automatically via `npm run balance` in **19897ms** · Evaluated **10269** builds + **10,000** 5-wave loot sorties directly through the production compilers.
+> Generated automatically via `npm run balance` in **21823ms** · Evaluated **16677** builds + **10,000** 5-wave loot sorties directly through the production compilers.
 
 ## Benchmark Enemy Level & HP Calibration
 - **Stage 1-1 Tabby Scout (Lv 1)**: 62 HP
@@ -26,11 +26,11 @@
 | PASS | Activated Cube Synergies beat High-Output Plain (+25%+, A/S tier) & Plain beats Unactivated (+20%+) | Unact(0/9)=951 (B) < Plain(9H-O)=1293 (A) < Active(9/9)=1697 (A) |
 | PASS | Zero-start Wave 1 pilot (0 Cubes, 0 Relics) survives >= 6 Tabby Scout hits | Hull=100, ES=0, Wave1HitsToDie=8.3 |
 | PASS | Extensible 4×4 Power Cube Grid evaluates spatial Cube Synergies accurately | 4×4 cells=16, ActiveSynergies=15/15, Plain=1 |
-| PASS | Item Level vs Rarity monotonicity: +9 iLvl (Campaign Lv 1–40) & +15 iLvl (Endless Dark Lv 41–90) > +1 Rarity across all 43 archetypes | 1880/1880 deterministic comparisons strictly monotonic (iLvl 1–84) |
+| PASS | Item Level vs Rarity monotonicity: +9 iLvl (Campaign Lv 1–40) & +15 iLvl (Endless Dark Lv 41–90) > +1 Rarity across all 48 archetypes | 2080/2080 deterministic comparisons strictly monotonic (iLvl 1–84) |
 | PASS | Legendary Defensive Relics remain timeless (no itemLevel, invariant effects) | 13/13 Relics verified level-agnostic & Legendary |
 | PASS | 10× Act/Tier Level ↔ iLvl coupling: W1–5=Lv 1–10, W6–10=Lv 11–20, W21–25=Lv 41–50 | Waves 1–25 verified (W1=Lv1, W5=Lv10, W6=Lv11, W10=Lv20, W25=Lv50) · 135/135 drops matched tier iLvl |
-| PASS | 10,000-stage Campaign Loot Economy: ~1.8–2.4 drops/stage, 0% tabled Legendaries & 0% tabled Relics | Mob=2.54% (0 Leg), Elite=11.3% (0 Leg), Finale=1.09 (72.3% Ace, 0% Leg, 0% Relic), Total/Stage=1.92 |
-| PASS | 10× Gear-Up Curve (2.32× HP / 1.58× Dmg / 1.37× iLvl per 10 Lv): iLvl 1 falls off by Act 3 while geared builds hold | Lv1 Tabby=0.45s, iLvl1 vs Lv21 Tabby=2.4s (Geared Lv27=0.19s), iLvl1 vs Lv41 Tabby=15.8s, Naked Lv30/50 Heavy=0.88/0.46 hits, Lv20 Boss=10.7s, Lv50 Boss=16.7s (Mitigated=15.4 hits) |
+| PASS | 10,000-stage Campaign Loot Economy: ~1.8–2.4 drops/stage, 0% tabled Legendaries & 0% tabled Relics | Mob=2.62% (0 Leg), Elite=11.1% (0 Leg), Finale=1.09 (73.7% Ace, 0% Leg, 0% Relic), Total/Stage=1.94 |
+| PASS | 10× Gear-Up Curve (2.32× HP / 1.58× Dmg / 1.37× iLvl per 10 Lv): iLvl 1 falls off by Act 3 while geared builds hold | Lv1 Tabby=0.45s, iLvl1 vs Lv21 Tabby=2.4s (Geared Lv27=0.19s), iLvl1 vs Lv41 Tabby=15.8s, Naked Lv30/50 Heavy=0.88/0.46 hits, Lv20 Boss=10.7s, Lv50 Boss=16.7s (Mitigated=16.5 hits) |
 | PASS | All 11 Projectile Archetypes carry distinct signature mechanics & zone radius caps hold | RVT, FLK, FLR, ARC, SAW, NAP(92->96px), GLV(+25%), MNE(58px), VTX(58->60px), MRT(3 slag, +26% Scorch), SOL(+18% Sunder, 2 wisps) |
 | PASS | Napalm 1.45× overlap cap keeps multicast Boss DPS below ST specialists while excelling in Swarms | 2×HVY+NAP ST=124/SW=337 (Swarm Clear), Nova+HVY+NAP ST=66/SW=277 vs 2×HVY+RVT ST=141 & 2×HVY+SAW ST=109 |
 | PASS | Unified weapon cadence, per-block cast speed (Napalm <= 1.25/s), and trigger cast-time drag | Solo NAP=0.912s (1.10/s), Rapid+NAP=0.666s, Multi[ARC/NAP]=0.15s/0.882s (Fast=0.723s, Slow=1.026s), Trig[RVT→ARC vs RVT→NAP]=0.205s vs 0.44s |
@@ -44,39 +44,44 @@
 | PASS | Area-Level Defense Decay: 50% Lv1 Armor & Evasion smoothly drop across Area Lv 1→41 | EVA 410: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% · ARM 120: Lv1=50% → Lv11=39% → Lv21=29% → Lv31=20% → Lv41=14% |
 | PASS | Unified iLvl Slot Bands Across All Chassis Archetypes (L22=4–5s, L42=6–7s) with distinct frame DPS | All frames: L22=4-5s, L42=6-7s · 4s Bulldog ST=1046 vs 4s Sopwith ST=926 |
 | PASS | Endless Drop Density Normalization (W6+ throttled, W1–5 intact) & +15% Enemy Bullet Speed | Density[W1=1, W4=1, W6=0.56, W7=0.494, W12=0.37] · EndlessDiminish[1→0.44→0.14] · BulletSpd=1.15× |
-| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~42%) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=41.9% |
+| PASS | Strict Weapon iLvl Cap (<= monsterLevel) & Max-1 Wave Event per Stage (Act 1 clean, Act 2+ ~42%) | WeaponCapViolations=0/500 · Act1Events=0 · MaxEvents/Stage=1 · Act2–4 Stage Event Rate=42.6% |
 | PASS | Canonical Act Sky Event Unlocks (Act 1 clean, Act 2+ & Endless Dark Gilded Baron-only) & 5-Wave/Event LOOT_FLOOD | A1=[] · A2–5=[treasure_cat] · Flood(3w:5c=true, 5ev=false, 6ev=true | 5wDark:5c=false, 6c=true) |
-| PASS | Act 3 Signature Kit: Magma Mortar + Thermal Overpressure combo & Obsidian Core Mantle (+18% ARM/Hull) | Mortar SW=545 -> Thermal+MRT→EXP→NAP SW=2132 · OVP Burn +70%→+114% · Mantle ARM 396→467, Hull 193→251 |
-| PASS | Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder | Act 3=molten_core (Lv 21–30, Boss=boss_ignis) · Unlocks A1=7 → A2=15 → A3=24 → A4=30/30 |
+| PASS | Act 3 Signature Kit: Magma Mortar + Thermal Overpressure combo & Obsidian Core Mantle (+18% ARM/Hull) | Mortar SW=545 -> Thermal+MRT→EXP→NAP SW=2132 · OVP Burn +70%→+114% · Mantle ARM 396→513, Hull 193→228 |
+| PASS | Act 3 Molten Core Biome (Lv 21–30, Boss Ignis) & Combo-Gated Act 1→4 Unlock Ladder | Act 3=molten_core (Lv 21–30, Boss=boss_ignis) · Unlocks A1=8 → A2=17 → A3=26 → A4=35/35 |
 | PASS | Act 4 Signature Kit: Soul-Shard Lance + On-Bounce (cap 2) & Crimson Soul-Shard (Hull→ES +20% rate) | SAW ST=557 → RIC+SAW→BNC→EYE+SOL ST=1990 · 0-bounce RVT→BNC=637 <= Bare=770 · SoulShard Hull 100→85, ES 184→217 (13 relics) |
 | PASS | Act 4 Ashen Sanctum (Lv 31–40, Boss Purr-dition) & Act 5+ 4-Biome Cycle (Mk.2) | A4=ashen_sanctum(Lv31–40,boss_purrdition) · Cycle: A5=twilight_airspace → A6=cinder_caverns → A7=molten_core → A8=ashen_sanctum |
 | PASS | v1.7.0 Overhaul: Additive +Dmg% × Mult Penalties, Stackable Homing Cap, Diminishing Vortex, Loot Weights & Act Evaluator | HVY+HVY+2×=1.686× (exp 1.686×) · Homing=17°/34° · VTX=58→89px · AvgDrop W7.8%/M66.8%/C25.5% · Starter A1(C 0.66×)→A3(D 0.1×) |
 | PASS | Zero-Dead-Slot Preset & Benchmark Integrity Audit (Act 1–6 Kits, Curated & Progression Builds) | 29/29 presets & benchmarks verified (0 unused slots, 0 warnings, 0 no-op triggers, 100% Act-unlocked & active cube synergies) |
-| PASS | Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo | ProjBias M88%/C8% (67% atk mods) · ModBias M88%/C8% (92% support) · DefBias C67% · SpiderLunge=40dmg · TutCombo=1blk/1trig |
-| PASS | Intra-Act iLvl Variance & Boss Chase: higher stages lean higher, A1 Boss chase lands 15–19, weapons <= areaLevel | Act 3 Avg Module iLvl: 3-1=21.91 → 3-2=24.06 → 3-3=27.28 → 3-4=29.29 · A1 Boss Chase=175/400 in [15..19] (OOB=0) · WpnViolations=0 |
+| PASS | Targeted Drop Bias Focus, Act 2 Spider Lunge Buff & Stage 1-1 Tutorial Combo | ProjBias M88%/C8% (80% atk mods) · ModBias M88%/C8% (94% support) · DefBias C67% · SpiderLunge=40dmg · TutCombo=1blk/1trig |
+| PASS | Intra-Act iLvl Variance & Boss Chase: higher stages lean higher, A1 Boss chase lands 15–19, weapons <= areaLevel | Act 3 Avg Module iLvl: 3-1=21.86 → 3-2=24.04 → 3-3=27.17 → 3-4=29.27 · A1 Boss Chase=176/400 in [15..19] (OOB=0) · WpnViolations=0 |
 | PASS | ES-Unarmored Fix, Weapon+Projectile Drought, Stage Grading, Heavy Drift & Tortie/Gilded Tuning | ES0Arm=40/60hull vs ES2000Arm=40/20hull · WpnDrought=true · ProjDrought=true · A3-1(11.7s)<A3-4(25s) · DriftSpd=0.45/+75ms · GildedHP=520 |
 | PASS | Rarity-First Power Curve (iLvl15 Ace > iLvl25 White), Shotgun Flak Range Tiers & Stage 1-2 Defense Pair | iLvl15Ace=2.27× > iLvl25Std=1.94× < iLvl25Brass=2.41× · Ranges: Flak=285px < Arc=634px < Rivet=1073px < Lance=1160px · Stage1-2PairSynergies=2/2 |
 | PASS | Sawtooth Rebalance, Piercing Tip -4% Trade-off, On-Bounce Buff & Act 5+ Parity/Boss Cycling | SAW=17dmg/0.58×/P1/B2/1.75s · PRC=0.96× · BNC=0.94× · 4-4→5-1 HP: Imp(1971)<Tabby(2166), Purr(66047)<Baron5-1(69982)<Baron5-4(102011) · 5-2 Target=2834 (A) |
 | PASS | v1.7.2 Ricochet Identity, Outlier Trims, Homing Buff, Stage-Scaled Kits & DPS_MODEL_DRIFT Flag | SAW_ramp=0.34 · BNC=0.94× · KIL=2.68× · SOL_wisp=0.3× · HOM=+10%Spd/+8%Crit · Kit4-1(Lv31/6c)→4-4(Lv40/7c) · DriftFlag=true |
-| PASS | v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap | A1→A2=51%, A1→A4=13% · BuyPower[A2=25%, A3=25%, A4=25%] · HoarderA4=41% · WpnSlot=52% (viol=0) · Specials=87/500 · BaronActRate=95% (A1=0) · 2ndWpnCapViol=0 |
+| PASS | v1.8.0 Gilded Baron Bazaar Economy, Exponential Scrip Curve, Shelf Integrity, Act Escalation & 1-Weapon/Stage Cap | A1→A2=51%, A1→A4=13% · BuyPower[A2=25%, A3=25%, A4=25%] · HoarderA4=41% · WpnSlot=50% (viol=0) · Specials=83/500 · BaronActRate=94% (A1=0) · 2ndWpnCapViol=0 |
 | PASS | v1.9.x The Endless Dark (D-1..D-50): 5 Waves, Lv 5 T2 Void Bosses, 1.52×/10Lv HP, B-Tier Preset Parity & Void Roster | NyxHP Lv50=106059→Lv90=566138 · 5Waves=true · Lv5T2Boss=true · DS(L1=0.8716→L45=0.8959→L80=0.9047) · Dark±2OOB=0/0 · T2Fixed15-50=true · DevKits=true[D1:B(1.26×),D15:B(1.24×),D30:A(1.42×),D40:B(1.3×),D50:A(1.36×)] |
 | PASS | Chance-Based Enemy Armor (Act 3 Regulars -> Dark), Ironclad Bounty, Piercing Shred, Thermal Overpressure & Ricochet Scaling | Act1-2=0/1200 · Act3Reg=24% (Spec=0/1200) · Act4Boss=34% · DarkElite=56% · IroncladBounty=300/300 (Cat=0) · PRC(shred 75%→234%, break 5.91s vs 7.82s) · RIC(life 1.06×→1.18×) · OVP(Flare +103% ST, Napalm +130% SW) |
 | PASS | Sawtooth + Ricochet + On-Bounce Cascade Stress Test & Buffed Outlier Payoffs | SAW+RIC+BNC 5s(2412 ST / 6348 SW vs Peer 3352/4356) · 8sCascade=20514 ST (29/s) · 8sMax=23760 ST (71/s) · CritEng=3639 vs Exp=3239 · FireSW=9121 · VtxST=3208 · ForkSW=5561>HVY=2867 |
 | PASS | v1.11.0+ Balance Pass: Sub-1.0× Multicast Ceiling, Choke Trim, Flak+Pierce Swarm & Decoupled Bounty HP/Atk Scaling | DS(0.86→0.9092) · TF(0.7→0.7688) · 3×+2×=0.6826× · CHK(1.6727×)<HVY(2.1533×) · FLK+PRC SW=1.61× · Bounty@D25(HP D:43/B:63/A:67/S:70/S+:80 · Atk B:63/S+:69, cap:105/96) |
 | PASS | v1.12.0 Session 9 Itemization Rework: Chassis Scaling, 4-Axis DR, Calibration Lag & Pulse Relay/AoE Procs | Wpn+10/+20=+14.0%/+29.2% · Lock(+3/+4) · Stack(2+2=3,3+2=4) · Depth(1.266→1.0634→0.8102) · NoDblDip=true · Lag(A4=1,G=1,ED=0.55) · PulseNap=1899>Bare=1128 |
-| PASS | v1.15.0 Session 12A Final Maw: Specialized Chassis Beam-Search Parity (iLvl 90), Max-1 Socket Punch, 4×4 Defense Caps & Shard Economy | Std9=275194(VTX → PLS→ → CHK → 3× → GLV → CRT→ → CHK → 3× → MGM) | Pocket5=159301(0.58×) · Thermal9=244263(1.42×) · Blast9=306730(1.11× ST/0.99× SW) · TenBore10=308778(1.12×) | Punch1/1=true | 4×4EHP=28628(3×3=4217, ARM=84%, EVA=51%) | Shards(M1=14,M10=53,M20=235) |
+| PASS | v1.15.0 Session 12A Final Maw: Specialized Chassis Beam-Search Parity (iLvl 90), Max-1 Socket Punch, 4×4 Defense Caps & Shard Economy | Std9=239271(VTX → PLS→ → 6× → DRF → SRN → EXP→ → CHK → 3× → MNE) | Pocket5=159301(0.67×) · Thermal9=264032(1.43×) · Blast9=245414(1.11× ST/1.19× SW) · TenBore10=243147(1.11×) | Punch1/1=true | 4×4EHP=28628(3×3=4217, ARM=84%, EVA=51%) | Shards(M1=14,M10=53,M20=235) |
 | PASS | Cross-Modifier Barrel Saturation (4th+ Mod), UI Telemetry & Multi-Stage Chain Ceiling | 3ModSatCount=0 · 6ModSat=[#4:80%,#5:65%,#6:50%] · Direct7=13671 vs Chain7=16769 (1.23×) · PulseCap(D1=3,D2=2) |
-| PASS | v1.16.0 Session 12B Eternal Light: 1-Slot Keystone Relics (13), Radiant Spire (Lv 91–140), Solar Seals & Cap Safety | Relics=13 (Slots=1, PreDrop=0) · Spire(Lv91→140, WpnCap=9) · Seals(C1L10=190→C5L10=988) · Rank4Imprints=2/Lock=true · R5Caps(ARM=89%, EVA=74%) · Guidance=true |
-| PASS | Experimental Ordnance Pacing (Acts 1–5: 2→6→10→13→16), Wingtip Pods & Retro-Link Coupler | Tiers=[2,6,10,13,16] (Def=30) · WTP(ceil=0.9033, ST=1645 vs 2x=1533) · RET(LockDmg 155→239, TailDmg 285→439, Sat4=0.8) |
-| PASS | Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates | Mods4=true · Prism(0base/+60%Adj/Limit1/ARM=89%/EVA=73%) · Weapons3=true · Orbs=true · BountyEsc(iLvl 96→140, Warden +10%→+50%) · FreeEternalLight=true |
+| PASS | v1.16.0 Session 12B Eternal Light: 1-Slot Keystone Relics (13), Radiant Spire (Lv 91–140), Solar Seals & Cap Safety | Relics=13 (Slots=1, PreDrop=0) · Spire(Lv91→140, WpnCap=9) · Seals(C1L10=190→C5L10=988) · Rank4Imprints=2/Lock=true · R5Caps(ARM=90%, EVA=76%) · Guidance=true |
+| PASS | Experimental Ordnance Pacing (Acts 1–5: 1→3→7→9→10), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Retro-Link Coupler | Tiers=[1,3,7,9,10] (Def=35) · WTP(ceil=0.9033, ST=1645 vs 2x=1533) · RET(LockDmg 155→213, TailDmg 285→391, Sat4=0.8) |
+| PASS | Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates | Mods4=true · Prism(0base/+60%Adj/Limit1/ARM=89%/EVA=75%) · Weapons3=true · Orbs=true · BountyEsc(iLvl 96→140, Warden +10%→+50%) · FreeEternalLight=true |
 
 ## 2. Automated Balance Alerts
 
-- **Alert**: 42 explored mid/endgame builds saturate Overcharge (>350 proj/s); peak: GLV → KIL→ → GLV → KIL→ → GLV → HIT→ → 6× → RVT (466/s).
-- **Alert**: Spatial utility note: "Sawtooth Disc" appeared in 2/120 static top builds (hard to measure: Bounce-cascade specialist verified in Section 13 (RIC + SAW → BNC→ beats 5s non-bounce peers by +52% Swarm & cascades to 179k ST / 717k SW)).
-- **Alert**: Spatial utility note: "Homing Seeker" appeared in 2/120 static top builds (hard to measure: Spatial retargeting & off-axis tracking uptime after pierce/bounce).
-- **Alert**: Spatial utility note: "Ricochet Rim" appeared in 0/120 static top builds (hard to measure: Wall-bank arena geometry, multi-lane rebounds & gentle lifetime reach).
+- **Alert**: Low outlier alert (RE-EVALUATE): "Flak Canister" appeared in only 2/120 top builds (0/60 ST, 2/60 Swarm) — below 4/120 viability threshold.
+- **Alert**: Spatial utility note: "Sawtooth Disc" appeared in 0/120 static top builds (hard to measure: Bounce-cascade specialist verified in Section 13 (RIC + SAW → BNC→ beats 5s non-bounce peers by +52% Swarm & cascades to 179k ST / 717k SW)).
+- **Alert**: Spatial utility note: "Homing Seeker" appeared in 1/120 static top builds (hard to measure: Spatial retargeting & off-axis tracking uptime after pierce/bounce).
+- **Alert**: Low outlier alert (RE-EVALUATE): "Piercing Tip" appeared in 0/120 top ST & Swarm builds.
+- **Alert**: Spatial utility note: "Ricochet Rim" appeared in 1/120 static top builds (hard to measure: Wall-bank arena geometry, multi-lane rebounds & gentle lifetime reach).
+- **Alert**: Low outlier alert (RE-EVALUATE): "On Hit" appeared in only 3/120 top builds (2/60 ST, 1/60 Swarm) — below 4/120 viability threshold.
 - **Alert**: Spatial utility note: "On Bounce" appeared in 0/120 static top builds (hard to measure: Bank-shot trigger placement & arena wall proximity variance).
+- **Alert**: Low outlier alert (RE-EVALUATE): "Propwash Chaff Wave" appeared in 0/120 top ST & Swarm builds.
+- **Alert**: Low outlier alert (RE-EVALUATE): "Corkscrew Rifling" appeared in only 2/120 top builds (1/60 ST, 1/60 Swarm) — below 4/120 viability threshold.
+- **Alert**: Low outlier alert (RE-EVALUATE): "Wingtip Pods" appeared in only 3/120 top builds (2/60 ST, 1/60 Swarm) — below 4/120 viability threshold.
 
 ## 3. Curated Archetype Benchmarks
 
@@ -100,54 +105,54 @@
 | Act 4 Signature 6s (iLvl 37) · Deadeye + Sawtooth → On-Bounce → Twin + Soul-Shard Lance | **2623** (S+) | **5438** (S+) | 1.4s | 11/s | 437/906 | Balanced |
 | Pinnacle 10s Boss (iLvl 65) · Deadeye + Choke + Tri + Rivet → Crit → Heavy + Twin + Glaive → Expire → Saw | **68635** (S+) | **120492** (S+) | 0.1s | 39/s | 6864/12049 | Boss / Single |
 
-## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · iLvl 1 · 6204 legal combos)
+## 4. Exhaustive 3-Slot Discovery (Standard Sopwith · iLvl 1 · 11480 legal combos)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | VTX → PLS→ → MNE | **218** (S) | **389** (S) | 17.4s | 7/s | 73/130 | Balanced |
 | 2 | VTX → PLS→ → MGM | **214** (S) | **350** (S) | 17.7s | 7/s | 71/117 | Balanced |
-| 3 | RPD → OVP → FLR | **205** (S) | **308** (A) | 18.5s | 6/s | 68/103 | Balanced |
-| 4 | RVT → EXP→ → FLR | **197** (S) | **270** (A) | 19.3s | 8/s | 66/90 | Boss / Single |
-| 5 | RVT → EXP→ → MNE | **194** (S) | **308** (A) | 19.6s | 6/s | 65/103 | Balanced |
-| 6 | HVY → OVP → NAP | **194** (S) | **389** (S) | 19.6s | 1/s | 65/130 | Balanced |
-| 7 | VTX → PLS→ → SOL | **193** (S) | **312** (S) | 19.7s | 7/s | 64/104 | Balanced |
-| 8 | VTX → PLS→ → GLV | **192** (S) | **374** (S) | 19.8s | 7/s | 64/125 | Balanced |
+| 3 | VTX → PLS→ → RAY | **208** (S) | **323** (S) | 18.3s | 7/s | 69/108 | Balanced |
+| 4 | RPD → OVP → FLR | **205** (S) | **308** (A) | 18.5s | 6/s | 68/103 | Balanced |
+| 5 | VTX → PLS→ → SRN | **201** (S) | **319** (S) | 18.9s | 7/s | 67/106 | Balanced |
+| 6 | RVT → EXP→ → FLR | **197** (S) | **270** (A) | 19.3s | 8/s | 66/90 | Boss / Single |
+| 7 | RVT → EXP→ → RAY | **196** (S) | **262** (A) | 19.4s | 7/s | 65/87 | Boss / Single |
+| 8 | RVT → EXP→ → MNE | **194** (S) | **308** (A) | 19.6s | 6/s | 65/103 | Balanced |
 
 ### Top Swarm (Wave Clear)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | MGM → KIL→ → NAP | **44** (D) | **494** (S+) | 86.3s | 2/s | 15/165 | Swarm Clear |
-| 2 | MNE → KIL→ → NAP | **47** (D) | **492** (S+) | 80.8s | 2/s | 16/164 | Swarm Clear |
-| 3 | GLV → HIT→ → GLV | **135** (A) | **487** (S+) | 28.1s | 8/s | 45/162 | Swarm Clear |
-| 4 | GLV → KIL→ → NAP | **38** (D) | **478** (S+) | 99.9s | 2/s | 13/159 | Swarm Clear |
-| 5 | 6× → FRK → SOL | **44** (D) | **467** (S+) | 86.3s | 11/s | 15/156 | Swarm Clear |
-| 6 | FLK → KIL→ → NAP | **40** (D) | **464** (S+) | 94.9s | 3/s | 13/155 | Swarm Clear |
-| 7 | PRC → FRK → ARC | **71** (C) | **462** (S+) | 53.5s | 4/s | 24/154 | Swarm Clear |
-| 8 | PRC → FRK → FLR | **93** (B) | **458** (S) | 40.8s | 3/s | 31/153 | Swarm Clear |
+| 1 | FRK → 3× → RAY | **146** (A) | **809** (S+) | 26s | 6/s | 49/270 | Swarm Clear |
+| 2 | FRK → 2× → RAY | **137** (A) | **761** (S+) | 27.7s | 5/s | 46/254 | Swarm Clear |
+| 3 | 6× → FRK → RAY | **77** (C) | **720** (S+) | 49.3s | 11/s | 26/240 | Swarm Clear |
+| 4 | RPD → FRK → RAY | **147** (A) | **668** (S+) | 25.8s | 4/s | 49/223 | Swarm Clear |
+| 5 | CRT → FRK → RAY | **138** (A) | **626** (S+) | 27.5s | 2/s | 46/209 | Swarm Clear |
+| 6 | HVY → FRK → RAY | **136** (A) | **621** (S+) | 27.9s | 2/s | 45/207 | Swarm Clear |
+| 7 | CHK → FRK → RAY | **135** (A) | **613** (S+) | 28.1s | 2/s | 45/204 | Swarm Clear |
+| 8 | DRF → FRK → RAY | **126** (A) | **594** (S+) | 30.1s | 2/s | 42/198 | Swarm Clear |
 
 ### Weakest 3-Slot Traps
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 6× → 3× → GLV | **20** (D) | **112** (C) | 189.8s | 11/s | 7/37 | Swarm Clear |
-| 2 | 6× → 2× → GLV | **22** (D) | **127** (C) | 172.5s | 11/s | 7/42 | Swarm Clear |
-| 3 | 6× → 6× → ARC | **23** (D) | **121** (C) | 165s | 24/s | 8/40 | Swarm Clear |
-| 4 | 6× → 6× → GLV | **25** (D) | **144** (B) | 151.8s | 15/s | 8/48 | Swarm Clear |
-| 5 | 6× → 3× → ARC | **25** (D) | **132** (C) | 151.8s | 20/s | 8/44 | Swarm Clear |
+| 1 | 6× → 6× → CHF | **19** (D) | **78** (D) | 199.8s | 16/s | 6/26 | Swarm Clear |
+| 2 | 6× → 3× → GLV | **20** (D) | **112** (C) | 189.8s | 11/s | 7/37 | Swarm Clear |
+| 3 | 6× → 2× → GLV | **22** (D) | **127** (C) | 172.5s | 11/s | 7/42 | Swarm Clear |
+| 4 | 6× → 6× → ARC | **23** (D) | **121** (C) | 165s | 24/s | 8/40 | Swarm Clear |
+| 5 | 6× → 3× → CHF | **23** (D) | **92** (C) | 165s | 13/s | 8/31 | Swarm Clear |
 
-## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 45 · 2222 beam candidates)
+## 5. Mid-Game 5-Slot Discovery (Ace Valkyrie · iLvl 45 · 2884 beam candidates)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | VTX → PLS→ → CHK → 3× → MNE | **9423** (S+) | **18451** (S+) | 0.4s | 23/s | 1885/3690 | Balanced |
 | 2 | VTX → PLS→ → CHK → 3× → MGM | **8931** (S+) | **14629** (S+) | 0.4s | 23/s | 1786/2926 | Boss / Single |
-| 3 | ARC → EXP→ → CHK → 3× → MNE | **8484** (S+) | **15915** (S+) | 0.4s | 16/s | 1697/3183 | Balanced |
-| 4 | CRT → RPD → CHK → 3× → RVT | **8429** (S+) | **8146** (S+) | 0.5s | 24/s | 1686/1629 | Boss / Single |
-| 5 | CRT → RPD → CHK → 2× → RVT | **8399** (S+) | **8117** (S+) | 0.5s | 20/s | 1680/1623 | Boss / Single |
-| 6 | VTX → PLS→ → CHK → 3× → SOL | **8387** (S+) | **12987** (S+) | 0.5s | 25/s | 1677/2597 | Boss / Single |
-| 7 | RVT → EXP→ → CHK → 3× → MNE | **8376** (S+) | **15152** (S+) | 0.5s | 16/s | 1675/3030 | Balanced |
-| 8 | VTX → PLS→ → CRT → HVY → MNE | **8097** (S+) | **16321** (S+) | 0.5s | 10/s | 1619/3264 | Balanced |
+| 3 | VTX → PLS→ → CHK → 3× → RAY | **8808** (S+) | **7590** (S+) | 0.4s | 25/s | 1762/1518 | Boss / Single |
+| 4 | ARC → EXP→ → CHK → 3× → MNE | **8484** (S+) | **15915** (S+) | 0.4s | 16/s | 1697/3183 | Balanced |
+| 5 | CRT → RPD → CHK → 3× → RVT | **8429** (S+) | **8146** (S+) | 0.5s | 24/s | 1686/1629 | Boss / Single |
+| 6 | CRT → RPD → CHK → 2× → RVT | **8399** (S+) | **8117** (S+) | 0.5s | 20/s | 1680/1623 | Boss / Single |
+| 7 | VTX → PLS→ → CHK → 3× → SOL | **8387** (S+) | **12987** (S+) | 0.5s | 25/s | 1677/2597 | Boss / Single |
+| 8 | RVT → EXP→ → CHK → 3× → MNE | **8376** (S+) | **15152** (S+) | 0.5s | 16/s | 1675/3030 | Balanced |
 
 ### Top Swarm (Wave Clear)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
@@ -155,37 +160,37 @@
 | 1 | GLV → KIL→ → GLV → KIL→ → MNE | **527** (S+) | **117364** (S+) | 7.2s | 29/s | 105/23473 | Swarm Clear |
 | 2 | GLV → KIL→ → GLV → KIL→ → GLV | **527** (S+) | **106259** (S+) | 7.2s | 29/s | 105/21252 | Swarm Clear |
 | 3 | GLV → KIL→ → GLV → KIL→ → MGM | **524** (S+) | **99902** (S+) | 7.2s | 28/s | 105/19980 | Swarm Clear |
-| 4 | GLV → KIL→ → GLV → KIL→ → FLK | **543** (S+) | **87746** (S+) | 7s | 29/s | 109/17549 | Swarm Clear |
-| 5 | GLV → KIL→ → GLV → KIL→ → SOL | **538** (S+) | **77655** (S+) | 7.1s | 29/s | 108/15531 | Swarm Clear |
-| 6 | GLV → KIL→ → 6× → DRF → MNE | **507** (S) | **77507** (S+) | 7.5s | 40/s | 101/15501 | Swarm Clear |
-| 7 | GLV → KIL→ → GLV → KIL→ → FLR | **547** (S+) | **77120** (S+) | 6.9s | 30/s | 109/15424 | Swarm Clear |
-| 8 | GLV → KIL→ → GLV → KIL→ → SAW | **534** (S+) | **73133** (S+) | 7.1s | 29/s | 107/14627 | Swarm Clear |
+| 4 | GLV → KIL→ → FRK → 3× → RAY | **566** (S+) | **99809** (S+) | 6.7s | 24/s | 113/19962 | Swarm Clear |
+| 5 | GLV → KIL→ → 6× → FRK → RAY | **551** (S+) | **96005** (S+) | 6.9s | 44/s | 110/19201 | Swarm Clear |
+| 6 | GLV → KIL→ → GLV → KIL→ → SRN | **528** (S+) | **89066** (S+) | 7.2s | 29/s | 106/17813 | Swarm Clear |
+| 7 | GLV → KIL→ → GLV → KIL→ → RAY | **538** (S+) | **88732** (S+) | 7.1s | 29/s | 108/17746 | Swarm Clear |
+| 8 | GLV → KIL→ → DRF → FRK → RAY | **567** (S+) | **87853** (S+) | 6.7s | 9/s | 113/17571 | Swarm Clear |
 
-## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 65 · 1826 beam candidates)
+## 6. Endgame 8-Slot Discovery (Legendary Clockwork Rotary · iLvl 65 · 2296 beam candidates)
 
 ### Top Single-Target (Boss)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | VTX → PLS→ → CRT → HVY → FRK → 3× → HOM → MGM | **81838** (S+) | **183356** (S+) | 0s | 21/s | 10230/22920 | Balanced |
-| 2 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → HVY → MGM | **79462** (S+) | **253338** (S+) | 0s | 53/s | 9933/31667 | Swarm Clear |
-| 3 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → DRF → MGM | **78973** (S+) | **292809** (S+) | 0s | 53/s | 9872/36601 | Swarm Clear |
-| 4 | VTX → PLS→ → CRT → HVY → CHK → 3× → 2× → MNE | **78917** (S+) | **164885** (S+) | 0s | 28/s | 9865/20611 | Balanced |
-| 5 | VTX → PLS→ → CRT → DRF → CHK → 3× → 2× → MNE | **77440** (S+) | **233972** (S+) | 0s | 27/s | 9680/29247 | Balanced |
-| 6 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → CHK → MGM | **77046** (S+) | **237352** (S+) | 0s | 53/s | 9631/29669 | Swarm Clear |
-| 7 | VTX → PLS→ → CRT → CHK → 3× → GLV → CRT→ → MGM | **76875** (S+) | **222500** (S+) | 0s | 71/s | 9609/27813 | Balanced |
-| 8 | VTX → PLS→ → CHK → 3× → GLV → PLS→ → HVY → MNE | **76398** (S+) | **170622** (S+) | 0s | 59/s | 9550/21328 | Balanced |
+| 1 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → HVY → MGM | **79462** (S+) | **253338** (S+) | 0s | 53/s | 9933/31667 | Swarm Clear |
+| 2 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → DRF → MGM | **78973** (S+) | **292809** (S+) | 0s | 53/s | 9872/36601 | Swarm Clear |
+| 3 | VTX → PLS→ → CHK → 3× → GLV → CRT→ → CHK → MGM | **77046** (S+) | **237352** (S+) | 0s | 53/s | 9631/29669 | Swarm Clear |
+| 4 | VTX → PLS→ → CHK → 3× → GLV → PLS→ → HVY → MNE | **76398** (S+) | **170622** (S+) | 0s | 59/s | 9550/21328 | Balanced |
+| 5 | CHK → RVT → CRT→ → CRT → HVY → CHK → 3× → RAY | **76275** (S+) | **61904** (S+) | 0s | 13/s | 9534/7738 | Boss / Single |
+| 6 | VTX → PLS→ → CHK → 3× → GLV → PLS→ → DRF → MNE | **75927** (S+) | **224695** (S+) | 0s | 58/s | 9491/28087 | Balanced |
+| 7 | VTX → PLS→ → 6× → DRF → SRN → EXP→ → HVY → MNE | **75238** (S+) | **170730** (S+) | 0.1s | 74/s | 9405/21341 | Balanced |
+| 8 | VTX → PLS→ → CHK → 3× → GLV → PLS→ → CHK → MNE | **75207** (S+) | **167889** (S+) | 0.1s | 59/s | 9401/20986 | Balanced |
 
 ### Top Swarm (Wave Clear)
 | # | Combo | Single/Boss DPS | Swarm DPS | Boss TTK | Proj/s | Eff (ST/SW) | Role |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | GLV → KIL→ → GLV → KIL→ → GLV → KIL→ → DRF → MNE | **1246** (S) | **6780147** (S+) | 3s | 82/s | 156/847518 | Swarm Clear |
-| 2 | GLV → KIL→ → GLV → KIL→ → 6× → GLV → KIL→ → MNE | **1228** (S) | **6673999** (S+) | 3.1s | 442/s | 154/834250 | Swarm Clear |
-| 3 | GLV → KIL→ → GLV → KIL→ → 6× → GLV → KIL→ → GLV | **1226** (S) | **5916529** (S+) | 3.1s | 441/s | 153/739566 | Swarm Clear |
-| 4 | GLV → KIL→ → GLV → KIL→ → 6× → GLV → KIL→ → MGM | **1223** (S) | **5645117** (S+) | 3.1s | 440/s | 153/705640 | Swarm Clear |
-| 5 | GLV → KIL→ → GLV → KIL→ → GLV → KIL→ → 6× → MNE | **1243** (S) | **5012132** (S+) | 3.1s | 360/s | 155/626517 | Swarm Clear |
-| 6 | GLV → KIL→ → GLV → KIL→ → 6× → GLV → KIL→ → FLK | **1238** (S) | **4841999** (S+) | 3.1s | 446/s | 155/605250 | Swarm Clear |
-| 7 | GLV → KIL→ → GLV → KIL→ → GLV → KIL→ → HVY → MNE | **1249** (S) | **4764345** (S+) | 3s | 83/s | 156/595543 | Swarm Clear |
-| 8 | GLV → KIL→ → GLV → KIL→ → GLV → KIL→ → DRF → MGM | **1243** (S) | **4751486** (S+) | 3.1s | 82/s | 155/593936 | Swarm Clear |
+| 1 | GLV → KIL→ → FRK → 3× → RAY → KIL→ → FRK → RAY | **1308** (S) | **2032932** (S+) | 2.9s | 65/s | 164/254117 | Swarm Clear |
+| 2 | GLV → KIL→ → FRK → RAY → KIL→ → FRK → 3× → RAY | **1343** (S) | **1934239** (S+) | 2.8s | 53/s | 168/241780 | Swarm Clear |
+| 3 | GLV → KIL→ → FRK → RAY → KIL→ → 6× → FRK → RAY | **1334** (S) | **1891288** (S+) | 2.8s | 97/s | 167/236411 | Swarm Clear |
+| 4 | GLV → KIL→ → FRK → 3× → RAY → KIL→ → DRF → MNE | **1270** (S) | **1886155** (S+) | 3s | 63/s | 159/235769 | Swarm Clear |
+| 5 | GLV → KIL→ → FRK → RAY → KIL→ → DRF → FRK → RAY | **1343** (S) | **1851647** (S+) | 2.8s | 24/s | 168/231456 | Swarm Clear |
+| 6 | GLV → KIL→ → FRK → RAY → KIL→ → 6× → DRF → MNE | **1294** (S) | **1845551** (S+) | 2.9s | 94/s | 162/230694 | Swarm Clear |
+| 7 | RAY → KIL→ → FRK → 3× → RAY → KIL→ → FRK → RAY | **1645** (S+) | **1811378** (S+) | 2.3s | 59/s | 206/226422 | Swarm Clear |
+| 8 | GLV → KIL→ → MGM → KIL→ → 6× → HVY → OVP → MNE | **1223** (S) | **1788189** (S+) | 3.1s | 45/s | 153/223524 | Swarm Clear |
 
 ## 7. Module Viability & Outlier Audit (Appearances in Top-60 ST / Top-60 Swarm)
 
@@ -193,36 +198,41 @@
 
 | Module | Kind | Top-60 ST | Top-60 Swarm | Combined | Audit Status |
 | --- | --- | ---: | ---: | ---: | --- |
-| Rivet Bolt (`RVT`) | projectile | 14/60 | 1/60 | 15/120 | Boss Specialist |
-| Flak Canister (`FLK`) | projectile | 1/60 | 6/60 | 7/120 | Swarm Specialist |
-| Incendiary Flare (`FLR`) | projectile | 7/60 | 7/60 | 14/120 | Healthy |
-| Arc Spark (`ARC`) | projectile | 5/60 | 3/60 | 8/120 | Boss Specialist |
-| Sawtooth Disc (`SAW`) | projectile | 1/60 | 1/60 | 2/120 | Spatial / Hard-to-Measure (Bounce-cascade specialist verified in Section 13 (RIC + SAW → BNC→ beats 5s non-bounce peers by +52% Swarm & cascades to 179k ST / 717k SW)) |
-| Napalm Canister (`NAP`) | projectile | 3/60 | 6/60 | 9/120 | Swarm Specialist |
-| Gyro-Glaive (`GLV`) | projectile | 16/60 | 43/60 | 59/120 | Swarm Specialist |
-| Clockwork Sky-Mine (`MNE`) | projectile | 15/60 | 15/60 | 30/120 | Healthy |
-| Magneto-Snare (`VTX`) | projectile | 35/60 | 0/60 | 35/120 | Boss Specialist |
-| Magma Mortar (`MGM`) | projectile | 17/60 | 9/60 | 26/120 | Boss Specialist |
-| Soul-Shard Lance (`SOL`) | projectile | 8/60 | 7/60 | 15/120 | Healthy |
-| Heavy Shot (`HVY`) | modifier | 13/60 | 3/60 | 16/120 | Boss Specialist |
-| Homing Seeker (`HOM`) | modifier | 2/60 | 0/60 | 2/120 | Spatial / Hard-to-Measure (Spatial retargeting & off-axis tracking uptime after pierce/bounce) |
-| Piercing Tip (`PRC`) | modifier | 0/60 | 4/60 | 4/120 | Swarm Specialist |
-| Ricochet Rim (`RIC`) | modifier | 0/60 | 0/60 | 0/120 | Spatial / Hard-to-Measure (Wall-bank arena geometry, multi-lane rebounds & gentle lifetime reach) |
-| Rapid Fire (`RPD`) | modifier | 8/60 | 2/60 | 10/120 | Boss Specialist |
-| Deadeye Lens (`CRT`) | modifier | 16/60 | 1/60 | 17/120 | Boss Specialist |
-| Sniper Choke (`CHK`) | modifier | 36/60 | 3/60 | 39/120 | Boss Specialist |
-| Heavy Drift (`DRF`) | modifier | 7/60 | 9/60 | 16/120 | Healthy |
-| Splitting Fork (`FRK`) | modifier | 2/60 | 19/60 | 21/120 | Swarm Specialist |
-| Thermal Overpressure (`OVP`) | modifier | 5/60 | 1/60 | 6/120 | Boss Specialist |
-| Double Shot (`2×`) | multicast | 5/60 | 3/60 | 8/120 | Boss Specialist |
-| Triple Fan (`3×`) | multicast | 33/60 | 5/60 | 38/120 | Boss Specialist |
-| 6-Way Nova (`6×`) | multicast | 0/60 | 16/60 | 16/120 | Swarm Specialist |
-| On Hit (`HIT→`) | trigger | 2/60 | 3/60 | 5/120 | Healthy |
-| On Kill (`KIL→`) | trigger | 0/60 | 45/60 | 45/120 | Swarm Specialist |
-| Pulse Relay (`PLS→`) | trigger | 35/60 | 0/60 | 35/120 | Boss Specialist |
+| Rivet Bolt (`RVT`) | projectile | 14/60 | 0/60 | 14/120 | Boss Specialist |
+| Flak Canister (`FLK`) | projectile | 0/60 | 2/60 | 2/120 | **OUTLIER: Low Pick (Re-Evaluate!)** |
+| Incendiary Flare (`FLR`) | projectile | 5/60 | 1/60 | 6/120 | Boss Specialist |
+| Arc Spark (`ARC`) | projectile | 7/60 | 0/60 | 7/120 | Boss Specialist |
+| Sawtooth Disc (`SAW`) | projectile | 0/60 | 0/60 | 0/120 | Spatial / Hard-to-Measure (Bounce-cascade specialist verified in Section 13 (RIC + SAW → BNC→ beats 5s non-bounce peers by +52% Swarm & cascades to 179k ST / 717k SW)) |
+| Napalm Canister (`NAP`) | projectile | 2/60 | 4/60 | 6/120 | Swarm Specialist |
+| Gyro-Glaive (`GLV`) | projectile | 16/60 | 32/60 | 48/120 | Swarm Specialist |
+| Clockwork Sky-Mine (`MNE`) | projectile | 13/60 | 11/60 | 24/120 | Healthy |
+| Magneto-Snare (`VTX`) | projectile | 34/60 | 0/60 | 34/120 | Boss Specialist |
+| Magma Mortar (`MGM`) | projectile | 13/60 | 5/60 | 18/120 | Boss Specialist |
+| Soul-Shard Lance (`SOL`) | projectile | 5/60 | 2/60 | 7/120 | Boss Specialist |
+| Heavy Shot (`HVY`) | modifier | 10/60 | 4/60 | 14/120 | Boss Specialist |
+| Homing Seeker (`HOM`) | modifier | 0/60 | 1/60 | 1/120 | Spatial / Hard-to-Measure (Spatial retargeting & off-axis tracking uptime after pierce/bounce) |
+| Piercing Tip (`PRC`) | modifier | 0/60 | 0/60 | 0/120 | **OUTLIER: Unused (Re-Evaluate!)** |
+| Ricochet Rim (`RIC`) | modifier | 0/60 | 1/60 | 1/120 | Spatial / Hard-to-Measure (Wall-bank arena geometry, multi-lane rebounds & gentle lifetime reach) |
+| Rapid Fire (`RPD`) | modifier | 8/60 | 1/60 | 9/120 | Boss Specialist |
+| Deadeye Lens (`CRT`) | modifier | 6/60 | 2/60 | 8/120 | Boss Specialist |
+| Sniper Choke (`CHK`) | modifier | 35/60 | 4/60 | 39/120 | Boss Specialist |
+| Heavy Drift (`DRF`) | modifier | 11/60 | 14/60 | 25/120 | Healthy |
+| Splitting Fork (`FRK`) | modifier | 0/60 | 44/60 | 44/120 | Swarm Specialist |
+| Thermal Overpressure (`OVP`) | modifier | 4/60 | 3/60 | 7/120 | Healthy |
+| Double Shot (`2×`) | multicast | 2/60 | 3/60 | 5/120 | Healthy |
+| Triple Fan (`3×`) | multicast | 32/60 | 12/60 | 44/120 | Boss Specialist |
+| 6-Way Nova (`6×`) | multicast | 5/60 | 11/60 | 16/120 | Swarm Specialist |
+| On Hit (`HIT→`) | trigger | 2/60 | 1/60 | 3/120 | **OUTLIER: Low Pick (Re-Evaluate!)** |
+| On Kill (`KIL→`) | trigger | 0/60 | 44/60 | 44/120 | Swarm Specialist |
+| Pulse Relay (`PLS→`) | trigger | 34/60 | 0/60 | 34/120 | Boss Specialist |
 | On Crit (`CRT→`) | trigger | 8/60 | 0/60 | 8/120 | Boss Specialist |
-| On Expire (`EXP→`) | trigger | 11/60 | 0/60 | 11/120 | Boss Specialist |
+| On Expire (`EXP→`) | trigger | 19/60 | 0/60 | 19/120 | Boss Specialist |
 | On Bounce (`BNC→`) | trigger | 0/60 | 0/60 | 0/120 | Spatial / Hard-to-Measure (Bank-shot trigger placement & arena wall proximity variance) |
+| Carbon-Arc Searchlight (`RAY`) | projectile | 11/60 | 44/60 | 55/120 | Swarm Specialist |
+| Dive-Siren Shell (`SRN`) | projectile | 8/60 | 1/60 | 9/120 | Boss Specialist |
+| Propwash Chaff Wave (`CHF`) | projectile | 0/60 | 0/60 | 0/120 | **OUTLIER: Unused (Re-Evaluate!)** |
+| Corkscrew Rifling (`SPN`) | modifier | 1/60 | 1/60 | 2/120 | **OUTLIER: Low Pick (Re-Evaluate!)** |
+| Wingtip Pods (`WTP`) | multicast | 2/60 | 1/60 | 3/120 | **OUTLIER: Low Pick (Re-Evaluate!)** |
 
 ## 8. Internal Defense Archetype Matrix (Effective HP & Defense Tiers)
 
@@ -234,11 +244,11 @@
 | Unactivated 9-Cube Synergy Grid (Ace iLvl 25 · 0/9 Active) | 292+144 | 53% / 34% | **1198** (A) | **841** (B) | **1004** (A) | 461 | 0/9 Syn · 0 Plain | Balanced Defense |
 | High-Output Plain Grid (9 Ace Plain iLvl 25 · 0 Relics) | 220+180 | 68% / 40% | **1440** (A) | **935** (A) | **1160** (A) | 438 | 0/0 Syn · 9 Plain | Balanced Defense |
 | Activated Hybrid Synergy Grid (9 Ace iLvl 25 · 9/9 Active) | 404+315 | 64% / 33% | **2250** (A) | **1490** (A) | **1831** (A) | 753 | 9/9 Syn · 0 Plain | Balanced Defense |
-| Synergy Master Tri-Core (9 Ace iLvl 25 · TriCore + Aegis + Baffle) | 487+443 | 74% / 43% | **4018** (S) | **2484** (S) | **3159** (S) | 979 | 9/9 Syn · 0 Plain | Balanced Defense |
+| Synergy Master Tri-Core (9 Ace iLvl 25 · TriCore + Aegis + Baffle) | 456+459 | 74% / 43% | **4240** (S) | **2481** (S) | **3243** (S) | 964 | 9/9 Syn · 0 Plain | Swarm Tank |
 | Pure Armor Ironclad (9 Ace ARM iLvl 25 · Bulwark + Baffle + Scarf) | 146+0 | 88% / 0% | **1314** (A) | **500** (C) | **811** (B) | 290 | 9/9 Syn · 0 Plain | Swarm Tank |
-| Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 25 · Ghostwing + Dynamo + Scarf) | 100+150 | 0% / 69% | **924** (B) | **881** (A) | **902** (B) | 249 | 9/9 Syn · 0 Plain | Boss / Heavy Tank |
-| Pure Shield Dynamo (9 Ace SHD iLvl 25 · Dynamo + Aegis + Siphon) | 100+1183 | 0% / 0% | **2499** (A) | **2499** (S) | **2499** (S) | 1282 | 9/9 Syn · 0 Plain | Boss / Heavy Tank |
-| Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 25 · Rivets + Baffle + Scarf) | 1415+0 | 75% / 0% | **6998** (S+) | **3408** (S+) | **4884** (S+) | 1514 | 9/9 Syn · 0 Plain | Swarm Tank |
+| Evasion Ghostwing (6 EVA / 3 SHD Ace iLvl 25 · Ghostwing + Dynamo + Scarf) | 100+150 | 0% / 69% | **954** (B) | **909** (A) | **931** (B) | 249 | 9/9 Syn · 0 Plain | Boss / Heavy Tank |
+| Pure Shield Dynamo (9 Ace SHD iLvl 25 · Dynamo + Aegis + Siphon) | 100+1183 | 0% / 0% | **2386** (A) | **2386** (S) | **2386** (S) | 1282 | 9/9 Syn · 0 Plain | Boss / Heavy Tank |
+| Hull Dreadnought (6 HUL / 3 ARM Ace iLvl 25 · Rivets + Baffle + Scarf) | 1415+0 | 77% / 0% | **7872** (S+) | **3594** (S+) | **5319** (S+) | 1524 | 9/9 Syn · 0 Plain | Swarm Tank |
 | Endgame Legendary Synergy (9 Mythic iLvl 65 · TriCore + Aegis + Baffle) | 940+1125 | 85% / 66% | **24352** (S+) | **12868** (S+) | **17702** (S+) | 2000 | 9/9 Syn · 0 Plain | Swarm Tank |
 
 ## 9. 10× Item Level vs. Rarity Power Ladder (Milestones iLvl 1–70)
@@ -260,14 +270,14 @@
 
 ## 10. Simulated 5-Wave Tight Loot Economy (10,000 Sorties)
 
-> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.92** (plus **0%** chance for a timeless Boss Relic).
+> Modeled across Waves 1–4 (24 regular mobs + 2 Elites) plus Wave 5 Baron Boss. Average total gear drops per full 5-wave sortie: **1.94** (plus **0%** chance for a timeless Boss Relic).
 
 | Enemy Source | Drop Rate | Avg Drops / 5W | Standard | Brass-Forged | Ace-Grade | Legendary | Dropped iLvl |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Regular Squadron (24 kills) | 2.54% | 0.61 | 77.4% | 20.8% | 1.8% | 0% | Boss Tier |
-| Elite Ace (2 kills) | 11.3% | 0.23 | 27.9% | 52.5% | 19.6% | 0% | Boss Tier |
-| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 27.7% | 72.3% | 0% | Boss Tier |
-| Boss Bonus Spoil (35% roll) | 35.0% | 0.09 | 17.4% | 56% | 26.6% | 0% | Boss Tier |
+| Regular Squadron (24 kills) | 2.62% | 0.63 | 79% | 19% | 2.1% | 0% | Boss Tier |
+| Elite Ace (2 kills) | 11.1% | 0.22 | 27.1% | 54.1% | 18.8% | 0% | Boss Tier |
+| Boss Primary Spoil (1 guaranteed) | 100.0% | 1.00 | 0% | 26.3% | 73.7% | 0% | Boss Tier |
+| Boss Bonus Spoil (35% roll) | 35.0% | 0.09 | 14.7% | 57.3% | 28% | 0% | Boss Tier |
 | Boss Timeless Relic Roll | 0% | 0.00 | — | — | — | 100.0% | Timeless |
 
 ## 11. Boss-Tier Progression Matrix (Lv 1 Campaign → Lv 5 Endless)
@@ -279,8 +289,8 @@
 | Stage 1-1 | Tabby Scout (Act 1 Start) | **Lv 1** (drops iLvl 1) | 62 HP | 12 dmg / 410 acc | Starter 3s · Std iLvl 1 | **0.5s** (137 DPS) | **100 EHP** (0 cubes) |
 | Stage 1-4 | Baron von Whiskers (Act 1 Boss) | **Lv 10** (drops iLvl 10) | 3796 HP | 45 dmg / 528 acc | Act 1 3s · Brass iLvl 7 | **20.9s** (182 DPS) | **190 EHP** (3 cubes) |
 | Stage 2-4 | Arachne von Silk (Act 2 Boss) | **Lv 20** (drops iLvl 20) | 10292 HP | 74 dmg / 859 acc | Act 2 4s · Brass iLvl 17 | **19.9s** (518 DPS) | **252 EHP** (4 cubes) |
-| Stage 3-4 | Ignis von Vulcan (Act 3 Boss) | **Lv 30** (drops iLvl 30) | 26173 HP | 121 dmg / 1375 acc | Act 3 5s · Ace iLvl 27 | **12.3s** (2120 DPS) | **1001 EHP** (6 cubes) |
-| Stage 4-4 | Lord Purr-dition (Act 4 Boss) | **Lv 40** (drops iLvl 40) | 66047 HP | 185 dmg / 2352 acc | Act 4 6s · Ace iLvl 37 | **25.2s** (2623 DPS) | **1327 EHP** (7 cubes) |
+| Stage 3-4 | Ignis von Vulcan (Act 3 Boss) | **Lv 30** (drops iLvl 30) | 26173 HP | 121 dmg / 1375 acc | Act 3 5s · Ace iLvl 27 | **12.3s** (2120 DPS) | **970 EHP** (6 cubes) |
+| Stage 4-4 | Lord Purr-dition (Act 4 Boss) | **Lv 40** (drops iLvl 40) | 66047 HP | 185 dmg / 2352 acc | Act 4 6s · Ace iLvl 37 | **25.2s** (2623 DPS) | **1378 EHP** (7 cubes) |
 | Stage 5-4 | Baron Mk.2 (Act 5 Boss) | **Lv 50** (drops iLvl 50) | 102011 HP | 216 dmg / 2521 acc | Act 5 8s · Leg iLvl 47 | **16.7s** (6113 DPS) | **4644 EHP** (9 cubes) |
 
 ## 12. Armored Enemy Benchmark (Act 3 Regular Intro & Endless Dark Armor Shells)

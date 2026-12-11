@@ -551,16 +551,18 @@ function evaluateNodeSingleTarget(
         const effectiveFlight =
           node.projectileType === 'orbital'
             ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count)))
-            : node.drillDuration > 0
-              ? Math.min(node.lifetime, node.drillDuration + 0.35)
-              : node.returnApexSec > 0 || node.bounces > 0
-                ? node.lifetime * 0.82
-                : node.mineTriggerRadius > 0
-                  ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                  : Math.min(
-                      node.lifetime,
-                      (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                    );
+            : node.projectileType === 'chaff'
+              ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
+              : node.drillDuration > 0
+                ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                : node.returnApexSec > 0 || node.bounces > 0
+                  ? node.lifetime * 0.82
+                  : node.mineTriggerRadius > 0
+                    ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                    : Math.min(
+                        node.lifetime,
+                        (285 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                      );
         expectedPulses = Math.min(maxPulses, Math.floor(effectiveFlight / Math.max(0.2, pulseInterval)));
       }
       const align =
@@ -707,10 +709,11 @@ function evaluateNodeSwarm(
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
 
-  // Cable-Cutter Bolas rotating wire width widens swarm cleave proportionally with AoE/span
+  // Cable-Cutter Bolas: rotating wire width + Twin-Target Tether (28% shared dmg + snap burst on kill)
   if (node.bolaHalfSpan > 0) {
     const wireExtra = Math.min(0.55, Math.max(0, (node.bolaHalfSpan - 26) / 38));
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra);
+    const tetherSwarmBonus = node.pierce >= 1 ? 0.52 : 0;
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, pierceTargets + wireExtra + tetherSwarmBonus);
   }
 
   // Radial airburst/blast splash calibrated to 60Hz swarm spacing (Sky-Mine 0.85x; Siren 0.72x; Flak 0.62x; Napalm/Mortar 0.48x)
@@ -971,16 +974,18 @@ function evaluateNodeSwarm(
                       node.lifetime,
                       (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count))
                     )
-                  : node.drillDuration > 0
-                    ? Math.min(node.lifetime, node.drillDuration + 0.35)
-                    : node.returnApexSec > 0 || node.bounces > 0
-                      ? node.lifetime * 0.85
-                      : node.mineTriggerRadius > 0
-                        ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                        : Math.min(
-                            node.lifetime,
-                            (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                          )) / Math.max(0.2, pulseInterval)
+                  : node.projectileType === 'chaff'
+                    ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
+                    : node.drillDuration > 0
+                      ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                      : node.returnApexSec > 0 || node.bounces > 0
+                        ? node.lifetime * 0.85
+                        : node.mineTriggerRadius > 0
+                          ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                          : Math.min(
+                              node.lifetime,
+                              (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                            )) / Math.max(0.2, pulseInterval)
               )
             );
       procCount = node.count * expectedPulses;

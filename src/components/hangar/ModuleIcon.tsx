@@ -35,7 +35,6 @@ const ARCHETYPE_FRAME_OVERRIDES: Record<string, string> = {
   on_expire_trigger: 'bg-[#1B1726] border-violet-400/50',
   on_bounce_trigger: 'bg-[#0E1E2B] border-cyan-400/50',
   focus_gimbal: 'bg-[#161B29] border-sky-400/55',
-  anchor_brace: 'bg-[#1D1A15] border-amber-500/55',
   corkscrew_rifling: 'bg-[#132024] border-teal-400/50',
   delayed_afterburner: 'bg-[#241612] border-orange-500/55',
   thermite_jacket: 'bg-[#241411] border-red-400/55',
@@ -665,24 +664,6 @@ function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'proje
           <ellipse cx="16" cy="16" rx="10.5" ry="4.6" fill="none" stroke="#F5B041" strokeWidth="1.4" />
           <path d="M16 4 V9 M16 23 V28 M4 16 H9 M23 16 H28" stroke="#E0F2FE" strokeWidth="1.4" strokeLinecap="round" />
           <circle cx="16" cy="16" r="2.6" fill="#FEF08A" />
-        </g>
-      );
-
-    case 'anchor_brace':
-      return (
-        <g>
-          {/* Brass aviation anchor / braced turret tripod */}
-          <path
-            d="M16 6 V24 M11.5 10.5 H20.5 M7.5 18.5 C7.5 23.5, 11.5 26, 16 26 C20.5 26, 24.5 23.5, 24.5 18.5"
-            fill="none"
-            stroke="#F5B041"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="16" cy="6.5" r="2.4" fill="none" stroke="#FEF3C7" strokeWidth="1.4" />
-          <polygon points="6,19.5 8.5,16 10.5,19.8" fill="#FEF3C7" />
-          <polygon points="26,19.5 23.5,16 21.5,19.8" fill="#FEF3C7" />
         </g>
       );
 
