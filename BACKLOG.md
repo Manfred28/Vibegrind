@@ -336,4 +336,10 @@ Every item above must pass dedicated balance, stress, and playability testing be
 - [ ] **Bounty Hunter Rival**: Tune rival flight speed, HP, and steal radius across build tiers so players have a fair intercept window without feeling forced to suicide into bullet curtains for crates.
 - [ ] **Overdrive Airspace**: Test burst-damage spike lethality against low-Hull / pure-Evasion defense grids in `scripts/balance.ts` so +25% damage taken doesn't create unfair 1-shot cliffs.
 
-
+### Areas to Iterate & Tune During Playtesting *(Queued)*
+- **Crushing Depth × M-25+ Rotating Lanterns**: At 2 stacks of Crushing Depth (`920px` width) combined with rotating Lantern Ring-Gates and vertical Jaw-Snaps, check whether safe-notch escape lanes still feel fair or if lateral inset should ease slightly (`90px → 75px/side`).
+- **Blackout Trench Readability (M-21+)**: Tune outer-fog opacity, nose-lamp cone radius, and sonar ping cadence (`3.6s`) so enemies feel tense without causing cheap off-screen hits on busy waves.
+- **Sunken Apex Custom Move Pacing (M-20+)**: Verify each guest boss's bespoke Maw move cooldown (`~5.8–7.6s`) doesn't overlap awkwardly with their base signature attacks (especially Trench-Mother Arachne's vortex + web slow or Hydrothermal Ignis's crossed Jaw-Snaps + furnace beam).
+- **High Altitude (`0.80×` zoom) & Canyon/Low-Ceiling Bounds**: Check projectile legibility on smaller screens at `0.80×` zoom, and verify bosses with wide movement patterns (Ignis, Nyx) stay comfortably framed inside Canyon Corridor and Low Ceiling.
+- **EMP Squall & Eye of the Storm Tuning**: Playtest whether the `148px` copper grounding gap and `1.35s` EMP jam feel rewarding/fair, and whether Eye of the Storm's minimum radius (`215px`) gives enough dodging room during finale boss phases.
+- **Boss Rush & Heist Economy**: Confirm the 3-round Tri-Ace Warrant HP scaling (`0.55× → 0.65× → 0.80×` with `25%` Hull + full Shield heal between rounds) and doubled Black-Market Heist spoils feel exciting without crowding out standard Bounties.
