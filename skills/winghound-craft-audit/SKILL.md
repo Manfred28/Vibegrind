@@ -20,10 +20,10 @@ Use this skill periodically to evaluate whether *Winghound*'s **presentation lay
 
 ### Pillar 2: Sprite Pipeline, Perspective & Animation
 - **What to watch for**:
-  - **Camera-angle mismatch**: Mixing strict top-down sprites (facing 12 o'clock / 6 o'clock) with 3/4 leaping poses or flat front-facing portrait emblems on the same 2D combat canvas.
+  - **Unintentional perspective clashes**: Mixing flat side-profiles or clipped head-only portrait busts with overhead combat planes without a deliberate rule. Note: vertical shmups do **not** require organic enemies/bosses to be strictly upside-down (6 o'clock)—high-angle overhead 3/4 forward-facing often reads much better for feline faces and bosses, while aircraft/ships read best overhead facing down.
   - **Green-screen JPEG degradation**: Runtime chroma-keying (`chromaKeyToTrimmedCanvas` in `src/game/sprites.ts`) on `#00FF00` `.jpg` files causes ringing/erosion on thin whiskers, propellers, and antennae, and inflates repo/load weight (~75 MB across 100 JPEGs).
   - **Static cutout stiffness**: Relying solely on squash/stretch/wobble (`src/game/unitAnimations.ts`) for marquee units when even 2–3 real keyframe poses (idle/bank/fire) would dramatically raise perceived craft.
-- **Rule**: All new combat sprites must obey the strict top-down orientation contract in `skills/winghound-enemy-design/SKILL.md` (enemies facing straight DOWN / 6 o'clock; player facing straight UP / 12 o'clock). Prefer clean alpha PNG/WebP exports or high-contrast silhouettes without thin white whiskers crossing `#00FF00` JPEG edges.
+- **Rule**: Follow `skills/winghound-asset-generation/SKILL.md` for all new or regenerated art (reference-locking, per-class perspective rules, bold closed ink contours, and keeping thin whiskers off `#00FF00` JPEG edges).
 
 ### Pillar 3: Writing, Dialogue & Radio Hygiene
 - **What to watch for (LLM-voice tells)**:

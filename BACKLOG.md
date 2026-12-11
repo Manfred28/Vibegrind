@@ -26,6 +26,12 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Nyx Form III–IV (`boss_nyx_awakened`)**: Repainted (`boss_nyx_awakened_v2_1796911239877.jpg`) as a crowned obsidian celestial sphynx with sweeping brass-ribbed solar wings, bridging `boss_nyx_void` Form I–II → `boss_nyx_ascendant` Form V seamlessly.
 - **T2 Void-Touched Baron (`t2_boss_zeppelin`)**: Repainted (`t2_boss_zeppelin_v2_1796911243067.jpg`) with a bold `70/30` Eclipse Baron commander prow silhouette (Pickelhaube, monocle, kintsugi-gold mustache) matching T2 Arachne, T2 Ignis, T2 Purr-dition, and Charybdis.
 
+### Sprite Pipeline, Edge Craft & Livery Consistency Revisit *(Queued)*
+- **Reasoning**:
+  - **Chroma-key JPEG degradation & bundle weight**: ~100 combat/loot assets (~75 MB in `src/assets/images/`) are `.jpg` files chroma-keyed off `#00FF00` at runtime (`chromaKeyToTrimmedCanvas` in `src/game/sprites.ts`). JPEG compression around thin white whiskers and fine edges causes fringing/erosion, and runtime pixel-keying adds startup CPU overhead.
+  - **Perspective cohesion (without forcing upside-down creatures)**: Older or emblem-style sprites (e.g., `boss_solarius_light`) clash visually against overhead aircraft. Revisit outliers using `skills/winghound-asset-generation/SKILL.md` (overhead top-down for ships/aircraft; deliberate high-angle overhead 3/4 forward-facing for feline/organic enemies and bosses so faces read clearly).
+  - **Livery & animation stretch goals**: Align Barnaby's biplane livery between `winghound_title_keyart_1795805156202.jpg` (brass/gold with red trim) and `dog_barnaby_player_1795831769523.jpg` (solid crimson with brass trim), and explore pre-keyed WebP/PNG exports + 2–3 keyframe poses for flagship units.
+
 ---
 
 ## 2. Campaign Progression & Loot Signposting
@@ -216,6 +222,20 @@ Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modif
   - Add a modest **flat Hull** or **one-shot glancing-blow / dodge-window** payoff on heavy Evasion synergies (`drafting_pair`, `wingtip_slipstream`) or multi-EVA adjacency thresholds so `5–6+` EVA grids gain spike safety without buffing 2-EVA `Balanced` grids.
   - Model Evasion's ES-recharge-uptime multiplier in `estimateEffectivePools` (`defenseCompiler.ts`) so internal EHP reporting reflects real combat sustain.
   - Revisit `ghostwing_gyro`'s `-50% ES` conversion penalty when Keystone Relics are un-tabled in Session 12B.
+
+---
+
+## 11. Narrative, Story & Voice Revamp *(Queued)*
+
+### Story Revamp & Narrative Surfaces Beyond Radio Chatter *(Queued)*
+- **Reasoning**:
+  - Current writing in `src/game/radioChatter.ts` carries noticeable LLM-cadence tells (dense em-dash banter, pun fatigue, and self-aware meta-lampshading like `DEPTH_15_T2_DEBUT_SCRIPT`), while forcing almost all worldbuilding through transient mid-sortie radio popups that players either ignore while dodging or find noisy.
+- **Planned Scope**:
+  - **Voice & Dialogue Pass**: Rewrite Act intros, boss intros/defeats, and Gilded Baron Bazaar lines to be crisper, dryer, and character-specific (distinct voices for Barnaby, Baron von Whiskers, Arachne, Ignis, Purr-dition, Nyx, Charybdis, and Solarius) with minimal combat chatter during active fights.
+  - **Extend Narrative Beyond Radio Chatter**:
+    - **Act Transition / Briefing Cards**: Short illustrated vintage air-mail / flight-log cards when first entering a new Act or Endgame realm (giving story beats room to breathe outside bullet-hell combat).
+    - **Pilot's Logbook / Field Dossier**: Optional browsable Hangar or Campaign Map log that unlocks short character notes, boss dossiers, and world-state entries as milestones are cleared.
+    - **Hangar & Bazaar Character Beats**: Grounded, low-frequency story reactions in safe hub spaces (Barnaby's workshop notes, Gilded Baron rumors) rather than relying purely on combat radio overlays.
 
 ---
 
