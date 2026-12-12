@@ -49,7 +49,7 @@ export function getModifierSaturationWeight(ordinalInBlock: number): number {
  */
 export function getCrossBlockMulticastDamper(parentMulticastCount: number): number {
   if (parentMulticastCount <= 1) return 1.0;
-  return parentMulticastCount >= 4 ? 0.78 : 0.84;
+  return parentMulticastCount >= 4 ? 0.88 : 0.92;
 }
 
 interface IndexedModule {
@@ -320,9 +320,9 @@ function applyModifierToEnvelope(
       efficiencyMult,
       referenceIlvl: effectiveRefIlvl,
     };
-    const slotDrag = Math.max(0.75, 1 - (1 - efficiencyMult) * 0.28);
+    const slotDrag = Math.max(0.8, 1 - (1 - efficiencyMult) * 0.2);
     env.calibrationDamageMult = Math.max(
-      0.5,
+      0.62,
       Number((env.calibrationDamageMult * slotDrag).toFixed(4))
     );
   }
@@ -467,7 +467,7 @@ function applyModifierToEnvelope(
     }
     env.multicastApplied += 1;
     if (efficiencyMult < 1) {
-      env.damagePenaltyMult *= efficiencyMult;
+      env.damagePenaltyMult *= Math.sqrt(efficiencyMult);
     }
     if (item.wingtipSpanPx && item.wingtipSpanPx > 0) {
       env.wingtipSpanPx = Math.max(env.wingtipSpanPx, item.wingtipSpanPx);

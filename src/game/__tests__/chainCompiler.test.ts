@@ -104,8 +104,8 @@ describe('chainCompiler', () => {
     expect(Object.keys(atLevel.slotCalibrationLag)).toHaveLength(0);
 
     const campedDeep = compileCastPlan(weapon55, slots, undefined, undefined, 70);
-    expect(campedDeep.slotCalibrationLag[0]?.efficiencyMult).toBe(0.65);
-    expect(campedDeep.slotCalibrationLag[2]?.efficiencyMult).toBe(0.65);
+    expect(campedDeep.slotCalibrationLag[0]?.efficiencyMult).toBe(0.75);
+    expect(campedDeep.slotCalibrationLag[2]?.efficiencyMult).toBe(0.75);
     expect(campedDeep.blocks[0].triggers[0].payload.damage).toBeLessThan(
       atLevel.blocks[0].triggers[0].payload.damage
     );
