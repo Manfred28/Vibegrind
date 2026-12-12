@@ -79,10 +79,10 @@ describe('progression scaling invariants', () => {
     expect(computeStageVoidDecay(54, 60).efficiencyMult).toBe(0.98);
     expect(computeStageVoidDecay(50, 60).efficiencyMult).toBe(0.9);
     // 11+ behind stage -> escalates at -5%/Lv
-    expect(computeStageVoidDecay(49, 60).efficiencyMult).toBe(0.85);
-    expect(computeStageVoidDecay(45, 60).efficiencyMult).toBe(0.65);
+    expect(computeStageVoidDecay(49, 60).efficiencyMult).toBe(0.87);
+    expect(computeStageVoidDecay(45, 60).efficiencyMult).toBe(0.75);
     // Floors cleanly at 0.35 (21+ behind)
-    expect(computeStageVoidDecay(30, 60).efficiencyMult).toBe(CALIBRATION_LAG_FLOOR);
+    expect(computeStageVoidDecay(20, 60).efficiencyMult).toBe(CALIBRATION_LAG_FLOOR);
   });
 
   it('scales enemy HP, damage, and accuracy monotonically with level (including Lv 61-90 bend)', () => {
