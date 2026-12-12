@@ -167,7 +167,26 @@ export const treasureCatHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const treasureFrame =
+      e.hitFlash > 0 || e.hp < e.maxHp * 0.65 || (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.hp < e.maxHp || Math.abs(e.vx) > 45
+          ? 1
+          : 0;
+    const treasureFlipX = treasureFrame === 1 && (e.treasureDir ?? 1) < 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      false,
+      treasureFrame,
+      treasureFlipX
+    );
 
     // Spinning brass cargo propeller at nose
     drawSpinningPropBlur(ctx, 0, oy + drawH * 0.87, 17, totalTime, e.id, 54);

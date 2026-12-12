@@ -241,7 +241,11 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const miteFrame =
+      e.dashState === 'lunge' || (e.recoilTimer ?? 0) > 0
+        ? 2
+        : Math.floor(totalTime * 16 + e.id) % 2;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, miteFrame);
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -406,7 +410,11 @@ export const voidLocustHandler: EnemyArchetypeHandler = {
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const locustFrame =
+      e.dashState === 'lunge' || (e.recoilTimer ?? 0) > 0
+        ? 2
+        : Math.floor(totalTime * 16 + e.id) % 2;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, locustFrame);
   },
 
   drawProceduralFallback(ctx, e, flash) {

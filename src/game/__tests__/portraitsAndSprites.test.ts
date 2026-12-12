@@ -7,7 +7,10 @@ import {
   resolveRadioPortraitMood,
   resolveSpeakerPortraitUrl,
 } from '../radioChatter';
-import { findHorizontalSpriteSegments } from '../sprites';
+import {
+  findHorizontalSpriteSegments,
+  getCombatSpriteAnimationManifestSummary,
+} from '../sprites';
 
 describe('Radio portraits & reactive expressions', () => {
   it('assigns every radio speaker a dedicated painted portrait file on disk (no green-screen combat cutouts)', () => {
@@ -122,5 +125,41 @@ describe('Horizontal sprite sheet segment finder', () => {
       { startX: 110, endX: 170 },
       { startX: 210, endX: 265 },
     ]);
+  });
+});
+
+describe('Combat sprite animation coverage (100% roster)', () => {
+  it('animates 100% of all 35 combat units with 11 hand-painted 3-frame sheets on disk and 24 articulated 3-frame units', () => {
+    const summary = getCombatSpriteAnimationManifestSummary();
+    expect(summary.totalCombatUnits).toBe(35);
+    expect(summary.animatedUnits).toBe(35);
+    expect(summary.staticUnits).toEqual([]);
+    expect(summary.handPaintedSheetUnits.length).toBe(11);
+    expect(summary.articulatedOnlyUnits.length).toBe(24);
+
+    const sheetKeys = summary.handPaintedSheetUnits.map((u) => u.key);
+    expect(sheetKeys).toEqual(
+      expect.arrayContaining([
+        'player_barnaby',
+        'tabby_scout',
+        'treasure_cat',
+        'boss_zeppelin',
+        'boss_arachne',
+        'boss_ignis',
+        'boss_purrdition',
+        'boss_nyx_awakened',
+        'boss_vault_king',
+        'boss_maw_leviathan',
+        'boss_solarius_light',
+      ])
+    );
+
+    for (const { key, sheetSrc } of summary.handPaintedSheetUnits) {
+      const relPath = sheetSrc.replace(/^\.\//, '');
+      const fullPath = resolve(process.cwd(), relPath);
+      expect(existsSync(fullPath), `Missing sprite sheet for ${key}: ${relPath}`).toBe(
+        true
+      );
+    }
   });
 });

@@ -329,7 +329,13 @@ export function renderCrackedBaron(
     const drawW = 128 * hoverBoost;
     const drawH =
       sprite.width > 0 ? drawW * (sprite.height / sprite.width) : drawW;
-    ctx.drawImage(sprite.canvas, -drawW / 2, -drawH / 2, drawW, drawH);
+    const bargeFrameIdx = isReady ? 2 : Math.floor(world.totalTime * 1.6) % 2;
+    const bargeFrame = sprite.frames?.[bargeFrameIdx];
+    const bargeCanvas = bargeFrame ? bargeFrame.canvas : sprite.canvas;
+    const pxScale = sprite.height > 0 ? drawH / sprite.height : 1;
+    const drawFrameW = bargeFrame ? bargeFrame.width * pxScale : drawW;
+    const drawFrameH = bargeFrame ? bargeFrame.height * pxScale : drawH;
+    ctx.drawImage(bargeCanvas, -drawFrameW / 2, -drawFrameH / 2, drawFrameW, drawFrameH);
   } else {
     ctx.save();
     ctx.scale(hoverBoost, hoverBoost);

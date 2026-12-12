@@ -512,7 +512,19 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const weaverFrame = (e.recoilTimer ?? 0) > 0 ? 2 : e.telegraphTimer > 0 ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      weaverFrame
+    );
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#C084FC', e.isMiniboss ? 14 : 10);
@@ -874,7 +886,24 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const fangFrame =
+      (e.recoilTimer ?? 0) > 0 || isDropping
+        ? 2
+        : isReeling || e.telegraphTimer > 0
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      fangFrame
+    );
 
     // Glowing amethyst crystal-bola charging between mandibles during rappel drop
     if (isDropping) {

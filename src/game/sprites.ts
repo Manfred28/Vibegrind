@@ -80,8 +80,13 @@ export interface UnitSpriteFrame {
 
 export type ArticulatedKeyframeKind =
   | 'wing_flap'
+  | 'wing_dive'
   | 'sniper_tuck'
   | 'skitter_pounce'
+  | 'mage_cast'
+  | 'shield_brace'
+  | 'swarm_buzz'
+  | 'barge_swell'
   | 'arachne_loom'
   | 'ignis_bellows'
   | 'maw_jaw';
@@ -163,7 +168,9 @@ interface UnitSpriteManifestSpec {
   sheetRefFrame?: number;
   /** Optional per-frame rotation corrections in degrees to align banked frames vertically */
   sheetPreRotateDeg?: number[];
-  /** Optional load-time 3-frame articulated sprite generator */
+  /** When true, splices clean single-frame `src` into Frame 0 while keeping Frames 1–2 from `sheetSrc` */
+  sheetReplaceFrame0WithSrc?: boolean;
+  /** Optional load-time 3-frame articulated sprite generator (also animates bespoke t2Src when paired with sheetSrc) */
   articulatedKind?: ArticulatedKeyframeKind;
   maxDim: number;
   pivotX: number;
@@ -187,6 +194,7 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
     sheetFrameCount: 3,
     sheetRefFrame: 1,
     t2Src: './src/assets/images/t2_tabby_scout_v2_1796911942082.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 272,
     pivotX: 0.5,
     pivotY: 0.56,
@@ -207,12 +215,17 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   treasure_cat: {
     src: './src/assets/images/cat_treasure_persian_1795865111285.jpg',
+    sheetSrc: './src/assets/images/treasure_cat_sheet_1797064033518.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    sheetPreRotateDeg: [0, 18, 0],
     maxDim: 320,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   baron_cracked_barge: {
     src: './src/assets/images/baron_cracked_barge_1796303223276.jpg',
+    articulatedKind: 'barge_swell',
     maxDim: 320,
     pivotX: 0.5,
     pivotY: 0.5,
@@ -223,6 +236,7 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
     sheetFrameCount: 3,
     sheetRefFrame: 0,
     t2Src: './src/assets/images/t2_boss_zeppelin_v2_1796911243067.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -236,52 +250,65 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   spider_weaver: {
     src: './src/assets/images/spider_weaver_cat_v2_1796911936338.jpg',
+    articulatedKind: 'mage_cast',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   spider_fang: {
     src: './src/assets/images/spider_fang_cat_v2_1796985524102.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.58,
   },
   boss_arachne: {
     src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
+    sheetSrc: './src/assets/images/boss_arachne_sheet_1797064030684.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
     t2Src: './src/assets/images/t2_boss_arachne_1796648525159.jpg',
     articulatedKind: 'arachne_loom',
-    maxDim: 480,
+    maxDim: 496,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   magma_lynx: {
     src: './src/assets/images/magma_lynx_v2_1796154977004.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.56,
   },
   magma_tortie: {
     src: './src/assets/images/magma_tortie_v2_1796154981075.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   magma_caracal: {
     src: './src/assets/images/magma_caracal_v2_1796154978964.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.58,
   },
   boss_ignis: {
     src: './src/assets/images/boss_ignis_cat_v2_1796911944677.jpg',
+    sheetSrc: './src/assets/images/boss_ignis_sheet_1797064032657.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    sheetReplaceFrame0WithSrc: true,
     t2Src: './src/assets/images/t2_boss_ignis_1796648527630.jpg',
     articulatedKind: 'ignis_bellows',
-    maxDim: 480,
+    maxDim: 496,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   hell_imp: {
     src: './src/assets/images/hell_imp_v2_1796156391470.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.56,
@@ -289,61 +316,74 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   hell_gargoyle: {
     src: './src/assets/images/hell_gargoyle_cat_v2_1796911945589.jpg',
     t2Src: './src/assets/images/t2_hell_gargoyle_1796720692587.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 300,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   hell_warlock: {
     src: './src/assets/images/hell_warlock_v2_1796156395152.jpg',
+    articulatedKind: 'mage_cast',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   boss_purrdition: {
     src: './src/assets/images/boss_purrdition_cat_v2_1796911948783.jpg',
+    sheetSrc: './src/assets/images/boss_purrdition_sheet_1797064024618.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
     t2Src: './src/assets/images/t2_boss_purrdition_1796648534160.jpg',
-    maxDim: 480,
+    articulatedKind: 'wing_flap',
+    maxDim: 496,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   void_sphynx: {
     src: './src/assets/images/void_sphynx_1796389377922.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   void_maine_coon: {
     src: './src/assets/images/void_maine_coon_1796389380444.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 310,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   void_tuxedo: {
     src: './src/assets/images/void_tuxedo_1796389380559.jpg',
+    articulatedKind: 'mage_cast',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   eldritch_mawcat: {
     src: './src/assets/images/eldritch_mawcat_v2_1796914553623.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   eldritch_ocular: {
     src: './src/assets/images/eldritch_ocular_1796720689202.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   void_mite: {
     src: './src/assets/images/void_swarm_mite_1796648528835.jpg',
+    articulatedKind: 'swarm_buzz',
     maxDim: 224,
     pivotX: 0.5,
     pivotY: 0.54,
   },
   void_locust: {
     src: './src/assets/images/void_locust_cat_v2_1796911940079.jpg',
+    articulatedKind: 'swarm_buzz',
     maxDim: 240,
     pivotX: 0.5,
     pivotY: 0.54,
@@ -373,12 +413,18 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   boss_vault_king: {
     src: './src/assets/images/boss_vault_king_1796478950483.jpg',
-    maxDim: 496,
+    sheetSrc: './src/assets/images/boss_vault_king_sheet_1797064028203.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   boss_maw_leviathan: {
     src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    sheetSrc: './src/assets/images/boss_maw_leviathan_sheet_1797064029407.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
     articulatedKind: 'maw_jaw',
     maxDim: 512,
     pivotX: 0.5,
@@ -386,18 +432,21 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   light_seraph_ragdoll: {
     src: './src/assets/images/light_seraph_ragdoll_1796898500722.jpg',
+    articulatedKind: 'wing_dive',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   light_bastion_shorthair: {
     src: './src/assets/images/light_bastion_shorthair_1796898503541.jpg',
+    articulatedKind: 'shield_brace',
     maxDim: 312,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   light_oracle_birman: {
     src: './src/assets/images/light_oracle_birman_1796898495376.jpg',
+    articulatedKind: 'mage_cast',
     maxDim: 296,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -922,6 +971,46 @@ function bakeArticulatedCanvases(
     ];
   }
 
+  if (kind === 'wing_dive') {
+    return [
+      renderWingPose(11, -11, -0.025, -0.025, 0.99, 1.01, -0.01, 0.34),
+      renderWingPose(15, -15, -0.035, -0.035, 0.94, 1.05, 0.01, 0.34),
+      renderWingPose(-14, 14, 0.035, 0.035, 1.07, 0.96, 0.02, 0.34),
+    ];
+  }
+
+  if (kind === 'mage_cast') {
+    return [
+      renderWingPose(-6, 5, 0.015, -0.015, 1.0, 1.0, 0, 0.35),
+      renderWingPose(12, -12, -0.035, -0.035, 0.97, 1.04, -0.02, 0.35),
+      renderWingPose(-15, 15, 0.03, 0.03, 1.06, 0.96, 0.02, 0.35),
+    ];
+  }
+
+  if (kind === 'shield_brace') {
+    return [
+      renderWingPose(5, -5, -0.01, -0.01, 1.0, 1.0, 0, 0.33),
+      renderWingPose(-9, 9, 0.02, 0.02, 1.06, 0.94, 0.015, 0.33),
+      renderWingPose(13, -13, -0.03, -0.03, 0.97, 1.04, -0.02, 0.33),
+    ];
+  }
+
+  if (kind === 'swarm_buzz') {
+    return [
+      renderWingPose(16, -16, -0.04, -0.04, 0.99, 1.02, -0.01, 0.36),
+      renderWingPose(-16, 16, 0.04, 0.04, 1.03, 0.97, 0.01, 0.36),
+      renderWingPose(19, -19, -0.045, -0.045, 0.91, 1.11, 0.02, 0.36),
+    ];
+  }
+
+  if (kind === 'barge_swell') {
+    return [
+      renderWingPose(-4, 4, 0.012, -0.012, 1.0, 1.0, 0, 0.28),
+      trimmed,
+      renderWingPose(6, -6, -0.018, -0.018, 1.03, 1.02, -0.01, 0.28),
+    ];
+  }
+
   if (kind === 'arachne_loom') {
     return [
       renderWingPose(-8, 7, 0.02, -0.02, 1.0, 1.0, 0, 0.33),
@@ -1069,10 +1158,52 @@ function processChromaKeySprite(
   target.ready = true;
 }
 
+function syncRefFrameToAsset(
+  target: UnitSpriteAsset,
+  spec: UnitSpriteManifestSpec
+): void {
+  if (!target.frames || target.frames.length === 0) return;
+  const refIdx = Math.max(
+    0,
+    Math.min(target.frames.length - 1, spec.sheetRefFrame ?? 1)
+  );
+  const refFrame = target.frames[refIdx];
+  target.canvas = refFrame.canvas;
+  target.hitFlash = refFrame.hitFlash;
+  if (!target.hasBespokeT2 && refFrame.voidTouched) {
+    target.voidTouched = refFrame.voidTouched;
+  }
+  target.width = refFrame.width;
+  target.height = refFrame.height;
+}
+
+function applyBespokeT2PosesIfReady(
+  target: UnitSpriteAsset,
+  spec: UnitSpriteManifestSpec
+): void {
+  if (
+    !target.hasBespokeT2 ||
+    !target.voidTouched ||
+    !spec.articulatedKind ||
+    !target.frames ||
+    target.frames.length === 0
+  ) {
+    return;
+  }
+  const t2Poses = bakeArticulatedCanvases(
+    target.voidTouched,
+    spec.articulatedKind
+  );
+  for (let i = 0; i < target.frames.length; i += 1) {
+    target.frames[i].voidTouched = t2Poses[Math.min(i, t2Poses.length - 1)];
+  }
+}
+
 function processChromaKeySheet(
   img: HTMLImageElement,
   spec: UnitSpriteManifestSpec,
-  target: UnitSpriteAsset
+  target: UnitSpriteAsset,
+  overrideFrame0?: UnitSpriteFrame | null
 ): void {
   const frameCount = spec.sheetFrameCount ?? 3;
   const frames = sliceChromaKeyHorizontalSheet(
@@ -1084,21 +1215,52 @@ function processChromaKeySheet(
   );
   if (!frames || frames.length === 0) return;
 
-  const refIdx = Math.max(
-    0,
-    Math.min(frames.length - 1, spec.sheetRefFrame ?? 1)
-  );
-  const refFrame = frames[refIdx];
+  if (overrideFrame0) {
+    frames[0] = overrideFrame0;
+  }
 
   target.frames = frames;
-  target.canvas = refFrame.canvas;
-  target.hitFlash = refFrame.hitFlash;
-  if (!target.hasBespokeT2 && refFrame.voidTouched) {
-    target.voidTouched = refFrame.voidTouched;
-  }
-  target.width = refFrame.width;
-  target.height = refFrame.height;
+  applyBespokeT2PosesIfReady(target, spec);
+  syncRefFrameToAsset(target, spec);
   target.ready = true;
+}
+
+/**
+ * Pure summary of combat sprite animation coverage (excludes loot pickup crates)
+ * for automated tests & audit verification.
+ */
+export function getCombatSpriteAnimationManifestSummary(): {
+  totalCombatUnits: number;
+  animatedUnits: number;
+  handPaintedSheetUnits: Array<{ key: UnitSpriteKey; sheetSrc: string }>;
+  articulatedOnlyUnits: UnitSpriteKey[];
+  staticUnits: UnitSpriteKey[];
+} {
+  const keys = Object.keys(UNIT_SPRITE_MANIFEST) as UnitSpriteKey[];
+  const combatKeys = keys.filter((k) => !k.startsWith('loot_'));
+  const handPaintedSheetUnits: Array<{ key: UnitSpriteKey; sheetSrc: string }> =
+    [];
+  const articulatedOnlyUnits: UnitSpriteKey[] = [];
+  const staticUnits: UnitSpriteKey[] = [];
+
+  for (const key of combatKeys) {
+    const spec = UNIT_SPRITE_MANIFEST[key];
+    if (spec.sheetSrc) {
+      handPaintedSheetUnits.push({ key, sheetSrc: spec.sheetSrc });
+    } else if (spec.articulatedKind) {
+      articulatedOnlyUnits.push(key);
+    } else {
+      staticUnits.push(key);
+    }
+  }
+
+  return {
+    totalCombatUnits: combatKeys.length,
+    animatedUnits: handPaintedSheetUnits.length + articulatedOnlyUnits.length,
+    handPaintedSheetUnits,
+    articulatedOnlyUnits,
+    staticUnits,
+  };
 }
 
 function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
@@ -1121,11 +1283,41 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
     units[key] = asset;
 
     if (spec.sheetSrc) {
+      let cleanSrcFrame0: UnitSpriteFrame | null = null;
+
+      if (spec.sheetReplaceFrame0WithSrc && spec.src) {
+        const cleanImg = new Image();
+        cleanImg.decoding = 'async';
+        cleanImg.onload = () => {
+          try {
+            const res = chromaKeyToTrimmedCanvas(cleanImg, spec.maxDim);
+            if (!res) return;
+            cleanSrcFrame0 = {
+              canvas: res.trimmed,
+              hitFlash: bakeHitFlashCanvas(res.trimmed),
+              voidTouched: asset.hasBespokeT2
+                ? undefined
+                : bakeVoidTouchedCanvas(res.trimmed),
+              width: res.width,
+              height: res.height,
+            };
+            if (asset.frames && asset.frames.length > 0) {
+              asset.frames[0] = cleanSrcFrame0;
+              applyBespokeT2PosesIfReady(asset, spec);
+              syncRefFrameToAsset(asset, spec);
+            }
+          } catch {
+            // Keep sheet frame 0 if clean src decode fails
+          }
+        };
+        cleanImg.src = spec.src;
+      }
+
       const sheetImg = new Image();
       sheetImg.decoding = 'async';
       sheetImg.onload = () => {
         try {
-          processChromaKeySheet(sheetImg, spec, asset);
+          processChromaKeySheet(sheetImg, spec, asset, cleanSrcFrame0);
         } catch {
           // Fall back to single-frame src if sheet decode fails
           if (spec.src) {
@@ -1179,16 +1371,7 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
           if (res) {
             asset.voidTouched = res.trimmed;
             asset.hasBespokeT2 = true;
-            if (spec.articulatedKind && asset.frames && asset.frames.length > 0) {
-              const t2Poses = bakeArticulatedCanvases(
-                res.trimmed,
-                spec.articulatedKind
-              );
-              for (let i = 0; i < asset.frames.length; i += 1) {
-                asset.frames[i].voidTouched =
-                  t2Poses[Math.min(i, t2Poses.length - 1)];
-              }
-            }
+            applyBespokeT2PosesIfReady(asset, spec);
           }
         } catch {
           // Retain procedural Eclipse Obsidian fallback if blocked

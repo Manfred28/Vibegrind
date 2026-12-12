@@ -528,7 +528,15 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, false);
+    const vaultFrame =
+      (e.recoilTimer ?? 0) > 0 ||
+      (e.phaseShiftTimer ?? 0) > 0 ||
+      (e.bossStreamTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || e.fireCooldown < 0.45
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, false, vaultFrame);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FDE047', 16);

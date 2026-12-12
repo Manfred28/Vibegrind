@@ -198,6 +198,12 @@ export const lightSeraphRagdollHandler: EnemyArchetypeHandler = {
     ctx.translate(jolt.jitterX, glide + rec.kickY);
     ctx.rotate(Math.max(-0.22, Math.min(0.22, e.vx * 0.0011)));
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
+    const seraphFrame =
+      (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || Math.sin(totalTime * 6.5 + e.id) > 0.25
+          ? 1
+          : 0;
     drawUnitSpriteWithFlash(
       ctx,
       sprite,
@@ -206,7 +212,9 @@ export const lightSeraphRagdollHandler: EnemyArchetypeHandler = {
       drawW,
       drawH,
       e.hitFlash,
-      false
+      false,
+      false,
+      seraphFrame
     );
     ctx.restore();
   },
@@ -381,6 +389,12 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
     ctx.save();
     ctx.translate(jolt.jitterX, bob + rec.kickY);
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
+    const bastionFrame =
+      (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || e.fireCooldown < 0.45
+          ? 1
+          : 0;
     drawUnitSpriteWithFlash(
       ctx,
       sprite,
@@ -389,7 +403,9 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
       drawW,
       drawH,
       e.hitFlash,
-      false
+      false,
+      false,
+      bastionFrame
     );
     ctx.restore();
   },
@@ -557,6 +573,12 @@ export const lightOracleBirmanHandler: EnemyArchetypeHandler = {
     ctx.save();
     ctx.translate(jolt.jitterX, hover + rec.kickY);
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
+    const oracleFrame =
+      (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || e.fireCooldown < 0.45
+          ? 1
+          : 0;
     drawUnitSpriteWithFlash(
       ctx,
       sprite,
@@ -565,7 +587,9 @@ export const lightOracleBirmanHandler: EnemyArchetypeHandler = {
       drawW,
       drawH,
       e.hitFlash,
-      false
+      false,
+      false,
+      oracleFrame
     );
     ctx.restore();
   },

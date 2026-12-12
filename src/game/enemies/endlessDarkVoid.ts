@@ -306,7 +306,13 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const sphynxFrame =
+      (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || hasEcho || Math.abs(e.vx) > 65
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, sphynxFrame);
 
     if (hasEcho) {
       ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
@@ -571,7 +577,8 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const coonFrame = (e.recoilTimer ?? 0) > 0 ? 2 : e.telegraphTimer > 0 ? 1 : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, coonFrame);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#A78BFA', e.isMiniboss ? 15 : 11);
@@ -886,7 +893,8 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const tuxedoFrame = dashing || (e.recoilTimer ?? 0) > 0 ? 2 : aiming ? 1 : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, tuxedoFrame);
 
     // Glinting brass monocle star-flare during En-Garde lunge telegraph
     if (aiming) {
@@ -1242,7 +1250,13 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const mawcatFrame =
+      (e.recoilTimer ?? 0) > 0 || e.dashState === 'lunge'
+        ? 2
+        : snapping || e.telegraphTimer > 0
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, mawcatFrame);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.86, rec.flashFrac, '#5EEAD4', e.isMiniboss ? 15 : 11);
@@ -1581,7 +1595,8 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false);
+    const ocularFrame = (e.recoilTimer ?? 0) > 0 ? 2 : e.telegraphTimer > 0 ? 1 : 0;
+    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, false, ocularFrame);
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.78, rec.flashFrac, '#FDE68A', e.isMiniboss ? 14 : 10);

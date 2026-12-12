@@ -30,19 +30,24 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **100% Painted Radio Portraits (10/10)**: Wired `charybdis` to `portrait_charybdis_maw_1796833547109.jpg` and replaced `solarius`'s green-screen combat sprite with a dedicated 1:1 painted portrait (`portrait_solarius_light_1797043596528.jpg`). Zero green-screen combat cutouts remain in `RADIO_SPEAKERS`.
 - **Reactive Portrait Moods & Expression Switching**: Added `PortraitMood` (`neutral`, `talking`, `fierce`, `proud`, `alert`, `smug`) + `resolveRadioPortraitMood` in `src/game/radioChatter.ts`, wired Barnaby's 3 painted expression portraits into `RADIO_SPEAKERS.barnaby.expressionPortraits`, and upgraded `SpeakerPortrait` (`RadioChatterOverlay.tsx`), `BazaarModal.tsx`, and `EndModal.tsx` debriefs with reduced-motion-safe speaking/mood animations and brass-pinned rim treatments.
 
-### Sprite Pipeline, Multi-Frame Animations & Livery Consistency Pass *(Partial — 13/35 Combat Sprites = 37% Shipped 2026-12-11)*
-- **Shipped (37% of Combat Roster)**:
-  - **Multi-Frame Sprite Pipeline (`src/game/sprites.ts`, `src/game/enemies/shared.ts`)**: Added variable-width horizontal spritesheet slicing (`findHorizontalSpriteSegments` + `sliceChromaKeyHorizontalSheet` with unified height-based world scaling and optional per-frame de-rotation) plus load-time 3-frame articulated keyframe baking (`bakeArticulatedCanvases`).
-  - **5 Hand-Painted 3-Frame Horizontal Sheets**:
+### Sprite Pipeline, Multi-Frame Animations & Livery Consistency Pass *(100% Combat Roster Shipped — 35/35 Animated · 2026-12-12)*
+- **Shipped (100% of Combat Roster — 35/35 Units)**:
+  - **Multi-Frame Sprite Pipeline (`src/game/sprites.ts`, `src/game/enemies/shared.ts`)**: Variable-width horizontal spritesheet slicing (`findHorizontalSpriteSegments` + `sliceChromaKeyHorizontalSheet` with unified height-based world scaling, per-frame de-rotation, and optional Frame 0 canonical splicing) plus 11 load-time 3-frame articulated keyframe pose generators (`bakeArticulatedCanvases`) covering both standard and Tier-2 Void-Touched bespoke sprites (`applyBespokeT2PosesIfReady`).
+  - **11 Hand-Painted 3-Frame Horizontal Sheets (All 8 Bosses + Barnaby + Tabby Scout + Treasure Cat)**:
     - `player_barnaby` (`player_barnaby_sheet_1797043597962.jpg`): Left-bank / level / right-bank frames — **also resolves Barnaby's livery mismatch** to match the title key art (brass/gold biplane with crimson trim).
-    - `boss_solarius_light` (`boss_solarius_sheet_1797043601129.jpg`): High-angle 3/4 overhead cathedral dreadnought (glide / molten-gold charge / radiant surge) — **resolves flat front-emblem perspective clash**.
-    - `tabby_scout` (`tabby_scout_sheet_1797043604751.jpg`): Left-bank / level dive / shoulder-blaster firing pose — **resolves perspective & thin-whisker edge erosion**.
+    - `tabby_scout` (`tabby_scout_sheet_1797043604751.jpg`): Left-bank / level dive / shoulder-blaster firing pose.
+    - `treasure_cat` (`treasure_cat_sheet_1797064033518.jpg`): Smug monocled glide / startled banking pouch-hug / panicked coin-spill turbo-flee.
     - `boss_zeppelin` (`boss_zeppelin_sheet_1797043605393.jpg`): Patrol / glowing prow charge / fanged broadside recoil.
+    - `boss_arachne` (`boss_arachne_sheet_1797064030684.jpg`): Stately crystal-web loom / coiled amethyst spinneret charge / splayed 8-leg snarl.
+    - `boss_ignis` (`boss_ignis_sheet_1797064032657.jpg`, with pristine `boss_ignis_cat_v2` spliced into Frame 0): Hover / hunched blazing furnace bellows / wide-winged magma eruption roar.
+    - `boss_purrdition` (`boss_purrdition_sheet_1797064024618.jpg`): Hovering crimson bat-wing stance / raised wings with golden lightning arcs / wide-winged roaring hellfire breath.
     - `boss_nyx_awakened` (`boss_nyx_sheet_1797043605832.jpg`): Swept-back glide / wide-spread celestial wings / forward-wrapped eclipse cast.
-  - **8 Load-Time Articulated 3-Frame Keyframe Units**: `calico_bomber`, `siamese_sniper`, `spider_skitter`, `boss_arachne`, `boss_ignis`, `boss_maw_leviathan` (with articulated jaw-snap + swaying golden angler-lure), `boss_nyx_void`, and `boss_nyx_ascendant`.
-- **Remaining (~63% of Combat Roster · Queued)**:
-  - Extend multi-frame sheets / articulated keyframes to the remaining 22 combat units (Act 2 Weaver/Fang, Act 3 Magma trio, Act 4 Sanctum squadron + Purr-dition, Endless Dark Void/Eldritch/Swarmers, Vault King, Eternal Light squadron, Treasure Cat/Barge).
-  - Migrate runtime `#00FF00` JPEG chroma-keying across the ~100 legacy `.jpg` assets to pre-keyed lossless/WebP transparent PNGs to eliminate startup CPU keying and thin-edge JPEG ringing.
+    - `boss_vault_king` (`boss_vault_king_sheet_1797064028203.jpg`): Closed brass vault patrol / open bullion-spilling bay / snarling wide-open vault cannon barrage.
+    - `boss_maw_leviathan` (`boss_maw_leviathan_sheet_1797064029407.jpg`): Sleek abyssal patrol / blazing dorsal lantern & parting jaws / swung angler lure & wide fanged jaw chomp.
+    - `boss_solarius_light` (`boss_solarius_sheet_1797043601129.jpg`): High-angle 3/4 overhead cathedral dreadnought (glide / molten-gold charge / radiant surge).
+  - **24 Load-Time Articulated 3-Frame Keyframe Combat Units**: Every remaining combat unit across Act 1 (`calico_bomber`, `siamese_sniper`, `baron_cracked_barge`), Act 2 (`spider_skitter`, `spider_weaver`, `spider_fang`), Act 3 (`magma_lynx`, `magma_tortie`, `magma_caracal`), Act 4 (`hell_imp`, `hell_gargoyle`, `hell_warlock`), Endless Dark (`void_sphynx`, `void_maine_coon`, `void_tuxedo`, `eldritch_mawcat`, `eldritch_ocular`, `void_mite`, `void_locust`, `boss_nyx_void`, `boss_nyx_ascendant`), and Eternal Light (`light_seraph_ragdoll`, `light_bastion_shorthair`, `light_oracle_birman`) runs state-driven 3-frame articulated animations (`wing_dive`, `mage_cast`, `shield_brace`, `swarm_buzz`, `barge_swell`, `bomber_bay`, `sniper_aim`, `spider_loom`, `nyx_wings`).
+- **Remaining Pipeline Optimization (Optional · Queued)**:
+  - Migrate runtime `#00FF00` JPEG chroma-keying across legacy `.jpg` assets to pre-keyed lossless/WebP transparent PNGs to eliminate startup CPU keying and thin-edge JPEG ringing.
 
 ---
 

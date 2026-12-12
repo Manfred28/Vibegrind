@@ -311,7 +311,24 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const lynxFrame =
+      isBreathing || (e.recoilTimer ?? 0) > 0
+        ? 2
+        : isCharging || beatSin > 0.25
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      lynxFrame
+    );
 
     if (isBreathing) {
       ctx.save();
@@ -548,7 +565,19 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const tortieFrame = (e.recoilTimer ?? 0) > 0 ? 2 : e.telegraphTimer > 0 ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      tortieFrame
+    );
 
     if (novaCharge > 0) {
       ctx.save();
@@ -774,7 +803,24 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
     drawFlickeringWisps(ctx, -drawW * 0.22, oy + drawH * 0.2, 20, 5.5, totalTime, e.id * 1.7, wispOuter, wispInner);
     drawFlickeringWisps(ctx, drawW * 0.22, oy + drawH * 0.2, 20, 5.5, totalTime, e.id * 1.7 + 2.3, wispOuter, wispInner);
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const caracalFrame =
+      (e.recoilTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0 || Math.sin(totalTime * 5.4 + e.id) > 0.35
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      caracalFrame
+    );
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, e.isTier2 ? '#C084FC' : '#FDE047', e.isMiniboss ? 14 : 10);

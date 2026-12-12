@@ -312,7 +312,19 @@ export const hellImpHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const impFrame = (e.recoilTimer ?? 0) > 0 || isBlinking ? 2 : beatSin > 0 ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      impFrame
+    );
 
     if (isBlinking) {
       ctx.strokeStyle = e.isTier2 ? 'rgba(245, 208, 254, 0.9)' : 'rgba(254, 240, 138, 0.85)';
@@ -719,7 +731,20 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const gargoyleFrame =
+      isLunging || (e.recoilTimer ?? 0) > 0 ? 2 : isWindingUp ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      gargoyleFrame
+    );
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, e.isTier2 ? '#C084FC' : '#DC2626', e.isMiniboss ? 16 : 12);
@@ -949,7 +974,19 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const warlockFrame = (e.recoilTimer ?? 0) > 0 ? 2 : casting ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      warlockFrame
+    );
 
     const orbitSpeed = casting ? 5.6 : 2.8;
     const orbitRx = drawW * 0.34;
@@ -1633,7 +1670,24 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
       3.4
     );
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, isVoid);
+    const purrditionFrame =
+      isHosing || (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0
+        ? 2
+        : e.telegraphTimer > 0
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      true,
+      isVoid,
+      purrditionFrame
+    );
 
     // Crackling lightning arcs at prow during telegraph OR live Lightning Hose!
     if (e.telegraphTimer > 0 || isHosing) {
