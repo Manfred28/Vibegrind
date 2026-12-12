@@ -5,9 +5,11 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+const ROOT_DIR = import.meta.dirname;
+
 function resolvePackageVersion(): string {
   try {
-    const pkgPath = path.resolve(__dirname, 'package.json');
+    const pkgPath = path.resolve(ROOT_DIR, 'package.json');
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
       version?: string;
     };
@@ -25,18 +27,20 @@ function resolveBuildId(buildTimeIso: string): string {
   if (envSha) {
     return envSha.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 12) || 'ci';
   }
-  try {
-    const gitSha = execSync('git rev-parse --short HEAD', {
-      cwd: __dirname,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .toString()
-      .trim();
-    if (gitSha && /^[a-zA-Z0-9_.-]+$/.test(gitSha)) {
-      return gitSha.slice(0, 12);
+  if (fs.existsSync(path.resolve(ROOT_DIR, '.git'))) {
+    try {
+      const gitSha = execSync('git rev-parse --short HEAD', {
+        cwd: ROOT_DIR,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+        .toString()
+        .trim();
+      if (gitSha && /^[a-zA-Z0-9_.-]+$/.test(gitSha)) {
+        return gitSha.slice(0, 12);
+      }
+    } catch {
+      // Fall back to compact UTC stamp
     }
-  } catch {
-    // No git metadata available in sandbox — fall back to compact UTC stamp
   }
   const stamp = buildTimeIso.replace(/[-:]/g, '').slice(0, 13).replace('T', '-');
   return `b${stamp}`;
@@ -67,8 +71,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(ROOT_DIR, 'dist');
+          const srcAssets = path.resolve(ROOT_DIR, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
@@ -78,7 +82,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(ROOT_DIR, '.'),
       },
     },
     server: {
