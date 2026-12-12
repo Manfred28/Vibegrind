@@ -82,11 +82,6 @@ interface PendingModifiers {
   forkCount: number;
   forkDamageMult: number;
   // Experimental modifier envelope fields
-  focusDamageBonus: number;
-  focusCritChanceAdd: number;
-  focusArmorShredAdd: number;
-  focusSpreadMult: number;
-  focusMoveSpeedMult: number;
   anchorDamageBonus: number;
   anchorAttackSpeedBonus: number;
   corkscrewAmplitude: number;
@@ -142,11 +137,6 @@ function createEmptyModifiers(): PendingModifiers {
     armorShredMultAdd: 0,
     forkCount: 0,
     forkDamageMult: 0,
-    focusDamageBonus: 0,
-    focusCritChanceAdd: 0,
-    focusArmorShredAdd: 0,
-    focusSpreadMult: 1,
-    focusMoveSpeedMult: 1,
     anchorDamageBonus: 0,
     anchorAttackSpeedBonus: 0,
     corkscrewAmplitude: 0,
@@ -389,21 +379,6 @@ function applyModifierToEnvelope(
       env.forkDamageMult,
       Number(((item.forkDamageMult ?? 0.58) * (satWeight < 1 ? 0.5 + 0.5 * satWeight : 1)).toFixed(4))
     );
-  }
-  if (item.focusDamageBonus && item.focusDamageBonus > 0) {
-    env.focusDamageBonus = Math.min(1.1, env.focusDamageBonus + item.focusDamageBonus * statMult);
-  }
-  if (item.focusCritChanceAdd && item.focusCritChanceAdd > 0) {
-    env.focusCritChanceAdd = Math.min(0.45, env.focusCritChanceAdd + item.focusCritChanceAdd * statMult);
-  }
-  if (item.focusArmorShredAdd && item.focusArmorShredAdd > 0) {
-    env.focusArmorShredAdd = Math.min(1.2, env.focusArmorShredAdd + item.focusArmorShredAdd * statMult);
-  }
-  if (item.focusSpreadMult && item.focusSpreadMult > 0) {
-    env.focusSpreadMult *= item.focusSpreadMult;
-  }
-  if (item.focusMoveSpeedMult && item.focusMoveSpeedMult > 0 && item.focusMoveSpeedMult < 1) {
-    env.focusMoveSpeedMult = Math.max(0.6, env.focusMoveSpeedMult * item.focusMoveSpeedMult);
   }
   if (item.anchorDamageBonus && item.anchorDamageBonus > 0) {
     env.anchorDamageBonus = Math.min(0.95, env.anchorDamageBonus + item.anchorDamageBonus * statMult);
@@ -905,11 +880,6 @@ function buildNodeFromProjectile(
           )
         : 0,
     chaffDamagePerClear: proj.chaffDamagePerClear ?? 0,
-    focusDamageBonus: Number(env.focusDamageBonus.toFixed(4)),
-    focusCritChanceAdd: Number(env.focusCritChanceAdd.toFixed(4)),
-    focusArmorShredAdd: Number(env.focusArmorShredAdd.toFixed(4)),
-    focusSpreadMult: Math.max(0.35, Number(env.focusSpreadMult.toFixed(3))),
-    focusMoveSpeedMult: Math.max(0.6, Number(env.focusMoveSpeedMult.toFixed(3))),
     anchorDamageBonus: Number(env.anchorDamageBonus.toFixed(4)),
     anchorAttackSpeedBonus: Number(env.anchorAttackSpeedBonus.toFixed(4)),
     corkscrewAmplitude: Number(env.corkscrewAmplitude.toFixed(1)),
@@ -1026,11 +996,6 @@ function buildEmptyWeaponFallbackPrimer(
     chaffClearCap: 0,
     chaffClearChance: 0,
     chaffDamagePerClear: 0,
-    focusDamageBonus: 0,
-    focusCritChanceAdd: 0,
-    focusArmorShredAdd: 0,
-    focusSpreadMult: 1,
-    focusMoveSpeedMult: 1,
     anchorDamageBonus: 0,
     anchorAttackSpeedBonus: 0,
     corkscrewAmplitude: 0,
@@ -1446,7 +1411,6 @@ function formatNodeTree(node: CastNode): string {
   if (node.chaffClearCap > 0) {
     tags.push(`${Math.round(node.chaffClearChance * 100)}% Clear ≤${node.chaffClearCap}`);
   }
-  if (node.focusDamageBonus > 0) tags.push(`Focus +${Math.round(node.focusDamageBonus * 100)}%`);
   if (node.anchorDamageBonus > 0) tags.push(`Anchor +${Math.round(node.anchorDamageBonus * 100)}%`);
   if (node.corkscrewAmplitude > 0) tags.push('Corkscrew');
   if (node.afterburnerDelay > 0) tags.push(`Boost +${Math.round(node.afterburnerDamageBonus * 100)}%`);
@@ -1705,22 +1669,11 @@ export function compileCastPlan(
 
   let maxDepth = 0;
   let estimatedBurst = 0;
-  let focusMoveSpeedMult = 1;
   const summaryLines: string[] = [];
-
-  const collectFocusPenalty = (n: CastNode): void => {
-    if (n.focusMoveSpeedMult > 0 && n.focusMoveSpeedMult < 1) {
-      focusMoveSpeedMult = Math.max(0.6, focusMoveSpeedMult * n.focusMoveSpeedMult);
-    }
-    for (const t of n.triggers) {
-      collectFocusPenalty(t.payload);
-    }
-  };
 
   blocks.forEach((blk, idx) => {
     maxDepth = Math.max(maxDepth, getNodeMaxDepth(blk));
     estimatedBurst += estimateNodeBurst(blk);
-    collectFocusPenalty(blk);
     const prefix =
       blocks.length > 1
         ? `Volley ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
@@ -1739,7 +1692,6 @@ export function compileCastPlan(
       (weapon.baseStats.overchargeBonus + (mawBonuses?.overchargeBonusAdd ?? 0)).toFixed(3)
     ),
     mawBossDamageMult: mawBonuses?.mawBossDamageMult ?? 1,
-    focusMoveSpeedMult: Number(focusMoveSpeedMult.toFixed(3)),
     blocks,
     maxDepth,
     estimatedBurst,

@@ -8,6 +8,7 @@ import {
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import {
   BazaarSpeechEvent,
+  getBazaarRumorLine,
   PortraitMood,
   pickBazaarSpeechLine,
 } from '../game/radioChatter';
@@ -119,6 +120,8 @@ export function BazaarModal({
     setBaronEvent(event);
     setBaronLine((prev) => pickBazaarSpeechLine(event, prev));
   };
+
+  const rumorLine = getBazaarRumorLine(session.actNumber, session.areaLevel);
 
   const baronMood: PortraitMood =
     baronEvent === 'buy' || baronEvent === 'buy_special'
@@ -353,6 +356,12 @@ export function BazaarModal({
               </div>
               <p className="text-xs sm:text-[13px] text-[#F4EFE6] leading-snug">
                 &ldquo;{baronLine}&rdquo;
+              </p>
+              <p className="mt-1 text-[11px] italic text-[#C8B99D]/90 leading-snug">
+                <span className="not-italic font-mono-tabular uppercase tracking-wide text-[10px] text-[#D4A048]/90 mr-1.5">
+                  Word down the shaft:
+                </span>
+                {rumorLine}
               </p>
             </div>
           </div>

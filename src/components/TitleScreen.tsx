@@ -375,8 +375,6 @@ export function TitleScreen({
               <span aria-hidden="true">·</span>
               <span>Drag Right Aim (Auto-Fire)</span>
               <span aria-hidden="true">·</span>
-              <span>Focus</span>
-              <span aria-hidden="true">·</span>
               <span>Hangar</span>
             </>
           ) : (
@@ -386,8 +384,6 @@ export function TitleScreen({
               <span>Mouse Aim (Auto-Fire)</span>
               <span aria-hidden="true">·</span>
               <span className="text-[#F5C563]">Q Auto-Aim</span>
-              <span aria-hidden="true">·</span>
-              <span>Shift Focus</span>
               <span aria-hidden="true">·</span>
               <span>Tab Hangar</span>
               <span aria-hidden="true">·</span>

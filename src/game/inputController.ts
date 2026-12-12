@@ -9,7 +9,6 @@ import {
 } from './engineState';
 
 export interface InputSnapshotView {
-  readonly focusActive: boolean;
   readonly autoAimEnabled: boolean;
   readonly hasMouseMoved: boolean;
   readonly usedTouchInput: boolean;
@@ -22,7 +21,6 @@ export interface InputSnapshotView {
 export interface PlayerControlOutput {
   moveX: number;
   moveY: number;
-  focus: boolean;
   usingAutoAim: boolean;
 }
 
@@ -41,7 +39,6 @@ export class InputController {
   private mouseWorldX = WORLD_W * 0.5;
   private mouseWorldY = WORLD_H * 0.25;
   private hasMouseMoved = false;
-  private touchFocusActive = false;
   private autoAimEnabled = false;
   private usedTouchInput = false;
   private moveTouch: MoveTouchState | null = null;
@@ -101,10 +98,6 @@ export class InputController {
     window.removeEventListener('pointercancel', this.handlePointerUpBound);
   }
 
-  public setTouchFocus(active: boolean): void {
-    this.touchFocusActive = active;
-  }
-
   public setAutoAimEnabled(enabled: boolean): void {
     this.autoAimEnabled = enabled;
   }
@@ -119,17 +112,8 @@ export class InputController {
     this.aimTouch = null;
   }
 
-  public isFocusActive(): boolean {
-    return (
-      this.touchFocusActive ||
-      this.heldKeys.has('ShiftLeft') ||
-      this.heldKeys.has('ShiftRight')
-    );
-  }
-
   public getView(): InputSnapshotView {
     return {
-      focusActive: this.isFocusActive(),
       autoAimEnabled: this.autoAimEnabled,
       hasMouseMoved: this.hasMouseMoved,
       usedTouchInput: this.usedTouchInput,
@@ -141,7 +125,7 @@ export class InputController {
   }
 
   /**
-   * Computes normalized movement vector, Focus state, and updates `world.player.aimAngle`
+   * Computes normalized movement vector and updates `world.player.aimAngle`
    * + `world.autoAimTargetId` (right touch stick -> mouse -> predictive velocity-lead auto-aim).
    */
   public computeMovementAndAim(
@@ -149,7 +133,6 @@ export class InputController {
     dt: number
   ): PlayerControlOutput {
     const p = world.player;
-    const focus = this.isFocusActive();
 
     let moveX = 0;
     let moveY = 0;
@@ -203,7 +186,7 @@ export class InputController {
       p.aimAngle += diff * Math.min(1, 8 * dt);
     }
 
-    return { moveX, moveY, focus, usingAutoAim };
+    return { moveX, moveY, usingAutoAim };
   }
 
   private onKeyDown(e: KeyboardEvent): void {

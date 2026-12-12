@@ -90,12 +90,6 @@ function getSingleTargetContactFactor(node: CastNode): number {
     factor = factor + (0.96 - factor) * chokeLift;
   }
 
-  // Focus Gimbal tightens spread while Focus Mode is active (~62% boss uptime)
-  if (node.pattern !== 'ring' && node.count > 1 && node.focusSpreadMult > 0 && node.focusSpreadMult < 0.95) {
-    const focusTighten = (1 - node.focusSpreadMult) * 0.62;
-    factor = factor + (0.95 - factor) * focusTighten;
-  }
-
   // Instant hitscan beam & sky-dropped siren maintain high single-target accuracy
   if (node.projectileType === 'beam' && node.count <= 1) {
     factor = Math.max(factor, 0.96);
@@ -209,7 +203,7 @@ function chainHasBlastSource(plan: CastPlan): boolean {
 }
 
 function nodeHasCritSource(node: CastNode): boolean {
-  if (node.critChance > 0 || node.focusCritChanceAdd > 0) return true;
+  if (node.critChance > 0) return true;
   for (const trig of node.triggers) {
     if (nodeHasCritSource(trig.payload)) return true;
   }
@@ -241,7 +235,6 @@ interface ExperimentalEvalContext {
   hasSunderSource: boolean;
   hasFractureSource?: boolean;
   hasBlastOrCritShatter: boolean;
-  hasFocusPenalty: boolean;
 }
 
 function getDirectHitSignatureMult(
@@ -251,38 +244,15 @@ function getDirectHitSignatureMult(
 ): number {
   let mult = 1.0;
 
-  // 1 & 2. Precision Deadeye Crit + Focus Gimbal (Focus ONLY) + Anchor Brace (additive conditional damage!)
-  const hasFocusMod = node.focusDamageBonus > 0 || node.focusCritChanceAdd > 0;
-  const stillness = ctx.hasFocusPenalty
-    ? isSingleTarget
-      ? 0.58
-      : 0.46
-    : isSingleTarget
-      ? 0.42
-      : 0.35;
+  // 1 & 2. Precision Deadeye Crit + Anchor Brace (stillness conditional damage)
+  const stillness = isSingleTarget ? 0.42 : 0.35;
   const anchorDmgAdd = node.anchorDamageBonus > 0 ? node.anchorDamageBonus * stillness : 0;
 
-  if (hasFocusMod) {
-    const focusUptime = isSingleTarget ? 0.62 : 0.42;
-    const baseCrit =
-      node.critChance > 0 && node.critMult > 1
-        ? 1 + Math.min(0.95, node.critChance) * (node.critMult - 1)
-        : 1;
-    const focusedCritChance = Math.min(0.95, Math.max(0, node.critChance + node.focusCritChanceAdd));
-    const focusedCrit =
-      focusedCritChance > 0 && node.critMult > 1
-        ? 1 + focusedCritChance * (node.critMult - 1)
-        : 1;
-    mult *=
-      (1 - focusUptime) * (1 + anchorDmgAdd) * baseCrit +
-      focusUptime * (1 + node.focusDamageBonus + anchorDmgAdd) * focusedCrit;
-  } else {
-    if (node.critChance > 0 && node.critMult > 1) {
-      mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
-    }
-    if (anchorDmgAdd > 0) {
-      mult *= 1 + anchorDmgAdd;
-    }
+  if (node.critChance > 0 && node.critMult > 1) {
+    mult *= 1 + Math.min(0.95, node.critChance) * (node.critMult - 1);
+  }
+  if (anchorDmgAdd > 0) {
+    mult *= 1 + anchorDmgAdd;
   }
 
   // 3. Delayed Afterburner (~88% of hits connect post-ignition at +damageBonus; ~12% pre-ignition at 0.85x)
@@ -343,7 +313,6 @@ function evaluateNodeSingleTarget(
     hasBurnSource: false,
     hasSunderSource: false,
     hasBlastOrCritShatter: false,
-    hasFocusPenalty: false,
   }
 ): SingleTargetEval {
   const contact = getSingleTargetContactFactor(node);
@@ -440,7 +409,7 @@ function evaluateNodeSingleTarget(
 
   // 16. Experimental: Brittle Primer — stores Fatigue stacks that shatter on any Crit or Blast
   if (node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter) {
-    const effectiveCrit = Math.min(0.95, node.critChance + node.focusCritChanceAdd * 0.62);
+    const effectiveCrit = Math.min(0.95, node.critChance);
     const shatterEff = Math.min(0.92, Math.max(0.52, effectiveCrit * 1.45 + 0.45));
     perHitDmg += node.damage * sigMult * Math.min(0.45, node.brittleShatterMult * shatterEff);
   }
@@ -679,7 +648,6 @@ function evaluateNodeSwarm(
     hasBurnSource: false,
     hasSunderSource: false,
     hasBlastOrCritShatter: false,
-    hasFocusPenalty: false,
   },
   swarmAvgEnemyHp: number = BENCHMARK_HP.swarmAvgEnemy
 ): SwarmEval {
@@ -1179,14 +1147,13 @@ export function evaluateCastPlan(
             3
         );
   const blockCount = Math.max(1, plan.blocks.length);
-  const hasFocusPenalty = (plan.focusMoveSpeedMult ?? 1) < 0.99;
   const hasAnchorRate = plan.blocks.some((b) => (b.anchorAttackSpeedBonus ?? 0) > 0);
   let fullCycleDuration = Math.max(
     0.05,
     plan.totalCycleDuration > 0 ? plan.totalCycleDuration : plan.fireInterval * blockCount
   );
   if (hasAnchorRate && plan.blocks.length > 0) {
-    const avgStillness = hasFocusPenalty ? 0.55 : 0.4;
+    const avgStillness = 0.4;
     let adjustedDur = 0;
     for (let bi = 0; bi < plan.blocks.length; bi += 1) {
       const b = plan.blocks[bi];
@@ -1219,7 +1186,6 @@ export function evaluateCastPlan(
     hasFractureSource: chainHasFractureSource(plan),
     hasBlastOrCritShatter:
       chainHasBlastSource(plan) || plan.blocks.some((blk) => nodeHasCritSource(blk)),
-    hasFocusPenalty,
   };
   let maxFractureBonus = 0;
   for (const blk of plan.blocks) {
@@ -1525,12 +1491,10 @@ export function evaluateArmoredTargetTtk(
   let weightedConcussiveSum = 0;
   const visitNode = (node: CastNode, scale: number) => {
     const nodeWeight = Math.max(1, node.damage * node.count * scale);
-    const focusShred = Math.max(0, node.focusArmorShredAdd ?? 0) * 0.62;
     const nodeArmorBonus =
       1 +
       Math.min(3, Math.max(0, node.pierce)) * 0.2 +
-      Math.max(0, node.armorShredMult) +
-      focusShred;
+      Math.max(0, node.armorShredMult);
     weightSum += nodeWeight;
     weightedBonusSum += nodeWeight * nodeArmorBonus;
     weightedConcussiveSum += nodeWeight * Math.max(0, node.concussiveVulnBonus ?? 0);

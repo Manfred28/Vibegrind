@@ -233,7 +233,7 @@ const ACT_3_SET = new Set([
 // When the Experimental Ordnance Pool toggle is ON, remaining experimental modules unlock progressively
 // alongside the campaign mechanics and synergies they pair with rather than flooding Act 1:
 //   Act 1 (+1): Twin-Target Tether rework (Cable-Cutter Bolas)
-//   Act 2 (+2): Cavern curtains & precision focus (Clockwork Escort, Focus Gimbal)
+//   Act 2 (+1): Cavern curtains & melee dives (Clockwork Escort)
 //   Act 3 (+4): Armor Shells & Thermal debut (Rivet-Drill, Thermite Jacket, Concussive Rivet, Delayed Afterburner)
 //   Act 4 (+2): High-slot locked puzzles & zone arcs (Static Coil, Retro-Link Coupler)
 //   Endless Dark / Act 5+ (+1): Fatigue shatter cascades (Brittle Primer)
@@ -254,8 +254,8 @@ export const EXPERIMENTAL_UNLOCK_TIERS: ExperimentalUnlockTier[] = [
   {
     actNumber: 2,
     label: 'Act 2 · Cinder Caverns',
-    rationale: 'Pairs with cavern curtains, melee dives & precision Focus weaving',
-    moduleIds: ['clockwork_orbital', 'focus_gimbal'],
+    rationale: 'Pairs with cavern curtains & melee dives',
+    moduleIds: ['clockwork_orbital'],
   },
   {
     actNumber: 3,

@@ -115,11 +115,6 @@ interface ModuleBlueprint {
   forkCount?: number;
   forkDamageMult?: number;
   // Experimental modifier stats
-  focusDamageBonus?: number;
-  focusCritChanceAdd?: number;
-  focusArmorShredAdd?: number;
-  focusSpreadMult?: number;
-  focusMoveSpeedMult?: number;
   anchorDamageBonus?: number;
   anchorAttackSpeedBonus?: number;
   corkscrewAmplitude?: number;
@@ -729,21 +724,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     chaffDamagePerClear: 0.22,
   },
 
-  // --- EXPERIMENTAL MODIFIERS (8 · Behind Dev Settings Flag) ---
-  focus_gimbal: {
-    archetypeId: 'focus_gimbal',
-    kind: 'modifier',
-    isExperimental: true,
-    name: 'Focus Gimbal',
-    shortCode: 'FCS',
-    summary: 'Focus Mode ONLY: +34% Dmg, +14% Crit, +35% Armor Shred · -22% Focus Spd',
-    cooldownDelta: 0,
-    focusDamageBonus: 0.34,
-    focusCritChanceAdd: 0.14,
-    focusArmorShredAdd: 0.35,
-    focusSpreadMult: 0.65,
-    focusMoveSpeedMult: 0.78,
-  },
+  // --- EXPERIMENTAL MODIFIERS (7 · Behind Dev Settings Flag) ---
   corkscrew_rifling: {
     archetypeId: 'corkscrew_rifling',
     kind: 'modifier',
@@ -1345,17 +1326,6 @@ export function createModuleItem(
     forkDamageMult: bp.forkDamageMult
       ? Number((0.95 - (0.95 - bp.forkDamageMult) / modScale).toFixed(4))
       : undefined,
-    focusDamageBonus: bp.focusDamageBonus
-      ? Number(Math.min(0.54, bp.focusDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
-      : undefined,
-    focusCritChanceAdd: bp.focusCritChanceAdd
-      ? Number((0.24 - (0.24 - bp.focusCritChanceAdd) / softScale).toFixed(4))
-      : undefined,
-    focusArmorShredAdd: bp.focusArmorShredAdd
-      ? Number(Math.min(0.75, bp.focusArmorShredAdd * (1 + (softScale - 1) * 0.55)).toFixed(4))
-      : undefined,
-    focusSpreadMult: bp.focusSpreadMult,
-    focusMoveSpeedMult: bp.focusMoveSpeedMult,
     anchorDamageBonus: bp.anchorDamageBonus
       ? Number(Math.min(0.46, bp.anchorDamageBonus * (1 + (softScale - 1) * 0.45)).toFixed(4))
       : undefined,
@@ -2072,7 +2042,6 @@ export function rollModuleDrop(
     'thermal_overpressure',
     ...(allowedSet
       ? [
-          'focus_gimbal',
           'delayed_afterburner',
           'thermite_jacket',
           'concussive_rivet',

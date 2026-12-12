@@ -99,7 +99,6 @@ const INITIAL_HUD: HudSnapshot = {
   peakBullets: 0,
   overchargeEvents: 0,
   fps: 60,
-  focusActive: false,
   webSlowed: false,
   activeBlockIndex: 0,
   dropsOnField: 0,
@@ -281,7 +280,6 @@ export function useWinghoundEngine({
       navigator.maxTouchPoints > 0
     );
   });
-  const [touchFocus, setTouchFocus] = useState<boolean>(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [endStats, setEndStats] = useState<RunStats>(INITIAL_STATS);
   const [lastSortieDebrief, setLastSortieDebrief] =
@@ -416,11 +414,7 @@ export function useWinghoundEngine({
     engineRef.current?.setDefenseProfile(defenseProfile, ownedRelicIds);
   }, [defenseProfile, ownedRelicIds]);
 
-  // Sync touch focus toggle into engine & dynamically detect touch if user taps screen later
-  useEffect(() => {
-    engineRef.current?.setTouchFocus(touchFocus);
-  }, [touchFocus]);
-
+  // Dynamically detect touch if user taps screen later
   useEffect(() => {
     const onFirstTouch = () => setIsTouchDevice(true);
     window.addEventListener('touchstart', onFirstTouch, { passive: true, once: true });
@@ -1013,7 +1007,6 @@ export function useWinghoundEngine({
       setLastSortieDebrief(null);
       setActiveStage(stage);
       setToasts([]);
-      setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
       // Check if this stage carries an active Bounty Contract (suppressed in Sandbox!)
       const bountyContract = sandbox
@@ -1206,7 +1199,6 @@ export function useWinghoundEngine({
       setLastSortieDebrief(null);
       setActiveStage(stage);
       setToasts([]);
-      setTouchFocus(false);
       telemetryLoggedForStageRef.current = false;
 
       const mawCastPlan = compileCastPlan(
@@ -1488,10 +1480,6 @@ export function useWinghoundEngine({
     engineRef.current?.finishBossLootWindowEarly();
   }, []);
 
-  const toggleTouchFocus = useCallback(() => {
-    setTouchFocus((prev) => !prev);
-  }, []);
-
   // Global Keyboard Shortcuts (Tab / E for Hangar, Esc for Pause/Close, Enter on Title)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1618,7 +1606,6 @@ export function useWinghoundEngine({
     hangarModalMode,
     isMidStageHangar: hangarOrigin === 'playing',
     isTouchDevice,
-    touchFocus,
     hud,
     endStats,
     lastSortieDebrief,
@@ -1646,7 +1633,6 @@ export function useWinghoundEngine({
     retreatToCampaignMap,
     returnTitle,
     finishBossLootEarly,
-    toggleTouchFocus,
     isSandboxRun,
     jumpSandboxBossPhase,
     restartSandboxBoss,

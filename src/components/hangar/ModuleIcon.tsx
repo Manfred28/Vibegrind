@@ -34,7 +34,6 @@ const ARCHETYPE_FRAME_OVERRIDES: Record<string, string> = {
   on_crit_trigger: 'bg-[#211B11] border-yellow-300/55',
   on_expire_trigger: 'bg-[#1B1726] border-violet-400/50',
   on_bounce_trigger: 'bg-[#0E1E2B] border-cyan-400/50',
-  focus_gimbal: 'bg-[#161B29] border-sky-400/55',
   corkscrew_rifling: 'bg-[#132024] border-teal-400/50',
   delayed_afterburner: 'bg-[#241612] border-orange-500/55',
   thermite_jacket: 'bg-[#241411] border-red-400/55',
@@ -655,18 +654,7 @@ function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'proje
         </g>
       );
 
-    // ==================== EXPERIMENTAL MODIFIERS (8) ====================
-    case 'focus_gimbal':
-      return (
-        <g>
-          {/* Twin precision gyro gimbal rings locking onto center pip */}
-          <circle cx="16" cy="16" r="10.5" fill="none" stroke="#38BDF8" strokeWidth="1.7" />
-          <ellipse cx="16" cy="16" rx="10.5" ry="4.6" fill="none" stroke="#F5B041" strokeWidth="1.4" />
-          <path d="M16 4 V9 M16 23 V28 M4 16 H9 M23 16 H28" stroke="#E0F2FE" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="16" cy="16" r="2.6" fill="#FEF08A" />
-        </g>
-      );
-
+    // ==================== EXPERIMENTAL MODIFIERS (7) ====================
     case 'corkscrew_rifling':
       return (
         <g>

@@ -270,72 +270,128 @@ export type BarnabyHangarMood =
 
 const BARNABY_LINES: Record<BarnabyHangarMood, string[]> = {
   preflight: [
-    'Keep the heavy brass oiled and the firing order crisp, chief. Left-to-right down the barrel!',
-    'Wrench is warm and the cowl is open. Let’s bolt something loud onto the nose.',
-    'Checked the struts twice—no stray cat fur in the carburetor today.',
+    'Brass oiled, firing order left-to-right. Let’s get the Bramble-Wing airworthy.',
+    'Cowl’s open and the wrench is warm. Time to bolt something honest onto the nose.',
+    'Struts checked, scarf tucked. No stray cat fur in the carburetor today.',
   ],
   mid_stage: [
-    'Engines still hot! Quick swap in the field bay, then straight back into the clouds!',
-    'Field-refit pit stop—bolt your fresh loot into the sockets before the cats regroup.',
+    'Engine’s still ticking hot. Quick swap on the bench, then back into the wind.',
+    'Field stop. Seat the fresh brass before the patrol regroups.',
   ],
   locked: [
-    'Canopy’s latched mid-sortie! Inspection only until we touch down between waves.',
-    'Keep your paws on the stick—we’ll wrench on the mounts once the sky clears!',
+    'Canopy’s latched in flight. Look all you want, wrench stays in the roll till touchdown.',
+    'Hands on the stick. We’ll tune the mounts once the sky clears.',
   ],
   void_decay: [
-    'Watch those Void-Decayed sockets, boss—they’re sizzling with dark static. Clear ’em or fly careful!',
-    'Oof, Abyssal crust on the barrel mount! Either work around those decayed slots or swap chassis.',
+    'Dark static crusted on those older sockets. Swap ’em up or fly sharp.',
+    'Old brass lags behind the deeper airframes. Worth refreshing when we find spares.',
   ],
   equip_weapon: [
-    'Fresh iron bolted onto the nose mount! Give the barrel sockets a once-over before takeoff.',
-    'Ooh, I like the balance on that chassis. Let’s feed it some proper ordnance.',
-    'Torqued down tight! She’s going to sing through the clouds.',
+    'Fresh iron bolted to the nose. Let’s check the socket run before takeoff.',
+    'Nice balance on that frame. She’ll sit level in a crosswind.',
   ],
   slot_module: [
-    'Click! Seated flush in the brass socket. Remember: modifiers boost the next shot to the right.',
-    'Now that’s a tidy firing chain. Baron von Whiskers won’t know what rattled his monocle.',
-    'Snug as a rivet! Chain triggers right after your primary shot for double fireworks.',
+    'Seated flush. Modifiers feed the next shot down the line.',
+    'Tidy firing chain. Should rattle a few monocles upstairs.',
   ],
   defense_bay: [
-    'Popped the fuselage hatch! Bolt Power Cubes right into the core and match colors for gold synergies.',
-    'A smart pilot stacks armor or evasion before diving deeper. Hull plating saves tails!',
-    'Watch those golden sparks—that means your core cubes are feeding each other bonus juice.',
+    'Bulkhead’s open. Match neighboring cubes cleanly and the core hums.',
+    'Good plating saves tail-feathers. Worth a minute before diving deeper.',
   ],
   defense_synergy: [
-    'Hear that hum? Golden synergy locked in! That core is purring—err, growling!',
-    'Now that’s textbook aviation engineering. Those core cubes are boosting each other cleanly.',
+    'Hear that hum? Core’s synced up clean.',
+    'Textbook wiring. Those cubes are feeding each other nicely.',
   ],
   forge_bay: [
-    'Coal hearth’s blazing hot! Pick a Craft Orb and set your target gear right on the brass anvil.',
-    'Careful with the Rivet-Seal—once I hammer a module into a chassis, it stays there for good!',
+    'Coal hearth’s bright. Set the piece on the anvil and pick your tool.',
+    'Steady with the Rivet-Seal. Once I hammer it home, that slot’s permanent.',
   ],
   forge_strike: [
-    'CLANG! Sparks flying and fresh temper locked in—that’s masterwork brass!',
-    'Hoo-wee, listen to that anvil ring! Best piece of metalwork in the hangar.',
+    'Clean strike. Listen to that brass ring.',
+    'Sparks clear, temper set. Buster would’ve approved.',
   ],
   salvage: [
-    'Melted down clean into Brass Scrip. Save it for the Gilded Baron’s next barge!',
-    'Less clutter in the crates, more shiny scrip in the flight pouch.',
+    'Melted down clean into Scrip. The Baron’s always buying.',
+    'Lighter crates, heavier flight pouch.',
   ],
   low_wave_clear: [
-    'Hits one cat like a freight train, chief—bolt on some splash, pierce, or an On-Kill arc so tight packs don’t crowd our wings!',
-    'Great boss punch on that barrel, boss! Slip a Fork, Flak, or Chain support into the line if swarms start hugging the airframe.',
-    'Single-target rig looks mean, though thick patrols might get cozy. A little pierce or blast radius keeps the sky breathing room wide.',
+    'Mean punch against one hull, though thick patrols might crowd the wings. Some splash, pierce, or an On-Kill arc would open the sky up.',
+    'Built to crack a flagship, sure. Might want a Fork, Flak, or Chain link before a swarm hugs the tail.',
   ],
   poke: [
-    'Hey! Careful with the goggles—I just polished the brass lenses!',
-    'Woof! If you’re done booping the chief mechanic, let’s get this bird airborne!',
-    'Need a hand? Click any crate below and tap a round barrel socket to bolt it in.',
+    'Watch the goggles. Just polished the brass rims.',
+    'Wrench down, prop up. Ready when you are.',
   ],
 };
 
+export type HangarFrontierTier =
+  | 'act1'
+  | 'act2'
+  | 'act3'
+  | 'act4'
+  | 'endless_dark'
+  | 'final_maw'
+  | 'eternal_light';
+
+const PROGRESSION_HANGAR_LINES: Record<HangarFrontierTier, string> = {
+  act1: 'Compass is still pointing straight through the floorboards. Better pack extra rivets.',
+  act2: 'Arachne recognized Buster’s tail-stripes. Means we’re on a real trail, not just a bad bearing.',
+  act3: 'Heat’s peeling the nose paint. Ignis builds his cruisers heavy. Bring armor shred if we have it.',
+  act4: 'Purr-dition’s crown is rattling every wrench on the rack. One last floor down.',
+  endless_dark:
+    'Nyx has been patching old Armada hulls with dark brass. She’s thorough, I’ll give her that.',
+  final_maw:
+    'Coldest air I’ve ever flown in. Even the lantern shards hum on the workbench.',
+  eternal_light:
+    'Sunlight from underneath the world. Wait till Elm Street doesn’t believe a word of this.',
+};
+
+export function resolveHangarFrontierTier(params: {
+  areaLevel: number;
+  eternalLightUnlocked?: boolean;
+  mawUnlocked?: boolean;
+  endlessDarkUnlocked?: boolean;
+  highestUnlockedAct?: number;
+}): HangarFrontierTier {
+  if (params.eternalLightUnlocked || params.areaLevel >= 91) {
+    return 'eternal_light';
+  }
+  if (params.mawUnlocked || params.areaLevel >= 71) {
+    return 'final_maw';
+  }
+  if (params.endlessDarkUnlocked || params.areaLevel >= 41) {
+    return 'endless_dark';
+  }
+  const act =
+    params.highestUnlockedAct ??
+    (params.areaLevel >= 31
+      ? 4
+      : params.areaLevel >= 21
+        ? 3
+        : params.areaLevel >= 11
+          ? 2
+          : 1);
+  if (act >= 4) return 'act4';
+  if (act === 3) return 'act3';
+  if (act === 2) return 'act2';
+  return 'act1';
+}
+
 export function pickBarnabyLine(
   mood: BarnabyHangarMood,
-  previous?: string
+  previous?: string,
+  frontierTier?: HangarFrontierTier
 ): string {
+  if (mood === 'preflight' && frontierTier) {
+    const frontierLine = PROGRESSION_HANGAR_LINES[frontierTier];
+    if (frontierLine && frontierLine !== previous && Math.random() < 0.35) {
+      return frontierLine;
+    }
+  }
   const pool = BARNABY_LINES[mood];
   if (pool.length <= 1) return pool[0] ?? '';
   const candidates = previous ? pool.filter((line) => line !== previous) : pool;
   const source = candidates.length > 0 ? candidates : pool;
   return source[Math.floor(Math.random() * source.length)];
 }
+

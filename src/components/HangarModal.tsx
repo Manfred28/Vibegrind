@@ -27,6 +27,7 @@ import {
   BarnabyHangarMood,
   HANGAR_ASSETS,
   pickBarnabyLine,
+  resolveHangarFrontierTier,
 } from './hangar/hangarAssets';
 import { DragOrdnancePayload } from './hangar/moduleFormatting';
 import { OrdnanceCargoPanel } from './hangar/OrdnanceCargoPanel';
@@ -73,6 +74,8 @@ interface HangarModalProps {
   onQuickEquipRelic: (relicId: string) => void;
   solarSeals?: number;
   eternalLightUnlocked?: boolean;
+  finalMawUnlocked?: boolean;
+  highestUnlockedAct?: number;
   onToggleRelicLock?: (relicId: string) => void;
   onSalvageRelicForSeals?: (relicId: string) => void;
   onAwakenRelic?: (relicItemId: string) => { ok: boolean; message: string };
@@ -156,6 +159,8 @@ export function HangarModal({
   onQuickEquipRelic,
   solarSeals = 0,
   eternalLightUnlocked = false,
+  finalMawUnlocked = false,
+  highestUnlockedAct,
   onToggleRelicLock,
   onSalvageRelicForSeals,
   onAwakenRelic,
@@ -211,6 +216,14 @@ export function HangarModal({
   const [backdropFailed, setBackdropFailed] = useState<boolean>(false);
   const workshopScrollRef = useRef<HTMLDivElement | null>(null);
 
+  const frontierTier = resolveHangarFrontierTier({
+    areaLevel,
+    eternalLightUnlocked,
+    mawUnlocked: finalMawUnlocked,
+    endlessDarkUnlocked: (highestUnlockedAct ?? 1) >= 5,
+    highestUnlockedAct,
+  });
+
   const initialBarnabyMood: BarnabyHangarMood = readOnly
     ? 'locked'
     : decayedSlotCount > 0
@@ -221,12 +234,12 @@ export function HangarModal({
   const [barnabyMood, setBarnabyMood] =
     useState<BarnabyHangarMood>(initialBarnabyMood);
   const [barnabyLine, setBarnabyLine] = useState<string>(() =>
-    pickBarnabyLine(initialBarnabyMood)
+    pickBarnabyLine(initialBarnabyMood, undefined, frontierTier)
   );
 
   const sayBarnaby = (mood: BarnabyHangarMood) => {
     setBarnabyMood(mood);
-    setBarnabyLine((prev) => pickBarnabyLine(mood, prev));
+    setBarnabyLine((prev) => pickBarnabyLine(mood, prev, frontierTier));
   };
 
   // Note: scroll position is reset synchronously inside handleSwitchBay / handleOpenForgeForRelic

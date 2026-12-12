@@ -671,20 +671,14 @@ export function emitCastNode(
 ): void {
   if (node.depth > MAX_CHAIN_DEPTH) return;
 
-  // Resolve Focus Gimbal (active ONLY while Focus Mode is held) & Anchor Brace (scales with stillness).
-  // Combine conditional damage bonuses additively so Focus + Anchor synergizes cleanly without multiplicative double-dipping.
-  const focusActive = world.player.focusActive;
-  const focusDmgAdd = focusActive && node.focusDamageBonus > 0 ? node.focusDamageBonus : 0;
+  // Resolve Anchor Brace (scales with stillness).
   const anchorDmgAdd =
     node.anchorDamageBonus > 0
       ? node.anchorDamageBonus * Math.max(0, Math.min(1, world.player.stillnessRatio))
       : 0;
   const damageScale = options?.damageScale ?? 1;
-  const conditionalDmgMult = (1 + focusDmgAdd + anchorDmgAdd) * damageScale;
-  const resolvedCritChance = Math.min(
-    0.92,
-    node.critChance + (focusActive ? node.focusCritChanceAdd || 0 : 0)
-  );
+  const conditionalDmgMult = (1 + anchorDmgAdd) * damageScale;
+  const resolvedCritChance = Math.min(0.92, node.critChance);
   const apexCritMultBonus =
     world.castPlan?.weaponMythicAspectId === 'apex_capacitor' &&
     world.apexCapacitorSurgeTimer > 0
@@ -698,10 +692,8 @@ export function emitCastNode(
     world.player.shield / world.player.maxShield >= 0.6;
   const resolvedArmorShred =
     node.armorShredMult +
-    (focusActive ? node.focusArmorShredAdd || 0 : 0) +
     (refractorActive ? world.defenseProfile.cathedralRefractorArmorShredAdd || 0 : 0);
-  const effectiveSpreadScale =
-    spreadScale * (focusActive && node.focusSpreadMult > 0 ? node.focusSpreadMult : 1);
+  const effectiveSpreadScale = spreadScale;
 
   let requested = options?.singleShotOnly ? 1 : Math.max(1, node.count);
   // Ripple-Feed Twin (Mythic): fires sequential straight twin stream (0.07s stagger, zero auto-tracking)
@@ -2398,7 +2390,7 @@ function applyBulletHit(
   }
   let isCrit = false;
 
-  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens / Focus Gimbal modifier)
+  // 1. Precision Deadeye Crit (Rivet Bolt innate or Deadeye Lens modifier)
   if (!b.isShrapnel && b.critChance > 0 && Math.random() < b.critChance) {
     isCrit = true;
     hitDamage = Math.round(hitDamage * b.critMult);

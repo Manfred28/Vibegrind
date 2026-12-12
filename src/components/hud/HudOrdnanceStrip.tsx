@@ -56,9 +56,6 @@ export function HudOrdnanceStrip({
             {autoAimEnabled && (
               <span className="text-[#F5B041] font-semibold">AUTO</span>
             )}
-            {hud.focusActive && (
-              <span className="text-sky-300 font-semibold">FOCUS</span>
-            )}
             {showExtraDetails && (
               <span>
                 {hud.activePlayerBullets}{' '}
@@ -117,7 +114,7 @@ export function HudOrdnanceStrip({
         </div>
       </div>
 
-      {/* Mobile Compact Weapon & Drops Strip (in normal flex flow beside Focus button) */}
+      {/* Mobile Compact Weapon & Drops Strip */}
       <div className="md:hidden inline-flex flex-col gap-0.5 max-w-full bg-[#0B101B]/84 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-lg px-2.5 py-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <div className="shrink-0">

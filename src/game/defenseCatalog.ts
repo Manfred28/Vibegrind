@@ -799,9 +799,9 @@ export const RELIC_BLUEPRINTS: Record<RelicId, RelicBlueprint> = {
     shortCode: 'ASTR',
     role: 'route',
     routeTag: 'Celestial',
-    summary: 'Focus Mode activates Radiant Ward (-18% hit dmg) · +14% Max ES',
-    twistTitle: 'Solar Counter-Pulse',
-    twistSummary: 'Releasing Focus after 0.6s fires a piercing 190px solar pulse (5s ICD)',
+    summary: 'Radiant Ward (-15% hit dmg while Shield holds) · +14% Max ES',
+    twistTitle: 'Solar Meridian Pulse',
+    twistSummary: 'Every 5s in combat, fires a piercing 190px solar pulse clearing nearby bullets',
   },
   cathedral_refractor: {
     relicId: 'cathedral_refractor',

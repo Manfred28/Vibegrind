@@ -306,10 +306,6 @@ export class WinghoundEngine {
     }
   }
 
-  public setTouchFocus(active: boolean): void {
-    this.input.setTouchFocus(active);
-  }
-
   public setAutoAimEnabled(enabled: boolean): void {
     this.input.setAutoAimEnabled(enabled);
   }
@@ -448,11 +444,9 @@ export class WinghoundEngine {
     p.recoilTimer = 0;
     p.webSlowed = false;
     p.webSlowMult = 1;
-    p.focusActive = false;
     p.stillnessRatio = 0;
     p.aimTargetX = WORLD_W * 0.5;
     p.aimTargetY = WORLD_H * 0.35;
-    p.solarAstrolabeHoldSec = 0;
     p.solarAstrolabePulseCd = 0;
     p.cathedralRefractorCd = 0;
     p.ironcladBraceTimer = 0;
@@ -1977,7 +1971,7 @@ export class WinghoundEngine {
   private updatePlayer(dt: number): void {
     const w = this.world;
     const p = w.player;
-    const { moveX, moveY, focus, usingAutoAim } = this.input.computeMovementAndAim(
+    const { moveX, moveY, usingAutoAim } = this.input.computeMovementAndAim(
       w,
       dt
     );
@@ -1989,8 +1983,7 @@ export class WinghoundEngine {
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
       overdriveMoveMult *
       webSlowMult;
-    const focusPenalty = focus ? (w.castPlan?.focusMoveSpeedMult ?? 1) : 1;
-    const maxSpeed = (focus ? 142 * focusPenalty : 306) * speedMult;
+    const maxSpeed = 306 * speedMult;
     const targetVx = moveX * maxSpeed;
     const targetVy = moveY * maxSpeed;
     const isReversingOrBraking =
@@ -2004,8 +1997,7 @@ export class WinghoundEngine {
     p.x = Math.max(ab.minX + 24, Math.min(ab.maxX - 24, p.x + p.vx * dt));
     p.y = Math.max(ab.minY + 24, Math.min(ab.maxY - 24, p.y + p.vy * dt));
 
-    // Track Focus Mode & Anchor Brace stillness state (1.0 = stationary, 0.0 = >= 190 px/s)
-    p.focusActive = focus;
+    // Track Anchor Brace stillness state (1.0 = stationary, 0.0 = >= 190 px/s)
     const currentSpeed = Math.hypot(p.vx, p.vy);
     p.stillnessRatio = Math.max(0, Math.min(1, 1 - currentSpeed / 190));
 
@@ -2101,39 +2093,36 @@ export class WinghoundEngine {
       p.trenchDampenTimer = Math.max(0, p.trenchDampenTimer - dt);
     }
 
-    // Solar Astrolabe Rank 3 Twist (Solar Counter-Pulse): releasing Focus after 0.6s fires a piercing 190px pulse (5s ICD)
-    if (w.defenseProfile.solarAstrolabeAwakened) {
-      if (focus) {
-        p.solarAstrolabeHoldSec += dt;
-      } else {
-        if (p.solarAstrolabeHoldSec >= 0.6 && p.solarAstrolabePulseCd <= 0) {
-          p.solarAstrolabePulseCd = SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC;
-          clearEnemyBulletsNear(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS);
-          spawnBlastRing(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS, '#FEF08A', true);
-          spawnExplosionParticles(w, p.x, p.y, '#FDE047', 14);
-          spawnFloatingText(w, p.x, p.y - 26, 'SOLAR PULSE!', '#FEF08A', 1.12);
-          soundEngine.playPrismLock();
-          const pulseDmg = Math.max(
-            24,
-            Math.round((w.castPlan?.blocks[0]?.damage ?? 36) * 3.0)
-          );
-          const radSq = SOLAR_ASTROLABE_PULSE_RADIUS * SOLAR_ASTROLABE_PULSE_RADIUS;
-          for (let ei = w.enemies.length - 1; ei >= 0; ei -= 1) {
-            const foe = w.enemies[ei];
-            if (foe.hp <= 0 || (foe.invulnTimer ?? 0) > 0) continue;
-            const dx = foe.x - p.x;
-            const dy = foe.y - p.y;
-            if (dx * dx + dy * dy <= radSq) {
-              foe.hp = Math.max(0, foe.hp - pulseDmg);
-              foe.hitFlash = 0.1;
-              w.stageDamageDealt += pulseDmg;
-              if (foe.hp <= 0) {
-                this.handleEnemyDeath(foe);
-              }
-            }
+    // Solar Astrolabe Rank 3 Twist (Solar Meridian Pulse): every 5s in combat, fires a piercing 190px pulse clearing nearby bullets
+    if (
+      w.defenseProfile.solarAstrolabeAwakened &&
+      w.enemies.length > 0 &&
+      p.solarAstrolabePulseCd <= 0
+    ) {
+      p.solarAstrolabePulseCd = SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC;
+      clearEnemyBulletsNear(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS);
+      spawnBlastRing(w, p.x, p.y, SOLAR_ASTROLABE_PULSE_RADIUS, '#FEF08A', true);
+      spawnExplosionParticles(w, p.x, p.y, '#FDE047', 14);
+      spawnFloatingText(w, p.x, p.y - 26, 'SOLAR PULSE!', '#FEF08A', 1.12);
+      soundEngine.playPrismLock();
+      const pulseDmg = Math.max(
+        24,
+        Math.round((w.castPlan?.blocks[0]?.damage ?? 36) * 3.0)
+      );
+      const radSq = SOLAR_ASTROLABE_PULSE_RADIUS * SOLAR_ASTROLABE_PULSE_RADIUS;
+      for (let ei = w.enemies.length - 1; ei >= 0; ei -= 1) {
+        const foe = w.enemies[ei];
+        if (foe.hp <= 0 || (foe.invulnTimer ?? 0) > 0) continue;
+        const dx = foe.x - p.x;
+        const dy = foe.y - p.y;
+        if (dx * dx + dy * dy <= radSq) {
+          foe.hp = Math.max(0, foe.hp - pulseDmg);
+          foe.hitFlash = 0.1;
+          w.stageDamageDealt += pulseDmg;
+          if (foe.hp <= 0) {
+            this.handleEnemyDeath(foe);
           }
         }
-        p.solarAstrolabeHoldSec = 0;
       }
     }
 
@@ -2211,7 +2200,7 @@ export class WinghoundEngine {
 
         const noseX = p.x + Math.cos(p.aimAngle) * 20;
         const noseY = p.y + Math.sin(p.aimAngle) * 20;
-        const spreadScale = focus ? 0.55 : usingAutoAim ? 0.65 : 1.0;
+        const spreadScale = usingAutoAim ? 0.65 : 1.0;
 
         emitCastNode(
           w,
@@ -3372,8 +3361,8 @@ export class WinghoundEngine {
 
     // Conditional Keystone Relic DR reductions (all strictly capped & non-invulnerable)
     let conditionalDr = 0;
-    if (prof.hasSolarAstrolabe && p.focusActive && prof.solarAstrolabeFocusDr > 0) {
-      conditionalDr += prof.solarAstrolabeFocusDr;
+    if (prof.hasSolarAstrolabe && p.shield > 0 && prof.solarAstrolabeWardDr > 0) {
+      conditionalDr += prof.solarAstrolabeWardDr;
     }
     if (prof.ironcladAwakened && p.ironcladBraceTimer > 0) {
       conditionalDr += 0.1;
@@ -3652,7 +3641,6 @@ export class WinghoundEngine {
       peakBullets: w.peakBullets,
       overchargeEvents: w.overchargeEvents,
       fps: Math.round(w.fpsSmoothed),
-      focusActive: this.input.isFocusActive(),
       webSlowed: p.webSlowed,
       activeBlockIndex: w.castPlan
         ? p.castBlockCursor % Math.max(1, w.castPlan.blocks.length)

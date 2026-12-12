@@ -98,6 +98,12 @@ function sanitizeWeaponLoadouts(
   return result;
 }
 
+const RETIRED_MODULE_ARCHETYPES = new Set<string>(['focus_gimbal']);
+
+function isActiveModuleItem(mod: ModuleItem | null | undefined): mod is ModuleItem {
+  return Boolean(mod && !RETIRED_MODULE_ARCHETYPES.has(mod.archetypeId));
+}
+
 function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: Record<number, ModuleItem | null> = {};
@@ -107,7 +113,8 @@ function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
     if (val === null) {
       result[idx] = null;
     } else if (val && typeof val === 'object' && !Array.isArray(val)) {
-      result[idx] = val as ModuleItem;
+      const mod = val as ModuleItem;
+      result[idx] = isActiveModuleItem(mod) ? mod : null;
     }
   }
   return result;
@@ -225,10 +232,21 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
         : 1,
     selectedStageId:
       typeof parsed.selectedStageId === 'string' ? parsed.selectedStageId : 'act1-1',
-    weapons: parsed.weapons,
+    weapons: parsed.weapons.map((w) => {
+      if (!w || !w.lockedSlots) return w;
+      const cleanLocked: Record<number, ModuleItem> = {};
+      for (const [slotKey, mod] of Object.entries(w.lockedSlots)) {
+        if (isActiveModuleItem(mod)) {
+          cleanLocked[Number(slotKey)] = mod;
+        }
+      }
+      return { ...w, lockedSlots: cleanLocked };
+    }),
     equippedWeaponId: parsed.equippedWeaponId,
     openSlots: sanitizeOpenSlots(parsed.openSlots),
-    cargo: Array.isArray(parsed.cargo) ? parsed.cargo : [],
+    cargo: Array.isArray(parsed.cargo)
+      ? parsed.cargo.filter((m) => isActiveModuleItem(m))
+      : [],
     defenseGrid: parsed.defenseGrid,
     cubeCargo: Array.isArray(parsed.cubeCargo) ? parsed.cubeCargo : [],
     equippedRelics,

@@ -1208,8 +1208,8 @@ export function compileDefenseProfile(
     ? Math.max(0.68, Number((1 - 0.22 * pot).toFixed(3)))
     : 1.0;
 
-  const solarAstrolabeFocusDr = hasSolarAstrolabe
-    ? Math.min(0.28, Number((0.18 * pot).toFixed(3)))
+  const solarAstrolabeWardDr = hasSolarAstrolabe
+    ? Math.min(0.25, Number((0.15 * pot).toFixed(3)))
     : 0;
   const cathedralRefractorDamageBonus = hasCathedralRefractor
     ? Math.min(0.24, Number((0.14 * pot).toFixed(3)))
@@ -1259,7 +1259,7 @@ export function compileDefenseProfile(
     crimsonSoulShardAwakened: hasCrimsonSoulShard && isAwakened,
     solarAstrolabeAwakened: hasSolarAstrolabe && isAwakened,
     cathedralRefractorAwakened: hasCathedralRefractor && isAwakened,
-    solarAstrolabeFocusDr,
+    solarAstrolabeWardDr,
     cathedralRefractorDamageBonus,
     cathedralRefractorArmorShredAdd,
     imprintCadenceMult: Number((1 + Math.min(0.25, impCadenceAdd)).toFixed(4)),

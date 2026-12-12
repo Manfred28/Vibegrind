@@ -4,6 +4,7 @@ import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_v2_1797019
 import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
+import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { HANGAR_ASSETS } from './hangar/hangarAssets';
@@ -110,6 +111,17 @@ export function EndModal({
                 <span>New Record</span>
               </span>
             )}
+          </div>
+
+          <div className="px-3 py-1.5 rounded-lg bg-[#070D16] border border-teal-400/25 font-mono-tabular text-[11px] text-teal-200/90 leading-snug">
+            {getSortieFlightLogStamp({
+              outcome: isExtracted ? 'victory' : 'defeat',
+              isMaw: true,
+              mawDepth:
+                maw.deepestDepthCleared > 0
+                  ? maw.deepestDepthCleared
+                  : maw.startDepth,
+            })}
           </div>
 
           {maw.voidInversionBreachedThisRun && (
@@ -244,6 +256,14 @@ export function EndModal({
                 <span>1st Clear</span>
               </span>
             )}
+          </div>
+
+          <div className="px-3 py-1.5 rounded-lg bg-[#14100A] border border-[#F5C563]/25 font-mono-tabular text-[11px] text-[#E9D7B5] leading-snug">
+            {getSortieFlightLogStamp({
+              outcome: light.cleared ? 'victory' : 'defeat',
+              isEternalLight: true,
+              lightCrown: light.crown,
+            })}
           </div>
 
           {unlockedCrownMeta && (

@@ -128,7 +128,6 @@ interface PilotProfileConfig {
   aimJitterDeg: number;
   dodgeThreatRadius: number;
   lootChaseDist: number;
-  focusBulletThreshold: number;
 }
 
 const PILOT_PROFILES: Record<PilotProfileId, PilotProfileConfig> = {
@@ -138,7 +137,6 @@ const PILOT_PROFILES: Record<PilotProfileId, PilotProfileConfig> = {
     aimJitterDeg: 7.0,
     dodgeThreatRadius: 125,
     lootChaseDist: 210,
-    focusBulletThreshold: 14,
   },
   human_avg: {
     id: 'human_avg',
@@ -146,7 +144,6 @@ const PILOT_PROFILES: Record<PilotProfileId, PilotProfileConfig> = {
     aimJitterDeg: 4.5,
     dodgeThreatRadius: 155,
     lootChaseDist: 260,
-    focusBulletThreshold: 10,
   },
   human_ace: {
     id: 'human_ace',
@@ -154,7 +151,6 @@ const PILOT_PROFILES: Record<PilotProfileId, PilotProfileConfig> = {
     aimJitterDeg: 2.5,
     dodgeThreatRadius: 190,
     lootChaseDist: 310,
-    focusBulletThreshold: 7,
   },
 };
 
@@ -388,7 +384,7 @@ class HandicappedPilotAI {
   public step(
     world: EngineWorldState,
     dt: number
-  ): { moveX: number; moveY: number; aimAngle: number; focus: boolean } {
+  ): { moveX: number; moveY: number; aimAngle: number } {
     // Capture current frame into delayed perception ring buffer
     const snap: PerceptionFrame = {
       enemies: world.enemies.map((e) => ({
@@ -690,12 +686,10 @@ class HandicappedPilotAI {
       aimAngle = Math.atan2(leadY - p.y, leadX - p.x) + this.aimJitterRad;
     }
 
-    const focus = nearbyDangerBullets >= this.profile.focusBulletThreshold;
     return {
       moveX: this.smoothedMoveX,
       moveY: this.smoothedMoveY,
       aimAngle,
-      focus,
     };
   }
 
@@ -1523,13 +1517,11 @@ function simulateStage(
       world.defenseProfile.moveSpeedMult *
       (p.ghostwingBoostTimer > 0 ? 1.12 : 1.0) *
       (p.webSlowed ? 0.56 : 1.0);
-    const focusPenalty = ctrl.focus ? (world.castPlan?.focusMoveSpeedMult ?? 1) : 1;
-    const maxSpeed = (ctrl.focus ? 148 * focusPenalty : 335) * speedMult;
+    const maxSpeed = 335 * speedMult;
     p.vx += (ctrl.moveX * maxSpeed - p.vx) * Math.min(1, 16 * dt);
     p.vy += (ctrl.moveY * maxSpeed - p.vy) * Math.min(1, 16 * dt);
     p.x = Math.max(24, Math.min(WORLD_W - 24, p.x + p.vx * dt));
     p.y = Math.max(24, Math.min(WORLD_H - 24, p.y + p.vy * dt));
-    p.focusActive = ctrl.focus;
     p.stillnessRatio = Math.max(0, Math.min(1, 1 - Math.hypot(p.vx, p.vy) / 190));
 
     // Aim target point for sky-dropped ordnance (Dive-Siren Shell)
@@ -1595,7 +1587,7 @@ function simulateStage(
         noseX,
         noseY,
         p.aimAngle,
-        ctrl.focus ? 0.55 : 0.8,
+        0.8,
         -1,
         handleEnemyDeath
       );

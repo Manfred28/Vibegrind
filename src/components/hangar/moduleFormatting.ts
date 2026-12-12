@@ -208,18 +208,6 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     if (mod.concussiveVulnBonus && mod.concussiveVulnBonus > 0) {
       coreLines.push(`+${Math.round(mod.concussiveVulnBonus * 100)}% vs Broken/Stagger`);
     }
-    if (mod.focusDamageBonus && mod.focusDamageBonus > 0) {
-      coreLines.push(`Focus: +${Math.round(mod.focusDamageBonus * 100)}% Dmg`);
-      if (mod.focusCritChanceAdd && mod.focusCritChanceAdd > 0) {
-        coreLines.push(`+${Math.round(mod.focusCritChanceAdd * 100)}% Focus Crit`);
-      }
-      if (mod.focusArmorShredAdd && mod.focusArmorShredAdd > 0) {
-        coreLines.push(`+${Math.round(mod.focusArmorShredAdd * 100)}% Focus Armor Dmg`);
-      }
-      if (mod.focusMoveSpeedMult && mod.focusMoveSpeedMult < 0.99) {
-        coreLines.push(`-${Math.round((1 - mod.focusMoveSpeedMult) * 100)}% Focus Spd`);
-      }
-    }
     if (mod.anchorDamageBonus && mod.anchorDamageBonus > 0) {
       coreLines.push(`Stillness: +${Math.round(mod.anchorDamageBonus * 100)}% Dmg`);
       if (mod.anchorAttackSpeedBonus && mod.anchorAttackSpeedBonus > 0) {

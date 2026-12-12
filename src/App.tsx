@@ -782,14 +782,12 @@ export default function App() {
             muted={saved.muted}
             autoAimEnabled={saved.autoAimEnabled}
             isTouchDevice={run.isTouchDevice}
-            touchFocus={run.touchFocus}
             toasts={run.toasts}
             onOpenHangar={handleOpenHangarMidRun}
             onOpenBazaar={run.bazaarSession ? run.openBazaar : undefined}
             onAdvanceBazaarWave={run.advanceWaveFromBazaar}
             onTogglePause={run.togglePause}
             onToggleMute={toggleMute}
-            onToggleTouchFocus={run.toggleTouchFocus}
             onFinishBossLootEarly={run.finishBossLootEarly}
             showTutorial={showStageOneTutorial}
             onSkipTutorial={markTutorialCompleted}
@@ -898,6 +896,8 @@ export default function App() {
           onQuickEquipRelic={loadout.quickEquipRelic}
           solarSeals={loadout.eternalLightProgress.solarSeals}
           eternalLightUnlocked={loadout.eternalLightUnlocked}
+          finalMawUnlocked={loadout.finalMawUnlocked}
+          highestUnlockedAct={loadout.highestUnlockedAct}
           onToggleRelicLock={loadout.toggleRelicLock}
           onSalvageRelicForSeals={loadout.salvageRelicForSeals}
           onAwakenRelic={loadout.awakenKeystoneRelic}

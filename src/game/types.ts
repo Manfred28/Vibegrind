@@ -347,11 +347,6 @@ export interface ModuleItem {
   forkCount?: number;
   forkDamageMult?: number;
   // Experimental modifier stats
-  focusDamageBonus?: number; // additive +Dmg% active ONLY while Focus Mode is held
-  focusCritChanceAdd?: number; // +Crit chance active ONLY while Focus Mode is held
-  focusArmorShredAdd?: number; // +Armor shred active ONLY while Focus Mode is held
-  focusSpreadMult?: number; // spread multiplier active ONLY while Focus Mode is held
-  focusMoveSpeedMult?: number; // extra movement speed penalty while Focus Mode is held (e.g. 0.78)
   anchorDamageBonus?: number; // max additive +Dmg% when stationary (scales with stillness)
   anchorAttackSpeedBonus?: number; // max additive +AS% when stationary (scales with stillness)
   corkscrewAmplitude?: number; // sinusoidal lateral wave amplitude in world px
@@ -536,11 +531,6 @@ export interface CastNode {
   chaffClearCap: number;
   chaffClearChance: number;
   chaffDamagePerClear: number;
-  focusDamageBonus: number;
-  focusCritChanceAdd: number;
-  focusArmorShredAdd: number;
-  focusSpreadMult: number;
-  focusMoveSpeedMult: number;
   anchorDamageBonus: number;
   anchorAttackSpeedBonus: number;
   corkscrewAmplitude: number;
@@ -583,8 +573,6 @@ export interface CastPlan {
   overchargeBonus: number;
   /** Optional bonus damage multiplier vs Maw Bosses from Celestial Compass refit. */
   mawBossDamageMult?: number;
-  /** Aggregate Focus-mode movement speed multiplier from slotted Focus Gimbal modules (1.0 when none slotted). */
-  focusMoveSpeedMult?: number;
   blocks: CastNode[];
   maxDepth: number;
   estimatedBurst: number;
@@ -766,8 +754,8 @@ export interface CompiledDefenseProfile {
   crimsonSoulShardAwakened: boolean;
   solarAstrolabeAwakened: boolean;
   cathedralRefractorAwakened: boolean;
-  /** Focus Mode hit DR granted by Solar Astrolabe (0 when unequipped, capped <= 0.28). */
-  solarAstrolabeFocusDr: number;
+  /** Radiant Ward hit DR granted by Solar Astrolabe while Energy Shield holds (0 when unequipped, capped <= 0.25). */
+  solarAstrolabeWardDr: number;
   /** Conditional Ordnance Damage bonus granted by Cathedral Refractor while ES >= 60%. */
   cathedralRefractorDamageBonus: number;
   /** Conditional Armor Shred bonus granted by Cathedral Refractor while ES >= 60%. */
@@ -1041,7 +1029,6 @@ export interface HudSnapshot {
   peakBullets: number;
   overchargeEvents: number;
   fps: number;
-  focusActive: boolean;
   webSlowed: boolean;
   activeBlockIndex: number;
   dropsOnField: number;
@@ -1095,6 +1082,7 @@ export interface RunStats {
   damageTakenShield?: number;
   hitsTaken?: number;
   evades?: number;
+  hullRemainingRatio?: number;
   drops?: RunDropSummary[];
   bountyOutcome?: BountyOutcomeSummary;
   mawOutcome?: MawRunOutcome;

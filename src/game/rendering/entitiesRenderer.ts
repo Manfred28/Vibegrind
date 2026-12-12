@@ -1,12 +1,6 @@
 import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
-import {
-  PLAYER_HITBOX_RADIUS,
-  PLAYER_WING_FORWARD_OFFSET,
-  PLAYER_WING_HALF_SPAN,
-  PLAYER_WING_RADIUS,
-} from '../engineState';
 import type { EngineWorldState } from '../engineState';
 import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
 import { RARITY_META } from '../types';
@@ -393,8 +387,7 @@ export function renderLootDrops(
 export function renderPlayer(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState,
-  atlas: SpriteAtlas,
-  focus: boolean
+  atlas: SpriteAtlas
 ): void {
   const p = world.player;
 
@@ -619,13 +612,13 @@ export function renderPlayer(
     ctx.restore();
   }
 
-  // Solar Astrolabe Focus Ward meridian halo when holding Focus Mode
-  if (world.defenseProfile.hasSolarAstrolabe && focus) {
+  // Solar Astrolabe Radiant Ward meridian halo while Energy Shield holds
+  if (world.defenseProfile.hasSolarAstrolabe && p.shield > 0) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(-world.totalTime * 1.1);
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.68)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.56)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(0, 0, 34, 0, Math.PI * 2);
     ctx.stroke();
@@ -633,7 +626,7 @@ export function renderPlayer(
     for (let k = 0; k < 4; k += 1) {
       const a = (k * Math.PI) / 2;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 34, Math.sin(a) * 34, 2.5, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 34, Math.sin(a) * 34, 2.3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -670,46 +663,6 @@ export function renderPlayer(
     ctx.restore();
   }
 
-  // Bullet-hell Focus Mode hitbox indicator (true fuselage core + rotated wing capsule)
-  if (focus) {
-    const bankSquash = 1 - Math.abs(p.bank ?? 0) * 0.11;
-    const halfSpan = PLAYER_WING_HALF_SPAN * bankSquash;
-
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.aimAngle + (p.bank ?? 0) * 0.12);
-
-    // Rotated wing capsule hitbox
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(
-      PLAYER_WING_FORWARD_OFFSET - PLAYER_WING_RADIUS,
-      -halfSpan - PLAYER_WING_RADIUS,
-      PLAYER_WING_RADIUS * 2,
-      (halfSpan + PLAYER_WING_RADIUS) * 2,
-      PLAYER_WING_RADIUS
-    );
-    ctx.fill();
-    ctx.stroke();
-
-    // Exact true-size fuselage collision boundary
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.30)';
-    ctx.strokeStyle = '#38BDF8';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, PLAYER_HITBOX_RADIUS, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Bright center pip for fine alignment
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
 }
 
 export function renderEnemies(

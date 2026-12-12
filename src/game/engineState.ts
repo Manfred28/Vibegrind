@@ -1255,12 +1255,10 @@ export interface PlayerState {
   recoilTimer: number;
   webSlowed: boolean;
   webSlowMult: number;
-  focusActive: boolean;
   stillnessRatio: number;
   aimTargetX: number;
   aimTargetY: number;
   // Session 12B: Keystone Relic & Awakened Rank 3 runtime trackers
-  solarAstrolabeHoldSec: number;
   solarAstrolabePulseCd: number;
   cathedralRefractorCd: number;
   ironcladBraceTimer: number;
@@ -2010,11 +2008,9 @@ export function createInitialWorldState(): EngineWorldState {
       recoilTimer: 0,
       webSlowed: false,
       webSlowMult: 1,
-      focusActive: false,
       stillnessRatio: 0,
       aimTargetX: WORLD_W * 0.5,
       aimTargetY: WORLD_H * 0.35,
-      solarAstrolabeHoldSec: 0,
       solarAstrolabePulseCd: 0,
       cathedralRefractorCd: 0,
       ironcladBraceTimer: 0,

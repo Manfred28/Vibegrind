@@ -3831,12 +3831,12 @@ function runInvariantAssertions(
 
     const pacingOk =
       EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 10 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 9 &&
       expA1.length === 1 &&
-      expA2.length === 3 &&
-      expA3.length === 7 &&
-      expA4.length === 9 &&
-      expA5.length === 10 &&
+      expA2.length === 2 &&
+      expA3.length === 6 &&
+      expA4.length === 8 &&
+      expA5.length === 9 &&
       stdA1.includes('corkscrew_rifling') &&
       !stdA1.includes('wingtip_pods') &&
       stdA2.includes('wingtip_pods') &&
@@ -3924,7 +3924,7 @@ function runInvariantAssertions(
 
     const ok = pacingOk && wingtipOk && retroOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 1→3→7→9→10), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Retro-Link Coupler',
+      name: 'Experimental Ordnance Pacing (Acts 1–5: 1→2→6→8→9), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Retro-Link Coupler',
       passed: ok,
       detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
     });

@@ -67,6 +67,41 @@ describe('saveMigration', () => {
     expect(migrated?.relicCargo.some((r) => r.relicId === 'ghostwing_gyro')).toBe(true);
   });
 
+  it('strips retired focus_gimbal modules from openSlots, cargo, and weapon lockedSlots', () => {
+    const weapon = createWeaponItem('sopwith_rivet', 'standard', { itemLevel: 12 });
+    const retiredMod = {
+      id: 'mod_legacy_focus',
+      archetypeId: 'focus_gimbal',
+      name: 'Gyro Focus Gimbal',
+      shortCode: 'FOC',
+      kind: 'modifier' as const,
+      rarity: 'ace' as const,
+      itemLevel: 12,
+      description: 'Retired',
+    };
+    const weaponWithRetiredLocked = {
+      ...weapon,
+      lockedSlots: {
+        ...weapon.lockedSlots,
+        0: retiredMod,
+      },
+    };
+
+    const migrated = migrateCampaignSave({
+      version: CAMPAIGN_SAVE_VERSION,
+      weapons: [weaponWithRetiredLocked],
+      equippedWeaponId: weapon.id,
+      openSlots: { 1: retiredMod },
+      cargo: [retiredMod],
+      defenseGrid: { rows: 3, cols: 3, cells: Array(9).fill(null) },
+    });
+
+    expect(migrated).not.toBeNull();
+    expect(migrated?.cargo).toHaveLength(0);
+    expect(migrated?.openSlots[1]).toBeNull();
+    expect(migrated?.weapons[0]?.lockedSlots[0]).toBeUndefined();
+  });
+
   it('rejects corrupt or unsupported future save versions cleanly', () => {
     expect(migrateCampaignSave(null)).toBeNull();
     expect(migrateCampaignSave({ version: 999 })).toBeNull();

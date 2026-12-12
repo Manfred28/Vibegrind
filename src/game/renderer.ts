@@ -151,7 +151,7 @@ export function renderGameWorld(
   renderMawEchoPhantom(ctx, world, atlas);
   renderEnemies(ctx, world, atlas, input.usedTouchInput || input.autoAimEnabled);
   renderWorldHazards(ctx, world, 'aboveEnemies');
-  renderPlayer(ctx, world, atlas, input.focusActive);
+  renderPlayer(ctx, world, atlas);
   renderWorldHazards(ctx, world, 'abovePlayer');
   // Blackout Trench shroud renders BEFORE bullets so enemy & player projectiles remain 100% emissive!
   renderBlackoutTrenchOverlay(ctx, world);

@@ -77,6 +77,10 @@ export function buildRunStats(
     damageTakenShield: Math.round(world.stageDamageTakenShield),
     hitsTaken: world.stageHitsTaken,
     evades: world.stageEvades,
+    hullRemainingRatio:
+      world.player.maxHp > 0
+        ? Math.max(0, Math.min(1, world.player.hp / world.player.maxHp))
+        : 0,
     drops,
     mawOutcome:
       world.isFinalMawRun && !world.isSandboxRun

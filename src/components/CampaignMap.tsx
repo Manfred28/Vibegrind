@@ -28,6 +28,7 @@ import {
   getHighestUnlockedLightStage,
 } from '../game/eternalLight';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
+import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from '../game/sprites';
 import {
   BountyContract,
@@ -560,6 +561,15 @@ export function CampaignMap({
                       <span>+{bountyOutcome.escrowScrip.toLocaleString()}</span>
                     </span>
                   )}
+                </div>
+
+                <div className="font-mono-tabular text-[11px] text-[#C8B99D]/90 leading-snug">
+                  {getSortieFlightLogStamp({
+                    outcome,
+                    isBossStage: stage.isBossStage,
+                    bountyCleared: Boolean(bountyOutcome?.cleared),
+                    hullRemainingRatio: stats.hullRemainingRatio,
+                  })}
                 </div>
 
                 {earnedOrbs.length > 0 && (

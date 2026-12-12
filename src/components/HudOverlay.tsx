@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDownCircle, Compass, Crosshair, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { ArrowDownCircle, Compass, Lock, LogOut, Pause, RotateCcw, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { MAW_BARGAIN_SPECS, MAW_MUTATION_SPECS } from '../game/mawDeepEvents';
 import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
@@ -28,14 +28,12 @@ interface HudOverlayProps {
   muted: boolean;
   autoAimEnabled: boolean;
   isTouchDevice: boolean;
-  touchFocus: boolean;
   toasts: PickupToast[];
   onOpenHangar: () => void;
   onOpenBazaar?: () => void;
   onAdvanceBazaarWave?: () => void;
   onTogglePause: () => void;
   onToggleMute: () => void;
-  onToggleTouchFocus: () => void;
   onFinishBossLootEarly: () => void;
   showTutorial?: boolean;
   onSkipTutorial?: () => void;
@@ -64,14 +62,12 @@ export function HudOverlay({
   muted,
   autoAimEnabled,
   isTouchDevice,
-  touchFocus,
   toasts,
   onOpenHangar,
   onOpenBazaar,
   onAdvanceBazaarWave,
   onTogglePause,
   onToggleMute,
-  onToggleTouchFocus,
   onFinishBossLootEarly,
   showTutorial = false,
   onSkipTutorial,
@@ -473,7 +469,7 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* BOTTOM BAR: Mobile stacks Toasts/RadioChatter above Ordnance + Focus; Desktop keeps side-by-side */}
+      {/* BOTTOM BAR: Mobile stacks Toasts/RadioChatter above Ordnance; Desktop keeps side-by-side */}
       <div className="relative flex flex-col gap-1.5 md:flex-row md:items-end md:justify-between md:gap-2">
         {/* Desktop-only Bottom-Left Weapon Chain Strip */}
         <div className="hidden md:block min-w-0">
@@ -487,7 +483,7 @@ export function HudOverlay({
           />
         </div>
 
-        {/* Toasts + Radio Chatter (+ Desktop Drops/Focus) */}
+        {/* Toasts + Radio Chatter (+ Desktop Drops) */}
         <div className="flex flex-col items-end gap-1.5 w-full md:w-auto md:ml-auto min-w-0 md:max-w-[412px]">
           {toasts.slice(-2).map((t) => {
             const meta = RARITY_META[t.rarity];
@@ -534,7 +530,7 @@ export function HudOverlay({
             />
           )}
 
-          {/* Desktop Drops Counter + Desktop Touch-Hybrid Focus */}
+          {/* Desktop Drops Counter */}
           <div className="hidden md:flex items-center gap-2">
             <div
               className={`flex bg-[#0B101B]/72 backdrop-blur-[2px] border rounded-md px-2.5 py-1 text-[10px] font-mono-tabular text-[#CBD5E1] items-center gap-1.5 ${
@@ -563,26 +559,10 @@ export function HudOverlay({
                 </>
               )}
             </div>
-
-            {isTouchDevice && (
-              <button
-                type="button"
-                onClick={onToggleTouchFocus}
-                aria-pressed={touchFocus}
-                className={`pointer-events-auto min-h-[48px] min-w-[92px] px-3.5 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
-                  touchFocus
-                    ? 'bg-sky-500/90 border-sky-200 text-[#0B111E]'
-                    : 'bg-[#151A24]/90 border-[#D4A048]/55 text-[#F4EFE6]'
-                }`}
-              >
-                <Crosshair className="w-4 h-4 shrink-0" />
-                <span>{touchFocus ? 'Focus On' : 'Focus'}</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Mobile-only Dedicated Bottom Row: Compact Weapon/Drops Strip (Left) + Focus Button (Right) */}
+        {/* Mobile-only Dedicated Bottom Row: Compact Weapon/Drops Strip */}
         <div className="md:hidden flex items-end justify-between gap-2 w-full">
           <div className="min-w-0 flex-1">
             <HudOrdnanceStrip
@@ -594,22 +574,6 @@ export function HudOverlay({
               showExtraDetails={showExtraDetails}
             />
           </div>
-
-          {isTouchDevice && (
-            <button
-              type="button"
-              onClick={onToggleTouchFocus}
-              aria-pressed={touchFocus}
-              className={`pointer-events-auto shrink-0 min-h-[48px] min-w-[88px] px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-lg shadow-black/40 ${
-                touchFocus
-                  ? 'bg-sky-500/90 border-sky-200 text-[#0B111E]'
-                  : 'bg-[#151A24]/92 border-[#D4A048]/55 text-[#F4EFE6]'
-              }`}
-            >
-              <Crosshair className="w-4 h-4 shrink-0" />
-              <span>{touchFocus ? 'Focus On' : 'Focus'}</span>
-            </button>
-          )}
         </div>
       </div>
 

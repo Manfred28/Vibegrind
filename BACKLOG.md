@@ -189,13 +189,7 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
-## 11. Focus Mode Onboarding & New Ordnance Module Categories *(Workshopped — Dec 2026)*
-
-### Focus Mode Tutorial & Precision Flight Briefing
-- **Problem Statement**: Most pilots rarely use Focus Mode (`Shift` / Touch Focus toggle) during regular sorties because default movement speed feels sufficient for early waves and the hitbox-reveal + precision-flight value isn't taught explicitly.
-- **Planned Addition**: Add a concise, dismissible **Focus Mode Briefing** (triggered when first encountering dense bullet curtains in Act 2 or when slotting a Focus-synergy module like **Focus Gimbal** / **Anchor Brace**) showing:
-  1. Holding `Shift` (or tapping Focus) reveals Barnaby's tiny `6px` core hitbox and slows movement for threading tight bullet lanes.
-  2. Focus Mode enables precision-payoff modifiers (**Focus Gimbal**) and dramatically improves **Anchor Brace** stillness uptime.
+## 11. New Ordnance Module Categories *(Workshopped — Dec 2026)*
 
 ### New Ordnance Module Categories to Explore
 Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modifier`, `Multicast`, `Trigger`) that preserve the left-to-right linear ordnance chain:
@@ -219,7 +213,7 @@ Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modif
    - **Reasoning & Provisional Caveat**: Triggers fired by pilot actions rather than projectile hits (`On Armor Break`, `On Graze`, `On Evade / Shield-Hit`) could bridge the Defense Bay and Ordnance Bench. **However, this category is explicitly provisional**: in an offense-paced shmup, pilots would almost never sacrifice a weapon socket for a reactive trigger over always-on projectile triggers (`On-Hit`, `On-Crit`, `Pulse Relay`) unless its damage/payload scaling were tuned crazily high — which in turn risks swinging into feast-or-famine cheese or encouraging intentional tanking. Evaluate carefully before prototyping (possibly better as a Keystone Relic or Chassis Innate rather than a standard weapon socket).
    - **Candidate Options**:
      - *On Armor Break*: Unloads a linked finisher burst whenever Barnaby shatters an enemy's Armor Plating.
-     - *On Graze*: Charges a counter-volley when enemy bullets pass near Barnaby's core hitbox (synergizes with Focus Mode).
+     - *On Graze*: Charges a counter-volley when enemy bullets pass near Barnaby's core hitbox.
      - *On Evade / Shield-Hit*: Releases a defensive shockwave or counter-barrage when Evasion dodges a shot or Energy Shield absorbs impact.
 
 4. **Breech / Chassis-Wide Tuners (Global Chain Modifiers)**
@@ -318,7 +312,7 @@ Planned gameplay variety pass for deeper *Final Maw* legs (`M-11+`) and *Endless
 
 ### Endgame Bounties — Map Size, Variants & Interactive Events
 - **Arena Geometry / Playable Map Size Modifiers**:
-  - *Canyon Corridor (The Pinch)*: Storm walls / cliffs narrow left & right bounds (`~720×720` vertical arcade strip), amplifying Focus weaving and wall-bounce/ricochet ordnance.
+  - *Canyon Corridor (The Pinch)*: Storm walls / cliffs narrow left & right bounds (`~720×720` vertical arcade strip), amplifying tight weaving and wall-bounce/ricochet ordnance.
   - *Low Ceiling / Trench Run*: Top or bottom ~25% sealed off into a wide shallow corridor.
   - *Shrinking Eye of the Storm*: Moving circular safe pocket that slowly tightens and drifts across waves/finale.
   - *High-Altitude Theater*: Zoomed-out camera (`~1.25×` world view) for large Swarm / Convoy engagements.
@@ -338,7 +332,7 @@ Planned gameplay variety pass for deeper *Final Maw* legs (`M-11+`) and *Endless
 Every item above must pass dedicated balance, stress, and playability testing before shipping:
 - [ ] **Siren Beacon / Trench Relay**: Verify opt-in bonus wave Shard & Orb EV stays aligned with the `1.16×/depth` Maw Shard economy and never soft-locks wave clear if ignored.
 - [ ] **Blackout Trench / Sonar Pulse**: Verify bullet visibility/contrast across all enemy projectile types and ensure off-screen/dimmed spawns respect fair telegraph windows.
-- [ ] **Vortex Drift / Undertow**: Test pull force vs. player thrust, Focus Mode speed, and slow/fast projectile trajectories so it never traps low-speed builds or breaks homing/chain behavior.
+- [ ] **Vortex Drift / Undertow**: Test pull force vs. player thrust and slow/fast projectile trajectories so it never traps low-speed builds or breaks homing/chain behavior.
 - [ ] **Abyssal Bargains (Post-Charybdis Pacts)**: Simulate 3–5 stacked bargains across `M-1..M-35` in `scripts/balance.ts` to confirm modest Shard bonuses (`+15%–20%`) don't outpace Drop-Winch progression or trivialize Refit costs, and verify worst-case pact combos remain survivable.
 - [ ] **Cumulative Charybdis Mutations (`M-15+`)**: Audit via `scripts/bossAudit.ts` and Boss Sandbox across all combinations of horizontal/vertical Jaw-Snaps, rotating Lantern notches, and Echo mirrors to ensure zero unavoidable overlap or safe-spot exploits.
 - [ ] **Sunken Apex Guest Bosses (`M-20+`)**: Audit each guest boss's custom Maw move in `scripts/bossAudit.ts`, verify distinct attack signatures, and check TTK / damage parity against Charybdis at equivalent Maw depths.
@@ -348,7 +342,7 @@ Every item above must pass dedicated balance, stress, and playability testing be
 - [ ] **Hunted / Stalker Bounty**: Verify warp-in telegraph duration and exit timing don't create unfair overlap with heavy wave formations or existing mutators.
 - [ ] **Black-Market Heist (Double or Nothing)**: Audit incompatible/deadly 2-mutator combinations (e.g., *Eye of the Storm* + *Flak Barrage* or *Canyon Corridor* + *360° Swarm*) and cap Escrow doubling so Orb/Warden inflation stays controlled.
 - [ ] **Scrap-Magnet / Ricochet Walls**: Stress-test 60Hz projectile pool caps with high-multicast/ricochet player builds and ensure bounced enemy heavy shells stay readable and capped to 1 bounce.
-- [ ] **EMP Squall**: Tune sweep speed, grounding-gap width, and jam penalty so Focus Mode reliably threads the gap and ES-recharge/Overcharge reward feels worth taking the risk.
+- [ ] **EMP Squall**: Tune sweep speed, grounding-gap width, and jam penalty so precision flight reliably threads the gap and ES-recharge/Overcharge reward feels worth taking the risk.
 - [ ] **Twin-Link Conduits**: Verify tether beam spawn delay/telegraph, break-on-kill cleanup, and safe spacing when paired with *Ace Squadron* or narrow arena bounds.
 - [ ] **Bounty Hunter Rival**: Tune rival flight speed, HP, and steal radius across build tiers so players have a fair intercept window without feeling forced to suicide into bullet curtains for crates.
 - [ ] **Overdrive Airspace**: Test burst-damage spike lethality against low-Hull / pure-Evasion defense grids in `scripts/balance.ts` so +25% damage taken doesn't create unfair 1-shot cliffs.
