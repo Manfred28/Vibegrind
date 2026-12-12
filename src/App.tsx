@@ -120,6 +120,7 @@ export default function App() {
   const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
   const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
   const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
+  const [defenseTutorialCubePlaced, setDefenseTutorialCubePlaced] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
   const [pendingBriefing, setPendingBriefing] = useState<{
     briefing: AirMailBriefingSpec;
@@ -735,9 +736,102 @@ export default function App() {
     run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
   }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
 
+  const handleHangarAssignSlot = useCallback(
+    (slotIndex: number, moduleId: string) => {
+      loadout.assignSlot(slotIndex, moduleId);
+      if (showStageOneTutorial) {
+        markTutorialCompleted();
+      }
+    },
+    [loadout, markTutorialCompleted, showStageOneTutorial]
+  );
+
+  const handleHangarQuickEquipModule = useCallback(
+    (moduleId: string) => {
+      loadout.quickEquipModule(moduleId);
+      if (showStageOneTutorial) {
+        markTutorialCompleted();
+      }
+    },
+    [loadout, markTutorialCompleted, showStageOneTutorial]
+  );
+
+  const handleHangarSwapSlots = useCallback(
+    (fromSlot: number, toSlot: number) => {
+      loadout.swapSlots(fromSlot, toSlot);
+      if (showStageOneTutorial && slottedModuleCount >= 2) {
+        markTutorialCompleted();
+      }
+    },
+    [loadout, markTutorialCompleted, showStageOneTutorial, slottedModuleCount]
+  );
+
+  const handleHangarAssignCubeCell = useCallback(
+    (cellIndex: number, cubeId: string) => {
+      const wasEmpty = !loadout.defenseGrid.cells[cellIndex];
+      const nextSlottedCount = slottedCubeCount + (wasEmpty ? 1 : 0);
+      const nextCargoCount = Math.max(0, loadout.cubeCargo.length - (wasEmpty ? 1 : 0));
+      loadout.assignCubeCell(cellIndex, cubeId);
+      if (showDefenseTutorial) {
+        setDefenseTutorialCubePlaced(true);
+        if (nextSlottedCount >= 2 || nextCargoCount === 0) {
+          markDefenseTutorialCompleted();
+        }
+      }
+    },
+    [
+      loadout,
+      markDefenseTutorialCompleted,
+      showDefenseTutorial,
+      slottedCubeCount,
+    ]
+  );
+
+  const handleHangarQuickEquipCube = useCallback(
+    (cubeId: string) => {
+      const hasEmptyCell = loadout.defenseGrid.cells.some((c) => !c);
+      const nextSlottedCount = slottedCubeCount + (hasEmptyCell ? 1 : 0);
+      const nextCargoCount = Math.max(
+        0,
+        loadout.cubeCargo.length - (hasEmptyCell ? 1 : 0)
+      );
+      loadout.quickEquipCube(cubeId);
+      if (showDefenseTutorial) {
+        setDefenseTutorialCubePlaced(true);
+        if (nextSlottedCount >= 2 || nextCargoCount === 0) {
+          markDefenseTutorialCompleted();
+        }
+      }
+    },
+    [
+      loadout,
+      markDefenseTutorialCompleted,
+      showDefenseTutorial,
+      slottedCubeCount,
+    ]
+  );
+
+  // If the player placed a Power Cube during the Defense tutorial and leaves Hangar
+  // (via button, Tab, or Escape), finish the tutorial so the Hangar highlight clears.
+  useEffect(() => {
+    if (run.phase === 'HANGAR') return;
+    if (defenseTutorialCubePlaced) {
+      if (showDefenseTutorial) {
+        markDefenseTutorialCompleted();
+      }
+      setDefenseTutorialCubePlaced(false);
+    }
+  }, [
+    defenseTutorialCubePlaced,
+    markDefenseTutorialCompleted,
+    run.phase,
+    showDefenseTutorial,
+  ]);
+
   const handleResetTutorials = useCallback(() => {
     resetAllTutorials();
     setTutorialsJustReset(true);
+    setDefenseTutorialCubePlaced(false);
     setArmorTutorialTriggered(false);
     setBulletTipTriggered(false);
   }, [resetAllTutorials]);
@@ -997,20 +1091,20 @@ export default function App() {
             inspectSandboxOverride?.defenseProfile ?? loadout.defenseProfile
           }
           onSelectWeapon={loadout.selectWeapon}
-          onAssignSlot={loadout.assignSlot}
-          onSwapSlots={loadout.swapSlots}
+          onAssignSlot={handleHangarAssignSlot}
+          onSwapSlots={handleHangarSwapSlots}
           onUnequipSlot={loadout.unequipSlot}
-          onQuickEquipModule={loadout.quickEquipModule}
+          onQuickEquipModule={handleHangarQuickEquipModule}
           onToggleWeaponLock={loadout.toggleWeaponLock}
           onToggleModuleLock={loadout.toggleModuleLock}
           onToggleCubeLock={loadout.toggleCubeLock}
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
           onScrapCube={loadout.scrapCube}
-          onAssignCubeCell={loadout.assignCubeCell}
+          onAssignCubeCell={handleHangarAssignCubeCell}
           onSwapCubeCells={loadout.swapCubeCells}
           onUnequipCubeCell={loadout.unequipCubeCell}
-          onQuickEquipCube={loadout.quickEquipCube}
+          onQuickEquipCube={handleHangarQuickEquipCube}
           onAssignRelicSlot={loadout.assignRelicSlot}
           onUnequipRelicSlot={loadout.unequipRelicSlot}
           onQuickEquipRelic={loadout.quickEquipRelic}
