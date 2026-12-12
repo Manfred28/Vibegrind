@@ -363,7 +363,7 @@ export function SettingsModal({
                         <span>Radio Chatter</span>
                       </div>
                       <div className="text-[11px] text-[#9E9484] mt-0.5">
-                        Boss &amp; story banter
+                        Boss banter &amp; realm briefings
                       </div>
                     </div>
                     <button

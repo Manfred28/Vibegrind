@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { AirMailBriefingModal } from './components/AirMailBriefingModal';
 import { BazaarModal } from './components/BazaarModal';
 import { CampaignMap } from './components/CampaignMap';
 import { EndModal } from './components/EndModal';
@@ -13,6 +14,12 @@ import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type AirMailBriefingSpec,
+  resolveAirMailBriefingForStageLaunch,
+  resolveFinalMawBriefing,
+  resolveVoidInversionBriefing,
+} from './game/airMailBriefings';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
 import {
   buildDevBTierKitForAct,
@@ -110,6 +117,13 @@ export default function App() {
   const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
   const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
+  const [pendingBriefing, setPendingBriefing] = useState<{
+    briefing: AirMailBriefingSpec;
+    action:
+      | { kind: 'stage'; stage: StageConfig }
+      | { kind: 'maw'; startDepth?: number; tauntTier?: 0 | 1 | 2 | 3 }
+      | { kind: 'select_stage'; stageId: string };
+  } | null>(null);
   const [sandboxOverrideLoadout, setSandboxOverrideLoadout] =
     useState<TransientSandboxLoadout | null>(null);
 
@@ -445,12 +459,107 @@ export default function App() {
     [run]
   );
 
+  const airMailBriefingsEnabled =
+    saved.radioChatterEnabled && saved.playerGuidanceEnabled;
+
+  const handleLaunchStageWithBriefing = useCallback(
+    (stage: StageConfig) => {
+      const hasBounty = loadout.activeBounties.some((b) => b.stageId === stage.id);
+      const briefing = resolveAirMailBriefingForStageLaunch({
+        stage,
+        seenChatterIds: loadout.seenChatterIds,
+        briefingsEnabled: airMailBriefingsEnabled,
+        isBountyRun: hasBounty,
+      });
+      if (briefing) {
+        setPendingBriefing({
+          briefing,
+          action: { kind: 'stage', stage },
+        });
+        return;
+      }
+      run.launchStage(stage);
+    },
+    [airMailBriefingsEnabled, loadout.activeBounties, loadout.seenChatterIds, run]
+  );
+
+  const handleLaunchMawWithBriefing = useCallback(
+    (startDepth?: number, tauntTier?: 0 | 1 | 2 | 3) => {
+      setMawModalOpen(false);
+      const briefing = resolveFinalMawBriefing(
+        loadout.seenChatterIds,
+        airMailBriefingsEnabled
+      );
+      if (briefing) {
+        setPendingBriefing({
+          briefing,
+          action: { kind: 'maw', startDepth, tauntTier },
+        });
+        return;
+      }
+      run.launchMawRun(startDepth, tauntTier);
+    },
+    [airMailBriefingsEnabled, loadout.seenChatterIds, run]
+  );
+
+  const handleSelectStageWithBriefing = useCallback(
+    (stageId: string) => {
+      const targetStage = getStageById(stageId);
+      const alreadyInLight = run.currentSelectedStage.isEternalLight;
+      if (targetStage.isEternalLight && !alreadyInLight) {
+        const voidBriefing = resolveVoidInversionBriefing(
+          loadout.seenChatterIds,
+          airMailBriefingsEnabled
+        );
+        if (voidBriefing) {
+          setPendingBriefing({
+            briefing: voidBriefing,
+            action: { kind: 'select_stage', stageId },
+          });
+          return;
+        }
+      }
+      loadout.selectStage(stageId);
+    },
+    [
+      airMailBriefingsEnabled,
+      loadout,
+      run.currentSelectedStage.isEternalLight,
+    ]
+  );
+
   const handleEnterEternalLight = useCallback(() => {
     setMawModalOpen(false);
     const crown = loadout.eternalLightProgress.selectedCrown;
     const highest = getHighestUnlockedLightStage(loadout.eternalLightProgress, crown);
-    loadout.selectStage(formatEternalLightStageId(highest, crown));
-  }, [loadout]);
+    const targetStageId = formatEternalLightStageId(highest, crown);
+    const voidBriefing = resolveVoidInversionBriefing(
+      loadout.seenChatterIds,
+      airMailBriefingsEnabled
+    );
+    if (voidBriefing) {
+      setPendingBriefing({
+        briefing: voidBriefing,
+        action: { kind: 'select_stage', stageId: targetStageId },
+      });
+      return;
+    }
+    loadout.selectStage(targetStageId);
+  }, [airMailBriefingsEnabled, loadout]);
+
+  const handleProceedPendingBriefing = useCallback(() => {
+    if (!pendingBriefing) return;
+    const { briefing, action } = pendingBriefing;
+    loadout.markChatterSeen(briefing.id);
+    setPendingBriefing(null);
+    if (action.kind === 'stage') {
+      run.launchStage(action.stage);
+    } else if (action.kind === 'maw') {
+      run.launchMawRun(action.startDepth, action.tauntTier);
+    } else if (action.kind === 'select_stage') {
+      loadout.selectStage(action.stageId);
+    }
+  }, [loadout, pendingBriefing, run]);
 
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
@@ -702,8 +811,8 @@ export default function App() {
             eternalLightProgress={loadout.eternalLightProgress}
             onSelectEternalLightCrown={loadout.selectEternalLightCrown}
             onSelectAct={loadout.selectAct}
-            onSelectStage={loadout.selectStage}
-            onLaunchStage={run.launchStage}
+            onSelectStage={handleSelectStageWithBriefing}
+            onLaunchStage={handleLaunchStageWithBriefing}
             onOpenHangar={run.openHangarFromMap}
             onReturnTitle={run.returnTitle}
             onResetCampaign={() => {
@@ -711,6 +820,7 @@ export default function App() {
               run.dismissSortieDebrief();
               setRecentDefeat(null);
               setMawModalOpen(false);
+              setPendingBriefing(null);
             }}
             onDevJumpAct={(actNum) => {
               loadout.applyDevActJump(actNum);
@@ -912,7 +1022,7 @@ export default function App() {
           }
           onLaunchSortie={
             run.phase === 'PREFLIGHT' && canLaunchSelectedFromPreflight
-              ? () => run.launchStage(run.currentSelectedStage)
+              ? () => handleLaunchStageWithBriefing(run.currentSelectedStage)
               : undefined
           }
           showOrdnanceTutorial={showStageOneTutorial}
@@ -945,15 +1055,21 @@ export default function App() {
           onSelectStartDepth={loadout.selectMawStartDepth}
           onSelectTauntTier={loadout.selectMawTauntTier}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
-          onLaunchDescent={(startDepth, tauntTier) => {
-            setMawModalOpen(false);
-            run.launchMawRun(startDepth, tauntTier);
-          }}
+          onLaunchDescent={handleLaunchMawWithBriefing}
           onOpenHangar={() => {
             setMawModalOpen(false);
             run.openHangarFromMap();
           }}
           onClose={() => setMawModalOpen(false)}
+        />
+      )}
+
+      {/* Once-Per-Realm Air-Mail Briefing Dispatch Card */}
+      {pendingBriefing && (
+        <AirMailBriefingModal
+          briefing={pendingBriefing.briefing}
+          onProceed={handleProceedPendingBriefing}
+          onCancel={() => setPendingBriefing(null)}
         />
       )}
 

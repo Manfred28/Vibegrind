@@ -1064,6 +1064,17 @@ const BOSS_SCRIPTS: Record<ActBossKind, BossChatterScript> = {
 
 const ROMAN_FORMS = ['', 'I', 'II', 'III', 'IV', 'V'] as const;
 
+export function getBossIntroStoryId(bossKind: ActBossKind): string {
+  return BOSS_SCRIPTS[bossKind].introStoryId;
+}
+
+export function hasSeenBossFirstIntro(
+  bossKind: ActBossKind,
+  seenChatterIds: ReadonlyArray<string>
+): boolean {
+  return seenChatterIds.includes(BOSS_SCRIPTS[bossKind].introStoryId);
+}
+
 export function getBossIntroChatter(
   bossKind: ActBossKind,
   seenChatterIds: ReadonlyArray<string>,

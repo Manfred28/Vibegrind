@@ -332,6 +332,11 @@ function dealEnemyDamage(
 ): void {
   if (dmg <= 0 || enemy.hp <= 0) return;
 
+  // Silent pre-boss first-intro arrival beat: prevent stray in-flight projectiles or DoTs from chipping the boss
+  if (world.bossIntroHoldTimer > 0 && isActBossKind(enemy.kind) && !enemy.isMiniboss) {
+    return;
+  }
+
   // Boss Phase-Transition Invulnerability (Arch-Baroness Nyx Sanctuary setpieces)
   if ((enemy.invulnTimer ?? 0) > 0) {
     if (Math.random() < 0.14) {

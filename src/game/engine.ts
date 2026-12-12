@@ -70,6 +70,7 @@ import {
   type StageTelemetryLoadoutMeta,
 } from './engine/telemetryBuilder';
 import {
+  BOSS_INTRO_HOLD_SEC,
   clearEnemyBulletsNear,
   clearWorldPools,
   CollectedLootPayload,
@@ -114,7 +115,11 @@ import {
   rollEnemyArmor,
   rollStageDropItemLevel,
 } from './progression';
-import { isActBossKind } from './radioChatter';
+import {
+  getBossIntroStoryId,
+  hasSeenBossFirstIntro,
+  isActBossKind,
+} from './radioChatter';
 import { renderGameWorld } from './renderer';
 import { createSpriteAtlas, SpriteAtlas } from './sprites';
 import {
@@ -387,6 +392,7 @@ export class WinghoundEngine {
         priorHighestCrown: EternalLightCrown;
         solariusAspect?: 1 | 2;
       };
+      seenChatterIds?: ReadonlyArray<string>;
     }
   ): void {
     const w = this.world;
@@ -476,6 +482,9 @@ export class WinghoundEngine {
     w.nextSwarmPackId = 1;
     w.isSandboxRun = Boolean(options?.isSandboxRun);
     w.sandboxStartPhase = options?.sandboxStartPhase ?? 1;
+    w.bossIntroHoldTimer = 0;
+    w.enableBossIntroHold = !w.isSandboxRun && options?.seenChatterIds !== undefined;
+    w.bossIntroSeenIds = new Set(options?.seenChatterIds ?? []);
     w.modifierClearCrateAwarded = false;
     w.waveRegularDropsSpawned = 0;
     w.stageRegularDropsSpawned = 0;
@@ -670,6 +679,7 @@ export class WinghoundEngine {
       priorVoidBreach: boolean;
       includeExperimental?: boolean;
       experimentalMythics?: boolean;
+      seenChatterIds?: ReadonlyArray<string>;
     }
   ): void {
     const safeDepth = Math.max(1, Math.floor(startDepth));
@@ -679,6 +689,7 @@ export class WinghoundEngine {
       experimentalMythics: mawContext.experimentalMythics,
       mawBonuses: mawContext.bonuses,
       unlockedSpecialties: mawContext.unlockedSpecialties,
+      seenChatterIds: mawContext.seenChatterIds,
       mawRun: {
         startDepth: safeDepth,
         tauntTier,
@@ -1866,6 +1877,14 @@ export class WinghoundEngine {
     }
 
     if (isActBossKind(kind) && !isMiniboss) {
+      if (
+        w.enableBossIntroHold &&
+        !hasSeenBossFirstIntro(kind, Array.from(w.bossIntroSeenIds))
+      ) {
+        w.bossIntroSeenIds.add(getBossIntroStoryId(kind));
+        w.bossIntroHoldTimer = Math.max(w.bossIntroHoldTimer, BOSS_INTRO_HOLD_SEC);
+        w.player.fireTimer = Math.max(w.player.fireTimer, 0.14);
+      }
       this.callbacks.onBossSpawned?.({
         bossKind: kind,
         evolutionTier: bossEvolutionTier,
@@ -1879,9 +1898,15 @@ export class WinghoundEngine {
     const w = this.world;
     w.totalTime += dt;
     w.stageElapsedSec += dt;
+    if (w.bossIntroHoldTimer > 0) {
+      w.bossIntroHoldTimer = Math.max(0, w.bossIntroHoldTimer - dt);
+    }
     if (w.enemies.length > 0) {
       w.stageCombatElapsedSec += dt;
-      if (w.enemies.some((e) => e.hp > 0 && (isActBossKind(e.kind) || e.isMiniboss))) {
+      if (
+        w.bossIntroHoldTimer <= 0 &&
+        w.enemies.some((e) => e.hp > 0 && (isActBossKind(e.kind) || e.isMiniboss))
+      ) {
         w.stageBossCombatElapsedSec += dt;
       }
     }
@@ -2097,6 +2122,7 @@ export class WinghoundEngine {
     if (
       w.defenseProfile.solarAstrolabeAwakened &&
       w.enemies.length > 0 &&
+      w.bossIntroHoldTimer <= 0 &&
       p.solarAstrolabePulseCd <= 0
     ) {
       p.solarAstrolabePulseCd = SOLAR_ASTROLABE_PULSE_COOLDOWN_SEC;
@@ -2165,8 +2191,12 @@ export class WinghoundEngine {
       );
     }
 
-    // Auto-fire along 360° aim vector (suppressed during calm post-wave Bazaar dock or Maw Boss decision)
-    if (!w.awaitingBazaarWaveAdvance && !w.awaitingMawBossDecision) {
+    // Auto-fire along 360° aim vector (suppressed during Bazaar dock, Maw Boss decision, or first-time boss arrival spin-up)
+    if (
+      !w.awaitingBazaarWaveAdvance &&
+      !w.awaitingMawBossDecision &&
+      w.bossIntroHoldTimer <= 0
+    ) {
       p.fireTimer -= dt;
       if (p.fireTimer <= 0 && w.castPlan && w.castPlan.blocks.length > 0) {
         const blocks = w.castPlan.blocks;
@@ -2706,9 +2736,18 @@ export class WinghoundEngine {
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
       const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
-      const canFire = (e.entryGraceTimer ?? 0) <= 0;
+      const canFire = (e.entryGraceTimer ?? 0) <= 0 && w.bossIntroHoldTimer <= 0;
 
       const handler = ENEMY_ARCHETYPES[e.kind];
+
+      // During the silent first-intro arrival beat, glide arriving bosses smoothly onto their patrol anchor without firing
+      if (w.bossIntroHoldTimer > 0 && handler.isBoss && !e.isMiniboss) {
+        e.x += (e.targetX - e.x) * Math.min(1, dt * 2.6);
+        e.y += (e.targetY - e.y) * Math.min(1, dt * 3.4);
+        e.angle = Math.PI / 2;
+        continue;
+      }
+
       const prevPhase = e.phase;
       const prevActiveEnemyBullets = w.activeEnemyBulletCount;
       const prevDashState = e.dashState;
@@ -3569,9 +3608,11 @@ export class WinghoundEngine {
       invulnLabel:
         (b.invulnTimer ?? 0) > 0
           ? 'INVULNERABLE · SANCTUARY'
-          : (b.spawnWardTimer ?? 0) > 0
-            ? 'ENTRY WARD · 75% DR'
-            : undefined,
+          : w.bossIntroHoldTimer > 0 && isActBossKind(b.kind) && !b.isMiniboss
+            ? 'INCOMING'
+            : (b.spawnWardTimer ?? 0) > 0
+              ? 'ENTRY WARD · 75% DR'
+              : undefined,
       staggered: (b.staggerTimer ?? 0) > 0,
       staggerBonusPct:
         (b.staggerTimer ?? 0) > 0

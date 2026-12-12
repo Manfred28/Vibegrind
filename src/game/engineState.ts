@@ -71,6 +71,8 @@ export const NAPALM_TICK_INTERVAL = 0.25;
 export const VORTEX_TICK_INTERVAL = 0.3;
 export const NAPALM_OVERLAP_CAP = 1.45;
 export const MAX_SPAWNS_PER_FRAME = 140;
+/** Brief silent arrival beat (~1.2s) on a boss's first-ever encounter so dialogue reads cleanly before firing begins. */
+export const BOSS_INTRO_HOLD_SEC = 1.2;
 
 export const CELL_SIZE = 64;
 export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
@@ -1391,6 +1393,10 @@ export interface EngineWorldState {
   waveBannerTimer: number;
   bossLootWindowSec: number;
   victoryEmittedForBoss: boolean;
+  /** Silent pre-boss first-intro arrival hold timer (suppresses both player & boss firing so opening exchange reads cleanly). */
+  bossIntroHoldTimer: number;
+  enableBossIntroHold: boolean;
+  bossIntroSeenIds: Set<string>;
 
   // Random Wave Modifiers ("Sky Events") runtime state
   activeWaveModifier: WaveModifierSpec | null;
@@ -2058,6 +2064,9 @@ export function createInitialWorldState(): EngineWorldState {
     waveBannerTimer: 0,
     bossLootWindowSec: 0,
     victoryEmittedForBoss: false,
+    bossIntroHoldTimer: 0,
+    enableBossIntroHold: false,
+    bossIntroSeenIds: new Set<string>(),
     activeWaveModifier: null,
     lastWaveModifierId: null,
     campaignModifierCount: 0,

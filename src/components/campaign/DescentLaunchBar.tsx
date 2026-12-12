@@ -151,7 +151,7 @@ export function DescentLaunchBar({
           )}
         </div>
 
-        {activeBounty ? (
+        {activeBounty && bountyMeta ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
             <span
               className="font-semibold"
@@ -161,6 +161,9 @@ export function DescentLaunchBar({
             </span>
             <span className="text-[#CBD5E1]">
               · {BOUNTY_MUTATORS[activeBounty.mutatorId].shortRule}
+            </span>
+            <span className="font-mono-tabular text-[11px] text-[#DFC9A1]">
+              · ISSUED BY: {bountyMeta.issuer}
             </span>
             <span className="text-rose-200/85 font-medium">
               · Locked Loadout · Escrow Loot · One Attempt

@@ -1092,6 +1092,7 @@ export function useWinghoundEngine({
           mawBonuses: compiledMawBonusesRef.current,
           unlockedSpecialties: compiledMawBonusesRef.current.unlockedSpecialties,
           lightRun: lightRunOption,
+          seenChatterIds: seenChatterIdsRef.current,
         }
       );
 
@@ -1223,6 +1224,7 @@ export function useWinghoundEngine({
           priorVoidBreach: maw.eternalLightBreached,
           includeExperimental: experimentalOrdnanceRef.current,
           experimentalMythics: experimentalMythicsRef.current,
+          seenChatterIds: seenChatterIdsRef.current,
         }
       );
 

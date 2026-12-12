@@ -783,6 +783,9 @@ export function CampaignMap({
                           ({variantMeta.badge})
                         </span>
                       </div>
+                      <div className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#C7B69B]">
+                        ISSUED BY: {variantMeta.issuer}
+                      </div>
                     </div>
                     <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-rose-200 whitespace-nowrap">
                       <span>Locate</span>

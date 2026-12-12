@@ -210,37 +210,43 @@ export const ALL_BOUNTY_VARIANTS: BountyVariant[] = [
 
 export const BOUNTY_VARIANT_LABELS: Record<
   BountyVariant,
-  { title: string; badge: string; accentHex: string }
+  { title: string; badge: string; accentHex: string; issuer: string }
 > = {
   standard: {
     title: 'Bounty Contract',
     badge: 'BOUNTY',
     accentHex: '#E11D48',
+    issuer: 'Anonymous Dockmaster',
   },
   double_boss: {
     title: 'Twin-Crown Bounty',
     badge: 'BOUNTY · 2× BOSS',
     accentHex: '#C084FC',
+    issuer: 'Inter-Stratum Insurance Syndicate',
   },
   convoy_intercept: {
     title: 'Ironclad Convoy',
     badge: 'BOUNTY · CONVOY',
     accentHex: '#F59E0B',
+    issuer: 'Imperial Sky-Treasury Audit Desk',
   },
   boss_rush: {
     title: 'Tri-Ace Warrant',
     badge: 'BOUNTY · 3× BOSS RUSH',
     accentHex: '#FB7185',
+    issuer: 'The Gilded Baron (Personal Grudge)',
   },
   stalker_hunt: {
     title: 'Hunted Warrant',
     badge: 'BOUNTY · STALKER',
     accentHex: '#38BDF8',
+    issuer: 'Cloudline Harbor Patrol',
   },
   black_market_heist: {
     title: 'Black-Market Heist',
     badge: 'BOUNTY · DOUBLE OR NOTHING',
     accentHex: '#34D399',
+    issuer: 'Unstamped Smuggler Guild',
   },
 };
 
