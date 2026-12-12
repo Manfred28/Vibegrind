@@ -1040,6 +1040,10 @@ export interface HudSnapshot {
   waveBannerText: string | null;
   lootCollectedCount: number;
   pendingStageLootCount: number;
+  scriptedTutorialPairRemaining?: number;
+  scriptedTutorialPairCollected?: number;
+  scriptedDefensePairRemaining?: number;
+  scriptedDefensePairCollected?: number;
   crackedBaronActive: boolean;
   awaitingBazaarWaveAdvance: boolean;
   hasArmoredEnemyOnField?: boolean;

@@ -1158,6 +1158,7 @@ export interface LootDrop {
   craftOrbId?: CraftOrbId;
   shardAmount?: number;
   sealAmount?: number;
+  tutorialPair?: 'ordnance' | 'defense';
 }
 
 export type ParticleShape =
@@ -1441,6 +1442,8 @@ export interface EngineWorldState {
   moduleDropsSinceTrigger: number;
   scriptedTutorialDropSpawned: boolean;
   scriptedDefenseDropSpawned: boolean;
+  scriptedTutorialCollectedCount: number;
+  scriptedDefenseCollectedCount: number;
   scriptedAct3ArmorMobSpawned: boolean;
   activeStageAlreadyCleared: boolean;
 
@@ -2106,6 +2109,8 @@ export function createInitialWorldState(): EngineWorldState {
     moduleDropsSinceTrigger: 0,
     scriptedTutorialDropSpawned: false,
     scriptedDefenseDropSpawned: false,
+    scriptedTutorialCollectedCount: 0,
+    scriptedDefenseCollectedCount: 0,
     scriptedAct3ArmorMobSpawned: false,
     activeStageAlreadyCleared: false,
     stageElapsedSec: 0,

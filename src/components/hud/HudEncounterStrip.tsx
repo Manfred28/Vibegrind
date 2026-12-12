@@ -1,4 +1,5 @@
 import { BOUNTY_VARIANT_LABELS } from '../../game/bounties';
+import { isStageOneComboTutorialReady } from '../../game/tutorialTriggers';
 import type { HudSnapshot } from '../../game/types';
 import { BountySealIcon } from '../BountySealIcon';
 import { BrassScripIcon } from '../BrassScripIcon';
@@ -451,7 +452,13 @@ export function HudEncounterStrip({
         <div className="pointer-events-auto mt-1 w-full bg-[#0B1220]/76 backdrop-blur-[2px] border border-sky-400/45 rounded-md px-2.5 py-1.5 flex items-center justify-between gap-2 shadow-md shadow-black/35">
           <div className="min-w-0 leading-snug">
             <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-sky-300 mr-1.5">
-              Flight Briefing {hud.lootCollectedCount > 0 ? '3/3' : hud.dropsOnField > 0 ? '2/3' : '1/3'} ·
+              Flight Briefing{' '}
+              {isStageOneComboTutorialReady(hud)
+                ? '3/3'
+                : hud.dropsOnField > 0
+                  ? '2/3'
+                  : '1/3'}{' '}
+              ·
             </span>
             <span className="text-[11px] text-[#F4EFE6]">
               {tutorialStepText}

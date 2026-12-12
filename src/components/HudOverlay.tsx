@@ -3,6 +3,10 @@ import { ArrowDownCircle, Compass, Lock, LogOut, Pause, RotateCcw, Volume2, Volu
 import { MAW_BARGAIN_SPECS, MAW_MUTATION_SPECS } from '../game/mawDeepEvents';
 import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
+  isStageOneComboHalfCollected,
+  isStageOneComboTutorialReady,
+} from '../game/tutorialTriggers';
+import {
   CastPlan,
   HudSnapshot,
   MawBargainId,
@@ -131,8 +135,11 @@ export function HudOverlay({
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
 
+  const stageOneComboReady = isStageOneComboTutorialReady(hud);
+  const stageOneComboHalfCollected = isStageOneComboHalfCollected(hud);
+
   const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
-    showTutorialBanner && hud.lootCollectedCount > 0
+    showTutorialBanner && stageOneComboReady
       ? 'sky'
       : showDefenseTutorialBanner
         ? 'emerald'
@@ -140,11 +147,12 @@ export function HudOverlay({
           ? 'cyan'
           : null;
 
-  const tutorialStepText =
-    hud.lootCollectedCount > 0
-      ? isTouchDevice
-        ? 'Combo drops collected! Tap Hangar to chain Rivet Bolt → On-Kill → Arc Spark.'
-        : 'Combo drops collected! Press Tab (or click Hangar) to chain Rivet Bolt → On-Kill → Arc Spark.'
+  const tutorialStepText = stageOneComboReady
+    ? isTouchDevice
+      ? 'Combo drops collected! Tap Hangar to chain Rivet Bolt → On-Kill → Arc Spark.'
+      : 'Combo drops collected! Press Tab (or click Hangar) to chain Rivet Bolt → On-Kill → Arc Spark.'
+    : stageOneComboHalfCollected
+      ? '1 of 2 combo crates scooped! Grab the second glowing crate to complete your starter pair.'
       : hud.dropsOnField > 0
         ? 'Starter combo crates in the sky! Fly directly over both glowing crates to scoop them.'
         : isTouchDevice

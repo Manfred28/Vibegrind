@@ -491,6 +491,8 @@ export class WinghoundEngine {
     w.stageWeaponsSpawned = 0;
     w.scriptedTutorialDropSpawned = false;
     w.scriptedDefenseDropSpawned = false;
+    w.scriptedTutorialCollectedCount = 0;
+    w.scriptedDefenseCollectedCount = 0;
     w.scriptedAct3ArmorMobSpawned = false;
     w.stageElapsedSec = 0;
     w.stageCombatElapsedSec = 0;
@@ -1960,7 +1962,13 @@ export class WinghoundEngine {
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
     updateWorldHazards(w, 'postBullets', dt, this.damagePlayerBound);
-    updateLootDrops(w, dt, this.callbacks.onLootCollected);
+    updateLootDrops(w, dt, (payload) => {
+      if (payload.kind !== 'shard' && payload.kind !== 'seal') {
+        w.hudEmitAccum = 0;
+        this.emitHudSnapshot();
+      }
+      this.callbacks.onLootCollected(payload);
+    });
     this.updateCrackedBaron(dt);
     updateParticles(w, dt);
     updateTransientFx(w, dt);
@@ -3220,6 +3228,8 @@ export class WinghoundEngine {
     ) {
       w.scriptedTutorialDropSpawned = true;
       spawnScriptedTutorialModule(w, e.x, e.y);
+      w.hudEmitAccum = 0;
+      this.emitHudSnapshot();
       return;
     }
 
@@ -3233,6 +3243,8 @@ export class WinghoundEngine {
     ) {
       w.scriptedDefenseDropSpawned = true;
       spawnScriptedDefenseCubes(w, e.x, e.y);
+      w.hudEmitAccum = 0;
+      this.emitHudSnapshot();
       return;
     }
 
@@ -3732,6 +3744,14 @@ export class WinghoundEngine {
       waveBannerText: w.waveBannerText,
       lootCollectedCount: w.lootCollectedCount,
       pendingStageLootCount: w.lootCollectedCount,
+      scriptedTutorialPairRemaining: w.lootDrops.filter(
+        (d) => d.tutorialPair === 'ordnance'
+      ).length,
+      scriptedTutorialPairCollected: w.scriptedTutorialCollectedCount,
+      scriptedDefensePairRemaining: w.lootDrops.filter(
+        (d) => d.tutorialPair === 'defense'
+      ).length,
+      scriptedDefensePairCollected: w.scriptedDefenseCollectedCount,
       crackedBaronActive: Boolean(w.crackedBaron),
       awaitingBazaarWaveAdvance: w.awaitingBazaarWaveAdvance,
       hasArmoredEnemyOnField: w.enemies.some(

@@ -43,6 +43,10 @@ import {
   formatEternalLightStageId,
   getHighestUnlockedLightStage,
 } from './game/eternalLight';
+import {
+  isDefenseTutorialReady,
+  isStageOneComboTutorialReady,
+} from './game/tutorialTriggers';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
 import type { BountyVariant, RelicId } from './game/types';
@@ -635,10 +639,16 @@ export default function App() {
     (tutorialsJustReset ||
       (slottedModuleCount < 2 && !loadout.clearedStageIds.includes('act1-1')));
 
-  const showDefenseTutorial =
-    !saved.defenseTutorialCompleted &&
-    loadout.cubeCargo.length > 0 &&
-    (tutorialsJustReset || slottedCubeCount < 2);
+  const stageOneComboReady = isStageOneComboTutorialReady(run.hud);
+
+  const showDefenseTutorial = isDefenseTutorialReady({
+    defenseTutorialCompleted: saved.defenseTutorialCompleted,
+    tutorialsJustReset,
+    slottedCubeCount,
+    cubeCargoCount: loadout.cubeCargo.length,
+    isPlaying: run.phase === 'PLAYING',
+    hud: run.hud,
+  });
 
   // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
   useEffect(() => {
@@ -712,7 +722,7 @@ export default function App() {
     run.phase === 'PLAYING' &&
     !run.hud.boss &&
     run.hud.bossLootWindowSec <= 0 &&
-    ((showHudStageOneBanner && run.hud.lootCollectedCount > 0) ||
+    ((showHudStageOneBanner && stageOneComboReady) ||
       (!showHudStageOneBanner && showDefenseTutorial) ||
       (!showHudStageOneBanner &&
         !showDefenseTutorial &&

@@ -71,6 +71,7 @@ export function spawnScriptedTutorialModule(
       itemLevel: module.itemLevel,
       label: module.name,
       module,
+      tutorialPair: 'ordnance',
     });
   }
   spawnFloatingText(world, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
@@ -123,6 +124,7 @@ export function spawnScriptedDefenseCubes(
       itemLevel: cube.itemLevel,
       label: `${cube.name} (${cube.synergy?.name ?? 'Brass'})`,
       cube,
+      tutorialPair: 'defense',
     });
   }
   spawnFloatingText(world, cx, cy - 26, 'DEFENSE CUBES! SCOOP BOTH', '#34D399', 1.12);
@@ -692,6 +694,11 @@ export function updateLootDrops(
       }
 
       world.lootCollectedCount += 1;
+      if (drop.tutorialPair === 'ordnance') {
+        world.scriptedTutorialCollectedCount += 1;
+      } else if (drop.tutorialPair === 'defense') {
+        world.scriptedDefenseCollectedCount += 1;
+      }
       const tracked = world.stageDropsSpawned.find((d) => d.id === drop.id);
       if (tracked) tracked.collected = true;
       world.score +=
