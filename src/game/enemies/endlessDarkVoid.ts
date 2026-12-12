@@ -2684,7 +2684,25 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true);
+    const wingBeat = Math.sin(totalTime * (3.0 + (e.phase - 1) * 0.85));
+    const frameIdx =
+      isChanneling || (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0
+        ? 2
+        : wingBeat > 0.1
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      true,
+      false,
+      frameIdx
+    );
 
     if (rec.flashFrac > 0.15) {
       drawMuzzleFlash(ctx, 0, oy + drawH * 0.88, rec.flashFrac, '#FDE68A', 16);

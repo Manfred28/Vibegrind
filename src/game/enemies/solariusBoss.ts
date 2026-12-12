@@ -494,7 +494,8 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
 
     ctx.save();
     ctx.translate(jolt.jitterX, hover + rec.kickY);
-    ctx.rotate(e.angle - Math.PI / 2);
+    const sweepBank = Math.max(-0.14, Math.min(0.14, e.vx * 0.0008));
+    ctx.rotate(sweepBank + Math.sin(totalTime * 1.6) * 0.025);
     ctx.scale(spawnS * rec.scaleX * jolt.scaleX, spawnS * rec.scaleY * jolt.scaleY);
 
     // Radiant cathedral sunburst halo behind Arch-Seraph Solarius
@@ -522,6 +523,14 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
     ctx.setLineDash([]);
     ctx.restore();
 
+    const isSurging = (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0;
+    const isCharging =
+      e.telegraphTimer > 0 ||
+      e.fireCooldown < 0.42 ||
+      (e.staggerTimer ?? 0) > 0;
+    const frameIdx = isSurging ? 2 : isCharging ? 1 : 0;
+    const flipX = e.vx > 24;
+
     drawUnitSpriteWithFlash(
       ctx,
       sprite,
@@ -530,7 +539,10 @@ export const bossSolariusLightHandler: EnemyArchetypeHandler = {
       drawW,
       drawH,
       e.hitFlash,
-      true
+      true,
+      false,
+      frameIdx,
+      flipX
     );
 
     drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'celestial');

@@ -309,7 +309,24 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const frameIdx =
+      isLunging || (e.recoilTimer ?? 0) > 0
+        ? 2
+        : isCrouching
+          ? 1
+          : Math.floor(totalTime * 8.5 + e.id) % 2;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      frameIdx
+    );
   },
 
   drawProceduralFallback(ctx, e, flash) {
@@ -1664,7 +1681,26 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
     }
 
     // Painted T1 & T2 Arachne sprites already include full 8-leg silhouettes — avoid double-limb overlay
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, Boolean(e.isTier2));
+    const frameIdx =
+      (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0
+        ? 2
+        : isCharging
+          ? 1
+          : Math.sin(totalTime * (3.2 + (e.phase - 1) * 1.1)) > 0
+            ? 0
+            : 1;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      true,
+      Boolean(e.isTier2),
+      frameIdx
+    );
 
     // Amethyst spinneret loom-glint while charging Crystal Silk-Trap!
     if (isCharging) {

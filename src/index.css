@@ -156,6 +156,96 @@
   animation: radioVuBar 620ms ease-in-out infinite;
 }
 
+@keyframes radioPortraitTalk {
+  0%,
+  100% {
+    transform: scale(1.12) translate3d(0px, 0px, 0px);
+  }
+  30% {
+    transform: scale(1.145) translate3d(0px, -1px, 0px);
+  }
+  65% {
+    transform: scale(1.13) translate3d(0px, 0.5px, 0px);
+  }
+}
+
+@keyframes radioPortraitFierce {
+  0%,
+  100% {
+    transform: scale(1.16) translate3d(0px, 0px, 0px) rotate(0deg);
+  }
+  20% {
+    transform: scale(1.18) translate3d(-0.9px, -0.6px, 0px) rotate(-0.8deg);
+  }
+  45% {
+    transform: scale(1.175) translate3d(0.9px, 0.4px, 0px) rotate(0.7deg);
+  }
+  70% {
+    transform: scale(1.185) translate3d(-0.5px, -0.4px, 0px) rotate(-0.4deg);
+  }
+}
+
+@keyframes radioPortraitProud {
+  0%,
+  100% {
+    transform: scale(1.12) translate3d(0px, 0px, 0px) rotate(0deg);
+  }
+  40% {
+    transform: scale(1.155) translate3d(0px, -1.6px, 0px) rotate(1.1deg);
+  }
+  75% {
+    transform: scale(1.135) translate3d(0px, -0.4px, 0px) rotate(-0.6deg);
+  }
+}
+
+@keyframes radioPortraitSmug {
+  0%,
+  100% {
+    transform: scale(1.13) translate3d(0px, 0px, 0px) rotate(-0.6deg);
+  }
+  50% {
+    transform: scale(1.15) translate3d(0.8px, -1px, 0px) rotate(1.2deg);
+  }
+}
+
+@keyframes radioPortraitAlert {
+  0%,
+  100% {
+    transform: scale(1.13) translate3d(0px, 0px, 0px);
+  }
+  25% {
+    transform: scale(1.165) translate3d(-0.7px, -0.8px, 0px);
+  }
+  55% {
+    transform: scale(1.15) translate3d(0.7px, 0px, 0px);
+  }
+}
+
+.radio-portrait-talk {
+  animation: radioPortraitTalk 920ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.radio-portrait-fierce {
+  animation: radioPortraitFierce 560ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.radio-portrait-proud {
+  animation: radioPortraitProud 1350ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.radio-portrait-smug {
+  animation: radioPortraitSmug 1600ms ease-in-out infinite;
+  will-change: transform;
+}
+
+.radio-portrait-alert {
+  animation: radioPortraitAlert 680ms ease-in-out infinite;
+  will-change: transform;
+}
+
 @keyframes hangarEngineHum {
   0%,
   100% {
@@ -287,6 +377,11 @@
   .bazaar-mote-float,
   .radio-chatter-enter,
   .radio-vu-bar,
+  .radio-portrait-talk,
+  .radio-portrait-fierce,
+  .radio-portrait-proud,
+  .radio-portrait-smug,
+  .radio-portrait-alert,
   .hangar-engine-hum,
   .hangar-lamp-breath,
   .forge-impact-flash,

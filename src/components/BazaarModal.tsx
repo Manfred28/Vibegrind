@@ -6,7 +6,11 @@ import {
   BazaarSession,
 } from '../game/bazaar';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
-import { BazaarSpeechEvent, pickBazaarSpeechLine } from '../game/radioChatter';
+import {
+  BazaarSpeechEvent,
+  PortraitMood,
+  pickBazaarSpeechLine,
+} from '../game/radioChatter';
 import {
   ModuleItem,
   PowerCubeItem,
@@ -109,10 +113,19 @@ export function BazaarModal({
   const [baronLine, setBaronLine] = useState<string>(() =>
     pickBazaarSpeechLine('open')
   );
+  const [baronEvent, setBaronEvent] = useState<BazaarSpeechEvent>('open');
 
   const sayBaron = (event: BazaarSpeechEvent) => {
+    setBaronEvent(event);
     setBaronLine((prev) => pickBazaarSpeechLine(event, prev));
   };
+
+  const baronMood: PortraitMood =
+    baronEvent === 'buy' || baronEvent === 'buy_special'
+      ? 'proud'
+      : baronEvent === 'broke'
+        ? 'alert'
+        : 'smug';
 
   const salvageableWeapons = weapons.filter((w) => w.id !== equippedWeapon.id);
   const totalSalvageable =
@@ -326,6 +339,8 @@ export function BazaarModal({
           <div className="px-4 sm:px-6 py-2.5 bg-[#0E131D] border-t border-[#D4A048]/25 flex items-center gap-3">
             <SpeakerPortrait
               speakerId="gilded_baron"
+              mood={baronMood}
+              speaking
               sizeClass="w-10 h-10 sm:w-11 sm:h-11"
             />
             <div className="min-w-0 flex-1">

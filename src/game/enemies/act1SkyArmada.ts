@@ -297,7 +297,22 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const isFiring = (e.recoilTimer ?? 0) > 0 || e.telegraphTimer > 0;
+    const frameIdx = isFiring ? 2 : Math.abs(e.vx) > 32 ? 0 : 1;
+    const flipX = !isFiring && e.vx > 32;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      frameIdx,
+      flipX
+    );
 
     // Spinning brass collar propeller blur at nose
     drawSpinningPropBlur(ctx, 0, oy + drawH * 0.9, drawW * 0.16, totalTime, e.id * 2.1, 52);
@@ -516,7 +531,24 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const frameIdx =
+      (e.recoilTimer ?? 0) > 0 || e.telegraphTimer > 0
+        ? 2
+        : Math.sin(totalTime * 6.5 + e.id) > 0.15
+          ? 0
+          : 1;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      frameIdx
+    );
 
     // Twin port & starboard spinning bomber wing propellers
     const propX = drawW * 0.27;
@@ -718,7 +750,19 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
 
     const ox = -drawW * sprite.pivotX;
     const oy = -drawH * sprite.pivotY;
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, false, Boolean(e.isTier2));
+    const frameIdx = (e.recoilTimer ?? 0) > 0 ? 2 : aiming ? 1 : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      false,
+      Boolean(e.isTier2),
+      frameIdx
+    );
 
     // Glinting monocle/barrel targeting reticle flare while sighting Barnaby
     if (aiming) {
@@ -1551,7 +1595,24 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       ctx.fill();
     }
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, Boolean(e.isTier2));
+    const frameIdx =
+      (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0
+        ? 2
+        : isCharging
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      true,
+      Boolean(e.isTier2),
+      frameIdx
+    );
 
     // Twin port & starboard dreadnought propeller blurs (T1 only — T2 has painted lateral turrets & rear nacelles)
     if (!e.isTier2) {

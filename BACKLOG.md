@@ -26,11 +26,23 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Nyx Form III–IV (`boss_nyx_awakened`)**: Repainted (`boss_nyx_awakened_v2_1796911239877.jpg`) as a crowned obsidian celestial sphynx with sweeping brass-ribbed solar wings, bridging `boss_nyx_void` Form I–II → `boss_nyx_ascendant` Form V seamlessly.
 - **T2 Void-Touched Baron (`t2_boss_zeppelin`)**: Repainted (`t2_boss_zeppelin_v2_1796911243067.jpg`) with a bold `70/30` Eclipse Baron commander prow silhouette (Pickelhaube, monocle, kintsugi-gold mustache) matching T2 Arachne, T2 Ignis, T2 Purr-dition, and Charybdis.
 
-### Sprite Pipeline, Edge Craft & Livery Consistency Revisit *(Queued)*
-- **Reasoning**:
-  - **Chroma-key JPEG degradation & bundle weight**: ~100 combat/loot assets (~75 MB in `src/assets/images/`) are `.jpg` files chroma-keyed off `#00FF00` at runtime (`chromaKeyToTrimmedCanvas` in `src/game/sprites.ts`). JPEG compression around thin white whiskers and fine edges causes fringing/erosion, and runtime pixel-keying adds startup CPU overhead.
-  - **Perspective cohesion (without forcing upside-down creatures)**: Older or emblem-style sprites (e.g., `boss_solarius_light`) clash visually against overhead aircraft. Revisit outliers using `skills/winghound-asset-generation/SKILL.md` (overhead top-down for ships/aircraft; deliberate high-angle overhead 3/4 forward-facing for feline/organic enemies and bosses so faces read clearly).
-  - **Livery & animation stretch goals**: Align Barnaby's biplane livery between `winghound_title_keyart_1795805156202.jpg` (brass/gold with red trim) and `dog_barnaby_player_1795831769523.jpg` (solid crimson with brass trim), and explore pre-keyed WebP/PNG exports + 2–3 keyframe poses for flagship units.
+### Portrait Coverage & Reactive Expressions Pass *(Shipped — 2026-12-11)*
+- **100% Painted Radio Portraits (10/10)**: Wired `charybdis` to `portrait_charybdis_maw_1796833547109.jpg` and replaced `solarius`'s green-screen combat sprite with a dedicated 1:1 painted portrait (`portrait_solarius_light_1797043596528.jpg`). Zero green-screen combat cutouts remain in `RADIO_SPEAKERS`.
+- **Reactive Portrait Moods & Expression Switching**: Added `PortraitMood` (`neutral`, `talking`, `fierce`, `proud`, `alert`, `smug`) + `resolveRadioPortraitMood` in `src/game/radioChatter.ts`, wired Barnaby's 3 painted expression portraits into `RADIO_SPEAKERS.barnaby.expressionPortraits`, and upgraded `SpeakerPortrait` (`RadioChatterOverlay.tsx`), `BazaarModal.tsx`, and `EndModal.tsx` debriefs with reduced-motion-safe speaking/mood animations and brass-pinned rim treatments.
+
+### Sprite Pipeline, Multi-Frame Animations & Livery Consistency Pass *(Partial — 13/35 Combat Sprites = 37% Shipped 2026-12-11)*
+- **Shipped (37% of Combat Roster)**:
+  - **Multi-Frame Sprite Pipeline (`src/game/sprites.ts`, `src/game/enemies/shared.ts`)**: Added variable-width horizontal spritesheet slicing (`findHorizontalSpriteSegments` + `sliceChromaKeyHorizontalSheet` with unified height-based world scaling and optional per-frame de-rotation) plus load-time 3-frame articulated keyframe baking (`bakeArticulatedCanvases`).
+  - **5 Hand-Painted 3-Frame Horizontal Sheets**:
+    - `player_barnaby` (`player_barnaby_sheet_1797043597962.jpg`): Left-bank / level / right-bank frames — **also resolves Barnaby's livery mismatch** to match the title key art (brass/gold biplane with crimson trim).
+    - `boss_solarius_light` (`boss_solarius_sheet_1797043601129.jpg`): High-angle 3/4 overhead cathedral dreadnought (glide / molten-gold charge / radiant surge) — **resolves flat front-emblem perspective clash**.
+    - `tabby_scout` (`tabby_scout_sheet_1797043604751.jpg`): Left-bank / level dive / shoulder-blaster firing pose — **resolves perspective & thin-whisker edge erosion**.
+    - `boss_zeppelin` (`boss_zeppelin_sheet_1797043605393.jpg`): Patrol / glowing prow charge / fanged broadside recoil.
+    - `boss_nyx_awakened` (`boss_nyx_sheet_1797043605832.jpg`): Swept-back glide / wide-spread celestial wings / forward-wrapped eclipse cast.
+  - **8 Load-Time Articulated 3-Frame Keyframe Units**: `calico_bomber`, `siamese_sniper`, `spider_skitter`, `boss_arachne`, `boss_ignis`, `boss_maw_leviathan` (with articulated jaw-snap + swaying golden angler-lure), `boss_nyx_void`, and `boss_nyx_ascendant`.
+- **Remaining (~63% of Combat Roster · Queued)**:
+  - Extend multi-frame sheets / articulated keyframes to the remaining 22 combat units (Act 2 Weaver/Fang, Act 3 Magma trio, Act 4 Sanctum squadron + Purr-dition, Endless Dark Void/Eldritch/Swarmers, Vault King, Eternal Light squadron, Treasure Cat/Barge).
+  - Migrate runtime `#00FF00` JPEG chroma-keying across the ~100 legacy `.jpg` assets to pre-keyed lossless/WebP transparent PNGs to eliminate startup CPU keying and thin-edge JPEG ringing.
 
 ---
 

@@ -462,11 +462,40 @@ export function renderPlayer(
     // Spinning antique-brass propeller blur disk ahead of Barnaby's nose
     drawSpinningPropBlur(ctx, 0, oy + 5, 13, world.totalTime, 0, 56);
 
-    ctx.drawImage(barnabySprite.canvas, ox, oy, drawW, drawH);
+    // Select Barnaby's banking pose frame (0 = left bank, 1 = level, 2 = right bank)
+    const frames = barnabySprite.frames;
+    const frameIdx =
+      frames && frames.length >= 3
+        ? p.bank < -0.22
+          ? 0
+          : p.bank > 0.22
+            ? 2
+            : 1
+        : -1;
+    const activeFrame = frameIdx >= 0 && frames ? frames[frameIdx] : null;
+    const pxScale = drawH / Math.max(1, barnabySprite.height);
+    const fW = activeFrame ? Math.min(drawW * 1.28, activeFrame.width * pxScale) : drawW;
+    const fH = activeFrame ? activeFrame.height * pxScale : drawH;
+    const fOx = -fW * barnabySprite.pivotX;
+    const fOy = -fH * barnabySprite.pivotY;
+
+    ctx.drawImage(
+      activeFrame ? activeFrame.canvas : barnabySprite.canvas,
+      fOx,
+      fOy,
+      fW,
+      fH
+    );
     if (p.hitFlash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, p.hitFlash / 0.14) * 0.38;
-      ctx.drawImage(barnabySprite.hitFlash, ox, oy, drawW, drawH);
+      ctx.drawImage(
+        activeFrame ? activeFrame.hitFlash : barnabySprite.hitFlash,
+        fOx,
+        fOy,
+        fW,
+        fH
+      );
       ctx.restore();
     }
 

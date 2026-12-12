@@ -643,6 +643,10 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
     ctx.arc(0, 0, 128, 0, Math.PI * 2);
     ctx.fill();
 
+    const isChomping = (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0;
+    const isCharging = e.telegraphTimer > 0 || e.fireCooldown < 0.35;
+    const frameIdx = isChomping ? 2 : isCharging ? 1 : 0;
+
     drawUnitSpriteWithFlash(
       ctx,
       sprite,
@@ -651,8 +655,24 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       drawW,
       drawH,
       e.hitFlash,
-      true
+      true,
+      false,
+      frameIdx
     );
+
+    // Animated swaying bioluminescent golden angler-lure lantern above Charybdis's brow
+    const lureSwayX = Math.sin(totalTime * 3.1 + e.id) * 8;
+    const lureY = -drawH * sprite.pivotY + drawH * 0.72 + Math.cos(totalTime * 2.4) * 3;
+    const lurePulse = isCharging ? 1.35 : isChomping ? 1.5 : 0.92 + Math.sin(totalTime * 6.2) * 0.16;
+    const lureR = 14 * lurePulse;
+    const lureGrad = ctx.createRadialGradient(lureSwayX, lureY, 1.5, lureSwayX, lureY, lureR);
+    lureGrad.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+    lureGrad.addColorStop(0.4, 'rgba(253, 224, 71, 0.65)');
+    lureGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    ctx.fillStyle = lureGrad;
+    ctx.beginPath();
+    ctx.arc(lureSwayX, lureY, lureR, 0, Math.PI * 2);
+    ctx.fill();
 
     drawBossPhaseDamageOverlay(ctx, e, drawW, drawH, totalTime, 'void');
     ctx.restore();

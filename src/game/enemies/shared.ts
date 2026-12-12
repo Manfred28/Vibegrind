@@ -84,8 +84,8 @@ export function tryClaimMobTelegraphWindow(
 }
 
 /**
- * Draws an enemy/boss sprite with a toned-down translucent white hit-flash overlay
- * instead of replacing the entire sprite with 100% solid white (especially gentle on Act Bosses).
+ * Draws an enemy/boss sprite (or specific animation frame) with unified scale preservation
+ * and a toned-down translucent white hit-flash overlay instead of 100% solid white.
  */
 export function drawUnitSpriteWithFlash(
   ctx: CanvasRenderingContext2D,
@@ -96,16 +96,65 @@ export function drawUnitSpriteWithFlash(
   drawH: number,
   hitFlashSec: number,
   isBoss = false,
-  isTier2 = false
+  isTier2 = false,
+  frameIndex?: number,
+  flipX = false
 ): void {
-  const sourceCanvas = isTier2 && sprite.voidTouched ? sprite.voidTouched : sprite.canvas;
-  ctx.drawImage(sourceCanvas, ox, oy, drawW, drawH);
+  const frames = sprite.frames;
+  const useFrame =
+    frameIndex !== undefined &&
+    frames !== undefined &&
+    frames.length > 0 &&
+    !(isTier2 && sprite.hasBespokeT2 && !frames[0]?.voidTouched);
+
+  const pivotScreenX = ox + drawW * sprite.pivotX;
+  const pivotScreenY = oy + drawH * sprite.pivotY;
+
+  let sourceCanvas: HTMLCanvasElement;
+  let flashCanvas: HTMLCanvasElement;
+  let fx = ox;
+  let fy = oy;
+  let fw = drawW;
+  let fh = drawH;
+
+  if (useFrame) {
+    const clampedIdx = Math.max(0, Math.min(frames.length - 1, frameIndex));
+    const frame = frames[clampedIdx];
+    sourceCanvas =
+      isTier2 && frame.voidTouched ? frame.voidTouched : frame.canvas;
+    flashCanvas = frame.hitFlash;
+
+    // Unified pixels-per-world-unit scale based on the reference frame's height
+    // so wide-wing poses (like Nyx Frame 1) expand smoothly without shrinking the torso.
+    const pxScale = drawH / Math.max(1, sprite.height);
+    fh = frame.height * pxScale;
+    fw = Math.min(drawW * 1.55, frame.width * pxScale);
+    fx = pivotScreenX - fw * sprite.pivotX;
+    fy = pivotScreenY - fh * sprite.pivotY;
+  } else {
+    sourceCanvas =
+      isTier2 && sprite.voidTouched ? sprite.voidTouched : sprite.canvas;
+    flashCanvas = sprite.hitFlash;
+  }
+
+  if (flipX) {
+    ctx.save();
+    ctx.translate(pivotScreenX, 0);
+    ctx.scale(-1, 1);
+    ctx.translate(-pivotScreenX, 0);
+  }
+
+  ctx.drawImage(sourceCanvas, fx, fy, fw, fh);
   if (hitFlashSec > 0) {
     const frac = Math.min(1, hitFlashSec / 0.09);
     const maxAlpha = isBoss ? 0.16 : 0.32;
     ctx.save();
     ctx.globalAlpha = frac * maxAlpha;
-    ctx.drawImage(sprite.hitFlash, ox, oy, drawW, drawH);
+    ctx.drawImage(flashCanvas, fx, fy, fw, fh);
+    ctx.restore();
+  }
+
+  if (flipX) {
     ctx.restore();
   }
 }

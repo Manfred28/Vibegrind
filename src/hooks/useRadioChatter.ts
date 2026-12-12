@@ -10,6 +10,7 @@ import {
 
 export interface ActiveRadioDisplay {
   transmissionId: string;
+  priority: RadioPriority;
   line: RadioLine;
   lineIndex: number;
   totalLines: number;
@@ -211,6 +212,7 @@ export function useRadioChatter(params: {
   const display: ActiveRadioDisplay | null = active
     ? {
         transmissionId: active.transmission.id,
+        priority: active.transmission.priority,
         line: active.transmission.lines[active.lineIndex],
         lineIndex: active.lineIndex,
         totalLines: active.transmission.lines.length,

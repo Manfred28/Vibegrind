@@ -70,10 +70,30 @@ export type UnitSpriteKey =
   | 'loot_craft_orb'
   | 'loot_warrant_scroll';
 
+export interface UnitSpriteFrame {
+  canvas: HTMLCanvasElement;
+  hitFlash: HTMLCanvasElement;
+  voidTouched?: HTMLCanvasElement;
+  width: number;
+  height: number;
+}
+
+export type ArticulatedKeyframeKind =
+  | 'wing_flap'
+  | 'sniper_tuck'
+  | 'skitter_pounce'
+  | 'arachne_loom'
+  | 'ignis_bellows'
+  | 'maw_jaw';
+
 export interface UnitSpriteAsset {
   canvas: HTMLCanvasElement;
   hitFlash: HTMLCanvasElement;
   voidTouched?: HTMLCanvasElement;
+  /** Optional multi-frame animation poses (hand-painted sheets or load-time articulated keyframes) */
+  frames?: UnitSpriteFrame[];
+  /** True when a bespoke hand-painted t2Src finished loading */
+  hasBespokeT2?: boolean;
   width: number;
   height: number;
   pivotX: number;
@@ -134,31 +154,53 @@ export interface SpriteAtlas {
   endlessDarkBackdrops: Record<EndlessDarkBackdropKey, BiomeBackgroundAsset>;
 }
 
-const UNIT_SPRITE_MANIFEST: Record<
-  UnitSpriteKey,
-  { src: string; t2Src?: string; maxDim: number; pivotX: number; pivotY: number }
-> = {
+interface UnitSpriteManifestSpec {
+  src: string;
+  t2Src?: string;
+  /** Optional 3-frame horizontal chroma-key sprite sheet */
+  sheetSrc?: string;
+  sheetFrameCount?: number;
+  sheetRefFrame?: number;
+  /** Optional per-frame rotation corrections in degrees to align banked frames vertically */
+  sheetPreRotateDeg?: number[];
+  /** Optional load-time 3-frame articulated sprite generator */
+  articulatedKind?: ArticulatedKeyframeKind;
+  maxDim: number;
+  pivotX: number;
+  pivotY: number;
+}
+
+const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   player_barnaby: {
     src: './src/assets/images/dog_barnaby_player_1795831769523.jpg',
-    maxDim: 256,
+    sheetSrc: './src/assets/images/player_barnaby_sheet_1797043597962.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 1,
+    sheetPreRotateDeg: [38, 0, -38],
+    maxDim: 272,
     pivotX: 0.5,
-    pivotY: 0.42,
+    pivotY: 0.44,
   },
   tabby_scout: {
     src: './src/assets/images/cat_tabby_scout_1795831762437.jpg',
+    sheetSrc: './src/assets/images/tabby_scout_sheet_1797043604751.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 1,
     t2Src: './src/assets/images/t2_tabby_scout_v2_1796911942082.jpg',
-    maxDim: 256,
+    maxDim: 272,
     pivotX: 0.5,
-    pivotY: 0.57,
+    pivotY: 0.56,
   },
   calico_bomber: {
     src: './src/assets/images/cat_calico_bomber_1795831763663.jpg',
+    articulatedKind: 'wing_flap',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.56,
   },
   siamese_sniper: {
     src: './src/assets/images/cat_siamese_sniper_1795831764816.jpg',
+    articulatedKind: 'sniper_tuck',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.64,
@@ -177,6 +219,9 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_zeppelin: {
     src: './src/assets/images/cat_boss_baron_1795831768647.jpg',
+    sheetSrc: './src/assets/images/boss_zeppelin_sheet_1797043605393.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
     t2Src: './src/assets/images/t2_boss_zeppelin_v2_1796911243067.jpg',
     maxDim: 480,
     pivotX: 0.5,
@@ -184,6 +229,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   spider_skitter: {
     src: './src/assets/images/spider_skitter_cat_v3_1796985549618.jpg',
+    articulatedKind: 'skitter_pounce',
     maxDim: 288,
     pivotX: 0.5,
     pivotY: 0.56,
@@ -203,6 +249,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   boss_arachne: {
     src: './src/assets/images/boss_arachne_matriarch_1795944672739.jpg',
     t2Src: './src/assets/images/t2_boss_arachne_1796648525159.jpg',
+    articulatedKind: 'arachne_loom',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -228,6 +275,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   boss_ignis: {
     src: './src/assets/images/boss_ignis_cat_v2_1796911944677.jpg',
     t2Src: './src/assets/images/t2_boss_ignis_1796648527630.jpg',
+    articulatedKind: 'ignis_bellows',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -302,18 +350,23 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_nyx_void: {
     src: './src/assets/images/boss_nyx_void_1796389383236.jpg',
+    articulatedKind: 'wing_flap',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   boss_nyx_awakened: {
     src: './src/assets/images/boss_nyx_awakened_v2_1796911239877.jpg',
-    maxDim: 480,
+    sheetSrc: './src/assets/images/boss_nyx_sheet_1797043605832.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 1,
+    maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
   },
   boss_nyx_ascendant: {
     src: './src/assets/images/boss_nyx_ascendant_1796648524489.jpg',
+    articulatedKind: 'wing_flap',
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -326,6 +379,7 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_maw_leviathan: {
     src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    articulatedKind: 'maw_jaw',
     maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -350,6 +404,9 @@ const UNIT_SPRITE_MANIFEST: Record<
   },
   boss_solarius_light: {
     src: './src/assets/images/boss_solarius_light_1796898492026.jpg',
+    sheetSrc: './src/assets/images/boss_solarius_sheet_1797043601129.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
     maxDim: 512,
     pivotX: 0.5,
     pivotY: 0.52,
@@ -409,9 +466,257 @@ function makeRectCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderi
 }
 
 /**
+ * Applies green-excess chroma keying, anti-aliased edge feathering, and 1px halo spill cleanup
+ * directly onto an ImageData buffer in place.
+ */
+function applyChromaKeyInPlace(imageData: ImageData): void {
+  const { data, width: w, height: h } = imageData;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const maxRB = r > b ? r : b;
+    const greenExcess = g - maxRB;
+
+    if (greenExcess > 62) {
+      data[i + 3] = 0;
+    } else if (greenExcess > 15) {
+      const t = (greenExcess - 15) / 47;
+      data[i + 3] = Math.round(255 * (1 - t));
+      data[i + 1] = Math.min(g, maxRB);
+    } else if (greenExcess > 5) {
+      data[i + 1] = Math.min(g, maxRB + 2);
+    }
+  }
+
+  for (let y = 0; y < h; y += 1) {
+    const rowOff = y * w;
+    for (let x = 0; x < w; x += 1) {
+      const idx = (rowOff + x) * 4;
+      if (data[idx + 3] <= 16) continue;
+      const touchesBg =
+        (x > 0 && data[idx - 4 + 3] < 48) ||
+        (x < w - 1 && data[idx + 4 + 3] < 48) ||
+        (y > 0 && data[idx - w * 4 + 3] < 48) ||
+        (y < h - 1 && data[idx + w * 4 + 3] < 48);
+      if (touchesBg) {
+        const r = data[idx];
+        const b = data[idx + 2];
+        const maxRB = r > b ? r : b;
+        if (data[idx + 1] > maxRB) {
+          data[idx + 1] = maxRB;
+        }
+      }
+    }
+  }
+}
+
+/** Tight-crops a canvas region around opaque pixels (`alpha > 16`). */
+function tightCropCanvasRegion(
+  srcCanvas: HTMLCanvasElement,
+  regionX: number,
+  regionY: number,
+  regionW: number,
+  regionH: number,
+  pad = 2
+): { trimmed: HTMLCanvasElement; width: number; height: number } | null {
+  const ctx = srcCanvas.getContext('2d');
+  if (!ctx || regionW <= 0 || regionH <= 0) return null;
+  const imgData = ctx.getImageData(regionX, regionY, regionW, regionH);
+  const data = imgData.data;
+
+  let minX = regionW;
+  let minY = regionH;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < regionH; y += 1) {
+    const rowOff = y * regionW;
+    for (let x = 0; x < regionW; x += 1) {
+      if (data[(rowOff + x) * 4 + 3] <= 16) continue;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+
+  if (maxX <= minX || maxY <= minY) return null;
+
+  const cropX = Math.max(0, minX - pad);
+  const cropY = Math.max(0, minY - pad);
+  const cropW = Math.min(regionW - cropX, maxX - minX + 1 + pad * 2);
+  const cropH = Math.min(regionH - cropY, maxY - minY + 1 + pad * 2);
+
+  const [trimmed, trimCtx] = makeRectCanvas(cropW, cropH);
+  trimCtx.drawImage(
+    srcCanvas,
+    regionX + cropX,
+    regionY + cropY,
+    cropW,
+    cropH,
+    0,
+    0,
+    cropW,
+    cropH
+  );
+  return { trimmed, width: cropW, height: cropH };
+}
+
+/** Rotates a trimmed sprite canvas by `deg` degrees and re-tight-crops it. */
+function rotateAndTightCropCanvas(
+  canvas: HTMLCanvasElement,
+  deg: number
+): { trimmed: HTMLCanvasElement; width: number; height: number } {
+  if (Math.abs(deg) < 0.5) {
+    return { trimmed: canvas, width: canvas.width, height: canvas.height };
+  }
+  const rad = (deg * Math.PI) / 180;
+  const diag = Math.ceil(Math.hypot(canvas.width, canvas.height)) + 6;
+  const [rotCanvas, rotCtx] = makeRectCanvas(diag, diag);
+  rotCtx.imageSmoothingEnabled = true;
+  rotCtx.imageSmoothingQuality = 'high';
+  rotCtx.translate(diag * 0.5, diag * 0.5);
+  rotCtx.rotate(rad);
+  rotCtx.drawImage(canvas, -canvas.width * 0.5, -canvas.height * 0.5);
+  return (
+    tightCropCanvasRegion(rotCanvas, 0, 0, diag, diag, 2) ?? {
+      trimmed: canvas,
+      width: canvas.width,
+      height: canvas.height,
+    }
+  );
+}
+
+/**
+ * Pure horizontal spritesheet segment finder using per-column opaque pixel counts.
+ * Handles variable-width frames (e.g. Nyx's wide-wing center pose) without clipping,
+ * while bridging small detached spark/casing gaps inside a single frame.
+ */
+export function findHorizontalSpriteSegments(
+  colAlphaCounts: ReadonlyArray<number>,
+  expectedFrames: number,
+  maxBridgeGapPx?: number
+): Array<{ startX: number; endX: number }> {
+  const w = colAlphaCounts.length;
+  if (w <= 0 || expectedFrames <= 0) return [];
+  if (expectedFrames === 1) return [{ startX: 0, endX: w - 1 }];
+
+  const bridge = maxBridgeGapPx ?? Math.max(4, Math.round(w * 0.012));
+  const rawSpans: Array<{ startX: number; endX: number; mass: number }> = [];
+
+  let inSpan = false;
+  let spanStart = 0;
+  let spanMass = 0;
+  let gapCount = 0;
+  let lastNonEmptyX = 0;
+
+  for (let x = 0; x < w; x += 1) {
+    const c = colAlphaCounts[x];
+    if (c > 0) {
+      if (!inSpan) {
+        inSpan = true;
+        spanStart = x;
+        spanMass = c;
+      } else {
+        spanMass += c;
+      }
+      lastNonEmptyX = x;
+      gapCount = 0;
+    } else if (inSpan) {
+      gapCount += 1;
+      if (gapCount > bridge) {
+        rawSpans.push({ startX: spanStart, endX: lastNonEmptyX, mass: spanMass });
+        inSpan = false;
+        spanMass = 0;
+        gapCount = 0;
+      }
+    }
+  }
+  if (inSpan) {
+    rawSpans.push({ startX: spanStart, endX: lastNonEmptyX, mass: spanMass });
+  }
+
+  const minSegWidth = Math.max(6, Math.round(w * 0.04));
+  const filtered = rawSpans.filter((s) => s.endX - s.startX + 1 >= minSegWidth);
+
+  if (filtered.length >= expectedFrames) {
+    return filtered
+      .sort((a, b) => b.mass - a.mass)
+      .slice(0, expectedFrames)
+      .sort((a, b) => a.startX - b.startX)
+      .map(({ startX, endX }) => ({ startX, endX }));
+  }
+
+  // Fallback: evenly split width if frames physically touched on the sheet
+  const fallback: Array<{ startX: number; endX: number }> = [];
+  for (let i = 0; i < expectedFrames; i += 1) {
+    const startX = Math.floor((i * w) / expectedFrames);
+    const endX = Math.max(startX, Math.floor(((i + 1) * w) / expectedFrames) - 1);
+    fallback.push({ startX, endX });
+  }
+  return fallback;
+}
+
+function bakeHitFlashCanvas(trimmed: HTMLCanvasElement): HTMLCanvasElement {
+  const [flashCanvas, flashCtx] = makeRectCanvas(trimmed.width, trimmed.height);
+  flashCtx.drawImage(trimmed, 0, 0);
+  flashCtx.globalCompositeOperation = 'source-in';
+  flashCtx.fillStyle = '#FFFFFF';
+  flashCtx.fillRect(0, 0, trimmed.width, trimmed.height);
+  flashCtx.globalCompositeOperation = 'source-over';
+  return flashCanvas;
+}
+
+function bakeVoidTouchedCanvas(trimmed: HTMLCanvasElement): HTMLCanvasElement {
+  const cropW = trimmed.width;
+  const cropH = trimmed.height;
+  const [voidCanvas, voidCtx] = makeRectCanvas(cropW, cropH);
+  voidCtx.drawImage(trimmed, 0, 0);
+  const voidImg = voidCtx.getImageData(0, 0, cropW, cropH);
+  const vd = voidImg.data;
+  for (let i = 0; i < vd.length; i += 4) {
+    if (vd[i + 3] === 0) continue;
+    const r = vd[i];
+    const g = vd[i + 1];
+    const b = vd[i + 2];
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+    let tr: number;
+    let tg: number;
+    let tb: number;
+    if (lum < 0.42) {
+      const k = lum / 0.42;
+      tr = 14 + k * 32;
+      tg = 17 + k * 35;
+      tb = 25 + k * 45;
+    } else if (lum < 0.72) {
+      const k = (lum - 0.42) / 0.3;
+      tr = 46 + k * 110;
+      tg = 52 + k * 84;
+      tb = 70 + k * 28;
+    } else {
+      const k = (lum - 0.72) / 0.28;
+      tr = 156 + k * 95;
+      tg = 136 + k * 105;
+      tb = 98 + k * 114;
+    }
+
+    const keepOrig = lum > 0.68 ? 0.32 : 0.42;
+    const mix = 1 - keepOrig;
+    vd[i] = Math.min(255, Math.round(r * keepOrig + tr * mix));
+    vd[i + 1] = Math.min(255, Math.round(g * keepOrig + tg * mix));
+    vd[i + 2] = Math.min(255, Math.round(b * keepOrig + tb * mix));
+  }
+  voidCtx.putImageData(voidImg, 0, 0);
+  return voidCanvas;
+}
+
+/**
  * Extracts a crisp transparent-background game sprite from a chroma-key green (#00FF00)
- * illustration, applies anti-aliased edge feathering + green spill suppression, tight-crops
- * the silhouette, and pre-bakes a matching pure-white hit-flash silhouette canvas.
+ * illustration, applies anti-aliased edge feathering + green spill suppression, and tight-crops
+ * the silhouette.
  */
 function chromaKeyToTrimmedCanvas(
   img: HTMLImageElement,
@@ -431,146 +736,368 @@ function chromaKeyToTrimmedCanvas(
   workCtx.drawImage(img, 0, 0, w, h);
 
   const imageData = workCtx.getImageData(0, 0, w, h);
-  const data = imageData.data;
-
-  // Pass 1: Green-excess chroma key + smooth feather + green spill suppression
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    const maxRB = r > b ? r : b;
-    const greenExcess = g - maxRB;
-
-    if (greenExcess > 66) {
-      data[i + 3] = 0;
-    } else if (greenExcess > 16) {
-      const t = (greenExcess - 16) / 50;
-      data[i + 3] = Math.round(255 * (1 - t));
-      data[i + 1] = Math.min(g, maxRB);
-    } else if (greenExcess > 5) {
-      data[i + 1] = Math.min(g, maxRB + 3);
-    }
-  }
-
-  // Pass 2: 1px halo cleanup on opaque pixels touching transparent background + tight bounds
-  let minX = w;
-  let minY = h;
-  let maxX = 0;
-  let maxY = 0;
-
-  for (let y = 0; y < h; y += 1) {
-    const rowOff = y * w;
-    for (let x = 0; x < w; x += 1) {
-      const idx = (rowOff + x) * 4;
-      const a = data[idx + 3];
-      if (a <= 16) continue;
-
-      if (x < minX) minX = x;
-      if (y < minY) minY = y;
-      if (x > maxX) maxX = x;
-      if (y > maxY) maxY = y;
-
-      const touchesBg =
-        (x > 0 && data[(idx - 4) + 3] < 48) ||
-        (x < w - 1 && data[(idx + 4) + 3] < 48) ||
-        (y > 0 && data[(idx - w * 4) + 3] < 48) ||
-        (y < h - 1 && data[(idx + w * 4) + 3] < 48);
-
-      if (touchesBg) {
-        const r = data[idx];
-        const b = data[idx + 2];
-        const maxRB = r > b ? r : b;
-        if (data[idx + 1] > maxRB) {
-          data[idx + 1] = maxRB;
-        }
-      }
-    }
-  }
-
-  if (maxX <= minX || maxY <= minY) return null;
-
+  applyChromaKeyInPlace(imageData);
   workCtx.putImageData(imageData, 0, 0);
 
-  const pad = 2;
-  const cropX = Math.max(0, minX - pad);
-  const cropY = Math.max(0, minY - pad);
-  const cropW = Math.min(w - cropX, maxX - minX + 1 + pad * 2);
-  const cropH = Math.min(h - cropY, maxY - minY + 1 + pad * 2);
+  return tightCropCanvasRegion(workCanvas, 0, 0, w, h, 2);
+}
 
-  const [trimmed, trimCtx] = makeRectCanvas(cropW, cropH);
-  trimCtx.drawImage(workCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-  return { trimmed, width: cropW, height: cropH };
+/**
+ * Slices a horizontal multi-frame chroma-key sprite sheet into tight-cropped frames
+ * with unified scale preservation, optional per-frame rotation alignment, and pre-baked
+ * hitFlash / voidTouched canvases.
+ */
+function sliceChromaKeyHorizontalSheet(
+  img: HTMLImageElement,
+  expectedFrames: number,
+  maxFrameDim: number,
+  preRotateDeg?: number[],
+  bakeVoidTouched = true
+): UnitSpriteFrame[] | null {
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  if (!srcW || !srcH) return null;
+
+  // Preserve full detail per frame by scaling sheet height to maxFrameDim (capped reasonably)
+  const targetH = Math.min(srcH, Math.max(128, maxFrameDim));
+  const scale = targetH / srcH;
+  const w = Math.max(expectedFrames * 16, Math.round(srcW * scale));
+  const h = Math.max(16, Math.round(srcH * scale));
+
+  const [workCanvas, workCtx] = makeRectCanvas(w, h);
+  workCtx.imageSmoothingEnabled = true;
+  workCtx.imageSmoothingQuality = 'high';
+  workCtx.drawImage(img, 0, 0, w, h);
+
+  const imageData = workCtx.getImageData(0, 0, w, h);
+  applyChromaKeyInPlace(imageData);
+  workCtx.putImageData(imageData, 0, 0);
+
+  const data = imageData.data;
+  const colAlphaCounts = new Array<number>(w).fill(0);
+  for (let x = 0; x < w; x += 1) {
+    let count = 0;
+    for (let y = 0; y < h; y += 1) {
+      if (data[(y * w + x) * 4 + 3] > 28) count += 1;
+    }
+    colAlphaCounts[x] = count;
+  }
+
+  const segments = findHorizontalSpriteSegments(colAlphaCounts, expectedFrames);
+  const frames: UnitSpriteFrame[] = [];
+
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    const segW = seg.endX - seg.startX + 1;
+    const cropped = tightCropCanvasRegion(workCanvas, seg.startX, 0, segW, h, 2);
+    if (!cropped) continue;
+    const deg = preRotateDeg?.[i] ?? 0;
+    const finalRes = rotateAndTightCropCanvas(cropped.trimmed, deg);
+    frames.push({
+      canvas: finalRes.trimmed,
+      hitFlash: bakeHitFlashCanvas(finalRes.trimmed),
+      voidTouched: bakeVoidTouched
+        ? bakeVoidTouchedCanvas(finalRes.trimmed)
+        : undefined,
+      width: finalRes.width,
+      height: finalRes.height,
+    });
+  }
+
+  return frames.length > 0 ? frames : null;
+}
+
+/**
+ * Pre-bakes 3 anatomically articulated pose canvases once at load time (zero runtime pixel cost)
+ * by cleanly separating outer wings/limbs/jaws from the central hull with feathered overlap.
+ */
+function bakeArticulatedCanvases(
+  trimmed: HTMLCanvasElement,
+  kind: ArticulatedKeyframeKind
+): HTMLCanvasElement[] {
+  const w = trimmed.width;
+  const h = trimmed.height;
+  if (w < 16 || h < 16) return [trimmed];
+
+  const renderWingPose = (
+    leftAngleDeg: number,
+    rightAngleDeg: number,
+    leftDyFrac: number,
+    rightDyFrac: number,
+    bodySx: number,
+    bodySy: number,
+    bodyDyFrac: number,
+    splitFrac = 0.34
+  ): HTMLCanvasElement => {
+    const padX = Math.ceil(w * 0.22);
+    const padY = Math.ceil(h * 0.18);
+    const outW = w + padX * 2;
+    const outH = h + padY * 2;
+    const [out, ctx] = makeRectCanvas(outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const leftSplit = Math.round(w * splitFrac);
+    const rightSplit = Math.round(w * (1 - splitFrac));
+    const overlap = Math.max(3, Math.round(w * 0.04));
+    const pivotY = h * 0.5;
+
+    // Left articulated wing / limb cluster
+    ctx.save();
+    ctx.translate(padX + leftSplit, padY + pivotY + h * leftDyFrac);
+    ctx.rotate((leftAngleDeg * Math.PI) / 180);
+    ctx.drawImage(
+      trimmed,
+      0,
+      0,
+      leftSplit + overlap,
+      h,
+      -leftSplit,
+      -pivotY,
+      leftSplit + overlap,
+      h
+    );
+    ctx.restore();
+
+    // Right articulated wing / limb cluster
+    ctx.save();
+    ctx.translate(padX + rightSplit, padY + pivotY + h * rightDyFrac);
+    ctx.rotate((rightAngleDeg * Math.PI) / 180);
+    ctx.drawImage(
+      trimmed,
+      rightSplit - overlap,
+      0,
+      w - (rightSplit - overlap),
+      h,
+      -overlap,
+      -pivotY,
+      w - (rightSplit - overlap),
+      h
+    );
+    ctx.restore();
+
+    // Central fuselage / hull / head drawn crisply over inner wing roots
+    const bodyX = Math.max(0, leftSplit - Math.round(overlap * 0.5));
+    const bodyW = Math.min(w - bodyX, rightSplit - leftSplit + overlap);
+    ctx.save();
+    ctx.translate(padX + w * 0.5, padY + h * 0.5 + h * bodyDyFrac);
+    ctx.scale(bodySx, bodySy);
+    ctx.drawImage(
+      trimmed,
+      bodyX,
+      0,
+      bodyW,
+      h,
+      bodyX - w * 0.5,
+      -h * 0.5,
+      bodyW,
+      h
+    );
+    ctx.restore();
+
+    return tightCropCanvasRegion(out, 0, 0, outW, outH, 2)?.trimmed ?? trimmed;
+  };
+
+  if (kind === 'wing_flap') {
+    return [
+      renderWingPose(10, -10, -0.03, -0.03, 0.99, 1.02, -0.01, 0.34),
+      trimmed,
+      renderWingPose(-12, 12, 0.035, 0.035, 1.03, 0.97, 0.015, 0.34),
+    ];
+  }
+
+  if (kind === 'sniper_tuck') {
+    return [
+      renderWingPose(7, -7, -0.015, -0.015, 1.0, 1.0, 0, 0.35),
+      renderWingPose(-11, 11, 0.03, 0.03, 1.05, 0.94, 0.02, 0.35),
+      renderWingPose(14, -14, -0.04, -0.04, 0.96, 1.05, -0.035, 0.35),
+    ];
+  }
+
+  if (kind === 'skitter_pounce') {
+    return [
+      renderWingPose(-9, 8, 0.025, -0.025, 1.0, 1.0, 0, 0.36),
+      renderWingPose(8, -9, -0.025, 0.025, 1.04, 0.94, -0.01, 0.36),
+      renderWingPose(-13, 13, 0.045, 0.045, 0.95, 1.08, 0.03, 0.36),
+    ];
+  }
+
+  if (kind === 'arachne_loom') {
+    return [
+      renderWingPose(-8, 7, 0.02, -0.02, 1.0, 1.0, 0, 0.33),
+      renderWingPose(10, -10, -0.03, -0.03, 1.03, 0.96, -0.015, 0.33),
+      renderWingPose(-13, 13, 0.035, 0.035, 1.05, 0.98, 0.015, 0.33),
+    ];
+  }
+
+  if (kind === 'ignis_bellows') {
+    return [
+      renderWingPose(7, -7, -0.02, -0.02, 1.03, 0.98, 0, 0.33),
+      renderWingPose(-10, 10, 0.02, 0.02, 1.06, 0.93, -0.015, 0.33),
+      renderWingPose(-14, 14, 0.04, 0.04, 1.07, 1.03, 0.025, 0.33),
+    ];
+  }
+
+  // 'maw_jaw': Charybdis pectoral fin sweep + articulated lower abyssal jaw chomp
+  const renderMawPose = (
+    finAngleDeg: number,
+    jawDropFrac: number,
+    jawScaleY: number
+  ): HTMLCanvasElement => {
+    const padX = Math.ceil(w * 0.16);
+    const padY = Math.ceil(h * 0.18);
+    const outW = w + padX * 2;
+    const outH = h + padY * 2;
+    const [out, ctx] = makeRectCanvas(outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const jawSplitY = Math.round(h * 0.56);
+    const overlapY = Math.max(4, Math.round(h * 0.05));
+    const finSplitL = Math.round(w * 0.28);
+    const finSplitR = Math.round(w * 0.72);
+    const overlapX = Math.max(3, Math.round(w * 0.04));
+
+    // Pectoral fins behind jaw/head
+    ctx.save();
+    ctx.translate(padX + finSplitL, padY + h * 0.48);
+    ctx.rotate((finAngleDeg * Math.PI) / 180);
+    ctx.drawImage(trimmed, 0, 0, finSplitL + overlapX, h, -finSplitL, -h * 0.48, finSplitL + overlapX, h);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(padX + finSplitR, padY + h * 0.48);
+    ctx.rotate((-finAngleDeg * Math.PI) / 180);
+    ctx.drawImage(
+      trimmed,
+      finSplitR - overlapX,
+      0,
+      w - (finSplitR - overlapX),
+      h,
+      -overlapX,
+      -h * 0.48,
+      w - (finSplitR - overlapX),
+      h
+    );
+    ctx.restore();
+
+    // Articulated lower mandible / fangs
+    const coreW = finSplitR - finSplitL + overlapX * 2;
+    const coreX = Math.max(0, finSplitL - overlapX);
+    const lowerY = Math.max(0, jawSplitY - overlapY);
+    const lowerH = h - lowerY;
+    ctx.save();
+    ctx.translate(padX + w * 0.5, padY + jawSplitY + h * jawDropFrac);
+    ctx.scale(1 + jawDropFrac * 0.45, jawScaleY);
+    ctx.drawImage(
+      trimmed,
+      coreX,
+      lowerY,
+      coreW,
+      lowerH,
+      coreX - w * 0.5,
+      lowerY - jawSplitY,
+      coreW,
+      lowerH
+    );
+    ctx.restore();
+
+    // Upper dorsal skull + angler lantern lure
+    ctx.save();
+    ctx.translate(padX + w * 0.5, padY + h * 0.5 - h * jawDropFrac * 0.25);
+    ctx.drawImage(
+      trimmed,
+      coreX,
+      0,
+      coreW,
+      jawSplitY + overlapY,
+      coreX - w * 0.5,
+      -h * 0.5,
+      coreW,
+      jawSplitY + overlapY
+    );
+    ctx.restore();
+
+    return tightCropCanvasRegion(out, 0, 0, outW, outH, 2)?.trimmed ?? trimmed;
+  };
+
+  return [
+    renderMawPose(8, 0, 1.0),
+    renderMawPose(-8, 0.035, 1.04),
+    renderMawPose(-13, 0.085, 1.11),
+  ];
 }
 
 function processChromaKeySprite(
   img: HTMLImageElement,
-  maxDim: number,
+  spec: UnitSpriteManifestSpec,
   target: UnitSpriteAsset
 ): void {
-  const result = chromaKeyToTrimmedCanvas(img, maxDim);
+  const result = chromaKeyToTrimmedCanvas(img, spec.maxDim);
   if (!result) return;
   const { trimmed, width: cropW, height: cropH } = result;
 
-  // Pre-bake pure white hit-flash silhouette canvas (zero runtime composite cost)
-  const [flashCanvas, flashCtx] = makeRectCanvas(cropW, cropH);
-  flashCtx.drawImage(trimmed, 0, 0);
-  flashCtx.globalCompositeOperation = 'source-in';
-  flashCtx.fillStyle = '#FFFFFF';
-  flashCtx.fillRect(0, 0, cropW, cropH);
-  flashCtx.globalCompositeOperation = 'source-over';
-
-  // Pre-bake Eclipse Obsidian & Tarnished Gold/Ivory T2 palette (unless a bespoke t2Src already loaded).
-  // Preserves breed markings & ink contrast instead of washing the whole sprite in flat purple.
+  const flashCanvas = bakeHitFlashCanvas(trimmed);
   if (!target.voidTouched) {
-    const [voidCanvas, voidCtx] = makeRectCanvas(cropW, cropH);
-    voidCtx.drawImage(trimmed, 0, 0);
-    const voidImg = voidCtx.getImageData(0, 0, cropW, cropH);
-    const vd = voidImg.data;
-    for (let i = 0; i < vd.length; i += 4) {
-      if (vd[i + 3] === 0) continue;
-      const r = vd[i];
-      const g = vd[i + 1];
-      const b = vd[i + 2];
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-      let tr: number;
-      let tg: number;
-      let tb: number;
-      if (lum < 0.42) {
-        // Matte obsidian-charcoal & cool slate shadows (#0E1119 -> #2E3446)
-        const k = lum / 0.42;
-        tr = 14 + k * 32;
-        tg = 17 + k * 35;
-        tb = 25 + k * 45;
-      } else if (lum < 0.72) {
-        // Tarnished bronze-slate midtones (#2E3446 -> #9C8862)
-        const k = (lum - 0.42) / 0.30;
-        tr = 46 + k * 110;
-        tg = 52 + k * 84;
-        tb = 70 + k * 28;
-      } else {
-        // Gleaming pale bone-gold & ivory highlights for eyes, rivets & trim (#9C8862 -> #FBF1D4)
-        const k = (lum - 0.72) / 0.28;
-        tr = 156 + k * 95;
-        tg = 136 + k * 105;
-        tb = 98 + k * 114;
-      }
-
-      // Preserve 44% of original hue/markings in midtones, 62% Eclipse Obsidian/Gold treatment overall
-      const keepOrig = lum > 0.68 ? 0.32 : 0.42;
-      const mix = 1 - keepOrig;
-      vd[i] = Math.min(255, Math.round(r * keepOrig + tr * mix));
-      vd[i + 1] = Math.min(255, Math.round(g * keepOrig + tg * mix));
-      vd[i + 2] = Math.min(255, Math.round(b * keepOrig + tb * mix));
-    }
-    voidCtx.putImageData(voidImg, 0, 0);
-    target.voidTouched = voidCanvas;
+    target.voidTouched = bakeVoidTouchedCanvas(trimmed);
   }
 
   target.canvas = trimmed;
   target.hitFlash = flashCanvas;
   target.width = cropW;
   target.height = cropH;
+
+  if (spec.articulatedKind) {
+    const poseCanvases = bakeArticulatedCanvases(trimmed, spec.articulatedKind);
+    const t2Poses =
+      target.hasBespokeT2 && target.voidTouched
+        ? bakeArticulatedCanvases(target.voidTouched, spec.articulatedKind)
+        : null;
+    target.frames = poseCanvases.map((poseCanvas, idx) => ({
+      canvas: poseCanvas,
+      hitFlash: bakeHitFlashCanvas(poseCanvas),
+      voidTouched: t2Poses
+        ? t2Poses[Math.min(idx, t2Poses.length - 1)]
+        : target.hasBespokeT2
+          ? undefined
+          : bakeVoidTouchedCanvas(poseCanvas),
+      width: poseCanvas.width,
+      height: poseCanvas.height,
+    }));
+  }
+
+  target.ready = true;
+}
+
+function processChromaKeySheet(
+  img: HTMLImageElement,
+  spec: UnitSpriteManifestSpec,
+  target: UnitSpriteAsset
+): void {
+  const frameCount = spec.sheetFrameCount ?? 3;
+  const frames = sliceChromaKeyHorizontalSheet(
+    img,
+    frameCount,
+    spec.maxDim,
+    spec.sheetPreRotateDeg,
+    !target.hasBespokeT2
+  );
+  if (!frames || frames.length === 0) return;
+
+  const refIdx = Math.max(
+    0,
+    Math.min(frames.length - 1, spec.sheetRefFrame ?? 1)
+  );
+  const refFrame = frames[refIdx];
+
+  target.frames = frames;
+  target.canvas = refFrame.canvas;
+  target.hitFlash = refFrame.hitFlash;
+  if (!target.hasBespokeT2 && refFrame.voidTouched) {
+    target.voidTouched = refFrame.voidTouched;
+  }
+  target.width = refFrame.width;
+  target.height = refFrame.height;
   target.ready = true;
 }
 
@@ -593,12 +1120,49 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
     };
     units[key] = asset;
 
-    if (spec.src) {
+    if (spec.sheetSrc) {
+      const sheetImg = new Image();
+      sheetImg.decoding = 'async';
+      sheetImg.onload = () => {
+        try {
+          processChromaKeySheet(sheetImg, spec, asset);
+        } catch {
+          // Fall back to single-frame src if sheet decode fails
+          if (spec.src) {
+            const fallbackImg = new Image();
+            fallbackImg.decoding = 'async';
+            fallbackImg.onload = () => {
+              try {
+                processChromaKeySprite(fallbackImg, spec, asset);
+              } catch {
+                // Keep procedural fallback
+              }
+            };
+            fallbackImg.src = spec.src;
+          }
+        }
+      };
+      sheetImg.onerror = () => {
+        if (spec.src) {
+          const fallbackImg = new Image();
+          fallbackImg.decoding = 'async';
+          fallbackImg.onload = () => {
+            try {
+              processChromaKeySprite(fallbackImg, spec, asset);
+            } catch {
+              // Keep procedural fallback
+            }
+          };
+          fallbackImg.src = spec.src;
+        }
+      };
+      sheetImg.src = spec.sheetSrc;
+    } else if (spec.src) {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
         try {
-          processChromaKeySprite(img, spec.maxDim, asset);
+          processChromaKeySprite(img, spec, asset);
         } catch {
           // Keep procedural fallback if canvas pixel read is blocked
         }
@@ -614,6 +1178,17 @@ function createUnitSprites(): Record<UnitSpriteKey, UnitSpriteAsset> {
           const res = chromaKeyToTrimmedCanvas(t2Img, spec.maxDim);
           if (res) {
             asset.voidTouched = res.trimmed;
+            asset.hasBespokeT2 = true;
+            if (spec.articulatedKind && asset.frames && asset.frames.length > 0) {
+              const t2Poses = bakeArticulatedCanvases(
+                res.trimmed,
+                spec.articulatedKind
+              );
+              for (let i = 0; i < asset.frames.length; i += 1) {
+                asset.frames[i].voidTouched =
+                  t2Poses[Math.min(i, t2Poses.length - 1)];
+              }
+            }
           }
         } catch {
           // Retain procedural Eclipse Obsidian fallback if blocked

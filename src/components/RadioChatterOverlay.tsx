@@ -1,36 +1,95 @@
 import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { RADIO_SPEAKERS, RadioSpeakerId } from '../game/radioChatter';
+import {
+  PortraitMood,
+  RADIO_SPEAKERS,
+  RadioSpeakerId,
+  resolveRadioPortraitMood,
+  resolveSpeakerPortraitUrl,
+} from '../game/radioChatter';
 import type { ActiveRadioDisplay } from '../hooks/useRadioChatter';
 
 interface SpeakerPortraitProps {
   speakerId: RadioSpeakerId;
   sizeClass?: string;
+  mood?: PortraitMood;
+  speaking?: boolean;
 }
+
+const MOOD_ANIM_CLASS: Record<PortraitMood, string> = {
+  neutral: 'scale-[1.12]',
+  talking: 'radio-portrait-talk',
+  fierce: 'radio-portrait-fierce',
+  proud: 'radio-portrait-proud',
+  smug: 'radio-portrait-smug',
+  alert: 'radio-portrait-alert',
+};
+
+const MOOD_RIM_OVERLAY: Record<PortraitMood, string | null> = {
+  neutral: null,
+  talking: null,
+  fierce:
+    'radial-gradient(circle at 50% 50%, transparent 56%, rgba(244, 63, 94, 0.34) 100%)',
+  proud:
+    'radial-gradient(circle at 50% 25%, rgba(253, 224, 71, 0.18), transparent 62%)',
+  smug:
+    'radial-gradient(circle at 65% 22%, rgba(245, 176, 65, 0.2), transparent 60%)',
+  alert:
+    'radial-gradient(circle at 50% 50%, transparent 54%, rgba(251, 146, 60, 0.34) 100%)',
+};
 
 export function SpeakerPortrait({
   speakerId,
   sizeClass = 'w-12 h-12',
+  mood = 'neutral',
+  speaking = false,
 }: SpeakerPortraitProps) {
   const speaker = RADIO_SPEAKERS[speakerId];
+  const portraitUrl = resolveSpeakerPortraitUrl(speakerId, mood);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setFailed(false);
-  }, [speaker.portraitUrl]);
+  }, [portraitUrl]);
+
+  const effectiveMood: PortraitMood =
+    speaking && mood === 'neutral' ? 'talking' : mood;
+  const imgMotionClass =
+    speaking || effectiveMood !== 'neutral'
+      ? MOOD_ANIM_CLASS[effectiveMood]
+      : 'scale-[1.12]';
+  const rimOverlay = MOOD_RIM_OVERLAY[effectiveMood];
+  const borderColor =
+    effectiveMood === 'fierce'
+      ? '#FB7185CC'
+      : effectiveMood === 'alert'
+        ? '#FB923CCC'
+        : effectiveMood === 'proud'
+          ? '#FDE047CC'
+          : `${speaker.borderHex}99`;
 
   return (
     <div
-      className={`${sizeClass} relative shrink-0 rounded-md overflow-hidden bg-[#0E131D] border`}
-      style={{ borderColor: `${speaker.borderHex}90` }}
+      className={`${sizeClass} relative shrink-0 rounded-md overflow-hidden bg-[#0E131D] border transition-colors duration-200`}
+      style={{
+        borderColor,
+        boxShadow:
+          effectiveMood === 'fierce'
+            ? '0 0 10px rgba(244, 63, 94, 0.32)'
+            : effectiveMood === 'proud'
+              ? '0 0 10px rgba(253, 224, 71, 0.28)'
+              : effectiveMood === 'alert'
+                ? '0 0 10px rgba(251, 146, 60, 0.3)'
+                : undefined,
+      }}
     >
       {!failed ? (
         <img
-          src={speaker.portraitUrl}
+          src={portraitUrl}
           alt={`${speaker.name}, ${speaker.role}`}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover object-center scale-[1.12]"
+          className={`w-full h-full object-cover object-center ${imgMotionClass}`}
         />
       ) : (
         <div
@@ -44,6 +103,22 @@ export function SpeakerPortrait({
           {speaker.initials}
         </div>
       )}
+      {rimOverlay && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: rimOverlay }}
+        />
+      )}
+      {/* Subtle machined brass corner pins for 1930s cockpit radio cohesion */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[3px] left-[3px] w-[2.5px] h-[2.5px] rounded-full bg-[#FEF3C7]/60"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[3px] right-[3px] w-[2.5px] h-[2.5px] rounded-full bg-[#FEF3C7]/60"
+      />
     </div>
   );
 }
@@ -60,6 +135,11 @@ export function RadioChatterOverlay({
   onDismiss,
 }: RadioChatterOverlayProps) {
   const speaker = RADIO_SPEAKERS[chatter.line.speaker];
+  const mood = resolveRadioPortraitMood(
+    chatter.transmissionId,
+    chatter.priority,
+    chatter.line
+  );
   const remainingFrac = Math.max(
     0,
     Math.min(1, 1 - chatter.elapsedSec / Math.max(0.1, chatter.durationSec))
@@ -76,6 +156,8 @@ export function RadioChatterOverlay({
       <div className="flex items-start gap-2.5 px-2.5 py-2 sm:px-3 sm:py-2.5">
         <SpeakerPortrait
           speakerId={chatter.line.speaker}
+          mood={mood}
+          speaking
           sizeClass="w-10 h-10 sm:w-12 sm:h-12"
         />
 

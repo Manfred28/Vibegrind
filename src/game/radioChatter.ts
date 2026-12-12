@@ -15,11 +15,21 @@ export type RadioSpeakerId =
 
 export type RadioPriority = 'story' | 'event' | 'drop';
 
+export type PortraitMood =
+  | 'neutral'
+  | 'talking'
+  | 'fierce'
+  | 'proud'
+  | 'alert'
+  | 'smug';
+
 export interface RadioSpeakerProfile {
   id: RadioSpeakerId;
   name: string;
   role: string;
   portraitUrl: string;
+  /** Optional alternate painted portrait frames keyed by reactive mood */
+  expressionPortraits?: Partial<Record<PortraitMood, string>>;
   initials: string;
   /** Hairline frame border color hex */
   borderHex: string;
@@ -35,6 +45,8 @@ export interface RadioLine {
   text: string;
   /** Optional override for reading time in seconds */
   durationSec?: number;
+  /** Optional explicit portrait expression mood */
+  mood?: PortraitMood;
 }
 
 export interface RadioTransmission {
@@ -59,6 +71,11 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     name: 'Barnaby',
     role: 'Winghound Ace',
     portraitUrl: './src/assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg',
+    expressionPortraits: {
+      proud: './src/assets/images/hangar_barnaby_proud_grin_1796911249065.jpg',
+      fierce: './src/assets/images/hangar_barnaby_forge_goggles_1796911246364.jpg',
+      alert: './src/assets/images/hangar_barnaby_forge_goggles_1796911246364.jpg',
+    },
     initials: 'BW',
     borderHex: '#D4A048',
     nameHex: '#F5B041',
@@ -124,7 +141,7 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     id: 'charybdis',
     name: 'Leviathan-Cat Charybdis',
     role: 'Sovereign of The Final Maw',
-    portraitUrl: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    portraitUrl: './src/assets/images/portrait_charybdis_maw_1796833547109.jpg',
     initials: 'LC',
     borderHex: '#2DD4BF',
     nameHex: '#5EEAD4',
@@ -135,7 +152,7 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     id: 'solarius',
     name: 'Arch-Seraph Solarius',
     role: 'Cantor of The Eternal Light',
-    portraitUrl: './src/assets/images/boss_solarius_light_1796898492026.jpg',
+    portraitUrl: './src/assets/images/portrait_solarius_light_1797043596528.jpg',
     initials: 'AS',
     borderHex: '#F5B041',
     nameHex: '#FEF08A',
@@ -165,6 +182,75 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpVoice: 'merchant',
   },
 };
+
+export function resolveSpeakerPortraitUrl(
+  speakerId: RadioSpeakerId,
+  mood: PortraitMood = 'neutral'
+): string {
+  const speaker = RADIO_SPEAKERS[speakerId];
+  return speaker.expressionPortraits?.[mood] ?? speaker.portraitUrl;
+}
+
+export function resolveRadioPortraitMood(
+  transmissionId: string,
+  priority: RadioPriority,
+  line: RadioLine
+): PortraitMood {
+  if (line.mood) return line.mood;
+
+  const speaker = RADIO_SPEAKERS[line.speaker];
+  const idLower = transmissionId.toLowerCase();
+  const textLower = line.text.toLowerCase();
+
+  if (speaker.chirpVoice === 'merchant') {
+    return /broke|short|coin|scrip|empty/.test(textLower) ? 'alert' : 'smug';
+  }
+
+  if (priority === 'drop') {
+    return 'proud';
+  }
+
+  if (
+    /defeat|victory|clear|complete|win|extract|crown/.test(idLower)
+  ) {
+    return speaker.chirpVoice === 'boss' ? 'fierce' : 'proud';
+  }
+
+  if (
+    /phase|enrage|half_hp|low_hp|warning|alert|intercept|ambush/.test(idLower)
+  ) {
+    return speaker.chirpVoice === 'boss' ? 'fierce' : 'alert';
+  }
+
+  if (speaker.chirpVoice === 'boss') {
+    if (/boss_|intro|taunt|spawn/.test(idLower)) {
+      return /fool|burn|crush|kneel|devour|scorch|shatter|annihilat|die|wrath|void/.test(
+        textLower
+      )
+        ? 'fierce'
+        : 'smug';
+    }
+    return 'fierce';
+  }
+
+  if (
+    /watch out|incoming|brace|hull|tight|trouble|warning|goggles|buckle/.test(
+      textLower
+    )
+  ) {
+    return 'alert';
+  }
+
+  if (
+    /tally-ho|jackpot|shine|gold|nice|got 'em|beautiful|beauty|home|treat|biscuit/.test(
+      textLower
+    )
+  ) {
+    return 'proud';
+  }
+
+  return 'talking';
+}
 
 export type ActBossKind =
   | 'boss_zeppelin'

@@ -1493,7 +1493,24 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
     drawFlickeringWisps(ctx, -drawW * 0.3, oy + drawH * 0.22, plumeLen, plumeW, totalTime, 0.6, plumeOuter, plumeInner);
     drawFlickeringWisps(ctx, drawW * 0.3, oy + drawH * 0.22, plumeLen, plumeW, totalTime, 3.1, plumeOuter, plumeInner);
 
-    drawUnitSpriteWithFlash(ctx, sprite, ox, oy, drawW, drawH, e.hitFlash, true, isVoid);
+    const frameIdx =
+      isPlunging || (e.recoilTimer ?? 0) > 0 || (e.phaseShiftTimer ?? 0) > 0
+        ? 2
+        : isChargingSlam || e.telegraphTimer > 0
+          ? 1
+          : 0;
+    drawUnitSpriteWithFlash(
+      ctx,
+      sprite,
+      ox,
+      oy,
+      drawW,
+      drawH,
+      e.hitFlash,
+      true,
+      isVoid,
+      frameIdx
+    );
 
     if (isPlunging) {
       ctx.save();

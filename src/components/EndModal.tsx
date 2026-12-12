@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, Crown, Layers, Map, Pause, RotateCcw, Sparkles, Wrench } from 'lucide-react';
+import { ArrowRight, Compass, Crown, Layers, Map, RotateCcw, Sparkles, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg';
 import { useSettings } from '../contexts/SettingsContext';
@@ -8,6 +8,7 @@ import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
 import { HANGAR_ASSETS } from './hangar/hangarAssets';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
+import { SpeakerPortrait } from './RadioChatterOverlay';
 import { SolarSealIcon } from './SolarSealIcon';
 import { VisualClarityControls } from './VisualClarityControls';
 
@@ -66,7 +67,6 @@ export function EndModal({
     toggleExtraDetails: onToggleExtraDetails,
   } = useSettings();
   const { autoAimEnabled, musicMuted, radioChatterEnabled, showExtraDetails } = saved;
-  const [portraitFailed, setPortraitFailed] = useState(false);
   const [clipboardBgFailed, setClipboardBgFailed] = useState(false);
   const damageDealt = stats.damageDealt ?? 0;
   const hullTaken = stats.damageTakenHull ?? 0;
@@ -88,12 +88,16 @@ export function EndModal({
         <div className="w-full max-w-[560px] max-h-[90vh] overflow-y-auto rounded-2xl bg-[#0A111B] border-2 border-teal-400/55 p-6 shadow-2xl shadow-black/85 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-[#0E222B] border border-teal-400/55 flex items-center justify-center shrink-0">
-                <AbyssalShardIcon className="w-7 h-7" />
-              </div>
+              <SpeakerPortrait
+                speakerId="barnaby"
+                mood={isExtracted ? 'proud' : 'alert'}
+                speaking={isExtracted}
+                sizeClass="w-12 h-12"
+              />
               <div>
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                  The Final Maw · Descent Debrief
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300 inline-flex items-center gap-1.5">
+                  <AbyssalShardIcon className="w-3.5 h-3.5" />
+                  <span>The Final Maw · Descent Debrief</span>
                 </div>
                 <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
                   {isExtracted ? 'Extracted Safely' : 'Downed in the Abyss'}
@@ -212,12 +216,18 @@ export function EndModal({
         <div className="w-full max-w-[580px] max-h-[90vh] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#1B150E] via-[#13100C] to-[#0C0F18] border-2 border-[#F5C563]/65 p-6 shadow-2xl shadow-black/85 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-xl bg-[#271C0B] border border-[#F5C563]/65 flex items-center justify-center shrink-0">
-                <SolarSealIcon className="w-7 h-7" />
-              </div>
+              <SpeakerPortrait
+                speakerId="barnaby"
+                mood={light.cleared ? 'proud' : 'alert'}
+                speaking={light.cleared}
+                sizeClass="w-12 h-12"
+              />
               <div>
-                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5C563]">
-                  The Eternal Light · Crown {light.crownRoman} · L-{light.stageNum} (Lv {light.areaLevel})
+                <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5C563] inline-flex items-center gap-1.5">
+                  <SolarSealIcon className="w-3.5 h-3.5" />
+                  <span>
+                    The Eternal Light · Crown {light.crownRoman} · L-{light.stageNum} (Lv {light.areaLevel})
+                  </span>
                 </div>
                 <h2 className="font-display text-2xl font-bold text-[#FAF2E2] leading-tight">
                   {light.cleared
@@ -386,20 +396,11 @@ export function EndModal({
         />
         <div className="relative z-10 overflow-y-auto p-6">
         <div className="flex items-center gap-4 mb-5">
-          <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#D4A048]/60 bg-[#1D2432] shrink-0 flex items-center justify-center">
-            {!portraitFailed ? (
-              <img
-                src={pilotPortraitUrl}
-                alt="Barnaby pilot emblem"
-                loading="eager"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover scale-110"
-                onError={() => setPortraitFailed(true)}
-              />
-            ) : (
-              <Pause className="w-5 h-5 text-[#F5B041]" aria-hidden="true" />
-            )}
-          </div>
+          <SpeakerPortrait
+            speakerId="barnaby"
+            mood="neutral"
+            sizeClass="w-12 h-12"
+          />
           <div>
             <h2 className="font-display text-2xl font-bold text-[#F4EFE6]">
               Flight Paused
