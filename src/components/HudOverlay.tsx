@@ -20,6 +20,7 @@ import type { ActiveRadioDisplay } from '../hooks/useRadioChatter';
 import { HudEncounterStrip } from './hud/HudEncounterStrip';
 import { HudOrdnanceStrip } from './hud/HudOrdnanceStrip';
 import { ItemLevelBadge } from './ItemLevelBadge';
+import { ItemRarityBadge } from './ItemRarityBadge';
 import { RadioChatterOverlay } from './RadioChatterOverlay';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
@@ -521,6 +522,16 @@ export function HudOverlay({
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
+                )}
+                {(t.kind === 'weapon' ||
+                  t.kind === 'module' ||
+                  t.kind === 'cube' ||
+                  t.kind === 'relic') && (
+                  <ItemRarityBadge
+                    rarity={t.rarity}
+                    size="2xs"
+                    variant="short"
+                  />
                 )}
                 <span aria-hidden="true" className="text-[#64748B]">·</span>
                 <span className="text-[#F4EFE6] truncate">

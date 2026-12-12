@@ -4,8 +4,9 @@ import { getCubeSalvageValue } from '../../game/bazaar';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import { PowerCubeItem, PowerCubeType, RARITY_META } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
-import { HANGAR_ASSETS, WORKSHOP_RARITY_TEXT } from '../hangar/hangarAssets';
+import { HANGAR_ASSETS } from '../hangar/hangarAssets';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import {
   DefenseCargoTab,
   DefenseHoveredLine,
@@ -218,11 +219,7 @@ export function DefenseCargoPanel({
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
                           <ItemLevelBadge level={cube.itemLevel} size="xs" />
-                          <span
-                            className={`font-medium ${WORKSHOP_RARITY_TEXT[cube.rarity]}`}
-                          >
-                            {rarityMeta.label}
-                          </span>
+                          <ItemRarityBadge rarity={cube.rarity} size="xs" />
                           {isPrismConduit ? (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>

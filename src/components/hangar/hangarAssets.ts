@@ -246,9 +246,9 @@ export const MODULE_KIND_RING_STYLES: Record<
  * (keeps Ace-Grade brushed platinum instead of neon Shield-blue).
  */
 export const WORKSHOP_RARITY_TEXT: Record<Rarity, string> = {
-  standard: 'text-[#C9BFA9]',
+  standard: 'text-[#CBD5E1]',
   brass: 'text-[#F0BA5A]',
-  ace: 'text-[#E8ECF4]',
+  ace: 'text-sky-300',
   warden: 'text-[#D8B4FE]',
   mythic: 'text-emerald-300',
 };

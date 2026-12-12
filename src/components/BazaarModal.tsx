@@ -4,6 +4,8 @@ import {
   BARON_BAZAAR_BACKDROP_URL,
   BazaarOffer,
   BazaarSession,
+  BulkSalvageFilter,
+  SalvageScope,
 } from '../game/bazaar';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
 import {
@@ -15,14 +17,10 @@ import {
 import {
   ModuleItem,
   PowerCubeItem,
-  Rarity,
   WeaponItem,
 } from '../game/types';
 import { BazaarOfferCard } from './bazaar/BazaarOfferCard';
-import {
-  BazaarSalvagePanel,
-  type SalvageScope,
-} from './bazaar/BazaarSalvagePanel';
+import { BazaarSalvagePanel } from './bazaar/BazaarSalvagePanel';
 import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { SpeakerPortrait } from './RadioChatterOverlay';
@@ -48,7 +46,7 @@ interface BazaarModalProps {
   onToggleCubeLock?: (cubeId: string) => void;
   onBulkScrap: (
     scope: SalvageScope,
-    rarities: ReadonlyArray<Rarity>
+    filter: BulkSalvageFilter
   ) => { count: number; scrip: number };
   onClose: () => void;
   onDepartNextWave: () => void;
@@ -458,6 +456,7 @@ export function BazaarModal({
             </div>
           ) : (
             <BazaarSalvagePanel
+              areaLevel={session.areaLevel}
               salvageableWeapons={salvageableWeapons}
               cargo={cargo}
               cubeCargo={cubeCargo}

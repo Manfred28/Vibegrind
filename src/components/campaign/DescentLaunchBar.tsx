@@ -21,6 +21,7 @@ import {
 import { BountySealIcon } from '../BountySealIcon';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { ITEM_ICON_META, ItemTypeIcon } from '../ItemTypeIcon';
 import { SolarSealIcon } from '../SolarSealIcon';
 import type { StratumLayout } from './descentMapLayout';
@@ -223,6 +224,11 @@ export function DescentLaunchBar({
               {equippedWeapon.name}
             </span>
             <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+            <ItemRarityBadge
+              rarity={equippedWeapon.rarity}
+              size="2xs"
+              variant="short"
+            />
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono-tabular text-[#9AA5B8]">
             <ItemTypeIcon type="defense" className="w-3 h-3" />

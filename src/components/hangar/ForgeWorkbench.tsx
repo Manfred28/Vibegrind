@@ -33,6 +33,7 @@ import {
 import { CraftOrbIcon } from '../CraftOrbIcon';
 import { PowerCubeIcon } from '../defense/CubeGlyph';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { SolarSealIcon } from '../SolarSealIcon';
 import { ForgeSparkBurst, getForgeSparkPalette } from './ForgeSparkBurst';
 import { HANGAR_ASSETS, WORKSHOP_RARITY_TEXT } from './hangarAssets';
@@ -884,6 +885,7 @@ export function ForgeWorkbench({
                                 {wpn.name}
                               </span>
                               <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                              <ItemRarityBadge rarity={wpn.rarity} size="xs" />
                               {wpn.locked && (
                                 <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
                               )}
@@ -892,7 +894,7 @@ export function ForgeWorkbench({
                               {isEquipped ? 'Equipped · ' : 'Armory · '}
                               {wpn.totalSlots} / {getWeaponMaxSlotCap(wpn)} Slots
                               {wpn.socketPunched ? ' · Punched 1/1' : ''}
-                              {wpn.specialtyName ? ` · ${wpn.specialtyName}` : ''} · {rarityMeta.label}
+                              {wpn.specialtyName ? ` · ${wpn.specialtyName}` : ''}
                             </div>
                           </div>
                         </div>
@@ -941,6 +943,7 @@ export function ForgeWorkbench({
                                   {mod.name}
                                 </span>
                                 <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                                <ItemRarityBadge rarity={mod.rarity} size="xs" />
                               </div>
                               <div className="text-[11px] text-[#9AA5B8] mt-0.5 truncate">
                                 Slot #{slotIndex + 1} · Riveted · {mod.summary}
@@ -1007,9 +1010,10 @@ export function ForgeWorkbench({
                                   {mod.name}
                                 </span>
                                 <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                                <ItemRarityBadge rarity={mod.rarity} size="xs" />
                               </div>
                               <div className="text-[11px] text-[#9AA5B8] mt-0.5 truncate">
-                                Slot #{slotIndex + 1} · Open · {rarityMeta.label}
+                                Slot #{slotIndex + 1} · Open
                               </div>
                             </div>
                           </div>
@@ -1072,12 +1076,13 @@ export function ForgeWorkbench({
                                 {mod.name}
                               </span>
                               <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              <ItemRarityBadge rarity={mod.rarity} size="xs" />
                               {mod.locked && (
                                 <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
                               )}
                             </div>
                             <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
-                              Slot #{slotIndex + 1} · {rarityMeta.label}
+                              Slot #{slotIndex + 1}
                               {mod.affixLabel ? ` · ${mod.affixLabel}` : ''}
                             </div>
                           </div>
@@ -1129,12 +1134,13 @@ export function ForgeWorkbench({
                                 {mod.name}
                               </span>
                               <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                              <ItemRarityBadge rarity={mod.rarity} size="xs" />
                               {mod.locked && (
                                 <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
                               )}
                             </div>
                             <div className="text-[11px] text-[#9AA5B8] truncate mt-0.5">
-                              Cargo · {rarityMeta.label}
+                              Cargo
                               {mod.affixLabel ? ` · ${mod.affixLabel}` : ''}
                             </div>
                           </div>
@@ -1202,6 +1208,7 @@ export function ForgeWorkbench({
                                 {cube.name}
                               </span>
                               <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                              <ItemRarityBadge rarity={cube.rarity} size="xs" />
                               {cube.locked && (
                                 <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
                               )}
@@ -1266,6 +1273,7 @@ export function ForgeWorkbench({
                                 {cube.name}
                               </span>
                               <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                              <ItemRarityBadge rarity={cube.rarity} size="xs" />
                               {cube.locked && (
                                 <Lock className="w-3 h-3 text-[#D4A048] shrink-0" aria-label="Salvage locked" />
                               )}
@@ -1422,24 +1430,31 @@ export function ForgeWorkbench({
 
                   {resolvedTarget.kind === 'weapon' && (
                     <>
-                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.weapon.rarity]}`}>
-                        {resolvedTarget.weapon.name}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.weapon.rarity]}`}>
+                          {resolvedTarget.weapon.name}
+                        </span>
+                        <ItemRarityBadge rarity={resolvedTarget.weapon.rarity} size="xs" />
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
                         {resolvedTarget.weapon.totalSlots}/{getWeaponMaxSlotCap(resolvedTarget.weapon)} Slots
                         {resolvedTarget.weapon.socketPunched ? ' · Punched 1/1' : ''} · Lv {resolvedTarget.weapon.itemLevel}
                       </div>
-                      <div className="text-[11px] text-[#9AA5B8]">
-                        {RARITY_META[resolvedTarget.weapon.rarity].label}
-                        {resolvedTarget.weapon.specialtyName ? ` · ${resolvedTarget.weapon.specialtyName}` : ''}
-                      </div>
+                      {resolvedTarget.weapon.specialtyName && (
+                        <div className="text-[11px] text-[#9AA5B8]">
+                          {resolvedTarget.weapon.specialtyName}
+                        </div>
+                      )}
                     </>
                   )}
 
                   {resolvedTarget.kind === 'locked_slot' && (
                     <>
-                      <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
-                        {resolvedTarget.mod.name}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
+                          {resolvedTarget.mod.name}
+                        </span>
+                        <ItemRarityBadge rarity={resolvedTarget.mod.rarity} size="xs" />
                       </div>
                       <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
                         Slot #{resolvedTarget.slotIndex + 1} · Riveted · Lv {resolvedTarget.mod.itemLevel}
@@ -1456,8 +1471,9 @@ export function ForgeWorkbench({
                       <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
                         {resolvedTarget.mod.name}
                       </div>
-                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
-                        {RARITY_META[resolvedTarget.mod.rarity].label} · Lv {resolvedTarget.mod.itemLevel}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        <ItemRarityBadge rarity={resolvedTarget.mod.rarity} size="xs" />
+                        <span>Lv {resolvedTarget.mod.itemLevel}</span>
                       </div>
                       <div className="text-[11px] text-[#9AA5B8] leading-snug">
                         {resolvedTarget.mod.summary}
@@ -1476,8 +1492,9 @@ export function ForgeWorkbench({
                       <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.cube.rarity]}`}>
                         {resolvedTarget.cube.name}
                       </div>
-                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
-                        {RARITY_META[resolvedTarget.cube.rarity].label} · Lv {resolvedTarget.cube.itemLevel}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        <ItemRarityBadge rarity={resolvedTarget.cube.rarity} size="xs" />
+                        <span>Lv {resolvedTarget.cube.itemLevel}</span>
                       </div>
                       <div className="text-[11px] text-[#F4EFE6] font-mono-tabular">
                         {resolvedTarget.cube.summary}
@@ -1543,8 +1560,9 @@ export function ForgeWorkbench({
                       <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[resolvedTarget.mod.rarity]}`}>
                         {resolvedTarget.mod.name}
                       </div>
-                      <div className="text-[11px] text-[#CBD5E1] font-mono-tabular">
-                        {RARITY_META[resolvedTarget.mod.rarity].label} · Lv {resolvedTarget.mod.itemLevel}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#CBD5E1] font-mono-tabular">
+                        <ItemRarityBadge rarity={resolvedTarget.mod.rarity} size="xs" />
+                        <span>Lv {resolvedTarget.mod.itemLevel}</span>
                       </div>
                       <div className="text-[11px] text-amber-200 leading-snug">
                         Fresh rolled bonus affixes (preserves Rarity, iLvl & Lock)
@@ -1555,9 +1573,9 @@ export function ForgeWorkbench({
                       <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[moduleProjection.nextRarity]}`}>
                         {moduleProjection.basePreview.name}
                       </div>
-                      <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
-                        {RARITY_META[moduleProjection.nextRarity].label} · Lv{' '}
-                        {moduleProjection.nextItemLevel}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-300 font-mono-tabular font-semibold">
+                        <ItemRarityBadge rarity={moduleProjection.nextRarity} size="xs" />
+                        <span>Lv {moduleProjection.nextItemLevel}</span>
                       </div>
                       <div className="text-[11px] text-[#F4EFE6] leading-snug">
                         {moduleProjection.basePreview.summary}
@@ -1571,9 +1589,9 @@ export function ForgeWorkbench({
                       <div className={`text-xs font-semibold ${WORKSHOP_RARITY_TEXT[cubeProjection.nextRarity]}`}>
                         {cubeProjection.projectedCube.name}
                       </div>
-                      <div className="text-[11px] text-emerald-300 font-mono-tabular font-semibold">
-                        {RARITY_META[cubeProjection.nextRarity].label} · Lv{' '}
-                        {cubeProjection.nextItemLevel}
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-300 font-mono-tabular font-semibold">
+                        <ItemRarityBadge rarity={cubeProjection.nextRarity} size="xs" />
+                        <span>Lv {cubeProjection.nextItemLevel}</span>
                       </div>
                       <div className="text-[11px] text-[#F4EFE6] font-mono-tabular">
                         {cubeProjection.projectedCube.summary}

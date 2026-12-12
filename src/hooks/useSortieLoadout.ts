@@ -3,9 +3,12 @@ import { soundEngine } from '../game/audio';
 import { CAMPAIGN_SAVE_VERSION } from '../game/persistence/storageKeys';
 import {
   BazaarOffer,
+  BulkSalvageFilter,
   getCubeSalvageValue,
   getModuleSalvageValue,
   getWeaponSalvageValue,
+  SalvageScope,
+  selectBulkSalvageItems,
 } from '../game/bazaar';
 import {
   buildDevBTierKitForAct,
@@ -1420,73 +1423,50 @@ export function useSortieLoadout() {
 
   const bulkScrapSpare = useCallback(
     (
-      scope: 'all' | 'weapon' | 'module' | 'cube',
-      rarities: ReadonlyArray<Rarity>
+      scope: SalvageScope,
+      filter: BulkSalvageFilter
     ): { count: number; scrip: number } => {
-      if (rarities.length === 0) return { count: 0, scrip: 0 };
-      const raritySet = new Set<Rarity>(rarities);
-      let count = 0;
-      let scrip = 0;
+      const selection = selectBulkSalvageItems({
+        scope,
+        filter,
+        weapons,
+        equippedWeaponId: equippedWeapon.id,
+        modules: cargo,
+        cubes: cubeCargo,
+      });
 
-      if (scope === 'all' || scope === 'weapon') {
-        const scrapWeapons = weapons.filter(
-          (w) => w.id !== equippedWeapon.id && !w.locked && raritySet.has(w.rarity)
-        );
-        if (scrapWeapons.length > 0) {
-          const ids = new Set(scrapWeapons.map((w) => w.id));
-          for (const w of scrapWeapons) {
-            count += 1;
-            scrip += getWeaponSalvageValue(w);
-          }
-          setWeapons((prev) => prev.filter((w) => !ids.has(w.id)));
-          setWeaponLoadouts((prev) => {
-            let changed = false;
-            const next = { ...prev };
-            for (const id of ids) {
-              if (id in next) {
-                delete next[id];
-                changed = true;
-              }
+      if (selection.weaponIds.length > 0) {
+        const ids = new Set(selection.weaponIds);
+        setWeapons((prev) => prev.filter((w) => !ids.has(w.id)));
+        setWeaponLoadouts((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const id of ids) {
+            if (id in next) {
+              delete next[id];
+              changed = true;
             }
-            return changed ? next : prev;
-          });
-        }
-      }
-
-      if (scope === 'all' || scope === 'module') {
-        const scrapMods = cargo.filter(
-          (m) => !m.locked && raritySet.has(m.rarity)
-        );
-        if (scrapMods.length > 0) {
-          const ids = new Set(scrapMods.map((m) => m.id));
-          for (const m of scrapMods) {
-            count += 1;
-            scrip += getModuleSalvageValue(m);
           }
-          setCargo((prev) => prev.filter((m) => !ids.has(m.id)));
-        }
+          return changed ? next : prev;
+        });
       }
 
-      if (scope === 'all' || scope === 'cube') {
-        const scrapCubes = cubeCargo.filter(
-          (c) => !c.locked && raritySet.has(c.rarity)
-        );
-        if (scrapCubes.length > 0) {
-          const ids = new Set(scrapCubes.map((c) => c.id));
-          for (const c of scrapCubes) {
-            count += 1;
-            scrip += getCubeSalvageValue(c);
-          }
-          setCubeCargo((prev) => prev.filter((c) => !ids.has(c.id)));
-        }
+      if (selection.moduleIds.length > 0) {
+        const ids = new Set(selection.moduleIds);
+        setCargo((prev) => prev.filter((m) => !ids.has(m.id)));
       }
 
-      if (count > 0 && scrip > 0) {
-        setBrassScrip((prev) => prev + scrip);
+      if (selection.cubeIds.length > 0) {
+        const ids = new Set(selection.cubeIds);
+        setCubeCargo((prev) => prev.filter((c) => !ids.has(c.id)));
+      }
+
+      if (selection.count > 0 && selection.scrip > 0) {
+        setBrassScrip((prev) => prev + selection.scrip);
         setHasSavedCampaign(true);
         soundEngine.playCoinClink();
       }
-      return { count, scrip };
+      return { count: selection.count, scrip: selection.scrip };
     },
     [cargo, cubeCargo, equippedWeapon.id, weapons]
   );

@@ -8,6 +8,7 @@ import {
   RELIC_SLOT_COUNT,
 } from '../../game/defenseCatalog';
 import { CompiledDefenseProfile, DefensiveRelicItem } from '../../game/types';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { SolarSealIcon } from '../SolarSealIcon';
 import { DefenseHoveredLine } from './CubeGlyph';
 import { RelicIcon } from './RelicIcon';
@@ -102,10 +103,11 @@ export function RelicRackPanel({
             <div className="flex items-start gap-3 min-w-0">
               <RelicIcon relicId={activeRelic.relicId} size={42} className="mt-0.5" />
               <div className="min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-display text-sm font-bold text-[#FFF6DC]">
                     {activeRelic.name}
                   </span>
+                  <ItemRarityBadge rarity={activeRelic.rarity} size="xs" />
                   <span className="text-xs font-mono-tabular font-bold text-[#F6D57A]">
                     Rank {activeRank}/5
                   </span>
@@ -274,8 +276,15 @@ export function RelicRackPanel({
                         <div className="text-xs font-semibold text-[#FAF2E2] truncate">
                           {relic.name}
                         </div>
-                        <div className="text-[10.5px] font-mono-tabular text-[#C7B596]">
-                          Rank {rank}/5 · {relic.routeTag}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono-tabular text-[#C7B596]">
+                          <ItemRarityBadge
+                            rarity={relic.rarity}
+                            size="2xs"
+                            variant="short"
+                          />
+                          <span>
+                            Rank {rank}/5 · {relic.routeTag}
+                          </span>
                         </div>
                       </div>
                     </div>

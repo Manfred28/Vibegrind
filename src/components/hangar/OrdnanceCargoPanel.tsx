@@ -6,15 +6,14 @@ import {
   CraftOrbId,
   ModuleItem,
   ModuleKind,
-  RARITY_META,
 } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
 import {
   HANGAR_ASSETS,
   MODULE_KIND_RING_STYLES,
-  WORKSHOP_RARITY_TEXT,
 } from './hangarAssets';
 import {
   DragOrdnancePayload,
@@ -115,7 +114,6 @@ export function OrdnanceCargoPanel({
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {filteredCargo.map((mod) => {
-            const meta = RARITY_META[mod.rarity];
             const kindStyle = MODULE_KIND_RING_STYLES[mod.kind];
             const isSelected = selectedCargoId === mod.id;
             const isTutorialTarget =
@@ -204,12 +202,9 @@ export function OrdnanceCargoPanel({
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
                           <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                          <ItemRarityBadge rarity={mod.rarity} size="xs" />
                           <span className={`font-semibold ${KIND_ACCENTS[mod.kind]}`}>
                             {KIND_LABELS[mod.kind]}
-                          </span>
-                          <span aria-hidden="true" className="text-[#78654C]">·</span>
-                          <span className={WORKSHOP_RARITY_TEXT[mod.rarity]}>
-                            {meta.label}
                           </span>
                           {mod.mythicAspectId && (
                             <>

@@ -9,6 +9,7 @@ import {
   RARITY_META,
 } from '../../game/types';
 import { HANGAR_ASSETS } from '../hangar/hangarAssets';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { DefenseHoveredLine, DragCubePayload, PowerCubeIcon } from './CubeGlyph';
 
 interface PowerCubeMatrixProps {
@@ -443,26 +444,33 @@ export function PowerCubeMatrix({
                       </div>
                     )}
 
-                    {/* Bottom Compact Rule Text */}
-                    <div className="text-[8.5px] sm:text-[9px] font-mono-tabular leading-tight truncate text-center">
-                      {cube ? (
-                        isPrismConduit ? (
-                          <span className="text-emerald-300 font-semibold">
-                            All-4 · Limit 1
-                          </span>
-                        ) : isSynergyActive ? (
-                          <span className="text-[#F5D27B] font-semibold">
-                            {cube.synergy!.shortHint}
-                          </span>
-                        ) : isSynergyInactive ? (
-                          <span className="text-[#A89B86]">
-                            {cube.synergy!.shortHint}
-                          </span>
-                        ) : (
-                          <span className="text-[#A89B86]">Plain Core</span>
-                        )
-                      ) : null}
-                    </div>
+                    {/* Bottom Rarity Badge + Compact Rule Text */}
+                    {cube ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <ItemRarityBadge
+                          rarity={cube.rarity}
+                          size="2xs"
+                          variant="short"
+                        />
+                        <div className="w-full text-[8.5px] sm:text-[9px] font-mono-tabular leading-tight truncate text-center">
+                          {isPrismConduit ? (
+                            <span className="text-emerald-300 font-semibold">
+                              All-4 · Limit 1
+                            </span>
+                          ) : isSynergyActive ? (
+                            <span className="text-[#F5D27B] font-semibold">
+                              {cube.synergy!.shortHint}
+                            </span>
+                          ) : isSynergyInactive ? (
+                            <span className="text-[#A89B86]">
+                              {cube.synergy!.shortHint}
+                            </span>
+                          ) : (
+                            <span className="text-[#A89B86]">Plain Core</span>
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

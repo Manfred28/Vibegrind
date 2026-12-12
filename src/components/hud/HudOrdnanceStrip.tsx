@@ -9,6 +9,7 @@ import {
 import { ModuleIcon } from '../hangar/ModuleIcon';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 
 export interface HudOrdnanceStripProps {
   hud: HudSnapshot;
@@ -40,6 +41,11 @@ export function HudOrdnanceStrip({
               {weapon.name}
             </span>
             <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+            <ItemRarityBadge
+              rarity={weapon.rarity}
+              size="2xs"
+              variant="short"
+            />
             {showExtraDetails && (
               <>
                 <span aria-hidden="true" className="text-[#64748B] text-[10px]">·</span>
@@ -76,11 +82,17 @@ export function HudOrdnanceStrip({
             const isActiveBlock =
               castPlan.slotBlockIndex[idx] === hud.activeBlockIndex && mod !== null;
 
+            const modRarityMeta = mod ? RARITY_META[mod.rarity] : null;
+
             return (
               <div
                 key={idx}
-                title={mod ? `${mod.name} (iLvl ${mod.itemLevel})` : `Empty slot #${idx + 1}`}
-                className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors ${
+                title={
+                  mod && modRarityMeta
+                    ? `${mod.name} · ${modRarityMeta.label} (iLvl ${mod.itemLevel})`
+                    : `Empty slot #${idx + 1}`
+                }
+                className={`relative flex flex-col items-center justify-center w-10 h-10 rounded border text-[9px] font-mono-tabular transition-colors overflow-hidden ${
                   mod
                     ? isActiveBlock
                       ? 'bg-[#D4A048]/25 border-[#F5B041] text-[#FFFBEB]'
@@ -101,6 +113,13 @@ export function HudOrdnanceStrip({
                         <span className="text-[7px] text-sky-300">T{depth}</span>
                       )}
                     </div>
+                    {modRarityMeta && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+                        style={{ backgroundColor: modRarityMeta.hex }}
+                      />
+                    )}
                   </>
                 ) : (
                   <span className="font-semibold">—</span>
@@ -124,6 +143,11 @@ export function HudOrdnanceStrip({
             {weapon.name}
           </span>
           <ItemLevelBadge level={weapon.itemLevel} size="xs" />
+          <ItemRarityBadge
+            rarity={weapon.rarity}
+            size="2xs"
+            variant="short"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#CBD5E1] leading-none">
           <span>

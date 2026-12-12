@@ -107,6 +107,109 @@ export function getCubeSalvageValue(cube: PowerCubeItem): number {
   return getItemSalvageValue(cube.itemLevel, cube.rarity, 'cube');
 }
 
+export type SalvageScope = 'all' | 'weapon' | 'module' | 'cube';
+
+export type BulkSalvageFilter =
+  | {
+      mode: 'rarities';
+      rarities: ReadonlyArray<Rarity>;
+    }
+  | {
+      mode: 'max_ilvl';
+      /** Inclusive iLvl ceiling (e.g. areaLevel - 5 or areaLevel - 10). */
+      maxItemLevel: number;
+      /** Protect Legendary (mythic) gear from bulk salvage. Defaults to true. */
+      excludeMythic?: boolean;
+    };
+
+export interface BulkSalvageSelection {
+  weaponIds: string[];
+  moduleIds: string[];
+  cubeIds: string[];
+  count: number;
+  scrip: number;
+}
+
+function matchesBulkSalvageFilter(
+  item: { locked?: boolean; rarity: Rarity; itemLevel: number },
+  filter: BulkSalvageFilter,
+  raritySet: Set<Rarity> | null
+): boolean {
+  if (item.locked) return false;
+  if (filter.mode === 'rarities') {
+    return raritySet !== null && raritySet.has(item.rarity);
+  }
+  if (filter.maxItemLevel < 1) return false;
+  if (filter.excludeMythic !== false && item.rarity === 'mythic') return false;
+  return item.itemLevel <= filter.maxItemLevel;
+}
+
+/**
+ * Single source of truth for Bazaar quick-salvage previews and execution.
+ * Never includes equipped gear (pass spare weapons only, or provide equippedWeaponId)
+ * and always respects per-item salvage locks.
+ */
+export function selectBulkSalvageItems(params: {
+  scope: SalvageScope;
+  filter: BulkSalvageFilter;
+  weapons: ReadonlyArray<WeaponItem>;
+  equippedWeaponId?: string;
+  modules: ReadonlyArray<ModuleItem>;
+  cubes: ReadonlyArray<PowerCubeItem>;
+}): BulkSalvageSelection {
+  const { scope, filter, weapons, equippedWeaponId, modules, cubes } = params;
+  const raritySet =
+    filter.mode === 'rarities' ? new Set<Rarity>(filter.rarities) : null;
+
+  if (filter.mode === 'rarities' && filter.rarities.length === 0) {
+    return { weaponIds: [], moduleIds: [], cubeIds: [], count: 0, scrip: 0 };
+  }
+  if (filter.mode === 'max_ilvl' && filter.maxItemLevel < 1) {
+    return { weaponIds: [], moduleIds: [], cubeIds: [], count: 0, scrip: 0 };
+  }
+
+  const weaponIds: string[] = [];
+  const moduleIds: string[] = [];
+  const cubeIds: string[] = [];
+  let scrip = 0;
+
+  if (scope === 'all' || scope === 'weapon') {
+    for (const w of weapons) {
+      if (equippedWeaponId && w.id === equippedWeaponId) continue;
+      if (matchesBulkSalvageFilter(w, filter, raritySet)) {
+        weaponIds.push(w.id);
+        scrip += getWeaponSalvageValue(w);
+      }
+    }
+  }
+
+  if (scope === 'all' || scope === 'module') {
+    for (const m of modules) {
+      if (matchesBulkSalvageFilter(m, filter, raritySet)) {
+        moduleIds.push(m.id);
+        scrip += getModuleSalvageValue(m);
+      }
+    }
+  }
+
+  if (scope === 'all' || scope === 'cube') {
+    for (const c of cubes) {
+      if (matchesBulkSalvageFilter(c, filter, raritySet)) {
+        cubeIds.push(c.id);
+        scrip += getCubeSalvageValue(c);
+      }
+    }
+  }
+
+  return {
+    weaponIds,
+    moduleIds,
+    cubeIds,
+    count: weaponIds.length + moduleIds.length + cubeIds.length,
+    scrip,
+  };
+}
+
 /** Immediate Brass Scrip purse burst awarded when cracking open the Gilded Baron. */
 export function getBaronKillPurse(
   areaLevel: number,

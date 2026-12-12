@@ -3,14 +3,12 @@ import { useState } from 'react';
 import { getWeaponSalvageValue } from '../../game/bazaar';
 import { MYTHIC_WEAPON_ASPECTS } from '../../game/catalog';
 import { validateOrbOnWeapon } from '../../game/craftOrbs';
-import { CraftOrbId, ModuleItem, RARITY_META, WeaponItem } from '../../game/types';
+import { CraftOrbId, ModuleItem, WeaponItem } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
-import {
-  getWeaponClassAssetUrl,
-  WORKSHOP_RARITY_TEXT,
-} from './hangarAssets';
+import { getWeaponClassAssetUrl } from './hangarAssets';
 import { WeaponIcon } from './WeaponIcon';
 
 interface WeaponChassisRackProps {
@@ -88,7 +86,6 @@ export function WeaponChassisRack({
           {weapons.map((wpn) => {
             const isEquipped = wpn.id === equippedWeapon.id;
             const isInspected = !isEquipped && wpn.id === inspectedWeaponId;
-            const meta = RARITY_META[wpn.rarity];
             const artUrl = getWeaponClassAssetUrl(wpn.archetypeId);
             const artMissing = Boolean(failedArt[artUrl]);
             const lockedEntries: Array<[number, ModuleItem]> = Object.entries(
@@ -220,13 +217,9 @@ export function WeaponChassisRack({
                         <div className="font-display font-bold text-[13.5px] leading-snug text-[#FAF2E2] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] truncate">
                           {wpn.name}
                         </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
                           <ItemLevelBadge level={wpn.itemLevel} size="xs" />
-                          <span
-                            className={`font-medium ${WORKSHOP_RARITY_TEXT[wpn.rarity]}`}
-                          >
-                            {meta.label}
-                          </span>
+                          <ItemRarityBadge rarity={wpn.rarity} size="xs" />
                           {isInspected && !isSocketTargeting && (
                             <span className="inline-flex items-center gap-0.5 font-mono-tabular font-semibold text-[#F5C563]">
                               <Eye className="w-3 h-3" />
@@ -352,6 +345,11 @@ export function WeaponChassisRack({
                           <span className="font-mono-tabular text-[#B6A385]">
                             #{slotIdx + 1}
                           </span>
+                          <ItemRarityBadge
+                            rarity={mod.rarity}
+                            size="2xs"
+                            variant="pip"
+                          />
                           <span>{mod.name}</span>
                         </span>
                       ))}

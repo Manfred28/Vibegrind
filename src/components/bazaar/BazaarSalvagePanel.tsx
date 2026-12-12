@@ -1,16 +1,18 @@
 import { Lock, Unlock } from 'lucide-react';
 import { useState } from 'react';
 import {
+  BulkSalvageFilter,
   getCubeSalvageValue,
   getModuleSalvageValue,
   getWeaponSalvageValue,
+  SalvageScope,
+  selectBulkSalvageItems,
 } from '../../game/bazaar';
 import { CUBE_TYPE_META } from '../../game/defenseCatalog';
 import {
   ModuleItem,
   PowerCubeItem,
   RARITY_META,
-  Rarity,
   WeaponItem,
 } from '../../game/types';
 import { BrassScripIcon } from '../BrassScripIcon';
@@ -19,10 +21,12 @@ import { formatModuleStatLines } from '../hangar/moduleFormatting';
 import { ModuleIcon } from '../hangar/ModuleIcon';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 
-export type SalvageScope = 'all' | 'weapon' | 'module' | 'cube';
+export type { SalvageScope };
 
 export interface BazaarSalvagePanelProps {
+  areaLevel: number;
   salvageableWeapons: WeaponItem[];
   cargo: ModuleItem[];
   cubeCargo: PowerCubeItem[];
@@ -34,12 +38,13 @@ export interface BazaarSalvagePanelProps {
   onToggleCubeLock?: (cubeId: string) => void;
   onBulkScrap: (
     scope: SalvageScope,
-    rarities: ReadonlyArray<Rarity>
+    filter: BulkSalvageFilter
   ) => { count: number; scrip: number };
   onSalvageSpeech: () => void;
 }
 
 export function BazaarSalvagePanel({
+  areaLevel,
   salvageableWeapons,
   cargo,
   cubeCargo,
@@ -54,46 +59,46 @@ export function BazaarSalvagePanel({
 }: BazaarSalvagePanelProps) {
   const [salvageScope, setSalvageScope] = useState<SalvageScope>('all');
 
+  const safeAreaLevel = Math.max(1, Math.floor(areaLevel));
+  const cutoff5 = safeAreaLevel - 5;
+  const cutoff10 = safeAreaLevel - 10;
+
   const totalSalvageable =
     salvageableWeapons.length + cargo.length + cubeCargo.length;
 
   const computeBulkPreview = (
-    scope: SalvageScope,
-    rarities: ReadonlyArray<Rarity>
+    filter: BulkSalvageFilter
   ): { count: number; scrip: number } => {
-    const rSet = new Set<Rarity>(rarities);
-    let count = 0;
-    let scrip = 0;
-    if (scope === 'all' || scope === 'weapon') {
-      for (const w of salvageableWeapons) {
-        if (!w.locked && rSet.has(w.rarity)) {
-          count += 1;
-          scrip += getWeaponSalvageValue(w);
-        }
-      }
-    }
-    if (scope === 'all' || scope === 'module') {
-      for (const m of cargo) {
-        if (!m.locked && rSet.has(m.rarity)) {
-          count += 1;
-          scrip += getModuleSalvageValue(m);
-        }
-      }
-    }
-    if (scope === 'all' || scope === 'cube') {
-      for (const c of cubeCargo) {
-        if (!c.locked && rSet.has(c.rarity)) {
-          count += 1;
-          scrip += getCubeSalvageValue(c);
-        }
-      }
-    }
-    return { count, scrip };
+    const sel = selectBulkSalvageItems({
+      scope: salvageScope,
+      filter,
+      weapons: salvageableWeapons,
+      modules: cargo,
+      cubes: cubeCargo,
+    });
+    return { count: sel.count, scrip: sel.scrip };
   };
 
-  const stdBulk = computeBulkPreview(salvageScope, ['standard']);
-  const brassBulk = computeBulkPreview(salvageScope, ['brass']);
-  const stdBrassBulk = computeBulkPreview(salvageScope, ['standard', 'brass']);
+  const stdBulk = computeBulkPreview({
+    mode: 'rarities',
+    rarities: ['standard'],
+  });
+  const brassBulk = computeBulkPreview({
+    mode: 'rarities',
+    rarities: ['brass'],
+  });
+  const stdBrassBulk = computeBulkPreview({
+    mode: 'rarities',
+    rarities: ['standard', 'brass'],
+  });
+  const below5Bulk = computeBulkPreview({
+    mode: 'max_ilvl',
+    maxItemLevel: cutoff5,
+  });
+  const below10Bulk = computeBulkPreview({
+    mode: 'max_ilvl',
+    maxItemLevel: cutoff10,
+  });
 
   const visibleWeapons =
     salvageScope === 'all' || salvageScope === 'weapon' ? salvageableWeapons : [];
@@ -104,14 +109,14 @@ export function BazaarSalvagePanel({
   const visibleCount =
     visibleWeapons.length + visibleModules.length + visibleCubes.length;
 
-  const handleBulkScrap = (rarities: ReadonlyArray<Rarity>) => {
-    const res = onBulkScrap(salvageScope, rarities);
+  const handleBulkScrap = (filter: BulkSalvageFilter) => {
+    const res = onBulkScrap(salvageScope, filter);
     if (res.count > 0) onSalvageSpeech();
   };
 
   return (
     <div className="space-y-4">
-      {/* Type-Scoped & Rarity-Based 1-Click Quick Salvage Controls */}
+      {/* Type-Scoped, Rarity-Based & iLvl-Based 1-Click Quick Salvage Controls */}
       <div className="rounded-lg bg-[#0E131D] border border-[#252E40] p-3 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#0A0E17] border border-[#222B3C]">
@@ -138,7 +143,7 @@ export function BazaarSalvagePanel({
             ))}
           </div>
           <span className="text-[11px] text-[#9AA5B8]">
-            Equipped, locked, Ace-Grade &amp; Sky Warden items stay safe from bulk salvage.
+            Equipped, locked &amp; Legendary items stay safe from bulk salvage.
           </span>
         </div>
 
@@ -146,7 +151,9 @@ export function BazaarSalvagePanel({
           <button
             type="button"
             disabled={stdBulk.count === 0}
-            onClick={() => handleBulkScrap(['standard'])}
+            onClick={() =>
+              handleBulkScrap({ mode: 'rarities', rarities: ['standard'] })
+            }
             className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#181F2D] hover:bg-[#232D42] disabled:opacity-40 disabled:cursor-not-allowed border border-[#3B4861] hover:border-[#F5B041]/75 text-xs font-semibold text-[#F4EFE6] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Salvage Standard ({stdBulk.count})</span>
@@ -160,7 +167,9 @@ export function BazaarSalvagePanel({
           <button
             type="button"
             disabled={brassBulk.count === 0}
-            onClick={() => handleBulkScrap(['brass'])}
+            onClick={() =>
+              handleBulkScrap({ mode: 'rarities', rarities: ['brass'] })
+            }
             className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1F1A11] hover:bg-[#2E2414] disabled:opacity-40 disabled:cursor-not-allowed border border-[#D4A048]/50 hover:border-[#FDE047] text-xs font-semibold text-amber-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Salvage Brass ({brassBulk.count})</span>
@@ -174,13 +183,75 @@ export function BazaarSalvagePanel({
           <button
             type="button"
             disabled={stdBrassBulk.count === 0}
-            onClick={() => handleBulkScrap(['standard', 'brass'])}
+            onClick={() =>
+              handleBulkScrap({
+                mode: 'rarities',
+                rarities: ['standard', 'brass'],
+              })
+            }
             className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#2A1F0E] hover:bg-[#3A2A12] disabled:opacity-40 disabled:cursor-not-allowed border border-[#F5B041]/60 hover:border-[#FDE047] text-xs font-semibold text-[#FDE047] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Salvage Standard + Brass ({stdBrassBulk.count})</span>
             {stdBrassBulk.scrip > 0 && (
               <span className="inline-flex items-center gap-1 font-mono-tabular">
                 <BrassScripIcon size={12} />+{stdBrassBulk.scrip.toLocaleString()}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Item-Level Quick Salvage relative to current Area Level (includes Ace-Grade & Sky Warden) */}
+        <div className="pt-2.5 border-t border-[#1F2737] flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-mono-tabular text-[#9AA5B8] mr-1">
+            By iLvl (Area Lv {safeAreaLevel}, all non-Legendary):
+          </span>
+
+          <button
+            type="button"
+            disabled={below5Bulk.count === 0}
+            title={
+              cutoff5 >= 1
+                ? `Salvage all unlocked non-Legendary spare gear at iLvl ${cutoff5} or lower (5+ below Area Lv ${safeAreaLevel})`
+                : `Available once Area Lv reaches 6+ (currently Lv ${safeAreaLevel})`
+            }
+            onClick={() =>
+              handleBulkScrap({ mode: 'max_ilvl', maxItemLevel: cutoff5 })
+            }
+            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#1C1624] hover:bg-[#291F36] disabled:opacity-40 disabled:cursor-not-allowed border border-purple-400/50 hover:border-purple-300 text-xs font-semibold text-purple-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>
+              {cutoff5 >= 1
+                ? `Sell ≤ iLvl ${cutoff5} (-5) (${below5Bulk.count})`
+                : 'Sell -5 iLvl (0)'}
+            </span>
+            {below5Bulk.scrip > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
+                <BrassScripIcon size={12} />+{below5Bulk.scrip.toLocaleString()}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={below10Bulk.count === 0}
+            title={
+              cutoff10 >= 1
+                ? `Salvage all unlocked non-Legendary spare gear at iLvl ${cutoff10} or lower (10+ below Area Lv ${safeAreaLevel})`
+                : `Available once Area Lv reaches 11+ (currently Lv ${safeAreaLevel})`
+            }
+            onClick={() =>
+              handleBulkScrap({ mode: 'max_ilvl', maxItemLevel: cutoff10 })
+            }
+            className="min-h-[36px] px-3 py-1.5 rounded-md bg-[#161E2B] hover:bg-[#202C40] disabled:opacity-40 disabled:cursor-not-allowed border border-sky-400/50 hover:border-sky-300 text-xs font-semibold text-sky-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>
+              {cutoff10 >= 1
+                ? `Sell ≤ iLvl ${cutoff10} (-10) (${below10Bulk.count})`
+                : 'Sell -10 iLvl (0)'}
+            </span>
+            {below10Bulk.scrip > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
+                <BrassScripIcon size={12} />+{below10Bulk.scrip.toLocaleString()}
               </span>
             )}
           </button>
@@ -224,7 +295,8 @@ export function BazaarSalvagePanel({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
                             <ItemLevelBadge level={wpn.itemLevel} size="xs" />
-                            <span>{wpn.totalSlots}s · {meta.label}</span>
+                            <ItemRarityBadge rarity={wpn.rarity} size="xs" />
+                            <span>{wpn.totalSlots}s</span>
                           </div>
                         </div>
                       </div>
@@ -311,6 +383,7 @@ export function BazaarSalvagePanel({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
                             <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                            <ItemRarityBadge rarity={mod.rarity} size="xs" />
                             <span>{formatted.coreLines.slice(0, 2).join(' · ')}</span>
                           </div>
                         </div>
@@ -398,10 +471,10 @@ export function BazaarSalvagePanel({
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-mono-tabular text-[#9AA5B8]">
                             <ItemLevelBadge level={cube.itemLevel} size="xs" />
+                            <ItemRarityBadge rarity={cube.rarity} size="xs" />
                             <span className={cubeMeta.textClass}>
                               +{cube.primaryValue} {cubeMeta.label}
                             </span>
-                            <span>· {rarityMeta.label}</span>
                           </div>
                         </div>
                       </div>

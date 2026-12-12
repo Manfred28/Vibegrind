@@ -16,11 +16,11 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 import {
   getWeaponMountStyle,
   HANGAR_ASSETS,
   MODULE_KIND_RING_STYLES,
-  WORKSHOP_RARITY_TEXT,
 } from './hangarAssets';
 import {
   DragOrdnancePayload,
@@ -362,11 +362,12 @@ export function OrdnanceChainBench({
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <WeaponIcon archetypeId={equippedWeapon.archetypeId} size={28} />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h3 className="font-display text-sm sm:text-base font-bold text-[#FAF2E2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                   {equippedWeapon.name}
                 </h3>
                 <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+                <ItemRarityBadge rarity={equippedWeapon.rarity} size="xs" />
                 {isInspectingPreview && (
                   <span className="text-[11px] font-mono-tabular font-semibold text-[#F5C563]">
                     Preview
@@ -553,7 +554,7 @@ export function OrdnanceChainBench({
                     }
                     aria-label={
                       slottedMod
-                        ? `Socket ${idx + 1}: ${slottedMod.name}${isLocked ? ' (Riveted)' : ''}${isSelected ? ' (Selected)' : ''}`
+                        ? `Socket ${idx + 1}: ${slottedMod.name} (${RARITY_META[slottedMod.rarity].label})${isLocked ? ' (Riveted)' : ''}${isSelected ? ' (Selected)' : ''}`
                         : `Socket ${idx + 1}: Empty${isSelected ? ' (Selected)' : ''}`
                     }
                     aria-pressed={isSelected}
@@ -719,6 +720,13 @@ export function OrdnanceChainBench({
                           >
                             {slottedMod.name}
                           </div>
+                          <div className="mt-0.5 flex justify-center">
+                            <ItemRarityBadge
+                              rarity={slottedMod.rarity}
+                              size="2xs"
+                              variant="short"
+                            />
+                          </div>
                           <div
                             className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
                               isValidTapTarget
@@ -872,7 +880,6 @@ export function OrdnanceChainBench({
           >
             {inspectedModule ? (
               (() => {
-                const inspectedMeta = RARITY_META[inspectedModule.rarity];
                 const fmt = formatModuleStatLines(inspectedModule);
                 const isInspectedLocked =
                   inspectedSlotIndex !== null &&
@@ -896,6 +903,7 @@ export function OrdnanceChainBench({
                         {inspectedModule.name}
                       </span>
                       <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
+                      <ItemRarityBadge rarity={inspectedModule.rarity} size="xs" />
                       {inspectedSlotIndex !== null && (
                         <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[10px] font-mono-tabular font-semibold text-[#F5C563]">
                           Socket #{inspectedSlotIndex + 1}
@@ -909,9 +917,6 @@ export function OrdnanceChainBench({
                       )}
                       <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
                         {KIND_LABELS[inspectedModule.kind]}
-                      </span>
-                      <span className={`text-[11px] ${WORKSHOP_RARITY_TEXT[inspectedModule.rarity]}`}>
-                        · {inspectedMeta.label}
                       </span>
                     </div>
 

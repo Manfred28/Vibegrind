@@ -17,6 +17,7 @@ import {
 import { ModuleIcon } from '../hangar/ModuleIcon';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
+import { ItemRarityBadge } from '../ItemRarityBadge';
 
 function getOfferSlotLabel(offer: BazaarOffer): string {
   if (offer.slotKind === 'weapon') return 'Weapon Chassis';
@@ -102,9 +103,7 @@ export function BazaarOfferCard({
               </h3>
               <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]">
                 <ItemLevelBadge level={itemLevel} size="xs" />
-                <span className={`font-medium ${rarityMeta.textClass}`}>
-                  {rarityMeta.label}
-                </span>
+                <ItemRarityBadge rarity={rarity} size="xs" />
                 <span aria-hidden="true" className="text-[#475569]">·</span>
                 <span
                   className={
