@@ -271,6 +271,19 @@ export function getMaxActiveBounties(mawBonuses?: CompiledMawBonuses): number {
   return mawBonuses ? mawBonuses.maxActiveBounties : MAX_ACTIVE_BOUNTIES;
 }
 
+export function getBountyMaxAttempts(mawBonuses?: CompiledMawBonuses): number {
+  return 1 + Math.max(0, mawBonuses?.extraBountyAttempts ?? 0);
+}
+
+export function getBountyAttemptsRemaining(
+  contract: Pick<BountyContract, 'failedAttempts'>,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  const maxAttempts = getBountyMaxAttempts(mawBonuses);
+  const failed = Math.max(0, Math.floor(contract.failedAttempts ?? 0));
+  return Math.max(1, maxAttempts - failed);
+}
+
 /**
  * Bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
@@ -693,6 +706,12 @@ export function sanitizeBountyContracts(
         c.source === 'bazaar_purchase' || c.source === 'dev'
           ? c.source
           : 'warrant_drop',
+      failedAttempts:
+        typeof c.failedAttempts === 'number' &&
+        Number.isFinite(c.failedAttempts) &&
+        c.failedAttempts > 0
+          ? Math.floor(c.failedAttempts)
+          : undefined,
     });
     if (out.length >= maxActiveBounties) break;
   }

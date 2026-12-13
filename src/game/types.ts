@@ -159,6 +159,8 @@ export interface BountyContract {
   bossRushKinds?: BountyBossKind[];
   createdAt: number;
   source: 'warrant_drop' | 'bazaar_purchase' | 'dev';
+  /** Number of failed/retreated sorties used on this contract (preserved when Maw retry upgrade grants extra tries). */
+  failedAttempts?: number;
 }
 
 export interface BountyRunScaling {
@@ -194,6 +196,11 @@ export interface BountyHudInfo {
   escrowScrip: number;
   scaledLevel: number;
   scaledAttackLevel?: number;
+  rivalActive?: boolean;
+  rivalTimeRemainingSec?: number;
+  rivalStolenCount?: number;
+  attemptNumber?: number;
+  maxAttempts?: number;
 }
 
 export interface BountyOutcomeSummary {
@@ -205,6 +212,8 @@ export interface BountyOutcomeSummary {
   heistDoubled?: boolean;
   scaledLevel: number;
   cleared: boolean;
+  contractPreserved?: boolean;
+  attemptsRemaining?: number;
   escrowItems: RunDropSummary[];
   escrowOrbs: CraftOrbId[];
   escrowScrip: number;
@@ -806,6 +815,7 @@ export type MawUpgradeId =
   | 'warrant_cartography'
   | 'wardens_eye'
   | 'bounty_blueprint_dispatch'
+  | 'bounty_second_wind'
   | 'bounty_escalation'
   | 'drop_winch'
   | 'abyssal_harvester'
@@ -849,6 +859,7 @@ export interface CompiledMawBonuses {
   wardenLuckAdd: number;
   orbLuckMult: number;
   bountySpecializedChassisUnlocked: boolean;
+  extraBountyAttempts: number;
   bountyEscalationRank: number;
   bountyIlvlBonus: number;
   bountyRarityLuckAdd: number;

@@ -838,7 +838,13 @@ export function emitCastNode(
         if ((hitVertical || hitHorizontal) && seg < maxBounces) {
           if (hitVertical) dx = -dx;
           if (hitHorizontal) dy = -dy;
-          spawnExplosionParticles(world, curX, curY, '#FEF08A', 4);
+          const bounceSparks = Math.max(
+            0,
+            Math.round(4 * Math.pow(world.playerProjectileOpacity, 1.5))
+          );
+          if (bounceSparks > 0) {
+            spawnExplosionParticles(world, curX, curY, '#FEF08A', bounceSparks);
+          }
           if (node.triggers.length > 0 && bounceTriggersEmitted < 2) {
             for (const trig of node.triggers) {
               if (trig.event !== 'onBounce') continue;
@@ -947,7 +953,11 @@ export function emitCastNode(
 
           dealEnemyDamage(world, e, hitDmg, 'beam', node.depth, 'direct', true, armorBonusMult);
           e.hitFlash = isCrit ? 0.11 : 0.08;
-          spawnExplosionParticles(world, e.x, e.y, isCrit ? '#FEF08A' : '#FDE68A', isCrit ? 7 : 4);
+          const beamHitSparks = Math.max(
+            1,
+            Math.round((isCrit ? 7 : 4) * Math.pow(world.playerProjectileOpacity, 1.4))
+          );
+          spawnExplosionParticles(world, e.x, e.y, isCrit ? '#FEF08A' : '#FDE68A', beamHitSparks);
 
           if (node.fractureDuration > 0 && node.fractureBonusMult > 0 && e.hp > 0) {
             e.fractureTimer = Math.max(e.fractureTimer ?? 0, node.fractureDuration);

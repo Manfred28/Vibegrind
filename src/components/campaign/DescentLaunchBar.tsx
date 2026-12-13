@@ -32,6 +32,7 @@ export interface DescentLaunchBarProps {
   selectedUnlocked: boolean;
   selectedCleared: boolean;
   activeBounty?: BountyContract | null;
+  maxBountyAttempts?: number;
   lightProgress?: EternalLightProgressState;
   equippedWeapon: WeaponItem;
   castPlan: CastPlan;
@@ -47,6 +48,7 @@ export function DescentLaunchBar({
   selectedUnlocked,
   selectedCleared,
   activeBounty = null,
+  maxBountyAttempts = 1,
   lightProgress,
   equippedWeapon,
   castPlan,
@@ -167,7 +169,18 @@ export function DescentLaunchBar({
               · ISSUED BY: {bountyMeta.issuer}
             </span>
             <span className="text-rose-200/85 font-medium">
-              · Locked Loadout · Escrow Loot · One Attempt
+              · Locked Loadout · Escrow Loot ·{' '}
+              {(() => {
+                const maxTries = Math.max(1, maxBountyAttempts);
+                const triesLeft = Math.max(
+                  1,
+                  maxTries - Math.max(0, activeBounty.failedAttempts ?? 0)
+                );
+                if (maxTries <= 1) return 'One Attempt';
+                return triesLeft === maxTries
+                  ? `${maxTries} Attempts`
+                  : `Final Attempt (${triesLeft}/${maxTries} left)`;
+              })()}
             </span>
             {devHoverInfo && activeBounty.companionBossKind && (
               <span className="font-mono-tabular text-[11px] text-sky-300">

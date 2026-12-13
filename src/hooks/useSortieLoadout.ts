@@ -46,6 +46,7 @@ import { compileDefenseProfile } from '../game/defenseCompiler';
 import type { CollectedLootPayload } from '../game/engine';
 import {
   createBountyContract,
+  getBountyMaxAttempts,
   getMaxActiveBounties,
 } from '../game/bounties';
 import {
@@ -1670,6 +1671,28 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
+  const recordBountyFailedAttempt = useCallback(
+    (contractId: string): { preserved: boolean; attemptsRemaining: number } => {
+      const maxAttempts = getBountyMaxAttempts(compiledMawBonuses);
+      const target = activeBounties.find((b) => b.id === contractId);
+      const nextFailed = Math.max(0, Math.floor(target?.failedAttempts ?? 0)) + 1;
+      const preserved = Boolean(target) && nextFailed < maxAttempts;
+      const attemptsRemaining = preserved ? Math.max(0, maxAttempts - nextFailed) : 0;
+
+      setActiveBounties((prev) => {
+        if (!preserved) {
+          return prev.filter((b) => b.id !== contractId);
+        }
+        return prev.map((b) =>
+          b.id === contractId ? { ...b, failedAttempts: nextFailed } : b
+        );
+      });
+      setHasSavedCampaign(true);
+      return { preserved, attemptsRemaining };
+    },
+    [activeBounties, compiledMawBonuses]
+  );
+
   const addCraftOrb = useCallback((orbId: CraftOrbId, count = 1) => {
     const safe = Math.max(1, Math.floor(count));
     setCraftOrbs((prev) => ({
@@ -2000,6 +2023,7 @@ export function useSortieLoadout() {
     stampNewBounty,
     grantFreeStarterBounty,
     consumeBountyContract,
+    recordBountyFailedAttempt,
     addCraftOrb,
     grantTestCraftOrbs,
     grantExperimentalOrdnanceKit,

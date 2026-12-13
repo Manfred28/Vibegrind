@@ -744,17 +744,101 @@ export function renderEnemies(
       ctx.stroke();
       ctx.restore();
     } else if (e.isBountyRival) {
+      // Live dotted golden theft-tether to the Escrow crate the Rival is diving to snatch
+      if (e.rivalChasingLootId !== undefined) {
+        const lootTarget = world.lootDrops.find((d) => d.id === e.rivalChasingLootId);
+        if (lootTarget) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+          ctx.lineWidth = 2.0;
+          ctx.setLineDash([7, 5]);
+          ctx.lineDashOffset = -world.totalTime * 54;
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(lootTarget.x, lootTarget.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(
+            lootTarget.x,
+            lootTarget.y,
+            16 + Math.sin(world.totalTime * 12) * 3,
+            0,
+            Math.PI * 2
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Unmistakable counter-rotating crimson & gilded mercenary target reticle
+      const rivalPulse = 0.5 + 0.5 * Math.sin(world.totalTime * 9.5);
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.rotate(world.totalTime * 2.2);
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([7, 5]);
+      const auraGrad = ctx.createRadialGradient(0, 0, e.radius * 0.4, 0, 0, e.radius + 26);
+      auraGrad.addColorStop(0, `rgba(251, 191, 36, ${(0.24 + rivalPulse * 0.14).toFixed(2)})`);
+      auraGrad.addColorStop(0.65, 'rgba(244, 63, 94, 0.14)');
+      auraGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+      ctx.fillStyle = auraGrad;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius + 14, 0, Math.PI * 2);
+      ctx.arc(0, 0, e.radius + 26, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(world.totalTime * 2.1);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 15, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(-world.totalTime * 3.8);
+      ctx.strokeStyle = '#F43F5E';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 22 + rivalPulse * 2.5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // 4 crisp golden crosshair brackets
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.lineWidth = 2.0;
+      const tickIn = e.radius + 12;
+      const tickOut = e.radius + 25;
+      ctx.beginPath();
+      for (let k = 0; k < 4; k += 1) {
+        const a = (k / 4) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * tickIn, Math.sin(a) * tickIn);
+        ctx.lineTo(Math.cos(a) * tickOut, Math.sin(a) * tickOut);
+      }
+      ctx.stroke();
       ctx.restore();
+
+      // Edge-clamped arrival/flank alert chevron while near or outside arena border
+      const ab = world.arenaBounds;
+      if (e.x < ab.minX + 36 || e.x > ab.maxX - 36) {
+        const isLeft = e.x < (ab.minX + ab.maxX) * 0.5;
+        const cx = isLeft ? ab.minX + 26 : ab.maxX - 26;
+        const cy = Math.max(ab.minY + 60, Math.min(ab.maxY - 60, e.y));
+        const dir = isLeft ? 1 : -1;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = rivalPulse > 0.5 ? '#FDE047' : '#F43F5E';
+        ctx.strokeStyle = '#0B111E';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(dir * 14, 0);
+        ctx.lineTo(-dir * 8, -10);
+        ctx.lineTo(-dir * 4, 0);
+        ctx.lineTo(-dir * 8, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
     } else if (e.isMiniboss && !handler.isBoss) {
       ctx.save();
       ctx.translate(e.x, e.y);
@@ -1174,16 +1258,40 @@ export function renderEnemies(
     // Compact Armor + HP bars & Enemy Level readout (Act Bosses & Minibosses use the top HUD Boss bar)
     if (!handler.isBoss && !e.isMiniboss) {
       const isTreasure = e.kind === 'treasure_cat';
+      const isRival = Boolean(e.isBountyRival);
       const hasIntactArmor = e.maxArmor > 0 && e.armor > 0;
-      const bw = isTreasure ? 76 : Math.max(40, e.radius * 1.9);
+      const bw = isRival ? 90 : isTreasure ? 76 : Math.max(40, e.radius * 1.9);
       const bx = e.x - bw * 0.5;
-      const by = e.y - e.radius - (isTreasure ? 32 : 26);
-      const showHpBar = isTreasure || e.hp < e.maxHp || hasIntactArmor || e.armorBrokenTimer > 0;
+      const by = e.y - e.radius - (isRival ? 36 : isTreasure ? 32 : 26);
+      const showHpBar =
+        isRival || isTreasure || e.hp < e.maxHp || hasIntactArmor || e.armorBrokenTimer > 0;
       if (showHpBar) {
-        ctx.fillStyle = 'rgba(11, 17, 30, 0.86)';
-        ctx.fillRect(bx, by, bw, isTreasure ? 5.5 : 4.5);
-        ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
-        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), isTreasure ? 5.5 : 4.5);
+        const barH = isRival ? 6.5 : isTreasure ? 5.5 : 4.5;
+        ctx.fillStyle = 'rgba(11, 17, 30, 0.9)';
+        ctx.fillRect(bx, by, bw, barH);
+        if (isRival) {
+          const rivalGrad = ctx.createLinearGradient(bx, by, bx + bw, by);
+          rivalGrad.addColorStop(0, '#F43F5E');
+          rivalGrad.addColorStop(0.55, '#F59E0B');
+          rivalGrad.addColorStop(1, '#FDE047');
+          ctx.fillStyle = rivalGrad;
+        } else {
+          ctx.fillStyle = isTreasure ? '#FDE047' : e.isElite ? '#F59E0B' : '#FB3640';
+        }
+        ctx.fillRect(bx, by, bw * Math.max(0, e.hp / e.maxHp), barH);
+        if (isRival) {
+          ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(bx, by, bw, barH);
+          // Sleek escape countdown bar seated right below Rival HP bar
+          const maxEsc = Math.max(1, e.rivalMaxEscapeTimer ?? 15);
+          const escFrac = Math.max(0, Math.min(1, (e.rivalEscapeTimer ?? 0) / maxEsc));
+          const timerY = by + barH + 2;
+          ctx.fillStyle = 'rgba(11, 17, 30, 0.85)';
+          ctx.fillRect(bx, timerY, bw, 3.2);
+          ctx.fillStyle = escFrac < 0.25 ? '#FB7185' : '#38BDF8';
+          ctx.fillRect(bx, timerY, bw * escFrac, 3.2);
+        }
       }
       // Riveted steel-silver Armor Shell bar seated directly above HP bar
       if (hasIntactArmor) {
@@ -1202,30 +1310,55 @@ export function renderEnemies(
         ctx.fillRect(bx + bw * 0.33, armorY, 1, 3.8);
         ctx.fillRect(bx + bw * 0.66, armorY, 1, 3.8);
       }
-      if (isTreasure || e.isElite || e.isTier2 || e.hp < e.maxHp || hasIntactArmor || e.armorBrokenTimer > 0) {
-        ctx.font = '600 10px "JetBrains Mono", monospace';
+      if (
+        isRival ||
+        isTreasure ||
+        e.isElite ||
+        e.isTier2 ||
+        e.hp < e.maxHp ||
+        hasIntactArmor ||
+        e.armorBrokenTimer > 0
+      ) {
+        ctx.font = isRival
+          ? '700 11px "JetBrains Mono", monospace'
+          : '600 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
-        ctx.fillStyle = isTreasure
-          ? '#FDE047'
-          : e.armorBrokenTimer > 0
+        const labelY = hasIntactArmor ? by - 9 : by - 5;
+        if (isRival) {
+          const remSec = Math.max(0, e.rivalEscapeTimer ?? 0).toFixed(1);
+          const stolen = world.activeBounty?.rivalStolenCount ?? 0;
+          const rivalTag =
+            (e.rivalEscapeTimer ?? 0) <= 0
+              ? 'RIVAL FLEEING!'
+              : stolen > 0
+                ? `RIVAL HUNTER · ${remSec}s · ×${stolen}`
+                : `RIVAL HUNTER · ${remSec}s`;
+          ctx.fillStyle = 'rgba(11, 17, 30, 0.9)';
+          ctx.fillText(rivalTag, e.x + 1, labelY + 1);
+          ctx.fillStyle = '#FDE047';
+          ctx.fillText(rivalTag, e.x, labelY);
+        } else {
+          ctx.fillStyle = isTreasure
             ? '#FDE047'
-            : e.isElite
-              ? '#F5B041'
-              : e.isTier2
-                ? '#E9D5FF'
-                : 'rgba(226, 232, 240, 0.85)';
-        const tierPrefix = e.isTier2 ? 'VOID ' : '';
-        const brokenSuffix = e.armorBrokenTimer > 0 ? ' · BROKEN' : '';
-        const labelY = hasIntactArmor ? by - 9 : by - 4;
-        ctx.fillText(
-          isTreasure
-            ? `TREASURE Lv ${e.level}`
-            : e.isElite
-              ? `${tierPrefix}ELITE Lv ${e.level}${brokenSuffix}`
-              : `${tierPrefix}Lv ${e.level}${brokenSuffix}`,
-          e.x,
-          labelY
-        );
+            : e.armorBrokenTimer > 0
+              ? '#FDE047'
+              : e.isElite
+                ? '#F5B041'
+                : e.isTier2
+                  ? '#E9D5FF'
+                  : 'rgba(226, 232, 240, 0.85)';
+          const tierPrefix = e.isTier2 ? 'VOID ' : '';
+          const brokenSuffix = e.armorBrokenTimer > 0 ? ' · BROKEN' : '';
+          ctx.fillText(
+            isTreasure
+              ? `TREASURE Lv ${e.level}`
+              : e.isElite
+                ? `${tierPrefix}ELITE Lv ${e.level}${brokenSuffix}`
+                : `${tierPrefix}Lv ${e.level}${brokenSuffix}`,
+            e.x,
+            labelY
+          );
+        }
       }
     }
   }

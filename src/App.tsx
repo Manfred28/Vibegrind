@@ -261,6 +261,7 @@ export default function App() {
     getBuildTierForFrontier,
     stampNewBounty: loadout.stampNewBounty,
     consumeBountyContract: loadout.consumeBountyContract,
+    recordBountyFailedAttempt: loadout.recordBountyFailedAttempt,
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
     markFreeBountyGranted: loadout.markFreeBountyGranted,
@@ -1191,6 +1192,15 @@ export default function App() {
           showBulletVisibilityTip={showBulletVisibilityTip}
           onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
           isBountyRun={Boolean(run.hud.bountyInfo)}
+          bountyRetriesAfterRetreat={
+            run.hud.bountyInfo
+              ? Math.max(
+                  0,
+                  (run.hud.bountyInfo.maxAttempts ?? 1) -
+                    (run.hud.bountyInfo.attemptNumber ?? 1)
+                )
+              : 0
+          }
           isSandboxRun={run.isSandboxRun}
           onSandboxJumpPhase={run.jumpSandboxBossPhase}
           onSandboxRestart={run.restartSandboxBoss}

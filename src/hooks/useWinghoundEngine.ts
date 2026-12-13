@@ -33,6 +33,7 @@ import {
   getBossIntroChatter,
   getBossPhaseChatter,
   getBossSpecialAttackChatter,
+  getBountyRivalChatter,
   getDoubleBossIntroChatter,
   getEndlessDarkIntroChatter,
   getEternalLightIntroChatter,
@@ -153,6 +154,10 @@ export interface UseWinghoundEngineParams {
     allowReplaceWhenForced?: boolean;
   }) => BountyContract | null;
   consumeBountyContract: (contractId: string) => void;
+  recordBountyFailedAttempt: (contractId: string) => {
+    preserved: boolean;
+    attemptsRemaining: number;
+  };
   commitBountyEscrow: (
     items: CollectedLootPayload[],
     orbs: CraftOrbId[],
@@ -236,6 +241,7 @@ export function useWinghoundEngine({
   getBuildTierForFrontier,
   stampNewBounty,
   consumeBountyContract,
+  recordBountyFailedAttempt,
   commitBountyEscrow,
   markFirstBountyOrbAwarded,
   markFreeBountyGranted,
@@ -340,6 +346,8 @@ export function useWinghoundEngine({
   stampNewBountyRef.current = stampNewBounty;
   const consumeBountyContractRef = useRef(consumeBountyContract);
   consumeBountyContractRef.current = consumeBountyContract;
+  const recordBountyFailedAttemptRef = useRef(recordBountyFailedAttempt);
+  recordBountyFailedAttemptRef.current = recordBountyFailedAttempt;
   const commitBountyEscrowRef = useRef(commitBountyEscrow);
   commitBountyEscrowRef.current = commitBountyEscrow;
   const markFirstBountyOrbAwardedRef = useRef(markFirstBountyOrbAwarded);
@@ -655,14 +663,16 @@ export function useWinghoundEngine({
         clearChatterRef.current();
         setBazaarSession(null);
 
-        // Active Bounty defeat: consume contract (one-attempt) & forfeit Escrow!
+        // Active Bounty defeat: consume one attempt (preserving contract if Deep Maw retry remains) & forfeit Escrow!
         const bountyRun = sandbox ? null : activeBountyRunRef.current;
         let finalStats = stats;
         if (bountyRun) {
-          consumeBountyContractRef.current(bountyRun.contract.id);
+          const retryResult = recordBountyFailedAttemptRef.current(bountyRun.contract.id);
           const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
           const outcome: BountyOutcomeSummary = {
             cleared: false,
+            contractPreserved: retryResult.preserved || undefined,
+            attemptsRemaining: retryResult.preserved ? retryResult.attemptsRemaining : undefined,
             variant: bountyRun.contract.variant,
             mutatorId: bountyRun.contract.mutatorId,
             mutatorName: mutMeta.name,
@@ -849,6 +859,11 @@ export function useWinghoundEngine({
       },
       onBaronEscaped: () => {
         const res = getBaronFlightChatter('escaped', seenChatterIdsRef.current);
+        enqueueChatterRef.current(res.transmission);
+      },
+      onBountyRivalEvent: ({ event, stolenCount }) => {
+        const res = getBountyRivalChatter(event, stolenCount, seenChatterIdsRef.current);
+        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
         enqueueChatterRef.current(res.transmission);
       },
       onBaronDefeated: ({ actNumber, stageIndex, areaLevel, scripPurse }) => {
@@ -1326,9 +1341,9 @@ export function useWinghoundEngine({
         })
       );
     }
-    // Retreating from an active Bounty consumes the contract (one attempt) and forfeits Escrow
+    // Retreating from an active Bounty spends one attempt (preserving contract if a retry remains) and forfeits Escrow
     if (!sandbox && activeBountyRunRef.current) {
-      consumeBountyContractRef.current(activeBountyRunRef.current.contract.id);
+      recordBountyFailedAttemptRef.current(activeBountyRunRef.current.contract.id);
       activeBountyRunRef.current = null;
       setSortieMode('open_bench');
     }

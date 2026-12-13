@@ -513,7 +513,9 @@ export function CampaignMap({
                     ? `Act ${stage.actNumber} Cleared · Act ${unlockedAct} Unlocked!`
                     : `${stage.isEndlessDark ? 'Depth' : 'Stage'} ${stage.code} Cleared`
             : bountyOutcome && bountyMeta
-              ? `${bountyMeta.title} Failed · Escrow Forfeited`
+              ? bountyOutcome.contractPreserved
+                ? `${bountyMeta.title} Failed · ${bountyOutcome.attemptsRemaining ?? 1} Retry Left (Escrow Forfeited)`
+                : `${bountyMeta.title} Failed · Escrow Forfeited`
               : `Biplane Downed on ${stage.code} · Wave ${stats.waveReached}/${stage.totalWaves}`;
 
           return (
@@ -523,7 +525,9 @@ export function CampaignMap({
                   ? bountyOutcome
                     ? 'bg-[#161124] border-purple-400/55'
                     : 'bg-[#0F1B1A] border-emerald-400/50'
-                  : 'bg-[#1D1116] border-rose-500/50'
+                  : bountyOutcome?.contractPreserved
+                    ? 'bg-[#1D1510] border-amber-400/60'
+                    : 'bg-[#1D1116] border-rose-500/50'
               }`}
             >
               <div className="min-w-0 flex-1 space-y-1">
@@ -721,7 +725,10 @@ export function CampaignMap({
                 </span>
               </div>
               <span className="text-[11px] font-mono-tabular text-amber-200/90">
-                2–4 Gear + 0–2 Bonus Craft Orbs · 1 Attempt · Keep Loot on Clear
+                {(() => {
+                  const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
+                  return `2–4 Gear + 0–2 Bonus Craft Orbs · ${maxTries} Attempt${maxTries === 1 ? '' : 's'} · Keep Loot on Clear`;
+                })()}
               </span>
             </div>
 
@@ -731,6 +738,8 @@ export function CampaignMap({
                 const variantMeta = BOUNTY_VARIANT_LABELS[bounty.variant];
                 const mutatorMeta = BOUNTY_MUTATORS[bounty.mutatorId];
                 const isSelectedBounty = selectedStage.id === bounty.stageId;
+                const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
+                const triesLeft = Math.max(1, maxTries - Math.max(0, bounty.failedAttempts ?? 0));
                 return (
                   <button
                     key={bounty.id}
@@ -767,6 +776,17 @@ export function CampaignMap({
                             }}
                           >
                             {variantMeta.badge}
+                          </span>
+                        )}
+                        {maxTries > 1 && (
+                          <span
+                            className={`font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ${
+                              triesLeft <= 1
+                                ? 'bg-amber-950/80 border-amber-400/65 text-amber-200'
+                                : 'bg-teal-950/80 border-teal-400/55 text-teal-200'
+                            }`}
+                          >
+                            {triesLeft}/{maxTries} Tries
                           </span>
                         )}
                         <span aria-hidden="true" className="text-[#64748B]">·</span>

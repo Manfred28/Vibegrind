@@ -5,8 +5,11 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
   computeBountyScaling,
+  getBountyAttemptsRemaining,
+  getBountyMaxAttempts,
   isIncompatibleMutatorPair,
   pickCompatibleSecondaryMutator,
+  sanitizeBountyContracts,
 } from '../bounties';
 import { resolveBountyClearSpoils } from '../bountyRewards';
 import { getStageConfig } from '../campaign';
@@ -25,7 +28,13 @@ import {
   SUNKEN_APEX_BOSS_POOL,
   SUNKEN_APEX_SPECS,
 } from '../mawDeepEvents';
-import { compileMawUpgrades, createInitialMawProgress } from '../mawUpgrades';
+import {
+  applyMawUpgradePurchase,
+  compileMawUpgrades,
+  createInitialMawProgress,
+  validateMawUpgradePurchase,
+} from '../mawUpgrades';
+import { getBountyRivalChatter } from '../radioChatter';
 import type { BountyMutatorId } from '../types';
 
 function makeBountyWorld(mutatorId: BountyMutatorId) {
@@ -244,5 +253,61 @@ describe('Endgame Bounty expansion', () => {
     });
     expect(heistDoubled.cacheGear.length).toBeGreaterThanOrEqual(4);
     expect(heistDoubled.cacheOrbs.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('unlocks Duplicate Wax Seal at Maw M-15 for +1 Bounty attempt and preserves failedAttempts across save sanitization', () => {
+    const baseMaw = createInitialMawProgress();
+    expect(compileMawUpgrades(baseMaw).extraBountyAttempts).toBe(0);
+    expect(getBountyMaxAttempts(compileMawUpgrades(baseMaw))).toBe(1);
+
+    // Locked before M-15
+    const locked = validateMawUpgradePurchase(
+      { ...baseMaw, bestClearedDepth: 10, abyssalShards: 5000 },
+      'bounty_second_wind'
+    );
+    expect(locked.canBuy).toBe(false);
+    expect(locked.requiredDepth).toBe(15);
+
+    // Purchasable at M-15 with 1400 Shards
+    const readyMaw = { ...baseMaw, bestClearedDepth: 15, abyssalShards: 2000 };
+    const purchased = applyMawUpgradePurchase(readyMaw, 'bounty_second_wind');
+    const bonuses = compileMawUpgrades(purchased);
+    expect(bonuses.extraBountyAttempts).toBe(1);
+    expect(getBountyMaxAttempts(bonuses)).toBe(2);
+    expect(getBountyAttemptsRemaining({ failedAttempts: 0 }, bonuses)).toBe(2);
+    expect(getBountyAttemptsRemaining({ failedAttempts: 1 }, bonuses)).toBe(1);
+
+    const sanitized = sanitizeBountyContracts([
+      {
+        id: 'b_retry',
+        stageId: 'act1-4',
+        variant: 'double_boss',
+        mutatorId: 'bounty_rival',
+        createdAt: 100,
+        source: 'warrant_drop',
+        failedAttempts: 1,
+      },
+    ]);
+    expect(sanitized.length).toBe(1);
+    expect(sanitized[0].failedAttempts).toBe(1);
+  });
+
+  it('produces first-sighting, repeat, snatched, defeated, and escaped radio chatter for Bounty Rival', () => {
+    const first = getBountyRivalChatter('arrival', 0, []);
+    expect(first.markSeenId).toBe('bounty_rival_first_sighting');
+    expect(first.transmission.lines.length).toBe(2);
+
+    const repeat = getBountyRivalChatter('arrival', 0, ['bounty_rival_first_sighting']);
+    expect(repeat.markSeenId).toBeUndefined();
+    expect(repeat.transmission.lines.length).toBe(1);
+
+    const snatched = getBountyRivalChatter('snatched', 1, ['bounty_rival_first_sighting']);
+    expect(snatched.transmission.lines[0].text.length).toBeGreaterThan(10);
+
+    const defeatedWithStolen = getBountyRivalChatter('defeated', 2, ['bounty_rival_first_sighting']);
+    expect(defeatedWithStolen.transmission.lines[0].text).toContain('2 stolen crates');
+
+    const escapedWithStolen = getBountyRivalChatter('escaped', 1, ['bounty_rival_first_sighting']);
+    expect(escapedWithStolen.transmission.lines[0].text).toContain('1 of our crate');
   });
 });

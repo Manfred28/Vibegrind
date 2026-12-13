@@ -1565,6 +1565,142 @@ export function getDoubleBossIntroChatter(): RadioTransmission {
   };
 }
 
+const BOUNTY_RIVAL_LINES = {
+  arrivalFirst: [
+    {
+      speaker: 'barnaby' as const,
+      mood: 'alert' as const,
+      text: "Claim-jumper on the flank! That mercenary ace is diving straight for our Escrow crates—clip his wings before he bolts!",
+      durationSec: 4.8,
+    },
+    {
+      speaker: 'gilded_baron' as const,
+      text: "Heh, freelance syndicate poacher. Shoot him down before he clears the clouds and you'll double your haul, hound.",
+      durationSec: 4.4,
+    },
+  ],
+  arrivalRepeat: [
+    {
+      speaker: 'barnaby' as const,
+      mood: 'alert' as const,
+      text: 'Rival bounty hunter diving in! Keep him off our Escrow crates—drop him for double spoils!',
+      durationSec: 4.2,
+    },
+    {
+      speaker: 'barnaby' as const,
+      mood: 'fierce' as const,
+      text: 'Mercenary poacher on radar! Intercept him before he scoops the deck and runs!',
+      durationSec: 4.2,
+    },
+  ],
+  snatched: [
+    {
+      speaker: 'barnaby' as const,
+      mood: 'fierce' as const,
+      text: 'Hey! He just hooked one of our crates! Light him up before he jumps clear!',
+      durationSec: 3.8,
+    },
+    {
+      speaker: 'barnaby' as const,
+      mood: 'alert' as const,
+      text: "He's dragging off our Escrow loot! Focus fire on the rival!",
+      durationSec: 3.8,
+    },
+  ],
+  defeated: [
+    {
+      speaker: 'barnaby' as const,
+      mood: 'proud' as const,
+      text: 'Claim-jumper splashed! Double spoils and a Craft Orb spilling out of his hold!',
+      durationSec: 4.2,
+    },
+    {
+      speaker: 'barnaby' as const,
+      mood: 'proud' as const,
+      text: "That's what you get for poaching a Winghound warrant. Grab those double crates!",
+      durationSec: 4.2,
+    },
+  ],
+  escaped: [
+    {
+      speaker: 'barnaby' as const,
+      mood: 'alert' as const,
+      text: 'Tch—the rival burned out of airspace before we could ground him.',
+      durationSec: 3.8,
+    },
+  ],
+};
+
+export function getBountyRivalChatter(
+  event: 'arrival' | 'snatched' | 'defeated' | 'escaped',
+  stolenCount: number,
+  seenChatterIds: ReadonlyArray<string>
+): { transmission: RadioTransmission; markSeenId?: string } {
+  if (event === 'arrival') {
+    const storyId = 'bounty_rival_first_sighting';
+    if (!seenChatterIds.includes(storyId)) {
+      return {
+        transmission: {
+          id: `${storyId}_first`,
+          priority: 'event',
+          lines: BOUNTY_RIVAL_LINES.arrivalFirst,
+        },
+        markSeenId: storyId,
+      };
+    }
+    return {
+      transmission: {
+        id: `bounty_rival_arrival_${Date.now()}`,
+        priority: 'event',
+        lines: [pickRandom(BOUNTY_RIVAL_LINES.arrivalRepeat)],
+      },
+    };
+  }
+  if (event === 'snatched') {
+    return {
+      transmission: {
+        id: `bounty_rival_snatched_${Date.now()}`,
+        priority: 'event',
+        lines: [pickRandom(BOUNTY_RIVAL_LINES.snatched)],
+      },
+    };
+  }
+  if (event === 'defeated') {
+    return {
+      transmission: {
+        id: `bounty_rival_defeated_${Date.now()}`,
+        priority: 'event',
+        lines: [
+          stolenCount > 0
+            ? {
+                speaker: 'barnaby',
+                mood: 'proud',
+                text: `Rival down! Recovered all ${stolenCount} stolen crate${stolenCount === 1 ? '' : 's'} plus double spoils!`,
+                durationSec: 4.2,
+              }
+            : pickRandom(BOUNTY_RIVAL_LINES.defeated),
+        ],
+      },
+    };
+  }
+  return {
+    transmission: {
+      id: `bounty_rival_escaped_${Date.now()}`,
+      priority: 'event',
+      lines: [
+        stolenCount > 0
+          ? {
+              speaker: 'barnaby',
+              mood: 'alert',
+              text: `Rival slipped the net with ${stolenCount} of our crate${stolenCount === 1 ? '' : 's'}! Next time he won't be so lucky.`,
+              durationSec: 4.2,
+            }
+          : pickRandom(BOUNTY_RIVAL_LINES.escaped),
+      ],
+    },
+  };
+}
+
 // ==================== THE FINAL MAW & ETERNAL LIGHT BREACH CHATTER ====================
 
 export function getMawIntroChatter(

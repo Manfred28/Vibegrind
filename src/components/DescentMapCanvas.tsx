@@ -2095,6 +2095,7 @@ export function DescentMapCanvas({
           selectedUnlocked={selectedUnlocked}
           selectedCleared={selectedCleared}
           activeBounty={selectedBounty}
+          maxBountyAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
           equippedWeapon={equippedWeapon}
           castPlan={castPlan}
           defenseProfile={defenseProfile}

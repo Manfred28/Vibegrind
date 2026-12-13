@@ -531,6 +531,8 @@ export class WinghoundEngine {
           stalkerSpawnedOnWave: false,
           rivalSpawnedThisStage: false,
           rivalStolenCount: 0,
+          rivalSnatchChatterSent: false,
+          maxAttempts: 1 + Math.max(0, options.mawBonuses?.extraBountyAttempts ?? 0),
         }
       : null;
     if (w.activeBounty?.contract.variant === 'boss_rush') {
@@ -1762,10 +1764,10 @@ export class WinghoundEngine {
     const mawTauntHpMult = w.isFinalMawRun
       ? MAW_TAUNT_TIERS[w.mawTauntTier].enemyHpMult
       : 1;
-    // Double Boss Bounties scale each boss to 62% HP so dual encounters stay crisp and fair across all tiers
+    // Double Boss Bounties scale each boss to 56% HP (~10% below 62%) so dual encounters stay crisp and fair across all tiers
     const hp =
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
-        ? Math.max(1, Math.round(baseHp * 0.62))
+        ? Math.max(1, Math.round(baseHp * 0.56))
         : Math.max(1, Math.round(baseHp * mawTauntHpMult));
     const isArmoredBounty = hasActiveBountyMutator(w, 'armored_fleet');
     const isAct3IntroRegular =
@@ -2405,22 +2407,25 @@ export class WinghoundEngine {
       }
     }
 
-    // 4. Bounty Hunter Rival: dives in mid-sortie when floor drops appear to snatch Escrow crates
+    // 4. Bounty Hunter Rival: dives in mid-sortie with Gilded Baron-grade hull & Entry Ward to snatch Escrow crates
     if (
       hasActiveBountyMutator(w, 'bounty_rival') &&
       !bounty.rivalSpawnedThisStage &&
       w.enemies.length > 0 &&
-      (w.lootDrops.length > 0 || w.wave >= 2)
+      ((w.lootDrops.length > 0 && w.stageCombatElapsedSec >= 2.8) ||
+        (w.wave >= 2 && w.stageCombatElapsedSec >= 4.2))
     ) {
       bounty.rivalSpawnedThisStage = true;
       const edge: SpawnEdge = Math.random() < 0.5 ? 'left' : 'right';
+      const entryX = edge === 'left' ? ab.minX - 28 : ab.maxX + 28;
+      const entryY = ab.minY + (ab.maxY - ab.minY) * 0.34;
       this.spawnEnemy(
         'siamese_sniper',
         true,
         edge,
         {
-          x: edge === 'left' ? ab.minX - 24 : ab.maxX + 24,
-          y: ab.minY + (ab.maxY - ab.minY) * 0.42,
+          x: entryX,
+          y: entryY,
         },
         false,
         'Mercenary Bounty Rival'
@@ -2428,19 +2433,38 @@ export class WinghoundEngine {
       const rival = w.enemies[w.enemies.length - 1];
       if (rival) {
         rival.isBountyRival = true;
-        rival.rivalEscapeTimer = 11.5;
-        rival.hp = Math.max(1, Math.round(rival.hp * 2.1));
+        rival.rivalEscapeTimer = 15.0;
+        rival.rivalMaxEscapeTimer = 15.0;
+        // Scale like a hardy mid-sortie ace (comparable to Gilded Baron barge) so stray AoE cannot instagib off-screen
+        const rivalBaseHp = getCanonicalEnemyHp(
+          'treasure_cat',
+          bounty.scaling.enemyLevel,
+          false,
+          false,
+          false
+        );
+        rival.hp = Math.max(rival.hp, Math.round(rivalBaseHp * 1.15));
         rival.maxHp = rival.hp;
-        rival.radius = 28;
+        rival.radius = 30;
+        rival.fireCooldown = 1.6;
+        rival.spawnWardTimer = 2.2;
+        rival.spawnWardMax = 2.2;
         soundEngine.playWarrantStamp();
+        const flashX = edge === 'left' ? ab.minX + 42 : ab.maxX - 42;
+        spawnBlastRing(w, flashX, entryY, 105, '#F59E0B', false);
+        spawnBlastRing(w, flashX, entryY, 64, '#F43F5E', false);
         spawnFloatingText(
           w,
           (ab.minX + ab.maxX) * 0.5,
           ab.minY + 115,
           'RIVAL MERCENARY INBOUND · INTERCEPT FOR DOUBLE SPOILS!',
-          '#F59E0B',
-          1.22
+          '#FDE047',
+          1.26
         );
+        this.callbacks.onBountyRivalEvent?.({
+          event: 'arrival',
+          stolenCount: 0,
+        });
       }
     }
 
@@ -2760,6 +2784,114 @@ export class WinghoundEngine {
         continue;
       }
 
+      // Dedicated Mercenary Bounty Rival AI (bypasses siamese_sniper clamping so chasing crates & clean escape work smoothly)
+      if (e.isBountyRival) {
+        e.rivalEscapeTimer = Math.max(0, (e.rivalEscapeTimer ?? 15) - dt);
+        const abR = w.arenaBounds;
+        const centerR = (abR.minX + abR.maxX) * 0.5;
+        let targetX = centerR + Math.sin(w.totalTime * 1.9) * Math.min(310, (abR.maxX - abR.minX) * 0.34);
+        let targetY = abR.minY + 175 + Math.cos(w.totalTime * 1.45) * 85;
+        let chasingDropIdx = -1;
+        e.rivalChasingLootId = undefined;
+
+        if (e.rivalEscapeTimer > 0 && w.lootDrops.length > 0) {
+          let bestD2 = Infinity;
+          for (let li = 0; li < w.lootDrops.length; li += 1) {
+            const d = w.lootDrops[li];
+            const d2 = (d.x - e.x) * (d.x - e.x) + (d.y - e.y) * (d.y - e.y);
+            if (d2 < bestD2) {
+              bestD2 = d2;
+              chasingDropIdx = li;
+            }
+          }
+          if (chasingDropIdx >= 0) {
+            targetX = w.lootDrops[chasingDropIdx].x;
+            targetY = w.lootDrops[chasingDropIdx].y;
+            e.rivalChasingLootId = w.lootDrops[chasingDropIdx].id;
+          }
+        } else if (e.rivalEscapeTimer <= 0) {
+          targetX = e.x < centerR ? abR.minX - 130 : abR.maxX + 130;
+          targetY = abR.minY - 90;
+        }
+
+        const dxR = targetX - e.x;
+        const dyR = targetY - e.y;
+        const distR = Math.hypot(dxR, dyR);
+        const spd = e.rivalEscapeTimer <= 0 ? 340 : chasingDropIdx >= 0 ? 235 : 205;
+        if (distR > 4) {
+          e.vx = (dxR / distR) * spd;
+          e.vy = (dyR / distR) * spd;
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+        }
+        e.angle = e.rivalEscapeTimer > 0 ? angleToP : Math.atan2(e.vy, e.vx);
+
+        // Snappy 3-needle harassing volleys while prowling inside the arena
+        if (
+          canFire &&
+          e.rivalEscapeTimer > 0 &&
+          e.x > abR.minX + 24 &&
+          e.x < abR.maxX - 24 &&
+          e.y > abR.minY + 24 &&
+          e.y < abR.maxY - 24
+        ) {
+          e.fireCooldown -= dt;
+          if (e.fireCooldown <= 0) {
+            e.fireCooldown = 2.05;
+            e.recoilTimer = 0.18;
+            const atk = getScaledEnemyAttack('siamese_needle', e.level, true);
+            const projSpd = Math.min(370, 325 + e.level * 1.4);
+            for (const off of [-0.14, 0, 0.14]) {
+              spawnEnemyBullet(
+                w,
+                e.x + Math.cos(angleToP) * 22,
+                e.y + Math.sin(angleToP) * 22,
+                angleToP + off,
+                off === 0 ? projSpd * 1.05 : projSpd,
+                ENEMY_BULLET_RADII.magenta_needle,
+                'magenta_needle',
+                atk
+              );
+            }
+          }
+        }
+
+        // Snatch floor Escrow drop on contact
+        if (chasingDropIdx >= 0 && distR < 36) {
+          w.lootDrops.splice(chasingDropIdx, 1);
+          const nextStolen = (w.activeBounty?.rivalStolenCount ?? 0) + 1;
+          if (w.activeBounty) {
+            w.activeBounty.rivalStolenCount = nextStolen;
+          }
+          spawnBlastRing(w, e.x, e.y, 44, '#F59E0B', false);
+          spawnExplosionParticles(w, e.x, e.y, '#FDE047', 8);
+          spawnFloatingText(w, e.x, e.y - 26, 'RIVAL SNATCHED ESCROW!', '#FDE047', 1.16);
+          if (w.activeBounty && !w.activeBounty.rivalSnatchChatterSent) {
+            w.activeBounty.rivalSnatchChatterSent = true;
+            this.callbacks.onBountyRivalEvent?.({
+              event: 'snatched',
+              stolenCount: nextStolen,
+            });
+          }
+        }
+
+        // Clean exit once escape timer expires
+        if (
+          e.rivalEscapeTimer <= 0 &&
+          (e.x < abR.minX - 75 || e.x > abR.maxX + 75 || e.y < abR.minY - 55)
+        ) {
+          const escapedStolen = w.activeBounty?.rivalStolenCount ?? 0;
+          spawnFloatingText(w, p.x, abR.minY + 95, 'RIVAL ESCAPED!', '#F87171', 1.2);
+          this.callbacks.onBountyRivalEvent?.({
+            event: 'escaped',
+            stolenCount: escapedStolen,
+          });
+          w.enemies.splice(i, 1);
+          continue;
+        }
+        continue;
+      }
+
       const prevPhase = e.phase;
       const prevActiveEnemyBullets = w.activeEnemyBulletCount;
       const prevDashState = e.dashState;
@@ -2875,58 +3007,6 @@ export class WinghoundEngine {
         e.vy = 0;
         e.angle = angleToP;
         continue;
-      }
-
-      if (e.isBountyRival) {
-        e.rivalEscapeTimer = Math.max(0, (e.rivalEscapeTimer ?? 10) - dt);
-        const abR = w.arenaBounds;
-        let targetX = (abR.minX + abR.maxX) * 0.5 + Math.sin(w.totalTime * 2.1) * 260;
-        let targetY = abR.minY + 180 + Math.cos(w.totalTime * 1.6) * 85;
-        let chasingDropIdx = -1;
-        if (e.rivalEscapeTimer > 0 && w.lootDrops.length > 0) {
-          let bestD2 = Infinity;
-          for (let li = 0; li < w.lootDrops.length; li += 1) {
-            const d = w.lootDrops[li];
-            const d2 = (d.x - e.x) * (d.x - e.x) + (d.y - e.y) * (d.y - e.y);
-            if (d2 < bestD2) {
-              bestD2 = d2;
-              chasingDropIdx = li;
-            }
-          }
-          if (chasingDropIdx >= 0) {
-            targetX = w.lootDrops[chasingDropIdx].x;
-            targetY = w.lootDrops[chasingDropIdx].y;
-          }
-        } else if (e.rivalEscapeTimer <= 0) {
-          targetX = e.x < (abR.minX + abR.maxX) * 0.5 ? abR.minX - 110 : abR.maxX + 110;
-          targetY = abR.minY - 80;
-        }
-        const dxR = targetX - e.x;
-        const dyR = targetY - e.y;
-        const distR = Math.hypot(dxR, dyR);
-        const spd = e.rivalEscapeTimer <= 0 ? 310 : 225;
-        if (distR > 4) {
-          e.vx = (dxR / distR) * spd;
-          e.vy = (dyR / distR) * spd;
-          e.x += e.vx * dt;
-          e.y += e.vy * dt;
-        }
-        e.angle = Math.atan2(e.vy, e.vx);
-        if (chasingDropIdx >= 0 && distR < 34) {
-          w.lootDrops.splice(chasingDropIdx, 1);
-          if (w.activeBounty) {
-            w.activeBounty.rivalStolenCount = (w.activeBounty.rivalStolenCount ?? 0) + 1;
-          }
-          spawnFloatingText(w, e.x, e.y - 22, 'RIVAL SNATCHED LOOT!', '#F59E0B', 1.1);
-        }
-        if (
-          e.rivalEscapeTimer <= 0 &&
-          (e.x < abR.minX - 70 || e.x > abR.maxX + 70 || e.y < abR.minY - 50)
-        ) {
-          spawnFloatingText(w, p.x, abR.minY + 95, 'RIVAL ESCAPED!', '#F87171', 1.15);
-          w.enemies.splice(i, 1);
-          continue;
-        }
       }
 
       if (e.sunkenApex) {
@@ -3120,6 +3200,10 @@ export class WinghoundEngine {
         '#FDE047',
         1.24
       );
+      this.callbacks.onBountyRivalEvent?.({
+        event: 'defeated',
+        stolenCount: stolen,
+      });
       return;
     }
 
@@ -3721,38 +3805,56 @@ export class WinghoundEngine {
           : null,
       bountyInfo:
         w.activeBounty && bountyMutator
-          ? {
-              variant: w.activeBounty.contract.variant,
-              mutatorId: w.activeBounty.contract.mutatorId,
-              mutatorName: bountyMutator.name,
-              mutatorShortRule: bountyMutator.shortRule,
-              accentHex: bountyMutator.accentHex,
-              escrowItemCount: w.activeBounty.escrowItemCount,
-              escrowOrbCount: w.activeBounty.escrowOrbCount,
-              escrowScrip: w.activeBounty.escrowScrip,
-              scaledLevel: w.activeBounty.scaling.enemyLevel,
-              scaledAttackLevel: w.activeBounty.scaling.enemyAttackLevel,
-              secondaryMutatorId: w.activeBounty.secondaryMutatorId ?? undefined,
-              secondaryMutatorName: w.activeBounty.secondaryMutatorId
-                ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].name
-                : undefined,
-              secondaryMutatorShortRule: w.activeBounty.secondaryMutatorId
-                ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].shortRule
-                : undefined,
-              heistDoubled: w.activeBounty.heistDoubled || undefined,
-              convoyPodsBroken:
-                (w.activeBounty.convoyPodsTotal ?? 0) > 0
-                  ? w.activeBounty.convoyPodsBroken ?? 0
+          ? (() => {
+              const liveRival = w.enemies.find((u) => u.isBountyRival && u.hp > 0);
+              const maxAttempts = Math.max(1, w.activeBounty.maxAttempts ?? 1);
+              const attemptNumber = Math.min(
+                maxAttempts,
+                Math.max(1, (w.activeBounty.contract.failedAttempts ?? 0) + 1)
+              );
+              return {
+                variant: w.activeBounty.contract.variant,
+                mutatorId: w.activeBounty.contract.mutatorId,
+                mutatorName: bountyMutator.name,
+                mutatorShortRule: bountyMutator.shortRule,
+                accentHex: bountyMutator.accentHex,
+                escrowItemCount: w.activeBounty.escrowItemCount,
+                escrowOrbCount: w.activeBounty.escrowOrbCount,
+                escrowScrip: w.activeBounty.escrowScrip,
+                scaledLevel: w.activeBounty.scaling.enemyLevel,
+                scaledAttackLevel: w.activeBounty.scaling.enemyAttackLevel,
+                secondaryMutatorId: w.activeBounty.secondaryMutatorId ?? undefined,
+                secondaryMutatorName: w.activeBounty.secondaryMutatorId
+                  ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].name
                   : undefined,
-              convoyPodsTotal:
-                (w.activeBounty.convoyPodsTotal ?? 0) > 0
-                  ? w.activeBounty.convoyPodsTotal
+                secondaryMutatorShortRule: w.activeBounty.secondaryMutatorId
+                  ? BOUNTY_MUTATORS[w.activeBounty.secondaryMutatorId].shortRule
                   : undefined,
-              bossRushStage:
-                w.activeBounty.contract.variant === 'boss_rush'
-                  ? w.activeBounty.bossRushStage || w.wave
+                heistDoubled: w.activeBounty.heistDoubled || undefined,
+                convoyPodsBroken:
+                  (w.activeBounty.convoyPodsTotal ?? 0) > 0
+                    ? w.activeBounty.convoyPodsBroken ?? 0
+                    : undefined,
+                convoyPodsTotal:
+                  (w.activeBounty.convoyPodsTotal ?? 0) > 0
+                    ? w.activeBounty.convoyPodsTotal
+                    : undefined,
+                bossRushStage:
+                  w.activeBounty.contract.variant === 'boss_rush'
+                    ? w.activeBounty.bossRushStage || w.wave
+                    : undefined,
+                rivalActive: Boolean(liveRival) || undefined,
+                rivalTimeRemainingSec: liveRival
+                  ? Number(Math.max(0, liveRival.rivalEscapeTimer ?? 0).toFixed(1))
                   : undefined,
-            }
+                rivalStolenCount:
+                  (w.activeBounty.rivalStolenCount ?? 0) > 0
+                    ? w.activeBounty.rivalStolenCount
+                    : undefined,
+                attemptNumber,
+                maxAttempts,
+              };
+            })()
           : null,
       bossLootWindowSec: w.bossLootWindowSec,
       waveBannerText: w.waveBannerText,

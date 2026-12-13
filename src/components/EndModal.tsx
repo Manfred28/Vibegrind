@@ -33,6 +33,7 @@ interface EndModalProps {
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
   isBountyRun?: boolean;
+  bountyRetriesAfterRetreat?: number;
   isSandboxRun?: boolean;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
@@ -53,6 +54,7 @@ export function EndModal({
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
   isBountyRun = false,
+  bountyRetriesAfterRetreat = 0,
   isSandboxRun = false,
   onSandboxJumpPhase,
   onSandboxRestart,
@@ -647,7 +649,9 @@ export function EndModal({
         {isBountyRun && (
           <div className="mb-4 px-3 py-2 rounded-lg bg-[#231219] border border-rose-500/55 text-xs text-rose-100 leading-snug">
             <strong className="text-rose-300">Active Bounty Contract:</strong>{' '}
-            Retreating consumes this one-attempt Bounty and forfeits all Escrow loot collected so far.
+            {bountyRetriesAfterRetreat > 0
+              ? `Retreating forfeits this pass's Escrow and spends 1 attempt (${bountyRetriesAfterRetreat} ${bountyRetriesAfterRetreat === 1 ? 'retry' : 'retries'} will remain on the chart).`
+              : 'Retreating consumes this Bounty contract and forfeits all Escrow loot collected so far.'}
           </div>
         )}
 

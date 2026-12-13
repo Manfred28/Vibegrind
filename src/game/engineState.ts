@@ -1108,6 +1108,8 @@ export interface EnemyUnit {
   isBountyRival?: boolean;
   rivalStolenLoot?: LootDrop[];
   rivalEscapeTimer?: number;
+  rivalMaxEscapeTimer?: number;
+  rivalChasingLootId?: number;
   tetherPartnerId?: number;
 }
 
@@ -1141,6 +1143,8 @@ export interface ActiveBountyRuntime {
   stalkerSpawnedOnWave?: boolean;
   rivalSpawnedThisStage?: boolean;
   rivalStolenCount?: number;
+  rivalSnatchChatterSent?: boolean;
+  maxAttempts?: number;
 }
 
 export interface LootDrop {
@@ -1314,6 +1318,10 @@ export interface EngineCallbacks {
   }) => void;
   onBaronSpawned?: () => void;
   onBaronEscaped?: () => void;
+  onBountyRivalEvent?: (payload: {
+    event: 'arrival' | 'snatched' | 'defeated' | 'escaped';
+    stolenCount: number;
+  }) => void;
   onBossSpawned?: (payload: {
     bossKind: EngineActBossKind;
     evolutionTier?: 1 | 2 | 3 | 4 | 5;

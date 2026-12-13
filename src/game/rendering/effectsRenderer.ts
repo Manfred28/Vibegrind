@@ -375,12 +375,20 @@ export function renderPlayerBeams(
   world: EngineWorldState
 ): void {
   const opacity = world.playerProjectileOpacity;
+  // Carbon-Arc stacks 3 luminous passes (bloom + beam + white-hot core) and often
+  // overlaps across rapid/multishot casts, so apply a steeper perceptual curve
+  // below 100% so lowering Bullet Opacity truly tames beam glare while keeping 100% identical.
+  const beamOpacity = opacity >= 0.99 ? 1 : Math.pow(opacity, 2.05);
+  const bloomOpacityMult = 0.38 * opacity;
+  const bloomWidthMult = 1.35 + 0.75 * opacity;
+  const coreOpacityMult = 0.65 + 0.35 * opacity;
+
   for (let i = 0; i < MAX_PLAYER_BEAMS; i += 1) {
     const beam = world.playerBeams[i];
     if (!beam.active || beam.ptCount < 2) continue;
 
     const lifeFrac = Math.max(0, 1 - beam.age / Math.max(0.01, beam.maxAge));
-    const alpha = lifeFrac * opacity;
+    const alpha = lifeFrac * beamOpacity;
     const width = beam.width * (0.45 + 0.55 * lifeFrac);
 
     ctx.save();
@@ -403,10 +411,10 @@ export function renderPlayerBeams(
       ctx.stroke();
     }
 
-    // Outer warm searchlight carbon-arc bloom
-    ctx.globalAlpha = alpha * 0.38;
+    // Outer warm searchlight carbon-arc bloom (fades rapidly as opacity drops)
+    ctx.globalAlpha = alpha * bloomOpacityMult;
     ctx.strokeStyle = beam.overcharged ? '#34D399' : '#F59E0B';
-    ctx.lineWidth = width * 2.1;
+    ctx.lineWidth = width * bloomWidthMult;
     traceBeam();
     ctx.stroke();
 
@@ -418,17 +426,25 @@ export function renderPlayerBeams(
     ctx.stroke();
 
     // Razor white-hot carbon-arc filament core
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = alpha * coreOpacityMult;
     ctx.strokeStyle = '#FFFBEB';
     ctx.lineWidth = Math.max(1.5, width * 0.36);
     traceBeam();
     ctx.stroke();
 
     // Lens flare sparks at reflection vertices & terminal endpoint
+    ctx.globalAlpha = alpha * (0.72 + 0.28 * opacity);
     ctx.fillStyle = '#FFFBEB';
+    const flareScale = 0.6 + 0.4 * opacity;
     for (let p = 1; p < beam.ptCount; p += 1) {
       ctx.beginPath();
-      ctx.arc(beam.ptsX[p], beam.ptsY[p], (width * 0.65 + 2.2) * lifeFrac, 0, Math.PI * 2);
+      ctx.arc(
+        beam.ptsX[p],
+        beam.ptsY[p],
+        (width * 0.65 + 2.2) * lifeFrac * flareScale,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
 

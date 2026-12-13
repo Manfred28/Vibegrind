@@ -110,7 +110,7 @@ export const MAW_TRACK_META: Record<
   hunt: {
     id: 'hunt',
     label: 'Hunt & Spoils',
-    subtitle: 'Bounty Overclock, Chassis Dispatch, Barons & Orbs',
+    subtitle: 'Bounty Overclock, Retries, Dispatch, Barons & Orbs',
     accentHex: '#C084FC',
   },
   descent: {
@@ -333,6 +333,21 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
       'Adds your unlocked Specialized Weapon Chassis to Endless Dark Bounty drops.',
     formatRankEffect: (r) =>
       r >= 1 ? 'Active in Endless Dark Bounties' : 'Maw Boss & Eternal Light only',
+  },
+  bounty_second_wind: {
+    id: 'bounty_second_wind',
+    track: 'hunt',
+    name: 'Duplicate Wax Seal',
+    kind: 'milestone',
+    maxRank: 1,
+    requiredDepth: 15,
+    baseCost: 1400,
+    costGrowth: 1,
+    shortTag: '+1 Bounty Try',
+    description:
+      'Grants +1 additional attempt on every Bounty Contract (2 tries total). Failed sorties still forfeit that pass\'s Escrow, but the contract stays stamped on the chart.',
+    formatRankEffect: (r) =>
+      r >= 1 ? '2 Attempts per Bounty' : '1 Attempt per Bounty',
   },
   baron_radar: {
     id: 'baron_radar',
@@ -672,6 +687,7 @@ export const ZERO_MAW_BONUSES: CompiledMawBonuses = {
   wardenLuckAdd: 0,
   orbLuckMult: 1,
   bountySpecializedChassisUnlocked: false,
+  extraBountyAttempts: 0,
   bountyEscalationRank: 0,
   bountyIlvlBonus: 0,
   bountyRarityLuckAdd: 0,
@@ -724,6 +740,7 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
     wardenLuckAdd: Number((r('wardens_eye') * 0.03).toFixed(3)),
     orbLuckMult: Number((1 + r('wardens_eye') * 0.06).toFixed(3)),
     bountySpecializedChassisUnlocked: r('bounty_blueprint_dispatch') >= 1,
+    extraBountyAttempts: r('bounty_second_wind'),
     bountyEscalationRank,
     bountyIlvlBonus: bountyEscalationRank * 5,
     bountyRarityLuckAdd: Number((bountyEscalationRank * 0.04).toFixed(3)),

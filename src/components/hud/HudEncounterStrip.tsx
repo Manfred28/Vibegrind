@@ -236,6 +236,27 @@ export function HudEncounterStrip({
                   {hud.bountyInfo.heistDoubled ? 'HEIST 2×' : 'HEIST'}
                 </span>
               )}
+              {hud.bountyInfo.rivalActive && (
+                <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-300/85 text-amber-200 animate-pulse shrink-0">
+                  RIVAL {(hud.bountyInfo.rivalTimeRemainingSec ?? 0).toFixed(1)}s
+                  {(hud.bountyInfo.rivalStolenCount ?? 0) > 0
+                    ? ` · ×${hud.bountyInfo.rivalStolenCount}`
+                    : ''}
+                </span>
+              )}
+              {(hud.bountyInfo.maxAttempts ?? 1) > 1 && (
+                <span
+                  className={`font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded border shrink-0 ${
+                    (hud.bountyInfo.attemptNumber ?? 1) >= (hud.bountyInfo.maxAttempts ?? 1)
+                      ? 'bg-rose-950/85 border-rose-400/65 text-rose-200'
+                      : 'bg-teal-950/80 border-teal-400/60 text-teal-200'
+                  }`}
+                >
+                  {(hud.bountyInfo.attemptNumber ?? 1) >= (hud.bountyInfo.maxAttempts ?? 1)
+                    ? `FINAL TRY`
+                    : `TRY ${hud.bountyInfo.attemptNumber ?? 1}/${hud.bountyInfo.maxAttempts}`}
+                </span>
+              )}
               <span aria-hidden="true" className="text-[#64748B]">·</span>
               <span
                 className="font-semibold truncate"
