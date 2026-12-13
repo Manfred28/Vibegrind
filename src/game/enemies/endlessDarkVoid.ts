@@ -1704,10 +1704,12 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       world.sanctuaryZones = world.sanctuaryZones.filter((z) => z.ownerEnemyId !== e.id);
 
       const isDoubleBoss = hasOtherLivingBoss(world, e.id);
-      const setpieceDur = isDoubleBoss ? 2.2 : e.phase === 3 ? 3.1 : 2.95;
+      const telegraphLeadSec = 1.5;
+      const setpieceDur = isDoubleBoss ? 2.85 : e.phase === 3 ? 3.65 : 3.5;
       e.invulnTimer = setpieceDur;
 
       const sancAtk = getScaledEnemyAttack('nyx_sanctuary', e.level);
+      const pulseInterval = 0.52;
       const useRotatingSector = e.phase === 3 && tier >= 3;
       if (useRotatingSector) {
         const startAng = Math.atan2(world.player.y - 148, world.player.x - WORLD_W * 0.5);
@@ -1723,10 +1725,10 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           rotationSpeed: (tier >= 5 ? 0.5 : 0.42) * (e.orbitDir >= 0 ? 1 : -1),
           innerExclusionRadius: 94,
           age: 0,
-          telegraphSec: isDoubleBoss ? 0.85 : 0.96,
+          telegraphSec: telegraphLeadSec,
           duration: setpieceDur,
-          pulseInterval: 0.52,
-          pulseAccum: 0,
+          pulseInterval,
+          pulseAccum: pulseInterval,
           damage: sancAtk.damage,
           accuracy: sancAtk.accuracy,
           label: 'ECLIPSE SANCTUARY SECTOR',
@@ -1747,10 +1749,10 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           rotationSpeed: 0,
           innerExclusionRadius: 0,
           age: 0,
-          telegraphSec: isDoubleBoss ? 0.82 : 0.94,
+          telegraphSec: telegraphLeadSec,
           duration: setpieceDur,
-          pulseInterval: 0.52,
-          pulseAccum: 0,
+          pulseInterval,
+          pulseAccum: pulseInterval,
           damage: sancAtk.damage,
           accuracy: sancAtk.accuracy,
           label: 'ECLIPSE SANCTUARY RING',

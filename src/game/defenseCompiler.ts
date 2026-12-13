@@ -285,8 +285,8 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: true,
   },
   nyx_sanctuary: {
-    baseDamage: 26,
-    baseAccuracy: 420,
+    baseDamage: 44,
+    baseAccuracy: 460,
     isHeavy: true,
     isBoss: true,
   },

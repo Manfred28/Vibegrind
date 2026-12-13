@@ -698,15 +698,21 @@ export function renderVolatileBlasts(
 }
 
 /**
- * Renders Arch-Baroness Nyx's Phase-Transition Sanctuary Zones (Safe Ring & Rotating Safe Sector).
- * Uses clear non-hue-only visual grammar: dark danger curtain outside the cutout pocket, bright
- * emerald-gold Sanctuary border, inward directional chevrons, countdown arc, and SAFE ZONE label.
+ * Renders Arch-Baroness Nyx's Phase-Transition Sanctuary Zones (Safe Ring & Rotating Safe Sector)
+ * and the surrounding Eclipse Void Cataclysm AoE.
+ * Uses rich non-hue-only visual grammar: swirling abyssal-violet eclipse storm + shockwave waves
+ * outside the pocket, ornate emerald-gold astrolabe Sanctuary basin inside, animated inward chevrons,
+ * player-outside directional guide, and crisp countdown/status typography.
  */
 export function renderSanctuaryZones(
   ctx: CanvasRenderingContext2D,
   world: EngineWorldState
 ): void {
   if (world.sanctuaryZones.length === 0) return;
+
+  const t = world.totalTime;
+  const bounds = world.arenaBounds;
+  const p = world.player;
 
   for (const z of world.sanctuaryZones) {
     const isActive = z.age >= z.telegraphSec;
@@ -715,120 +721,357 @@ export function renderSanctuaryZones(
       0,
       Math.min(1, (z.duration - z.age) / Math.max(0.1, z.duration - z.telegraphSec))
     );
-    const pulseFlash = isActive
-      ? 0.5 + 0.5 * Math.sin((z.pulseAccum / Math.max(0.1, z.pulseInterval)) * Math.PI * 2)
-      : 0;
+    // Peaks immediately when each AoE pulse fires (pulseAccum resets near 0), then decays smoothly
+    const pulsePhase = Math.max(0, Math.min(1, z.pulseAccum / Math.max(0.1, z.pulseInterval)));
+    const pulseFlash = isActive ? Math.pow(1 - pulsePhase, 2.2) : 0;
+
+    const owner = world.enemies.find((e) => e.id === z.ownerEnemyId);
+    const originX = owner ? owner.x : WORLD_W * 0.5;
+    const originY = owner ? owner.y : 148;
+
+    const playerInside = (() => {
+      if (z.kind === 'ring') {
+        return Math.hypot(p.x - z.x, p.y - z.y) <= z.radius;
+      }
+      const dist = Math.hypot(p.x - z.x, p.y - z.y);
+      if (dist < z.innerExclusionRadius) return false;
+      const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(p.y - z.y, p.x - z.x) - z.sectorAngle), Math.cos(Math.atan2(p.y - z.y, p.x - z.x) - z.sectorAngle)));
+      return diff <= z.sectorHalfAngle;
+    })();
+
+    const tracePocketCutout = () => {
+      if (z.kind === 'ring') {
+        ctx.moveTo(z.x + z.radius, z.y);
+        ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2, true);
+      } else {
+        const a0 = z.sectorAngle - z.sectorHalfAngle;
+        const a1 = z.sectorAngle + z.sectorHalfAngle;
+        const outerR = 1600;
+        const innerR = z.innerExclusionRadius;
+        ctx.moveTo(z.x + Math.cos(a0) * innerR, z.y + Math.sin(a0) * innerR);
+        ctx.lineTo(z.x + Math.cos(a0) * outerR, z.y + Math.sin(a0) * outerR);
+        ctx.arc(z.x, z.y, outerR, a0, a1, false);
+        ctx.lineTo(z.x + Math.cos(a1) * innerR, z.y + Math.sin(a1) * innerR);
+        ctx.arc(z.x, z.y, innerR, a1, a0, true);
+        ctx.closePath();
+      }
+    };
 
     ctx.save();
 
-    // 1. Subtle violet-crimson danger wash covering all airspace OUTSIDE the safe pocket (evenodd cutout)
+    // =========================================================================
+    // 1. ECLIPSE VOID CATACLYSM AoE (clipped strictly OUTSIDE the safe pocket)
+    // =========================================================================
+    ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, WORLD_W, WORLD_H);
-    if (z.kind === 'ring') {
-      ctx.moveTo(z.x + z.radius, z.y);
-      ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2, true);
-    } else {
-      const a0 = z.sectorAngle - z.sectorHalfAngle;
-      const a1 = z.sectorAngle + z.sectorHalfAngle;
-      const outerR = 1480;
-      const innerR = z.innerExclusionRadius;
-      ctx.moveTo(z.x + Math.cos(a0) * innerR, z.y + Math.sin(a0) * innerR);
-      ctx.lineTo(z.x + Math.cos(a0) * outerR, z.y + Math.sin(a0) * outerR);
-      ctx.arc(z.x, z.y, outerR, a0, a1, false);
-      ctx.lineTo(z.x + Math.cos(a1) * innerR, z.y + Math.sin(a1) * innerR);
-      ctx.arc(z.x, z.y, innerR, a1, a0, true);
-      ctx.closePath();
-    }
-    const dangerAlpha = isActive
-      ? 0.24 + pulseFlash * 0.14
-      : 0.08 + telegraphProg * 0.14;
-    ctx.fillStyle = `rgba(88, 28, 135, ${dangerAlpha.toFixed(2)})`;
-    ctx.fill('evenodd');
+    ctx.rect(
+      bounds.minX - 60,
+      bounds.minY - 60,
+      bounds.maxX - bounds.minX + 120,
+      bounds.maxY - bounds.minY + 120
+    );
+    tracePocketCutout();
+    ctx.clip('evenodd');
 
-    // 2. Luminous Emerald-Gold Sanctuary Pocket Outline & Inward Chevrons
+    // 1a. Atmospheric radial Eclipse tempest gradient emanating from Nyx
+    const aoeMaxR = Math.max(WORLD_W, WORLD_H) * 1.1;
+    const voidGrad = ctx.createRadialGradient(originX, originY, 36, originX, originY, aoeMaxR);
+    if (isActive) {
+      const innerA = 0.34 + pulseFlash * 0.24;
+      const midA = 0.42 + pulseFlash * 0.22;
+      const outerA = 0.56 + pulseFlash * 0.16;
+      voidGrad.addColorStop(0, `rgba(192, 38, 211, ${innerA.toFixed(2)})`);
+      voidGrad.addColorStop(0.32, `rgba(88, 28, 135, ${midA.toFixed(2)})`);
+      voidGrad.addColorStop(0.72, `rgba(46, 16, 101, ${outerA.toFixed(2)})`);
+      voidGrad.addColorStop(1, `rgba(15, 7, 36, ${(outerA + 0.12).toFixed(2)})`);
+    } else {
+      // Smoothly intensifying 1.5s gathering-eclipse warning curtain
+      const build = Math.pow(telegraphProg, 1.35);
+      voidGrad.addColorStop(0, `rgba(168, 85, 247, ${(0.06 + build * 0.18).toFixed(2)})`);
+      voidGrad.addColorStop(0.5, `rgba(76, 29, 149, ${(0.08 + build * 0.20).toFixed(2)})`);
+      voidGrad.addColorStop(1, `rgba(24, 10, 56, ${(0.12 + build * 0.26).toFixed(2)})`);
+    }
+    ctx.fillStyle = voidGrad;
+    ctx.fillRect(
+      bounds.minX - 60,
+      bounds.minY - 60,
+      bounds.maxX - bounds.minX + 120,
+      bounds.maxY - bounds.minY + 120
+    );
+
+    // 1b. Radial eclipse corona rays & void shear streaks sweeping outward from Nyx
+    const rayCount = 16;
+    for (let r = 0; r < rayCount; r += 1) {
+      const ang = (r / rayCount) * Math.PI * 2 + t * (isActive ? 0.36 : 0.14) * (r % 2 === 0 ? 1 : -0.7);
+      const innerR = 72 + ((r * 37) % 60);
+      const outerR = isActive ? aoeMaxR : 220 + telegraphProg * (aoeMaxR - 220);
+      ctx.strokeStyle = isActive
+        ? `rgba(232, 121, 249, ${(0.12 + pulseFlash * 0.24 + (r % 2) * 0.05).toFixed(2)})`
+        : `rgba(192, 132, 252, ${(0.05 + telegraphProg * 0.12).toFixed(2)})`;
+      ctx.lineWidth = isActive ? (r % 2 === 0 ? 3.2 : 1.8) : 1.6;
+      ctx.beginPath();
+      ctx.moveTo(originX + Math.cos(ang) * innerR, originY + Math.sin(ang) * innerR);
+      ctx.lineTo(originX + Math.cos(ang) * outerR, originY + Math.sin(ang) * outerR);
+      ctx.stroke();
+    }
+
+    if (!isActive) {
+      // 1c. Telegraph phase: converging eclipse warning rings pulling inward toward Nyx
+      for (let c = 0; c < 3; c += 1) {
+        const frac = (1 - ((telegraphProg * 1.6 + c * 0.33) % 1));
+        const ringR = 90 + frac * 780;
+        ctx.strokeStyle = `rgba(216, 180, 254, ${(0.12 + (1 - frac) * 0.28).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([14, 10]);
+        ctx.beginPath();
+        ctx.arc(originX, originY, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    } else {
+      // 1d. Active AoE: expanding Eclipse shockwave rings synced to every pulse detonation
+      const waveR = 90 + pulsePhase * 1120;
+      const waveAlpha = Math.max(0, 1 - pulsePhase) * 0.72;
+      ctx.strokeStyle = `rgba(240, 171, 252, ${waveAlpha.toFixed(2)})`;
+      ctx.lineWidth = 6.5 * (1 - pulsePhase * 0.55);
+      ctx.beginPath();
+      ctx.arc(originX, originY, waveR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(waveAlpha * 0.65).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(originX, originY, Math.max(40, waveR - 10), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Secondary trailing shockwave ring for relentless cataclysm cadence
+      const trailPhase = (pulsePhase + 0.5) % 1;
+      const trailR = 90 + trailPhase * 1120;
+      const trailAlpha = Math.max(0, 1 - trailPhase) * 0.36;
+      ctx.strokeStyle = `rgba(192, 132, 252, ${trailAlpha.toFixed(2)})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(originX, originY, trailR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Crackling void-lightning rifts slashing across the lethal airspace
+      const boltTick = Math.floor(t * 11);
+      for (let b = 0; b < 5; b += 1) {
+        const seed = boltTick * 19 + b * 43;
+        const ang = ((seed * 0.618033) % 1) * Math.PI * 2;
+        const rStart = 120 + ((seed * 31) % 240);
+        const rEnd = rStart + 180 + ((seed * 17) % 240);
+        ctx.strokeStyle = `rgba(245, 208, 254, ${(0.34 + pulseFlash * 0.42).toFixed(2)})`;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let seg = 0; seg <= 5; seg += 1) {
+          const frac = seg / 5;
+          const rr = rStart + (rEnd - rStart) * frac;
+          const jitter = seg === 0 || seg === 5 ? 0 : Math.sin(seed + seg * 5.7) * 26;
+          const px = originX + Math.cos(ang) * rr - Math.sin(ang) * jitter;
+          const py = originY + Math.sin(ang) * rr + Math.cos(ang) * jitter;
+          if (seg === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+
+    // =========================================================================
+    // 2. ORNATE EMERALD-GOLD ASTROLABE SANCTUARY SAFE ZONE
+    // =========================================================================
     if (z.kind === 'ring') {
-      const safeGrad = ctx.createRadialGradient(z.x, z.y, 12, z.x, z.y, z.radius);
-      safeGrad.addColorStop(0, 'rgba(16, 185, 129, 0.14)');
-      safeGrad.addColorStop(0.76, 'rgba(52, 211, 153, 0.08)');
-      safeGrad.addColorStop(1, 'rgba(253, 230, 138, 0.22)');
+      // Soft protective luminous basin fill
+      const safeGrad = ctx.createRadialGradient(z.x, z.y, 10, z.x, z.y, z.radius);
+      if (isActive) {
+        safeGrad.addColorStop(0, 'rgba(16, 185, 129, 0.16)');
+        safeGrad.addColorStop(0.58, 'rgba(52, 211, 153, 0.09)');
+        safeGrad.addColorStop(0.88, 'rgba(110, 231, 183, 0.22)');
+        safeGrad.addColorStop(1, 'rgba(253, 230, 138, 0.38)');
+      } else {
+        safeGrad.addColorStop(0, 'rgba(253, 224, 71, 0.12)');
+        safeGrad.addColorStop(0.65, 'rgba(52, 211, 153, 0.09)');
+        safeGrad.addColorStop(1, 'rgba(253, 230, 138, 0.32)');
+      }
       ctx.fillStyle = safeGrad;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Solid emerald-gold sanctuary perimeter
-      ctx.strokeStyle = isActive ? '#6EE7B7' : '#FDE68A';
-      ctx.lineWidth = isActive ? 3.2 : 2.6;
+      // Subtle inner celestial astrolabe geometry (non-distracting engraved brass-emerald arcs)
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.rotate(t * 0.28);
+      ctx.strokeStyle = isActive ? 'rgba(110, 231, 183, 0.24)' : 'rgba(253, 230, 138, 0.28)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, z.radius * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+      // 8-point subtle compass hairlines along outer rim band
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        const r0 = i % 2 === 0 ? z.radius * 0.62 : z.radius * 0.78;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+        ctx.lineTo(Math.cos(a) * (z.radius - 10), Math.sin(a) * (z.radius - 10));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Luminous outer aura glow ring protecting the rim against the dark void curtain
+      const rimAura = ctx.createRadialGradient(
+        z.x,
+        z.y,
+        Math.max(4, z.radius - 16),
+        z.x,
+        z.y,
+        z.radius + 18
+      );
+      rimAura.addColorStop(0, 'rgba(52, 211, 153, 0)');
+      rimAura.addColorStop(0.45, isActive ? 'rgba(52, 211, 153, 0.36)' : 'rgba(253, 224, 71, 0.34)');
+      rimAura.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = rimAura;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius + 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Primary crisp emerald-gold sanctuary barrier ring + inner bright filament
+      ctx.strokeStyle = isActive ? '#6EE7B7' : '#FDE047';
+      ctx.lineWidth = isActive ? 3.8 : 3.2;
       ctx.beginPath();
       ctx.arc(z.x, z.y, z.radius, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Rotating inner dashed filigree ring
-      ctx.strokeStyle = 'rgba(253, 230, 138, 0.65)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.radius - 2, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Counter-rotating brass filigree dashed ring inside the rim
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
       ctx.lineWidth = 1.6;
       ctx.setLineDash([12, 8]);
       ctx.beginPath();
-      ctx.arc(
-        z.x,
-        z.y,
-        z.radius - 9,
-        world.totalTime * 0.9,
-        world.totalTime * 0.9 + Math.PI * 2
-      );
+      ctx.arc(z.x, z.y, z.radius - 10, -t * 0.75, -t * 0.75 + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Telegraph lock-in or remaining duration sweep arc
-      ctx.strokeStyle = isActive ? '#34D399' : '#FDE047';
-      ctx.lineWidth = 4.2;
+      // 8 brass sanctuary pylon nodes anchored around the safe perimeter
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 + t * 0.22;
+        const px = z.x + Math.cos(a) * z.radius;
+        const py = z.y + Math.sin(a) * z.radius;
+        ctx.fillStyle = '#064E3B';
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(px, py, i % 2 === 0 ? 4.8 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Telegraph lock-in (gold filling 1.5s -> 0s) or active remaining duration sweep arc
+      ctx.strokeStyle = isActive ? '#34D399' : '#FACC15';
+      ctx.lineWidth = 4.6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(
         z.x,
         z.y,
-        z.radius + 6,
+        z.radius + 9,
         -Math.PI / 2,
         -Math.PI / 2 + (isActive ? remFrac : telegraphProg) * Math.PI * 2
       );
       ctx.stroke();
 
-      // 4 inward directional chevrons pointing into the Sanctuary
-      const chevronBounce = Math.sin(world.totalTime * 8) * 5;
-      ctx.strokeStyle = '#6EE7B7';
+      // 4 animated inward double-chevrons pointing into the Sanctuary
+      const chevronBounce = Math.sin(t * 9) * 5.5;
+      ctx.strokeStyle = isActive ? '#6EE7B7' : '#FEF08A';
       ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       for (let k = 0; k < 4; k += 1) {
         const a = (k * Math.PI) / 2 + Math.PI / 4;
-        const cx = z.x + Math.cos(a) * (z.radius + 16 + chevronBounce);
-        const cy = z.y + Math.sin(a) * (z.radius + 16 + chevronBounce);
+        const dist = z.radius + 20 + chevronBounce;
+        const cx = z.x + Math.cos(a) * dist;
+        const cy = z.y + Math.sin(a) * dist;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(a + Math.PI);
         ctx.beginPath();
-        ctx.moveTo(-6, -7);
-        ctx.lineTo(4, 0);
-        ctx.lineTo(-6, 7);
+        ctx.moveTo(-7, -7);
+        ctx.lineTo(2, 0);
+        ctx.lineTo(-7, 7);
+        ctx.moveTo(-1, -6);
+        ctx.lineTo(7, 0);
+        ctx.lineTo(-1, 6);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Crisp non-hue-only text cue
-      ctx.font = '700 11px "JetBrains Mono", monospace';
+      // If Barnaby is outside the safe ring, draw a subtle luminous directional tether arrow toward safety
+      if (!playerInside) {
+        const toSafeAng = Math.atan2(z.y - p.y, z.x - p.x);
+        const startDist = 36;
+        const distToEdge = Math.max(0, Math.hypot(z.x - p.x, z.y - p.y) - z.radius - 10);
+        if (distToEdge > startDist + 16) {
+          const sx = p.x + Math.cos(toSafeAng) * startDist;
+          const sy = p.y + Math.sin(toSafeAng) * startDist;
+          const ex = p.x + Math.cos(toSafeAng) * Math.min(distToEdge, startDist + 84);
+          const ey = p.y + Math.sin(toSafeAng) * Math.min(distToEdge, startDist + 84);
+          ctx.strokeStyle = isActive ? 'rgba(253, 224, 71, 0.82)' : 'rgba(110, 231, 183, 0.72)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([7, 6]);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.rotate(toSafeAng);
+          ctx.beginPath();
+          ctx.moveTo(-7, -5.5);
+          ctx.lineTo(2, 0);
+          ctx.lineTo(-7, 5.5);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Crisp engraved non-hue-only status & countdown cue
+      ctx.font = '700 11.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = isActive ? '#A7F3D0' : '#FEF08A';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = !isActive ? '#FEF08A' : playerInside ? '#A7F3D0' : '#FDE047';
       ctx.fillText(
-        isActive ? 'SAFE ZONE · HOLD INSIDE' : `ENTER SAFE ZONE (${(z.telegraphSec - z.age).toFixed(1)}s)`,
+        !isActive
+          ? `ENTER SAFE ZONE · ${Math.max(0, z.telegraphSec - z.age).toFixed(1)}s`
+          : playerInside
+            ? 'SANCTUARY · SAFE INSIDE'
+            : 'GET INSIDE SAFE ZONE!',
         z.x,
-        z.y - z.radius + 22
+        z.y - z.radius + 24
       );
+      ctx.shadowBlur = 0;
     } else {
       // Rotating Safe Sector Wedge anchored to Nyx
       const a0 = z.sectorAngle - z.sectorHalfAngle;
       const a1 = z.sectorAngle + z.sectorHalfAngle;
-      const outerR = 1200;
+      const outerR = 1350;
       const innerR = z.innerExclusionRadius;
 
-      ctx.fillStyle = isActive
-        ? 'rgba(16, 185, 129, 0.14)'
-        : 'rgba(253, 230, 138, 0.12)';
+      // Luminous radial sanctuary corridor wash
+      const sectorGrad = ctx.createRadialGradient(z.x, z.y, innerR, z.x, z.y, 760);
+      sectorGrad.addColorStop(0, isActive ? 'rgba(253, 230, 138, 0.24)' : 'rgba(253, 224, 71, 0.20)');
+      sectorGrad.addColorStop(0.35, 'rgba(16, 185, 129, 0.16)');
+      sectorGrad.addColorStop(1, 'rgba(16, 185, 129, 0.06)');
+      ctx.fillStyle = sectorGrad;
       ctx.beginPath();
       ctx.moveTo(z.x + Math.cos(a0) * innerR, z.y + Math.sin(a0) * innerR);
       ctx.lineTo(z.x + Math.cos(a0) * outerR, z.y + Math.sin(a0) * outerR);
@@ -838,9 +1081,39 @@ export function renderSanctuaryZones(
       ctx.closePath();
       ctx.fill();
 
-      // Bright emerald-gold sector rails
-      ctx.strokeStyle = isActive ? '#6EE7B7' : '#FDE68A';
-      ctx.lineWidth = isActive ? 3.2 : 2.5;
+      // Subtle astrolabe range arcs & rotation-direction chevrons inside the safe sector
+      ctx.strokeStyle = isActive ? 'rgba(110, 231, 183, 0.28)' : 'rgba(253, 230, 138, 0.28)';
+      ctx.lineWidth = 1.4;
+      for (const rr of [210, 340, 480]) {
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, rr, a0 + 0.03, a1 - 0.03);
+        ctx.stroke();
+      }
+
+      // Direction-of-rotation guide chevrons along the mid-sector arc
+      const rotDir = z.rotationSpeed >= 0 ? 1 : -1;
+      ctx.strokeStyle = isActive ? 'rgba(167, 243, 208, 0.72)' : 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 2.1;
+      for (let c = -1; c <= 1; c += 1) {
+        const ca = z.sectorAngle + c * z.sectorHalfAngle * 0.45;
+        const cr = 340;
+        const cx = z.x + Math.cos(ca) * cr;
+        const cy = z.y + Math.sin(ca) * cr;
+        const tangAng = ca + (Math.PI / 2) * rotDir;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tangAng);
+        ctx.beginPath();
+        ctx.moveTo(-5, -6);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(-5, 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Soft emerald-gold containment rail glow + crisp double rail borders
+      ctx.strokeStyle = isActive ? 'rgba(52, 211, 153, 0.32)' : 'rgba(253, 224, 71, 0.30)';
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(z.x + Math.cos(a0) * innerR, z.y + Math.sin(a0) * innerR);
       ctx.lineTo(z.x + Math.cos(a0) * outerR, z.y + Math.sin(a0) * outerR);
@@ -848,23 +1121,55 @@ export function renderSanctuaryZones(
       ctx.lineTo(z.x + Math.cos(a1) * outerR, z.y + Math.sin(a1) * outerR);
       ctx.stroke();
 
-      // Safe inner arc boundary
+      ctx.strokeStyle = isActive ? '#6EE7B7' : '#FDE047';
+      ctx.lineWidth = isActive ? 3.4 : 2.8;
+      ctx.beginPath();
+      ctx.moveTo(z.x + Math.cos(a0) * innerR, z.y + Math.sin(a0) * innerR);
+      ctx.lineTo(z.x + Math.cos(a0) * outerR, z.y + Math.sin(a0) * outerR);
+      ctx.moveTo(z.x + Math.cos(a1) * innerR, z.y + Math.sin(a1) * innerR);
+      ctx.lineTo(z.x + Math.cos(a1) * outerR, z.y + Math.sin(a1) * outerR);
+      ctx.stroke();
+
+      // Safe inner exclusion arc boundary + brass anchor nodes
+      ctx.strokeStyle = '#FDE68A';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
       ctx.arc(z.x, z.y, innerR, a0, a1);
       ctx.stroke();
 
+      for (const railAng of [a0, a1]) {
+        for (const nr of [innerR, 240, 420]) {
+          const nx = z.x + Math.cos(railAng) * nr;
+          const ny = z.y + Math.sin(railAng) * nr;
+          ctx.fillStyle = '#064E3B';
+          ctx.strokeStyle = '#FDE68A';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(nx, ny, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
       // Guide label floating along the center of the safe wedge at mid-arena distance
       const labelR = 265;
-      const lx = Math.max(120, Math.min(WORLD_W - 120, z.x + Math.cos(z.sectorAngle) * labelR));
+      const lx = Math.max(130, Math.min(WORLD_W - 130, z.x + Math.cos(z.sectorAngle) * labelR));
       const ly = Math.max(120, Math.min(WORLD_H - 70, z.y + Math.sin(z.sectorAngle) * labelR));
-      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.font = '700 11.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = isActive ? '#A7F3D0' : '#FEF08A';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = !isActive ? '#FEF08A' : playerInside ? '#A7F3D0' : '#FDE047';
       ctx.fillText(
-        isActive ? 'SAFE SECTOR · FOLLOW ROTATION' : 'ENTER SAFE SECTOR',
+        !isActive
+          ? `ENTER SAFE SECTOR · ${Math.max(0, z.telegraphSec - z.age).toFixed(1)}s`
+          : playerInside
+            ? 'SAFE SECTOR · FOLLOW ROTATION'
+            : 'GET INTO SAFE SECTOR!',
         lx,
         ly
       );
+      ctx.shadowBlur = 0;
     }
 
     ctx.restore();

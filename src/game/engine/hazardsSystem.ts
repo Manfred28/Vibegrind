@@ -682,26 +682,26 @@ export function updateSanctuaryZones(
     if (z.kind === 'sector') {
       z.x = owner.x;
       z.y = owner.y;
-      if (z.age >= z.telegraphSec * 0.65) {
+      if (z.age >= z.telegraphSec) {
         z.sectorAngle += z.rotationSpeed * dt;
       }
     }
 
     // Ambient golden sanctuary motes inside the safe pocket
-    if (Math.random() < dt * 16) {
+    if (Math.random() < dt * 18) {
       if (z.kind === 'ring') {
         const a = Math.random() * Math.PI * 2;
-        const r = z.radius * (0.88 + Math.random() * 0.14);
+        const r = z.radius * (0.76 + Math.random() * 0.24);
         spawnParticle(
           world,
           z.x + Math.cos(a) * r,
           z.y + Math.sin(a) * r,
           -Math.cos(a) * 18,
-          -Math.sin(a) * 18 - 10,
-          2.2,
-          0.32,
-          '#6EE7B7',
-          0.9,
+          -Math.sin(a) * 18 - 14,
+          2.3,
+          0.36,
+          Math.random() < 0.35 ? '#FDE68A' : '#6EE7B7',
+          0.92,
           'spark'
         );
       } else {
@@ -713,10 +713,10 @@ export function updateSanctuaryZones(
           z.y + Math.sin(a) * r,
           (Math.random() - 0.5) * 20,
           -18,
-          2.2,
-          0.3,
-          '#6EE7B7',
-          0.9,
+          2.3,
+          0.34,
+          Math.random() < 0.35 ? '#FDE68A' : '#6EE7B7',
+          0.92,
           'spark'
         );
       }
@@ -724,14 +724,37 @@ export function updateSanctuaryZones(
 
     if (z.age < z.telegraphSec) continue;
 
+    // Ambient crackling void embers outside the safe zone while Eclipse AoE is active
+    if (Math.random() < dt * 24) {
+      const bounds = world.arenaBounds;
+      const vx = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
+      const vy = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
+      if (!isPointInSanctuary(z, vx, vy)) {
+        const ang = Math.atan2(vy - owner.y, vx - owner.x);
+        spawnParticle(
+          world,
+          vx,
+          vy,
+          Math.cos(ang) * 75,
+          Math.sin(ang) * 75,
+          2.6,
+          0.32,
+          Math.random() < 0.4 ? '#F472B6' : '#C084FC',
+          0.9,
+          'spark'
+        );
+      }
+    }
+
     z.pulseAccum += dt;
     if (z.pulseAccum >= z.pulseInterval) {
       z.pulseAccum -= z.pulseInterval;
-      world.shakeMagnitude = Math.max(world.shakeMagnitude, 4.2);
+      world.shakeMagnitude = Math.max(world.shakeMagnitude, 6.2);
+      spawnBlastRing(world, owner.x, owner.y, 260, '#C084FC', false);
       if (p.invulnTimer <= 0 && !isPointInSanctuary(z, p.x, p.y)) {
         const src = `${z.ownerKind ?? owner.kind}.sanctuary`;
         damagePlayer(z.damage, z.accuracy, true, true, src);
-        spawnBlastRing(world, p.x, p.y, 46, '#C084FC', false);
+        spawnBlastRing(world, p.x, p.y, 58, '#E879F9', false);
       }
     }
   }
