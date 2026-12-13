@@ -1434,7 +1434,7 @@ function fireTriggerPayload(
   y: number,
   angle: number,
   ignoreEnemyId: number,
-  onEnemyDeath?: (e: EnemyUnit) => void
+  onEnemyDeath: ((e: EnemyUnit) => void) | undefined
 ): void {
   emitCastNode(world, trig.payload, x, y, angle, 1.0, ignoreEnemyId, onEnemyDeath);
   soundEngine.playTriggerCascade(trig.payload.depth);
@@ -1444,13 +1444,14 @@ function fireExpireTriggers(
   world: EngineWorldState,
   b: PlayerBullet,
   angle: number,
-  ignoreEnemyId: number
+  ignoreEnemyId: number,
+  onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   if (b.expireFired || b.isShrapnel || b.triggers.length === 0) return;
   b.expireFired = true;
   for (const trig of b.triggers) {
     if (trig.event === 'onExpire') {
-      fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId);
+      fireTriggerPayload(world, trig, b.x, b.y, angle, ignoreEnemyId, onEnemyDeath);
     }
   }
 }
@@ -1462,7 +1463,8 @@ function fireZoneExpireTriggers(
   fallbackAngle: number,
   triggers: TriggerBinding[],
   ringHex: string,
-  ringRadius: number
+  ringRadius: number,
+  onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   if (triggers.length === 0) return;
   // Aim toward the nearest living enemy (ideal right after Magneto-Snare pulls a pack into the center)
@@ -1480,7 +1482,7 @@ function fireZoneExpireTriggers(
     }
   }
   for (const trig of triggers) {
-    fireTriggerPayload(world, trig, x, y, aim, -1);
+    fireTriggerPayload(world, trig, x, y, aim, -1, onEnemyDeath);
   }
   spawnBlastRing(world, x, y, ringRadius, ringHex, true);
   spawnExplosionParticles(world, x, y, ringHex, 9);
@@ -1489,7 +1491,8 @@ function fireZoneExpireTriggers(
 function fireBounceTriggers(
   world: EngineWorldState,
   b: PlayerBullet,
-  aimAngle: number
+  aimAngle: number,
+  onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   if (b.isShrapnel || b.triggers.length === 0) return;
   if (b.bounceTriggerIcd > 0) return;
@@ -1504,7 +1507,7 @@ function fireBounceTriggers(
     const resolvedAim = target
       ? Math.atan2(target.y - b.y, target.x - b.x)
       : aimAngle;
-    fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1);
+    fireTriggerPayload(world, trig, b.x, b.y, resolvedAim, -1, onEnemyDeath);
     spawnExplosionParticles(world, b.x, b.y, '#F43F5E', 6);
   }
   if (firedAny) {
@@ -1627,7 +1630,8 @@ const MAX_ON_KILL_PROCS_PER_BULLET = 3;
 function triggerBulletOnKill(
   world: EngineWorldState,
   b: PlayerBullet,
-  victim: EnemyUnit
+  victim: EnemyUnit,
+  onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   if (
     b.isShrapnel ||
@@ -1654,8 +1658,8 @@ function triggerBulletOnKill(
         ? Math.atan2(secondaryTarget.y - victim.y, secondaryTarget.x - victim.x)
         : primaryAim + 0.24;
 
-    fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id);
-    fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id);
+    fireTriggerPayload(world, trig, victim.x, victim.y, primaryAim, victim.id, onEnemyDeath);
+    fireTriggerPayload(world, trig, victim.x, victim.y, secondaryAim, victim.id, onEnemyDeath);
     spawnExplosionParticles(world, victim.x, victim.y, '#F5B041', 6);
   }
 }
@@ -2030,7 +2034,8 @@ function detonateNapalmCanister(
       evicted.expireAimAngle,
       evicted.expireTriggers,
       '#FB923C',
-      46
+      46,
+      onEnemyDeath
     );
   }
   spawnBlastRing(world, b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true);
@@ -2149,7 +2154,8 @@ function deployMagnetoVortex(
       evicted.expireAimAngle,
       evicted.expireTriggers,
       '#38BDF8',
-      50
+      50,
+      onEnemyDeath
     );
   }
   spawnBlastRing(world, b.x, b.y, b.vortexRadius * 0.88, '#38BDF8', true);
@@ -2571,7 +2577,7 @@ function applyBulletHit(
   }
 
   const handleBulletKill = (victim: EnemyUnit): void => {
-    triggerBulletOnKill(world, b, victim);
+    triggerBulletOnKill(world, b, victim, onEnemyDeath);
     onEnemyDeath(victim);
   };
 
@@ -2709,7 +2715,7 @@ function applyBulletHit(
     (e.activeDrillCount ?? 0) < Math.max(1, b.drillMaxStacks || 3);
   const isOrbitingEscort = b.projectileType === 'orbital' && !b.orbitDetached;
   if ((detonatedPayload || b.pierce <= 0) && !willLatchDrill && !isOrbitingEscort) {
-    fireExpireTriggers(world, b, hitAim, -1);
+    fireExpireTriggers(world, b, hitAim, -1, onEnemyDeath);
   }
 
   // 8. Check Direct Kill + On-Kill triggers!
@@ -2937,7 +2943,7 @@ function updateLatchedDrillBullet(
         dealEnemyDamage(world, foe, popDmg, 'drill', b.depth, 'secondary', false, armorBonusMult);
         foe.hitFlash = Math.max(foe.hitFlash, 0.06);
         if (foe.hp <= 0) {
-          triggerBulletOnKill(world, b, foe);
+          triggerBulletOnKill(world, b, foe, onEnemyDeath);
           onEnemyDeath(foe);
         }
       }
@@ -2954,7 +2960,7 @@ function updateLatchedDrillBullet(
   }
   if (!host) {
     triggerDrillOverBorePop();
-    fireExpireTriggers(world, b, b.angle, -1);
+    fireExpireTriggers(world, b, b.angle, -1, onEnemyDeath);
     releasePlayerBullet(world, b);
     return;
   }
@@ -2995,7 +3001,7 @@ function updateLatchedDrillBullet(
     }
 
     const handleDrillKill = (victim: EnemyUnit): void => {
-      triggerBulletOnKill(world, b, victim);
+      triggerBulletOnKill(world, b, victim, onEnemyDeath);
       onEnemyDeath(victim);
     };
 
@@ -3030,7 +3036,7 @@ function updateLatchedDrillBullet(
     if (host.hp <= 0) {
       handleDrillKill(host);
       triggerDrillOverBorePop();
-      fireExpireTriggers(world, b, b.angle, -1);
+      fireExpireTriggers(world, b, b.angle, -1, onEnemyDeath);
       releasePlayerBullet(world, b);
     }
   }
@@ -3061,7 +3067,7 @@ export function updatePlayerBullets(
     }
     if (b.age >= b.lifetime) {
       const handleDetKill = (victim: EnemyUnit): void => {
-        triggerBulletOnKill(world, b, victim);
+        triggerBulletOnKill(world, b, victim, onEnemyDeath);
         onEnemyDeath(victim);
       };
       // Airburst Flak, Napalm, Sky-Mine, Magneto-Snare & Magma Mortar detonate cleanly at fuse end!
@@ -3069,7 +3075,7 @@ export function updatePlayerBullets(
       if (fuseKind) {
         BULLET_FUSE_HANDLERS[fuseKind](world, b, handleDetKill);
       }
-      fireExpireTriggers(world, b, b.angle, -1);
+      fireExpireTriggers(world, b, b.angle, -1, onEnemyDeath);
       releasePlayerBullet(world, b);
       continue;
     }
@@ -3424,7 +3430,7 @@ export function updatePlayerBullets(
       } else {
         spawnExplosionParticles(world, b.x, b.y, '#FDE68A', 4);
       }
-      fireBounceTriggers(world, b, b.angle);
+      fireBounceTriggers(world, b, b.angle, onEnemyDeath);
     }
 
     let consumed = false;
@@ -3530,7 +3536,7 @@ export function updatePlayerBullets(
               spawnBlastRing(world, e.x, e.y, Math.max(24, e.radius + 14), '#F59E0B', true);
               spawnExplosionParticles(world, e.x, e.y, '#FEF08A', 8);
               if (e.hp <= 0) {
-                triggerBulletOnKill(world, b, e);
+                triggerBulletOnKill(world, b, e, onEnemyDeath);
                 onEnemyDeath(e);
               }
               consumed = true;
@@ -3564,7 +3570,7 @@ export function updatePlayerBullets(
         if (dx * dx + dy * dy <= pr * pr) {
           const proxAim = Math.atan2(e.y - b.y, e.x - b.x);
           detonateSkyMine(world, b, -1, (victim) => {
-            triggerBulletOnKill(world, b, victim);
+            triggerBulletOnKill(world, b, victim, onEnemyDeath);
             onEnemyDeath(victim);
           });
           if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
@@ -3574,7 +3580,7 @@ export function updatePlayerBullets(
               }
             }
           }
-          fireExpireTriggers(world, b, proxAim, -1);
+          fireExpireTriggers(world, b, proxAim, -1, onEnemyDeath);
           consumed = true;
           break;
         }
@@ -3609,16 +3615,16 @@ export function updatePlayerBullets(
             b.sourceArchetype,
             b.depth,
             (victim) => {
-              triggerBulletOnKill(world, b, victim);
+              triggerBulletOnKill(world, b, victim, onEnemyDeath);
               onEnemyDeath(victim);
             }
           );
           if (e.hp <= 0) {
-            triggerBulletOnKill(world, b, e);
+            triggerBulletOnKill(world, b, e, onEnemyDeath);
             onEnemyDeath(e);
           }
           detonateFlakAirburst(world, b, e.id, false, (victim) => {
-            triggerBulletOnKill(world, b, victim);
+            triggerBulletOnKill(world, b, victim, onEnemyDeath);
             onEnemyDeath(victim);
           });
           if (b.triggers.length > 0 && shouldFireTriggerOnEnemy(world, e)) {
@@ -3630,7 +3636,7 @@ export function updatePlayerBullets(
               }
             }
           }
-          fireExpireTriggers(world, b, proxAim, -1);
+          fireExpireTriggers(world, b, proxAim, -1, onEnemyDeath);
           consumed = true;
           break;
         }
@@ -3682,7 +3688,8 @@ export function updateFireZonesAndStatus(
           z.expireAimAngle,
           pending,
           '#FB923C',
-          z.radius * 0.68
+          z.radius * 0.68,
+          onEnemyDeath
         );
       }
       continue;
@@ -3702,7 +3709,7 @@ export function updateFireZonesAndStatus(
           const target = findNearestEnemy(world, z.x, z.y, -1);
           const aimA = target ? Math.atan2(target.y - z.y, target.x - z.x) : z.expireAimAngle;
           for (const trig of z.pulseTriggers) {
-            fireTriggerPayload(world, trig, z.x, z.y, aimA, -1);
+            fireTriggerPayload(world, trig, z.x, z.y, aimA, -1, onEnemyDeath);
           }
           spawnBlastRing(world, z.x, z.y, z.radius * 0.52, '#F5B041', true);
           spawnExplosionParticles(world, z.x, z.y, '#F5B041', 5);
@@ -3755,7 +3762,8 @@ export function updateFireZonesAndStatus(
           vz.expireAimAngle,
           pending,
           '#38BDF8',
-          vz.radius * 0.78
+          vz.radius * 0.78,
+          onEnemyDeath
         );
       }
       continue;
@@ -3775,7 +3783,7 @@ export function updateFireZonesAndStatus(
           const target = findNearestEnemy(world, vz.x, vz.y, -1);
           const aimA = target ? Math.atan2(target.y - vz.y, target.x - vz.x) : vz.expireAimAngle;
           for (const trig of vz.pulseTriggers) {
-            fireTriggerPayload(world, trig, vz.x, vz.y, aimA, -1);
+            fireTriggerPayload(world, trig, vz.x, vz.y, aimA, -1, onEnemyDeath);
           }
           spawnBlastRing(world, vz.x, vz.y, vz.radius * 0.56, '#7DD3FC', true);
           spawnExplosionParticles(world, vz.x, vz.y, '#7DD3FC', 5);

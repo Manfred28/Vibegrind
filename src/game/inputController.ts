@@ -1,7 +1,7 @@
 import {
   AimTouchState,
   EngineWorldState,
-  findNearestEnemy,
+  findAutoAimTarget,
   MoveTouchState,
   ViewportMetrics,
   WORLD_H,
@@ -159,8 +159,8 @@ export class InputController {
       p.aimAngle = this.aimTouch.angle;
     } else if (!this.autoAimEnabled && this.hasMouseMoved && !this.usedTouchInput) {
       p.aimAngle = Math.atan2(this.mouseWorldY - p.y, this.mouseWorldX - p.x);
-    } else if (world.enemies.length > 0) {
-      const nearest = findNearestEnemy(world, p.x, p.y);
+    } else {
+      const nearest = findAutoAimTarget(world, p.x, p.y);
       if (nearest) {
         usingAutoAim = true;
         world.autoAimTargetId = nearest.id;
@@ -176,14 +176,14 @@ export class InputController {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         p.aimAngle += diff * Math.min(1, 28 * dt);
+      } else {
+        // Face cleanly upward toward incoming top-edge airspace when sky is clear
+        const desired = -Math.PI / 2;
+        let diff = desired - p.aimAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        p.aimAngle += diff * Math.min(1, 8 * dt);
       }
-    } else {
-      // Face cleanly upward toward incoming top-edge airspace when sky is clear
-      const desired = -Math.PI / 2;
-      let diff = desired - p.aimAngle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      p.aimAngle += diff * Math.min(1, 8 * dt);
     }
 
     return { moveX, moveY, usingAutoAim };

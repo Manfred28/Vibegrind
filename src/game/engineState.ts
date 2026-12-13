@@ -2334,6 +2334,46 @@ export function findNearestEnemy(
   return best;
 }
 
+/**
+ * Selects the best living target for predictive auto-aim and sky-drop lock-on:
+ * prioritizes hittable (in-bounds and vulnerable) enemies over invulnerable or
+ * still-entering off-screen enemies so Barnaby never wastes volleys into arena walls.
+ */
+export function findAutoAimTarget(
+  world: EngineWorldState,
+  x: number,
+  y: number
+): EnemyUnit | null {
+  const ab = world.arenaBounds;
+  let best: EnemyUnit | null = null;
+  let bestTier = 99;
+  let bestD2 = Infinity;
+
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const e = world.enemies[i];
+    if (e.hp <= 0) continue;
+    const pad = e.radius * 0.5;
+    const inBounds =
+      e.x >= ab.minX - pad &&
+      e.x <= ab.maxX + pad &&
+      e.y >= ab.minY - pad &&
+      e.y <= ab.maxY + pad;
+    const invuln = (e.invulnTimer ?? 0) > 0;
+    const tier = inBounds ? (invuln ? 1 : 0) : invuln ? 3 : 2;
+
+    if (tier > bestTier) continue;
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const d2 = dx * dx + dy * dy;
+    if (tier < bestTier || d2 < bestD2) {
+      bestTier = tier;
+      bestD2 = d2;
+      best = e;
+    }
+  }
+  return best;
+}
+
 export function formatEnemyBulletSource(b: EnemyBullet): string {
   if (b.ownerKind) {
     if (b.style === 'giant_yarn_ball') {

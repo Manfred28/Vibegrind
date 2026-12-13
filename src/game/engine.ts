@@ -82,6 +82,7 @@ import {
   EnemyUnit,
   EngineCallbacks,
   EngineWorldState,
+  findAutoAimTarget,
   hasActiveBountyMutator,
   rebuildEnemySpatialGrid,
   SpawnEdge,
@@ -2046,22 +2047,12 @@ export class WinghoundEngine {
       p.aimTargetX = Math.max(ab.minX + 36, Math.min(ab.maxX - 36, inputView.mouseWorldX));
       p.aimTargetY = Math.max(ab.minY + 36, Math.min(ab.maxY - 36, inputView.mouseWorldY));
     } else {
-      let targetEnemy =
-        w.autoAimTargetId >= 0
+      const targetEnemy =
+        (w.autoAimTargetId >= 0
           ? w.enemies.find((e) => e.id === w.autoAimTargetId && e.hp > 0)
-          : undefined;
-      if (!targetEnemy) {
-        let bestDistSq = Infinity;
-        for (let i = 0; i < w.enemies.length; i += 1) {
-          const e = w.enemies[i];
-          if (e.hp <= 0) continue;
-          const d2 = (e.x - p.x) * (e.x - p.x) + (e.y - p.y) * (e.y - p.y);
-          if (d2 < bestDistSq) {
-            bestDistSq = d2;
-            targetEnemy = e;
-          }
-        }
-      }
+          : undefined) ??
+        findAutoAimTarget(w, p.x, p.y) ??
+        undefined;
       if (targetEnemy) {
         p.aimTargetX = Math.max(ab.minX + 36, Math.min(ab.maxX - 36, targetEnemy.x));
         p.aimTargetY = Math.max(ab.minY + 36, Math.min(ab.maxY - 36, targetEnemy.y));
@@ -2744,6 +2735,10 @@ export class WinghoundEngine {
 
     for (let i = w.enemies.length - 1; i >= 0; i -= 1) {
       const e = w.enemies[i];
+      if (e.hp <= 0) {
+        this.handleEnemyDeath(e);
+        continue;
+      }
       e.stateTimer += dt;
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
       if (e.recoilTimer && e.recoilTimer > 0) {
