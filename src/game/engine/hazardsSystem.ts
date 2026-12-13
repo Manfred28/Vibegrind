@@ -580,7 +580,7 @@ export function updateBossBeams(
 }
 
 /**
- * Resolves Volatile Elites Bounty mutator death blasts (0.85s crimson telegraph -> AoE ring).
+ * Resolves Volatile Elites Bounty mutator death blasts (crimson telegraph -> AoE ring + radial ember volley).
  */
 export function updateVolatileBlasts(
   world: EngineWorldState,
@@ -602,6 +602,31 @@ export function updateVolatileBlasts(
 
       if (p.invulnTimer <= 0 && distToPlayerHitbox(p, v.x, v.y) <= v.radius) {
         damagePlayer(v.damage, v.accuracy, true, false, 'volatile_elite');
+      }
+
+      const shrapnelCount = v.shrapnelCount ?? 0;
+      if (shrapnelCount > 0) {
+        const baseAngle = v.shrapnelAngleOffset ?? 0;
+        const speed = v.shrapnelSpeed ?? 225;
+        const shrapnelDamage = Math.max(1, v.shrapnelDamage ?? Math.round(v.damage * 0.72));
+        for (let s = 0; s < shrapnelCount; s += 1) {
+          const ang = baseAngle + (s / shrapnelCount) * Math.PI * 2;
+          spawnEnemyBullet(
+            world,
+            v.x,
+            v.y,
+            ang,
+            speed,
+            ENEMY_BULLET_RADII.hell_ember,
+            'hell_ember',
+            { damage: shrapnelDamage, accuracy: v.accuracy, isHeavy: false, isBoss: false },
+            4.2,
+            undefined,
+            undefined,
+            false,
+            undefined
+          );
+        }
       }
     }
   }

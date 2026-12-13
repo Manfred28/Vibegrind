@@ -5,7 +5,7 @@ import {
   getCanonicalEnemyHp,
   getStageAreaLevel,
 } from './progression';
-import { CastNode, CastPlan, WeaponItem } from './types';
+import { CastNode, CastPlan, CompiledDefenseProfile, WeaponItem } from './types';
 
 export type PowerTier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D';
 export type SlotBracket = '3-slot' | '4-5-slot' | '6-8-slot' | '9-10-slot';
@@ -73,8 +73,13 @@ function getSingleTargetContactFactor(node: CastNode): number {
     // 360° nova hits only a slice of its ring against a single boss unless homing curves rounds back
     factor = 0.28;
   } else if (node.pattern === 'wingtip') {
-    // Twin converging wingtip pylons cross at mid-range for stronger baseline boss contact than a diverging fan
-    factor = node.count <= 3 ? 0.93 : 0.85;
+    if (node.wingtipConvergeDeg > 0) {
+      // Twin converging wingtip pylons cross at mid-range for stronger baseline boss contact than a diverging fan
+      factor = node.count <= 3 ? 0.93 : 0.85;
+    } else {
+      // Stacked Wingtip + Multicast disables convergence and widens spread (+10°)
+      factor = node.spreadDeg <= 12 ? 0.84 : node.spreadDeg <= 22 ? 0.72 : 0.62;
+    }
   } else if (node.rippleStaggerSec > 0 && node.count >= 2) {
     // Ripple-Feed Twin fires sequentially straight down the aim line (zero auto-tracking)
     factor = 0.96;
@@ -94,7 +99,21 @@ function getSingleTargetContactFactor(node: CastNode): number {
   if (node.projectileType === 'beam' && node.count <= 1) {
     factor = Math.max(factor, 0.96);
   } else if (node.projectileType === 'siren') {
-    factor = Math.max(factor, node.count <= 1 ? 0.94 : 0.88);
+    if (node.count <= 1) {
+      factor = Math.max(factor, 0.94);
+    } else {
+      const effectiveDrops = Math.min(6, node.count);
+      const spreadR =
+        node.pattern === 'wingtip' && node.wingtipSpanPx > 0
+          ? Math.max(24, node.wingtipSpanPx * 1.15) * Math.max(0.55, node.spreadMult || 1)
+          : Math.min(86, 36 + effectiveDrops * 9) * Math.max(0.45, node.spreadMult || 1);
+      const blastR = Math.max(54, node.explosionRadius || 82);
+      const ringOverlap = Math.max(
+        0.68,
+        Math.min(0.92, 0.96 - Math.max(0, spreadR - blastR * 0.55) / (blastR * 1.65))
+      );
+      factor = Math.max(factor, ringOverlap);
+    }
   }
 
   if (node.homing > 0) {
@@ -235,6 +254,7 @@ interface ExperimentalEvalContext {
   hasSunderSource: boolean;
   hasFractureSource?: boolean;
   hasBlastOrCritShatter: boolean;
+  overchargeBonus?: number;
 }
 
 function getDirectHitSignatureMult(
@@ -315,12 +335,22 @@ function evaluateNodeSingleTarget(
     hasBlastOrCritShatter: false,
   }
 ): SingleTargetEval {
+  // Mirror ordnanceCombat.ts physical volley caps (beam <= 8, siren <= 6) with Overcharge Compression
+  const physicalCap =
+    node.projectileType === 'beam' ? 8 : node.projectileType === 'siren' ? 6 : node.count;
+  const effectiveCount = Math.min(node.count, physicalCap);
+  const compressionMult =
+    node.count > physicalCap
+      ? (node.count / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
+      : 1;
+  const effectiveDamage = node.damage * compressionMult;
+
   const contact = getSingleTargetContactFactor(node);
-  const directHits = node.count * contact;
+  const directHits = effectiveCount * contact;
   const sigMult = getDirectHitSignatureMult(node, true, ctx);
 
   // Base direct impact damage (Flak shrapnel skips directHitEnemyId in engine.ts so it does not double-hit a lone boss)
-  let perHitDmg = node.damage * sigMult;
+  let perHitDmg = effectiveDamage * sigMult;
 
   // 5. Sawtooth Disc: wall bounce clears hit-lock (subject to 0.22s re-hit ICD) & ramps damage per bounce
   // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
@@ -385,15 +415,15 @@ function evaluateNodeSingleTarget(
   // 13. Experimental: Carbon-Arc Searchlight — wall-reflected beam segment can bank-hit boss at 0.55x
   if (node.projectileType === 'beam' && node.bounces > 0) {
     const bankChance = Math.min(0.68, node.bounces * 0.56);
-    perHitDmg += node.damage * sigMult * bankChance * 0.55;
+    perHitDmg += effectiveDamage * sigMult * bankChance * 0.55;
   }
 
   // 14. Experimental: Clockwork Escort — excess orbitals beyond cap fling at target for 1.35x damage
   if (node.projectileType === 'orbital') {
     const orbitCap = Math.max(2, node.orbitMaxActive || 3);
-    const castsPerSec = Math.max(0.3, cyclesPerSec * parentProcScale * Math.max(1, node.count));
+    const castsPerSec = Math.max(0.3, cyclesPerSec * parentProcScale * Math.max(1, effectiveCount));
     const flingUptime = Math.max(0.35, Math.min(0.94, 1 - orbitCap / Math.max(orbitCap + 1, castsPerSec * 16)));
-    perHitDmg = node.damage * sigMult * (flingUptime * 1.35 * 0.88 + 0.12);
+    perHitDmg = effectiveDamage * sigMult * (flingUptime * 1.35 * 0.88 + 0.12);
   }
 
   // 15. Experimental: Propwash Chaff Wave — chance-based bullet clearing amplifies damage per cleared shot
@@ -415,7 +445,7 @@ function evaluateNodeSingleTarget(
   }
 
   let damage = directHits * glaiveReachEff * perHitDmg;
-  let projectiles = node.count;
+  let projectiles = effectiveCount;
 
   // 3. Incendiary Flare: non-stacking Ignite (highest burn DPS wins, refreshes duration)
   // Thermal Overpressure (burningBonusMult) amplifies Ignite DoT (+65% of burningBonus) and Fire Zones (+75%)
@@ -423,7 +453,7 @@ function evaluateNodeSingleTarget(
   const ovpZoneMult = node.burningBonusMult > 0 ? 1 + node.burningBonusMult * 0.75 : 1;
   let maxIgniteDps =
     node.igniteDpsMult > 0 && directHits > 0
-      ? node.damage * node.igniteDpsMult * ovpDotMult
+      ? effectiveDamage * node.igniteDpsMult * ovpDotMult
       : 0;
   let maxScorchedBonus =
     node.scorchedDuration > 0 && directHits > 0
@@ -434,15 +464,17 @@ function evaluateNodeSingleTarget(
       ? node.sunderBonusMult
       : 0;
 
-  // 6. Napalm Canister: lingering fire zone (detonates on hit or fuse; multicast zones overlap on boss)
+  // 6. Napalm Canister: lingering fire zone (detonates on final impact or fuse; piercing canisters fly past a lone boss!)
+  const pierceZoneEff =
+    node.pierce > 0 ? (node.bounces > 0 || node.homing > 0 ? 0.22 : 0.14) : 1.0;
   const napalmZoneDpsEntries: Array<{ dps: number; activeZones: number }> = [];
   if (node.zoneRadius > 0 && node.zoneDpsMult > 0 && node.zoneDuration > 0) {
-    const bossZoneHitRate = Math.min(1, contact + 0.12);
+    const bossZoneHitRate = Math.min(1, contact + 0.12) * pierceZoneEff;
     const activeZones =
-      node.count * bossZoneHitRate * parentProcScale * cyclesPerSec * node.zoneDuration;
+      effectiveCount * bossZoneHitRate * parentProcScale * cyclesPerSec * node.zoneDuration;
     if (activeZones > 0) {
       napalmZoneDpsEntries.push({
-        dps: node.damage * node.zoneDpsMult * ovpZoneMult,
+        dps: effectiveDamage * node.zoneDpsMult * ovpZoneMult * pierceZoneEff,
         activeZones,
       });
     }
@@ -451,14 +483,14 @@ function evaluateNodeSingleTarget(
   // 9. Magneto-Snare: magnetic vortex shock zone (Bosses resist pull, take Crush Pulse; 1.15× boss overlap cap)
   const vortexZoneDpsEntries: Array<{ dps: number; activeZones: number }> = [];
   if (node.vortexRadius > 0 && node.vortexDpsMult > 0 && node.vortexDuration > 0) {
-    const bossVortexHitRate = Math.min(1, contact + 0.15);
+    const bossVortexHitRate = Math.min(1, contact + 0.15) * pierceZoneEff;
     const activeZones = Math.min(
       6,
-      node.count * bossVortexHitRate * parentProcScale * cyclesPerSec * node.vortexDuration
+      effectiveCount * bossVortexHitRate * parentProcScale * cyclesPerSec * node.vortexDuration
     );
     if (activeZones > 0) {
       vortexZoneDpsEntries.push({
-        dps: node.damage * node.vortexDpsMult * (1 + node.vortexBossBonusMult),
+        dps: effectiveDamage * node.vortexDpsMult * (1 + node.vortexBossBonusMult) * pierceZoneEff,
         activeZones,
       });
     }
@@ -491,7 +523,7 @@ function evaluateNodeSingleTarget(
   const zoneIcdSt = Math.max(0.25, node.zoneTriggerIcdSec ?? 0.45);
   const zoneHitProcsSt =
     zoneDurationSt > 0
-      ? directHits * Math.min(2.6, (zoneDurationSt / zoneIcdSt) * 0.22 * 0.82)
+      ? directHits * pierceZoneEff * Math.min(2.6, (zoneDurationSt / zoneIcdSt) * 0.22 * 0.82)
       : 0;
 
   for (const trig of node.triggers) {
@@ -512,14 +544,17 @@ function evaluateNodeSingleTarget(
       const pulseInterval = trig.pulseIntervalSec ?? trig.delay ?? 0.55;
       const zonePulseInterval = trig.zonePulseIntervalSec ?? 0.75;
       let expectedPulses: number;
-      if (zoneDurationSt > 0) {
+      if (node.projectileType === 'beam') {
+        // Carbon-Arc Searchlight emits exactly 1 midpoint Pulse Relay trigger per cast (ordnanceCombat.ts)
+        expectedPulses = Math.min(maxPulses, 1);
+      } else if (zoneDurationSt > 0) {
         // Deployed AoE zone pulses rhythmically toward nearest target
         expectedPulses = Math.min(maxPulses, Math.floor(zoneDurationSt / zonePulseInterval));
       } else {
         // Mid-flight projectile: only shots that stay alive >= pulseInterval emit mid-flight pulses
         const effectiveFlight =
           node.projectileType === 'orbital'
-            ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count)))
+            ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, effectiveCount)))
             : node.projectileType === 'chaff'
               ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
               : node.drillDuration > 0
@@ -542,7 +577,7 @@ function evaluateNodeSingleTarget(
               ? Math.min(1, contact + 0.4)
               : Math.max(contact, 0.45)
             : 0.92;
-      procCount = node.count * expectedPulses * align;
+      procCount = effectiveCount * expectedPulses * align;
     } else if (trig.event === 'onExpire') {
       // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
       // Detonating/returning projectiles always expire in-arena; straight 0-pierce rounds expire on impact.
@@ -550,7 +585,7 @@ function evaluateNodeSingleTarget(
       let baseExpiry: number;
       let align = 1.0;
       if (isDetonatingOrReturning) {
-        baseExpiry = node.count;
+        baseExpiry = effectiveCount;
         if (node.pattern === 'ring') {
           align =
             trig.payload.homing > 0 ? Math.min(1, contact + 0.35) : Math.max(contact, 0.32);
@@ -651,28 +686,49 @@ function evaluateNodeSwarm(
   },
   swarmAvgEnemyHp: number = BENCHMARK_HP.swarmAvgEnemy
 ): SwarmEval {
+  const physicalCap =
+    node.projectileType === 'beam' ? 8 : node.projectileType === 'siren' ? 6 : node.count;
+  const effectiveCount = Math.min(node.count, physicalCap);
+  const compressionMult =
+    node.count > physicalCap
+      ? (node.count / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
+      : 1;
+  const effectiveDamage = node.damage * compressionMult;
+
   const contact = getSwarmContactFactor(node);
-  const contactedRounds = node.count * contact;
+  const contactedRounds = effectiveCount * contact;
   const sigMult = getDirectHitSignatureMult(node, false, ctx);
 
   // Pierce hits additional lined-up cats inside a 5-cat formation.
   // Special spatial geometry for experimental wide/instant archetypes:
   //  - beam: narrow vertical ray hits ~1.05 column cats + angled wall bounce sweeps
-  //  - chaff: wide crescent sweeps ~1.9-2.2 cats across lanes (bounded by range)
+  //  - chaff: wide crescent sweeps ~2.0+ cats across lanes with pierce
   //  - bolas: rotating steel-wire span adds extra adjacent cleave
   // See docs/decisions/0002-experimental-ordnance-and-maw-chassis-balance.md
   let pierceTargets: number;
   if (node.projectileType === 'beam') {
     const widthScale = Math.max(0.85, Math.min(1.45, (node.beamWidth || 15) / 15));
     const bounceCleave = Math.min(2, node.bounces) * 0.85;
-    const chokedOverlapDamp = node.count > 1 && node.spreadDeg < 10 ? 0.45 : 1;
+    const isChokedBeam = effectiveCount > 1 && node.spreadDeg < 10;
+    const isParallelWingtipBeam =
+      effectiveCount > 1 && node.pattern === 'wingtip' && node.wingtipConvergeDeg <= 0;
+    const overlapDamp = isChokedBeam
+      ? node.depth >= 1
+        ? 0.78
+        : 0.45
+      : isParallelWingtipBeam && node.depth === 0
+        ? 0.62
+        : 1;
     pierceTargets = Math.min(
       BENCHMARK_HP.swarmPackSize,
-      (1.15 + bounceCleave) * widthScale * chokedOverlapDamp
+      (1.15 + bounceCleave) * widthScale * overlapDamp
     );
   } else if (node.projectileType === 'chaff') {
-    const widthBonus = Math.max(0.9, Math.min(1.4, (node.radius || 24) / 24));
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, (1.35 + Math.min(4, node.pierce) * 0.15) * widthBonus);
+    const widthBonus = Math.max(0.9, Math.min(1.35, (node.radius || 21) / 21));
+    pierceTargets = Math.min(
+      BENCHMARK_HP.swarmPackSize,
+      (1.42 + Math.min(4, node.pierce) * 0.3) * widthBonus
+    );
   } else {
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
@@ -814,7 +870,7 @@ function evaluateNodeSwarm(
       : pierceTargets * splashMult;
 
   const damagePerContactedRound =
-    node.damage *
+    effectiveDamage *
     (sigMult *
       directAndSplashTargets *
       arcChainMult *
@@ -831,7 +887,7 @@ function evaluateNodeSwarm(
       brittleSwarmBonus);
 
   let damage = contactedRounds * glaiveSwarmReachEff * damagePerContactedRound;
-  let projectiles = node.count;
+  let projectiles = effectiveCount;
   let maxScorchedBonus = node.scorchedDuration > 0 && contactedRounds > 0 ? node.scorchedBonusMult : 0;
   let maxSunderBonus = node.sunderDuration > 0 && contactedRounds > 0 ? node.sunderBonusMult : 0;
 
@@ -894,9 +950,12 @@ function evaluateNodeSwarm(
     node.projectileType === 'siren' ||
     node.drillDuration > 0;
   const hitEvents = contactedRounds * glaiveSwarmReachEff * pierceTargets * (1 + glaiveReturnFactor);
+  // Mirror ordnanceCombat.ts Carbon-Arc Searchlight hard cap of <= 2 onHit/onCrit trigger emissions per beam
+  const triggerableHitEvents =
+    node.projectileType === 'beam' ? Math.min(hitEvents, contactedRounds * 2) : hitEvents;
   const vortexSpawnRateSw =
     node.vortexRadius > 0 && node.vortexDuration > 0
-      ? Math.max(0.01, node.count * contact * parentProcScale * cyclesPerSec)
+      ? Math.max(0.01, effectiveCount * contact * parentProcScale * cyclesPerSec)
       : 0;
   const zoneDurationSw =
     node.zoneRadius > 0 && node.zoneDuration > 0
@@ -916,15 +975,15 @@ function evaluateNodeSwarm(
 
     if (trig.event === 'onHit') {
       const effectiveSwarmHits = isTriggeredMineSw
-        ? Math.min(hitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
+        ? Math.min(triggerableHitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
           (trig.payload.homing > 0 ? 0.72 : 0.5)
-        : hitEvents;
+        : triggerableHitEvents;
       procCount = effectiveSwarmHits + zoneHitProcsSw;
     } else if (trig.event === 'onCrit') {
       const effectiveSwarmHits = isTriggeredMineSw
-        ? Math.min(hitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
+        ? Math.min(triggerableHitEvents, contactedRounds * glaiveSwarmReachEff * 2.2) *
           (trig.payload.homing > 0 ? 0.72 : 0.5)
-        : hitEvents;
+        : triggerableHitEvents;
       procCount =
         (effectiveSwarmHits + zoneHitProcsSw) * Math.max(0, Math.min(0.95, node.critChance));
     } else if (trig.event === 'onTimer') {
@@ -932,33 +991,35 @@ function evaluateNodeSwarm(
       const pulseInterval = trig.pulseIntervalSec ?? trig.delay ?? 0.55;
       const zonePulseInterval = trig.zonePulseIntervalSec ?? 0.75;
       const expectedPulses =
-        zoneDurationSw > 0
-          ? Math.min(maxPulses, Math.floor(zoneDurationSw / zonePulseInterval))
-          : Math.min(
-              maxPulses,
-              Math.floor(
-                (node.projectileType === 'orbital'
-                  ? Math.min(
-                      node.lifetime,
-                      (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, node.count))
-                    )
-                  : node.projectileType === 'chaff'
-                    ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
-                    : node.drillDuration > 0
-                      ? Math.min(node.lifetime, node.drillDuration + 0.35)
-                      : node.returnApexSec > 0 || node.bounces > 0
-                        ? node.lifetime * 0.85
-                        : node.mineTriggerRadius > 0
-                          ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
-                          : Math.min(
-                              node.lifetime,
-                              (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
-                            )) / Math.max(0.2, pulseInterval)
-              )
-            );
-      procCount = node.count * expectedPulses;
+        node.projectileType === 'beam'
+          ? Math.min(maxPulses, 1)
+          : zoneDurationSw > 0
+            ? Math.min(maxPulses, Math.floor(zoneDurationSw / zonePulseInterval))
+            : Math.min(
+                maxPulses,
+                Math.floor(
+                  (node.projectileType === 'orbital'
+                    ? Math.min(
+                        node.lifetime,
+                        (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, effectiveCount))
+                      )
+                    : node.projectileType === 'chaff'
+                      ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
+                      : node.drillDuration > 0
+                        ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                        : node.returnApexSec > 0 || node.bounces > 0
+                          ? node.lifetime * 0.85
+                          : node.mineTriggerRadius > 0
+                            ? Math.min(node.lifetime * 0.6, 220 / Math.max(120, node.speed))
+                            : Math.min(
+                                node.lifetime,
+                                (295 + (node.pierce > 0 ? 160 : 0)) / Math.max(150, node.speed)
+                              )) / Math.max(0.2, pulseInterval)
+                )
+              );
+      procCount = effectiveCount * expectedPulses;
     } else if (trig.event === 'onExpire') {
-      procCount = isDetonatingOrReturning ? node.count : contactedRounds;
+      procCount = isDetonatingOrReturning ? effectiveCount : contactedRounds;
     } else if (trig.event === 'onBounce') {
       const cap = trig.maxBounceTriggers ?? 2;
       const travelDist = Math.max(0, node.speed * node.lifetime);
@@ -1134,7 +1195,11 @@ const TIER_RANK: Record<PowerTier, number> = {
 export function evaluateCastPlan(
   plan: CastPlan,
   weapon: WeaponItem,
-  referenceLevel = 1
+  referenceLevel = 1,
+  options?: {
+    defenseProfile?: CompiledDefenseProfile;
+    includeMawBossMult?: boolean;
+  }
 ): ComboMetrics {
   const safeRefLv = Math.max(1, Math.floor(referenceLevel));
   const swarmAvgEnemyHp =
@@ -1186,6 +1251,7 @@ export function evaluateCastPlan(
     hasFractureSource: chainHasFractureSource(plan),
     hasBlastOrCritShatter:
       chainHasBlastSource(plan) || plan.blocks.some((blk) => nodeHasCritSource(blk)),
+    overchargeBonus: plan.overchargeBonus ?? 0.1,
   };
   let maxFractureBonus = 0;
   for (const blk of plan.blocks) {
@@ -1265,6 +1331,18 @@ export function evaluateCastPlan(
     mythicChassisMult = 1 + surgeUptime * 0.16;
   }
 
+  const dp = options?.defenseProfile;
+  const imprintBossMult = dp && dp.imprintBossDamageMult > 1 ? dp.imprintBossDamageMult : 1;
+  const refractorMult =
+    dp?.hasCathedralRefractor && dp.cathedralRefractorDamageBonus > 0
+      ? 1 + dp.cathedralRefractorDamageBonus * 0.75
+      : 1;
+  const dynamoMult = dp?.aetherDynamoAwakened ? 1 + 0.12 * 0.35 : 1;
+  const mawBossMult =
+    options?.includeMawBossMult && plan.mawBossDamageMult && plan.mawBossDamageMult > 1
+      ? plan.mawBossDamageMult
+      : 1;
+
   const singleTargetDps = Math.round(
     ((stDamagePerCycle * cyclesPerSec +
       mythicStBonusDps +
@@ -1273,7 +1351,11 @@ export function evaluateCastPlan(
       singleVortexDps) *
       singleSunderMult *
       singleFractureMult) *
-      mythicChassisMult
+      mythicChassisMult *
+      imprintBossMult *
+      refractorMult *
+      dynamoMult *
+      mawBossMult
   );
   const swarmDps = Math.round(
     ((swarmDamagePerCycle * cyclesPerSec +
@@ -1282,7 +1364,9 @@ export function evaluateCastPlan(
       swarmVortexDps) *
       swarmSunderMult *
       swarmFractureMult) *
-      mythicChassisMult
+      mythicChassisMult *
+      refractorMult *
+      dynamoMult
   );
 
   // Count actively used vs unused slots
@@ -1393,7 +1477,12 @@ export function evaluateBuildForAct(
   weapon: WeaponItem,
   actNumber: number,
   stageIndex?: 1 | 2 | 3 | 4,
-  options?: { areaLevelOverride?: number; isEndlessDark?: boolean }
+  options?: {
+    areaLevelOverride?: number;
+    isEndlessDark?: boolean;
+    defenseProfile?: CompiledDefenseProfile;
+    includeMawBossMult?: boolean;
+  }
 ): ActBuildEvaluation {
   const safeAct = Math.max(1, Math.floor(actNumber));
   const isEndlessDark = Boolean(options?.isEndlessDark);
@@ -1403,7 +1492,10 @@ export function evaluateBuildForAct(
       : stageIndex
         ? getStageAreaLevel(safeAct, stageIndex)
         : safeAct * 10;
-  const metrics = evaluateCastPlan(plan, weapon, referenceLevel);
+  const metrics = evaluateCastPlan(plan, weapon, referenceLevel, {
+    defenseProfile: options?.defenseProfile,
+    includeMawBossMult: options?.includeMawBossMult,
+  });
   const actBossHp = getCanonicalEnemyHp(
     getActBossKind(safeAct, isEndlessDark),
     referenceLevel,

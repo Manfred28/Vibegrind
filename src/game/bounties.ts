@@ -62,7 +62,7 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   volatile_elites: {
     id: 'volatile_elites',
     name: 'Volatile Elites',
-    shortRule: 'Slain Elites trigger a telegraphed blast ring',
+    shortRule: 'Extra volatile Elites & Minibosses reinforce waves · Slain foes detonate into a blast ring & radial ember burst',
     accentHex: '#EF4444',
     reusesSkyEvent: false,
   },
@@ -316,12 +316,12 @@ export function getBountyCombatOrbDropChance(
 }
 
 /**
- * Very rare physical Craft Orb drop chance during non-Bounty Endless Dark runs (Area Lv 41+).
- * Keeps Bounties as the premier crafting engine while adding rare jackpot spikes in the Abyss.
+ * Ultra-rare physical Craft Orb jackpot chance strictly from true Void Act Bosses
+ * during non-Bounty Endless Dark runs (Area Lv 41+). Elites and stage-end Minibosses
+ * drop 0% so Bounties remain the premier crafting orb engine.
  */
 export function getEndlessDarkCombatOrbDropChance(source: DropSource): number {
-  if (source === 'boss') return 0.045;
-  if (source === 'elite') return 0.006;
+  if (source === 'boss') return 0.01;
   return 0;
 }
 

@@ -1,7 +1,7 @@
 import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
-import type { EngineWorldState } from '../engineState';
+import { hasActiveBountyMutator, type EngineWorldState } from '../engineState';
 import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
 import { RARITY_META } from '../types';
 import { drawMuzzleFlash, drawSpinningPropBlur } from '../unitAnimations';
@@ -783,6 +783,36 @@ export function renderEnemies(
       ctx.beginPath();
       ctx.arc(0, 0, e.radius + 12, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+
+    // Volatile Elites mutator visual signifier: pulsing unstable crimson ring & ember pips on live carriers
+    if (
+      hasActiveBountyMutator(world, 'volatile_elites') &&
+      (e.isElite || e.isMiniboss) &&
+      !handler.isBoss &&
+      !e.isConvoyPod
+    ) {
+      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 7.2 + e.id);
+      const vRadius = e.radius + (e.isMiniboss ? 21 : 16) + pulse * 3;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(world.totalTime * 1.45);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.52 + pulse * 0.36).toFixed(2)})`;
+      ctx.lineWidth = e.isMiniboss ? 2.4 : 1.9;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, vRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = pulse > 0.65 ? '#FEF08A' : '#FB7185';
+      const pipCount = e.isMiniboss ? 6 : 4;
+      for (let pIdx = 0; pIdx < pipCount; pIdx += 1) {
+        const pa = (pIdx / pipCount) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(pa) * vRadius, Math.sin(pa) * vRadius, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 

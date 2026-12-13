@@ -1576,6 +1576,10 @@ export class WinghoundEngine {
         eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.25)));
         eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.78)));
       }
+      if (hasActiveBountyMutator(w, 'volatile_elites')) {
+        eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.22)));
+        eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.72)));
+      }
     }
 
     const darkStratum =
@@ -3024,22 +3028,28 @@ export class WinghoundEngine {
       });
     }
 
-    // Volatile Elites Bounty mutator: slain Elites drop a telegraphed crimson blast ring
+    // Volatile Elites Bounty mutator: slain Elites & Minibosses drop a telegraphed blast ring + radial ember volley
     if (
       hasActiveBountyMutator(w, 'volatile_elites') &&
-      e.isElite &&
+      (e.isElite || e.isMiniboss) &&
       !e.isConvoyPod &&
       !handler.isBoss
     ) {
       const blastAtk = getScaledEnemyAttack('body_collision', e.level, true);
+      const emberAtk = getScaledEnemyAttack('warlock_bolt', e.level, true);
+      const isMini = Boolean(e.isMiniboss);
       w.volatileBlasts.push({
         x: e.x,
         y: e.y,
-        radius: 78,
+        radius: isMini ? 122 : 96,
         age: 0,
-        duration: 0.92,
-        damage: Math.round(blastAtk.damage * 1.15),
+        duration: isMini ? 1.02 : 0.94,
+        damage: Math.round(blastAtk.damage * (isMini ? 1.25 : 1.15)),
         accuracy: blastAtk.accuracy,
+        shrapnelCount: isMini ? 8 : 6,
+        shrapnelAngleOffset: Math.atan2(w.player.y - e.y, w.player.x - e.x),
+        shrapnelSpeed: isMini ? 245 : 225,
+        shrapnelDamage: Math.round(emberAtk.damage * (isMini ? 1.05 : 0.9)),
       });
     }
 
@@ -3113,17 +3123,21 @@ export class WinghoundEngine {
       return;
     }
 
-    // Physical Craft Orb drops: primary rate inside Bounties (escrowed), very rare in non-Bounty Endless Dark
+    // Physical Craft Orb drops: primary rate inside Bounties (escrowed); outside Bounties,
+    // strictly an ultra-rare jackpot on true Void Act Bosses (never stage-end Minibosses or Elites).
     if (!w.isFinalMawRun && (handler.isBoss || e.isElite || e.isMiniboss)) {
       const orbSource = handler.isBoss || e.isMiniboss ? 'boss' : 'elite';
+      const isTrueEndlessBoss = Boolean(
+        w.activeStage?.isEndlessDark && handler.isBoss && !e.isMiniboss
+      );
       const orbChance = w.activeBounty
         ? getBountyCombatOrbDropChance(
             orbSource,
             w.activeBounty.contract.variant,
             w.mawBonuses ?? undefined
           )
-        : w.activeStage?.isEndlessDark
-          ? getEndlessDarkCombatOrbDropChance(orbSource)
+        : isTrueEndlessBoss
+          ? getEndlessDarkCombatOrbDropChance('boss')
           : 0;
       if (orbChance > 0 && Math.random() < orbChance) {
         spawnCraftOrbDrop(w, e.x + 18, e.y - 12, rollRandomCraftOrb());

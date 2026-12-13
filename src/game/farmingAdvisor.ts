@@ -247,6 +247,7 @@ export function computeFarmingRecommendation(
     {
       areaLevelOverride: targetStage.areaLevel,
       isEndlessDark: Boolean(targetStage.isEndlessDark),
+      defenseProfile,
     }
   );
 

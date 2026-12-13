@@ -49,7 +49,7 @@ import {
   stepEvasionEntropy,
 } from '../src/game/defenseCompiler';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from '../src/game/enemyRegistry';
-import { updateSanctuaryZones } from '../src/game/engine/hazardsSystem';
+import { updateSanctuaryZones, updateVolatileBlasts } from '../src/game/engine/hazardsSystem';
 import {
   clearEnemyBulletsNear,
   clearWorldPools,
@@ -1193,18 +1193,24 @@ function simulateStage(
 
     if (
       overrides?.bountyMutatorId === 'volatile_elites' &&
-      e.isElite &&
+      (e.isElite || e.isMiniboss) &&
       !ENEMY_ARCHETYPES[e.kind].isBoss
     ) {
       const blastAtk = getScaledEnemyAttack('body_collision', effectiveAttackLevel, true);
+      const emberAtk = getScaledEnemyAttack('warlock_bolt', effectiveAttackLevel, true);
+      const isMini = Boolean(e.isMiniboss);
       world.volatileBlasts.push({
         x: e.x,
         y: e.y,
-        radius: 78,
+        radius: isMini ? 122 : 96,
         age: 0,
-        duration: 0.92,
-        damage: Math.round(blastAtk.damage * 1.15),
+        duration: isMini ? 1.02 : 0.94,
+        damage: Math.round(blastAtk.damage * (isMini ? 1.25 : 1.15)),
         accuracy: blastAtk.accuracy,
+        shrapnelCount: isMini ? 8 : 6,
+        shrapnelAngleOffset: Math.atan2(p.y - e.y, p.x - e.x),
+        shrapnelSpeed: isMini ? 245 : 225,
+        shrapnelDamage: Math.round(emberAtk.damage * (isMini ? 1.05 : 0.9)),
       });
     }
 
@@ -1408,6 +1414,10 @@ function simulateStage(
       if (bountyMut === 'ace_squadron') {
         eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.25)));
         eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.78)));
+      }
+      if (bountyMut === 'volatile_elites') {
+        eliteIndices.add(Math.max(0, Math.floor(scaledCount * 0.22)));
+        eliteIndices.add(Math.min(scaledCount - 1, Math.floor(scaledCount * 0.72)));
       }
     }
 
@@ -1668,19 +1678,7 @@ function simulateStage(
         world.crosswindStrength = 0;
       }
     }
-    for (let vi = world.volatileBlasts.length - 1; vi >= 0; vi -= 1) {
-      const vb = world.volatileBlasts[vi];
-      vb.age += dt;
-      if (vb.age >= vb.duration) {
-        const dx = p.x - vb.x;
-        const dy = p.y - vb.y;
-        const reach = vb.radius + PLAYER_HITBOX_RADIUS;
-        if (dx * dx + dy * dy <= reach * reach && p.invulnTimer <= 0) {
-          damagePlayer(vb.damage, vb.accuracy, true, false, 'volatile_elite');
-        }
-        world.volatileBlasts.splice(vi, 1);
-      }
-    }
+    updateVolatileBlasts(world, dt, damagePlayer);
 
     effectiveModHandler?.update(modifierCtx, dt);
     rebuildEnemySpatialGrid(world);

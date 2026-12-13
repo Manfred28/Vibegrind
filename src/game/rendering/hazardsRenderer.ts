@@ -660,6 +660,39 @@ export function renderVolatileBlasts(
     ctx.arc(0, 0, vb.radius + 3, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2);
     ctx.stroke();
 
+    // Directional radial shrapnel lane telegraphs (spokes + perimeter chevrons)
+    const shrapnelCount = vb.shrapnelCount ?? 0;
+    if (shrapnelCount > 0) {
+      const baseAngle = vb.shrapnelAngleOffset ?? 0;
+      const spokeInner = Math.max(18, vb.radius * 0.42);
+      const spokeOuter = vb.radius + 15 + t * 10;
+      ctx.strokeStyle = flash
+        ? '#FFFFFF'
+        : urgent
+          ? 'rgba(254, 240, 138, 0.92)'
+          : `rgba(251, 113, 133, ${(0.45 + t * 0.45).toFixed(2)})`;
+      ctx.lineWidth = urgent ? 2.1 : 1.5;
+      for (let s = 0; s < shrapnelCount; s += 1) {
+        const ang = baseAngle + (s / shrapnelCount) * Math.PI * 2;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(cosA * spokeInner, sinA * spokeInner);
+        ctx.lineTo(cosA * spokeOuter, sinA * spokeOuter);
+        ctx.stroke();
+
+        // Outward chevron tip at spoke end
+        const tipX = cosA * spokeOuter;
+        const tipY = sinA * spokeOuter;
+        const chevLen = urgent ? 7 : 5.5;
+        ctx.beginPath();
+        ctx.moveTo(tipX - Math.cos(ang - 0.55) * chevLen, tipY - Math.sin(ang - 0.55) * chevLen);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(tipX - Math.cos(ang + 0.55) * chevLen, tipY - Math.sin(ang + 0.55) * chevLen);
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 }

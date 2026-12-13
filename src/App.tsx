@@ -185,6 +185,7 @@ export default function App() {
         {
           areaLevelOverride: bountyOverride ? bountyOverride.enemyLevel : stage.areaLevel,
           isEndlessDark: isBounty || Boolean(stage.isEndlessDark),
+          defenseProfile: loadout.defenseProfile,
         }
       );
       const chainTag = slotTokens.length > 0 ? ` [${slotTokens.join('·')}]` : '';
@@ -226,6 +227,7 @@ export default function App() {
         {
           areaLevelOverride: frontierLevel,
           isEndlessDark: true,
+          defenseProfile: loadout.defenseProfile,
         }
       );
       const singleRatio = ev.singleTargetDps / Math.max(1, ev.targetSingleDps);
@@ -233,7 +235,7 @@ export default function App() {
       const powerRatio = Math.min(ev.ratioToActTarget, singleRatio * 1.15);
       return { tier: ev.tier, powerRatio };
     },
-    [loadout.castPlan, loadout.equippedWeapon]
+    [loadout.castPlan, loadout.defenseProfile, loadout.equippedWeapon]
   );
 
   const run = useWinghoundEngine({

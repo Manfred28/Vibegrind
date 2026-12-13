@@ -1119,6 +1119,10 @@ export interface VolatileBlastHazard {
   duration: number;
   damage: number;
   accuracy: number;
+  shrapnelCount?: number;
+  shrapnelAngleOffset?: number;
+  shrapnelSpeed?: number;
+  shrapnelDamage?: number;
 }
 
 export interface ActiveBountyRuntime {

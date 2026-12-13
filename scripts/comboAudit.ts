@@ -253,6 +253,8 @@ function simulatePlan60Hz(
         const leadX = aimTarget.x + aimTarget.vx * leadSec;
         const leadY = aimTarget.y + aimTarget.vy * leadSec;
         p.aimAngle = Math.atan2(leadY - p.y, leadX - p.x) + aimJitterRad;
+        p.aimTargetX = leadX;
+        p.aimTargetY = leadY;
       }
 
       p.fireTimer -= dt;

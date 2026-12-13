@@ -520,9 +520,21 @@ export function HangarModal({
         activeBenchCastPlan,
         activeBenchWeapon,
         effectiveAct,
-        effectiveStageIndex
+        effectiveStageIndex,
+        {
+          areaLevelOverride: areaLevel,
+          isEndlessDark: areaLevel >= 41,
+          defenseProfile,
+        }
       ),
-    [activeBenchCastPlan, activeBenchWeapon, effectiveAct, effectiveStageIndex]
+    [
+      activeBenchCastPlan,
+      activeBenchWeapon,
+      areaLevel,
+      defenseProfile,
+      effectiveAct,
+      effectiveStageIndex,
+    ]
   );
 
   const activeFilledSlotCount = useMemo(() => {
