@@ -148,4 +148,33 @@ describe('chainCompiler', () => {
     // Double-multicast child inherits carrier penalty (0.70x) AND cross-block damper (0.84x)
     expect(doubleChildMult).toBeLessThan(singleChildMult * 0.7);
   });
+
+  it('keeps back-to-back riveted projectiles very rare when rolling weapon locked slots', () => {
+    let multiLockedWeapons = 0;
+    let backToBackProjCount = 0;
+    for (let i = 0; i < 600; i += 1) {
+      const w = createWeaponItem('sopwith_rivet', 'ace', {
+        forcedSlots: 8,
+        itemLevel: 40,
+      });
+      const indices = Object.keys(w.lockedSlots)
+        .map(Number)
+        .sort((a, b) => a - b);
+      if (indices.length >= 2) {
+        multiLockedWeapons += 1;
+        for (let k = 1; k < indices.length; k += 1) {
+          if (
+            w.lockedSlots[indices[k - 1]]?.kind === 'projectile' &&
+            w.lockedSlots[indices[k]]?.kind === 'projectile'
+          ) {
+            backToBackProjCount += 1;
+            break;
+          }
+        }
+      }
+    }
+    expect(multiLockedWeapons).toBeGreaterThan(50);
+    expect(backToBackProjCount / multiLockedWeapons).toBeLessThan(0.06);
+  });
 });
+

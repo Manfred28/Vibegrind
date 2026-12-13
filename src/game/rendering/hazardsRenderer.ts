@@ -1494,37 +1494,91 @@ export function renderEmpSqualls(
     ctx.save();
 
     const drawSegment = (x1: number, y1: number, x2: number, y2: number) => {
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 2) return;
       if (isTelegraph) {
-        ctx.strokeStyle = `rgba(34, 211, 238, ${(0.35 + t * 0.5).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(34, 211, 238, ${(0.22 + t * 0.25).toFixed(2)})`;
+        ctx.lineWidth = sq.halfThickness * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(103, 232, 249, ${(0.45 + t * 0.5).toFixed(2)})`;
         ctx.lineWidth = 2.2;
-        ctx.setLineDash([10, 8]);
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = -world.totalTime * 60;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
       } else {
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
-        ctx.lineWidth = sq.halfThickness * 2.1;
+        // Outer volumetric plasma glow
+        ctx.strokeStyle = 'rgba(14, 165, 233, 0.28)';
+        ctx.lineWidth = sq.halfThickness * 2.5;
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
+
+        // Secondary crackling jagged electric bolt along the squall front
+        const steps = Math.max(4, Math.floor(len / 28));
+        const dx = (x2 - x1) / steps;
+        const dy = (y2 - y1) / steps;
+        const nx = -(y2 - y1) / len;
+        const ny = (x2 - x1) / len;
+        const tick = Math.floor(world.totalTime * 22);
 
         ctx.strokeStyle = '#67E8F9';
-        ctx.lineWidth = 4.2;
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
+        for (let s = 1; s < steps; s += 1) {
+          const jitter = Math.sin(s * 7.3 + tick * 2.1 + sq.pos * 0.05) * (sq.halfThickness * 0.65);
+          ctx.lineTo(x1 + dx * s + nx * jitter, y1 + dy * s + ny * jitter);
+        }
         ctx.lineTo(x2, y2);
         ctx.stroke();
 
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 1.8;
+        // White-hot inner core filament
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.92)';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
+        for (let s = 1; s < steps; s += 1) {
+          const jitter = Math.cos(s * 9.1 - tick * 2.7 + sq.pos * 0.04) * (sq.halfThickness * 0.32);
+          ctx.lineTo(x1 + dx * s + nx * jitter, y1 + dy * s + ny * jitter);
+        }
         ctx.lineTo(x2, y2);
         ctx.stroke();
       }
+    };
+
+    const drawCopperPylon = (px: number, py: number) => {
+      const glow = ctx.createRadialGradient(px, py, 2, px, py, 16);
+      glow.addColorStop(0, 'rgba(253, 224, 71, 0.85)');
+      glow.addColorStop(0.55, 'rgba(245, 158, 11, 0.35)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(px, py, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#78350F';
+      ctx.strokeStyle = '#FCD34D';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(px, py, 3, 0, Math.PI * 2);
+      ctx.fill();
     };
 
     const gapLo = sq.gapCenter - sq.gapHalfWidth;
@@ -1534,29 +1588,51 @@ export function renderEmpSqualls(
       drawSegment(bounds.minX, sq.pos, Math.max(bounds.minX, gapLo), sq.pos);
       drawSegment(Math.min(bounds.maxX, gapHi), sq.pos, bounds.maxX, sq.pos);
 
-      // Copper grounding safe gap pylons & label
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 3;
+      // Grounded copper safe-gap channel + end pylons
+      ctx.fillStyle = isTelegraph ? 'rgba(245, 158, 11, 0.10)' : 'rgba(52, 211, 153, 0.14)';
+      ctx.fillRect(gapLo, sq.pos - 10, gapHi - gapLo, 20);
+      ctx.strokeStyle = isTelegraph ? 'rgba(251, 191, 36, 0.75)' : 'rgba(110, 231, 183, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 5]);
       ctx.strokeRect(gapLo, sq.pos - 10, gapHi - gapLo, 20);
+      ctx.setLineDash([]);
+
+      drawCopperPylon(gapLo, sq.pos);
+      drawCopperPylon(gapHi, sq.pos);
+
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#FDE047';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = isTelegraph ? '#FDE68A' : '#A7F3D0';
       ctx.fillText(
-        isTelegraph ? `EMP SQUALL · SAFE GAP` : 'SAFE GAP · +OVERCHARGE',
+        isTelegraph ? 'EMP SQUALL · SAFE GAP' : 'SAFE GAP · +OVERCHARGE',
         sq.gapCenter,
-        sq.pos - 14
+        sq.pos - 16
       );
+      ctx.shadowBlur = 0;
     } else {
       drawSegment(sq.pos, bounds.minY, sq.pos, Math.max(bounds.minY, gapLo));
       drawSegment(sq.pos, Math.min(bounds.maxY, gapHi), sq.pos, bounds.maxY);
 
-      ctx.strokeStyle = '#F59E0B';
-      ctx.lineWidth = 3;
+      ctx.fillStyle = isTelegraph ? 'rgba(245, 158, 11, 0.10)' : 'rgba(52, 211, 153, 0.14)';
+      ctx.fillRect(sq.pos - 10, gapLo, 20, gapHi - gapLo);
+      ctx.strokeStyle = isTelegraph ? 'rgba(251, 191, 36, 0.75)' : 'rgba(110, 231, 183, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 5]);
       ctx.strokeRect(sq.pos - 10, gapLo, 20, gapHi - gapLo);
+      ctx.setLineDash([]);
+
+      drawCopperPylon(sq.pos, gapLo);
+      drawCopperPylon(sq.pos, gapHi);
+
       ctx.font = '700 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#FDE047';
-      ctx.fillText('SAFE GAP', sq.pos, gapLo - 8);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = isTelegraph ? '#FDE68A' : '#A7F3D0';
+      ctx.fillText('SAFE GAP', sq.pos, gapLo - 12);
+      ctx.shadowBlur = 0;
     }
 
     ctx.restore();
@@ -1675,34 +1751,199 @@ export function renderStormEye(
   const eye = world.stormEye;
   if (!eye) return;
   const bounds = world.arenaBounds;
+  const t = world.totalTime;
+  const p = world.player;
+  const playerOutside = Math.hypot(p.x - eye.x, p.y - eye.y) > eye.radius + 4;
+  const dangerPulse = playerOutside ? 0.5 + 0.5 * Math.sin(t * 14) : 0;
+
   ctx.save();
 
-  // Dim storm danger zone outside the calm circular eye using even-odd fill
-  ctx.fillStyle = 'rgba(7, 19, 36, 0.46)';
+  // 1. Clip strictly to the storm region OUTSIDE the calm circular eye
+  ctx.save();
   ctx.beginPath();
-  ctx.rect(bounds.minX - 40, bounds.minY - 40, bounds.maxX - bounds.minX + 80, bounds.maxY - bounds.minY + 80);
+  ctx.rect(
+    bounds.minX - 60,
+    bounds.minY - 60,
+    bounds.maxX - bounds.minX + 120,
+    bounds.maxY - bounds.minY + 120
+  );
   ctx.arc(eye.x, eye.y, eye.radius, 0, Math.PI * 2, true);
-  ctx.fill('evenodd');
+  ctx.clip('evenodd');
 
-  // Crisp glowing storm wall boundary
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 3.2;
+  // Deep radial tempest gradient thickening outward from the luminous eyewall
+  const outerMaxR = Math.max(eye.radius + 540, 820);
+  const stormGrad = ctx.createRadialGradient(
+    eye.x,
+    eye.y,
+    Math.max(10, eye.radius - 4),
+    eye.x,
+    eye.y,
+    outerMaxR
+  );
+  stormGrad.addColorStop(0, playerOutside ? 'rgba(56, 189, 248, 0.34)' : 'rgba(14, 116, 144, 0.28)');
+  stormGrad.addColorStop(0.14, 'rgba(8, 30, 56, 0.52)');
+  stormGrad.addColorStop(0.45, 'rgba(6, 18, 38, 0.64)');
+  stormGrad.addColorStop(1, 'rgba(3, 9, 22, 0.76)');
+  ctx.fillStyle = stormGrad;
+  ctx.fillRect(
+    bounds.minX - 60,
+    bounds.minY - 60,
+    bounds.maxX - bounds.minX + 120,
+    bounds.maxY - bounds.minY + 120
+  );
+
+  // Swirling hurricane cloud wall banks hugging the outer rim of the eye
+  const bankCount = 12;
+  for (let i = 0; i < bankCount; i += 1) {
+    const baseAngle = (i / bankCount) * Math.PI * 2 + t * 0.28;
+    const radialOffset = eye.radius + 26 + (i % 3) * 28 + Math.sin(t * 1.4 + i) * 8;
+    const cx = eye.x + Math.cos(baseAngle) * radialOffset;
+    const cy = eye.y + Math.sin(baseAngle) * radialOffset;
+    const cloudR = 54 + (i % 4) * 18;
+    const puff = ctx.createRadialGradient(cx, cy, 6, cx, cy, cloudR);
+    puff.addColorStop(0, i % 2 === 0 ? 'rgba(30, 64, 102, 0.36)' : 'rgba(15, 38, 68, 0.42)');
+    puff.addColorStop(0.6, 'rgba(12, 32, 58, 0.18)');
+    puff.addColorStop(1, 'rgba(8, 22, 42, 0)');
+    ctx.fillStyle = puff;
+    ctx.beginPath();
+    ctx.arc(cx, cy, cloudR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Counter-rotating spiral wind-shear arcs circling outside the eyewall
+  for (let ring = 0; ring < 3; ring += 1) {
+    const r = eye.radius + 18 + ring * 38;
+    const dir = ring % 2 === 0 ? 1 : -1;
+    const speed = (0.55 - ring * 0.12) * dir;
+    const arcs = 5 + ring;
+    ctx.strokeStyle =
+      ring === 0
+        ? 'rgba(125, 211, 252, 0.34)'
+        : ring === 1
+          ? 'rgba(56, 189, 248, 0.22)'
+          : 'rgba(148, 163, 184, 0.16)';
+    ctx.lineWidth = ring === 0 ? 2.4 : 1.7;
+    ctx.lineCap = 'round';
+    for (let a = 0; a < arcs; a += 1) {
+      const start = (a / arcs) * Math.PI * 2 + t * speed + ring * 0.8;
+      const sweep = 0.48 + (a % 2) * 0.22;
+      ctx.beginPath();
+      ctx.arc(eye.x, eye.y, r, start, start + sweep);
+      ctx.stroke();
+    }
+  }
+
+  // Tangential storm-driven rain streaks whipping around the vortex exterior
+  ctx.strokeStyle = 'rgba(186, 230, 253, 0.28)';
+  ctx.lineWidth = 1.25;
+  for (let s = 0; s < 22; s += 1) {
+    const angle = (s * 2.39996 + t * (0.65 + (s % 4) * 0.18)) % (Math.PI * 2);
+    const dist = eye.radius + 14 + ((s * 53) % 240);
+    const sx = eye.x + Math.cos(angle) * dist;
+    const sy = eye.y + Math.sin(angle) * dist;
+    const tangX = -Math.sin(angle);
+    const tangY = Math.cos(angle);
+    const len = 18 + (s % 3) * 10;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + tangX * len, sy + tangY * len);
+    ctx.stroke();
+  }
+
+  // Periodic crackling storm lightning forks dancing along the eyewall perimeter
+  const boltSlot = Math.floor(t * 7.5);
+  for (let b = 0; b < 2; b += 1) {
+    const seed = boltSlot * 17 + b * 31;
+    const phase = (t * 7.5) % 1;
+    if (phase < 0.45) {
+      const a0 = ((seed * 1.618) % 1) * Math.PI * 2;
+      const arcSpan = 0.28 + ((seed % 5) * 0.04);
+      const segments = 5;
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.85 * (1 - phase / 0.45)).toFixed(2)})`;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      for (let k = 0; k <= segments; k += 1) {
+        const frac = k / segments;
+        const ang = a0 + arcSpan * frac;
+        const radJitter = eye.radius + 6 + Math.abs(Math.sin(seed + k * 4.3)) * 18;
+        const bx = eye.x + Math.cos(ang) * radJitter;
+        const by = eye.y + Math.sin(ang) * radJitter;
+        if (k === 0) ctx.moveTo(bx, by);
+        else ctx.lineTo(bx, by);
+      }
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+
+  // 2. Soft luminous atmospheric rim glow along the safe eye perimeter
+  const rimGlow = ctx.createRadialGradient(
+    eye.x,
+    eye.y,
+    Math.max(4, eye.radius - 18),
+    eye.x,
+    eye.y,
+    eye.radius + 22
+  );
+  if (playerOutside) {
+    rimGlow.addColorStop(0, 'rgba(251, 146, 60, 0)');
+    rimGlow.addColorStop(0.45, `rgba(251, 146, 60, ${(0.22 + dangerPulse * 0.24).toFixed(2)})`);
+    rimGlow.addColorStop(0.55, `rgba(56, 189, 248, ${(0.35 + dangerPulse * 0.2).toFixed(2)})`);
+    rimGlow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  } else {
+    rimGlow.addColorStop(0, 'rgba(56, 189, 248, 0)');
+    rimGlow.addColorStop(0.46, 'rgba(125, 211, 252, 0.20)');
+    rimGlow.addColorStop(0.56, 'rgba(14, 165, 233, 0.34)');
+    rimGlow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  }
+  ctx.fillStyle = rimGlow;
+  ctx.beginPath();
+  ctx.arc(eye.x, eye.y, eye.radius + 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 3. Crisp primary storm-eye safe ring + rotating wind-vane compass ticks
+  ctx.strokeStyle = playerOutside
+    ? `rgba(251, 191, 36, ${(0.78 + dangerPulse * 0.22).toFixed(2)})`
+    : '#38BDF8';
+  ctx.lineWidth = playerOutside ? 3.6 : 2.8;
   ctx.beginPath();
   ctx.arc(eye.x, eye.y, eye.radius, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([12, 10]);
+  // Subtle white-cyan electric highlight filament right on the boundary
+  ctx.strokeStyle = playerOutside ? 'rgba(254, 243, 199, 0.72)' : 'rgba(224, 242, 254, 0.65)';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.arc(eye.x, eye.y, eye.radius - 8, world.totalTime * 0.4, world.totalTime * 0.4 + Math.PI * 2);
+  ctx.arc(eye.x, eye.y, eye.radius - 1.5, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.setLineDash([]);
 
+  // Rotating brass-tinted aviation wind-vane ticks just inside the safe ring
+  const tickCount = 24;
+  ctx.strokeStyle = playerOutside ? 'rgba(253, 224, 71, 0.65)' : 'rgba(186, 230, 253, 0.45)';
+  for (let i = 0; i < tickCount; i += 1) {
+    const ang = (i / tickCount) * Math.PI * 2 + t * 0.22;
+    const isCardinal = i % 6 === 0;
+    const innerR = eye.radius - (isCardinal ? 11 : 6);
+    ctx.lineWidth = isCardinal ? 2 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(eye.x + Math.cos(ang) * innerR, eye.y + Math.sin(ang) * innerR);
+    ctx.lineTo(eye.x + Math.cos(ang) * (eye.radius - 2), eye.y + Math.sin(ang) * (eye.radius - 2));
+    ctx.stroke();
+  }
+
+  // Clean engraved status prompt (switches to urgent amber warning if Barnaby exits the eye)
   ctx.font = '700 10.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#BAE6FD';
-  ctx.fillText('EYE OF THE STORM · STAY INSIDE', eye.x, Math.max(24, eye.y - eye.radius + 18));
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+  ctx.shadowBlur = 5;
+  ctx.fillStyle = playerOutside ? '#FDE047' : '#BAE6FD';
+  ctx.fillText(
+    playerOutside ? 'RETURN TO THE EYE!' : 'EYE OF THE STORM · STAY INSIDE',
+    eye.x,
+    Math.max(24, eye.y - eye.radius + 20)
+  );
+  ctx.shadowBlur = 0;
 
   ctx.restore();
 }

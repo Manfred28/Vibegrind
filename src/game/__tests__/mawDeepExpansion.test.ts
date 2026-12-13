@@ -197,7 +197,7 @@ describe('Endgame Bounty expansion', () => {
     });
 
     const canyon = computeArenaBounds(makeBountyWorld('canyon_corridor'));
-    expect(canyon.maxX - canyon.minX).toBe(720);
+    expect(canyon.maxX - canyon.minX).toBe(640);
     expect(canyon.cameraZoom).toBe(1);
     expect(canyon.kind).toBe('canyon_corridor');
 

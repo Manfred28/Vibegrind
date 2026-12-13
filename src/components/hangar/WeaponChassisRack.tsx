@@ -66,18 +66,16 @@ export function WeaponChassisRack({
             </span>
           )}
         </div>
-        {showExtraDetails && (
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#DFD1B8]">
-            {inspectedWeapon && (
-              <span className="text-[#F5C563] font-semibold">Inspecting:</span>
-            )}
-            <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
-            <span aria-hidden="true" className="text-[#6B573A]">·</span>
-            <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
-            <span aria-hidden="true" className="text-[#6B573A]">·</span>
-            <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#DFD1B8]">
+          {inspectedWeapon && (
+            <span className="text-[#F5C563] font-semibold">Inspecting:</span>
+          )}
+          <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
+          <span aria-hidden="true" className="text-[#6B573A]">·</span>
+          <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
+          <span aria-hidden="true" className="text-[#6B573A]">·</span>
+          <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
+        </div>
       </div>
 
       {/* Weapons Resting Directly on the Riveted Oak Armory Shelf */}
@@ -299,12 +297,10 @@ export function WeaponChassisRack({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                     <span>{socketSummaryLabel}</span>
-                    {showExtraDetails && (
-                      <span className="text-[#C7B89F]">
-                        {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                        {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
-                      </span>
-                    )}
+                    <span className="text-[#E5D2AE]">
+                      {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                      {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
+                    </span>
                   </div>
 
                   {wpn.specialtyName && (

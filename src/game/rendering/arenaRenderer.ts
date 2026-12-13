@@ -714,6 +714,226 @@ export function renderTouchSticks(
 }
 
 /**
+ * Helper to draw a scrolling painterly vertical cliff-wall bulkhead along either side
+ * of the arena (`side = -1` for left cliff `[0..edgeX]`, `side = 1` for right cliff `[edgeX..WORLD_W]`).
+ * Keeps the exact inner collision plane at `edgeX` razor-sharp while rendering layered rock strata,
+ * brass wind-beacon stanchions, weathered hazard trim, and atmospheric storm mist outside it.
+ */
+function drawVerticalCanyonWall(
+  ctx: CanvasRenderingContext2D,
+  edgeX: number,
+  side: -1 | 1,
+  t: number,
+  isCrushing: boolean
+): void {
+  const outerX = side === -1 ? 0 : WORLD_W;
+  const wallWidth = Math.abs(edgeX - outerX);
+  if (wallWidth <= 1) return;
+
+  const inward = side === -1 ? 1 : -1; // points toward playable center
+  const outward = -inward; // points deeper into cliff mass
+
+  ctx.save();
+  // Clip strictly to the sealed exterior zone so cliff relief never obscures the playable arena
+  ctx.beginPath();
+  ctx.rect(Math.min(outerX, edgeX), 0, wallWidth, WORLD_H);
+  ctx.clip();
+
+  // 1. Deep atmospheric canyon bedrock gradient
+  const baseGrad = ctx.createLinearGradient(outerX, 0, edgeX, 0);
+  if (isCrushing) {
+    baseGrad.addColorStop(0, '#030812');
+    baseGrad.addColorStop(0.65, '#071826');
+    baseGrad.addColorStop(1, '#0D293B');
+  } else {
+    baseGrad.addColorStop(0, '#0E0907');
+    baseGrad.addColorStop(0.58, '#231610');
+    baseGrad.addColorStop(0.88, '#3B2418');
+    baseGrad.addColorStop(1, '#523220');
+  }
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(Math.min(outerX, edgeX), 0, wallWidth, WORLD_H);
+
+  // 2. Parallax Layer A (far stepped canyon plateau strata scrolling slowly)
+  const farScroll = (t * 28) % 160;
+  const farStep = 40;
+  ctx.beginPath();
+  ctx.moveTo(outerX, -farStep);
+  for (let y = -farStep * 2; y <= WORLD_H + farStep * 2; y += farStep) {
+    const sy = y + farScroll;
+    const idx = Math.floor((y + 4000) / farStep);
+    const jag =
+      Math.sin(idx * 1.9 + side * 2.1) * 22 +
+      Math.cos(idx * 0.85 - side) * 14;
+    const ridgeX = edgeX + outward * Math.max(24, Math.min(wallWidth - 18, wallWidth * 0.42 + jag));
+    ctx.lineTo(ridgeX, sy);
+  }
+  ctx.lineTo(outerX, WORLD_H + farStep * 2);
+  ctx.closePath();
+  ctx.fillStyle = isCrushing ? 'rgba(4, 14, 24, 0.72)' : 'rgba(18, 11, 8, 0.76)';
+  ctx.fill();
+  ctx.strokeStyle = isCrushing ? 'rgba(45, 212, 191, 0.16)' : 'rgba(217, 119, 6, 0.22)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // 3. Parallax Layer B (near sculpted cliff buttresses & fractured rock shelves)
+  const nearScroll = (t * 68) % 180;
+  const nearStep = 30;
+  ctx.beginPath();
+  ctx.moveTo(outerX, -nearStep);
+  for (let y = -nearStep * 2; y <= WORLD_H + nearStep * 2; y += nearStep) {
+    const sy = y + nearScroll;
+    const idx = Math.floor((y + 6000) / nearStep);
+    const tooth =
+      Math.sin(idx * 2.35 + side * 1.4) * 16 +
+      Math.cos(idx * 1.15 + side * 0.7) * 9;
+    const shelfX = edgeX + outward * Math.max(12, Math.min(wallWidth - 8, 28 + tooth));
+    ctx.lineTo(shelfX, sy);
+  }
+  ctx.lineTo(outerX, WORLD_H + nearStep * 2);
+  ctx.closePath();
+  const nearGrad = ctx.createLinearGradient(outerX, 0, edgeX, 0);
+  if (isCrushing) {
+    nearGrad.addColorStop(0, '#040C17');
+    nearGrad.addColorStop(0.72, '#0A2233');
+    nearGrad.addColorStop(1, '#123A4F');
+  } else {
+    nearGrad.addColorStop(0, '#130B08');
+    nearGrad.addColorStop(0.68, '#2C1B12');
+    nearGrad.addColorStop(1, '#4C2E1D');
+  }
+  ctx.fillStyle = nearGrad;
+  ctx.fill();
+
+  // Rim highlight along the sculpted cliff edge
+  ctx.strokeStyle = isCrushing ? 'rgba(94, 234, 212, 0.34)' : 'rgba(245, 176, 65, 0.38)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Horizontal sedimentary rock fissure lines scrolling on the near face
+  ctx.strokeStyle = isCrushing ? 'rgba(2, 10, 18, 0.45)' : 'rgba(10, 5, 3, 0.48)';
+  ctx.lineWidth = 1.4;
+  for (let row = -1; row < 12; row += 1) {
+    const ry = ((row * 72 + nearScroll * 1.0) % (WORLD_H + 144)) - 72;
+    const span = 34 + ((row * 37) % Math.max(40, Math.round(wallWidth * 0.55)));
+    ctx.beginPath();
+    ctx.moveTo(edgeX + outward * 16, ry);
+    ctx.lineTo(edgeX + outward * (16 + span * 0.55), ry + 6 * side);
+    ctx.lineTo(edgeX + outward * (16 + span), ry + 2 * side);
+    ctx.stroke();
+  }
+
+  // 4. Soft drifting storm mist pockets tucked over the outer canyon ledge
+  for (let m = 0; m < 4; m += 1) {
+    const my = ((m * 210 + t * (22 + m * 5)) % (WORLD_H + 220)) - 110;
+    const mx = edgeX + outward * (42 + (m % 2) * 58);
+    const mr = 78 + (m % 3) * 26;
+    const mist = ctx.createRadialGradient(mx, my, 8, mx, my, mr);
+    if (isCrushing) {
+      mist.addColorStop(0, 'rgba(45, 212, 191, 0.12)');
+      mist.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    } else {
+      mist.addColorStop(0, 'rgba(251, 191, 36, 0.11)');
+      mist.addColorStop(0.55, 'rgba(180, 110, 60, 0.06)');
+      mist.addColorStop(1, 'rgba(180, 110, 60, 0)');
+    }
+    ctx.fillStyle = mist;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 5. Recessed riveted iron-brass retaining rail right inside the cliff edge (12px strip)
+  const railW = 12;
+  const railX = side === -1 ? edgeX - railW : edgeX;
+  const railGrad = ctx.createLinearGradient(railX, 0, railX + railW, 0);
+  if (isCrushing) {
+    railGrad.addColorStop(0, '#092231');
+    railGrad.addColorStop(0.5, '#133C52');
+    railGrad.addColorStop(1, '#081B27');
+  } else {
+    railGrad.addColorStop(0, '#2A1D13');
+    railGrad.addColorStop(0.5, '#4A3321');
+    railGrad.addColorStop(1, '#22160E');
+  }
+  ctx.fillStyle = railGrad;
+  ctx.fillRect(railX, 0, railW, WORLD_H);
+
+  // Subtle diagonal weathered caution chevrons scrolling along the retaining rail
+  const stripeScroll = (t * 68) % 36;
+  ctx.strokeStyle = isCrushing ? 'rgba(94, 234, 212, 0.24)' : 'rgba(245, 158, 11, 0.30)';
+  ctx.lineWidth = 3;
+  for (let sy = -36; sy < WORLD_H + 36; sy += 36) {
+    const y = sy + stripeScroll;
+    ctx.beginPath();
+    ctx.moveTo(railX + 1, y);
+    ctx.lineTo(railX + railW - 1, y + 10);
+    ctx.stroke();
+  }
+
+  // Anchored storm-beacon stanchions + warm pulsing warning lanterns every 160px
+  const beaconStep = 160;
+  const beaconScroll = (t * 68) % beaconStep;
+  for (let by = -beaconStep; by < WORLD_H + beaconStep; by += beaconStep) {
+    const y = by + beaconScroll;
+    const pulse = 0.55 + 0.45 * Math.sin(t * 4.5 + by * 0.03);
+    const lanternX = edgeX + outward * 6;
+
+    // Iron bracket plate
+    ctx.fillStyle = isCrushing ? '#0E2E40' : '#3B2818';
+    ctx.fillRect(railX + 1, y - 10, railW - 2, 20);
+    ctx.strokeStyle = isCrushing ? 'rgba(94, 234, 212, 0.55)' : 'rgba(245, 197, 99, 0.58)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(railX + 1, y - 10, railW - 2, 20);
+
+    // Beacon glow halo
+    const glow = ctx.createRadialGradient(lanternX, y, 1, lanternX, y, 18);
+    if (isCrushing) {
+      glow.addColorStop(0, `rgba(94, 234, 212, ${(0.75 * pulse).toFixed(2)})`);
+      glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    } else {
+      glow.addColorStop(0, `rgba(253, 224, 71, ${(0.82 * pulse).toFixed(2)})`);
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    }
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lanternX, y, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp lamp bulb
+    ctx.fillStyle = isCrushing ? '#CCFBF1' : '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(lanternX, y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  // 6. Razor-sharp glowing playable wall seam + soft inward atmospheric drop shadow
+  ctx.save();
+  const shadowGrad = ctx.createLinearGradient(edgeX, 0, edgeX + inward * 24, 0);
+  shadowGrad.addColorStop(0, isCrushing ? 'rgba(6, 20, 32, 0.42)' : 'rgba(18, 10, 6, 0.36)');
+  shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(Math.min(edgeX, edgeX + inward * 24), 0, 24, WORLD_H);
+
+  ctx.strokeStyle = isCrushing ? 'rgba(45, 212, 191, 0.85)' : 'rgba(245, 158, 11, 0.88)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(edgeX, 0);
+  ctx.lineTo(edgeX, WORLD_H);
+  ctx.stroke();
+
+  ctx.strokeStyle = isCrushing ? 'rgba(204, 251, 241, 0.42)' : 'rgba(254, 243, 199, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(edgeX + inward * 1.5, 0);
+  ctx.lineTo(edgeX + inward * 1.5, WORLD_H);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Renders sealed arena walls for Canyon Corridor, Low Ceiling, Crushing Depth,
  * plus electromagnetic bumper rails for Ricochet Walls and subtle speed-line framing for Overdrive.
  */
@@ -725,72 +945,91 @@ export function renderArenaBoundsOverlay(
   const isRicochet = hasActiveBountyMutator(world, 'ricochet_walls');
   const isOverdrive = hasActiveBountyMutator(world, 'overdrive_airspace');
   const isCrushing = world.isFinalMawRun && ab.minX > 0;
+  const t = world.totalTime;
 
   ctx.save();
 
-  // Left & right sealed walls (Canyon Corridor or Crushing Depth)
+  // Left & right sculpted canyon / abyssal trench walls (Canyon Corridor or Crushing Depth)
   if (ab.minX > 1) {
-    const leftGrad = ctx.createLinearGradient(0, 0, ab.minX, 0);
-    leftGrad.addColorStop(0, isCrushing ? '#040B14' : '#120D0B');
-    leftGrad.addColorStop(1, isCrushing ? 'rgba(8, 30, 44, 0.92)' : 'rgba(38, 26, 18, 0.90)');
-    ctx.fillStyle = leftGrad;
-    ctx.fillRect(0, 0, ab.minX, WORLD_H);
-
-    const rightGrad = ctx.createLinearGradient(ab.maxX, 0, WORLD_W, 0);
-    rightGrad.addColorStop(0, isCrushing ? 'rgba(8, 30, 44, 0.92)' : 'rgba(38, 26, 18, 0.90)');
-    rightGrad.addColorStop(1, isCrushing ? '#040B14' : '#120D0B');
-    ctx.fillStyle = rightGrad;
-    ctx.fillRect(ab.maxX, 0, WORLD_W - ab.maxX, WORLD_H);
-
-    // Subtle hazard seam lines along inner canyon/trench edges
-    ctx.strokeStyle = isCrushing ? 'rgba(45, 212, 191, 0.72)' : 'rgba(245, 158, 11, 0.74)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(ab.minX, 0);
-    ctx.lineTo(ab.minX, WORLD_H);
-    ctx.moveTo(ab.maxX, 0);
-    ctx.lineTo(ab.maxX, WORLD_H);
-    ctx.stroke();
-
-    ctx.strokeStyle = isCrushing ? 'rgba(94, 234, 212, 0.25)' : 'rgba(251, 191, 36, 0.24)';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([12, 10]);
-    ctx.beginPath();
-    ctx.moveTo(ab.minX - 10, 0);
-    ctx.lineTo(ab.minX - 10, WORLD_H);
-    ctx.moveTo(ab.maxX + 10, 0);
-    ctx.lineTo(ab.maxX + 10, WORLD_H);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    drawVerticalCanyonWall(ctx, ab.minX, -1, t, isCrushing);
+    drawVerticalCanyonWall(ctx, ab.maxX, 1, t, isCrushing);
   }
 
-  // Top & bottom sealed trench walls (Low Ceiling)
+  // Top & bottom sculpted burning cloud-deck / basalt overhang walls (Low Ceiling)
   if (ab.minY > 1) {
-    const topGrad = ctx.createLinearGradient(0, 0, 0, ab.minY);
-    topGrad.addColorStop(0, '#1C0D08');
-    topGrad.addColorStop(1, 'rgba(67, 20, 7, 0.90)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, WORLD_W, ab.minY);
+    const drawHorizontalTrenchWall = (edgeY: number, isTop: boolean) => {
+      const outerY = isTop ? 0 : WORLD_H;
+      const wallH = Math.abs(edgeY - outerY);
+      const inward = isTop ? 1 : -1;
+      const outward = -inward;
 
-    const botGrad = ctx.createLinearGradient(0, ab.maxY, 0, WORLD_H);
-    botGrad.addColorStop(0, 'rgba(67, 20, 7, 0.90)');
-    botGrad.addColorStop(1, '#1C0D08');
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(0, ab.maxY, WORLD_W, WORLD_H - ab.maxY);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, Math.min(outerY, edgeY), WORLD_W, wallH);
+      ctx.clip();
 
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, ab.minY);
-    ctx.lineTo(WORLD_W, ab.minY);
-    ctx.moveTo(0, ab.maxY);
-    ctx.lineTo(WORLD_W, ab.maxY);
-    ctx.stroke();
+      const grad = ctx.createLinearGradient(0, outerY, 0, edgeY);
+      grad.addColorStop(0, '#140805');
+      grad.addColorStop(0.62, '#311209');
+      grad.addColorStop(1, '#5A210F');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, Math.min(outerY, edgeY), WORLD_W, wallH);
+
+      // Scrolling turbulent ember-cloud / basalt overhang ridge
+      const drift = (t * 44 * (isTop ? 1 : -1)) % 180;
+      const step = 36;
+      ctx.beginPath();
+      ctx.moveTo(-step, outerY);
+      for (let x = -step * 2; x <= WORLD_W + step * 2; x += step) {
+        const sx = x + drift;
+        const idx = Math.floor((x + 4000) / step);
+        const swell = Math.sin(idx * 1.7 + (isTop ? 0 : 2.3)) * 16 + Math.cos(idx * 0.9) * 10;
+        const ry = edgeY + outward * Math.max(12, Math.min(wallH - 12, 34 + swell));
+        ctx.lineTo(sx, ry);
+      }
+      ctx.lineTo(WORLD_W + step * 2, outerY);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(24, 9, 5, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.34)';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      // Recessed brass hazard beam along the sealing deck
+      const beamH = 10;
+      const beamY = isTop ? edgeY - beamH : edgeY;
+      ctx.fillStyle = '#3B180B';
+      ctx.fillRect(0, beamY, WORLD_W, beamH);
+      const chevronScroll = (t * 52) % 36;
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.32)';
+      ctx.lineWidth = 2.8;
+      for (let cx = -36; cx < WORLD_W + 36; cx += 36) {
+        const x = cx + chevronScroll;
+        ctx.beginPath();
+        ctx.moveTo(x, beamY + 1);
+        ctx.lineTo(x + 10, beamY + beamH - 1);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Razor-sharp inner ceiling/floor edge
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.88)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0, edgeY);
+      ctx.lineTo(WORLD_W, edgeY);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawHorizontalTrenchWall(ab.minY, true);
+    drawHorizontalTrenchWall(ab.maxY, false);
   }
 
   // Electromagnetic Ricochet Bumper Rails along the active perimeter
   if (isRicochet) {
-    const pulse = 0.65 + 0.35 * Math.sin(world.totalTime * 6.5);
+    const pulse = 0.65 + 0.35 * Math.sin(t * 6.5);
     ctx.strokeStyle = `rgba(34, 211, 238, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 3.5;
     ctx.strokeRect(ab.minX + 2, ab.minY + 2, ab.maxX - ab.minX - 4, ab.maxY - ab.minY - 4);
@@ -798,7 +1037,7 @@ export function renderArenaBoundsOverlay(
 
   // Subtle amber-gold perimeter aura for Overdrive Airspace
   if (isOverdrive) {
-    const pulse = 0.22 + 0.14 * Math.sin(world.totalTime * 9);
+    const pulse = 0.22 + 0.14 * Math.sin(t * 9);
     ctx.strokeStyle = `rgba(250, 204, 21, ${pulse.toFixed(2)})`;
     ctx.lineWidth = 5;
     ctx.strokeRect(ab.minX + 3, ab.minY + 3, ab.maxX - ab.minX - 6, ab.maxY - ab.minY - 6);

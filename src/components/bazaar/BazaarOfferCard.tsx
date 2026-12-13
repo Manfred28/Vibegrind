@@ -179,7 +179,6 @@ export function BazaarOfferCard({
 
 function WeaponSpecs({
   weapon,
-  showExtraDetails,
 }: {
   weapon: WeaponItem;
   showExtraDetails: boolean;
@@ -189,12 +188,8 @@ function WeaponSpecs({
     <>
       <div className="font-mono-tabular text-[11px] text-[#CBD5E1]">
         {weapon.totalSlots} {weapon.totalSlots === 1 ? 'Socket' : 'Sockets'}
-        {showExtraDetails && (
-          <>
-            {' '}· {weapon.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-            {weapon.baseStats.cadenceMult.toFixed(2)}× Rate
-          </>
-        )}
+        {' '}· {weapon.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+        {weapon.baseStats.cadenceMult.toFixed(2)}× Rate
       </div>
       <div className="text-[11px] text-[#9AA5B8]">
         {lockedMods.length > 0 ? (

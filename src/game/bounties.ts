@@ -76,7 +76,7 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   canyon_corridor: {
     id: 'canyon_corridor',
     name: 'Canyon Corridor',
-    shortRule: 'Narrow storm cliffs pinch left/right airspace (~720px corridor) · Wall-bounce shots shine',
+    shortRule: 'Narrow storm cliffs pinch left/right airspace (~640px corridor) · Wall-bounce shots shine',
     accentHex: '#D97706',
     reusesSkyEvent: false,
   },

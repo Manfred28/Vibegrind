@@ -1902,24 +1902,40 @@ function rollRandomLockedSlots(
 
   let hasLockedProjectileBefore = false;
   let prevWasTrigger = false;
+  let prevWasProjectile = false;
 
   // Walk left-to-right across contiguous leading slots 0 .. lockCount - 1.
   // Because lockCount <= totalSlots - 2, at least 2 open slots always follow.
   for (let pos = 0; pos < lockCount; pos += 1) {
     const allowTrigger = pos > 0 && hasLockedProjectileBefore && !prevWasTrigger;
+    // Keep back-to-back riveted projectiles very rare (~5% gate * pool projectile share ≈ 1–2% effective)
+    const avoidBackToBackProjectile = prevWasProjectile && Math.random() >= 0.05;
     const useAffinity = affinityPool.length > 0 && Math.random() < 0.72;
     const rawPool = useAffinity ? affinityPool : fullPool;
 
-    const validPool = rawPool.filter((id) => {
-      const kind = MODULE_BLUEPRINTS[id]?.kind;
-      if (!kind) return false;
-      if (kind === 'trigger' && !allowTrigger) return false;
-      return true;
-    });
-    const fallbackPool = allowTrigger
-      ? globalPool
-      : globalPool.filter((id) => MODULE_BLUEPRINTS[id]?.kind !== 'trigger');
-    const pickPool = validPool.length > 0 ? validPool : fallbackPool.length > 0 ? fallbackPool : ['rivet_bolt'];
+    const filterSlotCandidates = (pool: string[], excludeProjectiles: boolean) =>
+      pool.filter((id) => {
+        const kind = MODULE_BLUEPRINTS[id]?.kind;
+        if (!kind) return false;
+        if (kind === 'trigger' && !allowTrigger) return false;
+        if (excludeProjectiles && kind === 'projectile') return false;
+        return true;
+      });
+
+    let validPool = filterSlotCandidates(rawPool, avoidBackToBackProjectile);
+    if (validPool.length === 0 && avoidBackToBackProjectile) {
+      validPool = filterSlotCandidates(fullPool, true);
+    }
+    const fallbackPool = filterSlotCandidates(globalPool, avoidBackToBackProjectile);
+    const unrestrictedFallback = filterSlotCandidates(globalPool, false);
+    const pickPool =
+      validPool.length > 0
+        ? validPool
+        : fallbackPool.length > 0
+          ? fallbackPool
+          : unrestrictedFallback.length > 0
+            ? unrestrictedFallback
+            : ['rivet_bolt'];
     const arch = pickPool[Math.floor(Math.random() * pickPool.length)];
 
     const mod = createModuleItem(arch, rarity, false, boostedLevel);
@@ -1930,6 +1946,7 @@ function rollRandomLockedSlots(
       hasLockedProjectileBefore = true;
     }
     prevWasTrigger = mod.kind === 'trigger';
+    prevWasProjectile = mod.kind === 'projectile';
   }
 
   return lockedSlots;

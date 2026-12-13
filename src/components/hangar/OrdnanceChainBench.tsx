@@ -374,6 +374,13 @@ export function OrdnanceChainBench({
                   </span>
                 )}
               </div>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono-tabular text-[#DFD1B8] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] mt-0.5">
+                <span>{equippedWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
+                <span aria-hidden="true" className="text-[#8B7351]">·</span>
+                <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
+                <span aria-hidden="true" className="text-[#8B7351]">·</span>
+                <span>{equippedWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
+              </div>
               {equippedWeapon.specialtyName && (
                 <div className="text-[11px] text-teal-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
                   <strong className="text-teal-300">{equippedWeapon.specialtyName}</strong>

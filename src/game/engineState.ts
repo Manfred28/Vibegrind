@@ -2916,8 +2916,8 @@ export function hasActiveBountyMutator(
 export function computeArenaBounds(world: EngineWorldState): ArenaBounds {
   if (hasActiveBountyMutator(world, 'canyon_corridor')) {
     return {
-      minX: 280,
-      maxX: WORLD_W - 280, // 720px wide vertical canyon
+      minX: 320,
+      maxX: WORLD_W - 320, // 640px wide vertical canyon
       minY: 0,
       maxY: WORLD_H,
       cameraZoom: 1,
