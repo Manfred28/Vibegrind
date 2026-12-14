@@ -98,7 +98,11 @@ function sanitizeWeaponLoadouts(
   return result;
 }
 
-const RETIRED_MODULE_ARCHETYPES = new Set<string>(['focus_gimbal']);
+const RETIRED_MODULE_ARCHETYPES = new Set<string>([
+  'focus_gimbal',
+  'rivet_drill',
+  'retro_link',
+]);
 
 function isActiveModuleItem(mod: ModuleItem | null | undefined): mod is ModuleItem {
   return Boolean(mod && !RETIRED_MODULE_ARCHETYPES.has(mod.archetypeId));

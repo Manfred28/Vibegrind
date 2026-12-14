@@ -82,10 +82,6 @@ interface ModuleBlueprint {
   wispCount?: number;
   wispDamageMult?: number;
   // Experimental projectile signature mechanics
-  drillDuration?: number;
-  drillTickInterval?: number;
-  drillTickDamageMult?: number;
-  drillMaxStacks?: number;
   bolaHalfSpan?: number;
   beamRange?: number;
   beamWidth?: number;
@@ -97,6 +93,27 @@ interface ModuleBlueprint {
   chaffClearCap?: number;
   chaffClearChance?: number;
   chaffDamagePerClear?: number;
+  // Cryo & Corrosive signature mechanics
+  rimeStacksOnHit?: number;
+  rimeFractureCount?: number;
+  rimeFractureDmgMult?: number;
+  spireRadius?: number;
+  spirePulseCount?: number;
+  spirePulseInterval?: number;
+  spireNovaShards?: number;
+  pincerArcSpanPx?: number;
+  pincerClapBonusMult?: number;
+  pincerShatterPotency?: number;
+  shatterBonusMult?: number;
+  shatterSplintersAdd?: number;
+  corrosiveStacksOnHit?: number;
+  corrosiveDpsMult?: number;
+  corrosiveSplashRadius?: number;
+  bellowsMaxRadius?: number;
+  waspSwarmCount?: number;
+  waspCorrodedBonusPerStack?: number;
+  corrosiveTickSpeedMult?: number;
+  corrosiveBoilMult?: number;
   maxBounceTriggers?: number;
   applyDirection?: ModuleItem['applyDirection'];
   damageMult?: number;
@@ -128,8 +145,6 @@ interface ModuleBlueprint {
   staticChainJumps?: number;
   staticChainRange?: number;
   staticChainDamageMult?: number;
-  brittleFatigueStacks?: number;
-  brittleShatterMult?: number;
   castCount?: number;
   castPattern?: ModuleItem['castPattern'];
   wingtipSpanPx?: number;
@@ -581,33 +596,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     maxBounceTriggers: 2,
   },
 
-  // --- EXPERIMENTAL PROJECTILES (6 · Behind Dev Settings Flag) ---
-  rivet_drill: {
-    archetypeId: 'rivet_drill',
-    kind: 'projectile',
-    isExperimental: true,
-    name: 'Rivet-Drill',
-    shortCode: 'DRL',
-    summary: 'Latches on and bores through armor; bursts if the target falls early',
-    cooldownDelta: 0.3,
-    attackSpeedMult: 0.9,
-    projectileType: 'drill',
-    baseDamage: 12,
-    baseSpeed: 720,
-    bulletRadius: 7,
-    lifetime: 1.35,
-    baseSpreadDeg: 2.5,
-    basePierce: 0,
-    baseBounces: 0,
-    explosionRadius: 0,
-    critChance: 0.08,
-    critMult: 1.55,
-    armorShredMult: 0.5,
-    drillDuration: 1.25,
-    drillTickInterval: 0.3,
-    drillTickDamageMult: 0.38,
-    drillMaxStacks: 3,
-  },
+  // --- EXPERIMENTAL & GRADUATED SPECIALTY PROJECTILES ---
   cable_bolas: {
     archetypeId: 'cable_bolas',
     kind: 'projectile',
@@ -724,7 +713,156 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     chaffDamagePerClear: 0.22,
   },
 
-  // --- EXPERIMENTAL MODIFIERS (7 · Behind Dev Settings Flag) ---
+  // --- EXPERIMENTAL CRYO PROJECTILES (3 · Rime -> Shatter on 5 Stacks or Crit) ---
+  hoarfrost_needle: {
+    archetypeId: 'hoarfrost_needle',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Hoarfrost Needle',
+    shortCode: 'ICE',
+    summary: 'Rapid glacial dart · Stacks Rime (+2 on Crit) · Fractures splinters off 3+ Rime',
+    cooldownDelta: 0.16,
+    attackSpeedMult: 1.06,
+    projectileType: 'hoarfrost',
+    baseDamage: 11.5,
+    baseSpeed: 840,
+    bulletRadius: 5.5,
+    lifetime: 1.35,
+    baseSpreadDeg: 1.6,
+    basePierce: 0,
+    baseBounces: 0,
+    critChance: 0.14,
+    critMult: 1.6,
+    rimeStacksOnHit: 1,
+    rimeFractureCount: 2,
+    rimeFractureDmgMult: 0.3,
+  },
+  cryo_spire: {
+    archetypeId: 'cryo_spire',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Cryo-Spire Beacon',
+    shortCode: 'SPR',
+    summary: 'Hovering crystal pylon (Max 3) · Anchors at aim · 3 Hex frost rings + 6-shard nova',
+    cooldownDelta: 0.27,
+    attackSpeedMult: 0.62,
+    projectileType: 'cryo_spire',
+    baseDamage: 13.5,
+    baseSpeed: 640,
+    bulletRadius: 10,
+    lifetime: 2.3,
+    baseSpreadDeg: 3.0,
+    basePierce: 0,
+    baseBounces: 0,
+    critChance: 0.08,
+    critMult: 1.55,
+    rimeStacksOnHit: 1,
+    spireRadius: 116,
+    spirePulseCount: 3,
+    spirePulseInterval: 0.62,
+    spireNovaShards: 6,
+  },
+  glacial_pincer: {
+    archetypeId: 'glacial_pincer',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Glacial Pincers',
+    shortCode: 'PNC',
+    summary: 'Twin curved ice-scythes snap shut at aim · Clap force-Shatters Rime (1.28×)',
+    cooldownDelta: 0.27,
+    attackSpeedMult: 0.78,
+    projectileType: 'glacial_pincer',
+    baseDamage: 8.4,
+    baseSpeed: 640,
+    bulletRadius: 8.5,
+    lifetime: 0.85,
+    baseSpreadDeg: 2.5,
+    basePierce: 1,
+    baseBounces: 0,
+    explosionRadius: 56,
+    critChance: 0.12,
+    critMult: 1.65,
+    rimeStacksOnHit: 1,
+    pincerArcSpanPx: 68,
+    pincerClapBonusMult: 0.92,
+    pincerShatterPotency: 1.28,
+  },
+
+  // --- EXPERIMENTAL CORROSIVE PROJECTILES (3 · Corroded +3%/stack Vuln, Contagion & Hull Boil) ---
+  vitriol_ampoule: {
+    archetypeId: 'vitriol_ampoule',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Vitriol Ampoule',
+    shortCode: 'VTR',
+    summary: 'Acid vial (+2 Corroded: +3%/stack vuln & DoT) · Spreads on kill · Hull Boil at 5',
+    cooldownDelta: 0.18,
+    attackSpeedMult: 0.96,
+    projectileType: 'vitriol',
+    baseDamage: 14.2,
+    baseSpeed: 710,
+    bulletRadius: 6.2,
+    lifetime: 1.25,
+    baseSpreadDeg: 2.8,
+    basePierce: 0,
+    baseBounces: 0,
+    critChance: 0.08,
+    critMult: 1.55,
+    armorShredMult: 0.3,
+    corrosiveStacksOnHit: 2,
+    corrosiveDpsMult: 0.36,
+    corrosiveSplashRadius: 46,
+  },
+  caustic_bellows: {
+    archetypeId: 'caustic_bellows',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Caustic Bellows',
+    shortCode: 'CST',
+    summary: 'Expanding piercing acid-mist plume · Saturates packs w/ Corrosion & melts Armor',
+    cooldownDelta: 0.24,
+    attackSpeedMult: 0.76,
+    projectileType: 'caustic_bellows',
+    baseDamage: 11.5,
+    baseSpeed: 485,
+    bulletRadius: 13,
+    lifetime: 0.64,
+    baseSpreadDeg: 5.5,
+    basePierce: 99,
+    baseBounces: 0,
+    critChance: 0.06,
+    critMult: 1.5,
+    armorShredMult: 0.55,
+    corrosiveStacksOnHit: 1,
+    corrosiveDpsMult: 0.3,
+    bellowsMaxRadius: 42,
+  },
+  blight_wasp: {
+    archetypeId: 'blight_wasp',
+    kind: 'projectile',
+    isExperimental: true,
+    name: 'Blight-Wasp Swarm',
+    shortCode: 'WSP',
+    summary: '3 autonomous acid hornets · Hunt Corroded foes (+14%/stack) · Self-primes to 2 stacks',
+    cooldownDelta: 0.23,
+    attackSpeedMult: 0.8,
+    projectileType: 'blight_wasp',
+    baseDamage: 5.0,
+    baseSpeed: 560,
+    bulletRadius: 6.2,
+    lifetime: 1.85,
+    baseSpreadDeg: 18,
+    basePierce: 0,
+    baseBounces: 0,
+    critChance: 0.08,
+    critMult: 1.55,
+    corrosiveStacksOnHit: 1,
+    corrosiveDpsMult: 0.22,
+    waspSwarmCount: 3,
+    waspCorrodedBonusPerStack: 0.14,
+  },
+
+  // --- EXPERIMENTAL MODIFIERS & ELEMENTAL SUPPORTS (Behind Dev Settings Flag) ---
   corkscrew_rifling: {
     archetypeId: 'corkscrew_rifling',
     kind: 'modifier',
@@ -792,26 +930,51 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     archetypeId: 'brittle_primer',
     kind: 'modifier',
     isExperimental: true,
-    name: 'Brittle Primer',
-    shortCode: 'BRT',
-    summary: 'Stacks Fatigue (max 5) · Any Crit or Blast shatters all stacks for Burst',
+    name: 'Rime Primer',
+    shortCode: 'RIM',
+    summary: 'Grants +1 Rime (Shatters at 5 stacks or Crit) · +26% Shatter Dmg · +2 Ice Shards',
     cooldownDelta: 0,
-    damageMult: 1.08,
-    brittleFatigueStacks: 1,
-    brittleShatterMult: 0.36,
+    damageMult: 1.06,
+    rimeStacksOnHit: 1,
+    shatterBonusMult: 0.26,
+    shatterSplintersAdd: 2,
   },
-  retro_link: {
-    archetypeId: 'retro_link',
-    kind: 'modifier',
-    applyDirection: 'backward',
+  on_shatter_trigger: {
+    archetypeId: 'on_shatter_trigger',
+    kind: 'trigger',
     isExperimental: true,
-    name: 'Retro-Link Coupler',
-    shortCode: '←RET',
-    summary: 'Links BACKWARD (←) to the prior shot: +18% Dmg · +8% Fire Rate · +7% Crit',
-    cooldownDelta: 0.02,
+    name: 'On Shatter',
+    shortCode: 'SHT→',
+    summary: 'Fires the next socket from any enemy whenever Rime Shatters (5 stacks or Crit)',
+    cooldownDelta: 0.035,
+    triggerEvent: 'onShatter',
+    triggerDamageMult: 1.85,
+  },
+  vitriol_coating: {
+    archetypeId: 'vitriol_coating',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Vitriol Coating',
+    shortCode: 'VIT',
+    summary: '+18% Dmg · Grants +1 Corroded (+3%/stack vuln, Contagion & Hull Boil) · +30% Armor',
+    cooldownDelta: 0,
     damageMult: 1.18,
-    attackSpeedMult: 1.08,
-    critChanceAdd: 0.07,
+    armorShredMult: 0.3,
+    corrosiveStacksOnHit: 1,
+    corrosiveDpsMult: 0.36,
+  },
+  alkahest_catalyst: {
+    archetypeId: 'alkahest_catalyst',
+    kind: 'modifier',
+    isExperimental: true,
+    name: 'Alkahest Catalyst',
+    shortCode: 'ALK',
+    summary: '+14% Dmg · +25% Armor · Corroded ticks +55% faster & Acid Boils at 3+ stacks',
+    cooldownDelta: 0,
+    damageMult: 1.14,
+    armorShredMult: 0.25,
+    corrosiveTickSpeedMult: 0.55,
+    corrosiveBoilMult: 0.95,
   },
 
   // --- GRADUATED MULTICASTS / FORMATIONS ---
@@ -1028,10 +1191,19 @@ function rollNonModifierBonusStats(
   let pool: Array<{ stat: ModuleBonusStatKey; weight: number }> = [];
   if (item.kind === 'projectile') {
     const hasAoe = Boolean(
-      item.explosionRadius || item.zoneRadius || item.vortexRadius || item.proximityRadius
+      item.explosionRadius ||
+        item.zoneRadius ||
+        item.vortexRadius ||
+        item.proximityRadius ||
+        item.spireRadius ||
+        item.bellowsMaxRadius ||
+        item.corrosiveSplashRadius
     );
     const allowPierce =
-      item.projectileType !== 'mine' && item.projectileType !== 'vortex';
+      item.projectileType !== 'mine' &&
+      item.projectileType !== 'vortex' &&
+      item.projectileType !== 'cryo_spire' &&
+      item.projectileType !== 'caustic_bellows';
     pool = [
       { stat: 'damageMult', weight: 1.0 },
       { stat: 'attackSpeedMult', weight: 1.0 },
@@ -1264,10 +1436,6 @@ export function createModuleItem(
     sunderBonusMult: bp.sunderBonusMult,
     wispCount: bp.wispCount,
     wispDamageMult: bp.wispDamageMult,
-    drillDuration: bp.drillDuration,
-    drillTickInterval: bp.drillTickInterval,
-    drillTickDamageMult: bp.drillTickDamageMult,
-    drillMaxStacks: bp.drillMaxStacks,
     bolaHalfSpan: bp.bolaHalfSpan
       ? Math.min(52, Math.round(bp.bolaHalfSpan * (1 + (softScale - 1) * 0.14)))
       : undefined,
@@ -1285,6 +1453,42 @@ export function createModuleItem(
       : undefined,
     chaffClearChance: bp.chaffClearChance,
     chaffDamagePerClear: bp.chaffDamagePerClear,
+    rimeStacksOnHit: bp.rimeStacksOnHit,
+    rimeFractureCount: bp.rimeFractureCount,
+    rimeFractureDmgMult: bp.rimeFractureDmgMult,
+    spireRadius: bp.spireRadius
+      ? Math.min(138, Math.round(bp.spireRadius * (1 + (softScale - 1) * 0.12)))
+      : undefined,
+    spirePulseCount: bp.spirePulseCount,
+    spirePulseInterval: bp.spirePulseInterval,
+    spireNovaShards: bp.spireNovaShards,
+    pincerArcSpanPx: bp.pincerArcSpanPx,
+    pincerClapBonusMult: bp.pincerClapBonusMult,
+    pincerShatterPotency: bp.pincerShatterPotency,
+    shatterBonusMult: bp.shatterBonusMult
+      ? Number(Math.min(0.62, bp.shatterBonusMult * (1 + (softScale - 1) * 0.35)).toFixed(4))
+      : undefined,
+    shatterSplintersAdd: bp.shatterSplintersAdd,
+    corrosiveStacksOnHit: bp.corrosiveStacksOnHit,
+    corrosiveDpsMult: bp.corrosiveDpsMult
+      ? bp.kind === 'modifier'
+        ? Number(Math.min(0.56, bp.corrosiveDpsMult * (1 + (softScale - 1) * 0.4)).toFixed(4))
+        : bp.corrosiveDpsMult
+      : undefined,
+    corrosiveSplashRadius: bp.corrosiveSplashRadius
+      ? Math.min(64, Math.round(bp.corrosiveSplashRadius * (1 + (softScale - 1) * 0.14)))
+      : undefined,
+    bellowsMaxRadius: bp.bellowsMaxRadius
+      ? Math.min(64, Math.round(bp.bellowsMaxRadius * (1 + (softScale - 1) * 0.14)))
+      : undefined,
+    waspSwarmCount: bp.waspSwarmCount,
+    waspCorrodedBonusPerStack: bp.waspCorrodedBonusPerStack,
+    corrosiveTickSpeedMult: bp.corrosiveTickSpeedMult
+      ? Number(Math.min(0.6, bp.corrosiveTickSpeedMult * (1 + (softScale - 1) * 0.35)).toFixed(4))
+      : undefined,
+    corrosiveBoilMult: bp.corrosiveBoilMult
+      ? Number(Math.min(0.95, bp.corrosiveBoilMult * (1 + (softScale - 1) * 0.32)).toFixed(4))
+      : undefined,
     maxBounceTriggers: bp.maxBounceTriggers,
     applyDirection: bp.applyDirection,
     damageMult: scaledDamageMult,
@@ -1354,10 +1558,6 @@ export function createModuleItem(
       : undefined,
     staticChainDamageMult: bp.staticChainDamageMult
       ? Number(Math.min(0.62, bp.staticChainDamageMult * (1 + (softScale - 1) * 0.42)).toFixed(4))
-      : undefined,
-    brittleFatigueStacks: bp.brittleFatigueStacks,
-    brittleShatterMult: bp.brittleShatterMult
-      ? Number(Math.min(0.52, bp.brittleShatterMult * (1 + (softScale - 1) * 0.35)).toFixed(4))
       : undefined,
     castCount: bp.castCount,
     castPattern: bp.castPattern,
@@ -2038,6 +2238,7 @@ export function rollModuleDrop(
     'on_crit_trigger',
     'on_expire_trigger',
     'on_bounce_trigger',
+    ...(allowedSet ? ['on_shatter_trigger'] : []),
   ]);
   const multicasts = filterAllowed([
     'twin_barrel',
@@ -2064,7 +2265,8 @@ export function rollModuleDrop(
           'concussive_rivet',
           'static_coil',
           'brittle_primer',
-          'retro_link',
+          'vitriol_coating',
+          'alkahest_catalyst',
         ]
       : []),
   ]);
@@ -2085,9 +2287,14 @@ export function rollModuleDrop(
     'propwash_chaff',
     ...(allowedSet
       ? [
-          'rivet_drill',
           'cable_bolas',
           'clockwork_orbital',
+          'hoarfrost_needle',
+          'cryo_spire',
+          'glacial_pincer',
+          'vitriol_ampoule',
+          'caustic_bellows',
+          'blight_wasp',
         ]
       : []),
   ]);

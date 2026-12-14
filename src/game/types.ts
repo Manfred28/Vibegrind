@@ -14,12 +14,17 @@ export type ProjectileArchetype =
   | 'vortex'
   | 'mortar'
   | 'soul_lance'
-  | 'drill'
   | 'bolas'
   | 'beam'
   | 'orbital'
   | 'siren'
-  | 'chaff';
+  | 'chaff'
+  | 'hoarfrost'
+  | 'cryo_spire'
+  | 'glacial_pincer'
+  | 'vitriol'
+  | 'caustic_bellows'
+  | 'blight_wasp';
 
 export type TriggerEvent =
   | 'onHit'
@@ -27,7 +32,8 @@ export type TriggerEvent =
   | 'onTimer'
   | 'onCrit'
   | 'onExpire'
-  | 'onBounce';
+  | 'onBounce'
+  | 'onShatter';
 
 export type MulticastPattern = 'single' | 'fan' | 'ring' | 'wingtip';
 
@@ -320,10 +326,6 @@ export interface ModuleItem {
   wispCount?: number;
   wispDamageMult?: number;
   // Experimental projectile signature mechanics
-  drillDuration?: number;
-  drillTickInterval?: number;
-  drillTickDamageMult?: number;
-  drillMaxStacks?: number;
   bolaHalfSpan?: number;
   beamRange?: number;
   beamWidth?: number;
@@ -335,6 +337,28 @@ export interface ModuleItem {
   chaffClearCap?: number;
   chaffClearChance?: number;
   chaffDamagePerClear?: number;
+  // Cryo (Rime -> Shatter) projectile & modifier signature mechanics
+  rimeStacksOnHit?: number; // Rime stacks applied per hit (max 5; shatters at 5 stacks or on Crit)
+  rimeFractureCount?: number; // Hoarfrost Needle: piercing ice splinters fractured off 3+ Rime foes
+  rimeFractureDmgMult?: number;
+  spireRadius?: number; // Cryo-Spire Beacon: expanding hex frost ring radius
+  spirePulseCount?: number; // Cryo-Spire Beacon: total frost pulse waves
+  spirePulseInterval?: number; // Cryo-Spire Beacon: seconds between hex frost rings
+  spireNovaShards?: number; // Cryo-Spire Beacon: piercing glacial shards burst on expiry
+  pincerArcSpanPx?: number; // Glacial Pincers: outward curved lateral sweep amplitude
+  pincerClapBonusMult?: number; // Glacial Pincers: focal intersection clap damage multiplier
+  pincerShatterPotency?: number; // Glacial Pincers: force-shatter multiplier at focal clap
+  shatterBonusMult?: number; // Bonus shatter damage multiplier (e.g. Rime Primer)
+  shatterSplintersAdd?: number; // Extra piercing ice splinters emitted on Shatter
+  // Corrosive (Corroded -> Contagion & Hull Boil) projectile & modifier signature mechanics
+  corrosiveStacksOnHit?: number; // Corroded stacks applied per hit (max 5; +3%/stack dmg vuln + Armor Melt DoT)
+  corrosiveDpsMult?: number; // Acid DoT DPS multiplier relative to hit damage
+  corrosiveSplashRadius?: number; // Vitriol Ampoule: small impact caustic mist radius
+  bellowsMaxRadius?: number; // Caustic Bellows: expanding plume peak radius
+  waspSwarmCount?: number; // Blight-Wasp Swarm: autonomous hornets launched per shot
+  waspCorrodedBonusPerStack?: number; // Blight-Wasp Swarm: bonus dmg per Corroded stack on target
+  corrosiveTickSpeedMult?: number; // Alkahest Catalyst: accelerates Corroded DoT tick rate
+  corrosiveBoilMult?: number; // Alkahest Catalyst: early Acid Boil splash multiplier on 3+ Corroded foes
   // Trigger per-shot cap (e.g. On Bounce max 2)
   maxBounceTriggers?: number;
   // Modifier stats
@@ -369,8 +393,6 @@ export interface ModuleItem {
   staticChainJumps?: number; // added Chain Lightning jumps (direct hits & lingering zones)
   staticChainRange?: number; // static arc jump radius
   staticChainDamageMult?: number; // static arc damage fraction
-  brittleFatigueStacks?: number; // Fatigue stacks applied per hit (max 5; shattered by Crit or Blast)
-  brittleShatterMult?: number; // burst damage multiplier per stored Fatigue power on shatter
   // Multicast stats
   castCount?: number;
   castPattern?: MulticastPattern;
@@ -525,10 +547,6 @@ export interface CastNode {
   forkCount: number;
   forkDamageMult: number;
   // Resolved experimental projectile & modifier parameters (0 when unused)
-  drillDuration: number;
-  drillTickInterval: number;
-  drillTickDamageMult: number;
-  drillMaxStacks: number;
   bolaHalfSpan: number;
   beamRange: number;
   beamWidth: number;
@@ -540,6 +558,26 @@ export interface CastNode {
   chaffClearCap: number;
   chaffClearChance: number;
   chaffDamagePerClear: number;
+  rimeStacksOnHit: number;
+  rimeFractureCount: number;
+  rimeFractureDmgMult: number;
+  spireRadius: number;
+  spirePulseCount: number;
+  spirePulseInterval: number;
+  spireNovaShards: number;
+  pincerArcSpanPx: number;
+  pincerClapBonusMult: number;
+  pincerShatterPotency: number;
+  shatterBonusMult: number;
+  shatterSplintersAdd: number;
+  corrosiveStacksOnHit: number;
+  corrosiveDpsMult: number;
+  corrosiveSplashRadius: number;
+  bellowsMaxRadius: number;
+  waspSwarmCount: number;
+  waspCorrodedBonusPerStack: number;
+  corrosiveTickSpeedMult: number;
+  corrosiveBoilMult: number;
   anchorDamageBonus: number;
   anchorAttackSpeedBonus: number;
   corkscrewAmplitude: number;
@@ -551,8 +589,6 @@ export interface CastNode {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
-  brittleFatigueStacks: number;
-  brittleShatterMult: number;
   count: number;
   pattern: MulticastPattern;
   wingtipSpanPx: number;

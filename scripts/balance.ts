@@ -3831,12 +3831,12 @@ function runInvariantAssertions(
 
     const pacingOk =
       EXPERIMENTAL_UNLOCK_TIERS.length === 5 &&
-      EXPERIMENTAL_MODULE_ARCHETYPES.length === 9 &&
-      expA1.length === 1 &&
-      expA2.length === 2 &&
-      expA3.length === 6 &&
-      expA4.length === 8 &&
-      expA5.length === 9 &&
+      EXPERIMENTAL_MODULE_ARCHETYPES.length === 16 &&
+      expA1.length === 3 &&
+      expA2.length === 7 &&
+      expA3.length === 13 &&
+      expA4.length === 16 &&
+      expA5.length === 16 &&
       stdA1.includes('corkscrew_rifling') &&
       !stdA1.includes('wingtip_pods') &&
       stdA2.includes('wingtip_pods') &&
@@ -3844,13 +3844,16 @@ function runInvariantAssertions(
       stdA4.includes('carbon_beam') &&
       stdA4.includes('propwash_chaff') &&
       expA1.includes('cable_bolas') &&
-      !expA3.includes('retro_link') &&
-      expA4.includes('retro_link') &&
-      !expA4.includes('brittle_primer') &&
-      expA5.includes('brittle_primer') &&
-      getExperimentalUnlockAct('cable_bolas') === 1 &&
-      getExperimentalUnlockAct('retro_link') === 4 &&
-      getExperimentalUnlockAct('brittle_primer') === 5 &&
+      expA1.includes('hoarfrost_needle') &&
+      expA1.includes('vitriol_ampoule') &&
+      !expA2.includes('brittle_primer') &&
+      expA3.includes('brittle_primer') &&
+      !expA3.includes('on_shatter_trigger') &&
+      expA4.includes('on_shatter_trigger') &&
+      expA4.includes('alkahest_catalyst') &&
+      getExperimentalUnlockAct('hoarfrost_needle') === 1 &&
+      getExperimentalUnlockAct('brittle_primer') === 3 &&
+      getExperimentalUnlockAct('on_shatter_trigger') === 4 &&
       defaultA5.length === ALL_MODULE_ARCHETYPES.length &&
       fullA5.length === ALL_MODULE_ARCHETYPES.length + EXPERIMENTAL_MODULE_ARCHETYPES.length;
 
@@ -3880,53 +3883,37 @@ function runInvariantAssertions(
       wtpEval.swarmDps >= twinEval.swarmDps * 0.85 &&
       wtpEval.swarmDps <= twinEval.swarmDps * 1.15;
 
-    // Retro-Link Coupler: buffs Slot-0 Locked Projectile backward while keeping Trigger intact,
-    // buffs trailing triggered child, flags orphaned Slot-0 unused, and obeys 4th-mod saturation!
-    const lockedSlotWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 45);
-    lockedSlotWpn.lockedSlots[0] = createModuleItem('rivet_bolt', 'ace', false, 45);
-    const baseLockedPlan = compileCastPlan(lockedSlotWpn, {
-      1: createModuleItem('on_hit_trigger', 'ace', false, 45),
-      2: createModuleItem('flak_canister', 'ace', false, 45),
+    // Cryo & Corrosive Elemental Synergies: Rime Primer + Hoarfrost -> On Shatter -> Glacial Pincers,
+    // and Vitriol Coating + Alkahest Catalyst -> Blight-Wasp Swarmers
+    const elemWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 45);
+    const cryoPlan = compileCastPlan(elemWpn, {
+      0: createModuleItem('brittle_primer', 'ace', false, 45),
+      1: createModuleItem('hoarfrost_needle', 'ace', false, 45),
+      2: createModuleItem('on_shatter_trigger', 'ace', false, 45),
+      3: createModuleItem('glacial_pincer', 'ace', false, 45),
     });
-    const retroLockedPlan = compileCastPlan(lockedSlotWpn, {
-      1: createModuleItem('retro_link', 'ace', false, 45),
-      2: createModuleItem('on_hit_trigger', 'ace', false, 45),
-      3: createModuleItem('flak_canister', 'ace', false, 45),
+    const corrPlan = compileCastPlan(elemWpn, {
+      0: createModuleItem('vitriol_coating', 'ace', false, 45),
+      1: createModuleItem('alkahest_catalyst', 'ace', false, 45),
+      2: createModuleItem('blight_wasp', 'ace', false, 45),
     });
-    const retroTailPlan = compileCastPlan(lockedSlotWpn, {
-      1: createModuleItem('on_hit_trigger', 'ace', false, 45),
-      2: createModuleItem('flak_canister', 'ace', false, 45),
-      3: createModuleItem('retro_link', 'ace', false, 45),
-    });
-    const orphanRetroPlan = compileCastPlan(wpn4, {
-      0: createModuleItem('retro_link', 'ace', false, 45),
-      1: createModuleItem('rivet_bolt', 'ace', false, 45),
-    });
-    const satWpn = makeOpenWeapon('clockwork_rotary', 'ace', 5, 45);
-    const satRetroPlan = compileCastPlan(satWpn, {
-      0: createModuleItem('heavy_brass', 'ace', false, 45),
-      1: createModuleItem('deadeye_lens', 'ace', false, 45),
-      2: createModuleItem('sniper_choke', 'ace', false, 45),
-      3: createModuleItem('rivet_bolt', 'ace', false, 45),
-      4: createModuleItem('retro_link', 'ace', false, 45),
-    });
-    const retroOk =
-      retroLockedPlan.blocks[0].damage > baseLockedPlan.blocks[0].damage &&
-      retroLockedPlan.blocks[0].critChance > baseLockedPlan.blocks[0].critChance &&
-      retroLockedPlan.blocks[0].triggers.length === 1 &&
-      !retroLockedPlan.unusedSlots[1] &&
-      (retroTailPlan.blocks[0].triggers[0]?.payload.damage ?? 0) >
-        (baseLockedPlan.blocks[0].triggers[0]?.payload.damage ?? 0) &&
-      !retroTailPlan.unusedSlots[3] &&
-      Boolean(orphanRetroPlan.unusedSlots[0]) &&
-      satRetroPlan.slotModifierSaturation[4]?.ordinal === 4 &&
-      satRetroPlan.slotModifierSaturation[4]?.effectivenessMult === 0.8;
+    const cryoEval = evaluateCastPlan(cryoPlan, elemWpn);
+    const corrEval = evaluateCastPlan(corrPlan, elemWpn);
+    const elemOk =
+      cryoPlan.blocks[0].rimeStacksOnHit >= 2 &&
+      cryoPlan.blocks[0].triggers[0]?.event === 'onShatter' &&
+      cryoEval.singleTargetDps > 0 &&
+      cryoEval.swarmDps > 0 &&
+      corrPlan.blocks[0].corrosiveStacksOnHit >= 2 &&
+      corrPlan.blocks[0].corrosiveTickSpeedMult > 0.25 &&
+      corrEval.singleTargetDps > 0 &&
+      corrEval.swarmDps > 0;
 
-    const ok = pacingOk && wingtipOk && retroOk;
+    const ok = pacingOk && wingtipOk && elemOk;
     results.push({
-      name: 'Experimental Ordnance Pacing (Acts 1–5: 1→2→6→8→9), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Retro-Link Coupler',
+      name: 'Experimental Ordnance Pacing (Acts 1–5: 3→7→13→16→16), Graduated Core (SPN/WTP/SRN/RAY/CHF) & Cryo/Corrosive Synergies',
       passed: ok,
-      detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · RET(LockDmg ${baseLockedPlan.blocks[0].damage}→${retroLockedPlan.blocks[0].damage}, TailDmg ${baseLockedPlan.blocks[0].triggers[0]?.payload.damage}→${retroTailPlan.blocks[0].triggers[0]?.payload.damage}, Sat4=${satRetroPlan.slotModifierSaturation[4]?.effectivenessMult})`,
+      detail: `Tiers=[${expA1.length},${expA2.length},${expA3.length},${expA4.length},${expA5.length}] (Def=${defaultA5.length}) · WTP(ceil=${wtpHigh.damageMult}, ST=${wtpEval.singleTargetDps} vs 2x=${twinEval.singleTargetDps}) · Cryo(ST=${cryoEval.singleTargetDps}/SW=${cryoEval.swarmDps}) · Corr(ST=${corrEval.singleTargetDps}/SW=${corrEval.swarmDps})`,
     });
   }
 

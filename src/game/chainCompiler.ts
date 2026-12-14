@@ -95,8 +95,13 @@ interface PendingModifiers {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
-  brittleFatigueStacks: number;
-  brittleShatterMult: number;
+  rimeStacksAdd: number;
+  shatterBonusMult: number;
+  shatterSplintersAdd: number;
+  corrosiveStacksAdd: number;
+  corrosiveDpsMult: number;
+  corrosiveTickSpeedMult: number;
+  corrosiveBoilMult: number;
   count: number;
   multicastApplied: number;
   pattern: MulticastPattern;
@@ -150,8 +155,13 @@ function createEmptyModifiers(): PendingModifiers {
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
-    brittleFatigueStacks: 0,
-    brittleShatterMult: 0,
+    rimeStacksAdd: 0,
+    shatterBonusMult: 0,
+    shatterSplintersAdd: 0,
+    corrosiveStacksAdd: 0,
+    corrosiveDpsMult: 0,
+    corrosiveTickSpeedMult: 0,
+    corrosiveBoilMult: 0,
     count: 1,
     multicastApplied: 0,
     pattern: 'single',
@@ -238,8 +248,11 @@ function getProjectileRawFloor(projectileType: CastNode['projectileType']): numb
   if (projectileType === 'mine') return 0.24;
   if (projectileType === 'mortar') return 0.24;
   if (projectileType === 'siren') return 0.22;
+  if (projectileType === 'cryo_spire') return 0.26;
+  if (projectileType === 'glacial_pincer') return 0.22;
+  if (projectileType === 'caustic_bellows') return 0.2;
+  if (projectileType === 'blight_wasp') return 0.2;
   if (projectileType === 'orbital') return 0.2;
-  if (projectileType === 'drill') return 0.16;
   if (projectileType === 'beam') return 0.16;
   if (projectileType === 'bolas') return 0.12;
   return 0.09;
@@ -425,11 +438,35 @@ function applyModifierToEnvelope(
       (item.staticChainDamageMult ?? 0.42) * statMult
     );
   }
-  if (item.brittleFatigueStacks && item.brittleFatigueStacks > 0) {
-    env.brittleFatigueStacks = Math.min(2, env.brittleFatigueStacks + item.brittleFatigueStacks);
-    env.brittleShatterMult = Math.min(
-      1.1,
-      Math.max(env.brittleShatterMult, (item.brittleShatterMult ?? 0.4) * statMult)
+  if (item.rimeStacksOnHit && item.rimeStacksOnHit > 0) {
+    env.rimeStacksAdd = Math.min(2, env.rimeStacksAdd + item.rimeStacksOnHit);
+  }
+  if (item.shatterBonusMult && item.shatterBonusMult > 0) {
+    env.shatterBonusMult = Math.min(
+      0.95,
+      env.shatterBonusMult + item.shatterBonusMult * statMult
+    );
+  }
+  if (item.shatterSplintersAdd && item.shatterSplintersAdd > 0) {
+    env.shatterSplintersAdd = Math.min(4, env.shatterSplintersAdd + item.shatterSplintersAdd);
+  }
+  if (item.corrosiveStacksOnHit && item.corrosiveStacksOnHit > 0) {
+    env.corrosiveStacksAdd = Math.min(2, env.corrosiveStacksAdd + item.corrosiveStacksOnHit);
+    env.corrosiveDpsMult = Math.max(
+      env.corrosiveDpsMult,
+      (item.corrosiveDpsMult ?? 0.34) * statMult
+    );
+  }
+  if (item.corrosiveTickSpeedMult && item.corrosiveTickSpeedMult > 0) {
+    env.corrosiveTickSpeedMult = Math.min(
+      0.85,
+      env.corrosiveTickSpeedMult + item.corrosiveTickSpeedMult * statMult
+    );
+  }
+  if (item.corrosiveBoilMult && item.corrosiveBoilMult > 0) {
+    env.corrosiveBoilMult = Math.min(
+      1.15,
+      Math.max(env.corrosiveBoilMult, item.corrosiveBoilMult * statMult)
     );
   }
 
@@ -838,14 +875,6 @@ function buildNodeFromProjectile(
     ),
     forkCount: env.forkCount,
     forkDamageMult: env.forkDamageMult,
-    drillDuration: proj.drillDuration
-      ? Number(
-          Math.min(2.4, Math.max(0.85, proj.drillDuration * Math.sqrt(env.lifetimeMult))).toFixed(2)
-        )
-      : 0,
-    drillTickInterval: proj.drillTickInterval ?? 0,
-    drillTickDamageMult: proj.drillTickDamageMult ?? 0,
-    drillMaxStacks: proj.drillMaxStacks ?? 0,
     bolaHalfSpan: proj.bolaHalfSpan
       ? Math.min(68, Math.round(proj.bolaHalfSpan * Math.sqrt(resolvedAoeMult)))
       : 0,
@@ -880,6 +909,42 @@ function buildNodeFromProjectile(
           )
         : 0,
     chaffDamagePerClear: proj.chaffDamagePerClear ?? 0,
+    rimeStacksOnHit: Math.min(3, (proj.rimeStacksOnHit ?? 0) + env.rimeStacksAdd),
+    rimeFractureCount: proj.rimeFractureCount ?? 0,
+    rimeFractureDmgMult: proj.rimeFractureDmgMult ?? 0,
+    spireRadius: proj.spireRadius
+      ? Math.min(165, Math.round(proj.spireRadius * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    spirePulseCount: proj.spirePulseCount ?? 0,
+    spirePulseInterval: proj.spirePulseInterval ?? 0,
+    spireNovaShards: proj.spireNovaShards ?? 0,
+    pincerArcSpanPx: proj.pincerArcSpanPx
+      ? Math.max(
+          28,
+          Math.min(96, Math.round(proj.pincerArcSpanPx * Math.max(0.55, resolvedSpreadMult)))
+        )
+      : 0,
+    pincerClapBonusMult: proj.pincerClapBonusMult ?? 0,
+    pincerShatterPotency: proj.pincerShatterPotency ?? 0,
+    shatterBonusMult: Number(env.shatterBonusMult.toFixed(4)),
+    shatterSplintersAdd: env.shatterSplintersAdd,
+    corrosiveStacksOnHit: Math.min(3, (proj.corrosiveStacksOnHit ?? 0) + env.corrosiveStacksAdd),
+    corrosiveDpsMult:
+      env.corrosiveDpsMult > 0
+        ? proj.corrosiveDpsMult && proj.corrosiveDpsMult > 0
+          ? Number(Math.min(0.85, proj.corrosiveDpsMult * 1.25).toFixed(4))
+          : Number(env.corrosiveDpsMult.toFixed(4))
+        : proj.corrosiveDpsMult ?? 0,
+    corrosiveSplashRadius: proj.corrosiveSplashRadius
+      ? Math.min(82, Math.round(proj.corrosiveSplashRadius * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    bellowsMaxRadius: proj.bellowsMaxRadius
+      ? Math.min(78, Math.round(proj.bellowsMaxRadius * Math.sqrt(resolvedAoeMult)))
+      : 0,
+    waspSwarmCount: proj.waspSwarmCount ?? 0,
+    waspCorrodedBonusPerStack: proj.waspCorrodedBonusPerStack ?? 0,
+    corrosiveTickSpeedMult: Number(env.corrosiveTickSpeedMult.toFixed(4)),
+    corrosiveBoilMult: Number(env.corrosiveBoilMult.toFixed(4)),
     anchorDamageBonus: Number(env.anchorDamageBonus.toFixed(4)),
     anchorAttackSpeedBonus: Number(env.anchorAttackSpeedBonus.toFixed(4)),
     corkscrewAmplitude: Number(env.corkscrewAmplitude.toFixed(1)),
@@ -891,8 +956,6 @@ function buildNodeFromProjectile(
     staticChainJumps: env.staticChainJumps,
     staticChainRange: env.staticChainRange,
     staticChainDamageMult: Number(env.staticChainDamageMult.toFixed(4)),
-    brittleFatigueStacks: env.brittleFatigueStacks,
-    brittleShatterMult: Number(env.brittleShatterMult.toFixed(4)),
     count: env.count,
     pattern:
       env.count > 1
@@ -981,10 +1044,6 @@ function buildEmptyWeaponFallbackPrimer(
     armorShredMult: 0,
     forkCount: 0,
     forkDamageMult: 0,
-    drillDuration: 0,
-    drillTickInterval: 0,
-    drillTickDamageMult: 0,
-    drillMaxStacks: 0,
     bolaHalfSpan: 0,
     beamRange: 0,
     beamWidth: 0,
@@ -996,6 +1055,26 @@ function buildEmptyWeaponFallbackPrimer(
     chaffClearCap: 0,
     chaffClearChance: 0,
     chaffDamagePerClear: 0,
+    rimeStacksOnHit: 0,
+    rimeFractureCount: 0,
+    rimeFractureDmgMult: 0,
+    spireRadius: 0,
+    spirePulseCount: 0,
+    spirePulseInterval: 0,
+    spireNovaShards: 0,
+    pincerArcSpanPx: 0,
+    pincerClapBonusMult: 0,
+    pincerShatterPotency: 0,
+    shatterBonusMult: 0,
+    shatterSplintersAdd: 0,
+    corrosiveStacksOnHit: 0,
+    corrosiveDpsMult: 0,
+    corrosiveSplashRadius: 0,
+    bellowsMaxRadius: 0,
+    waspSwarmCount: 0,
+    waspCorrodedBonusPerStack: 0,
+    corrosiveTickSpeedMult: 0,
+    corrosiveBoilMult: 0,
     anchorDamageBonus: 0,
     anchorAttackSpeedBonus: 0,
     corkscrewAmplitude: 0,
@@ -1007,8 +1086,6 @@ function buildEmptyWeaponFallbackPrimer(
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
-    brittleFatigueStacks: 0,
-    brittleShatterMult: 0,
     count: 1,
     pattern: 'single',
     wingtipSpanPx: 0,
@@ -1403,7 +1480,6 @@ function formatNodeTree(node: CastNode): string {
   }
   if (node.wispCount > 0) tags.push(`Wisps ×${node.wispCount}`);
   if (node.forkCount > 0) tags.push(`Fork ×${node.forkCount}`);
-  if (node.drillDuration > 0) tags.push(`Drill ${node.drillDuration.toFixed(1)}s`);
   if (node.bolaHalfSpan > 0) tags.push(`Wire ${node.bolaHalfSpan * 2}px`);
   if (node.beamRange > 0) tags.push(`Beam ${node.beamRange}px`);
   if (node.orbitRadius > 0) tags.push(`Orbit ×${node.orbitMaxActive}`);
@@ -1411,12 +1487,19 @@ function formatNodeTree(node: CastNode): string {
   if (node.chaffClearCap > 0) {
     tags.push(`${Math.round(node.chaffClearChance * 100)}% Clear ≤${node.chaffClearCap}`);
   }
+  if (node.rimeStacksOnHit > 0) tags.push(`Rime +${node.rimeStacksOnHit}`);
+  if (node.spireRadius > 0) tags.push(`Spire ${node.spireRadius}px`);
+  if (node.pincerClapBonusMult > 0) tags.push(`Clap ${node.pincerClapBonusMult.toFixed(2)}×`);
+  if (node.shatterBonusMult > 0) tags.push(`Shatter +${Math.round(node.shatterBonusMult * 100)}%`);
+  if (node.corrosiveStacksOnHit > 0) tags.push(`Corrode +${node.corrosiveStacksOnHit}`);
+  if (node.bellowsMaxRadius > 0) tags.push(`Plume ${node.bellowsMaxRadius}px`);
+  if (node.waspSwarmCount > 0) tags.push(`Wasps ×${node.waspSwarmCount}`);
+  if (node.corrosiveBoilMult > 0) tags.push('Acid Boil');
   if (node.anchorDamageBonus > 0) tags.push(`Anchor +${Math.round(node.anchorDamageBonus * 100)}%`);
   if (node.corkscrewAmplitude > 0) tags.push('Corkscrew');
   if (node.afterburnerDelay > 0) tags.push(`Boost +${Math.round(node.afterburnerDamageBonus * 100)}%`);
   if (node.concussiveVulnBonus > 0) tags.push(`Break +${Math.round(node.concussiveVulnBonus * 100)}%`);
   if (node.staticChainJumps > 0) tags.push(`Static ×${node.staticChainJumps}`);
-  if (node.brittleFatigueStacks > 0) tags.push('Brittle');
   if (node.fractureDuration > 0) tags.push(`Fracture +${Math.round(node.fractureBonusMult * 100)}%`);
   if (node.rippleStaggerSec > 0) tags.push('Ripple');
   if (node.pierceDamageRamp > 0) {
@@ -1452,7 +1535,9 @@ function formatNodeTree(node: CastNode): string {
               ? `On-Expire (${trig.damageMult.toFixed(2)}×)`
               : trig.event === 'onBounce'
                 ? `On-Bounce (${trig.damageMult.toFixed(2)}×)`
-                : `Pulse Relay ${(trig.pulseIntervalSec ?? trig.delay).toFixed(2)}s (${trig.damageMult.toFixed(2)}×)`;
+                : trig.event === 'onShatter'
+                  ? `On-Shatter (${trig.damageMult.toFixed(2)}×)`
+                  : `Pulse Relay ${(trig.pulseIntervalSec ?? trig.delay).toFixed(2)}s (${trig.damageMult.toFixed(2)}×)`;
     str += `  →  ${label}  →  ${formatNodeTree(trig.payload)}`;
   }
   return str;

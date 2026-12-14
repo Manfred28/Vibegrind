@@ -162,10 +162,14 @@ interface SingleTargetEval {
   projectilesPerCast: number;
   /** Highest non-stacking Ignite DPS produced by this node or its triggered children */
   maxIgniteDps: number;
+  /** Highest Corrosive Acid DoT DPS produced by this node or its triggered children */
+  maxCorrosiveDps: number;
   /** Highest Scorched thermal amplification applied by this node or children */
   maxScorchedBonus: number;
   /** Highest Sunder universal amplification applied by this node or children */
   maxSunderBonus: number;
+  /** Highest Corroded universal vulnerability bonus (up to +15% at 5 stacks) */
+  maxCorrodedBonus: number;
   /** Overlapping Napalm fire zone DPS contributions on a single boss target */
   napalmZoneDpsEntries: Array<{ dps: number; activeZones: number }>;
   /** Overlapping Magneto-Snare vortex DPS contributions on a single boss target (with Boss Crush Pulse) */
@@ -177,6 +181,7 @@ interface SwarmEval {
   projectilesPerCast: number;
   maxScorchedBonus: number;
   maxSunderBonus: number;
+  maxCorrodedBonus: number;
   /** Active Napalm zone entries across a 5-cat swarm formation */
   napalmSwarmDpsEntries: Array<{ dps: number; expectedCoveredCats: number; activeZones: number }>;
   /** Active Magneto-Snare vortex entries across a 5-cat swarm formation */
@@ -209,16 +214,42 @@ function chainHasSunderSource(plan: CastPlan): boolean {
   return plan.blocks.some((blk) => nodeHasSunderSource(blk));
 }
 
-function nodeHasBlastSource(node: CastNode): boolean {
-  if (node.explosionRadius > 0 || node.projectileType === 'siren') return true;
+function nodeHasRimeSource(node: CastNode): boolean {
+  if (
+    node.rimeStacksOnHit > 0 ||
+    node.projectileType === 'hoarfrost' ||
+    node.projectileType === 'cryo_spire' ||
+    node.projectileType === 'glacial_pincer'
+  ) {
+    return true;
+  }
   for (const trig of node.triggers) {
-    if (nodeHasBlastSource(trig.payload)) return true;
+    if (nodeHasRimeSource(trig.payload)) return true;
   }
   return false;
 }
 
-function chainHasBlastSource(plan: CastPlan): boolean {
-  return plan.blocks.some((blk) => nodeHasBlastSource(blk));
+function chainHasRimeSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasRimeSource(blk));
+}
+
+function nodeHasCorrosiveSource(node: CastNode): boolean {
+  if (
+    node.corrosiveStacksOnHit > 0 ||
+    node.projectileType === 'vitriol' ||
+    node.projectileType === 'caustic_bellows' ||
+    node.projectileType === 'blight_wasp'
+  ) {
+    return true;
+  }
+  for (const trig of node.triggers) {
+    if (nodeHasCorrosiveSource(trig.payload)) return true;
+  }
+  return false;
+}
+
+function chainHasCorrosiveSource(plan: CastPlan): boolean {
+  return plan.blocks.some((blk) => nodeHasCorrosiveSource(blk));
 }
 
 function nodeHasCritSource(node: CastNode): boolean {
@@ -253,7 +284,9 @@ interface ExperimentalEvalContext {
   hasBurnSource: boolean;
   hasSunderSource: boolean;
   hasFractureSource?: boolean;
-  hasBlastOrCritShatter: boolean;
+  hasRimeSource?: boolean;
+  hasCorrosiveSource?: boolean;
+  hasCritShatter?: boolean;
   overchargeBonus?: number;
 }
 
@@ -303,14 +336,26 @@ function getDirectHitSignatureMult(
     mult *= 1 + node.loneBonusMult;
   }
 
-  // 7. Mythic Resonant Relay: +16% triggered payload dmg vs Burning, Sundered, Armor-Broken, or Fractured foes
+  // 7. Mythic Resonant Relay: +16% triggered payload dmg vs Burning, Sundered, Rimed, Corroded, or Fractured foes
   if (node.resonantStatusBonusMult > 0) {
-    const hasPrimedStatus = Boolean(ctx.hasBurnSource || ctx.hasSunderSource || ctx.hasFractureSource);
+    const hasPrimedStatus = Boolean(
+      ctx.hasBurnSource ||
+        ctx.hasSunderSource ||
+        ctx.hasFractureSource ||
+        ctx.hasRimeSource ||
+        ctx.hasCorrosiveSource
+    );
     const uptime = hasPrimedStatus ? (isSingleTarget ? 0.85 : 0.62) : isSingleTarget ? 0.12 : 0.08;
     mult *= 1 + node.resonantStatusBonusMult * uptime;
   }
 
-  // 8. Mythic Skewer Lance Tip: +14% damage per enemy pierced (cap +42%) in Swarm formations
+  // 8. Corrosive Blight-Wasp bonus per Corroded stack (+14%/stack up to 5 stacks)
+  if (node.waspCorrodedBonusPerStack > 0 && (ctx.hasCorrosiveSource || node.corrosiveStacksOnHit > 0)) {
+    const avgStacks = isSingleTarget ? 3.2 : 2.1;
+    mult *= 1 + node.waspCorrodedBonusPerStack * avgStacks;
+  }
+
+  // 9. Mythic Skewer Lance Tip: +14% damage per enemy pierced (cap +42%) in Swarm formations
   //    +16% damage vs Elites & Bosses (full uptime on Boss ST, ~20% elite share in Swarms)
   if (!isSingleTarget && node.pierceDamageRamp > 0 && node.pierce > 0) {
     const avgPriorPierces = Math.min(3, node.pierce * 0.5);
@@ -332,20 +377,39 @@ function evaluateNodeSingleTarget(
   ctx: ExperimentalEvalContext = {
     hasBurnSource: false,
     hasSunderSource: false,
-    hasBlastOrCritShatter: false,
+    hasRimeSource: false,
+    hasCorrosiveSource: false,
+    hasCritShatter: false,
   }
 ): SingleTargetEval {
-  // Mirror ordnanceCombat.ts physical volley caps (beam <= 8, siren <= 6) with Overcharge Compression
+  // Mirror ordnanceCombat.ts physical volley caps (beam <= 8, siren <= 6, blight_wasp <= 9) with Overcharge Compression
+  const rawVolleyCount =
+    node.projectileType === 'blight_wasp'
+      ? node.count * Math.max(1, node.waspSwarmCount || 3)
+      : node.count;
   const physicalCap =
-    node.projectileType === 'beam' ? 8 : node.projectileType === 'siren' ? 6 : node.count;
-  const effectiveCount = Math.min(node.count, physicalCap);
+    node.projectileType === 'beam'
+      ? 8
+      : node.projectileType === 'siren'
+        ? 6
+        : node.projectileType === 'blight_wasp'
+          ? 9
+          : rawVolleyCount;
+  const effectiveCount = Math.min(rawVolleyCount, physicalCap);
   const compressionMult =
-    node.count > physicalCap
-      ? (node.count / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
+    rawVolleyCount > physicalCap
+      ? (rawVolleyCount / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
       : 1;
   const effectiveDamage = node.damage * compressionMult;
 
-  const contact = getSingleTargetContactFactor(node);
+  const contact =
+    node.projectileType === 'blight_wasp'
+      ? Math.max(0.92, getSingleTargetContactFactor(node))
+      : node.projectileType === 'cryo_spire'
+        ? 0.94
+        : node.projectileType === 'glacial_pincer'
+          ? Math.max(0.88, getSingleTargetContactFactor(node))
+          : getSingleTargetContactFactor(node);
   const directHits = effectiveCount * contact;
   const sigMult = getDirectHitSignatureMult(node, true, ctx);
 
@@ -401,15 +465,22 @@ function evaluateNodeSingleTarget(
       0.85;
   }
 
-  // 12. Experimental: Rivet-Drill — latches onto target and grinds bore ticks (capped by drillMaxStacks)
-  if (node.drillDuration > 0 && node.drillTickDamageMult > 0) {
-    const maxTicks = Math.max(1, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)));
-    const castsPerSec = Math.max(0.2, cyclesPerSec * parentProcScale * Math.max(1, node.count));
-    const maxConcurrent = Math.max(1, node.drillMaxStacks || 3);
-    const popFraction = Math.max(0, Math.min(0.85, (castsPerSec * node.drillDuration - maxConcurrent) / Math.max(1, castsPerSec * node.drillDuration)));
-    // Latched drills tick for full duration; overflow drills beyond 3 stacks instantly DRILL POP for 1.35x!
-    const boreMult = (1 - popFraction) * (maxTicks * node.drillTickDamageMult) + popFraction * 1.35;
-    perHitDmg += node.damage * sigMult * boreMult;
+  // 12. Experimental Cryo: Cryo-Spire Pylon (max 3 active; anchors at aim & pulses 3x 0.72x frost waves + expiry shatter nova)
+  if (node.projectileType === 'cryo_spire') {
+    const castsPerSec = Math.max(0.25, cyclesPerSec * parentProcScale * Math.max(1, effectiveCount));
+    const maxSpires = 3;
+    const avgLifeSec = Math.min(node.lifetime || 2.3, maxSpires / Math.max(0.3, castsPerSec));
+    const pulseIv = Math.max(0.35, node.spirePulseInterval || 0.62);
+    const pulses = Math.min(3, Math.max(1, Math.floor((avgLifeSec + 0.15) / pulseIv)));
+    const spireTotalMult = pulses * 0.72 + (pulses >= 3 ? 0.68 : 0.42);
+    perHitDmg = effectiveDamage * sigMult * spireTotalMult;
+  }
+
+  // 12b. Experimental Cryo: Glacial Pincers (twin sweeping 0.42x blades + 1.05x focal Clap + enhanced Shatter)
+  if (node.projectileType === 'glacial_pincer') {
+    const clapBonus = node.pincerClapBonusMult || 1.05;
+    // Left + right sweeps (~1.05 combined boss contact) + focal clap (1.05x)
+    perHitDmg = effectiveDamage * sigMult * (1.05 * 0.42 + clapBonus);
   }
 
   // 13. Experimental: Carbon-Arc Searchlight — wall-reflected beam segment can bank-hit boss at 0.55x
@@ -437,11 +508,38 @@ function evaluateNodeSingleTarget(
     perHitDmg *= 1 + avgCleared * node.chaffDamagePerClear;
   }
 
-  // 16. Experimental: Brittle Primer — stores Fatigue stacks that shatter on any Crit or Blast
-  if (node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter) {
+  // 16. Experimental Cryo Rime Shatter (strictly at 5 Rime stacks, on Crit vs Rimed, or Glacial Pincer Clap — NEVER on blast!)
+  let shatterRatePerHit = 0;
+  if (node.rimeStacksOnHit > 0 || node.projectileType === 'glacial_pincer') {
     const effectiveCrit = Math.min(0.95, node.critChance);
-    const shatterEff = Math.min(0.92, Math.max(0.52, effectiveCrit * 1.45 + 0.45));
-    perHitDmg += node.damage * sigMult * Math.min(0.45, node.brittleShatterMult * shatterEff);
+    const stackRate = Math.min(1, Math.max(0, node.rimeStacksOnHit) / 5);
+    const critShatterRate = ctx.hasRimeSource ? effectiveCrit * 0.65 : 0;
+    shatterRatePerHit =
+      node.projectileType === 'glacial_pincer'
+        ? 0.78
+        : Math.min(0.9, stackRate + (1 - stackRate) * critShatterRate);
+    const avgStacksConsumed =
+      node.projectileType === 'glacial_pincer'
+        ? 2.4
+        : Math.max(1.6, Math.min(4.8, 4.8 * (1 - effectiveCrit * 0.55)));
+    const shatterPotency =
+      (node.projectileType === 'glacial_pincer' ? (node.pincerShatterPotency || 1.3) : 1.0) *
+      (0.34 + (node.shatterBonusMult || 0));
+    // Shatter burst = storedPower (~avgStacksConsumed * hitDmg) * shatterPotency * shatterRatePerHit
+    perHitDmg += effectiveDamage * sigMult * avgStacksConsumed * shatterPotency * shatterRatePerHit;
+  }
+
+  // 17. Experimental Corrosive Hull Boil (at 5 stacks) & Alkahest Catalyst early Acid Boil (at 3+ stacks)
+  if (node.corrosiveStacksOnHit > 0 || node.corrosiveBoilMult > 0) {
+    const stacksPerHit = Math.max(0, node.corrosiveStacksOnHit);
+    if (stacksPerHit > 0) {
+      const hullBoilRate = Math.min(0.45, stacksPerHit / 5);
+      perHitDmg += effectiveDamage * sigMult * 0.28 * hullBoilRate;
+    }
+    if (node.corrosiveBoilMult > 0 && (ctx.hasCorrosiveSource || stacksPerHit > 0)) {
+      const earlyBoilRate = Math.min(0.75, Math.max(0.32, stacksPerHit / 3));
+      perHitDmg += effectiveDamage * sigMult * node.corrosiveBoilMult * 0.55 * earlyBoilRate;
+    }
   }
 
   let damage = directHits * glaiveReachEff * perHitDmg;
@@ -455,6 +553,14 @@ function evaluateNodeSingleTarget(
     node.igniteDpsMult > 0 && directHits > 0
       ? effectiveDamage * node.igniteDpsMult * ovpDotMult
       : 0;
+  // Corrosive Acid DoT (scales up to 5 stacks at 2.2x, accelerated & lifted by Alkahest Catalyst)
+  const corrosiveSpeed = 1 + Math.max(0, node.corrosiveTickSpeedMult || 0);
+  const alkahestPotency = node.corrosiveBoilMult > 0 ? 1 + Math.min(0.35, node.corrosiveBoilMult * 0.25) : 1;
+  const corrDpsCoeff = Math.max(0.22, node.corrosiveDpsMult || 0.3);
+  let maxCorrosiveDps =
+    node.corrosiveStacksOnHit > 0 && directHits > 0
+      ? effectiveDamage * corrDpsCoeff * 1.9 * corrosiveSpeed * alkahestPotency
+      : 0;
   let maxScorchedBonus =
     node.scorchedDuration > 0 && directHits > 0
       ? node.scorchedBonusMult
@@ -462,6 +568,11 @@ function evaluateNodeSingleTarget(
   let maxSunderBonus =
     node.sunderDuration > 0 && directHits > 0
       ? node.sunderBonusMult
+      : 0;
+  // Universal Corroded vulnerability (+3%/stack, max +15% at 5 stacks; single-target averages ~4 stacks)
+  let maxCorrodedBonus =
+    node.corrosiveStacksOnHit > 0 && directHits > 0
+      ? Math.min(0.15, Math.max(0.09, node.corrosiveStacksOnHit * 0.06))
       : 0;
 
   // 6. Napalm Canister: lingering fire zone (detonates on final impact or fuse; piercing canisters fly past a lone boss!)
@@ -504,7 +615,8 @@ function evaluateNodeSingleTarget(
     node.slagSplitCount > 0 ||
     node.returnApexSec > 0 ||
     node.projectileType === 'siren' ||
-    node.drillDuration > 0;
+    node.projectileType === 'cryo_spire' ||
+    node.projectileType === 'glacial_pincer';
   const totalDirectEvents = directHits * glaiveReachEff * (1 + glaiveReturnHits);
   // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
   // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
@@ -557,8 +669,8 @@ function evaluateNodeSingleTarget(
             ? Math.min(node.lifetime, (node.orbitMaxActive || 3) / Math.max(0.5, cyclesPerSec * Math.max(1, effectiveCount)))
             : node.projectileType === 'chaff'
               ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
-              : node.drillDuration > 0
-                ? Math.min(node.lifetime, node.drillDuration + 0.35)
+              : node.projectileType === 'cryo_spire'
+                ? Math.min(node.lifetime || 2.3, 3 / Math.max(0.4, cyclesPerSec * Math.max(1, effectiveCount)))
                 : node.returnApexSec > 0 || node.bounces > 0
                   ? node.lifetime * 0.82
                   : node.mineTriggerRadius > 0
@@ -639,6 +751,9 @@ function evaluateNodeSingleTarget(
     } else if (trig.event === 'onKill') {
       // Single-Target / Boss sustained DPS: On-Kill does not proc during the fight
       procCount = 0;
+    } else if (trig.event === 'onShatter') {
+      // Triggers strictly when this node shatters a Rimed target (5 stacks, Crit vs Rimed, or Glacial Pincer Clap)
+      procCount = totalDirectEvents * shatterRatePerHit;
     }
 
     if (procCount > 0) {
@@ -653,11 +768,17 @@ function evaluateNodeSingleTarget(
       if (child.maxIgniteDps > maxIgniteDps) {
         maxIgniteDps = child.maxIgniteDps;
       }
+      if (child.maxCorrosiveDps > maxCorrosiveDps) {
+        maxCorrosiveDps = child.maxCorrosiveDps;
+      }
       if (child.maxScorchedBonus > maxScorchedBonus) {
         maxScorchedBonus = child.maxScorchedBonus;
       }
       if (child.maxSunderBonus > maxSunderBonus) {
         maxSunderBonus = child.maxSunderBonus;
+      }
+      if (child.maxCorrodedBonus > maxCorrodedBonus) {
+        maxCorrodedBonus = child.maxCorrodedBonus;
       }
       napalmZoneDpsEntries.push(...child.napalmZoneDpsEntries);
       vortexZoneDpsEntries.push(...child.vortexZoneDpsEntries);
@@ -668,8 +789,10 @@ function evaluateNodeSingleTarget(
     damagePerCast: damage,
     projectilesPerCast: projectiles,
     maxIgniteDps,
+    maxCorrosiveDps,
     maxScorchedBonus,
     maxSunderBonus,
+    maxCorrodedBonus,
     napalmZoneDpsEntries,
     vortexZoneDpsEntries,
   };
@@ -682,16 +805,28 @@ function evaluateNodeSwarm(
   ctx: ExperimentalEvalContext = {
     hasBurnSource: false,
     hasSunderSource: false,
-    hasBlastOrCritShatter: false,
+    hasRimeSource: false,
+    hasCorrosiveSource: false,
+    hasCritShatter: false,
   },
   swarmAvgEnemyHp: number = BENCHMARK_HP.swarmAvgEnemy
 ): SwarmEval {
+  const rawVolleyCount =
+    node.projectileType === 'blight_wasp'
+      ? node.count * Math.max(1, node.waspSwarmCount || 3)
+      : node.count;
   const physicalCap =
-    node.projectileType === 'beam' ? 8 : node.projectileType === 'siren' ? 6 : node.count;
-  const effectiveCount = Math.min(node.count, physicalCap);
+    node.projectileType === 'beam'
+      ? 8
+      : node.projectileType === 'siren'
+        ? 6
+        : node.projectileType === 'blight_wasp'
+          ? 9
+          : rawVolleyCount;
+  const effectiveCount = Math.min(rawVolleyCount, physicalCap);
   const compressionMult =
-    node.count > physicalCap
-      ? (node.count / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
+    rawVolleyCount > physicalCap
+      ? (rawVolleyCount / physicalCap) * (1 + (ctx.overchargeBonus ?? 0.1))
       : 1;
   const effectiveDamage = node.damage * compressionMult;
 
@@ -729,6 +864,13 @@ function evaluateNodeSwarm(
       BENCHMARK_HP.swarmPackSize,
       (1.42 + Math.min(4, node.pierce) * 0.3) * widthBonus
     );
+  } else if (node.projectileType === 'caustic_bellows') {
+    const cloudScale = Math.max(0.9, Math.min(1.45, (node.bellowsMaxRadius || 64) / 64));
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.75 * cloudScale);
+  } else if (node.projectileType === 'cryo_spire') {
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.6);
+  } else if (node.projectileType === 'glacial_pincer') {
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.15 + Math.min(2, node.pierce) * 0.35);
   } else {
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
@@ -835,13 +977,17 @@ function evaluateNodeSwarm(
     arcChainMult += staticSum * 0.82;
   }
 
-  // Rivet-Drill swarm latch ticks + Over-Bore Pop on early host death (64px shrapnel burst)
-  const drillSwarmBonus =
-    node.drillDuration > 0 && node.drillTickDamageMult > 0
-      ? (Math.min(3.2, Math.floor(node.drillDuration / Math.max(0.15, node.drillTickInterval || 0.3)) * 0.85) + 0.55) *
-        node.drillTickDamageMult *
-        sigMult
+  // Cryo Hoarfrost rear fracture cone (3 rear crystal shards at 0.38x when hitting Rimed swarm foes)
+  const hoarfrostSwarmBonus =
+    node.rimeFractureCount > 0 && node.rimeFractureDmgMult > 0
+      ? node.rimeFractureCount * node.rimeFractureDmgMult * 0.48 * sigMult
       : 0;
+
+  // Cryo-Spire multi-pulse + expiry nova swarm scaling
+  const cryoSpireSwarmMult = node.projectileType === 'cryo_spire' ? 1.9 : 1;
+
+  // Glacial Pincers twin sweep + focal clap swarm scaling
+  const glacialPincerSwarmMult = node.projectileType === 'glacial_pincer' ? 1.24 : 1;
 
   // Propwash Chaff cleared-bullet boost in Swarm (scaled by diluted clear chance)
   const chaffSwarmMult =
@@ -855,12 +1001,39 @@ function evaluateNodeSwarm(
   // Clockwork Escort: flung gears + close-range orbiting cleave in Swarm
   const orbitalSwarmMult = node.projectileType === 'orbital' ? 1.18 : 1;
 
-  // Brittle Primer swarm shatter EV (blast AoEs shatter multiple fatigued targets at once)
-  const brittleBlastBoost = node.explosionRadius > 0 ? 1.55 : 1;
-  const brittleSwarmBonus =
-    node.brittleFatigueStacks > 0 && node.brittleShatterMult > 0 && ctx.hasBlastOrCritShatter
-      ? sigMult * Math.min(0.42, node.brittleShatterMult * 0.48 * brittleBlastBoost)
-      : 0;
+  // Cryo Rime Shatter + ice splinters in Swarm (strictly 5 stacks, Crit vs Rimed, or Pincer Clap — NEVER blast)
+  let swarmShatterRate = 0;
+  let cryoShatterSwarmBonus = 0;
+  if (node.rimeStacksOnHit > 0 || node.projectileType === 'glacial_pincer') {
+    const effectiveCrit = Math.min(0.95, node.critChance);
+    const stackRate = Math.min(1, Math.max(0, node.rimeStacksOnHit) / 5);
+    const critRate = ctx.hasRimeSource ? effectiveCrit * 0.62 : 0;
+    swarmShatterRate =
+      node.projectileType === 'glacial_pincer'
+        ? 0.72
+        : Math.min(0.85, stackRate * 0.72 + (1 - stackRate * 0.72) * critRate);
+    const shatterPotency =
+      (node.projectileType === 'glacial_pincer' ? (node.pincerShatterPotency || 1.3) : 1.0) *
+      (0.34 + (node.shatterBonusMult || 0));
+    const extraShardsMult = 1 + (node.shatterSplintersAdd || 0) * 0.14;
+    cryoShatterSwarmBonus =
+      sigMult * 2.1 * shatterPotency * extraShardsMult * swarmShatterRate * Math.min(2.2, pierceTargets);
+  }
+
+  // Corrosive Acid DoT + Vitriol splash + Contagion death spread + Alkahest Acid Boil in Swarms
+  const corrosiveSpeedSw = 1 + Math.max(0, node.corrosiveTickSpeedMult || 0);
+  let corrosiveSwarmBonus = 0;
+  if (node.corrosiveStacksOnHit > 0 || node.corrosiveBoilMult > 0) {
+    const stacks = Math.max(0, node.corrosiveStacksOnHit);
+    const dotPart = stacks > 0 ? 0.18 * stacks * corrosiveSpeedSw * Math.min(2.4, pierceTargets) : 0;
+    const vitriolSplash = node.projectileType === 'vitriol' ? 0.5 * sigMult : 0;
+    const contagionPart = stacks > 0 ? 0.36 * sigMult : 0;
+    const boilPart =
+      node.corrosiveBoilMult > 0 && (ctx.hasCorrosiveSource || stacks > 0)
+        ? node.corrosiveBoilMult * 0.58 * sigMult
+        : 0;
+    corrosiveSwarmBonus = dotPart + vitriolSplash + contagionPart + boilPart;
+  }
 
   // Piercing canisters/mortars detonate ONCE at final impact or fuse end (ordnanceCombat.ts),
   // so radial splash adds extra targets once rather than multiplying every pierced hit.
@@ -876,6 +1049,8 @@ function evaluateNodeSwarm(
       arcChainMult *
       bounceSwarmMult *
       glaiveSwarmMult *
+      cryoSpireSwarmMult *
+      glacialPincerSwarmMult *
       chaffSwarmMult *
       orbitalSwarmMult +
       shrapnelBonus +
@@ -883,13 +1058,18 @@ function evaluateNodeSwarm(
       boneWispBonus +
       flareSwarmBurnMult +
       forkSwarmBonus +
-      drillSwarmBonus +
-      brittleSwarmBonus);
+      hoarfrostSwarmBonus +
+      cryoShatterSwarmBonus +
+      corrosiveSwarmBonus);
 
   let damage = contactedRounds * glaiveSwarmReachEff * damagePerContactedRound;
   let projectiles = effectiveCount;
   let maxScorchedBonus = node.scorchedDuration > 0 && contactedRounds > 0 ? node.scorchedBonusMult : 0;
   let maxSunderBonus = node.sunderDuration > 0 && contactedRounds > 0 ? node.sunderBonusMult : 0;
+  let maxCorrodedBonus =
+    node.corrosiveStacksOnHit > 0 && contactedRounds > 0
+      ? Math.min(0.15, Math.max(0.06, node.corrosiveStacksOnHit * 0.045))
+      : 0;
 
   // 6. Napalm Canister: blankets multiple lanes across a 5-cat formation
   const napalmSwarmDpsEntries: SwarmEval['napalmSwarmDpsEntries'] = [];
@@ -948,11 +1128,14 @@ function evaluateNodeSwarm(
     node.slagSplitCount > 0 ||
     node.returnApexSec > 0 ||
     node.projectileType === 'siren' ||
-    node.drillDuration > 0;
+    node.projectileType === 'cryo_spire' ||
+    node.projectileType === 'glacial_pincer';
   const hitEvents = contactedRounds * glaiveSwarmReachEff * pierceTargets * (1 + glaiveReturnFactor);
-  // Mirror ordnanceCombat.ts Carbon-Arc Searchlight hard cap of <= 2 onHit/onCrit trigger emissions per beam
+  // Mirror ordnanceCombat.ts hard cap of <= 2 onHit/onCrit trigger emissions per beam or Caustic Bellows plume
   const triggerableHitEvents =
-    node.projectileType === 'beam' ? Math.min(hitEvents, contactedRounds * 2) : hitEvents;
+    node.projectileType === 'beam' || node.projectileType === 'caustic_bellows'
+      ? Math.min(hitEvents, contactedRounds * 2)
+      : hitEvents;
   const vortexSpawnRateSw =
     node.vortexRadius > 0 && node.vortexDuration > 0
       ? Math.max(0.01, effectiveCount * contact * parentProcScale * cyclesPerSec)
@@ -1005,8 +1188,8 @@ function evaluateNodeSwarm(
                       )
                     : node.projectileType === 'chaff'
                       ? Math.min(node.lifetime * 0.72, 240 / Math.max(150, node.speed))
-                      : node.drillDuration > 0
-                        ? Math.min(node.lifetime, node.drillDuration + 0.35)
+                      : node.projectileType === 'cryo_spire'
+                        ? Math.min(node.lifetime || 2.3, 3 / Math.max(0.4, cyclesPerSec * Math.max(1, effectiveCount)))
                         : node.returnApexSec > 0 || node.bounces > 0
                           ? node.lifetime * 0.85
                           : node.mineTriggerRadius > 0
@@ -1046,6 +1229,8 @@ function evaluateNodeSwarm(
         damage / Math.max(1, swarmAvgEnemyHp)
       );
       procCount = expectedKills;
+    } else if (trig.event === 'onShatter') {
+      procCount = hitEvents * swarmShatterRate;
     }
 
     if (procCount > 0) {
@@ -1064,6 +1249,9 @@ function evaluateNodeSwarm(
       if (child.maxSunderBonus > maxSunderBonus) {
         maxSunderBonus = child.maxSunderBonus;
       }
+      if (child.maxCorrodedBonus > maxCorrodedBonus) {
+        maxCorrodedBonus = child.maxCorrodedBonus;
+      }
       napalmSwarmDpsEntries.push(...child.napalmSwarmDpsEntries);
       vortexSwarmDpsEntries.push(...child.vortexSwarmDpsEntries);
     }
@@ -1074,6 +1262,7 @@ function evaluateNodeSwarm(
     projectilesPerCast: projectiles,
     maxScorchedBonus,
     maxSunderBonus,
+    maxCorrodedBonus,
     napalmSwarmDpsEntries,
     vortexSwarmDpsEntries,
   };
@@ -1233,8 +1422,10 @@ export function evaluateCastPlan(
   let stDamagePerCycle = 0;
   let stProjPerCycle = 0;
   let maxSingleIgniteDps = 0;
+  let maxSingleCorrosiveDps = 0;
   let maxSingleScorchedBonus = 0;
   let maxSingleSunderBonus = 0;
+  let maxSingleCorrodedBonus = 0;
   const allSingleNapalmZones: Array<{ dps: number; activeZones: number }> = [];
   const allSingleVortexZones: Array<{ dps: number; activeZones: number }> = [];
 
@@ -1242,6 +1433,7 @@ export function evaluateCastPlan(
   let swarmProjPerCycle = 0;
   let maxSwarmScorchedBonus = 0;
   let maxSwarmSunderBonus = 0;
+  let maxSwarmCorrodedBonus = 0;
   const allSwarmNapalmZones: SwarmEval['napalmSwarmDpsEntries'] = [];
   const allSwarmVortexZones: SwarmEval['vortexSwarmDpsEntries'] = [];
 
@@ -1249,8 +1441,9 @@ export function evaluateCastPlan(
     hasBurnSource: chainHasBurnSource(plan),
     hasSunderSource: chainHasSunderSource(plan),
     hasFractureSource: chainHasFractureSource(plan),
-    hasBlastOrCritShatter:
-      chainHasBlastSource(plan) || plan.blocks.some((blk) => nodeHasCritSource(blk)),
+    hasRimeSource: chainHasRimeSource(plan),
+    hasCorrosiveSource: chainHasCorrosiveSource(plan),
+    hasCritShatter: plan.blocks.some((blk) => nodeHasCritSource(blk)),
     overchargeBonus: plan.overchargeBonus ?? 0.1,
   };
   let maxFractureBonus = 0;
@@ -1262,11 +1455,17 @@ export function evaluateCastPlan(
     if (st.maxIgniteDps > maxSingleIgniteDps) {
       maxSingleIgniteDps = st.maxIgniteDps;
     }
+    if (st.maxCorrosiveDps > maxSingleCorrosiveDps) {
+      maxSingleCorrosiveDps = st.maxCorrosiveDps;
+    }
     if (st.maxScorchedBonus > maxSingleScorchedBonus) {
       maxSingleScorchedBonus = st.maxScorchedBonus;
     }
     if (st.maxSunderBonus > maxSingleSunderBonus) {
       maxSingleSunderBonus = st.maxSunderBonus;
+    }
+    if (st.maxCorrodedBonus > maxSingleCorrodedBonus) {
+      maxSingleCorrodedBonus = st.maxCorrodedBonus;
     }
     allSingleNapalmZones.push(...st.napalmZoneDpsEntries);
     allSingleVortexZones.push(...st.vortexZoneDpsEntries);
@@ -1280,6 +1479,9 @@ export function evaluateCastPlan(
     if (sw.maxSunderBonus > maxSwarmSunderBonus) {
       maxSwarmSunderBonus = sw.maxSunderBonus;
     }
+    if (sw.maxCorrodedBonus > maxSwarmCorrodedBonus) {
+      maxSwarmCorrodedBonus = sw.maxCorrodedBonus;
+    }
     allSwarmNapalmZones.push(...sw.napalmSwarmDpsEntries);
     allSwarmVortexZones.push(...sw.vortexSwarmDpsEntries);
   }
@@ -1288,6 +1490,8 @@ export function evaluateCastPlan(
   const swarmScorchMult = 1 + maxSwarmScorchedBonus * 0.55;
   const singleSunderMult = 1 + maxSingleSunderBonus * 0.85;
   const swarmSunderMult = 1 + maxSwarmSunderBonus * 0.55;
+  const singleCorrodedMult = 1 + maxSingleCorrodedBonus * 0.82;
+  const swarmCorrodedMult = 1 + maxSwarmCorrodedBonus * 0.55;
   const singleFractureMult = 1 + maxFractureBonus * 0.85;
   const swarmFractureMult = 1 + maxFractureBonus * 0.55;
   const singleNapalmDps = computeDampenedSingleTargetZoneDps(allSingleNapalmZones, NAPALM_OVERLAP_CAP) * singleScorchMult;
@@ -1347,9 +1551,11 @@ export function evaluateCastPlan(
     ((stDamagePerCycle * cyclesPerSec +
       mythicStBonusDps +
       maxSingleIgniteDps * singleScorchMult +
+      maxSingleCorrosiveDps +
       singleNapalmDps +
       singleVortexDps) *
       singleSunderMult *
+      singleCorrodedMult *
       singleFractureMult) *
       mythicChassisMult *
       imprintBossMult *
@@ -1363,6 +1569,7 @@ export function evaluateCastPlan(
       swarmNapalmDps +
       swarmVortexDps) *
       swarmSunderMult *
+      swarmCorrodedMult *
       swarmFractureMult) *
       mythicChassisMult *
       refractorMult *

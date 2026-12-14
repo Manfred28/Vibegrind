@@ -439,6 +439,35 @@ function main(): void {
     );
   }
 
+  // 11. On-Shatter fires strictly when Rime shatters (Crit vs Rimed / 5 Rime stacks), NOT on non-crit 2-stack hit
+  {
+    const noShatter = runTriggerScenario({
+      moduleIds: ['hoarfrost_needle', 'on_shatter_trigger', 'arc_spark'],
+      enemies: [makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 5000)],
+      forceCritChance: 0,
+      durationSec: 1.5,
+    });
+    const critShatter = runTriggerScenario({
+      moduleIds: ['hoarfrost_needle', 'on_shatter_trigger', 'arc_spark'],
+      enemies: [
+        {
+          ...makeDummyEnemy(1, WORLD_W * 0.5, WORLD_H * 0.6 - 120, 5000),
+          rimeStacks: 2,
+          rimeTimer: 4,
+        },
+      ],
+      forceCritChance: 1,
+      durationSec: 1.5,
+    });
+    const shatterTriggered =
+      critShatter.childBulletsSpawned >= 1 || critShatter.childDamageDealt > 0;
+    record(
+      'On-Shatter fires on Cryo Shatter (Crit vs Rimed) and stays silent on un-shattered 2-stack hit',
+      noShatter.childBulletsSpawned === 0 && shatterTriggered && !critShatter.sawNaN,
+      `noShatterSpawns=${noShatter.childBulletsSpawned}, shatterSpawns=${critShatter.childBulletsSpawned}, shatterDmg=${critShatter.childDamageDealt}`
+    );
+  }
+
   console.log('\n============================================================================');
   console.log('WINGHOUND AUTOMATED TRIGGER & PROJECTILE INTERACTION AUDIT');
   console.log('============================================================================');

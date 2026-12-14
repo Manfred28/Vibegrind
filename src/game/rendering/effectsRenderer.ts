@@ -207,19 +207,121 @@ export function renderBlastRings(ctx: CanvasRenderingContext2D, world: EngineWor
       Math.max(0, 1 - t) * (ring.isFriendly ? world.playerProjectileOpacity : 1);
 
     ctx.save();
-    ctx.globalAlpha = baseAlpha * 0.72;
-    ctx.strokeStyle = ring.color;
-    ctx.lineWidth = 2.2 * (1 - t * 0.45);
-    ctx.beginPath();
-    ctx.arc(ring.x, ring.y, r, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.translate(ring.x, ring.y);
+
+    if (ring.shape === 'hex') {
+      // Crystalline rotating double-hexagon frost pulse with 6 snowflake vertex ticks
+      const rot = t * 0.45 + i * 0.52;
+      ctx.rotate(rot);
+      ctx.globalAlpha = baseAlpha * 0.82;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.4 * (1 - t * 0.4);
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2;
+        const hx = Math.cos(a) * r;
+        const hy = Math.sin(a) * r;
+        if (k === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Inner bright frost-white hex facet + vertex ticks
+      ctx.globalAlpha = baseAlpha * 0.68;
+      ctx.strokeStyle = '#ECFEFF';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2;
+        const hx = Math.cos(a) * r * 0.82;
+        const hy = Math.sin(a) * r * 0.82;
+        if (k === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.beginPath();
+      for (let k = 0; k < 6; k += 1) {
+        const a = (k / 6) * Math.PI * 2;
+        ctx.moveTo(Math.cos(a) * (r * 0.86), Math.sin(a) * (r * 0.86));
+        ctx.lineTo(Math.cos(a) * (r * 1.09), Math.sin(a) * (r * 1.09));
+      }
+      ctx.stroke();
+    } else if (ring.shape === 'clap') {
+      // Glacial Pincers focal clap: crisp faceted diamond shockwave + X-cross glacial flash
+      ctx.globalAlpha = baseAlpha * 0.88;
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 2.8 * (1 - t * 0.4);
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Inner cyan ring & 4-point glacial scissor flash
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.0 * (1 - t * 0.35);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = baseAlpha * 0.92;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.2 * (1 - t * 0.5);
+      const flare = r * (0.95 - t * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(-flare * 0.7, -flare * 0.7);
+      ctx.lineTo(flare * 0.7, flare * 0.7);
+      ctx.moveTo(flare * 0.7, -flare * 0.7);
+      ctx.lineTo(-flare * 0.7, flare * 0.7);
+      ctx.stroke();
+    } else if (ring.shape === 'acid') {
+      // Organic wobbling caustic splash ring + sizzling satellite acid droplets
+      const pts = 14;
+      ctx.globalAlpha = baseAlpha * 0.78;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.5 * (1 - t * 0.42);
+      ctx.beginPath();
+      for (let k = 0; k <= pts; k += 1) {
+        const a = (k / pts) * Math.PI * 2;
+        const wob = 1 + Math.sin(a * 5 + i * 1.7 + t * 6) * 0.085;
+        const px = Math.cos(a) * r * wob;
+        const py = Math.sin(a) * r * wob;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // Bright lime inner splatter droplets
+      ctx.fillStyle = '#D9F99D';
+      ctx.globalAlpha = baseAlpha * 0.85;
+      for (let d = 0; d < 6; d += 1) {
+        const a = (d / 6) * Math.PI * 2 + i * 0.9 + t * 0.5;
+        const dr = r * (0.92 + (d % 2) * 0.14);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * dr, Math.sin(a) * dr, Math.max(1.2, 2.8 * (1 - t * 0.6)), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.globalAlpha = baseAlpha * 0.72;
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 2.2 * (1 - t * 0.45);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     if (world.projectileOutlines) {
       ctx.globalAlpha = baseAlpha * 0.58;
       ctx.strokeStyle = ring.isFriendly ? '#4ADE80' : '#F87171';
       ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(ring.x, ring.y, r + 2, 0, Math.PI * 2);
+      ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
@@ -618,6 +720,49 @@ export function renderParticles(ctx: CanvasRenderingContext2D, world: EngineWorl
       ctx.fillStyle = '#FFFBEB';
       ctx.beginPath();
       ctx.arc(-r * flipW * 0.25, -r * 0.25, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'ice_crystal') {
+      // Faceted spinning cyan-white ice crystal diamond with bright specular bevel
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(pt.angle);
+      ctx.fillStyle = pt.color;
+      ctx.strokeStyle = '#ECFEFF';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(r * 1.55, 0);
+      ctx.lineTo(0, r * 0.8);
+      ctx.lineTo(-r * 1.35, 0);
+      ctx.lineTo(0, -r * 0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.4, 0);
+      ctx.lineTo(0, -r * 0.65);
+      ctx.lineTo(-r * 0.4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (pt.shape === 'acid_bubble') {
+      // Translucent chartreuse caustic bubble with bright lime rim & white specular glint
+      const br = pt.size * (0.62 + (1 - alpha) * 0.65);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.38)';
+      ctx.strokeStyle = pt.color;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.arc(0, 0, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ECFCCB';
+      ctx.beginPath();
+      ctx.arc(-br * 0.32, -br * 0.32, Math.max(0.7, br * 0.26), 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else if (pt.shape === 'web') {

@@ -200,14 +200,54 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.14, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
       this.playNoiseBurst(now, 0.06, 0.065, 'bandpass', 3200, 1400, 2.4);
-    } else if (type === 'drill') {
-      // Pneumatic rotary auger punch + raspy metallic burr
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(280, now);
-      osc.frequency.exponentialRampToValueAtTime(420, now + 0.075);
+    } else if (type === 'hoarfrost') {
+      // Crisp crystalline icicle lance zip + high frost chime
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1140, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      this.playNoiseBurst(now, 0.05, 0.065, 'highpass', 3800, 2200, 2.2);
+    } else if (type === 'cryo_spire') {
+      // Resonant cryogenic condenser launch hum + crystal lock chime
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.095);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      this.playNoiseBurst(now, 0.08, 0.07, 'bandpass', 2800, 1600, 2.6);
+    } else if (type === 'glacial_pincer') {
+      // Twin ice-scythe scissor-arc whoosh + cold metallic ring
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(680, now);
+      osc.frequency.exponentialRampToValueAtTime(290, now + 0.09);
       gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      this.playNoiseBurst(now, 0.075, 0.09, 'bandpass', 1700, 2600, 2.2);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      this.playNoiseBurst(now, 0.085, 0.09, 'bandpass', 2400, 3800, 2.0);
+    } else if (type === 'vitriol') {
+      // Pressurized glass ampoule pop + caustic spray hiss
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(170, now + 0.06);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      this.playNoiseBurst(now, 0.075, 0.09, 'bandpass', 2900, 1400, 1.9);
+    } else if (type === 'caustic_bellows') {
+      // Heavy pressurized bellows vapor-vent blast + sizzling acid roar
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(72, now + 0.11);
+      gain.gain.setValueAtTime(0.13, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      this.playNoiseBurst(now, 0.12, 0.13, 'bandpass', 1800, 680, 1.1);
+    } else if (type === 'blight_wasp') {
+      // Buzzy mechanical hornet swarm release trill
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.055);
+      gain.gain.setValueAtTime(0.085, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      this.playNoiseBurst(now, 0.065, 0.07, 'bandpass', 3200, 2200, 3.2);
     } else if (type === 'bolas') {
       // Whipping taut cable twang + spinning twin-weight whoosh
       osc.type = 'triangle';
@@ -282,6 +322,62 @@ class SoundEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.08);
+  }
+
+  public playCryoShatter(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.05) return;
+    this.lastFxTime = now;
+
+    // Layered crystalline glass-chime crunch + high frosty burst
+    const chime1 = this.ctx.createOscillator();
+    const g1 = this.ctx.createGain();
+    chime1.type = 'triangle';
+    chime1.frequency.setValueAtTime(1680, now);
+    chime1.frequency.exponentialRampToValueAtTime(840, now + 0.14);
+    g1.gain.setValueAtTime(0.13, now);
+    g1.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    chime1.connect(g1);
+    g1.connect(this.masterGain);
+    chime1.start(now);
+    chime1.stop(now + 0.17);
+
+    const chime2 = this.ctx.createOscillator();
+    const g2 = this.ctx.createGain();
+    chime2.type = 'sine';
+    chime2.frequency.setValueAtTime(2340, now + 0.015);
+    chime2.frequency.exponentialRampToValueAtTime(1260, now + 0.18);
+    g2.gain.setValueAtTime(0.1, now + 0.015);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    chime2.connect(g2);
+    g2.connect(this.masterGain);
+    chime2.start(now + 0.015);
+    chime2.stop(now + 0.2);
+
+    this.playNoiseBurst(now, 0.12, 0.14, 'highpass', 3600, 1800, 1.8);
+  }
+
+  public playAcidSizzle(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastFxTime < 0.055) return;
+    this.lastFxTime = now;
+
+    // Bubbling caustic pop + pressurized acid sizzle hiss
+    const pop = this.ctx.createOscillator();
+    const popGain = this.ctx.createGain();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(240, now);
+    pop.frequency.exponentialRampToValueAtTime(520, now + 0.065);
+    popGain.gain.setValueAtTime(0.1, now);
+    popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    pop.connect(popGain);
+    popGain.connect(this.masterGain);
+    pop.start(now);
+    pop.stop(now + 0.09);
+
+    this.playNoiseBurst(now, 0.13, 0.12, 'bandpass', 3400, 1400, 2.2);
   }
 
   public playArmorBreak(): void {

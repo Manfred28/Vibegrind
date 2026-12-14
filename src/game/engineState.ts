@@ -285,15 +285,6 @@ export interface PlayerBullet {
   armorShredMult: number;
   bounceTriggersUsed: number;
   // Experimental projectile & modifier runtime fields
-  drillTargetId: number;
-  drillOffsetX: number;
-  drillOffsetY: number;
-  drillDuration: number;
-  drillTickInterval: number;
-  drillTickTimer: number;
-  drillTickDamageMult: number;
-  drillMaxStacks: number;
-  drillLatched: boolean;
   bolaHalfSpan: number;
   spinAngle: number;
   orbitRadius: number;
@@ -306,6 +297,39 @@ export interface PlayerBullet {
   chaffClearChance: number;
   chaffClearedCount: number;
   chaffDamagePerClear: number;
+  // Cryo runtime fields
+  rimeStacksOnHit: number;
+  rimeFractureCount: number;
+  rimeFractureDmgMult: number;
+  spireRadius: number;
+  spirePulseCount: number;
+  spirePulseInterval: number;
+  spirePulsesFired: number;
+  spirePulsesLeft: number;
+  spirePulseTimer: number;
+  spireAnchored: boolean;
+  spireNovaShards: number;
+  pincerSide: number; // -1 left arc, +1 right arc, 0 inactive
+  pincerPairAngle: number;
+  pincerTravelTime: number;
+  pincerArcSpanPx: number;
+  pincerTargetDist: number;
+  pincerClapDone: boolean;
+  pincerClapBonusMult: number;
+  pincerShatterPotency: number;
+  shatterBonusMult: number;
+  shatterSplintersAdd: number;
+  // Corrosive runtime fields
+  corrosiveStacksOnHit: number;
+  corrosiveDpsMult: number;
+  corrosiveSplashRadius: number;
+  bellowsBaseRadius: number;
+  bellowsMaxRadius: number;
+  waspCorrodedBonusPerStack: number;
+  waspWingPhase: number;
+  waspWeavePhase: number;
+  corrosiveTickSpeedMult: number;
+  corrosiveBoilMult: number;
   corkscrewAmplitude: number;
   corkscrewFrequency: number;
   corkscrewPhase: number;
@@ -318,8 +342,6 @@ export interface PlayerBullet {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
-  brittleFatigueStacks: number;
-  brittleShatterMult: number;
   // Mythic Ordnance runtime fields
   fractureDuration: number;
   fractureBonusMult: number;
@@ -465,8 +487,13 @@ export interface SirenDrop {
   staticChainJumps: number;
   staticChainRange: number;
   staticChainDamageMult: number;
-  brittleFatigueStacks: number;
-  brittleShatterMult: number;
+  rimeStacksOnHit: number;
+  shatterBonusMult: number;
+  shatterSplintersAdd: number;
+  corrosiveStacksOnHit: number;
+  corrosiveDpsMult: number;
+  corrosiveTickSpeedMult: number;
+  corrosiveBoilMult: number;
   overcharged: boolean;
   depth: number;
   sourceArchetype: ProjectileArchetype;
@@ -497,6 +524,8 @@ export interface ArcBolt {
   seed: number;
 }
 
+export type BlastRingShape = 'circle' | 'hex' | 'acid' | 'clap';
+
 export interface BlastRing {
   active: boolean;
   x: number;
@@ -506,6 +535,7 @@ export interface BlastRing {
   maxAge: number;
   color: string;
   isFriendly: boolean;
+  shape: BlastRingShape;
 }
 
 export interface EnemyBullet {
@@ -980,10 +1010,16 @@ export interface EnemyUnit {
   scorchedBonus: number;
   sunderTimer: number;
   sunderBonus: number;
-  fatigueStacks?: number;
-  fatigueTimer?: number;
-  fatigueStoredPower?: number;
-  activeDrillCount?: number;
+  rimeStacks?: number;
+  rimeTimer?: number;
+  rimeStoredPower?: number;
+  corrodedStacks?: number;
+  corrodedTimer?: number;
+  corrodedDps?: number;
+  corrodedTickAccum?: number;
+  corrodedTickSpeedMult?: number;
+  corrodedBoilIcd?: number;
+  corrodedContagionDone?: boolean;
   retaliationCooldown?: number;
   hoseTimer?: number;
   hoseSweepDir?: number;
@@ -1176,7 +1212,9 @@ export type ParticleShape =
   | 'feather'
   | 'shard'
   | 'coin'
-  | 'web';
+  | 'web'
+  | 'ice_crystal'
+  | 'acid_bubble';
 
 export interface Particle {
   active: boolean;
@@ -1580,15 +1618,6 @@ export interface EngineWorldState {
  * (zero allocations on the hot combat path).
  */
 export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
-  slot.drillTargetId = -1;
-  slot.drillOffsetX = 0;
-  slot.drillOffsetY = 0;
-  slot.drillDuration = 0;
-  slot.drillTickInterval = 0.25;
-  slot.drillTickTimer = 0;
-  slot.drillTickDamageMult = 0;
-  slot.drillMaxStacks = 0;
-  slot.drillLatched = false;
   slot.bolaHalfSpan = 0;
   slot.spinAngle = 0;
   slot.orbitRadius = 0;
@@ -1601,6 +1630,37 @@ export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
   slot.chaffClearChance = 0;
   slot.chaffClearedCount = 0;
   slot.chaffDamagePerClear = 0;
+  slot.rimeStacksOnHit = 0;
+  slot.rimeFractureCount = 0;
+  slot.rimeFractureDmgMult = 0;
+  slot.spireRadius = 0;
+  slot.spirePulseCount = 0;
+  slot.spirePulseInterval = 0;
+  slot.spirePulsesFired = 0;
+  slot.spirePulsesLeft = 0;
+  slot.spirePulseTimer = 0;
+  slot.spireAnchored = false;
+  slot.spireNovaShards = 0;
+  slot.pincerSide = 0;
+  slot.pincerPairAngle = 0;
+  slot.pincerTravelTime = 0;
+  slot.pincerArcSpanPx = 0;
+  slot.pincerTargetDist = 0;
+  slot.pincerClapDone = false;
+  slot.pincerClapBonusMult = 0;
+  slot.pincerShatterPotency = 0;
+  slot.shatterBonusMult = 0;
+  slot.shatterSplintersAdd = 0;
+  slot.corrosiveStacksOnHit = 0;
+  slot.corrosiveDpsMult = 0;
+  slot.corrosiveSplashRadius = 0;
+  slot.bellowsBaseRadius = 0;
+  slot.bellowsMaxRadius = 0;
+  slot.waspCorrodedBonusPerStack = 0;
+  slot.waspWingPhase = 0;
+  slot.waspWeavePhase = 0;
+  slot.corrosiveTickSpeedMult = 0;
+  slot.corrosiveBoilMult = 0;
   slot.corkscrewAmplitude = 0;
   slot.corkscrewFrequency = 0;
   slot.corkscrewPhase = 0;
@@ -1613,8 +1673,6 @@ export function resetPlayerBulletExperimentalFields(slot: PlayerBullet): void {
   slot.staticChainJumps = 0;
   slot.staticChainRange = 0;
   slot.staticChainDamageMult = 0;
-  slot.brittleFatigueStacks = 0;
-  slot.brittleShatterMult = 0;
   slot.fractureDuration = 0;
   slot.fractureBonusMult = 0;
   slot.pierceDamageRamp = 0;
@@ -1704,15 +1762,6 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     wispDamageMult: 0,
     armorShredMult: 0,
     bounceTriggersUsed: 0,
-    drillTargetId: -1,
-    drillOffsetX: 0,
-    drillOffsetY: 0,
-    drillDuration: 0,
-    drillTickInterval: 0.25,
-    drillTickTimer: 0,
-    drillTickDamageMult: 0,
-    drillMaxStacks: 0,
-    drillLatched: false,
     bolaHalfSpan: 0,
     spinAngle: 0,
     orbitRadius: 0,
@@ -1725,6 +1774,37 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     chaffClearChance: 0,
     chaffClearedCount: 0,
     chaffDamagePerClear: 0,
+    rimeStacksOnHit: 0,
+    rimeFractureCount: 0,
+    rimeFractureDmgMult: 0,
+    spireRadius: 0,
+    spirePulseCount: 0,
+    spirePulseInterval: 0,
+    spirePulsesFired: 0,
+    spirePulsesLeft: 0,
+    spirePulseTimer: 0,
+    spireAnchored: false,
+    spireNovaShards: 0,
+    pincerSide: 0,
+    pincerPairAngle: 0,
+    pincerTravelTime: 0,
+    pincerArcSpanPx: 0,
+    pincerTargetDist: 0,
+    pincerClapDone: false,
+    pincerClapBonusMult: 0,
+    pincerShatterPotency: 0,
+    shatterBonusMult: 0,
+    shatterSplintersAdd: 0,
+    corrosiveStacksOnHit: 0,
+    corrosiveDpsMult: 0,
+    corrosiveSplashRadius: 0,
+    bellowsBaseRadius: 0,
+    bellowsMaxRadius: 0,
+    waspCorrodedBonusPerStack: 0,
+    waspWingPhase: 0,
+    waspWeavePhase: 0,
+    corrosiveTickSpeedMult: 0,
+    corrosiveBoilMult: 0,
     corkscrewAmplitude: 0,
     corkscrewFrequency: 0,
     corkscrewPhase: 0,
@@ -1737,8 +1817,6 @@ export function createDefaultPlayerBullet(): PlayerBullet {
     staticChainJumps: 0,
     staticChainRange: 0,
     staticChainDamageMult: 0,
-    brittleFatigueStacks: 0,
-    brittleShatterMult: 0,
     fractureDuration: 0,
     fractureBonusMult: 0,
     pierceDamageRamp: 0,
@@ -1868,8 +1946,13 @@ export function createInitialWorldState(): EngineWorldState {
       staticChainJumps: 0,
       staticChainRange: 0,
       staticChainDamageMult: 0,
-      brittleFatigueStacks: 0,
-      brittleShatterMult: 0,
+      rimeStacksOnHit: 0,
+      shatterBonusMult: 0,
+      shatterSplintersAdd: 0,
+      corrosiveStacksOnHit: 0,
+      corrosiveDpsMult: 0,
+      corrosiveTickSpeedMult: 0,
+      corrosiveBoilMult: 0,
       overcharged: false,
       depth: 0,
       sourceArchetype: 'siren',
@@ -1918,6 +2001,7 @@ export function createInitialWorldState(): EngineWorldState {
       maxAge: 0.24,
       color: '#F59E0B',
       isFriendly: true,
+      shape: 'circle',
     });
   }
 
@@ -2822,7 +2906,9 @@ export function spawnBlastRing(
   y: number,
   maxRadius: number,
   color: string,
-  isFriendly: boolean
+  isFriendly: boolean,
+  shape: BlastRingShape = 'circle',
+  maxAge = 0.24
 ): void {
   for (let i = 0; i < MAX_BLAST_RINGS; i += 1) {
     const ring = world.blastRings[i];
@@ -2832,11 +2918,64 @@ export function spawnBlastRing(
       ring.y = y;
       ring.maxRadius = maxRadius;
       ring.age = 0;
-      ring.maxAge = 0.24;
+      ring.maxAge = maxAge;
       ring.color = color;
       ring.isFriendly = isFriendly;
+      ring.shape = shape;
       return;
     }
+  }
+}
+
+export function spawnCryoShatterParticles(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  count = 12
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const a = (i / Math.max(1, count)) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+    const spd = 95 + Math.random() * 195;
+    const isWhite = i % 3 === 0;
+    spawnParticle(
+      world,
+      x + Math.cos(a) * 4,
+      y + Math.sin(a) * 4,
+      Math.cos(a) * spd,
+      Math.sin(a) * spd,
+      3.4 + Math.random() * 2.6,
+      0.26 + Math.random() * 0.18,
+      isWhite ? '#F0F9FF' : '#67E8F9',
+      0.9,
+      'ice_crystal',
+      a,
+      (Math.random() - 0.5) * 14
+    );
+  }
+}
+
+export function spawnCorrosiveSplashParticles(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  count = 10
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 45 + Math.random() * 135;
+    const isBubble = i % 2 === 0;
+    spawnParticle(
+      world,
+      x + (Math.random() - 0.5) * 8,
+      y + (Math.random() - 0.5) * 8,
+      Math.cos(a) * spd,
+      Math.sin(a) * spd - (isBubble ? 26 : 0),
+      isBubble ? 3.2 + Math.random() * 2.8 : 2.3 + Math.random() * 1.6,
+      isBubble ? 0.34 + Math.random() * 0.24 : 0.22 + Math.random() * 0.14,
+      i % 3 === 0 ? '#D9F99D' : '#A3E635',
+      isBubble ? 0.94 : 0.89,
+      isBubble ? 'acid_bubble' : 'dot'
+    );
   }
 }
 

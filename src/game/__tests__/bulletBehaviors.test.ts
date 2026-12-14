@@ -9,7 +9,10 @@ import {
   type EnemyUnit,
 } from '../engineState';
 import {
+  applyCorrosiveStatus,
+  applyRimeAndShatter,
   resolveBulletFuseKind,
+  triggerCorrosiveContagion,
   updateFireZonesAndStatus,
 } from '../ordnanceCombat';
 
@@ -55,8 +58,12 @@ describe('bullet defaults & fuse behavior registry', () => {
   it('resets experimental bullet fields back to default factory parity', () => {
     const clean = createDefaultPlayerBullet();
     const dirty = createDefaultPlayerBullet();
-    dirty.drillLatched = true;
-    dirty.drillTargetId = 42;
+    dirty.rimeStacksOnHit = 2;
+    dirty.spireRadius = 116;
+    dirty.pincerSide = -1;
+    dirty.corrosiveStacksOnHit = 2;
+    dirty.bellowsMaxRadius = 64;
+    dirty.waspCorrodedBonusPerStack = 0.14;
     dirty.bolaHalfSpan = 28;
     dirty.orbitDetached = true;
     dirty.afterburnerIgnited = true;
@@ -87,8 +94,65 @@ describe('bullet defaults & fuse behavior registry', () => {
     const mortar = { ...createDefaultPlayerBullet(), slagSplitCount: 5 };
     expect(resolveBulletFuseKind(mortar)).toBe('magmaMortar');
 
+    const spire = { ...createDefaultPlayerBullet(), spireRadius: 116 };
+    expect(resolveBulletFuseKind(spire)).toBe('cryoSpire');
+
     const shrapnel = { ...flak, isShrapnel: true };
     expect(resolveBulletFuseKind(shrapnel)).toBeNull();
+  });
+});
+
+describe('Cryo Rime/Shatter & Corrosive status mechanics', () => {
+  it('never pops Rime Shatter on non-crit/blast hits below 5 stacks, and pops on 5 stacks or Crit', () => {
+    const world = createInitialWorldState();
+    const target = makeTestEnemy({ id: 501, x: 420, y: 260, hp: 5000, maxHp: 5000 });
+    world.enemies.push(target);
+
+    // 2 Rime stacks, non-crit -> NO shatter
+    const b1 = applyRimeAndShatter(world, target, 100, false, 2, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(b1).toBe(false);
+    expect(target.rimeStacks).toBe(2);
+
+    // Another +2 Rime stacks (total 4), non-crit -> STILL NO shatter
+    const b2 = applyRimeAndShatter(world, target, 100, false, 2, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(b2).toBe(false);
+    expect(target.rimeStacks).toBe(4);
+
+    // +1 more stack reaches 5 -> SHATTER pops and resets stacks to 0 + deals shatter damage
+    const hpBefore5 = target.hp;
+    const b3 = applyRimeAndShatter(world, target, 100, false, 1, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(b3).toBe(true);
+    expect(target.rimeStacks).toBe(0);
+    expect(target.hp).toBeLessThan(hpBefore5);
+
+    // Critical Hit against a 1-stack Rimed enemy -> SHATTER pops immediately!
+    applyRimeAndShatter(world, target, 100, false, 1, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(target.rimeStacks).toBe(1);
+    const critPop = applyRimeAndShatter(world, target, 100, true, 0, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(critPop).toBe(true);
+    expect(target.rimeStacks).toBe(0);
+  });
+
+  it('applies Corroded stacking DoT, Hull Boil at 5 stacks, and Contagion spread on death', () => {
+    const world = createInitialWorldState();
+    const victim = makeTestEnemy({ id: 601, x: 400, y: 260, hp: 2000, maxHp: 2000 });
+    const neighbor = makeTestEnemy({ id: 602, x: 460, y: 260, hp: 2000, maxHp: 2000 });
+    world.enemies.push(victim, neighbor);
+
+    // Build 3 stacks -> no Hull Boil yet without Alkahest
+    applyCorrosiveStatus(world, victim, 100, 3, 0.34, 0, 0, 'vitriol', 0);
+    expect(victim.corrodedStacks).toBe(3);
+    expect(victim.hp).toBe(2000);
+
+    // Reach 5 stacks -> Hull Boil burst damages victim
+    applyCorrosiveStatus(world, victim, 100, 2, 0.34, 0, 0, 'vitriol', 0);
+    expect(victim.corrodedStacks).toBe(5);
+    expect(victim.hp).toBeLessThan(2000);
+
+    // Contagion on death spreads Corroded stacks to nearby enemies
+    triggerCorrosiveContagion(world, victim, () => {});
+    expect(neighbor.corrodedStacks ?? 0).toBeGreaterThanOrEqual(2);
+    expect(neighbor.hp).toBeLessThan(2000);
   });
 });
 

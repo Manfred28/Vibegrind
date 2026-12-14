@@ -67,9 +67,9 @@ describe('saveMigration', () => {
     expect(migrated?.relicCargo.some((r) => r.relicId === 'ghostwing_gyro')).toBe(true);
   });
 
-  it('strips retired focus_gimbal modules from openSlots, cargo, and weapon lockedSlots', () => {
+  it('strips retired focus_gimbal, rivet_drill, and retro_link modules from openSlots, cargo, and weapon lockedSlots', () => {
     const weapon = createWeaponItem('sopwith_rivet', 'standard', { itemLevel: 12 });
-    const retiredMod = {
+    const retiredFocus = {
       id: 'mod_legacy_focus',
       archetypeId: 'focus_gimbal',
       name: 'Gyro Focus Gimbal',
@@ -79,11 +79,31 @@ describe('saveMigration', () => {
       itemLevel: 12,
       description: 'Retired',
     };
+    const retiredDrill = {
+      id: 'mod_legacy_drill',
+      archetypeId: 'rivet_drill',
+      name: 'Rivet-Drill Auger',
+      shortCode: 'DRL',
+      kind: 'projectile' as const,
+      rarity: 'ace' as const,
+      itemLevel: 12,
+      description: 'Retired',
+    };
+    const retiredRetro = {
+      id: 'mod_legacy_retro',
+      archetypeId: 'retro_link',
+      name: 'Retro-Link Coupler',
+      shortCode: '←RET',
+      kind: 'modifier' as const,
+      rarity: 'ace' as const,
+      itemLevel: 12,
+      description: 'Retired',
+    };
     const weaponWithRetiredLocked = {
       ...weapon,
       lockedSlots: {
         ...weapon.lockedSlots,
-        0: retiredMod,
+        0: retiredFocus,
       },
     };
 
@@ -91,14 +111,15 @@ describe('saveMigration', () => {
       version: CAMPAIGN_SAVE_VERSION,
       weapons: [weaponWithRetiredLocked],
       equippedWeaponId: weapon.id,
-      openSlots: { 1: retiredMod },
-      cargo: [retiredMod],
+      openSlots: { 1: retiredDrill, 2: retiredRetro },
+      cargo: [retiredFocus, retiredDrill, retiredRetro],
       defenseGrid: { rows: 3, cols: 3, cells: Array(9).fill(null) },
     });
 
     expect(migrated).not.toBeNull();
     expect(migrated?.cargo).toHaveLength(0);
     expect(migrated?.openSlots[1]).toBeNull();
+    expect(migrated?.openSlots[2]).toBeNull();
     expect(migrated?.weapons[0]?.lockedSlots[0]).toBeUndefined();
   });
 

@@ -3427,10 +3427,10 @@ function runEndlessPresetAndStAudit(opts: PlaytestCliOptions): void {
       mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'heavy_brass', 'incendiary_flare', 'on_hit_trigger', 'heavy_brass', 'rivet_bolt'],
     },
     {
-      label: 'ST Bullpup Drill→Rivet',
+      label: 'ST Bullpup Hoarfrost→Rivet',
       kind: 'ST',
       weaponId: 'bullpup_breech',
-      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'rivet_drill', 'on_crit_trigger', 'heavy_brass', 'rivet_bolt'],
+      mods: ['deadeye_lens', 'sniper_choke', 'twin_barrel', 'rapid_breech', 'hoarfrost_needle', 'on_crit_trigger', 'heavy_brass', 'rivet_bolt'],
     },
     {
       label: 'ST Monolith Choke Beam→Rivet',

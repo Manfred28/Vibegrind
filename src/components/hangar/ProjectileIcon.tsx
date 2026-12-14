@@ -19,7 +19,12 @@ const FRAME_STYLES: Record<ProjectileArchetype, string> = {
   vortex: 'bg-[#0E1C2B] border-cyan-400/50',
   mortar: 'bg-[#221510] border-orange-500/50',
   soul_lance: 'bg-[#24131B] border-rose-400/50',
-  drill: 'bg-[#201912] border-amber-400/50',
+  hoarfrost: 'bg-[#0C1D2A] border-cyan-300/60',
+  cryo_spire: 'bg-[#0B1B28] border-sky-300/60',
+  glacial_pincer: 'bg-[#0D1E2D] border-cyan-200/60',
+  vitriol: 'bg-[#122214] border-lime-400/55',
+  caustic_bellows: 'bg-[#112316] border-emerald-400/55',
+  blight_wasp: 'bg-[#172212] border-lime-300/60',
   bolas: 'bg-[#151D26] border-slate-300/50',
   beam: 'bg-[#232011] border-yellow-200/55',
   orbital: 'bg-[#1D1B14] border-[#F5B041]/55',
@@ -383,24 +388,172 @@ function renderProjectileGlyph(type: ProjectileArchetype) {
         </>
       );
 
-    case 'drill':
+    case 'hoarfrost':
       return (
-        <g transform="translate(16 16) rotate(-45)">
-          {/* Spiral brass boring auger */}
+        <>
+          {/* Shimmering frost wake motes */}
+          <path d="M5 24 L8.5 20.5 M8 27 L11 24" stroke="#67E8F9" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />
+          <polygon points="24,20 25.5,22 24,24 22.5,22" fill="#CFFAFE" />
+          <g transform="translate(16 16) rotate(-45)">
+            {/* Faceted translucent glacial crystal icicle lance */}
+            <path
+              d="M13 0 L4.5 -4.2 L-5.5 -2.8 L-11 0 L-5.5 2.8 L4.5 4.2 Z"
+              fill="#0EA5E9"
+              stroke="#E0F2FE"
+              strokeWidth="1.05"
+              strokeLinejoin="round"
+            />
+            {/* Upper specular frost bevel */}
+            <path d="M12.5 0 L4.2 -3.4 L-8.5 0 Z" fill="#67E8F9" />
+            {/* Crystalline white core vein */}
+            <path d="M11.5 0 L3.5 -1.3 L-7 0 L3.5 1.3 Z" fill="#FFFFFF" />
+            {/* Machined brass cryogenic collar */}
+            <rect x="-5.2" y="-3.2" width="2.2" height="6.4" rx="0.6" fill="#D4A048" stroke="#FEF3C7" strokeWidth="0.6" />
+          </g>
+        </>
+      );
+
+    case 'cryo_spire':
+      return (
+        <g transform="translate(16 16)">
+          {/* Outer hexagonal permafrost frost ring */}
+          <polygon
+            points="0,-12.5 10.8,-6.2 10.8,6.2 0,12.5 -10.8,6.2 -10.8,-6.2"
+            fill="none"
+            stroke="#67E8F9"
+            strokeWidth="1.15"
+            strokeDasharray="3.2 2.1"
+            opacity="0.82"
+          />
+          {/* Radial brass & ice stabilizing fins */}
+          {[0, 120, 240].map((deg) => (
+            <path
+              key={deg}
+              transform={`rotate(${deg})`}
+              d="M-1.8 -5.5 L0 -11.5 L1.8 -5.5 Z"
+              fill="#38BDF8"
+              stroke="#E0F2FE"
+              strokeWidth="0.7"
+            />
+          ))}
+          {/* Brass condenser collar */}
+          <polygon
+            points="0,-6.8 5.9,-3.4 5.9,3.4 0,6.8 -5.9,3.4 -5.9,-3.4"
+            fill="#0C4A6E"
+            stroke="#D4A048"
+            strokeWidth="1.45"
+          />
+          {/* Glowing liquid-nitrogen crystal core */}
+          <polygon points="0,-4 3.4,0 0,4 -3.4,0" fill="#A5F3FC" />
+          <circle cx="0" cy="0" r="1.6" fill="#FFFFFF" />
+        </g>
+      );
+
+    case 'glacial_pincer':
+      return (
+        <g transform="translate(16 16)">
+          {/* Focal clap spark where twin blades converge */}
+          <polygon
+            points="0,-13 1.4,-9.8 4.6,-8.4 1.4,-7 0,-3.8 -1.4,-7 -4.6,-8.4 -1.4,-9.8"
+            fill="#FFFFFF"
+          />
+          {/* Left inward-curving glacial scythe blade */}
           <path
-            d="M12 0 L-5 -5.4 L-8.5 -3.6 L-8.5 3.6 L-5 5.4 Z"
-            fill="#D97706"
-            stroke="#FEF3C7"
-            strokeWidth="1"
+            d="M-3.5 10.5 C-11.5 6.5, -13.2 -4, -3.5 -9.5 C-7.5 -3.5, -6.5 4, -1.5 8 Z"
+            fill="#38BDF8"
+            stroke="#E0F2FE"
+            strokeWidth="1.05"
             strokeLinejoin="round"
           />
+          {/* Right inward-curving glacial scythe blade */}
           <path
-            d="M-3 -4.6 L1 -2.8 M0.5 -3.4 L4.5 -1.8 M4 -2.2 L7.5 -0.9 M-3 4.6 L1 2.8 M0.5 3.4 L4.5 1.8"
-            stroke="#451A03"
-            strokeWidth="1.5"
-            strokeLinecap="round"
+            d="M3.5 10.5 C11.5 6.5, 13.2 -4, 3.5 -9.5 C7.5 -3.5, 6.5 4, 1.5 8 Z"
+            fill="#38BDF8"
+            stroke="#E0F2FE"
+            strokeWidth="1.05"
+            strokeLinejoin="round"
           />
-          <polygon points="12.5,0 6.8,-2.2 6.8,2.2" fill="#F8FAFC" />
+          {/* Frost specular edge arcs */}
+          <path d="M-9.2 1.2 C-9.5 -2.8, -7.2 -6, -4.2 -8" fill="none" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+          <path d="M9.2 1.2 C9.5 -2.8, 7.2 -6, 4.2 -8" fill="none" stroke="#FFFFFF" strokeWidth="1.1" strokeLinecap="round" />
+          {/* Twin brass mount rivets */}
+          <circle cx="-3" cy="9.2" r="1.5" fill="#D4A048" />
+          <circle cx="3" cy="9.2" r="1.5" fill="#D4A048" />
+        </g>
+      );
+
+    case 'vitriol':
+      return (
+        <>
+          {/* Bubbling acid splatter droplets */}
+          <circle cx="25.5" cy="7.5" r="1.7" fill="#A3E635" />
+          <circle cx="27" cy="13" r="1.1" fill="#D9F99D" />
+          <circle cx="7" cy="24.5" r="1.3" fill="#4ADE80" opacity="0.8" />
+          <g transform="translate(15.5 16.5) rotate(-42)">
+            {/* Glass pressurized acid ampoule capsule */}
+            <rect
+              x="-8.5"
+              y="-5.2"
+              width="17"
+              height="10.4"
+              rx="5.2"
+              fill="#14532D"
+              stroke="#BEF264"
+              strokeWidth="1.15"
+            />
+            {/* Glowing chartreuse liquid vitriol core */}
+            <rect x="-5.5" y="-3.5" width="11" height="7" rx="3.5" fill="#65A30D" />
+            <ellipse cx="0.5" cy="-1.2" rx="4.4" ry="1.5" fill="#ECFCCB" opacity="0.9" />
+            {/* Internal fizz bubbles */}
+            <circle cx="-2.4" cy="1.1" r="1.1" fill="#D9F99D" />
+            <circle cx="2.5" cy="0.8" r="0.85" fill="#FFFFFF" />
+            {/* Brass crimp end caps */}
+            <rect x="-8.5" y="-4.5" width="2.6" height="9" rx="1" fill="#D4A048" stroke="#FEF3C7" strokeWidth="0.6" />
+            <rect x="5.9" y="-4.5" width="2.6" height="9" rx="1" fill="#D4A048" stroke="#FEF3C7" strokeWidth="0.6" />
+          </g>
+        </>
+      );
+
+    case 'caustic_bellows':
+      return (
+        <g transform="translate(16 16)">
+          {/* Billowing emerald-lime corrosive vapor plumes */}
+          <circle cx="0" cy="-4.5" r="6.8" fill="#15803D" opacity="0.85" />
+          <circle cx="-6" cy="-1.2" r="5.6" fill="#22C55E" opacity="0.85" />
+          <circle cx="6.2" cy="-1.2" r="5.6" fill="#4ADE80" opacity="0.85" />
+          <circle cx="0" cy="-6" r="4.6" fill="#A3E635" opacity="0.92" />
+          {/* Rising acid fume wisps & bubbles */}
+          <circle cx="-4.2" cy="-5.2" r="1.6" fill="#ECFCCB" />
+          <circle cx="4.8" cy="-4.5" r="1.3" fill="#D9F99D" />
+          <circle cx="0.6" cy="-8.8" r="1.1" fill="#FFFFFF" />
+          {/* Ribbed brass nozzle bellows at bottom */}
+          <path
+            d="M-5.5 10.5 L-3.6 3.5 H3.6 L5.5 10.5 Z"
+            fill="#B45309"
+            stroke="#FDE68A"
+            strokeWidth="1.05"
+            strokeLinejoin="round"
+          />
+          <line x1="-4.4" y1="6.8" x2="4.4" y2="6.8" stroke="#FEF3C7" strokeWidth="1" />
+        </g>
+      );
+
+    case 'blight_wasp':
+      return (
+        <g transform="translate(16 16) rotate(-40)">
+          {/* Translucent gossamer clockwork wings */}
+          <ellipse cx="-1" cy="-6.2" rx="4.2" ry="6.2" transform="rotate(-18 -1 -6.2)" fill="#D9F99D" opacity="0.72" stroke="#ECFCCB" strokeWidth="0.8" />
+          <ellipse cx="-1" cy="6.2" rx="4.2" ry="6.2" transform="rotate(18 -1 6.2)" fill="#D9F99D" opacity="0.72" stroke="#ECFCCB" strokeWidth="0.8" />
+          {/* Segmented brass-and-acid hornet body */}
+          <ellipse cx="4.5" cy="0" rx="3.4" ry="2.4" fill="#D4A048" stroke="#FEF3C7" strokeWidth="0.8" />
+          <ellipse cx="-3.6" cy="0" rx="5.6" ry="3.2" fill="#166534" stroke="#A3E635" strokeWidth="1" />
+          {/* Glowing venom stripes */}
+          <line x1="-1.5" y1="-2.7" x2="-1.5" y2="2.7" stroke="#BEF264" strokeWidth="1.5" />
+          <line x1="-5.2" y1="-2.5" x2="-5.2" y2="2.5" stroke="#BEF264" strokeWidth="1.5" />
+          {/* Razor acid stinger & bright optic */}
+          <path d="M-9 0 L-12.5 -1.1 L-12.5 1.1 Z" fill="#ECFCCB" />
+          <circle cx="6.2" cy="-0.9" r="1.1" fill="#A3E635" />
+          <circle cx="6.2" cy="0.9" r="1.1" fill="#A3E635" />
         </g>
       );
 

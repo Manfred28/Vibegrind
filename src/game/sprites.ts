@@ -1544,16 +1544,66 @@ function tracePlayerShapePath(
     ctx.lineTo(-4.8 * s, 5.8 * s);
     ctx.lineTo(2.0 * s, 3.2 * s);
     ctx.closePath();
-  } else if (type === 'drill') {
-    // Tapered industrial brass auger cone with flanged tail collar
+  } else if (type === 'hoarfrost') {
+    // Sleek faceted crystalline icicle dart with twin swept cryogenic stabilizer fins
     ctx.beginPath();
-    ctx.moveTo(12.8 * s, 0);
-    ctx.lineTo(1.5 * s, -4.6 * s);
-    ctx.lineTo(-6.2 * s, -4.6 * s);
-    ctx.lineTo(-9.2 * s, -3.0 * s);
-    ctx.lineTo(-9.2 * s, 3.0 * s);
-    ctx.lineTo(-6.2 * s, 4.6 * s);
-    ctx.lineTo(1.5 * s, 4.6 * s);
+    ctx.moveTo(13.2 * s, 0);
+    ctx.lineTo(3.2 * s, -3.0 * s);
+    ctx.lineTo(-4.0 * s, -2.2 * s);
+    ctx.lineTo(-8.8 * s, -5.2 * s);
+    ctx.lineTo(-6.2 * s, -1.3 * s);
+    ctx.lineTo(-10.2 * s, 0);
+    ctx.lineTo(-6.2 * s, 1.3 * s);
+    ctx.lineTo(-8.8 * s, 5.2 * s);
+    ctx.lineTo(-4.0 * s, 2.2 * s);
+    ctx.lineTo(3.2 * s, 3.0 * s);
+    ctx.closePath();
+  } else if (type === 'cryo_spire') {
+    // Hexagonal crystalline frost condenser pylon with pointed cardinal spires
+    const r = 9.8 * s;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else if (type === 'glacial_pincer') {
+    // Swept translucent curved ice-scythe crescent blade
+    ctx.beginPath();
+    ctx.moveTo(12.2 * s, -1.5 * s);
+    ctx.quadraticCurveTo(4.5 * s, -7.8 * s, -8.5 * s, -5.6 * s);
+    ctx.quadraticCurveTo(-3.2 * s, -1.6 * s, -5.8 * s, 3.2 * s);
+    ctx.quadraticCurveTo(3.8 * s, 1.6 * s, 12.2 * s, -1.5 * s);
+    ctx.closePath();
+  } else if (type === 'vitriol') {
+    // Pressurized glass vitriol ampoule with tapered brass injector tip & cork cap
+    ctx.beginPath();
+    ctx.moveTo(11.6 * s, 0);
+    ctx.lineTo(6.5 * s, -2.0 * s);
+    ctx.quadraticCurveTo(3.4 * s, -5.2 * s, -2.4 * s, -4.8 * s);
+    ctx.lineTo(-7.2 * s, -3.4 * s);
+    ctx.lineTo(-9.2 * s, -4.2 * s);
+    ctx.lineTo(-9.2 * s, 4.2 * s);
+    ctx.lineTo(-7.2 * s, 3.4 * s);
+    ctx.lineTo(-2.4 * s, 4.8 * s);
+    ctx.quadraticCurveTo(3.4 * s, 5.2 * s, 6.5 * s, 2.0 * s);
+    ctx.closePath();
+  } else if (type === 'caustic_bellows') {
+    // Pressurized caustic nozzle-core (surrounded by live billowing vapor cloud in renderer)
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.4 * s, 0, Math.PI * 2);
+  } else if (type === 'blight_wasp') {
+    // Articulated clockwork hornet thorax, needle stinger & glowing vitriol abdomen
+    ctx.beginPath();
+    ctx.moveTo(10.5 * s, 0);
+    ctx.lineTo(4.2 * s, -3.0 * s);
+    ctx.lineTo(-1.0 * s, -2.4 * s);
+    ctx.quadraticCurveTo(-5.8 * s, -4.2 * s, -9.8 * s, 0);
+    ctx.quadraticCurveTo(-5.8 * s, 4.2 * s, -1.0 * s, 2.4 * s);
+    ctx.lineTo(4.2 * s, 3.0 * s);
     ctx.closePath();
   } else if (type === 'bolas') {
     // Compact brass counterweight orb (live renderer draws full rotating twin-weight wire)
@@ -1679,6 +1729,14 @@ function bakePlayerStamp(
     glow.addColorStop(0, 'rgba(255, 228, 230, 0.95)');
     glow.addColorStop(0.48, 'rgba(244, 63, 94, 0.48)');
     glow.addColorStop(1, 'rgba(190, 18, 60, 0)');
+  } else if (type === 'hoarfrost' || type === 'cryo_spire' || type === 'glacial_pincer') {
+    glow.addColorStop(0, 'rgba(224, 242, 254, 0.96)');
+    glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.5)');
+    glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+  } else if (type === 'vitriol' || type === 'caustic_bellows' || type === 'blight_wasp') {
+    glow.addColorStop(0, 'rgba(217, 249, 157, 0.94)');
+    glow.addColorStop(0.46, 'rgba(132, 204, 22, 0.48)');
+    glow.addColorStop(1, 'rgba(22, 163, 74, 0)');
   } else if (type === 'flak') {
     glow.addColorStop(0, 'rgba(251, 191, 36, 0.82)');
     glow.addColorStop(0.5, 'rgba(180, 83, 9, 0.34)');
@@ -2027,29 +2085,176 @@ function bakePlayerStamp(
     ctx.lineTo(1.5 * s, 1.4 * s);
     ctx.closePath();
     ctx.fill();
-  } else if (type === 'drill') {
-    // Industrial riveted steel & brass auger bore cone
-    const drillGrad = ctx.createLinearGradient(-9 * s, 0, 13 * s, 0);
-    drillGrad.addColorStop(0, '#78350F');
-    drillGrad.addColorStop(0.42, overcharged ? '#10B981' : '#D97706');
-    drillGrad.addColorStop(0.82, '#FDE68A');
-    drillGrad.addColorStop(1, '#FFFBEB');
-    ctx.fillStyle = drillGrad;
+  } else if (type === 'hoarfrost') {
+    // Faceted glacial cyan-white spearhead with riveted silver-brass stabilizer collar
+    const iceGrad = ctx.createLinearGradient(-10 * s, -4 * s, 13.2 * s, 3 * s);
+    iceGrad.addColorStop(0, '#0284C7');
+    iceGrad.addColorStop(0.42, overcharged ? '#34D399' : '#38BDF8');
+    iceGrad.addColorStop(0.78, '#BAE6FD');
+    iceGrad.addColorStop(1, '#FFFFFF');
+    ctx.fillStyle = iceGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#451A03';
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Specular upper ice-crystal bevel facet
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.beginPath();
+    ctx.moveTo(12.6 * s, 0);
+    ctx.lineTo(2.4 * s, -2.0 * s);
+    ctx.lineTo(-4.8 * s, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Riveted brass cryogenic collar near tail fins
+    ctx.fillStyle = '#D4A048';
+    ctx.fillRect(-5.6 * s, -2.3 * s, 2.4 * s, 4.6 * s);
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(-5.6 * s, -2.3 * s, 2.4 * s, 4.6 * s);
+  } else if (type === 'cryo_spire') {
+    // Hexagonal crystal condenser pylon capped with brass coil bands & bright frost core
+    const hexGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1.5 * s, 0, 0, 10 * s);
+    hexGrad.addColorStop(0, '#FFFFFF');
+    hexGrad.addColorStop(0.45, overcharged ? '#6EE7B7' : '#67E8F9');
+    hexGrad.addColorStop(0.85, '#0284C7');
+    hexGrad.addColorStop(1, '#0C4A6E');
+    ctx.fillStyle = hexGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#BAE6FD';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    // Internal snowflake facet ribs
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 1.0;
+    for (let k = 0; k < 3; k += 1) {
+      const a = (k / 3) * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(-Math.cos(a) * 7.6 * s, -Math.sin(a) * 7.6 * s);
+      ctx.lineTo(Math.cos(a) * 7.6 * s, Math.sin(a) * 7.6 * s);
+      ctx.stroke();
+    }
+    // Antique brass condenser cap ring
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2 * s, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ECFEFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.1 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'glacial_pincer') {
+    // Swept translucent ice-scythe crescent blade with razor frost edge & brass collar
+    const scytheGrad = ctx.createLinearGradient(-8 * s, -6 * s, 12 * s, 2 * s);
+    scytheGrad.addColorStop(0, '#0369A1');
+    scytheGrad.addColorStop(0.48, overcharged ? '#34D399' : '#38BDF8');
+    scytheGrad.addColorStop(0.82, '#A5F3FC');
+    scytheGrad.addColorStop(1, '#FFFFFF');
+    ctx.fillStyle = scytheGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#ECFEFF';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Razor specular leading frost arc
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(11.4 * s, -1.5 * s);
+    ctx.quadraticCurveTo(4.0 * s, -6.4 * s, -6.5 * s, -4.7 * s);
+    ctx.stroke();
+
+    // Brass pivot heel rivet
+    ctx.fillStyle = '#D4A048';
+    ctx.beginPath();
+    ctx.arc(-4.6 * s, -0.4 * s, 2.1 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+  } else if (type === 'vitriol') {
+    // Pressurized glass ampoule filled with glowing chartreuse vitriol acid & brass cap
+    const glassGrad = ctx.createLinearGradient(-7 * s, -5 * s, 7 * s, 5 * s);
+    glassGrad.addColorStop(0, '#14532D');
+    glassGrad.addColorStop(0.35, overcharged ? '#34D399' : '#84CC16');
+    glassGrad.addColorStop(0.75, '#D9F99D');
+    glassGrad.addColorStop(1, '#4D7C0F');
+    ctx.fillStyle = glassGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#ECFCCB';
     ctx.lineWidth = 1.05;
     ctx.stroke();
 
-    // Diagonal spiral flutes etched across the auger bit
+    // Bright internal acid core meniscus + specular glass reflection
+    ctx.fillStyle = '#BEF264';
+    ctx.beginPath();
+    ctx.ellipse(0.5 * s, 0.2 * s, 4.6 * s, 2.5 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(1.2 * s, -2.0 * s, 3.2 * s, 0.9 * s, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Riveted brass cap & injector needle tip
+    ctx.fillStyle = '#D4A048';
+    ctx.fillRect(-9.2 * s, -3.8 * s, 2.5 * s, 7.6 * s);
     ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 1.35;
-    for (const fx of [-2.8, 1.4, 5.6]) {
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(-9.2 * s, -3.8 * s, 2.5 * s, 7.6 * s);
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath();
+    ctx.moveTo(11.6 * s, 0);
+    ctx.lineTo(6.4 * s, -1.6 * s);
+    ctx.lineTo(6.4 * s, 1.6 * s);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === 'caustic_bellows') {
+    // Pressurized chartreuse vapor-core orb with brass venting ring
+    const bGrad = ctx.createRadialGradient(-1.5 * s, -1.5 * s, 1 * s, 0, 0, 7.4 * s);
+    bGrad.addColorStop(0, '#ECFCCB');
+    bGrad.addColorStop(0.45, overcharged ? '#34D399' : '#84CC16');
+    bGrad.addColorStop(1, '#14532D');
+    ctx.fillStyle = bGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  } else if (type === 'blight_wasp') {
+    // Clockwork brass & emerald mechanical hornet with banded vitriol abdomen
+    const waspGrad = ctx.createLinearGradient(-9.5 * s, 0, 10.5 * s, 0);
+    waspGrad.addColorStop(0, '#4D7C0F');
+    waspGrad.addColorStop(0.38, overcharged ? '#34D399' : '#A3E635');
+    waspGrad.addColorStop(0.68, '#D4A048');
+    waspGrad.addColorStop(1, '#FEF08A');
+    ctx.fillStyle = waspGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = '#1A2E05';
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+
+    // Dark chitin/brass abdomen bands
+    ctx.strokeStyle = '#14532D';
+    ctx.lineWidth = 1.3;
+    for (const bx of [-6.2, -3.4]) {
       ctx.beginPath();
-      ctx.moveTo(fx * s, -3.4 * s);
-      ctx.lineTo((fx + 2.5) * s, 3.4 * s);
+      ctx.moveTo(bx * s, -2.6 * s);
+      ctx.lineTo(bx * s, 2.6 * s);
       ctx.stroke();
     }
+    // Glowing neon-lime vitriol stinger eye/tip
+    ctx.fillStyle = '#ECFCCB';
+    ctx.beginPath();
+    ctx.arc(5.2 * s, 0, 1.3 * s, 0, Math.PI * 2);
+    ctx.fill();
   } else if (type === 'bolas') {
     // Brass counterweight sphere with steel collar
     const g = ctx.createRadialGradient(-1.5 * s, -1.5 * s, 0.8 * s, 0, 0, 5.6 * s);
@@ -2764,12 +2969,17 @@ export function createSpriteAtlas(): SpriteAtlas {
     'vortex',
     'mortar',
     'soul_lance',
-    'drill',
     'bolas',
     'beam',
     'orbital',
     'siren',
     'chaff',
+    'hoarfrost',
+    'cryo_spire',
+    'glacial_pincer',
+    'vitriol',
+    'caustic_bellows',
+    'blight_wasp',
   ];
   const player = {} as Record<ProjectileArchetype, HTMLCanvasElement>;
   const playerOvercharged = {} as Record<ProjectileArchetype, HTMLCanvasElement>;

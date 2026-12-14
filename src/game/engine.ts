@@ -103,6 +103,7 @@ import { InputController } from './inputController';
 import {
   emitCastNode,
   fireOverboreVentBurst,
+  triggerCorrosiveContagion,
   updateDelayedMythicCasts,
   updateFireZonesAndStatus,
   updatePlayerBullets,
@@ -3095,6 +3096,7 @@ export class WinghoundEngine {
     const handler = ENEMY_ARCHETYPES[e.kind];
     soundEngine.playEnemyExplode(handler.isBoss);
     spawnBiomeDeathBurst(w, e, handler.isBoss);
+    triggerCorrosiveContagion(w, e, (victim) => this.handleEnemyDeath(victim));
 
     if (isActBossKind(e.kind) && !e.isMiniboss) {
       this.callbacks.onBossDefeated?.({

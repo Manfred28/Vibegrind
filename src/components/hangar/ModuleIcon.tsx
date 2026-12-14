@@ -39,8 +39,10 @@ const ARCHETYPE_FRAME_OVERRIDES: Record<string, string> = {
   thermite_jacket: 'bg-[#241411] border-red-400/55',
   concussive_rivet: 'bg-[#1E1C19] border-slate-300/50',
   static_coil: 'bg-[#0E1E2D] border-cyan-400/55',
-  brittle_primer: 'bg-[#211C13] border-yellow-300/55',
-  retro_link: 'bg-[#1D1528] border-violet-400/60',
+  brittle_primer: 'bg-[#0C1D2A] border-cyan-300/60',
+  on_shatter_trigger: 'bg-[#0B1E2E] border-sky-300/65',
+  vitriol_coating: 'bg-[#122214] border-lime-400/60',
+  alkahest_catalyst: 'bg-[#132316] border-emerald-400/60',
   wingtip_pods: 'bg-[#0F211E] border-emerald-400/60',
 };
 
@@ -736,48 +738,87 @@ function renderModuleGlyph(archetypeId: string, kind: Exclude<ModuleKind, 'proje
     case 'brittle_primer':
       return (
         <g>
-          {/* Shattering amber-white crystal prism */}
-          <polygon points="16,4.5 24,13 20,26 12,26 8,13" fill="#451A03" stroke="#FEF08A" strokeWidth="1.3" strokeLinejoin="round" />
-          <path d="M16 4.5 L16 15.5 L24 13 M16 15.5 L12 26 M16 15.5 L8 13" stroke="#FDE047" strokeWidth="1.4" />
-          <circle cx="16" cy="15.5" r="2.2" fill="#FFFFFF" />
+          {/* Faceted Cryo Rime crystal prism with radiating frost fissures */}
+          <polygon
+            points="16,4 24.5,12.5 20.5,26.5 11.5,26.5 7.5,12.5"
+            fill="#0C4A6E"
+            stroke="#A5F3FC"
+            strokeWidth="1.35"
+            strokeLinejoin="round"
+          />
+          <polygon points="16,4 24.5,12.5 16,15.5 7.5,12.5" fill="#38BDF8" opacity="0.55" />
+          <path
+            d="M16 4 L16 15.5 L24.5 12.5 M16 15.5 L11.5 26.5 M16 15.5 L20.5 26.5 M16 15.5 L7.5 12.5"
+            stroke="#E0F2FE"
+            strokeWidth="1.25"
+          />
+          <polygon points="16,12 19,15.5 16,19 13,15.5" fill="#FFFFFF" />
         </g>
       );
 
-    case 'retro_link':
+    case 'on_shatter_trigger':
       return (
         <g>
-          {/* Backward-feeding brass & violet manifold coupler */}
+          {/* Bursting ice-crystal fracture launching a trigger relay chevron */}
+          <polygon points="12.5,6.5 16.5,12 12.5,15.5 7.5,12" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="1" />
+          <polygon points="7,17.5 11.5,16 10,23.5 5.5,21.5" fill="#67E8F9" stroke="#E0F2FE" strokeWidth="0.9" />
+          <polygon points="14,19 18,17.5 17.5,25 13,24" fill="#0EA5E9" stroke="#CFFAFE" strokeWidth="0.9" />
+          {/* Trigger arrow bursting out right */}
           <path
-            d="M25.5 11.5 C25.5 8.5, 22.5 7, 19.5 7 H14.5"
+            d="M14.5 16 H25.5 M21.5 11.5 L26.2 16 L21.5 20.5"
             fill="none"
-            stroke="#D4A048"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-          />
-          <path
-            d="M25.5 20.5 C25.5 23.5, 22.5 25, 19.5 25 H14.5"
-            fill="none"
-            stroke="#D4A048"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-          />
-          <rect x="22" y="11" width="5" height="10" rx="1.5" fill="#4C1D95" stroke="#C4B5FD" strokeWidth="1.2" />
-          {/* Strong left-pointing backward link arrow */}
-          <path
-            d="M21 16 H7.5"
-            stroke="#DDD6FE"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M12.5 10.5 L6.5 16 L12.5 21.5"
-            fill="none"
-            stroke="#FDE047"
+            stroke="#FFFFFF"
             strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx="24.5" cy="16" r="1.2" fill="#FDE047" />
+          <circle cx="13" cy="16" r="2.2" fill="#FFFFFF" />
+        </g>
+      );
+
+    case 'vitriol_coating':
+      return (
+        <g>
+          {/* Glowing chartreuse vitriol droplet coating a brass round */}
+          <path
+            d="M16 4.5 C21.2 11.2, 23.5 15.5, 23.5 19.5 C23.5 24, 20.1 27.2, 16 27.2 C11.9 27.2, 8.5 24, 8.5 19.5 C8.5 15.5, 10.8 11.2, 16 4.5 Z"
+            fill="#15803D"
+            stroke="#BEF264"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M16 8.5 C19.2 13, 20.6 16.2, 20.6 19.2 C20.6 22.1, 18.6 24.4, 16 24.4 C13.4 24.4, 11.4 22.1, 11.4 19.2 C11.4 16.2, 12.8 13, 16 8.5 Z"
+            fill="#65A30D"
+          />
+          <ellipse cx="13.8" cy="17.2" rx="1.6" ry="3.2" transform="rotate(-14 13.8 17.2)" fill="#ECFCCB" opacity="0.9" />
+          <circle cx="17.6" cy="21" r="1.4" fill="#D9F99D" />
+          <circle cx="24.5" cy="9" r="1.6" fill="#A3E635" />
+        </g>
+      );
+
+    case 'alkahest_catalyst':
+      return (
+        <g>
+          {/* Brass-collared alchemical flask boiling with pressurized emerald acid */}
+          <rect x="13" y="5" width="6" height="3.2" rx="1" fill="#D4A048" stroke="#FEF3C7" strokeWidth="0.8" />
+          <path
+            d="M13.6 8.2 V12.2 L7.2 22.8 C6.4 24.2, 7.4 26.2, 9.2 26.2 H22.8 C24.6 26.2, 25.6 24.2, 24.8 22.8 L18.4 12.2 V8.2 Z"
+            fill="#14532D"
+            stroke="#86EFAC"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+          {/* Boiling chartreuse acid interior */}
+          <path
+            d="M10.4 18.4 H21.6 L23.6 22.4 C24 23.4, 23.4 24.5, 22.2 24.5 H9.8 C8.6 24.5, 8 23.4, 8.4 22.4 Z"
+            fill="#84CC16"
+          />
+          {/* Effervescent reaction bubbles */}
+          <circle cx="13.5" cy="21.2" r="1.5" fill="#ECFCCB" />
+          <circle cx="18.2" cy="21.8" r="1.2" fill="#FFFFFF" />
+          <circle cx="16.4" cy="15.2" r="1.4" fill="#A3E635" />
+          <circle cx="22.8" cy="9.5" r="1.3" fill="#BEF264" />
         </g>
       );
 

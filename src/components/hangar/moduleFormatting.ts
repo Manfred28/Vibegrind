@@ -53,8 +53,14 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       );
     } else if (mod.bolaHalfSpan && mod.bolaHalfSpan > 0) {
       coreLines.push('Wire Cleave');
-    } else if (mod.drillDuration && mod.drillDuration > 0) {
-      coreLines.push(`Drill Latch (×${mod.drillMaxStacks ?? 3})`);
+    } else if (mod.spireRadius && mod.spireRadius > 0) {
+      coreLines.push(`Frost Pylon (${mod.spireRadius}px · Max 2)`);
+    } else if (mod.pincerArcSpanPx && mod.pincerArcSpanPx > 0) {
+      coreLines.push('Twin Sweeping Clap');
+    } else if (mod.bellowsMaxRadius && mod.bellowsMaxRadius > 0) {
+      coreLines.push('Expanding Acid Cloud');
+    } else if (mod.waspSwarmCount && mod.waspSwarmCount > 0) {
+      coreLines.push(`${mod.waspSwarmCount}× Acid Swarmers`);
     } else if (mod.mineTriggerRadius && mod.mineTriggerRadius > 0) {
       coreLines.push('Close Trap');
     } else if (mod.returnApexSec && mod.returnApexSec > 0) {
@@ -120,6 +126,18 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
         `Fracture ${mod.fractureDuration}s (+${Math.round(mod.fractureBonusMult * 100)}% Dmg Taken)`
       );
     }
+    if (mod.rimeStacksOnHit && mod.rimeStacksOnHit > 0) {
+      coreLines.push(`+${mod.rimeStacksOnHit} Rime (5× or Crit Shatter)`);
+    }
+    if (mod.rimeFractureCount && mod.rimeFractureCount > 0) {
+      coreLines.push(`Fractures ×${mod.rimeFractureCount} vs Rimed`);
+    }
+    if (mod.corrosiveStacksOnHit && mod.corrosiveStacksOnHit > 0) {
+      coreLines.push(`+${mod.corrosiveStacksOnHit} Corroded (+3%/stk Vuln & Acid)`);
+    }
+    if (mod.waspCorrodedBonusPerStack && mod.waspCorrodedBonusPerStack > 0) {
+      coreLines.push(`+${Math.round(mod.waspCorrodedBonusPerStack * 100)}%/Corroded Stack`);
+    }
     if (mod.pierceAdd && mod.pierceAdd > 0) {
       coreLines.push(`+${mod.pierceAdd} Pierce`);
     }
@@ -156,6 +174,8 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
       coreLines.push('On Crit');
     } else if (mod.triggerEvent === 'onExpire') {
       coreLines.push('On Fade');
+    } else if (mod.triggerEvent === 'onShatter') {
+      coreLines.push('On Shatter');
     }
     if (mod.resonantStatusBonusMult && mod.resonantStatusBonusMult > 0) {
       coreLines.push(
@@ -184,9 +204,6 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
     const baseCooldown = mod.cooldownDelta - (bonusMap.get('cooldownDelta') ?? 0);
 
     // Signature / experimental mechanics lead coreLines so cards & sockets never hide them
-    if (mod.applyDirection === 'backward') {
-      coreLines.push('← Links Prior Shot');
-    }
     if (mod.thermiteIgniteDpsMult && mod.thermiteIgniteDpsMult > 0) {
       coreLines.push(
         `Ignite ${Math.round(mod.thermiteIgniteDpsMult * 100)}%/s (${mod.thermiteIgniteDuration ?? 2.4}s)`
@@ -197,9 +214,21 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
         `+${mod.staticChainJumps} Static Arcs (${Math.round((mod.staticChainDamageMult ?? 0.4) * 100)}% Dmg)`
       );
     }
-    if (mod.brittleFatigueStacks && mod.brittleFatigueStacks > 0) {
+    if (mod.rimeStacksOnHit && mod.rimeStacksOnHit > 0) {
+      const bonusPct = Math.round((mod.shatterBonusMult ?? 0) * 100);
+      const shardTxt = mod.shatterSplintersAdd ? ` · +${mod.shatterSplintersAdd} Shards` : '';
       coreLines.push(
-        `Fatigue ×5 (${Math.round((mod.brittleShatterMult ?? 0.36) * 100)}% Crit/Blast Shatter)`
+        `+${mod.rimeStacksOnHit} Rime (${bonusPct > 0 ? `+${bonusPct}% ` : ''}Shatter${shardTxt})`
+      );
+    }
+    if (mod.corrosiveStacksOnHit && mod.corrosiveStacksOnHit > 0) {
+      coreLines.push(
+        `+${mod.corrosiveStacksOnHit} Corroded (+3%/stk Vuln & Acid DoT)`
+      );
+    }
+    if (mod.corrosiveTickSpeedMult && mod.corrosiveTickSpeedMult > 0.01) {
+      coreLines.push(
+        `+${Math.round(mod.corrosiveTickSpeedMult * 100)}% Acid Speed · Boil @ 3+`
       );
     }
     if (mod.armorShredMult && mod.armorShredMult > 0) {

@@ -23,12 +23,17 @@ export function renderLootDrops(
     vortex: '#0EA5E9',
     mortar: '#EA580C',
     soul_lance: '#FB7185',
-    drill: '#D97706',
     bolas: '#CBD5E1',
     beam: '#FEF08A',
     orbital: '#FBBF24',
     siren: '#F43F5E',
     chaff: '#34D399',
+    hoarfrost: '#67E8F9',
+    cryo_spire: '#38BDF8',
+    glacial_pincer: '#A5F3FC',
+    vitriol: '#A3E635',
+    caustic_bellows: '#84CC16',
+    blight_wasp: '#BEF264',
   };
 
   for (const drop of world.lootDrops) {
@@ -1231,26 +1236,119 @@ export function renderEnemies(
       ctx.restore();
     }
 
-    // Brittle Primer crystalline Fatigue stack pips (1-5 amber-white diamonds ready for Crit/Blast Shatter)
-    if ((e.fatigueStacks ?? 0) > 0 && (e.fatigueTimer ?? 0) > 0) {
-      const stacks = Math.min(5, e.fatigueStacks ?? 0);
-      const pipSpacing = 8.2;
+    // Cryo Rime visual overlay: faceted cyan-white frost shards growing around hull + crystal stack pips (1-5)
+    const hasRime = (e.rimeStacks ?? 0) > 0 && (e.rimeTimer ?? 0) > 0;
+    const hasCorroded = (e.corrodedStacks ?? 0) > 0 && (e.corrodedTimer ?? 0) > 0;
+    if (hasRime) {
+      const stacks = Math.min(5, e.rimeStacks ?? 0);
+      const shardCount = Math.min(6, 1 + stacks);
+      const pulse = stacks >= 4 ? 0.88 + 0.12 * Math.sin(world.totalTime * 16 + e.id) : 1;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+
+      // Subtle translucent frost-rim aura around chilled hull
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.22 + stacks * 0.1).toFixed(2)})`;
+      ctx.lineWidth = 1.6 + stacks * 0.28;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 0.96, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Faceted crystalline ice spikes sprouting around hull perimeter
+      for (let si = 0; si < shardCount; si += 1) {
+        const a = (si / shardCount) * Math.PI * 2 + (e.id % 7) * 0.45;
+        const baseR = e.radius * 0.78;
+        const spikeLen = (6.5 + stacks * 1.9) * (handler.isBoss ? 1.45 : 1) * pulse;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.82)';
+        ctx.strokeStyle = '#ECFEFF';
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(baseR + spikeLen, 0);
+        ctx.lineTo(baseR - 1, -3.2);
+        ctx.lineTo(baseR - 3, 0);
+        ctx.lineTo(baseR - 1, 3.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Crisp cyan-ice diamond Rime stack pips
+      const pipSpacing = 8.4;
       const startX = e.x - ((stacks - 1) * pipSpacing) * 0.5;
       const pipY = e.y + e.radius + (handler.isBoss ? 14 : 9);
-      const pulse = stacks >= 5 ? 0.85 + 0.15 * Math.sin(world.totalTime * 18 + e.id) : 1;
       ctx.save();
       for (let pi = 0; pi < stacks; pi += 1) {
         const px = startX + pi * pipSpacing;
-        const sz = (stacks >= 5 ? 3.5 : 3.0) * pulse;
+        const sz = (stacks >= 4 ? 3.8 : 3.2) * pulse;
         ctx.save();
         ctx.translate(px, pipY);
         ctx.rotate(Math.PI * 0.25);
-        ctx.fillStyle = stacks >= 5 ? '#FFFBEB' : '#FDE047';
-        ctx.strokeStyle = '#92400E';
+        ctx.fillStyle = stacks >= 4 ? '#ECFEFF' : '#67E8F9';
+        ctx.strokeStyle = '#0369A1';
         ctx.lineWidth = 1.0;
         ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
         ctx.strokeRect(-sz * 0.5, -sz * 0.5, sz, sz);
         ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Corrosive visual overlay: sizzling chartreuse hull-melt rim, rising bubbles + acid stack pips (1-5)
+    if (hasCorroded) {
+      const stacks = Math.min(5, e.corrodedStacks ?? 0);
+      const pulse = stacks >= 5 ? 0.86 + 0.14 * Math.sin(world.totalTime * 15 + e.id) : 1;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+
+      // Sizzling translucent caustic wash rim
+      ctx.strokeStyle = `rgba(163, 230, 53, ${(0.24 + stacks * 0.1).toFixed(2)})`;
+      ctx.lineWidth = 1.7 + stacks * 0.26;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 1.04, world.totalTime * 1.4 + e.id, world.totalTime * 1.4 + e.id + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Animated rising chartreuse acid bubbles clinging to and lifting off the hull
+      const bubbleCount = Math.min(6, 2 + stacks);
+      for (let bi = 0; bi < bubbleCount; bi += 1) {
+        const cycle = (world.totalTime * 1.35 + e.id * 0.41 + bi * (1 / bubbleCount)) % 1;
+        const bx = Math.sin(e.id * 1.9 + bi * 2.4 + cycle * 3.1) * e.radius * 0.72;
+        const by = e.radius * 0.35 - cycle * (e.radius * 1.25 + 12);
+        const br = (2.1 + (bi % 2) * 1.1) * (0.7 + cycle * 0.45) * (handler.isBoss ? 1.35 : 1);
+        const alpha = (1 - cycle * 0.85) * 0.88;
+        ctx.fillStyle = `rgba(132, 204, 22, ${(alpha * 0.45).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(190, 242, 100, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(236, 252, 203, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(bx - br * 0.28, by - br * 0.28, Math.max(0.6, br * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Glowing lime-green Corroded droplet stack pips (stacked neatly below Rime if both active)
+      const pipSpacing = 8.4;
+      const startX = e.x - ((stacks - 1) * pipSpacing) * 0.5;
+      const pipY = e.y + e.radius + (handler.isBoss ? 14 : 9) + (hasRime ? 8.5 : 0);
+      ctx.save();
+      for (let pi = 0; pi < stacks; pi += 1) {
+        const px = startX + pi * pipSpacing;
+        const pr = (stacks >= 5 ? 2.5 : 2.15) * pulse;
+        ctx.fillStyle = stacks >= 5 ? '#ECFCCB' : '#A3E635';
+        ctx.strokeStyle = '#365314';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(px, pipY, pr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }

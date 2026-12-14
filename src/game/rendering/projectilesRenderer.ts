@@ -176,6 +176,26 @@ export function renderPlayerBullets(
         ctx.beginPath();
         ctx.arc(0.8, 0, 1.8, 0, Math.PI * 2);
         ctx.fill();
+      } else if (b.projectileType === 'hoarfrost') {
+        // Faceted crystalline ice splinter shard
+        ctx.fillStyle = '#E0F2FE';
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(7.4, 0);
+        ctx.lineTo(0.8, -2.4);
+        ctx.lineTo(-5.2, 0);
+        ctx.lineTo(0.8, 2.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(6.6, 0);
+        ctx.lineTo(1.2, -1.2);
+        ctx.lineTo(-3.2, 0);
+        ctx.closePath();
+        ctx.fill();
       } else {
         ctx.fillStyle = '#FDE68A';
         ctx.beginPath();
@@ -346,6 +366,76 @@ export function renderPlayerBullets(
       continue;
     }
 
+    // Caustic Bellows: multi-layered billowing corrosive vapor cloud expanding with b.radius
+    if (b.projectileType === 'caustic_bellows') {
+      const r = Math.max(12, b.radius);
+      const lifeFrac = Math.min(1, b.age / Math.max(0.2, b.lifetime));
+      const env = Math.min(1, b.age / 0.12) * Math.min(1, Math.max(0.15, (1 - lifeFrac) * 2.4));
+      const swirl = world.totalTime * 2.8 + b.vfxSeed;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Translucent outer caustic mist wash (never obscures bright enemy shots above)
+      const cloudGrad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
+      if (isOvercharged) {
+        cloudGrad.addColorStop(0, `rgba(110, 231, 183, ${(0.42 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.55, `rgba(132, 204, 22, ${(0.28 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
+      } else {
+        cloudGrad.addColorStop(0, `rgba(190, 242, 100, ${(0.44 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.56, `rgba(101, 163, 13, ${(0.26 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
+      }
+      ctx.fillStyle = cloudGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4 rotating billowing acid vapor lobes
+      if (fullDetail) {
+        for (let k = 0; k < 4; k += 1) {
+          const a = swirl + k * (Math.PI * 0.5);
+          const ox = Math.cos(a) * r * 0.34;
+          const oy = Math.sin(a) * r * 0.34;
+          const lr = r * (0.46 + 0.08 * Math.sin(swirl * 1.7 + k));
+          ctx.fillStyle =
+            k % 2 === 0
+              ? `rgba(163, 230, 53, ${(0.24 * env).toFixed(2)})`
+              : `rgba(74, 222, 128, ${(0.2 * env).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(ox, oy, lr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle dashed caustic boundary shimmer
+        ctx.strokeStyle = `rgba(190, 242, 100, ${(0.42 * env).toFixed(2)})`;
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.94, swirl * 0.4, swirl * 0.4 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (world.projectileOutlines) {
+        ctx.strokeStyle = `rgba(74, 222, 128, ${(0.62 * env).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Central pressurized brass vapor-nozzle stamp
+      ctx.globalAlpha *= Math.max(0.45, 1 - lifeFrac * 0.55);
+      ctx.rotate(swirl * 0.8);
+      ctx.drawImage(stamp, -half, -half);
+      ctx.restore();
+
+      if (isOvercharged) {
+        ctx.globalAlpha = prevAlpha;
+      }
+      continue;
+    }
+
     // Delayed Afterburner pre-ignition hover glow & post-ignition blazing thruster plume
     if (b.afterburnerDelay > 0 && fullDetail) {
       const cos = Math.cos(b.angle);
@@ -478,6 +568,68 @@ export function renderPlayerBullets(
         ctx.moveTo(b.x - cos * 5, b.y - sin * 5);
         ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
         ctx.stroke();
+      } else if (b.projectileType === 'hoarfrost') {
+        // Crisp glacial cyan-white refraction contrail
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.56)'
+          : 'rgba(103, 232, 249, 0.62)';
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+        ctx.lineTo(b.x - cos * 28, b.y - sin * 28);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.86)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
+        ctx.lineTo(b.x - cos * 18, b.y - sin * 18);
+        ctx.stroke();
+      } else if (b.projectileType === 'glacial_pincer') {
+        // Curved frost-ribbon sweep wake trailing each crescent blade
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.58)'
+          : 'rgba(125, 211, 252, 0.68)';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
+        ctx.lineTo(b.x - cos * 24, b.y - sin * 24);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(236, 254, 255, 0.86)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 3, b.y - sin * 3);
+        ctx.lineTo(b.x - cos * 16, b.y - sin * 16);
+        ctx.stroke();
+      } else if (b.projectileType === 'vitriol') {
+        // Luminous neon-chartreuse acid drip wake
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(52, 211, 153, 0.56)'
+          : 'rgba(163, 230, 53, 0.66)';
+        ctx.lineWidth = 2.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 7, b.y - sin * 7);
+        ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
+        ctx.stroke();
+      } else if (b.projectileType === 'blight_wasp') {
+        // Buzzing zig-zag acid-lime hornet slipstream
+        const nx = -sin;
+        const ny = cos;
+        const zig = Math.sin(world.totalTime * 48 + b.vfxSeed) * 2.8;
+        ctx.strokeStyle = 'rgba(163, 230, 53, 0.54)';
+        ctx.lineWidth = 1.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 5, b.y - sin * 5);
+        ctx.quadraticCurveTo(
+          b.x - cos * 11 + nx * zig,
+          b.y - sin * 11 + ny * zig,
+          b.x - cos * 17 - nx * zig * 0.6,
+          b.y - sin * 17 - ny * zig * 0.6
+        );
+        ctx.stroke();
       }
     }
 
@@ -546,22 +698,70 @@ export function renderPlayerBullets(
       const lobScale = 0.9 + Math.sin(lifeFrac * Math.PI) * 0.28;
       ctx.scale(lobScale, lobScale);
       ctx.rotate(b.age * 7.5);
-    } else if (b.projectileType === 'drill') {
-      // Rapid vibration & hot friction halo while boring into an enemy hull
-      if (b.drillLatched) {
-        const jitterX = Math.sin(world.totalTime * 68 + i * 2.1) * 1.6;
-        const jitterY = Math.cos(world.totalTime * 62 + i * 1.7) * 1.6;
-        ctx.translate(jitterX, jitterY);
-        ctx.rotate(b.angle);
-        if (fullDetail) {
-          ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+    } else if (b.projectileType === 'cryo_spire') {
+      // Hovering Cryo-Spire pylon: hex frost field boundary, pulse charge ring & slowly rotating crystal halo
+      if (b.spireAnchored || b.age >= 0.24) {
+        const sr = Math.max(72, b.spireRadius || 112);
+        const chargeFrac = Math.min(1, b.spirePulseTimer / Math.max(0.1, b.spirePulseInterval || 0.85));
+        const rot = world.totalTime * 0.35 + b.vfxSeed;
+        ctx.save();
+        // Translucent glacial hex perimeter footprint
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.34)'
+          : 'rgba(103, 232, 249, 0.34)';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        for (let k = 0; k < 6; k += 1) {
+          const a = rot + (k / 6) * Math.PI * 2;
+          const hx = Math.cos(a) * sr;
+          const hy = Math.sin(a) * sr;
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Expanding pulse charge telegraph ring inside pylon field
+        if (b.spirePulsesLeft > 0) {
+          ctx.strokeStyle = `rgba(186, 230, 253, ${(0.18 + chargeFrac * 0.45).toFixed(2)})`;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(4, 0, 7.5 + Math.sin(world.totalTime * 40 + i) * 1.5, -1.1, 1.1);
+          ctx.arc(0, 0, Math.max(12, sr * chargeFrac), 0, Math.PI * 2);
           ctx.stroke();
         }
-      } else {
-        ctx.rotate(b.angle);
+        ctx.restore();
+      }
+      ctx.rotate(b.age * 2.4 + b.vfxSeed);
+      if (fullDetail) {
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.68)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13.5, 0, 1.3);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, 13.5, Math.PI, Math.PI + 1.3);
+        ctx.stroke();
+      }
+    } else if (b.projectileType === 'glacial_pincer') {
+      ctx.rotate(b.angle);
+      if (b.pincerSide < 0) {
+        ctx.scale(1, -1);
+      }
+    } else if (b.projectileType === 'blight_wasp') {
+      ctx.rotate(b.angle);
+      // Rapidly fluttering iridescent mechanical hornet wings!
+      const flap = Math.sin(world.totalTime * 72 + b.vfxSeed);
+      const wingSpread = 6.2 + flap * 4.2;
+      ctx.fillStyle = 'rgba(217, 249, 157, 0.62)';
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.86)';
+      ctx.lineWidth = 0.85;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(-0.5, sgn * (wingSpread * 0.62), 3.6, Math.max(1.8, wingSpread * 0.56), sgn * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
     } else if (b.projectileType === 'orbital') {
       ctx.rotate(b.age * (b.orbitDetached ? 22 : 13));
