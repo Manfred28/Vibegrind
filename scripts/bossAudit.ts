@@ -820,8 +820,10 @@ function testCharybdisLanternAndJawMechanics(
     const p2 = runBossScenario(charybdisHandler, 2, { x: 260, y: 560 }, 16.0, 912);
     const p3 = runBossScenario(charybdisHandler, 3, { x: WORLD_W - 260, y: 560 }, 16.0, 913);
 
-    const sawLanternsAll = p1.sawMawLanterns && p2.sawMawLanterns && p3.sawMawLanterns;
-    const sawJawsAll = p1.sawMawJawRails && p2.sawMawJawRails && p3.sawMawJawRails;
+    // Phase-distinct mechanic kits + combined P3 Maw Frenzy climax
+    const p1Distinct = p1.sawMawJawRails && !p1.sawMawLanterns;
+    const p2Distinct = p2.sawMawLanterns && !p2.sawMawJawRails;
+    const p3Climax = p3.sawMawLanterns && p3.sawMawJawRails;
     const zeroAdds =
       p1.spawnedAddsCount === 0 && p2.spawnedAddsCount === 0 && p3.spawnedAddsCount === 0;
     const zeroSharedHazards =
@@ -836,12 +838,39 @@ function testCharybdisLanternAndJawMechanics(
       !p3.sawVoidWells &&
       !p1.sawBodyDiveSlam &&
       !p2.sawBodyDiveSlam &&
-      !p3.sawBodyDiveSlam;
+      !p3.sawBodyDiveSlam &&
+      !p1.sawPrismPylons &&
+      !p2.sawPrismPylons &&
+      !p3.sawPrismPylons &&
+      !p1.sawHaloMines &&
+      !p2.sawHaloMines &&
+      !p3.sawHaloMines &&
+      !p1.sawSolarSundials &&
+      !p2.sawSolarSundials &&
+      !p3.sawSolarSundials;
 
-    // Verify death purges both active Maw lanterns and Maw jaw rails cleanly
+    // Verify instant frame-0 phase openers (zero dead pause) & clean death purge of lanterns, jaws, vortexes & echo
     const world = createInitialWorldState();
     const boss = spawnBossIntoWorld(world, charybdisHandler, 95);
+    boss.y = 152;
     const ctx = makeBehaviorCtx(world, 95);
+
+    boss.hp = Math.round(boss.maxHp * 0.66);
+    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p2InstantOpener =
+      boss.phase === 2 &&
+      boss.fireCooldown === 0 &&
+      world.mawLanterns.length >= 1 &&
+      world.enemyBullets.some((b) => b.active);
+
+    boss.hp = Math.round(boss.maxHp * 0.33);
+    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p3InstantOpener =
+      boss.phase === 3 &&
+      boss.fireCooldown === 0 &&
+      world.mawJawRails.length >= 2 &&
+      world.enemyBullets.some((b) => b.active);
+
     world.mawLanterns.push({
       ownerEnemyId: boss.id,
       x: 420,
@@ -857,31 +886,51 @@ function testCharybdisLanternAndJawMechanics(
       damage: 30,
       accuracy: 400,
     });
-    world.mawJawRails.push({
-      ownerEnemyId: boss.id,
-      y: 520,
-      halfHeight: 54,
+    world.mawVortexes.push({
+      x: 520,
+      y: 440,
+      radius: 165,
+      swirlStrength: 56,
+      pullStrength: 18,
       age: 0.2,
-      telegraphSec: 1.0,
-      fangCountPerSide: 3,
-      fangSpeed: 230,
-      laneShiftY: 18,
-      damage: 34,
-      accuracy: 420,
+      duration: 6.5,
+      dir: 1,
     });
+    world.mawEchoPhantom = {
+      active: true,
+      x: 420,
+      y: 160,
+      age: 0.2,
+      telegraphSec: 0.85,
+      duration: 2.3,
+      mirroredAction: 'maelstrom_combo',
+      fired: false,
+      level: 95,
+    };
     boss.hp = 0;
     charybdisHandler.onDeath?.(boss, ctx);
-    const mawHazardsLeft = world.mawLanterns.length + world.mawJawRails.length;
+    const mawHazardsLeft =
+      world.mawLanterns.length +
+      world.mawJawRails.length +
+      world.mawVortexes.length +
+      (world.mawEchoPhantom ? 1 : 0);
 
     const passed =
-      sawLanternsAll && sawJawsAll && zeroAdds && zeroSharedHazards && mawHazardsLeft === 0;
+      p1Distinct &&
+      p2Distinct &&
+      p3Climax &&
+      p2InstantOpener &&
+      p3InstantOpener &&
+      zeroAdds &&
+      zeroSharedHazards &&
+      mawHazardsLeft === 0;
 
     return {
       id: 'charybdis_lantern_and_jaws',
       bossKind: 'boss_maw_leviathan',
       passed,
-      summary: 'Charybdis Solo Apex (0 Adds), Lantern Ring-Gates, Jaw-Snap Rails & Clean Death Purge',
-      detail: `lanternsP1-3=${sawLanternsAll}, jawsP1-3=${sawJawsAll}, adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathMawLeft=${mawHazardsLeft}`,
+      summary: 'Charybdis Phase-Distinct Kits, Instant Phase Openers, 0 Adds & Clean Death Purge',
+      detail: `p1JawsOnly=${p1Distinct}, p2LanternsOnly=${p2Distinct}, p3Combined=${p3Climax}, instantOpeners=(${p2InstantOpener},${p3InstantOpener}), adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathMawLeft=${mawHazardsLeft}`,
     };
   } finally {
     restore();

@@ -922,7 +922,23 @@ export function renderFinalMawArenaBackdrop(
   const cx = WORLD_W * 0.5;
   const cy = WORLD_H * 0.5;
   const depth = Math.max(1, world.mawDepth || world.activeStage?.mawDepth || 1);
-  const postInversion = depth > 10;
+  const depthTier = Math.min(5, Math.floor(depth / 10)); // 0 (<10), 1 (10+), 2 (20+), 3 (30+), 4 (40+), 5 (50+)
+  const postInversion = depth >= 10;
+
+  let charybdisPhase: 1 | 2 | 3 = 1;
+  let charybdisShift = 0;
+  let charybdisX = cx;
+  let charybdisY = cy * 0.45;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const en = world.enemies[i];
+    if (en.kind === 'boss_maw_leviathan' && en.hp > 0) {
+      charybdisPhase = en.phase;
+      charybdisShift = en.phaseShiftTimer ?? 0;
+      charybdisX = en.x;
+      charybdisY = en.y;
+      break;
+    }
+  }
 
   const normX = (world.player.x / WORLD_W - 0.5) * 2;
   const normY = (world.player.y / WORLD_H - 0.5) * 2;
@@ -938,7 +954,16 @@ export function renderFinalMawArenaBackdrop(
     cy,
     WORLD_W * 0.78
   );
-  baseGrad.addColorStop(0, postInversion ? '#0C1A24' : '#081420');
+  baseGrad.addColorStop(
+    0,
+    depthTier >= 5
+      ? '#101D28'
+      : depthTier >= 3
+        ? '#0D1C26'
+        : postInversion
+          ? '#0C1A24'
+          : '#081420'
+  );
   baseGrad.addColorStop(0.55, '#050C16');
   baseGrad.addColorStop(1, '#02050B');
   ctx.fillStyle = baseGrad;
@@ -956,62 +981,114 @@ export function renderFinalMawArenaBackdrop(
     slowZoom
   );
 
-  // Subtle dark center cushion for bullet readability
+  // Subtle dark center cushion for bullet & lantern readability
   const centerCalm = ctx.createRadialGradient(cx, cy, 24, cx, cy, WORLD_H * 0.58);
-  centerCalm.addColorStop(0, 'rgba(3, 8, 15, 0.36)');
-  centerCalm.addColorStop(0.65, 'rgba(3, 7, 13, 0.12)');
+  centerCalm.addColorStop(0, 'rgba(3, 8, 15, 0.38)');
+  centerCalm.addColorStop(0.65, 'rgba(3, 7, 13, 0.14)');
   centerCalm.addColorStop(1, 'rgba(2, 5, 10, 0)');
   ctx.fillStyle = centerCalm;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-  // Post-Depth 10 subtle celestial fissure shimmer along the bottom horizon
-  if (postInversion) {
-    const glowAlpha = Math.min(0.18, 0.07 + (depth - 10) * 0.008);
+  // Depth-tiered hydrothermal fissure warmth along lower & flanking trench walls (M-10..M-50)
+  if (postInversion || charybdisPhase >= 2) {
+    const glowAlpha = Math.min(
+      0.24,
+      0.06 + depthTier * 0.026 + (charybdisPhase === 3 ? 0.05 : charybdisPhase === 2 ? 0.025 : 0)
+    );
     const fissureGlow = ctx.createRadialGradient(
       cx,
-      WORLD_H + 40,
+      WORLD_H + 36,
       20,
       cx,
-      WORLD_H + 40,
-      WORLD_W * 0.55
+      WORLD_H + 36,
+      WORLD_W * 0.58
     );
     fissureGlow.addColorStop(0, `rgba(245, 197, 99, ${glowAlpha.toFixed(3)})`);
-    fissureGlow.addColorStop(0.45, `rgba(45, 212, 191, ${(glowAlpha * 0.45).toFixed(3)})`);
+    fissureGlow.addColorStop(0.45, `rgba(45, 212, 191, ${(glowAlpha * 0.5).toFixed(3)})`);
     fissureGlow.addColorStop(1, 'rgba(2, 6, 12, 0)');
     ctx.fillStyle = fissureGlow;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   }
 
-  // 3. Subtle rotating brass sonar / astrolabe arcs
+  // 3. Rotating brass sonar / astrolabe arcs (accelerates & warms across M-10..M-50 and Phase 3)
+  const sonarSpeed = 1 + depthTier * 0.14 + (charybdisPhase === 3 ? 0.35 : 0);
+  const sonarRgb =
+    depthTier >= 5 || charybdisPhase === 3
+      ? '251, 191, 36'
+      : postInversion
+        ? '234, 196, 118'
+        : '94, 210, 198';
   ctx.save();
   ctx.translate(parallaxX * 0.5, parallaxY * 0.5);
   drawCelestialAstrolabeRings(
     ctx,
     cx,
     cy,
-    t,
-    0.075,
-    postInversion ? '234, 196, 118' : '94, 210, 198',
-    3,
+    t * sonarSpeed,
+    0.075 + depthTier * 0.008,
+    sonarRgb,
+    depthTier >= 3 ? 4 : 3,
     breath
   );
   ctx.restore();
 
-  // 4. Drifting bioluminescent abyssal spores (teal & antique gold)
+  // M-50 Abyssal Maelstrom subtle counter-rotating perimeter swirl sheen
+  if (depthTier >= 5 || (charybdisPhase === 3 && depthTier >= 4)) {
+    ctx.save();
+    ctx.translate(cx + parallaxX * 0.35, cy + parallaxY * 0.35);
+    const swirlR = Math.min(WORLD_W, WORLD_H) * 0.44;
+    for (let k = 0; k < 4; k += 1) {
+      const baseA = t * 0.32 + (k * Math.PI) / 2;
+      ctx.strokeStyle =
+        k % 2 === 0 ? 'rgba(45, 212, 191, 0.085)' : 'rgba(245, 197, 99, 0.08)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, swirlR + (k % 2) * 28, baseA, baseA + 0.95);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Charybdis Phase-Break expanding teal-gold sonar shockwave across the trench
+  if (charybdisShift > 0) {
+    const progress = 1 - Math.max(0, Math.min(1, charybdisShift / 0.85));
+    const waveR = 90 + progress * (WORLD_W * 0.65);
+    const waveAlpha = (1 - progress) * 0.42;
+    ctx.save();
+    ctx.strokeStyle =
+      charybdisPhase === 3
+        ? `rgba(253, 224, 71, ${waveAlpha.toFixed(3)})`
+        : `rgba(45, 212, 191, ${waveAlpha.toFixed(3)})`;
+    ctx.lineWidth = 4.5 * (1 - progress * 0.5);
+    ctx.beginPath();
+    ctx.arc(charybdisX, charybdisY, waveR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(94, 234, 212, ${(waveAlpha * 0.55).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(charybdisX, charybdisY, waveR * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. Drifting bioluminescent abyssal spores (teal & antique gold, richer warm vents at M-30+)
   ctx.save();
+  const sporeDrift = 1.15 + depthTier * 0.12;
   for (let i = 0; i < COSMIC_STAR_DUST.length; i += 1) {
     const s = COSMIC_STAR_DUST[i];
-    const sy = (s.y - t * (s.speed * 1.15) + parallaxY * 0.25 + WORLD_H * 4) % WORLD_H;
+    const sy = (s.y - t * (s.speed * sporeDrift) + parallaxY * 0.25 + WORLD_H * 4) % WORLD_H;
     const sx =
-      (s.x + Math.sin(t * 0.55 + s.phase) * 9 + parallaxX * 0.25 + WORLD_W) % WORLD_W;
+      (s.x + Math.sin(t * 0.55 + s.phase) * (9 + depthTier * 1.5) + parallaxX * 0.25 + WORLD_W) %
+      WORLD_W;
     const twinkle = 0.45 + Math.sin(t * 1.5 + s.phase) * 0.55;
     const a = 0.14 + twinkle * 0.22;
-    ctx.fillStyle =
-      i % 3 === 0
-        ? `rgba(245, 197, 99, ${a.toFixed(3)})`
-        : `rgba(94, 234, 212, ${(a * 0.92).toFixed(3)})`;
+    const isGoldVent = depthTier >= 3 ? i % 2 === 0 : i % 3 === 0;
+    ctx.fillStyle = isGoldVent
+      ? `rgba(245, 197, 99, ${a.toFixed(3)})`
+      : `rgba(94, 234, 212, ${(a * 0.92).toFixed(3)})`;
     ctx.beginPath();
-    ctx.arc(sx, sy, s.r * 1.15, 0, Math.PI * 2);
+    ctx.arc(sx, sy, s.r * (depthTier >= 4 ? 1.25 : 1.15), 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

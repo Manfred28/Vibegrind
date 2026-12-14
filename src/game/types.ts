@@ -962,7 +962,9 @@ export type MawBargainId =
 export type MawMutationId =
   | 'trench_undertow'
   | 'abyssal_twin_lure'
-  | 'echo_leviathan';
+  | 'abyssal_eddy'
+  | 'echo_leviathan'
+  | 'abyssal_maelstrom';
 
 export interface MawHudInfo {
   depth: number;

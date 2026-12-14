@@ -2616,14 +2616,70 @@ export class WinghoundEngine {
       }
     }
 
-    // 3. M-35+ Echo Leviathan spectral mirror attack
+    // 3. M-40+ Echo Leviathan / M-50 Abyssal Maelstrom spectral mirror attack
     const echo = w.mawEchoPhantom;
     if (echo && echo.active) {
       echo.age += dt;
       if (!echo.fired && echo.age >= echo.telegraphSec) {
         echo.fired = true;
         soundEngine.playMawSonarPing();
-        if (echo.mirroredAction === 'jaw_snap') {
+        if (echo.mirroredAction === 'maelstrom_combo') {
+          // M-50 Abyssal Maelstrom Apex Combo: BOTH a mirrored 7-shot Tidal Fan AND an orthogonal Jaw-Snap cross!
+          const atk = getScaledEnemyAttack('maw_lantern_orb', echo.level);
+          const aim = Math.atan2(w.player.y - echo.y, w.player.x - echo.x);
+          for (let i = 0; i < 7; i += 1) {
+            const frac = i / 6 - 0.5;
+            const a = aim + frac * 1.12;
+            spawnEnemyBullet(
+              w,
+              echo.x + Math.cos(a) * 34,
+              echo.y + Math.sin(a) * 28,
+              a,
+              248 + (1 - Math.abs(frac) * 2) * 32,
+              ENEMY_BULLET_RADII.void_star,
+              'void_star',
+              atk,
+              5.3,
+              undefined,
+              undefined,
+              false,
+              'boss_maw_leviathan'
+            );
+          }
+          const fangAtk = getScaledEnemyAttack('maw_jaw_fang', echo.level);
+          const clampY = Math.max(ab.minY + 190, Math.min(ab.maxY - 48, w.player.y));
+          const clampX = Math.max(ab.minX + 76, Math.min(ab.maxX - 76, w.player.x));
+          w.mawJawRails.push(
+            {
+              ownerEnemyId: -999,
+              y: clampY,
+              axis: 'horizontal',
+              halfHeight: 50,
+              age: 0,
+              telegraphSec: 0.82,
+              fangCountPerSide: 3,
+              fangSpeed: 372,
+              laneShiftY: 18,
+              damage: fangAtk.damage,
+              accuracy: fangAtk.accuracy,
+            },
+            {
+              ownerEnemyId: -999,
+              y: (ab.minY + ab.maxY) * 0.5,
+              x: clampX,
+              axis: 'vertical',
+              halfHeight: 50,
+              age: 0,
+              telegraphSec: 0.9,
+              fangCountPerSide: 3,
+              fangSpeed: 360,
+              laneShiftY: -18,
+              damage: fangAtk.damage,
+              accuracy: fangAtk.accuracy,
+            }
+          );
+          spawnBlastRing(w, echo.x, echo.y, 118, '#FDE047', false);
+        } else if (echo.mirroredAction === 'jaw_snap') {
           const fangAtk = getScaledEnemyAttack('maw_jaw_fang', echo.level);
           w.mawJawRails.push({
             ownerEnemyId: -999,
@@ -2653,7 +2709,11 @@ export class WinghoundEngine {
               ENEMY_BULLET_RADII.void_star,
               'void_star',
               atk,
-              5.2
+              5.2,
+              undefined,
+              undefined,
+              false,
+              'boss_maw_leviathan'
             );
           }
         }

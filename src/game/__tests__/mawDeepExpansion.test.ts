@@ -110,17 +110,31 @@ describe('Deep Final Maw expansion', () => {
     expect(maxedTwo).toEqual(['overclocked_lanterns']);
   });
 
-  it('unlocks Charybdis depth mutations cumulatively at M-15, M-25, and M-35', () => {
-    expect(getCumulativeMawMutations(10)).toEqual([]);
-    expect(getCumulativeMawMutations(15)).toEqual(['trench_undertow']);
-    expect(getCumulativeMawMutations(25)).toEqual([
+  it('unlocks Charybdis depth mutations cumulatively every 10 levels at M-10, M-20, M-30, M-40, and M-50', () => {
+    expect(getCumulativeMawMutations(5)).toEqual([]);
+    expect(getCumulativeMawMutations(9)).toEqual([]);
+    expect(getCumulativeMawMutations(10)).toEqual(['trench_undertow']);
+    expect(getCumulativeMawMutations(20)).toEqual([
       'trench_undertow',
       'abyssal_twin_lure',
     ]);
-    expect(getCumulativeMawMutations(35)).toEqual([
+    expect(getCumulativeMawMutations(30)).toEqual([
       'trench_undertow',
       'abyssal_twin_lure',
+      'abyssal_eddy',
+    ]);
+    expect(getCumulativeMawMutations(40)).toEqual([
+      'trench_undertow',
+      'abyssal_twin_lure',
+      'abyssal_eddy',
       'echo_leviathan',
+    ]);
+    expect(getCumulativeMawMutations(50)).toEqual([
+      'trench_undertow',
+      'abyssal_twin_lure',
+      'abyssal_eddy',
+      'echo_leviathan',
+      'abyssal_maelstrom',
     ]);
   });
 
@@ -144,12 +158,19 @@ describe('Deep Final Maw expansion', () => {
     expect(deepEvents.has('blackout_trench')).toBe(true);
   });
 
-  it('only rolls Sunken Apex hijacks at M-20+ and every guest has a bespoke Maw custom move', () => {
+  it('guarantees Charybdis on every 10-level milestone (M-10..M-50) and rolls Sunken Apex hijacks on M-25/35/45+', () => {
     expect(rollSunkenApexHijack(15, () => 0.01)).toBeNull();
+    expect(rollSunkenApexHijack(10, () => 0.01)).toBeNull();
+    expect(rollSunkenApexHijack(20, () => 0.01)).toBeNull();
+    expect(rollSunkenApexHijack(30, () => 0.01)).toBeNull();
+    expect(rollSunkenApexHijack(40, () => 0.01)).toBeNull();
+    expect(rollSunkenApexHijack(50, () => 0.01)).toBeNull();
 
-    const hijackedKind = rollSunkenApexHijack(20, () => 0.05);
+    const hijackedKind = rollSunkenApexHijack(25, () => 0.05);
     expect(hijackedKind).not.toBeNull();
     expect(SUNKEN_APEX_SPECS[hijackedKind!].customMoveName.length).toBeGreaterThan(0);
+    expect(rollSunkenApexHijack(35, () => 0.05)).not.toBeNull();
+    expect(rollSunkenApexHijack(45, () => 0.05)).not.toBeNull();
 
     for (const kind of SUNKEN_APEX_BOSS_POOL) {
       const spec = SUNKEN_APEX_SPECS[kind];

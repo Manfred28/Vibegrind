@@ -59,6 +59,8 @@ export type UnitSpriteKey =
   | 'boss_nyx_ascendant'
   | 'boss_vault_king'
   | 'boss_maw_leviathan'
+  | 'boss_maw_awakened'
+  | 'boss_maw_frenzy'
   | 'light_seraph_ragdoll'
   | 'light_bastion_shorthair'
   | 'light_oracle_birman'
@@ -145,7 +147,7 @@ export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   molten_core: './src/assets/images/bg_act3_molten_1796200241598.jpg',
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
   endless_dark: ENDLESS_DARK_BACKDROP_URLS.open_space,
-  final_maw: './src/assets/images/arena_final_maw_trench_1796812375200.jpg',
+  final_maw: './src/assets/images/arena_final_maw_trench_v2_1797246820839.jpg',
   eternal_light: './src/assets/images/arena_eternal_light_cathedral_v2_1797244663388.jpg',
 };
 
@@ -424,7 +426,27 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   boss_maw_leviathan: {
     src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    sheetSrc: './src/assets/images/boss_maw_phase1_sheet_1797246818520.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    articulatedKind: 'maw_jaw',
+    maxDim: 512,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_maw_awakened: {
+    src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
     sheetSrc: './src/assets/images/boss_maw_leviathan_sheet_1797064029407.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    articulatedKind: 'maw_jaw',
+    maxDim: 512,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_maw_frenzy: {
+    src: './src/assets/images/boss_maw_leviathan_1796812372672.jpg',
+    sheetSrc: './src/assets/images/boss_maw_phase3_sheet_1797246821654.jpg',
     sheetFrameCount: 3,
     sheetRefFrame: 0,
     articulatedKind: 'maw_jaw',

@@ -49,32 +49,56 @@ function renderMawEchoPhantom(
 ): void {
   const echo = world.mawEchoPhantom;
   if (!echo || !echo.active) return;
-  const fadeIn = Math.min(1, echo.age / 0.3);
+  const fadeIn = Math.min(1, echo.age / 0.28);
   const fadeOut = Math.min(1, Math.max(0, (echo.duration - echo.age) / 0.45));
-  const alpha = fadeIn * fadeOut * 0.62;
+  const isMaelstrom = echo.mirroredAction === 'maelstrom_combo';
+  const alpha = fadeIn * fadeOut * (isMaelstrom ? 0.74 : 0.62);
   if (alpha <= 0.02) return;
 
   ctx.save();
   ctx.translate(echo.x, echo.y + Math.sin(world.totalTime * 4) * 5);
   ctx.globalAlpha = alpha;
 
-  const aura = ctx.createRadialGradient(0, 0, 14, 0, 0, 118);
-  aura.addColorStop(0, 'rgba(94, 234, 212, 0.55)');
-  aura.addColorStop(0.65, 'rgba(45, 212, 191, 0.22)');
-  aura.addColorStop(1, 'rgba(13, 148, 136, 0)');
+  const auraR = isMaelstrom ? 136 : 118;
+  const aura = ctx.createRadialGradient(0, 0, 14, 0, 0, auraR);
+  if (isMaelstrom) {
+    aura.addColorStop(0, 'rgba(253, 224, 71, 0.62)');
+    aura.addColorStop(0.55, 'rgba(45, 212, 191, 0.32)');
+    aura.addColorStop(1, 'rgba(13, 148, 136, 0)');
+  } else {
+    aura.addColorStop(0, 'rgba(94, 234, 212, 0.55)');
+    aura.addColorStop(0.65, 'rgba(45, 212, 191, 0.22)');
+    aura.addColorStop(1, 'rgba(13, 148, 136, 0)');
+  }
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(0, 0, 118, 0, Math.PI * 2);
+  ctx.arc(0, 0, auraR, 0, Math.PI * 2);
   ctx.fill();
 
-  const sprite = atlas.units.boss_maw_leviathan;
+  // Telegraph sonar convergence ring before the phantom fires
+  if (!echo.fired && echo.telegraphSec > 0) {
+    const tFrac = Math.min(1, echo.age / echo.telegraphSec);
+    const ringR = 112 * (1 - tFrac * 0.52);
+    ctx.strokeStyle = isMaelstrom ? '#FDE047' : '#5EEAD4';
+    ctx.lineWidth = isMaelstrom ? 3.2 : 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const sprite =
+    isMaelstrom && atlas.units.boss_maw_frenzy?.ready
+      ? atlas.units.boss_maw_frenzy
+      : atlas.units.boss_maw_awakened?.ready
+        ? atlas.units.boss_maw_awakened
+        : atlas.units.boss_maw_leviathan;
   if (sprite?.ready && sprite.canvas) {
-    const drawW = 216;
+    const drawW = isMaelstrom ? 236 : 216;
     const drawH = drawW * (sprite.height / sprite.width);
     ctx.drawImage(sprite.canvas, -drawW * sprite.pivotX, -drawH * sprite.pivotY, drawW, drawH);
   } else {
-    ctx.fillStyle = 'rgba(45, 212, 191, 0.55)';
-    ctx.strokeStyle = '#99F6E4';
+    ctx.fillStyle = isMaelstrom ? 'rgba(253, 224, 71, 0.55)' : 'rgba(45, 212, 191, 0.55)';
+    ctx.strokeStyle = isMaelstrom ? '#FEF08A' : '#99F6E4';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.ellipse(0, 0, 68, 48, 0, 0, Math.PI * 2);

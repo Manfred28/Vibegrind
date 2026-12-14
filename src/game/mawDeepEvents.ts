@@ -167,33 +167,48 @@ export const MAW_MUTATION_SPECS: Record<MawMutationId, MawMutationSpec> = {
   trench_undertow: {
     id: 'trench_undertow',
     name: 'Trench Undertow',
-    minDepth: 15,
-    shortRule: 'Jaw-Snap cross-rails alternate horizontal and vertical plunges',
+    minDepth: 10,
+    shortRule: 'Jaw-Snap rails alternate horizontal & vertical plunges (orthogonal cross in Phase 3)',
   },
   abyssal_twin_lure: {
     id: 'abyssal_twin_lure',
     name: 'Abyssal Twin-Lure',
-    minDepth: 25,
-    shortRule: 'Lantern Ring-Gates slowly rotate their 42° safe notch during the telegraph',
+    minDepth: 20,
+    shortRule: 'Lantern Ring-Gates deploy in flanked pairs and rotate their 42° safe notch before lock-in',
+  },
+  abyssal_eddy: {
+    id: 'abyssal_eddy',
+    name: 'Abyssal Eddy',
+    minDepth: 30,
+    shortRule: 'Charybdis churns live trench whirlpools in Phases 2 & 3 that curve slow ordnance & drift',
   },
   echo_leviathan: {
     id: 'echo_leviathan',
     name: 'Echo Leviathan',
-    minDepth: 35,
-    shortRule: 'Below 50% HP, a spectral Charybdis echo mirrors a Jaw-Snap or Tidal Fan',
+    minDepth: 40,
+    shortRule: 'A spectral Charybdis echo materializes on phase breaks to mirror a Jaw-Snap or Tidal Fan',
+  },
+  abyssal_maelstrom: {
+    id: 'abyssal_maelstrom',
+    name: 'Abyssal Maelstrom',
+    minDepth: 50,
+    shortRule: 'Apex climax: twin counter-spiraling whirlpools, dual-action Echo combo & amplified spiral surge',
   },
 };
 
 /**
- * Returns ALL unlocked Charybdis mutations cumulatively for the given Maw depth.
- * Earlier mutations remain active at deeper tiers so content compounds instead of replacing itself!
+ * Returns ALL unlocked Charybdis mutations cumulatively for the given Maw depth
+ * across the 5-tier every-10-levels ladder (M-10, M-20, M-30, M-40, M-50).
+ * Earlier mutations remain active at deeper tiers so content compounds cleanly!
  */
 export function getCumulativeMawMutations(depth: number): MawMutationId[] {
   const d = Math.max(1, Math.floor(depth));
   const out: MawMutationId[] = [];
-  if (d >= 15) out.push('trench_undertow');
-  if (d >= 25) out.push('abyssal_twin_lure');
-  if (d >= 35) out.push('echo_leviathan');
+  if (d >= 10) out.push('trench_undertow');
+  if (d >= 20) out.push('abyssal_twin_lure');
+  if (d >= 30) out.push('abyssal_eddy');
+  if (d >= 40) out.push('echo_leviathan');
+  if (d >= 50) out.push('abyssal_maelstrom');
   return out;
 }
 
@@ -280,14 +295,19 @@ export const SUNKEN_APEX_SPECS: Record<SunkenApexBossKind, SunkenApexSpec> = {
   },
 };
 
-export const SUNKEN_APEX_MIN_DEPTH = 20;
+export const SUNKEN_APEX_MIN_DEPTH = 25;
 export const SUNKEN_APEX_HIJACK_CHANCE = 0.2;
 
+/**
+ * Every 10-level milestone (M-10, M-20, M-30, M-40, M-50, ...) guarantees Leviathan-Cat Charybdis
+ * so each new mutation tier is experienced immediately. Sunken Apex guest hijacks roll only on
+ * mid-leg boss floors (M-25, M-35, M-45, ...).
+ */
 export function rollSunkenApexHijack(
   depth: number,
   rng: () => number = Math.random
 ): SunkenApexBossKind | null {
-  if (depth < SUNKEN_APEX_MIN_DEPTH || depth % 5 !== 0) return null;
+  if (depth < SUNKEN_APEX_MIN_DEPTH || depth % 10 !== 5) return null;
   if (rng() >= SUNKEN_APEX_HIJACK_CHANCE) return null;
   return (
     SUNKEN_APEX_BOSS_POOL[Math.floor(rng() * SUNKEN_APEX_BOSS_POOL.length)] ??

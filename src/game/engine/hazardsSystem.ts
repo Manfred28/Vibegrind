@@ -773,8 +773,8 @@ export function updateMawLanterns(world: EngineWorldState, dt: number): void {
   for (let i = world.mawLanterns.length - 1; i >= 0; i -= 1) {
     const l = world.mawLanterns[i];
     l.age += dt;
-    // M-25+ Abyssal Twin-Lure mutation: slowly rotate the 42° safe notch during telegraph
-    if (l.gapRotSpeed && l.age < l.telegraphSec) {
+    // M-20+ Abyssal Twin-Lure mutation: rotate the 42° safe notch during early telegraph, then lock cleanly before burst
+    if (l.gapRotSpeed && l.age < l.telegraphSec * 0.72) {
       l.gapAngle += l.gapRotSpeed * dt;
     }
 

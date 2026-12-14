@@ -894,7 +894,7 @@ export interface StormEyeHazard {
   accuracy: number;
 }
 
-/** Deep Final Maw (M-35+) Echo Leviathan phantom mirror state. */
+/** Deep Final Maw (M-40+ / M-50) Echo Leviathan phantom mirror state. */
 export interface MawEchoPhantomState {
   active: boolean;
   x: number;
@@ -902,7 +902,7 @@ export interface MawEchoPhantomState {
   age: number;
   telegraphSec: number;
   duration: number;
-  mirroredAction: 'jaw_snap' | 'tidal_fan';
+  mirroredAction: 'jaw_snap' | 'tidal_fan' | 'maelstrom_combo';
   fired: boolean;
   level: number;
 }
@@ -1159,8 +1159,10 @@ export interface EnemyUnit {
   sunkenApex?: boolean;
   sunkenApexAbilityTimer?: number;
   sunkenApexMoveCount?: number;
-  /** Deep Final Maw (M-35+) Echo Leviathan trigger tracker. */
+  /** Deep Final Maw (M-40+) Echo Leviathan trigger tracker & Charybdis telegraph cue. */
   mawEchoTriggered?: boolean;
+  mawEchoPhaseCount?: number;
+  mawChargeCue?: 'jaw' | 'lantern' | 'vortex' | 'spiral';
   /** Endgame Bounty specialized encounter roles. */
   isStalker?: boolean;
   stalkerRetreatTimer?: number;

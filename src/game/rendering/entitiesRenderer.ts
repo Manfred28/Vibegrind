@@ -1217,6 +1217,12 @@ export function renderEnemies(
       } else if (e.phase === 2 && atlas.units.boss_solarius_choir?.ready) {
         sprite = atlas.units.boss_solarius_choir;
       }
+    } else if (e.kind === 'boss_maw_leviathan') {
+      if (e.phase === 3 && atlas.units.boss_maw_frenzy?.ready) {
+        sprite = atlas.units.boss_maw_frenzy;
+      } else if (e.phase === 2 && atlas.units.boss_maw_awakened?.ready) {
+        sprite = atlas.units.boss_maw_awakened;
+      }
     }
     const flash = e.hitFlash > 0;
 
