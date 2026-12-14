@@ -2361,7 +2361,7 @@ function detonateFlakAirburst(
       }
     }
 
-  spawnBlastRing(world, b.x, b.y, rad, '#F5B041', true);
+  spawnBlastRing(world, b.x, b.y, rad, '#F5B041', true, 'flak');
   spawnExplosionParticles(world, b.x, b.y, '#FBBF24', 11);
   soundEngine.playAirburstPop();
 
@@ -2586,7 +2586,7 @@ function detonateNapalmCanister(
       onEnemyDeath
     );
   }
-  spawnBlastRing(world, b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true);
+  spawnBlastRing(world, b.x, b.y, b.zoneRadius * 0.92, '#EA580C', true, 'napalm');
   spawnExplosionParticles(world, b.x, b.y, '#FB923C', 10);
   soundEngine.playNapalmIgnite();
 }
@@ -2647,7 +2647,7 @@ function detonateSkyMine(
     }
   }
 
-  spawnBlastRing(world, b.x, b.y, rad, '#F59E0B', true);
+  spawnBlastRing(world, b.x, b.y, rad, '#F59E0B', true, 'mine');
   spawnExplosionParticles(world, b.x, b.y, '#FBBF24', 13);
   soundEngine.playAirburstPop();
 }
@@ -2726,7 +2726,7 @@ function deployMagnetoVortex(
       onEnemyDeath
     );
   }
-  spawnBlastRing(world, b.x, b.y, b.vortexRadius * 0.88, '#38BDF8', true);
+  spawnBlastRing(world, b.x, b.y, b.vortexRadius * 0.88, '#38BDF8', true, 'vortex');
   spawnExplosionParticles(world, b.x, b.y, '#7DD3FC', 10);
   soundEngine.playTriggerCascade(Math.min(3, b.depth + 1));
 }
@@ -2806,7 +2806,7 @@ function detonateMagmaMortar(
     }
   }
 
-  spawnBlastRing(world, b.x, b.y, rad, '#F97316', true);
+  spawnBlastRing(world, b.x, b.y, rad, '#F97316', true, 'magma');
   spawnExplosionParticles(world, b.x, b.y, '#FB923C', 13);
   soundEngine.playLavaBurst();
 
@@ -3554,7 +3554,7 @@ export function updateSirenDrops(
     }
     sd.triggers = [];
 
-    spawnBlastRing(world, sd.targetX, sd.targetY, sd.radius, '#FB923C', true);
+    spawnBlastRing(world, sd.targetX, sd.targetY, sd.radius, '#FB923C', true, 'siren');
     spawnExplosionParticles(world, sd.targetX, sd.targetY, '#F5B041', 14);
     soundEngine.playAirburstPop();
   }
@@ -4293,6 +4293,45 @@ export function updatePlayerBullets(
           0.14,
           b.overchargeLevel > 0 ? '#6EE7B7' : '#BAE6FD',
           0.88
+        );
+      } else if (b.projectileType === 'flak' && Math.random() < dt * 11) {
+        spawnParticle(
+          world,
+          b.x - Math.cos(b.angle) * 9,
+          b.y - Math.sin(b.angle) * 9,
+          -b.vx * 0.08 + (Math.random() - 0.5) * 26,
+          -b.vy * 0.08 + (Math.random() - 0.5) * 26,
+          2.6,
+          0.26,
+          '#475569',
+          0.93,
+          'smoke'
+        );
+      } else if (b.projectileType === 'sawtooth' && b.bounceStacks > 0 && Math.random() < dt * (9 + b.bounceStacks * 6)) {
+        spawnParticle(
+          world,
+          b.x + (Math.random() - 0.5) * 10,
+          b.y + (Math.random() - 0.5) * 10,
+          -b.vx * 0.16 + (Math.random() - 0.5) * 65,
+          -b.vy * 0.16 + (Math.random() - 0.5) * 65,
+          1.9,
+          0.18,
+          b.bounceStacks >= 2 ? '#FB923C' : '#FDE047',
+          0.9,
+          'spark'
+        );
+      } else if (b.projectileType === 'glaive' && b.hasReversed && Math.random() < dt * 13) {
+        spawnParticle(
+          world,
+          b.x + (Math.random() - 0.5) * 8,
+          b.y + (Math.random() - 0.5) * 8,
+          -b.vx * 0.12 + (Math.random() - 0.5) * 40,
+          -b.vy * 0.12 + (Math.random() - 0.5) * 40,
+          1.8,
+          0.2,
+          '#FEF08A',
+          0.91,
+          'spark'
         );
       } else if (b.projectileType === 'hoarfrost' && Math.random() < dt * 13) {
         spawnParticle(

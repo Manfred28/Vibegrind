@@ -1472,6 +1472,11 @@ function createEndlessDarkBackdrops(): Record<EndlessDarkBackdropKey, BiomeBackg
   return backdrops;
 }
 
+/** Supersampling factor for pre-baked player projectile stamps (2× HiDPI crispness on Retina displays). */
+export const PLAYER_STAMP_SCALE = 2;
+
+const INK_OUTLINE = '#16121A';
+
 function tracePlayerShapePath(
   ctx: CanvasRenderingContext2D,
   type: ProjectileArchetype,
@@ -1479,72 +1484,75 @@ function tracePlayerShapePath(
 ): void {
   const s = overcharged ? 1.16 : 1.0;
   if (type === 'rivet') {
-    // Tapered ballistic rail-spike with flanged rivet tail
+    // Armor-piercing rail-spike with chamfered steel warhead & swept cruciform rivet flange
     ctx.beginPath();
-    ctx.moveTo(11.5 * s, 0);
-    ctx.lineTo(4.5 * s, -3.1 * s);
-    ctx.lineTo(-5.5 * s, -2.5 * s);
-    ctx.lineTo(-8.5 * s, -4.6 * s);
-    ctx.lineTo(-8.5 * s, 4.6 * s);
-    ctx.lineTo(-5.5 * s, 2.5 * s);
-    ctx.lineTo(4.5 * s, 3.1 * s);
+    ctx.moveTo(13.2 * s, 0);
+    ctx.lineTo(5.4 * s, -3.5 * s);
+    ctx.lineTo(-4.8 * s, -2.7 * s);
+    ctx.lineTo(-9.4 * s, -5.4 * s);
+    ctx.lineTo(-8.2 * s, -2.1 * s);
+    ctx.lineTo(-10.2 * s, 0);
+    ctx.lineTo(-8.2 * s, 2.1 * s);
+    ctx.lineTo(-9.4 * s, 5.4 * s);
+    ctx.lineTo(-4.8 * s, 2.7 * s);
+    ctx.lineTo(5.4 * s, 3.5 * s);
     ctx.closePath();
   } else if (type === 'flak') {
-    // Forward-pointed cast-iron artillery airburst shell
+    // Heavy stubby cast-iron anti-aircraft proximity shell with recessed brass driving collar
     ctx.beginPath();
-    ctx.moveTo(10.2 * s, 0);
-    ctx.quadraticCurveTo(6.5 * s, -5.2 * s, 1.0 * s, -5.2 * s);
-    ctx.lineTo(-7.2 * s, -4.8 * s);
-    ctx.lineTo(-8.2 * s, -3.4 * s);
-    ctx.lineTo(-8.2 * s, 3.4 * s);
-    ctx.lineTo(-7.2 * s, 4.8 * s);
-    ctx.lineTo(1.0 * s, 5.2 * s);
-    ctx.quadraticCurveTo(6.5 * s, 5.2 * s, 10.2 * s, 0);
+    ctx.moveTo(11.4 * s, 0);
+    ctx.quadraticCurveTo(7.4 * s, -5.8 * s, 1.4 * s, -5.7 * s);
+    ctx.lineTo(-6.8 * s, -5.2 * s);
+    ctx.lineTo(-8.8 * s, -3.6 * s);
+    ctx.lineTo(-8.8 * s, 3.6 * s);
+    ctx.lineTo(-6.8 * s, 5.2 * s);
+    ctx.lineTo(1.4 * s, 5.7 * s);
+    ctx.quadraticCurveTo(7.4 * s, 5.8 * s, 11.4 * s, 0);
     ctx.closePath();
   } else if (type === 'flare') {
-    // Sleek finned phosphor signal-rocket
+    // Sleek finned magnesium phosphor signal-rocket with tapered cone & swept copper tail fins
     ctx.beginPath();
-    ctx.moveTo(11.2 * s, 0);
-    ctx.quadraticCurveTo(6.0 * s, -3.6 * s, -2.0 * s, -3.2 * s);
-    ctx.lineTo(-8.5 * s, -6.2 * s);
-    ctx.lineTo(-6.2 * s, -1.6 * s);
-    ctx.lineTo(-8.2 * s, 0);
-    ctx.lineTo(-6.2 * s, 1.6 * s);
-    ctx.lineTo(-8.5 * s, 6.2 * s);
-    ctx.lineTo(-2.0 * s, 3.2 * s);
-    ctx.quadraticCurveTo(6.0 * s, 3.6 * s, 11.2 * s, 0);
+    ctx.moveTo(12.8 * s, 0);
+    ctx.quadraticCurveTo(7.2 * s, -3.9 * s, -1.5 * s, -3.4 * s);
+    ctx.lineTo(-9.6 * s, -6.8 * s);
+    ctx.lineTo(-6.6 * s, -2.0 * s);
+    ctx.lineTo(-8.8 * s, 0);
+    ctx.lineTo(-6.6 * s, 2.0 * s);
+    ctx.lineTo(-9.6 * s, 6.8 * s);
+    ctx.lineTo(-1.5 * s, 3.4 * s);
+    ctx.quadraticCurveTo(7.2 * s, 3.9 * s, 12.8 * s, 0);
     ctx.closePath();
   } else if (type === 'arc') {
-    // High-voltage plasma spearhead tip (paired with live forked lightning shaft in renderer)
+    // High-voltage Tesla plasma spearhead with twin ionized prongs (paired with live forked lightning)
     ctx.beginPath();
-    ctx.moveTo(11.0 * s, 0);
-    ctx.lineTo(2.0 * s, -4.2 * s);
-    ctx.lineTo(-3.5 * s, -1.8 * s);
-    ctx.lineTo(-6.5 * s, 0);
-    ctx.lineTo(-3.5 * s, 1.8 * s);
-    ctx.lineTo(2.0 * s, 4.2 * s);
+    ctx.moveTo(12.2 * s, 0);
+    ctx.lineTo(2.4 * s, -4.6 * s);
+    ctx.lineTo(-2.8 * s, -2.0 * s);
+    ctx.lineTo(-6.8 * s, 0);
+    ctx.lineTo(-2.8 * s, 2.0 * s);
+    ctx.lineTo(2.4 * s, 4.6 * s);
     ctx.closePath();
   } else if (type === 'napalm') {
-    // Pressurized fuel canister drum
-    const hw = 8.4 * s;
-    const hh = 5.4 * s;
+    // Pressurized glass-and-brass alchemical incendiary fuel drum
+    const hw = 9.2 * s;
+    const hh = 5.9 * s;
     ctx.beginPath();
-    ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 3.2 * s);
+    ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 3.4 * s);
   } else if (type === 'glaive') {
-    // 3-blade curved aerodynamic clockwork boomerang rotor
-    const r = 11.2 * s;
+    // 3-blade swept scimitar brass-and-ivory boomerang rotor
+    const r = 12.6 * s;
     ctx.beginPath();
     for (let k = 0; k < 3; k += 1) {
       const a0 = (k / 3) * Math.PI * 2;
-      const aTip = a0 + 0.32;
-      const aBack = a0 + 0.92;
+      const aTip = a0 + 0.34;
+      const aBack = a0 + 0.96;
       const aNext = ((k + 1) / 3) * Math.PI * 2;
       const ix = Math.cos(a0) * (r * 0.34);
       const iy = Math.sin(a0) * (r * 0.34);
       const tx = Math.cos(aTip) * r;
       const ty = Math.sin(aTip) * r;
-      const cx1 = Math.cos(a0 + 0.05) * (r * 0.96);
-      const cy1 = Math.sin(a0 + 0.05) * (r * 0.96);
+      const cx1 = Math.cos(a0 + 0.04) * (r * 1.02);
+      const cy1 = Math.sin(a0 + 0.04) * (r * 1.02);
       const cx2 = Math.cos(aBack) * (r * 0.56);
       const cy2 = Math.sin(aBack) * (r * 0.56);
       const nx = Math.cos(aNext) * (r * 0.34);
@@ -1555,17 +1563,17 @@ function tracePlayerShapePath(
     }
     ctx.closePath();
   } else if (type === 'mine') {
-    // Spherical naval sky-mine core
-    ctx.beginPath();
-    ctx.arc(0, 0, 7.6 * s, 0, Math.PI * 2);
-  } else if (type === 'vortex') {
-    // Gyroscopic magnetic dynamo orb
+    // Spherical riveted naval sky-mine core
     ctx.beginPath();
     ctx.arc(0, 0, 8.2 * s, 0, Math.PI * 2);
+  } else if (type === 'vortex') {
+    // Gyroscopic Faraday magnetic dynamo orb
+    ctx.beginPath();
+    ctx.arc(0, 0, 9.0 * s, 0, Math.PI * 2);
   } else if (type === 'mortar') {
-    // Craggy 9-sided volcanic basalt & iron slag bomb
-    const r = 8.8 * s;
-    const offsets = [1.04, 0.9, 1.06, 0.93, 1.05, 0.89, 1.04, 0.94, 1.02];
+    // Craggy 9-sided volcanic basalt & riveted iron crucible shell
+    const r = 9.6 * s;
+    const offsets = [1.05, 0.89, 1.07, 0.92, 1.06, 0.88, 1.05, 0.93, 1.03];
     ctx.beginPath();
     for (let i = 0; i < 9; i += 1) {
       const a = (i / 9) * Math.PI * 2;
@@ -1575,16 +1583,16 @@ function tracePlayerShapePath(
     }
     ctx.closePath();
   } else if (type === 'soul_lance') {
-    // Elongated faceted crimson-ivory spectral crystal javelin with twin bone barbs
+    // Gothic cathedral crimson-ivory crystal javelin with twin swept bone-barbs & reliquary collar
     ctx.beginPath();
-    ctx.moveTo(13.8 * s, 0);
-    ctx.lineTo(2.0 * s, -3.2 * s);
-    ctx.lineTo(-4.8 * s, -5.8 * s);
-    ctx.lineTo(-2.8 * s, -2.0 * s);
-    ctx.lineTo(-11.2 * s, 0);
-    ctx.lineTo(-2.8 * s, 2.0 * s);
-    ctx.lineTo(-4.8 * s, 5.8 * s);
-    ctx.lineTo(2.0 * s, 3.2 * s);
+    ctx.moveTo(14.8 * s, 0);
+    ctx.lineTo(3.0 * s, -3.5 * s);
+    ctx.lineTo(-4.4 * s, -6.6 * s);
+    ctx.lineTo(-2.4 * s, -2.2 * s);
+    ctx.lineTo(-11.8 * s, 0);
+    ctx.lineTo(-2.4 * s, 2.2 * s);
+    ctx.lineTo(-4.4 * s, 6.6 * s);
+    ctx.lineTo(3.0 * s, 3.5 * s);
     ctx.closePath();
   } else if (type === 'hoarfrost') {
     // Sleek faceted crystalline icicle dart with twin swept cryogenic stabilizer fins
@@ -1652,12 +1660,12 @@ function tracePlayerShapePath(
     ctx.beginPath();
     ctx.arc(0, 0, 5.6 * s, 0, Math.PI * 2);
   } else if (type === 'beam') {
-    // Luminous carbon-arc lens diamond (beams render live as line segments)
+    // Luminous Fresnel carbon-arc lens diamond
     ctx.beginPath();
-    ctx.moveTo(11 * s, 0);
-    ctx.lineTo(0, -4.2 * s);
-    ctx.lineTo(-11 * s, 0);
-    ctx.lineTo(0, 4.2 * s);
+    ctx.moveTo(12 * s, 0);
+    ctx.lineTo(0, -4.8 * s);
+    ctx.lineTo(-12 * s, 0);
+    ctx.lineTo(0, 4.8 * s);
     ctx.closePath();
   } else if (type === 'orbital') {
     // 8-tooth clockwork brass escort flywheel gear
@@ -1673,31 +1681,31 @@ function tracePlayerShapePath(
     }
     ctx.closePath();
   } else if (type === 'siren') {
-    // Finned whistling brass artillery bomb
+    // Finned Stuka-style whistling brass dive-bomb with Jericho-horn tail collar
     ctx.beginPath();
-    ctx.moveTo(10.5 * s, 0);
-    ctx.quadraticCurveTo(5.5 * s, -5.0 * s, -4.5 * s, -4.4 * s);
-    ctx.lineTo(-9.5 * s, -6.2 * s);
-    ctx.lineTo(-7.2 * s, 0);
-    ctx.lineTo(-9.5 * s, 6.2 * s);
-    ctx.lineTo(-4.5 * s, 4.4 * s);
-    ctx.quadraticCurveTo(5.5 * s, 5.0 * s, 10.5 * s, 0);
+    ctx.moveTo(11.6 * s, 0);
+    ctx.quadraticCurveTo(6.2 * s, -5.2 * s, -4.2 * s, -4.5 * s);
+    ctx.lineTo(-10.2 * s, -6.8 * s);
+    ctx.lineTo(-7.6 * s, 0);
+    ctx.lineTo(-10.2 * s, 6.8 * s);
+    ctx.lineTo(-4.2 * s, 4.5 * s);
+    ctx.quadraticCurveTo(6.2 * s, 5.2 * s, 11.6 * s, 0);
     ctx.closePath();
   } else if (type === 'chaff') {
     // Swept aerodynamic propwash crescent vane
     ctx.beginPath();
-    ctx.arc(0, 0, 10.5 * s, -0.95, 0.95);
-    ctx.arc(-4.2 * s, 0, 8.2 * s, 0.85, -0.85, true);
+    ctx.arc(0, 0, 11.2 * s, -0.98, 0.98);
+    ctx.arc(-4.6 * s, 0, 8.6 * s, 0.86, -0.86, true);
     ctx.closePath();
   } else {
-    // Sawtooth Disc: 10 asymmetric forward-raked hooked ripper buzzsaw teeth
-    const outer = 10.6 * s;
-    const inner = 7.1 * s;
+    // Sawtooth Disc: 10 aggressive forward-raked hooked ripper buzzsaw teeth
+    const outer = 11.6 * s;
+    const inner = 7.4 * s;
     const teeth = 10;
     ctx.beginPath();
     for (let i = 0; i < teeth; i += 1) {
       const base = (i / teeth) * Math.PI * 2;
-      const tipA = base + 0.16;
+      const tipA = base + 0.14;
       const gulletA = base + (Math.PI * 2) / teeth;
       const gx = Math.cos(base) * inner;
       const gy = Math.sin(base) * inner;
@@ -1708,8 +1716,8 @@ function tracePlayerShapePath(
       if (i === 0) ctx.moveTo(gx, gy);
       ctx.lineTo(tx, ty);
       ctx.quadraticCurveTo(
-        Math.cos(tipA + 0.24) * (inner * 1.06),
-        Math.sin(tipA + 0.24) * (inner * 1.06),
+        Math.cos(tipA + 0.25) * (inner * 1.05),
+        Math.sin(tipA + 0.25) * (inner * 1.05),
         nx,
         ny
       );
@@ -1723,410 +1731,696 @@ function bakePlayerStamp(
   overcharged: boolean,
   outlined: boolean
 ): HTMLCanvasElement {
-  const size = overcharged ? 52 : 42;
-  const [c, ctx] = makeCanvas(size);
-  const cx = size / 2;
-  const cy = size / 2;
+  const logicalSize = overcharged ? 62 : 52;
+  const [c, ctx] = makeCanvas(logicalSize * PLAYER_STAMP_SCALE);
+  ctx.scale(PLAYER_STAMP_SCALE, PLAYER_STAMP_SCALE);
+  const cx = logicalSize / 2;
+  const cy = logicalSize / 2;
   const s = overcharged ? 1.16 : 1.0;
 
-  // Soft outer glow baked once (zero runtime shadowBlur cost!)
-  const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, cx - 1);
+  // Tight, sculpted outer atmospheric aura (never washes out the dark-ink silhouette!)
+  const auraR = logicalSize * 0.44;
+  const glow = ctx.createRadialGradient(cx, cy, 2.5, cx, cy, auraR);
   if (overcharged) {
-    glow.addColorStop(0, 'rgba(52, 211, 153, 0.88)');
-    glow.addColorStop(0.45, 'rgba(245, 176, 65, 0.42)');
-    glow.addColorStop(1, 'rgba(245, 176, 65, 0)');
+    glow.addColorStop(0, 'rgba(52, 211, 153, 0.72)');
+    glow.addColorStop(0.5, 'rgba(245, 176, 65, 0.34)');
+    glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
   } else if (type === 'arc') {
-    glow.addColorStop(0, 'rgba(125, 211, 252, 0.95)');
-    glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.42)');
-    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    glow.addColorStop(0, 'rgba(125, 211, 252, 0.88)');
+    glow.addColorStop(0.48, 'rgba(56, 189, 248, 0.38)');
+    glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
   } else if (type === 'flare') {
-    glow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
-    glow.addColorStop(0.48, 'rgba(251, 146, 60, 0.44)');
+    glow.addColorStop(0, 'rgba(255, 251, 235, 0.92)');
+    glow.addColorStop(0.42, 'rgba(251, 146, 60, 0.44)');
     glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
   } else if (type === 'napalm') {
-    glow.addColorStop(0, 'rgba(249, 115, 22, 0.88)');
-    glow.addColorStop(0.52, 'rgba(185, 28, 28, 0.36)');
-    glow.addColorStop(1, 'rgba(185, 28, 28, 0)');
+    glow.addColorStop(0, 'rgba(249, 115, 22, 0.76)');
+    glow.addColorStop(0.52, 'rgba(185, 28, 28, 0.32)');
+    glow.addColorStop(1, 'rgba(153, 27, 27, 0)');
   } else if (type === 'sawtooth') {
-    glow.addColorStop(0, 'rgba(226, 232, 240, 0.8)');
-    glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.36)');
+    glow.addColorStop(0, 'rgba(226, 232, 240, 0.65)');
+    glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.3)');
     glow.addColorStop(1, 'rgba(212, 160, 72, 0)');
   } else if (type === 'glaive') {
-    glow.addColorStop(0, 'rgba(254, 240, 138, 0.88)');
-    glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.38)');
-    glow.addColorStop(1, 'rgba(212, 160, 72, 0)');
-  } else if (type === 'mine') {
-    glow.addColorStop(0, 'rgba(245, 158, 11, 0.78)');
-    glow.addColorStop(0.52, 'rgba(180, 83, 9, 0.3)');
+    glow.addColorStop(0, 'rgba(254, 240, 138, 0.76)');
+    glow.addColorStop(0.5, 'rgba(212, 160, 72, 0.32)');
     glow.addColorStop(1, 'rgba(180, 83, 9, 0)');
+  } else if (type === 'mine') {
+    glow.addColorStop(0, 'rgba(245, 158, 11, 0.62)');
+    glow.addColorStop(0.55, 'rgba(180, 83, 9, 0.24)');
+    glow.addColorStop(1, 'rgba(120, 53, 15, 0)');
   } else if (type === 'vortex') {
-    glow.addColorStop(0, 'rgba(125, 211, 252, 0.9)');
-    glow.addColorStop(0.5, 'rgba(14, 165, 233, 0.4)');
+    glow.addColorStop(0, 'rgba(125, 211, 252, 0.85)');
+    glow.addColorStop(0.5, 'rgba(14, 165, 233, 0.38)');
     glow.addColorStop(1, 'rgba(2, 132, 199, 0)');
   } else if (type === 'mortar') {
-    glow.addColorStop(0, 'rgba(253, 186, 116, 0.94)');
-    glow.addColorStop(0.5, 'rgba(234, 88, 12, 0.46)');
+    glow.addColorStop(0, 'rgba(253, 186, 116, 0.88)');
+    glow.addColorStop(0.48, 'rgba(234, 88, 12, 0.42)');
     glow.addColorStop(1, 'rgba(154, 52, 18, 0)');
   } else if (type === 'soul_lance') {
-    glow.addColorStop(0, 'rgba(255, 228, 230, 0.95)');
-    glow.addColorStop(0.48, 'rgba(244, 63, 94, 0.48)');
-    glow.addColorStop(1, 'rgba(190, 18, 60, 0)');
+    glow.addColorStop(0, 'rgba(255, 228, 230, 0.9)');
+    glow.addColorStop(0.48, 'rgba(244, 63, 94, 0.44)');
+    glow.addColorStop(1, 'rgba(159, 18, 57, 0)');
   } else if (type === 'hoarfrost' || type === 'cryo_spire' || type === 'glacial_pincer') {
-    glow.addColorStop(0, 'rgba(224, 242, 254, 0.96)');
-    glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.5)');
+    glow.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+    glow.addColorStop(0.45, 'rgba(56, 189, 248, 0.48)');
     glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
   } else if (type === 'vitriol' || type === 'caustic_bellows' || type === 'blight_wasp') {
-    glow.addColorStop(0, 'rgba(217, 249, 157, 0.94)');
-    glow.addColorStop(0.46, 'rgba(132, 204, 22, 0.48)');
+    glow.addColorStop(0, 'rgba(217, 249, 157, 0.9)');
+    glow.addColorStop(0.46, 'rgba(132, 204, 22, 0.45)');
     glow.addColorStop(1, 'rgba(22, 163, 74, 0)');
   } else if (type === 'flak') {
-    glow.addColorStop(0, 'rgba(251, 191, 36, 0.82)');
-    glow.addColorStop(0.5, 'rgba(180, 83, 9, 0.34)');
+    glow.addColorStop(0, 'rgba(251, 191, 36, 0.7)');
+    glow.addColorStop(0.52, 'rgba(180, 83, 9, 0.28)');
     glow.addColorStop(1, 'rgba(120, 53, 15, 0)');
   } else {
-    glow.addColorStop(0, 'rgba(253, 224, 71, 0.85)');
-    glow.addColorStop(0.48, 'rgba(217, 119, 6, 0.34)');
-    glow.addColorStop(1, 'rgba(217, 119, 6, 0)');
+    glow.addColorStop(0, 'rgba(253, 224, 71, 0.78)');
+    glow.addColorStop(0.5, 'rgba(217, 119, 6, 0.3)');
+    glow.addColorStop(1, 'rgba(180, 83, 9, 0)');
   }
 
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(cx, cy, cx - 1, 0, Math.PI * 2);
+  ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.save();
   ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
   if (type === 'rivet') {
-    // Machined brass armor-piercing rail-spike with copper fins & steel nosecone
-    const bodyGrad = ctx.createLinearGradient(-8.5 * s, -4 * s, 11 * s, 4 * s);
-    bodyGrad.addColorStop(0, overcharged ? '#059669' : '#B45309');
-    bodyGrad.addColorStop(0.5, overcharged ? '#6EE7B7' : '#F5B041');
-    bodyGrad.addColorStop(1, '#FFFBEB');
+    // 1. RIVET BOLT — Heavy machined brass armor-piercing rail-spike with chamfered steel warhead
+    const bodyGrad = ctx.createLinearGradient(0, -4.6 * s, 0, 4.6 * s);
+    bodyGrad.addColorStop(0, overcharged ? '#A7F3D0' : '#FEF3C7');
+    bodyGrad.addColorStop(0.32, overcharged ? '#34D399' : '#F5B041');
+    bodyGrad.addColorStop(0.7, overcharged ? '#059669' : '#B45309');
+    bodyGrad.addColorStop(1, overcharged ? '#064E3B' : '#652A08');
     ctx.fillStyle = bodyGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 1.0;
-    ctx.stroke();
 
-    // Chamfered steel warhead nose tip
+    // Recessed crimson lacquer pressure groove & turned brass collar ring
+    ctx.fillStyle = overcharged ? '#047857' : '#991B1B';
+    ctx.fillRect(-5.6 * s, -2.5 * s, 2.3 * s, 5.0 * s);
+    ctx.fillStyle = '#78350F';
+    ctx.fillRect(-7.6 * s, -3.1 * s, 1.5 * s, 6.2 * s);
+
+    // Chamfered forged-steel warhead tip (split top-lit / shaded bevel)
     ctx.fillStyle = '#F8FAFC';
     ctx.beginPath();
-    ctx.moveTo(11.5 * s, 0);
-    ctx.lineTo(4.2 * s, -2.5 * s);
-    ctx.lineTo(5.6 * s, 0);
-    ctx.lineTo(4.2 * s, 2.5 * s);
+    ctx.moveTo(13.2 * s, 0);
+    ctx.lineTo(5.0 * s, -3.2 * s);
+    ctx.lineTo(6.4 * s, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#94A3B8';
+    ctx.beginPath();
+    ctx.moveTo(13.2 * s, 0);
+    ctx.lineTo(6.4 * s, 0);
+    ctx.lineTo(5.0 * s, 3.2 * s);
     ctx.closePath();
     ctx.fill();
 
-    // Flanged rivet head seam & hot center streak
-    ctx.fillStyle = '#92400E';
-    ctx.fillRect(-6.8 * s, -3.2 * s, 1.5 * s, 6.4 * s);
-    ctx.fillStyle = '#FEF9C3';
+    // Two micro brass rivets + crisp upper gouache specular ridge
+    ctx.fillStyle = '#FFFBEB';
     ctx.beginPath();
-    ctx.ellipse(1.2 * s, -0.7 * s, 4.6 * s, 1.1 * s, 0, 0, Math.PI * 2);
+    ctx.arc(-1.8 * s, -1.3 * s, 0.75 * s, 0, Math.PI * 2);
+    ctx.arc(1.8 * s, -1.3 * s, 0.75 * s, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.9)';
+    ctx.lineWidth = 1.0 * s;
+    ctx.beginPath();
+    ctx.moveTo(-4.0 * s, -1.8 * s);
+    ctx.lineTo(5.2 * s, -2.1 * s);
+    ctx.stroke();
+
+    // Crisp 1930s dark-ink silhouette outline
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.55 * s;
+    ctx.stroke();
   } else if (type === 'flak') {
-    // Heavy cast-iron airburst artillery shell with riveted brass band & crimson nose ring
-    const shellGrad = ctx.createLinearGradient(0, -5.2 * s, 0, 5.2 * s);
-    shellGrad.addColorStop(0, overcharged ? '#34D399' : '#64748B');
-    shellGrad.addColorStop(0.45, overcharged ? '#065F46' : '#334155');
-    shellGrad.addColorStop(1, '#0F172A');
+    // 2. FLAK CANISTER — Heavy riveted cast-iron airburst shell with brass driving band & vermilion nose ring
+    const shellGrad = ctx.createLinearGradient(0, -5.8 * s, 0, 5.8 * s);
+    shellGrad.addColorStop(0, overcharged ? '#6EE7B7' : '#94A3B8');
+    shellGrad.addColorStop(0.28, overcharged ? '#10B981' : '#475569');
+    shellGrad.addColorStop(0.72, overcharged ? '#065F46' : '#1E293B');
+    shellGrad.addColorStop(1, '#090D16');
     ctx.fillStyle = shellGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
 
-    // Riveted brass driving band
-    ctx.fillStyle = '#F5B041';
-    ctx.fillRect(-3.4 * s, -4.9 * s, 3.8 * s, 9.8 * s);
-    ctx.fillStyle = '#FEF3C7';
-    ctx.fillRect(-2.6 * s, -4.4 * s, 2.2 * s, 2.2 * s);
-
-    // Warning crimson airburst tip stripe
-    ctx.fillStyle = '#EF4444';
+    // Double-grooved antique-brass driving band with specular bevel & micro-rivets
+    const bandGrad = ctx.createLinearGradient(0, -5.5 * s, 0, 5.5 * s);
+    bandGrad.addColorStop(0, '#FEF3C7');
+    bandGrad.addColorStop(0.35, '#F5B041');
+    bandGrad.addColorStop(0.78, '#B45309');
+    bandGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(-4.2 * s, -5.3 * s, 4.4 * s, 10.6 * s);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 0.8 * s;
     ctx.beginPath();
-    ctx.moveTo(6.6 * s, -3.1 * s);
-    ctx.lineTo(3.4 * s, -4.5 * s);
-    ctx.lineTo(3.4 * s, 4.5 * s);
-    ctx.lineTo(6.6 * s, 3.1 * s);
+    ctx.moveTo(-4.2 * s, -5.3 * s);
+    ctx.lineTo(-4.2 * s, 5.3 * s);
+    ctx.moveTo(0.2 * s, -5.3 * s);
+    ctx.lineTo(0.2 * s, 5.3 * s);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFBEB';
+    for (const ry of [-3.1, 0, 3.1]) {
+      ctx.beginPath();
+      ctx.arc(-2.0 * s, ry * s, 0.72 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stenciled crimson-vermilion airburst proximity stripe near ogive nose
+    const redGrad = ctx.createLinearGradient(0, -4.8 * s, 0, 4.8 * s);
+    redGrad.addColorStop(0, '#FCA5A5');
+    redGrad.addColorStop(0.35, '#EF4444');
+    redGrad.addColorStop(1, '#7F1D1D');
+    ctx.fillStyle = redGrad;
+    ctx.beginPath();
+    ctx.moveTo(7.4 * s, -3.4 * s);
+    ctx.lineTo(3.6 * s, -5.1 * s);
+    ctx.lineTo(3.6 * s, 5.1 * s);
+    ctx.lineTo(7.4 * s, 3.4 * s);
     ctx.closePath();
     ctx.fill();
 
-    // Steel rim highlight & rear glowing timed fuse
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 1.1;
-    tracePlayerShapePath(ctx, type, overcharged);
+    // Steel nose cap highlight & top specular sheen
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.moveTo(11.2 * s, 0);
+    ctx.quadraticCurveTo(9.0 * s, -2.5 * s, 7.2 * s, -3.2 * s);
+    ctx.lineTo(7.2 * s, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
+    ctx.lineWidth = 1.1 * s;
+    ctx.beginPath();
+    ctx.moveTo(-6.2 * s, -3.5 * s);
+    ctx.lineTo(5.8 * s, -3.2 * s);
     ctx.stroke();
 
-    ctx.fillStyle = '#FDE047';
+    // Bold dark-ink shell contour
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.65 * s;
+    ctx.stroke();
+
+    // Rear timed brass fuse nozzle & glowing white-gold spark bead
+    ctx.fillStyle = '#D4A048';
+    ctx.fillRect(-9.8 * s, -2.1 * s, 1.5 * s, 4.2 * s);
+    ctx.fillStyle = '#F97316';
     ctx.beginPath();
-    ctx.arc(-8.8 * s, 0, 2.3 * s, 0, Math.PI * 2);
+    ctx.arc(-10.1 * s, 0, 2.7 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(-10.0 * s, 0, 1.7 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-8.8 * s, 0, 1.1 * s, 0, Math.PI * 2);
+    ctx.arc(-9.9 * s, 0, 0.9 * s, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'flare') {
-    // Sleek finned phosphor signal-rocket with incandescent magnesium tip
-    const flareGrad = ctx.createLinearGradient(-8 * s, 0, 11 * s, 0);
-    flareGrad.addColorStop(0, '#9A3412');
-    flareGrad.addColorStop(0.45, overcharged ? '#34D399' : '#F97316');
-    flareGrad.addColorStop(0.82, '#FDE047');
+    // 3. INCENDIARY FLARE — Sleek brass-and-copper phosphor rocket with incandescent magnesium nose
+    const flareGrad = ctx.createLinearGradient(-8 * s, -4 * s, 12.8 * s, 4 * s);
+    flareGrad.addColorStop(0, '#7C2D12');
+    flareGrad.addColorStop(0.35, overcharged ? '#10B981' : '#EA580C');
+    flareGrad.addColorStop(0.68, overcharged ? '#6EE7B7' : '#FBBF24');
+    flareGrad.addColorStop(0.88, '#FEF9C3');
     flareGrad.addColorStop(1, '#FFFFFF');
     ctx.fillStyle = flareGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
 
-    // Dark bronze tail fins accent
-    ctx.fillStyle = '#7C2D12';
-    ctx.beginPath();
-    ctx.moveTo(-2.2 * s, -3.0 * s);
-    ctx.lineTo(-8.2 * s, -5.8 * s);
-    ctx.lineTo(-6.2 * s, -1.7 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-2.2 * s, 3.0 * s);
-    ctx.lineTo(-8.2 * s, 5.8 * s);
-    ctx.lineTo(-6.2 * s, 1.7 * s);
-    ctx.closePath();
-    ctx.fill();
-
-    // Blazing white-hot magnesium core
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.ellipse(4.6 * s, 0, 4.4 * s, 1.9 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (type === 'arc') {
-    // Electric cobalt-white Tesla plasma spearhead (paired with live forked lightning shaft!)
-    ctx.fillStyle = overcharged ? '#6EE7B7' : '#38BDF8';
-    tracePlayerShapePath(ctx, type, overcharged);
-    ctx.fill();
-
-    // Twin forward crackling micro-prongs
-    ctx.strokeStyle = '#E0F2FE';
-    ctx.lineWidth = 1.35;
-    ctx.beginPath();
-    ctx.moveTo(1.5 * s, -2.5 * s);
-    ctx.lineTo(6.2 * s, -5.2 * s);
-    ctx.moveTo(1.5 * s, 2.5 * s);
-    ctx.lineTo(6.2 * s, 5.2 * s);
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.ellipse(2.5 * s, 0, 5.8 * s, 1.6 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (type === 'napalm') {
-    // Pressurized crimson-glass & brass alchemical firebomb drum
-    const hw = 8.4 * s;
-    const hh = 5.4 * s;
-    ctx.fillStyle = overcharged ? '#059669' : '#991B1B';
-    tracePlayerShapePath(ctx, type, overcharged);
-    ctx.fill();
-
-    // Translucent glowing molten amber fuel chamber inside glass body
-    const fuelGrad = ctx.createLinearGradient(-4 * s, -hh, 4 * s, hh);
-    fuelGrad.addColorStop(0, '#FEF08A');
-    fuelGrad.addColorStop(0.5, '#F97316');
-    fuelGrad.addColorStop(1, '#DC2626');
-    ctx.fillStyle = fuelGrad;
-    ctx.beginPath();
-    ctx.roundRect(-4.6 * s, -hh + 1.4 * s, 9.2 * s, (hh - 1.4 * s) * 2, 1.8 * s);
-    ctx.fill();
-
-    // Bolted antique brass end-caps
-    ctx.fillStyle = '#D4A048';
-    ctx.fillRect(-hw + 0.6 * s, -hh, 2.8 * s, hh * 2);
-    ctx.fillRect(hw - 3.4 * s, -hh, 2.8 * s, hh * 2);
-    ctx.fillStyle = '#78350F';
-    ctx.fillRect(-hw + 3.2 * s, -hh, 0.9 * s, hh * 2);
-    ctx.fillRect(hw - 4.1 * s, -hh, 0.9 * s, hh * 2);
-
-    // Glass specular highlight streak
-    ctx.fillStyle = 'rgba(255, 251, 235, 0.78)';
-    ctx.fillRect(-3.6 * s, -hh + 1.8 * s, 7.2 * s, 1.3 * s);
-
-    // Ignited sputtering wick flame at nose
-    ctx.fillStyle = '#F97316';
-    ctx.beginPath();
-    ctx.arc(hw + 1.8 * s, 0, 2.9 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FEF9C3';
-    ctx.beginPath();
-    ctx.arc(hw + 1.6 * s, 0, 1.5 * s, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (type === 'glaive') {
-    // 3-blade curved antique-brass & ivory aerodynamic boomerang rotor
-    const glaiveGrad = ctx.createRadialGradient(0, 0, 2 * s, 0, 0, 11.2 * s);
-    glaiveGrad.addColorStop(0, '#78350F');
-    glaiveGrad.addColorStop(0.45, overcharged ? '#34D399' : '#D4A048');
-    glaiveGrad.addColorStop(0.85, '#FEF3C7');
-    glaiveGrad.addColorStop(1, '#FFFFFF');
-    ctx.fillStyle = glaiveGrad;
-    tracePlayerShapePath(ctx, type, overcharged);
-    ctx.fill();
-    ctx.strokeStyle = '#FFFBEB';
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    // Central clockwork gyroscope brass ring + ruby-gold bearing
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.6 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#F5B041';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(0, 0, 1.6 * s, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (type === 'mine') {
-    // Iconic spiked brass naval aerial sky-mine (6 conical Hertz-horn spikes)
-    const r = 7.6 * s;
-    for (let k = 0; k < 6; k += 1) {
-      const a = (k / 6) * Math.PI * 2;
-      const perp = a + Math.PI / 2;
-      ctx.fillStyle = '#D4A048';
+    // Swept tarnished-copper stabilizer tail fins with highlight edge
+    const finGrad = ctx.createLinearGradient(-9.5 * s, -6.5 * s, -2 * s, 0);
+    finGrad.addColorStop(0, '#431407');
+    finGrad.addColorStop(0.55, '#9A3412');
+    finGrad.addColorStop(1, '#D4A048');
+    ctx.fillStyle = finGrad;
+    for (const sgn of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(
-        Math.cos(a) * (r - 0.8 * s) + Math.cos(perp) * 2.1 * s,
-        Math.sin(a) * (r - 0.8 * s) + Math.sin(perp) * 2.1 * s
-      );
-      ctx.lineTo(Math.cos(a) * (r + 4.2 * s), Math.sin(a) * (r + 4.2 * s));
-      ctx.lineTo(
-        Math.cos(a) * (r - 0.8 * s) - Math.cos(perp) * 2.1 * s,
-        Math.sin(a) * (r - 0.8 * s) - Math.sin(perp) * 2.1 * s
-      );
+      ctx.moveTo(-1.4 * s, sgn * 3.1 * s);
+      ctx.lineTo(-9.3 * s, sgn * 6.5 * s);
+      ctx.lineTo(-6.5 * s, sgn * 1.9 * s);
       ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#FEF3C7';
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * (r + 3.8 * s), Math.sin(a) * (r + 3.8 * s), 0.9 * s, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Riveted slate-iron casing
-    const mineGrad = ctx.createRadialGradient(-2.2 * s, -2.2 * s, 1, 0, 0, r);
-    mineGrad.addColorStop(0, overcharged ? '#34D399' : '#64748B');
-    mineGrad.addColorStop(0.6, overcharged ? '#065F46' : '#334155');
-    mineGrad.addColorStop(1, '#0F172A');
+    // Brass phosphor collar with twin glowing vent ports
+    ctx.fillStyle = '#D4A048';
+    ctx.fillRect(-1.8 * s, -3.2 * s, 2.8 * s, 6.4 * s);
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(-0.4 * s, -1.4 * s, 0.75 * s, 0, Math.PI * 2);
+    ctx.arc(-0.4 * s, 1.4 * s, 0.75 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bold dark-ink outline
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.45 * s;
+    ctx.stroke();
+
+    // Exposed blinding white-hot magnesium head
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.ellipse(5.8 * s, 0, 5.2 * s, 2.4 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(6.5 * s, 0, 3.8 * s, 1.45 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'arc') {
+    // 4. ARC SPARK — Ionized Tesla plasma spearhead with copper-brass electrode collar
+    const arcGrad = ctx.createLinearGradient(-6 * s, 0, 12.2 * s, 0);
+    arcGrad.addColorStop(0, overcharged ? '#059669' : '#0284C7');
+    arcGrad.addColorStop(0.55, overcharged ? '#6EE7B7' : '#38BDF8');
+    arcGrad.addColorStop(1, '#F0F9FF');
+    ctx.fillStyle = arcGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+    ctx.strokeStyle = overcharged ? '#064E3B' : '#0C4A6E';
+    ctx.lineWidth = 1.2 * s;
+    ctx.stroke();
+
+    // Twin forward ionized plasma fork prongs
+    ctx.strokeStyle = overcharged ? '#A7F3D0' : '#BAE6FD';
+    ctx.lineWidth = 1.45 * s;
+    ctx.beginPath();
+    ctx.moveTo(2.0 * s, -2.8 * s);
+    ctx.lineTo(7.4 * s, -5.8 * s);
+    ctx.moveTo(2.0 * s, 2.8 * s);
+    ctx.lineTo(7.4 * s, 5.8 * s);
+    ctx.stroke();
+
+    // Blazing white plasma filament core
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(3.2 * s, 0, 6.2 * s, 1.75 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'napalm') {
+    // 5. NAPALM CANISTER — Pressurized glass-and-brass alchemical fuel drum with sloshing molten jelly
+    const hw = 9.2 * s;
+    const hh = 5.9 * s;
+    const drumGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+    drumGrad.addColorStop(0, overcharged ? '#10B981' : '#DC2626');
+    drumGrad.addColorStop(0.5, overcharged ? '#065F46' : '#7F1D1D');
+    drumGrad.addColorStop(1, '#2D0A0A');
+    ctx.fillStyle = drumGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+
+    // Translucent glass fuel chamber filled with glowing molten amber napalm
+    const fuelGrad = ctx.createLinearGradient(-4 * s, -hh + 1.2 * s, 4 * s, hh - 1.2 * s);
+    fuelGrad.addColorStop(0, '#FEF08A');
+    fuelGrad.addColorStop(0.42, '#FB923C');
+    fuelGrad.addColorStop(0.82, '#EA580C');
+    fuelGrad.addColorStop(1, '#991B1B');
+    ctx.fillStyle = fuelGrad;
+    ctx.beginPath();
+    ctx.roundRect(-5.0 * s, -hh + 1.3 * s, 10.0 * s, (hh - 1.3 * s) * 2, 2.0 * s);
+    ctx.fill();
+
+    // Internal sloshing bubble & crisp curved glass reflection
+    ctx.fillStyle = 'rgba(255, 251, 235, 0.85)';
+    ctx.beginPath();
+    ctx.roundRect(-4.1 * s, -hh + 1.9 * s, 8.2 * s, 1.5 * s, 0.8 * s);
+    ctx.fill();
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(1.8 * s, 0.8 * s, 1.15 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Heavy riveted antique-brass end-caps + central iron cage strap
+    const capGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+    capGrad.addColorStop(0, '#FEF3C7');
+    capGrad.addColorStop(0.35, '#D4A048');
+    capGrad.addColorStop(0.8, '#92400E');
+    capGrad.addColorStop(1, '#451A03');
+    ctx.fillStyle = capGrad;
+    ctx.fillRect(-hw + 0.5 * s, -hh, 3.1 * s, hh * 2);
+    ctx.fillRect(hw - 3.6 * s, -hh, 3.1 * s, hh * 2);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-0.85 * s, -hh, 1.7 * s, hh * 2);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 0.85 * s;
+    ctx.beginPath();
+    ctx.moveTo(-hw + 3.6 * s, -hh);
+    ctx.lineTo(-hw + 3.6 * s, hh);
+    ctx.moveTo(hw - 3.6 * s, -hh);
+    ctx.lineTo(hw - 3.6 * s, hh);
+    ctx.stroke();
+
+    // End-cap brass rivets
+    ctx.fillStyle = '#FFFBEB';
+    for (const rx of [-hw + 2.0, hw - 2.0]) {
+      ctx.beginPath();
+      ctx.arc(rx * s, -3.2 * s, 0.65 * s, 0, Math.PI * 2);
+      ctx.arc(rx * s, 3.2 * s, 0.65 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Bold dark-ink drum silhouette
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.6 * s;
+    ctx.stroke();
+
+    // Roaring ignited oil-wick flame at nose nozzle
+    ctx.fillStyle = '#EA580C';
+    ctx.beginPath();
+    ctx.moveTo(hw - 0.2 * s, -2.5 * s);
+    ctx.quadraticCurveTo(hw + 4.8 * s, -2.2 * s, hw + 5.6 * s, 0);
+    ctx.quadraticCurveTo(hw + 4.8 * s, 2.2 * s, hw - 0.2 * s, 2.5 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.ellipse(hw + 2.0 * s, 0, 2.4 * s, 1.4 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(hw + 1.5 * s, 0, 0.9 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'glaive') {
+    // 6. GYRO-GLAIVE — 3-blade swept scimitar brass-and-ivory aerofoil boomerang rotor
+    const glaiveGrad = ctx.createRadialGradient(-2 * s, -2 * s, 2 * s, 0, 0, 12.6 * s);
+    glaiveGrad.addColorStop(0, '#78350F');
+    glaiveGrad.addColorStop(0.38, overcharged ? '#10B981' : '#D4A048');
+    glaiveGrad.addColorStop(0.75, overcharged ? '#A7F3D0' : '#FDE68A');
+    glaiveGrad.addColorStop(1, '#FFFBEB');
+    ctx.fillStyle = glaiveGrad;
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.fill();
+
+    // Incised crimson aviation trim + honed silver leading edge along each blade
+    const r = 12.6 * s;
+    for (let k = 0; k < 3; k += 1) {
+      const a0 = (k / 3) * Math.PI * 2;
+      const aTip = a0 + 0.34;
+      // Razor ivory-silver cutting edge
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.45 * s;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * (r * 0.36), Math.sin(a0) * (r * 0.36));
+      ctx.quadraticCurveTo(
+        Math.cos(a0 + 0.05) * (r * 0.96),
+        Math.sin(a0 + 0.05) * (r * 0.96),
+        Math.cos(aTip) * (r * 0.96),
+        Math.sin(aTip) * (r * 0.96)
+      );
+      ctx.stroke();
+
+      // Crimson lacquer racing stripe along inner blade spine
+      ctx.strokeStyle = overcharged ? '#047857' : '#B91C1C';
+      ctx.lineWidth = 1.15 * s;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0 + 0.28) * (r * 0.42), Math.sin(a0 + 0.28) * (r * 0.42));
+      ctx.lineTo(Math.cos(aTip + 0.02) * (r * 0.78), Math.sin(aTip + 0.02) * (r * 0.78));
+      ctx.stroke();
+    }
+
+    // Crisp dark-ink rotor contour
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.5 * s;
+    ctx.stroke();
+
+    // Recessed slate-steel horological gyro hub with brass bezel & ruby-gold pivot
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.2 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#F5B041';
+    ctx.lineWidth = 1.55 * s;
+    ctx.stroke();
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 0.75 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.9 * s, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = overcharged ? '#6EE7B7' : '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'mine') {
+    // 7. CLOCKWORK SKY-MINE — Iconic riveted naval iron sphere with 6 brass Hertz-horn spikes
+    const r = 8.2 * s;
+    for (let k = 0; k < 6; k += 1) {
+      const a = (k / 6) * Math.PI * 2;
+      const perp = a + Math.PI / 2;
+      const tipX = Math.cos(a) * (r + 4.8 * s);
+      const tipY = Math.sin(a) * (r + 4.8 * s);
+      const b1x = Math.cos(a) * (r - 1.0 * s) + Math.cos(perp) * 2.4 * s;
+      const b1y = Math.sin(a) * (r - 1.0 * s) + Math.sin(perp) * 2.4 * s;
+      const b2x = Math.cos(a) * (r - 1.0 * s) - Math.cos(perp) * 2.4 * s;
+      const b2y = Math.sin(a) * (r - 1.0 * s) - Math.sin(perp) * 2.4 * s;
+
+      // Brass contact horn with ink outline & lead-ivory detonator cap
+      ctx.fillStyle = '#D4A048';
+      ctx.beginPath();
+      ctx.moveTo(b1x, b1y);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(b2x, b2y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = INK_OUTLINE;
+      ctx.lineWidth = 1.2 * s;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF3C7';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (r + 4.1 * s), Math.sin(a) * (r + 4.1 * s), 1.1 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Directional gouache-shaded cast-iron naval sphere
+    const mineGrad = ctx.createRadialGradient(-2.8 * s, -2.8 * s, 1.0 * s, 0, 0, r);
+    mineGrad.addColorStop(0, overcharged ? '#6EE7B7' : '#94A3B8');
+    mineGrad.addColorStop(0.45, overcharged ? '#059669' : '#475569');
+    mineGrad.addColorStop(0.82, overcharged ? '#064E3B' : '#1E293B');
+    mineGrad.addColorStop(1, '#090D16');
     ctx.fillStyle = mineGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
+
+    // Equatorial brass weld seam + 4 hull rivets
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.65 * s;
+    ctx.beginPath();
+    ctx.moveTo(-r + 1.2 * s, 0);
+    ctx.lineTo(r - 1.2 * s, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#FEF3C7';
+    for (const [rx, ry] of [
+      [-4.8, -2.5],
+      [4.8, -2.5],
+      [-4.8, 2.5],
+      [4.8, 2.5],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(rx * s, ry * s, 0.72 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer riveted brass collar + dark ink silhouette
     ctx.strokeStyle = '#F5B041';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.3 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, r - 0.9 * s, 0, Math.PI * 2);
+    ctx.stroke();
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.65 * s;
     ctx.stroke();
 
-    // Equatorial riveted brass seam
-    ctx.strokeStyle = 'rgba(245, 176, 65, 0.72)';
-    ctx.lineWidth = 1.1;
+    // Recessed armored detonator porthole housing (live pulsing lamp painted in renderer)
+    ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.moveTo(-r + 1.5 * s, 0);
-    ctx.lineTo(r - 1.5 * s, 0);
-    ctx.stroke();
-
-    // Recessed detonator lamp housing (live color pulse painted in renderer!)
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.2 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3.8 * s, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#D4A048';
+    ctx.lineWidth = 1.15 * s;
+    ctx.stroke();
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.0 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.2 * s, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'vortex') {
-    // Twin-ring copper gyroscopic Tesla singularity orb
-    const r = 8.2 * s;
-    const coreGrad = ctx.createRadialGradient(0, 0, 1.2 * s, 0, 0, r * 0.78);
+    // 8. MAGNETO-SNARE — 3D-layered copper-brass Faraday gimbal orb around azure singularity core
+    const r = 9.0 * s;
+
+    // Back half of Faraday gimbal ring 1 (behind the core for true 3D depth)
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 3.2 * s;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.1, r * 0.46, 0.62, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#B45309';
+    ctx.lineWidth = 1.8 * s;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.1, r * 0.46, 0.62, Math.PI, Math.PI * 2);
+    ctx.stroke();
+
+    // Deep sapphire electromagnetic singularity sphere
+    const coreGrad = ctx.createRadialGradient(-1.6 * s, -1.6 * s, 1.0 * s, 0, 0, r * 0.78);
     coreGrad.addColorStop(0, '#FFFFFF');
-    coreGrad.addColorStop(0.35, overcharged ? '#6EE7B7' : '#38BDF8');
-    coreGrad.addColorStop(0.75, '#0C4A6E');
+    coreGrad.addColorStop(0.32, overcharged ? '#6EE7B7' : '#7DD3FC');
+    coreGrad.addColorStop(0.68, overcharged ? '#059669' : '#0284C7');
     coreGrad.addColorStop(1, '#082F49');
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
     ctx.fill();
-
-    // Twin orthogonal gleaming copper-brass gimbal coil rings
-    ctx.strokeStyle = '#F5B041';
-    ctx.lineWidth = 1.75;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.04, r * 0.44, 0.62, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#FDE68A';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r * 1.04, r * 0.44, -0.62, 0, Math.PI * 2);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.35 * s;
     ctx.stroke();
 
-    // Electric plasma pole nodes
-    ctx.fillStyle = '#E0F2FE';
+    // Front gleaming copper-brass orthogonal Faraday gimbal rings with ink separation
+    for (const [rot, col, arcStart, arcEnd] of [
+      [0.62, '#F5B041', 0, Math.PI],
+      [-0.62, '#FDE68A', 0, Math.PI * 2],
+    ] as const) {
+      ctx.strokeStyle = INK_OUTLINE;
+      ctx.lineWidth = 3.1 * s;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.1, r * 0.46, rot, arcStart, arcEnd);
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.75 * s;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.1, r * 0.46, rot, arcStart, arcEnd);
+      ctx.stroke();
+    }
+
+    // 4 brass coil pole studs + luminous plasma heart
+    ctx.fillStyle = '#FFFBEB';
+    for (const a of [0.62, 0.62 + Math.PI, -0.62, -0.62 + Math.PI]) {
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r * 1.08, Math.sin(a) * r * 1.08, 1.15 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#F0F9FF';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.5 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.7 * s, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'mortar') {
-    // Craggy volcanic basalt & iron crucible shell split with glowing magma fissures
-    const stoneGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1, 0, 0, 9 * s);
-    stoneGrad.addColorStop(0, overcharged ? '#047857' : '#57534E');
-    stoneGrad.addColorStop(0.65, overcharged ? '#064E3B' : '#292524');
+    // 9. MAGMA MORTAR — Craggy volcanic basalt & iron crucible split wide by incandescent lava veins
+    const stoneGrad = ctx.createRadialGradient(-2.8 * s, -2.8 * s, 1.2 * s, 0, 0, 10 * s);
+    stoneGrad.addColorStop(0, overcharged ? '#059669' : '#78716C');
+    stoneGrad.addColorStop(0.5, overcharged ? '#065F46' : '#3B3430');
+    stoneGrad.addColorStop(0.85, '#1C1917');
     stoneGrad.addColorStop(1, '#0C0A09');
     ctx.fillStyle = stoneGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = overcharged ? '#6EE7B7' : '#F97316';
-    ctx.lineWidth = 1.45;
-    ctx.stroke();
 
-    // Branching molten magma fissures radiating from core
-    ctx.strokeStyle = '#FB923C';
-    ctx.lineWidth = 1.9;
-    ctx.lineCap = 'round';
+    // Deep crimson magma fissure underglow + bright molten orange-gold cracks
+    ctx.strokeStyle = overcharged ? '#10B981' : '#DC2626';
+    ctx.lineWidth = 3.1 * s;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(5.6 * s, -4.4 * s);
+    ctx.lineTo(6.2 * s, -4.8 * s);
     ctx.moveTo(0, 0);
-    ctx.lineTo(-6.2 * s, -2.6 * s);
+    ctx.lineTo(-6.8 * s, -2.8 * s);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-2.0 * s, 7.2 * s);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(6.6 * s, 3.8 * s);
+    ctx.stroke();
+
+    ctx.strokeStyle = overcharged ? '#A7F3D0' : '#FBBF24';
+    ctx.lineWidth = 1.45 * s;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(5.8 * s, -4.4 * s);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-6.2 * s, -2.5 * s);
     ctx.moveTo(0, 0);
     ctx.lineTo(-1.8 * s, 6.6 * s);
     ctx.moveTo(0, 0);
-    ctx.lineTo(6.2 * s, 3.4 * s);
+    ctx.lineTo(6.1 * s, 3.4 * s);
     ctx.stroke();
 
-    // White-hot molten crucible heart
+    // Outer scorching rim glow + bold dark-ink craggy basalt contour
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = overcharged ? '#34D399' : '#F97316';
+    ctx.lineWidth = 1.65 * s;
+    ctx.stroke();
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.3 * s;
+    ctx.stroke();
+
+    // White-hot molten furnace heart
     ctx.fillStyle = '#F97316';
     ctx.beginPath();
-    ctx.arc(0, 0, 3.8 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 4.3 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#FEF9C3';
+    ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
-    ctx.arc(0, 0, 2.0 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 2.7 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.35 * s, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'soul_lance') {
-    // Faceted crimson-ivory spectral crystal javelin with bone barbs
-    const lanceGrad = ctx.createLinearGradient(-11 * s, 0, 13.8 * s, 0);
-    lanceGrad.addColorStop(0, '#881337');
-    lanceGrad.addColorStop(0.45, overcharged ? '#10B981' : '#F43F5E');
-    lanceGrad.addColorStop(0.85, '#FDA4AF');
+    // 10. SOUL-SHARD LANCE — Faceted gothic crimson-ivory crystal javelin with brass reliquary hilt
+    const lanceGrad = ctx.createLinearGradient(-11.8 * s, -5 * s, 14.8 * s, 5 * s);
+    lanceGrad.addColorStop(0, '#4C0519');
+    lanceGrad.addColorStop(0.35, overcharged ? '#059669' : '#BE123C');
+    lanceGrad.addColorStop(0.7, overcharged ? '#6EE7B7' : '#FB7185');
+    lanceGrad.addColorStop(0.92, '#FFE4E6');
     lanceGrad.addColorStop(1, '#FFFFFF');
     ctx.fillStyle = lanceGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#FFE4E6';
-    ctx.lineWidth = 1.15;
-    ctx.stroke();
 
-    // Faceted upper/lower crystalline bevel & luminous white-rose spine
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    // Cathedral crystal dual-facet bevel (bright alabaster top / deep garnet underside)
+    ctx.fillStyle = 'rgba(255, 241, 242, 0.9)';
     ctx.beginPath();
-    ctx.moveTo(13.2 * s, 0);
-    ctx.lineTo(1.5 * s, -1.4 * s);
-    ctx.lineTo(-9.2 * s, 0);
-    ctx.lineTo(1.5 * s, 1.4 * s);
+    ctx.moveTo(14.6 * s, 0);
+    ctx.lineTo(2.6 * s, -3.2 * s);
+    ctx.lineTo(-4.0 * s, -6.1 * s);
+    ctx.lineTo(-2.2 * s, 0);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(136, 19, 55, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(14.6 * s, 0);
+    ctx.lineTo(-2.2 * s, 0);
+    ctx.lineTo(-4.0 * s, 6.1 * s);
+    ctx.lineTo(2.6 * s, 3.2 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Razor white-rose crystal core vein
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(13.8 * s, 0);
+    ctx.lineTo(2.0 * s, -1.35 * s);
+    ctx.lineTo(-9.6 * s, 0);
+    ctx.lineTo(2.0 * s, 1.35 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tarnished antique-brass reliquary collar binding the twin bone-barbs
+    ctx.fillStyle = '#D4A048';
+    ctx.fillRect(-3.6 * s, -3.0 * s, 2.2 * s, 6.0 * s);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 0.8 * s;
+    ctx.strokeRect(-3.6 * s, -3.0 * s, 2.2 * s, 6.0 * s);
+
+    // Bold dark-ink outer crystal contour
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.45 * s;
+    ctx.stroke();
   } else if (type === 'hoarfrost') {
     // Faceted glacial cyan-white spearhead with riveted silver-brass stabilizer collar
     const iceGrad = ctx.createLinearGradient(-10 * s, -4 * s, 13.2 * s, 3 * s);
@@ -2310,13 +2604,21 @@ function bakePlayerStamp(
     ctx.lineWidth = 1.0;
     ctx.stroke();
   } else if (type === 'beam') {
-    // Carbon-arc focal prism
-    ctx.fillStyle = overcharged ? '#6EE7B7' : '#FEF08A';
+    // 11. CARBON-ARC SEARCHLIGHT — Brass-framed Fresnel optical carbon-arc prism
+    const beamGrad = ctx.createLinearGradient(-12 * s, 0, 12 * s, 0);
+    beamGrad.addColorStop(0, '#D4A048');
+    beamGrad.addColorStop(0.5, overcharged ? '#6EE7B7' : '#FEF08A');
+    beamGrad.addColorStop(1, '#FFFFFF');
+    ctx.fillStyle = beamGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 1.0;
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.4 * s;
     ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6.2 * s, 1.8 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
   } else if (type === 'orbital') {
     // Clockwork brass escort flywheel gear with hollow center ring
     const gearGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1 * s, 0, 0, 9.2 * s);
@@ -2339,68 +2641,104 @@ function bakePlayerStamp(
     ctx.arc(0, 0, 1.3 * s, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'siren') {
-    // Whistling brass dive-bomb with crimson nose band
-    const sGrad = ctx.createLinearGradient(-9 * s, 0, 10.5 * s, 0);
-    sGrad.addColorStop(0, '#7C2D12');
-    sGrad.addColorStop(0.5, overcharged ? '#10B981' : '#EA580C');
-    sGrad.addColorStop(0.88, '#FDE047');
-    sGrad.addColorStop(1, '#FFFBEB');
+    // 12. DIVE-SIREN SHELL — Whistling brass Stuka dive-bomb with crimson warhead band & armor-piercing nose
+    const sGrad = ctx.createLinearGradient(0, -5.2 * s, 0, 5.2 * s);
+    sGrad.addColorStop(0, '#FEF3C7');
+    sGrad.addColorStop(0.35, overcharged ? '#34D399' : '#D4A048');
+    sGrad.addColorStop(0.75, overcharged ? '#065F46' : '#92400E');
+    sGrad.addColorStop(1, '#431407');
     ctx.fillStyle = sGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#431407';
-    ctx.lineWidth = 1.0;
+
+    // Crimson warning band & forged steel nose cone
+    ctx.fillStyle = overcharged ? '#10B981' : '#DC2626';
+    ctx.fillRect(0.5 * s, -4.4 * s, 3.8 * s, 8.8 * s);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(11.4 * s, 0);
+    ctx.lineTo(5.8 * s, -3.1 * s);
+    ctx.lineTo(5.8 * s, 3.1 * s);
+    ctx.closePath();
+    ctx.fill();
+
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.5 * s;
     ctx.stroke();
   } else if (type === 'chaff') {
-    // Gleaming brass-emerald propwash crescent wave
-    ctx.fillStyle = overcharged ? '#6EE7B7' : '#A7F3D0';
+    // 13. PROPWASH CHAFF WAVE — Sculpted emerald-ivory aerodynamic vane with antique-brass foil trim
+    const chGrad = ctx.createLinearGradient(-5 * s, 0, 11.2 * s, 0);
+    chGrad.addColorStop(0, '#047857');
+    chGrad.addColorStop(0.5, overcharged ? '#6EE7B7' : '#A7F3D0');
+    chGrad.addColorStop(1, '#FFFBEB');
+    ctx.fillStyle = chGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
     ctx.strokeStyle = '#D4A048';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.45 * s;
     ctx.stroke();
   } else {
-    // Sawtooth Disc: machined steel 10-tooth ripper buzzsaw with cooling slots & brass arbor
-    const discGrad = ctx.createRadialGradient(-2 * s, -2 * s, 1.5 * s, 0, 0, 10.6 * s);
-    discGrad.addColorStop(0, '#94A3B8');
-    discGrad.addColorStop(0.55, overcharged ? '#6EE7B7' : '#E2E8F0');
-    discGrad.addColorStop(0.88, '#F8FAFC');
-    discGrad.addColorStop(1, '#CBD5E1');
+    // 14. SAWTOOTH DISC — High-RPM machined steel ripper buzzsaw with dark-ink teeth & bolted brass arbor
+    const discGrad = ctx.createRadialGradient(-2.8 * s, -2.8 * s, 1.5 * s, 0, 0, 11.6 * s);
+    discGrad.addColorStop(0, '#F8FAFC');
+    discGrad.addColorStop(0.42, overcharged ? '#6EE7B7' : '#CBD5E1');
+    discGrad.addColorStop(0.76, overcharged ? '#059669' : '#64748B');
+    discGrad.addColorStop(1, '#E2E8F0');
     ctx.fillStyle = discGrad;
     tracePlayerShapePath(ctx, type, overcharged);
     ctx.fill();
-    ctx.strokeStyle = '#64748B';
-    ctx.lineWidth = 0.9;
+
+    // Brushed steel specular bevel ring
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.0 * s;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.1 * s, -Math.PI * 0.85, Math.PI * 0.15);
     ctx.stroke();
 
-    // 3 dark machined cooling cutout holes around arbor
-    ctx.fillStyle = '#1E293B';
+    // Bold dark-ink outer sawtooth silhouette
+    tracePlayerShapePath(ctx, type, overcharged);
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.45 * s;
+    ctx.stroke();
+
+    // 3 machined cooling holes with crisp metallic bevels
     for (let k = 0; k < 3; k += 1) {
       const a = (k / 3) * Math.PI * 2;
+      const hx = Math.cos(a) * 5.0 * s;
+      const hy = Math.sin(a) * 5.0 * s;
+      ctx.fillStyle = '#0F172A';
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 4.8 * s, Math.sin(a) * 4.8 * s, 1.25 * s, 0, Math.PI * 2);
+      ctx.arc(hx, hy, 1.45 * s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#F8FAFC';
+      ctx.lineWidth = 0.65 * s;
+      ctx.stroke();
     }
 
-    // Antique brass riveted center hub
-    ctx.fillStyle = '#D4A048';
+    // Heavy bolted antique-brass arbor hub with 4 micro-rivets
+    const arborGrad = ctx.createRadialGradient(-0.9 * s, -0.9 * s, 0.4 * s, 0, 0, 3.6 * s);
+    arborGrad.addColorStop(0, '#FEF3C7');
+    arborGrad.addColorStop(0.55, '#D4A048');
+    arborGrad.addColorStop(1, '#78350F');
+    ctx.fillStyle = arborGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, 3.1 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3.5 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#FEF3C7';
-    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = INK_OUTLINE;
+    ctx.lineWidth = 1.05 * s;
     ctx.stroke();
-    ctx.fillStyle = '#1E293B';
+    ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.arc(0, 0, 1.1 * s, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1.25 * s, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Optional subtle shape-hugging friendly green outline (preserves silhouette & hue identity)
   if (outlined) {
     tracePlayerShapePath(ctx, type, overcharged);
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.68)';
-    ctx.lineWidth = 1.45;
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.76)';
+    ctx.lineWidth = 1.6 * s;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }

@@ -525,7 +525,17 @@ export interface ArcBolt {
   seed: number;
 }
 
-export type BlastRingShape = 'circle' | 'hex' | 'acid' | 'clap';
+export type BlastRingShape =
+  | 'circle'
+  | 'hex'
+  | 'acid'
+  | 'clap'
+  | 'flak'
+  | 'napalm'
+  | 'mine'
+  | 'vortex'
+  | 'magma'
+  | 'siren';
 
 export interface BlastRing {
   active: boolean;
