@@ -391,20 +391,42 @@ export function renderPlayerBullets(
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // 4 rotating billowing acid vapor lobes
+      // Layered billowing acid vapor lobes + internal effervescent bubbles + pressurized vent shimmer
       if (fullDetail) {
         for (let k = 0; k < 4; k += 1) {
           const a = swirl + k * (Math.PI * 0.5);
           const ox = Math.cos(a) * r * 0.34;
           const oy = Math.sin(a) * r * 0.34;
-          const lr = r * (0.46 + 0.08 * Math.sin(swirl * 1.7 + k));
-          ctx.fillStyle =
-            k % 2 === 0
-              ? `rgba(163, 230, 53, ${(0.24 * env).toFixed(2)})`
-              : `rgba(74, 222, 128, ${(0.2 * env).toFixed(2)})`;
+          const lr = r * (0.48 + 0.08 * Math.sin(swirl * 1.7 + k));
+          const lobeGrad = ctx.createRadialGradient(ox, oy, lr * 0.08, ox, oy, lr);
+          if (k % 2 === 0) {
+            lobeGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.3 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0.55, `rgba(163, 230, 53, ${(0.18 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+          } else {
+            lobeGrad.addColorStop(0, `rgba(163, 230, 53, ${(0.26 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0.55, `rgba(74, 222, 128, ${(0.14 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
+          }
+          ctx.fillStyle = lobeGrad;
           ctx.beginPath();
           ctx.arc(ox, oy, lr, 0, Math.PI * 2);
           ctx.fill();
+        }
+        // Rising internal acid bubbles inside the expanding plume
+        for (let bi = 0; bi < 4; bi += 1) {
+          const bCycle = (world.totalTime * 1.7 + b.vfxSeed * 0.31 + bi * 0.25) % 1;
+          const ba = b.vfxSeed + bi * 1.57 + bCycle * 1.2;
+          const bDist = r * (0.2 + bCycle * 0.58);
+          const bx = Math.cos(ba) * bDist;
+          const by = Math.sin(ba) * bDist - bCycle * 6;
+          const br = (2.0 + (bi % 2) * 1.0) * (0.75 + (1 - bCycle) * 0.35);
+          const bAlpha = (1 - bCycle * 0.85) * 0.72 * env;
+          ctx.strokeStyle = `rgba(236, 252, 203, ${bAlpha.toFixed(2)})`;
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.stroke();
         }
         // Subtle dashed caustic boundary shimmer
         ctx.strokeStyle = `rgba(190, 242, 100, ${(0.42 * env).toFixed(2)})`;
@@ -424,9 +446,20 @@ export function renderPlayerBullets(
         ctx.stroke();
       }
 
-      // Central pressurized brass vapor-nozzle stamp
+      // Central pressurized brass vapor-nozzle stamp + twin vent jets
       ctx.globalAlpha *= Math.max(0.45, 1 - lifeFrac * 0.55);
       ctx.rotate(swirl * 0.8);
+      if (fullDetail) {
+        const jetFlicker = 0.75 + 0.25 * Math.sin(world.totalTime * 34 + b.vfxSeed);
+        ctx.strokeStyle = `rgba(217, 249, 157, ${(0.55 * env * jetFlicker).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-half * 0.5, 0);
+        ctx.lineTo(-half * 0.5 - 7 * jetFlicker, 0);
+        ctx.moveTo(half * 0.5, 0);
+        ctx.lineTo(half * 0.5 + 7 * jetFlicker, 0);
+        ctx.stroke();
+      }
       ctx.drawImage(stamp, -half, -half);
       ctx.restore();
 
@@ -569,50 +602,122 @@ export function renderPlayerBullets(
         ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
         ctx.stroke();
       } else if (b.projectileType === 'hoarfrost') {
-        // Crisp glacial cyan-white refraction contrail
+        // Crisp glacial cyan-white prismatic refraction contrail with frost-chevron glints
+        const nx = -sin;
+        const ny = cos;
         ctx.strokeStyle = isOvercharged
           ? 'rgba(110, 231, 183, 0.56)'
-          : 'rgba(103, 232, 249, 0.62)';
-        ctx.lineWidth = 2.8;
+          : 'rgba(103, 232, 249, 0.64)';
+        ctx.lineWidth = 3.0;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
-        ctx.lineTo(b.x - cos * 28, b.y - sin * 28);
+        ctx.moveTo(b.x - cos * 5, b.y - sin * 5);
+        ctx.lineTo(b.x - cos * 30, b.y - sin * 30);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(240, 249, 255, 0.86)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
-        ctx.lineTo(b.x - cos * 18, b.y - sin * 18);
-        ctx.stroke();
-      } else if (b.projectileType === 'glacial_pincer') {
-        // Curved frost-ribbon sweep wake trailing each crescent blade
-        ctx.strokeStyle = isOvercharged
-          ? 'rgba(110, 231, 183, 0.58)'
-          : 'rgba(125, 211, 252, 0.68)';
-        ctx.lineWidth = 4.2;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(b.x - cos * 4, b.y - sin * 4);
-        ctx.lineTo(b.x - cos * 24, b.y - sin * 24);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(236, 254, 255, 0.86)';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.9)';
+        ctx.lineWidth = 1.15;
         ctx.beginPath();
         ctx.moveTo(b.x - cos * 3, b.y - sin * 3);
+        ctx.lineTo(b.x - cos * 20, b.y - sin * 20);
+        // Two swept crystalline chevron refractions along the wake
+        ctx.moveTo(b.x - cos * 11 + nx * 4.2, b.y - sin * 11 + ny * 4.2);
+        ctx.lineTo(b.x - cos * 7, b.y - sin * 7);
+        ctx.lineTo(b.x - cos * 11 - nx * 4.2, b.y - sin * 11 - ny * 4.2);
+        ctx.moveTo(b.x - cos * 20 + nx * 3.0, b.y - sin * 20 + ny * 3.0);
         ctx.lineTo(b.x - cos * 16, b.y - sin * 16);
+        ctx.lineTo(b.x - cos * 20 - nx * 3.0, b.y - sin * 20 - ny * 3.0);
         ctx.stroke();
+      } else if (b.projectileType === 'glacial_pincer') {
+        // True parametric curved frost-ribbon sweep tracing the sine-arc trajectory + convergence clap glint!
+        const travelT = Math.min(1, b.age / Math.max(0.18, b.pincerTravelTime || 0.48));
+        const fwdX = Math.cos(b.pincerPairAngle);
+        const fwdY = Math.sin(b.pincerPairAngle);
+        const pX = -fwdY;
+        const pY = fwdX;
+        const tStart = Math.max(0, travelT - 0.24);
+        const segs = 4;
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = isOvercharged
+          ? 'rgba(110, 231, 183, 0.56)'
+          : 'rgba(103, 232, 249, 0.66)';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        for (let s = 0; s <= segs; s += 1) {
+          const tt = tStart + ((travelT - tStart) * s) / segs;
+          const fDist = tt * b.pincerTargetDist;
+          const lOff = b.pincerSide * Math.sin(Math.PI * tt) * b.pincerArcSpanPx;
+          const px = b.originX + fwdX * fDist + pX * lOff;
+          const py = b.originY + fwdY * fDist + pY * lOff;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(236, 254, 255, 0.9)';
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        const tInnerStart = Math.max(0, travelT - 0.16);
+        for (let s = 0; s <= 3; s += 1) {
+          const tt = tInnerStart + ((travelT - tInnerStart) * s) / 3;
+          const fDist = tt * b.pincerTargetDist;
+          const lOff = b.pincerSide * Math.sin(Math.PI * tt) * b.pincerArcSpanPx;
+          const px = b.originX + fwdX * fDist + pX * lOff;
+          const py = b.originY + fwdY * fDist + pY * lOff;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Converging focal-point diamond clap telegraph (drawn once per pair by the +1 blade)
+        if (b.pincerSide === 1 && !b.pincerClapDone && travelT >= 0.3 && b.pincerTargetDist > 40) {
+          const focusX = b.originX + fwdX * b.pincerTargetDist;
+          const focusY = b.originY + fwdY * b.pincerTargetDist;
+          const lockT = (travelT - 0.3) / 0.7;
+          const glintR = Math.max(3.5, 13 * (1 - lockT * 0.68));
+          const glintAlpha = 0.28 + lockT * 0.62;
+          ctx.strokeStyle = `rgba(224, 242, 254, ${glintAlpha.toFixed(2)})`;
+          ctx.lineWidth = 1.25 + lockT * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(focusX, focusY - glintR);
+          ctx.lineTo(focusX + glintR * 0.65, focusY);
+          ctx.lineTo(focusX, focusY + glintR);
+          ctx.lineTo(focusX - glintR * 0.65, focusY);
+          ctx.closePath();
+          ctx.stroke();
+        }
       } else if (b.projectileType === 'vitriol') {
-        // Luminous neon-chartreuse acid drip wake
+        // Luminous neon-chartreuse acid drip wake with trailing sizzling droplet beads
+        const nx = -sin;
+        const ny = cos;
         ctx.strokeStyle = isOvercharged
           ? 'rgba(52, 211, 153, 0.56)'
           : 'rgba(163, 230, 53, 0.66)';
-        ctx.lineWidth = 2.9;
+        ctx.lineWidth = 3.0;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(b.x - cos * 7, b.y - sin * 7);
-        ctx.lineTo(b.x - cos * 22, b.y - sin * 22);
+        ctx.moveTo(b.x - cos * 6, b.y - sin * 6);
+        ctx.lineTo(b.x - cos * 24, b.y - sin * 24);
         ctx.stroke();
+        ctx.strokeStyle = 'rgba(236, 252, 203, 0.78)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(b.x - cos * 5, b.y - sin * 5);
+        ctx.lineTo(b.x - cos * 15, b.y - sin * 15);
+        ctx.stroke();
+        // 3 trailing oscillating acid droplet beads
+        ctx.fillStyle = isOvercharged ? 'rgba(110, 231, 183, 0.84)' : 'rgba(190, 242, 100, 0.88)';
+        for (let d = 1; d <= 3; d += 1) {
+          const dist = 8 + d * 6.5;
+          const sway = Math.sin(world.totalTime * 22 + b.vfxSeed + d * 1.9) * (1.4 + d * 0.5);
+          const dx = b.x - cos * dist + nx * sway;
+          const dy = b.y - sin * dist + ny * sway;
+          const dr = Math.max(1.1, 2.5 - d * 0.42);
+          ctx.beginPath();
+          ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (b.projectileType === 'blight_wasp') {
         // Buzzing zig-zag acid-lime hornet slipstream
         const nx = -sin;
@@ -699,17 +804,33 @@ export function renderPlayerBullets(
       ctx.scale(lobScale, lobScale);
       ctx.rotate(b.age * 7.5);
     } else if (b.projectileType === 'cryo_spire') {
-      // Hovering Cryo-Spire pylon: hex frost field boundary, pulse charge ring & slowly rotating crystal halo
+      // Hovering Cryo-Spire pylon: radial frost wash, 6 crystalline beacon spokes, pulse charge ring & prism halo
       if (b.spireAnchored || b.age >= 0.24) {
         const sr = Math.max(72, b.spireRadius || 112);
         const chargeFrac = Math.min(1, b.spirePulseTimer / Math.max(0.1, b.spirePulseInterval || 0.85));
         const rot = world.totalTime * 0.35 + b.vfxSeed;
         ctx.save();
+        // Subtle radial frost field wash inside the hex zone
+        if (fullDetail) {
+          const frostWash = ctx.createRadialGradient(0, 0, 8, 0, 0, sr);
+          frostWash.addColorStop(
+            0,
+            isOvercharged
+              ? `rgba(110, 231, 183, ${(0.12 + chargeFrac * 0.1).toFixed(2)})`
+              : `rgba(125, 211, 252, ${(0.12 + chargeFrac * 0.1).toFixed(2)})`
+          );
+          frostWash.addColorStop(0.7, 'rgba(56, 189, 248, 0.04)');
+          frostWash.addColorStop(1, 'rgba(14, 165, 233, 0)');
+          ctx.fillStyle = frostWash;
+          ctx.beginPath();
+          ctx.arc(0, 0, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
         // Translucent glacial hex perimeter footprint
         ctx.strokeStyle = isOvercharged
-          ? 'rgba(110, 231, 183, 0.34)'
-          : 'rgba(103, 232, 249, 0.34)';
-        ctx.lineWidth = 1.3;
+          ? 'rgba(110, 231, 183, 0.4)'
+          : 'rgba(103, 232, 249, 0.4)';
+        ctx.lineWidth = 1.35;
         ctx.setLineDash([7, 6]);
         ctx.beginPath();
         for (let k = 0; k < 6; k += 1) {
@@ -723,10 +844,23 @@ export function renderPlayerBullets(
         ctx.stroke();
         ctx.setLineDash([]);
 
+        // 6 crystalline frost beacon spokes radiating from pylon core to hex corners
+        if (fullDetail) {
+          ctx.strokeStyle = `rgba(186, 230, 253, ${(0.14 + chargeFrac * 0.24).toFixed(2)})`;
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k += 1) {
+            const a = rot + (k / 6) * Math.PI * 2;
+            ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+            ctx.lineTo(Math.cos(a) * sr * 0.96, Math.sin(a) * sr * 0.96);
+          }
+          ctx.stroke();
+        }
+
         // Expanding pulse charge telegraph ring inside pylon field
         if (b.spirePulsesLeft > 0) {
-          ctx.strokeStyle = `rgba(186, 230, 253, ${(0.18 + chargeFrac * 0.45).toFixed(2)})`;
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = `rgba(224, 242, 254, ${(0.22 + chargeFrac * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 1.55 + chargeFrac * 0.55;
           ctx.beginPath();
           ctx.arc(0, 0, Math.max(12, sr * chargeFrac), 0, Math.PI * 2);
           ctx.stroke();
@@ -735,14 +869,23 @@ export function renderPlayerBullets(
       }
       ctx.rotate(b.age * 2.4 + b.vfxSeed);
       if (fullDetail) {
-        ctx.strokeStyle = 'rgba(186, 230, 253, 0.68)';
+        const shimmer = 0.62 + 0.38 * Math.sin(world.totalTime * 11 + b.vfxSeed);
+        ctx.strokeStyle = `rgba(224, 242, 254, ${shimmer.toFixed(2)})`;
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.arc(0, 0, 13.5, 0, 1.3);
+        ctx.arc(0, 0, 14, 0, 1.35);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, 0, 13.5, Math.PI, Math.PI + 1.3);
+        ctx.arc(0, 0, 14, Math.PI, Math.PI + 1.35);
         ctx.stroke();
+        // 3 orbiting crystal prism glints around the beacon
+        ctx.fillStyle = `rgba(236, 254, 255, ${(0.75 * shimmer).toFixed(2)})`;
+        for (let m = 0; m < 3; m += 1) {
+          const ma = (m / 3) * Math.PI * 2 + world.totalTime * 1.4;
+          const mx = Math.cos(ma) * 14;
+          const my = Math.sin(ma) * 14;
+          ctx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+        }
       }
     } else if (b.projectileType === 'glacial_pincer') {
       ctx.rotate(b.angle);
@@ -751,17 +894,49 @@ export function renderPlayerBullets(
       }
     } else if (b.projectileType === 'blight_wasp') {
       ctx.rotate(b.angle);
-      // Rapidly fluttering iridescent mechanical hornet wings!
-      const flap = Math.sin(world.totalTime * 72 + b.vfxSeed);
-      const wingSpread = 6.2 + flap * 4.2;
-      ctx.fillStyle = 'rgba(217, 249, 157, 0.62)';
-      ctx.strokeStyle = 'rgba(163, 230, 53, 0.86)';
+      // Pulsing luminous vitriol abdomen/stinger glow
+      const stingerPulse = 0.72 + 0.28 * Math.sin(world.totalTime * 28 + b.vfxSeed);
+      ctx.fillStyle = `rgba(190, 242, 100, ${(0.52 * stingerPulse).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(-6.2, 0, 4.4 * stingerPulse, 2.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Dual-pair out-of-phase iridescent gossamer mechanical hornet wings (fore + hind)
+      const foreFlap = Math.sin(world.totalTime * 74 + b.vfxSeed);
+      const hindFlap = Math.sin(world.totalTime * 74 + b.vfxSeed + 1.85);
+      const foreSpread = 6.4 + foreFlap * 4.4;
+      const hindSpread = 4.4 + hindFlap * 3.0;
+      ctx.fillStyle = 'rgba(217, 249, 157, 0.56)';
+      ctx.strokeStyle = 'rgba(163, 230, 53, 0.88)';
       ctx.lineWidth = 0.85;
       for (const sgn of [-1, 1]) {
+        // Forewing
         ctx.beginPath();
-        ctx.ellipse(-0.5, sgn * (wingSpread * 0.62), 3.6, Math.max(1.8, wingSpread * 0.56), sgn * 0.35, 0, Math.PI * 2);
+        ctx.ellipse(
+          0.6,
+          sgn * (foreSpread * 0.62),
+          3.9,
+          Math.max(1.8, foreSpread * 0.56),
+          sgn * 0.28,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
         ctx.stroke();
+        // Hindwing (slightly swept back and out of phase)
+        if (fullDetail) {
+          ctx.beginPath();
+          ctx.ellipse(
+            -3.1,
+            sgn * (hindSpread * 0.58),
+            2.6,
+            Math.max(1.3, hindSpread * 0.48),
+            sgn * 0.56,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     } else if (b.projectileType === 'orbital') {
       ctx.rotate(b.age * (b.orbitDetached ? 22 : 13));

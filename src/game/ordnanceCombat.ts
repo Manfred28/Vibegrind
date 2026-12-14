@@ -4300,6 +4300,25 @@ export function updatePlayerBullets(
           0.9,
           'ice_crystal'
         );
+      } else if (
+        b.projectileType === 'cryo_spire' &&
+        (b.spireAnchored || b.age >= 0.24) &&
+        Math.random() < dt * 9
+      ) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 12 + Math.random() * Math.max(40, (b.spireRadius || 105) * 0.72);
+        spawnParticle(
+          world,
+          b.x + Math.cos(ang) * dist,
+          b.y + Math.sin(ang) * dist,
+          (Math.random() - 0.5) * 18,
+          -18 - Math.random() * 20,
+          2.1 + Math.random() * 1.1,
+          0.36,
+          Math.random() < 0.5 ? '#BAE6FD' : '#ECFEFF',
+          0.92,
+          'ice_crystal'
+        );
       } else if (b.projectileType === 'vitriol' && Math.random() < dt * 12) {
         spawnParticle(
           world,

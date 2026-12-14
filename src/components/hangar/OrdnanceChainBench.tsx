@@ -380,6 +380,20 @@ export function OrdnanceChainBench({
                 <span>{equippedWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
                 <span aria-hidden="true" className="text-[#8B7351]">·</span>
                 <span>{equippedWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
+                <span aria-hidden="true" className="text-[#8B7351]">·</span>
+                <span
+                  title="Shot-weighted effective critical strike chance across all compiled projectiles in this weapon."
+                  className={
+                    castPlan.overallCritChance > 0
+                      ? 'text-[#FDE047] font-semibold'
+                      : 'text-[#A6977E]'
+                  }
+                >
+                  {Math.round(castPlan.overallCritChance * 100)}% Crit
+                  {castPlan.overallCritChance > 0 && castPlan.overallCritMult > 1.76
+                    ? ` (${castPlan.overallCritMult.toFixed(2)}×)`
+                    : ''}
+                </span>
               </div>
               {equippedWeapon.specialtyName && (
                 <div className="text-[11px] text-teal-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-snug mt-0.5">
@@ -486,6 +500,10 @@ export function OrdnanceChainBench({
               const formatted = slottedMod
                 ? formatModuleStatLines(slottedMod)
                 : null;
+              const compiledSlotNode =
+                slottedMod?.kind === 'projectile'
+                  ? castPlan.slotCompiledNodes?.[idx]
+                  : undefined;
               const orbValidation =
                 isSlotOrbActive && activeOrbId
                   ? isLocked
@@ -748,6 +766,20 @@ export function OrdnanceChainBench({
                           >
                             {isValidTapTarget ? 'Swap' : shortStatLine}
                           </div>
+                          {compiledSlotNode &&
+                            compiledSlotNode.critChance > 0 &&
+                            !isUnused &&
+                            !isValidTapTarget && (
+                              <div
+                                className="text-[8.5px] font-mono-tabular leading-tight truncate text-[#FDE047] drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)]"
+                                title={`Compiled Crit: ${Math.round(compiledSlotNode.critChance * 100)}% (${compiledSlotNode.critMult.toFixed(2)}×)`}
+                              >
+                                {Math.round(compiledSlotNode.critChance * 100)}% Crit
+                                {compiledSlotNode.critMult > 1.76
+                                  ? ` · ${compiledSlotNode.critMult.toFixed(1)}×`
+                                  : ''}
+                              </div>
+                            )}
                         </>
                       ) : (
                         <div
@@ -902,6 +934,10 @@ export function OrdnanceChainBench({
                 const inspectedUnused =
                   inspectedSlotIndex !== null &&
                   Boolean(castPlan.unusedSlots[inspectedSlotIndex]);
+                const inspectedCompiledNode =
+                  inspectedSlotIndex !== null && inspectedModule.kind === 'projectile'
+                    ? castPlan.slotCompiledNodes?.[inspectedSlotIndex]
+                    : undefined;
                 return (
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
@@ -944,6 +980,39 @@ export function OrdnanceChainBench({
                         {inspectedModule.summary}
                       </span>
                     </div>
+
+                    {inspectedCompiledNode && !inspectedUnused && (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular leading-snug text-[#E5D7BE]">
+                        <span className="text-[#C7B391] font-semibold">Compiled:</span>
+                        <span>
+                          {inspectedCompiledNode.count > 1
+                            ? `${inspectedCompiledNode.count}× `
+                            : ''}
+                          {inspectedCompiledNode.damage} dmg
+                        </span>
+                        <span aria-hidden="true" className="text-[#6B5A42]">·</span>
+                        <span
+                          className={
+                            inspectedCompiledNode.critChance > 0
+                              ? 'text-[#FDE047] font-semibold'
+                              : 'text-[#A6977E]'
+                          }
+                        >
+                          {Math.round(inspectedCompiledNode.critChance * 100)}% Crit
+                          {inspectedCompiledNode.critChance > 0
+                            ? ` (${inspectedCompiledNode.critMult.toFixed(2)}×)`
+                            : ''}
+                        </span>
+                        {inspectedCompiledNode.depth > 0 && (
+                          <>
+                            <span aria-hidden="true" className="text-[#6B5A42]">·</span>
+                            <span className="text-violet-300">
+                              Triggered T{inspectedCompiledNode.depth} ({inspectedCompiledNode.chainDamageMult.toFixed(2)}×)
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     {(inspectedUnused || inspectedLag || inspectedSat) && (
                       <div className="text-[10.5px] font-mono-tabular text-amber-300 leading-snug">

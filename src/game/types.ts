@@ -603,6 +603,8 @@ export interface CastNode {
   resonantStatusBonusMult: number;
   mythicAspects?: MythicModuleAspectId[];
   slotIndices: number[];
+  /** Barrel slot index of the projectile module itself (undefined for fallback Brass Primer). */
+  projectileSlotIndex?: number;
   depth: number;
   castInterval: number; // resolved seconds to wait after firing this block (after weapon cadenceMult)
   triggers: TriggerBinding[];
@@ -621,6 +623,12 @@ export interface CastPlan {
   blocks: CastNode[];
   maxDepth: number;
   estimatedBurst: number;
+  /** Shot-weighted effective crit chance across all compiled projectiles (0..1). */
+  overallCritChance: number;
+  /** Shot-weighted effective crit multiplier across critting projectiles (defaults to 1.75). */
+  overallCritMult: number;
+  /** Map from projectile barrel slotIndex -> compiled CastNode (primary and triggered). */
+  slotCompiledNodes: Record<number, CastNode>;
   slotDepths: Record<number, number>; // slotIndex -> depth (0 primary, 1..3 trigger depth)
   slotBlockIndex: Record<number, number>;
   unusedSlots: Record<number, boolean>;

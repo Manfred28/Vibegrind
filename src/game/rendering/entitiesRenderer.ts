@@ -1246,12 +1246,38 @@ export function renderEnemies(
       ctx.save();
       ctx.translate(e.x, e.y);
 
-      // Subtle translucent frost-rim aura around chilled hull
-      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.22 + stacks * 0.1).toFixed(2)})`;
+      // Subtle translucent frost-glaze wash + rim aura around chilled hull
+      ctx.fillStyle = `rgba(186, 230, 253, ${(0.07 + stacks * 0.032).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius * 0.94, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.24 + stacks * 0.1).toFixed(2)})`;
       ctx.lineWidth = 1.6 + stacks * 0.28;
       ctx.beginPath();
       ctx.arc(0, 0, e.radius * 0.96, 0, Math.PI * 2);
       ctx.stroke();
+
+      // Crystalline frost fracture lines across the hull at 2+ stacks
+      if (stacks >= 2) {
+        const crackCount = Math.min(4, stacks);
+        ctx.strokeStyle =
+          stacks >= 4
+            ? `rgba(236, 254, 255, ${(0.52 * pulse).toFixed(2)})`
+            : 'rgba(186, 230, 253, 0.36)';
+        ctx.lineWidth = stacks >= 4 ? 1.15 : 0.9;
+        ctx.beginPath();
+        for (let ci = 0; ci < crackCount; ci += 1) {
+          const ca = (ci / crackCount) * Math.PI * 2 + (e.id % 5) * 0.65;
+          const r1 = e.radius * 0.22;
+          const r2 = e.radius * 0.56;
+          const r3 = e.radius * 0.88;
+          ctx.moveTo(Math.cos(ca) * r1, Math.sin(ca) * r1);
+          ctx.lineTo(Math.cos(ca + 0.24) * r2, Math.sin(ca + 0.24) * r2);
+          ctx.lineTo(Math.cos(ca - 0.12) * r3, Math.sin(ca - 0.12) * r3);
+        }
+        ctx.stroke();
+      }
 
       // Faceted crystalline ice spikes sprouting around hull perimeter
       for (let si = 0; si < shardCount; si += 1) {
@@ -1260,7 +1286,7 @@ export function renderEnemies(
         const spikeLen = (6.5 + stacks * 1.9) * (handler.isBoss ? 1.45 : 1) * pulse;
         ctx.save();
         ctx.rotate(a);
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.82)';
+        ctx.fillStyle = stacks >= 4 ? 'rgba(224, 242, 254, 0.88)' : 'rgba(186, 230, 253, 0.82)';
         ctx.strokeStyle = '#ECFEFF';
         ctx.lineWidth = 0.85;
         ctx.beginPath();
@@ -1272,6 +1298,22 @@ export function renderEnemies(
         ctx.fill();
         ctx.stroke();
         ctx.restore();
+      }
+
+      // Shimmering Shatter-ready 4-point frost glint at 4-5 stacks
+      if (stacks >= 4) {
+        const gAngle = world.totalTime * 1.8 + e.id;
+        const gx = Math.cos(gAngle) * e.radius * 0.45;
+        const gy = Math.sin(gAngle) * e.radius * 0.45;
+        const gs = (4.5 + (stacks - 3) * 1.8) * pulse;
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.92)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(gx - gs, gy);
+        ctx.lineTo(gx + gs, gy);
+        ctx.moveTo(gx, gy - gs);
+        ctx.lineTo(gx, gy + gs);
+        ctx.stroke();
       }
       ctx.restore();
 
@@ -1303,7 +1345,13 @@ export function renderEnemies(
       ctx.save();
       ctx.translate(e.x, e.y);
 
-      // Sizzling translucent caustic wash rim
+      // Sizzling translucent caustic wash rim (+ boiling pressure halo at 4-5 stacks)
+      if (stacks >= 4) {
+        ctx.fillStyle = `rgba(163, 230, 53, ${(0.07 + (stacks - 3) * 0.045 * pulse).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 1.02, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.strokeStyle = `rgba(163, 230, 53, ${(0.24 + stacks * 0.1).toFixed(2)})`;
       ctx.lineWidth = 1.7 + stacks * 0.26;
       ctx.setLineDash([4, 3]);
@@ -1311,6 +1359,26 @@ export function renderEnemies(
       ctx.arc(0, 0, e.radius * 1.04, world.totalTime * 1.4 + e.id, world.totalTime * 1.4 + e.id + Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Downward-dripping viscous chartreuse acid globules (distinct silhouette vs upward Ignite / radial Rime)
+      const dripCount = Math.min(4, 1 + Math.ceil(stacks * 0.65));
+      for (let di = 0; di < dripCount; di += 1) {
+        const dCycle = (world.totalTime * 1.15 + e.id * 0.53 + di * (1 / dripCount)) % 1;
+        const dx = ((di + 0.5) / dripCount - 0.5) * e.radius * 1.25;
+        const startY = Math.sqrt(Math.max(0, e.radius * e.radius * 0.72 - dx * dx));
+        const dropY = startY + dCycle * (10 + stacks * 2.2);
+        const dropAlpha = (1 - dCycle * 0.75) * 0.85;
+        ctx.strokeStyle = `rgba(163, 230, 53, ${(dropAlpha * 0.7).toFixed(2)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(dx, startY - 2);
+        ctx.lineTo(dx, dropY);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(190, 242, 100, ${dropAlpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(dx, dropY, 1.85 + (1 - dCycle) * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Animated rising chartreuse acid bubbles clinging to and lifting off the hull
       const bubbleCount = Math.min(6, 2 + stacks);

@@ -974,6 +974,7 @@ function buildNodeFromProjectile(
     resonantStatusBonusMult: Number(resonantStatusBonusFromTrigger.toFixed(4)),
     mythicAspects: env.mythicAspects.length > 0 ? [...env.mythicAspects] : undefined,
     slotIndices: [...env.slotIndices, slotIndex],
+    projectileSlotIndex: slotIndex,
     depth,
     castInterval,
     triggers: [],
@@ -1462,7 +1463,13 @@ function formatNodeTree(node: CastNode): string {
           : `${node.count}× `
       : '';
   const tags: string[] = [];
-  if (node.critChance > 0) tags.push(`Crit ${Math.round(node.critChance * 100)}%`);
+  if (node.critChance > 0) {
+    tags.push(
+      node.critMult > 1.76
+        ? `Crit ${Math.round(node.critChance * 100)}% (${node.critMult.toFixed(2)}×)`
+        : `Crit ${Math.round(node.critChance * 100)}%`
+    );
+  }
   if (node.proximityRadius > 0) tags.push(`Airburst ${node.explosionRadius}px`);
   if (node.igniteDuration > 0) tags.push(`Ignite ${node.igniteDuration.toFixed(0)}s`);
   if (node.chainJumps > 0) tags.push(`Chain ×${node.chainJumps}`);
@@ -1755,16 +1762,46 @@ export function compileCastPlan(
   let maxDepth = 0;
   let estimatedBurst = 0;
   const summaryLines: string[] = [];
+  const slotCompiledNodes: Record<number, CastNode> = {};
+  let weightedCritSum = 0;
+  let totalCritWeight = 0;
+  let weightedCritMultSum = 0;
+  let totalCritMultWeight = 0;
+
+  const collectNodeStats = (node: CastNode, depthWeight: number) => {
+    if (typeof node.projectileSlotIndex === 'number') {
+      slotCompiledNodes[node.projectileSlotIndex] = node;
+    }
+    const shotWeight = Math.max(1, node.count) * depthWeight;
+    weightedCritSum += node.critChance * shotWeight;
+    totalCritWeight += shotWeight;
+    if (node.critChance > 0) {
+      const critShotWeight = node.critChance * shotWeight;
+      weightedCritMultSum += node.critMult * critShotWeight;
+      totalCritMultWeight += critShotWeight;
+    }
+    for (const trig of node.triggers) {
+      collectNodeStats(trig.payload, depthWeight * 0.75);
+    }
+  };
 
   blocks.forEach((blk, idx) => {
     maxDepth = Math.max(maxDepth, getNodeMaxDepth(blk));
     estimatedBurst += estimateNodeBurst(blk);
+    collectNodeStats(blk, 1);
     const prefix =
       blocks.length > 1
         ? `Volley ${idx + 1} (${blk.castInterval.toFixed(2)}s): `
         : `Primary (${totalCycleDuration.toFixed(2)}s): `;
     summaryLines.push(`${prefix}${formatNodeTree(blk)}`);
   });
+
+  const overallCritChance =
+    totalCritWeight > 0 ? Number((weightedCritSum / totalCritWeight).toFixed(4)) : 0;
+  const overallCritMult =
+    totalCritMultWeight > 0
+      ? Number((weightedCritMultSum / totalCritMultWeight).toFixed(2))
+      : 1.75;
 
   return {
     weaponId: weapon.id,
@@ -1780,6 +1817,9 @@ export function compileCastPlan(
     blocks,
     maxDepth,
     estimatedBurst,
+    overallCritChance,
+    overallCritMult,
+    slotCompiledNodes,
     slotDepths,
     slotBlockIndex,
     unusedSlots,

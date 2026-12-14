@@ -614,26 +614,70 @@ export function renderSirenDrops(
     }
     ctx.stroke();
 
-    // Falling whistling Dive-Siren bomb streak descending from high altitude!
+    // Falling whistling Dive-Siren brass artillery bomb descending from high altitude!
     const fallHeight = (1 - progress) * 260;
     const bombY = -fallHeight;
-    const streakLen = 28 + progress * 22;
-    ctx.globalAlpha = Math.max(0.4, opacity);
-    ctx.strokeStyle = s.overcharged ? '#6EE7B7' : '#FDE047';
-    ctx.lineWidth = 2.4;
+    const streakLen = 30 + progress * 24;
+    ctx.globalAlpha = Math.max(0.42, opacity);
+
+    // Dual slipstream contrail + faint outer shock cone
+    ctx.strokeStyle = s.overcharged ? 'rgba(110, 231, 183, 0.42)' : 'rgba(253, 224, 71, 0.42)';
+    ctx.lineWidth = 5.0;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(0, bombY - streakLen);
-    ctx.lineTo(0, bombY);
+    ctx.lineTo(0, bombY - 4);
     ctx.stroke();
 
-    ctx.fillStyle = s.overcharged ? '#34D399' : '#EA580C';
+    ctx.strokeStyle = s.overcharged ? '#6EE7B7' : '#FEF08A';
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.ellipse(0, bombY, 3.6, 6.8, 0, 0, Math.PI * 2);
+    ctx.moveTo(0, bombY - streakLen * 0.85);
+    ctx.lineTo(0, bombY - 3);
+    ctx.stroke();
+
+    // Supersonic whistling vapor-cone ring trailing the nose
+    const ringPulse = (world.totalTime * 9 + s.targetX * 0.05) % 1;
+    ctx.strokeStyle = s.overcharged
+      ? `rgba(167, 243, 208, ${(0.55 * (1 - ringPulse)).toFixed(2)})`
+      : `rgba(254, 243, 199, ${(0.58 * (1 - ringPulse)).toFixed(2)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, bombY - 5 - ringPulse * 14, 5.5 + ringPulse * 6, 2.2 + ringPulse * 1.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Cruciform brass tail stabilizers
+    ctx.fillStyle = '#B45309';
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.moveTo(-6.2, bombY - 12);
+    ctx.lineTo(6.2, bombY - 12);
+    ctx.lineTo(4.0, bombY - 4.5);
+    ctx.lineTo(-4.0, bombY - 4.5);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+
+    // Tapered machined-brass bomb casing
+    ctx.fillStyle = '#3F2E1E';
+    ctx.strokeStyle = '#F5C563';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(0, bombY + 8.5);
+    ctx.quadraticCurveTo(4.8, bombY + 3.5, 4.2, bombY - 5.5);
+    ctx.lineTo(-4.2, bombY - 5.5);
+    ctx.quadraticCurveTo(-4.8, bombY + 3.5, 0, bombY + 8.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Painted warhead stripe + glowing acoustic fuse tip
+    ctx.fillStyle = s.overcharged ? '#34D399' : '#EA580C';
+    ctx.fillRect(-3.6, bombY - 1.5, 7.2, 3.2);
     ctx.fillStyle = '#FFFBEB';
     ctx.beginPath();
-    ctx.arc(0, bombY + 2.5, 1.8, 0, Math.PI * 2);
+    ctx.arc(0, bombY + 5.8, 1.9, 0, Math.PI * 2);
     ctx.fill();
 
     if (world.projectileOutlines) {
