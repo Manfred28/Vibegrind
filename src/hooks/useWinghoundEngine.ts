@@ -23,6 +23,7 @@ import { compileCastPlan } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
+import { isApexSolariusStage } from '../game/eternalLight';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
@@ -51,6 +52,7 @@ import {
   CompiledDefenseProfile,
   CompiledMawBonuses,
   MawBargainId,
+  MawCatalystId,
   CraftOrbId,
   EternalLightProgressState,
   GamePhase,
@@ -196,6 +198,8 @@ export interface UseWinghoundEngineParams {
   eternalLightProgress: EternalLightProgressState;
   recordMawDepthCleared: (depth: number, wasBossDepth: boolean) => void;
   consumeMawBlueprintPriority: (specialty: WeaponSpecialtyId) => void;
+  consumeArmedMawCatalysts: () => MawCatalystId[];
+  consumeSolarSignet: () => boolean;
   onRecordStageTelemetry: (record: PlaytestStageRecord) => void;
 }
 
@@ -264,6 +268,8 @@ export function useWinghoundEngine({
   eternalLightProgress,
   recordMawDepthCleared,
   consumeMawBlueprintPriority,
+  consumeArmedMawCatalysts,
+  consumeSolarSignet,
   onRecordStageTelemetry,
 }: UseWinghoundEngineParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -600,7 +606,13 @@ export function useWinghoundEngine({
           ]);
         }
 
-        if (payload.kind === 'orb' || payload.kind === 'shard' || payload.kind === 'seal') {
+        if (
+          payload.kind === 'orb' ||
+          payload.kind === 'shard' ||
+          payload.kind === 'seal' ||
+          payload.kind === 'signet' ||
+          payload.kind === 'catalyst'
+        ) {
           return;
         }
 
@@ -943,6 +955,10 @@ export function useWinghoundEngine({
           consumeMawBlueprintPriorityRef.current(specialtyConsumed);
         }
       },
+      onSolariusBlueprintConsumed: (specialtyConsumed) => {
+        if (isSandboxRunRef.current) return;
+        consumeMawBlueprintPriorityRef.current(specialtyConsumed);
+      },
       onMawVoidInversionBreach: () => {
         const res = getMawVoidInversionChatter(seenChatterIdsRef.current);
         if (!res) return;
@@ -999,6 +1015,18 @@ export function useWinghoundEngine({
       const startAtFinaleWave = Boolean(options?.startAtFinaleWave);
       const sandbox = Boolean(options?.isSandboxRun);
       const sandboxStartPhase: 1 | 2 | 3 = options?.sandboxStartPhase ?? 1;
+
+      // L-10 Apex Solarius consumes 1 Solar Signet on launch (bypassed in Sandbox)
+      if (
+        !sandbox &&
+        stage.isEternalLight &&
+        isApexSolariusStage(stage.lightStageIndex ?? 0)
+      ) {
+        if (!consumeSolarSignet()) {
+          return;
+        }
+      }
+
       activeStartAtFinaleRef.current = startAtFinaleWave;
       isSandboxRunRef.current = sandbox;
       hasSandboxOverrideRef.current = Boolean(sandbox && options?.overrideLoadout);
@@ -1069,7 +1097,10 @@ export function useWinghoundEngine({
               crown,
               isFirstClear: !cleared.includes(stageNum),
               priorHighestCrown: lp.highestUnlockedCrown,
+              priorDefeatedCrown: lp.highestDefeatedCrown,
               solariusAspect: stage.solariusAspect,
+              pendingBlueprintPriority:
+                mawProgressRef.current.pendingBlueprintPriority[0] ?? null,
             };
           })()
         : undefined;
@@ -1179,6 +1210,7 @@ export function useWinghoundEngine({
       cancelPendingActIntro,
       castPlan,
       clearStageLootLog,
+      consumeSolarSignet,
       defenseProfile,
       equippedWeapon,
       getBuildTierForFrontier,
@@ -1224,6 +1256,7 @@ export function useWinghoundEngine({
         defenseProfile,
         stage.areaLevel
       );
+      const activeCatalysts = consumeArmedMawCatalysts();
       setPhase('PLAYING');
       engineRef.current?.startMawRun(
         depth,
@@ -1237,6 +1270,7 @@ export function useWinghoundEngine({
           pendingBlueprintPriority: maw.pendingBlueprintPriority[0] ?? null,
           priorBestDepth: maw.bestClearedDepth,
           priorVoidBreach: maw.eternalLightBreached,
+          activeCatalysts,
           includeExperimental: experimentalOrdnanceRef.current,
           experimentalMythics: experimentalMythicsRef.current,
           seenChatterIds: seenChatterIdsRef.current,
@@ -1254,6 +1288,7 @@ export function useWinghoundEngine({
       cancelPendingActIntro,
       castPlan,
       clearStageLootLog,
+      consumeArmedMawCatalysts,
       defenseProfile,
       equippedWeapon,
       markCampaignActive,

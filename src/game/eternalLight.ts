@@ -2,6 +2,7 @@ import {
   CompiledMawBonuses,
   EternalLightCrown,
   EternalLightProgressState,
+  MawCatalystId,
 } from './types';
 
 export const ETERNAL_LIGHT_MAX_STAGE = 10;
@@ -9,6 +10,8 @@ export const ETERNAL_LIGHT_MIN_CROWN: EternalLightCrown = 1;
 export const ETERNAL_LIGHT_MAX_CROWN: EternalLightCrown = 5;
 export const ETERNAL_LIGHT_LEVEL_FLOOR = 91;
 export const ETERNAL_LIGHT_LEVEL_CAP = 140;
+/** Hard item level cap for any non-Apex (non-L-10) Eternal Light source. */
+export const ETERNAL_LIGHT_NON_APEX_ILVL_CAP = 90;
 
 export interface EternalLightCrownMeta {
   crown: EternalLightCrown;
@@ -20,7 +23,7 @@ export interface EternalLightCrownMeta {
   sealMult: number;
   /** Slight enemy aggression/cadence ramp for higher Crowns (1.0 at Crown I). */
   enemyCadenceMult: number;
-  /** Sky Warden rarity chase boost for Eternal Light stages on this Crown. */
+  /** Sky Warden rarity chase boost for Eternal Light L-10 boss drops on this Crown. */
   wardenBoost: number;
   /** Repeat Keystone Relic drop chance on L-5 / L-10 Solarius kills on this Crown. */
   solariusRelicChance: number;
@@ -57,7 +60,7 @@ export const ETERNAL_LIGHT_CROWNS: ReadonlyArray<EternalLightCrownMeta> = [
     wardenBoost: 0.1,
     solariusRelicChance: 0.52,
     minibossRelicChance: 0.18,
-    prepHint: 'Awakened R2 Relic · Lv 100+ Gear',
+    prepHint: 'Awakened R2 Relic · Crown I Apex Gear',
   },
   {
     crown: 3,
@@ -77,7 +80,7 @@ export const ETERNAL_LIGHT_CROWNS: ReadonlyArray<EternalLightCrownMeta> = [
     crown: 4,
     roman: 'IV',
     title: 'Solar Zenith',
-    subtitle: 'Tightened pendulum curtains · High Solar Seal & Sky Warden yields',
+    subtitle: 'Tightened pendulum curtains · High Solar Seal & Apex Solarius yields',
     minLevel: 121,
     maxLevel: 130,
     sealMult: 3.5,
@@ -91,7 +94,7 @@ export const ETERNAL_LIGHT_CROWNS: ReadonlyArray<EternalLightCrownMeta> = [
     crown: 5,
     roman: 'V',
     title: 'Crown of Eternity',
-    subtitle: 'Apex Solarius gauntlet · Maximum Solar Seals & Lv 140 chase gear',
+    subtitle: 'Apex Solarius gauntlet · Maximum Solar Seals & iLvl 135–139 Apex gear',
     minLevel: 131,
     maxLevel: 140,
     sealMult: 5.2,
@@ -121,6 +124,70 @@ export function getEternalLightAreaLevel(stageNum: number, crown: number): numbe
 
 export function isSolariusStage(stageNum: number): boolean {
   return stageNum === 5 || stageNum === 10;
+}
+
+/** Only L-10 (Apex Solarius) requires & consumes a Solar Signet key and drops > iLvl 90 gear + Specialized Chassis. */
+export function isApexSolariusStage(stageNum: number): boolean {
+  return stageNum === 10;
+}
+
+/**
+ * L-10 Apex Solarius always drops elevated iLvl gear strictly BELOW the stage's monster level:
+ * Crown I (Lv 100) -> iLvl 95–99, Crown II (Lv 110) -> iLvl 105–109, ..., Crown V (Lv 140) -> iLvl 135–139.
+ */
+export function getApexSolariusDropIlvlRange(crown: EternalLightCrown): {
+  minIlvl: number;
+  maxIlvl: number;
+} {
+  const bossLevel = getEternalLightAreaLevel(10, crown);
+  return {
+    minIlvl: Math.max(91, bossLevel - 5),
+    maxIlvl: Math.max(91, bossLevel - 1),
+  };
+}
+
+export function rollApexSolariusDropIlvl(
+  crown: EternalLightCrown,
+  rng: () => number = Math.random
+): number {
+  const { minIlvl, maxIlvl } = getApexSolariusDropIlvlRange(crown);
+  const span = Math.max(1, maxIlvl - minIlvl + 1);
+  return minIlvl + Math.min(span - 1, Math.floor(rng() * span));
+}
+
+/**
+ * Drop chance for Eternal-to-Maw consumable Catalysts during Eternal Light combat.
+ * Gives regular L-1..L-9 Spire runs direct fuel for juicing The Final Maw even with zero regular gear drops.
+ */
+export function getEternalLightCatalystDropChance(
+  crown: EternalLightCrown,
+  stageNum: number,
+  source: 'elite' | 'miniboss' | 'boss'
+): number {
+  const c = clampEternalLightCrown(crown);
+  const s = Math.max(1, Math.min(ETERNAL_LIGHT_MAX_STAGE, Math.floor(stageNum)));
+  if (source === 'boss') {
+    return 1.0; // Guaranteed 1x on L-5, 2x on L-10
+  }
+  if (source === 'miniboss') {
+    return Number(Math.min(0.75, 0.34 + (c - 1) * 0.08 + s * 0.012).toFixed(3));
+  }
+  // Elites inside regular Spire waves have a low bonus chance
+  return Number(Math.min(0.16, 0.05 + (c - 1) * 0.02).toFixed(3));
+}
+
+export function rollMawCatalystDrop(
+  crown: EternalLightCrown,
+  rng: () => number = Math.random
+): MawCatalystId {
+  // Balanced weights across Drop Rate (Solar Prism), Power (Seraphic Core), and Spoils (Gilded Incense)
+  // Slightly favors Solar Prism on Crown I so players smoothly loop back into Signet farming.
+  const r = rng();
+  const prismWeight = crown === 1 ? 0.42 : 0.36;
+  const coreWeight = 0.34;
+  if (r < prismWeight) return 'solar_prism';
+  if (r < prismWeight + coreWeight) return 'seraphic_core';
+  return 'gilded_incense';
 }
 
 /**
@@ -167,6 +234,7 @@ export function createDefaultEternalLightProgress(): EternalLightProgressState {
   return {
     devUnlocked: false,
     highestUnlockedCrown: 1,
+    highestDefeatedCrown: 0,
     selectedCrown: 1,
     clearedByCrown: {
       1: [],
@@ -178,6 +246,7 @@ export function createDefaultEternalLightProgress(): EternalLightProgressState {
     solarSeals: 0,
     totalSolarSealsEarned: 0,
     solariusClears: 0,
+    solariusApexClears: 0,
     firstClearRelicsClaimed: [],
   };
 }
@@ -188,16 +257,6 @@ export function sanitizeEternalLightProgress(
   const base = createDefaultEternalLightProgress();
   if (!raw || typeof raw !== 'object') return base;
 
-  const highestUnlockedCrown = clampEternalLightCrown(
-    typeof raw.highestUnlockedCrown === 'number' ? raw.highestUnlockedCrown : 1
-  );
-  const selectedCrown = clampEternalLightCrown(
-    Math.min(
-      highestUnlockedCrown,
-      typeof raw.selectedCrown === 'number' ? raw.selectedCrown : 1
-    )
-  );
-
   const clearedByCrown: Record<EternalLightCrown, number[]> = {
     1: [],
     2: [],
@@ -205,6 +264,7 @@ export function sanitizeEternalLightProgress(
     4: [],
     5: [],
   };
+  let derivedDefeatedCrown: 0 | EternalLightCrown = 0;
   if (raw.clearedByCrown && typeof raw.clearedByCrown === 'object') {
     for (const c of [1, 2, 3, 4, 5] as EternalLightCrown[]) {
       const list = (raw.clearedByCrown as Record<number, unknown>)[c];
@@ -217,9 +277,34 @@ export function sanitizeEternalLightProgress(
           )
         ).sort((a, b) => a - b);
         clearedByCrown[c] = clean;
+        if (clean.includes(10) && c > derivedDefeatedCrown) {
+          derivedDefeatedCrown = c;
+        }
       }
     }
   }
+
+  const rawDefeated =
+    typeof raw.highestDefeatedCrown === 'number' && Number.isFinite(raw.highestDefeatedCrown)
+      ? (Math.max(0, Math.min(5, Math.floor(raw.highestDefeatedCrown))) as 0 | EternalLightCrown)
+      : 0;
+  const highestDefeatedCrown = Math.max(
+    derivedDefeatedCrown,
+    rawDefeated
+  ) as 0 | EternalLightCrown;
+
+  const highestUnlockedCrown = clampEternalLightCrown(
+    Math.max(
+      typeof raw.highestUnlockedCrown === 'number' ? raw.highestUnlockedCrown : 1,
+      Math.min(5, highestDefeatedCrown + 1)
+    )
+  );
+  const selectedCrown = clampEternalLightCrown(
+    Math.min(
+      highestUnlockedCrown,
+      typeof raw.selectedCrown === 'number' ? raw.selectedCrown : 1
+    )
+  );
 
   const solarSeals = Math.max(0, Math.floor(Number(raw.solarSeals) || 0));
   const totalSolarSealsEarned = Math.max(
@@ -227,6 +312,13 @@ export function sanitizeEternalLightProgress(
     Math.floor(Number(raw.totalSolarSealsEarned) || 0)
   );
   const solariusClears = Math.max(0, Math.floor(Number(raw.solariusClears) || 0));
+  const derivedApexMin = ([1, 2, 3, 4, 5] as EternalLightCrown[]).filter((c) =>
+    clearedByCrown[c].includes(10)
+  ).length;
+  const solariusApexClears = Math.max(
+    derivedApexMin,
+    Math.floor(Number(raw.solariusApexClears) || 0)
+  );
   const firstClearRelicsClaimed = Array.isArray(raw.firstClearRelicsClaimed)
     ? Array.from(
         new Set(raw.firstClearRelicsClaimed.filter((x): x is string => typeof x === 'string'))
@@ -236,11 +328,13 @@ export function sanitizeEternalLightProgress(
   return {
     devUnlocked: Boolean(raw.devUnlocked),
     highestUnlockedCrown,
+    highestDefeatedCrown,
     selectedCrown,
     clearedByCrown,
     solarSeals,
     totalSolarSealsEarned,
     solariusClears,
+    solariusApexClears,
     firstClearRelicsClaimed,
   };
 }

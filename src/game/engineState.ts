@@ -15,6 +15,7 @@ import type {
   EternalLightCrown,
   HudSnapshot,
   MawBargainId,
+  MawCatalystId,
   MawEventId,
   ModuleItem,
   PowerCubeItem,
@@ -1191,7 +1192,17 @@ export interface LootDrop {
   vy: number;
   age: number;
   maxAge: number;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'orb' | 'warrant' | 'shard' | 'seal';
+  kind:
+    | 'weapon'
+    | 'module'
+    | 'cube'
+    | 'relic'
+    | 'orb'
+    | 'warrant'
+    | 'shard'
+    | 'seal'
+    | 'signet'
+    | 'catalyst';
   rarity: Rarity;
   itemLevel?: number;
   label: string;
@@ -1202,6 +1213,8 @@ export interface LootDrop {
   craftOrbId?: CraftOrbId;
   shardAmount?: number;
   sealAmount?: number;
+  signetAmount?: number;
+  catalystId?: MawCatalystId;
   tutorialPair?: 'ordnance' | 'defense';
 }
 
@@ -1331,7 +1344,9 @@ export type CollectedLootPayload =
   | { kind: 'orb'; craftOrbId: CraftOrbId }
   | { kind: 'warrant' }
   | { kind: 'shard'; amount: number }
-  | { kind: 'seal'; amount: number };
+  | { kind: 'seal'; amount: number }
+  | { kind: 'signet'; amount: number }
+  | { kind: 'catalyst'; catalystId: MawCatalystId };
 
 export type EngineActBossKind =
   | 'boss_zeppelin'
@@ -1392,6 +1407,7 @@ export interface EngineCallbacks {
     orbsDropped: number;
   }) => void;
   onMawVoidInversionBreach?: (depth: number) => void;
+  onSolariusBlueprintConsumed?: (specialty: WeaponSpecialtyId) => void;
 }
 
 export interface EngineWorldState {
@@ -1575,6 +1591,11 @@ export interface EngineWorldState {
   mawVortexes: MawVortexHazard[];
   sirenBeacons: SirenBeaconHazard[];
   mawEchoPhantom: MawEchoPhantomState | null;
+  mawActiveCatalysts: MawCatalystId[];
+  mawCatalystDamageMult: number;
+  mawCatalystBossDamageMult: number;
+  mawSignetsRunTotal: number;
+  mawStarterSignetGranted: boolean;
   mawSunkenApexBoss: Exclude<BountyBossKind, 'boss_vault_king'> | null;
   mawSunkenApexName: string | null;
 
@@ -1585,8 +1606,11 @@ export interface EngineWorldState {
   lightSealsRunTotal: number;
   lightFirstClearBonusSeals: number;
   lightRelicsDroppedRun: number;
+  lightCatalystsRunEarned: MawCatalystId[];
   lightFirstClearForStage: boolean;
   lightPriorHighestCrown: EternalLightCrown;
+  lightPriorDefeatedCrown: 0 | EternalLightCrown;
+  lightPendingBlueprintPriority: WeaponSpecialtyId | null;
   lightSolariusAspect?: 1 | 2;
 
   // Experimental Mythics runtime state
@@ -2279,6 +2303,11 @@ export function createInitialWorldState(): EngineWorldState {
     mawVortexes: [],
     sirenBeacons: [],
     mawEchoPhantom: null,
+    mawActiveCatalysts: [],
+    mawCatalystDamageMult: 1,
+    mawCatalystBossDamageMult: 1,
+    mawSignetsRunTotal: 0,
+    mawStarterSignetGranted: false,
     mawSunkenApexBoss: null,
     mawSunkenApexName: null,
     isEternalLightRun: false,
@@ -2287,8 +2316,11 @@ export function createInitialWorldState(): EngineWorldState {
     lightSealsRunTotal: 0,
     lightFirstClearBonusSeals: 0,
     lightRelicsDroppedRun: 0,
+    lightCatalystsRunEarned: [],
     lightFirstClearForStage: false,
     lightPriorHighestCrown: 1,
+    lightPriorDefeatedCrown: 0,
+    lightPendingBlueprintPriority: null,
     lightSolariusAspect: undefined,
     experimentalMythics: false,
     mythicVolleyCounter: 0,

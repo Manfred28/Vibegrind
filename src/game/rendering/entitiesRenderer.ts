@@ -2,6 +2,7 @@ import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
 import { hasActiveBountyMutator, type EngineWorldState } from '../engineState';
+import { MAW_CATALYST_SPECS } from '../mawUpgrades';
 import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
 import { RARITY_META } from '../types';
 import { drawMuzzleFlash, drawSpinningPropBlur } from '../unitAnimations';
@@ -136,6 +137,94 @@ export function renderLootDrops(
       ctx.textAlign = 'center';
       ctx.fillStyle = '#FEF08A';
       ctx.fillText(`+${amt} SEAL${amt === 1 ? '' : 'S'}`, drop.x, drop.y + bobY + 25);
+      continue;
+    }
+
+    if (drop.kind === 'signet') {
+      const bobY = Math.sin(world.totalTime * 4.0 + drop.id * 1.2) * 3.8;
+      const shimmer = 0.92 + Math.sin(world.totalTime * 6.8 + drop.id) * 0.1;
+      const amt = drop.signetAmount ?? 1;
+      ctx.save();
+      ctx.translate(drop.x, drop.y + bobY);
+
+      const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 34);
+      glow.addColorStop(0, 'rgba(255, 251, 235, 0.78)');
+      glow.addColorStop(0.45, 'rgba(246, 213, 122, 0.36)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ornate gilded Solar Signet Key (ring bow + twin star prongs + prismatic core)
+      ctx.rotate(Math.sin(world.totalTime * 2.2 + drop.id) * 0.16);
+      ctx.strokeStyle = '#FFFBEB';
+      ctx.fillStyle = '#D97706';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -6, 7.5 * shimmer, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillRect(-2.4, 1, 4.8, 13.5);
+      ctx.fillRect(2.4, 7.5, 5.2, 2.6);
+      ctx.fillRect(2.4, 11.5, 3.6, 2.4);
+
+      ctx.fillStyle = '#2DD4BF';
+      ctx.beginPath();
+      ctx.arc(0, -6, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '700 10.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText(
+        amt > 1 ? `+${amt} SOLAR SIGNETS` : 'SOLAR SIGNET KEY',
+        drop.x,
+        drop.y + bobY + 29
+      );
+      continue;
+    }
+
+    if (drop.kind === 'catalyst' && drop.catalystId) {
+      const spec = MAW_CATALYST_SPECS[drop.catalystId];
+      const bobY = Math.sin(world.totalTime * 4.2 + drop.id * 1.4) * 3.4;
+      ctx.save();
+      ctx.translate(drop.x, drop.y + bobY);
+
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+      glow.addColorStop(0, `${spec.accentHex}99`);
+      glow.addColorStop(0.55, `${spec.accentHex}33`);
+      glow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brass-capped luminous Maw Catalyst ampoule
+      ctx.fillStyle = '#1E293B';
+      ctx.strokeStyle = spec.accentHex;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-7, -11, 14, 22, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = spec.accentHex;
+      ctx.beginPath();
+      ctx.roundRect(-4.5, -5, 9, 13, 3);
+      ctx.fill();
+
+      ctx.fillStyle = '#F6D57A';
+      ctx.fillRect(-5, -13.5, 10, 3.5);
+      ctx.restore();
+
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = spec.accentHex;
+      ctx.fillText(spec.shortRole.toUpperCase(), drop.x, drop.y + bobY + 26);
       continue;
     }
 

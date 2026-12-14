@@ -4,6 +4,7 @@ import {
   Compass,
   Crosshair,
   Flame,
+  KeyRound,
   Layers,
   Lock,
   Shield,
@@ -11,17 +12,21 @@ import {
   Swords,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { WEAPON_SPECIALTY_SPECS } from '../game/catalog';
 import {
+  ALL_MAW_CATALYST_IDS,
+  compileActiveMawCatalysts,
   getMawAreaLevel,
-  getMawBossChassisDropChance,
   getMawBossShardJackpot,
+  getMawBossSignetDropChance,
   getMawDepthWaveShardPool,
+  getMawMobSignetDropChance,
   getMawShardDepthMultiplier,
   getMawUpgradesForTrack,
   getUnlockedStartDepthOptions,
   MAW_ALTAR_BACKDROP_URL,
+  MAW_CATALYST_SPECS,
   MAW_TAUNT_TIERS,
   MAW_TRACK_META,
   MAW_TRACK_ORDER,
@@ -31,6 +36,8 @@ import {
 import { CALIBRATION_LAG_GRACE_ILVL } from '../game/progression';
 import {
   CompiledMawBonuses,
+  EternalLightCrown,
+  MawCatalystId,
   MawProgressState,
   MawUpgradeId,
   MawUpgradeTrackId,
@@ -41,10 +48,14 @@ import { SolarSealIcon } from './SolarSealIcon';
 export interface FinalMawModalProps {
   mawProgress: MawProgressState;
   compiledBonuses: CompiledMawBonuses;
+  highestDefeatedCrown?: 0 | EternalLightCrown;
+  unseenMawUnlockIds?: MawUpgradeId[];
   eternalLightUnlocked?: boolean;
   onEnterEternalLight?: () => void;
   onSelectStartDepth: (depth: number) => void;
   onSelectTauntTier: (tier: 0 | 1 | 2 | 3) => void;
+  onToggleCatalyst?: (id: MawCatalystId) => void;
+  onMarkUnlocksSeen?: (ids: MawUpgradeId[]) => void;
   onPurchaseUpgrade: (id: MawUpgradeId) => { ok: boolean; message: string };
   onLaunchDescent: (startDepth: number, tauntTier: 0 | 1 | 2 | 3) => void;
   onOpenHangar?: () => void;
@@ -91,13 +102,25 @@ const TRACK_ICONS: Record<MawUpgradeTrackId, typeof Anchor> = {
   hunt: Crosshair,
 };
 
+const CROWN_ROMAN: Record<number, string> = {
+  1: 'I',
+  2: 'II',
+  3: 'III',
+  4: 'IV',
+  5: 'V',
+};
+
 export function FinalMawModal({
   mawProgress,
   compiledBonuses,
+  highestDefeatedCrown = 0,
+  unseenMawUnlockIds = [],
   eternalLightUnlocked = false,
   onEnterEternalLight,
   onSelectStartDepth,
   onSelectTauntTier,
+  onToggleCatalyst,
+  onMarkUnlocksSeen,
   onPurchaseUpgrade,
   onLaunchDescent,
   onOpenHangar,
@@ -105,9 +128,42 @@ export function FinalMawModal({
   initialTab = 'console',
 }: FinalMawModalProps) {
   const [activeTab, setActiveTab] = useState<'console' | 'ledger'>(initialTab);
-  const [activeTrack, setActiveTrack] = useState<MawUpgradeTrackId>('descent');
+  const [activeTrack, setActiveTrack] = useState<MawUpgradeTrackId>(() => {
+    if (initialTab === 'ledger' && unseenMawUnlockIds.length > 0) {
+      for (const trackId of MAW_TRACK_ORDER) {
+        if (getMawUpgradesForTrack(trackId).some((u) => unseenMawUnlockIds.includes(u.id))) {
+          return trackId;
+        }
+      }
+    }
+    return 'descent';
+  });
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Snapshot unseen IDs when modal opens so NEW UNLOCK labels remain visible during this visit
+  const [highlightedUnseenIds] = useState<Set<MawUpgradeId>>(
+    () => new Set(unseenMawUnlockIds)
+  );
+  const viewedTrackIdsRef = useRef<Set<MawUpgradeId>>(new Set());
+
+  useEffect(() => {
+    if (activeTab !== 'ledger') return;
+    const idsInTrack = getMawUpgradesForTrack(activeTrack)
+      .map((u) => u.id)
+      .filter((id) => unseenMawUnlockIds.includes(id));
+    for (const id of idsInTrack) {
+      viewedTrackIdsRef.current.add(id);
+    }
+  }, [activeTab, activeTrack, unseenMawUnlockIds]);
+
+  useEffect(() => {
+    return () => {
+      if (viewedTrackIdsRef.current.size > 0 && onMarkUnlocksSeen) {
+        onMarkUnlocksSeen(Array.from(viewedTrackIdsRef.current));
+      }
+    };
+  }, [onMarkUnlocksSeen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -126,28 +182,59 @@ export function FinalMawModal({
     : startOptions[0];
   const selectedTaunt = mawProgress.selectedTauntTier;
   const startAreaLevel = getMawAreaLevel(selectedStart);
-  const startDepthMult = getMawShardDepthMultiplier(selectedStart);
   const nextBossDepth =
     selectedStart % 5 === 0
       ? selectedStart
       : Math.ceil(selectedStart / 5) * 5;
+
+  const armedCatalysts = useMemo(
+    () =>
+      mawProgress.selectedMawCatalysts
+        .filter((id) => (mawProgress.mawCatalysts[id] ?? 0) > 0)
+        .slice(0, compiledBonuses.maxCatalystSlots),
+    [compiledBonuses.maxCatalystSlots, mawProgress.mawCatalysts, mawProgress.selectedMawCatalysts]
+  );
+  const activeCatalystEffects = useMemo(
+    () => compileActiveMawCatalysts(armedCatalysts, compiledBonuses.catalystPotencyMult),
+    [armedCatalysts, compiledBonuses.catalystPotencyMult]
+  );
+
+  const effectiveShardYieldMult =
+    compiledBonuses.shardYieldMult * activeCatalystEffects.shardMult;
   const estWaveShards = getMawDepthWaveShardPool(
     selectedStart,
-    compiledBonuses.shardYieldMult,
+    effectiveShardYieldMult,
     selectedTaunt
   );
   const estBossJackpot = getMawBossShardJackpot(
     nextBossDepth,
-    compiledBonuses.shardYieldMult,
+    effectiveShardYieldMult,
     selectedTaunt
   );
-  const nextBossChassisChancePct = Math.round(
-    getMawBossChassisDropChance(
+  const nextBossSignetChancePct = Math.round(
+    getMawBossSignetDropChance(
       nextBossDepth,
       selectedTaunt,
-      compiledBonuses.wardenLuckAdd
+      compiledBonuses.signetBossChanceAdd,
+      activeCatalystEffects.signetBossMult
     ) * 100
   );
+  const mobSignetPct = (
+    getMawMobSignetDropChance(
+      selectedStart,
+      false,
+      compiledBonuses.signetMobMult,
+      activeCatalystEffects.signetMobMult
+    ) * 100
+  ).toFixed(2);
+  const eliteSignetPct = (
+    getMawMobSignetDropChance(
+      selectedStart,
+      true,
+      compiledBonuses.signetMobMult,
+      activeCatalystEffects.signetMobMult
+    ) * 100
+  ).toFixed(2);
 
   const trackUpgrades = getMawUpgradesForTrack(activeTrack);
   const milestoneUpgrades = trackUpgrades.filter(
@@ -225,6 +312,20 @@ export function FinalMawModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Live Solar Signet Key Balance */}
+            <div
+              title="Solar Signets — Maw-dropped keys required to challenge L-10 Apex Solarius in The Eternal Light"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#1C160C] border border-[#F5C563]/60 flex items-center gap-1.5 font-mono-tabular"
+            >
+              <KeyRound className="w-4 h-4 text-[#FDE047] shrink-0" />
+              <span className="text-sm font-bold text-[#FDE047]">
+                {mawProgress.solarSignets.toLocaleString()}
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-[#E5C989]">
+                Signet{mawProgress.solarSignets === 1 ? '' : 's'}
+              </span>
+            </div>
+
             {/* Live Abyssal Shard Balance */}
             <div
               title="Abyssal Shards — spent on permanent Maw Refits & Blueprints"
@@ -263,7 +364,10 @@ export function FinalMawModal({
                 }`}
               >
                 <Layers className="w-3.5 h-3.5" />
-                <span>Abyssal Refit Ledger</span>
+                <span>
+                  Refit Ledger
+                  {unseenMawUnlockIds.length > 0 ? ` · ${unseenMawUnlockIds.length} New` : ''}
+                </span>
               </button>
             </div>
 
@@ -439,35 +543,96 @@ export function FinalMawModal({
                 </section>
               </div>
 
-              {/* DESCENT RULES & CHASE DROP POOL */}
+              {/* ETERNAL LIGHT RUN CATALYSTS TRAY */}
+              <section className="rounded-xl bg-[#0B131E]/92 border border-[#F5C563]/40 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-[#FAF2E2]">
+                      Eternal Catalysts · Single-Run Boosters
+                    </h3>
+                    <p className="text-xs text-[#9BB0C4] mt-0.5">
+                      Dropped in The Eternal Light and consumed on launch to boost this Maw run.
+                      {compiledBonuses.catalystPotencyMult > 1 && (
+                        <span className="text-teal-300 font-mono-tabular">
+                          {' '}· Potency +{Math.round((compiledBonuses.catalystPotencyMult - 1) * 100)}%
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <span className="font-mono-tabular text-[11px] font-bold text-[#F5C563]">
+                    Armed: {armedCatalysts.length}/{compiledBonuses.maxCatalystSlots} Slot
+                    {compiledBonuses.maxCatalystSlots === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {ALL_MAW_CATALYST_IDS.map((catId) => {
+                    const spec = MAW_CATALYST_SPECS[catId];
+                    const stock = mawProgress.mawCatalysts[catId] ?? 0;
+                    const armed = armedCatalysts.includes(catId);
+                    const disabled = !armed && stock <= 0;
+                    return (
+                      <button
+                        key={catId}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onToggleCatalyst?.(catId)}
+                        className={`min-h-[64px] p-3 rounded-lg border text-left transition-all ${
+                          armed
+                            ? 'bg-[#211A0E] border-[#FDE047] ring-1 ring-[#FDE047]/65 cursor-pointer'
+                            : disabled
+                              ? 'bg-[#090F18] border-[#1D2838] opacity-55 cursor-not-allowed'
+                              : 'bg-[#0D1623] border-[#2C3A4E] hover:border-[#F5C563]/75 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                          <span style={{ color: armed ? '#FEF08A' : spec.accentHex }}>
+                            {spec.name}
+                          </span>
+                          <span className="font-mono-tabular text-[11px] text-[#E2E8F0]">
+                            ×{stock}
+                            {armed ? ' · ARMED' : ''}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#A8BCCF] mt-1 leading-snug">
+                          {spec.summary}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* DESCENT RULES & SIGNET / SOLARIUS LOOP */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Boss Chase & Chassis Pool */}
+                {/* Solar Signet Key Drops & Solarius-Exclusive Blueprints */}
                 <section className="lg:col-span-7 rounded-xl bg-[#0B131E]/92 border border-[#28394E] p-4 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="font-display text-sm sm:text-base font-bold text-[#F4EFE6]">
-                      Charybdis Boss Chase Pool
+                      Solar Signet Drops &amp; Solarius-Exclusive Chassis
                     </h3>
-                    <span className="text-[11px] font-mono-tabular text-teal-300">
-                      Waves = Pure Shards · Bosses (M-5, 10, 15…) = Chase Drops
+                    <span className="text-[11px] font-mono-tabular text-[#FDE047]">
+                      M-{nextBossDepth} Boss Signet: {nextBossSignetChancePct}% · Mob {mobSignetPct}% / Elite {eliteSignetPct}%
                     </span>
                   </div>
 
                   <p className="text-xs text-[#C2D1E0] leading-relaxed">
-                    Non-boss floors drop pure glowing <strong className="text-teal-200">Abyssal Shards</strong> with zero gear clutter. Every 5th floor spawns solo apex boss <strong className="text-[#F5C563]">Leviathan-Cat Charybdis</strong> — defeating her awards a 5× Shard jackpot, Craft Orbs, and rare Chase Chassis ({nextBossChassisChancePct}%), then lets you descend deeper or extract safely.
+                    Maw waves drop pure <strong className="text-teal-200">Abyssal Shards</strong> plus rare <strong className="text-[#FDE047]">Solar Signet</strong> keys. Every 5th floor spawns <strong className="text-[#F5C563]">Charybdis</strong> for a 5× Shard jackpot, Craft Orbs, and a <strong className="text-[#FDE047]">{nextBossSignetChancePct}%</strong> Signet drop. Defeat L-10 Apex Solarius across Crowns I–III to unlock Specialized Chassis blueprints here — bought blueprints drop exclusively from L-10 Solarius.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                     {(
                       [
-                        'compact_powerhouse',
-                        'thermal_igniter',
-                        'blast_broadhead',
-                        'heavy_ten_bore',
+                        { id: 'heavy_ten_bore', crown: 1 },
+                        { id: 'thermal_igniter', crown: 1 },
+                        { id: 'blast_broadhead', crown: 2 },
+                        { id: 'compact_powerhouse', crown: 3 },
                       ] as const
-                    ).map((specId) => {
+                    ).map(({ id: specId, crown }) => {
                       const meta = WEAPON_SPECIALTY_SPECS[specId];
                       const unlocked = compiledBonuses.unlockedSpecialties.includes(specId);
                       const isPriority = priorityBlueprint === specId;
+                      const crownReady = highestDefeatedCrown >= crown;
                       return (
                         <div
                           key={specId}
@@ -476,7 +641,7 @@ export function FinalMawModal({
                               ? 'bg-[#1D1810] border-[#F5C563]/80'
                               : unlocked
                                 ? 'bg-[#0F1B24] border-teal-500/45'
-                                : 'bg-[#09101A] border-[#1F2C3D] opacity-65'
+                                : 'bg-[#09101A] border-[#1F2C3D] opacity-70'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1.5 font-semibold">
@@ -489,14 +654,18 @@ export function FinalMawModal({
                                   ? 'text-[#FDE047]'
                                   : unlocked
                                     ? 'text-teal-300'
-                                    : 'text-[#64748B]'
+                                    : crownReady
+                                      ? 'text-amber-200'
+                                      : 'text-[#64748B]'
                               }`}
                             >
                               {isPriority
-                                ? 'Next Boss 100%'
+                                ? 'Next L-10 100%'
                                 : unlocked
-                                  ? `${meta.minSlots}–${meta.maxSlots} Slots`
-                                  : 'Locked Blueprint'}
+                                  ? 'Drops: L-10 Solarius'
+                                  : crownReady
+                                    ? 'Ready in Foundry'
+                                    : `Crown ${CROWN_ROMAN[crown]} L-10`}
                             </span>
                           </div>
                           <div className="text-[11px] text-[#9BB0C4] mt-0.5 leading-snug">
@@ -526,8 +695,8 @@ export function FinalMawModal({
                     </h3>
                     <p className="text-xs text-[#C2D1E0] leading-relaxed">
                       {compiledBonuses.eternalLightGateReady || eternalLightUnlocked
-                        ? 'Depth M-10 split the Maw floor straight into celestial radiance — no key or currency required. Ascend the 10-Stage Radiant Spire (Solar Crowns I–V) to challenge Solarius for Keystone Relics and Solar Seals, then return to push deeper Maw floors.'
-                        : `Defeat Charybdis at Depth M-${MAW_VOID_INVERSION_DEPTH} to trigger the Void Inversion event and open The Eternal Light directly — zero key or currency cost.`}
+                        ? 'L-1 through L-9 are free for Solar Seals & Maw Catalysts (L-5 gear caps at iLvl 90). Spend 1 Solar Signet to challenge L-10 Apex Solarius for high-iLvl loot showers, Exclusive Chassis, and Crown-tier Maw Altar unlocks.'
+                        : `Defeat Charybdis at Depth M-${MAW_VOID_INVERSION_DEPTH} to breach into The Eternal Light and claim your guaranteed starter Solar Signet for L-10 Apex Solarius.`}
                     </p>
                     {(compiledBonuses.eternalLightGateReady || eternalLightUnlocked) &&
                       onEnterEternalLight && (
@@ -537,7 +706,7 @@ export function FinalMawModal({
                             onClose();
                             onEnterEternalLight();
                           }}
-                          className="wh-btn-brass w-full min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                          className="wh-btn-brass w-full min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                         >
                           <SolarSealIcon size={14} />
                           <span>Ascend to The Eternal Light</span>
@@ -562,7 +731,7 @@ export function FinalMawModal({
                     <div>
                       <span className="text-[#8DA2B8]">Shard Yield: </span>
                       <strong className="text-teal-300">
-                        +{Math.round((compiledBonuses.shardYieldMult - 1) * 100)}%
+                        +{Math.round((effectiveShardYieldMult - 1) * 100)}%
                       </strong>
                     </div>
                     <div>
@@ -589,6 +758,9 @@ export function FinalMawModal({
                     0
                   );
                   const maxSum = items.reduce((s, u) => s + u.maxRank, 0);
+                  const trackUnseenCount = items.filter((u) =>
+                    highlightedUnseenIds.has(u.id)
+                  ).length;
                   const active = activeTrack === trackId;
                   return (
                     <button
@@ -598,7 +770,9 @@ export function FinalMawModal({
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                         active
                           ? 'bg-[#10202C] border-teal-300 ring-1 ring-teal-300/60'
-                          : 'bg-[#0B121D]/90 border-[#223246] hover:border-teal-400/50'
+                          : trackUnseenCount > 0
+                            ? 'bg-[#111A26]/95 border-[#F5C563]/70 hover:border-[#FDE047]'
+                            : 'bg-[#0B121D]/90 border-[#223246] hover:border-teal-400/50'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -611,6 +785,11 @@ export function FinalMawModal({
                         </span>
                         <span className="font-mono-tabular text-[10.5px] text-[#9BB0C4]">
                           {currentSum}/{maxSum}
+                          {trackUnseenCount > 0 && (
+                            <span className="text-[#FDE047] font-bold">
+                              {' '}· {trackUnseenCount} New
+                            </span>
+                          )}
                         </span>
                       </div>
                       <p className="text-[10.5px] text-[#8DA2B8] mt-1 leading-snug line-clamp-2">
@@ -626,26 +805,38 @@ export function FinalMawModal({
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5C563]">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Structural Milestones &amp; Chassis Blueprints</span>
+                    <span>Structural Milestones &amp; Solarius-Exclusive Blueprints</span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {milestoneUpgrades.map((spec) => {
-                      const check = validateMawUpgradePurchase(mawProgress, spec.id);
+                      const check = validateMawUpgradePurchase(
+                        mawProgress,
+                        spec.id,
+                        highestDefeatedCrown
+                      );
+                      const isNewUnlock = highlightedUnseenIds.has(spec.id) && !check.isMaxed;
                       return (
                         <div
                           key={spec.id}
                           className={`p-3.5 rounded-xl border flex flex-col justify-between gap-3 ${
                             check.isMaxed
                               ? 'bg-[#0E1E24]/92 border-teal-400/50'
-                              : check.canBuy
-                                ? 'bg-[#131C28]/95 border-[#D4A048]/70'
-                                : 'bg-[#0B121C]/88 border-[#202E40]'
+                              : isNewUnlock
+                                ? 'bg-[#171E2A]/96 border-[#FDE047]/80'
+                                : check.canBuy
+                                  ? 'bg-[#131C28]/95 border-[#D4A048]/70'
+                                  : 'bg-[#0B121C]/88 border-[#202E40]'
                           }`}
                         >
                           <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-display text-sm font-bold text-[#FAF2E2]">
                                 {spec.name}
+                                {isNewUnlock && (
+                                  <span className="ml-2 font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-[#FDE047]">
+                                    NEW UNLOCK
+                                  </span>
+                                )}
                               </div>
                               <span className="font-mono-tabular text-[11px] text-teal-300 shrink-0">
                                 {spec.maxRank > 1
@@ -672,9 +863,13 @@ export function FinalMawModal({
                             <span className="font-mono-tabular text-[10.5px] text-[#8DA2B8]">
                               {check.isMaxed
                                 ? 'Permanent unlock active'
-                                : check.requiredDepth > 0
-                                  ? `Requires Maw M-${check.requiredDepth}`
-                                  : 'Available from Maw M-1'}
+                                : check.requiredDefeatedCrown
+                                  ? `Crown ${CROWN_ROMAN[check.requiredDefeatedCrown]} L-10 Solarius${
+                                      check.requiredDepth > 0 ? ` · Maw M-${check.requiredDepth}` : ''
+                                    }`
+                                  : check.requiredDepth > 0
+                                    ? `Requires Maw M-${check.requiredDepth}`
+                                    : 'Available from Maw M-1'}
                             </span>
                             {check.isMaxed ? (
                               <span className="inline-flex items-center gap-1 text-xs font-mono-tabular font-bold text-teal-300">
@@ -686,7 +881,7 @@ export function FinalMawModal({
                                 type="button"
                                 disabled={!check.canBuy}
                                 onClick={() => handleBuy(spec.id)}
-                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-mono-tabular font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                                className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono-tabular font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
                                   check.canBuy
                                     ? 'wh-btn-brass cursor-pointer'
                                     : 'bg-[#121A26] border border-[#263447] text-[#7D90A6] cursor-not-allowed'
@@ -721,22 +916,34 @@ export function FinalMawModal({
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {statUpgrades.map((spec) => {
-                      const check = validateMawUpgradePurchase(mawProgress, spec.id);
+                      const check = validateMawUpgradePurchase(
+                        mawProgress,
+                        spec.id,
+                        highestDefeatedCrown
+                      );
+                      const isNewUnlock = highlightedUnseenIds.has(spec.id) && !check.isMaxed;
                       return (
                         <div
                           key={spec.id}
                           className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
                             check.isMaxed
                               ? 'bg-[#0E1E24]/92 border-teal-400/45'
-                              : check.canBuy
-                                ? 'bg-[#0E1824]/95 border-teal-400/50'
-                                : 'bg-[#0B121C]/88 border-[#202E40]'
+                              : isNewUnlock
+                                ? 'bg-[#171E2A]/96 border-[#FDE047]/80'
+                                : check.canBuy
+                                  ? 'bg-[#0E1824]/95 border-teal-400/50'
+                                  : 'bg-[#0B121C]/88 border-[#202E40]'
                           }`}
                         >
                           <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-display text-sm font-bold text-[#FAF2E2]">
                                 {spec.name}
+                                {isNewUnlock && (
+                                  <span className="ml-2 font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-[#FDE047]">
+                                    NEW UNLOCK
+                                  </span>
+                                )}
                               </div>
                               <span className="font-mono-tabular text-[11px] text-[#F5C563] shrink-0">
                                 Rank {check.currentRank}/{spec.maxRank}
@@ -759,9 +966,11 @@ export function FinalMawModal({
                             <span className="font-mono-tabular text-[10.5px] text-[#8DA2B8]">
                               {check.isMaxed
                                 ? 'Maximum rank reached'
-                                : check.requiredDepth > 0
-                                  ? `Unlocks at Maw M-${check.requiredDepth}`
-                                  : `Next rank cost: ${check.cost.toLocaleString()}`}
+                                : check.requiredDefeatedCrown
+                                  ? `Crown ${CROWN_ROMAN[check.requiredDefeatedCrown]} L-10 Solarius`
+                                  : check.requiredDepth > 0
+                                    ? `Unlocks at Maw M-${check.requiredDepth}`
+                                    : `Next rank cost: ${check.cost.toLocaleString()}`}
                             </span>
                             {check.isMaxed ? (
                               <span className="inline-flex items-center gap-1 text-xs font-mono-tabular font-bold text-teal-300">
@@ -773,7 +982,7 @@ export function FinalMawModal({
                                 type="button"
                                 disabled={!check.canBuy}
                                 onClick={() => handleBuy(spec.id)}
-                                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-mono-tabular font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                                className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-mono-tabular font-bold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
                                   check.canBuy
                                     ? 'bg-teal-400 hover:bg-teal-300 text-[#05181C] cursor-pointer'
                                     : 'bg-[#121A26] border border-[#263447] text-[#7D90A6] cursor-not-allowed'

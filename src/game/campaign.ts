@@ -27,7 +27,9 @@ import { getMawAreaLevel, isMawBossDepth } from './mawUpgrades';
 import {
   clampEternalLightCrown,
   ETERNAL_LIGHT_MAX_STAGE,
+  ETERNAL_LIGHT_NON_APEX_ILVL_CAP,
   formatEternalLightStageId,
+  getApexSolariusDropIlvlRange,
   getEternalLightAreaLevel,
   getEternalLightCrownMeta,
   parseEternalLightStageId,
@@ -1534,7 +1536,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_seraph_ragdoll',
     finaleTitle: 'Cantor Ragdoll Seraph',
     dropBias: 'projectile',
-    dropBiasLabel: '+Projectiles · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 2,
@@ -1546,7 +1548,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_bastion_shorthair',
     finaleTitle: 'Aegis-Marshal Shorthair',
     dropBias: 'defense',
-    dropBiasLabel: '+Defense · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 3,
@@ -1558,7 +1560,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_oracle_birman',
     finaleTitle: 'High Oracle Birman',
     dropBias: 'module',
-    dropBiasLabel: '+Modules · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 4,
@@ -1570,19 +1572,19 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_bastion_shorthair',
     finaleTitle: 'Cathedral Bulwark Warden',
     dropBias: 'weapon',
-    dropBiasLabel: '+Weapons · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 5,
     name: 'Herald’s Transept',
-    subtitle: 'Arch-Seraph Solarius (Aspect I · Solar Herald) · Guaranteed 1st-Clear Keystone Relic',
+    subtitle: 'Arch-Seraph Solarius (Aspect I · Free) · Guaranteed Maw Catalyst & 1st-Clear Keystone Relic',
     isBoss: true,
     solariusAspect: 1,
     emphasisLabel: 'Solar Herald Vanguard',
     finaleKind: 'boss_solarius_light',
     finaleTitle: 'Arch-Seraph Solarius · Aspect I (Solar Herald)',
     dropBias: 'boss',
-    dropBiasLabel: 'Keystone Relic & Seals',
+    dropBiasLabel: 'Keystone · Catalyst · iLvl ≤90',
   },
   {
     stageNum: 6,
@@ -1594,7 +1596,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_oracle_birman',
     finaleTitle: 'Rose-Window Matriarch',
     dropBias: 'projectile',
-    dropBiasLabel: '+Projectiles · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 7,
@@ -1606,7 +1608,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_bastion_shorthair',
     finaleTitle: 'Solar Phalanx Commander',
     dropBias: 'defense',
-    dropBiasLabel: '+Defense · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 8,
@@ -1618,7 +1620,7 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_seraph_ragdoll',
     finaleTitle: 'Arch-Cantor Seraph',
     dropBias: 'module',
-    dropBiasLabel: '+Modules · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 9,
@@ -1630,19 +1632,19 @@ const ETERNAL_LIGHT_SPIRE_SPECS: ReadonlyArray<EternalLightStageSpec> = [
     finaleKind: 'light_oracle_birman',
     finaleTitle: 'Grand Astrolabe Seer',
     dropBias: 'weapon',
-    dropBiasLabel: '+Weapons · Seals',
+    dropBiasLabel: 'Seals · Maw Catalysts',
   },
   {
     stageNum: 10,
     name: 'Crown of Dawn',
-    subtitle: 'Arch-Seraph Solarius (Apex) · Clears unlock the next Solar Crown & Keystone Relic',
+    subtitle: 'Arch-Seraph Solarius (Apex · 1 Solar Signet) · High-iLvl Loot Shower, Exclusive Chassis & Maw Unlocks',
     isBoss: true,
     solariusAspect: 2,
     emphasisLabel: 'Radiant Spire Guard',
     finaleKind: 'boss_solarius_light',
     finaleTitle: 'Arch-Seraph Solarius · Crown of Dawn',
     dropBias: 'boss',
-    dropBiasLabel: 'Crown Unlock & Keystone',
+    dropBiasLabel: '1 Signet · Apex Loot & Maw Unlocks',
   },
 ];
 
@@ -1679,9 +1681,15 @@ export function getEternalLightStageConfig(
     finaleName: `${spec.finaleTitle} · Crown ${crownMeta.roman}`,
     dropBias: spec.dropBias,
     dropBiasLabel: spec.dropBiasLabel,
-    dropBiasDetail: spec.isBoss
-      ? `Solarius Boss Spoils: Solar Seal jackpot, Keystone Relic chase & Lv ${areaLevel}–${Math.min(140, areaLevel + 4)} gear`
-      : `${formatDropBiasDetail(spec.dropBias)} + Solar Seals (${crownMeta.sealMult}× Crown ${crownMeta.roman})`,
+    dropBiasDetail:
+      safeStage === 10
+        ? (() => {
+            const range = getApexSolariusDropIlvlRange(safeCrown);
+            return `Requires 1 Solar Signet · Drops 5–6 items (iLvl ${range.minIlvl}–${range.maxIlvl}), Exclusive Chassis, 2× Maw Catalysts & Keystone Relic`;
+          })()
+        : spec.isBoss
+          ? `Free Boss · Guaranteed 1× Maw Catalyst, Keystone Relic chase, Solar Seals & iLvl ≤${ETERNAL_LIGHT_NON_APEX_ILVL_CAP} drops`
+          : `Solar Seals (${crownMeta.sealMult}× Crown ${crownMeta.roman}), Maw Catalysts & Miniboss Keystone Relic chase (no standard gear drops)`,
     finalePlusOneChance: spec.isBoss ? ACT_BOSS_CHASE_CHANCE : 0.35,
     finaleChaseBonusMin: spec.isBoss ? 2 : 1,
     finaleChaseBonusMax: spec.isBoss ? 4 : 2,

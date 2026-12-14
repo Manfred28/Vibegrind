@@ -8,4 +8,4 @@ export const STORAGE_KEYS = {
   DEV_HOVER_INFO: 'winghound_dev_hover_info_v1',
 } as const;
 
-export const CAMPAIGN_SAVE_VERSION = 3 as const;
+export const CAMPAIGN_SAVE_VERSION = 4 as const;

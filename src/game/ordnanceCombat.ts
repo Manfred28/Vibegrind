@@ -699,8 +699,13 @@ function dealEnemyDamage(
     (enemy.staggerTimer ?? 0) > 0 ? Math.max(1, enemy.staggerDamageMult ?? 1.35) : 1;
   const mawBossMult =
     enemy.kind === 'boss_maw_leviathan' || enemy.sunkenApex
-      ? (world.castPlan?.mawBossDamageMult ?? 1)
+      ? (world.castPlan?.mawBossDamageMult ?? 1) * (world.isFinalMawRun ? world.mawCatalystBossDamageMult : 1)
       : 1;
+  const solariusBossMult =
+    enemy.kind === 'boss_solarius_light'
+      ? (world.castPlan?.solariusBossDamageMult ?? 1)
+      : 1;
+  const mawCatalystDmgMult = world.isFinalMawRun ? world.mawCatalystDamageMult : 1;
   const isBossOrMini = isActBossKind(enemy.kind) || Boolean(enemy.isMiniboss);
   const imprintBossMult = isBossOrMini ? (world.defenseProfile.imprintBossDamageMult || 1) : 1;
   const refractorActive =
@@ -727,6 +732,8 @@ function dealEnemyDamage(
   const combinedMult =
     staggerMult *
     mawBossMult *
+    solariusBossMult *
+    mawCatalystDmgMult *
     imprintBossMult *
     refractorMult *
     aetherArcMult *

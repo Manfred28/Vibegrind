@@ -1,8 +1,7 @@
 import { soundEngine } from '../audio';
-import { rollSpecializedWeaponDrop, rollWeaponDrop } from '../catalog';
 import { CRAFT_ORB_META, rollRandomCraftOrb } from '../craftOrbs';
 import { getScaledEnemyAttack } from '../defenseCompiler';
-import { spawnMythicChaseLoot } from '../engine/lootSystem';
+import { spawnMythicChaseLoot, spawnSolarSignetDrop } from '../engine/lootSystem';
 import {
   clearEnemyBulletsNear,
   ENEMY_BULLET_RADII,
@@ -19,10 +18,12 @@ import {
   getCumulativeMawMutations,
 } from '../mawDeepEvents';
 import {
+  compileActiveMawCatalysts,
   getMawAreaLevel,
-  getMawBossChassisDropChance,
   getMawBossShardJackpot,
+  getMawBossSignetDropChance,
   MAW_TAUNT_TIERS,
+  MAW_VOID_INVERSION_DEPTH,
 } from '../mawUpgrades';
 import { ENEMY_DROP_RATES } from '../progression';
 import {
@@ -71,97 +72,68 @@ export function awardFinalMawBossRewards(
     return true;
   }
 
-  // Final Maw Boss-Only Chase Drops (Zero clutter — only Specialized Chassis, Craft Orbs & 5x Shard Jackpot!)
+  // Final Maw Boss-Only Chase Drops: Solar Signet Key rolls, Craft Orbs, 5x Shard Jackpot & Keystone Relics!
+  // (Specialized Weapon Chassis are now exclusive to L-10 Apex Solarius.)
   const depth = world.mawDepth;
   const areaLevel = Math.min(90, getMawAreaLevel(depth));
   const taunt = MAW_TAUNT_TIERS[world.mawTauntTier];
   const bonuses = world.mawBonuses;
   const compiledBargains = compileActiveMawBargains(world.mawActiveBargains);
-  const shardYieldMult = (bonuses?.shardYieldMult ?? 1) * compiledBargains.shardMult;
+  const compiledCatalysts = compileActiveMawCatalysts(
+    world.mawActiveCatalysts,
+    bonuses?.catalystPotencyMult ?? 1
+  );
+  const shardYieldMult =
+    (bonuses?.shardYieldMult ?? 1) *
+    compiledBargains.shardMult *
+    compiledCatalysts.shardMult;
   const orbLuckBonus = Math.max(0, (bonuses?.orbLuckMult ?? 1) - 1);
-  const wardenLuckAdd = (bonuses?.wardenLuckAdd ?? 0) + compiledBargains.chassisRelicLuckAdd;
 
   world.mawBossesSlainRun += 1;
   world.mawBossDefeatedThisDepth = true;
-
-  // 1. Rare Endgame Chase Weapon Chassis (14% base + depth/taunt/luck/bargain, capped at 35% + bargain)
-  let specialtyConsumed: typeof world.mawPendingBlueprintPriority = null;
-  const chassisDropChance = Math.min(
-    0.55,
-    getMawBossChassisDropChance(depth, world.mawTauntTier, bonuses?.wardenLuckAdd ?? 0) +
-      compiledBargains.chassisRelicLuckAdd
-  );
-  const chassisDropped = Math.random() < chassisDropChance;
 
   const clampLootX = (x: number, pad = 96) =>
     Math.max(ab.minX + pad, Math.min(ab.maxX - pad, x));
   const clampLootY = (y: number, padTop = 100, padBot = 165) =>
     Math.max(ab.minY + padTop, Math.min(ab.maxY - padBot, y));
 
-  if (chassisDropped) {
-    const unlockedSpecs = world.mawUnlockedSpecialties;
-    const chosenSpecialty =
-      world.mawPendingBlueprintPriority &&
-      unlockedSpecs.includes(world.mawPendingBlueprintPriority)
-        ? world.mawPendingBlueprintPriority
-        : unlockedSpecs.length > 0
-          ? unlockedSpecs[Math.floor(Math.random() * unlockedSpecs.length)]
-          : null;
-
-    const allowedModules =
-      world.allowedModuleIds.length > 0 ? world.allowedModuleIds : undefined;
-    const weapon = chosenSpecialty
-      ? rollSpecializedWeaponDrop(areaLevel, unlockedSpecs, {
-          forcedSpecialty: chosenSpecialty,
-          wardenChanceBoost: 0.18 + taunt.orbBonusChance * 0.5 + wardenLuckAdd,
-          allowedModuleIds: allowedModules,
-        })
-      : rollWeaponDrop(
-          areaLevel,
-          'boss',
-          'ace',
-          0.45 + taunt.orbBonusChance,
-          allowedModules,
-          0.14 + wardenLuckAdd
-        );
-
-    if (chosenSpecialty && chosenSpecialty === world.mawPendingBlueprintPriority) {
-      specialtyConsumed = chosenSpecialty;
-      world.mawPendingBlueprintPriority = null;
-    }
-
-    const weaponDropId = world.nextLootId++;
-    const dropX = clampLootX(e.x - 42, 110);
-    const dropY = clampLootY(e.y, 110, 175);
-    world.stageDropsSpawned.push({
-      id: weaponDropId,
-      kind: 'weapon',
-      itemLevel: weapon.itemLevel,
-      rarity: weapon.rarity,
-      label: weapon.name,
-      collected: false,
-    });
-    world.lootDrops.push({
-      id: weaponDropId,
-      x: dropX,
-      y: dropY,
-      vx: -14,
-      vy: 10,
-      age: 0,
-      maxAge: 36,
-      kind: 'weapon',
-      rarity: weapon.rarity,
-      itemLevel: weapon.itemLevel,
-      label: weapon.name,
-      weapon,
-    });
-    world.mawChassisDroppedRun += 1;
+  // 1. Solar Signet Boss Key (Guaranteed 1x on first Maw M-10 Void Inversion; otherwise 10%+ scaling roll)
+  const isFirstVoidInversion =
+    depth >= MAW_VOID_INVERSION_DEPTH &&
+    !world.mawPriorVoidBreach &&
+    !world.mawStarterSignetGranted;
+  const signetDropChance = getMawBossSignetDropChance(
+    depth,
+    world.mawTauntTier,
+    bonuses?.signetBossChanceAdd ?? 0,
+    compiledCatalysts.signetBossMult
+  );
+  let signetsDropped = 0;
+  if (isFirstVoidInversion) {
+    world.mawStarterSignetGranted = true;
+    signetsDropped = 1;
+    spawnSolarSignetDrop(
+      world,
+      clampLootX(e.x - 42, 110),
+      clampLootY(e.y, 110, 175),
+      1,
+      'VOID INVERSION · SOLAR SIGNET KEY!'
+    );
+  } else if (Math.random() < signetDropChance) {
+    signetsDropped = 1;
+    spawnSolarSignetDrop(
+      world,
+      clampLootX(e.x - 42, 110),
+      clampLootY(e.y, 110, 175),
+      1
+    );
   }
 
-  // 2. Guaranteed Craft Orb + Predator Scent bonus Orbs + extra Orb chance from Taunt Tier & Warden's Eye refit
+  // 2. Guaranteed Craft Orb + Predator Scent / Gilded Incense Catalyst bonus Orbs + extra Orb chance
   const orbCount =
     1 +
     compiledBargains.extraBossOrbs +
+    compiledCatalysts.extraBossOrbs +
     (Math.random() < Math.min(0.88, 0.25 + taunt.orbBonusChance + orbLuckBonus) ? 1 : 0);
   for (let oi = 0; oi < orbCount; oi += 1) {
     const orbId = rollRandomCraftOrb();
@@ -256,8 +228,7 @@ export function awardFinalMawBossRewards(
 
   ctx.onMawBossChaseDrop?.({
     depth,
-    specialtyConsumed: specialtyConsumed ?? undefined,
-    chassisDropped,
+    chassisDropped: false,
     orbsDropped: orbCount,
   });
 
@@ -266,10 +237,10 @@ export function awardFinalMawBossRewards(
     world,
     e.x,
     e.y - 34,
-    chassisDropped
-      ? `${displayTitle} SLAIN · +${totalJackpot} SHARDS & CHASE CHASSIS!`
+    signetsDropped > 0
+      ? `${displayTitle} SLAIN · +${totalJackpot} SHARDS & SOLAR SIGNET KEY!`
       : `${displayTitle} SLAIN · +${totalJackpot} SHARDS & ${orbCount > 1 ? `${orbCount} ORBS` : 'CRAFT ORB'}!`,
-    chassisDropped ? '#FDE047' : '#2DD4BF',
+    signetsDropped > 0 ? '#FDE047' : '#2DD4BF',
     1.36
   );
 

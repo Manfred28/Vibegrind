@@ -69,6 +69,7 @@ export interface EnemyBehaviorContext {
     chassisDropped: boolean;
     orbsDropped: number;
   }) => void;
+  onSolariusBlueprintConsumed?: (specialty: WeaponSpecialtyId) => void;
 }
 
 export interface EnemyArchetypeHandler {

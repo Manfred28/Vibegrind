@@ -1,6 +1,7 @@
 import { getStageConfig } from '../campaign';
 import type { EngineWorldState } from '../engineState';
-import { getEternalLightCrownMeta } from '../eternalLight';
+import { getEternalLightCrownMeta, isApexSolariusStage } from '../eternalLight';
+import { getMawUpgradesUnlockedByCrown } from '../mawUpgrades';
 import {
   computeStageAnomalyFlags,
   type PlaytestStageRecord,
@@ -91,12 +92,18 @@ export function buildRunStats(
             depthsCleared,
             tauntTier: world.mawTauntTier,
             shardsEarned: world.mawShardsRunTotal,
+            signetsEarned: world.mawSignetsRunTotal,
+            starterSignetGranted: world.mawStarterSignetGranted,
             bossesDefeated: world.mawBossesSlainRun,
             extracted: stageCleared,
             newBestDepth: deepestDepthCleared > world.mawPriorBestDepth,
             voidInversionBreachedThisRun: world.mawFirstM10ClearTriggered,
             bossChaseDrops: drops.filter((d) => d.kind === 'weapon' && d.collected),
             bossOrbsEarned: [],
+            activeBargains:
+              world.mawActiveBargains.length > 0 ? [...world.mawActiveBargains] : undefined,
+            activeCatalysts:
+              world.mawActiveCatalysts.length > 0 ? [...world.mawActiveCatalysts] : undefined,
           }
         : undefined,
     lightOutcome:
@@ -109,6 +116,7 @@ export function buildRunStats(
             cleared: stageCleared,
             sealsEarned: world.lightSealsRunTotal,
             firstClearBonusSeals: world.lightFirstClearBonusSeals,
+            catalystsEarned: [...world.lightCatalystsRunEarned],
             nextCrownUnlocked:
               stageCleared &&
               world.lightStageIndex === 10 &&
@@ -118,6 +126,13 @@ export function buildRunStats(
                 : undefined,
             relicDrops: drops.filter((d) => d.kind === 'relic' && d.collected),
             isSolarius: world.lightStageIndex === 5 || world.lightStageIndex === 10,
+            isApexSolarius: isApexSolariusStage(world.lightStageIndex),
+            newlyUnlockedMawIds:
+              stageCleared &&
+              isApexSolariusStage(world.lightStageIndex) &&
+              world.lightCrown > world.lightPriorDefeatedCrown
+                ? getMawUpgradesUnlockedByCrown(world.lightCrown)
+                : undefined,
           }
         : undefined,
   };

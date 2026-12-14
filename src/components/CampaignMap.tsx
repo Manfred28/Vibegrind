@@ -82,6 +82,7 @@ interface CampaignMapProps {
   maxActiveBounties?: number;
   finalMawUnlocked?: boolean;
   mawProgress?: MawProgressState;
+  unseenMawUnlockCount?: number;
   onOpenFinalMaw?: () => void;
   eternalLightUnlocked?: boolean;
   eternalLightProgress?: EternalLightProgressState;
@@ -167,6 +168,7 @@ export function CampaignMap({
   maxActiveBounties,
   finalMawUnlocked = false,
   mawProgress,
+  unseenMawUnlockCount = 0,
   onOpenFinalMaw,
   eternalLightUnlocked = false,
   eternalLightProgress,
@@ -418,13 +420,22 @@ export function CampaignMap({
                 type="button"
                 onClick={onOpenFinalMaw}
                 title="Open The Final Maw Descent Console & Abyssal Refit Ledger"
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#0C212A]/95 hover:bg-[#133240] border border-teal-400/70 hover:border-teal-300 text-xs sm:text-sm font-display font-bold text-teal-100 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40"
+                className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                  unseenMawUnlockCount > 0
+                    ? 'bg-[#0F2730]/95 hover:bg-[#163945] border-[#F5C563] text-[#FFF8E7]'
+                    : 'bg-[#0C212A]/95 hover:bg-[#133240] border-teal-400/70 hover:border-teal-300 text-teal-100'
+                }`}
               >
                 <AbyssalShardIcon className="w-4 h-4 shrink-0" />
                 <span>Final Maw</span>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#F5C563]">
                   {(mawProgress?.abyssalShards ?? 0).toLocaleString()}
                 </span>
+                {unseenMawUnlockCount > 0 && (
+                  <span className="font-mono-tabular text-[11px] font-bold text-[#FDE047]">
+                    · {unseenMawUnlockCount} New
+                  </span>
+                )}
               </button>
             )}
 
@@ -829,6 +840,8 @@ export function CampaignMap({
           {isEternalLightSelected && eternalLightProgress ? (
             <EternalLightSpirePanel
               lightProgress={eternalLightProgress}
+              solarSignets={mawProgress?.solarSignets ?? 0}
+              unseenMawUnlockCount={unseenMawUnlockCount}
               selectedStage={selectedStage}
               equippedWeapon={equippedWeapon}
               castPlan={castPlan}

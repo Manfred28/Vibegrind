@@ -701,7 +701,8 @@ function buildNodeFromProjectile(
   const effectiveCritMultAdd = applyCritMultDiminishingReturns(
     env.critMultAdd +
       (isCompactPowerhouse ? 0.25 : 0) +
-      (defenseProfile?.imprintCritMultAdd ?? 0)
+      (defenseProfile?.imprintCritMultAdd ?? 0) +
+      (mawBonuses?.critMultAdd ?? 0)
   );
   const resolvedCritMult =
     resolvedCritChance > 0
@@ -1814,6 +1815,7 @@ export function compileCastPlan(
       (weapon.baseStats.overchargeBonus + (mawBonuses?.overchargeBonusAdd ?? 0)).toFixed(3)
     ),
     mawBossDamageMult: mawBonuses?.mawBossDamageMult ?? 1,
+    solariusBossDamageMult: mawBonuses?.solariusBossDamageMult ?? 1,
     blocks,
     maxDepth,
     estimatedBurst,

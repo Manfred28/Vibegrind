@@ -62,7 +62,9 @@ import {
   compileMawUpgrades,
   createInitialMawProgress,
   getUnlockedStartDepthOptions,
+  getUnseenMawUnlockIds,
   isFinalMawUnlocked,
+  MAW_CATALYST_SPECS,
   MAW_UPGRADE_SPECS,
   MAW_VOID_INVERSION_DEPTH,
   resizeDefenseGridPreservingCoords,
@@ -99,6 +101,7 @@ import {
   DefensiveRelicItem,
   EternalLightCrown,
   EternalLightProgressState,
+  MawCatalystId,
   MawProgressState,
   MawUpgradeId,
   ModuleItem,
@@ -403,6 +406,11 @@ export function useSortieLoadout() {
     [compiledMawBonuses, eternalLightProgress]
   );
 
+  const unseenMawUnlockIds = useMemo(
+    () => getUnseenMawUnlockIds(mawProgress, eternalLightProgress.highestDefeatedCrown),
+    [eternalLightProgress.highestDefeatedCrown, mawProgress]
+  );
+
   const equippedWeapon = useMemo(() => {
     return weapons.find((w) => w.id === equippedWeaponId) ?? weapons[0];
   }, [weapons, equippedWeaponId]);
@@ -562,6 +570,34 @@ export function useSortieLoadout() {
           kind: 'seal',
         };
       }
+      if (payload.kind === 'signet') {
+        const amt = Math.max(1, Math.floor(payload.amount));
+        setMawProgress((prev) => ({
+          ...prev,
+          solarSignets: prev.solarSignets + amt,
+          totalSignetsEarned: prev.totalSignetsEarned + amt,
+        }));
+        return {
+          label: amt > 1 ? `+${amt} Solar Signets (L-10 Key)` : 'Solar Signet (L-10 Apex Key)',
+          rarity: 'mythic',
+          kind: 'signet',
+        };
+      }
+      if (payload.kind === 'catalyst') {
+        const spec = MAW_CATALYST_SPECS[payload.catalystId];
+        setMawProgress((prev) => ({
+          ...prev,
+          mawCatalysts: {
+            ...prev.mawCatalysts,
+            [payload.catalystId]: (prev.mawCatalysts[payload.catalystId] ?? 0) + 1,
+          },
+        }));
+        return {
+          label: `${spec.name} (Maw Catalyst)`,
+          rarity: 'warden',
+          kind: 'catalyst',
+        };
+      }
       setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
@@ -611,6 +647,10 @@ export function useSortieLoadout() {
           return {
             ...prev,
             highestUnlockedCrown: unlockedNextCrown,
+            highestDefeatedCrown:
+              sNum === 10
+                ? (Math.max(prev.highestDefeatedCrown, crown) as 0 | EternalLightCrown)
+                : prev.highestDefeatedCrown,
             clearedByCrown: {
               ...prev.clearedByCrown,
               [crown]: nextList,
@@ -620,6 +660,8 @@ export function useSortieLoadout() {
             solariusClears: stage.isBossStage
               ? prev.solariusClears + 1
               : prev.solariusClears,
+            solariusApexClears:
+              sNum === 10 ? prev.solariusApexClears + 1 : prev.solariusApexClears,
             firstClearRelicsClaimed: nextClaimed,
           };
         });
@@ -804,11 +846,12 @@ export function useSortieLoadout() {
 
   const purchaseMawUpgrade = useCallback(
     (upgradeId: MawUpgradeId): { ok: boolean; message: string } => {
-      const check = validateMawUpgradePurchase(mawProgress, upgradeId);
+      const defeatedCrown = eternalLightProgress.highestDefeatedCrown;
+      const check = validateMawUpgradePurchase(mawProgress, upgradeId, defeatedCrown);
       if (!check.canBuy) {
         return { ok: false, message: check.lockReason ?? 'Upgrade unavailable.' };
       }
-      const next = applyMawUpgradePurchase(mawProgress, upgradeId);
+      const next = applyMawUpgradePurchase(mawProgress, upgradeId, defeatedCrown);
       if (next === mawProgress) {
         return { ok: false, message: 'Could not apply Abyssal Refit.' };
       }
@@ -835,7 +878,7 @@ export function useSortieLoadout() {
         message: `${def.name} forged (Rank ${rank}/${def.maxRank}).`,
       };
     },
-    [defenseGrid.cols, defenseGrid.rows, mawProgress]
+    [defenseGrid.cols, defenseGrid.rows, eternalLightProgress.highestDefeatedCrown, mawProgress]
   );
 
   const selectMawStartDepth = useCallback((depth: number) => {
@@ -856,6 +899,85 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
+  const toggleMawCatalyst = useCallback((catalystId: MawCatalystId) => {
+    setMawProgress((prev) => {
+      const stock = prev.mawCatalysts[catalystId] ?? 0;
+      const maxSlots = compileMawUpgrades(prev).maxCatalystSlots;
+      if (prev.selectedMawCatalysts.includes(catalystId)) {
+        return {
+          ...prev,
+          selectedMawCatalysts: prev.selectedMawCatalysts.filter((id) => id !== catalystId),
+        };
+      }
+      if (stock <= 0) return prev;
+      const nextSelected = [...prev.selectedMawCatalysts, catalystId];
+      while (nextSelected.length > maxSlots) {
+        nextSelected.shift();
+      }
+      return {
+        ...prev,
+        selectedMawCatalysts: nextSelected,
+      };
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
+  const consumeArmedMawCatalysts = useCallback((): MawCatalystId[] => {
+    const maxSlots = compiledMawBonuses.maxCatalystSlots;
+    const armed: MawCatalystId[] = [];
+    for (const id of mawProgress.selectedMawCatalysts) {
+      if (armed.length >= maxSlots) break;
+      if ((mawProgress.mawCatalysts[id] ?? 0) > 0 && !armed.includes(id)) {
+        armed.push(id);
+      }
+    }
+    if (armed.length === 0) return [];
+    setMawProgress((prev) => {
+      const nextStock = { ...prev.mawCatalysts };
+      for (const id of armed) {
+        nextStock[id] = Math.max(0, (nextStock[id] ?? 0) - 1);
+      }
+      const nextSelected = prev.selectedMawCatalysts.filter((id) => (nextStock[id] ?? 0) > 0);
+      return {
+        ...prev,
+        mawCatalysts: nextStock,
+        selectedMawCatalysts: nextSelected,
+      };
+    });
+    setHasSavedCampaign(true);
+    return armed;
+  }, [compiledMawBonuses.maxCatalystSlots, mawProgress.mawCatalysts, mawProgress.selectedMawCatalysts]);
+
+  const consumeSolarSignet = useCallback((): boolean => {
+    if (mawProgress.solarSignets < 1) return false;
+    setMawProgress((prev) => ({
+      ...prev,
+      solarSignets: Math.max(0, prev.solarSignets - 1),
+    }));
+    setHasSavedCampaign(true);
+    return true;
+  }, [mawProgress.solarSignets]);
+
+  const markMawUnlocksSeen = useCallback((ids: MawUpgradeId[]) => {
+    if (ids.length === 0) return;
+    setMawProgress((prev) => {
+      const existing = new Set<MawUpgradeId>(prev.seenMawUnlockIds);
+      let changed = false;
+      for (const id of ids) {
+        if (!existing.has(id)) {
+          existing.add(id);
+          changed = true;
+        }
+      }
+      if (!changed) return prev;
+      return {
+        ...prev,
+        seenMawUnlockIds: Array.from(existing),
+      };
+    });
+    setHasSavedCampaign(true);
+  }, []);
+
   const applyDevUnlockFinalMaw = useCallback(() => {
     const kit = buildDevBTierKitForDarkDepth(50);
     const clearedWithD50 = kit.clearedStageIds.includes('dark-50')
@@ -866,6 +988,13 @@ export function useSortieLoadout() {
       devUnlocked: true,
       abyssalShards: Math.max(mawProgress.abyssalShards, 5000),
       totalShardsEarned: Math.max(mawProgress.totalShardsEarned, 5000),
+      solarSignets: Math.max(mawProgress.solarSignets, 2),
+      totalSignetsEarned: Math.max(mawProgress.totalSignetsEarned, 2),
+      mawCatalysts: {
+        solar_prism: Math.max(mawProgress.mawCatalysts.solar_prism ?? 0, 2),
+        seraphic_core: Math.max(mawProgress.mawCatalysts.seraphic_core ?? 0, 2),
+        gilded_incense: Math.max(mawProgress.mawCatalysts.gilded_incense ?? 0, 2),
+      },
     };
     const nextBonuses = compileMawUpgrades(nextMaw);
     const resizedGrid = resizeDefenseGridPreservingCoords(
@@ -1071,6 +1200,13 @@ export function useSortieLoadout() {
       eternalLightBreached: true,
       abyssalShards: Math.max(mawProgress.abyssalShards, 6500),
       totalShardsEarned: Math.max(mawProgress.totalShardsEarned, 6500),
+      solarSignets: Math.max(mawProgress.solarSignets, 3),
+      totalSignetsEarned: Math.max(mawProgress.totalSignetsEarned, 3),
+      mawCatalysts: {
+        solar_prism: Math.max(mawProgress.mawCatalysts.solar_prism ?? 0, 2),
+        seraphic_core: Math.max(mawProgress.mawCatalysts.seraphic_core ?? 0, 2),
+        gilded_incense: Math.max(mawProgress.mawCatalysts.gilded_incense ?? 0, 2),
+      },
       upgrades: {
         ...mawProgress.upgrades,
         bulkhead_3x4: Math.max(1, mawProgress.upgrades.bulkhead_3x4 ?? 0),
@@ -2003,11 +2139,16 @@ export function useSortieLoadout() {
     mawProgress,
     compiledMawBonuses,
     finalMawUnlocked,
+    unseenMawUnlockIds,
     recordMawDepthCleared,
     consumeMawBlueprintPriority,
     purchaseMawUpgrade,
     selectMawStartDepth,
     selectMawTauntTier,
+    toggleMawCatalyst,
+    consumeArmedMawCatalysts,
+    consumeSolarSignet,
+    markMawUnlocksSeen,
     applyDevUnlockFinalMaw,
     // The Eternal Light Twin Endgame & Keystone Relic Awakening
     eternalLightProgress,

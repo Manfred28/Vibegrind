@@ -1,6 +1,8 @@
 import {
   CompiledMawBonuses,
   DefenseGridState,
+  EternalLightCrown,
+  MawCatalystId,
   MawProgressState,
   MawUpgradeId,
   MawUpgradeTrackId,
@@ -21,6 +23,156 @@ export const MAW_CHARYBDIS_PORTRAIT_URL =
 export const MAW_VOID_INVERSION_BANNER_URL =
   './src/assets/images/maw_void_inversion_banner_1796833543818.jpg';
 
+const CROWN_ROMAN: Record<EternalLightCrown, 'I' | 'II' | 'III' | 'IV' | 'V'> = {
+  1: 'I',
+  2: 'II',
+  3: 'III',
+  4: 'IV',
+  5: 'V',
+};
+
+// ==================== ETERNAL -> MAW CONSUMABLE CATALYSTS ====================
+
+export interface MawCatalystSpec {
+  id: MawCatalystId;
+  name: string;
+  shortRole: string;
+  accentHex: string;
+  summary: string;
+  /** Multiplicative boost to Abyssal Shards (e.g. 0.30 = +30%). */
+  shardBonus: number;
+  /** Multiplicative boost to Charybdis & Sunken Apex Solar Signet drop chance (e.g. 0.65 = +65%). */
+  signetBossBonus: number;
+  /** Multiplicative boost to Maw mob Solar Signet drop chance (e.g. 0.65 = +65%). */
+  signetMobBonus: number;
+  /** Additive Ordnance damage multiplier inside The Final Maw (e.g. 0.22 = +22%). */
+  mawDamageBonus: number;
+  /** Additive Hull & Shield multiplier inside The Final Maw (e.g. 0.15 = +15%). */
+  mawDefenseBonus: number;
+  /** Additive Maw Boss damage multiplier inside The Final Maw (e.g. 0.20 = +20%). */
+  mawBossDamageBonus: number;
+  /** Guaranteed bonus Craft Orbs dropped per Charybdis / Sunken Apex kill. */
+  extraBossOrbs: number;
+}
+
+export const MAW_CATALYST_SPECS: Record<MawCatalystId, MawCatalystSpec> = {
+  solar_prism: {
+    id: 'solar_prism',
+    name: 'Solar Flare Prism',
+    shortRole: 'Drop Rate',
+    accentHex: '#F6D57A',
+    summary: '+65% Solar Signet odds (Boss & Mobs) · +30% Abyssal Shards',
+    shardBonus: 0.3,
+    signetBossBonus: 0.65,
+    signetMobBonus: 0.65,
+    mawDamageBonus: 0,
+    mawDefenseBonus: 0,
+    mawBossDamageBonus: 0,
+    extraBossOrbs: 0,
+  },
+  seraphic_core: {
+    id: 'seraphic_core',
+    name: 'Seraphic Overdrive Core',
+    shortRole: 'Maw Power',
+    accentHex: '#38BDF8',
+    summary: '+22% Ordnance Dmg · +15% Hull & Shield · +20% Maw Boss Dmg',
+    shardBonus: 0,
+    signetBossBonus: 0,
+    signetMobBonus: 0,
+    mawDamageBonus: 0.22,
+    mawDefenseBonus: 0.15,
+    mawBossDamageBonus: 0.2,
+    extraBossOrbs: 0,
+  },
+  gilded_incense: {
+    id: 'gilded_incense',
+    name: 'Gilded Siren Incense',
+    shortRole: 'Spoils & Orbs',
+    accentHex: '#C084FC',
+    summary: '+55% Abyssal Shards · +100% Mob Signet odds · +1 Boss Craft Orb',
+    shardBonus: 0.55,
+    signetBossBonus: 0.2,
+    signetMobBonus: 1.0,
+    mawDamageBonus: 0,
+    mawDefenseBonus: 0,
+    mawBossDamageBonus: 0,
+    extraBossOrbs: 1,
+  },
+};
+
+export const ALL_MAW_CATALYST_IDS: MawCatalystId[] = [
+  'solar_prism',
+  'seraphic_core',
+  'gilded_incense',
+];
+
+export interface CompiledMawCatalysts {
+  shardMult: number;
+  signetBossMult: number;
+  signetMobMult: number;
+  mawDamageMult: number;
+  mawDefenseMult: number;
+  mawBossDamageMult: number;
+  extraBossOrbs: number;
+}
+
+export const ZERO_MAW_CATALYSTS: CompiledMawCatalysts = {
+  shardMult: 1,
+  signetBossMult: 1,
+  signetMobMult: 1,
+  mawDamageMult: 1,
+  mawDefenseMult: 1,
+  mawBossDamageMult: 1,
+  extraBossOrbs: 0,
+};
+
+export function createEmptyMawCatalysts(): Record<MawCatalystId, number> {
+  return {
+    solar_prism: 0,
+    seraphic_core: 0,
+    gilded_incense: 0,
+  };
+}
+
+export function compileActiveMawCatalysts(
+  selectedIds?: MawCatalystId[] | null,
+  potencyMult = 1
+): CompiledMawCatalysts {
+  if (!selectedIds || selectedIds.length === 0) return ZERO_MAW_CATALYSTS;
+  const p = Math.max(1, potencyMult);
+  let shardBonus = 0;
+  let signetBossBonus = 0;
+  let signetMobBonus = 0;
+  let mawDamageBonus = 0;
+  let mawDefenseBonus = 0;
+  let mawBossDamageBonus = 0;
+  let extraBossOrbs = 0;
+
+  for (const id of selectedIds) {
+    const spec = MAW_CATALYST_SPECS[id];
+    if (!spec) continue;
+    shardBonus += spec.shardBonus * p;
+    signetBossBonus += spec.signetBossBonus * p;
+    signetMobBonus += spec.signetMobBonus * p;
+    mawDamageBonus += spec.mawDamageBonus * p;
+    mawDefenseBonus += spec.mawDefenseBonus * p;
+    mawBossDamageBonus += spec.mawBossDamageBonus * p;
+    extraBossOrbs += spec.extraBossOrbs;
+  }
+
+  return {
+    shardMult: Number((1 + shardBonus).toFixed(3)),
+    signetBossMult: Number((1 + signetBossBonus).toFixed(3)),
+    signetMobMult: Number((1 + signetMobBonus).toFixed(3)),
+    mawDamageMult: Number((1 + mawDamageBonus).toFixed(3)),
+    mawDefenseMult: Number((1 + mawDefenseBonus).toFixed(3)),
+    mawBossDamageMult: Number((1 + mawBossDamageBonus).toFixed(3)),
+    extraBossOrbs,
+  };
+}
+
+// ==================== TAUNT TIERS ====================
+
 export interface MawTauntTierSpec {
   tier: 0 | 1 | 2 | 3;
   label: string;
@@ -28,6 +180,7 @@ export interface MawTauntTierSpec {
   enemyAtkMult: number;
   shardMult: number;
   orbBonusChance: number;
+  signetBonusChance: number;
   summary: string;
 }
 
@@ -39,6 +192,7 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.0,
     shardMult: 1.0,
     orbBonusChance: 0,
+    signetBonusChance: 0,
     summary: 'Baseline threat · 1× Shards',
   },
   1: {
@@ -48,7 +202,8 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.15,
     shardMult: 1.3,
     orbBonusChance: 0.08,
-    summary: '+15% Enemy HP & Atk · +30% Shards · +8% Orb',
+    signetBonusChance: 0.03,
+    summary: '+15% Enemy HP & Atk · +30% Shards · +3% Boss Signet',
   },
   2: {
     tier: 2,
@@ -57,7 +212,8 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.3,
     shardMult: 1.65,
     orbBonusChance: 0.16,
-    summary: '+30% Enemy HP & Atk · +65% Shards · +16% Orb',
+    signetBonusChance: 0.07,
+    summary: '+30% Enemy HP & Atk · +65% Shards · +7% Boss Signet',
   },
   3: {
     tier: 3,
@@ -66,9 +222,12 @@ export const MAW_TAUNT_TIERS: Record<0 | 1 | 2 | 3, MawTauntTierSpec> = {
     enemyAtkMult: 1.45,
     shardMult: 2.1,
     orbBonusChance: 0.25,
-    summary: '+45% Enemy HP & Atk · +110% Shards · +25% Orb',
+    signetBonusChance: 0.12,
+    summary: '+45% Enemy HP & Atk · +110% Shards · +12% Boss Signet',
   },
 };
+
+// ==================== ABYSSAL REFIT LEDGER SPECS ====================
 
 export interface MawUpgradeSpec {
   id: MawUpgradeId;
@@ -78,13 +237,15 @@ export interface MawUpgradeSpec {
   maxRank: number;
   /** Minimum bestClearedDepth required to unlock rank 1 (Drop-Winch uses dynamic per-rank gating). */
   requiredDepth: number;
+  /** Optional Eternal Light Crown whose L-10 Apex Solarius must be defeated before this refit unlocks. */
+  requiredDefeatedCrown?: EternalLightCrown;
   /** Optional prerequisite upgrade ID that must be rank >= 1. */
   prerequisiteId?: MawUpgradeId;
   /** Base Abyssal Shard cost for Rank 1. */
   baseCost: number;
   /** Exponential cost growth multiplier per rank (steep so upper ranks require pushing deeper). */
   costGrowth: number;
-  /** Optional specialized chassis unlocked by this blueprint. */
+  /** Optional specialized chassis unlocked by this blueprint (exclusively drops from L-10 Apex Solarius). */
   unlocksSpecialty?: WeaponSpecialtyId;
   shortTag: string;
   description: string;
@@ -104,19 +265,19 @@ export const MAW_TRACK_META: Record<
   foundry: {
     id: 'foundry',
     label: 'Ordnance Foundry',
-    subtitle: 'All 4 Chassis Blueprints, Dmg & Lag Grace',
+    subtitle: 'Solarius Chassis Blueprints, Dmg, Crit & Lag Grace',
     accentHex: '#F59E0B',
   },
   hunt: {
     id: 'hunt',
     label: 'Hunt & Spoils',
-    subtitle: 'Bounty Overclock, Retries, Dispatch, Barons & Orbs',
+    subtitle: 'Signet Resonance, Apex Tribute, Bounties & Orbs',
     accentHex: '#C084FC',
   },
   descent: {
     id: 'descent',
     label: 'Abyssal Descent',
-    subtitle: 'Drop-Winch floors, Shards, Taunt & Compass',
+    subtitle: 'Drop-Winch, Catalyst Manifold, Shards & Taunt',
     accentHex: '#F5C563',
   },
 };
@@ -167,7 +328,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 35,
     costGrowth: 2.15,
     shortTag: '+5% Hull/Arm',
-    description: '+5% Max Hull & Armor per rank (up to +50%).',
+    description: '+5% Max Hull & Armor per rank (up to +50%). Essential against escalating Eternal Light monster levels.',
     formatRankEffect: (r) => `+${r * 5}% Max Hull & Armor`,
   },
   aether_capacitor: {
@@ -205,15 +366,16 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     name: 'Dreadnought Ten-Bore',
     kind: 'blueprint',
     maxRank: 1,
-    requiredDepth: 5,
+    requiredDepth: 10,
+    requiredDefeatedCrown: 1,
     baseCost: 1250,
     costGrowth: 1,
     unlocksSpecialty: 'heavy_ten_bore',
     shortTag: '10-Slot Heavy',
     description:
-      '10-slot heavy chassis (-20% trigger cast drag, heavy base cadence). Drops from Charybdis & Eternal Light.',
+      '10-slot heavy chassis (-20% trigger cast drag, heavy base cadence). Drops exclusively from L-10 Apex Solarius.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
+      r >= 1 ? 'Unlocked · L-10 Apex Solarius exclusive' : 'Defeat Crown I L-10 Solarius',
   },
   blueprint_thermal_igniter: {
     id: 'blueprint_thermal_igniter',
@@ -221,15 +383,16 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     name: 'Furnace-Core Igniter',
     kind: 'blueprint',
     maxRank: 1,
-    requiredDepth: 5,
+    requiredDepth: 10,
+    requiredDefeatedCrown: 1,
     baseCost: 1250,
     costGrowth: 1,
     unlocksSpecialty: 'thermal_igniter',
     shortTag: '9-Slot Burn',
     description:
-      'Thermal chassis (primary hits ignite, +Burn/Scorch, +dmg vs Burning). Drops from Charybdis & Eternal Light.',
+      'Thermal chassis (primary hits ignite, +Burn/Scorch, +dmg vs Burning). Drops exclusively from L-10 Apex Solarius.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
+      r >= 1 ? 'Unlocked · L-10 Apex Solarius exclusive' : 'Defeat Crown I L-10 Solarius',
   },
   blueprint_blast_broadhead: {
     id: 'blueprint_blast_broadhead',
@@ -238,14 +401,15 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 10,
+    requiredDefeatedCrown: 2,
     baseCost: 3500,
     costGrowth: 1,
     unlocksSpecialty: 'blast_broadhead',
     shortTag: '9-Slot Blast',
     description:
-      'AoE Blast chassis (+35% radius, +25% zone duration, 0.30s trigger ICD). Drops from Charybdis & Eternal Light.',
+      'AoE Blast chassis (+35% radius, +25% zone duration, 0.30s trigger ICD). Drops exclusively from L-10 Apex Solarius.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
+      r >= 1 ? 'Unlocked · L-10 Apex Solarius exclusive' : 'Defeat Crown II L-10 Solarius',
   },
   blueprint_compact_powerhouse: {
     id: 'blueprint_compact_powerhouse',
@@ -254,14 +418,31 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     kind: 'blueprint',
     maxRank: 1,
     requiredDepth: 15,
+    requiredDefeatedCrown: 3,
     baseCost: 8500,
     costGrowth: 1,
     unlocksSpecialty: 'compact_powerhouse',
     shortTag: '4–5 Slots',
     description:
-      'Pinnacle compact chassis (+Crit Mult, zero Calibration Lag). Drops from Charybdis & Eternal Light.',
+      'Pinnacle compact chassis (+Crit Mult, zero Calibration Lag). Drops exclusively from L-10 Apex Solarius.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Unlocked · Maw Boss & Eternal Light pool' : 'Blueprint locked',
+      r >= 1 ? 'Unlocked · L-10 Apex Solarius exclusive' : 'Defeat Crown III L-10 Solarius',
+  },
+  solar_forged_ordnance: {
+    id: 'solar_forged_ordnance',
+    track: 'foundry',
+    name: 'Solar-Forged Ordnance',
+    kind: 'stat',
+    maxRank: 4,
+    requiredDepth: 10,
+    requiredDefeatedCrown: 4,
+    baseCost: 2200,
+    costGrowth: 2.3,
+    shortTag: 'Crown IV · Crit/Boss',
+    description:
+      '+12% Critical Multiplier & +8% Boss Damage (Charybdis & Solarius) per rank.',
+    formatRankEffect: (r) =>
+      `+${r * 12}% Crit Mult · +${r * 8}% Endgame Boss Dmg`,
   },
   breech_calibration: {
     id: 'breech_calibration',
@@ -319,20 +500,37 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
   },
 
   // ================= TRACK III: HUNT & SPOILS =================
-  bounty_blueprint_dispatch: {
-    id: 'bounty_blueprint_dispatch',
+  signet_resonance: {
+    id: 'signet_resonance',
     track: 'hunt',
-    name: 'Bounty Blueprint Dispatch',
+    name: 'Signet Resonance',
+    kind: 'stat',
+    maxRank: 5,
+    requiredDepth: 10,
+    requiredDefeatedCrown: 1,
+    baseCost: 420,
+    costGrowth: 2.15,
+    shortTag: 'Crown I · +Signets',
+    description:
+      '+2% flat Solar Signet drop chance from Charybdis & +25% rare Maw mob Signet odds per rank.',
+    formatRankEffect: (r) =>
+      `+${r * 2}% Boss Signet · +${r * 25}% Mob Signet Odds`,
+  },
+  apex_tribute_conduit: {
+    id: 'apex_tribute_conduit',
+    track: 'hunt',
+    name: 'Apex Tribute Conduit',
     kind: 'milestone',
     maxRank: 1,
-    requiredDepth: 10,
-    baseCost: 450,
+    requiredDepth: 15,
+    requiredDefeatedCrown: 5,
+    baseCost: 14000,
     costGrowth: 1,
-    shortTag: 'Bounty Pool',
+    shortTag: 'Crown V · +1 L-10 Loot',
     description:
-      'Adds your unlocked Specialized Weapon Chassis to Endless Dark Bounty drops.',
+      'L-10 Apex Solarius drops +1 extra sub-monster-level item and gains +25% Sky Warden rarity luck on all L-10 drops.',
     formatRankEffect: (r) =>
-      r >= 1 ? 'Active in Endless Dark Bounties' : 'Maw Boss & Eternal Light only',
+      r >= 1 ? '+1 L-10 Apex Item · +25% L-10 Warden Luck' : 'Defeat Crown V L-10 Solarius',
   },
   bounty_second_wind: {
     id: 'bounty_second_wind',
@@ -345,7 +543,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 1,
     shortTag: '+1 Bounty Try',
     description:
-      'Grants +1 additional attempt on every Bounty Contract (2 tries total). Failed sorties still forfeit that pass\'s Escrow, but the contract stays stamped on the chart.',
+      "Grants +1 additional attempt on every Bounty Contract (2 tries total). Failed sorties still forfeit that pass's Escrow, but the contract stays stamped on the chart.",
     formatRankEffect: (r) =>
       r >= 1 ? '2 Attempts per Bounty' : '1 Attempt per Bounty',
   },
@@ -418,11 +616,43 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 150,
     costGrowth: 2.35,
     shortTag: '+5 Start Floor',
-    description: 'Unlocks +5 deeper post-boss launch floor per rank (M-6, M-11, M-16…). Requires clearing 5 floors past target boss.',
+    description:
+      'Unlocks +5 deeper post-boss launch floor per rank (M-6, M-11, M-16…). Requires clearing 5 floors past target boss.',
     formatRankEffect: (r) =>
       r <= 0
         ? 'Launch at M-1'
         : `Launch up to M-${r * 5 + 1} (${getMawShardDepthMultiplier(r * 5 + 1).toFixed(1)}×)`,
+  },
+  dual_catalyst_manifold: {
+    id: 'dual_catalyst_manifold',
+    track: 'descent',
+    name: 'Dual Catalyst Manifold',
+    kind: 'milestone',
+    maxRank: 1,
+    requiredDepth: 10,
+    requiredDefeatedCrown: 2,
+    baseCost: 2400,
+    costGrowth: 1,
+    shortTag: 'Crown II · 2 Catalysts',
+    description:
+      'Expands the Maw Descent Console to slot 2 Eternal Catalysts simultaneously (pair Power + Drop Rate).',
+    formatRankEffect: (r) =>
+      r >= 1 ? '2 Catalyst Slots Armed' : '1 Catalyst Slot (Defeat Crown II L-10)',
+  },
+  catalyst_distiller: {
+    id: 'catalyst_distiller',
+    track: 'descent',
+    name: 'Radiant Catalyst Distiller',
+    kind: 'stat',
+    maxRank: 3,
+    requiredDepth: 15,
+    requiredDefeatedCrown: 3,
+    baseCost: 1800,
+    costGrowth: 2.35,
+    shortTag: 'Crown III · +20% Cat.',
+    description:
+      'Amplifies the Shard, Signet, and Combat Power bonuses of all slotted Eternal Catalysts by +20% per rank.',
+    formatRankEffect: (r) => `+${r * 20}% Slotted Catalyst Potency`,
   },
   celestial_compass: {
     id: 'celestial_compass',
@@ -434,7 +664,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 520,
     costGrowth: 1,
     shortTag: '+12% Maw Boss',
-    description: '+12% damage vs Maw Bosses (Charybdis). Optional Refit — Eternal Light opens directly upon clearing M-10.',
+    description:
+      '+12% damage vs Maw Bosses (Charybdis). Optional Refit — Eternal Light opens directly upon clearing M-10.',
     formatRankEffect: (r) =>
       r >= 1 ? '+12% Maw Boss Dmg' : 'Clear M-10 to unlock',
   },
@@ -461,7 +692,8 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     baseCost: 260,
     costGrowth: 2.6,
     shortTag: 'Risk / Reward',
-    description: 'Unlocks Taunt Tiers (+15/30/45% enemy threat) for +30/65/110% Shards & bonus Boss Orbs.',
+    description:
+      'Unlocks Taunt Tiers (+15/30/45% enemy threat) for +30/65/110% Shards, bonus Orbs & +3/7/12% Boss Signet odds.',
     formatRankEffect: (r) =>
       r <= 0 ? 'Standard Only' : `Up to Taunt ${'I'.repeat(r)}`,
   },
@@ -477,7 +709,15 @@ export function getMawUpgradesForTrack(track: MawUpgradeTrackId): MawUpgradeSpec
   );
 }
 
-// ==================== DEPTH SCALING & SHARD ECONOMY ====================
+export function getMawUpgradesUnlockedByCrown(
+  crown: EternalLightCrown
+): MawUpgradeId[] {
+  return ALL_MAW_UPGRADE_IDS.filter(
+    (id) => MAW_UPGRADE_SPECS[id].requiredDefeatedCrown === crown
+  );
+}
+
+// ==================== DEPTH SCALING, SHARDS & SOLAR SIGNET ECONOMY ====================
 
 export function getMawAreaLevel(depth: number): number {
   return MAW_BASE_AREA_LEVEL + Math.max(0, Math.floor(depth) - 1);
@@ -521,25 +761,44 @@ export function getMawBossShardJackpot(
 }
 
 /**
- * Rare endgame chase weapon drop chance from Leviathan-Cat Charybdis in The Final Maw.
- * Intentionally low (14% base, scaling gently with depth, Taunt Tier, and Warden's Eye,
- * capped at 35%) so Specialized Weapon Chassis stay true chase items shared with Eternal Light.
+ * Solar Signet (L-10 Apex Solarius Boss Key) drop chance from Maw Bosses (Charybdis / Sunken Apex).
+ * Starts at 10% base at M-5, scales +1.5% per 5 depths (up to 30% depth ceiling),
+ * plus Taunt Tier (+3/7/12%), Signet Resonance refit (+2%/rank), and Solar Flare Prism Catalyst multiplier.
  */
-export function getMawBossChassisDropChance(
+export function getMawBossSignetDropChance(
   depth: number,
   tauntTier: 0 | 1 | 2 | 3 = 0,
-  wardenLuckAdd = 0
+  signetBossChanceAdd = 0,
+  catalystSignetBossMult = 1
 ): number {
   const safeDepth = Math.max(5, Math.floor(depth));
-  const depthBonus = Math.min(0.08, Math.floor(Math.max(0, safeDepth - 5) / 5) * 0.01);
-  const tauntBonus = (MAW_TAUNT_TIERS[tauntTier]?.orbBonusChance ?? 0) * 0.4;
-  const luckBonus = Math.max(0, wardenLuckAdd) * 0.5;
-  return Number(Math.min(0.35, 0.14 + depthBonus + tauntBonus + luckBonus).toFixed(3));
+  const depthSteps = Math.floor(Math.max(0, safeDepth - 5) / 5);
+  const depthBase = Math.min(0.3, 0.1 + depthSteps * 0.015);
+  const tauntAdd = MAW_TAUNT_TIERS[tauntTier]?.signetBonusChance ?? 0;
+  const raw = (depthBase + tauntAdd + Math.max(0, signetBossChanceAdd)) * Math.max(1, catalystSignetBossMult);
+  return Number(Math.min(0.85, raw).toFixed(3));
+}
+
+/**
+ * Very rare Solar Signet drop chance from non-boss Maw mobs (0.25% regular, 0.85% elite),
+ * scaling gently with Maw depth, Signet Resonance, and slotted Eternal Catalysts.
+ */
+export function getMawMobSignetDropChance(
+  depth: number,
+  isElite: boolean,
+  signetMobMult = 1,
+  catalystSignetMobMult = 1
+): number {
+  const safeDepth = Math.max(1, Math.floor(depth));
+  const base = isElite ? 0.0085 : 0.0025;
+  const depthScale = 1 + Math.min(0.65, Math.max(0, safeDepth - 5) * 0.015);
+  const raw = base * depthScale * Math.max(1, signetMobMult) * Math.max(1, catalystSignetMobMult);
+  return Number(Math.min(isElite ? 0.08 : 0.025, raw).toFixed(5));
 }
 
 /**
  * Required bestClearedDepth to buy the NEXT rank of an upgrade.
- * Drop-Winch scales dynamically: Rank 1 (start M-5) requires M-10; Rank k (start M-5k) requires M-(5k + 5).
+ * Drop-Winch scales dynamically: Rank 1 (start M-6) requires M-10; Rank k requires M-(5k + 5).
  */
 export function getMawUpgradeRequiredDepthForNextRank(
   id: MawUpgradeId,
@@ -550,7 +809,6 @@ export function getMawUpgradeRequiredDepthForNextRank(
     return targetStart + 5;
   }
   if (id === 'bounty_escalation') {
-    // Rank 1 requires M-5, Rank 2 M-10, ..., Rank 10 M-50 (matches target Bounty area level!)
     return (Math.max(0, currentRank) + 1) * 5;
   }
   return MAW_UPGRADE_SPECS[id].requiredDepth;
@@ -581,6 +839,59 @@ export function isFinalMawUnlocked(
   return Boolean(maw?.devUnlocked || clearedStageIds.includes(MAW_UNLOCK_STAGE_ID));
 }
 
+// ==================== UNLOCK VISIBILITY & NEW-UNLOCK BADGES ====================
+
+/** Returns true if depth, defeated-Crown, and prerequisite gates for Rank 1 of this upgrade are all satisfied. */
+export function isMawUpgradeGateMet(
+  maw: MawProgressState,
+  id: MawUpgradeId,
+  highestDefeatedCrown: 0 | EternalLightCrown = 0
+): boolean {
+  const spec = MAW_UPGRADE_SPECS[id];
+  if (!spec) return false;
+  if (spec.prerequisiteId && (maw.upgrades[spec.prerequisiteId] ?? 0) < 1) {
+    return false;
+  }
+  if (spec.requiredDefeatedCrown && highestDefeatedCrown < spec.requiredDefeatedCrown) {
+    return false;
+  }
+  const reqDepth = getMawUpgradeRequiredDepthForNextRank(id, 0);
+  if (maw.bestClearedDepth < reqDepth) {
+    return false;
+  }
+  return true;
+}
+
+export function getUnlockedMawUpgradeIds(
+  maw: MawProgressState,
+  highestDefeatedCrown: 0 | EternalLightCrown = 0
+): MawUpgradeId[] {
+  return ALL_MAW_UPGRADE_IDS.filter((id) =>
+    isMawUpgradeGateMet(maw, id, highestDefeatedCrown)
+  );
+}
+
+/**
+ * Returns Maw upgrades that are newly unlocked (all depth/Crown/prereq gates met, unpurchased rank 0,
+ * and not yet acknowledged in `seenMawUnlockIds`). Drives cross-mode "New Unlocks" notifications.
+ * Only highlights gated upgrades (requiredDepth > 0 or requiredDefeatedCrown) so baseline Depth-0 stats don't spam new players.
+ */
+export function getUnseenMawUnlockIds(
+  maw: MawProgressState,
+  highestDefeatedCrown: 0 | EternalLightCrown = 0
+): MawUpgradeId[] {
+  const seen = new Set<MawUpgradeId>(maw.seenMawUnlockIds ?? []);
+  return ALL_MAW_UPGRADE_IDS.filter((id) => {
+    const spec = MAW_UPGRADE_SPECS[id];
+    const isMilestoneOrGated =
+      spec.requiredDepth > 0 || Boolean(spec.requiredDefeatedCrown);
+    if (!isMilestoneOrGated) return false;
+    if ((maw.upgrades[id] ?? 0) > 0) return false;
+    if (seen.has(id)) return false;
+    return isMawUpgradeGateMet(maw, id, highestDefeatedCrown);
+  });
+}
+
 // ==================== STATE FACTORIES & COMPILER ====================
 
 export function createInitialMawProgress(): MawProgressState {
@@ -595,6 +906,11 @@ export function createInitialMawProgress(): MawProgressState {
     eternalLightBreached: false,
     pendingBlueprintPriority: [],
     bossClears: 0,
+    solarSignets: 0,
+    totalSignetsEarned: 0,
+    mawCatalysts: createEmptyMawCatalysts(),
+    selectedMawCatalysts: [],
+    seenMawUnlockIds: [],
   };
 }
 
@@ -602,6 +918,7 @@ export function sanitizeMawProgress(raw?: Partial<MawProgressState> | null): Maw
   const base = createInitialMawProgress();
   if (!raw || typeof raw !== 'object') return base;
 
+  const validUpgradeIds = new Set<MawUpgradeId>(ALL_MAW_UPGRADE_IDS);
   const cleanUpgrades: Partial<Record<MawUpgradeId, number>> = {};
   if (raw.upgrades && typeof raw.upgrades === 'object') {
     for (const id of ALL_MAW_UPGRADE_IDS) {
@@ -641,6 +958,51 @@ export function sanitizeMawProgress(raw?: Partial<MawProgressState> | null): Maw
     ? raw.pendingBlueprintPriority.filter((s): s is WeaponSpecialtyId => validSpecialties.has(s))
     : [];
 
+  const mawCatalysts = createEmptyMawCatalysts();
+  if (raw.mawCatalysts && typeof raw.mawCatalysts === 'object') {
+    for (const cid of ALL_MAW_CATALYST_IDS) {
+      const v = (raw.mawCatalysts as Record<string, unknown>)[cid];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        mawCatalysts[cid] = Math.floor(v);
+      }
+    }
+  }
+
+  const maxCatSlots = (cleanUpgrades.dual_catalyst_manifold ?? 0) >= 1 ? 2 : 1;
+  const validCatSet = new Set<MawCatalystId>(ALL_MAW_CATALYST_IDS);
+  const selectedMawCatalysts: MawCatalystId[] = [];
+  if (Array.isArray(raw.selectedMawCatalysts)) {
+    for (const cid of raw.selectedMawCatalysts) {
+      if (
+        validCatSet.has(cid) &&
+        !selectedMawCatalysts.includes(cid) &&
+        mawCatalysts[cid] > 0 &&
+        selectedMawCatalysts.length < maxCatSlots
+      ) {
+        selectedMawCatalysts.push(cid);
+      }
+    }
+  }
+
+  const seenMawUnlockIds = Array.isArray(raw.seenMawUnlockIds)
+    ? Array.from(
+        new Set(
+          raw.seenMawUnlockIds.filter((id): id is MawUpgradeId => validUpgradeIds.has(id))
+        )
+      )
+    : [];
+
+  const solarSignets =
+    typeof raw.solarSignets === 'number' && Number.isFinite(raw.solarSignets)
+      ? Math.max(0, Math.floor(raw.solarSignets))
+      : 0;
+  const totalSignetsEarned = Math.max(
+    solarSignets,
+    typeof raw.totalSignetsEarned === 'number' && Number.isFinite(raw.totalSignetsEarned)
+      ? Math.max(0, Math.floor(raw.totalSignetsEarned))
+      : 0
+  );
+
   return {
     devUnlocked: Boolean(raw.devUnlocked),
     bestClearedDepth,
@@ -663,6 +1025,11 @@ export function sanitizeMawProgress(raw?: Partial<MawProgressState> | null): Maw
       typeof raw.bossClears === 'number' && Number.isFinite(raw.bossClears)
         ? Math.max(0, Math.floor(raw.bossClears))
         : 0,
+    solarSignets,
+    totalSignetsEarned,
+    mawCatalysts,
+    selectedMawCatalysts,
+    seenMawUnlockIds,
   };
 }
 
@@ -678,6 +1045,7 @@ export const ZERO_MAW_BONUSES: CompiledMawBonuses = {
   overchargeBonusAdd: 0,
   armorShredAdd: 0,
   critChanceAdd: 0,
+  critMultAdd: 0,
   calibrationGraceAdd: 0,
   unlockedSpecialties: [],
   baronOddsMult: 1,
@@ -686,17 +1054,23 @@ export const ZERO_MAW_BONUSES: CompiledMawBonuses = {
   warrantCostMult: 1,
   wardenLuckAdd: 0,
   orbLuckMult: 1,
-  bountySpecializedChassisUnlocked: false,
+  signetBossChanceAdd: 0,
+  signetMobMult: 1,
   extraBountyAttempts: 0,
   bountyEscalationRank: 0,
   bountyIlvlBonus: 0,
   bountyRarityLuckAdd: 0,
   bountyEnemyLevelBonus: 0,
+  apexSolariusBonusDrops: 0,
+  apexSolariusWardenBoost: 0,
   dropWinchRank: 0,
   maxPurchasedStartDepth: 1,
   shardYieldMult: 1,
   maxTauntTier: 0,
   mawBossDamageMult: 1,
+  solariusBossDamageMult: 1,
+  maxCatalystSlots: 1,
+  catalystPotencyMult: 1,
   eternalLightGateReady: false,
 };
 
@@ -718,6 +1092,10 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
   const warrantRank = r('warrant_cartography');
   const compassRank = r('celestial_compass');
   const bountyEscalationRank = r('bounty_escalation');
+  const signetResRank = r('signet_resonance');
+  const solarForgedRank = r('solar_forged_ordnance');
+  const apexTributeRank = r('apex_tribute_conduit');
+  const catalystDistillerRank = r('catalyst_distiller');
 
   return {
     targetGridRows: has4x4 ? 4 : 3,
@@ -731,6 +1109,7 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
     overchargeBonusAdd: Number((r('overcharge_condenser') * 0.05).toFixed(2)),
     armorShredAdd: Number((r('ap_rifling') * 0.1).toFixed(3)),
     critChanceAdd: Number((r('ap_rifling') * 0.015).toFixed(4)),
+    critMultAdd: Number((solarForgedRank * 0.12).toFixed(3)),
     calibrationGraceAdd: r('lag_dampener') * 2,
     unlockedSpecialties,
     baronOddsMult: Number((1 + r('baron_radar') * 0.05).toFixed(3)),
@@ -739,17 +1118,23 @@ export function compileMawUpgrades(maw?: MawProgressState | null): CompiledMawBo
     warrantCostMult: Number(Math.max(0.6, 1 - warrantRank * 0.08).toFixed(3)),
     wardenLuckAdd: Number((r('wardens_eye') * 0.03).toFixed(3)),
     orbLuckMult: Number((1 + r('wardens_eye') * 0.06).toFixed(3)),
-    bountySpecializedChassisUnlocked: r('bounty_blueprint_dispatch') >= 1,
+    signetBossChanceAdd: Number((signetResRank * 0.02).toFixed(3)),
+    signetMobMult: Number((1 + signetResRank * 0.25).toFixed(3)),
     extraBountyAttempts: r('bounty_second_wind'),
     bountyEscalationRank,
     bountyIlvlBonus: bountyEscalationRank * 5,
     bountyRarityLuckAdd: Number((bountyEscalationRank * 0.04).toFixed(3)),
     bountyEnemyLevelBonus: bountyEscalationRank * 4,
+    apexSolariusBonusDrops: apexTributeRank >= 1 ? 1 : 0,
+    apexSolariusWardenBoost: apexTributeRank >= 1 ? 0.25 : 0,
     dropWinchRank,
     maxPurchasedStartDepth: dropWinchRank > 0 ? dropWinchRank * 5 : 1,
     shardYieldMult: Number((1 + r('abyssal_harvester') * 0.15).toFixed(3)),
     maxTauntTier: Math.min(3, r('maw_taunt_resonance')) as 0 | 1 | 2 | 3,
-    mawBossDamageMult: compassRank >= 1 ? 1.12 : 1,
+    mawBossDamageMult: Number(((compassRank >= 1 ? 1.12 : 1) + solarForgedRank * 0.08).toFixed(3)),
+    solariusBossDamageMult: Number((1 + solarForgedRank * 0.08).toFixed(3)),
+    maxCatalystSlots: r('dual_catalyst_manifold') >= 1 ? 2 : 1,
+    catalystPotencyMult: Number((1 + catalystDistillerRank * 0.2).toFixed(3)),
     eternalLightGateReady: Boolean(maw.eternalLightBreached),
   };
 }
@@ -761,18 +1146,21 @@ export interface MawUpgradeValidation {
   currentRank: number;
   maxRank: number;
   requiredDepth: number;
+  requiredDefeatedCrown?: EternalLightCrown;
   lockReason?: string;
 }
 
 export function validateMawUpgradePurchase(
   maw: MawProgressState,
-  id: MawUpgradeId
+  id: MawUpgradeId,
+  highestDefeatedCrown: 0 | EternalLightCrown = 0
 ): MawUpgradeValidation {
   const spec = MAW_UPGRADE_SPECS[id];
   const currentRank = maw.upgrades[id] ?? 0;
   const isMaxed = currentRank >= spec.maxRank;
   const cost = isMaxed ? 0 : getMawUpgradeNextCost(id, currentRank);
   const requiredDepth = getMawUpgradeRequiredDepthForNextRank(id, currentRank);
+  const requiredDefeatedCrown = spec.requiredDefeatedCrown;
 
   if (isMaxed) {
     return {
@@ -782,6 +1170,7 @@ export function validateMawUpgradePurchase(
       currentRank,
       maxRank: spec.maxRank,
       requiredDepth,
+      requiredDefeatedCrown,
       lockReason: 'Maxed',
     };
   }
@@ -793,7 +1182,20 @@ export function validateMawUpgradePurchase(
       currentRank,
       maxRank: spec.maxRank,
       requiredDepth,
+      requiredDefeatedCrown,
       lockReason: `Requires ${MAW_UPGRADE_SPECS[spec.prerequisiteId].name}`,
+    };
+  }
+  if (requiredDefeatedCrown && highestDefeatedCrown < requiredDefeatedCrown) {
+    return {
+      canBuy: false,
+      isMaxed: false,
+      cost,
+      currentRank,
+      maxRank: spec.maxRank,
+      requiredDepth,
+      requiredDefeatedCrown,
+      lockReason: `Defeat L-10 Solarius (Crown ${CROWN_ROMAN[requiredDefeatedCrown]})`,
     };
   }
   if (maw.bestClearedDepth < requiredDepth) {
@@ -804,6 +1206,7 @@ export function validateMawUpgradePurchase(
       currentRank,
       maxRank: spec.maxRank,
       requiredDepth,
+      requiredDefeatedCrown,
       lockReason: `Clear Maw M-${requiredDepth}`,
     };
   }
@@ -815,6 +1218,7 @@ export function validateMawUpgradePurchase(
       currentRank,
       maxRank: spec.maxRank,
       requiredDepth,
+      requiredDefeatedCrown,
       lockReason: `Need ${cost.toLocaleString()} Shards`,
     };
   }
@@ -826,14 +1230,16 @@ export function validateMawUpgradePurchase(
     currentRank,
     maxRank: spec.maxRank,
     requiredDepth,
+    requiredDefeatedCrown,
   };
 }
 
 export function applyMawUpgradePurchase(
   maw: MawProgressState,
-  id: MawUpgradeId
+  id: MawUpgradeId,
+  highestDefeatedCrown: 0 | EternalLightCrown = 0
 ): MawProgressState {
-  const check = validateMawUpgradePurchase(maw, id);
+  const check = validateMawUpgradePurchase(maw, id, highestDefeatedCrown);
   if (!check.canBuy) return maw;
   const spec = MAW_UPGRADE_SPECS[id];
   const nextRank = check.currentRank + 1;
@@ -845,6 +1251,9 @@ export function applyMawUpgradePurchase(
     id === 'drop_winch'
       ? Math.max(maw.selectedStartDepth, nextRank * 5 + 1)
       : maw.selectedStartDepth;
+  const nextSeen = maw.seenMawUnlockIds.includes(id)
+    ? maw.seenMawUnlockIds
+    : [...maw.seenMawUnlockIds, id];
 
   return {
     ...maw,
@@ -855,6 +1264,7 @@ export function applyMawUpgradePurchase(
     },
     selectedStartDepth: nextSelectedStart,
     pendingBlueprintPriority: nextPriority,
+    seenMawUnlockIds: nextSeen,
   };
 }
 

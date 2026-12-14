@@ -233,7 +233,14 @@ export function HudOverlay({
             {hud.mawInfo && (
               <div className="space-y-0.5 mb-1">
                 <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none text-teal-200">
-                  <span>+{hud.mawInfo.shardsThisRun.toLocaleString()} Shards</span>
+                  <span>
+                    +{hud.mawInfo.shardsThisRun.toLocaleString()} Shards
+                    {(hud.mawInfo.signetsThisRun ?? 0) > 0 && (
+                      <span className="text-[#FDE047]">
+                        {' '}· +{hud.mawInfo.signetsThisRun} Signet
+                      </span>
+                    )}
+                  </span>
                   <span className="text-[#F5C563]">
                     {hud.mawInfo.tauntTier > 0
                       ? MAW_TAUNT_TIERS[hud.mawInfo.tauntTier].label
@@ -245,10 +252,14 @@ export function HudOverlay({
                   </span>
                 </div>
                 {(hud.mawInfo.activeEventName ||
-                  (hud.mawInfo.activeBargains && hud.mawInfo.activeBargains.length > 0)) && (
+                  (hud.mawInfo.activeBargains && hud.mawInfo.activeBargains.length > 0) ||
+                  (hud.mawInfo.activeCatalysts && hud.mawInfo.activeCatalysts.length > 0)) && (
                   <div className="flex items-center justify-between gap-1 text-[9px] font-mono-tabular leading-none text-[#94A3B8]">
                     <span className="truncate text-cyan-200/90">
-                      {hud.mawInfo.activeEventName ?? 'Abyssal Pacts'}
+                      {hud.mawInfo.activeEventName ??
+                        (hud.mawInfo.activeCatalysts && hud.mawInfo.activeCatalysts.length > 0
+                          ? `${hud.mawInfo.activeCatalysts.length} Catalyst${hud.mawInfo.activeCatalysts.length === 1 ? '' : 's'} Active`
+                          : 'Abyssal Pacts')}
                     </span>
                     {hud.mawInfo.activeBargains && hud.mawInfo.activeBargains.length > 0 && (
                       <span className="shrink-0 text-amber-300/95">
@@ -262,7 +273,14 @@ export function HudOverlay({
             )}
             {hud.lightInfo && (
               <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono-tabular leading-none mb-1 text-amber-200">
-                <span>+{hud.lightInfo.sealsThisRun.toLocaleString()} Seals</span>
+                <span>
+                  +{hud.lightInfo.sealsThisRun.toLocaleString()} Seals
+                  {(hud.lightInfo.catalystsThisRun ?? 0) > 0 && (
+                    <span className="text-teal-300">
+                      {' '}· +{hud.lightInfo.catalystsThisRun} Cat.
+                    </span>
+                  )}
+                </span>
                 <span className="text-[#FDE68A]">
                   {hud.lightInfo.solariusAspect
                     ? `Solarius ${hud.lightInfo.solariusAspect === 2 ? 'Apex' : 'I'}`
@@ -518,7 +536,11 @@ export function HudOverlay({
                                 ? 'Shards'
                                 : t.kind === 'seal'
                                   ? 'Solar Seal'
-                                  : 'Module'}
+                                  : t.kind === 'signet'
+                                    ? 'Solar Signet'
+                                    : t.kind === 'catalyst'
+                                      ? 'Catalyst'
+                                      : 'Module'}
                 </span>
                 {t.itemLevel !== undefined && (
                   <ItemLevelBadge level={t.itemLevel} size="xs" />
@@ -627,9 +649,8 @@ export function HudOverlay({
                 <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/70 text-xs text-[#FDE68A] flex items-start gap-2.5">
                   <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
                   <div className="leading-snug">
-                    <strong className="text-[#FFFBEB]">Void Inversion Breached!</strong>{' '}
-                    The bottom of the Maw split into celestial radiance —{' '}
-                    <strong className="text-teal-200">The Eternal Light</strong> is now open directly on the Campaign Chart!
+                    <strong className="text-[#FFFBEB]">Void Inversion Breached + Starter Solar Signet Granted!</strong>{' '}
+                    <strong className="text-teal-200">The Eternal Light</strong> is now open on the Campaign Chart, and your first <strong className="text-[#FFFBEB]">Solar Signet</strong> key is ready for L-10 Apex Solarius.
                   </div>
                 </div>
               )}

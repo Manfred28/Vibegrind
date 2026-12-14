@@ -77,9 +77,6 @@ export function resolveBountyClearSpoils({
     const spoilKind = pickDropCategoryForBias(stage.dropBias, 0, cacheWeaponsRolled);
     const spoilIlvl = rollBountyDropItemLevel(scaling, 'boss', true);
     const effectiveWardenBoost = wardenBoost + mawBonuses.wardenLuckAdd;
-    const bountySpecs = mawBonuses.bountySpecializedChassisUnlocked
-      ? mawBonuses.unlockedSpecialties
-      : undefined;
 
     if (spoilKind === 'weapon') {
       cacheWeaponsRolled += 1;
@@ -89,8 +86,7 @@ export function resolveBountyClearSpoils({
         'brass',
         0.24,
         undefined,
-        effectiveWardenBoost,
-        bountySpecs
+        effectiveWardenBoost
       );
       bonusPayloads.push({ kind: 'weapon', weapon: wItem });
       cacheGear.push({

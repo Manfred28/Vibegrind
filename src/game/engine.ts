@@ -52,17 +52,22 @@ import {
 import {
   spawnAbyssalShardDrop,
   spawnCraftOrbDrop,
+  spawnMawCatalystDrop,
   spawnModifierBonusCrate,
   spawnPhysicalLoot,
   spawnScriptedDefenseCubes,
   spawnScriptedTutorialModule,
   spawnSolarSealDrop,
+  spawnSolarSignetDrop,
   updateLootDrops,
 } from './engine/lootSystem';
 import {
+  ETERNAL_LIGHT_NON_APEX_ILVL_CAP,
+  getEternalLightCatalystDropChance,
   getEternalLightCrownMeta,
   getEternalLightMobSealDrop,
   getEternalLightStageSealReward,
+  rollMawCatalystDrop,
 } from './eternalLight';
 import {
   buildRunStats,
@@ -135,8 +140,10 @@ import {
   SUNKEN_APEX_SPECS,
 } from './mawDeepEvents';
 import {
+  compileActiveMawCatalysts,
   getMawAreaLevel,
   getMawDepthWaveShardPool,
+  getMawMobSignetDropChance,
   isMawBossDepth,
   MAW_TAUNT_TIERS,
   MAW_VOID_INVERSION_DEPTH,
@@ -150,6 +157,7 @@ import {
   CompiledMawBonuses,
   EternalLightCrown,
   MawBargainId,
+  MawCatalystId,
   RelicId,
   RunStats,
   VisualSettings,
@@ -239,6 +247,8 @@ export class WinghoundEngine {
         }),
       onMawBossChaseDrop: (payload) =>
         this.callbacks.onMawBossChaseDrop?.(payload),
+      onSolariusBlueprintConsumed: (specialty) =>
+        this.callbacks.onSolariusBlueprintConsumed?.(specialty),
     };
 
     this.modifierCtx = {
@@ -386,12 +396,15 @@ export class WinghoundEngine {
         pendingBlueprintPriority: WeaponSpecialtyId | null;
         priorBestDepth: number;
         priorVoidBreach: boolean;
+        activeCatalysts?: MawCatalystId[];
       };
       lightRun?: {
         stageNum: number;
         crown: EternalLightCrown;
         isFirstClear: boolean;
         priorHighestCrown: EternalLightCrown;
+        priorDefeatedCrown?: 0 | EternalLightCrown;
+        pendingBlueprintPriority?: WeaponSpecialtyId | null;
         solariusAspect?: 1 | 2;
       };
       seenChatterIds?: ReadonlyArray<string>;
@@ -567,6 +580,19 @@ export class WinghoundEngine {
       w.mawPendingBlueprintPriority = options.mawRun.pendingBlueprintPriority;
       w.mawPriorBestDepth = options.mawRun.priorBestDepth;
       w.mawPriorVoidBreach = options.mawRun.priorVoidBreach;
+      w.mawActiveCatalysts = [...(options.mawRun.activeCatalysts ?? [])];
+      const compiledCat = compileActiveMawCatalysts(
+        w.mawActiveCatalysts,
+        w.mawBonuses.catalystPotencyMult
+      );
+      w.mawCatalystDamageMult = compiledCat.mawDamageMult;
+      w.mawCatalystBossDamageMult = compiledCat.mawBossDamageMult;
+      if (compiledCat.mawDefenseMult > 1) {
+        p.maxHp = Math.round(p.maxHp * compiledCat.mawDefenseMult);
+        p.hp = p.maxHp;
+        p.maxShield = Math.round(p.maxShield * compiledCat.mawDefenseMult);
+        p.shield = p.maxShield;
+      }
     } else {
       w.isFinalMawRun = false;
       w.mawDepth = 1;
@@ -579,10 +605,15 @@ export class WinghoundEngine {
       w.mawPendingBlueprintPriority = null;
       w.mawPriorBestDepth = 0;
       w.mawPriorVoidBreach = false;
+      w.mawActiveCatalysts = [];
+      w.mawCatalystDamageMult = 1;
+      w.mawCatalystBossDamageMult = 1;
     }
     w.mawShardsRunTotal = 0;
     w.mawShardsCurrentDepth = 0;
     w.mawWaveShardsRemaining = 0;
+    w.mawSignetsRunTotal = 0;
+    w.mawStarterSignetGranted = false;
     w.mawBossDefeatedThisDepth = false;
     w.awaitingMawBossDecision = false;
     w.mawBossesSlainRun = 0;
@@ -617,6 +648,9 @@ export class WinghoundEngine {
       w.lightStageIndex = options?.lightRun?.stageNum ?? stage.lightStageIndex ?? 1;
       w.lightFirstClearForStage = Boolean(options?.lightRun?.isFirstClear);
       w.lightPriorHighestCrown = options?.lightRun?.priorHighestCrown ?? w.lightCrown;
+      w.lightPriorDefeatedCrown = options?.lightRun?.priorDefeatedCrown ?? 0;
+      w.lightPendingBlueprintPriority =
+        options?.lightRun?.pendingBlueprintPriority ?? null;
       w.lightSolariusAspect =
         options?.lightRun?.solariusAspect ??
         stage.solariusAspect ??
@@ -627,11 +661,14 @@ export class WinghoundEngine {
       w.lightStageIndex = 1;
       w.lightFirstClearForStage = false;
       w.lightPriorHighestCrown = 1;
+      w.lightPriorDefeatedCrown = 0;
+      w.lightPendingBlueprintPriority = null;
       w.lightSolariusAspect = undefined;
     }
     w.lightSealsRunTotal = 0;
     w.lightFirstClearBonusSeals = 0;
     w.lightRelicsDroppedRun = 0;
+    w.lightCatalystsRunEarned = [];
 
     w.waveClearGraceSec = 2.0;
     w.score = 0;
@@ -683,6 +720,7 @@ export class WinghoundEngine {
       pendingBlueprintPriority: WeaponSpecialtyId | null;
       priorBestDepth: number;
       priorVoidBreach: boolean;
+      activeCatalysts?: MawCatalystId[];
       includeExperimental?: boolean;
       experimentalMythics?: boolean;
       seenChatterIds?: ReadonlyArray<string>;
@@ -704,6 +742,7 @@ export class WinghoundEngine {
         pendingBlueprintPriority: mawContext.pendingBlueprintPriority,
         priorBestDepth: mawContext.priorBestDepth,
         priorVoidBreach: mawContext.priorVoidBreach,
+        activeCatalysts: mawContext.activeCatalysts,
       },
     });
   }
@@ -711,10 +750,14 @@ export class WinghoundEngine {
   private bankFloorShards(): number {
     const w = this.world;
     let banked = 0;
+    let bankedSignets = 0;
     for (let i = w.lootDrops.length - 1; i >= 0; i -= 1) {
       const drop = w.lootDrops[i];
       if (drop.kind === 'shard') {
         banked += Math.max(1, Math.round(drop.shardAmount ?? 1));
+        w.lootDrops.splice(i, 1);
+      } else if (drop.kind === 'signet') {
+        bankedSignets += Math.max(1, Math.round(drop.signetAmount ?? 1));
         w.lootDrops.splice(i, 1);
       }
     }
@@ -723,16 +766,24 @@ export class WinghoundEngine {
       w.mawShardsCurrentDepth += banked;
       this.callbacks.onLootCollected({ kind: 'shard', amount: banked });
     }
+    if (bankedSignets > 0) {
+      w.mawSignetsRunTotal += bankedSignets;
+      this.callbacks.onLootCollected({ kind: 'signet', amount: bankedSignets });
+    }
     return banked;
   }
 
   private bankFloorSeals(stageCleared = false): number {
     const w = this.world;
     let banked = 0;
+    const bankedCatalysts: MawCatalystId[] = [];
     for (let i = w.lootDrops.length - 1; i >= 0; i -= 1) {
       const drop = w.lootDrops[i];
       if (drop.kind === 'seal') {
         banked += Math.max(1, Math.round(drop.sealAmount ?? 1));
+        w.lootDrops.splice(i, 1);
+      } else if (drop.kind === 'catalyst' && drop.catalystId) {
+        bankedCatalysts.push(drop.catalystId);
         w.lootDrops.splice(i, 1);
       }
     }
@@ -748,6 +799,10 @@ export class WinghoundEngine {
     if (banked > 0) {
       w.lightSealsRunTotal += banked;
       this.callbacks.onLootCollected({ kind: 'seal', amount: banked });
+    }
+    for (const catId of bankedCatalysts) {
+      w.lightCatalystsRunEarned.push(catId);
+      this.callbacks.onLootCollected({ kind: 'catalyst', catalystId: catId });
     }
     return banked;
   }
@@ -1193,11 +1248,17 @@ export class WinghoundEngine {
         });
       }
 
+      const compiledCat = compileActiveMawCatalysts(
+        w.mawActiveCatalysts,
+        w.mawBonuses?.catalystPotencyMult ?? 1
+      );
       const eventShardMult = w.mawActiveEvent === 'blackout_trench' ? 1.15 : 1.0;
       const totalDepthShards = Math.round(
         getMawDepthWaveShardPool(
           w.mawDepth,
-          (w.mawBonuses?.shardYieldMult ?? 1) * compiledBargains.shardMult,
+          (w.mawBonuses?.shardYieldMult ?? 1) *
+            compiledBargains.shardMult *
+            compiledCat.shardMult,
           w.mawTauntTier
         ) * eventShardMult
       );
@@ -3245,7 +3306,8 @@ export class WinghoundEngine {
       return;
     }
 
-    // Eternal Light Spire: drop physical Solar Seals on kills + Miniboss Keystone Relic / chase gear showcase
+    // Eternal Light Spire: NO regular weapon/module/cube drops!
+    // Non-boss stages drop Solar Seals, Eternal->Maw Catalysts (Elites & Minibosses), and Miniboss Keystone Relics.
     if (w.isEternalLightRun && !w.isSandboxRun) {
       const sealTier = handler.isBoss
         ? 'boss'
@@ -3260,31 +3322,45 @@ export class WinghoundEngine {
       }
       if (e.isMiniboss && !handler.isBoss) {
         const crownMeta = getEternalLightCrownMeta(w.lightCrown);
-        const bias = w.activeStage?.dropBias ?? 'boss';
-        const areaLv = w.activeStage?.areaLevel ?? e.level;
-        for (let r = 0; r < 2; r += 1) {
-          const dk = pickDropCategoryForBias(bias, w.dropsSinceWeapon, w.stageWeaponsSpawned);
-          spawnPhysicalLoot(
-            w,
-            e.x + (r === 0 ? -34 : 34),
-            e.y + 12,
-            dk,
-            areaLv,
-            'boss',
-            'ace',
-            0.2 + crownMeta.wardenBoost
-          );
+        const catChance = getEternalLightCatalystDropChance(
+          w.lightCrown,
+          w.lightStageIndex,
+          'miniboss'
+        );
+        if (Math.random() < catChance) {
+          spawnMawCatalystDrop(w, e.x - 28, e.y + 10, rollMawCatalystDrop(w.lightCrown));
         }
         if (Math.random() < crownMeta.minibossRelicChance) {
-          spawnPhysicalLoot(w, e.x, e.y - 18, 'relic', areaLv, 'boss', 'mythic', 0.25);
+          spawnPhysicalLoot(
+            w,
+            e.x,
+            e.y - 18,
+            'relic',
+            ETERNAL_LIGHT_NON_APEX_ILVL_CAP,
+            'boss',
+            'mythic',
+            0.25
+          );
           w.lightRelicsDroppedRun += 1;
         }
         w.bossLootWindowSec = 3.5;
         return;
       }
+      if (e.isElite && !handler.isBoss) {
+        const eliteCatChance = getEternalLightCatalystDropChance(
+          w.lightCrown,
+          w.lightStageIndex,
+          'elite'
+        );
+        if (Math.random() < eliteCatChance) {
+          spawnMawCatalystDrop(w, e.x - 16, e.y - 8, rollMawCatalystDrop(w.lightCrown));
+        }
+      }
+      // Strictly suppress regular weapon/module/cube drops in Eternal Light non-boss stages
+      return;
     }
 
-    // Final Maw non-boss kills: zero regular gear clutter — pure glowing Abyssal Shard crystals!
+    // Final Maw non-boss kills: zero regular gear clutter — Abyssal Shards + very rare Solar Signet drops!
     if (w.isFinalMawRun && !w.isSandboxRun) {
       const remainingInWave = w.enemies.length + w.waveSpawnQueue.length;
       if (w.mawWaveShardsRemaining > 0) {
@@ -3304,6 +3380,20 @@ export class WinghoundEngine {
           w.mawWaveShardsRemaining = Math.max(0, w.mawWaveShardsRemaining - share);
           spawnAbyssalShardDrop(w, e.x, e.y, share);
         }
+      }
+      // Very rare Solar Signet Boss Key roll on Maw mobs (boosted by depth, Signet Resonance & Catalysts)
+      const compiledCat = compileActiveMawCatalysts(
+        w.mawActiveCatalysts,
+        w.mawBonuses?.catalystPotencyMult ?? 1
+      );
+      const mobSignetChance = getMawMobSignetDropChance(
+        w.mawDepth,
+        e.isElite,
+        w.mawBonuses?.signetMobMult ?? 1,
+        compiledCat.signetMobMult
+      );
+      if (Math.random() < mobSignetChance) {
+        spawnSolarSignetDrop(w, e.x - 14, e.y - 10, 1);
       }
       // Awakened Siren Beacon bonus Craft Orb roll on final enemy clear of the wave!
       if (w.mawSirenTriggered && remainingInWave === 0 && Math.random() < 0.65) {
@@ -3884,6 +3974,7 @@ export class WinghoundEngine {
               tauntTier: w.mawTauntTier,
               isBossDepth: isMawBossDepth(w.mawDepth),
               shardsThisRun: w.mawShardsRunTotal,
+              signetsThisRun: w.mawSignetsRunTotal,
               depthsClearedThisRun: Math.max(
                 0,
                 w.mawDepth - w.mawStartDepth + (w.awaitingMawBossDecision ? 1 : 0)
@@ -3901,6 +3992,8 @@ export class WinghoundEngine {
               bargainOffers:
                 w.mawBargainOffers.length > 0 ? [...w.mawBargainOffers] : undefined,
               activeMutations: getCumulativeMawMutations(w.mawDepth),
+              activeCatalysts:
+                w.mawActiveCatalysts.length > 0 ? [...w.mawActiveCatalysts] : undefined,
               sunkenApexName: w.mawSunkenApexName ?? undefined,
             }
           : null,
@@ -3912,6 +4005,7 @@ export class WinghoundEngine {
               crownRoman: getEternalLightCrownMeta(w.lightCrown).roman,
               areaLevel: stage?.areaLevel ?? waveEnemyLevel,
               sealsThisRun: w.lightSealsRunTotal,
+              catalystsThisRun: w.lightCatalystsRunEarned.length,
               sealMult: getEternalLightCrownMeta(w.lightCrown).sealMult,
               solariusAspect: w.lightSolariusAspect,
             }

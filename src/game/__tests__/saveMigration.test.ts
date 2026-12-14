@@ -123,6 +123,95 @@ describe('saveMigration', () => {
     expect(migrated?.weapons[0]?.lockedSlots[0]).toBeUndefined();
   });
 
+  it('migrates v3 saves to v4: refunds retired bounty_blueprint_dispatch, derives defeated Crown, backfills starter Signet, and snapshots seen unlocks', () => {
+    const weapon = createWeaponItem('sopwith_rivet', 'standard', { itemLevel: 90 });
+
+    // Case A: Breached M-10 with 0 Apex clears and legacy bounty_blueprint_dispatch purchased
+    const breachedV3 = {
+      version: 3,
+      highestUnlockedAct: 5,
+      clearedStageIds: ['dark-50'],
+      selectedAct: 5,
+      selectedStageId: 'dark-50',
+      weapons: [weapon],
+      equippedWeaponId: weapon.id,
+      openSlots: {},
+      cargo: [],
+      defenseGrid: { rows: 3, cols: 4, cells: Array(12).fill(null) },
+      mawProgress: {
+        bestClearedDepth: 12,
+        abyssalShards: 100,
+        eternalLightBreached: true,
+        upgrades: {
+          bulkhead_3x4: 1,
+          bounty_blueprint_dispatch: 1,
+        },
+      },
+      eternalLightProgress: {
+        highestUnlockedCrown: 1,
+        selectedCrown: 1,
+        clearedByCrown: { 1: [1, 2, 3, 4, 5], 2: [], 3: [], 4: [], 5: [] },
+        solarSeals: 250,
+        solariusClears: 1,
+      },
+    };
+
+    const migratedBreached = migrateCampaignSave(breachedV3);
+    expect(migratedBreached).not.toBeNull();
+    expect(migratedBreached?.version).toBe(CAMPAIGN_SAVE_VERSION);
+    expect(migratedBreached?.mawProgress?.abyssalShards).toBe(550); // 100 + 450 refund
+    expect(
+      (migratedBreached?.mawProgress?.upgrades as Record<string, unknown> | undefined)
+        ?.bounty_blueprint_dispatch
+    ).toBeUndefined();
+    expect(migratedBreached?.mawProgress?.solarSignets).toBe(1); // Starter Signet backfilled
+    expect(migratedBreached?.mawProgress?.totalSignetsEarned).toBe(1);
+    expect(migratedBreached?.mawProgress?.mawCatalysts).toEqual({
+      solar_prism: 0,
+      seraphic_core: 0,
+      gilded_incense: 0,
+    });
+    expect(migratedBreached?.eternalLightProgress?.highestDefeatedCrown).toBe(0);
+    expect(migratedBreached?.eternalLightProgress?.solariusApexClears).toBe(0);
+
+    // Case B: Veteran save that already cleared Crown II L-10
+    const veteranV3 = {
+      ...breachedV3,
+      mawProgress: {
+        bestClearedDepth: 15,
+        abyssalShards: 600,
+        eternalLightBreached: true,
+        upgrades: { bulkhead_3x4: 1 },
+      },
+      eternalLightProgress: {
+        highestUnlockedCrown: 3,
+        selectedCrown: 2,
+        clearedByCrown: {
+          1: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          2: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          3: [],
+          4: [],
+          5: [],
+        },
+        solarSeals: 900,
+        solariusClears: 4,
+      },
+    };
+
+    const migratedVeteran = migrateCampaignSave(veteranV3);
+    expect(migratedVeteran).not.toBeNull();
+    expect(migratedVeteran?.eternalLightProgress?.highestDefeatedCrown).toBe(2);
+    expect(migratedVeteran?.eternalLightProgress?.solariusApexClears).toBe(2);
+    // Already has Apex clears, so no starter Signet backfill needed
+    expect(migratedVeteran?.mawProgress?.solarSignets).toBe(0);
+    // Crown I & II unlocks snapshotted as seen so veteran save isn't spammed
+    expect(migratedVeteran?.mawProgress?.seenMawUnlockIds).toContain('blueprint_heavy_ten_bore');
+    expect(migratedVeteran?.mawProgress?.seenMawUnlockIds).toContain('dual_catalyst_manifold');
+    expect(migratedVeteran?.mawProgress?.seenMawUnlockIds).not.toContain(
+      'blueprint_compact_powerhouse'
+    );
+  });
+
   it('rejects corrupt or unsupported future save versions cleanly', () => {
     expect(migrateCampaignSave(null)).toBeNull();
     expect(migrateCampaignSave({ version: 999 })).toBeNull();

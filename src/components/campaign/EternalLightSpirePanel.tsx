@@ -1,6 +1,7 @@
 import {
   CheckCircle2,
   Crown,
+  KeyRound,
   Lock,
   Play,
   Sparkles,
@@ -18,6 +19,7 @@ import {
   getEternalLightCrownMeta,
   getEternalLightStageSealReward,
   getHighestUnlockedLightStage,
+  isApexSolariusStage,
   isEternalLightStageUnlocked,
 } from '../../game/eternalLight';
 import {
@@ -78,6 +80,8 @@ const ETERNAL_LIGHT_LAYOUT: StratumLayout = {
 
 interface EternalLightSpirePanelProps {
   lightProgress: EternalLightProgressState;
+  solarSignets?: number;
+  unseenMawUnlockCount?: number;
   selectedStage: StageConfig;
   equippedWeapon: WeaponItem;
   castPlan: CastPlan;
@@ -93,6 +97,8 @@ interface EternalLightSpirePanelProps {
 
 export function EternalLightSpirePanel({
   lightProgress,
+  solarSignets = 0,
+  unseenMawUnlockCount = 0,
   selectedStage,
   equippedWeapon,
   castPlan,
@@ -157,6 +163,15 @@ export function EternalLightSpirePanel({
             <span className="hidden md:inline text-[#C7B596]">
               · Lv {crownMeta.minLevel}–{crownMeta.maxLevel} · {crownMeta.sealMult.toFixed(2).replace(/\.00$/, '')}× Seals
             </span>
+            <span
+              title="Solar Signets — Maw-dropped keys consumed when launching L-10 Apex Solarius"
+              className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-bold text-[#FDE047] pl-1"
+            >
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {solarSignets} Signet{solarSignets === 1 ? '' : 's'}
+              </span>
+            </span>
           </div>
 
           <div className="flex items-center gap-1 overflow-x-auto max-w-full">
@@ -201,10 +216,17 @@ export function EternalLightSpirePanel({
               <button
                 type="button"
                 onClick={onOpenFinalMaw}
-                className="px-2 py-1 rounded border border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] font-mono-tabular text-[10px] font-semibold text-teal-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className={`px-2.5 py-1 rounded border font-mono-tabular text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  unseenMawUnlockCount > 0
+                    ? 'border-[#F5C563] bg-[#112A34] hover:bg-[#163845] text-[#FFF8E7]'
+                    : 'border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] text-teal-200'
+                }`}
               >
                 <AbyssalShardIcon className="w-3 h-3 shrink-0" />
-                <span>Final Maw</span>
+                <span>
+                  Final Maw
+                  {unseenMawUnlockCount > 0 ? ` · ${unseenMawUnlockCount} New` : ''}
+                </span>
               </button>
             )}
           </div>
@@ -273,14 +295,31 @@ export function EternalLightSpirePanel({
                   </div>
                 </button>
                 {isSelected && unlocked && (
-                  <button
-                    type="button"
-                    onClick={() => onLaunchStage(stage)}
-                    className="wh-btn-brass min-h-[54px] min-w-[78px] px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>Start</span>
-                  </button>
+                  isApexSolariusStage(sNum) && solarSignets < 1 ? (
+                    onOpenFinalMaw ? (
+                      <button
+                        type="button"
+                        onClick={onOpenFinalMaw}
+                        className="min-h-[54px] px-3 rounded-lg bg-[#0B2028] border border-teal-400/75 text-teal-200 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#FDE047]" />
+                        <span>Maw</span>
+                      </button>
+                    ) : (
+                      <div className="min-h-[54px] px-2.5 rounded-lg bg-[#14110C] border border-[#6E532E]/60 text-[10.5px] font-mono-tabular text-[#D9BE87] inline-flex items-center justify-center shrink-0">
+                        Need Signet
+                      </div>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchStage(stage)}
+                      className="wh-btn-brass min-h-[54px] min-w-[78px] px-3 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Start</span>
+                    </button>
+                  )
                 )}
               </div>
             );
@@ -399,6 +438,7 @@ export function EternalLightSpirePanel({
                   onClick={() => onSelectStage(stage.id)}
                   onDoubleClick={() => {
                     if (!unlocked) return;
+                    if (isApexSolariusStage(sNum) && solarSignets < 1) return;
                     onSelectStage(stage.id);
                     onLaunchStage(stage);
                   }}
@@ -442,6 +482,17 @@ export function EternalLightSpirePanel({
                       : stage.name}
                   </span>
 
+                  {sNum === 10 && unlocked && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold ${
+                        solarSignets >= 1 ? 'text-[#FDE047]' : 'text-rose-300'
+                      }`}
+                    >
+                      <KeyRound className="w-3 h-3 shrink-0" />
+                      <span>1</span>
+                    </span>
+                  )}
+
                   {!isBoss && unlocked && (
                     <span
                       className={`inline-flex items-center text-[10px] ${ITEM_ICON_META[stage.dropBias].colorClass}`}
@@ -454,17 +505,33 @@ export function EternalLightSpirePanel({
                 {/* Inline Start button on selected node */}
                 {isSelected &&
                   (unlocked ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onLaunchStage(stage);
-                      }}
-                      className="wh-btn-brass absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 min-h-[30px] px-3.5 py-1 rounded-md text-[11px] font-bold tracking-wide flex items-center gap-1.5 shadow-xl shadow-black/90 cursor-pointer whitespace-nowrap"
-                    >
-                      <Play className="w-3 h-3 fill-current shrink-0" />
-                      <span>Start {stage.code}</span>
-                    </button>
+                    isApexSolariusStage(sNum) && solarSignets < 1 ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenFinalMaw?.();
+                        }}
+                        className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 min-h-[30px] px-3 py-1 rounded-md bg-[#0B2028] hover:bg-[#11313D] border border-teal-400/80 text-[11px] font-mono-tabular font-bold text-teal-100 flex items-center gap-1.5 shadow-xl shadow-black/90 cursor-pointer whitespace-nowrap"
+                      >
+                        <KeyRound className="w-3 h-3 text-[#FDE047] shrink-0" />
+                        <span>Need 1 Signet · Maw</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onLaunchStage(stage);
+                        }}
+                        className="wh-btn-brass absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 min-h-[30px] px-3.5 py-1 rounded-md text-[11px] font-bold tracking-wide flex items-center gap-1.5 shadow-xl shadow-black/90 cursor-pointer whitespace-nowrap"
+                      >
+                        <Play className="w-3 h-3 fill-current shrink-0" />
+                        <span>
+                          {isApexSolariusStage(sNum) ? 'Start L-10 (1 Signet)' : `Start ${stage.code}`}
+                        </span>
+                      </button>
+                    )
                   ) : (
                     <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 px-2.5 py-1 rounded-md bg-[#0B0F1A]/95 border border-[#2C364D] text-[10px] font-mono-tabular font-semibold text-[#8B98AE] flex items-center gap-1 whitespace-nowrap">
                       <Lock className="w-2.5 h-2.5 shrink-0" />
@@ -517,6 +584,8 @@ export function EternalLightSpirePanel({
           selectedUnlocked={selectedUnlocked}
           selectedCleared={selectedCleared}
           lightProgress={lightProgress}
+          solarSignets={solarSignets}
+          onOpenFinalMaw={onOpenFinalMaw}
           equippedWeapon={equippedWeapon}
           castPlan={castPlan}
           defenseProfile={defenseProfile}

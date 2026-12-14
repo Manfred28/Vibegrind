@@ -42,6 +42,7 @@ import { compileDefenseProfile } from './game/defenseCompiler';
 import {
   formatEternalLightStageId,
   getHighestUnlockedLightStage,
+  isApexSolariusStage,
 } from './game/eternalLight';
 import {
   isDefenseTutorialReady,
@@ -122,6 +123,7 @@ export default function App() {
   const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
   const [defenseTutorialCubePlaced, setDefenseTutorialCubePlaced] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
+  const [mawModalInitialTab, setMawModalInitialTab] = useState<'console' | 'ledger'>('console');
   const [pendingBriefing, setPendingBriefing] = useState<{
     briefing: AirMailBriefingSpec;
     action:
@@ -283,6 +285,8 @@ export default function App() {
     eternalLightProgress: loadout.eternalLightProgress,
     recordMawDepthCleared: loadout.recordMawDepthCleared,
     consumeMawBlueprintPriority: loadout.consumeMawBlueprintPriority,
+    consumeArmedMawCatalysts: loadout.consumeArmedMawCatalysts,
+    consumeSolarSignet: loadout.consumeSolarSignet,
     getLoadoutTelemetryMeta,
     onRecordStageTelemetry: handleRecordStageTelemetry,
   });
@@ -632,11 +636,18 @@ export default function App() {
     saved.playerGuidanceEnabled,
   ]);
 
-  const canLaunchSelectedFromPreflight = isStageUnlocked(
-    run.currentSelectedStage,
-    loadout.highestUnlockedAct,
-    loadout.clearedStageIds
-  );
+  const selectedStageRequiresMissingSignet =
+    Boolean(run.currentSelectedStage.isEternalLight) &&
+    isApexSolariusStage(run.currentSelectedStage.lightStageIndex ?? 0) &&
+    loadout.mawProgress.solarSignets < 1;
+
+  const canLaunchSelectedFromPreflight =
+    !selectedStageRequiresMissingSignet &&
+    isStageUnlocked(
+      run.currentSelectedStage,
+      loadout.highestUnlockedAct,
+      loadout.clearedStageIds
+    );
 
   const showStageOneTutorial =
     !saved.tutorialCompleted &&
@@ -913,7 +924,11 @@ export default function App() {
             maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
             finalMawUnlocked={loadout.finalMawUnlocked}
             mawProgress={loadout.mawProgress}
-            onOpenFinalMaw={() => setMawModalOpen(true)}
+            unseenMawUnlockCount={loadout.unseenMawUnlockIds.length}
+            onOpenFinalMaw={() => {
+              setMawModalInitialTab('console');
+              setMawModalOpen(true);
+            }}
             eternalLightUnlocked={loadout.eternalLightUnlocked}
             eternalLightProgress={loadout.eternalLightProgress}
             onSelectEternalLightCrown={loadout.selectEternalLightCrown}
@@ -1157,10 +1172,14 @@ export default function App() {
         <FinalMawModal
           mawProgress={loadout.mawProgress}
           compiledBonuses={loadout.compiledMawBonuses}
+          highestDefeatedCrown={loadout.eternalLightProgress.highestDefeatedCrown}
+          unseenMawUnlockIds={loadout.unseenMawUnlockIds}
           eternalLightUnlocked={loadout.eternalLightUnlocked}
           onEnterEternalLight={handleEnterEternalLight}
           onSelectStartDepth={loadout.selectMawStartDepth}
           onSelectTauntTier={loadout.selectMawTauntTier}
+          onToggleCatalyst={loadout.toggleMawCatalyst}
+          onMarkUnlocksSeen={loadout.markMawUnlocksSeen}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
           onLaunchDescent={handleLaunchMawWithBriefing}
           onOpenHangar={() => {
@@ -1168,6 +1187,7 @@ export default function App() {
             run.openHangarFromMap();
           }}
           onClose={() => setMawModalOpen(false)}
+          initialTab={mawModalInitialTab}
         />
       )}
 
@@ -1219,6 +1239,7 @@ export default function App() {
             onReturnTitle={run.returnTitle}
             onOpenMawConsole={() => {
               run.openCampaignMap();
+              setMawModalInitialTab('console');
               setMawModalOpen(true);
             }}
           />
@@ -1228,14 +1249,24 @@ export default function App() {
       {(run.phase === 'VICTORY' || run.phase === 'GAME_OVER') &&
         run.endStats.lightOutcome && (() => {
           const nextStage = getNextStageConfig(run.activeStage);
+          const nextRequiresMissingSignet =
+            Boolean(nextStage.isEternalLight) &&
+            isApexSolariusStage(nextStage.lightStageIndex ?? 0) &&
+            loadout.mawProgress.solarSignets < 1;
+          const retryRequiresMissingSignet =
+            Boolean(run.activeStage.isEternalLight) &&
+            isApexSolariusStage(run.activeStage.lightStageIndex ?? 0) &&
+            loadout.mawProgress.solarSignets < 1;
           const canAdvanceNext =
             run.endStats.lightOutcome.cleared &&
-            nextStage.id !== run.activeStage.id;
+            nextStage.id !== run.activeStage.id &&
+            !nextRequiresMissingSignet;
           return (
             <EndModal
               mode="light_debrief"
               stage={run.activeStage}
               stats={run.endStats}
+              solarSignets={loadout.mawProgress.solarSignets}
               onResume={run.openCampaignMap}
               onReturnMap={run.openCampaignMap}
               onReturnTitle={run.returnTitle}
@@ -1253,7 +1284,20 @@ export default function App() {
                     }
                   : undefined
               }
-              onRetryLightStage={() => run.launchStage(run.activeStage)}
+              onRetryLightStage={
+                retryRequiresMissingSignet
+                  ? undefined
+                  : () => run.launchStage(run.activeStage)
+              }
+              onOpenMawConsole={() => {
+                run.openCampaignMap();
+                setMawModalInitialTab(
+                  (run.endStats.lightOutcome?.newlyUnlockedMawIds?.length ?? 0) > 0
+                    ? 'ledger'
+                    : 'console'
+                );
+                setMawModalOpen(true);
+              }}
               onOpenHangarFromDebrief={() => {
                 run.openCampaignMap();
                 run.openHangarFromMap();

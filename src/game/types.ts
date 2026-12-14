@@ -618,8 +618,10 @@ export interface CastPlan {
   cycleResetDelay: number; // end-of-weapon cycle reset pause applied when wrapping back to block 0
   totalCycleDuration: number; // sum(block.castInterval) + cycleResetDelay
   overchargeBonus: number;
-  /** Optional bonus damage multiplier vs Maw Bosses from Celestial Compass refit. */
+  /** Optional bonus damage multiplier vs Maw Bosses from Celestial Compass & Solar-Forged Ordnance. */
   mawBossDamageMult?: number;
+  /** Optional bonus damage multiplier vs Arch-Seraph Solarius from Solar-Forged Ordnance (Crown IV). */
+  solariusBossDamageMult?: number;
   blocks: CastNode[];
   maxDepth: number;
   estimatedBurst: number;
@@ -832,7 +834,18 @@ export interface PickupToast {
   id: number;
   label: string;
   rarity: Rarity;
-  kind: 'weapon' | 'module' | 'cube' | 'relic' | 'scrip' | 'orb' | 'warrant' | 'shard' | 'seal';
+  kind:
+    | 'weapon'
+    | 'module'
+    | 'cube'
+    | 'relic'
+    | 'scrip'
+    | 'orb'
+    | 'warrant'
+    | 'shard'
+    | 'seal'
+    | 'signet'
+    | 'catalyst';
   itemLevel?: number;
   timestamp: number;
 }
@@ -840,6 +853,8 @@ export interface PickupToast {
 // ==================== THE FINAL MAW & ABYSSAL REFIT LEDGER ====================
 
 export type MawUpgradeTrackId = 'bulkhead' | 'foundry' | 'hunt' | 'descent';
+
+export type MawCatalystId = 'solar_prism' | 'seraphic_core' | 'gilded_incense';
 
 export type MawUpgradeId =
   | 'bulkhead_3x4'
@@ -855,16 +870,20 @@ export type MawUpgradeId =
   | 'blueprint_thermal_igniter'
   | 'blueprint_blast_broadhead'
   | 'blueprint_heavy_ten_bore'
+  | 'solar_forged_ordnance'
   | 'baron_radar'
   | 'warrant_cartography'
   | 'wardens_eye'
-  | 'bounty_blueprint_dispatch'
+  | 'signet_resonance'
   | 'bounty_second_wind'
   | 'bounty_escalation'
+  | 'apex_tribute_conduit'
   | 'drop_winch'
   | 'abyssal_harvester'
   | 'maw_taunt_resonance'
-  | 'celestial_compass';
+  | 'celestial_compass'
+  | 'dual_catalyst_manifold'
+  | 'catalyst_distiller';
 
 export interface MawProgressState {
   devUnlocked?: boolean;
@@ -877,6 +896,15 @@ export interface MawProgressState {
   eternalLightBreached: boolean;
   pendingBlueprintPriority: WeaponSpecialtyId[];
   bossClears: number;
+  /** Maw-dropped boss keys required & consumed on launch for L-10 Apex Solarius. */
+  solarSignets: number;
+  totalSignetsEarned: number;
+  /** Eternal-dropped single-run consumable catalysts armed before a Maw descent. */
+  mawCatalysts: Record<MawCatalystId, number>;
+  /** Currently slotted catalysts (1 base, up to 2 with Dual Catalyst Manifold) for the next Maw launch. */
+  selectedMawCatalysts: MawCatalystId[];
+  /** Upgrade IDs already inspected/acknowledged by the player (drives cross-mode "New Unlocks" badges). */
+  seenMawUnlockIds: MawUpgradeId[];
 }
 
 export interface CompiledMawBonuses {
@@ -893,6 +921,7 @@ export interface CompiledMawBonuses {
   overchargeBonusAdd: number;
   armorShredAdd: number;
   critChanceAdd: number;
+  critMultAdd: number;
   calibrationGraceAdd: number;
   unlockedSpecialties: WeaponSpecialtyId[];
   // Hunt & Spoils
@@ -902,18 +931,24 @@ export interface CompiledMawBonuses {
   warrantCostMult: number;
   wardenLuckAdd: number;
   orbLuckMult: number;
-  bountySpecializedChassisUnlocked: boolean;
+  signetBossChanceAdd: number;
+  signetMobMult: number;
   extraBountyAttempts: number;
   bountyEscalationRank: number;
   bountyIlvlBonus: number;
   bountyRarityLuckAdd: number;
   bountyEnemyLevelBonus: number;
+  apexSolariusBonusDrops: number;
+  apexSolariusWardenBoost: number;
   // Abyssal Descent & Eternal Light
   dropWinchRank: number;
   maxPurchasedStartDepth: number;
   shardYieldMult: number;
   maxTauntTier: 0 | 1 | 2 | 3;
   mawBossDamageMult: number;
+  solariusBossDamageMult: number;
+  maxCatalystSlots: 1 | 2;
+  catalystPotencyMult: number;
   eternalLightGateReady: boolean;
 }
 
@@ -936,6 +971,7 @@ export interface MawHudInfo {
   tauntTier: 0 | 1 | 2 | 3;
   isBossDepth: boolean;
   shardsThisRun: number;
+  signetsThisRun?: number;
   depthsClearedThisRun: number;
   awaitingBossDecision: boolean;
   bossDepthJustCleared?: number;
@@ -946,6 +982,7 @@ export interface MawHudInfo {
   activeBargains?: MawBargainId[];
   bargainOffers?: MawBargainId[];
   activeMutations?: MawMutationId[];
+  activeCatalysts?: MawCatalystId[];
   sunkenApexName?: string | null;
 }
 
@@ -956,6 +993,8 @@ export interface MawRunOutcome {
   depthsCleared: number;
   tauntTier: 0 | 1 | 2 | 3;
   shardsEarned: number;
+  signetsEarned: number;
+  starterSignetGranted?: boolean;
   bossesDefeated: number;
   extracted: boolean;
   newBestDepth: boolean;
@@ -963,6 +1002,7 @@ export interface MawRunOutcome {
   bossChaseDrops: RunDropSummary[];
   bossOrbsEarned: CraftOrbId[];
   activeBargains?: MawBargainId[];
+  activeCatalysts?: MawCatalystId[];
 }
 
 // ==================== THE ETERNAL LIGHT (TWIN ENDGAME · RADIANT SPIRE) ====================
@@ -972,12 +1012,16 @@ export type EternalLightCrown = 1 | 2 | 3 | 4 | 5;
 export interface EternalLightProgressState {
   devUnlocked?: boolean;
   highestUnlockedCrown: EternalLightCrown;
+  /** Highest Crown whose L-10 Apex Solarius has been defeated (0..5); unlocks Crown-tiered Maw Altar refits. */
+  highestDefeatedCrown: 0 | EternalLightCrown;
   selectedCrown: EternalLightCrown;
   /** Per-Crown array of cleared Spire stage indices (1..10). */
   clearedByCrown: Record<EternalLightCrown, number[]>;
   solarSeals: number;
   totalSolarSealsEarned: number;
   solariusClears: number;
+  /** Total L-10 Apex Solarius kills across all Crowns. */
+  solariusApexClears: number;
   /** Keys like `c1-s5`, `c1-s10` tracking guaranteed first-clear Keystone Relic claims. */
   firstClearRelicsClaimed: string[];
 }
@@ -988,6 +1032,7 @@ export interface EternalLightHudInfo {
   crownRoman: 'I' | 'II' | 'III' | 'IV' | 'V';
   areaLevel: number;
   sealsThisRun: number;
+  catalystsThisRun?: number;
   sealMult: number;
   solariusAspect?: 1 | 2;
 }
@@ -1000,9 +1045,12 @@ export interface EternalLightRunOutcome {
   cleared: boolean;
   sealsEarned: number;
   firstClearBonusSeals: number;
+  catalystsEarned: MawCatalystId[];
   nextCrownUnlocked?: EternalLightCrown;
   relicDrops: RunDropSummary[];
   isSolarius: boolean;
+  isApexSolarius: boolean;
+  newlyUnlockedMawIds?: MawUpgradeId[];
 }
 
 export type WaveModifierId =
@@ -1149,7 +1197,7 @@ export interface RunStats {
 }
 
 export interface CampaignSaveState {
-  version: 3;
+  version: 4;
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedAct: number;

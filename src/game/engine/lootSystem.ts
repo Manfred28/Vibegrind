@@ -26,12 +26,13 @@ import {
 } from '../engineState';
 import { CRAFT_ORB_META } from '../craftOrbs';
 import { getEternalLightCrownMeta } from '../eternalLight';
+import { MAW_CATALYST_SPECS } from '../mawUpgrades';
 import {
   getEnemyLevel,
   RarityRollSource,
   rollStageDropItemLevel,
 } from '../progression';
-import { CraftOrbId, RARITY_META, Rarity } from '../types';
+import { CraftOrbId, MawCatalystId, RARITY_META, Rarity } from '../types';
 
 export function spawnScriptedTutorialModule(
   world: EngineWorldState,
@@ -168,19 +169,14 @@ export function spawnPhysicalLoot(
         ? Math.min(90, areaCap + 2)
         : areaCap;
     const clampedWeaponLevel = Math.max(1, Math.min(itemLevel, weaponAreaCap));
-    const bountySpecialties =
-      (world.activeBounty || world.activeStage?.isEternalLight) &&
-      world.mawBonuses?.bountySpecializedChassisUnlocked
-        ? world.mawUnlockedSpecialties
-        : undefined;
+    // Specialized Weapon Chassis drop EXCLUSIVELY from L-10 Apex Solarius (handled directly in solariusBoss.ts).
     const weapon = rollWeaponDrop(
       clampedWeaponLevel,
       source,
       minRarity,
       luckBoost,
       allowedModules,
-      wardenChanceBoost,
-      bountySpecialties
+      wardenChanceBoost
     );
     if (!world.activeBounty && weapon.itemLevel > weaponAreaCap) {
       world.stageWeaponIlvlViolation = true;
@@ -589,6 +585,77 @@ export function spawnSolarSealDrop(
   });
 }
 
+/** Spawns a rare physical Solar Signet (L-10 Apex Solarius Boss Key) pickup in The Final Maw. */
+export function spawnSolarSignetDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  amount = 1,
+  bannerText?: string
+): void {
+  const safeAmt = Math.max(1, Math.round(amount));
+  const cx = Math.max(54, Math.min(WORLD_W - 54, x));
+  const cy = Math.max(60, Math.min(WORLD_H - 60, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  world.lootDrops.push({
+    id: world.nextLootId++,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * 12,
+    vy: Math.sin(driftAngle) * 12,
+    age: 0,
+    maxAge: 90,
+    kind: 'signet',
+    rarity: 'mythic',
+    label: safeAmt > 1 ? `${safeAmt} Solar Signets` : 'Solar Signet',
+    signetAmount: safeAmt,
+  });
+  spawnFloatingText(
+    world,
+    cx,
+    cy - 30,
+    bannerText ?? (safeAmt > 1 ? `+${safeAmt} SOLAR SIGNETS!` : 'SOLAR SIGNET KEY DROPPED!'),
+    '#FEF08A',
+    1.34
+  );
+  spawnExplosionParticles(world, cx, cy, '#F6D57A', 22);
+}
+
+/** Spawns a consumable Eternal-to-Maw Catalyst ampoule pickup in The Eternal Light Spire. */
+export function spawnMawCatalystDrop(
+  world: EngineWorldState,
+  x: number,
+  y: number,
+  catalystId: MawCatalystId
+): void {
+  const spec = MAW_CATALYST_SPECS[catalystId];
+  const cx = Math.max(54, Math.min(WORLD_W - 54, x));
+  const cy = Math.max(60, Math.min(WORLD_H - 60, y));
+  const driftAngle = Math.random() * Math.PI * 2;
+  world.lootDrops.push({
+    id: world.nextLootId++,
+    x: cx,
+    y: cy,
+    vx: Math.cos(driftAngle) * 12,
+    vy: Math.sin(driftAngle) * 12,
+    age: 0,
+    maxAge: 42,
+    kind: 'catalyst',
+    rarity: 'warden',
+    label: spec.name,
+    catalystId,
+  });
+  spawnFloatingText(
+    world,
+    cx,
+    cy - 26,
+    `MAW CATALYST: ${spec.name.toUpperCase()}!`,
+    spec.accentHex,
+    1.22
+  );
+  spawnExplosionParticles(world, cx, cy, spec.accentHex, 16);
+}
+
 /**
  * Updates drifting physical loot drops and resolves player scooping.
  * Preserves the no-map-vacuum rule: pilots must still fly near each crate, with a short-range
@@ -619,7 +686,13 @@ export function updateLootDrops(
       continue;
     }
 
-    if (drop.kind === 'shard' || drop.kind === 'seal') {
+    const isFastMagnet =
+      drop.kind === 'shard' ||
+      drop.kind === 'seal' ||
+      drop.kind === 'signet' ||
+      drop.kind === 'catalyst';
+
+    if (isFastMagnet) {
       const mdx = p.x - drop.x;
       const mdy = p.y - drop.y;
       const md2 = mdx * mdx + mdy * mdy;
@@ -654,8 +727,8 @@ export function updateLootDrops(
     }
 
     const ab = world.arenaBounds;
-    const minLx = ab.minX + 34;
-    const maxLx = ab.maxX - 34;
+    const minLx = ab.minX + 36;
+    const maxLx = ab.maxX - 36;
     const minLy = ab.minY + 66;
     const maxLy = ab.maxY - 38;
     if (drop.x < minLx || drop.x > maxLx) drop.vx = -drop.vx;
@@ -665,8 +738,7 @@ export function updateLootDrops(
 
     const dx = p.x - drop.x;
     const dy = p.y - drop.y;
-    const activeR2 =
-      drop.kind === 'shard' || drop.kind === 'seal' ? shardPickupR2 : pickupR2;
+    const activeR2 = isFastMagnet ? shardPickupR2 : pickupR2;
     if (dx * dx + dy * dy <= activeR2) {
       world.lootDrops.splice(i, 1);
 
@@ -690,6 +762,42 @@ export function updateLootDrops(
         spawnFloatingText(world, drop.x, drop.y - 12, `+${amt} SEALS`, '#FDE047', 1.08);
         spawnExplosionParticles(world, drop.x, drop.y, '#FDE047', 10);
         onLootCollected({ kind: 'seal', amount: amt });
+        continue;
+      }
+
+      if (drop.kind === 'signet') {
+        const amt = Math.max(1, Math.round(drop.signetAmount ?? 1));
+        world.mawSignetsRunTotal += amt;
+        world.score += amt * 450;
+        soundEngine.playCraftOrbStrike();
+        spawnFloatingText(
+          world,
+          drop.x,
+          drop.y - 14,
+          `+${amt} SOLAR SIGNET${amt === 1 ? '' : 'S'}!`,
+          '#FEF08A',
+          1.28
+        );
+        spawnExplosionParticles(world, drop.x, drop.y, '#F6D57A', 18);
+        onLootCollected({ kind: 'signet', amount: amt });
+        continue;
+      }
+
+      if (drop.kind === 'catalyst' && drop.catalystId) {
+        const spec = MAW_CATALYST_SPECS[drop.catalystId];
+        world.lightCatalystsRunEarned.push(drop.catalystId);
+        world.score += 320;
+        soundEngine.playCraftOrbStrike();
+        spawnFloatingText(
+          world,
+          drop.x,
+          drop.y - 14,
+          `+ ${spec.name.toUpperCase()}`,
+          spec.accentHex,
+          1.18
+        );
+        spawnExplosionParticles(world, drop.x, drop.y, spec.accentHex, 14);
+        onLootCollected({ kind: 'catalyst', catalystId: drop.catalystId });
         continue;
       }
 

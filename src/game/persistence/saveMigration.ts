@@ -2,10 +2,11 @@ import { sanitizeBountyContracts } from '../bounties';
 import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../craftOrbs';
 import { RELIC_SLOT_COUNT, sanitizeRelicItem } from '../defenseCatalog';
 import { sanitizeEternalLightProgress } from '../eternalLight';
-import { sanitizeMawProgress } from '../mawUpgrades';
+import { getUnlockedMawUpgradeIds, sanitizeMawProgress } from '../mawUpgrades';
 import type {
   CampaignSaveState,
   DefensiveRelicItem,
+  EternalLightProgressState,
   ModuleItem,
   SavedProgress,
 } from '../types';
@@ -163,6 +164,62 @@ export const CAMPAIGN_MIGRATIONS: Record<number, CampaignMigrationStep> = {
     craftOrbs: rec.craftOrbs ?? {},
     weaponLoadouts: rec.weaponLoadouts ?? {},
   }),
+  3: (rec) => {
+    const nextLight = sanitizeEternalLightProgress(
+      rec.eternalLightProgress as Partial<EternalLightProgressState> | undefined
+    );
+    const rawMaw =
+      rec.mawProgress && typeof rec.mawProgress === 'object' && !Array.isArray(rec.mawProgress)
+        ? { ...(rec.mawProgress as Record<string, unknown>) }
+        : {};
+    const rawUpgrades =
+      rawMaw.upgrades && typeof rawMaw.upgrades === 'object' && !Array.isArray(rawMaw.upgrades)
+        ? { ...(rawMaw.upgrades as Record<string, unknown>) }
+        : {};
+
+    let shardRefund = 0;
+    if (
+      typeof rawUpgrades.bounty_blueprint_dispatch === 'number' &&
+      rawUpgrades.bounty_blueprint_dispatch >= 1
+    ) {
+      shardRefund = 450;
+      delete rawUpgrades.bounty_blueprint_dispatch;
+    }
+
+    const baseShards =
+      typeof rawMaw.abyssalShards === 'number' && Number.isFinite(rawMaw.abyssalShards)
+        ? Math.max(0, Math.floor(rawMaw.abyssalShards))
+        : 0;
+    rawMaw.upgrades = rawUpgrades;
+    rawMaw.abyssalShards = baseShards + shardRefund;
+
+    const sanitizedMaw = sanitizeMawProgress(rawMaw);
+
+    // Backfill 1 starter Solar Signet for v3 saves that already breached M-10 without an Apex Solarius kill yet
+    if (
+      sanitizedMaw.eternalLightBreached &&
+      nextLight.solariusApexClears === 0 &&
+      sanitizedMaw.solarSignets === 0
+    ) {
+      sanitizedMaw.solarSignets = 1;
+      sanitizedMaw.totalSignetsEarned = Math.max(sanitizedMaw.totalSignetsEarned, 1);
+    }
+
+    // Snapshot currently unlocked Maw refits as seen so veteran saves aren't spammed on migration
+    if (!Array.isArray(rawMaw.seenMawUnlockIds)) {
+      sanitizedMaw.seenMawUnlockIds = getUnlockedMawUpgradeIds(
+        sanitizedMaw,
+        nextLight.highestDefeatedCrown
+      );
+    }
+
+    return {
+      ...rec,
+      version: 4,
+      mawProgress: sanitizedMaw,
+      eternalLightProgress: nextLight,
+    };
+  },
 };
 
 /**

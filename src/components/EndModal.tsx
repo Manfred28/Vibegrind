@@ -1,9 +1,10 @@
-import { ArrowRight, Compass, Crown, Layers, Map, RotateCcw, Sparkles, Wrench } from 'lucide-react';
+import { ArrowRight, Compass, Crown, KeyRound, Layers, Map, RotateCcw, Sparkles, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg';
 import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
+import { MAW_CATALYST_SPECS, MAW_UPGRADE_SPECS } from '../game/mawUpgrades';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
@@ -26,6 +27,7 @@ interface EndModalProps {
   onReturnMap: () => void;
   onReturnTitle: () => void;
   onOpenMawConsole?: () => void;
+  solarSignets?: number;
   onLaunchNextLightStage?: () => void;
   nextLightStageLabel?: string;
   onRetryLightStage?: () => void;
@@ -47,6 +49,7 @@ export function EndModal({
   onReturnMap,
   onReturnTitle,
   onOpenMawConsole,
+  solarSignets = 0,
   onLaunchNextLightStage,
   nextLightStageLabel,
   onRetryLightStage,
@@ -130,8 +133,8 @@ export function EndModal({
             <div className="px-3.5 py-2.5 rounded-xl bg-[#1A160B] border border-[#F5C563]/75 text-xs text-[#FDE68A] flex items-start gap-2.5">
               <Compass className="w-4 h-4 text-[#F5C563] shrink-0 mt-0.5" />
               <div className="leading-snug">
-                <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10)!</strong>{' '}
-                The Eternal Light is now open directly — ascend the Radiant Spire anytime with zero key or currency cost.
+                <strong className="text-[#FFFBEB]">Void Inversion Breached (Depth M-10) + 1× Starter Solar Signet!</strong>{' '}
+                The Eternal Light Spire is now open — stages L-1 through L-9 are free, and your starter Solar Signet unlocks your first assault on L-10 Apex Solarius.
               </div>
             </div>
           )}
@@ -152,10 +155,16 @@ export function EndModal({
               </div>
             </div>
             <div>
-              <div className="text-[10.5px] text-[#8DA2B8]">Charybdis Slain</div>
-              <div className="text-base font-bold text-[#F5C563]">
-                {maw.bossesDefeated}
+              <div className="text-[10.5px] text-[#8DA2B8]">Solar Signets</div>
+              <div className="text-base font-bold text-[#FDE047] inline-flex items-center gap-1">
+                <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                <span>+{maw.signetsEarned ?? 0}</span>
               </div>
+              {maw.bossesDefeated > 0 && (
+                <div className="text-[10px] text-[#9BB0C4]">
+                  {maw.bossesDefeated} Boss{maw.bossesDefeated === 1 ? '' : 'es'} Slain
+                </div>
+              )}
             </div>
           </div>
 
@@ -174,10 +183,19 @@ export function EndModal({
             </div>
           </div>
 
+          {maw.activeCatalysts && maw.activeCatalysts.length > 0 && (
+            <div className="rounded-xl bg-[#0D1924] border border-amber-400/35 px-3.5 py-2 text-xs text-[#E7DEC9] font-mono-tabular">
+              <span className="text-[#8DA2B8]">Run Catalysts Burned: </span>
+              <span className="text-[#FDE68A] font-semibold">
+                {maw.activeCatalysts.map((id) => MAW_CATALYST_SPECS[id].name).join(' · ')}
+              </span>
+            </div>
+          )}
+
           {maw.bossChaseDrops.length > 0 && (
             <div className="rounded-xl bg-[#0F1B26] border border-teal-400/40 px-3.5 py-2.5 space-y-1">
               <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
-                Boss Chase Chassis Secured ({maw.bossChaseDrops.length})
+                Boss Chase Spoils Secured ({maw.bossChaseDrops.length})
               </div>
               <div className="text-xs text-[#FAF2E2] space-y-0.5">
                 {maw.bossChaseDrops.map((drop, idx) => (
@@ -332,6 +350,48 @@ export function EndModal({
             </div>
           </div>
 
+          {light.newlyUnlockedMawIds && light.newlyUnlockedMawIds.length > 0 && (
+            <div className="rounded-xl bg-[#0C1D24] border border-teal-400/70 px-3.5 py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-teal-200 font-bold">
+                <span className="inline-flex items-center gap-1.5">
+                  <AbyssalShardIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span>New Final Maw Altar Unlocks ({light.newlyUnlockedMawIds.length})</span>
+                </span>
+                <span className="text-[#FDE047]">Crown {light.crownRoman}</span>
+              </div>
+              <div className="text-xs text-[#E8F4F2] space-y-1">
+                {light.newlyUnlockedMawIds.map((id) => {
+                  const spec = MAW_UPGRADE_SPECS[id];
+                  return (
+                    <div key={id} className="leading-snug">
+                      <strong className="text-[#FAF2E2]">{spec.name}</strong>{' '}
+                      <span className="text-[#9BB0C4]">· {spec.shortTag}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {light.catalystsEarned && light.catalystsEarned.length > 0 && (
+            <div className="rounded-xl bg-[#101C24] border border-teal-400/40 px-3.5 py-2.5 space-y-1">
+              <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-teal-300">
+                Maw Catalysts Secured ({light.catalystsEarned.length})
+              </div>
+              <div className="text-xs text-[#FAF2E2] space-y-0.5">
+                {light.catalystsEarned.map((catId, idx) => {
+                  const spec = MAW_CATALYST_SPECS[catId];
+                  return (
+                    <div key={`${catId}-${idx}`} className="font-semibold">
+                      · {spec.name}{' '}
+                      <span className="font-normal text-[#9BB0C4]">({spec.summary})</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {light.relicDrops.length > 0 && (
             <div className="rounded-xl bg-[#1D160B] border border-[#F5C563]/45 px-3.5 py-2.5 space-y-1">
               <div className="text-[11px] font-mono-tabular uppercase tracking-wider text-[#FDE047]">
@@ -358,6 +418,22 @@ export function EndModal({
                 <span>Hangar &amp; Forge</span>
               </button>
             )}
+            {onOpenMawConsole &&
+              ((light.newlyUnlockedMawIds && light.newlyUnlockedMawIds.length > 0) ||
+                (light.isApexSolarius && solarSignets < 1)) && (
+                <button
+                  type="button"
+                  onClick={onOpenMawConsole}
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0D2730] hover:bg-[#133845] border border-teal-400/80 text-xs sm:text-sm font-bold text-teal-100 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <AbyssalShardIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    {light.newlyUnlockedMawIds && light.newlyUnlockedMawIds.length > 0
+                      ? 'Open Final Maw Altar'
+                      : 'Farm Signets in Final Maw'}
+                  </span>
+                </button>
+              )}
             <button
               type="button"
               onClick={onReturnMap}
