@@ -1211,6 +1211,12 @@ export function renderEnemies(
       } else if (tier >= 3 && atlas.units.boss_nyx_awakened?.ready) {
         sprite = atlas.units.boss_nyx_awakened;
       }
+    } else if (e.kind === 'boss_solarius_light') {
+      if (e.phase === 3 && atlas.units.boss_solarius_zenith?.ready) {
+        sprite = atlas.units.boss_solarius_zenith;
+      } else if (e.phase === 2 && atlas.units.boss_solarius_choir?.ready) {
+        sprite = atlas.units.boss_solarius_choir;
+      }
     }
     const flash = e.hitFlash > 0;
 

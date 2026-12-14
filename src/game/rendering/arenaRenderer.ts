@@ -233,28 +233,119 @@ export function renderSkyArena(
     ctx.stroke();
     ctx.restore();
   } else if (biome.style === 'celestial') {
-    // Gilded stained-glass cathedral ribs along extreme edges + subtle astrolabe meridian rings (60% calm dark navy playfield)
+    // Gilded stained-glass cathedral atmosphere with Solarius phase reactivity (preserves 60% calm dark navy playfield)
+    const activeSolarius = world.enemies.find(
+      (en) => en.kind === 'boss_solarius_light' && en.hp > 0
+    );
+    const solariusPhase = activeSolarius?.phase ?? 1;
+    const shiftTimer = activeSolarius?.phaseShiftTimer ?? 0;
+    const t = world.stageElapsedSec;
+    const spinPace = solariusPhase === 3 ? 0.2 : solariusPhase === 2 ? 0.13 : 0.08;
+    const ringAlpha = solariusPhase === 3 ? 0.18 : solariusPhase === 2 ? 0.14 : 0.1;
+
     ctx.save();
-    ctx.strokeStyle = 'rgba(245, 198, 92, 0.11)';
-    ctx.lineWidth = 1.2;
+
+    // Subtle perimeter rose-window warmth hugging only the four corners (central combat sky stays deep midnight cobalt)
+    const cornerGlowAlpha = solariusPhase === 3 ? 0.22 : solariusPhase === 2 ? 0.15 : 0.08;
+    const cornerColor =
+      solariusPhase === 3 ? '254, 240, 138' : solariusPhase === 2 ? '245, 176, 65' : '217, 155, 58';
+    const corners: Array<[number, number]> = [
+      [0, 0],
+      [WORLD_W, 0],
+      [0, WORLD_H],
+      [WORLD_W, WORLD_H],
+    ];
+    for (const [cx, cy] of corners) {
+      const cg = ctx.createRadialGradient(cx, cy, 12, cx, cy, 245);
+      cg.addColorStop(0, `rgba(${cornerColor}, ${cornerGlowAlpha.toFixed(2)})`);
+      cg.addColorStop(0.55, `rgba(${cornerColor}, ${(cornerGlowAlpha * 0.35).toFixed(3)})`);
+      cg.addColorStop(1, `rgba(${cornerColor}, 0)`);
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 245, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Counter-rotating engraved antique-brass cathedral astrolabe rings
+    ctx.strokeStyle = `rgba(245, 198, 92, ${ringAlpha.toFixed(2)})`;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
-    ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 250, 0, Math.PI * 2);
+    ctx.arc(WORLD_W * 0.5, WORLD_H * 0.5, 256, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Cardinal astrolabe tick marks around the outer cathedral ring
+    ctx.save();
+    ctx.translate(WORLD_W * 0.5, WORLD_H * 0.5);
+    ctx.rotate(-t * spinPace * 0.55);
+    ctx.strokeStyle = `rgba(254, 240, 138, ${(ringAlpha * 1.15).toFixed(2)})`;
+    ctx.lineWidth = 1.1;
+    for (let k = 0; k < 12; k += 1) {
+      const a = (k / 12) * Math.PI * 2;
+      const rIn = k % 3 === 0 ? 242 : 249;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * rIn, Math.sin(a) * rIn);
+      ctx.lineTo(Math.cos(a) * 263, Math.sin(a) * 263);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = `rgba(253, 224, 71, ${(ringAlpha * 0.9).toFixed(2)})`;
     ctx.setLineDash([8, 10]);
     ctx.beginPath();
     ctx.arc(
       WORLD_W * 0.5,
       WORLD_H * 0.5,
-      142,
-      world.stageElapsedSec * 0.08,
-      world.stageElapsedSec * 0.08 + Math.PI * 2
+      146,
+      t * spinPace,
+      t * spinPace + Math.PI * 2
     );
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Perimeter sun-mote embers drifting upward along cathedral edges during Phase 2–3
+    if (solariusPhase >= 2) {
+      const moteCount = solariusPhase === 3 ? 14 : 8;
+      ctx.fillStyle =
+        solariusPhase === 3 ? 'rgba(254, 249, 195, 0.36)' : 'rgba(245, 198, 92, 0.26)';
+      for (let m = 0; m < moteCount; m += 1) {
+        const leftSide = m % 2 === 0;
+        const seed = m * 97.3;
+        const mx = leftSide
+          ? 24 + ((seed * 13) % 130) + Math.sin(t * 1.1 + m) * 14
+          : WORLD_W - 24 - ((seed * 13) % 130) + Math.cos(t * 1.1 + m) * 14;
+        const speedY = solariusPhase === 3 ? 42 : 26;
+        const my = WORLD_H - ((t * speedY + seed * 19) % (WORLD_H + 40)) + 20;
+        const r = solariusPhase === 3 ? 2.1 : 1.6;
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Expanding brass-and-sunfire astrolabe meridian pulse on instant Solarius phase break
+    if (activeSolarius && shiftTimer > 0) {
+      const frac = Math.max(0, Math.min(1, 1 - shiftTimer / 0.85));
+      const pulseR = 64 + frac * 540;
+      const alpha = (1 - frac) * 0.45;
+      ctx.strokeStyle = `rgba(254, 240, 138, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 3.2 * (1 - frac * 0.55);
+      ctx.beginPath();
+      ctx.arc(activeSolarius.x, activeSolarius.y, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(245, 158, 11, ${(alpha * 0.65).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(activeSolarius.x, activeSolarius.y, pulseR * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Recessed ivory-gold Gothic cathedral buttresses hugging outer top/bottom edges
     ctx.fillStyle = 'rgba(12, 18, 38, 0.48)';
-    ctx.strokeStyle = 'rgba(245, 198, 92, 0.24)';
+    ctx.strokeStyle =
+      solariusPhase === 3 ? 'rgba(254, 240, 138, 0.34)' : 'rgba(245, 198, 92, 0.24)';
     ctx.lineWidth = 1.3;
     const arches = [
       [115, 0, 74, 28],

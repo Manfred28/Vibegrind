@@ -129,12 +129,12 @@ describe('Horizontal sprite sheet segment finder', () => {
 });
 
 describe('Combat sprite animation coverage (100% roster)', () => {
-  it('animates 100% of all 35 combat units with 11 hand-painted 3-frame sheets on disk and 24 articulated 3-frame units', () => {
+  it('animates 100% of all 37 combat units with 13 hand-painted 3-frame sheets on disk and 24 articulated 3-frame units', () => {
     const summary = getCombatSpriteAnimationManifestSummary();
-    expect(summary.totalCombatUnits).toBe(35);
-    expect(summary.animatedUnits).toBe(35);
+    expect(summary.totalCombatUnits).toBe(37);
+    expect(summary.animatedUnits).toBe(37);
     expect(summary.staticUnits).toEqual([]);
-    expect(summary.handPaintedSheetUnits.length).toBe(11);
+    expect(summary.handPaintedSheetUnits.length).toBe(13);
     expect(summary.articulatedOnlyUnits.length).toBe(24);
 
     const sheetKeys = summary.handPaintedSheetUnits.map((u) => u.key);
@@ -151,6 +151,8 @@ describe('Combat sprite animation coverage (100% roster)', () => {
         'boss_vault_king',
         'boss_maw_leviathan',
         'boss_solarius_light',
+        'boss_solarius_choir',
+        'boss_solarius_zenith',
       ])
     );
 

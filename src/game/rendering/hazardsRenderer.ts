@@ -1658,9 +1658,159 @@ export function renderPrismPylons(
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#38BDF8';
+    ctx.fillStyle = isActive ? '#FFFFFF' : '#38BDF8';
     ctx.beginPath();
-    ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+    ctx.arc(0, 0, isActive ? 5.2 : 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+/**
+ * Renders Arch-Seraph Solarius's Phase 3 Solar Astrolabe Sundials.
+ * Draws an engraved gilded cathedral clock-reticle, locked spoke sightlines,
+ * emerald safe-wedge ticks, and incandescent radial beams on ignition.
+ */
+export function renderSolarSundials(
+  ctx: CanvasRenderingContext2D,
+  world: EngineWorldState
+): void {
+  if (world.solarSundials.length === 0) return;
+
+  for (const sd of world.solarSundials) {
+    const isActive = sd.age >= sd.telegraphSec;
+    const tTele = Math.max(0, Math.min(1, sd.age / Math.max(0.08, sd.telegraphSec)));
+    const locked = !isActive && tTele >= 0.68;
+    const count = Math.max(2, sd.spokeCount);
+    const dialR = 34;
+
+    ctx.save();
+    ctx.translate(sd.x, sd.y);
+
+    if (!isActive) {
+      // Engraved brass astrolabe outer bezel + 12 clock ticks
+      ctx.strokeStyle = locked
+        ? 'rgba(254, 240, 138, 0.92)'
+        : `rgba(245, 198, 92, ${(0.45 + tTele * 0.4).toFixed(2)})`;
+      ctx.lineWidth = locked ? 2.4 : 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, dialR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Countdown ignition arc around sundial bezel
+      ctx.strokeStyle = locked ? '#FFFBEB' : '#F59E0B';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, dialR + 6, -Math.PI / 2, -Math.PI / 2 + tTele * Math.PI * 2);
+      ctx.stroke();
+
+      // Dashed spoke sightlines + converging width rails
+      for (let k = 0; k < count; k += 1) {
+        const ang = sd.baseAngle + (k / count) * Math.PI * 2;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        const nx = -dy;
+        const ny = dx;
+
+        ctx.strokeStyle = locked
+          ? 'rgba(254, 240, 138, 0.94)'
+          : `rgba(251, 191, 36, ${(0.38 + tTele * 0.44).toFixed(2)})`;
+        ctx.lineWidth = locked ? 2.8 : 1.7;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath();
+        ctx.moveTo(dx * 14, dy * 14);
+        ctx.lineTo(dx * sd.spokeLength, dy * sd.spokeLength);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const railOff = sd.halfWidth * (1.75 - tTele * 0.75);
+        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.22 + tTele * 0.34).toFixed(2)})`;
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(dx * 16 + nx * railOff, dy * 16 + ny * railOff);
+        ctx.lineTo(dx * sd.spokeLength + nx * railOff, dy * sd.spokeLength + ny * railOff);
+        ctx.moveTo(dx * 16 - nx * railOff, dy * 16 - ny * railOff);
+        ctx.lineTo(dx * sd.spokeLength - nx * railOff, dy * sd.spokeLength - ny * railOff);
+        ctx.stroke();
+
+        // Subtle emerald safe-wedge chevron midway between adjacent spokes
+        const safeAng = ang + Math.PI / count;
+        const sx = Math.cos(safeAng) * (dialR + 18);
+        const sy = Math.sin(safeAng) * (dialR + 18);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(safeAng);
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-4, -5);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(-4, 5);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      const activeAge = sd.age - sd.telegraphSec;
+      const fadeOut = Math.max(0.16, Math.min(1, (sd.activeSec - activeAge) / 0.14));
+      const fullW = sd.halfWidth * 2 * fadeOut;
+
+      // Active radial solar spokes matching exact collision halfWidth
+      ctx.lineCap = 'round';
+      for (let k = 0; k < count; k += 1) {
+        const ang = sd.baseAngle + (k / count) * Math.PI * 2;
+        const ex = Math.cos(ang) * sd.spokeLength;
+        const ey = Math.sin(ang) * sd.spokeLength;
+
+        ctx.strokeStyle = `rgba(245, 158, 11, ${(0.46 * fadeOut).toFixed(2)})`;
+        ctx.lineWidth = fullW * 1.95;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.96 * fadeOut).toFixed(2)})`;
+        ctx.lineWidth = fullW;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 251, 235, ${(0.95 * fadeOut).toFixed(2)})`;
+        ctx.lineWidth = Math.max(2.4, fullW * 0.38);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+
+      // Outer gilded astrolabe ring pulsing during discharge
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.75 * fadeOut).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, dialR + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Central brass sun-star hub
+    ctx.rotate(sd.baseAngle);
+    ctx.fillStyle = isActive ? '#FFFBEB' : '#0F172A';
+    ctx.strokeStyle = isActive ? '#FFFFFF' : '#F5C65C';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k += 1) {
+      const a = (k / 8) * Math.PI * 2;
+      const r = k % 2 === 0 ? 15 : 8;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isActive ? '#F59E0B' : '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();

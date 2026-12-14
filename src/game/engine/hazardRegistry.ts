@@ -14,6 +14,7 @@ import {
   renderRuneSeals,
   renderSanctuaryZones,
   renderSirenBeacons,
+  renderSolarSundials,
   renderStormEye,
   renderTwinLinkConduits,
   renderVolatileBlasts,
@@ -35,6 +36,7 @@ import {
   updateRuneSeals,
   updateSanctuaryZones,
   updateSirenBeacons,
+  updateSolarSundials,
   updateStormEye,
   updateTwinLinkConduits,
   updateVolatileBlasts,
@@ -203,6 +205,16 @@ export const HAZARD_REGISTRY: readonly HazardDescriptor[] = [
     render: renderPrismPylons,
     reset: (w) => {
       w.prismPylons = [];
+    },
+  },
+  {
+    key: 'solarSundials',
+    updatePhase: 'postBullets',
+    renderLayer: 'ground',
+    update: updateSolarSundials,
+    render: renderSolarSundials,
+    reset: (w) => {
+      w.solarSundials = [];
     },
   },
   {

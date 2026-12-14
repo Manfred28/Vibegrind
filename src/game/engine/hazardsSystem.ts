@@ -1165,6 +1165,77 @@ export function updatePrismPylons(
   }
 }
 
+/**
+ * Updates Arch-Seraph Solarius's Phase 3 Crown of Dawn Solar Astrolabe Sundials.
+ * Rotates a gilded brass compass reticle during early telegraph, locks cleanly before ignition
+ * so safe wedges are unmistakably readable, then fires radial solar spokes along exact line segments.
+ */
+export function updateSolarSundials(
+  world: EngineWorldState,
+  dt: number,
+  damagePlayer: DamagePlayerFn
+): void {
+  if (world.solarSundials.length === 0) return;
+  const p = world.player;
+
+  for (let i = world.solarSundials.length - 1; i >= 0; i -= 1) {
+    const sd = world.solarSundials[i];
+    const ownerAlive = world.enemies.some((e) => e.id === sd.ownerEnemyId && e.hp > 0);
+    if (!ownerAlive) {
+      world.solarSundials.splice(i, 1);
+      continue;
+    }
+
+    const prevAge = sd.age;
+    sd.age += dt;
+    const totalDur = sd.telegraphSec + sd.activeSec;
+
+    // Spin into alignment during the first 68% of telegraph, then lock dead-still for fair dodge reads
+    if (sd.age < sd.telegraphSec * 0.68) {
+      sd.baseAngle += sd.rotationSpeed * dt;
+    }
+
+    if (prevAge < sd.telegraphSec && sd.age >= sd.telegraphSec) {
+      sd.fired = true;
+      soundEngine.playPrismLock();
+      spawnBlastRing(world, sd.x, sd.y, 58, '#FEF08A', false);
+      spawnExplosionParticles(world, sd.x, sd.y, '#F5B041', 12);
+    }
+
+    if (sd.age >= totalDur) {
+      world.solarSundials.splice(i, 1);
+      continue;
+    }
+
+    if (sd.age >= sd.telegraphSec && p.invulnTimer <= 0) {
+      const hitR = sd.halfWidth + PLAYER_HITBOX_RADIUS;
+      const hitRSq = hitR * hitR;
+      const relX = p.x - sd.x;
+      const relY = p.y - sd.y;
+      const count = Math.max(2, sd.spokeCount);
+      for (let k = 0; k < count; k += 1) {
+        const ang = sd.baseAngle + (k / count) * Math.PI * 2;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        const proj = Math.max(0, Math.min(sd.spokeLength, relX * dx + relY * dy));
+        const cx = sd.x + dx * proj;
+        const cy = sd.y + dy * proj;
+        const dSq = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy);
+        if (dSq <= hitRSq) {
+          damagePlayer(
+            sd.damage,
+            sd.accuracy,
+            true,
+            Boolean(sd.isBoss ?? true),
+            'boss_solarius_light.solar_sundial'
+          );
+          break;
+        }
+      }
+    }
+  }
+}
+
 // ==================== DEEP FINAL MAW & ENDGAME BOUNTY NEW HAZARDS ====================
 
 /**

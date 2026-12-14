@@ -63,6 +63,8 @@ export type UnitSpriteKey =
   | 'light_bastion_shorthair'
   | 'light_oracle_birman'
   | 'boss_solarius_light'
+  | 'boss_solarius_choir'
+  | 'boss_solarius_zenith'
   | 'loot_weapon'
   | 'loot_module'
   | 'loot_cube'
@@ -144,7 +146,7 @@ export const BIOME_BACKGROUND_URLS: Record<BiomeActConfig['id'], string> = {
   ashen_sanctum: './src/assets/images/bg_act4_sanctum_1796200241173.jpg',
   endless_dark: ENDLESS_DARK_BACKDROP_URLS.open_space,
   final_maw: './src/assets/images/arena_final_maw_trench_1796812375200.jpg',
-  eternal_light: './src/assets/images/arena_eternal_light_cathedral_1796898496846.jpg',
+  eternal_light: './src/assets/images/arena_eternal_light_cathedral_v2_1797244663388.jpg',
 };
 
 export interface SpriteAtlas {
@@ -453,7 +455,25 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
   },
   boss_solarius_light: {
     src: './src/assets/images/boss_solarius_light_1796898492026.jpg',
-    sheetSrc: './src/assets/images/boss_solarius_sheet_1797043601129.jpg',
+    sheetSrc: './src/assets/images/boss_solarius_phase1_sheet_1797244659809.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    maxDim: 512,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_solarius_choir: {
+    src: './src/assets/images/boss_solarius_light_1796898492026.jpg',
+    sheetSrc: './src/assets/images/boss_solarius_phase2_sheet_1797244660490.jpg',
+    sheetFrameCount: 3,
+    sheetRefFrame: 0,
+    maxDim: 512,
+    pivotX: 0.5,
+    pivotY: 0.52,
+  },
+  boss_solarius_zenith: {
+    src: './src/assets/images/boss_solarius_light_1796898492026.jpg',
+    sheetSrc: './src/assets/images/boss_solarius_phase3_sheet_1797244664749.jpg',
     sheetFrameCount: 3,
     sheetRefFrame: 0,
     maxDim: 512,

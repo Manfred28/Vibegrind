@@ -966,6 +966,30 @@ export interface PrismPylonHazard {
   isBoss?: boolean;
 }
 
+/** Arch-Seraph Solarius Phase 3 Zenith signature hazard: Rotating Astrolabe Sundial firing cardinal/diagonal solar spokes. */
+export interface SolarSundialHazard {
+  ownerEnemyId: number;
+  x: number;
+  y: number;
+  /** Current rotation angle of spoke 0 in radians. */
+  baseAngle: number;
+  /** Angular rotation speed during early lock-on telegraph (rad/s); locks solid before ignition. */
+  rotationSpeed: number;
+  /** Number of evenly spaced radial spokes (typically 4). */
+  spokeCount: number;
+  /** Length of each solar spoke from sundial center in px. */
+  spokeLength: number;
+  /** Half-width of each active spoke hitbox in px. */
+  halfWidth: number;
+  age: number;
+  telegraphSec: number;
+  activeSec: number;
+  damage: number;
+  accuracy: number;
+  fired?: boolean;
+  isBoss?: boolean;
+}
+
 export interface WaveSpawnEntry {
   kind: EnemyKind;
   delay: number;
@@ -1127,6 +1151,7 @@ export interface EnemyUnit {
   solariusCrown?: EternalLightCrown;
   solariusAspect?: 1 | 2;
   solariusPendulumDir?: 1 | -1;
+  solariusChargeCue?: 'prism' | 'halo' | 'sundial' | 'choir';
   /** Anvil-Breaker Mythic Fracture debuff (non-stacking +dmg taken). */
   fractureTimer?: number;
   fractureBonus?: number;
@@ -1490,6 +1515,7 @@ export interface EngineWorldState {
   prismTripwires: PrismTripwireHazard[];
   haloMines: HaloMineHazard[];
   prismPylons: PrismPylonHazard[];
+  solarSundials: SolarSundialHazard[];
   nextHookId: number;
   /** Global ICD throttling Noita on-hit/on-kill triggers against fragile swarm packs (Depth 21+). */
   swarmTriggerIcd: number;
@@ -2214,6 +2240,7 @@ export function createInitialWorldState(): EngineWorldState {
     prismTripwires: [],
     haloMines: [],
     prismPylons: [],
+    solarSundials: [],
     nextHookId: 1,
     swarmTriggerIcd: 0,
     swarmPackRemaining: {},

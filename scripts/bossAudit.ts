@@ -21,6 +21,7 @@ import {
   updatePrismTripwires,
   updateRuneSeals,
   updateSanctuaryZones,
+  updateSolarSundials,
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
 import { getCanonicalEnemyHp } from '../src/game/progression';
@@ -68,6 +69,7 @@ interface BossFeatureVector {
   usesPrismPylons: boolean;
   usesPrismTripwires: boolean;
   usesHaloMines: boolean;
+  usesSolarSundials: boolean;
   spawnsAdds: boolean;
 }
 
@@ -100,6 +102,7 @@ interface SimulationStats {
   sawPrismPylons: boolean;
   sawPrismTripwires: boolean;
   sawHaloMines: boolean;
+  sawSolarSundials: boolean;
   spawnedAddsCount: number;
 }
 
@@ -269,6 +272,7 @@ function runBossScenario(
       sawPrismPylons: false,
       sawPrismTripwires: false,
       sawHaloMines: false,
+      sawSolarSundials: false,
       spawnedAddsCount: 0,
     };
 
@@ -285,6 +289,7 @@ function runBossScenario(
     const seenPrismPylons = new Set<object>();
     const seenPrismTripwires = new Set<object>();
     const seenHaloMines = new Set<object>();
+    const seenSolarSundials = new Set<object>();
     let prevSpecialTelegraphActive = false;
     let prevDiveY = boss.y;
     let timeSinceLastHit = 0;
@@ -313,6 +318,8 @@ function runBossScenario(
         !key.endsWith('.tripwire') &&
         !key.endsWith('.halo_mine') &&
         !key.endsWith('.prism_ray') &&
+        !key.endsWith('.prism_relay') &&
+        !key.endsWith('.solar_sundial') &&
         !key.endsWith('.contact') &&
         key !== 'boss_body_collision' &&
         (boss.burstShotsLeft ?? 0) === 0;
@@ -570,6 +577,17 @@ function runBossScenario(
           );
         }
       }
+      for (const sd of world.solarSundials) {
+        stats.sawSolarSundials = true;
+        if (!seenSolarSundials.has(sd)) {
+          seenSolarSundials.add(sd);
+          stats.specialThreatXs.push(sd.x);
+          stats.specialMinDistToPlayer = Math.min(
+            stats.specialMinDistToPlayer,
+            Math.hypot(sd.x - playerPos.x, sd.y - playerPos.y)
+          );
+        }
+      }
 
       // Step canonical engine hazard & bullet systems
       updateWebSlowZones(world, dt);
@@ -584,6 +602,7 @@ function runBossScenario(
       updatePrismTripwires(world, dt, recordHit);
       updateHaloMines(world, dt, recordHit);
       updatePrismPylons(world, dt, recordHit);
+      updateSolarSundials(world, dt, recordHit);
     }
 
     return stats;
@@ -695,7 +714,8 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
       world.mawJawRails.length +
       world.prismPylons.length +
       world.prismTripwires.length +
-      world.haloMines.length;
+      world.haloMines.length +
+      world.solarSundials.length;
     const deathOk = remainingBeams === 0 && remainingBullets === 0 && remainingHazards === 0;
     const deathDetail = `beamsLeft=${remainingBeams}, nearBulletsLeft=${remainingBullets}, hazardsLeft=${remainingHazards}`;
 
@@ -877,9 +897,14 @@ function testSolariusPrismAndHaloMechanics(
     const p2 = runBossScenario(solariusHandler, 2, { x: 260, y: 560 }, 18.0, 1212);
     const p3 = runBossScenario(solariusHandler, 3, { x: WORLD_W - 260, y: 560 }, 18.0, 1213);
 
-    const sawPrismsAll = p1.sawPrismPylons && p2.sawPrismPylons && p3.sawPrismPylons;
-    const sawTripwiresAll = p1.sawPrismTripwires && p2.sawPrismTripwires && p3.sawPrismTripwires;
-    const sawHalosAll = p1.sawHaloMines && p2.sawHaloMines && p3.sawHaloMines;
+    // Phase-distinct mechanic kits + combined P3 Zenith climax with Solar Astrolabe Sundials
+    const p1Distinct =
+      p1.sawPrismPylons && p1.sawPrismTripwires && !p1.sawHaloMines && !p1.sawSolarSundials;
+    const p2Distinct =
+      p2.sawHaloMines && !p2.sawPrismPylons && !p2.sawPrismTripwires && !p2.sawSolarSundials;
+    const p3Climax =
+      p3.sawPrismPylons && p3.sawPrismTripwires && p3.sawHaloMines && p3.sawSolarSundials;
+
     const zeroAdds =
       p1.spawnedAddsCount === 0 && p2.spawnedAddsCount === 0 && p3.spawnedAddsCount === 0;
     const zeroSharedHazards =
@@ -902,63 +927,65 @@ function testSolariusPrismAndHaloMechanics(
       !p2.sawBodyDiveSlam &&
       !p3.sawBodyDiveSlam;
 
-    // Verify death purges all active Prism Pylons, Tripwires, and Halo-Mines cleanly
+    // Verify Instant Zero-Delay Phase Openers (frame-0 threat emission on P1->P2 and P2->P3) + clean death purge
     const world = createInitialWorldState();
     const boss = spawnBossIntoWorld(world, solariusHandler, 100);
+    boss.y = 148;
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = 560;
     const ctx = makeBehaviorCtx(world, 100);
-    world.prismPylons.push({
+
+    // P1 -> P2 instant opener must spawn Halo-Mines + bullets on frame 0 with fireCooldown === 0
+    boss.hp = Math.round(boss.maxHp * 0.65);
+    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p2OpenerImmediate =
+      boss.phase === 2 &&
+      boss.fireCooldown === 0 &&
+      (boss.staggerTimer ?? 0) === 0 &&
+      world.haloMines.length > 0 &&
+      world.enemyBullets.some((b) => b.active);
+
+    // P2 -> P3 instant opener must spawn Prism Pylons + Tripwires + banking Sun-Discs on frame 0 with fireCooldown === 0
+    boss.hp = Math.round(boss.maxHp * 0.32);
+    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    const p3OpenerImmediate =
+      boss.phase === 3 &&
+      boss.fireCooldown === 0 &&
+      (boss.staggerTimer ?? 0) === 0 &&
+      world.prismPylons.length >= 3 &&
+      world.prismTripwires.length >= 3;
+
+    // Seed a Solar Sundial too and verify death purges all Solarius hazards cleanly
+    world.solarSundials.push({
       ownerEnemyId: boss.id,
-      x: 420,
-      y: 360,
-      aimAngle: Math.PI / 2,
+      x: 460,
+      y: 420,
+      baseAngle: 0,
+      rotationSpeed: 0.7,
+      spokeCount: 4,
+      spokeLength: 420,
+      halfWidth: 9.5,
       age: 0.2,
-      telegraphSec: 0.9,
-      duration: 1.5,
-      fired: false,
+      telegraphSec: 0.8,
+      activeSec: 0.42,
       damage: 32,
       accuracy: 420,
-    });
-    world.prismTripwires.push({
-      ownerEnemyId: boss.id,
-      ownerKind: 'boss_solarius_light',
-      x1: 280,
-      y1: 360,
-      x2: 560,
-      y2: 360,
-      age: 0.2,
-      telegraphSec: 0.85,
-      activeSec: 0.45,
-      halfWidth: 9,
-      damage: 30,
-      accuracy: 420,
-      isBoss: true,
-    });
-    world.haloMines.push({
-      ownerEnemyId: boss.id,
-      ownerKind: 'boss_solarius_light',
-      x: 450,
-      y: 440,
-      currentRadius: 24,
-      maxRadius: 260,
-      expandSpeed: 155,
-      ringThickness: 12,
-      gapAngle: Math.PI / 2,
-      gapHalfAngle: 0.42,
-      age: 0.2,
-      telegraphSec: 0.65,
-      damage: 28,
-      accuracy: 400,
       isBoss: true,
     });
     boss.hp = 0;
     solariusHandler.onDeath?.(boss, ctx);
     const lightHazardsLeft =
-      world.prismPylons.length + world.prismTripwires.length + world.haloMines.length;
+      world.prismPylons.length +
+      world.prismTripwires.length +
+      world.haloMines.length +
+      world.solarSundials.length;
 
     const passed =
-      sawPrismsAll &&
-      sawTripwiresAll &&
-      sawHalosAll &&
+      p1Distinct &&
+      p2Distinct &&
+      p3Climax &&
+      p2OpenerImmediate &&
+      p3OpenerImmediate &&
       zeroAdds &&
       zeroSharedHazards &&
       lightHazardsLeft === 0;
@@ -967,8 +994,9 @@ function testSolariusPrismAndHaloMechanics(
       id: 'solarius_prism_and_halo',
       bossKind: 'boss_solarius_light',
       passed,
-      summary: 'Solarius Solo Apex (0 Adds), Prism Pylons, Tripwire Lattices, Halo-Mines & Clean Death Purge',
-      detail: `prismsP1-3=${sawPrismsAll}, wiresP1-3=${sawTripwiresAll}, halosP1-3=${sawHalosAll}, adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathLightLeft=${lightHazardsLeft}`,
+      summary:
+        'Solarius Phase-Distinct Kits (P1 Prisms / P2 Halos / P3 Sundial Climax), Instant Frame-0 Openers & Clean Death Purge',
+      detail: `p1Distinct=${p1Distinct}, p2Distinct=${p2Distinct}, p3Climax=${p3Climax}, p2Opener0ms=${p2OpenerImmediate}, p3Opener0ms=${p3OpenerImmediate}, adds=${p1.spawnedAddsCount + p2.spawnedAddsCount + p3.spawnedAddsCount}, zeroShared=${zeroSharedHazards}, deathLightLeft=${lightHazardsLeft}`,
     };
   } finally {
     restore();
@@ -1015,6 +1043,7 @@ function main(): void {
       usesPrismPylons: false,
       usesPrismTripwires: false,
       usesHaloMines: false,
+      usesSolarSundials: false,
       spawnsAdds: false,
     };
 
@@ -1082,6 +1111,7 @@ function main(): void {
         vector.usesPrismPylons ||= res.sawPrismPylons;
         vector.usesPrismTripwires ||= res.sawPrismTripwires;
         vector.usesHaloMines ||= res.sawHaloMines;
+        vector.usesSolarSundials ||= res.sawSolarSundials;
         vector.spawnsAdds ||= res.spawnedAddsCount > 0;
       }
     }
@@ -1220,6 +1250,7 @@ function main(): void {
     { key: 'usesPrismPylons', label: 'Stained-Glass Refractor Prism Pylons' },
     { key: 'usesPrismTripwires', label: 'Delayed Prism Tripwire Lattice' },
     { key: 'usesHaloMines', label: 'Expanding Notched Solar Halo-Mines' },
+    { key: 'usesSolarSundials', label: 'Solar Astrolabe Sundial Spokes' },
   ];
 
   const duplicateSpecials: string[] = [];
@@ -1246,6 +1277,7 @@ function main(): void {
     'usesPrismPylons',
     'usesPrismTripwires',
     'usesHaloMines',
+    'usesSolarSundials',
     'spawnsAdds',
   ];
   const highOverlapPairs: string[] = [];
