@@ -75,6 +75,11 @@ import {
   type StageTelemetryLoadoutMeta,
 } from './engine/telemetryBuilder';
 import {
+  countAliveRegularWaveEnemies,
+  getDynamicSpawnRateMult,
+  getWaveMobCadenceRelax,
+} from './engine/wavePacing';
+import {
   BOSS_INTRO_HOLD_SEC,
   clearEnemyBulletsNear,
   clearWorldPools,
@@ -2765,7 +2770,9 @@ export class WinghoundEngine {
       this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler();
 
     if (w.waveSpawnQueue.length > 0) {
-      w.waveSpawnTimer -= dt;
+      const aliveRegular = countAliveRegularWaveEnemies(w.enemies);
+      const spawnRateMult = getDynamicSpawnRateMult(aliveRegular, w.waveSpawnQueue[0]);
+      w.waveSpawnTimer -= dt * spawnRateMult;
       while (w.waveSpawnQueue.length > 0 && w.waveSpawnTimer <= 0) {
         const next = w.waveSpawnQueue.shift()!;
         const edge = next.edge ?? 'top';
@@ -3081,17 +3088,7 @@ export class WinghoundEngine {
         // Relax regular wave mob volley cadence so non-S builds aren't flooded before bosses,
         // while keeping bosses, minibosses, and tight intra-burst rhythms crisp.
         if (!handler.isBoss && !e.isMiniboss && e.fireCooldown >= 0.45) {
-          const isEarlyAct1 =
-            !w.activeBounty &&
-            !w.activeStage?.isEndlessDark &&
-            w.activeStage?.actNumber === 1 &&
-            (w.activeStage?.stageIndex ?? 4) <= 2;
-          const waveCadenceRelax = isEarlyAct1
-            ? 1.28
-            : w.activeStage?.isEndlessDark
-              ? 1.14
-              : 1.18;
-          e.fireCooldown *= waveCadenceRelax;
+          e.fireCooldown *= getWaveMobCadenceRelax(w.activeStage, Boolean(w.activeBounty));
         }
       } else if (
         prevDashState !== e.dashState &&

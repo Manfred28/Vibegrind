@@ -18,6 +18,11 @@ import {
   updateWebSlowZones,
 } from '../src/game/engine/hazardsSystem';
 import {
+  countAliveRegularWaveEnemies,
+  getDynamicSpawnRateMult,
+  getWaveMobCadenceRelax,
+} from '../src/game/engine/wavePacing';
+import {
   clearWorldPools,
   createInitialWorldState,
   ENEMY_BULLET_CAP,
@@ -201,7 +206,7 @@ function simulateNormalWaves(
 
     const dt = 1 / 60;
     const isEarlyAct1 = !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2;
-    const waveCadenceRelax = isEarlyAct1 ? 1.28 : stage.isEndlessDark ? 1.14 : 1.18;
+    const waveCadenceRelax = getWaveMobCadenceRelax(stage, false);
 
     for (let waveNum = 1; waveNum <= normalWaveCount; waveNum += 1) {
       world.wave = waveNum;
@@ -291,9 +296,11 @@ function simulateNormalWaves(
         }
         if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
 
-        // Spawn queued mobs
+        // Spawn queued mobs with cautious dynamic pacing when arena is crowded
         if (queue.length > 0) {
-          spawnTimer -= dt;
+          const aliveRegular = countAliveRegularWaveEnemies(world.enemies);
+          const spawnRateMult = getDynamicSpawnRateMult(aliveRegular, queue[0]);
+          spawnTimer -= dt * spawnRateMult;
           if (spawnTimer <= 0) {
             const next = queue.shift()!;
             spawnMob(next.kind, next.isElite, next.edge, next.isTier2);

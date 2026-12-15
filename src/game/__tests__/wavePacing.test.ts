@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { getEndlessDarkStageConfig, getStageConfig } from '../campaign';
+import type { EnemyKind, EnemyUnit } from '../engineState';
+import {
+  countAliveRegularWaveEnemies,
+  getDynamicSpawnRateMult,
+  getWaveMobCadenceRelax,
+} from '../engine/wavePacing';
+
+function makeEnemyStub(
+  kind: EnemyKind,
+  opts?: { hp?: number; isMiniboss?: boolean }
+): EnemyUnit {
+  return {
+    kind,
+    hp: opts?.hp ?? 100,
+    isMiniboss: opts?.isMiniboss ?? false,
+  } as EnemyUnit;
+}
+
+describe('wavePacing', () => {
+  it('counts only living regular non-swarm, non-boss, non-miniboss wave enemies', () => {
+    const enemies = [
+      makeEnemyStub('tabby_scout'),
+      makeEnemyStub('magma_tortie'),
+      makeEnemyStub('spider_fang', { hp: 0 }),
+      makeEnemyStub('void_mite'),
+      makeEnemyStub('void_locust'),
+      makeEnemyStub('treasure_cat'),
+      makeEnemyStub('eldritch_mawcat', { isMiniboss: true }),
+      makeEnemyStub('boss_nyx_void'),
+    ];
+    expect(countAliveRegularWaveEnemies(enemies)).toBe(2);
+  });
+
+  it('keeps spawn rate at 1.0x up to 6 living regular enemies and eases cautiously above that', () => {
+    const regularEntry = { kind: 'magma_tortie' as EnemyKind };
+    expect(getDynamicSpawnRateMult(0, regularEntry)).toBe(1);
+    expect(getDynamicSpawnRateMult(6, regularEntry)).toBe(1);
+    expect(getDynamicSpawnRateMult(7, regularEntry)).toBeLessThan(1);
+    expect(getDynamicSpawnRateMult(7, regularEntry)).toBeGreaterThan(0.75);
+    expect(getDynamicSpawnRateMult(9, regularEntry)).toBeLessThan(
+      getDynamicSpawnRateMult(7, regularEntry)
+    );
+    expect(getDynamicSpawnRateMult(14, regularEntry)).toBe(0.3);
+  });
+
+  it('never throttles bosses, minibosses, or mid-ribbon swarm pack units', () => {
+    expect(getDynamicSpawnRateMult(15, { kind: 'boss_nyx_void' })).toBe(1);
+    expect(
+      getDynamicSpawnRateMult(15, { kind: 'eldritch_mawcat', isMiniboss: true })
+    ).toBe(1);
+    expect(
+      getDynamicSpawnRateMult(15, {
+        kind: 'void_locust',
+        swarmPackId: 1,
+        swarmRibbonIndex: 3,
+      })
+    ).toBe(1);
+    // Lead swarmer (ribbonIndex 0) still respects cautious crowding before the ribbon starts
+    expect(
+      getDynamicSpawnRateMult(11, {
+        kind: 'void_locust',
+        swarmPackId: 1,
+        swarmRibbonIndex: 0,
+      })
+    ).toBe(0.3);
+  });
+
+  it('applies a slight shot cooldown relaxation across early campaign, campaign, and Endless Dark', () => {
+    const earlyAct1 = getStageConfig(1, 1);
+    const act3 = getStageConfig(3, 2);
+    const d30 = getEndlessDarkStageConfig(30);
+
+    expect(getWaveMobCadenceRelax(earlyAct1, false)).toBe(1.3);
+    expect(getWaveMobCadenceRelax(earlyAct1, true)).toBe(1.23);
+    expect(getWaveMobCadenceRelax(act3, false)).toBe(1.23);
+    expect(getWaveMobCadenceRelax(d30, false)).toBe(1.22);
+  });
+});

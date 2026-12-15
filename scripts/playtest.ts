@@ -51,6 +51,11 @@ import {
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from '../src/game/enemyRegistry';
 import { updateSanctuaryZones, updateVolatileBlasts } from '../src/game/engine/hazardsSystem';
 import {
+  countAliveRegularWaveEnemies,
+  getDynamicSpawnRateMult,
+  getWaveMobCadenceRelax,
+} from '../src/game/engine/wavePacing';
+import {
   clearEnemyBulletsNear,
   clearWorldPools,
   createInitialWorldState,
@@ -1609,7 +1614,9 @@ function simulateStage(
       : null;
 
     if (world.waveSpawnQueue.length > 0) {
-      world.waveSpawnTimer -= dt;
+      const aliveRegular = countAliveRegularWaveEnemies(world.enemies);
+      const spawnRateMult = getDynamicSpawnRateMult(aliveRegular, world.waveSpawnQueue[0]);
+      world.waveSpawnTimer -= dt * spawnRateMult;
       while (world.waveSpawnQueue.length > 0 && world.waveSpawnTimer <= 0) {
         const next = world.waveSpawnQueue.shift()!;
         const edge = next.edge ?? 'top';
@@ -1717,11 +1724,20 @@ function simulateStage(
       const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
       const canFire = (e.entryGraceTimer ?? 0) <= 0;
       const handler = ENEMY_ARCHETYPES[e.kind];
+      const prevActiveEnemyBullets = world.activeEnemyBulletCount;
       const prevFissuresLen = world.lavaFissures.length;
       const prevSealsLen = world.runeSeals.length;
       world.activeEnemyUpdateKind = e.kind;
       const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, isFlanker, canFire);
       world.activeEnemyUpdateKind = null;
+      if (
+        world.activeEnemyBulletCount > prevActiveEnemyBullets &&
+        !handler.isBoss &&
+        !e.isMiniboss &&
+        e.fireCooldown >= 0.45
+      ) {
+        e.fireCooldown *= getWaveMobCadenceRelax(stage, Boolean(overrides?.bountyMutatorId));
+      }
       for (let fi = prevFissuresLen; fi < world.lavaFissures.length; fi += 1) {
         if (!world.lavaFissures[fi].ownerKind) world.lavaFissures[fi].ownerKind = e.kind;
       }
