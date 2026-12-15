@@ -102,13 +102,7 @@ export function OrdnanceChainBench({
   showExtraDetails = false,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
-  const [failedChassisPlates, setFailedChassisPlates] = useState<
-    Record<string, boolean>
-  >({});
   const weaponMountStyle = getWeaponMountStyle(equippedWeapon.archetypeId);
-  const chassisPlateMissing = Boolean(
-    failedChassisPlates[weaponMountStyle.plateUrl]
-  );
 
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
@@ -309,36 +303,6 @@ export function OrdnanceChainBench({
                   'radial-gradient(ellipse at 35% 50%, rgba(153, 27, 27, 0.35), rgba(18, 14, 11, 0.96) 72%)',
               }}
             />
-          )}
-
-          {/* Per-Chassis / Specialized Maw Painted Ordnance Blueprint Blend on Workshop Bench */}
-          {!chassisPlateMissing && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-y-0 right-0 w-[62%] sm:w-[54%] overflow-hidden"
-              style={{
-                WebkitMaskImage:
-                  'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,1) 100%)',
-                maskImage:
-                  'linear-gradient(to right, transparent 0%, rgba(0,0,0,0.45) 26%, rgba(0,0,0,0.92) 60%, rgba(0,0,0,1) 100%)',
-              }}
-            >
-              <img
-                key={weaponMountStyle.plateUrl}
-                src={weaponMountStyle.plateUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                onError={() =>
-                  setFailedChassisPlates((prev) => ({
-                    ...prev,
-                    [weaponMountStyle.plateUrl]: true,
-                  }))
-                }
-                className={`w-full h-full object-cover object-center scale-[1.06] transition-opacity duration-200 ${
-                  weaponMountStyle.isMawSpecialized ? 'opacity-72' : 'opacity-56'
-                }`}
-              />
-            </div>
           )}
 
           {/* Warm overhead hangar lamp glow tinted to the mounted weapon class */}

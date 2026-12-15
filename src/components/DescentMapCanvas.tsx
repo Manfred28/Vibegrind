@@ -36,10 +36,7 @@ import {
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
 import { AbyssalShardIcon } from './FinalMawModal';
-import {
-  DescentLaunchBar,
-  DescentMobileStageGrid,
-} from './campaign/DescentLaunchBar';
+import { DescentMobileStageGrid } from './campaign/DescentLaunchBar';
 import {
   buildCurvedSegment,
   buildEndlessDarkLayoutForStratum,
@@ -48,6 +45,8 @@ import {
   type Point,
   STRATA_LAYOUTS,
   type StratumLayout,
+  toSvgX,
+  toSvgY,
 } from './campaign/descentMapLayout';
 import { EldritchMawStratumBackdrop } from './campaign/EldritchMawMapBackdrop';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
@@ -111,7 +110,7 @@ function InlineStageStartButton({
         e.stopPropagation();
         onLaunchStage(stage);
       }}
-      className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 min-h-[32px] px-3.5 py-1 rounded-md text-xs font-display font-bold flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.85)] cursor-pointer whitespace-nowrap transition-transform hover:scale-105 ${
+      className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 min-h-[34px] px-4 py-1.5 rounded-lg text-xs font-display font-bold flex items-center gap-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer whitespace-nowrap transition-transform hover:scale-105 ${
         bounty ? bountyBtnClass : ctaButtonClass
       }`}
     >
@@ -120,9 +119,238 @@ function InlineStageStartButton({
       ) : (
         <Play className="w-3 h-3 fill-current shrink-0" />
       )}
-      <span>{bounty ? 'Start Bounty' : 'Launch'}</span>
+      <span>{bounty ? 'Start Bounty' : 'Start'}</span>
     </button>
   );
+}
+
+/**
+ * Subtle engraved 1930s aviation cartography frame, coordinate gridlines,
+ * elevation scale, and compass rose watermark so full-screen acts feel composed.
+ */
+function CartographicChartOverlay({
+  accentHex,
+  elevationLabel,
+  sectorCode,
+  isCosmic = false,
+}: {
+  accentHex: string;
+  elevationLabel: string;
+  sectorCode: string;
+  isCosmic?: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-[5] overflow-hidden"
+    >
+      {/* Subtle Latitude / Longitude Aviation Gridlines */}
+      <svg
+        viewBox="0 0 1200 680"
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full"
+      >
+        {/* Horizontal latitude hairlines */}
+        {[170, 340, 510].map((y) => (
+          <line
+            key={`lat-${y}`}
+            x1="28"
+            y1={y}
+            x2="1172"
+            y2={y}
+            stroke={accentHex}
+            strokeOpacity={isCosmic ? 0.07 : 0.09}
+            strokeWidth="1"
+            strokeDasharray="3 10"
+          />
+        ))}
+        {/* Vertical longitude hairlines */}
+        {[200, 400, 600, 800, 1000].map((x) => (
+          <line
+            key={`lon-${x}`}
+            x1={x}
+            y1="24"
+            x2={x}
+            y2="656"
+            stroke={accentHex}
+            strokeOpacity={isCosmic ? 0.06 : 0.08}
+            strokeWidth="1"
+            strokeDasharray="3 10"
+          />
+        ))}
+        {/* Subtle altitude / bearing ticks along left margin */}
+        {Array.from({ length: 11 }).map((_, idx) => {
+          const y = 70 + idx * 54;
+          const major = idx % 2 === 0;
+          return (
+            <line
+              key={`tick-l-${idx}`}
+              x1="18"
+              y1={y}
+              x2={major ? 30 : 24}
+              y2={y}
+              stroke={accentHex}
+              strokeOpacity={major ? 0.24 : 0.14}
+              strokeWidth="1"
+            />
+          );
+        })}
+        {/* Subtle compass degree ticks along bottom margin */}
+        {Array.from({ length: 19 }).map((_, idx) => {
+          const x = 90 + idx * 56;
+          const major = idx % 3 === 0;
+          return (
+            <line
+              key={`tick-b-${idx}`}
+              x1={x}
+              y1="664"
+              x2={x}
+              y2={major ? 652 : 658}
+              stroke={accentHex}
+              strokeOpacity={major ? 0.24 : 0.14}
+              strokeWidth="1"
+            />
+          );
+        })}
+      </svg>
+
+      {/* Hairline Inset Cartographic Frame with Corner Registration Brackets */}
+      <div
+        className="absolute inset-3.5 rounded-lg border"
+        style={{ borderColor: `${accentHex}24` }}
+      >
+        <span
+          className="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 rounded-tl-md"
+          style={{ borderColor: `${accentHex}66` }}
+        />
+        <span
+          className="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 rounded-tr-md"
+          style={{ borderColor: `${accentHex}66` }}
+        />
+        <span
+          className="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 rounded-bl-md"
+          style={{ borderColor: `${accentHex}66` }}
+        />
+        <span
+          className="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 rounded-br-md"
+          style={{ borderColor: `${accentHex}66` }}
+        />
+      </div>
+
+      {/* Bottom-Left Engraved Compass Rose & Elevation Legend */}
+      <div className="absolute bottom-5 left-6 flex items-end gap-3 opacity-60">
+        <svg
+          width="54"
+          height="54"
+          viewBox="0 0 64 64"
+          className="shrink-0"
+        >
+          <circle
+            cx="32"
+            cy="32"
+            r="26"
+            fill="none"
+            stroke={accentHex}
+            strokeOpacity="0.38"
+            strokeWidth="1"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="21"
+            fill="none"
+            stroke={accentHex}
+            strokeOpacity="0.22"
+            strokeWidth="0.8"
+            strokeDasharray="2 4"
+          />
+          {/* Cardinal needle */}
+          <polygon
+            points="32,8 35.5,28 32,32 28.5,28"
+            fill={accentHex}
+            fillOpacity="0.72"
+          />
+          <polygon
+            points="32,56 35.5,36 32,32 28.5,36"
+            fill={accentHex}
+            fillOpacity="0.28"
+          />
+          <polygon
+            points="56,32 36,35.5 32,32 36,28.5"
+            fill={accentHex}
+            fillOpacity="0.45"
+          />
+          <polygon
+            points="8,32 28,35.5 32,32 28,28.5"
+            fill={accentHex}
+            fillOpacity="0.45"
+          />
+          <circle cx="32" cy="32" r="2.6" fill={accentHex} fillOpacity="0.85" />
+          <text
+            x="32"
+            y="6"
+            textAnchor="middle"
+            fontSize="6.5"
+            fontFamily="monospace"
+            fontWeight="700"
+            fill={accentHex}
+            fillOpacity="0.75"
+          >
+            N
+          </text>
+        </svg>
+        <div className="pb-1 font-mono-tabular text-[10.5px] leading-tight text-[#CBD5E1]/75">
+          <div style={{ color: accentHex }} className="font-semibold tracking-wider uppercase">
+            {sectorCode}
+          </div>
+          <div>Alt {elevationLabel}</div>
+        </div>
+      </div>
+
+      {/* Bottom-Right Subtle Scale Bar */}
+      <div className="absolute bottom-6 right-7 flex flex-col items-end gap-1 opacity-45">
+        <div className="font-mono-tabular text-[9.5px] tracking-wider uppercase text-[#CBD5E1]">
+          Airway Bearing · 1:50,000
+        </div>
+        <div className="flex items-center">
+          <span
+            className="h-1.5 w-8 border border-r-0"
+            style={{ borderColor: accentHex, backgroundColor: `${accentHex}55` }}
+          />
+          <span
+            className="h-1.5 w-8 border border-r-0"
+            style={{ borderColor: accentHex }}
+          />
+          <span
+            className="h-1.5 w-8 border"
+            style={{ borderColor: accentHex, backgroundColor: `${accentHex}55` }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Evaluates a quadratic Bezier midpoint & tangent angle (degrees) for flight bearing chevrons.
+ */
+function getQuadraticMidpoint(
+  a: Point,
+  b: Point,
+  curveOffsetY: number,
+  svgHeight = 600
+): { mx: number; my: number; angleDeg: number } {
+  const x1 = toSvgX(a.x);
+  const y1 = toSvgY(a.y, svgHeight);
+  const x2 = toSvgX(b.x);
+  const y2 = toSvgY(b.y, svgHeight);
+  const cx = (x1 + x2) / 2;
+  const cy = (y1 + y2) / 2 + curveOffsetY;
+  // At t = 0.5: P(0.5) = 0.25*P0 + 0.5*C + 0.25*P1, tangent = P1 - P0
+  const mx = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+  const my = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+  const angleDeg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  return { mx, my, angleDeg };
 }
 
 function getSectionKeyForStage(stage: StageConfig): string {
@@ -138,11 +366,7 @@ export function DescentMapCanvas({
   selectedAct,
   selectedStage,
   activeBounties,
-  equippedWeapon,
-  castPlan,
-  defenseProfile,
   devHoverInfo = false,
-  showExtraDetails = false,
   focusStageRequest = null,
   finalMawUnlocked = false,
   mawProgress,
@@ -227,13 +451,19 @@ export function DescentMapCanvas({
     return results;
   }, [darkUnlocked, visibleDarkStageCount, clearedStageIds]);
 
-  // Flat ordered list of vertical sections for seamless ↑ / ↓ edge navigation
+  // Flat ordered list of vertical sections for seamless ↑ / ↓ map navigation
   const orderedSections = useMemo(() => {
-    const list: Array<{ key: string; label: string; locked?: boolean }> = [];
+    const list: Array<{
+      key: string;
+      label: string;
+      shortLabel: string;
+      locked?: boolean;
+    }> = [];
     for (const { layout, act } of visibleActEntries) {
       list.push({
         key: `act-${act.actNumber}`,
         label: `Act ${layout.roman} · ${layout.shortBiome}`,
+        shortLabel: `Act ${layout.roman}`,
         locked: act.actNumber > highestUnlockedAct,
       });
     }
@@ -241,6 +471,7 @@ export function DescentMapCanvas({
       list.push({
         key: `dark-${entry.meta.stratum}`,
         label: `Endless Dark · Stratum ${entry.meta.roman}`,
+        shortLabel: `Dark ${entry.meta.roman}`,
       });
     }
     return list;
@@ -249,14 +480,6 @@ export function DescentMapCanvas({
   const activeLayout: StratumLayout = isEndlessSelected
     ? buildEndlessDarkLayoutForStratum(selectedStage.darkStratum ?? 1)
     : STRATA_LAYOUTS[Math.max(0, Math.min(3, selectedAct - 1))];
-
-  const selectedUnlocked = isStageUnlocked(
-    selectedStage,
-    highestUnlockedAct,
-    clearedStageIds
-  );
-  const selectedCleared = clearedStageIds.includes(selectedStage.id);
-  const selectedBounty = bountyByStageId.get(selectedStage.id) ?? null;
 
   const mobileStages: StageConfig[] = useMemo(() => {
     if (isEndlessSelected && darkUnlocked) {
@@ -360,6 +583,12 @@ export function DescentMapCanvas({
   const visibleSectionIdx = orderedSections.findIndex(
     (s) => s.key === visibleSectionKey
   );
+  const prevVisibleSection =
+    visibleSectionIdx > 0 ? orderedSections[visibleSectionIdx - 1] : null;
+  const nextVisibleSection =
+    visibleSectionIdx >= 0 && visibleSectionIdx < orderedSections.length - 1
+      ? orderedSections[visibleSectionIdx + 1]
+      : null;
   const showFrontierJumpButton =
     !frontierCleared &&
     frontierSectionIdx >= 0 &&
@@ -372,21 +601,56 @@ export function DescentMapCanvas({
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#070B14]">
-      {/* FLOATING JUMP TO LATEST UNLOCKED STAGE (only when scrolled away from frontier section) */}
-      {showFrontierJumpButton && (
-        <button
-          type="button"
-          onClick={handleJumpToFrontier}
-          className="hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-4 z-30 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#1C160A]/92 hover:bg-[#2A200E] border border-[#FDE047]/80 text-[#FEF08A] text-xs font-display font-bold shadow-[0_8px_24px_rgba(0,0,0,0.75)] cursor-pointer whitespace-nowrap transition-transform hover:scale-[1.02]"
+      {/* FLOATING TOP-RIGHT MAP NAVIGATOR (Prev / Next Map + Jump to Latest) */}
+      {(prevVisibleSection || nextVisibleSection || showFrontierJumpButton) && (
+        <nav
+          aria-label="Chart Sector Navigation"
+          className="hidden sm:flex items-center gap-1.5 absolute top-5 right-6 z-30"
         >
-          <Compass className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
-          <span>Latest: {frontierStage.code}</span>
-          {frontierSectionIdx > visibleSectionIdx ? (
-            <ChevronDown className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
-          ) : (
-            <ChevronUp className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+          {prevVisibleSection && (
+            <button
+              type="button"
+              onClick={() => scrollToSection(prevVisibleSection.key, 'smooth')}
+              title={`Scroll up to ${prevVisibleSection.label}`}
+              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-lg bg-[#0B101D]/88 hover:bg-[#141D32]/95 border border-white/15 hover:border-white/30 text-[#CBD5E1] hover:text-white text-xs font-display font-semibold shadow-lg shadow-black/55 backdrop-blur-xs cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              <span>{prevVisibleSection.shortLabel}</span>
+            </button>
           )}
-        </button>
+
+          {nextVisibleSection && (
+            <button
+              type="button"
+              onClick={() => scrollToSection(nextVisibleSection.key, 'smooth')}
+              title={`Jump down to ${nextVisibleSection.label}`}
+              className="inline-flex items-center gap-1 min-h-[34px] px-3 py-1 rounded-lg bg-[#0D1424]/92 hover:bg-[#17223B]/95 border border-[#E5B85C]/45 hover:border-[#F5C563]/80 text-[#F4EFE6] text-xs font-display font-semibold shadow-lg shadow-black/60 backdrop-blur-xs cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <span>
+                Next: {nextVisibleSection.shortLabel}
+                {nextVisibleSection.locked ? ' (Locked)' : ''}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#E5B85C] shrink-0" />
+            </button>
+          )}
+
+          {showFrontierJumpButton && (
+            <button
+              type="button"
+              onClick={handleJumpToFrontier}
+              title={`Jump straight to latest unlocked stage ${frontierStage.code}`}
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-lg bg-[#1D160A]/92 hover:bg-[#2B200E] border border-[#E5B85C]/75 text-[#FDE68A] text-xs font-display font-bold shadow-lg shadow-black/65 backdrop-blur-xs cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <Compass className="w-3.5 h-3.5 text-[#E5B85C] shrink-0" />
+              <span>Latest: {frontierStage.code}</span>
+              {frontierSectionIdx > visibleSectionIdx ? (
+                <ChevronDown className="w-3.5 h-3.5 text-[#E5B85C] shrink-0" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5 text-[#E5B85C] shrink-0" />
+              )}
+            </button>
+          )}
+        </nav>
       )}
 
       {/* DESKTOP / TABLET FULL-SCREEN VERTICAL SCROLLABLE MAP SECTIONS */}
@@ -394,7 +658,7 @@ export function DescentMapCanvas({
         ref={scrollViewportRef}
         className="hidden sm:block flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden scroll-smooth relative"
       >
-        {/* ACTS 1–4: EACH ACT SECTION FILLS THE FULL MAP VIEWPORT HEIGHT */}
+        {/* ACTS 1–4: FULL-SCREEN ILLUSTRATED AVIATION CARTOGRAPHY SECTIONS */}
         {visibleActEntries.map(({ layout, act }, idx) => {
           const sectionKey = `act-${act.actNumber}`;
           const actUnlocked = act.actNumber <= highestUnlockedAct;
@@ -412,7 +676,7 @@ export function DescentMapCanvas({
                 sectionRefs.current[sectionKey] = el;
               }}
               aria-label={`Act ${layout.roman}: ${layout.shortBiome}`}
-              className="relative w-full h-full min-h-[480px] overflow-hidden select-none"
+              className="relative w-full h-full min-h-[500px] overflow-hidden select-none"
               style={{ backgroundColor: layout.sectionTintHex }}
             >
               {/* Full-Bleed Painted Biome Artwork */}
@@ -423,7 +687,7 @@ export function DescentMapCanvas({
                   referrerPolicy="no-referrer"
                   onError={() => markImageFailed(sectionKey)}
                   className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-opacity ${
-                    actUnlocked ? 'opacity-90' : 'opacity-35 grayscale-[40%]'
+                    actUnlocked ? 'opacity-95' : 'opacity-35 grayscale-[40%]'
                   }`}
                 />
               ) : (
@@ -435,32 +699,39 @@ export function DescentMapCanvas({
                 />
               )}
 
-              {/* Subtle Vignette & Top/Bottom Seamless Vertical Transition Fades */}
+              {/* Focused Vignette — keeps painted sky vibrant in center while grounding edges */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(ellipse at 50% 50%, rgba(7,11,20,0.10) 20%, rgba(7,11,20,0.62) 100%)',
+                    'radial-gradient(ellipse at 50% 48%, rgba(7,11,20,0.06) 28%, rgba(7,11,20,0.68) 100%)',
                 }}
               />
               {prevSection && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#070B14]/85 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#070B14]/80 to-transparent"
                 />
               )}
               {nextSection && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/85 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#070B14]/80 to-transparent"
                 />
               )}
 
-              {/* Subtle Section Landmark Title (Top-Left) */}
-              <div className="pointer-events-none absolute top-4 left-5 z-20 flex items-center gap-3">
+              {/* Engraved 1930s Cartographic Grid, Frame, & Compass Rose */}
+              <CartographicChartOverlay
+                accentHex={layout.strokeHex}
+                elevationLabel={layout.elevationLabel}
+                sectorCode={`Sector ${layout.roman}`}
+              />
+
+              {/* Section Landmark Title Plaque (Top-Left inside chart frame) */}
+              <div className="pointer-events-none absolute top-6 left-7 z-20 flex items-center gap-3.5">
                 <span
-                  className={`w-9 h-9 rounded-full border-2 flex items-center justify-center font-display text-sm font-bold shadow-lg shadow-black/60 ${
+                  className={`w-10 h-10 rounded-full border-2 flex items-center justify-center font-display text-base font-bold shadow-lg shadow-black/65 ${
                     actUnlocked
                       ? layout.medallionActiveClass
                       : 'bg-[#121622]/90 border-[#334155] text-[#64748B]'
@@ -468,46 +739,22 @@ export function DescentMapCanvas({
                 >
                   {actUnlocked ? layout.roman : <Lock className="w-4 h-4" />}
                 </span>
-                <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                  <div className="font-display text-lg sm:text-xl font-bold text-[#FAF4E8] leading-tight">
+                <div className="drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)]">
+                  <div className="font-display text-xl sm:text-2xl font-bold text-[#FAF4E8] leading-tight tracking-tight">
                     {layout.shortBiome}
                   </div>
-                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90">
-                    {actUnlocked ? `${clearedCount} / 4 Cleared` : 'Locked'}
+                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90 mt-0.5">
+                    {actUnlocked
+                      ? `Act ${layout.roman} · ${clearedCount} / 4 Cleared`
+                      : `Act ${layout.roman} · Locked`}
                   </div>
                 </div>
               </div>
 
-              {/* Scroll-Up Edge Cue to Previous Section */}
-              {prevSection && (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(prevSection.key, 'smooth')}
-                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>{prevSection.label}</span>
-                </button>
-              )}
-
-              {/* Scroll-Down Edge Cue to Next Section */}
-              {nextSection && (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(nextSection.key, 'smooth')}
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <span>
-                    {nextSection.locked ? `${nextSection.label} (Locked)` : nextSection.label}
-                  </span>
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              )}
-
               {/* Locked Act Fog Plaque */}
               {!actUnlocked ? (
                 <div className="absolute inset-0 z-10 flex items-center justify-center px-6">
-                  <div className="px-6 py-4 rounded-xl bg-[#0B101C]/85 border border-[#334155]/75 text-center shadow-2xl shadow-black/75 max-w-sm">
+                  <div className="px-6 py-4 rounded-xl bg-[#0B101C]/88 border border-[#334155]/75 text-center shadow-2xl shadow-black/75 max-w-sm">
                     <Lock className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
                     <div className="font-display text-base font-bold text-[#E2E8F0]">
                       Act {layout.roman} · {layout.shortBiome}
@@ -519,7 +766,7 @@ export function DescentMapCanvas({
                 </div>
               ) : (
                 <>
-                  {/* Sweeping Flight Route SVG */}
+                  {/* Sweeping Flight Plan SVG with Bearing Chevrons & Waypoint Anchors */}
                   <svg
                     viewBox="0 0 1000 600"
                     preserveAspectRatio="none"
@@ -536,34 +783,31 @@ export function DescentMapCanvas({
                         highestUnlockedAct,
                         clearedStageIds
                       );
-                      const d = buildCurvedSegment(
-                        fromPt,
-                        toPt,
-                        segIdx % 2 === 0 ? -34 : 34,
-                        600
-                      );
+                      const curveOffset = segIdx % 2 === 0 ? -42 : 42;
+                      const d = buildCurvedSegment(fromPt, toPt, curveOffset, 600);
+                      const mid = getQuadraticMidpoint(fromPt, toPt, curveOffset, 600);
 
                       return (
                         <g key={`route-${prevStage.id}-${nextStage.id}`}>
-                          {/* Dark contrast backing */}
+                          {/* Dark ink contrast shadow */}
                           <path
                             d={d}
                             fill="none"
-                            stroke="rgba(5, 8, 16, 0.72)"
-                            strokeWidth={segUnlocked ? 7 : 5}
+                            stroke="rgba(5, 8, 16, 0.78)"
+                            strokeWidth={segUnlocked ? 7.5 : 5}
                             strokeLinecap="round"
                           />
-                          {/* Soft glow for unlocked segments */}
+                          {/* Soft atmospheric route glow */}
                           {segUnlocked && (
                             <path
                               d={d}
                               fill="none"
                               stroke={layout.strokeSoftHex}
-                              strokeWidth={10}
+                              strokeWidth={13}
                               strokeLinecap="round"
                             />
                           )}
-                          {/* Main flight route line */}
+                          {/* Main airway line */}
                           <path
                             d={d}
                             fill="none"
@@ -571,19 +815,54 @@ export function DescentMapCanvas({
                               segCleared
                                 ? layout.strokeHex
                                 : segUnlocked
-                                  ? '#FDE047'
-                                  : 'rgba(148, 163, 184, 0.35)'
+                                  ? '#F5C563'
+                                  : 'rgba(148, 163, 184, 0.32)'
                             }
-                            strokeWidth={segUnlocked ? 3 : 2}
+                            strokeWidth={segUnlocked ? 2.8 : 2}
                             strokeDasharray={segCleared ? undefined : '10 8'}
                             strokeLinecap="round"
+                          />
+                          {/* Mid-leg directional flight bearing chevron */}
+                          {segUnlocked && (
+                            <g transform={`translate(${mid.mx}, ${mid.my}) rotate(${mid.angleDeg})`}>
+                              <path
+                                d="M -5 -4.5 L 4 0 L -5 4.5"
+                                fill="none"
+                                stroke={segCleared ? layout.strokeHex : '#FDE68A'}
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </g>
+                          )}
+                        </g>
+                      );
+                    })}
+
+                    {/* Concentric cartographic survey rings directly under each waypoint */}
+                    {stageCoords.map((pt, i) => {
+                      const stg = act.stages[i];
+                      const isBoss = Boolean(stg?.isBossStage);
+                      const cx = toSvgX(pt.x);
+                      const cy = toSvgY(pt.y, 600);
+                      return (
+                        <g key={`anchor-${stg.id}`}>
+                          <circle
+                            cx={cx}
+                            cy={cy}
+                            r={isBoss ? 34 : 24}
+                            fill="none"
+                            stroke={layout.strokeHex}
+                            strokeOpacity={isBoss ? 0.28 : 0.18}
+                            strokeWidth="1.2"
+                            strokeDasharray={isBoss ? '4 4' : undefined}
                           />
                         </g>
                       );
                     })}
                   </svg>
 
-                  {/* 4 Spacious Stage Nodes */}
+                  {/* 4 Aviation Waypoint Medallions + Uncramped Nameplates */}
                   {act.stages.map((stage, stageIdx) => {
                     const pos = stageCoords[stageIdx];
                     const unlocked = isStageUnlocked(
@@ -598,6 +877,7 @@ export function DescentMapCanvas({
                     const isHovered = hoveredStageId === stage.id;
                     const isRightEdge = stageIdx === act.stages.length - 1;
                     const isLeftEdge = stageIdx === 0;
+                    const isBoss = Boolean(stage.isBossStage);
 
                     return (
                       <div
@@ -609,7 +889,7 @@ export function DescentMapCanvas({
                       >
                         {/* Subtle NEXT Tag Above Latest Unlocked Stage */}
                         {isFrontier && (
-                          <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#221A0C]/95 border border-[#E5B85C]/75 text-[#FDE68A] font-display text-[10px] font-bold uppercase tracking-wider shadow-md whitespace-nowrap">
+                          <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#221A0C]/95 border border-[#E5B85C]/75 text-[#FDE68A] font-display text-[10px] font-bold uppercase tracking-wider shadow-md whitespace-nowrap">
                             <Sparkles className="w-2.5 h-2.5 shrink-0 text-[#E5B85C]" />
                             <span>Next Stage</span>
                           </div>
@@ -654,96 +934,159 @@ export function DescentMapCanvas({
                           onDoubleClick={() => {
                             if (unlocked) onLaunchStage(stage);
                           }}
-                          className={`group relative min-w-[136px] max-w-[172px] px-3.5 py-2.5 rounded-xl border-2 text-left transition-all cursor-pointer backdrop-blur-xs ${
+                          className={`group relative flex flex-col items-center justify-center rounded-full border-2 transition-all duration-150 cursor-pointer focus-visible:outline-none ${
+                            isBoss ? 'w-16 h-16' : 'w-12 h-12'
+                          } ${
                             bounty
                               ? isSelected
-                                ? 'bg-[#26101E]/95 border-rose-300 ring-2 ring-rose-400/65 shadow-[0_0_24px_rgba(244,63,94,0.45)]'
-                                : 'bg-[#1B0D18]/92 border-rose-500/80 hover:border-rose-300 shadow-[0_6px_20px_rgba(0,0,0,0.75)]'
+                                ? 'bg-[#281120] border-rose-300 ring-2 ring-rose-400/65 shadow-[0_0_24px_rgba(244,63,94,0.45)] scale-105'
+                                : 'bg-[#1D0E19] border-rose-500/85 hover:border-rose-300 shadow-[0_8px_22px_rgba(0,0,0,0.8)] hover:scale-105'
                               : isFrontier
                                 ? isSelected
-                                  ? 'bg-[#20180B]/95 border-[#F5C563] ring-1 ring-[#E5B85C]/65 shadow-[0_6px_18px_rgba(229,184,92,0.22)] scale-[1.03]'
-                                  : 'bg-[#19140B]/94 border-[#E5B85C]/85 hover:border-[#F5C563] shadow-[0_4px_14px_rgba(229,184,92,0.16)] hover:scale-[1.02]'
+                                  ? 'bg-[#241B0B] border-[#F5C563] ring-2 ring-[#E5B85C]/65 shadow-[0_8px_22px_rgba(229,184,92,0.28)] scale-105'
+                                  : 'bg-[#1B150A] border-[#E5B85C] hover:border-[#F5C563] shadow-[0_6px_18px_rgba(229,184,92,0.2)] hover:scale-105'
                                 : isSelected
-                                  ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} shadow-[0_8px_24px_rgba(0,0,0,0.85)] scale-[1.03]`
+                                  ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} shadow-[0_10px_26px_rgba(0,0,0,0.88)] scale-105`
                                   : cleared
-                                    ? 'bg-[#0E181A]/90 border-emerald-500/55 hover:border-emerald-300/85 shadow-[0_6px_18px_rgba(0,0,0,0.7)]'
+                                    ? 'bg-[#0E1A1C] border-emerald-400/75 hover:border-emerald-300 shadow-[0_8px_22px_rgba(0,0,0,0.8)] hover:scale-105'
                                     : unlocked
-                                      ? 'bg-[#101624]/92 border-[#8A6A38]/70 hover:border-[#F5C563] shadow-[0_6px_18px_rgba(0,0,0,0.75)]'
-                                      : 'bg-[#0B0F19]/82 border-[#253047]/70 opacity-60 hover:opacity-80 shadow-md'
+                                      ? 'bg-[#111827] border-[#B6904D]/80 hover:border-[#F5C563] shadow-[0_8px_22px_rgba(0,0,0,0.8)] hover:scale-105'
+                                      : 'bg-[#0C101B]/90 border-[#28334A] opacity-65 hover:opacity-85 shadow-lg'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`font-mono-tabular text-xs font-bold ${
-                                isFrontier
-                                  ? 'text-[#FEF08A]'
-                                  : bounty
-                                    ? 'text-rose-200'
-                                    : cleared
-                                      ? 'text-emerald-300'
-                                      : unlocked
-                                        ? layout.textAccentClass
-                                        : 'text-[#64748B]'
+                          {isBoss && (
+                            <Crown
+                              className={`w-4 h-4 mb-0.5 ${
+                                unlocked ? 'text-[#F5C563]' : 'text-[#64748B]'
                               }`}
-                            >
-                              {stage.code}
-                            </span>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              {stage.isBossStage && (
-                                <Crown
-                                  className={`w-3.5 h-3.5 ${
-                                    unlocked ? 'text-[#F5C563]' : 'text-[#64748B]'
-                                  }`}
-                                  aria-label="Boss Stage"
-                                />
-                              )}
-                              {cleared ? (
-                                <CheckCircle2
-                                  className="w-3.5 h-3.5 text-emerald-400"
-                                  aria-label="Cleared"
-                                />
-                              ) : !unlocked ? (
-                                <Lock className="w-3.5 h-3.5 text-[#64748B]" aria-label="Locked" />
-                              ) : (
-                                <ItemTypeIcon
-                                  type={stage.dropBias}
-                                  className="w-3.5 h-3.5"
-                                />
-                              )}
-                            </div>
-                          </div>
-
-                          <div
-                            className={`mt-0.5 font-display text-sm font-bold leading-snug truncate ${
-                              unlocked ? 'text-[#FAF4E8]' : 'text-[#94A3B8]'
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span
+                            className={`font-mono-tabular font-bold leading-none ${
+                              isBoss ? 'text-[13px]' : 'text-xs'
+                            } ${
+                              isFrontier
+                                ? 'text-[#FDE68A]'
+                                : bounty
+                                  ? 'text-rose-200'
+                                  : cleared
+                                    ? 'text-emerald-300'
+                                    : unlocked
+                                      ? layout.textAccentClass
+                                      : 'text-[#64748B]'
                             }`}
                           >
-                            {stage.name}
-                          </div>
+                            {stage.code}
+                          </span>
+
+                          {/* Corner status pin (Cleared check or Locked icon) */}
+                          {cleared ? (
+                            <span
+                              aria-label="Cleared"
+                              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#091516] border border-emerald-400/80 flex items-center justify-center shadow-md"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            </span>
+                          ) : !unlocked ? (
+                            <span
+                              aria-label="Locked"
+                              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#0B0F1A] border border-[#334155] flex items-center justify-center shadow-md"
+                            >
+                              <Lock className="w-3 h-3 text-[#64748B]" />
+                            </span>
+                          ) : null}
                         </button>
 
-                        {/* Inline Launch CTA directly below selected node */}
-                        {isSelected && (
-                          <InlineStageStartButton
-                            stage={stage}
-                            unlocked={unlocked}
-                            bounty={bounty}
-                            ctaButtonClass={layout.ctaButtonClass}
-                            onLaunchStage={onLaunchStage}
-                          />
-                        )}
+                        {/* Clean Uncramped Nameplate + Selected Launch CTA Stacked Below Medallion */}
+                        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2.5 flex flex-col items-center gap-1.5 z-30">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (act.actNumber !== selectedAct) {
+                                onSelectAct(act.actNumber);
+                              }
+                              onSelectStage(stage.id);
+                            }}
+                            onDoubleClick={() => {
+                              if (unlocked) onLaunchStage(stage);
+                            }}
+                            onMouseEnter={() => setHoveredStageId(stage.id)}
+                            onMouseLeave={() =>
+                              setHoveredStageId((prev) => (prev === stage.id ? null : prev))
+                            }
+                            className={`px-3 py-1.5 rounded-lg border text-center backdrop-blur-xs transition-colors whitespace-nowrap shadow-[0_8px_20px_rgba(0,0,0,0.75)] cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#0E1422]/94 border-[#E5B85C]/75'
+                                : isFrontier
+                                  ? 'bg-[#171209]/92 border-[#E5B85C]/55'
+                                  : 'bg-[#0A0F1B]/86 border-white/12 hover:border-white/25'
+                            }`}
+                          >
+                            <div
+                              className={`font-display text-sm font-bold leading-snug ${
+                                unlocked ? 'text-[#FAF4E8]' : 'text-[#94A3B8]'
+                              }`}
+                            >
+                              {stage.name}
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[#CBD5E1]/90">
+                              <ItemTypeIcon
+                                type={stage.dropBias}
+                                className="w-3 h-3 shrink-0"
+                              />
+                              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                                {stage.dropBiasLabel}
+                              </span>
+                              {isBoss && (
+                                <>
+                                  <span aria-hidden="true" className="text-white/25">·</span>
+                                  <span className="font-mono-tabular text-[10.5px] font-semibold text-[#F5C563]">
+                                    Boss
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </button>
 
-                        {/* Clean Hover Tooltip (No Area Level unless Dev Mode) */}
-                        {isHovered && (
+                          {isSelected &&
+                            (unlocked ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onLaunchStage(stage);
+                                }}
+                                className={`min-h-[34px] px-4 py-1.5 rounded-lg text-xs font-display font-bold flex items-center gap-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.85)] cursor-pointer whitespace-nowrap transition-transform hover:scale-105 ${
+                                  bounty
+                                    ? bounty.variant === 'double_boss'
+                                      ? 'bg-purple-400 hover:bg-purple-300 text-[#0A0816] ring-1 ring-purple-200/75'
+                                      : 'bg-rose-500 hover:bg-rose-400 text-[#FFFBEB] ring-1 ring-rose-200/60'
+                                    : layout.ctaButtonClass
+                                }`}
+                              >
+                                {bounty ? (
+                                  <BountySealIcon
+                                    variant={bounty.variant}
+                                    className="w-3.5 h-3.5 shrink-0"
+                                  />
+                                ) : (
+                                  <Play className="w-3 h-3 fill-current shrink-0" />
+                                )}
+                                <span>{bounty ? 'Start Bounty' : 'Start'}</span>
+                              </button>
+                            ) : (
+                              <div className="pointer-events-none px-2.5 py-1 rounded-md bg-[#0B0F1A]/95 border border-[#2C364D] text-[10px] font-mono-tabular font-semibold text-[#8B98AE] flex items-center gap-1 shadow-lg shadow-black/80 whitespace-nowrap">
+                                <Lock className="w-2.5 h-2.5 shrink-0" />
+                                <span>Locked</span>
+                              </div>
+                            ))}
+                        </div>
+
+                        {/* Hover Details Tooltip (only needed for Bounty rules or Dev mode now that nameplate shows full name & drop bias) */}
+                        {isHovered && (bounty || devHoverInfo) && (
                           <div
-                            className={`pointer-events-none absolute z-50 w-56 rounded-lg bg-[#0A0E18]/96 border border-[#8A6A38]/60 px-3 py-2 shadow-2xl shadow-black/90 text-xs ${
-                              pos.y > 54
-                                ? 'bottom-full mb-3'
-                                : isSelected
-                                  ? 'bottom-full mb-3'
-                                  : 'top-full mt-2.5'
-                            } ${
+                            className={`pointer-events-none absolute z-50 w-56 rounded-lg bg-[#0A0E18]/96 border border-[#8A6A38]/60 px-3 py-2 shadow-2xl shadow-black/90 text-xs bottom-full mb-3 ${
                               isRightEdge
                                 ? 'right-0'
                                 : isLeftEdge
@@ -751,27 +1094,8 @@ export function DescentMapCanvas({
                                   : 'left-1/2 -translate-x-1/2'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-display font-bold text-[#FAF4E8] truncate">
-                                {stage.code} · {stage.name}
-                              </span>
-                              {stage.isBossStage && (
-                                <span className="font-mono-tabular text-[10px] font-bold uppercase text-[#F5C563] shrink-0">
-                                  Boss
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#CBD5E1]">
-                              <ItemTypeIcon type={stage.dropBias} className="w-3 h-3 shrink-0" />
-                              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                {stage.dropBiasLabel}
-                              </span>
-                              {cleared && (
-                                <span className="text-emerald-300 font-semibold">· Cleared</span>
-                              )}
-                            </div>
                             {bounty && (
-                              <div className="mt-1.5 pt-1.5 border-t border-rose-500/35 text-[11px]">
+                              <div className="text-[11px]">
                                 <div
                                   className="font-semibold"
                                   style={{
@@ -780,13 +1104,15 @@ export function DescentMapCanvas({
                                 >
                                   {BOUNTY_MUTATORS[bounty.mutatorId].name}
                                 </div>
-                                <div className="text-[#CBD5E1]">
+                                <div className="text-[#CBD5E1] mt-0.5">
                                   {BOUNTY_MUTATORS[bounty.mutatorId].shortRule}
                                 </div>
                               </div>
                             )}
                             {devHoverInfo && (
-                              <div className="mt-1.5 pt-1.5 border-t border-sky-400/30 font-mono-tabular text-[10px] text-sky-300 space-y-0.5">
+                              <div
+                                className={`${bounty ? 'mt-1.5 pt-1.5 border-t border-sky-400/30' : ''} font-mono-tabular text-[10px] text-sky-300 space-y-0.5`}
+                              >
                                 {formatDevStageHoverLines(stage).map((line) => (
                                   <div key={line}>{line}</div>
                                 ))}
@@ -814,9 +1140,9 @@ export function DescentMapCanvas({
           const row2Stages = entry.stages.slice(5, 10);
 
           const stagePositions: Array<{ stage: StageConfig; pt: Point }> = [];
-          const row1BaseY = hasSecondRow ? 34 : 50;
-          const row2BaseY = 68;
-          const colsX = [14, 32, 50, 68, 86];
+          const row1BaseY = hasSecondRow ? 35 : 50;
+          const row2BaseY = 67;
+          const colsX = [13, 31.5, 50, 68.5, 87];
 
           row1Stages.forEach((stage, colIdx) => {
             stagePositions.push({
@@ -858,56 +1184,40 @@ export function DescentMapCanvas({
               {prevSection && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#070B14]/80 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#070B14]/80 to-transparent"
                 />
               )}
               {nextSection && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/80 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#070B14]/80 to-transparent"
                 />
               )}
 
+              {/* Subtle Cosmic Cartographic Frame */}
+              <CartographicChartOverlay
+                accentHex={entry.visual.strokeHex}
+                elevationLabel={`Depth ${entry.meta.depthStart}–${entry.meta.depthEnd}`}
+                sectorCode={`Stratum ${entry.meta.roman}`}
+                isCosmic
+              />
+
               {/* Stratum Landmark Title (Top-Left) */}
-              <div className="pointer-events-none absolute top-4 left-5 z-20 flex items-center gap-3">
+              <div className="pointer-events-none absolute top-6 left-7 z-20 flex items-center gap-3.5">
                 <span
-                  className={`w-9 h-9 rounded-full border-2 flex items-center justify-center font-display text-sm font-bold shadow-lg shadow-black/70 ${entry.visual.medallionActiveClass}`}
+                  className={`w-10 h-10 rounded-full border-2 flex items-center justify-center font-display text-base font-bold shadow-lg shadow-black/70 ${entry.visual.medallionActiveClass}`}
                 >
                   {entry.meta.roman}
                 </span>
                 <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
-                  <div className="font-display text-lg sm:text-xl font-bold text-[#FAF4E8] leading-tight">
+                  <div className="font-display text-xl sm:text-2xl font-bold text-[#FAF4E8] leading-tight tracking-tight">
                     Endless Dark · Stratum {entry.meta.roman}
                   </div>
-                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90">
+                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90 mt-0.5">
                     {entry.clearedCount} / 10 Cleared
                   </div>
                 </div>
               </div>
-
-              {/* Scroll-Up Edge Cue */}
-              {prevSection && (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(prevSection.key, 'smooth')}
-                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>{prevSection.label}</span>
-                </button>
-              )}
-
-              {/* Scroll-Down Edge Cue */}
-              {nextSection && (
-                <button
-                  type="button"
-                  onClick={() => scrollToSection(nextSection.key, 'smooth')}
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
-                >
-                  <span>{nextSection.label}</span>
-                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                </button>
-              )}
 
               {/* Serpentine Path SVG */}
               <svg
@@ -930,14 +1240,14 @@ export function DescentMapCanvas({
                       <path
                         d={d}
                         fill="none"
-                        stroke="rgba(4, 6, 14, 0.72)"
+                        stroke="rgba(4, 6, 14, 0.76)"
                         strokeWidth={6}
                         strokeLinecap="round"
                       />
                       <path
                         d={d}
                         fill="none"
-                        stroke={segCleared ? entry.visual.strokeHex : '#FDE047'}
+                        stroke={segCleared ? entry.visual.strokeHex : '#F5C563'}
                         strokeWidth={2.5}
                         strokeDasharray={segCleared ? undefined : '8 7'}
                         strokeLinecap="round"
@@ -1006,7 +1316,7 @@ export function DescentMapCanvas({
                       onDoubleClick={() => {
                         if (unlocked) onLaunchStage(stage);
                       }}
-                      className={`min-w-[104px] max-w-[132px] px-2.5 py-2 rounded-xl border-2 text-left transition-all cursor-pointer backdrop-blur-xs ${
+                      className={`min-w-[116px] max-w-[152px] px-3 py-2 rounded-xl border-2 text-left transition-all cursor-pointer backdrop-blur-xs shadow-[0_6px_18px_rgba(0,0,0,0.72)] ${
                         bounty
                           ? isSelected
                             ? 'bg-[#26101E]/95 border-rose-300 ring-2 ring-rose-400/65'
@@ -1026,7 +1336,7 @@ export function DescentMapCanvas({
                         <span
                           className={`font-mono-tabular text-xs font-bold ${
                             isFrontier
-                              ? 'text-[#FEF08A]'
+                              ? 'text-[#FDE68A]'
                               : cleared
                                 ? 'text-emerald-300'
                                 : entry.visual.textAccentClass
@@ -1088,6 +1398,21 @@ export function DescentMapCanvas({
                             <span className="text-emerald-300 font-semibold">· Cleared</span>
                           )}
                         </div>
+                        {bounty && (
+                          <div className="mt-1.5 pt-1.5 border-t border-rose-500/35 text-[11px]">
+                            <div
+                              className="font-semibold"
+                              style={{
+                                color: BOUNTY_MUTATORS[bounty.mutatorId].accentHex,
+                              }}
+                            >
+                              {BOUNTY_MUTATORS[bounty.mutatorId].name}
+                            </div>
+                            <div className="text-[#CBD5E1]">
+                              {BOUNTY_MUTATORS[bounty.mutatorId].shortRule}
+                            </div>
+                          </div>
+                        )}
                         {devHoverInfo && (
                           <div className="mt-1.5 pt-1.5 border-t border-sky-400/30 font-mono-tabular text-[10px] text-sky-300 space-y-0.5">
                             {formatDevStageHoverLines(stage).map((line) => (
@@ -1156,22 +1481,6 @@ export function DescentMapCanvas({
         bountyByStageId={bountyByStageId}
         onSelectAct={onSelectAct}
         onSelectStage={onSelectStage}
-        onLaunchStage={onLaunchStage}
-      />
-
-      {/* BOTTOM LAUNCH BAR */}
-      <DescentLaunchBar
-        layout={activeLayout}
-        selectedStage={selectedStage}
-        selectedUnlocked={selectedUnlocked}
-        selectedCleared={selectedCleared}
-        activeBounty={selectedBounty}
-        maxBountyAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
-        equippedWeapon={equippedWeapon}
-        castPlan={castPlan}
-        defenseProfile={defenseProfile}
-        devHoverInfo={devHoverInfo}
-        showExtraDetails={showExtraDetails}
         onLaunchStage={onLaunchStage}
       />
     </div>

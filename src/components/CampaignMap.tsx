@@ -685,36 +685,22 @@ export function CampaignMap({
           </div>
         )}
 
-        {/* PROMINENT CLICKABLE ACTIVE BOUNTY BANNER WITH MODIFIERS */}
+        {/* SLIM ACTIVE BOUNTY NAVIGATION RIBBON */}
         {activeBounties.length > 0 && (
           <section
             data-tutorial-target="bounty-banner"
             aria-label="Active Bounty Contracts"
-            className="rounded-xl bg-[#180E1C] border border-rose-500/70 shadow-lg shadow-rose-950/35 p-3 sm:px-4 sm:py-3 space-y-2"
+            className="flex flex-wrap items-center gap-2 py-0.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-mono-tabular font-bold uppercase tracking-wider text-rose-200">
-                <BountySealIcon
-                  variant={activeBounties[0].variant}
-                  className="w-4 h-4 shrink-0"
-                />
-                <span>
-                  Active Bounty Contract{activeBounties.length === 1 ? '' : `s (${activeBounties.length})`}
-                </span>
-                <span aria-hidden="true" className="text-rose-400/50">·</span>
-                <span className="font-sans normal-case tracking-normal font-medium text-[#CBD5E1]">
-                  Click a contract to jump to its stage on the chart
-                </span>
-              </div>
-              <span className="text-[11px] font-mono-tabular text-amber-200/90">
-                {(() => {
-                  const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
-                  return `2–4 Gear + 0–2 Bonus Craft Orbs · ${maxTries} Attempt${maxTries === 1 ? '' : 's'} · Keep Loot on Clear`;
-                })()}
-              </span>
-            </div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-rose-200/90 shrink-0">
+              <BountySealIcon
+                variant={activeBounties[0].variant}
+                className="w-3.5 h-3.5 shrink-0"
+              />
+              <span>Bounties</span>
+            </span>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
               {activeBounties.map((bounty) => {
                 const stg = getStageById(bounty.stageId);
                 const variantMeta = BOUNTY_VARIANT_LABELS[bounty.variant];
@@ -722,77 +708,57 @@ export function CampaignMap({
                 const isSelectedBounty = selectedStage.id === bounty.stageId;
                 const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
                 const triesLeft = Math.max(1, maxTries - Math.max(0, bounty.failedAttempts ?? 0));
+                const tooltipText = `${stg.code} ${stg.name} · ${mutatorMeta.name}: ${mutatorMeta.shortRule} (${variantMeta.badge} · ${triesLeft}/${maxTries} ${maxTries === 1 ? 'try' : 'tries'} · Keep loot on clear)`;
                 return (
                   <button
                     key={bounty.id}
                     type="button"
+                    title={tooltipText}
                     onClick={() => {
                       navigateToBountyStage(bounty.stageId);
                       if (showBountyTutorial) onDismissBountyTutorial?.();
                     }}
-                    className={`w-full text-left min-h-[52px] px-3 py-2 rounded-lg border transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 min-h-[30px] px-2.5 py-1 rounded-md border text-xs transition-colors cursor-pointer whitespace-nowrap ${
                       isSelectedBounty
                         ? bounty.variant === 'double_boss'
-                          ? 'bg-[#251335] border-purple-300 ring-1 ring-purple-300/70'
-                          : 'bg-[#291220] border-rose-400 ring-1 ring-rose-400/70'
+                          ? 'bg-[#251335] border-purple-300 text-[#FFFBEB]'
+                          : 'bg-[#291220] border-rose-400 text-[#FFFBEB]'
                         : bounty.variant === 'double_boss'
-                          ? 'bg-[#1D1128] border-purple-400/55 hover:border-purple-300 hover:bg-[#241533]'
-                          : 'bg-[#21101B] border-rose-500/55 hover:border-rose-400 hover:bg-[#291321]'
+                          ? 'bg-[#1A1024]/95 border-purple-400/50 hover:border-purple-300 text-[#E9D5FF]'
+                          : 'bg-[#1D0F18]/95 border-rose-500/50 hover:border-rose-300 text-[#FFE4E6]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <BountySealIcon
-                          variant={bounty.variant}
-                          className="w-4 h-4 shrink-0"
-                        />
-                        <span className="font-mono-tabular font-bold text-[#FFFBEB]">
-                          {stg.code} · {stg.name}
-                        </span>
-                        {bounty.variant !== 'standard' && (
-                          <span
-                            className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#140E1C]/90 border"
-                            style={{
-                              borderColor: `${variantMeta.accentHex}85`,
-                              color: variantMeta.accentHex,
-                            }}
-                          >
-                            {variantMeta.badge}
-                          </span>
-                        )}
-                        {maxTries > 1 && (
-                          <span
-                            className={`font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ${
-                              triesLeft <= 1
-                                ? 'bg-amber-950/80 border-amber-400/65 text-amber-200'
-                                : 'bg-teal-950/80 border-teal-400/55 text-teal-200'
-                            }`}
-                          >
-                            {triesLeft}/{maxTries} Tries
-                          </span>
-                        )}
-                        <span aria-hidden="true" className="text-[#64748B]">·</span>
-                        <span
-                          className="font-semibold"
-                          style={{ color: mutatorMeta.accentHex }}
-                        >
-                          {mutatorMeta.name}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[#DCE4F0] leading-snug">
-                        {mutatorMeta.shortRule}
-                        <span className="text-rose-200/80 ml-1.5">
-                          ({variantMeta.badge})
-                        </span>
-                      </div>
-                      <div className="font-mono-tabular text-[10px] uppercase tracking-wider text-[#C7B69B]">
-                        ISSUED BY: {variantMeta.issuer}
-                      </div>
-                    </div>
-                    <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-rose-200 whitespace-nowrap">
-                      <span>Locate</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                    <BountySealIcon
+                      variant={bounty.variant}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span className="font-mono-tabular font-bold text-[#FFFBEB]">
+                      {stg.code}
                     </span>
+                    <span aria-hidden="true" className="text-white/30">·</span>
+                    <span
+                      className="font-semibold"
+                      style={{ color: mutatorMeta.accentHex }}
+                    >
+                      {mutatorMeta.name}
+                    </span>
+                    {bounty.variant !== 'standard' && (
+                      <>
+                        <span aria-hidden="true" className="text-white/30">·</span>
+                        <span
+                          className="font-mono-tabular text-[10.5px] font-semibold"
+                          style={{ color: variantMeta.accentHex }}
+                        >
+                          {variantMeta.badge}
+                        </span>
+                      </>
+                    )}
+                    {maxTries > 1 && (
+                      <span className="font-mono-tabular text-[10.5px] text-amber-200/90">
+                        ({triesLeft}/{maxTries})
+                      </span>
+                    )}
+                    <ArrowRight className="w-3 h-3 text-rose-200/80 shrink-0" />
                   </button>
                 );
               })}
