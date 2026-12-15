@@ -33,16 +33,16 @@ describe('wavePacing', () => {
     expect(countAliveRegularWaveEnemies(enemies)).toBe(2);
   });
 
-  it('keeps spawn rate at 1.0x up to 6 living regular enemies and eases cautiously above that', () => {
+  it('keeps spawn rate at 1.0x up to 5 living regular enemies and eases cautiously above that', () => {
     const regularEntry = { kind: 'magma_tortie' as EnemyKind };
     expect(getDynamicSpawnRateMult(0, regularEntry)).toBe(1);
-    expect(getDynamicSpawnRateMult(6, regularEntry)).toBe(1);
-    expect(getDynamicSpawnRateMult(7, regularEntry)).toBeLessThan(1);
-    expect(getDynamicSpawnRateMult(7, regularEntry)).toBeGreaterThan(0.75);
-    expect(getDynamicSpawnRateMult(9, regularEntry)).toBeLessThan(
-      getDynamicSpawnRateMult(7, regularEntry)
+    expect(getDynamicSpawnRateMult(5, regularEntry)).toBe(1);
+    expect(getDynamicSpawnRateMult(6, regularEntry)).toBeLessThan(1);
+    expect(getDynamicSpawnRateMult(6, regularEntry)).toBeGreaterThan(0.8);
+    expect(getDynamicSpawnRateMult(8, regularEntry)).toBeLessThan(
+      getDynamicSpawnRateMult(6, regularEntry)
     );
-    expect(getDynamicSpawnRateMult(14, regularEntry)).toBe(0.3);
+    expect(getDynamicSpawnRateMult(14, regularEntry)).toBe(0.22);
   });
 
   it('never throttles bosses, minibosses, or mid-ribbon swarm pack units', () => {
@@ -64,7 +64,7 @@ describe('wavePacing', () => {
         swarmPackId: 1,
         swarmRibbonIndex: 0,
       })
-    ).toBe(0.3);
+    ).toBe(0.22);
   });
 
   it('applies a slight shot cooldown relaxation across early campaign, campaign, and Endless Dark', () => {
@@ -72,9 +72,9 @@ describe('wavePacing', () => {
     const act3 = getStageConfig(3, 2);
     const d30 = getEndlessDarkStageConfig(30);
 
-    expect(getWaveMobCadenceRelax(earlyAct1, false)).toBe(1.3);
-    expect(getWaveMobCadenceRelax(earlyAct1, true)).toBe(1.23);
-    expect(getWaveMobCadenceRelax(act3, false)).toBe(1.23);
-    expect(getWaveMobCadenceRelax(d30, false)).toBe(1.22);
+    expect(getWaveMobCadenceRelax(earlyAct1, false)).toBe(1.32);
+    expect(getWaveMobCadenceRelax(earlyAct1, true)).toBe(1.27);
+    expect(getWaveMobCadenceRelax(act3, false)).toBe(1.27);
+    expect(getWaveMobCadenceRelax(d30, false)).toBe(1.28);
   });
 });

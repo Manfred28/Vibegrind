@@ -23,8 +23,8 @@ export function countAliveRegularWaveEnemies(enemies: readonly EnemyUnit[]): num
  * Cautious dynamic spawn-clock multiplier based on how many regular combat enemies
  * are currently alive in the arena.
  *
- * - 0..6 regular enemies alive: 1.0x (unchanged — fast/S-tier builds feel zero slowdown).
- * - 7+ regular enemies alive: smoothly eases spawn timer speed down to a 0.30x floor so
+ * - 0..5 regular enemies alive: 1.0x (unchanged — fast/S-tier builds feel zero slowdown).
+ * - 6+ regular enemies alive: smoothly eases spawn timer speed down to a 0.22x floor so
  *   waves never soft-lock or feel empty, while preventing non-S builds from being flooded
  *   by 12–16 simultaneous heavy emitters.
  * - Bosses, minibosses, and mid-ribbon swarm pack units always spawn at 1.0x so boss
@@ -43,12 +43,13 @@ export function getDynamicSpawnRateMult(
     return 1;
   }
 
-  if (aliveRegularCount <= 6) return 1;
-  if (aliveRegularCount === 7) return 0.82;
-  if (aliveRegularCount === 8) return 0.66;
-  if (aliveRegularCount === 9) return 0.52;
-  if (aliveRegularCount === 10) return 0.4;
-  return 0.3;
+  if (aliveRegularCount <= 5) return 1;
+  if (aliveRegularCount === 6) return 0.85;
+  if (aliveRegularCount === 7) return 0.72;
+  if (aliveRegularCount === 8) return 0.56;
+  if (aliveRegularCount === 9) return 0.42;
+  if (aliveRegularCount === 10) return 0.3;
+  return 0.22;
 }
 
 /**
@@ -66,7 +67,7 @@ export function getWaveMobCadenceRelax(
     stage?.actNumber === 1 &&
     (stage?.stageIndex ?? 4) <= 2;
 
-  if (isEarlyAct1) return 1.3;
-  if (stage?.isEndlessDark) return 1.22;
-  return 1.23;
+  if (isEarlyAct1) return 1.32;
+  if (stage?.isEndlessDark) return 1.28;
+  return 1.27;
 }
