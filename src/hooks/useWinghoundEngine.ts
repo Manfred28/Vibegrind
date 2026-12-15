@@ -457,7 +457,8 @@ export function useWinghoundEngine({
     } else if (
       phase === 'TITLE_MENU' ||
       phase === 'CAMPAIGN_MAP' ||
-      phase === 'PREFLIGHT'
+      phase === 'PREFLIGHT' ||
+      phase === 'GAME_OVER'
     ) {
       track = 'menu';
     } else if (isBossActive) {
@@ -472,7 +473,9 @@ export function useWinghoundEngine({
         act === 1 ? 'act1' : act === 2 ? 'act2' : act === 3 ? 'act3' : 'act4';
     }
     soundEngine.setMusicTrack(track);
-    soundEngine.setMusicDuck(phase === 'PAUSED' || phase === 'HANGAR');
+    soundEngine.setMusicDuck(
+      phase === 'PAUSED' || phase === 'HANGAR' || phase === 'GAME_OVER'
+    );
   }, [
     activeStage.actNumber,
     activeStage.isEndlessDark,
@@ -720,13 +723,8 @@ export function useWinghoundEngine({
           setPhase('GAME_OVER');
           return;
         }
-        setLastSortieDebrief({
-          outcome: 'defeat',
-          stage: activeStageRef.current,
-          stats: finalStats,
-          bountyOutcome: finalStats.bountyOutcome,
-        });
-        setPhase('CAMPAIGN_MAP');
+        setLastSortieDebrief(null);
+        setPhase('GAME_OVER');
       },
       onVictoryReady: (stats) => {
         const sandbox = isSandboxRunRef.current;

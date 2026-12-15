@@ -41,7 +41,6 @@ export function renderLootDrops(
     if (drop.kind === 'shard') {
       const bobY = Math.sin(world.totalTime * 4.6 + drop.id * 1.4) * 3.4;
       const shimmer = 0.85 + Math.sin(world.totalTime * 7.2 + drop.id) * 0.15;
-      const amt = drop.shardAmount ?? 1;
       ctx.save();
       ctx.translate(drop.x, drop.y + bobY);
 
@@ -87,18 +86,12 @@ export function renderLootDrops(
       ctx.closePath();
       ctx.fill();
       ctx.restore();
-
-      ctx.font = '700 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#5EEAD4';
-      ctx.fillText(`+${amt} SHARD${amt === 1 ? '' : 'S'}`, drop.x, drop.y + bobY + 25);
       continue;
     }
 
     if (drop.kind === 'seal') {
       const bobY = Math.sin(world.totalTime * 4.4 + drop.id * 1.5) * 3.2;
       const shimmer = 0.88 + Math.sin(world.totalTime * 7.6 + drop.id) * 0.12;
-      const amt = drop.sealAmount ?? 1;
       ctx.save();
       ctx.translate(drop.x, drop.y + bobY);
 
@@ -132,18 +125,12 @@ export function renderLootDrops(
       ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-
-      ctx.font = '700 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillText(`+${amt} SEAL${amt === 1 ? '' : 'S'}`, drop.x, drop.y + bobY + 25);
       continue;
     }
 
     if (drop.kind === 'signet') {
       const bobY = Math.sin(world.totalTime * 4.0 + drop.id * 1.2) * 3.8;
       const shimmer = 0.92 + Math.sin(world.totalTime * 6.8 + drop.id) * 0.1;
-      const amt = drop.signetAmount ?? 1;
       ctx.save();
       ctx.translate(drop.x, drop.y + bobY);
 
@@ -176,15 +163,6 @@ export function renderLootDrops(
       ctx.arc(0, -6, 3.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
-
-      ctx.font = '700 10.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillText(
-        amt > 1 ? `+${amt} SOLAR SIGNETS` : 'SOLAR SIGNET KEY',
-        drop.x,
-        drop.y + bobY + 29
-      );
       continue;
     }
 
@@ -220,11 +198,6 @@ export function renderLootDrops(
       ctx.fillStyle = '#F6D57A';
       ctx.fillRect(-5, -13.5, 10, 3.5);
       ctx.restore();
-
-      ctx.font = '700 9.5px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = spec.accentHex;
-      ctx.fillText(spec.shortRole.toUpperCase(), drop.x, drop.y + bobY + 26);
       continue;
     }
 
@@ -456,25 +429,6 @@ export function renderLootDrops(
     }
 
     ctx.restore();
-
-    // Crisp label beneath physical drops (scarce drops deserve clear iLvl + rarity readability)
-    ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = accentHex;
-    const lvlTag = drop.itemLevel !== undefined ? `iLvl ${drop.itemLevel} · ` : '';
-    const text =
-      drop.kind === 'warrant'
-        ? `BOUNTY WARRANT`
-        : drop.kind === 'orb'
-          ? `ORB · ${drop.label}`
-          : drop.kind === 'weapon'
-            ? `WEAPON · ${lvlTag}${drop.label}`
-            : drop.kind === 'relic'
-              ? `RELIC · ${drop.label}`
-              : drop.kind === 'cube'
-                ? `CUBE · ${lvlTag}${drop.label}`
-                : `${lvlTag}${drop.label}`;
-    ctx.fillText(text, drop.x, drop.y + bobY + 32);
   }
 }
 
@@ -502,7 +456,7 @@ export function renderPlayer(
     const recPunch = recFrac * recFrac;
     const speed = Math.hypot(p.vx, p.vy);
 
-    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.12);
+    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.025);
     ctx.translate(0, recPunch * 3.2);
     const bankSquash = 1 - Math.abs(p.bank) * 0.11;
     ctx.scale(bankSquash * (1 + recPunch * 0.05), 1 - recPunch * 0.055);

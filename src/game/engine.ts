@@ -229,7 +229,8 @@ export class WinghoundEngine {
       () => this.getEffectiveViewport(),
       () => this.running && !this.paused,
       () => this.world.player.aimAngle,
-      this.handleCanvasWorldClick.bind(this)
+      this.handleCanvasWorldClick.bind(this),
+      () => this.world.arenaBounds
     );
 
     this.enemyBehaviorCtx = {
@@ -1596,10 +1597,25 @@ export class WinghoundEngine {
     const baseCount = this.biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
     const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
-    const earlyActTrim = !bounty && !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2 ? -1 : 0;
+    const earlyActTrim =
+      !bounty && !stage.isEndlessDark && !stage.isEternalLight
+        ? stage.actNumber === 1
+          ? stage.stageIndex <= 2
+            ? -2
+            : -1
+          : stage.actNumber === 2 && stage.stageIndex === 1
+            ? -1
+            : 0
+        : 0;
     const earlyActDelayMult =
-      !bounty && !stage.isEndlessDark && stage.actNumber === 1 && stage.stageIndex <= 2
-        ? 1.15
+      !bounty && !stage.isEndlessDark && !stage.isEternalLight
+        ? stage.actNumber === 1
+          ? stage.stageIndex <= 2
+            ? 1.24
+            : 1.12
+          : stage.actNumber === 2 && stage.stageIndex === 1
+            ? 1.08
+            : 1.0
         : 1.0;
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
     const rawBase = Math.max(4, baseCount + stageDensityBonus + earlyActTrim);
@@ -1827,11 +1843,29 @@ export class WinghoundEngine {
     const mawTauntHpMult = w.isFinalMawRun
       ? MAW_TAUNT_TIERS[w.mawTauntTier].enemyHpMult
       : 1;
+    const earlyCampaignHpMult =
+      !w.activeBounty &&
+      !w.isFinalMawRun &&
+      w.activeStage &&
+      !w.activeStage.isEndlessDark &&
+      !w.activeStage.isEternalLight
+        ? w.activeStage.actNumber === 1
+          ? w.activeStage.stageIndex <= 2
+            ? 0.8
+            : 0.85
+          : w.activeStage.actNumber === 2
+            ? w.activeStage.stageIndex === 1
+              ? 0.92
+              : w.activeStage.stageIndex === 2
+                ? 0.95
+                : 1
+            : 1
+        : 1;
     // Double Boss Bounties scale each boss to 56% HP (~10% below 62%) so dual encounters stay crisp and fair across all tiers
     const hp =
       w.activeBounty?.contract.variant === 'double_boss' && handler.isBoss
         ? Math.max(1, Math.round(baseHp * 0.56))
-        : Math.max(1, Math.round(baseHp * mawTauntHpMult));
+        : Math.max(1, Math.round(baseHp * mawTauntHpMult * earlyCampaignHpMult));
     const isArmoredBounty = hasActiveBountyMutator(w, 'armored_fleet');
     const isAct3IntroRegular =
       !w.scriptedAct3ArmorMobSpawned &&
@@ -2073,10 +2107,7 @@ export class WinghoundEngine {
   private updatePlayer(dt: number): void {
     const w = this.world;
     const p = w.player;
-    const { moveX, moveY, usingAutoAim } = this.input.computeMovementAndAim(
-      w,
-      dt
-    );
+    const { moveX, moveY } = this.input.computeMovement();
 
     const webSlowMult = p.webSlowed ? p.webSlowMult : 1.0;
     const overdriveMoveMult = hasActiveBountyMutator(w, 'overdrive_airspace') ? 1.2 : 1.0;
@@ -2098,6 +2129,9 @@ export class WinghoundEngine {
     const ab = w.arenaBounds;
     p.x = Math.max(ab.minX + 24, Math.min(ab.maxX - 24, p.x + p.vx * dt));
     p.y = Math.max(ab.minY + 24, Math.min(ab.maxY - 24, p.y + p.vy * dt));
+
+    // Sync aim after movement so bullets and nose align cleanly with the cursor while strafing
+    const { usingAutoAim } = this.input.updateAim(w, dt);
 
     // Track Anchor Brace stillness state (1.0 = stationary, 0.0 = >= 190 px/s)
     const currentSpeed = Math.hypot(p.vx, p.vy);
@@ -2297,7 +2331,7 @@ export class WinghoundEngine {
 
         const noseX = p.x + Math.cos(p.aimAngle) * 20;
         const noseY = p.y + Math.sin(p.aimAngle) * 20;
-        const spreadScale = usingAutoAim ? 0.65 : 1.0;
+        const spreadScale = 0.65;
 
         emitCastNode(
           w,
@@ -3603,6 +3637,29 @@ export class WinghoundEngine {
     let effectiveRawDamage = w.isFinalMawRun
       ? Math.max(1, Math.round(rawDamage * MAW_TAUNT_TIERS[w.mawTauntTier].enemyAtkMult))
       : rawDamage;
+    if (
+      !w.activeBounty &&
+      !w.isFinalMawRun &&
+      w.activeStage &&
+      !w.activeStage.isEndlessDark &&
+      !w.activeStage.isEternalLight
+    ) {
+      const earlyDmgMult =
+        w.activeStage.actNumber === 1
+          ? w.activeStage.stageIndex <= 2
+            ? 0.8
+            : 0.85
+          : w.activeStage.actNumber === 2
+            ? w.activeStage.stageIndex === 1
+              ? 0.9
+              : w.activeStage.stageIndex === 2
+                ? 0.94
+                : 1
+            : 1;
+      if (earlyDmgMult < 1) {
+        effectiveRawDamage = Math.max(1, Math.round(effectiveRawDamage * earlyDmgMult));
+      }
+    }
     if (hasActiveBountyMutator(w, 'overdrive_airspace')) {
       effectiveRawDamage = Math.max(1, Math.round(effectiveRawDamage * 1.25));
     }

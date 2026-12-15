@@ -250,15 +250,14 @@ export function FinalMawModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#03060B]/88 p-0 sm:p-5 select-none"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#03060B] p-0 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="The Final Maw Descent Console"
-      onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full h-full sm:h-auto max-w-[1040px] sm:max-h-[92vh] flex flex-col rounded-none sm:rounded-2xl bg-[#070B12] border-0 sm:border-2 border-teal-400/50 shadow-[0_24px_72px_rgba(0,0,0,0.92)] overflow-hidden"
+        className="relative w-full h-full flex flex-col rounded-none bg-[#070B12] border-0 overflow-hidden"
       >
         {/* ATMOSPHERIC PAINTED ABYSSAL ALTAR BACKDROP */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -297,7 +296,7 @@ export function FinalMawModal({
                 The Final Maw
               </h2>
               <div className="text-[11px] font-mono-tabular text-teal-200/80 flex flex-wrap items-center gap-x-2">
-                <span>Endless Abyssal Trench · Area Lv 91+</span>
+                <span>Endless Abyssal Trench</span>
                 <span aria-hidden="true" className="text-teal-500/60">·</span>
                 <span>
                   Best:{' '}

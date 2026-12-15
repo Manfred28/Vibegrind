@@ -197,15 +197,14 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080E]/86 p-0 sm:p-5 select-none"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#06080E] p-0 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Winghound Settings"
-      onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full h-full sm:h-auto max-w-[880px] sm:max-h-[90vh] flex flex-col rounded-none sm:rounded-2xl bg-[#130F0C] border-0 sm:border-2 border-[#C7923E]/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden"
+        className="relative w-full h-full flex flex-col rounded-none bg-[#130F0C] border-0 overflow-hidden"
       >
         {/* Vintage painted cockpit clipboard backdrop under high-contrast scrim */}
         {!clipboardBgFailed && (

@@ -694,6 +694,7 @@ export function renderBountyCrosswind(
 
 export function renderAimReticle(
   ctx: CanvasRenderingContext2D,
+  world: EngineWorldState,
   input: InputSnapshotView,
   flags: RenderRuntimeFlags
 ): void {
@@ -706,33 +707,57 @@ export function renderAimReticle(
   ) {
     return;
   }
-  const x = input.mouseWorldX;
-  const y = input.mouseWorldY;
 
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.strokeStyle = 'rgba(212, 160, 72, 0.72)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(0, 0, 11, 0, Math.PI * 2);
-  ctx.stroke();
+  const p = world.player;
+  const distToMouse = Math.hypot(input.mouseWorldX - p.x, input.mouseWorldY - p.y);
 
-  ctx.beginPath();
-  ctx.moveTo(-16, 0);
-  ctx.lineTo(-7, 0);
-  ctx.moveTo(7, 0);
-  ctx.lineTo(16, 0);
-  ctx.moveTo(0, -16);
-  ctx.lineTo(0, -7);
-  ctx.moveTo(0, 7);
-  ctx.lineTo(0, 16);
-  ctx.stroke();
+  // Subtle nose aim pip ahead of Barnaby so peripheral vision tracks exact barrel line
+  if (distToMouse > 48) {
+    const pipDist = Math.min(46, distToMouse - 18);
+    const px = p.x + Math.cos(p.aimAngle) * pipDist;
+    const py = p.y + Math.sin(p.aimAngle) * pipDist;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(p.aimAngle);
+    ctx.strokeStyle = 'rgba(245, 197, 99, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-4, -3.5);
+    ctx.lineTo(4, 0);
+    ctx.lineTo(-4, 3.5);
+    ctx.stroke();
+    ctx.restore();
+  }
 
-  ctx.fillStyle = '#F5B041';
-  ctx.beginPath();
-  ctx.arc(0, 0, 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Sleek brass lock-bracket around the enemy directly under the mouse cursor
+  if (input.mouseHoverTargetId >= 0) {
+    const foe = world.enemies.find(
+      (e) => e.id === input.mouseHoverTargetId && e.hp > 0
+    );
+    if (foe) {
+      const r = foe.radius + 9;
+      const tick = 7;
+      ctx.save();
+      ctx.translate(foe.x, foe.y);
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+      ctx.lineWidth = 1.6;
+      ctx.lineCap = 'round';
+      for (let corner = 0; corner < 4; corner += 1) {
+        const a = corner * (Math.PI * 0.5) + Math.PI * 0.25;
+        const cx = Math.cos(a) * r;
+        const cy = Math.sin(a) * r;
+        const tx = -Math.sin(a);
+        const ty = Math.cos(a);
+        ctx.beginPath();
+        ctx.moveTo(cx - tx * tick * 0.5, cy - ty * tick * 0.5);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + tx * tick * 0.5, cy + ty * tick * 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
 }
 
 export function renderTouchSticks(

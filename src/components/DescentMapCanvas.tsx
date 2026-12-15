@@ -1,5 +1,7 @@
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Crown,
   Lock,
@@ -41,14 +43,11 @@ import {
 import {
   buildCurvedSegment,
   buildEndlessDarkLayoutForStratum,
-  DESCENT_MAP_IMAGE_URL,
   getDarkStratumVisual,
   getVisibleDarkStageCount,
   type Point,
   STRATA_LAYOUTS,
   type StratumLayout,
-  toSvgX,
-  toSvgY,
 } from './campaign/descentMapLayout';
 import { EldritchMawStratumBackdrop } from './campaign/EldritchMawMapBackdrop';
 import { ITEM_ICON_META, ItemTypeIcon } from './ItemTypeIcon';
@@ -98,7 +97,7 @@ function InlineStageStartButton({
 
   if (!unlocked) {
     return (
-      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 px-2.5 py-1 rounded-md bg-[#0B0F1A]/95 border border-[#2C364D] text-[10px] font-mono-tabular font-semibold text-[#8B98AE] flex items-center gap-1 shadow-lg shadow-black/80 whitespace-nowrap">
+      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 px-2.5 py-1 rounded-md bg-[#0B0F1A]/95 border border-[#2C364D] text-[10px] font-mono-tabular font-semibold text-[#8B98AE] flex items-center gap-1 shadow-lg shadow-black/80 whitespace-nowrap">
         <Lock className="w-2.5 h-2.5 shrink-0" />
         <span>Locked</span>
       </div>
@@ -112,8 +111,8 @@ function InlineStageStartButton({
         e.stopPropagation();
         onLaunchStage(stage);
       }}
-      className={`absolute top-full left-1/2 -translate-x-1/2 mt-1.5 z-40 min-h-[30px] px-3.5 py-1 rounded-md text-[11px] font-bold tracking-wide flex items-center justify-center gap-1.5 shadow-xl shadow-black/90 transition-all duration-150 hover:scale-[1.03] active:scale-[0.98] cursor-pointer whitespace-nowrap ${
-        bounty ? bountyBtnClass : `${ctaButtonClass} ring-1 ring-white/25`
+      className={`absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 min-h-[32px] px-3.5 py-1 rounded-md text-xs font-display font-bold flex items-center gap-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.85)] cursor-pointer whitespace-nowrap transition-transform hover:scale-105 ${
+        bounty ? bountyBtnClass : ctaButtonClass
       }`}
     >
       {bounty ? (
@@ -121,9 +120,16 @@ function InlineStageStartButton({
       ) : (
         <Play className="w-3 h-3 fill-current shrink-0" />
       )}
-      <span>{bounty ? 'Start Bounty' : 'Start'}</span>
+      <span>{bounty ? 'Start Bounty' : 'Launch'}</span>
     </button>
   );
+}
+
+function getSectionKeyForStage(stage: StageConfig): string {
+  if (stage.isEndlessDark) {
+    return `dark-${stage.darkStratum ?? 1}`;
+  }
+  return `act-${stage.actNumber}`;
 }
 
 export function DescentMapCanvas({
@@ -135,7 +141,6 @@ export function DescentMapCanvas({
   equippedWeapon,
   castPlan,
   defenseProfile,
-  showFarmingTip = false,
   devHoverInfo = false,
   showExtraDetails = false,
   focusStageRequest = null,
@@ -146,10 +151,15 @@ export function DescentMapCanvas({
   onSelectStage,
   onLaunchStage,
 }: DescentMapCanvasProps) {
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [hoveredStageId, setHoveredStageId] = useState<string | null>(null);
-  const [hoveredActNumber, setHoveredActNumber] = useState<number | null>(null);
-  const [hoveredDarkStratum, setHoveredDarkStratum] = useState<number | null>(null);
-  const [bountyJumpCursor, setBountyJumpCursor] = useState(0);
+  const [visibleSectionKey, setVisibleSectionKey] = useState<string>(() =>
+    getSectionKeyForStage(selectedStage)
+  );
+  const scrollViewportRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const didInitialScrollRef = useRef(false);
+  const lastScrolledSectionRef = useRef<string>('');
 
   const bountyByStageId = useMemo(() => {
     const map = new Map<string, BountyContract>();
@@ -159,68 +169,86 @@ export function DescentMapCanvas({
     return map;
   }, [activeBounties]);
 
-  const selectedBounty = bountyByStageId.get(selectedStage.id) ?? null;
-
-  const scrollViewportRef = useRef<HTMLDivElement | null>(null);
-  const actsTopRef = useRef<HTMLDivElement | null>(null);
-  const darkStratumRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const lastAutoScrollKeyRef = useRef<string>('');
-  const lastCenteredStageRef = useRef<string>(selectedStage.id);
-
-  const stratumActs: { layout: StratumLayout; act: ActConfig }[] = useMemo(
+  const stratumActs = useMemo(
     () =>
-      STRATA_LAYOUTS.map((layout, idx) => ({
+      STRATA_LAYOUTS.map((layout) => ({
         layout,
-        act: getActConfig(idx + 1),
+        act: getActConfig(layout.tierIndex + 1) as ActConfig,
       })),
     []
   );
 
+  // Render all unlocked acts + at most 1 locked upcoming act below for clean vertical descent
+  const visibleActEntries = useMemo(() => {
+    const maxAct = Math.min(4, Math.max(1, highestUnlockedAct) + (highestUnlockedAct < 4 ? 1 : 0));
+    return stratumActs.filter(({ act }) => act.actNumber <= maxAct);
+  }, [stratumActs, highestUnlockedAct]);
+
   const darkUnlocked = isEndlessDarkUnlocked(clearedStageIds);
-  const highestDarkStage = getHighestUnlockedDarkStage(clearedStageIds);
-  const visibleDarkCount = getVisibleDarkStageCount(highestDarkStage);
+  const highestUnlockedDark = getHighestUnlockedDarkStage(clearedStageIds);
+  const visibleDarkStageCount = darkUnlocked
+    ? getVisibleDarkStageCount(highestUnlockedDark)
+    : 0;
+  const isEndlessSelected = Boolean(selectedStage.isEndlessDark);
+
   const frontierStage = useMemo(
     () => getLatestAccessibleStage(highestUnlockedAct, clearedStageIds),
     [highestUnlockedAct, clearedStageIds]
   );
+  const frontierCleared = clearedStageIds.includes(frontierStage.id);
+  const frontierSectionKey = getSectionKeyForStage(frontierStage);
 
-  const visibleDarkStages = useMemo(() => {
-    const out: StageConfig[] = [];
-    for (let d = 1; d <= visibleDarkCount; d += 1) {
-      out.push(getEndlessDarkStageConfig(d));
-    }
-    return out;
-  }, [visibleDarkCount]);
+  const visibleDarkStrata = useMemo(() => {
+    if (!darkUnlocked || visibleDarkStageCount <= 0) return [];
+    const results: Array<{
+      meta: (typeof ENDLESS_DARK_STRATA)[number];
+      visual: ReturnType<typeof getDarkStratumVisual>;
+      stages: StageConfig[];
+      clearedCount: number;
+    }> = [];
 
-  // Group visible Endless Dark stages into illustrated Strata (up to 10 stages each, unfolding 5 at a time)
-  const visibleDarkStrataGroups = useMemo(() => {
-    if (visibleDarkStages.length === 0) return [];
-    return ENDLESS_DARK_STRATA.map((meta) => {
-      const stages = visibleDarkStages.filter(
-        (s) =>
-          (s.endlessDepth ?? 0) >= meta.depthStart &&
-          (s.endlessDepth ?? 0) <= meta.depthEnd
-      );
-      if (stages.length === 0) return null;
-      const rows: StageConfig[][] = [];
-      for (let i = 0; i < stages.length; i += 5) {
-        rows.push(stages.slice(i, i + 5));
+    for (const meta of ENDLESS_DARK_STRATA) {
+      if (meta.depthStart > visibleDarkStageCount) break;
+      const endStage = Math.min(meta.depthEnd, visibleDarkStageCount);
+      const stages: StageConfig[] = [];
+      let clearedCount = 0;
+      for (let d = meta.depthStart; d <= endStage; d++) {
+        const cfg = getEndlessDarkStageConfig(d);
+        stages.push(cfg);
+        if (clearedStageIds.includes(cfg.id)) clearedCount++;
       }
-      return {
+      results.push({
         meta,
         visual: getDarkStratumVisual(meta.stratum),
         stages,
-        rows,
-      };
-    }).filter((g): g is NonNullable<typeof g> => g !== null);
-  }, [visibleDarkStages]);
+        clearedCount,
+      });
+    }
+    return results;
+  }, [darkUnlocked, visibleDarkStageCount, clearedStageIds]);
 
-  const isEndlessSelected = Boolean(selectedStage.isEndlessDark);
-  const activeEntry =
-    stratumActs.find((entry) => entry.act.actNumber === selectedAct) ?? stratumActs[0];
-  const activeLayout = isEndlessSelected
+  // Flat ordered list of vertical sections for seamless ↑ / ↓ edge navigation
+  const orderedSections = useMemo(() => {
+    const list: Array<{ key: string; label: string; locked?: boolean }> = [];
+    for (const { layout, act } of visibleActEntries) {
+      list.push({
+        key: `act-${act.actNumber}`,
+        label: `Act ${layout.roman} · ${layout.shortBiome}`,
+        locked: act.actNumber > highestUnlockedAct,
+      });
+    }
+    for (const entry of visibleDarkStrata) {
+      list.push({
+        key: `dark-${entry.meta.stratum}`,
+        label: `Endless Dark · Stratum ${entry.meta.roman}`,
+      });
+    }
+    return list;
+  }, [visibleActEntries, highestUnlockedAct, visibleDarkStrata]);
+
+  const activeLayout: StratumLayout = isEndlessSelected
     ? buildEndlessDarkLayoutForStratum(selectedStage.darkStratum ?? 1)
-    : activeEntry.layout;
+    : STRATA_LAYOUTS[Math.max(0, Math.min(3, selectedAct - 1))];
 
   const selectedUnlocked = isStageUnlocked(
     selectedStage,
@@ -228,1088 +256,538 @@ export function DescentMapCanvas({
     clearedStageIds
   );
   const selectedCleared = clearedStageIds.includes(selectedStage.id);
+  const selectedBounty = bountyByStageId.get(selectedStage.id) ?? null;
 
-  // Mobile stage grid shows either the selected Act's 4 stages or the active 5-stage Endless Dark band
-  const mobileStages = useMemo(() => {
-    if (!isEndlessSelected || !selectedStage.endlessDepth) {
-      return activeEntry.act.stages;
+  const mobileStages: StageConfig[] = useMemo(() => {
+    if (isEndlessSelected && darkUnlocked) {
+      const activeDarkStratum = selectedStage.darkStratum ?? 1;
+      const entry =
+        visibleDarkStrata.find((e) => e.meta.stratum === activeDarkStratum) ??
+        visibleDarkStrata[0];
+      return entry ? entry.stages : [];
     }
-    const bandStart = Math.floor((selectedStage.endlessDepth - 1) / 5) * 5 + 1;
-    const bandEnd = Math.min(visibleDarkCount || ENDLESS_DARK_MAX_STAGE, bandStart + 4);
-    const list: StageConfig[] = [];
-    for (let d = bandStart; d <= bandEnd; d += 1) {
-      list.push(getEndlessDarkStageConfig(d));
-    }
-    return list;
-  }, [activeEntry.act.stages, isEndlessSelected, selectedStage.endlessDepth, visibleDarkCount]);
+    return getActConfig(selectedAct).stages;
+  }, [isEndlessSelected, darkUnlocked, selectedStage.darkStratum, visibleDarkStrata, selectedAct]);
 
-  const scrollNodeIntoCenter = useCallback(
-    (stageId: string, instant = false, onlyIfOutOfView = false) => {
-      const container = scrollViewportRef.current;
-      if (!container) return;
-      const target = container.querySelector<HTMLElement>(
-        `[data-stage-id="${stageId}"]`
-      );
-      if (!target) return;
-      const containerRect = container.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      if (onlyIfOutOfView) {
-        const margin = 28;
-        const fullyVisible =
-          targetRect.top >= containerRect.top + margin &&
-          targetRect.bottom <= containerRect.bottom - margin;
-        if (fullyVisible) return;
-      }
-      const targetCenterInContainer =
-        targetRect.top - containerRect.top + container.scrollTop + targetRect.height / 2;
-      const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-      const desiredScrollTop = Math.max(
-        0,
-        Math.min(maxScrollTop, targetCenterInContainer - container.clientHeight * 0.48)
-      );
-      const prefersReduced =
-        typeof window !== 'undefined' &&
-        window.matchMedia &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      container.scrollTo({
-        top: desiredScrollTop,
-        behavior: instant || prefersReduced ? 'auto' : 'smooth',
+  const mobileDarkTabs = useMemo(
+    () =>
+      visibleDarkStrata.map((entry) => ({
+        stratum: entry.meta.stratum,
+        roman: entry.meta.roman,
+        chipLabel: `D-${entry.meta.depthStart}–${entry.stages[entry.stages.length - 1]?.endlessDepth ?? entry.meta.depthEnd}`,
+        firstStageId: entry.stages[0]?.id ?? `dark-${entry.meta.depthStart}`,
+        medallionActiveClass: entry.visual.medallionActiveClass,
+        isActive:
+          isEndlessSelected &&
+          (selectedStage.darkStratum ?? 1) === entry.meta.stratum,
+      })),
+    [visibleDarkStrata, isEndlessSelected, selectedStage.darkStratum]
+  );
+
+  const scrollToSection = useCallback(
+    (sectionKey: string, behavior: ScrollBehavior = 'smooth') => {
+      const viewport = scrollViewportRef.current;
+      const sectionEl = sectionRefs.current[sectionKey];
+      if (!viewport || !sectionEl) return;
+      viewport.scrollTo({
+        top: sectionEl.offsetTop,
+        behavior,
       });
     },
     []
   );
 
-  const scrollToElement = useCallback((el: HTMLElement | null) => {
-    const container = scrollViewportRef.current;
-    if (!container || !el) return;
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = el.getBoundingClientRect();
-    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
-    const desiredTop = Math.max(
-      0,
-      Math.min(maxScrollTop, targetRect.top - containerRect.top + container.scrollTop - 8)
-    );
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    container.scrollTo({
-      top: desiredTop,
-      behavior: prefersReduced ? 'auto' : 'smooth',
-    });
-  }, []);
-
-  // Center the currently selected stage on mount (returning from a stage) & whenever deeper strata unlock.
-  // Uses double-rAF + short settle timer so mobile aspect-ratio & image layout finish before measuring.
+  // On mount and whenever selectedStage moves into a different section, scroll so the current section fills the screen
+  const selectedSectionKey = getSectionKeyForStage(selectedStage);
   useEffect(() => {
-    const key = `${frontierStage.id}:${visibleDarkCount}:${highestUnlockedAct}`;
-    if (lastAutoScrollKeyRef.current === key) return;
-    const isInitial = lastAutoScrollKeyRef.current === '';
-    lastAutoScrollKeyRef.current = key;
-    const targetId = isInitial ? selectedStage.id : frontierStage.id;
-    lastCenteredStageRef.current = targetId;
-    let innerRaf = 0;
-    const outerRaf = window.requestAnimationFrame(() => {
-      innerRaf = window.requestAnimationFrame(() => {
-        scrollNodeIntoCenter(targetId, isInitial);
-      });
-    });
-    const settleTimer = window.setTimeout(() => {
-      scrollNodeIntoCenter(targetId, isInitial);
-    }, 160);
-    return () => {
-      window.cancelAnimationFrame(outerRaf);
-      window.cancelAnimationFrame(innerRaf);
-      window.clearTimeout(settleTimer);
-    };
-  }, [
-    frontierStage.id,
-    highestUnlockedAct,
-    scrollNodeIntoCenter,
-    selectedStage.id,
-    visibleDarkCount,
-  ]);
-
-  // Keep selected node inside the map viewport when selection changes (e.g. via mobile grid or act controls)
-  useEffect(() => {
-    if (lastCenteredStageRef.current === selectedStage.id) return;
-    lastCenteredStageRef.current = selectedStage.id;
+    const isFirst = !didInitialScrollRef.current;
+    if (!isFirst && lastScrolledSectionRef.current === selectedSectionKey) {
+      return;
+    }
+    didInitialScrollRef.current = true;
+    lastScrolledSectionRef.current = selectedSectionKey;
     const raf = window.requestAnimationFrame(() => {
-      scrollNodeIntoCenter(selectedStage.id, false, true);
+      scrollToSection(selectedSectionKey, isFirst ? 'auto' : 'smooth');
+      setVisibleSectionKey(selectedSectionKey);
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [scrollNodeIntoCenter, selectedStage.id]);
+  }, [selectedSectionKey, scrollToSection]);
 
-  // Explicit scroll-to-center when player clicks an Active Bounty Banner item
+  // Explicit focus request (e.g. clicking an active bounty chip)
   useEffect(() => {
     if (!focusStageRequest) return;
-    lastCenteredStageRef.current = focusStageRequest.stageId;
+    const targetStage = getStageById(focusStageRequest.stageId);
+    const key = getSectionKeyForStage(targetStage);
+    lastScrolledSectionRef.current = key;
     const raf = window.requestAnimationFrame(() => {
-      scrollNodeIntoCenter(focusStageRequest.stageId, false, false);
+      scrollToSection(key, 'smooth');
+      setVisibleSectionKey(key);
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [focusStageRequest, scrollNodeIntoCenter]);
+  }, [focusStageRequest, scrollToSection]);
+
+  // Track which section is currently filling the viewport as the player scrolls up/down
+  useEffect(() => {
+    const viewport = scrollViewportRef.current;
+    if (!viewport) return;
+    const handleScroll = () => {
+      const midY = viewport.scrollTop + viewport.clientHeight * 0.45;
+      let bestKey = orderedSections[0]?.key ?? 'act-1';
+      for (const sec of orderedSections) {
+        const el = sectionRefs.current[sec.key];
+        if (!el) continue;
+        if (el.offsetTop <= midY) {
+          bestKey = sec.key;
+        }
+      }
+      setVisibleSectionKey((prev) => (prev === bestKey ? prev : bestKey));
+    };
+    viewport.addEventListener('scroll', handleScroll, { passive: true });
+    return () => viewport.removeEventListener('scroll', handleScroll);
+  }, [orderedSections]);
+
+  const handleJumpToFrontier = () => {
+    if (!frontierStage.isEndlessDark && frontierStage.actNumber !== selectedAct) {
+      onSelectAct(frontierStage.actNumber);
+    }
+    onSelectStage(frontierStage.id);
+    scrollToSection(frontierSectionKey, 'smooth');
+  };
+
+  const frontierSectionIdx = orderedSections.findIndex(
+    (s) => s.key === frontierSectionKey
+  );
+  const visibleSectionIdx = orderedSections.findIndex(
+    (s) => s.key === visibleSectionKey
+  );
+  const showFrontierJumpButton =
+    !frontierCleared &&
+    frontierSectionIdx >= 0 &&
+    visibleSectionIdx >= 0 &&
+    visibleSectionKey !== frontierSectionKey;
+
+  const markImageFailed = (key: string) => {
+    setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {/* Unified Illustrated Parchment Map + Seamless Abyssal Endless Dark Extension + Briefing Bar */}
-      <div className="relative rounded-xl border border-[#B99252]/55 bg-[#0C0F18] shadow-2xl shadow-black/75 overflow-hidden">
-        {/* Subtle inner antique-brass hairline inset */}
-        <div className="pointer-events-none absolute inset-[3px] rounded-[9px] border border-[#DFC088]/16 z-30" />
+    <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden bg-[#070B14]">
+      {/* FLOATING JUMP TO LATEST UNLOCKED STAGE (only when scrolled away from frontier section) */}
+      {showFrontierJumpButton && (
+        <button
+          type="button"
+          onClick={handleJumpToFrontier}
+          className="hidden sm:inline-flex items-center gap-1.5 absolute top-3 right-4 z-30 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#1C160A]/92 hover:bg-[#2A200E] border border-[#FDE047]/80 text-[#FEF08A] text-xs font-display font-bold shadow-[0_8px_24px_rgba(0,0,0,0.75)] cursor-pointer whitespace-nowrap transition-transform hover:scale-[1.02]"
+        >
+          <Compass className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+          <span>Latest: {frontierStage.code}</span>
+          {frontierSectionIdx > visibleSectionIdx ? (
+            <ChevronDown className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+          ) : (
+            <ChevronUp className="w-3.5 h-3.5 text-[#FDE047] shrink-0" />
+          )}
+        </button>
+      )}
 
-        {/* TOP STICKY CARTOGRAPHIC HEADER + QUICK-JUMP DEPTH BAR */}
-        <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#0C101A]/95 border-b border-[#C69E5A]/35">
-          <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-[#E7D4AF]">
-            <Compass className="w-3.5 h-3.5 text-[#D4A048] shrink-0" aria-hidden="true" />
-            <span>
-              Descent Chart
-              {darkUnlocked ? ` · Sky to Depth ${highestDarkStage}` : ' · Sky to Sanctum'}
-            </span>
-          </div>
+      {/* DESKTOP / TABLET FULL-SCREEN VERTICAL SCROLLABLE MAP SECTIONS */}
+      <div
+        ref={scrollViewportRef}
+        className="hidden sm:block flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden scroll-smooth relative"
+      >
+        {/* ACTS 1–4: EACH ACT SECTION FILLS THE FULL MAP VIEWPORT HEIGHT */}
+        {visibleActEntries.map(({ layout, act }, idx) => {
+          const sectionKey = `act-${act.actNumber}`;
+          const actUnlocked = act.actNumber <= highestUnlockedAct;
+          const clearedCount = act.stages.filter((s) =>
+            clearedStageIds.includes(s.id)
+          ).length;
+          const prevSection = idx > 0 ? orderedSections[idx - 1] : null;
+          const nextSection = orderedSections[idx + 1] ?? null;
+          const stageCoords = layout.fullScreenStages;
 
-          {/* Single-line Quick-Jump Depth Strip */}
-          <div className="flex items-center gap-1 overflow-x-auto max-w-full">
-            <button
-              type="button"
-              onClick={() => scrollToElement(actsTopRef.current)}
-              className={`hidden sm:inline-flex px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                !isEndlessSelected
-                  ? 'bg-[#D4A048] text-[#0B101B]'
-                  : 'text-[#C8BCA6] hover:text-[#F7F1E5] hover:bg-white/10'
-              }`}
+          return (
+            <section
+              key={sectionKey}
+              ref={(el) => {
+                sectionRefs.current[sectionKey] = el;
+              }}
+              aria-label={`Act ${layout.roman}: ${layout.shortBiome}`}
+              className="relative w-full h-full min-h-[480px] overflow-hidden select-none"
+              style={{ backgroundColor: layout.sectionTintHex }}
             >
-              Acts 1–4
-            </button>
+              {/* Full-Bleed Painted Biome Artwork */}
+              {!failedImages[sectionKey] ? (
+                <img
+                  src={layout.fullScreenImageUrl}
+                  alt={`${layout.shortBiome} flight sector`}
+                  referrerPolicy="no-referrer"
+                  onError={() => markImageFailed(sectionKey)}
+                  className={`pointer-events-none absolute inset-0 w-full h-full object-cover object-center transition-opacity ${
+                    actUnlocked ? 'opacity-90' : 'opacity-35 grayscale-[40%]'
+                  }`}
+                />
+              ) : (
+                <div
+                  className="pointer-events-none absolute inset-0 w-full h-full"
+                  style={{
+                    background: `radial-gradient(ellipse at 50% 45%, ${layout.strokeSoftHex}, ${layout.sectionTintHex} 72%)`,
+                  }}
+                />
+              )}
 
-            {visibleDarkStrataGroups.map(({ meta, visual, stages }) => {
-              const isActiveStratum =
-                isEndlessSelected && selectedStage.darkStratum === meta.stratum;
-              const lastAvailableDepth =
-                stages[stages.length - 1]?.endlessDepth ?? meta.depthStart;
-              const depthChipLabel =
-                lastAvailableDepth === meta.depthStart
-                  ? `D${meta.depthStart}`
-                  : `D${meta.depthStart}–${lastAvailableDepth}`;
-              return (
-                <button
-                  key={`jump-stratum-${meta.stratum}`}
-                  type="button"
-                  onClick={() =>
-                    scrollToElement(darkStratumRefs.current[meta.stratum])
-                  }
-                  className={`hidden sm:inline-flex px-2 py-1 rounded font-mono-tabular text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    isActiveStratum
-                      ? visual.medallionActiveClass
-                      : 'text-[#C8BCA6] hover:text-[#F7F1E5] hover:bg-white/10'
+              {/* Subtle Vignette & Top/Bottom Seamless Vertical Transition Fades */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 50%, rgba(7,11,20,0.10) 20%, rgba(7,11,20,0.62) 100%)',
+                }}
+              />
+              {prevSection && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#070B14]/85 to-transparent"
+                />
+              )}
+              {nextSection && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/85 to-transparent"
+                />
+              )}
+
+              {/* Subtle Section Landmark Title (Top-Left) */}
+              <div className="pointer-events-none absolute top-4 left-5 z-20 flex items-center gap-3">
+                <span
+                  className={`w-9 h-9 rounded-full border-2 flex items-center justify-center font-display text-sm font-bold shadow-lg shadow-black/60 ${
+                    actUnlocked
+                      ? layout.medallionActiveClass
+                      : 'bg-[#121622]/90 border-[#334155] text-[#64748B]'
                   }`}
                 >
-                  {depthChipLabel}
-                </button>
-              );
-            })}
-
-            {activeBounties.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const idx = bountyJumpCursor % activeBounties.length;
-                  const targetBounty = activeBounties[idx];
-                  setBountyJumpCursor((prev) => prev + 1);
-                  const stageCfg = getStageById(targetBounty.stageId);
-                  if (!stageCfg.isEndlessDark) {
-                    onSelectAct(stageCfg.actNumber);
-                  }
-                  onSelectStage(stageCfg.id);
-                  window.requestAnimationFrame(() => {
-                    scrollNodeIntoCenter(stageCfg.id);
-                  });
-                }}
-                className="ml-0.5 px-2 py-1 rounded border border-rose-500/70 bg-[#23101B] hover:bg-[#321524] font-mono-tabular text-[10px] font-semibold text-rose-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <BountySealIcon
-                  variant={activeBounties[bountyJumpCursor % activeBounties.length].variant}
-                  className="w-3.5 h-3.5 shrink-0"
-                />
-                <span>
-                  Bounty{activeBounties.length > 1 ? ` (${activeBounties.length})` : ''}
+                  {actUnlocked ? layout.roman : <Lock className="w-4 h-4" />}
                 </span>
-              </button>
-            )}
+                <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                  <div className="font-display text-lg sm:text-xl font-bold text-[#FAF4E8] leading-tight">
+                    {layout.shortBiome}
+                  </div>
+                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90">
+                    {actUnlocked ? `${clearedCount} / 4 Cleared` : 'Locked'}
+                  </div>
+                </div>
+              </div>
 
-            {(darkUnlocked || selectedStage.id !== frontierStage.id) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!frontierStage.isEndlessDark) {
-                    onSelectAct(frontierStage.actNumber);
-                  }
-                  onSelectStage(frontierStage.id);
-                  window.requestAnimationFrame(() => {
-                    scrollNodeIntoCenter(frontierStage.id);
-                  });
-                }}
-                className="ml-0.5 px-2 py-1 rounded border border-[#D4A048]/55 bg-[#1B1710] hover:bg-[#272013] font-mono-tabular text-[10px] font-semibold text-[#F5B041] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                Frontier {frontierStage.code}
-              </button>
-            )}
-
-            {finalMawUnlocked && onOpenFinalMaw && (
-              <button
-                type="button"
-                onClick={onOpenFinalMaw}
-                className="ml-0.5 px-2 py-1 rounded border border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] font-mono-tabular text-[10px] font-semibold text-teal-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <AbyssalShardIcon className="w-3 h-3 shrink-0" />
-                <span>Final Maw</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* MOBILE ACT & STAGE NAVIGATOR (< 640px — replaces cramped pin canvas for clean >= 44px touch targets) */}
-        <DescentMobileStageGrid
-          stratumActs={stratumActs}
-          selectedAct={selectedAct}
-          isEndlessSelected={isEndlessSelected}
-          darkStrataTabs={visibleDarkStrataGroups.map(({ meta, visual, stages }) => {
-            const lastAvailableDepth =
-              stages[stages.length - 1]?.endlessDepth ?? meta.depthStart;
-            const chipLabel =
-              lastAvailableDepth === meta.depthStart
-                ? `D${meta.depthStart}`
-                : `D${meta.depthStart}–${lastAvailableDepth}`;
-            return {
-              stratum: meta.stratum,
-              roman: meta.roman,
-              chipLabel,
-              firstStageId: stages[0]?.id ?? `dark-${meta.depthStart}`,
-              medallionActiveClass: visual.medallionActiveClass,
-              isActive: isEndlessSelected && selectedStage.darkStratum === meta.stratum,
-            };
-          })}
-          stages={mobileStages}
-          layout={activeLayout}
-          highestUnlockedAct={highestUnlockedAct}
-          clearedStageIds={clearedStageIds}
-          selectedStageId={selectedStage.id}
-          frontierStageId={frontierStage.id}
-          bountyByStageId={bountyByStageId}
-          onSelectAct={onSelectAct}
-          onSelectStage={onSelectStage}
-          onLaunchStage={onLaunchStage}
-        />
-
-        {/* VERTICALLY SCROLLABLE DESCENT VIEWPORT (Desktop/Tablet >= 640px: Acts 1–4 Chart -> Seamless Illustrated Endless Dark) */}
-        <div
-          ref={scrollViewportRef}
-          className="hidden sm:block relative w-full sm:min-h-[260px] sm:max-h-[min(620px,calc(100dvh-216px))] overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#070A16]"
-        >
-          {/* ================= TOP: ILLUSTRATED 4:3 CAMPAIGN CHART (ACTS 1–4) ================= */}
-          <div
-            ref={actsTopRef}
-            className="relative w-full aspect-[4/3] bg-[#14110F] overflow-hidden"
-          >
-            <img
-              src={DESCENT_MAP_IMAGE_URL}
-              alt="Vertical descent cartography chart showing Twilight Airspace, Cinder Caverns, The Molten Core, and The Ashen Sanctum"
-              referrerPolicy="no-referrer"
-              loading="eager"
-              className="absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-              draggable={false}
-              onLoad={() => {
-                scrollNodeIntoCenter(lastCenteredStageRef.current, true);
-              }}
-            />
-
-            {/* Subtle dark parchment vignette for crisp marker legibility */}
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(ellipse at 54% 48%, rgba(10, 12, 18, 0.14) 0%, rgba(10, 12, 18, 0.34) 74%, rgba(9, 10, 15, 0.56) 100%)',
-              }}
-            />
-
-            {/* Seamless abyssal seam bridging Act 4 into The Endless Dark Stratum I */}
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 z-10"
-              style={{
-                background:
-                  'linear-gradient(to bottom, rgba(7, 10, 22, 0) 0%, rgba(7, 10, 22, 0.94) 100%)',
-              }}
-            />
-
-            {/* SVG CARTOGRAPHIC ROUTES (Vertical Act Descent Spine + Local Stage Trails) */}
-            <svg
-              viewBox="0 0 1000 750"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 w-full h-full z-10"
-              aria-hidden="true"
-            >
-              <defs>
-                <marker
-                  id="descent-arrow-unlocked"
-                  viewBox="0 0 10 10"
-                  refX="6"
-                  refY="5"
-                  markerWidth="5.5"
-                  markerHeight="5.5"
-                  orient="auto"
+              {/* Scroll-Up Edge Cue to Previous Section */}
+              {prevSection && (
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(prevSection.key, 'smooth')}
+                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#E6C37A" />
-                </marker>
-                <marker
-                  id="descent-arrow-locked"
-                  viewBox="0 0 10 10"
-                  refX="6"
-                  refY="5"
-                  markerWidth="5.5"
-                  markerHeight="5.5"
-                  orient="auto"
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{prevSection.label}</span>
+                </button>
+              )}
+
+              {/* Scroll-Down Edge Cue to Next Section */}
+              {nextSection && (
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(nextSection.key, 'smooth')}
+                  className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#64748B" />
-                </marker>
-                <marker
-                  id="descent-arrow-void"
-                  viewBox="0 0 10 10"
-                  refX="6"
-                  refY="5"
-                  markerWidth="5.5"
-                  markerHeight="5.5"
-                  orient="auto"
-                >
-                  <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#A5B4FC" />
-                </marker>
-              </defs>
+                  <span>
+                    {nextSection.locked ? `${nextSection.label} (Locked)` : nextSection.label}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
 
-              {/* Vertical Descent Spine Connecting Act 1 -> Act 2 -> Act 3 -> Act 4 */}
-              {stratumActs.slice(0, 3).map((entry, idx) => {
-                const nextEntry = stratumActs[idx + 1];
-                const nextUnlocked = nextEntry.act.actNumber <= highestUnlockedAct;
-                const startX = toSvgX(entry.layout.anchor.x);
-                const startY = toSvgY(entry.layout.anchor.y) + 24;
-                const endX = toSvgX(nextEntry.layout.anchor.x);
-                const endY = toSvgY(nextEntry.layout.anchor.y) - 28;
-                const midY = (startY + endY) / 2;
-                const ctrlX = (startX + endX) / 2 + (idx % 2 === 0 ? -24 : 24);
-
-                return (
-                  <g key={`spine-${entry.act.actNumber}`}>
-                    <path
-                      d={`M ${startX} ${startY} Q ${ctrlX} ${midY} ${endX} ${endY}`}
-                      fill="none"
-                      stroke="rgba(8, 10, 16, 0.72)"
-                      strokeWidth="5.5"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${startX} ${startY} Q ${ctrlX} ${midY} ${endX} ${endY}`}
-                      fill="none"
-                      stroke={nextUnlocked ? '#E6C37A' : 'rgba(148, 163, 184, 0.45)'}
-                      strokeWidth={nextUnlocked ? '2.6' : '2'}
-                      strokeDasharray="7 6"
-                      strokeLinecap="round"
-                      markerEnd={
-                        nextUnlocked
-                          ? 'url(#descent-arrow-unlocked)'
-                          : 'url(#descent-arrow-locked)'
-                      }
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Continuation Spine from Act 4 downwards into Endless Dark Stratum I */}
-              <g>
-                <path
-                  d={`M ${toSvgX(STRATA_LAYOUTS[3].anchor.x)} ${toSvgY(STRATA_LAYOUTS[3].anchor.y) + 28} Q ${toSvgX(12.2)} 695 ${toSvgX(11.2)} 746`}
-                  fill="none"
-                  stroke="rgba(8, 10, 16, 0.8)"
-                  strokeWidth="5.5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${toSvgX(STRATA_LAYOUTS[3].anchor.x)} ${toSvgY(STRATA_LAYOUTS[3].anchor.y) + 28} Q ${toSvgX(12.2)} 695 ${toSvgX(11.2)} 746`}
-                  fill="none"
-                  stroke={darkUnlocked ? '#A5B4FC' : 'rgba(148, 163, 184, 0.35)'}
-                  strokeWidth={darkUnlocked ? '2.6' : '1.8'}
-                  strokeDasharray="6 6"
-                  strokeLinecap="round"
-                  markerEnd={
-                    darkUnlocked
-                      ? 'url(#descent-arrow-void)'
-                      : 'url(#descent-arrow-locked)'
-                  }
-                />
-              </g>
-
-              {/* Horizontal Local Stage Routes per Stratum */}
-              {stratumActs.map(({ layout, act }) => {
-                const isSelectedAct = !isEndlessSelected && act.actNumber === selectedAct;
-                const actUnlocked = act.actNumber <= highestUnlockedAct;
-                const points: Point[] = [layout.anchor, ...layout.stages];
-
-                return (
-                  <g key={`route-${act.actNumber}`}>
-                    {points.slice(0, -1).map((fromPt, segIdx) => {
-                      const toPt = points[segIdx + 1];
-                      const targetStage = act.stages[segIdx];
-                      const segUnlocked =
-                        actUnlocked &&
-                        isStageUnlocked(targetStage, highestUnlockedAct, clearedStageIds);
-                      const curveY = segIdx % 2 === 0 ? -12 : 12;
-                      const pathD = buildCurvedSegment(fromPt, toPt, curveY);
-
-                      if (!isSelectedAct) {
-                        return (
-                          <path
-                            key={`faint-${act.actNumber}-${segIdx}`}
-                            d={pathD}
-                            fill="none"
-                            stroke={
-                              actUnlocked
-                                ? layout.strokeSoftHex
-                                : 'rgba(148, 163, 184, 0.2)'
-                            }
-                            strokeWidth="1.6"
-                            strokeDasharray="4 6"
-                            strokeLinecap="round"
-                          />
-                        );
-                      }
+              {/* Locked Act Fog Plaque */}
+              {!actUnlocked ? (
+                <div className="absolute inset-0 z-10 flex items-center justify-center px-6">
+                  <div className="px-6 py-4 rounded-xl bg-[#0B101C]/85 border border-[#334155]/75 text-center shadow-2xl shadow-black/75 max-w-sm">
+                    <Lock className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
+                    <div className="font-display text-base font-bold text-[#E2E8F0]">
+                      Act {layout.roman} · {layout.shortBiome}
+                    </div>
+                    <p className="mt-1 text-xs text-[#94A3B8]">
+                      Defeat the Act {act.actNumber - 1} Boss to chart this sector.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Sweeping Flight Route SVG */}
+                  <svg
+                    viewBox="0 0 1000 600"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 w-full h-full z-10"
+                  >
+                    {stageCoords.slice(0, -1).map((fromPt, segIdx) => {
+                      const toPt = stageCoords[segIdx + 1];
+                      const prevStage = act.stages[segIdx];
+                      const nextStage = act.stages[segIdx + 1];
+                      const segCleared = clearedStageIds.includes(prevStage.id);
+                      const segUnlocked = isStageUnlocked(
+                        nextStage,
+                        highestUnlockedAct,
+                        clearedStageIds
+                      );
+                      const d = buildCurvedSegment(
+                        fromPt,
+                        toPt,
+                        segIdx % 2 === 0 ? -34 : 34,
+                        600
+                      );
 
                       return (
-                        <g key={`active-${act.actNumber}-${segIdx}`}>
+                        <g key={`route-${prevStage.id}-${nextStage.id}`}>
+                          {/* Dark contrast backing */}
                           <path
-                            d={pathD}
+                            d={d}
                             fill="none"
-                            stroke="rgba(8, 10, 16, 0.78)"
-                            strokeWidth="5"
+                            stroke="rgba(5, 8, 16, 0.72)"
+                            strokeWidth={segUnlocked ? 7 : 5}
                             strokeLinecap="round"
                           />
+                          {/* Soft glow for unlocked segments */}
+                          {segUnlocked && (
+                            <path
+                              d={d}
+                              fill="none"
+                              stroke={layout.strokeSoftHex}
+                              strokeWidth={10}
+                              strokeLinecap="round"
+                            />
+                          )}
+                          {/* Main flight route line */}
                           <path
-                            d={pathD}
+                            d={d}
                             fill="none"
                             stroke={
-                              segUnlocked
+                              segCleared
                                 ? layout.strokeHex
-                                : 'rgba(148, 163, 184, 0.42)'
+                                : segUnlocked
+                                  ? '#FDE047'
+                                  : 'rgba(148, 163, 184, 0.35)'
                             }
-                            strokeWidth={segUnlocked ? '2.5' : '1.8'}
-                            strokeDasharray={segUnlocked ? '7 5' : '4 6'}
+                            strokeWidth={segUnlocked ? 3 : 2}
+                            strokeDasharray={segCleared ? undefined : '10 8'}
                             strokeLinecap="round"
                           />
                         </g>
                       );
                     })}
-                  </g>
-                );
-              })}
-            </svg>
+                  </svg>
 
-            {/* INTERACTIVE ACT ANCHOR POINTS + CLUSTERED STAGE WAYPOINTS */}
-            {stratumActs.map(({ layout, act }) => {
-              const actUnlocked = act.actNumber <= highestUnlockedAct;
-              const isSelectedAct = !isEndlessSelected && act.actNumber === selectedAct;
-              const isActHovered = hoveredActNumber === act.actNumber;
-              const clearedCount = act.stages.filter((s) =>
-                clearedStageIds.includes(s.id)
-              ).length;
-
-              return (
-                <div key={`stratum-${act.actNumber}`}>
-                  {/* Interactive Brass Landmark Medallion + Hover Drop-Pool Popover */}
-                  <div
-                    style={{
-                      left: `${layout.anchor.x}%`,
-                      top: `${layout.anchor.y}%`,
-                    }}
-                    onMouseEnter={() => setHoveredActNumber(act.actNumber)}
-                    onMouseLeave={() =>
-                      setHoveredActNumber((cur) => (cur === act.actNumber ? null : cur))
-                    }
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                      isActHovered ? 'z-40' : 'z-20'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      disabled={!actUnlocked}
-                      onClick={() => onSelectAct(act.actNumber)}
-                      onFocus={() => setHoveredActNumber(act.actNumber)}
-                      onBlur={() =>
-                        setHoveredActNumber((cur) => (cur === act.actNumber ? null : cur))
-                      }
-                      className={`group flex flex-col items-center focus:outline-none ${
-                        actUnlocked ? 'cursor-pointer' : 'cursor-not-allowed'
-                      }`}
-                    >
-                      <div
-                        className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full border-2 flex items-center justify-center font-display text-xs sm:text-sm font-bold shadow-lg shadow-black/75 transition-transform duration-150 ${
-                          !actUnlocked
-                            ? 'bg-[#121620]/92 border-[#475569]/70 text-[#64748B]'
-                            : isSelectedAct
-                              ? `${layout.medallionActiveClass} scale-105 ring-2 ${layout.ringClass}`
-                              : 'bg-[#161923]/92 border-[#C8A15A]/80 text-[#F4EFE6] group-hover:scale-105 group-hover:border-[#F5D28A]'
-                        }`}
-                      >
-                        {!actUnlocked ? (
-                          <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        ) : (
-                          <span>{layout.roman}</span>
-                        )}
-                      </div>
-
-                      <div
-                        className={`mt-1 px-2 py-0.5 rounded-md border text-center shadow-md shadow-black/75 transition-colors whitespace-nowrap ${
-                          !actUnlocked
-                            ? 'bg-[#0C0F17]/88 border-[#2A3346]/80 text-[#7C8AA0]'
-                            : isSelectedAct
-                              ? `${layout.activeBgClass} ${layout.activeBorderClass} text-[#F7F1E5]`
-                              : 'bg-[#0E121B]/90 border-[#B89252]/45 text-[#E7DEC9] group-hover:border-[#E5C17B]'
-                        }`}
-                      >
-                        <div className="text-[10px] sm:text-[11px] font-bold leading-tight flex items-center justify-center gap-1">
-                          <span>Act {act.actNumber}</span>
-                          <span className="hidden md:inline font-mono-tabular text-[9px] opacity-75">
-                            {layout.elevationLabel}
-                          </span>
-                        </div>
-                        <div className="hidden sm:block text-[9px] font-mono-tabular leading-tight opacity-85">
-                          {actUnlocked
-                            ? `Lv ${act.minAreaLevel}–${act.maxAreaLevel} · ${clearedCount}/4`
-                            : 'Locked'}
-                        </div>
-                      </div>
-                    </button>
-
-                    {isActHovered && (
-                      <div
-                        className={`pointer-events-none hidden sm:block absolute left-full ml-3 w-[290px] rounded-lg bg-[#0A0E17]/97 border border-[#C69E5A]/60 p-3 text-xs shadow-2xl shadow-black/90 ${
-                          layout.tierIndex >= 2 ? 'bottom-0' : 'top-0'
-                        }`}
-                      >
-                        <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#222C40]">
-                          <span className={`font-display text-sm font-bold ${layout.textAccentClass}`}>
-                            {act.name}
-                          </span>
-                          <span className="font-mono-tabular text-[10px] text-[#9AA5B8] shrink-0">
-                            Lv {act.minAreaLevel}–{act.maxAreaLevel}
-                          </span>
-                        </div>
-
-                        <div className="mt-2 space-y-1.5 text-[11px] leading-snug">
-                          <div className="flex items-start gap-1.5">
-                            <ItemTypeIcon type="projectile" className="w-3.5 h-3.5 mt-0.5" />
-                            <div>
-                              <span className="text-[#9AA5B8]">Projectiles: </span>
-                              <span className="text-[#E2E8F0]">
-                                {act.unlocks.projectiles.length > 0
-                                  ? act.unlocks.projectiles.join(', ')
-                                  : 'Full catalog unlocked'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-1.5">
-                            <ItemTypeIcon type="trigger" className="w-3.5 h-3.5 mt-0.5" />
-                            <div>
-                              <span className="text-[#9AA5B8]">Triggers: </span>
-                              <span className="text-sky-300">
-                                {act.unlocks.triggers.length > 0
-                                  ? act.unlocks.triggers.join(', ')
-                                  : 'All unlocked'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-1.5">
-                            <ItemTypeIcon type="modifier" className="w-3.5 h-3.5 mt-0.5" />
-                            <div>
-                              <span className="text-[#9AA5B8]">Modifiers: </span>
-                              <span className="text-emerald-300">
-                                {act.unlocks.modifiers.length > 0
-                                  ? act.unlocks.modifiers.join(', ')
-                                  : 'All unlocked'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-1.5">
-                            <ItemTypeIcon type="multicast" className="w-3.5 h-3.5 mt-0.5" />
-                            <div>
-                              <span className="text-[#9AA5B8]">Multicast: </span>
-                              <span className="text-amber-300">
-                                {act.unlocks.multicasts.length > 0
-                                  ? act.unlocks.multicasts.join(', ')
-                                  : 'Unlocks Act 2'}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="pt-1 border-t border-[#1D2536] text-[10px]">
-                            <span className="text-[#9AA5B8]">Wave Events: </span>
-                            <span className={act.actNumber <= 1 ? 'text-[#9AA5B8]' : 'text-amber-300'}>
-                              {act.actNumber <= 1
-                                ? 'None in Act 1'
-                                : act.unlocks.waveEvents.length > 0
-                                  ? `+${act.unlocks.waveEvents.join(', ')}`
-                                  : 'Gilded Baron'}
-                            </span>
-                          </div>
-                        </div>
-
-                        {devHoverInfo && (
-                          <div className="mt-2 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
-                            <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
-                              Dev Inspector
-                            </div>
-                            <div>
-                              Biome: {act.biomeId} · Steps: Lv{' '}
-                              {act.stages.map((s) => s.areaLevel).join('/')}
-                            </div>
-                            <div>
-                              Boss Chase: +{act.stages[3].finaleChaseBonusMin}–
-                              {act.stages[3].finaleChaseBonusMax} iLvl (iLvl{' '}
-                              {act.stages[3].areaLevel + act.stages[3].finaleChaseBonusMin}–
-                              {act.stages[3].areaLevel + act.stages[3].finaleChaseBonusMax})
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* STAGE WAYPOINTS CLOSE TO THIS ACT'S POINT */}
+                  {/* 4 Spacious Stage Nodes */}
                   {act.stages.map((stage, stageIdx) => {
-                    const pt = layout.stages[stageIdx];
-                    const stageUnlocked =
-                      actUnlocked &&
-                      isStageUnlocked(stage, highestUnlockedAct, clearedStageIds);
-                    const stageCleared = clearedStageIds.includes(stage.id);
-                    const isSelectedStage =
-                      isSelectedAct && stage.id === selectedStage.id;
-                    const highlightFarmingNode =
-                      showFarmingTip && stage.id === 'act1-2';
+                    const pos = stageCoords[stageIdx];
+                    const unlocked = isStageUnlocked(
+                      stage,
+                      highestUnlockedAct,
+                      clearedStageIds
+                    );
+                    const cleared = clearedStageIds.includes(stage.id);
+                    const isSelected = stage.id === selectedStage.id;
+                    const isFrontier = stage.id === frontierStage.id && !cleared;
+                    const bounty = bountyByStageId.get(stage.id) ?? null;
                     const isHovered = hoveredStageId === stage.id;
-                    const devLines = devHoverInfo ? formatDevStageHoverLines(stage) : [];
-                    const stageBounty = bountyByStageId.get(stage.id) ?? null;
-
-                    if (!isSelectedAct) {
-                      return (
-                        <div
-                          key={stage.id}
-                          style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
-                          className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                            isHovered ? 'z-40' : stageBounty ? 'z-25' : 'z-20'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            data-stage-id={stage.id}
-                            disabled={!actUnlocked}
-                            onClick={() => {
-                              if (!actUnlocked) return;
-                              onSelectAct(act.actNumber);
-                              onSelectStage(stage.id);
-                            }}
-                            onDoubleClick={() => {
-                              if (!stageUnlocked) return;
-                              onSelectAct(act.actNumber);
-                              onSelectStage(stage.id);
-                              onLaunchStage(stage);
-                            }}
-                            onMouseEnter={() => setHoveredStageId(stage.id)}
-                            onMouseLeave={() =>
-                              setHoveredStageId((cur) => (cur === stage.id ? null : cur))
-                            }
-                            className={`group rounded-md border px-1.5 py-0.5 flex items-center gap-1 shadow-md shadow-black/65 transition-all ${
-                              !actUnlocked
-                                ? 'bg-[#0C1018]/72 border-[#273145]/60 text-[#64748B] cursor-not-allowed'
-                                : stageBounty
-                                  ? stageBounty.variant === 'double_boss'
-                                    ? 'bg-[#21112E]/95 border-purple-400 text-purple-100 ring-1 ring-purple-400/60 shadow-[0_0_12px_rgba(192,132,252,0.45)] cursor-pointer'
-                                    : 'bg-[#26101B]/95 border-rose-500 text-rose-100 ring-1 ring-rose-500/60 shadow-[0_0_12px_rgba(225,29,72,0.45)] cursor-pointer'
-                                  : 'bg-[#0E131D]/84 hover:bg-[#161D2C]/96 border-[#B0894D]/35 hover:border-[#E5C17B] text-[#D8CFC0] hover:text-[#F7F1E5] cursor-pointer'
-                            }`}
-                          >
-                            {stageBounty && (
-                              <BountySealIcon
-                                variant={stageBounty.variant}
-                                className="w-3.5 h-3.5 shrink-0"
-                              />
-                            )}
-                            <span className="font-mono-tabular text-[10px] font-semibold leading-none">
-                              {stage.code}
-                            </span>
-                            {stageBounty ? null : stageCleared ? (
-                              <CheckCircle2 className="w-2.5 h-2.5 text-emerald-300 shrink-0" />
-                            ) : stage.isBossStage ? (
-                              <Crown className="w-2.5 h-2.5 text-rose-300/80 shrink-0" />
-                            ) : !stageUnlocked ? (
-                              <Lock className="w-2.5 h-2.5 text-[#64748B] shrink-0" />
-                            ) : null}
-                            {!stageBounty && (
-                              <span
-                                className={`hidden md:inline-flex items-center text-[10px] leading-none ${
-                                  actUnlocked
-                                    ? ITEM_ICON_META[stage.dropBias].colorClass
-                                    : 'opacity-45'
-                                }`}
-                              >
-                                <span className="font-mono-tabular font-bold mr-0.5">+</span>
-                                <ItemTypeIcon
-                                  type={stage.dropBias}
-                                  className="w-2.5 h-2.5"
-                                  inheritColor={!actUnlocked}
-                                />
-                              </span>
-                            )}
-                          </button>
-
-                          {isHovered && (
-                            <div
-                              className={`pointer-events-none hidden sm:block absolute w-[225px] rounded-lg bg-[#090D16]/96 border px-2.5 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/85 leading-snug ${
-                                stageBounty ? 'border-rose-500/70' : 'border-[#C69E5A]/55'
-                              } ${
-                                layout.tierIndex === 0 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                              } ${
-                                stageIdx === 3
-                                  ? 'right-0'
-                                  : stageIdx === 0
-                                    ? 'left-0'
-                                    : 'left-1/2 -translate-x-1/2'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2 font-semibold text-[#F7F1E5] mb-1">
-                                <span>
-                                  {stage.code} · {stage.name}
-                                </span>
-                                <span className="font-mono-tabular text-[10px] text-[#9AA5B8]">
-                                  Lv {stage.areaLevel}
-                                </span>
-                              </div>
-                              {stageBounty ? (
-                                <div className="space-y-1 text-[11px]">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <BountySealIcon
-                                      variant={stageBounty.variant}
-                                      className="w-3.5 h-3.5 shrink-0"
-                                    />
-                                    <span
-                                      className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
-                                      style={{
-                                        color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
-                                      }}
-                                    >
-                                      BOUNTY
-                                    </span>
-                                    {stageBounty.variant === 'double_boss' && (
-                                      <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
-                                        2× BOSS
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div className="leading-snug">
-                                    <span
-                                      className="font-semibold"
-                                      style={{
-                                        color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
-                                      }}
-                                    >
-                                      {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
-                                    </span>
-                                    <div className="text-[10px] text-[#CBD5E1]">
-                                      {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
-                                    </div>
-                                  </div>
-                                  <div className="text-[10px] text-rose-200/85">
-                                    Locked Loadout · Escrow Loot · One Attempt
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-center gap-1.5 text-[11px]">
-                                  <ItemTypeIcon
-                                    type={stage.dropBias}
-                                    className="w-3.5 h-3.5"
-                                  />
-                                  <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                    {stage.dropBiasDetail}
-                                  </span>
-                                </div>
-                              )}
-                              {devHoverInfo && (
-                                <div className="mt-1.5 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
-                                  <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
-                                    Dev Inspector
-                                  </div>
-                                  {stageBounty && (
-                                    <div>
-                                      Source: {stageBounty.source}
-                                      {stageBounty.companionBossKind
-                                        ? ` · +${stageBounty.companionBossKind}`
-                                        : ''}
-                                    </div>
-                                  )}
-                                  {devLines.map((line) => (
-                                    <div key={line}>{line}</div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    // Tooltip placement: never obstruct the Start button below a selected stage
-                    const tooltipPosClass =
-                      layout.tierIndex === 0
-                        ? isSelectedStage
-                          ? stageIdx >= 2
-                            ? 'right-full mr-2 top-0'
-                            : 'left-full ml-2 top-0'
-                          : `top-full mt-1.5 ${
-                              stageIdx === 3
-                                ? 'right-0'
-                                : stageIdx === 0
-                                  ? 'left-0'
-                                  : 'left-1/2 -translate-x-1/2'
-                            }`
-                        : `bottom-full mb-1.5 ${
-                            stageIdx === 3
-                              ? 'right-0'
-                              : stageIdx === 0
-                                ? 'left-0'
-                                : 'left-1/2 -translate-x-1/2'
-                          }`;
+                    const isRightEdge = stageIdx === act.stages.length - 1;
+                    const isLeftEdge = stageIdx === 0;
 
                     return (
                       <div
                         key={stage.id}
-                        style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                        style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
                         className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                          isHovered ? 'z-50' : isSelectedStage ? 'z-30' : 'z-20'
+                          isHovered ? 'z-40' : isSelected ? 'z-30' : isFrontier ? 'z-25' : 'z-20'
                         }`}
                       >
+                        {/* Subtle NEXT Tag Above Latest Unlocked Stage */}
+                        {isFrontier && (
+                          <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#221A0C]/95 border border-[#E5B85C]/75 text-[#FDE68A] font-display text-[10px] font-bold uppercase tracking-wider shadow-md whitespace-nowrap">
+                            <Sparkles className="w-2.5 h-2.5 shrink-0 text-[#E5B85C]" />
+                            <span>Next Stage</span>
+                          </div>
+                        )}
+
+                        {/* Bounty Floating Tag */}
+                        {bounty && !isFrontier && (
+                          <div
+                            className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#1D0C18]/95 border border-rose-400/75 text-[10px] font-mono-tabular font-bold uppercase shadow-lg whitespace-nowrap"
+                            style={{
+                              color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
+                            }}
+                          >
+                            <BountySealIcon variant={bounty.variant} className="w-3 h-3 shrink-0" />
+                            <span>
+                              {bounty.variant === 'standard'
+                                ? 'Bounty'
+                                : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
+                            </span>
+                          </div>
+                        )}
+
                         <button
                           type="button"
                           data-stage-id={stage.id}
-                          onClick={() => onSelectStage(stage.id)}
-                          onDoubleClick={() => {
-                            if (stageUnlocked) onLaunchStage(stage);
-                          }}
+                          aria-pressed={isSelected}
+                          aria-label={`${stage.code} ${stage.name}${isFrontier ? ' (Latest Unlocked)' : ''}${cleared ? ' (Cleared)' : unlocked ? '' : ' (Locked)'}`}
                           onMouseEnter={() => setHoveredStageId(stage.id)}
                           onMouseLeave={() =>
-                            setHoveredStageId((cur) => (cur === stage.id ? null : cur))
+                            setHoveredStageId((prev) => (prev === stage.id ? null : prev))
                           }
-                          className={`text-left rounded-lg border transition-all duration-150 cursor-pointer shadow-lg shadow-black/75 backdrop-blur-[2px] px-2 py-1 sm:px-2 sm:py-1.5 sm:w-[148px] md:w-[162px] ${
-                            stageBounty
-                              ? stageBounty.variant === 'double_boss'
-                                ? `bg-[#1F102B]/96 border-purple-400 ${
-                                    isSelectedStage
-                                      ? 'ring-2 ring-purple-300/75 scale-[1.03]'
-                                      : 'ring-1 ring-purple-400/50 hover:border-purple-300'
-                                  } shadow-[0_0_16px_rgba(192,132,252,0.35)]`
-                                : `bg-[#230F1A]/96 border-rose-500 ${
-                                    isSelectedStage
-                                      ? 'ring-2 ring-rose-400/75 scale-[1.03]'
-                                      : 'ring-1 ring-rose-500/50 hover:border-rose-400'
-                                  } shadow-[0_0_16px_rgba(225,29,72,0.38)]`
-                              : highlightFarmingNode
-                                ? 'bg-[#0C1D2E]/96 border-sky-400 ring-2 ring-sky-400/55'
-                                : isSelectedStage
-                                  ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} scale-[1.03]`
-                                  : stageUnlocked
-                                    ? 'bg-[#0E131D]/92 border-[#C29A56]/55 hover:border-[#F0CE86] hover:bg-[#151C2B]/96'
-                                    : 'bg-[#0C1018]/86 border-[#2A3448] opacity-75 hover:opacity-95'
+                          onFocus={() => setHoveredStageId(stage.id)}
+                          onBlur={() =>
+                            setHoveredStageId((prev) => (prev === stage.id ? null : prev))
+                          }
+                          onClick={() => {
+                            if (act.actNumber !== selectedAct) {
+                              onSelectAct(act.actNumber);
+                            }
+                            onSelectStage(stage.id);
+                          }}
+                          onDoubleClick={() => {
+                            if (unlocked) onLaunchStage(stage);
+                          }}
+                          className={`group relative min-w-[136px] max-w-[172px] px-3.5 py-2.5 rounded-xl border-2 text-left transition-all cursor-pointer backdrop-blur-xs ${
+                            bounty
+                              ? isSelected
+                                ? 'bg-[#26101E]/95 border-rose-300 ring-2 ring-rose-400/65 shadow-[0_0_24px_rgba(244,63,94,0.45)]'
+                                : 'bg-[#1B0D18]/92 border-rose-500/80 hover:border-rose-300 shadow-[0_6px_20px_rgba(0,0,0,0.75)]'
+                              : isFrontier
+                                ? isSelected
+                                  ? 'bg-[#20180B]/95 border-[#F5C563] ring-1 ring-[#E5B85C]/65 shadow-[0_6px_18px_rgba(229,184,92,0.22)] scale-[1.03]'
+                                  : 'bg-[#19140B]/94 border-[#E5B85C]/85 hover:border-[#F5C563] shadow-[0_4px_14px_rgba(229,184,92,0.16)] hover:scale-[1.02]'
+                                : isSelected
+                                  ? `${layout.activeBgClass} ${layout.activeBorderClass} ring-2 ${layout.ringClass} shadow-[0_8px_24px_rgba(0,0,0,0.85)] scale-[1.03]`
+                                  : cleared
+                                    ? 'bg-[#0E181A]/90 border-emerald-500/55 hover:border-emerald-300/85 shadow-[0_6px_18px_rgba(0,0,0,0.7)]'
+                                    : unlocked
+                                      ? 'bg-[#101624]/92 border-[#8A6A38]/70 hover:border-[#F5C563] shadow-[0_6px_18px_rgba(0,0,0,0.75)]'
+                                      : 'bg-[#0B0F19]/82 border-[#253047]/70 opacity-60 hover:opacity-80 shadow-md'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="flex items-center gap-1 min-w-0">
-                              <span
-                                className={`font-mono-tabular text-[10px] sm:text-[11px] font-bold leading-none ${
-                                  stageBounty
-                                    ? 'text-[#FFFBEB]'
-                                    : isSelectedStage
-                                      ? layout.textAccentClass
-                                      : 'text-[#C8BCA6]'
-                                }`}
-                              >
-                                {stage.code}
-                              </span>
-                              {stageBounty ? (
-                                <BountySealIcon
-                                  variant={stageBounty.variant}
-                                  className="w-3.5 h-3.5 shrink-0"
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`font-mono-tabular text-xs font-bold ${
+                                isFrontier
+                                  ? 'text-[#FEF08A]'
+                                  : bounty
+                                    ? 'text-rose-200'
+                                    : cleared
+                                      ? 'text-emerald-300'
+                                      : unlocked
+                                        ? layout.textAccentClass
+                                        : 'text-[#64748B]'
+                              }`}
+                            >
+                              {stage.code}
+                            </span>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {stage.isBossStage && (
+                                <Crown
+                                  className={`w-3.5 h-3.5 ${
+                                    unlocked ? 'text-[#F5C563]' : 'text-[#64748B]'
+                                  }`}
+                                  aria-label="Boss Stage"
                                 />
-                              ) : stageCleared ? (
+                              )}
+                              {cleared ? (
                                 <CheckCircle2
-                                  className="w-3 h-3 text-emerald-300 shrink-0"
+                                  className="w-3.5 h-3.5 text-emerald-400"
                                   aria-label="Cleared"
                                 />
-                              ) : stageUnlocked ? (
-                                stage.isBossStage ? (
-                                  <Crown
-                                    className="w-3 h-3 text-rose-300 shrink-0"
-                                    aria-label="Boss stage"
-                                  />
-                                ) : (
-                                  <Play
-                                    className={`w-2.5 h-2.5 fill-current shrink-0 ${layout.textAccentClass}`}
-                                    aria-label="Ready"
-                                  />
-                                )
+                              ) : !unlocked ? (
+                                <Lock className="w-3.5 h-3.5 text-[#64748B]" aria-label="Locked" />
                               ) : (
-                                <Lock
-                                  className="w-2.5 h-2.5 text-[#64748B] shrink-0"
-                                  aria-label="Locked"
+                                <ItemTypeIcon
+                                  type={stage.dropBias}
+                                  className="w-3.5 h-3.5"
                                 />
                               )}
                             </div>
-
-                            {stageBounty ? (
-                              <span
-                                className="font-mono-tabular text-[9px] font-bold uppercase tracking-wide leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
-                                style={{
-                                  color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
-                                }}
-                              >
-                                {BOUNTY_VARIANT_LABELS[stageBounty.variant].badge}
-                              </span>
-                            ) : (
-                              <span
-                                className={`inline-flex items-center gap-0.5 font-mono-tabular text-[10px] font-bold leading-none px-1 py-0.5 rounded bg-[#070A10]/75 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                              >
-                                <span>+</span>
-                                <ItemTypeIcon
-                                  type={stage.dropBias}
-                                  className="w-3 h-3"
-                                />
-                              </span>
-                            )}
                           </div>
 
                           <div
-                            title={stage.name}
-                            className="hidden sm:block mt-1 font-display text-[11px] md:text-[11.5px] font-bold text-[#F7F1E5] leading-tight whitespace-normal"
+                            className={`mt-0.5 font-display text-sm font-bold leading-snug truncate ${
+                              unlocked ? 'text-[#FAF4E8]' : 'text-[#94A3B8]'
+                            }`}
                           >
                             {stage.name}
                           </div>
-
-                          <div className="hidden md:flex items-center justify-between gap-1 mt-0.5 text-[10px] leading-tight">
-                            {stageBounty ? (
-                              <span
-                                className="truncate font-semibold"
-                                style={{
-                                  color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
-                                }}
-                              >
-                                {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
-                              </span>
-                            ) : (
-                              <>
-                                <span
-                                  className={`truncate font-medium ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                                >
-                                  {stage.dropBiasLabel}
-                                </span>
-                                <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
-                                  Lv{stage.areaLevel}
-                                </span>
-                              </>
-                            )}
-                          </div>
                         </button>
 
-                        {/* Inline Start Button directly below the selected stage */}
-                        {isSelectedStage && (
+                        {/* Inline Launch CTA directly below selected node */}
+                        {isSelected && (
                           <InlineStageStartButton
                             stage={stage}
-                            unlocked={stageUnlocked}
-                            bounty={stageBounty}
+                            unlocked={unlocked}
+                            bounty={bounty}
                             ctaButtonClass={layout.ctaButtonClass}
                             onLaunchStage={onLaunchStage}
                           />
                         )}
 
+                        {/* Clean Hover Tooltip (No Area Level unless Dev Mode) */}
                         {isHovered && (
                           <div
-                            className={`pointer-events-none hidden sm:block absolute w-[240px] rounded-lg bg-[#090D16]/97 border px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug z-50 ${
-                              stageBounty ? 'border-rose-500/75' : 'border-[#C69E5A]/60'
-                            } ${tooltipPosClass}`}
+                            className={`pointer-events-none absolute z-50 w-56 rounded-lg bg-[#0A0E18]/96 border border-[#8A6A38]/60 px-3 py-2 shadow-2xl shadow-black/90 text-xs ${
+                              pos.y > 54
+                                ? 'bottom-full mb-3'
+                                : isSelected
+                                  ? 'bottom-full mb-3'
+                                  : 'top-full mt-2.5'
+                            } ${
+                              isRightEdge
+                                ? 'right-0'
+                                : isLeftEdge
+                                  ? 'left-0'
+                                  : 'left-1/2 -translate-x-1/2'
+                            }`}
                           >
-                            <div className="flex items-center justify-between gap-2 font-semibold text-[#F7F1E5] mb-1">
-                              <span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-display font-bold text-[#FAF4E8] truncate">
                                 {stage.code} · {stage.name}
                               </span>
-                              {!stageBounty && (
-                                <span className="font-mono-tabular text-[10px] text-[#9AA5B8]">
-                                  Lv {stage.areaLevel}
+                              {stage.isBossStage && (
+                                <span className="font-mono-tabular text-[10px] font-bold uppercase text-[#F5C563] shrink-0">
+                                  Boss
                                 </span>
                               )}
                             </div>
-                            {stageBounty ? (
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <BountySealIcon
-                                    variant={stageBounty.variant}
-                                    className="w-3.5 h-3.5 shrink-0"
-                                  />
-                                  <span
-                                    className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
-                                    style={{
-                                      color: BOUNTY_VARIANT_LABELS[stageBounty.variant].accentHex,
-                                    }}
-                                  >
-                                    BOUNTY
-                                  </span>
-                                  {stageBounty.variant === 'double_boss' && (
-                                    <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
-                                      2× BOSS
-                                    </span>
-                                  )}
+                            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#CBD5E1]">
+                              <ItemTypeIcon type={stage.dropBias} className="w-3 h-3 shrink-0" />
+                              <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                                {stage.dropBiasLabel}
+                              </span>
+                              {cleared && (
+                                <span className="text-emerald-300 font-semibold">· Cleared</span>
+                              )}
+                            </div>
+                            {bounty && (
+                              <div className="mt-1.5 pt-1.5 border-t border-rose-500/35 text-[11px]">
+                                <div
+                                  className="font-semibold"
+                                  style={{
+                                    color: BOUNTY_MUTATORS[bounty.mutatorId].accentHex,
+                                  }}
+                                >
+                                  {BOUNTY_MUTATORS[bounty.mutatorId].name}
                                 </div>
-                                <div className="leading-snug">
-                                  <span
-                                    className="font-semibold"
-                                    style={{
-                                      color: BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
-                                    }}
-                                  >
-                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
-                                  </span>
-                                  <div className="text-[10px] text-[#CBD5E1]">
-                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
-                                  </div>
+                                <div className="text-[#CBD5E1]">
+                                  {BOUNTY_MUTATORS[bounty.mutatorId].shortRule}
                                 </div>
-                                <div className="text-[10px] text-rose-200/85">
-                                  Locked Loadout · Escrow Loot · One Attempt
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-1.5 text-[11px]">
-                                <ItemTypeIcon
-                                  type={stage.dropBias}
-                                  className="w-3.5 h-3.5"
-                                />
-                                <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                  {stage.dropBiasDetail}
-                                </span>
                               </div>
                             )}
-
                             {devHoverInfo && (
-                              <div className="mt-2 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
-                                <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
-                                  Dev Inspector
-                                </div>
-                                {stageBounty && (
-                                  <div>
-                                    Source: {stageBounty.source}
-                                    {stageBounty.companionBossKind
-                                      ? ` · +${stageBounty.companionBossKind}`
-                                      : ''}
-                                  </div>
-                                )}
-                                {devLines.map((line) => (
+                              <div className="mt-1.5 pt-1.5 border-t border-sky-400/30 font-mono-tabular text-[10px] text-sky-300 space-y-0.5">
+                                {formatDevStageHoverLines(stage).map((line) => (
                                   <div key={line}>{line}</div>
                                 ))}
                               </div>
@@ -1319,791 +797,383 @@ export function DescentMapCanvas({
                       </div>
                     );
                   })}
-                </div>
-              );
-            })}
-          </div>
+                </>
+              )}
+            </section>
+          );
+        })}
 
-          {/* ================= SEAMLESS ILLUSTRATED ABYSSAL EXTENSION: THE ENDLESS DARK ================= */}
-          {!darkUnlocked ? (
-            /* Sealed Minimalist Obsidian Rift directly beneath Act 4 before 4-4 is cleared */
-            <div className="relative bg-[#05060C] overflow-hidden">
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'radial-gradient(ellipse at 50% 110%, rgba(148, 163, 214, 0.08) 0%, rgba(5, 6, 12, 0.92) 64%, #04050A 100%)',
-                }}
+        {/* ENDLESS DARK STRATA: EACH UNLOCKED STRATUM FILLS THE FULL MAP VIEWPORT HEIGHT */}
+        {visibleDarkStrata.map((entry, darkIdx) => {
+          const sectionKey = `dark-${entry.meta.stratum}`;
+          const secGlobalIdx = visibleActEntries.length + darkIdx;
+          const prevSection = secGlobalIdx > 0 ? orderedSections[secGlobalIdx - 1] : null;
+          const nextSection = orderedSections[secGlobalIdx + 1] ?? null;
+          const hasSecondRow = entry.stages.length > 5;
+          const row1Stages = entry.stages.slice(0, 5);
+          const row2Stages = entry.stages.slice(5, 10);
+
+          const stagePositions: Array<{ stage: StageConfig; pt: Point }> = [];
+          const row1BaseY = hasSecondRow ? 34 : 50;
+          const row2BaseY = 68;
+          const colsX = [14, 32, 50, 68, 86];
+
+          row1Stages.forEach((stage, colIdx) => {
+            stagePositions.push({
+              stage,
+              pt: {
+                x: colsX[colIdx] ?? 50,
+                y: row1BaseY + (entry.visual.row1YOffset[colIdx] ?? 0),
+              },
+            });
+          });
+          row2Stages.forEach((stage, colIdx) => {
+            // Serpentine right-to-left flow on row 2 for clean path readability
+            const revCol = 4 - colIdx;
+            stagePositions.push({
+              stage,
+              pt: {
+                x: colsX[revCol] ?? 50,
+                y: row2BaseY + (entry.visual.row2YOffset[revCol] ?? 0),
+              },
+            });
+          });
+
+          return (
+            <section
+              key={sectionKey}
+              ref={(el) => {
+                sectionRefs.current[sectionKey] = el;
+              }}
+              aria-label={`The Endless Dark Stratum ${entry.meta.roman}`}
+              className="relative w-full h-full min-h-[520px] overflow-hidden select-none"
+              style={{ backgroundColor: entry.visual.seamBgHex }}
+            >
+              <EldritchMawStratumBackdrop
+                stratum={entry.meta.stratum}
+                hasRow2={hasSecondRow}
               />
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#574147]/55 to-transparent" />
 
-              <div className="relative z-10 px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full border border-[#475569]/70 bg-[#101423]/92 flex items-center justify-center text-[#94A3B8] shrink-0">
-                    <Lock className="w-4 h-4" />
+              {/* Subtle Top/Bottom Vertical Transitions */}
+              {prevSection && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#070B14]/80 to-transparent"
+                />
+              )}
+              {nextSection && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#070B14]/80 to-transparent"
+                />
+              )}
+
+              {/* Stratum Landmark Title (Top-Left) */}
+              <div className="pointer-events-none absolute top-4 left-5 z-20 flex items-center gap-3">
+                <span
+                  className={`w-9 h-9 rounded-full border-2 flex items-center justify-center font-display text-sm font-bold shadow-lg shadow-black/70 ${entry.visual.medallionActiveClass}`}
+                >
+                  {entry.meta.roman}
+                </span>
+                <div className="drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+                  <div className="font-display text-lg sm:text-xl font-bold text-[#FAF4E8] leading-tight">
+                    Endless Dark · Stratum {entry.meta.roman}
                   </div>
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <h3 className="font-display text-sm sm:text-base font-bold text-[#E7DEC9]">
-                        The Endless Dark
-                      </h3>
-                      <span className="font-mono-tabular text-[10px] text-[#94A3B8]">
-                        -4,500m to -12,000m · Sealed Rift
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#9AA5B8] mt-0.5">
-                      Clear <strong className="text-rose-300">Stage 4-4 Throne of Purr-dition</strong> to breach the abyssal floor and chart Depths 1–50.
-                    </p>
+                  <div className="font-mono-tabular text-[11px] font-semibold text-[#CBD5E1]/90">
+                    {entry.clearedCount} / 10 Cleared
                   </div>
                 </div>
-                <span className="hidden sm:inline-flex items-center gap-1.5 font-mono-tabular text-[10px] uppercase tracking-wider text-[#9AA5B8]">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-300/70" />
-                  <span>Unfolds Progressively</span>
-                </span>
               </div>
-            </div>
-          ) : (
-            /* Progressively Unfolding Illustrated Abyssal Cross-Section Strata (Strata I–V) */
-            <div className="relative flex flex-col">
-              {visibleDarkStrataGroups.map(({ meta, visual, stages, rows }, groupIdx) => {
-                const hasRow2 = rows.length > 1;
-                const isLastVisibleStratum = groupIdx === visibleDarkStrataGroups.length - 1;
-                const hasStratumBelow = !isLastVisibleStratum;
-                const svgHeight = hasRow2 ? 440 : 265;
-                const row1BaseY = hasRow2 ? 25 : 41;
-                const row2BaseY = 67;
-                const anchorPt: Point = {
-                  x: visual.anchorX,
-                  y: hasRow2 ? 27 : 41,
-                };
-                const row2AnchorPt: Point = {
-                  x: visual.anchorX,
-                  y: row2BaseY,
-                };
 
-                const isSelectedStratum =
-                  isEndlessSelected && selectedStage.darkStratum === meta.stratum;
-                const isMedallionHovered = hoveredDarkStratum === meta.stratum;
-                const clearedInStratum = stages.filter((s) =>
-                  clearedStageIds.includes(s.id)
-                ).length;
+              {/* Scroll-Up Edge Cue */}
+              {prevSection && (
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(prevSection.key, 'smooth')}
+                  className="absolute top-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  <span>{prevSection.label}</span>
+                </button>
+              )}
 
-                const row1Points: Point[] = rows[0].map((_, idx) => ({
-                  x: visual.rowX[idx],
-                  y: row1BaseY + visual.row1YOffset[idx],
-                }));
-                const row2Points: Point[] = hasRow2
-                  ? rows[1].map((_, idx) => ({
-                      x: visual.rowX[idx],
-                      y: row2BaseY + visual.row2YOffset[idx],
-                    }))
-                  : [];
+              {/* Scroll-Down Edge Cue */}
+              {nextSection && (
+                <button
+                  type="button"
+                  onClick={() => scrollToSection(nextSection.key, 'smooth')}
+                  className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[34px] px-3.5 py-1 rounded-lg bg-[#0A0F1B]/78 hover:bg-[#131C30]/92 border border-white/15 hover:border-white/30 text-[11px] font-display font-semibold text-[#E2E8F0] hover:text-white inline-flex items-center gap-1.5 backdrop-blur-xs cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <span>{nextSection.label}</span>
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
 
-                const nextGroupVisual = hasStratumBelow
-                  ? visibleDarkStrataGroups[groupIdx + 1].visual
-                  : null;
+              {/* Serpentine Path SVG */}
+              <svg
+                viewBox="0 0 1000 600"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full z-10"
+              >
+                {stagePositions.slice(0, -1).map((fromItem, segIdx) => {
+                  const toItem = stagePositions[segIdx + 1];
+                  const segCleared = clearedStageIds.includes(fromItem.stage.id);
+                  const d = buildCurvedSegment(
+                    fromItem.pt,
+                    toItem.pt,
+                    segIdx === 4 ? 0 : segIdx % 2 === 0 ? -24 : 24,
+                    600
+                  );
+                  return (
+                    <g key={`dark-route-${fromItem.stage.id}-${toItem.stage.id}`}>
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="rgba(4, 6, 14, 0.72)"
+                        strokeWidth={6}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={segCleared ? entry.visual.strokeHex : '#FDE047'}
+                        strokeWidth={2.5}
+                        strokeDasharray={segCleared ? undefined : '8 7'}
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Endless Dark Depth Nodes */}
+              {stagePositions.map(({ stage, pt }) => {
+                const unlocked = isStageUnlocked(
+                  stage,
+                  highestUnlockedAct,
+                  clearedStageIds
+                );
+                const cleared = clearedStageIds.includes(stage.id);
+                const isSelected = stage.id === selectedStage.id;
+                const isFrontier = stage.id === frontierStage.id && !cleared;
+                const bounty = bountyByStageId.get(stage.id) ?? null;
+                const isHovered = hoveredStageId === stage.id;
+                const isRightEdge = pt.x >= 75;
+                const isLeftEdge = pt.x <= 25;
 
                 return (
                   <div
-                    key={`dark-stratum-${meta.stratum}`}
-                    ref={(el) => {
-                      darkStratumRefs.current[meta.stratum] = el;
-                    }}
-                    className={`relative w-full overflow-hidden ${
-                      hasRow2 ? 'h-[405px] sm:h-[440px]' : 'h-[240px] sm:h-[265px]'
+                    key={stage.id}
+                    style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+                      isHovered ? 'z-40' : isSelected ? 'z-30' : isFrontier ? 'z-25' : 'z-20'
                     }`}
-                    style={{ backgroundColor: visual.seamBgHex }}
                   >
-                    {/* Minimalist Obsidian Void -> Progressive Eldritch Maw Outline (10-level tiers I–V) */}
-                    <EldritchMawStratumBackdrop stratum={meta.stratum} hasRow2={hasRow2} />
+                    {isFrontier && (
+                      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#221A0C]/95 border border-[#E5B85C]/75 text-[#FDE68A] font-display text-[10px] font-bold uppercase tracking-wider shadow-md whitespace-nowrap">
+                        <Sparkles className="w-2.5 h-2.5 shrink-0 text-[#E5B85C]" />
+                        <span>Next</span>
+                      </div>
+                    )}
 
-                    {/* Gentle top feather only on Stratum I to bridge Act 4's stone floor cleanly into the dark */}
-                    {meta.stratum === 1 && (
+                    {bounty && !isFrontier && (
                       <div
-                        className="pointer-events-none absolute inset-x-0 top-0 h-6 z-10"
+                        className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1D0C18]/95 border border-rose-400/75 text-[9.5px] font-mono-tabular font-bold uppercase whitespace-nowrap"
                         style={{
-                          background:
-                            'linear-gradient(to bottom, rgba(12, 8, 10, 0.72) 0%, rgba(5, 6, 12, 0) 100%)',
+                          color: BOUNTY_VARIANT_LABELS[bounty.variant].accentHex,
                         }}
+                      >
+                        <BountySealIcon variant={bounty.variant} className="w-3 h-3 shrink-0" />
+                        <span>Bounty</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      data-stage-id={stage.id}
+                      aria-pressed={isSelected}
+                      aria-label={`${stage.code} ${stage.name}${isFrontier ? ' (Latest Unlocked)' : ''}`}
+                      onMouseEnter={() => setHoveredStageId(stage.id)}
+                      onMouseLeave={() =>
+                        setHoveredStageId((prev) => (prev === stage.id ? null : prev))
+                      }
+                      onFocus={() => setHoveredStageId(stage.id)}
+                      onBlur={() =>
+                        setHoveredStageId((prev) => (prev === stage.id ? null : prev))
+                      }
+                      onClick={() => onSelectStage(stage.id)}
+                      onDoubleClick={() => {
+                        if (unlocked) onLaunchStage(stage);
+                      }}
+                      className={`min-w-[104px] max-w-[132px] px-2.5 py-2 rounded-xl border-2 text-left transition-all cursor-pointer backdrop-blur-xs ${
+                        bounty
+                          ? isSelected
+                            ? 'bg-[#26101E]/95 border-rose-300 ring-2 ring-rose-400/65'
+                            : 'bg-[#1B0D18]/92 border-rose-500/80 hover:border-rose-300'
+                          : isFrontier
+                            ? isSelected
+                              ? 'bg-[#20180B]/95 border-[#F5C563] ring-1 ring-[#E5B85C]/65 shadow-[0_6px_16px_rgba(229,184,92,0.2)] scale-[1.03]'
+                              : 'bg-[#19140B]/94 border-[#E5B85C]/85 hover:border-[#F5C563] shadow-[0_4px_12px_rgba(229,184,92,0.14)] hover:scale-[1.02]'
+                            : isSelected
+                              ? `${entry.visual.activeBgClass} ${entry.visual.activeBorderClass} ring-2 ${entry.visual.ringClass} scale-[1.04]`
+                              : cleared
+                                ? 'bg-[#0E171D]/90 border-emerald-500/50 hover:border-emerald-300/80'
+                                : 'bg-[#111526]/92 border-indigo-400/50 hover:border-indigo-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={`font-mono-tabular text-xs font-bold ${
+                            isFrontier
+                              ? 'text-[#FEF08A]'
+                              : cleared
+                                ? 'text-emerald-300'
+                                : entry.visual.textAccentClass
+                          }`}
+                        >
+                          {stage.code}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {stage.isBossStage && (
+                            <Crown className="w-3 h-3 text-[#F5C563]" aria-label="Boss Depth" />
+                          )}
+                          {cleared ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                          ) : (
+                            <ItemTypeIcon type={stage.dropBias} className="w-3.5 h-3.5" />
+                          )}
+                        </div>
+                      </div>
+                      <div className="mt-0.5 font-display text-xs font-bold text-[#FAF4E8] truncate">
+                        {stage.isBossStage && stage.bossEvolutionTier
+                          ? `Nyx ${ROMAN_FORMS[stage.bossEvolutionTier]}`
+                          : stage.name}
+                      </div>
+                    </button>
+
+                    {isSelected && (
+                      <InlineStageStartButton
+                        stage={stage}
+                        unlocked={unlocked}
+                        bounty={bounty}
+                        ctaButtonClass={entry.visual.ctaButtonClass}
+                        onLaunchStage={onLaunchStage}
                       />
                     )}
 
-                    {/* Subtle Cartographic Stratum Watermark Caption (top-right, quiet unboxed ink typography) */}
-                    <div className="pointer-events-none absolute top-2.5 right-4 z-10 hidden sm:flex items-center gap-2 text-[10px] font-mono-tabular text-[#D8CFC0]/75">
-                      <span className={`font-semibold ${visual.textAccentClass}`}>
-                        {meta.name}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{meta.depthMetersLabel}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>Lv {meta.minLevel}–{meta.maxLevel}</span>
-                    </div>
-
-                    {/* SVG CARTOGRAPHIC ROUTES (Vertical Descent Spine + Organic Winding Stage Trails) */}
-                    <svg
-                      viewBox={`0 0 1000 ${svgHeight}`}
-                      preserveAspectRatio="none"
-                      className="pointer-events-none absolute inset-0 w-full h-full z-10"
-                      aria-hidden="true"
-                    >
-                      <defs>
-                        <marker
-                          id={visual.arrowId}
-                          viewBox="0 0 10 10"
-                          refX="6"
-                          refY="5"
-                          markerWidth="5.5"
-                          markerHeight="5.5"
-                          orient="auto"
-                        >
-                          <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill={visual.strokeHex} />
-                        </marker>
-                      </defs>
-
-                      {/* Incoming vertical spine from top seam into this Stratum's Medallion */}
-                      <g>
-                        <path
-                          d={`M ${toSvgX(visual.anchorX)} 0 L ${toSvgX(anchorPt.x)} ${toSvgY(anchorPt.y, svgHeight) - 24}`}
-                          fill="none"
-                          stroke="rgba(6, 8, 16, 0.78)"
-                          strokeWidth="5"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d={`M ${toSvgX(visual.anchorX)} 0 L ${toSvgX(anchorPt.x)} ${toSvgY(anchorPt.y, svgHeight) - 24}`}
-                          fill="none"
-                          stroke={visual.strokeHex}
-                          strokeWidth="2.4"
-                          strokeDasharray="6 6"
-                          strokeLinecap="round"
-                        />
-                      </g>
-
-                      {/* Row 1 Route: Stratum Medallion -> Stages 1..5 */}
-                      {[anchorPt, ...row1Points].slice(0, -1).map((fromPt, segIdx) => {
-                        const toPt = row1Points[segIdx];
-                        const targetStage = rows[0][segIdx];
-                        const segUnlocked = isStageUnlocked(
-                          targetStage,
-                          highestUnlockedAct,
-                          clearedStageIds
-                        );
-                        const curveY = segIdx % 2 === 0 ? -12 : 12;
-                        const pathD = buildCurvedSegment(fromPt, toPt, curveY, svgHeight);
-                        return (
-                          <g key={`d-r1-${meta.stratum}-${segIdx}`}>
-                            <path
-                              d={pathD}
-                              fill="none"
-                              stroke="rgba(6, 8, 16, 0.8)"
-                              strokeWidth="5"
-                              strokeLinecap="round"
-                            />
-                            <path
-                              d={pathD}
-                              fill="none"
-                              stroke={
-                                segUnlocked
-                                  ? visual.strokeHex
-                                  : 'rgba(148, 163, 184, 0.36)'
-                              }
-                              strokeWidth={segUnlocked ? '2.4' : '1.7'}
-                              strokeDasharray={segUnlocked ? '7 5' : '4 6'}
-                              strokeLinecap="round"
-                            />
-                          </g>
-                        );
-                      })}
-
-                      {/* Row 2 Branch & Route (when Stages 6–10 of this Stratum have unfolded) */}
-                      {hasRow2 && (
-                        <g>
-                          {/* Vertical descent branch down the left spine from Medallion to Row 2 */}
-                          <path
-                            d={`M ${toSvgX(anchorPt.x)} ${toSvgY(anchorPt.y, svgHeight) + 28} Q ${toSvgX(anchorPt.x - 1.2)} ${toSvgY((anchorPt.y + row2AnchorPt.y) / 2, svgHeight)} ${toSvgX(row2AnchorPt.x)} ${toSvgY(row2AnchorPt.y, svgHeight)}`}
-                            fill="none"
-                            stroke="rgba(6, 8, 16, 0.78)"
-                            strokeWidth="5"
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d={`M ${toSvgX(anchorPt.x)} ${toSvgY(anchorPt.y, svgHeight) + 28} Q ${toSvgX(anchorPt.x - 1.2)} ${toSvgY((anchorPt.y + row2AnchorPt.y) / 2, svgHeight)} ${toSvgX(row2AnchorPt.x)} ${toSvgY(row2AnchorPt.y, svgHeight)}`}
-                            fill="none"
-                            stroke={visual.strokeHex}
-                            strokeWidth="2.4"
-                            strokeDasharray="6 6"
-                            strokeLinecap="round"
-                          />
-
-                          {/* Row 2 horizontal winding trail: Spine elbow -> Stages 6..10 (Nyx Boss) */}
-                          {[row2AnchorPt, ...row2Points].slice(0, -1).map((fromPt, segIdx) => {
-                            const toPt = row2Points[segIdx];
-                            const targetStage = rows[1][segIdx];
-                            const segUnlocked = isStageUnlocked(
-                              targetStage,
-                              highestUnlockedAct,
-                              clearedStageIds
-                            );
-                            const curveY = segIdx % 2 === 0 ? 12 : -12;
-                            const pathD = buildCurvedSegment(fromPt, toPt, curveY, svgHeight);
-                            return (
-                              <g key={`d-r2-${meta.stratum}-${segIdx}`}>
-                                <path
-                                  d={pathD}
-                                  fill="none"
-                                  stroke="rgba(6, 8, 16, 0.8)"
-                                  strokeWidth="5"
-                                  strokeLinecap="round"
-                                />
-                                <path
-                                  d={pathD}
-                                  fill="none"
-                                  stroke={
-                                    segUnlocked
-                                      ? visual.strokeHex
-                                      : 'rgba(148, 163, 184, 0.36)'
-                                  }
-                                  strokeWidth={segUnlocked ? '2.4' : '1.7'}
-                                  strokeDasharray={segUnlocked ? '7 5' : '4 6'}
-                                  strokeLinecap="round"
-                                />
-                              </g>
-                            );
-                          })}
-                        </g>
-                      )}
-
-                      {/* Outgoing descent spine continuing into the next unfolded Stratum below */}
-                      {hasStratumBelow && nextGroupVisual && (
-                        <g>
-                          <path
-                            d={`M ${toSvgX(visual.anchorX)} ${toSvgY(row2AnchorPt.y, svgHeight) + 8} Q ${toSvgX((visual.anchorX + nextGroupVisual.anchorX) / 2)} ${svgHeight - 36} ${toSvgX(nextGroupVisual.anchorX)} ${svgHeight - 4}`}
-                            fill="none"
-                            stroke="rgba(6, 8, 16, 0.8)"
-                            strokeWidth="5"
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d={`M ${toSvgX(visual.anchorX)} ${toSvgY(row2AnchorPt.y, svgHeight) + 8} Q ${toSvgX((visual.anchorX + nextGroupVisual.anchorX) / 2)} ${svgHeight - 36} ${toSvgX(nextGroupVisual.anchorX)} ${svgHeight - 4}`}
-                            fill="none"
-                            stroke={nextGroupVisual.strokeHex}
-                            strokeWidth="2.4"
-                            strokeDasharray="6 6"
-                            strokeLinecap="round"
-                            markerEnd={`url(#${visual.arrowId})`}
-                          />
-                        </g>
-                      )}
-                    </svg>
-
-                    {/* LEFT STRATUM LANDMARK MEDALLION (mirrors Acts 1–4 medallions) */}
-                    <div
-                      style={{ left: `${anchorPt.x}%`, top: `${anchorPt.y}%` }}
-                      onMouseEnter={() => setHoveredDarkStratum(meta.stratum)}
-                      onMouseLeave={() =>
-                        setHoveredDarkStratum((cur) =>
-                          cur === meta.stratum ? null : cur
-                        )
-                      }
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                        isMedallionHovered ? 'z-50' : 'z-20'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectStage(stages[0].id)}
-                        onFocus={() => setHoveredDarkStratum(meta.stratum)}
-                        onBlur={() =>
-                          setHoveredDarkStratum((cur) =>
-                            cur === meta.stratum ? null : cur
-                          )
-                        }
-                        className="group flex flex-col items-center focus:outline-none cursor-pointer"
+                    {isHovered && (
+                      <div
+                        className={`pointer-events-none absolute z-50 w-56 rounded-lg bg-[#0A0E18]/96 border border-indigo-400/50 px-3 py-2 shadow-2xl shadow-black/90 text-xs ${
+                          pt.y > 55 || isSelected
+                            ? 'bottom-full mb-3'
+                            : 'top-full mt-2.5'
+                        } ${
+                          isRightEdge
+                            ? 'right-0'
+                            : isLeftEdge
+                              ? 'left-0'
+                              : 'left-1/2 -translate-x-1/2'
+                        }`}
                       >
-                        <div
-                          className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full border-2 flex items-center justify-center font-display text-xs sm:text-sm font-bold shadow-lg shadow-black/80 transition-transform duration-150 ${
-                            isSelectedStratum
-                              ? `${visual.medallionActiveClass} scale-105 ring-2 ${visual.ringClass}`
-                              : 'bg-[#121423]/94 border-[#B89252]/75 text-[#F4EFE6] group-hover:scale-105 group-hover:border-[#F5D28A]'
-                          }`}
-                        >
-                          <span>{meta.roman}</span>
+                        <div className="font-display font-bold text-[#FAF4E8] truncate">
+                          {stage.code} · {stage.name}
                         </div>
-
-                        <div
-                          className={`mt-1 px-2 py-0.5 rounded-md border text-center shadow-md shadow-black/80 transition-colors whitespace-nowrap ${
-                            isSelectedStratum
-                              ? `${visual.activeBgClass} ${visual.activeBorderClass} text-[#F7F1E5]`
-                              : 'bg-[#0C101B]/92 border-[#B89252]/40 text-[#E7DEC9] group-hover:border-[#E5C17B]'
-                          }`}
-                        >
-                          <div className="text-[10px] sm:text-[11px] font-bold leading-tight flex items-center justify-center gap-1">
-                            <span>Abyss {meta.roman}</span>
-                          </div>
-                          <div className="hidden sm:block text-[9px] font-mono-tabular leading-tight opacity-85">
-                            Lv {meta.minLevel}–{meta.maxLevel} · {clearedInStratum}/{stages.length}
-                          </div>
+                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#CBD5E1]">
+                          <ItemTypeIcon type={stage.dropBias} className="w-3 h-3 shrink-0" />
+                          <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
+                            {stage.dropBiasLabel}
+                          </span>
+                          {cleared && (
+                            <span className="text-emerald-300 font-semibold">· Cleared</span>
+                          )}
                         </div>
-                      </button>
-
-                      {/* Stratum Hover Lore / Mechanics Popover */}
-                      {isMedallionHovered && (
-                        <div className="pointer-events-none hidden sm:block absolute left-full ml-3 top-0 w-[280px] rounded-lg bg-[#090C18]/97 border border-[#C69E5A]/60 p-3 text-xs shadow-2xl shadow-black/90 z-50">
-                          <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[#222C40]">
-                            <span className={`font-display text-sm font-bold ${visual.textAccentClass}`}>
-                              Stratum {meta.roman}: {meta.name}
-                            </span>
-                            <span className="font-mono-tabular text-[10px] text-[#9AA5B8] shrink-0">
-                              {meta.depthMetersLabel}
-                            </span>
+                        {devHoverInfo && (
+                          <div className="mt-1.5 pt-1.5 border-t border-sky-400/30 font-mono-tabular text-[10px] text-sky-300 space-y-0.5">
+                            {formatDevStageHoverLines(stage).map((line) => (
+                              <div key={line}>{line}</div>
+                            ))}
                           </div>
-                          <p className="mt-1.5 text-[11px] text-[#CBD5E1] leading-snug">
-                            {meta.subtitle}
-                          </p>
-                          <div className="mt-2 pt-1.5 border-t border-[#1D2536] space-y-1 text-[10.5px]">
-                            <div className="text-[#E7D4AF]">
-                              <span className="text-[#9AA5B8]">Apex Boss: </span>
-                              <span className="font-semibold text-[#F5B041]">
-                                {meta.nyxTitle}
-                              </span>
-                            </div>
-                            <div className="font-mono-tabular text-[#9AA5B8]">
-                              Depths D-{meta.depthStart} to D-{meta.depthEnd} · Area Lv {meta.minLevel}–{meta.maxLevel}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* ORGANIC WAYPOINT NODES FOR ROW 1 AND (IF UNFOLDED) ROW 2 */}
-                    {rows.map((rowStages, rowIdx) => {
-                      const rowPts = rowIdx === 0 ? row1Points : row2Points;
-                      return rowStages.map((stage, colIdx) => {
-                        const pt = rowPts[colIdx];
-                        const stageUnlocked = isStageUnlocked(
-                          stage,
-                          highestUnlockedAct,
-                          clearedStageIds
-                        );
-                        const stageCleared = clearedStageIds.includes(stage.id);
-                        const isSelectedStage = stage.id === selectedStage.id;
-                        const isFrontier = stage.id === frontierStage.id;
-                        const isHovered = hoveredStageId === stage.id;
-                        const hasT2Pack = Boolean(stage.tier2PackLabel);
-                        const stageBounty = bountyByStageId.get(stage.id) ?? null;
-                        const devLines = devHoverInfo
-                          ? formatDevStageHoverLines(stage)
-                          : [];
-
-                        // Tooltip placement: side on Row 0 (avoids top clip & Start button below), above on Row 1
-                        const tooltipPosClass =
-                          rowIdx === 0
-                            ? colIdx >= 3
-                              ? 'right-full mr-2 top-0'
-                              : 'left-full ml-2 top-0'
-                            : `bottom-full mb-1.5 ${
-                                colIdx === 4
-                                  ? 'right-0'
-                                  : colIdx === 0
-                                    ? 'left-0'
-                                    : 'left-1/2 -translate-x-1/2'
-                              }`;
-
-                        return (
-                          <div
-                            key={stage.id}
-                            style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
-                            className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                              isHovered ? 'z-50' : isSelectedStage ? 'z-30' : 'z-20'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              data-stage-id={stage.id}
-                              onClick={() => onSelectStage(stage.id)}
-                              onDoubleClick={() => {
-                                if (stageUnlocked) onLaunchStage(stage);
-                              }}
-                              onMouseEnter={() => setHoveredStageId(stage.id)}
-                              onMouseLeave={() =>
-                                setHoveredStageId((cur) =>
-                                  cur === stage.id ? null : cur
-                                )
-                              }
-                              className={`relative text-left rounded-lg border px-1.5 py-1 sm:px-2.5 sm:py-1.5 min-w-[54px] sm:w-[106px] md:w-[122px] lg:w-[134px] transition-all duration-150 cursor-pointer shadow-lg shadow-black/80 backdrop-blur-[2px] ${
-                                stageBounty
-                                  ? stageBounty.variant === 'double_boss'
-                                    ? `bg-[#211030]/96 border-purple-400 ${
-                                        isSelectedStage
-                                          ? 'ring-2 ring-purple-300/75 scale-[1.03]'
-                                          : 'ring-1 ring-purple-400/50 hover:border-purple-300'
-                                      }`
-                                    : `bg-[#240F1B]/96 border-rose-500 ${
-                                        isSelectedStage
-                                          ? 'ring-2 ring-rose-400/75 scale-[1.03]'
-                                          : 'ring-1 ring-rose-500/50 hover:border-rose-400'
-                                      }`
-                                  : stage.isBossStage
-                                    ? isSelectedStage
-                                      ? 'bg-[#21142E]/96 border-[#F5B041] ring-2 ring-[#F5B041]/70 scale-[1.03]'
-                                      : isFrontier && !stageCleared
-                                        ? 'bg-[#21162B]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60'
-                                        : stageUnlocked
-                                          ? 'bg-[#181024]/94 border-[#D4A048]/75 hover:border-[#F5B041]'
-                                          : 'bg-[#0E0D19]/88 border-[#342E4C] opacity-70 hover:opacity-90'
-                                    : isSelectedStage
-                                      ? `${visual.activeBgClass} ${visual.activeBorderClass} ring-2 ${visual.ringClass} scale-[1.03]`
-                                      : isFrontier && !stageCleared
-                                        ? 'bg-[#1C1710]/96 border-[#F5B041] ring-2 ring-[#F5B041]/60 hover:border-[#FCD34D]'
-                                        : stageUnlocked
-                                          ? 'bg-[#0C101E]/92 border-[#B89252]/45 hover:border-[#F0CE86] hover:bg-[#14192C]/96'
-                                          : 'bg-[#090C16]/84 border-[#232A3E] opacity-65 hover:opacity-90'
-                              }`}
-                            >
-                              {isFrontier && !stageCleared && !stageBounty && (
-                                <span className="pointer-events-none absolute -top-2.5 right-1 px-1 py-[1px] rounded bg-[#F5B041] text-[#090B14] font-mono-tabular text-[8px] font-extrabold uppercase tracking-wider shadow">
-                                  NEXT
-                                </span>
-                              )}
-                              {/* Top micro-row: Depth Code + Status + Bounty or Drop Bias */}
-                              <div className="flex items-center justify-between gap-1">
-                                <div className="flex items-center gap-1 min-w-0">
-                                  <span
-                                    className={`font-mono-tabular text-[10px] sm:text-[11px] font-bold leading-none ${
-                                      stageBounty
-                                        ? 'text-[#FFFBEB]'
-                                        : stage.isBossStage || (isFrontier && !stageCleared)
-                                          ? 'text-[#F5B041]'
-                                          : isSelectedStage
-                                            ? visual.textAccentClass
-                                            : 'text-[#D8CFC0]'
-                                    }`}
-                                  >
-                                    {stage.code}
-                                  </span>
-                                  {stageBounty ? (
-                                    <BountySealIcon
-                                      variant={stageBounty.variant}
-                                      className="w-3.5 h-3.5 shrink-0"
-                                    />
-                                  ) : stageCleared ? (
-                                    <CheckCircle2
-                                      className="w-3 h-3 text-emerald-300 shrink-0"
-                                      aria-label="Cleared"
-                                    />
-                                  ) : stageUnlocked ? (
-                                    stage.isBossStage ? (
-                                      <Crown
-                                        className="w-3 h-3 text-[#F5B041] shrink-0"
-                                        aria-label="Nyx Boss Stage"
-                                      />
-                                    ) : (
-                                      <Play
-                                        className={`w-2.5 h-2.5 fill-current shrink-0 ${
-                                          isFrontier ? 'text-[#F5B041]' : visual.textAccentClass
-                                        }`}
-                                        aria-label="Ready"
-                                      />
-                                    )
-                                  ) : (
-                                    <Lock
-                                      className="w-2.5 h-2.5 text-[#64748B] shrink-0"
-                                      aria-label="Locked"
-                                    />
-                                  )}
-                                </div>
-
-                                {stageBounty ? (
-                                  <span
-                                    className="hidden sm:inline-block font-mono-tabular text-[8.5px] font-bold uppercase leading-none px-1 py-0.5 rounded bg-[#0A0810]/85 border border-white/15"
-                                    style={{
-                                      color:
-                                        BOUNTY_VARIANT_LABELS[stageBounty.variant]
-                                          .accentHex,
-                                    }}
-                                  >
-                                    {BOUNTY_VARIANT_LABELS[stageBounty.variant].badge}
-                                  </span>
-                                ) : (
-                                  <span
-                                    className={`hidden sm:inline-flex items-center gap-0.5 font-mono-tabular text-[9.5px] font-bold leading-none px-1 py-0.5 rounded bg-[#070912]/80 border border-white/10 ${ITEM_ICON_META[stage.dropBias].colorClass}`}
-                                  >
-                                    <span>+</span>
-                                    <ItemTypeIcon
-                                      type={stage.dropBias}
-                                      className="w-2.5 h-2.5"
-                                    />
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Stage Name / Boss Form */}
-                              <div className="hidden sm:block mt-1 font-display text-[10.5px] md:text-[11px] font-bold text-[#F7F1E5] leading-tight truncate">
-                                {stage.isBossStage && stage.bossEvolutionTier
-                                  ? `Nyx · Form ${ROMAN_FORMS[stage.bossEvolutionTier]}`
-                                  : stage.isBossStage && stage.isTier2Boss
-                                    ? stage.finaleName.replace(/^Void-Touched\s+/, 'Void ')
-                                    : stage.name}
-                              </div>
-
-                              {/* Bottom micro-row: Bounty or Drop Bias / T2 Marker + Area Lv */}
-                              <div className="hidden md:flex mt-0.5 items-center justify-between gap-1 text-[9.5px] leading-tight">
-                                {stageBounty ? (
-                                  <span
-                                    className="truncate font-semibold"
-                                    style={{
-                                      color:
-                                        BOUNTY_MUTATORS[stageBounty.mutatorId].accentHex,
-                                    }}
-                                  >
-                                    {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
-                                  </span>
-                                ) : (
-                                  <>
-                                    <span
-                                      className={`truncate font-medium ${
-                                        stage.isBossStage
-                                          ? stage.isTier2Boss
-                                            ? 'text-purple-300'
-                                            : 'text-[#F5B041]'
-                                          : ITEM_ICON_META[stage.dropBias].colorClass
-                                      }`}
-                                    >
-                                      {stage.isBossStage
-                                        ? stage.isTier2Boss
-                                          ? 'T2 Void Boss'
-                                          : 'Void Boss'
-                                        : hasT2Pack
-                                          ? `${stage.dropBiasLabel} · T2`
-                                          : stage.dropBiasLabel}
-                                    </span>
-                                    <span className="font-mono-tabular text-[9px] text-[#9AA5B8] shrink-0">
-                                      Lv{stage.areaLevel}
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </button>
-
-                            {/* Inline Start Button directly below the selected stage */}
-                            {isSelectedStage && (
-                              <InlineStageStartButton
-                                stage={stage}
-                                unlocked={stageUnlocked}
-                                bounty={stageBounty}
-                                ctaButtonClass={
-                                  stage.isBossStage
-                                    ? 'bg-[#D4A048] hover:bg-[#E2B25C] text-[#090B14]'
-                                    : visual.ctaButtonClass
-                                }
-                                onLaunchStage={onLaunchStage}
-                              />
-                            )}
-
-                            {/* Crisp Hover Tooltip */}
-                            {isHovered && (
-                              <div
-                                className={`pointer-events-none hidden sm:block absolute w-[240px] rounded-lg bg-[#090C18]/98 border px-3 py-2 text-[11px] text-[#E7DEC9] shadow-xl shadow-black/90 leading-snug z-50 ${
-                                  stageBounty
-                                    ? 'border-rose-500/75'
-                                    : 'border-[#C69E5A]/60'
-                                } ${tooltipPosClass}`}
-                              >
-                                <div className="flex items-center justify-between gap-2 font-semibold text-[#F7F1E5] mb-1">
-                                  <span>
-                                    {stage.code} · {stage.name}
-                                  </span>
-                                  {!stageBounty && (
-                                    <span className={`font-mono-tabular text-[10px] shrink-0 ${visual.textAccentClass}`}>
-                                      Lv {stage.areaLevel}
-                                    </span>
-                                  )}
-                                </div>
-                                {stageBounty ? (
-                                  <div className="space-y-1">
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                      <BountySealIcon
-                                        variant={stageBounty.variant}
-                                        className="w-3.5 h-3.5 shrink-0"
-                                      />
-                                      <span
-                                        className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1D0C17] border border-rose-400/55"
-                                        style={{
-                                          color:
-                                            BOUNTY_VARIANT_LABELS[stageBounty.variant]
-                                              .accentHex,
-                                        }}
-                                      >
-                                        BOUNTY
-                                      </span>
-                                      {stageBounty.variant === 'double_boss' && (
-                                        <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-purple-950/80 border border-purple-400/55 text-purple-200">
-                                          2× BOSS
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="leading-snug">
-                                      <span
-                                        className="font-semibold"
-                                        style={{
-                                          color:
-                                            BOUNTY_MUTATORS[stageBounty.mutatorId]
-                                              .accentHex,
-                                        }}
-                                      >
-                                        {BOUNTY_MUTATORS[stageBounty.mutatorId].name}
-                                      </span>
-                                      <div className="text-[10px] text-[#CBD5E1]">
-                                        {BOUNTY_MUTATORS[stageBounty.mutatorId].shortRule}
-                                      </div>
-                                    </div>
-                                    <div className="text-[10px] text-rose-200/85">
-                                      Locked Loadout · Escrow Loot · One Attempt
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <>
-                                    <div className="flex items-center gap-1.5 text-[11px]">
-                                      <ItemTypeIcon
-                                        type={stage.dropBias}
-                                        className="w-3.5 h-3.5"
-                                      />
-                                      <span className={ITEM_ICON_META[stage.dropBias].colorClass}>
-                                        {stage.dropBiasDetail}
-                                      </span>
-                                    </div>
-                                    {stage.tier2PackLabel && (
-                                      <div className="mt-1 font-mono-tabular text-[10px] text-[#E5C17B]">
-                                        Fixed Guest Pack: {stage.tier2PackLabel}
-                                      </div>
-                                    )}
-                                  </>
-                                )}
-                                {devHoverInfo && (
-                                  <div className="mt-1.5 pt-1.5 border-t border-sky-400/35 font-mono-tabular text-[10px] text-sky-200/95 space-y-0.5">
-                                    <div className="uppercase tracking-wider text-[9px] font-bold text-sky-400">
-                                      Dev Inspector
-                                    </div>
-                                    {stageBounty && (
-                                      <div>
-                                        Source: {stageBounty.source}
-                                        {stageBounty.companionBossKind
-                                          ? ` · +${stageBounty.companionBossKind}`
-                                          : ''}
-                                      </div>
-                                    )}
-                                    {devLines.map((line) => (
-                                      <div key={line}>{line}</div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      });
-                    })}
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
+            </section>
+          );
+        })}
 
-              {/* Uncharted Abyssal Mist Frontier Edge (when more Endless Dark depths remain to be charted) */}
-              {highestDarkStage < ENDLESS_DARK_MAX_STAGE && (
-                <div className="relative bg-[#050712] border-t border-[#252D45]/60 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#8E9BB2]">
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-300/75 shrink-0" />
-                    <span>
-                      Uncharted Abyss below · Clear Depth D-{highestDarkStage} to chart Depth D-{highestDarkStage + 1}
-                    </span>
-                  </span>
-                  <span className="text-[#C8BCA6] whitespace-nowrap">
-                    {highestDarkStage} / {ENDLESS_DARK_MAX_STAGE} Charted
-                  </span>
+        {/* FINAL MAW ABYSSAL TRENCH GATEWAY (below Depth 50 once unlocked) */}
+        {darkUnlocked && (finalMawUnlocked || highestUnlockedDark >= ENDLESS_DARK_MAX_STAGE) && (
+          <section className="relative w-full py-10 px-6 bg-gradient-to-b from-[#04070E] to-[#061119] border-t border-teal-400/30 flex items-center justify-center">
+            <div className="max-w-lg w-full rounded-xl bg-[#08151E]/95 border border-teal-400/55 px-5 py-4 flex flex-wrap items-center justify-between gap-4 shadow-2xl shadow-black/80">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-lg bg-[#0D242E] border border-teal-400/60 flex items-center justify-center shrink-0">
+                  <AbyssalShardIcon className="w-6 h-6" />
                 </div>
-              )}
-
-              {/* THE FINAL MAW TRENCH PORTAL (Unlocked after clearing D-50, or Locked preview below Endless Dark) */}
-              <div
-                className={`relative border-t px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 ${
-                  finalMawUnlocked
-                    ? 'bg-gradient-to-b from-[#07131C] to-[#050A12] border-teal-400/50'
-                    : 'bg-[#04060E] border-[#1F273B]/70'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
-                      finalMawUnlocked
-                        ? 'bg-[#0D242E] border-teal-400/65 shadow-[0_0_16px_rgba(45,212,191,0.28)]'
-                        : 'bg-[#0C101B] border-[#283247]'
-                    }`}
-                  >
-                    {finalMawUnlocked ? (
-                      <AbyssalShardIcon className="w-5 h-5" />
-                    ) : (
-                      <Lock className="w-4 h-4 text-[#64748B]" />
-                    )}
+                <div className="min-w-0">
+                  <div className="font-display text-base font-bold text-[#F4EFE6]">
+                    The Final Maw
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`font-display text-sm sm:text-base font-bold ${
-                          finalMawUnlocked ? 'text-[#FAF2E2]' : 'text-[#8B98AE]'
-                        }`}
-                      >
-                        The Final Maw · Abyssal Trench
-                      </span>
-                      <span className="font-mono-tabular text-[10.5px] text-teal-300">
-                        Area Lv 91+
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#9AA5B8] mt-0.5 leading-snug">
-                      {finalMawUnlocked
-                        ? `Endless Abyssal Shard descent & Leviathan-Cat Charybdis chase bosses · Best ${
-                            mawProgress && mawProgress.bestClearedDepth > 0
-                              ? `M-${mawProgress.bestClearedDepth}`
-                              : 'Uncharted'
-                          } · ${(mawProgress?.abyssalShards ?? 0).toLocaleString()} Shards`
-                        : 'Clear Endless Dark Depth D-50 (Arch-Baroness Nyx · Form V) to breach the Abyssal Trench.'}
-                    </p>
+                  <div className="text-xs text-teal-200/80 font-mono-tabular">
+                    {finalMawUnlocked
+                      ? `Best Depth: ${
+                          (mawProgress?.bestClearedDepth ?? 0) > 0
+                            ? `M-${mawProgress?.bestClearedDepth}`
+                            : 'Uncharted'
+                        } · ${(mawProgress?.abyssalShards ?? 0).toLocaleString()} Shards`
+                      : 'Defeat D-50 Nyx Ascendant to unseal'}
                   </div>
                 </div>
-                {finalMawUnlocked && onOpenFinalMaw && (
-                  <button
-                    type="button"
-                    onClick={onOpenFinalMaw}
-                    className="wh-btn-brass min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <AbyssalShardIcon className="w-3.5 h-3.5" />
-                    <span>Enter Final Maw</span>
-                  </button>
-                )}
               </div>
+              {finalMawUnlocked && onOpenFinalMaw && (
+                <button
+                  type="button"
+                  onClick={onOpenFinalMaw}
+                  className="min-h-[40px] px-4 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-[#051017] font-display font-bold text-xs sm:text-sm cursor-pointer whitespace-nowrap"
+                >
+                  Enter Final Maw
+                </button>
+              )}
             </div>
-          )}
-
-          {/* Modest bottom scroll clearance only when Endless Dark nodes are unlocked */}
-          {darkUnlocked && (
-            <div aria-hidden="true" className="h-12 sm:h-14 bg-[#050712]" />
-          )}
-        </div>
-
-        {/* PINNED SELECTED-STAGE BRIEFING & LOADOUT BAR */}
-        <DescentLaunchBar
-          layout={activeLayout}
-          selectedStage={selectedStage}
-          selectedUnlocked={selectedUnlocked}
-          selectedCleared={selectedCleared}
-          activeBounty={selectedBounty}
-          maxBountyAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
-          equippedWeapon={equippedWeapon}
-          castPlan={castPlan}
-          defenseProfile={defenseProfile}
-          devHoverInfo={devHoverInfo}
-          showExtraDetails={showExtraDetails}
-          onLaunchStage={onLaunchStage}
-        />
+          </section>
+        )}
       </div>
+
+      {/* MOBILE STAGE GRID (< 640px) */}
+      <DescentMobileStageGrid
+        stratumActs={stratumActs}
+        selectedAct={selectedAct}
+        isEndlessSelected={isEndlessSelected}
+        darkStrataTabs={mobileDarkTabs}
+        stages={mobileStages}
+        layout={activeLayout}
+        highestUnlockedAct={highestUnlockedAct}
+        clearedStageIds={clearedStageIds}
+        selectedStageId={selectedStage.id}
+        frontierStageId={frontierStage.id}
+        bountyByStageId={bountyByStageId}
+        onSelectAct={onSelectAct}
+        onSelectStage={onSelectStage}
+        onLaunchStage={onLaunchStage}
+      />
+
+      {/* BOTTOM LAUNCH BAR */}
+      <DescentLaunchBar
+        layout={activeLayout}
+        selectedStage={selectedStage}
+        selectedUnlocked={selectedUnlocked}
+        selectedCleared={selectedCleared}
+        activeBounty={selectedBounty}
+        maxBountyAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
+        equippedWeapon={equippedWeapon}
+        castPlan={castPlan}
+        defenseProfile={defenseProfile}
+        devHoverInfo={devHoverInfo}
+        showExtraDetails={showExtraDetails}
+        onLaunchStage={onLaunchStage}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Hammer, Lock, MapPin, Rocket } from 'lucide-react';
+import { ArrowLeft, Hammer, Lock, Rocket } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { evaluateBuildForAct } from '../game/balanceAnalyzer';
 import { compileCastPlan } from '../game/chainCompiler';
@@ -713,12 +713,12 @@ export function HangarModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#06080E]/88 p-0 sm:p-5 select-none"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#06080E] p-0 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Hangar Workshop"
     >
-      <div className="relative w-full h-full sm:h-auto max-w-[1160px] sm:max-h-[94vh] flex flex-col rounded-none sm:rounded-2xl bg-[#110D0A] border-0 sm:border-2 border-[#C7923E]/65 shadow-[0_24px_64px_rgba(0,0,0,0.88)] overflow-hidden">
+      <div className="relative w-full h-full flex flex-col rounded-none bg-[#110D0A] border-0 overflow-hidden">
         {/* PAINTED 1930s AVIATION HANGAR INTERIOR BACKDROP */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {!backdropFailed && (
@@ -748,21 +748,34 @@ export function HangarModal({
 
         {/* TOP RIVETED WORKSHOP HEADER BAR */}
         <header className="relative z-10 shrink-0 px-3 sm:px-6 py-2.5 sm:py-3 border-b-2 border-[#7E5B2B]/55 bg-gradient-to-b from-[#1F170F]/95 to-[#140F0B]/95 shadow-[0_4px_14px_rgba(0,0,0,0.45)] flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
-          {/* Row 1 on mobile (Left cluster on desktop) */}
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
-              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] whitespace-nowrap">
-                Winghound Hangar
-              </h2>
-              <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] leading-tight whitespace-nowrap">
-                {mode === 'preflight'
-                  ? 'Campaign Base'
-                  : mode === 'mid_run_locked'
-                    ? 'Locked in Flight'
-                    : isMidStageHangar
-                      ? 'Mid-Stage Pit Stop'
-                      : 'Post-Stage Refit'}
-              </span>
+          {/* Row 1 on mobile (Left cluster on desktop: Back to Chart + Title) */}
+          <div className="flex items-center justify-between gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              {mode === 'preflight' && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Back to Chart"
+                  className="wh-btn-steel min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-[#E2E8F0] hover:text-[#FFF8E7] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4 shrink-0" />
+                  <span>Chart</span>
+                </button>
+              )}
+              <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5 min-w-0">
+                <h2 className="font-display text-lg sm:text-2xl font-bold text-[#FAF2E2] tracking-wide leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] whitespace-nowrap truncate">
+                  Winghound Hangar
+                </h2>
+                <span className="text-[11px] sm:text-xs font-mono-tabular text-[#C9B38D] leading-tight whitespace-nowrap">
+                  {mode === 'preflight'
+                    ? 'Campaign Base'
+                    : mode === 'mid_run_locked'
+                      ? 'Locked in Flight'
+                      : isMidStageHangar
+                        ? 'Mid-Stage Pit Stop'
+                        : 'Post-Stage Refit'}
+                </span>
+              </div>
             </div>
 
             {/* Mobile-only right controls on Row 1 */}
@@ -900,17 +913,6 @@ export function HangarModal({
                 </button>
               )}
             </div>
-
-            {mode === 'preflight' && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="wh-btn-steel min-h-[40px] px-3 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <MapPin className="w-3.5 h-3.5 text-[#D4A048]" />
-                <span>Chart</span>
-              </button>
-            )}
 
             {/* Desktop Primary CTA */}
             {mode === 'preflight' && onLaunchSortie ? (

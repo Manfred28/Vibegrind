@@ -1,5 +1,8 @@
 import {
   AimTouchState,
+  ArenaBounds,
+  DEFAULT_ARENA_BOUNDS,
+  EnemyUnit,
   EngineWorldState,
   findAutoAimTarget,
   MoveTouchState,
@@ -14,14 +17,52 @@ export interface InputSnapshotView {
   readonly usedTouchInput: boolean;
   readonly mouseWorldX: number;
   readonly mouseWorldY: number;
+  readonly mouseHoverTargetId: number;
   readonly moveTouch: MoveTouchState | null;
   readonly aimTouch: AimTouchState | null;
 }
 
-export interface PlayerControlOutput {
+export interface PlayerMoveOutput {
   moveX: number;
   moveY: number;
+}
+
+export interface PlayerAimOutput {
   usingAutoAim: boolean;
+}
+
+export interface PlayerControlOutput extends PlayerMoveOutput, PlayerAimOutput {}
+
+const TOUCH_MOUSE_SUPPRESS_MS = 650;
+
+/**
+ * Finds the closest living, targetable enemy directly beneath or immediately
+ * bordering the mouse cursor for crisp hover confirmation and gentle lead assist.
+ */
+function findMouseHoveredEnemy(
+  world: EngineWorldState,
+  mouseX: number,
+  mouseY: number
+): { enemy: EnemyUnit; dist: number; hoverRadius: number } | null {
+  let bestEnemy: EnemyUnit | null = null;
+  let bestDist = Infinity;
+  let bestHoverRadius = 0;
+
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    const e = world.enemies[i];
+    if (e.hp <= 0 || (e.invulnTimer ?? 0) > 0) continue;
+    const hoverRadius = e.radius + 14;
+    const dist = Math.hypot(e.x - mouseX, e.y - mouseY);
+    if (dist <= hoverRadius && dist < bestDist) {
+      bestEnemy = e;
+      bestDist = dist;
+      bestHoverRadius = hoverRadius;
+    }
+  }
+
+  return bestEnemy
+    ? { enemy: bestEnemy, dist: bestDist, hoverRadius: bestHoverRadius }
+    : null;
 }
 
 /**
@@ -34,13 +75,18 @@ export class InputController {
   private isActiveGameplay: () => boolean;
   private getPlayerAimAngle: () => number;
   private onCanvasWorldClick?: (worldX: number, worldY: number) => boolean;
+  private getArenaBounds: () => ArenaBounds;
 
   private heldKeys = new Set<string>();
   private mouseWorldX = WORLD_W * 0.5;
   private mouseWorldY = WORLD_H * 0.25;
+  private lastClientX: number | null = null;
+  private lastClientY: number | null = null;
+  private mouseHoverTargetId = -1;
   private hasMouseMoved = false;
   private autoAimEnabled = false;
   private usedTouchInput = false;
+  private lastTouchTs = -Infinity;
   private moveTouch: MoveTouchState | null = null;
   private aimTouch: AimTouchState | null = null;
 
@@ -57,13 +103,15 @@ export class InputController {
     getViewport: () => ViewportMetrics,
     isActiveGameplay: () => boolean,
     getPlayerAimAngle: () => number,
-    onCanvasWorldClick?: (worldX: number, worldY: number) => boolean
+    onCanvasWorldClick?: (worldX: number, worldY: number) => boolean,
+    getArenaBounds?: () => ArenaBounds
   ) {
     this.canvas = canvas;
     this.getViewport = getViewport;
     this.isActiveGameplay = isActiveGameplay;
     this.getPlayerAimAngle = getPlayerAimAngle;
     this.onCanvasWorldClick = onCanvasWorldClick;
+    this.getArenaBounds = getArenaBounds ?? (() => DEFAULT_ARENA_BOUNDS);
 
     this.handleKeyDownBound = this.onKeyDown.bind(this);
     this.handleKeyUpBound = this.onKeyUp.bind(this);
@@ -100,6 +148,9 @@ export class InputController {
 
   public setAutoAimEnabled(enabled: boolean): void {
     this.autoAimEnabled = enabled;
+    if (enabled) {
+      this.mouseHoverTargetId = -1;
+    }
   }
 
   public isAutoAimEnabled(): boolean {
@@ -119,21 +170,34 @@ export class InputController {
       usedTouchInput: this.usedTouchInput,
       mouseWorldX: this.mouseWorldX,
       mouseWorldY: this.mouseWorldY,
+      mouseHoverTargetId: this.mouseHoverTargetId,
       moveTouch: this.moveTouch,
       aimTouch: this.aimTouch,
     };
   }
 
   /**
-   * Computes normalized movement vector and updates `world.player.aimAngle`
-   * + `world.autoAimTargetId` (right touch stick -> mouse -> predictive velocity-lead auto-aim).
+   * Projects the latest screen-space mouse coordinates into world space using
+   * the current viewport scale/offset and active arena bounds (including zoomed High Altitude).
    */
-  public computeMovementAndAim(
-    world: EngineWorldState,
-    dt: number
-  ): PlayerControlOutput {
-    const p = world.player;
+  public refreshMouseWorldCoords(): void {
+    if (this.lastClientX === null || this.lastClientY === null) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const { viewOffsetX, viewOffsetY, viewScale } = this.getViewport();
+    if (viewScale <= 0) return;
+    const localX = this.lastClientX - rect.left;
+    const localY = this.lastClientY - rect.top;
+    const wx = (localX - viewOffsetX) / viewScale;
+    const wy = (localY - viewOffsetY) / viewScale;
+    const ab = this.getArenaBounds();
+    this.mouseWorldX = Math.max(ab.minX, Math.min(ab.maxX, wx));
+    this.mouseWorldY = Math.max(ab.minY, Math.min(ab.maxY, wy));
+  }
 
+  /**
+   * Computes normalized keyboard or touch-stick movement vector for the current frame.
+   */
+  public computeMovement(): PlayerMoveOutput {
     let moveX = 0;
     let moveY = 0;
     if (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp')) moveY -= 1;
@@ -151,14 +215,60 @@ export class InputController {
       moveY = this.moveTouch.dy;
     }
 
-    // Aim 360°: right touch stick -> mouse -> predictive target-leading auto-aim!
+    return { moveX, moveY };
+  }
+
+  /**
+   * Updates `world.player.aimAngle` and `world.autoAimTargetId` from the player's
+   * post-movement position so shots align identically with cursor and plane nose.
+   */
+  public updateAim(world: EngineWorldState, dt: number): PlayerAimOutput {
+    const p = world.player;
     let usingAutoAim = false;
     world.autoAimTargetId = -1;
+    this.mouseHoverTargetId = -1;
 
     if (this.aimTouch && this.aimTouch.engaged) {
       p.aimAngle = this.aimTouch.angle;
     } else if (!this.autoAimEnabled && this.hasMouseMoved && !this.usedTouchInput) {
-      p.aimAngle = Math.atan2(this.mouseWorldY - p.y, this.mouseWorldX - p.x);
+      this.refreshMouseWorldCoords();
+      let aimX = this.mouseWorldX;
+      let aimY = this.mouseWorldY;
+
+      // Gentle precision lead assist when placing the crosshair directly on a moving enemy
+      const hovered = findMouseHoveredEnemy(world, this.mouseWorldX, this.mouseWorldY);
+      if (hovered) {
+        const foe = hovered.enemy;
+        this.mouseHoverTargetId = foe.id;
+        const foeSpeed = Math.hypot(foe.vx, foe.vy);
+        if (foeSpeed > 12) {
+          const leadSpeed = Math.max(380, world.castPlan?.blocks[0]?.speed ?? 650);
+          const distToPlayer = Math.hypot(foe.x - p.x, foe.y - p.y);
+          const travelTime = Math.min(0.45, distToPlayer / leadSpeed);
+          const hoverWeight = Math.max(
+            0.25,
+            1 - hovered.dist / Math.max(1, hovered.hoverRadius)
+          );
+          let leadX = foe.vx * travelTime * 0.55 * hoverWeight;
+          let leadY = foe.vy * travelTime * 0.55 * hoverWeight;
+          const maxLeadPx = Math.min(28, foe.radius + 10);
+          const leadMag = Math.hypot(leadX, leadY);
+          if (leadMag > maxLeadPx) {
+            const scale = maxLeadPx / leadMag;
+            leadX *= scale;
+            leadY *= scale;
+          }
+          aimX += leadX;
+          aimY += leadY;
+        }
+      }
+
+      const dx = aimX - p.x;
+      const dy = aimY - p.y;
+      // Avoid erratic nose spin when the cursor rests dead-center on Barnaby's fuselage
+      if (dx * dx + dy * dy >= 16) {
+        p.aimAngle = Math.atan2(dy, dx);
+      }
     } else {
       const nearest = findAutoAimTarget(world, p.x, p.y);
       if (nearest) {
@@ -186,6 +296,19 @@ export class InputController {
       }
     }
 
+    return { usingAutoAim };
+  }
+
+  /**
+   * Computes normalized movement vector and updates `world.player.aimAngle`
+   * + `world.autoAimTargetId` (right touch stick -> mouse -> predictive velocity-lead auto-aim).
+   */
+  public computeMovementAndAim(
+    world: EngineWorldState,
+    dt: number
+  ): PlayerControlOutput {
+    const { moveX, moveY } = this.computeMovement();
+    const { usingAutoAim } = this.updateAim(world, dt);
     return { moveX, moveY, usingAutoAim };
   }
 
@@ -214,15 +337,17 @@ export class InputController {
   }
 
   private onMouseMove(e: MouseEvent): void {
-    if (this.usedTouchInput) return;
-    const rect = this.canvas.getBoundingClientRect();
-    const { viewOffsetX, viewOffsetY, viewScale } = this.getViewport();
-    const localX = e.clientX - rect.left;
-    const localY = e.clientY - rect.top;
-    const wx = (localX - viewOffsetX) / viewScale;
-    const wy = (localY - viewOffsetY) / viewScale;
-    this.mouseWorldX = Math.max(0, Math.min(WORLD_W, wx));
-    this.mouseWorldY = Math.max(0, Math.min(WORLD_H, wy));
+    if (this.usedTouchInput) {
+      // Ignore synthetic browser mousemove events immediately following touch input,
+      // but recover cleanly if a hybrid laptop user switches back to a real mouse.
+      if (performance.now() - this.lastTouchTs < TOUCH_MOUSE_SUPPRESS_MS) {
+        return;
+      }
+      this.usedTouchInput = false;
+    }
+    this.lastClientX = e.clientX;
+    this.lastClientY = e.clientY;
+    this.refreshMouseWorldCoords();
     this.hasMouseMoved = true;
   }
 
@@ -236,6 +361,14 @@ export class InputController {
     const worldX = (localX - viewOffsetX) / viewScale;
     const worldY = (localY - viewOffsetY) / viewScale;
 
+    if (e.pointerType === 'mouse') {
+      this.usedTouchInput = false;
+      this.lastClientX = e.clientX;
+      this.lastClientY = e.clientY;
+      this.refreshMouseWorldCoords();
+      this.hasMouseMoved = true;
+    }
+
     if (this.onCanvasWorldClick?.(worldX, worldY)) {
       e.preventDefault();
       return;
@@ -245,7 +378,9 @@ export class InputController {
 
     e.preventDefault();
     this.usedTouchInput = true;
+    this.lastTouchTs = performance.now();
     this.hasMouseMoved = false;
+    this.mouseHoverTargetId = -1;
 
     const isLeftHalf = localX < rect.width * 0.5;
 
@@ -284,6 +419,7 @@ export class InputController {
 
   private onPointerMove(e: PointerEvent): void {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    this.lastTouchTs = performance.now();
 
     const rect = this.canvas.getBoundingClientRect();
     const localX = e.clientX - rect.left;

@@ -1,4 +1,15 @@
-import { ArrowRight, Compass, Crown, KeyRound, Layers, Map, RotateCcw, Sparkles, Wrench } from 'lucide-react';
+import {
+  ArrowRight,
+  Compass,
+  Crown,
+  KeyRound,
+  Layers,
+  Map,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import pilotPortraitUrl from '../assets/images/barnaby_pilot_portrait_v2_1797019761337.jpg';
 import { useSettings } from '../contexts/SettingsContext';
@@ -20,7 +31,7 @@ if (typeof window !== 'undefined') {
 }
 
 interface EndModalProps {
-  mode?: 'paused' | 'maw_debrief' | 'light_debrief';
+  mode?: 'paused' | 'defeat' | 'maw_debrief' | 'light_debrief';
   stage: StageConfig;
   stats: RunStats;
   onResume: () => void;
@@ -31,6 +42,7 @@ interface EndModalProps {
   onLaunchNextLightStage?: () => void;
   nextLightStageLabel?: string;
   onRetryLightStage?: () => void;
+  onRetryStage?: () => void;
   onOpenHangarFromDebrief?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
@@ -53,6 +65,7 @@ export function EndModal({
   onLaunchNextLightStage,
   nextLightStageLabel,
   onRetryLightStage,
+  onRetryStage,
   onOpenHangarFromDebrief,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
@@ -80,6 +93,152 @@ export function EndModal({
   const totalTaken = hullTaken + shieldTaken;
   const hitsTaken = stats.hitsTaken ?? 0;
   const durationSec = stats.durationSec ?? 0;
+
+  if (mode === 'defeat') {
+    const bountyOutcome = stats.bountyOutcome;
+    const mins = Math.floor(durationSec / 60);
+    const secs = Math.floor(durationSec % 60);
+    const timeLabel = `${mins}:${secs.toString().padStart(2, '0')}`;
+    const flightStamp = getSortieFlightLogStamp({
+      outcome: 'defeat',
+      isBossStage: stage.isBossStage,
+    });
+
+    return (
+      <div
+        className="fixed inset-0 z-30 flex items-center justify-center bg-[#05060C]/88 backdrop-blur-xs p-4 select-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sortie Defeat Summary"
+      >
+        <div className="w-full max-w-[540px] max-h-[92vh] overflow-y-auto rounded-2xl bg-gradient-to-b from-[#171118] via-[#12101A] to-[#0B0D16] border-2 border-rose-500/55 p-6 shadow-[0_24px_72px_rgba(0,0,0,0.92)] space-y-5">
+          {/* Header with Barnaby alert portrait */}
+          <div className="flex items-start gap-4">
+            <SpeakerPortrait
+              speakerId="barnaby"
+              mood="alert"
+              speaking={false}
+              sizeClass="w-14 h-14 shrink-0"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-mono-tabular font-bold uppercase tracking-wider text-rose-300">
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>{bountyOutcome ? 'Bounty Contract Failed' : 'Biplane Downed'}</span>
+              </div>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#FAF2E2] leading-tight mt-0.5">
+                {stage.code} · {stage.name}
+              </h2>
+              <p className="mt-1 text-xs font-mono-tabular text-[#C7B9A5] leading-relaxed">
+                {flightStamp}
+              </p>
+            </div>
+          </div>
+
+          {/* Flight Telemetry Stats */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-xl bg-[#0D101B]/90 border border-[#2B3347] px-3 py-2.5">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#94A3B8]">
+                Wave Reached
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-lg font-bold text-[#FAF2E2]">
+                {stats.waveReached}
+                <span className="text-xs font-normal text-[#94A3B8]">
+                  /{stage.totalWaves}
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#0D101B]/90 border border-[#2B3347] px-3 py-2.5">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#94A3B8]">
+                Flight Time
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-lg font-bold text-[#FAF2E2]">
+                {timeLabel}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#0D101B]/90 border border-[#2B3347] px-3 py-2.5">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#94A3B8]">
+                Hostiles
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-lg font-bold text-[#FAF2E2]">
+                {stats.kills.toLocaleString()}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#0D101B]/90 border border-[#2B3347] px-3 py-2.5">
+              <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#94A3B8]">
+                Damage Dealt
+              </div>
+              <div className="mt-0.5 font-mono-tabular text-lg font-bold text-[#FDE047]">
+                {damageDealt >= 10000
+                  ? `${(damageDealt / 1000).toFixed(1)}k`
+                  : damageDealt.toLocaleString()}
+              </div>
+            </div>
+          </div>
+
+          {/* Salvage / Bounty Status Note */}
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
+              bountyOutcome
+                ? 'bg-[#211019]/90 border-rose-500/45 text-rose-100'
+                : 'bg-[#101824]/90 border-[#36445D]/70 text-[#DCE4F0]'
+            }`}
+          >
+            {bountyOutcome ? (
+              bountyOutcome.contractPreserved ? (
+                <span>
+                  Bounty escrow loot was forfeited, but the contract stays active with{' '}
+                  <strong className="text-[#FDE047]">
+                    {bountyOutcome.attemptsRemaining ?? 1} retry remaining
+                  </strong>
+                  . Adjust your Hangar loadout before launching again.
+                </span>
+              ) : (
+                <span>
+                  Bounty escrow loot was forfeited and the contract has expired. Check the Hangar or return to the chart to continue.
+                </span>
+              )
+            ) : (
+              <span>
+                All loot and Brass Scrip picked up during the sortie were hauled back safely to the Hangar.
+              </span>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+            {onRetryStage && (
+              <button
+                type="button"
+                onClick={onRetryStage}
+                className="wh-btn-brass flex-1 min-h-[46px] px-5 py-2.5 rounded-xl font-display font-bold text-sm inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <RotateCcw className="w-4 h-4 text-[#231405] shrink-0" />
+                <span>Retry {stage.code}</span>
+              </button>
+            )}
+            {onOpenHangarFromDebrief && (
+              <button
+                type="button"
+                onClick={onOpenHangarFromDebrief}
+                className="wh-btn-steel flex-1 min-h-[46px] px-4 py-2.5 rounded-xl font-display font-bold text-sm text-[#FAF2E2] inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Wrench className="w-4 h-4 text-[#F5C563] shrink-0" />
+                <span>Hangar</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onReturnMap}
+              className="wh-btn-steel flex-1 min-h-[46px] px-4 py-2.5 rounded-xl font-display font-bold text-sm text-[#E2E8F0] inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Map className="w-4 h-4 text-[#CBD5E1] shrink-0" />
+              <span>Chart</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (mode === 'maw_debrief' && stats.mawOutcome) {
     const maw = stats.mawOutcome;

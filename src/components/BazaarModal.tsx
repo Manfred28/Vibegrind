@@ -171,12 +171,12 @@ export function BazaarModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14]/86 p-0 sm:p-5 select-none"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#070B14] p-0 select-none"
       role="dialog"
       aria-modal="true"
       aria-label="Gilded Baron Bazaar"
     >
-      <div className="w-full h-full sm:h-auto max-w-[1060px] sm:max-h-[93vh] flex flex-col rounded-none sm:rounded-xl bg-[#121620] border-0 sm:border border-[#D4A048]/55 shadow-2xl shadow-black/80 overflow-hidden">
+      <div className="w-full h-full flex flex-col rounded-none bg-[#121620] border-0 overflow-hidden">
         {/* BESPOKE PAINTED HERO BANNER WITH AMBIENT LANTERN GLOW & SPARKLING GOLD GLINTS */}
         <div className="relative shrink-0 overflow-hidden border-b border-[#D4A048]/35 bg-[#19130D]">
           <div className="relative min-h-[144px] sm:min-h-[205px] w-full overflow-hidden flex flex-col justify-end">
@@ -251,8 +251,7 @@ export function BazaarModal({
             <div className="relative z-10 px-3.5 sm:px-6 pb-3 pt-10 sm:pt-14 flex flex-wrap items-end justify-between gap-2.5 sm:gap-3">
               <div className="min-w-0">
                 <div className="text-[10.5px] sm:text-[11px] font-mono-tabular uppercase tracking-wider text-[#F5B041]">
-                  Act {session.actNumber}-{session.stageIndex} · Area Lv{' '}
-                  {session.areaLevel} · Smuggled Cargo
+                  Act {session.actNumber}-{session.stageIndex} · Smuggled Cargo
                 </div>
                 <h2 className="font-display text-xl sm:text-3xl font-bold text-[#F4EFE6] leading-tight drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                   Gilded Baron Bazaar

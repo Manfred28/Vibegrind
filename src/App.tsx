@@ -880,7 +880,11 @@ export default function App() {
       <div className="absolute inset-0 touch-none">
         <canvas
           ref={run.canvasRef}
-          className="block w-full h-full cursor-crosshair touch-none"
+          className={`block w-full h-full touch-none ${
+            run.phase === 'PLAYING' && !saved.autoAimEnabled && !run.isTouchDevice
+              ? 'cursor-winghound-reticle'
+              : 'cursor-default'
+          }`}
         />
       </div>
 
@@ -1305,6 +1309,30 @@ export default function App() {
             />
           );
         })()}
+
+      {/* Standard / Endless Dark / Bounty Defeat Screen */}
+      {run.phase === 'GAME_OVER' &&
+        !run.endStats.mawOutcome &&
+        !run.endStats.lightOutcome && (
+          <EndModal
+            mode="defeat"
+            stage={run.activeStage}
+            stats={run.endStats}
+            onResume={run.openCampaignMap}
+            onReturnMap={run.openCampaignMap}
+            onReturnTitle={run.returnTitle}
+            onRetryStage={
+              run.endStats.bountyOutcome &&
+              !run.endStats.bountyOutcome.contractPreserved
+                ? undefined
+                : () => run.launchStage(run.activeStage)
+            }
+            onOpenHangarFromDebrief={() => {
+              run.openCampaignMap();
+              run.openHangarFromMap();
+            }}
+          />
+        )}
 
       {/* Keep ongoing Cockpit Radio Chatter visible & finishing cleanly when returning to Map after Boss Clear */}
       {run.phase === 'CAMPAIGN_MAP' && run.activeChatter && (

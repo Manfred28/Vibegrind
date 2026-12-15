@@ -1,3 +1,7 @@
+import bgAct1TwilightUrl from '../../assets/images/bg_act1_twilight_1796200241041.jpg';
+import bgAct2CavernsUrl from '../../assets/images/bg_act2_caverns_1796200243976.jpg';
+import bgAct3MoltenUrl from '../../assets/images/bg_act3_molten_1796200241598.jpg';
+import bgAct4SanctumUrl from '../../assets/images/bg_act4_sanctum_1796200241173.jpg';
 import campaignDescentMapUrl from '../../assets/images/campaign_descent_map_1796202339952.jpg';
 import spaceDeepMawMapUrl from '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg';
 import spaceOuterRimMapUrl from '../../assets/images/arena_space_stratum1_outer_rim_1796911243631.jpg';
@@ -18,8 +22,11 @@ export interface StratumLayout {
   roman: string;
   shortBiome: string;
   elevationLabel: string;
+  fullScreenImageUrl: string;
+  sectionTintHex: string;
   anchor: Point;
   stages: [Point, Point, Point, Point];
+  fullScreenStages: [Point, Point, Point, Point];
   strokeHex: string;
   strokeSoftHex: string;
   ringClass: string;
@@ -31,14 +38,8 @@ export interface StratumLayout {
 }
 
 /**
- * Calibrated directly to the 4 painted strata of campaign_descent_map_1796202339952.jpg (4:3):
- *   Row 0 (~8%-23% Y): Twilight Airspace (sunset clouds & brass airship mooring cliffs)
- *   Row 1 (~28%-48% Y): Cinder Caverns (violet crystal vaults & twin stone bridges)
- *   Row 2 (~54%-71% Y): The Molten Core (basalt ledges & glowing magma channels)
- *   Row 3 (~76%-93% Y): The Ashen Sanctum (ruined gothic cathedral arches & spires)
- *
- * Act 4 stage Y positions leave comfortable vertical clearance for the inline Start button
- * rendered directly below the selected stage node.
+ * Calibrated directly to the 4 painted strata of campaign_descent_map_1796202339952.jpg (4:3)
+ * and paired with dedicated full-bleed painted Act backdrops for full-screen section navigation.
  */
 export const STRATA_LAYOUTS: [
   StratumLayout,
@@ -51,12 +52,20 @@ export const STRATA_LAYOUTS: [
     roman: 'I',
     shortBiome: 'Twilight Airspace',
     elevationLabel: '+1,400m',
+    fullScreenImageUrl: bgAct1TwilightUrl,
+    sectionTintHex: '#0C1220',
     anchor: { x: 12.5, y: 15.5 },
     stages: [
       { x: 34.5, y: 13.0 },
       { x: 52.0, y: 18.0 },
       { x: 69.5, y: 12.6 },
       { x: 86.6, y: 17.6 },
+    ],
+    fullScreenStages: [
+      { x: 18, y: 58 },
+      { x: 40, y: 40 },
+      { x: 62, y: 56 },
+      { x: 83, y: 39 },
     ],
     strokeHex: '#F5B041',
     strokeSoftHex: 'rgba(245, 176, 65, 0.34)',
@@ -72,12 +81,20 @@ export const STRATA_LAYOUTS: [
     roman: 'II',
     shortBiome: 'Cinder Caverns',
     elevationLabel: '-420m',
+    fullScreenImageUrl: bgAct2CavernsUrl,
+    sectionTintHex: '#100B1B',
     anchor: { x: 13.8, y: 38.5 },
     stages: [
       { x: 34.5, y: 36.2 },
       { x: 52.0, y: 41.0 },
       { x: 69.5, y: 35.8 },
       { x: 86.6, y: 40.6 },
+    ],
+    fullScreenStages: [
+      { x: 18, y: 40 },
+      { x: 40, y: 58 },
+      { x: 62, y: 41 },
+      { x: 83, y: 56 },
     ],
     strokeHex: '#C084FC',
     strokeSoftHex: 'rgba(192, 132, 252, 0.34)',
@@ -93,12 +110,20 @@ export const STRATA_LAYOUTS: [
     roman: 'III',
     shortBiome: 'The Molten Core',
     elevationLabel: '-1,650m',
+    fullScreenImageUrl: bgAct3MoltenUrl,
+    sectionTintHex: '#160B09',
     anchor: { x: 12.5, y: 61.5 },
     stages: [
       { x: 34.5, y: 59.2 },
       { x: 52.0, y: 63.8 },
       { x: 69.5, y: 58.8 },
       { x: 86.6, y: 63.6 },
+    ],
+    fullScreenStages: [
+      { x: 18, y: 56 },
+      { x: 40, y: 38 },
+      { x: 62, y: 57 },
+      { x: 83, y: 41 },
     ],
     strokeHex: '#FB923C',
     strokeSoftHex: 'rgba(251, 146, 60, 0.34)',
@@ -114,12 +139,20 @@ export const STRATA_LAYOUTS: [
     roman: 'IV',
     shortBiome: 'Ashen Sanctum',
     elevationLabel: '-3,100m',
+    fullScreenImageUrl: bgAct4SanctumUrl,
+    sectionTintHex: '#16090B',
     anchor: { x: 13.8, y: 82.0 },
     stages: [
       { x: 34.5, y: 79.8 },
       { x: 52.0, y: 83.8 },
       { x: 69.5, y: 79.4 },
       { x: 86.6, y: 83.6 },
+    ],
+    fullScreenStages: [
+      { x: 18, y: 42 },
+      { x: 40, y: 57 },
+      { x: 62, y: 39 },
+      { x: 83, y: 53 },
     ],
     strokeHex: '#FB7185',
     strokeSoftHex: 'rgba(251, 113, 133, 0.34)',
@@ -495,12 +528,20 @@ export function buildEndlessDarkLayoutForStratum(stratum: number): StratumLayout
     roman: v.roman,
     shortBiome: 'The Endless Dark',
     elevationLabel: '-4,500m+',
+    fullScreenImageUrl: v.imageUrl,
+    sectionTintHex: v.seamBgHex,
     anchor: { x: v.anchorX, y: 20 },
     stages: [
       { x: 26.0, y: 20 },
       { x: 41.5, y: 20 },
       { x: 57.0, y: 20 },
       { x: 72.5, y: 20 },
+    ],
+    fullScreenStages: [
+      { x: 18, y: 48 },
+      { x: 40, y: 48 },
+      { x: 62, y: 48 },
+      { x: 83, y: 48 },
     ],
     strokeHex: v.strokeHex,
     strokeSoftHex: v.strokeSoftHex,

@@ -308,8 +308,7 @@ export function CampaignMap({
 
   return (
     <div
-      className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y overscroll-y-contain bg-[#090E1A] text-[#F4EFE6] select-none"
-      style={{ WebkitOverflowScrolling: 'touch' }}
+      className="relative w-full h-full flex flex-col overflow-hidden bg-[#090E1A] text-[#F4EFE6] select-none"
     >
       {/* Subtle painted Act / Endless Dark 5-stage band backdrop under a deep WCAG-safe scrim */}
       <div className="pointer-events-none fixed inset-0 overflow-hidden bg-[#04050A]">
@@ -361,57 +360,33 @@ export function CampaignMap({
         }}
       />
 
-      <div className="relative z-10 max-w-[1060px] mx-auto px-4 sm:px-6 py-3 sm:py-3.5 flex flex-col gap-3">
-        {/* TOP NAVIGATION HEADER */}
-        <header className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#222B3C]">
-          <div className="flex items-center gap-3">
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+        {/* TOP NAVIGATION HEADER (FULL-WIDTH, SIMPLIFIED) */}
+        <header className="shrink-0 px-4 sm:px-6 py-2.5 border-b border-[#222B3C] bg-[#0B101D]/94 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onReturnTitle}
               aria-label="Back to Title Screen"
-              className="wh-btn-steel flex items-center justify-center w-11 h-11 rounded-lg text-[#E2E8F0] hover:text-[#FFF8E7] cursor-pointer shrink-0"
+              className="wh-btn-steel flex items-center justify-center w-10 h-10 rounded-lg text-[#E2E8F0] hover:text-[#FFF8E7] cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular text-[#9AA5B8]">
-                <span>
-                  {isEternalLightSelected
-                    ? 'Twin Endgame · Radiant Spire'
-                    : isEndlessSelected
-                      ? 'Endless Dark Descent'
-                      : 'Campaign Chart'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{totalClears} Clears</span>
-                <span aria-hidden="true">·</span>
-                <span>{totalKills.toLocaleString()} Hostiles Downed</span>
-              </div>
-              <div className="flex flex-wrap items-baseline gap-2.5">
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#F4EFE6] leading-tight">
-                  {isEternalLightSelected && lightCrownMeta
-                    ? `The Eternal Light · Crown ${lightCrownMeta.roman}`
-                    : isEndlessSelected && darkStratum
-                      ? `The Endless Dark · Stratum ${darkStratum.roman}`
-                      : act.name}
-                </h1>
-                <span className={`text-xs font-mono-tabular ${accentText}`}>
-                  {isEternalLightSelected && lightCrownMeta
-                    ? `Area Lv ${lightCrownMeta.minLevel}–${lightCrownMeta.maxLevel}`
-                    : isEndlessSelected && darkStratum
-                      ? `Area Lv ${darkStratum.minLevel}–${darkStratum.maxLevel}`
-                      : `Area Lv ${act.minAreaLevel}–${act.maxAreaLevel}`}
-                </span>
-              </div>
-            </div>
+            <h1 className="font-display text-lg sm:text-xl font-bold text-[#F4EFE6] leading-tight truncate">
+              {isEternalLightSelected && lightCrownMeta
+                ? `The Eternal Light · Crown ${lightCrownMeta.roman}`
+                : isEndlessSelected && darkStratum
+                  ? `The Endless Dark · Stratum ${darkStratum.roman}`
+                  : act.name}
+            </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
               title="Brass Scrip — spend at the Gilded Baron Bazaar"
-              className="min-h-[44px] px-3 py-2 rounded-lg bg-[#16120D]/90 border border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(255,232,163,0.16)] flex items-center gap-1.5 text-xs sm:text-sm font-mono-tabular font-semibold text-[#FDE047] whitespace-nowrap"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#16120D]/90 border border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(255,232,163,0.16)] flex items-center gap-1.5 text-xs sm:text-sm font-mono-tabular font-semibold text-[#FDE047] whitespace-nowrap"
             >
-              <BrassScripIcon size={16} />
+              <BrassScripIcon size={15} />
               <span>{brassScrip.toLocaleString()}</span>
             </div>
 
@@ -419,8 +394,8 @@ export function CampaignMap({
               <button
                 type="button"
                 onClick={onOpenFinalMaw}
-                title="Open The Final Maw Descent Console & Abyssal Refit Ledger"
-                className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                title="Open The Final Maw Descent Console"
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
                   unseenMawUnlockCount > 0
                     ? 'bg-[#0F2730]/95 hover:bg-[#163945] border-[#F5C563] text-[#FFF8E7]'
                     : 'bg-[#0C212A]/95 hover:bg-[#133240] border-teal-400/70 hover:border-teal-300 text-teal-100'
@@ -443,14 +418,14 @@ export function CampaignMap({
               <button
                 type="button"
                 onClick={handleToggleEternalLightRealm}
-                title="Switch to The Eternal Light Radiant Spire (Solar Seals & Keystone Relics)"
-                className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                title="Switch to The Eternal Light Radiant Spire"
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
                   isEternalLightSelected
                     ? 'bg-gradient-to-b from-[#3A2B13] to-[#23190B] border-[#FFF2C2] text-[#FFFDF5] ring-1 ring-[#F6D57A]/70'
                     : 'bg-[#211A0E]/95 hover:bg-[#2F2413] border-[#F6D57A]/70 hover:border-[#FFF2C2] text-[#FCE8B2]'
                 }`}
               >
-                <SolarSealIcon size={16} />
+                <SolarSealIcon size={15} />
                 <span>Eternal Light</span>
                 <span className="font-mono-tabular text-[11px] font-bold text-[#FFF2C2]">
                   {eternalLightProgress.solarSeals.toLocaleString()}
@@ -461,7 +436,7 @@ export function CampaignMap({
             <button
               type="button"
               onClick={onOpenHangar}
-              className="wh-btn-brass min-h-[44px] px-4 py-2 rounded-lg text-sm font-display font-bold tracking-wide flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="wh-btn-brass min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-display font-bold tracking-wide flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <Wrench className="w-4 h-4 text-[#231405]" />
               <span>Hangar</span>
@@ -477,31 +452,27 @@ export function CampaignMap({
               onClick={() => setShowSettings(true)}
               aria-haspopup="dialog"
               aria-expanded={showSettings}
-              title="Flight, Audio, Visual Clarity & Dev Sandbox Settings"
-              className={`wh-btn-steel min-h-[44px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                devHoverInfo || showBulletVisibilityTip
-                  ? 'border-[#D4A048]/80 text-[#FDE68A]'
-                  : ''
+              title="Settings"
+              className={`wh-btn-steel min-h-[40px] px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                devHoverInfo ? 'border-[#D4A048]/80 text-[#FDE68A]' : ''
               }`}
             >
               <Settings className="w-4 h-4 text-[#E5B85C]" />
-              <span>Settings</span>
+              <span className="hidden sm:inline">Settings</span>
               {devHoverInfo && (
                 <span className="font-mono-tabular text-[10px] text-sky-300">
                   · Dev
                 </span>
               )}
-              {!devHoverInfo && showBulletVisibilityTip && (
-                <span
-                  aria-hidden="true"
-                  className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
-                />
-              )}
             </button>
           </div>
         </header>
 
-        {/* NON-BLOCKING POST-SORTIE DEBRIEF STRIP (replaces blocking summary modal) */}
+        {/* COMPACT OPTIONAL STRIPS (POST-SORTIE / GUIDANCE / ACTIVE BOUNTIES) */}
+        {(lastSortieDebrief ||
+          (playerGuidanceEnabled && (farmingRecommendation || (showFarmingTip && act.actNumber === 1))) ||
+          activeBounties.length > 0) && (
+          <div className="shrink-0 bg-[#0B101C]/95 border-b border-[#222B3C] px-4 sm:px-6 py-2 flex flex-col gap-2">
         {lastSortieDebrief && (() => {
           const { outcome, stage, stats, bountyOutcome, unlockedAct, unlockedEndlessDark, conqueredEndlessDark } = lastSortieDebrief;
           const isVictory = outcome === 'victory';
@@ -647,7 +618,7 @@ export function CampaignMap({
                   {farmingRecommendation.recommendedStage.name} (
                   {farmingRecommendation.recommendedStage.dropBiasLabel})
                 </strong>{' '}
-                is a strong sortie for upgrades (Lv {farmingRecommendation.targetIlvl}).
+                is a strong sortie for upgrades.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -828,9 +799,12 @@ export function CampaignMap({
             </div>
           </section>
         )}
+          </div>
+        )}
 
-        {/* ILLUSTRATED MAP: ETERNAL LIGHT RADIANT SPIRE OR CAMPAIGN/ENDLESS DARK DESCENT */}
+        {/* FULL-SCREEN ILLUSTRATED MAP: ETERNAL LIGHT RADIANT SPIRE OR CAMPAIGN/ENDLESS DARK DESCENT */}
         <section
+          className="flex-1 min-h-0 flex flex-col relative"
           aria-label={
             isEternalLightSelected
               ? 'The Eternal Light Radiant Spire Map'

@@ -186,7 +186,7 @@ export function renderGameWorld(
   renderArenaBoundsOverlay(ctx, world);
   renderParticles(ctx, world);
   renderFloatingTexts(ctx, world);
-  renderAimReticle(ctx, input, flags);
+  renderAimReticle(ctx, world, input, flags);
 
   // Subtle brass arena perimeter line
   ctx.strokeStyle = biome.borderStroke;

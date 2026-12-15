@@ -144,8 +144,8 @@ export function DescentLaunchBar({
           <h2 className="font-display text-base sm:text-lg font-bold text-[#F7F1E5] leading-tight">
             {selectedStage.name}
           </h2>
-          {!activeBounty && (
-            <span className="font-mono-tabular text-xs text-[#9AA5B8]">
+          {devHoverInfo && !activeBounty && (
+            <span className="font-mono-tabular text-xs text-sky-300">
               Lv {selectedStage.areaLevel}
             </span>
           )}
@@ -388,7 +388,7 @@ export function DescentMobileStageGrid({
   onLaunchStage,
 }: DescentMobileStageGridProps) {
   return (
-    <div className="sm:hidden p-3 space-y-3 bg-[#090D18]">
+    <div className="sm:hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-3 bg-[#090D18]">
       {/* Act Sections Selector (2x2 grid, >= 48px touch targets, zero overlap) */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[10.5px] font-mono-tabular uppercase tracking-wider text-[#C8BCA6]">
@@ -557,7 +557,7 @@ export function DescentMobileStageGrid({
                           : BOUNTY_VARIANT_LABELS[bounty.variant].badge}
                       </span>
                     ) : isFrontier ? (
-                      <span className="font-mono-tabular text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F5B041] text-[#0B0D14] leading-none">
+                      <span className="font-display text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-[#FDE047] text-[#140C03] leading-none shadow-[0_0_12px_rgba(250,204,21,0.55)]">
                         NEXT
                       </span>
                     ) : (
@@ -589,7 +589,7 @@ export function DescentMobileStageGrid({
                       cleared
                         ? 'text-emerald-300 font-semibold'
                         : isFrontier
-                          ? 'text-[#F5B041] font-semibold'
+                          ? 'text-[#FDE047] font-bold'
                           : ''
                     }`}
                   >
@@ -597,9 +597,11 @@ export function DescentMobileStageGrid({
                       ? '1 Try'
                       : cleared
                         ? 'Cleared'
-                        : unlocked
-                          ? `Lv ${stage.areaLevel}`
-                          : 'Locked'}
+                        : isFrontier
+                          ? 'Latest Unlocked'
+                          : unlocked
+                            ? 'Ready'
+                            : 'Locked'}
                   </span>
                 </div>
               </button>

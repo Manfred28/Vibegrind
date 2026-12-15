@@ -60,6 +60,8 @@ const ETERNAL_LIGHT_LAYOUT: StratumLayout = {
   roman: 'I',
   shortBiome: 'Eternal Light',
   elevationLabel: 'Radiant Spire',
+  fullScreenImageUrl: SPIRE_MAP_URL,
+  sectionTintHex: '#0B0E18',
   strokeHex: '#F6D57A',
   strokeSoftHex: 'rgba(246, 213, 122, 0.35)',
   activeBgClass: 'bg-[#241B0E]/95',
@@ -71,6 +73,12 @@ const ETERNAL_LIGHT_LAYOUT: StratumLayout = {
   ctaButtonClass: 'wh-btn-brass',
   anchor: { x: 50, y: 92 },
   stages: [
+    { x: 20, y: 80 },
+    { x: 40, y: 60 },
+    { x: 60, y: 40 },
+    { x: 80, y: 20 },
+  ],
+  fullScreenStages: [
     { x: 20, y: 80 },
     { x: 40, y: 60 },
     { x: 60, y: 40 },
@@ -148,24 +156,27 @@ export function EternalLightSpirePanel({
     onSelectStage(formatEternalLightStageId(targetNum, nextCrown));
   };
 
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="relative rounded-xl border border-[#F6D57A]/55 bg-[#0B0E18] shadow-2xl shadow-black/75 overflow-hidden">
-        <div className="pointer-events-none absolute inset-[3px] rounded-[9px] border border-[#FFF2C2]/18 z-30" />
+  const highestUnlockedSpireNum = getHighestUnlockedLightStage(
+    lightProgress,
+    activeCrown
+  );
 
-        {/* TOP STICKY CELESTIAL HEADER + SINGLE-LINE SOLAR CROWN I–V SWITCHER */}
-        <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-[#12100C]/95 border-b border-[#F6D57A]/35">
-          <div className="flex items-center gap-2 text-[11px] font-mono-tabular uppercase tracking-wider text-[#FCE8B2]">
+  return (
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0B0E18]">
+      <div className="relative flex-1 min-h-0 flex flex-col bg-[#0B0E18] overflow-hidden">
+        {/* TOP CELESTIAL BAR + SOLAR CROWN I–V SWITCHER */}
+        <div className="relative z-30 shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2 bg-[#12100C]/95 border-b border-[#F6D57A]/30">
+          <div className="flex items-center gap-2.5 text-xs font-mono-tabular text-[#FCE8B2]">
             <Sparkles className="w-3.5 h-3.5 text-[#F6D57A] shrink-0" />
-            <span>
-              Radiant Spire · Crown {crownMeta.roman} ({crownMeta.title})
+            <span className="font-display font-bold">
+              Crown {crownMeta.roman} · {crownMeta.title}
             </span>
             <span className="hidden md:inline text-[#C7B596]">
-              · Lv {crownMeta.minLevel}–{crownMeta.maxLevel} · {crownMeta.sealMult.toFixed(2).replace(/\.00$/, '')}× Seals
+              · {clearedNums.length}/10 · {crownMeta.sealMult.toFixed(2).replace(/\.00$/, '')}× Seals
             </span>
             <span
               title="Solar Signets — Maw-dropped keys consumed when launching L-10 Apex Solarius"
-              className="inline-flex items-center gap-1 font-mono-tabular text-[11px] font-bold text-[#FDE047] pl-1"
+              className="inline-flex items-center gap-1 font-mono-tabular text-xs font-bold text-[#FDE047] pl-1"
             >
               <KeyRound className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -186,11 +197,11 @@ export function EternalLightSpirePanel({
                   disabled={!unlocked}
                   title={
                     unlocked
-                      ? `Crown ${c.roman}: ${c.title} (Lv ${c.minLevel}–${c.maxLevel}, ${c.sealMult}× Seals · ${count}/10 cleared)`
+                      ? `Crown ${c.roman}: ${c.title} (${c.sealMult}× Seals · ${count}/10 cleared)`
                       : `Clear L-10 on Crown ${ETERNAL_LIGHT_CROWNS[c.crown - 2]?.roman ?? 'I'} to unlock`
                   }
                   onClick={() => handleSwitchCrown(c.crown)}
-                  className={`px-2.5 py-1 rounded font-mono-tabular text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`min-h-[32px] px-2.5 py-1 rounded font-mono-tabular text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                     !unlocked
                       ? 'bg-[#12141E] text-[#5F6C82] border border-[#242D40] cursor-not-allowed'
                       : isSelected
@@ -207,16 +218,16 @@ export function EternalLightSpirePanel({
             <button
               type="button"
               onClick={onReturnToCampaignChart}
-              className="ml-1 px-2.5 py-1 rounded border border-[#4B5870]/70 bg-[#141A26] hover:bg-[#1E2738] font-mono-tabular text-[10px] font-semibold text-[#D8E1EE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="ml-1 min-h-[32px] px-2.5 py-1 rounded border border-[#4B5870]/70 bg-[#141A26] hover:bg-[#1E2738] font-mono-tabular text-[11px] font-semibold text-[#D8E1EE] transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              Campaign / Dark
+              Campaign Chart
             </button>
 
             {finalMawUnlocked && onOpenFinalMaw && (
               <button
                 type="button"
                 onClick={onOpenFinalMaw}
-                className={`px-2.5 py-1 rounded border font-mono-tabular text-[10px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[32px] px-2.5 py-1 rounded border font-mono-tabular text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   unseenMawUnlockCount > 0
                     ? 'border-[#F5C563] bg-[#112A34] hover:bg-[#163845] text-[#FFF8E7]'
                     : 'border-teal-400/70 bg-[#0B2028] hover:bg-[#11313D] text-teal-200'
@@ -232,16 +243,8 @@ export function EternalLightSpirePanel({
           </div>
         </div>
 
-        {/* CROWN SUMMARY STRIP */}
-        <div className="relative z-20 px-3.5 sm:px-4 py-1.5 bg-[#0F121D]/92 border-b border-[#F6D57A]/20 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="text-[#E6DBC4]">{crownMeta.subtitle}</span>
-          <span className="font-mono-tabular text-[#C7B596]">
-            {clearedNums.length}/10 Cleared on Crown {crownMeta.roman} · Suggested: {crownMeta.prepHint}
-          </span>
-        </div>
-
         {/* MOBILE STACKED 10-STAGE SPIRE LIST (< 640px) */}
-        <div className="sm:hidden p-3 space-y-2 bg-[#0B0E18]">
+        <div className="sm:hidden flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-[#0B0E18]">
           {[...stages].reverse().map((stage) => {
             const sNum = stage.lightStageIndex ?? 1;
             const unlocked = isEternalLightStageUnlocked(
@@ -290,7 +293,13 @@ export function EternalLightSpirePanel({
                   <div className="flex items-center justify-between gap-2 mt-1 text-[10.5px] text-[#A8B4C7]">
                     <span className="truncate">{stage.dropBiasLabel}</span>
                     <span className="font-mono-tabular shrink-0">
-                      {cleared ? 'Cleared' : unlocked ? `Lv ${stage.areaLevel}` : 'Locked'}
+                      {cleared
+                        ? 'Cleared'
+                        : sNum === highestUnlockedSpireNum && !cleared
+                          ? 'Latest Unlocked'
+                          : unlocked
+                            ? 'Ready'
+                            : 'Locked'}
                     </span>
                   </div>
                 </button>
@@ -327,7 +336,7 @@ export function EternalLightSpirePanel({
         </div>
 
         {/* DESKTOP ILLUSTRATED RADIANT SPIRE ASCENT CANVAS (>= 640px) */}
-        <div className="hidden sm:block relative w-full aspect-[16/10] max-h-[590px] bg-[#0B0E18] overflow-hidden">
+        <div className="hidden sm:block relative flex-1 min-h-0 w-full bg-[#0B0E18] overflow-hidden">
           {!mapImgFailed ? (
             <img
               src={SPIRE_MAP_URL}
@@ -425,14 +434,21 @@ export function EternalLightSpirePanel({
                 `c${activeCrown}-s${sNum}`
               );
 
+            const isFrontier = sNum === highestUnlockedSpireNum && !cleared;
             return (
               <div
                 key={stage.id}
                 style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
                 className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-                  isSelected ? 'z-35' : isHovered ? 'z-40' : 'z-20'
+                  isSelected ? 'z-35' : isHovered ? 'z-40' : isFrontier ? 'z-25' : 'z-20'
                 }`}
               >
+                {isFrontier && (
+                  <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 flex items-center gap-1 px-2 py-0.5 rounded bg-[#221A0C]/95 border border-[#E5B85C]/75 text-[#FDE68A] font-display text-[10px] font-bold uppercase tracking-wider shadow-md whitespace-nowrap">
+                    <Sparkles className="w-2.5 h-2.5 shrink-0 text-[#E5B85C]" />
+                    <span>Next</span>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => onSelectStage(stage.id)}
@@ -447,15 +463,19 @@ export function EternalLightSpirePanel({
                     setHoveredStageNum((cur) => (cur === sNum ? null : cur))
                   }
                   className={`group rounded-lg border-2 px-2.5 py-1.5 flex items-center gap-1.5 shadow-xl shadow-black/80 transition-all cursor-pointer whitespace-nowrap ${
-                    isSelected
-                      ? isBoss
-                        ? 'bg-gradient-to-b from-[#3A2810] to-[#1D1308] border-[#FFF2C2] ring-2 ring-[#F6D57A]/80 text-[#FFFDF5] scale-105'
-                        : 'bg-[#241B0E]/96 border-[#F6D57A] ring-2 ring-[#F6D57A]/65 text-[#FFFDF5] scale-105'
-                      : !unlocked
-                        ? 'bg-[#0C101A]/85 border-[#2B354B]/75 text-[#64748B]'
-                        : isBoss
-                          ? 'bg-[#261B0D]/95 border-[#F6D57A]/85 text-[#FFF4D1] hover:border-[#FFF2C2] hover:scale-105'
-                          : 'bg-[#121624]/92 border-[#C8A15A]/65 text-[#F4EFE6] hover:border-[#F6D57A] hover:scale-105'
+                    isFrontier
+                      ? isSelected
+                        ? 'bg-[#241B0D]/96 border-[#F5C563] ring-1 ring-[#E5B85C]/65 text-[#FFFDF5] scale-105 shadow-[0_6px_16px_rgba(229,184,92,0.22)]'
+                        : 'bg-[#1D160B]/94 border-[#E5B85C]/85 text-[#FDE68A] hover:border-[#F5C563] hover:scale-105 shadow-[0_4px_12px_rgba(229,184,92,0.14)]'
+                      : isSelected
+                        ? isBoss
+                          ? 'bg-gradient-to-b from-[#3A2810] to-[#1D1308] border-[#FFF2C2] ring-2 ring-[#F6D57A]/80 text-[#FFFDF5] scale-105'
+                          : 'bg-[#241B0E]/96 border-[#F6D57A] ring-2 ring-[#F6D57A]/65 text-[#FFFDF5] scale-105'
+                        : !unlocked
+                          ? 'bg-[#0C101A]/85 border-[#2B354B]/75 text-[#64748B]'
+                          : isBoss
+                            ? 'bg-[#261B0D]/95 border-[#F6D57A]/85 text-[#FFF4D1] hover:border-[#FFF2C2] hover:scale-105'
+                            : 'bg-[#121624]/92 border-[#C8A15A]/65 text-[#F4EFE6] hover:border-[#F6D57A] hover:scale-105'
                   }`}
                 >
                   {isBoss ? (
@@ -550,9 +570,11 @@ export function EternalLightSpirePanel({
                       <span>
                         {stage.code} · {stage.name}
                       </span>
-                      <span className="font-mono-tabular text-[10px] text-[#F6D57A]">
-                        Lv {stage.areaLevel}
-                      </span>
+                      {devHoverInfo && (
+                        <span className="font-mono-tabular text-[10px] text-sky-300">
+                          Lv {stage.areaLevel}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[#CBD5E1]">{stage.dropBiasDetail}</div>
                     <div className="flex items-center justify-between gap-2 font-mono-tabular text-[10.5px] text-[#FCE8B2] pt-0.5 border-t border-[#F6D57A]/20">
