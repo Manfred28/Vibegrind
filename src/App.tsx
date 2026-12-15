@@ -892,8 +892,6 @@ export default function App() {
       {run.phase === 'TITLE_MENU' && (
         <div className="absolute inset-0 z-20">
           <TitleScreen
-            sortieMode={run.sortieMode}
-            onChangeSortieMode={run.setSortieMode}
             hasSavedCampaign={loadout.hasSavedCampaign}
             highestUnlockedAct={loadout.highestUnlockedAct}
             clearedStageCount={loadout.clearedStageIds.length}

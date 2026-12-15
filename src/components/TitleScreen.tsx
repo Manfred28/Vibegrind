@@ -2,7 +2,6 @@ import { Eye, Map, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import keyArtUrl from '../assets/images/winghound_title_keyart_1795805156202.jpg';
 import { useSettings } from '../contexts/SettingsContext';
-import { SortieMode } from '../game/types';
 import { VERSION_COMPACT } from '../game/version';
 import { VisualClarityControls } from './VisualClarityControls';
 
@@ -12,8 +11,6 @@ if (typeof window !== 'undefined') {
 }
 
 interface TitleScreenProps {
-  sortieMode: SortieMode;
-  onChangeSortieMode: (mode: SortieMode) => void;
   hasSavedCampaign: boolean;
   highestUnlockedAct: number;
   clearedStageCount: number;
@@ -23,8 +20,6 @@ interface TitleScreenProps {
 }
 
 export function TitleScreen({
-  sortieMode,
-  onChangeSortieMode,
   hasSavedCampaign,
   highestUnlockedAct,
   clearedStageCount,
@@ -59,9 +54,9 @@ export function TitleScreen({
     artRetryCount > 0 ? `${keyArtUrl}${keyArtUrl.includes('?') ? '&' : '?'}r=${artRetryCount}` : keyArtUrl;
 
   return (
-    <div className="relative w-full h-full overflow-y-auto overflow-x-hidden touch-pan-y bg-[#0B111E] select-none">
+    <div className="relative w-full h-full overflow-hidden bg-[#0B111E] select-none">
       {/* Illustrated Vintage Aviation Key-Art Backdrop with gentle sky drift */}
-      <div className="absolute inset-0 bg-gradient-to-br from-[#0F172A] via-[#1B263B] to-[#2B2028]">
+      <div className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#0F172A] via-[#1B263B] to-[#2B2028]">
         {!artFailed && (
           <img
             key={artRetryCount}
@@ -223,7 +218,7 @@ export function TitleScreen({
       </div>
 
       {/* Left Focal Anchor: Bespoke SVG Title Lockup + Campaign Launch Controls */}
-      <div className="relative z-10 h-full overflow-y-auto flex flex-col justify-between px-6 sm:px-14 py-7 sm:py-10 max-w-[600px]">
+      <div className="relative z-10 h-full flex flex-col justify-between px-6 sm:px-14 py-6 sm:py-9 max-w-[600px]">
         {/* Top quiet aviation logbook line */}
         <div className="flex items-center gap-2.5 text-xs tracking-wide text-[#D4A048]/90">
           <span>360° Bullet-Hell</span>
@@ -232,7 +227,7 @@ export function TitleScreen({
         </div>
 
         {/* Center Title Lockup & Actions */}
-        <div className="my-auto py-6">
+        <div className="my-auto py-4">
           {/* Bespoke Winged Brass Insignia SVG Lockup */}
           <svg
             viewBox="0 0 460 124"
@@ -288,7 +283,7 @@ export function TitleScreen({
 
           {/* Saved Campaign Status Line */}
           {hasSavedCampaign && (
-            <div className="mb-5 text-xs font-mono-tabular text-[#CBD5E1] flex items-center gap-2">
+            <div className="mb-6 text-xs font-mono-tabular text-[#CBD5E1] flex items-center gap-2">
               <span className="text-emerald-300 font-semibold">Saved Logbook</span>
               <span aria-hidden="true" className="text-[#475569]">·</span>
               <span>Act {highestUnlockedAct} Unlocked</span>
@@ -296,42 +291,6 @@ export function TitleScreen({
               <span>{clearedStageCount} Stages Cleared</span>
             </div>
           )}
-
-          {/* Mid-Stage Hangar Rule Selector */}
-          <div className="mb-7">
-            <div className="text-xs font-medium text-[#9AA5B8] mb-2">
-              Mid-Stage Bench Rule
-            </div>
-            <div className="inline-flex items-center p-1 rounded-xl bg-[#14100C]/92 border border-[#8B6735]/55 shadow-inner shadow-black/50">
-              <button
-                type="button"
-                onClick={() => onChangeSortieMode('open_bench')}
-                className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  sortieMode === 'open_bench'
-                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
-                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                }`}
-              >
-                Open Bench
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeSortieMode('locked_loadout')}
-                className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  sortieMode === 'locked_loadout'
-                    ? 'bg-gradient-to-b from-[#F2CA74] to-[#C28D33] text-[#160E05] shadow'
-                    : 'text-[#CFC2AC] hover:text-[#FAF2E2]'
-                }`}
-              >
-                Locked Loadout
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-[#9AA5B8]">
-              {sortieMode === 'open_bench'
-                ? 'Swap weapons, modules, and newly looted drops mid-flight.'
-                : 'Lock your build before launch; inspect only mid-stage.'}
-            </p>
-          </div>
 
           {/* Primary Campaign CTA + Optional Reset */}
           <div className="flex flex-wrap items-center gap-3">
