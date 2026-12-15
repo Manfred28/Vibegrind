@@ -314,8 +314,7 @@ export function isSwarmEnemyKind(kind: EnemyArchetypeKind): boolean {
 /**
  * Continuous per-level HP escalation:
  *   - Lv 1–40 (Campaign Acts 1–4): 2.32× per 10 levels (~+8.8%/Lv) — untouched.
- *   - Lv 41–60 (Endless Dark D-1–D-20): 1.52× per 10 levels (~+4.3%/Lv) — smooth Act 4 handoff.
- *   - Lv 61–90 (Deep Endless Dark D-21–D-50): 1.58× per 10 levels (~+4.7%/Lv) — keeps S+ rigs honest.
+ *   - Lv 41–90 (The Endless Dark D-1–D-50): smooth 1.52× per 10 levels (~+4.3%/Lv) — avoids Stratum 3–4 B-tier attrition cliffs.
  *   - Lv 91–140 (The Eternal Light Crowns I–V): 1.44× per Crown (10 levels, ~+3.7%/Lv).
  */
 export function getEnemyHpScale(enemyLevel: number): number {
@@ -324,16 +323,12 @@ export function getEnemyHpScale(enemyLevel: number): number {
     return Math.pow(2.32, (lvl - 1) / LEVELS_PER_ACT);
   }
   const base40 = Math.pow(2.32, 39 / LEVELS_PER_ACT);
-  if (lvl <= 60) {
+  if (lvl <= 90) {
     return base40 * Math.pow(1.52, (lvl - 40) / LEVELS_PER_ACT);
   }
-  const base60 = base40 * Math.pow(1.52, 20 / LEVELS_PER_ACT);
-  if (lvl <= 90) {
-    return base60 * Math.pow(1.58, (lvl - 60) / LEVELS_PER_ACT);
-  }
   return (
-    base60 *
-    Math.pow(1.58, 30 / LEVELS_PER_ACT) *
+    base40 *
+    Math.pow(1.52, 50 / LEVELS_PER_ACT) *
     Math.pow(1.44, (lvl - 90) / LEVELS_PER_ACT)
   );
 }

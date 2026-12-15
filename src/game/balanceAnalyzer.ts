@@ -618,6 +618,14 @@ function evaluateNodeSingleTarget(
     node.projectileType === 'cryo_spire' ||
     node.projectileType === 'glacial_pincer';
   const totalDirectEvents = directHits * glaiveReachEff * (1 + glaiveReturnHits);
+  // Blight-Wasp Swarm: only the lead Alpha hornet of each 3-wasp pack carries child triggers (ordnanceCombat.ts)
+  const waspSubCountSt =
+    node.projectileType === 'blight_wasp' ? Math.max(1, node.waspSwarmCount || 3) : 1;
+  const waspTriggerCountSt =
+    node.projectileType === 'blight_wasp'
+      ? Math.ceil(effectiveCount / waspSubCountSt)
+      : effectiveCount;
+  const waspTriggerScaleSt = waspTriggerCountSt / Math.max(1, effectiveCount);
   // Lingering AoE zones (Napalm FireZone / Magneto-Snare VortexZone) evaluate On-Hit & On-Crit
   // with a 0.22x proc coeff gated by a 0.45s per-zone ICD.
   // Magneto-Snare is hard-capped at 6 active vortices live, so high-cadence vortex spawning culls
@@ -643,11 +651,11 @@ function evaluateNodeSingleTarget(
     const isTriggeredMine = trig.payload.mineTriggerRadius > 0;
     if (trig.event === 'onHit') {
       const mineArmEff = isTriggeredMine ? (trig.payload.homing > 0 ? 0.86 : 0.72) : 1.0;
-      procCount = (totalDirectEvents + zoneHitProcsSt) * mineArmEff;
+      procCount = (totalDirectEvents * waspTriggerScaleSt + zoneHitProcsSt) * mineArmEff;
     } else if (trig.event === 'onCrit') {
       const mineArmEff = isTriggeredMine ? (trig.payload.homing > 0 ? 0.86 : 0.72) : 1.0;
       procCount =
-        (totalDirectEvents + zoneHitProcsSt) *
+        (totalDirectEvents * waspTriggerScaleSt + zoneHitProcsSt) *
         Math.max(0, Math.min(0.95, node.critChance)) *
         mineArmEff;
     } else if (trig.event === 'onTimer') {
@@ -689,7 +697,7 @@ function evaluateNodeSingleTarget(
               ? Math.min(1, contact + 0.4)
               : Math.max(contact, 0.45)
             : 0.92;
-      procCount = effectiveCount * expectedPulses * align;
+      procCount = waspTriggerCountSt * expectedPulses * align;
     } else if (trig.event === 'onExpire') {
       // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
       // Detonating/returning projectiles always expire in-arena; straight 0-pierce rounds expire on impact.
@@ -697,7 +705,7 @@ function evaluateNodeSingleTarget(
       let baseExpiry: number;
       let align = 1.0;
       if (isDetonatingOrReturning) {
-        baseExpiry = effectiveCount;
+        baseExpiry = waspTriggerCountSt;
         if (node.pattern === 'ring') {
           align =
             trig.payload.homing > 0 ? Math.min(1, contact + 0.35) : Math.max(contact, 0.32);
@@ -705,17 +713,19 @@ function evaluateNodeSingleTarget(
       } else if (node.pierce > 0) {
         const travelDist = node.speed * node.lifetime;
         if (node.bounces > 0) {
-          baseExpiry = node.count * 0.85;
+          baseExpiry = Math.min(node.count, waspTriggerCountSt) * 0.85;
           align = trig.payload.homing > 0 ? 0.78 : 0.5;
         } else if (travelDist <= 420) {
-          baseExpiry = node.count * Math.max(0.25, Math.min(0.92, 1 - (travelDist - 260) / 280));
+          baseExpiry =
+            Math.min(node.count, waspTriggerCountSt) *
+            Math.max(0.25, Math.min(0.92, 1 - (travelDist - 260) / 280));
           align = trig.payload.homing > 0 ? 0.82 : 0.58;
         } else {
-          baseExpiry = directHits * 0.08;
+          baseExpiry = directHits * waspTriggerScaleSt * 0.08;
           align = 0.5;
         }
       } else {
-        baseExpiry = directHits;
+        baseExpiry = directHits * waspTriggerScaleSt;
       }
       procCount = baseExpiry * align;
     } else if (trig.event === 'onBounce') {
@@ -747,13 +757,13 @@ function evaluateNodeSingleTarget(
         // Wall-spawned mines arm near the arena edge (far from center targets unless homing steers them inward)
         align *= trig.payload.homing > 0 ? 0.56 : 0.38;
       }
-      procCount = node.count * bounceTriggers * align;
+      procCount = Math.min(node.count, waspTriggerCountSt) * bounceTriggers * align;
     } else if (trig.event === 'onKill') {
       // Single-Target / Boss sustained DPS: On-Kill does not proc during the fight
       procCount = 0;
     } else if (trig.event === 'onShatter') {
       // Triggers strictly when this node shatters a Rimed target (5 stacks, Crit vs Rimed, or Glacial Pincer Clap)
-      procCount = totalDirectEvents * shatterRatePerHit;
+      procCount = totalDirectEvents * waspTriggerScaleSt * shatterRatePerHit;
     }
 
     if (procCount > 0) {
@@ -1131,11 +1141,19 @@ function evaluateNodeSwarm(
     node.projectileType === 'cryo_spire' ||
     node.projectileType === 'glacial_pincer';
   const hitEvents = contactedRounds * glaiveSwarmReachEff * pierceTargets * (1 + glaiveReturnFactor);
+  // Blight-Wasp Swarm: only the lead Alpha hornet of each 3-wasp pack carries child triggers (ordnanceCombat.ts)
+  const waspSubCountSw =
+    node.projectileType === 'blight_wasp' ? Math.max(1, node.waspSwarmCount || 3) : 1;
+  const waspTriggerCountSw =
+    node.projectileType === 'blight_wasp'
+      ? Math.ceil(effectiveCount / waspSubCountSw)
+      : effectiveCount;
+  const waspTriggerScaleSw = waspTriggerCountSw / Math.max(1, effectiveCount);
   // Mirror ordnanceCombat.ts hard cap of <= 2 onHit/onCrit trigger emissions per beam or Caustic Bellows plume
   const triggerableHitEvents =
     node.projectileType === 'beam' || node.projectileType === 'caustic_bellows'
       ? Math.min(hitEvents, contactedRounds * 2)
-      : hitEvents;
+      : hitEvents * waspTriggerScaleSw;
   const vortexSpawnRateSw =
     node.vortexRadius > 0 && node.vortexDuration > 0
       ? Math.max(0.01, effectiveCount * contact * parentProcScale * cyclesPerSec)
@@ -1200,9 +1218,9 @@ function evaluateNodeSwarm(
                               )) / Math.max(0.2, pulseInterval)
                 )
               );
-      procCount = effectiveCount * expectedPulses;
+      procCount = waspTriggerCountSw * expectedPulses;
     } else if (trig.event === 'onExpire') {
-      procCount = isDetonatingOrReturning ? effectiveCount : contactedRounds;
+      procCount = (isDetonatingOrReturning ? effectiveCount : contactedRounds) * waspTriggerScaleSw;
     } else if (trig.event === 'onBounce') {
       const cap = trig.maxBounceTriggers ?? 2;
       const travelDist = Math.max(0, node.speed * node.lifetime);
@@ -1220,7 +1238,7 @@ function evaluateNodeSwarm(
           ? 0.56
           : 0.38
         : 1.0;
-      procCount = node.count * bounceTriggers * wallMineFactor;
+      procCount = Math.min(node.count, waspTriggerCountSw) * bounceTriggers * wallMineFactor;
     } else if (trig.event === 'onKill') {
       // Scale kill expectation against actual reference-level swarm enemy HP and enforce engine's 3-procs/shot cap
       const expectedKills = Math.min(
@@ -1228,9 +1246,9 @@ function evaluateNodeSwarm(
         3 * node.count,
         damage / Math.max(1, swarmAvgEnemyHp)
       );
-      procCount = expectedKills;
+      procCount = expectedKills * waspTriggerScaleSw;
     } else if (trig.event === 'onShatter') {
-      procCount = hitEvents * swarmShatterRate;
+      procCount = hitEvents * waspTriggerScaleSw * swarmShatterRate;
     }
 
     if (procCount > 0) {

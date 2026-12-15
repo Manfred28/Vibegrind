@@ -1865,11 +1865,12 @@ export function emitCastNode(
     slot.pincerClapDone = false;
     slot.shatterBonusMult = node.shatterBonusMult;
     slot.shatterSplintersAdd = node.shatterSplintersAdd;
-    // Blight-Wasp Swarm: lead Alpha hornet primes Corrosion while wingmen hunt Corroded targets (+14%/stack)
-    slot.corrosiveStacksOnHit =
-      isBlightWasp && i % subPerCast !== 0
-        ? Math.max(0, node.corrosiveStacksOnHit - 1)
-        : node.corrosiveStacksOnHit;
+    // Blight-Wasp Swarm: lead Alpha hornet primes Corrosion and carries child triggers,
+    // while wingmen hunt Corroded targets (+14%/stack) without multiplying trigger cascades.
+    const isWaspWingman = isBlightWasp && i % subPerCast !== 0;
+    slot.corrosiveStacksOnHit = isWaspWingman
+      ? Math.max(0, node.corrosiveStacksOnHit - 1)
+      : node.corrosiveStacksOnHit;
     slot.corrosiveDpsMult = node.corrosiveDpsMult;
     slot.corrosiveSplashRadius = node.corrosiveSplashRadius;
     slot.bellowsBaseRadius = slot.radius;
@@ -1891,7 +1892,7 @@ export function emitCastNode(
 
     slot.depth = node.depth;
     slot.overchargeLevel = compressed ? 1 : 0;
-    slot.triggers = effectiveTriggers;
+    slot.triggers = isWaspWingman ? [] : effectiveTriggers;
     slot.timerFired = false;
     slot.pulseTimer = 0;
     slot.pulsesFired = 0;
@@ -1922,6 +1923,27 @@ export function emitCastNode(
         compressed ? '#6EE7B7' : '#7DD3FC',
         0.9
       );
+    } else if (
+      node.projectileType === 'caustic_bellows' &&
+      world.activePlayerBulletCount < 240 &&
+      i < 3
+    ) {
+      // Pressurized chartreuse mist jet at the muzzle when venting Caustic Bellows
+      for (let pIdx = 0; pIdx < 2; pIdx += 1) {
+        const ventA = angle + (Math.random() - 0.5) * 0.42;
+        const ventSpd = 150 + Math.random() * 140;
+        spawnParticle(
+          world,
+          originX,
+          originY,
+          Math.cos(ventA) * ventSpd,
+          Math.sin(ventA) * ventSpd,
+          3.2,
+          0.22,
+          pIdx === 0 ? '#BEF264' : '#84CC16',
+          0.75
+        );
+      }
     }
   }
 
@@ -3144,11 +3166,10 @@ function applyBulletHit(
     b.projectileType === 'glacial_pincer'
   ) {
     spawnCryoShatterParticles(world, b.x, b.y, b.isShrapnel ? 3 : 5);
-  } else if (
-    b.projectileType === 'vitriol' ||
-    b.projectileType === 'caustic_bellows' ||
-    b.projectileType === 'blight_wasp'
-  ) {
+  } else if (b.projectileType === 'caustic_bellows') {
+    spawnCorrosiveSplashParticles(world, e.x, e.y, 6);
+    spawnBlastRing(world, e.x, e.y, Math.max(22, e.radius + 9), '#A3E635', true, 'acid', 0.18);
+  } else if (b.projectileType === 'vitriol' || b.projectileType === 'blight_wasp') {
     spawnCorrosiveSplashParticles(world, b.x, b.y, 5);
   } else if (flaredUp) {
     spawnExplosionParticles(world, b.x, b.y, '#FB923C', 8);
@@ -4063,9 +4084,9 @@ export function updatePlayerBullets(
       }
     } else if (b.bellowsMaxRadius > 0) {
       // Caustic Bellows: expanding corrosive vapor plume that billows out & decelerates into a hanging mid-range cloud
-      const expT = Math.min(1, b.age / Math.max(0.22, b.lifetime * 0.78));
+      const expT = Math.min(1, b.age / Math.max(0.22, b.lifetime * 0.72));
       b.radius = b.bellowsBaseRadius + (b.bellowsMaxRadius - b.bellowsBaseRadius) * expT;
-      b.speed *= Math.exp(-2.15 * dt);
+      b.speed *= Math.exp(-2.1 * dt);
       b.vx = Math.cos(b.angle) * b.speed;
       b.vy = Math.sin(b.angle) * b.speed;
     } else if (b.projectileType === 'blight_wasp') {

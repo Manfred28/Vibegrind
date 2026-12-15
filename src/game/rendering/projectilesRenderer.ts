@@ -562,22 +562,46 @@ export function renderPlayerBullets(
 
     // Caustic Bellows: multi-layered billowing corrosive vapor cloud expanding with b.radius
     if (b.projectileType === 'caustic_bellows') {
-      const r = Math.max(12, b.radius);
+      const r = Math.max(14, b.radius);
       const lifeFrac = Math.min(1, b.age / Math.max(0.2, b.lifetime));
-      const env = Math.min(1, b.age / 0.12) * Math.min(1, Math.max(0.15, (1 - lifeFrac) * 2.4));
+      const env = Math.min(1, b.age / 0.07) * Math.min(1, Math.max(0.28, (1 - lifeFrac) * 2.8));
       const swirl = world.totalTime * 2.8 + b.vfxSeed;
+      const moveAngle = b.angle;
+      const wakeStrength = Math.max(0, 1 - lifeFrac * 1.15);
       ctx.save();
       ctx.translate(b.x, b.y);
 
-      // Translucent outer caustic mist wash (never obscures bright enemy shots above)
+      // Directional pressurized spray wake linking the cloud back toward the firing line
+      if (wakeStrength > 0.08) {
+        ctx.save();
+        ctx.rotate(moveAngle);
+        const wakeLen = r * (0.85 + 0.55 * wakeStrength);
+        const wakeGrad = ctx.createLinearGradient(-r * 0.2, 0, -r * 0.2 - wakeLen, 0);
+        wakeGrad.addColorStop(0, `rgba(190, 242, 100, ${(0.55 * env * wakeStrength).toFixed(2)})`);
+        wakeGrad.addColorStop(0.55, `rgba(132, 204, 22, ${(0.28 * env * wakeStrength).toFixed(2)})`);
+        wakeGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
+        ctx.fillStyle = wakeGrad;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.12, -r * 0.52);
+        ctx.lineTo(-r * 0.2 - wakeLen, -r * 0.14);
+        ctx.lineTo(-r * 0.2 - wakeLen, r * 0.14);
+        ctx.lineTo(-r * 0.12, r * 0.52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Translucent outer caustic mist wash (clear acid-green presence while keeping bright enemy bullets readable above)
       const cloudGrad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r);
       if (isOvercharged) {
-        cloudGrad.addColorStop(0, `rgba(110, 231, 183, ${(0.42 * env).toFixed(2)})`);
-        cloudGrad.addColorStop(0.55, `rgba(132, 204, 22, ${(0.28 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0, `rgba(110, 231, 183, ${(0.52 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.55, `rgba(132, 204, 22, ${(0.34 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.88, `rgba(74, 222, 128, ${(0.14 * env).toFixed(2)})`);
         cloudGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
       } else {
-        cloudGrad.addColorStop(0, `rgba(190, 242, 100, ${(0.44 * env).toFixed(2)})`);
-        cloudGrad.addColorStop(0.56, `rgba(101, 163, 13, ${(0.26 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.52 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.52, `rgba(132, 204, 22, ${(0.33 * env).toFixed(2)})`);
+        cloudGrad.addColorStop(0.88, `rgba(74, 222, 128, ${(0.12 * env).toFixed(2)})`);
         cloudGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
       }
       ctx.fillStyle = cloudGrad;
@@ -585,7 +609,7 @@ export function renderPlayerBullets(
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Layered billowing acid vapor lobes + internal effervescent bubbles + pressurized vent shimmer
+      // Layered billowing acid vapor lobes + internal effervescent bubbles (fullDetail)
       if (fullDetail) {
         for (let k = 0; k < 4; k += 1) {
           const a = swirl + k * (Math.PI * 0.5);
@@ -594,12 +618,12 @@ export function renderPlayerBullets(
           const lr = r * (0.48 + 0.08 * Math.sin(swirl * 1.7 + k));
           const lobeGrad = ctx.createRadialGradient(ox, oy, lr * 0.08, ox, oy, lr);
           if (k % 2 === 0) {
-            lobeGrad.addColorStop(0, `rgba(217, 249, 157, ${(0.3 * env).toFixed(2)})`);
-            lobeGrad.addColorStop(0.55, `rgba(163, 230, 53, ${(0.18 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0, `rgba(236, 252, 203, ${(0.36 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0.55, `rgba(163, 230, 53, ${(0.22 * env).toFixed(2)})`);
             lobeGrad.addColorStop(1, 'rgba(74, 222, 128, 0)');
           } else {
-            lobeGrad.addColorStop(0, `rgba(163, 230, 53, ${(0.26 * env).toFixed(2)})`);
-            lobeGrad.addColorStop(0.55, `rgba(74, 222, 128, ${(0.14 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0, `rgba(190, 242, 100, ${(0.32 * env).toFixed(2)})`);
+            lobeGrad.addColorStop(0.55, `rgba(74, 222, 128, ${(0.18 * env).toFixed(2)})`);
             lobeGrad.addColorStop(1, 'rgba(20, 83, 45, 0)');
           }
           ctx.fillStyle = lobeGrad;
@@ -609,31 +633,39 @@ export function renderPlayerBullets(
         }
         // Rising internal acid bubbles inside the expanding plume
         for (let bi = 0; bi < 4; bi += 1) {
-          const bCycle = (world.totalTime * 1.7 + b.vfxSeed * 0.31 + bi * 0.25) % 1;
+          const bCycle = (world.totalTime * 1.85 + b.vfxSeed * 0.31 + bi * 0.25) % 1;
           const ba = b.vfxSeed + bi * 1.57 + bCycle * 1.2;
-          const bDist = r * (0.2 + bCycle * 0.58);
+          const bDist = r * (0.2 + bCycle * 0.62);
           const bx = Math.cos(ba) * bDist;
           const by = Math.sin(ba) * bDist - bCycle * 6;
-          const br = (2.0 + (bi % 2) * 1.0) * (0.75 + (1 - bCycle) * 0.35);
-          const bAlpha = (1 - bCycle * 0.85) * 0.72 * env;
+          const br = (2.3 + (bi % 2) * 1.1) * (0.78 + (1 - bCycle) * 0.35);
+          const bAlpha = (1 - bCycle * 0.8) * 0.85 * env;
           ctx.strokeStyle = `rgba(236, 252, 203, ${bAlpha.toFixed(2)})`;
-          ctx.lineWidth = 0.95;
+          ctx.lineWidth = 1.15;
           ctx.beginPath();
           ctx.arc(bx, by, br, 0, Math.PI * 2);
           ctx.stroke();
         }
-        // Subtle dashed caustic boundary shimmer
-        ctx.strokeStyle = `rgba(190, 242, 100, ${(0.42 * env).toFixed(2)})`;
-        ctx.lineWidth = 1.3;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.94, swirl * 0.4, swirl * 0.4 + Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
       }
 
+      // Always-visible crisp segmented caustic AoE perimeter ring (even under heavy bullet density)
+      ctx.strokeStyle = `rgba(190, 242, 100, ${(0.76 * env).toFixed(2)})`;
+      ctx.lineWidth = 1.7;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.96, swirl * 0.35, swirl * 0.35 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Bright leading-edge pressurized gas crescent oriented along travel angle
+      ctx.strokeStyle = `rgba(236, 252, 203, ${(0.84 * env).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.92, moveAngle - 0.95, moveAngle + 0.95);
+      ctx.stroke();
+
       if (world.projectileOutlines) {
-        ctx.strokeStyle = `rgba(74, 222, 128, ${(0.62 * env).toFixed(2)})`;
+        ctx.strokeStyle = `rgba(74, 222, 128, ${(0.72 * env).toFixed(2)})`;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
@@ -641,17 +673,17 @@ export function renderPlayerBullets(
       }
 
       // Central pressurized brass vapor-nozzle stamp + twin vent jets
-      ctx.globalAlpha *= Math.max(0.45, 1 - lifeFrac * 0.55);
+      ctx.globalAlpha *= Math.max(0.55, 1 - lifeFrac * 0.45);
       ctx.rotate(swirl * 0.8);
       if (fullDetail) {
         const jetFlicker = 0.75 + 0.25 * Math.sin(world.totalTime * 34 + b.vfxSeed);
-        ctx.strokeStyle = `rgba(217, 249, 157, ${(0.55 * env * jetFlicker).toFixed(2)})`;
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgba(236, 252, 203, ${(0.72 * env * jetFlicker).toFixed(2)})`;
+        ctx.lineWidth = 1.7;
         ctx.beginPath();
         ctx.moveTo(-half * 0.5, 0);
-        ctx.lineTo(-half * 0.5 - 7 * jetFlicker, 0);
+        ctx.lineTo(-half * 0.5 - 8 * jetFlicker, 0);
         ctx.moveTo(half * 0.5, 0);
-        ctx.lineTo(half * 0.5 + 7 * jetFlicker, 0);
+        ctx.lineTo(half * 0.5 + 8 * jetFlicker, 0);
         ctx.stroke();
       }
       ctx.drawImage(stamp, -half, -half, drawSize, drawSize);

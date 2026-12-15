@@ -802,6 +802,7 @@ function getExperimentalBenchmarkSpecs(): ExperimentalBenchmarkSpec[] {
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Hoarfrost Needle (ICE)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'hoarfrost_needle', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Vitriol Ampoule (VTR)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'vitriol_ampoule', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
     { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Caustic Bellows (CST)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'caustic_bellows', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
+    { group: 'D0 Carrier (3x+WTP+X+HVY->HIT->3x+SRN)', label: 'EXP: Blight-Wasp Hive (WSP)', isExperimental: true, moduleIds: ['tri_fan', 'wingtip_pods', 'blight_wasp', 'heavy_brass', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },
 
     // C3: Multicast Swap (identical 6-slot D1 chain, swapping D0 multicast)
     { group: 'Multicast Swap (X+HVY+RVT->HIT->3x+SRN)', label: 'STD: Twin Barrel (2x)', isExperimental: false, moduleIds: ['twin_barrel', 'heavy_brass', 'rivet_bolt', 'on_hit_trigger', 'tri_fan', 'dive_siren'] },

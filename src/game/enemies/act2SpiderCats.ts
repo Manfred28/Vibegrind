@@ -621,9 +621,9 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         // then hold briefly at rappel apex for Beat 2 (Delayed Web-Snap)!
         e.recoilTimer = 0.14;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const pincerAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.84)), isHeavy: false };
-        const dartSpd = Math.min(350, 276 + e.level * 1.8);
-        const base = computeLeadAngle(e, ctx.world, dartSpd, e.isMiniboss ? 0.72 : 0.8);
+        const pincerAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
+        const dartSpd = Math.min(340, 272 + e.level * 1.65);
+        const base = computeLeadAngle(e, ctx.world, dartSpd, e.isMiniboss ? 0.72 : 0.78);
         const isVoid = Boolean(e.isTier2);
         const dartStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'crystal_fang';
         const perpX = -Math.sin(base);
@@ -664,7 +664,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
 
         // Enter Beat 2: taut silk-snap hold before launching the delayed web-snap fang!
         e.dashState = 'rappel_snap';
-        e.dashTimer = e.isMiniboss ? 0.34 : 0.38;
+        e.dashTimer = e.isMiniboss ? 0.34 : 0.4;
         e.telegraphTimer = e.dashTimer;
         e.telegraphAngle = angleToPlayer;
       }
@@ -676,8 +676,8 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer ?? 0);
       if ((e.dashTimer ?? 0) > 0.12) {
-        const snapSpd = Math.min(410, 324 + e.level * 1.9);
-        e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, e.isMiniboss ? 0.78 : 0.86);
+        const snapSpd = Math.min(390, 318 + e.level * 1.75);
+        e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, e.isMiniboss ? 0.78 : 0.84);
       }
       e.angle = e.telegraphAngle;
 
@@ -686,7 +686,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = 0;
         e.recoilTimer = 0.2;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const snapSpd = Math.min(410, 324 + e.level * 1.9);
+        const snapSpd = Math.min(390, 318 + e.level * 1.75);
         const base = e.telegraphAngle;
         const isVoid = Boolean(e.isTier2);
         const snapStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'crystal_fang';
@@ -703,19 +703,28 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
           atk,
           3.2
         );
-        // Elites, Miniboss & T2 Void Fangs add tight flanking snap needles
+        // Elites, Miniboss & T2 Void Fangs add flanking snap needles (regular T2 flankers use non-heavy 0.64x shards with cleaner dodge lanes)
         if (e.isMiniboss || e.isElite || isVoid) {
-          const flankOffsets = e.isMiniboss ? [-0.18, -0.09, 0.09, 0.18] : [-0.13, 0.13];
+          const isRegularVoid = isVoid && !e.isElite && !e.isMiniboss;
+          const flankOffsets = e.isMiniboss
+            ? [-0.18, -0.09, 0.09, 0.18]
+            : isRegularVoid
+              ? [-0.17, 0.17]
+              : [-0.13, 0.13];
+          const flankAtk = isRegularVoid
+            ? { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.64)), isHeavy: false }
+            : atk;
+          const flankSpd = snapSpd * (isRegularVoid ? 0.88 : 0.94);
           for (const off of flankOffsets) {
             spawnEnemyBullet(
               ctx.world,
               e.x + Math.cos(base + off) * 18,
               e.y + Math.sin(base + off) * 18,
               base + off,
-              snapSpd * 0.94,
+              flankSpd,
               ENEMY_BULLET_RADII.crystal_fang,
               isVoid ? 'void_shard' : 'crystal_fang',
-              atk,
+              flankAtk,
               3.2
             );
           }
@@ -729,7 +738,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.dashTimer = 0.65;
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.86, 1.2 - e.level * 0.03)
-          : Math.max(1.45, 2.15 - ctx.world.wave * 0.06);
+          : Math.max(1.65, 2.3 - ctx.world.wave * 0.05);
       }
     } else {
       // 'rappel_reel': zip swiftly back up the vertical silk line, then choose new ceiling ambush lane

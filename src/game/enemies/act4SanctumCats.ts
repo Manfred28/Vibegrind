@@ -1173,12 +1173,12 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
               y: prowY - 4,
               angle: startA + side * prongOffset,
               length: 980,
-              halfWidth: e.phase === 3 ? 14 : 13,
+              halfWidth: e.phase === 3 ? 12 : 11,
               age: 0,
               duration: hoseDur,
               sweepStartAngle: startA + side * prongOffset,
               sweepEndAngle: endA + side * prongOffset,
-              damage: Math.round(hoseAtk.damage * 0.82),
+              damage: Math.round(hoseAtk.damage * 0.66),
               accuracy: hoseAtk.accuracy,
             });
           }
@@ -1285,7 +1285,7 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
         const cageX = Math.max(155, Math.min(WORLD_W - 155, world.player.x));
         const cageY = Math.max(255, Math.min(WORLD_H - 135, world.player.y));
         const gateRotSpeed = isVoid
-          ? (e.phase === 3 ? 0.46 : 0.38) * (e.orbitDir >= 0 ? 1 : -1)
+          ? (e.phase === 3 ? 0.34 : 0.28) * (e.orbitDir >= 0 ? 1 : -1)
           : 0;
         world.runeSeals.push({
           x: cageX,

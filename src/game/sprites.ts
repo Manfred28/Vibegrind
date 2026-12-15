@@ -124,12 +124,12 @@ export type EndlessDarkBackdropKey =
   | 'angler_maw';
 
 export const ENDLESS_DARK_BACKDROP_URLS: Record<EndlessDarkBackdropKey, string> = {
-  open_space: './src/assets/images/arena_space_stratum1_outer_rim_1796911243631.jpg',
-  outer_rim_deep: './src/assets/images/map_space_void_open_1796733337098.jpg',
-  twilight_echoes: './src/assets/images/arena_space_stratum2_echoes_1796747669356.jpg',
-  smoldering_abyss: './src/assets/images/arena_space_stratum3_smoldering_1796747672911.jpg',
-  sanctum_ruin: './src/assets/images/arena_space_stratum4_sanctum_1796747676443.jpg',
-  angler_maw: './src/assets/images/arena_endless_tier5_angler_maw_1796732667312.jpg',
+  open_space: './src/assets/images/bg_dark_stratum1_outer_rim_1797348646070.jpg',
+  outer_rim_deep: './src/assets/images/bg_dark_stratum1_outer_rim_1797348646070.jpg',
+  twilight_echoes: './src/assets/images/bg_dark_stratum2_twilight_echoes_1797348649465.jpg',
+  smoldering_abyss: './src/assets/images/bg_dark_stratum3_smoldering_abyss_1797348650357.jpg',
+  sanctum_ruin: './src/assets/images/bg_dark_stratum4_sanctum_ruin_1797348651465.jpg',
+  angler_maw: './src/assets/images/bg_dark_stratum5_angler_maw_1797348653133.jpg',
 };
 
 export function getEndlessDarkBackdropUrl(depth: number): string {

@@ -3,12 +3,12 @@ import bgAct2CavernsUrl from '../../assets/images/bg_act2_caverns_1797346953255.
 import bgAct3MoltenUrl from '../../assets/images/bg_act3_molten_1797346955668.jpg';
 import bgAct4SanctumUrl from '../../assets/images/bg_act4_sanctum_1797346956065.jpg';
 import campaignDescentMapUrl from '../../assets/images/campaign_descent_map_1796202339952.jpg';
-import spaceDeepMawMapUrl from '../../assets/images/map_abyss_deep_angler_maw_1796732663965.jpg';
-import spaceOuterRimMapUrl from '../../assets/images/arena_space_stratum1_outer_rim_1796911243631.jpg';
-import spaceTwilightEchoesMapUrl from '../../assets/images/map_space_stratum2_echoes_1796747668674.jpg';
-import spaceSmolderingAbyssMapUrl from '../../assets/images/map_space_stratum3_smoldering_1796747671725.jpg';
-import spaceSanctumRuinMapUrl from '../../assets/images/map_space_stratum4_sanctum_1796747674224.jpg';
-import spaceVoidOpenMapUrl from '../../assets/images/map_space_void_open_1796733337098.jpg';
+import spaceDeepMawMapUrl from '../../assets/images/bg_dark_stratum5_angler_maw_1797348653133.jpg';
+import spaceOuterRimMapUrl from '../../assets/images/bg_dark_stratum1_outer_rim_1797348646070.jpg';
+import spaceTwilightEchoesMapUrl from '../../assets/images/bg_dark_stratum2_twilight_echoes_1797348649465.jpg';
+import spaceSmolderingAbyssMapUrl from '../../assets/images/bg_dark_stratum3_smoldering_abyss_1797348650357.jpg';
+import spaceSanctumRuinMapUrl from '../../assets/images/bg_dark_stratum4_sanctum_ruin_1797348651465.jpg';
+import spaceVoidOpenMapUrl from '../../assets/images/bg_dark_stratum1_outer_rim_1797348646070.jpg';
 
 export const DESCENT_MAP_IMAGE_URL = campaignDescentMapUrl;
 
@@ -258,9 +258,9 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     band: 3,
     imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
     imagePosition: '50% 24%',
-    imageScale: 1.11, // trims outer paper edge cleanly at all aspect ratios
-    imageOpacity: 0.74,
-    imageFilter: 'brightness(0.82) contrast(1.08)',
+    imageScale: 1.04,
+    imageOpacity: 0.78,
+    imageFilter: 'brightness(0.86) contrast(1.06)',
     topSeamHex: '#070817',
     bottomSeamHex: '#050613',
     bandWash:
@@ -274,9 +274,9 @@ export const DARK_BAND_VISUALS: ReadonlyArray<EndlessDarkBandVisual> = [
     band: 4,
     imageUrl: SPACE_TWILIGHT_ECHOES_MAP_URL,
     imagePosition: '50% 78%',
-    imageScale: 1.13,
-    imageOpacity: 0.76,
-    imageFilter: 'brightness(0.76) contrast(1.10)',
+    imageScale: 1.06,
+    imageOpacity: 0.80,
+    imageFilter: 'brightness(0.80) contrast(1.08)',
     topSeamHex: '#050613',
     bottomSeamHex: '#04090E',
     bandWash:

@@ -199,11 +199,13 @@ function simulate60Hz(
     const playerBaseY =
       archetype === 'mine'
         ? 230
-        : archetype === 'flak' || archetype === 'caustic_bellows'
+        : archetype === 'flak'
           ? 295
           : archetype === 'glaive'
             ? 320
-            : 382;
+            : archetype === 'caustic_bellows'
+              ? 355
+              : 382;
     p.x = WORLD_W * 0.5;
     p.y = playerBaseY;
     p.aimAngle = -Math.PI / 2;
@@ -739,6 +741,8 @@ function main(): void {
     { label: 'CORR-1: Wasp Hive (3x+VIT+VTR->HIT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'vitriol_ampoule', 'on_hit_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
     { label: 'CORR-2: Acid Bellows (3x+ALK+CST->HIT->VIT+3x+WSP)', isStd: false, mods: ['tri_fan', 'alkahest_catalyst', 'caustic_bellows', 'on_hit_trigger', 'vitriol_coating', 'tri_fan', 'blight_wasp'] },
     { label: 'CORR-3: Boil Mortar (3x+VIT+ALK+VTR->HIT->HVY+3x+MGM)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'alkahest_catalyst', 'vitriol_ampoule', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'magma_mortar'] },
+    { label: 'CORR-4: Wasp Carrier Mortar (3x+HVY+WSP->HIT->HVY+3x+MGM)', isStd: false, mods: ['tri_fan', 'heavy_brass', 'blight_wasp', 'on_hit_trigger', 'heavy_brass', 'tri_fan', 'magma_mortar'] },
+    { label: 'CORR-5: Wasp Hive Carrier (3x+VIT+RPD+WSP->HIT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'rapid_breech', 'blight_wasp', 'on_hit_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
     // Hybrid Cryo + Corrosive
     { label: 'HYB-1: Frost-Acid (3x+VIT+RIM+ICE->SHT->ALK+3x+WSP)', isStd: false, mods: ['tri_fan', 'vitriol_coating', 'brittle_primer', 'hoarfrost_needle', 'on_shatter_trigger', 'alkahest_catalyst', 'tri_fan', 'blight_wasp'] },
   ];

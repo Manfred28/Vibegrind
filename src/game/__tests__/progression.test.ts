@@ -85,7 +85,7 @@ describe('progression scaling invariants', () => {
     expect(computeStageVoidDecay(20, 60).efficiencyMult).toBe(CALIBRATION_LAG_FLOOR);
   });
 
-  it('scales enemy HP, damage, and accuracy monotonically with level (including Lv 61-90 bend)', () => {
+  it('scales enemy HP, damage, and accuracy monotonically with level (smooth 1.52x/10Lv Endless Dark)', () => {
     const checkpoints = [1, 10, 25, 40, 50, 60, 70, 80, 90, 120, 140];
     for (let i = 1; i < checkpoints.length; i++) {
       expect(getEnemyHpScale(checkpoints[i])).toBeGreaterThan(
@@ -98,10 +98,13 @@ describe('progression scaling invariants', () => {
         getEnemyAccuracyScale(checkpoints[i - 1])
       );
     }
-    // Deep Endless Dark (Lv 61-90) scales steeper per 10 levels than early Endless Dark (Lv 41-60)
+    // Endless Dark (Lv 41-90) holds a smooth 1.52x/10Lv HP slope, tapering to 1.44x/10Lv in Eternal Light (Lv 91-140)
     const earlyRatio = getEnemyHpScale(60) / getEnemyHpScale(50);
     const deepRatio = getEnemyHpScale(80) / getEnemyHpScale(70);
-    expect(deepRatio).toBeGreaterThan(earlyRatio);
+    const eternalRatio = getEnemyHpScale(110) / getEnemyHpScale(100);
+    expect(earlyRatio).toBeCloseTo(1.52, 4);
+    expect(deepRatio).toBeCloseTo(1.52, 4);
+    expect(eternalRatio).toBeCloseTo(1.44, 4);
 
     expect(getCanonicalEnemyHp('boss_zeppelin', 10)).toBeGreaterThan(
       getCanonicalEnemyHp('tabby_scout', 10)
