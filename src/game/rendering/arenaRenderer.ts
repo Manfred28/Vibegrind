@@ -60,14 +60,14 @@ export function renderSkyArena(
     // Calibrated 60-30-10 darkening scrim + subtle vignette so enemy bullets and telegraphs stay razor-sharp
     const scrimTint =
       biome.style === 'cavern'
-        ? 'rgba(10, 7, 20, 0.34)'
+        ? 'rgba(10, 7, 20, 0.40)'
         : biome.style === 'volcanic'
-          ? 'rgba(13, 7, 6, 0.30)'
+          ? 'rgba(13, 7, 6, 0.38)'
           : biome.style === 'sanctum'
-            ? 'rgba(11, 5, 7, 0.32)'
+            ? 'rgba(11, 5, 7, 0.38)'
             : biome.style === 'celestial'
               ? 'rgba(8, 12, 28, 0.42)'
-              : 'rgba(9, 14, 26, 0.32)';
+              : 'rgba(9, 14, 26, 0.40)';
     ctx.fillStyle = scrimTint;
     ctx.fillRect(fillMinX, fillMinY, fillW, fillH);
 

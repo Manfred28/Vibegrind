@@ -171,10 +171,10 @@ export function DefenseCargoPanel({
                   isTutorialTarget
                     ? 'border-emerald-400 ring-2 ring-emerald-400/85 shadow-[0_0_16px_rgba(52,211,153,0.45)]'
                     : isSelected
-                      ? 'border-[#FDE047] ring-1 ring-[#F5B041] -translate-y-0.5'
+                      ? 'border-[#FDE047] ring-1 ring-[#F5B041]'
                       : isPrismConduit
-                        ? 'border-emerald-400/85 hover:border-emerald-200 hover:-translate-y-0.5'
-                        : `${pillarAccent.border} hover:-translate-y-0.5`
+                        ? 'border-emerald-400/85 hover:border-emerald-200 hover:brightness-110'
+                        : `${pillarAccent.border} hover:brightness-110`
                 } ${readOnly ? 'opacity-90 cursor-pointer' : 'cursor-pointer'}`}
               >
                 {/* Painted Wooden Supply Crate Front Elevation */}

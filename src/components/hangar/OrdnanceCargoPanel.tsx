@@ -154,8 +154,8 @@ export function OrdnanceCargoPanel({
                     : isTutorialTarget
                       ? 'border-[#FDE047] ring-2 ring-[#F5B041]/90 shadow-[0_0_16px_rgba(245,176,65,0.5)] cursor-pointer'
                       : isSelected
-                        ? 'border-[#FDE047] ring-1 ring-[#F5B041] -translate-y-0.5 cursor-pointer'
-                        : `${kindStyle.crateEdgeClass} hover:-translate-y-0.5 cursor-pointer`
+                        ? 'border-[#FDE047] ring-1 ring-[#F5B041] cursor-pointer'
+                        : `${kindStyle.crateEdgeClass} hover:brightness-110 hover:shadow-[0_8px_18px_rgba(0,0,0,0.68)] cursor-pointer`
                 } ${readOnly ? 'opacity-90' : ''}`}
               >
                 {/* Painted Wooden Ordnance Crate Front Elevation Art */}

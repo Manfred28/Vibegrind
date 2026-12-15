@@ -172,9 +172,9 @@ export function DefenseStatsStrip({
       </div>
 
       {/* Integrated Fixed-Height Inspector Readout */}
-      <div className="pt-2 border-t border-[#D4A048]/18 min-h-[30px] flex flex-col justify-center">
+      <div className="pt-2 border-t border-[#D4A048]/18 h-[52px] sm:h-[44px] overflow-y-auto hangar-scroll flex flex-col">
         {inspectedLine ? (
-          <div className="text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
+          <div className="my-auto text-[11px] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
             <span className="font-semibold text-[#FAF2E2]">
               {inspectedLine.title}
             </span>
@@ -192,7 +192,7 @@ export function DefenseStatsStrip({
             </span>
           </div>
         ) : (
-          <div className="text-[11px] text-[#9A8E7C]">
+          <div className="my-auto text-[11px] text-[#9A8E7C]">
             Hover or tap any core bay or supply crate below to inspect synergy rules and stats.
           </div>
         )}

@@ -872,10 +872,10 @@ export function OrdnanceChainBench({
             </div>
           )}
 
-          {/* Dedicated Module Inspector Detail Card */}
+          {/* Dedicated Module Inspector Detail Card (fixed height prevents layout-shift hover flicker on cargo crates below) */}
           <div
             data-testid="ordnance-module-inspector"
-            className={`rounded-lg border px-3 py-2 transition-colors ${
+            className={`h-[104px] sm:h-[96px] overflow-y-auto hangar-scroll rounded-lg border px-3 py-2 transition-colors flex flex-col ${
               inspectedModule
                 ? 'bg-[#16120D]/95 border-[#D4A048]/55 shadow-[inset_0_1px_0_rgba(245,197,99,0.16)]'
                 : 'bg-[#100D0A]/70 border-[#D4A048]/20'
@@ -903,7 +903,7 @@ export function OrdnanceChainBench({
                     ? castPlan.slotCompiledNodes?.[inspectedSlotIndex]
                     : undefined;
                 return (
-                  <div className="space-y-1">
+                  <div className="my-auto space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug">
                       <ModuleIcon module={inspectedModule} size={22} />
                       <span className="font-display font-bold text-[#FAF2E2]">
@@ -993,7 +993,7 @@ export function OrdnanceChainBench({
                 );
               })()
             ) : (
-              <div className="text-[11px] text-[#B3A48D]">
+              <div className="my-auto text-[11px] text-[#B3A48D]">
                 Hover or tap any barrel socket or supply crate below to inspect its details.
               </div>
             )}
