@@ -1428,8 +1428,28 @@ export function useSortieLoadout() {
           return;
         }
       }
+      // If all slots are full and quick-equipping a trigger (e.g. On Hit replacing On Kill),
+      // swap cleanly into an existing open trigger slot.
+      const incoming = cargo.find((m) => m.id === moduleId);
+      if (incoming?.kind === 'trigger') {
+        let fallbackTriggerIdx: number | null = null;
+        for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
+          if (equippedWeapon.lockedSlots[i]) continue;
+          const slotted = openSlots[i];
+          if (slotted?.archetypeId === 'on_kill_trigger') {
+            assignSlot(i, moduleId);
+            return;
+          }
+          if (fallbackTriggerIdx === null && slotted?.kind === 'trigger') {
+            fallbackTriggerIdx = i;
+          }
+        }
+        if (fallbackTriggerIdx !== null) {
+          assignSlot(fallbackTriggerIdx, moduleId);
+        }
+      }
     },
-    [assignSlot, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
+    [assignSlot, cargo, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
   );
 
   // --- BRASS SCRIP SALVAGE & BAZAAR ECONOMY ACTIONS ---

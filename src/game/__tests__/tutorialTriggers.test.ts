@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialWorldState } from '../engineState';
+import { createStarterKit } from '../catalog';
+import {
+  createInitialWorldState,
+  PLAYER_HITBOX_RADIUS,
+  PLAYER_WING_HALF_SPAN,
+  PLAYER_WING_RADIUS,
+} from '../engineState';
 import {
   spawnScriptedDefenseCubes,
   spawnScriptedTutorialModule,
@@ -11,9 +17,26 @@ import {
   isStageOneComboTutorialReady,
 } from '../tutorialTriggers';
 
-describe('Stage 1-1 & 1-2 scripted tutorial pair triggers', () => {
-  it('waits until both Stage 1-1 combo crates are collected before triggering Hangar spotlight', () => {
-    // Before scripted pair drops
+describe('Campaign starter loadout & Stage 1-1 / 1-2 scripted tutorials', () => {
+  it('starts Campaign with Rivet Bolt -> On Kill -> Arc Spark matching the first tutorial', () => {
+    const starter = createStarterKit();
+    expect(starter.openSlots[0]?.archetypeId).toBe('rivet_bolt');
+    expect(starter.openSlots[1]?.archetypeId).toBe('on_kill_trigger');
+    expect(starter.openSlots[2]?.archetypeId).toBe('arc_spark');
+    expect(starter.cargo).toHaveLength(0);
+  });
+
+  it('keeps composite player hitbox between the old 9.5px core and the strict 12px/23px values', () => {
+    expect(PLAYER_HITBOX_RADIUS).toBeGreaterThan(9.5);
+    expect(PLAYER_HITBOX_RADIUS).toBeLessThan(12.0);
+    expect(PLAYER_WING_HALF_SPAN).toBeGreaterThan(14);
+    expect(PLAYER_WING_HALF_SPAN).toBeLessThan(23.0);
+    expect(PLAYER_WING_RADIUS).toBeGreaterThan(4);
+    expect(PLAYER_WING_RADIUS).toBeLessThan(7.0);
+  });
+
+  it('waits until the scripted Stage 1-1 On-Hit drop is collected before triggering Hangar spotlight', () => {
+    // Before scripted drop spawns
     expect(
       isStageOneComboTutorialReady({
         lootCollectedCount: 0,
@@ -23,7 +46,7 @@ describe('Stage 1-1 & 1-2 scripted tutorial pair triggers', () => {
       })
     ).toBe(false);
 
-    // Stray single drop before scripted pair drops should not trigger early
+    // Stray single drop before scripted drop spawns should not trigger early
     expect(
       isStageOneComboTutorialReady({
         lootCollectedCount: 1,
@@ -33,49 +56,47 @@ describe('Stage 1-1 & 1-2 scripted tutorial pair triggers', () => {
       })
     ).toBe(false);
 
-    // Both scripted crates dropped, 0 scooped
+    // Scripted On-Hit crate dropped, not yet scooped -> NOT ready
     expect(
       isStageOneComboTutorialReady({
         lootCollectedCount: 0,
-        dropsOnField: 2,
-        scriptedTutorialPairRemaining: 2,
+        dropsOnField: 1,
+        scriptedTutorialPairRemaining: 1,
         scriptedTutorialPairCollected: 0,
       })
     ).toBe(false);
 
-    // 1 of 2 scripted crates scooped, 2nd still on field -> NOT ready yet, half-collected banner active
-    const halfState = {
+    // Scripted On-Hit crate scooped -> READY!
+    const collectedState = {
       lootCollectedCount: 1,
-      dropsOnField: 1,
-      scriptedTutorialPairRemaining: 1,
-      scriptedTutorialPairCollected: 1,
-    };
-    expect(isStageOneComboTutorialReady(halfState)).toBe(false);
-    expect(isStageOneComboHalfCollected(halfState)).toBe(true);
-
-    // Both scripted crates scooped -> READY!
-    const bothState = {
-      lootCollectedCount: 2,
       dropsOnField: 0,
       scriptedTutorialPairRemaining: 0,
-      scriptedTutorialPairCollected: 2,
+      scriptedTutorialPairCollected: 1,
     };
-    expect(isStageOneComboTutorialReady(bothState)).toBe(true);
-    expect(isStageOneComboHalfCollected(bothState)).toBe(false);
-
-    // Fallback: 2nd scripted crate expired after player scooped 1st
-    expect(
-      isStageOneComboTutorialReady({
-        lootCollectedCount: 1,
-        dropsOnField: 0,
-        scriptedTutorialPairRemaining: 0,
-        scriptedTutorialPairCollected: 1,
-      })
-    ).toBe(true);
+    expect(isStageOneComboTutorialReady(collectedState)).toBe(true);
+    expect(isStageOneComboHalfCollected(collectedState)).toBe(false);
   });
 
-  it('waits until both Stage 1-2 defense cubes are collected before triggering Defense Bay spotlight', () => {
-    // 1 of 2 scripted cubes scooped while 2nd is still floating -> NOT ready!
+  it('waits until the single fixed Stage 1-2 Energy Shield drop is collected before triggering Defense Bay spotlight', () => {
+    // Before scripted Energy Shield drops on Stage 1-2 Wave 1 (even if player had a stray cube) -> NOT ready
+    expect(
+      isDefenseTutorialReady({
+        defenseTutorialCompleted: false,
+        tutorialsJustReset: false,
+        slottedCubeCount: 0,
+        cubeCargoCount: 1,
+        isPlaying: true,
+        hud: {
+          stageId: 'act1-2',
+          wave: 1,
+          dropsOnField: 0,
+          scriptedDefensePairRemaining: 0,
+          scriptedDefensePairCollected: 0,
+        },
+      })
+    ).toBe(false);
+
+    // While scripted Energy Shield cube is still floating on field -> NOT ready
     expect(
       isDefenseTutorialReady({
         defenseTutorialCompleted: false,
@@ -88,48 +109,12 @@ describe('Stage 1-1 & 1-2 scripted tutorial pair triggers', () => {
           wave: 1,
           dropsOnField: 1,
           scriptedDefensePairRemaining: 1,
-          scriptedDefensePairCollected: 1,
+          scriptedDefensePairCollected: 0,
         },
       })
     ).toBe(false);
 
-    // Even if player already owned a cube from Stage 1-1, wait while 2nd scripted cube is still on field
-    expect(
-      isDefenseTutorialReady({
-        defenseTutorialCompleted: false,
-        tutorialsJustReset: false,
-        slottedCubeCount: 0,
-        cubeCargoCount: 2,
-        isPlaying: true,
-        hud: {
-          stageId: 'act1-2',
-          wave: 1,
-          dropsOnField: 1,
-          scriptedDefensePairRemaining: 1,
-          scriptedDefensePairCollected: 1,
-        },
-      })
-    ).toBe(false);
-
-    // Both scripted cubes scooped -> READY!
-    expect(
-      isDefenseTutorialReady({
-        defenseTutorialCompleted: false,
-        tutorialsJustReset: false,
-        slottedCubeCount: 0,
-        cubeCargoCount: 2,
-        isPlaying: true,
-        hud: {
-          stageId: 'act1-2',
-          wave: 1,
-          dropsOnField: 0,
-          scriptedDefensePairRemaining: 0,
-          scriptedDefensePairCollected: 2,
-        },
-      })
-    ).toBe(true);
-
-    // Fallback: 2nd scripted cube expired on Stage 1-2 after 1st was collected -> READY so player is never stuck
+    // Scripted Energy Shield cube scooped -> READY!
     expect(
       isDefenseTutorialReady({
         defenseTutorialCompleted: false,
@@ -146,53 +131,57 @@ describe('Stage 1-1 & 1-2 scripted tutorial pair triggers', () => {
         },
       })
     ).toBe(true);
+
+    // Once player has slotted 1 cube (and tutorials were not reset) -> done
+    expect(
+      isDefenseTutorialReady({
+        defenseTutorialCompleted: false,
+        tutorialsJustReset: false,
+        slottedCubeCount: 1,
+        cubeCargoCount: 1,
+        isPlaying: true,
+        hud: {
+          stageId: 'act1-2',
+          wave: 1,
+          dropsOnField: 0,
+          scriptedDefensePairRemaining: 0,
+          scriptedDefensePairCollected: 1,
+        },
+      })
+    ).toBe(false);
   });
 
-  it('tracks scripted tutorialPair drops through spawn and individual pickup in lootSystem', () => {
+  it('spawns 1 fixed On-Hit drop on Stage 1-1 and 1 fixed Energy Shield cube on Stage 1-2 in lootSystem', () => {
     const world = createInitialWorldState();
     world.player.x = 100;
     world.player.y = 100;
 
     spawnScriptedTutorialModule(world, 400, 300);
-    expect(world.lootDrops.length).toBe(2);
-    expect(world.lootDrops.every((d) => d.tutorialPair === 'ordnance')).toBe(true);
+    expect(world.lootDrops.length).toBe(1);
+    expect(world.lootDrops[0].tutorialPair).toBe('ordnance');
+    expect(world.lootDrops[0].kind).toBe('module');
+    expect(world.lootDrops[0].module?.archetypeId).toBe('on_hit_trigger');
 
-    // Move player directly onto only the first scripted drop
+    // Collect the scripted On-Hit drop
     world.player.x = world.lootDrops[0].x;
     world.player.y = world.lootDrops[0].y;
-    // Push second drop far away so only 1 is collected
-    world.lootDrops[1].x = 700;
-    world.lootDrops[1].y = 400;
-
     updateLootDrops(world, 0.016, () => {});
     expect(world.scriptedTutorialCollectedCount).toBe(1);
-    expect(world.lootDrops.filter((d) => d.tutorialPair === 'ordnance').length).toBe(1);
-
-    // Collect the second scripted drop
-    world.player.x = world.lootDrops[0].x;
-    world.player.y = world.lootDrops[0].y;
-    updateLootDrops(world, 0.016, () => {});
-    expect(world.scriptedTutorialCollectedCount).toBe(2);
     expect(world.lootDrops.filter((d) => d.tutorialPair === 'ordnance').length).toBe(0);
 
-    // Verify Defense Cube pair tracking identically
+    // Verify single fixed Energy Shield Defense Cube drop
     spawnScriptedDefenseCubes(world, 400, 300);
-    expect(world.lootDrops.length).toBe(2);
-    expect(world.lootDrops.every((d) => d.tutorialPair === 'defense')).toBe(true);
+    expect(world.lootDrops.length).toBe(1);
+    expect(world.lootDrops[0].tutorialPair).toBe('defense');
+    expect(world.lootDrops[0].kind).toBe('cube');
+    expect(world.lootDrops[0].cube?.cubeType).toBe('shield');
+    expect(world.lootDrops[0].cube?.isPlainBoosted).toBe(true);
+    expect((world.lootDrops[0].cube?.shieldAdd ?? 0) > 0).toBe(true);
 
     world.player.x = world.lootDrops[0].x;
     world.player.y = world.lootDrops[0].y;
-    world.lootDrops[1].x = 700;
-    world.lootDrops[1].y = 400;
-
     updateLootDrops(world, 0.016, () => {});
     expect(world.scriptedDefenseCollectedCount).toBe(1);
-    expect(world.lootDrops.filter((d) => d.tutorialPair === 'defense').length).toBe(1);
-
-    world.player.x = world.lootDrops[0].x;
-    world.player.y = world.lootDrops[0].y;
-    updateLootDrops(world, 0.016, () => {});
-    expect(world.scriptedDefenseCollectedCount).toBe(2);
     expect(world.lootDrops.filter((d) => d.tutorialPair === 'defense').length).toBe(0);
   });
 });

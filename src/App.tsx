@@ -291,36 +291,40 @@ export default function App() {
     onRecordStageTelemetry: handleRecordStageTelemetry,
   });
 
-  const slottedModuleCount =
-    Object.values(loadout.equippedWeapon.lockedSlots).filter(Boolean).length +
-    Object.values(loadout.openSlots).filter(Boolean).length;
+  const slottedModules = [
+    ...Object.values(loadout.equippedWeapon.lockedSlots),
+    ...Object.values(loadout.openSlots),
+  ].filter(Boolean);
+  const slottedModuleCount = slottedModules.length;
+  const hasSlottedOnHit = slottedModules.some(
+    (m) => m?.archetypeId === 'on_hit_trigger' || m?.triggerEvent === 'onHit'
+  );
   const slottedCubeCount = loadout.defenseGrid.cells.filter(Boolean).length;
 
-  // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots a 2nd module (any slot/swap) or clears 1-1
+  // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots On Hit or clears 1-1
   useEffect(() => {
     if (tutorialsJustReset) return;
     if (
       !saved.tutorialCompleted &&
-      (slottedModuleCount >= 2 || loadout.clearedStageIds.includes('act1-1'))
+      (hasSlottedOnHit || loadout.clearedStageIds.includes('act1-1'))
     ) {
       markTutorialCompleted();
     }
   }, [
+    hasSlottedOnHit,
     loadout.clearedStageIds,
     markTutorialCompleted,
     saved.tutorialCompleted,
-    slottedModuleCount,
     tutorialsJustReset,
   ]);
 
-  // Reliably auto-clear Defense Bay tutorial once player slots their synergy pair (2+ cubes) or clears Stage 1-2
+  // Reliably auto-clear Defense Bay tutorial once player slots their Energy Shield Power Cube or clears Stage 1-2
   useEffect(() => {
     if (tutorialsJustReset) return;
     if (
       !saved.defenseTutorialCompleted &&
-      (slottedCubeCount >= 2 ||
-        (slottedCubeCount >= 1 &&
-          loadout.cubeCargo.length === 0 &&
+      (slottedCubeCount >= 1 ||
+        (loadout.cubeCargo.length === 0 &&
           loadout.clearedStageIds.includes('act1-2')))
     ) {
       markDefenseTutorialCompleted();
@@ -652,7 +656,7 @@ export default function App() {
   const showStageOneTutorial =
     !saved.tutorialCompleted &&
     (tutorialsJustReset ||
-      (slottedModuleCount < 2 && !loadout.clearedStageIds.includes('act1-1')));
+      (!hasSlottedOnHit && !loadout.clearedStageIds.includes('act1-1')));
 
   const stageOneComboReady = isStageOneComboTutorialReady(run.hud);
 
@@ -788,7 +792,7 @@ export default function App() {
       loadout.assignCubeCell(cellIndex, cubeId);
       if (showDefenseTutorial) {
         setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 2 || nextCargoCount === 0) {
+        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
           markDefenseTutorialCompleted();
         }
       }
@@ -812,7 +816,7 @@ export default function App() {
       loadout.quickEquipCube(cubeId);
       if (showDefenseTutorial) {
         setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 2 || nextCargoCount === 0) {
+        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
           markDefenseTutorialCompleted();
         }
       }

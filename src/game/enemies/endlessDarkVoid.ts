@@ -134,7 +134,7 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
           : e.isElite || e.isTier2
             ? [-0.24, 0, 0.24]
             : [-0.18, 0, 0.18];
-        const starSpd = e.isMiniboss ? 255 : 228;
+        const starSpd = e.isMiniboss ? 238 : 214;
         for (const off of starOffsets) {
           spawnEnemyBullet(
             ctx.world,
@@ -183,7 +183,7 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
             e.isElite || Boolean(e.isMiniboss)
           );
           const directAim = e.isMiniboss
-            ? computeLeadAngle(e, ctx.world, 275, 0.45)
+            ? computeLeadAngle(e, ctx.world, 255, 0.45)
             : angleToPlayer;
           const directOffsets = e.isMiniboss
             ? [-0.22, 0, 0.22]
@@ -196,7 +196,7 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
               e.x + Math.cos(directAim + off) * 16,
               e.y + Math.sin(directAim + off) * 16,
               directAim + off,
-              e.isMiniboss ? 275 : 252,
+              e.isMiniboss ? 255 : 234,
               ENEMY_BULLET_RADII.void_shard,
               'void_shard',
               atk,
@@ -712,7 +712,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
             e.level,
             e.isElite || Boolean(e.isMiniboss)
           );
-          const spd = e.isMiniboss ? 375 : 350;
+          const spd = e.isMiniboss ? 328 : 305;
           const slashAim = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.52 : 0.48);
           // Crisp straight fencing slash lance fired mid-dash (zero sinusoidal wobble!)
           spawnEnemyBullet(
@@ -767,7 +767,7 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
           e.level,
           e.isElite || Boolean(e.isMiniboss)
         );
-        const finishSpd = e.isMiniboss ? 395 : 370;
+        const finishSpd = e.isMiniboss ? 340 : 320;
         const thrustOffsets = e.isMiniboss
           ? [-0.16, 0, 0.16]
           : e.isElite || e.isTier2
@@ -1016,7 +1016,7 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
         e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
         e.burstTimer = 0.34;
         const jawAtk = getScaledEnemyAttack('eldritch_jaw', e.level, true);
-        const snapSpd = 385;
+        const snapSpd = 330;
         const aim = computeLeadAngle(e, ctx.world, snapSpd, 0.78);
         const perpX = -Math.sin(aim);
         const perpY = Math.cos(aim);
@@ -1049,7 +1049,7 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
 
     if (isSnapping) {
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
-      const snapSpd = e.isMiniboss ? 390 : 365;
+      const snapSpd = e.isMiniboss ? 336 : 315;
       // Continuously refine the jaw lock during first half of telegraph, then freeze so player can juke!
       const maxT = e.isMiniboss ? 0.36 : 0.42;
       if (e.telegraphTimer > maxT * 0.38) {
@@ -1127,7 +1127,7 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
           jawAtk,
           e.isMiniboss || e.isElite ? 1.5 : 4.6,
           e.isMiniboss || e.isElite
-            ? { style: 'void_star', count: e.isMiniboss ? 6 : 4, speed: 245 }
+            ? { style: 'void_star', count: e.isMiniboss ? 6 : 4, speed: 220 }
             : undefined,
           undefined,
           false,
@@ -1155,7 +1155,7 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
           } else {
             e.dashState = 'telegraph';
             e.telegraphTimer = e.isMiniboss ? 0.36 : 0.42;
-            const snapSpd = e.isMiniboss ? 390 : 365;
+            const snapSpd = e.isMiniboss ? 336 : 315;
             e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, 0.82);
             e.blinkTargetX = p.x;
             e.blinkTargetY = p.y;
@@ -1341,7 +1341,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
         e.burstShotsLeft = (e.burstShotsLeft ?? 1) - 1;
         e.burstTimer = 0.28;
         const gazeAtk = getScaledEnemyAttack('eldritch_gaze', e.level, true);
-        const lanceSpd = 395;
+        const lanceSpd = 335;
         const lockX = Math.max(60, Math.min(WORLD_W - 60, p.x + p.vx * 0.52));
         const lockY = Math.max(80, Math.min(WORLD_H - 60, p.y + p.vy * 0.52));
         for (const side of [-1, 1]) {
@@ -1372,7 +1372,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
     if (isGazing) {
       e.telegraphTimer = Math.max(0, e.telegraphTimer - dt);
       const maxT = e.isMiniboss ? 0.46 : 0.52;
-      const lanceSpd = e.isMiniboss ? 402 : 378;
+      const lanceSpd = e.isMiniboss ? 345 : 322;
       // Track player's lead intercept during the first 62% of the gaze lock, then lock solid
       if (e.telegraphTimer > maxT * 0.38) {
         const dist = Math.hypot(p.x - e.x, p.y - e.y);
@@ -1395,7 +1395,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
           e.level,
           e.isElite || Boolean(e.isMiniboss)
         );
-        const lanceSpd = e.isMiniboss ? 402 : 375;
+        const lanceSpd = e.isMiniboss ? 345 : 322;
         const lockX = e.blinkTargetX ?? p.x;
         const lockY = e.blinkTargetY ?? p.y;
 
@@ -1447,7 +1447,7 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
           e.x + Math.cos(centerAng) * 18,
           e.y + Math.sin(centerAng) * 18,
           centerAng,
-          e.isMiniboss ? 245 : 220,
+          e.isMiniboss ? 225 : 205,
           ENEMY_BULLET_RADII.void_star,
           'void_star',
           orbAtk,
@@ -1917,7 +1917,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             aimed,
-            305,
+            274,
             ENEMY_BULLET_RADII.void_lance,
             'void_lance',
             heavyAtk,
@@ -1983,7 +1983,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
               oldX,
               oldY + 18,
               echoAim + off,
-              268,
+              244,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               heavyAtk,
@@ -2157,7 +2157,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             e.x - 64,
             e.y + 18,
             leftAim + spread,
-            262 + k * 14,
+            238 + k * 12,
             ENEMY_BULLET_RADII.void_lance,
             'void_lance',
             heavyAtk,
@@ -2170,7 +2170,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             e.x + 64,
             e.y + 18,
             rightAim - spread,
-            262 + k * 14,
+            238 + k * 12,
             ENEMY_BULLET_RADII.void_lance,
             'void_lance',
             heavyAtk,
@@ -2189,7 +2189,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             prowX,
             prowY,
             rakeAim + off,
-            232,
+            214,
             ENEMY_BULLET_RADII.void_shard,
             'void_shard',
             volleyAtk,
@@ -2275,7 +2275,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
             e.x + side * 64,
             e.y + 22,
             aimed + side * 0.12,
-            285,
+            254,
             ENEMY_BULLET_RADII.void_lance,
             'void_lance',
             heavyAtk,
@@ -2293,7 +2293,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
               e.echoX,
               e.echoY + 18,
               echoAim + off,
-              265,
+              242,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               heavyAtk,
@@ -2384,7 +2384,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
               prowX,
               prowY,
               aimed + off,
-              270,
+              246,
               ENEMY_BULLET_RADII.void_lance,
               'void_lance',
               heavyAtk

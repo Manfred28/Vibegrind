@@ -84,9 +84,9 @@ export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
  * Paired with the rotated wing capsule below so bullets & hazards striking the
  * painted biplane wings register cleanly instead of phasing through.
  */
-export const PLAYER_HITBOX_RADIUS = 12.0;
-export const PLAYER_WING_HALF_SPAN = 23.0;
-export const PLAYER_WING_RADIUS = 7.0;
+export const PLAYER_HITBOX_RADIUS = 10.8;
+export const PLAYER_WING_HALF_SPAN = 19.5;
+export const PLAYER_WING_RADIUS = 5.8;
 export const PLAYER_WING_FORWARD_OFFSET = 2.5;
 
 /**

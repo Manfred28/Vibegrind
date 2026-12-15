@@ -103,9 +103,10 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.vy *= 0.84;
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
-      // Track player slightly during first half of telegraph, then lock lane cleanly
+      // Track player with subtle lead during first half of telegraph, then lock lane cleanly
       if (e.dashTimer > 0.21) {
-        e.telegraphAngle = angleToPlayer;
+        const previewSpeed = e.isMiniboss ? 595 : e.isElite || e.isTier2 ? 545 : 505;
+        e.telegraphAngle = computeLeadAngle(e, ctx.world, previewSpeed, 0.28);
       }
       e.angle = e.telegraphAngle;
 
@@ -622,7 +623,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.recoilTimer = 0.14;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
         const pincerAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
-        const dartSpd = Math.min(340, 272 + e.level * 1.65);
+        const dartSpd = Math.min(308, 265 + e.level * 1.15);
         const base = computeLeadAngle(e, ctx.world, dartSpd, e.isMiniboss ? 0.72 : 0.78);
         const isVoid = Boolean(e.isTier2);
         const dartStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'crystal_fang';
@@ -676,7 +677,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer ?? 0);
       if ((e.dashTimer ?? 0) > 0.12) {
-        const snapSpd = Math.min(390, 318 + e.level * 1.75);
+        const snapSpd = Math.min(342, 312 + e.level * 1.0);
         e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, e.isMiniboss ? 0.78 : 0.84);
       }
       e.angle = e.telegraphAngle;
@@ -686,7 +687,7 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = 0;
         e.recoilTimer = 0.2;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const snapSpd = Math.min(390, 318 + e.level * 1.75);
+        const snapSpd = Math.min(342, 312 + e.level * 1.0);
         const base = e.telegraphAngle;
         const isVoid = Boolean(e.isTier2);
         const snapStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'crystal_fang';

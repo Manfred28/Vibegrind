@@ -200,7 +200,8 @@ export function updateEnemyBullets(
     }
 
     if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
-      if (distToPlayerHitbox(p, b.x, b.y) <= b.radius * 0.95) {
+      const hitRadiusScale = b.radius >= 60 ? 0.95 : 0.88;
+      if (distToPlayerHitbox(p, b.x, b.y) <= b.radius * hitRadiusScale) {
         if (b.piercesPlayer) {
           b.hasHitPlayer = true;
         } else {

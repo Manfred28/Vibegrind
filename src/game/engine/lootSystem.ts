@@ -39,43 +39,37 @@ export function spawnScriptedTutorialModule(
   x: number,
   y: number
 ): void {
-  // Count scripted pair toward stage regular drop diminishing so 1-1 doesn't flood with 4+ drops
+  // Count scripted drop toward stage regular drop diminishing so 1-1 doesn't flood with extra drops
   world.stageRegularDropsSpawned += 1;
   const cx = Math.max(110, Math.min(WORLD_W - 110, x));
   const cy = Math.max(84, Math.min(WORLD_H - 120, y));
-  // Drop a ready-to-chain starter combo: On-Kill Trigger + Arc Spark (pairs directly with Rivet Bolt!)
-  const scriptedPair: Array<{ archetypeId: string; offsetX: number; offsetY: number }> = [
-    { archetypeId: 'on_kill_trigger', offsetX: -28, offsetY: -4 },
-    { archetypeId: 'arc_spark', offsetX: 28, offsetY: 6 },
-  ];
-  for (const spec of scriptedPair) {
-    const dropId = world.nextLootId++;
-    const module = createModuleItem(spec.archetypeId, 'brass', true, 1);
-    world.stageDropsSpawned.push({
-      id: dropId,
-      kind: 'module',
-      itemLevel: module.itemLevel,
-      rarity: module.rarity,
-      label: module.name,
-      collected: false,
-    });
-    world.lootDrops.push({
-      id: dropId,
-      x: cx + spec.offsetX,
-      y: cy + spec.offsetY,
-      vx: spec.offsetX * 0.14,
-      vy: 6,
-      age: 0,
-      maxAge: 38,
-      kind: 'module',
-      rarity: module.rarity,
-      itemLevel: module.itemLevel,
-      label: module.name,
-      module,
-      tutorialPair: 'ordnance',
-    });
-  }
-  spawnFloatingText(world, cx, cy - 26, 'COMBO DROPS! SCOOP BOTH', '#F5B041', 1.12);
+  // Drop a fixed Brass On-Hit Trigger so the player can replace their starter On-Kill trigger
+  const dropId = world.nextLootId++;
+  const module = createModuleItem('on_hit_trigger', 'brass', true, 1);
+  world.stageDropsSpawned.push({
+    id: dropId,
+    kind: 'module',
+    itemLevel: module.itemLevel,
+    rarity: module.rarity,
+    label: module.name,
+    collected: false,
+  });
+  world.lootDrops.push({
+    id: dropId,
+    x: cx,
+    y: cy,
+    vx: 0,
+    vy: 6,
+    age: 0,
+    maxAge: 38,
+    kind: 'module',
+    rarity: module.rarity,
+    itemLevel: module.itemLevel,
+    label: module.name,
+    module,
+    tutorialPair: 'ordnance',
+  });
+  spawnFloatingText(world, cx, cy - 26, 'ON-HIT TRIGGER! SCOOP IT', '#F5B041', 1.12);
   spawnExplosionParticles(world, cx, cy, '#F5B041', 14);
 }
 
@@ -84,52 +78,42 @@ export function spawnScriptedDefenseCubes(
   x: number,
   y: number
 ): void {
-  // Count scripted pair toward stage regular drop diminishing so 1-2 doesn't flood with extra cubes
+  // Count scripted drop toward stage regular drop diminishing so 1-2 doesn't flood with extra cubes
   world.stageRegularDropsSpawned += 1;
   const cx = Math.max(110, Math.min(WORLD_W - 110, x));
   const cy = Math.max(84, Math.min(WORLD_H - 120, y));
-  // Drop a ready-to-synergize Brass Armor pair: Bulkhead Core (Center) + Riveted Seam (Adj. Armor)
-  const scriptedPair: Array<{
-    synergyId: 'bulkhead_core' | 'riveted_seam';
-    offsetX: number;
-    offsetY: number;
-  }> = [
-    { synergyId: 'bulkhead_core', offsetX: -28, offsetY: -4 },
-    { synergyId: 'riveted_seam', offsetX: 28, offsetY: 6 },
-  ];
-  for (const spec of scriptedPair) {
-    const dropId = world.nextLootId++;
-    const cube = createPowerCubeItem('armor', 'brass', {
-      allowAffix: false,
-      synergyId: spec.synergyId,
-      itemLevel: 3,
-    });
-    world.stageDropsSpawned.push({
-      id: dropId,
-      kind: 'cube',
-      itemLevel: cube.itemLevel,
-      rarity: cube.rarity,
-      label: cube.name,
-      collected: false,
-    });
-    world.lootDrops.push({
-      id: dropId,
-      x: cx + spec.offsetX,
-      y: cy + spec.offsetY,
-      vx: spec.offsetX * 0.14,
-      vy: 6,
-      age: 0,
-      maxAge: 38,
-      kind: 'cube',
-      rarity: cube.rarity,
-      itemLevel: cube.itemLevel,
-      label: `${cube.name} (${cube.synergy?.name ?? 'Brass'})`,
-      cube,
-      tutorialPair: 'defense',
-    });
-  }
-  spawnFloatingText(world, cx, cy - 26, 'DEFENSE CUBES! SCOOP BOTH', '#34D399', 1.12);
-  spawnExplosionParticles(world, cx, cy, '#34D399', 14);
+  // Drop 1 fixed Brass Energy Shield Power Cube (Plain High-Output so it works cleanly in any bulkhead bay)
+  const dropId = world.nextLootId++;
+  const cube = createPowerCubeItem('shield', 'brass', {
+    allowAffix: false,
+    synergyId: null,
+    itemLevel: 3,
+  });
+  world.stageDropsSpawned.push({
+    id: dropId,
+    kind: 'cube',
+    itemLevel: cube.itemLevel,
+    rarity: cube.rarity,
+    label: cube.name,
+    collected: false,
+  });
+  world.lootDrops.push({
+    id: dropId,
+    x: cx,
+    y: cy,
+    vx: 0,
+    vy: 6,
+    age: 0,
+    maxAge: 38,
+    kind: 'cube',
+    rarity: cube.rarity,
+    itemLevel: cube.itemLevel,
+    label: `${cube.name} (Energy Shield)`,
+    cube,
+    tutorialPair: 'defense',
+  });
+  spawnFloatingText(world, cx, cy - 26, 'ENERGY SHIELD CUBE! SCOOP IT', '#38BDF8', 1.12);
+  spawnExplosionParticles(world, cx, cy, '#38BDF8', 14);
 }
 
 export function spawnPhysicalLoot(

@@ -2436,16 +2436,18 @@ export function createStarterKit(): StarterKit {
     itemLevel: 1,
   });
 
-  // Fresh campaign start: single slotted Rivet Bolt + completely empty cargo inventory
+  // Fresh campaign start: ready-to-fire starter chain (Rivet Bolt -> On Kill -> Arc Spark) + empty cargo
   const rivet = createModuleItem('rivet_bolt', 'standard', false, 1);
+  const onKill = createModuleItem('on_kill_trigger', 'standard', false, 1);
+  const arcSpark = createModuleItem('arc_spark', 'standard', false, 1);
 
   return {
     weapons: [starterWeapon],
     equippedWeaponId: starterWeapon.id,
     openSlots: {
       0: rivet,
-      1: null,
-      2: null,
+      1: onKill,
+      2: arcSpark,
     },
     cargo: [],
   };

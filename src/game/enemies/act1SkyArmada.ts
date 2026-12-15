@@ -618,7 +618,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
     if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
       e.fireCooldown -= dt;
       const aimLockSec = e.isMiniboss ? 0.62 : e.isTier2 ? 0.46 : 0.52;
-      const spd = Math.min(380, 335 + e.level * 1.6);
+      const spd = Math.min(360, 336 + e.level * 1.1);
       if (e.fireCooldown <= aimLockSec && e.telegraphTimer === 0) {
         e.telegraphTimer = aimLockSec;
         e.telegraphAngle = angleToPlayer;

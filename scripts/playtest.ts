@@ -1828,7 +1828,8 @@ function simulateStage(
       if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
         const dx = b.x - p.x;
         const dy = b.y - p.y;
-        const rr = b.radius * 0.95 + PLAYER_HITBOX_RADIUS;
+        const hitScale = b.radius >= 60 ? 0.95 : 0.88;
+        const rr = b.radius * hitScale + PLAYER_HITBOX_RADIUS;
         if (dx * dx + dy * dy <= rr * rr) {
           if (b.piercesPlayer) {
             b.hasHitPlayer = true;

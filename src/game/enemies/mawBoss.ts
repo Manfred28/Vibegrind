@@ -889,7 +889,7 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
         e.fireCooldown = 0;
       } else {
         // Sweeping Tidal Current Arc (+ M-40+ periodic Echo Leviathan mirror) + cycle breather
-        fireCrescentTidalFan(e, world, angleToPlayer, 8, 1.16, speedBonus);
+        fireCrescentTidalFan(e, world, angleToPlayer, 7, 1.14, speedBonus);
         if (hasEchoLeviathan && !world.mawEchoPhantom && cycleNum % 2 === 1) {
           spawnCharybdisEcho(e, world, cycleNum % 4 === 1 ? 'tidal_fan' : 'jaw_snap');
         }

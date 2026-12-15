@@ -150,19 +150,19 @@ export function HudOverlay({
 
   const tutorialStepText = stageOneComboReady
     ? isTouchDevice
-      ? 'Combo drops collected! Tap Hangar to chain Rivet Bolt → On-Kill → Arc Spark.'
-      : 'Combo drops collected! Press Tab (or click Hangar) to chain Rivet Bolt → On-Kill → Arc Spark.'
+      ? 'On Hit trigger collected! Tap Hangar to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
+      : 'On Hit trigger collected! Press Tab (or click Hangar) to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
     : stageOneComboHalfCollected
-      ? '1 of 2 combo crates scooped! Grab the second glowing crate to complete your starter pair.'
+      ? 'Grab the glowing module crate in the sky to continue your upgrade.'
       : hud.dropsOnField > 0
-        ? 'Starter combo crates in the sky! Fly directly over both glowing crates to scoop them.'
+        ? 'On Hit trigger crate in the sky! Fly directly over the glowing crate to scoop it.'
         : isTouchDevice
-          ? 'Drag to fly & hold auto-fire. Down scouts to trigger your first combo drops.'
-          : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts for your first combo drops.';
+          ? 'Drag to fly & hold auto-fire. Down scouts to drop an On Hit trigger upgrade.'
+          : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts to drop an On Hit trigger.';
 
   const defenseTutorialStepText = isTouchDevice
-    ? 'Power Cubes ready! Tap Hangar → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.'
-    : 'Power Cubes ready! Press Tab → Defense and slot Bulkhead Core in the center with Riveted Seam beside it.';
+    ? 'Energy Shield cube ready! Tap Hangar → Defense to bolt your Shield Coil into the bulkhead.'
+    : 'Energy Shield cube ready! Press Tab → Defense to bolt your Shield Coil into the bulkhead.';
 
   const armorTutorialStepText =
     (hud.stageArmorBreaks ?? 0) > 0
@@ -812,20 +812,20 @@ export function HudOverlay({
         }
         title={
           hangarHighlightAccent === 'sky'
-            ? 'Open the Hangar to Chain Modules'
+            ? 'Open the Hangar to Swap In On Hit'
             : hangarHighlightAccent === 'emerald'
-              ? 'Open the Hangar to Bolt Power Cubes'
+              ? 'Open the Hangar to Bolt Energy Shield'
               : 'Adjust Friendly Bullet Opacity'
         }
         body={
           hangarHighlightAccent === 'sky'
             ? isTouchDevice
-              ? 'Combo modules collected! Tap the highlighted Hangar button to chain Rivet Bolt → On-Kill → Arc Spark.'
-              : 'Combo modules collected! Click the highlighted Hangar button (or press Tab) to chain Rivet Bolt → On-Kill → Arc Spark.'
+              ? 'On Hit trigger collected! Tap the highlighted Hangar button to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
+              : 'On Hit trigger collected! Click the highlighted Hangar button (or press Tab) to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
             : hangarHighlightAccent === 'emerald'
               ? isTouchDevice
-                ? 'Power Cubes collected! Tap the highlighted Hangar button to open the Defense Bay and bolt them into your airframe.'
-                : 'Power Cubes collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt them into your airframe.'
+                ? 'Energy Shield cube collected! Tap the highlighted Hangar button to open the Defense Bay and bolt your Shield Coil into the airframe.'
+                : 'Energy Shield cube collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt your Shield Coil into the airframe.'
               : 'Lots of friendly shots in the sky! Open the highlighted Hangar button to lower friendly Bullet Opacity so enemy fire stays crisp.'
         }
         onSkip={() => {

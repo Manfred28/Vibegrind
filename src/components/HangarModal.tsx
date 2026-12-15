@@ -582,17 +582,33 @@ export function HangarModal({
   ) {
     if (!selectedCargoId) {
       const preferred =
-        cargo.find((m) => m.triggerEvent === 'onKill') ??
-        cargo.find((m) => m.archetypeId === 'arc_spark') ??
+        cargo.find((m) => m.archetypeId === 'on_hit_trigger') ??
+        cargo.find((m) => m.triggerEvent === 'onHit') ??
         cargo[0];
       tutorialHighlightModuleId = preferred.id;
     } else {
+      // Guide players to replace On Kill in socket 2 with their newly dropped On Hit trigger
+      let onKillSlotIdx: number | null = null;
+      let firstEmptyIdx: number | null = null;
+      let firstOpenTriggerIdx: number | null = null;
       for (let i = 0; i < equippedWeapon.totalSlots; i++) {
-        if (!equippedWeapon.lockedSlots[i] && !openSlots[i]) {
-          tutorialHighlightSlotIndex = i;
-          break;
+        if (equippedWeapon.lockedSlots[i]) continue;
+        const mod = openSlots[i];
+        if (
+          onKillSlotIdx === null &&
+          (mod?.archetypeId === 'on_kill_trigger' || mod?.triggerEvent === 'onKill')
+        ) {
+          onKillSlotIdx = i;
+        }
+        if (firstEmptyIdx === null && !mod) {
+          firstEmptyIdx = i;
+        }
+        if (firstOpenTriggerIdx === null && mod?.kind === 'trigger') {
+          firstOpenTriggerIdx = i;
         }
       }
+      tutorialHighlightSlotIndex =
+        onKillSlotIdx ?? firstEmptyIdx ?? firstOpenTriggerIdx;
     }
   }
   const highlightDefenseTab =
@@ -614,8 +630,8 @@ export function HangarModal({
         return {
           targetSelector: '[data-tutorial-target="ordnance-tutorial-module"]',
           stepLabel: 'Ordnance Chain · Step 1 of 2',
-          title: 'Select a Module from Cargo Crates',
-          body: 'Weapons fire round barrel sockets left-to-right. Click the highlighted crate module below to pick it up so you can chain Rivet Bolt → On-Kill → Arc Spark.',
+          title: 'Select On Hit from Cargo Crates',
+          body: 'Your gun currently fires Rivet Bolt → On Kill → Arc Spark. Click the highlighted On Hit trigger below so you can replace On Kill and fire Arc Spark on every hit!',
           accent: 'sky' as const,
           onSkip: () => onSkipOrdnanceTutorial?.(),
         };
@@ -623,8 +639,8 @@ export function HangarModal({
       return {
         targetSelector: '[data-tutorial-target="ordnance-tutorial-slot"]',
         stepLabel: 'Ordnance Chain · Step 2 of 2',
-        title: 'Seat It into a Round Barrel Socket',
-        body: 'Now click the highlighted open brass socket mounted on Barnaby’s gun to install the module into your left-to-right firing sequence.',
+        title: 'Replace On Kill in Socket 2',
+        body: 'Now click the highlighted On Kill socket on Barnaby’s gun to swap in On Hit. Your chain becomes Rivet Bolt → On Hit → Arc Spark — firing on every impact, even against bosses.',
         accent: 'sky' as const,
         onSkip: () => onSkipOrdnanceTutorial?.(),
       };
@@ -636,7 +652,7 @@ export function HangarModal({
           targetSelector: '[data-tutorial-target="hangar-defense-tab"]',
           stepLabel: 'Defense Bulkhead · Step 1 of 3',
           title: 'Open the Defense Bay',
-          body: 'Click the highlighted Defense tab to bolt your new Power Cubes into the airframe bulkhead and boost Hull, Armor, Evasion, and Energy Shield.',
+          body: 'Click the highlighted Defense tab to bolt your new Energy Shield Power Cube into the airframe bulkhead.',
           accent: 'emerald' as const,
           onSkip: () => onSkipDefenseTutorial?.(),
         };
@@ -647,11 +663,11 @@ export function HangarModal({
           ? 'Defense Bulkhead · Step 3 of 3'
           : 'Defense Bulkhead · Step 2 of 3',
         title: defenseCubeSelected
-          ? 'Bolt Cube into the Bulkhead'
-          : 'Pick a Power Cube',
+          ? 'Bolt Energy Shield into Bulkhead'
+          : 'Pick Your Energy Shield Cube',
         body: defenseCubeSelected
-          ? 'Click the highlighted bulkhead cell to install your Power Cube. Placing Bulkhead Core in the center and Riveted Seam beside it lights up both synergies!'
-          : 'Click the highlighted Power Cube crate below. Synergy cubes unlock bonus stats when placed in their preferred bulkhead positions.',
+          ? 'Click the highlighted bulkhead cell to install your Shield Coil. Energy Shield absorbs incoming fire first and recharges automatically when you avoid hits!'
+          : 'Click the highlighted Shield Coil crate below. Plain (+25%) cubes deliver full output in any bulkhead bay.',
         accent: 'emerald' as const,
         onSkip: () => onSkipDefenseTutorial?.(),
       };
@@ -997,10 +1013,9 @@ export function HangarModal({
                       Bulkhead Tip:
                     </span>
                     <span>
-                      Try bolting{' '}
-                      <strong className="text-[#F4EFE6]">Bulkhead Core</strong> in the{' '}
-                      <strong className="text-amber-300">center bay</strong> and{' '}
-                      <strong className="text-[#F4EFE6]">Riveted Seam</strong> directly beside it to trigger both synergies at once — Plain (+25%) cubes work in any bay.
+                      Bolt your{' '}
+                      <strong className="text-sky-300">Shield Coil</strong> into any bulkhead bay to add a recharging{' '}
+                      <strong className="text-[#F4EFE6]">Energy Shield</strong> over your Hull — later cubes with Synergy traits unlock extra bonuses in matching positions.
                     </span>
                   </div>
                   {onSkipDefenseTutorial && (
@@ -1058,19 +1073,21 @@ export function HangarModal({
                         <>
                           Now click the{' '}
                           <strong className="text-sky-200">
-                            highlighted round barrel socket
+                            highlighted On Kill socket
                           </strong>{' '}
-                          above to seat it into your left-to-right firing chain!
+                          above to replace it with{' '}
+                          <strong className="text-[#F4EFE6]">On Hit</strong>!
                         </>
                       ) : (
                         <>
-                          Barrel sockets fire left-to-right! Click the{' '}
+                          Click the{' '}
                           <strong className="text-sky-200">
-                            highlighted crate module
+                            highlighted On Hit crate
                           </strong>{' '}
-                          below to start chaining{' '}
+                          below, then swap it over{' '}
+                          <strong className="text-[#F4EFE6]">On Kill</strong> to chain{' '}
                           <strong className="text-[#F4EFE6]">
-                            Rivet Bolt → On-Kill → Arc Spark
+                            Rivet Bolt → On Hit → Arc Spark
                           </strong>
                           .
                         </>
