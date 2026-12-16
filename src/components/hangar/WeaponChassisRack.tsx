@@ -328,17 +328,17 @@ export function WeaponChassisRack({
                   )}
 
                   {lockedCount > 0 && (
-                    <div className="pt-1 border-t border-[#D4A048]/20 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] leading-tight">
-                      <span className="inline-flex items-center gap-1 font-mono-tabular font-semibold text-[#F5C563] shrink-0">
-                        <Lock className="w-2.5 h-2.5" />
-                        <span>{lockedCount} riveted:</span>
+                    <div className="mt-1 px-2 py-1 rounded-md bg-[#26190B]/90 border border-[#E5B45D]/55 flex flex-wrap items-center gap-1.5 text-[10px] leading-tight">
+                      <span className="inline-flex items-center gap-1 font-mono-tabular font-bold uppercase tracking-wide text-[#FDE047] shrink-0">
+                        <Lock className="w-3 h-3 text-[#F5B041]" />
+                        <span>Riveted ({lockedCount}):</span>
                       </span>
                       {lockedEntries.map(([slotIdx, mod]) => (
                         <span
                           key={`${wpn.id}-lock-${slotIdx}`}
-                          className="inline-flex items-center gap-1 font-medium text-[#EFE6D4]"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#181109] border border-[#D4A048]/50 font-medium text-[#FAF2E2]"
                         >
-                          <span className="font-mono-tabular text-[#B6A385]">
+                          <span className="font-mono-tabular font-bold text-[#F5C563]">
                             #{slotIdx + 1}
                           </span>
                           <ItemRarityBadge

@@ -8,6 +8,7 @@ import {
   applyVortexAoeDiminishingReturns,
   compileCastPlan,
   getModifierSaturationWeight,
+  summarizeVoidDecay,
 } from '../chainCompiler';
 
 describe('chainCompiler', () => {
@@ -176,5 +177,29 @@ describe('chainCompiler', () => {
     expect(multiLockedWeapons).toBeGreaterThan(50);
     expect(backToBackProjCount / multiLockedWeapons).toBeLessThan(0.06);
   });
+
+  it('summarizes Void-Decay total penalty percentage and max slot decay cleanly', () => {
+    expect(summarizeVoidDecay(undefined)).toEqual({
+      decayedSlotCount: 0,
+      totalDecayPct: 0,
+      maxSlotDecayPct: 0,
+    });
+    expect(summarizeVoidDecay({})).toEqual({
+      decayedSlotCount: 0,
+      totalDecayPct: 0,
+      maxSlotDecayPct: 0,
+    });
+    expect(
+      summarizeVoidDecay({
+        0: { gapIlvl: 15, efficiencyMult: 0.75, referenceIlvl: 60 },
+        3: { gapIlvl: 25, efficiencyMult: 0.55, referenceIlvl: 60 },
+      })
+    ).toEqual({
+      decayedSlotCount: 2,
+      totalDecayPct: 70,
+      maxSlotDecayPct: 45,
+    });
+  });
 });
+
 

@@ -4,6 +4,7 @@ import {
   BOUNTY_VARIANT_LABELS,
 } from '../../game/bounties';
 import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
+import { summarizeVoidDecay } from '../../game/chainCompiler';
 import {
   clampEternalLightCrown,
   getEternalLightCrownMeta,
@@ -69,7 +70,7 @@ export function DescentLaunchBar({
   const bountyMeta = activeBounty
     ? BOUNTY_VARIANT_LABELS[activeBounty.variant]
     : null;
-  const decayedSlotCount = Object.keys(castPlan.slotCalibrationLag ?? {}).length;
+  const voidDecay = summarizeVoidDecay(castPlan.slotCalibrationLag);
 
   const isLightStage = Boolean(selectedStage.isEternalLight);
   const lightCrown = clampEternalLightCrown(
@@ -278,13 +279,15 @@ export function DescentLaunchBar({
                 </>
               )}
             </span>
-            {decayedSlotCount > 0 && (
+            {voidDecay.decayedSlotCount > 0 && (
               <span
-                title={`${decayedSlotCount} equipped module${decayedSlotCount === 1 ? '' : 's'} suffering Endless Dark Void-Decay — inspect Hangar to upgrade or replace`}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-950/90 border border-amber-400/70 text-[10px] font-bold text-amber-200"
+                title={`${voidDecay.decayedSlotCount} equipped module${voidDecay.decayedSlotCount === 1 ? '' : 's'} suffering Endless Dark Void-Decay (total -${voidDecay.totalDecayPct}%) — inspect Hangar to upgrade or replace`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2B0E47]/95 border border-purple-400 text-[10px] font-bold text-purple-100 shadow-[0_0_10px_rgba(168,85,247,0.45)]"
               >
-                <AlertTriangle className="w-2.5 h-2.5 text-amber-300 shrink-0" />
-                <span>Void-Decay ({decayedSlotCount})</span>
+                <AlertTriangle className="w-2.5 h-2.5 text-fuchsia-300 shrink-0" />
+                <span>
+                  Void-Decay -{voidDecay.totalDecayPct}% ({voidDecay.decayedSlotCount})
+                </span>
               </span>
             )}
           </div>

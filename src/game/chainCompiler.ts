@@ -1833,3 +1833,33 @@ export function compileCastPlan(
     warnings,
   };
 }
+
+export interface VoidDecaySummary {
+  decayedSlotCount: number;
+  /** Sum of per-slot Void-Decay penalty percentages across all lagging sockets (e.g. 25 + 30 = 55). */
+  totalDecayPct: number;
+  /** Highest single-slot Void-Decay penalty percentage (0 when no slots are decayed). */
+  maxSlotDecayPct: number;
+}
+
+export function summarizeVoidDecay(
+  slotCalibrationLag?: Record<number, SlotCalibrationLag>
+): VoidDecaySummary {
+  if (!slotCalibrationLag) {
+    return { decayedSlotCount: 0, totalDecayPct: 0, maxSlotDecayPct: 0 };
+  }
+  const entries = Object.values(slotCalibrationLag);
+  let totalDecayPct = 0;
+  let maxSlotDecayPct = 0;
+  for (const lag of entries) {
+    const pct = Math.max(0, Math.round((1 - lag.efficiencyMult) * 100));
+    totalDecayPct += pct;
+    if (pct > maxSlotDecayPct) maxSlotDecayPct = pct;
+  }
+  return {
+    decayedSlotCount: entries.length,
+    totalDecayPct,
+    maxSlotDecayPct,
+  };
+}
+
