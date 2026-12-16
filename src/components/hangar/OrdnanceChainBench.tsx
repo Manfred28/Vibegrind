@@ -7,6 +7,7 @@ import {
   validateOrbOnLockedSlot,
   validateOrbOnOpenSlot,
 } from '../../game/craftOrbs';
+import { summarizeVoidDecay } from '../../game/chainCompiler';
 import type { BuildClearGuidance } from '../../game/farmingAdvisor';
 import {
   CastPlan,
@@ -107,6 +108,7 @@ export function OrdnanceChainBench({
   const isSlotOrbActive =
     !readOnly && activeOrbId !== null && activeOrbId !== 'add_socket';
   const activeOrbMeta = activeOrbId ? CRAFT_ORB_META[activeOrbId] : null;
+  const voidDecay = summarizeVoidDecay(castPlan.slotCalibrationLag);
   const decayedSlotIndices = Object.keys(castPlan.slotCalibrationLag ?? {})
     .map((k) => Number(k))
     .filter((idx) => Number.isInteger(idx))
@@ -332,6 +334,17 @@ export function OrdnanceChainBench({
                 </h3>
                 <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
                 <ItemRarityBadge rarity={equippedWeapon.rarity} size="xs" />
+                {voidDecay.decayedSlotCount > 0 && (
+                  <span
+                    title={`${voidDecay.decayedSlotCount} lagging module${voidDecay.decayedSlotCount === 1 ? '' : 's'} totaling -${voidDecay.totalDecayPct}% Void-Decay — upgrade in Forge or swap higher-iLvl drops`}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#2A0E46]/95 border border-purple-400 text-[10.5px] font-mono-tabular font-bold text-purple-100 shadow-[0_0_12px_rgba(168,85,247,0.5)]"
+                  >
+                    <AlertTriangle className="w-3 h-3 text-fuchsia-300 shrink-0" />
+                    <span>
+                      Void-Decay -{voidDecay.totalDecayPct}% ({voidDecay.decayedSlotCount})
+                    </span>
+                  </span>
+                )}
                 {isInspectingPreview && (
                   <span className="text-[11px] font-mono-tabular font-semibold text-[#F5C563]">
                     Preview
@@ -492,13 +505,13 @@ export function OrdnanceChainBench({
                     : isValidTapTarget
                       ? 'border-[#F5B041] ring-1 ring-[#D4A048]/80 shadow-[0_0_14px_rgba(212,160,72,0.5)] cursor-pointer'
                       : calLag
-                        ? 'border-amber-400 ring-1 ring-purple-400/80 shadow-[0_0_14px_rgba(192,132,252,0.45)] cursor-pointer'
+                        ? 'border-purple-400 ring-2 ring-fuchsia-500/85 bg-[#240B3B]/90 shadow-[inset_0_0_14px_rgba(192,132,252,0.35),0_0_18px_rgba(168,85,247,0.75)] cursor-pointer'
                         : satInfo
                           ? 'border-amber-400/85 ring-1 ring-amber-500/55 shadow-[0_0_12px_rgba(245,158,11,0.35)] cursor-pointer'
                           : isUnused
                             ? 'border-amber-500/50 opacity-75 hover:opacity-100 cursor-pointer'
                             : isLocked
-                              ? 'border-[#E5B45D] shadow-[0_0_12px_rgba(212,160,72,0.34)] cursor-pointer'
+                              ? 'border-[#F5C563] ring-2 ring-[#D4A048]/75 ring-offset-1 ring-offset-[#120E0A] bg-[#261A0C]/92 shadow-[inset_0_0_14px_rgba(245,176,65,0.32),0_0_16px_rgba(212,160,72,0.48)] cursor-pointer'
                               : kindStyle
                                 ? `${kindStyle.ringClass} cursor-pointer`
                                 : 'border-dashed border-[#9C8057]/65 hover:border-[#F5C563] cursor-pointer';
@@ -508,7 +521,7 @@ export function OrdnanceChainBench({
                   ? 'Needs prior shot'
                   : 'Needs shot'
                 : calLag
-                  ? `-${Math.round((1 - calLag.efficiencyMult) * 100)}% lag`
+                  ? `-${Math.round((1 - calLag.efficiencyMult) * 100)}% decay`
                   : satInfo
                     ? `${Math.round(satInfo.effectivenessMult * 100)}% eff (#${satInfo.ordinal})`
                     : formatted
@@ -583,9 +596,13 @@ export function OrdnanceChainBench({
                     {/* ROUND RECESSED MECHANICAL SOCKET */}
                     <div
                       title={
-                        satInfo
-                          ? `Barrel Saturation: modifier #${satInfo.ordinal} on this projectile runs at ${Math.round(satInfo.effectivenessMult * 100)}% effectiveness. Split across a Trigger chain for 100%.`
-                          : undefined
+                        calLag
+                          ? `Void-Decay: -${Math.round((1 - calLag.efficiencyMult) * 100)}% module power (${calLag.gapIlvl} iLvl behind). Upgrade in Forge or swap higher-iLvl drop.`
+                          : satInfo
+                            ? `Barrel Saturation: modifier #${satInfo.ordinal} on this projectile runs at ${Math.round(satInfo.effectivenessMult * 100)}% effectiveness. Split across a Trigger chain for 100%.`
+                            : isLocked
+                              ? 'Riveted Innate Socket: permanently bolted into this weapon chassis'
+                              : undefined
                       }
                       className={`relative ${socketSizing.diameter} rounded-full border-[2.5px] wh-socket-well flex items-center justify-center transition-all duration-150 ${ringStateClass}`}
                     >
@@ -600,11 +617,39 @@ export function OrdnanceChainBench({
                         </span>
                       ) : null}
 
-                      {/* Subtle Inner Machined Ring */}
+                      {/* Subtle Inner Machined Ring (tinted purple on Void-Decay, brass-plate on Riveted) */}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-[3px] rounded-full border border-[#F5D28B]/18"
+                        className={`pointer-events-none absolute inset-[3px] rounded-full border ${
+                          calLag
+                            ? 'border-purple-300/65 bg-purple-600/20'
+                            : isLocked
+                              ? 'border-[#F5C563]/65 bg-[#F5B041]/10'
+                              : 'border-[#F5D28B]/18'
+                        }`}
                       />
+
+                      {/* Physical Brass Rivet Studs on Riveted Innate Sockets */}
+                      {isLocked && (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1 left-1 z-10 w-2 h-2 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#D4A048] to-[#5C3D12] border border-[#2B1B07] shadow-sm"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1 right-1 z-10 w-2 h-2 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#D4A048] to-[#5C3D12] border border-[#2B1B07] shadow-sm"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-1 left-1 z-10 w-2 h-2 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#D4A048] to-[#5C3D12] border border-[#2B1B07] shadow-sm"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute bottom-1 right-1 z-10 w-2 h-2 rounded-full bg-gradient-to-br from-[#FEF08A] via-[#D4A048] to-[#5C3D12] border border-[#2B1B07] shadow-sm"
+                          />
+                        </>
+                      )}
 
                       {/* Slot Index Stamp (Top-Left of Circle) */}
                       <span
@@ -612,7 +657,7 @@ export function OrdnanceChainBench({
                           depth > 0 && slottedMod && !isUnused
                             ? 'bg-[#22152E] border-violet-400/80 text-violet-200'
                             : isLocked
-                              ? 'bg-[#2C1E0E] border-[#E5B45D] text-[#FDE047]'
+                              ? 'bg-[#3A250C] border-[#FDE047] text-[#FEF08A]'
                               : 'bg-[#171310] border-[#7E6138] text-[#E6D6BC]'
                         }`}
                       >
@@ -623,10 +668,10 @@ export function OrdnanceChainBench({
                       {/* Locked Padlock OR Quick Eject Button (Top-Right of Circle — >=36px mobile hit area) */}
                       {isLocked ? (
                         <span
-                          title="Riveted Innate Module"
-                          className="pointer-events-none absolute -top-1.5 -right-1 z-10 w-[18px] h-[18px] rounded-full bg-[#2E200E] border border-[#F5B041] flex items-center justify-center shadow"
+                          title="Riveted Innate Module (permanently bolted into this weapon)"
+                          className="pointer-events-none absolute -top-2 -right-1.5 z-10 w-5 h-5 rounded-full bg-[#3D270C] border-[1.5px] border-[#FDE047] flex items-center justify-center shadow-[0_0_8px_rgba(250,204,21,0.55)]"
                         >
-                          <Lock className="w-2.5 h-2.5 text-[#FDE047]" />
+                          <Lock className="w-3 h-3 text-[#FEF08A]" />
                         </span>
                       ) : (
                         slottedMod &&
@@ -673,17 +718,19 @@ export function OrdnanceChainBench({
                       {/* Compact Rim iLvl / Saturation Stamp */}
                       {slottedMod && (
                         <span
-                          className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 px-1 rounded text-[8.5px] font-mono-tabular font-bold leading-tight whitespace-nowrap shadow ${
+                          className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-10 px-1.5 rounded text-[8.5px] font-mono-tabular font-bold leading-tight whitespace-nowrap shadow ${
                             calLag
-                              ? 'bg-purple-950 text-amber-200 border border-amber-400/80'
+                              ? 'bg-[#2B0F47] text-purple-100 border border-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.65)]'
                               : satInfo
                                 ? 'bg-[#2C1B0B] text-amber-200 border border-amber-400/80'
-                                : 'bg-[#120F0C]/95 text-[#E5D7BE]'
+                                : isLocked
+                                  ? 'bg-[#2E1E0A] text-[#FEF08A] border border-[#E5B45D]/90'
+                                  : 'bg-[#120F0C]/95 text-[#E5D7BE]'
                           }`}
                         >
                           {calLag ? (
                             <span className="inline-flex items-center gap-0.5">
-                              <AlertTriangle className="w-2 h-2 text-amber-300" />
+                              <AlertTriangle className="w-2.5 h-2.5 text-fuchsia-300" />
                               L{slottedMod.itemLevel}
                             </span>
                           ) : satInfo ? (
@@ -709,12 +756,21 @@ export function OrdnanceChainBench({
                           >
                             {slottedMod.name}
                           </div>
-                          <div className="mt-0.5 flex justify-center">
+                          <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
                             <ItemRarityBadge
                               rarity={slottedMod.rarity}
                               size="2xs"
                               variant="short"
                             />
+                            {isLocked && (
+                              <span
+                                title="Riveted Innate Module"
+                                className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-[#2F200C] border border-[#F5B041]/85 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-[#FDE047] shadow-sm"
+                              >
+                                <Lock className="w-2 h-2 shrink-0" />
+                                Riveted
+                              </span>
+                            )}
                           </div>
                           <div
                             className={`text-[9px] font-mono-tabular leading-tight truncate mt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.98)] ${
@@ -722,9 +778,11 @@ export function OrdnanceChainBench({
                                 ? 'text-[#FDE047] font-semibold'
                                 : isUnused
                                   ? 'text-amber-300'
-                                  : calLag || satInfo
-                                    ? 'text-amber-200'
-                                    : 'text-[#DCD1BC]'
+                                  : calLag
+                                    ? 'text-purple-300 font-bold'
+                                    : satInfo
+                                      ? 'text-amber-200'
+                                      : 'text-[#DCD1BC]'
                             }`}
                             title={shortStatLine}
                           >
@@ -979,7 +1037,13 @@ export function OrdnanceChainBench({
                     )}
 
                     {(inspectedUnused || inspectedLag || inspectedSat) && (
-                      <div className="text-[10.5px] font-mono-tabular text-amber-300 leading-snug">
+                      <div
+                        className={`text-[10.5px] font-mono-tabular leading-snug ${
+                          inspectedLag && !inspectedUnused
+                            ? 'text-purple-300 font-semibold'
+                            : 'text-amber-300'
+                        }`}
+                      >
                         {inspectedUnused
                           ? 'Needs a projectile to its right (or after its trigger) to fire.'
                           : inspectedLag

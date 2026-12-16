@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
 } from '../game/bounties';
+import { summarizeVoidDecay } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import type { SortieDebriefBanner } from '../hooks/useWinghoundEngine';
 import {
@@ -219,10 +221,16 @@ export function CampaignMap({
   } = useSettings();
   const [showSettings, setShowSettings] = useState(false);
   const [devHoverInfo, setDevHoverInfo] = useState<boolean>(loadDevHoverPreference);
+  const [dismissedHighDecayTip, setDismissedHighDecayTip] = useState(false);
   const [focusStageRequest, setFocusStageRequest] = useState<{
     stageId: string;
     nonce: number;
   } | null>(null);
+  const voidDecay = summarizeVoidDecay(castPlan.slotCalibrationLag);
+  const showHighDecayTip =
+    playerGuidanceEnabled &&
+    voidDecay.totalDecayPct >= 50 &&
+    !dismissedHighDecayTip;
 
   const navigateToBountyStage = (stageId: string) => {
     const stageCfg = getStageById(stageId);
@@ -447,6 +455,18 @@ export function CampaignMap({
               )}
             </button>
 
+            {voidDecay.decayedSlotCount > 0 && (
+              <button
+                type="button"
+                onClick={onOpenHangar}
+                title={`${voidDecay.decayedSlotCount} equipped module${voidDecay.decayedSlotCount === 1 ? '' : 's'} suffering Void-Decay (-${voidDecay.totalDecayPct}% total) — click to inspect in Hangar`}
+                className="min-h-[40px] px-2.5 py-1.5 rounded-lg bg-[#2B0E47]/95 hover:bg-[#3A145E] border border-purple-400 text-xs font-mono-tabular font-bold text-purple-100 flex items-center gap-1.5 shadow-[0_0_12px_rgba(168,85,247,0.45)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+                <span>Decay -{voidDecay.totalDecayPct}%</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setShowSettings(true)}
@@ -470,6 +490,7 @@ export function CampaignMap({
 
         {/* COMPACT OPTIONAL STRIPS (POST-SORTIE / GUIDANCE / ACTIVE BOUNTIES) */}
         {(lastSortieDebrief ||
+          showHighDecayTip ||
           (playerGuidanceEnabled && (farmingRecommendation || (showFarmingTip && act.actNumber === 1))) ||
           activeBounties.length > 0) && (
           <div className="shrink-0 bg-[#0B101C]/95 border-b border-[#222B3C] px-4 sm:px-6 py-2 flex flex-col gap-2">
@@ -602,6 +623,44 @@ export function CampaignMap({
             </div>
           );
         })()}
+
+        {/* HIGH VOID-DECAY FLIGHT TIP (50%+ total decay, gated by unified Player Guidance toggle) */}
+        {showHighDecayTip && (
+          <div className="rounded-xl bg-[#1D0B30]/95 border border-purple-400/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-lg shadow-purple-950/50">
+            <div className="min-w-0 space-y-0.5 flex-1">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-tabular font-bold uppercase tracking-wide text-fuchsia-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  Flight Tip · High Void-Decay (-{voidDecay.totalDecayPct}% Total across{' '}
+                  {voidDecay.decayedSlotCount}{' '}
+                  {voidDecay.decayedSlotCount === 1 ? 'Module' : 'Modules'})
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-purple-100 leading-snug">
+                Support modules lagging behind your weapon, projectile, or stage level are losing power to Void-Decay.
+                Open the <strong className="text-fuchsia-200">Hangar</strong> to swap in higher-iLvl drops or upgrade
+                favorite modules in the <strong className="text-purple-200">Forge</strong> with Temper Forge Orbs.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenHangar}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 border border-fuchsia-300/75 text-xs font-bold text-white flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-md"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>Open Hangar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedHighDecayTip(true)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#2A1344] hover:bg-[#3A1C5C] border border-purple-400/50 text-xs font-semibold text-purple-200 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* TARGETED FARMING SIGNPOSTING (gated by unified Player Guidance toggle) */}
         {playerGuidanceEnabled && farmingRecommendation && (
