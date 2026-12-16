@@ -1705,7 +1705,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
 
       const isDoubleBoss = hasOtherLivingBoss(world, e.id);
       const telegraphLeadSec = 1.5;
-      const setpieceDur = isDoubleBoss ? 2.85 : e.phase === 3 ? 3.65 : 3.5;
+      const setpieceDur = isDoubleBoss ? 3.8 : e.phase === 3 ? 6.0 : 5.4;
       e.invulnTimer = setpieceDur;
 
       const sancAtk = getScaledEnemyAttack('nyx_sanctuary', e.level);
@@ -1773,7 +1773,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       );
     }
 
-    // Active 3s Invulnerable Phase-Transition Setpiece
+    // Active Invulnerable Phase-Transition Sanctuary Setpiece
     if (e.phaseSetpieceActive) {
       // Smoothly center Nyx in upper airspace while channeling the Eclipse Sanctuary
       const prevX = e.x;

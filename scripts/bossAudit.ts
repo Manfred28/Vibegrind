@@ -745,8 +745,8 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
     const p2SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
     const p2TelegraphSec = world.sanctuaryZones[0]?.telegraphSec ?? 0;
 
-    // Advance up to 4.3s so Sanctuary (1.5s telegraph + ~2.0s active AoE) completes cleanly with zero Stagger Punish multiplier
-    for (let i = 0; i < 260; i += 1) {
+    // Advance up to 6.3s so Sanctuary (1.5s telegraph + ~3.9s active AoE) completes cleanly with zero Stagger Punish multiplier
+    for (let i = 0; i < 380; i += 1) {
       if ((boss.invulnTimer ?? 0) > 0) boss.invulnTimer = Math.max(0, (boss.invulnTimer ?? 0) - dt);
       nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
       updateSanctuaryZones(world, dt, () => {});
