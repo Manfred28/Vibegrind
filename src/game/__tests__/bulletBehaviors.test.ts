@@ -14,6 +14,7 @@ import {
   resolveBulletFuseKind,
   triggerCorrosiveContagion,
   updateFireZonesAndStatus,
+  updateSirenDrops,
 } from '../ordnanceCombat';
 
 function makeTestEnemy(overrides: Partial<EnemyUnit> & { id: number; x: number; y: number }): EnemyUnit {
@@ -224,5 +225,44 @@ describe('zone pulse triggers & auto-aim targeting', () => {
     world.enemies = [deadClosest];
     expect(findAutoAimTarget(world, playerX, playerY)).toBeNull();
   });
+
+  it('updateSirenDrops with Static Coil survives mid-blast enemy splices without crashing or double-hitting', () => {
+    const world = createInitialWorldState();
+    // Place 5 low-HP enemies inside the Dive-Siren blast + Static Coil chain range
+    for (let i = 1; i <= 5; i += 1) {
+      world.enemies.push(
+        makeTestEnemy({
+          id: i,
+          x: 400 + i * 18,
+          y: 300,
+          hp: 10,
+          maxHp: 100,
+        })
+      );
+    }
+
+    const sd = world.sirenDrops[0];
+    sd.active = true;
+    sd.age = 0.5;
+    sd.delay = 0.4;
+    sd.targetX = 445;
+    sd.targetY = 300;
+    sd.radius = 120;
+    sd.damage = 120;
+    sd.staticChainJumps = 3;
+    sd.staticChainRange = 160;
+    sd.staticChainDamageMult = 0.4;
+    sd.triggers = [];
+
+    const onEnemyDeath = vi.fn((e: EnemyUnit) => {
+      const idx = world.enemies.findIndex((u) => u.id === e.id);
+      if (idx >= 0) world.enemies.splice(idx, 1);
+    });
+
+    expect(() => updateSirenDrops(world, 0.016, onEnemyDeath)).not.toThrow();
+    expect(world.enemies).toHaveLength(0);
+    expect(onEnemyDeath).toHaveBeenCalledTimes(5);
+  });
 });
+
 

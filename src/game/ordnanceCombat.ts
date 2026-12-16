@@ -447,9 +447,10 @@ export function applyCorrosiveStatus(
       if (boilMult > 0) {
         const splashRad = 72;
         const splashDmg = Math.max(4, Math.round(boilDmg * 0.6));
-        for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-          const other = world.enemies[i];
-          if (other.id === enemy.id || other.hp <= 0) continue;
+        const boilTargets = world.enemies.slice();
+        for (let i = boilTargets.length - 1; i >= 0; i -= 1) {
+          const other = boilTargets[i];
+          if (!other || other.id === enemy.id || other.hp <= 0) continue;
           const dx = other.x - enemy.x;
           const dy = other.y - enemy.y;
           const effR = splashRad + other.radius * 0.4;
@@ -475,9 +476,10 @@ export function applyCorrosiveStatus(
       enemy.hitFlash = 0.09;
       const splashRad = 72;
       const splashDmg = Math.max(3, Math.round(boilDmg * 0.65));
-      for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-        const other = world.enemies[i];
-        if (other.id === enemy.id || other.hp <= 0) continue;
+      const boilTargets2 = world.enemies.slice();
+      for (let i = boilTargets2.length - 1; i >= 0; i -= 1) {
+        const other = boilTargets2[i];
+        if (!other || other.id === enemy.id || other.hp <= 0) continue;
         const dx = other.x - enemy.x;
         const dy = other.y - enemy.y;
         const effR = splashRad + other.radius * 0.4;
@@ -2318,9 +2320,11 @@ function detonateFlakAirburst(
   const splashMult = wasDirectHit ? 0.6 : 0.68;
   const splashDmg = Math.max(2, Math.round(b.damage * splashMult));
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
+  const blastTargets = world.enemies.slice();
+  for (let i = blastTargets.length - 1; i >= 0; i -= 1) {
+    const other = blastTargets[i];
     if (
+      !other ||
       other.id === directHitEnemyId ||
       other.hp <= 0 ||
       b.hitEnemyIds.includes(other.id)
@@ -2499,9 +2503,11 @@ function detonateNapalmCanister(
   const popRad = Math.max(32, b.explosionRadius);
   const popDmg = Math.max(2, Math.round(b.damage * (wasDirectHit ? 0.65 : 0.9)));
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
+  const mortarTargets = world.enemies.slice();
+  for (let i = mortarTargets.length - 1; i >= 0; i -= 1) {
+    const other = mortarTargets[i];
     if (
+      !other ||
       other.id === directHitEnemyId ||
       other.hp <= 0 ||
       b.hitEnemyIds.includes(other.id)
@@ -2622,9 +2628,10 @@ function detonateSkyMine(
   const rad = Math.max(54, b.explosionRadius);
   const blastDmg = Math.max(4, Math.round(b.damage));
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
-    if (other.id === directHitEnemyId || other.hp <= 0) continue;
+  const mineTargets = world.enemies.slice();
+  for (let i = mineTargets.length - 1; i >= 0; i -= 1) {
+    const other = mineTargets[i];
+    if (!other || other.id === directHitEnemyId || other.hp <= 0) continue;
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.48;
@@ -2683,9 +2690,11 @@ function deployMagnetoVortex(
   const popRad = Math.max(28, b.vortexRadius * 0.52);
   const popDmg = Math.max(2, Math.round(b.damage * 0.55));
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
+  const vortexTargets = world.enemies.slice();
+  for (let i = vortexTargets.length - 1; i >= 0; i -= 1) {
+    const other = vortexTargets[i];
     if (
+      !other ||
       other.id === directHitEnemyId ||
       other.hp <= 0 ||
       b.hitEnemyIds.includes(other.id)
@@ -2763,9 +2772,10 @@ function detonateMagmaMortar(
   const rad = Math.max(48, b.explosionRadius);
   const splashDmg = Math.max(3, Math.round(b.damage * (wasDirectHit ? 0.62 : 0.78)));
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
-    if (other.hp <= 0) continue;
+  const splashTargets = world.enemies.slice();
+  for (let i = splashTargets.length - 1; i >= 0; i -= 1) {
+    const other = splashTargets[i];
+    if (!other || other.hp <= 0) continue;
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
@@ -3315,9 +3325,10 @@ function applyBulletHit(
     if (b.corrosiveSplashRadius > 0) {
       const sRad = b.corrosiveSplashRadius;
       const splashDmg = Math.max(2, Math.round(hitDamage * 0.35));
-      for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-        const other = world.enemies[i];
-        if (other.id === e.id || other.hp <= 0) continue;
+      const corrSplashTargets = world.enemies.slice();
+      for (let i = corrSplashTargets.length - 1; i >= 0; i -= 1) {
+        const other = corrSplashTargets[i];
+        if (!other || other.id === e.id || other.hp <= 0) continue;
         const dx = other.x - e.x;
         const dy = other.y - e.y;
         const effR = sRad + other.radius * 0.4;
@@ -3380,9 +3391,10 @@ function applyBulletHit(
   } else if (shouldDetonatePayload && b.explosionRadius > 0) {
     const splashR2 = b.explosionRadius * b.explosionRadius;
     const splashDmg = Math.round(hitDamage * 0.55);
-    for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-      const other = world.enemies[i];
-      if (other.id === e.id || other.hp <= 0) continue;
+    const expSplashTargets = world.enemies.slice();
+    for (let i = expSplashTargets.length - 1; i >= 0; i -= 1) {
+      const other = expSplashTargets[i];
+      if (!other || other.id === e.id || other.hp <= 0) continue;
       const dx = other.x - b.x;
       const dy = other.y - b.y;
       if (dx * dx + dy * dy <= splashR2) {
@@ -3459,9 +3471,10 @@ export function updateSirenDrops(
     let triggerEmitted = false;
     let killsTriggered = 0;
 
-    for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
-      const e = world.enemies[ei];
-      if (e.hp <= 0) continue;
+    const sirenTargets = world.enemies.slice();
+    for (let ei = sirenTargets.length - 1; ei >= 0; ei -= 1) {
+      const e = sirenTargets[ei];
+      if (!e || e.hp <= 0) continue;
       const dx = e.x - sd.targetX;
       const dy = e.y - sd.targetY;
       const effR = sd.radius + e.radius * 0.45;
@@ -3617,9 +3630,10 @@ function detonateCryoSpireExpiry(
 ): void {
   const rad = Math.max(64, Math.round(b.spireRadius * 0.72));
   const burstDmg = Math.max(4, Math.round(b.damage * 0.7));
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const other = world.enemies[i];
-    if (other.hp <= 0) continue;
+  const spireExpiryTargets = world.enemies.slice();
+  for (let i = spireExpiryTargets.length - 1; i >= 0; i -= 1) {
+    const other = spireExpiryTargets[i];
+    if (!other || other.hp <= 0) continue;
     const dx = other.x - b.x;
     const dy = other.y - b.y;
     const effR = rad + other.radius * 0.45;
@@ -3727,9 +3741,10 @@ function triggerCryoSpirePulse(
     onEnemyDeath(victim);
   };
 
-  for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
-    const e = world.enemies[ei];
-    if (e.hp <= 0) continue;
+  const spirePulseTargets = world.enemies.slice();
+  for (let ei = spirePulseTargets.length - 1; ei >= 0; ei -= 1) {
+    const e = spirePulseTargets[ei];
+    if (!e || e.hp <= 0) continue;
     const dx = e.x - b.x;
     const dy = e.y - b.y;
     const effR = rad + e.radius * 0.45;
@@ -3838,9 +3853,10 @@ function detonateGlacialPincerClap(
     onEnemyDeath(victim);
   };
 
-  for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
-    const e = world.enemies[ei];
-    if (e.hp <= 0) continue;
+  const pincerTargets = world.enemies.slice();
+  for (let ei = pincerTargets.length - 1; ei >= 0; ei -= 1) {
+    const e = pincerTargets[ei];
+    if (!e || e.hp <= 0) continue;
     const dx = e.x - b.x;
     const dy = e.y - b.y;
     const effR = rad + e.radius * 0.5;
@@ -4908,6 +4924,7 @@ export function updateFireZonesAndStatus(
     for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
       const e = world.enemies[ei];
       if (
+        !e ||
         e.hp <= 0 ||
         e.kind === 'treasure_cat' ||
         e.kind === 'boss_zeppelin' ||
@@ -4939,9 +4956,10 @@ export function updateFireZonesAndStatus(
   // Periodic dampened magnetic shock ticks across active vortices (+bossBonusMult Crush Pulse vs Bosses)
   // Uses a per-enemy accumulator so staggered vortices never multiply global tick frequency.
   if (anyActiveVortex) {
-    for (let ei = world.enemies.length - 1; ei >= 0; ei -= 1) {
-      const e = world.enemies[ei];
-      if (e.hp <= 0) continue;
+    const vortexDotTargets = world.enemies.slice();
+    for (let ei = vortexDotTargets.length - 1; ei >= 0; ei -= 1) {
+      const e = vortexDotTargets[ei];
+      if (!e || e.hp <= 0) continue;
       e.vortexTickAccum = (e.vortexTickAccum ?? 0) + dt;
       if (e.vortexTickAccum < VORTEX_TICK_INTERVAL) continue;
       e.vortexTickAccum -= VORTEX_TICK_INTERVAL;
@@ -5051,9 +5069,10 @@ export function updateFireZonesAndStatus(
     }
   }
 
-  for (let i = world.enemies.length - 1; i >= 0; i -= 1) {
-    const e = world.enemies[i];
-    if (e.hp <= 0) continue;
+  const dotTargets = world.enemies.slice();
+  for (let i = dotTargets.length - 1; i >= 0; i -= 1) {
+    const e = dotTargets[i];
+    if (!e || e.hp <= 0) continue;
 
     // 0. Scorched fire-vulnerability, Sunder universal-vulnerability, Mythic Fracture & retaliation cooldown decay
     const scorchedMult = e.scorchedTimer > 0 ? 1 + e.scorchedBonus : 1;
