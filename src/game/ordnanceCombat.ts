@@ -1431,9 +1431,13 @@ export function emitCastNode(
     const dropCount = Math.min(requested, 6);
     const compressionMult =
       requested > dropCount ? (requested / dropCount) * (1 + (world.castPlan?.overchargeBonus ?? 0.1)) : 1;
+    const afterburnerMult =
+      node.afterburnerDelay > 0 && node.afterburnerDamageBonus > 0
+        ? 1 + node.afterburnerDamageBonus
+        : 1;
     const dropDmg = Math.max(
       4,
-      Math.round(node.damage * conditionalDmgMult * compressionMult)
+      Math.round(node.damage * conditionalDmgMult * compressionMult * afterburnerMult)
     );
     const baseTarget =
       node.depth === 0 && (world.player.aimTargetX > 0 || world.player.aimTargetY > 0)
@@ -1719,8 +1723,8 @@ export function emitCastNode(
         }
       }
       if (liveSpires >= MAX_ACTIVE_SPIRES && oldestSpire) {
-        oldestSpire.spireNovaShards = 2;
-        oldestSpire.damage = Math.max(2, Math.round(oldestSpire.damage * 0.45));
+        oldestSpire.spireNovaShards = 4;
+        oldestSpire.damage = Math.max(2, Math.round(oldestSpire.damage * 0.56));
         oldestSpire.age = oldestSpire.lifetime;
       }
     }
@@ -3629,15 +3633,26 @@ function detonateCryoSpireExpiry(
   onKill: (victim: EnemyUnit) => void
 ): void {
   const rad = Math.max(64, Math.round(b.spireRadius * 0.72));
-  const burstDmg = Math.max(4, Math.round(b.damage * 0.7));
+  const burstDmg = Math.max(4, Math.round(b.damage * 0.6));
+  let centerEnemyId = -1;
+  let centerDistSq = Infinity;
   const spireExpiryTargets = world.enemies.slice();
   for (let i = spireExpiryTargets.length - 1; i >= 0; i -= 1) {
     const other = spireExpiryTargets[i];
     if (!other || other.hp <= 0) continue;
     const dx = other.x - b.x;
     const dy = other.y - b.y;
+    const distSq = dx * dx + dy * dy;
+    // Prevent all 6 expiry nova shards from shotgunning point-blank into a large boss hitbox
+    if (other.radius >= 28) {
+      const overlapR = other.radius + 18;
+      if (distSq <= overlapR * overlapR && distSq < centerDistSq) {
+        centerDistSq = distSq;
+        centerEnemyId = other.id;
+      }
+    }
     const effR = rad + other.radius * 0.45;
-    if (dx * dx + dy * dy <= effR * effR) {
+    if (distSq <= effR * effR) {
       dealEnemyDamage(world, other, burstDmg, b.sourceArchetype, b.depth, 'secondary', false);
       other.hitFlash = 0.08;
       applyRimeAndShatter(
@@ -3659,19 +3674,21 @@ function detonateCryoSpireExpiry(
       if (other.hp <= 0) onKill(other);
     }
   }
-  const shardCount = Math.max(4, Math.min(8, b.spireNovaShards || 6));
-  const shardDmg = Math.max(4, Math.round(b.damage * 0.56));
-  spawnCryoSplinters(
-    world,
-    b.x,
-    b.y,
-    b.angle + Math.PI / 6,
-    shardCount,
-    shardDmg,
-    b.depth,
-    b.sourceArchetype,
-    -1
-  );
+  const shardCount = Math.max(0, Math.min(8, b.spireNovaShards));
+  if (shardCount > 0) {
+    const shardDmg = Math.max(4, Math.round(b.damage * 0.5));
+    spawnCryoSplinters(
+      world,
+      b.x,
+      b.y,
+      b.angle + Math.PI / 6,
+      shardCount,
+      shardDmg,
+      b.depth,
+      b.sourceArchetype,
+      centerEnemyId
+    );
+  }
   spawnBlastRing(world, b.x, b.y, rad, '#67E8F9', true, 'hex');
   spawnCryoShatterParticles(world, b.x, b.y, 16);
   soundEngine.playCryoShatter();
@@ -3733,7 +3750,7 @@ function triggerCryoSpirePulse(
   onEnemyDeath: (e: EnemyUnit) => void
 ): void {
   const rad = Math.max(72, b.spireRadius || 112);
-  const pulseBaseDmg = Math.max(3, Math.round(b.damage * 0.72));
+  const pulseBaseDmg = Math.max(3, Math.round(b.damage * 0.62));
   let hitTriggerFired = false;
 
   const handleSpireKill = (victim: EnemyUnit): void => {
@@ -4161,6 +4178,13 @@ export function updatePlayerBullets(
       b.speed = b.baseSpeed * (1 + b.accelMult * t);
       b.vx = Math.cos(b.angle) * b.speed;
       b.vy = Math.sin(b.angle) * b.speed;
+    }
+
+    // Ensure special-flight projectiles (Glaive, Mine, Pincer, Spire, Bellows, Wasp) still ignite Delayed Afterburner damage bonus
+    if (b.afterburnerDelay > 0 && !b.afterburnerIgnited && b.age >= b.afterburnerDelay) {
+      b.afterburnerIgnited = true;
+      b.damage = Math.max(2, Math.round(b.baseDamage * (1 + b.afterburnerDamageBonus)));
+      spawnExplosionParticles(world, b.x, b.y, '#FB923C', 5);
     }
 
     // Cable-Cutter Bolas continuous spin
