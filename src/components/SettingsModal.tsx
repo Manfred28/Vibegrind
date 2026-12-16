@@ -1043,10 +1043,26 @@ export function SettingsModal({
                     <Sparkles className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-amber-200">
-                        Experimental Ordnance Pool (3 Projectiles · 7 Modifiers)
+                        {(() => {
+                          let projCount = 0;
+                          let modCount = 0;
+                          let trigCount = 0;
+                          for (const id of EXPERIMENTAL_MODULE_ARCHETYPES) {
+                            const kind = MODULE_BLUEPRINTS[id]?.kind;
+                            if (kind === 'projectile') projCount += 1;
+                            else if (kind === 'trigger') trigCount += 1;
+                            else modCount += 1;
+                          }
+                          const parts = [
+                            `${projCount} Projectiles`,
+                            `${modCount} Modifiers`,
+                            ...(trigCount > 0 ? [`${trigCount} Trigger${trigCount === 1 ? '' : 's'}`] : []),
+                          ];
+                          return `Experimental Ordnance Pool (${parts.join(' · ')})`;
+                        })()}
                       </div>
                       <p className="text-[11px] text-[#9AA5B8] mt-0.5 leading-snug">
-                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Endless Dark unlock ladder (including Tether-reworked Cable-Cutter Bolas &amp; Retro-Link Coupler). OFF keeps drops 100% standard.
+                        Enables all {EXPERIMENTAL_MODULE_ARCHETYPES.length} experimental modules in combat drops &amp; Bazaar on a paced Act 1 → Act 4 unlock ladder (Cryo, Corrosive, Tether Bolas, Clockwork Escort &amp; specialty supports). OFF keeps drops 100% standard.
                       </p>
                     </div>
                   </div>
@@ -1069,7 +1085,7 @@ export function SettingsModal({
                     Paced Unlock Schedule (When Enabled)
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] leading-snug">
-                    {EXPERIMENTAL_UNLOCK_TIERS.map((tier) => (
+                    {EXPERIMENTAL_UNLOCK_TIERS.filter((tier) => tier.moduleIds.length > 0).map((tier) => (
                       <div key={tier.actNumber} className="text-[#9AA5B8]">
                         <span className="font-semibold text-[#E2E8F0]">
                           {tier.label}:

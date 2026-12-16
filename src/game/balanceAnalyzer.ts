@@ -465,14 +465,14 @@ function evaluateNodeSingleTarget(
       0.85;
   }
 
-  // 12. Experimental Cryo: Cryo-Spire Pylon (max 3 active; anchors at aim & pulses 3x 0.72x frost waves + expiry shatter nova)
+  // 12. Experimental Cryo: Cryo-Spire Pylon (max 3 active; anchors at aim & pulses 3x 0.58x frost waves + expiry shatter nova)
   if (node.projectileType === 'cryo_spire') {
     const castsPerSec = Math.max(0.25, cyclesPerSec * parentProcScale * Math.max(1, effectiveCount));
     const maxSpires = 3;
     const avgLifeSec = Math.min(node.lifetime || 2.3, maxSpires / Math.max(0.3, castsPerSec));
     const pulseIv = Math.max(0.35, node.spirePulseInterval || 0.62);
     const pulses = Math.min(3, Math.max(1, Math.floor((avgLifeSec + 0.15) / pulseIv)));
-    const spireTotalMult = pulses * 0.72 + (pulses >= 3 ? 0.68 : 0.42);
+    const spireTotalMult = pulses * 0.8 + (pulses >= 3 ? 0.78 : 0.48);
     perHitDmg = effectiveDamage * sigMult * spireTotalMult;
   }
 
@@ -878,9 +878,12 @@ function evaluateNodeSwarm(
     const cloudScale = Math.max(0.9, Math.min(1.45, (node.bellowsMaxRadius || 64) / 64));
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.75 * cloudScale);
   } else if (node.projectileType === 'cryo_spire') {
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.6);
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.5);
   } else if (node.projectileType === 'glacial_pincer') {
-    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 2.15 + Math.min(2, node.pierce) * 0.35);
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1.55 + Math.min(2, node.pierce) * 0.25);
+  } else if (node.projectileType === 'blight_wasp') {
+    // 3-hornet packs focus-fire Corroded foes and overkill in Swarm (~0.72 effective target contact per hornet)
+    pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 0.72 + node.pierce * 0.45);
   } else {
     pierceTargets = Math.min(BENCHMARK_HP.swarmPackSize, 1 + node.pierce * 0.55);
   }
@@ -994,10 +997,10 @@ function evaluateNodeSwarm(
       : 0;
 
   // Cryo-Spire multi-pulse + expiry nova swarm scaling
-  const cryoSpireSwarmMult = node.projectileType === 'cryo_spire' ? 1.9 : 1;
+  const cryoSpireSwarmMult = node.projectileType === 'cryo_spire' ? 1.62 : 1;
 
   // Glacial Pincers twin sweep + focal clap swarm scaling
-  const glacialPincerSwarmMult = node.projectileType === 'glacial_pincer' ? 1.24 : 1;
+  const glacialPincerSwarmMult = node.projectileType === 'glacial_pincer' ? 1.05 : 1;
 
   // Propwash Chaff cleared-bullet boost in Swarm (scaled by diluted clear chance)
   const chaffSwarmMult =
