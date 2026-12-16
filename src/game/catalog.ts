@@ -843,11 +843,11 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     isExperimental: true,
     name: 'Blight-Wasp Swarm',
     shortCode: 'WSP',
-    summary: '3 acid hornets · Hunt Corroded (+16%/stack) · Lead Alpha primes (≤2) & triggers',
+    summary: '3 acid hornets · Hunt Corroded (+18%/stack) · Lead Alpha primes (≤2) & triggers',
     cooldownDelta: 0.23,
     attackSpeedMult: 0.8,
     projectileType: 'blight_wasp',
-    baseDamage: 5.3,
+    baseDamage: 4.65,
     baseSpeed: 560,
     bulletRadius: 6.2,
     lifetime: 1.85,
@@ -859,7 +859,7 @@ export const MODULE_BLUEPRINTS: Record<string, ModuleBlueprint> = {
     corrosiveStacksOnHit: 1,
     corrosiveDpsMult: 0.22,
     waspSwarmCount: 3,
-    waspCorrodedBonusPerStack: 0.16,
+    waspCorrodedBonusPerStack: 0.18,
   },
 
   // --- EXPERIMENTAL MODIFIERS & ELEMENTAL SUPPORTS (Behind Dev Settings Flag) ---
