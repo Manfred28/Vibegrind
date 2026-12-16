@@ -1601,7 +1601,7 @@ export class WinghoundEngine {
 
     const baseCount = this.biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = this.biome.getWaveBaseDelay(waveNum, stage.isBossStage);
-    const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+    const stageDensityBonus = stage.stageIndex >= 3 ? 1 : 0;
     const earlyActTrim =
       !bounty && !stage.isEndlessDark && !stage.isEternalLight
         ? stage.actNumber === 1
@@ -1652,10 +1652,10 @@ export class WinghoundEngine {
       eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
     } else {
       eliteIndices = new Set<number>();
-      if (waveNum >= 2 || stage.isBossStage || Boolean(bounty)) {
+      if (waveNum >= 2 || Boolean(bounty)) {
         eliteIndices.add(scaledCount - 1);
       }
-      if ((stage.isBossStage && waveNum >= 3 && scaledCount >= 6) || Boolean(bounty)) {
+      if (Boolean(bounty) && scaledCount >= 6) {
         eliteIndices.add(Math.floor(scaledCount * 0.5));
       }
       if (hasActiveBountyMutator(w, 'ace_squadron')) {

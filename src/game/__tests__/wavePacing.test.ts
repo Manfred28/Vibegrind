@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BIOME_ACT_REGISTRY } from '../biomes';
 import { getEndlessDarkStageConfig, getStageConfig } from '../campaign';
 import type { EnemyKind, EnemyUnit } from '../engineState';
 import {
@@ -76,5 +77,18 @@ describe('wavePacing', () => {
     expect(getWaveMobCadenceRelax(earlyAct1, true)).toBe(1.27);
     expect(getWaveMobCadenceRelax(act3, false)).toBe(1.27);
     expect(getWaveMobCadenceRelax(d30, false)).toBe(1.28);
+  });
+
+  it('does not escalate biome prelude wave counts or spawn delays on Boss stages', () => {
+    for (const biome of Object.values(BIOME_ACT_REGISTRY)) {
+      for (let waveNum = 1; waveNum <= 4; waveNum += 1) {
+        expect(biome.getWaveBaseCount(waveNum, true)).toBeLessThanOrEqual(
+          biome.getWaveBaseCount(waveNum, false)
+        );
+        expect(biome.getWaveBaseDelay(waveNum, true)).toBeGreaterThanOrEqual(
+          biome.getWaveBaseDelay(waveNum, false)
+        );
+      }
+    }
   });
 });

@@ -594,7 +594,9 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
             e.rappelAnchorX = e.x;
             e.targetY = e.isMiniboss
               ? 248 + Math.random() * 68
-              : 235 + Math.random() * 82;
+              : e.isTier2
+                ? 195 + Math.random() * 68
+                : 235 + Math.random() * 82;
             e.dashTimer = 0.62;
             e.telegraphTimer = 0.42;
             e.telegraphAngle = angleToPlayer;
@@ -622,10 +624,22 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         // then hold briefly at rappel apex for Beat 2 (Delayed Web-Snap)!
         e.recoilTimer = 0.14;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const pincerAtk = { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.78)), isHeavy: false };
-        const dartSpd = Math.min(308, 265 + e.level * 1.15);
-        const base = computeLeadAngle(e, ctx.world, dartSpd, e.isMiniboss ? 0.72 : 0.78);
         const isVoid = Boolean(e.isTier2);
+        const isT2Mob = isVoid && !e.isMiniboss;
+        const pincerAtk = {
+          ...atk,
+          damage: Math.max(10, Math.round(atk.damage * (isT2Mob ? 0.68 : 0.78))),
+          isHeavy: false,
+        };
+        const dartSpd = isT2Mob
+          ? Math.min(292, 255 + e.level * 1.0)
+          : Math.min(308, 265 + e.level * 1.15);
+        const base = computeLeadAngle(
+          e,
+          ctx.world,
+          dartSpd,
+          e.isMiniboss ? 0.72 : isT2Mob ? 0.62 : 0.78
+        );
         const dartStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'crystal_fang';
         const perpX = -Math.sin(base);
         const perpY = Math.cos(base);
@@ -677,8 +691,16 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer ?? 0);
       if ((e.dashTimer ?? 0) > 0.12) {
-        const snapSpd = Math.min(342, 312 + e.level * 1.0);
-        e.telegraphAngle = computeLeadAngle(e, ctx.world, snapSpd, e.isMiniboss ? 0.78 : 0.84);
+        const isT2Mob = Boolean(e.isTier2) && !e.isMiniboss;
+        const snapSpd = isT2Mob
+          ? Math.min(324, 300 + e.level * 0.9)
+          : Math.min(342, 312 + e.level * 1.0);
+        e.telegraphAngle = computeLeadAngle(
+          e,
+          ctx.world,
+          snapSpd,
+          e.isMiniboss ? 0.78 : isT2Mob ? 0.62 : 0.84
+        );
       }
       e.angle = e.telegraphAngle;
 
@@ -687,10 +709,16 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = 0;
         e.recoilTimer = 0.2;
         const atk = getScaledEnemyAttack('spider_fang', e.level, e.isElite || Boolean(e.isMiniboss));
-        const snapSpd = Math.min(342, 312 + e.level * 1.0);
-        const base = e.telegraphAngle;
         const isVoid = Boolean(e.isTier2);
+        const isT2Mob = isVoid && !e.isMiniboss;
+        const snapSpd = isT2Mob
+          ? Math.min(324, 300 + e.level * 0.9)
+          : Math.min(342, 312 + e.level * 1.0);
+        const base = e.telegraphAngle;
         const snapStyle: EnemyBulletStyle = isVoid ? 'void_lance' : 'crystal_fang';
+        const coreAtk = isT2Mob
+          ? { ...atk, damage: Math.max(12, Math.round(atk.damage * 0.84)) }
+          : atk;
 
         // Core snap fang
         spawnEnemyBullet(
@@ -701,21 +729,20 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
           snapSpd,
           ENEMY_BULLET_RADII[snapStyle],
           snapStyle,
-          atk,
+          coreAtk,
           3.2
         );
-        // Elites, Miniboss & T2 Void Fangs add flanking snap needles (regular T2 flankers use non-heavy 0.64x shards with cleaner dodge lanes)
+        // Elites, Miniboss & T2 Void Fangs add flanking snap needles (T2 & Elite T2 flankers stay non-heavy reduced shards with cleaner dodge lanes)
         if (e.isMiniboss || e.isElite || isVoid) {
-          const isRegularVoid = isVoid && !e.isElite && !e.isMiniboss;
           const flankOffsets = e.isMiniboss
             ? [-0.18, -0.09, 0.09, 0.18]
-            : isRegularVoid
-              ? [-0.17, 0.17]
+            : isT2Mob
+              ? [-0.2, 0.2]
               : [-0.13, 0.13];
-          const flankAtk = isRegularVoid
-            ? { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.64)), isHeavy: false }
+          const flankAtk = isT2Mob
+            ? { ...atk, damage: Math.max(10, Math.round(atk.damage * 0.55)), isHeavy: false }
             : atk;
-          const flankSpd = snapSpd * (isRegularVoid ? 0.88 : 0.94);
+          const flankSpd = snapSpd * (isT2Mob ? 0.86 : 0.94);
           for (const off of flankOffsets) {
             spawnEnemyBullet(
               ctx.world,

@@ -459,7 +459,7 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
 
         const isVoid = Boolean(e.isTier2);
         if (volleyNum % 2 === 0) {
-          const spokes = e.isMiniboss ? 14 : (e.isElite ? 11 : 9) + (isVoid ? 3 : 0);
+          const spokes = e.isMiniboss ? 14 : (e.isElite ? 11 : 9) + (isVoid ? 1 : 0);
           const orbSpd = Math.min(248, (e.isMiniboss ? 196 : 182) + e.level * 1.6);
           const rotOff = volleyNum * 0.24;
           const outerStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'pyro_ring_orb';
@@ -469,7 +469,7 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
             spawnEnemyBullet(ctx.world, e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 14, a, orbSpd, ENEMY_BULLET_RADII[outerStyle], outerStyle, atk, 4.8);
           }
           if (e.isMiniboss || e.isElite || isVoid) {
-            const innerCount = e.isMiniboss ? 10 : 5;
+            const innerCount = e.isMiniboss ? 10 : isVoid && !e.isElite ? 4 : 5;
             for (let s = 0; s < innerCount; s += 1) {
               const a = rotOff + ((s + 0.5) / innerCount) * Math.PI * 2;
               spawnEnemyBullet(ctx.world, e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 10, a, orbSpd * 0.72, ENEMY_BULLET_RADII[innerStyle], innerStyle, atk, 5.0);
@@ -483,7 +483,7 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
           const mortarStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
           const splitSpec = {
             style: (isVoid ? 'void_shard' : 'pyro_ring_orb') as EnemyBulletStyle,
-            count: e.isMiniboss || isVoid ? 6 : 5,
+            count: e.isMiniboss ? 6 : 5,
             speed: isVoid ? 185 : 170,
           };
           if (e.isMiniboss) {

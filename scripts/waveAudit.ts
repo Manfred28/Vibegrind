@@ -222,7 +222,7 @@ function simulateNormalWaves(
 
       const baseCount = biome.getWaveBaseCount(waveNum, stage.isBossStage);
       const delayBase = biome.getWaveBaseDelay(waveNum, stage.isBossStage);
-      const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+      const stageDensityBonus = stage.stageIndex >= 3 ? 1 : 0;
       const earlyActTrim = isEarlyAct1 ? -1 : 0;
       const earlyActDelayMult = isEarlyAct1 ? 1.15 : 1.0;
       const stageDelayMult = 1 - stageDensityBonus * 0.025;

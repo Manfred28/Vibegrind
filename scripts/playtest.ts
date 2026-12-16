@@ -1389,7 +1389,7 @@ function simulateStage(
 
     const baseCount = biome.getWaveBaseCount(waveNum, stage.isBossStage);
     const delayBase = biome.getWaveBaseDelay(waveNum, stage.isBossStage);
-    const stageDensityBonus = stage.stageIndex >= 4 ? 2 : stage.stageIndex >= 3 ? 1 : 0;
+    const stageDensityBonus = stage.stageIndex >= 3 ? 1 : 0;
     const stageDelayMult = 1 - stageDensityBonus * 0.025;
     const rawBase = baseCount + stageDensityBonus;
     const bountyCountMult =
@@ -1412,8 +1412,8 @@ function simulateStage(
       eliteIndices = modHandler.selectEliteIndices(waveNum, scaledCount);
     } else {
       eliteIndices = new Set<number>();
-      if (waveNum >= 2 || stage.isBossStage || Boolean(bountyMut)) eliteIndices.add(scaledCount - 1);
-      if ((stage.isBossStage && waveNum >= 3 && scaledCount >= 6) || Boolean(bountyMut)) {
+      if (waveNum >= 2 || Boolean(bountyMut)) eliteIndices.add(scaledCount - 1);
+      if (Boolean(bountyMut) && scaledCount >= 6) {
         eliteIndices.add(Math.floor(scaledCount * 0.5));
       }
       if (bountyMut === 'ace_squadron') {
