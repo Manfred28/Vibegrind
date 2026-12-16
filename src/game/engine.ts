@@ -1100,36 +1100,41 @@ export class WinghoundEngine {
   private startLoop(): void {
     this.lastFrameTs = performance.now();
     const tick = (now: number) => {
-      const rawDt = (now - this.lastFrameTs) / 1000;
-      this.lastFrameTs = now;
-      const dt = Math.min(Math.max(rawDt, 0.0001), 0.05);
+      try {
+        const rawDt = (now - this.lastFrameTs) / 1000;
+        this.lastFrameTs = now;
+        const dt = Math.min(Math.max(rawDt, 0.0001), 0.05);
 
-      if (rawDt > 0.001) {
-        const instFps = 1 / rawDt;
-        this.world.fpsSmoothed =
-          this.world.fpsSmoothed * 0.92 + Math.min(120, instFps) * 0.08;
+        if (rawDt > 0.001) {
+          const instFps = 1 / rawDt;
+          this.world.fpsSmoothed =
+            this.world.fpsSmoothed * 0.92 + Math.min(120, instFps) * 0.08;
+        }
+
+        if (this.running && !this.paused) {
+          this.update(dt);
+        } else {
+          // Gentle cloud drift even while paused/title background
+          updateWorldClouds(this.world, dt * 0.35);
+        }
+
+        renderGameWorld(
+          this.ctx,
+          this.canvas.width,
+          this.canvas.height,
+          this.world,
+          this.atlas,
+          this.biome,
+          this.getEffectiveViewport(),
+          this.input.getView(),
+          { running: this.running, paused: this.paused },
+          this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler()
+        );
+      } catch (err) {
+        console.error('[WinghoundEngine] Frame error recovered:', err);
+      } finally {
+        this.rafId = requestAnimationFrame(tick);
       }
-
-      if (this.running && !this.paused) {
-        this.update(dt);
-      } else {
-        // Gentle cloud drift even while paused/title background
-        updateWorldClouds(this.world, dt * 0.35);
-      }
-
-      renderGameWorld(
-        this.ctx,
-        this.canvas.width,
-        this.canvas.height,
-        this.world,
-        this.atlas,
-        this.biome,
-        this.getEffectiveViewport(),
-        this.input.getView(),
-        { running: this.running, paused: this.paused },
-        this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler()
-      );
-      this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
@@ -2244,7 +2249,7 @@ export class WinghoundEngine {
       const radSq = SOLAR_ASTROLABE_PULSE_RADIUS * SOLAR_ASTROLABE_PULSE_RADIUS;
       for (let ei = w.enemies.length - 1; ei >= 0; ei -= 1) {
         const foe = w.enemies[ei];
-        if (foe.hp <= 0 || (foe.invulnTimer ?? 0) > 0) continue;
+        if (!foe || foe.hp <= 0 || (foe.invulnTimer ?? 0) > 0) continue;
         const dx = foe.x - p.x;
         const dy = foe.y - p.y;
         if (dx * dx + dy * dy <= radSq) {
@@ -2898,6 +2903,7 @@ export class WinghoundEngine {
 
     for (let i = w.enemies.length - 1; i >= 0; i -= 1) {
       const e = w.enemies[i];
+      if (!e) continue;
       if (e.hp <= 0) {
         this.handleEnemyDeath(e);
         continue;
