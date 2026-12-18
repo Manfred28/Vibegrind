@@ -968,6 +968,7 @@ export function useWinghoundEngine({
     engine.setVisualSettings({
       projectileOutlines: visualSettings.projectileOutlines,
       playerProjectileOpacity: visualSettings.playerProjectileOpacity,
+      showHitboxCore: visualSettings.showHitboxCore,
     });
     engine.setAutoAimEnabled(autoAimEnabled);
     engineRef.current = engine;

@@ -80,14 +80,28 @@ export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
 export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
 
 /**
- * Barnaby's fuselage core hitbox radius on the 70px biplane sprite.
- * Paired with the rotated wing capsule below so bullets & hazards striking the
- * painted biplane wings register cleanly instead of phasing through.
+ * Barnaby's hitbox on the 70px biplane sprite: a fuselage core (the dog's torso) plus a short
+ * rotated capsule over the inner wing roots. Wingtip reach is ~16.5px, under half the sprite's
+ * half-width, so the outer wings are "skin": bullets crossing them trigger cosmetic skim
+ * feedback (`PLAYER_SKIM_MARGIN`) instead of damage. The capsule rotates with the sprite so art
+ * and hitbox always agree. (Was 10.8 / 19.5 / 5.8, ~25px reach.)
  */
-export const PLAYER_HITBOX_RADIUS = 10.8;
-export const PLAYER_WING_HALF_SPAN = 19.5;
-export const PLAYER_WING_RADIUS = 5.8;
+export const PLAYER_HITBOX_RADIUS = 8;
+export const PLAYER_WING_HALF_SPAN = 12.5;
+export const PLAYER_WING_RADIUS = 4;
 export const PLAYER_WING_FORWARD_OFFSET = 2.5;
+/**
+ * Extra distance beyond the hitbox where an enemy bullet visibly grazes the painted biplane.
+ * A bullet inside this band that misses the hitbox triggers a one-off skim spark + quiet "whff"
+ * so the overlap reads as a dodge instead of "it went through me". Purely cosmetic.
+ */
+export const PLAYER_SKIM_MARGIN = 13;
+/**
+ * Enemy body-contact (ram / lunge) radius around Barnaby's centre. Deliberately the old,
+ * larger core size: a cat body visibly overlapping the biplane should connect, while small
+ * bullets use the tight hitbox above. "Rams are big, bullets are small."
+ */
+export const PLAYER_BODY_CONTACT_RADIUS = 16;
 
 /**
  * Returns the world-space endpoints of Barnaby's rotated biplane wing capsule.
@@ -577,6 +591,8 @@ export interface EnemyBullet {
   piercesPlayer: boolean;
   /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
   hasHitPlayer: boolean;
+  /** Cosmetic near-miss: set once this bullet has grazed Barnaby's painted wings (skim spark fired). */
+  skimmed: boolean;
   /** Enemy archetype that fired this projectile (for per-enemy telemetry attribution). */
   ownerKind?: EnemyKind;
   /** Optional single arena-wall ricochet count (Bastion Shorthair & Solarius Sun-Discs). */
@@ -1344,6 +1360,9 @@ export interface PlayerState {
   bank: number;
   propAngle: number;
   scarfPhase: number;
+  /** Cosmetic skim feedback: brief wing flutter after a near-miss (seconds) and which wing (+1 right / -1 left). */
+  skimFlutterTimer: number;
+  skimFlutterSide: number;
   hp: number;
   maxHp: number;
   shield: number;
@@ -1672,6 +1691,8 @@ export interface EngineWorldState {
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
+  /** Visual aid: draw Barnaby's hitbox core and wing capsule (Settings → Visuals). */
+  showHitboxCore: boolean;
   playerProjectileOpacity: number;
   autoAimTargetId: number;
   hitstopTimer: number;
@@ -2106,6 +2127,7 @@ export function createInitialWorldState(): EngineWorldState {
       waveAge: 0,
       piercesPlayer: false,
       hasHitPlayer: false,
+      skimmed: false,
       ownerKind: undefined,
       bouncesRemaining: 0,
       sickleBrakeAt: 0,
@@ -2166,6 +2188,8 @@ export function createInitialWorldState(): EngineWorldState {
       bank: 0,
       propAngle: 0,
       scarfPhase: 0,
+      skimFlutterTimer: 0,
+      skimFlutterSide: 1,
       hp: BASE_HULL_HP,
       maxHp: BASE_HULL_HP,
       shield: 0,
@@ -2379,6 +2403,7 @@ export function createInitialWorldState(): EngineWorldState {
     apexCapacitorCritCounter: 0,
     delayedMythicCasts: [],
     projectileOutlines: false,
+    showHitboxCore: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
     hitstopTimer: 0,
@@ -2613,6 +2638,7 @@ export function spawnEnemyBullet(
       b.waveAge = 0;
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
+      b.skimmed = false;
       b.ownerKind = resolvedOwner;
       b.bouncesRemaining = (celestialSpec?.bouncesRemaining ?? 0) + ricochetExtra;
       b.sickleBrakeAt = celestialSpec?.sickleBrakeAt ?? 0;

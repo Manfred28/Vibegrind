@@ -1239,6 +1239,8 @@ export interface CampaignSaveState {
 export interface VisualSettings {
   projectileOutlines: boolean;
   playerProjectileOpacity: number; // clamped [0.30, 1.00]
+  /** Draw Barnaby's real hitbox (core + wing roots) as a subtle overlay. */
+  showHitboxCore: boolean;
 }
 
 export interface SavedProgress {
@@ -1247,6 +1249,7 @@ export interface SavedProgress {
   muted: boolean;
   musicMuted: boolean;
   projectileOutlines: boolean;
+  showHitboxCore: boolean;
   playerProjectileOpacity: number;
   autoAimEnabled: boolean;
   tutorialCompleted: boolean;

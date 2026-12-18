@@ -1,7 +1,13 @@
 import { CRAFT_ORB_META } from '../craftOrbs';
 import { CUBE_TYPE_META } from '../defenseCatalog';
 import { ENEMY_ARCHETYPES } from '../enemyRegistry';
-import { hasActiveBountyMutator, type EngineWorldState } from '../engineState';
+import {
+  getPlayerWingEndpoints,
+  hasActiveBountyMutator,
+  PLAYER_HITBOX_RADIUS,
+  PLAYER_WING_RADIUS,
+  type EngineWorldState,
+} from '../engineState';
 import { MAW_CATALYST_SPECS } from '../mawUpgrades';
 import type { SpriteAtlas, UnitSpriteKey } from '../sprites';
 import { RARITY_META } from '../types';
@@ -472,7 +478,12 @@ export function renderPlayer(
     const recPunch = recFrac * recFrac;
     const speed = Math.hypot(p.vx, p.vy);
 
-    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.025);
+    // Near-miss wing flutter: a quick dip toward the skimmed wing (cosmetic)
+    const skimFlutter =
+      p.skimFlutterTimer > 0
+        ? p.skimFlutterSide * 0.11 * Math.sin((1 - p.skimFlutterTimer / 0.12) * Math.PI)
+        : 0;
+    ctx.rotate(p.aimAngle + Math.PI / 2 + p.bank * 0.025 + skimFlutter);
     ctx.translate(0, recPunch * 3.2);
     const bankSquash = 1 - Math.abs(p.bank) * 0.11;
     ctx.scale(bankSquash * (1 + recPunch * 0.05), 1 - recPunch * 0.055);
@@ -727,6 +738,27 @@ export function renderPlayer(
     ctx.restore();
   }
 
+  // Optional "Show hitbox core" visual aid (Settings → Visuals). Off by default.
+  if (world.showHitboxCore) {
+    const { lx, ly, rx, ry } = getPlayerWingEndpoints(p);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.85)';
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
+    ctx.lineWidth = PLAYER_WING_RADIUS * 2;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.42;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, PLAYER_HITBOX_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function renderEnemies(

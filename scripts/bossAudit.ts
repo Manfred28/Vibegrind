@@ -4,7 +4,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
-  PLAYER_HITBOX_RADIUS,
+  PLAYER_BODY_CONTACT_RADIUS,
   WORLD_H,
   WORLD_W,
   createInitialWorldState,
@@ -404,7 +404,7 @@ function runBossScenario(
       if (handler.dealsBodyCollisionDamage && world.player.invulnTimer <= 0) {
         const dx = world.player.x - boss.x;
         const dy = world.player.y - boss.y;
-        const hitR = boss.radius * 0.85 + PLAYER_HITBOX_RADIUS;
+        const hitR = boss.radius * 0.85 + PLAYER_BODY_CONTACT_RADIUS;
         if (dx * dx + dy * dy <= hitR * hitR) {
           recordHit(30, 400, true, true, 'boss_body_collision');
         }

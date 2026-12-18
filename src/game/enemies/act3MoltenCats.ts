@@ -10,6 +10,8 @@ import {
   spawnParticle,
   WORLD_H,
   WORLD_W,
+  type EngineWorldState,
+  type EnemyUnit,
 } from '../engineState';
 import { ENEMY_DROP_RATES } from '../progression';
 import type { EnemyBulletStyle } from '../sprites';
@@ -354,10 +356,64 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
   },
 };
 
+type SlagWall = 'left' | 'right' | 'top' | 'bottom';
+
+/**
+ * Finds a single-bounce bank shot from the tortie to Barnaby off one arena wall (respecting
+ * arenaBounds, so canyon walls count). Returns the launch angle and the wall impact point.
+ */
+function pickSlagBankShot(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  radius: number,
+  exclude: SlagWall[]
+): { angle: number; bx: number; by: number; wall: SlagWall } | null {
+  const ab = world.arenaBounds;
+  const p = world.player;
+  const pad = Math.max(12, radius + 4);
+  const walls: Array<{ wall: SlagWall; mx: number; my: number }> = [
+    { wall: 'left', mx: 2 * (ab.minX + pad) - p.x, my: p.y },
+    { wall: 'right', mx: 2 * (ab.maxX - pad) - p.x, my: p.y },
+    { wall: 'top', mx: p.x, my: 2 * (ab.minY + pad) - p.y },
+    { wall: 'bottom', mx: p.x, my: 2 * (ab.maxY - pad) - p.y },
+  ];
+  let best: { angle: number; bx: number; by: number; wall: SlagWall } | null = null;
+  let bestLen = Infinity;
+  for (const w of walls) {
+    if (exclude.includes(w.wall)) continue;
+    const dx = w.mx - e.x;
+    const dy = w.my - e.y;
+    let t: number;
+    if (w.wall === 'left' || w.wall === 'right') {
+      const wx = w.wall === 'left' ? ab.minX + pad : ab.maxX - pad;
+      if (Math.abs(dx) < 1) continue;
+      t = (wx - e.x) / dx;
+    } else {
+      const wy = w.wall === 'top' ? ab.minY + pad : ab.maxY - pad;
+      if (Math.abs(dy) < 1) continue;
+      t = (wy - e.y) / dy;
+    }
+    if (t <= 0.12 || t >= 0.92) continue;
+    const bx = e.x + dx * t;
+    const by = e.y + dy * t;
+    // The bounce point must lie on the visible stretch of that wall, not in a corner
+    const onSideWall = w.wall === 'left' || w.wall === 'right';
+    if (onSideWall ? by < ab.minY + 40 || by > ab.maxY - 40 : bx < ab.minX + 40 || bx > ab.maxX - 40) {
+      continue;
+    }
+    const len = Math.hypot(dx, dy);
+    if (len < bestLen) {
+      bestLen = len;
+      best = { angle: Math.atan2(dy, dx), bx, by, wall: w.wall };
+    }
+  }
+  return best;
+}
+
 /**
  * Furnace Tortie: Heavy volcanic caldera-cat that advances into mid-upper arena,
  * heats up its erupting back-crater with a glowing 360° circular pressure telegraph,
- * and pulses blazing radial fire-nova rings (alternating with splitting magma mortars
+ * and pulses blazing radial fire-nova rings (alternating with wall-ricochet slag bank-shots
  * and lava fissures on Elites/Miniboss Crucible Matron).
  */
 export const magmaTortieHandler: EnemyArchetypeHandler = {
@@ -465,20 +521,43 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
           spawnExplosionParticles(ctx.world, e.x, e.y, isVoid ? '#A855F7' : '#FB923C', 16);
           soundEngine.playLavaBurst();
         } else {
-          const globSpd = Math.min(205, 148 + e.level * 1.8);
-          const mortarStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
-          const splitSpec = {
-            style: (isVoid ? 'void_shard' : 'pyro_ring_orb') as EnemyBulletStyle,
-            count: e.isMiniboss ? 6 : 5,
-            speed: isVoid ? 185 : 170,
-          };
-          if (e.isMiniboss) {
-            for (const off of [-0.28, 0.28]) {
-              spawnEnemyBullet(ctx.world, e.x, e.y + 16, angleToPlayer + off, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.18, splitSpec);
+          // Slag Bank-Shot (replaces the old splitting magma mortar, see Brief 03 / BACKLOG §9):
+          // a heavy slag saw aimed at Barnaby's mirror image across a wall, so it ricochets once
+          // and comes back at him from a new angle. A wall glint marks the bounce point at launch.
+          // One read: watch the glint, then step off the rebound line.
+          const sawSpd = Math.min(215, 160 + e.level * 1.6);
+          const sawStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
+          const shots = e.isMiniboss ? 2 : e.isElite ? 2 : 1;
+          const usedWalls: SlagWall[] = [];
+          for (let k = 0; k < shots; k += 1) {
+            const bank = pickSlagBankShot(e, ctx.world, ENEMY_BULLET_RADII[sawStyle], usedWalls);
+            if (bank) usedWalls.push(bank.wall);
+            const aim = bank ? bank.angle : angleToPlayer + (k === 0 ? 0 : 0.3);
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(aim) * 16,
+              e.y + Math.sin(aim) * 16,
+              aim,
+              sawSpd,
+              ENEMY_BULLET_RADII[sawStyle],
+              sawStyle,
+              atk,
+              5.2,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              { bouncesRemaining: 1 }
+            );
+            if (bank) {
+              spawnBlastRing(ctx.world, bank.bx, bank.by, 30, isVoid ? '#C084FC' : '#FDBA74', false);
+              spawnExplosionParticles(ctx.world, bank.bx, bank.by, isVoid ? '#E9D5FF' : '#FED7AA', 6);
             }
-          } else {
-            spawnEnemyBullet(ctx.world, e.x, e.y + 12, angleToPlayer, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.22, splitSpec);
           }
+          if (e.isMiniboss) {
+            spawnEnemyBullet(ctx.world, e.x, e.y + 12, angleToPlayer, sawSpd * 0.9, ENEMY_BULLET_RADII[sawStyle], sawStyle, atk, 5.0);
+          }
+          soundEngine.playRicochetPing(1);
 
           if ((e.isElite || e.isMiniboss) && ctx.world.lavaFissures.length < 3) {
             const fissAtk = getScaledEnemyAttack('lava_fissure', e.level, Boolean(e.isMiniboss));

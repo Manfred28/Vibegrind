@@ -5,6 +5,7 @@ import {
   PLAYER_HITBOX_RADIUS,
   PLAYER_WING_HALF_SPAN,
   PLAYER_WING_RADIUS,
+  PLAYER_SKIM_MARGIN,
 } from '../engineState';
 import {
   spawnScriptedDefenseCubes,
@@ -26,13 +27,17 @@ describe('Campaign starter loadout & Stage 1-1 / 1-2 scripted tutorials', () => 
     expect(starter.cargo).toHaveLength(0);
   });
 
-  it('keeps composite player hitbox between the old 9.5px core and the strict 12px/23px values', () => {
-    expect(PLAYER_HITBOX_RADIUS).toBeGreaterThan(9.5);
-    expect(PLAYER_HITBOX_RADIUS).toBeLessThan(12.0);
-    expect(PLAYER_WING_HALF_SPAN).toBeGreaterThan(14);
-    expect(PLAYER_WING_HALF_SPAN).toBeLessThan(23.0);
-    expect(PLAYER_WING_RADIUS).toBeGreaterThan(4);
-    expect(PLAYER_WING_RADIUS).toBeLessThan(7.0);
+  it('keeps the tightened composite hitbox inside the sprite with outer wings left as skim-only skin', () => {
+    expect(PLAYER_HITBOX_RADIUS).toBeGreaterThanOrEqual(7);
+    expect(PLAYER_HITBOX_RADIUS).toBeLessThanOrEqual(9);
+    expect(PLAYER_WING_HALF_SPAN).toBeGreaterThanOrEqual(10);
+    expect(PLAYER_WING_HALF_SPAN).toBeLessThanOrEqual(14);
+    expect(PLAYER_WING_RADIUS).toBeGreaterThanOrEqual(3.5);
+    expect(PLAYER_WING_RADIUS).toBeLessThanOrEqual(5);
+    // Wingtip reach stays under half the 70px sprite's half-width (35px)
+    expect(PLAYER_WING_HALF_SPAN + PLAYER_WING_RADIUS).toBeLessThan(35 * 0.5);
+    // The skim band covers the painted outer wings
+    expect(PLAYER_WING_HALF_SPAN + PLAYER_WING_RADIUS + PLAYER_SKIM_MARGIN).toBeGreaterThanOrEqual(28);
   });
 
   it('waits until the scripted Stage 1-1 On-Hit drop is collected before triggering Hangar spotlight', () => {

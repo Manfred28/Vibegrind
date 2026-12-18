@@ -104,10 +104,11 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       e.vy *= 0.84;
       e.dashTimer = (e.dashTimer ?? 0) - dt;
       e.telegraphTimer = Math.max(0, e.dashTimer);
-      // Track player with subtle lead during first half of telegraph, then lock lane cleanly
+      // Track player with velocity lead during first half of telegraph, then lock lane cleanly
+      // (lead 0.75 keeps the skitter the Act 2 straight-line-strafe punisher in the 360° arena)
       if (e.dashTimer > 0.21) {
         const previewSpeed = e.isMiniboss ? 595 : e.isElite || e.isTier2 ? 545 : 505;
-        e.telegraphAngle = computeLeadAngle(e, ctx.world, previewSpeed, 0.28);
+        e.telegraphAngle = computeLeadAngle(e, ctx.world, previewSpeed, 0.75);
       }
       e.angle = e.telegraphAngle;
 

@@ -10,6 +10,8 @@ import {
   spawnParticle,
   WORLD_H,
   WORLD_W,
+  type EngineWorldState,
+  type EnemyUnit,
 } from '../engineState';
 import { ENEMY_DROP_RATES } from '../progression';
 import type { EnemyBulletStyle } from '../sprites';
@@ -107,7 +109,10 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.95, 1.32 - e.level * 0.04)
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
-        const base = e.isMiniboss ? e.telegraphAngle : angleToPlayer;
+        // Mild velocity lead on regular pellets so straight-line gliding across the open arena gets punished
+        const base = e.isMiniboss
+          ? e.telegraphAngle
+          : computeLeadAngle(e, ctx.world, Math.min(248, 192 + e.level * 2.0), 0.5);
         e.telegraphTimer = 0;
         const spd = Math.min(
           e.isMiniboss ? 275 : 248,
@@ -358,6 +363,61 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
   },
 };
 
+
+
+/** Calico Yarn-Snare Ring tuning (gentle Act 1 introduction of the notched ring-mine family). */
+const CALICO_SNARE = {
+  maxActivePerBomber: 1,
+  telegraphSec: 0.85,
+  startRadius: 18,
+  maxRadius: 175,
+  maxRadiusElite: 205,
+  expandSpeed: 132,
+  ringThickness: 11,
+  gapHalfAngle: 0.62, // ~71° walkable notch (oracle uses 52°)
+  gapHalfAngleElite: 0.52,
+  gapOffset: 0.62, // notch sits ~35° off Barnaby's straight line, so AFK gets clipped
+  standoffFromPlayer: 92,
+  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.4s after the drop). */
+  leadSec: 0.8,
+} as const;
+
+function dropCalicoYarnSnare(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  atk: { damage: number; accuracy: number }
+): void {
+  let active = 0;
+  for (const m of world.haloMines) if (m.ownerEnemyId === e.id) active += 1;
+  if (active >= CALICO_SNARE.maxActivePerBomber) return;
+  const p = world.player;
+  const ab = world.arenaBounds;
+  // Seat the mine a short step from Barnaby, on the bomber's side, so the ring sweeps through him.
+  const fromP = Math.atan2(e.y - p.y, e.x - p.x);
+  const mx = Math.max(ab.minX + 60, Math.min(ab.maxX - 60, p.x + p.vx * CALICO_SNARE.leadSec + Math.cos(fromP) * CALICO_SNARE.standoffFromPlayer));
+  const my = Math.max(ab.minY + 60, Math.min(ab.maxY - 60, p.y + p.vy * CALICO_SNARE.leadSec + Math.sin(fromP) * CALICO_SNARE.standoffFromPlayer));
+  const leadX = p.x + p.vx * CALICO_SNARE.leadSec;
+  const leadY = p.y + p.vy * CALICO_SNARE.leadSec;
+  const toPlayer = Math.atan2(leadY - my, leadX - mx);
+  world.haloMines.push({
+    ownerEnemyId: e.id,
+    ownerKind: 'calico_bomber',
+    x: mx,
+    y: my,
+    currentRadius: CALICO_SNARE.startRadius,
+    maxRadius: e.isElite ? CALICO_SNARE.maxRadiusElite : CALICO_SNARE.maxRadius,
+    expandSpeed: CALICO_SNARE.expandSpeed,
+    ringThickness: CALICO_SNARE.ringThickness,
+    gapAngle: toPlayer + e.orbitDir * CALICO_SNARE.gapOffset,
+    gapHalfAngle: e.isElite ? CALICO_SNARE.gapHalfAngleElite : CALICO_SNARE.gapHalfAngle,
+    age: 0,
+    telegraphSec: CALICO_SNARE.telegraphSec,
+    damage: atk.damage,
+    accuracy: atk.accuracy,
+    isBoss: Boolean(e.isMiniboss),
+  });
+  spawnBlastRing(world, mx, my, 26, '#F5B041', false);
+}
 export const calicoBomberHandler: EnemyArchetypeHandler = {
   kind: 'calico_bomber',
   isBoss: false,
@@ -403,27 +463,27 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         const base = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.72 : 0.84);
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
         const isVoid = Boolean(e.isTier2);
-        const flakSplit = {
-          style: (isVoid ? 'void_shard' : 'crimson_orb') as EnemyBulletStyle,
-          count: e.isMiniboss ? 6 : 4,
-          speed: isVoid ? 196 : 188,
-        };
+        const yarnStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'amber_yarn';
+
+        // Yarn-Snare Ring (replaces the old splitting flak canister, see Brief 03 / BACKLOG §9):
+        // the bomber drops a yarn mine just short of Barnaby. It arms visibly, then releases ONE
+        // expanding ring with a walkable notch offset from his straight line. One read: step into
+        // the gap (or out-range it). Introduces the Eternal Light halo-mine family gently in Act 1.
+        dropCalicoYarnSnare(e, ctx.world, atk);
+
         if (e.isMiniboss) {
-          // Ironclad Calico Heavy: 7-yarn predictive fan + splitting center flak + 8-way radial ring
+          // Ironclad Calico Heavy: 7-yarn predictive fan + offset 8-way radial ring (plus the snare above)
           e.spiralAngle += 1;
           for (let k = -3; k <= 3; k += 1) {
-            const isCenter = k === 0;
             spawnEnemyBullet(
               ctx.world,
-              e.x + k * 8,
-              e.y + 18,
+              e.x + Math.cos(base) * 18 + k * 6,
+              e.y + Math.sin(base) * 18,
               base + k * 0.14,
-              isCenter ? spd * 1.06 : spd,
+              spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
-              atk,
-              isCenter ? 1.05 : 6.5,
-              isCenter ? flakSplit : undefined
+              atk
             );
           }
           const ringOffset = Math.floor(e.spiralAngle) % 2 === 0 ? 0.2 : 0.59;
@@ -432,7 +492,7 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
             spawnEnemyBullet(
               ctx.world,
               e.x,
-              e.y + 10,
+              e.y,
               a,
               spd * 0.74,
               ENEMY_BULLET_RADII.amber_yarn,
@@ -440,52 +500,18 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.24, -0.11, 0, 0.11, 0.24]) {
-            const isFlak = off === 0 || Math.abs(off) === 0.24;
-            const style: EnemyBulletStyle = isVoid
-              ? isFlak
-                ? 'void_orb'
-                : 'void_shard'
-              : 'amber_yarn';
-            spawnEnemyBullet(
-              ctx.world,
-              e.x,
-              e.y + 14,
-              base + off,
-              spd + (off === 0 ? 18 : 0),
-              ENEMY_BULLET_RADII[style],
-              style,
-              atk,
-              isFlak ? 1.12 : 6.5,
-              isFlak ? flakSplit : undefined
-            );
-          }
         } else {
-          // Predictive Flak-Carpet Bombardier: central airburst flak canister + staggered lead carpet
-          const centerStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'amber_yarn';
-          const wingStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'amber_yarn';
-          spawnEnemyBullet(
-            ctx.world,
-            e.x,
-            e.y + 14,
-            base,
-            spd * 1.06,
-            ENEMY_BULLET_RADII[centerStyle],
-            centerStyle,
-            atk,
-            1.08,
-            flakSplit
-          );
-          for (const side of [-1, 1]) {
+          // Lead shot on Barnaby's predicted line plus a bracketing pair (same count as the old flak carpet)
+          const offs = e.isElite ? [-0.24, -0.12, 0, 0.12, 0.24] : [-0.12, 0, 0.12];
+          for (const off of offs) {
             spawnEnemyBullet(
               ctx.world,
-              e.x + side * 14,
-              e.y + 12,
-              base + side * 0.12,
-              spd * (side === 1 ? 1.02 : 0.9),
-              ENEMY_BULLET_RADII[wingStyle],
-              wingStyle,
+              e.x + Math.cos(base) * 16 + Math.sign(off) * 10,
+              e.y + Math.sin(base) * 16,
+              base + off,
+              spd * (off > 0 ? 1.02 : off < 0 ? 0.9 : 1.06),
+              ENEMY_BULLET_RADII[yarnStyle],
+              yarnStyle,
               atk
             );
           }

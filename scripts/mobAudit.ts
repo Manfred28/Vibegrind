@@ -4,6 +4,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
+  PLAYER_BODY_CONTACT_RADIUS,
   PLAYER_HITBOX_RADIUS,
   WORLD_H,
   WORLD_W,
@@ -444,7 +445,7 @@ function runMobScenario(
         if (handler.dealsBodyCollisionDamage && world.player.invulnTimer <= 0) {
           const dx = world.player.x - mob.x;
           const dy = world.player.y - mob.y;
-          const hitR = mob.radius * 0.84 + PLAYER_HITBOX_RADIUS;
+          const hitR = mob.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS;
           if (dx * dx + dy * dy <= hitR * hitR) {
             recordHit(24);
           }

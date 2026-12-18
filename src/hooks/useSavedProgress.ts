@@ -64,8 +64,9 @@ export function useSavedProgress() {
     () => ({
       projectileOutlines: saved.projectileOutlines,
       playerProjectileOpacity: saved.playerProjectileOpacity,
+      showHitboxCore: saved.showHitboxCore,
     }),
-    [saved.projectileOutlines, saved.playerProjectileOpacity]
+    [saved.projectileOutlines, saved.playerProjectileOpacity, saved.showHitboxCore]
   );
 
   // Sync mute & music state into SoundEngine on mount & toggle
@@ -116,6 +117,7 @@ export function useSavedProgress() {
     () => toggleSetting('projectileOutlines'),
     [toggleSetting]
   );
+  const toggleShowHitboxCore = useCallback(() => toggleSetting('showHitboxCore'), [toggleSetting]);
   const toggleAutoAim = useCallback(() => toggleSetting('autoAimEnabled'), [toggleSetting]);
   const toggleTelemetry = useCallback(() => toggleSetting('telemetryEnabled'), [toggleSetting]);
   const toggleRadioChatter = useCallback(
@@ -232,6 +234,7 @@ export function useSavedProgress() {
     toggleMute,
     toggleMusicMute,
     toggleProjectileOutlines,
+    toggleShowHitboxCore,
     changePlayerOpacity,
     toggleAutoAim,
     markTutorialCompleted,

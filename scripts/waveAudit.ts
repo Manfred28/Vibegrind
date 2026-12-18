@@ -30,6 +30,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
+  PLAYER_BODY_CONTACT_RADIUS,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   SpawnEdge,
@@ -384,7 +385,7 @@ function simulateNormalWaves(
           if (Number.isNaN(e.x) || Number.isNaN(e.y)) sawNaN = true;
           // Body collision
           const dist = Math.hypot(e.x - p.x, e.y - p.y);
-          if (handler.dealsBodyCollisionDamage && dist <= e.radius + PLAYER_HITBOX_RADIUS) {
+          if (handler.dealsBodyCollisionDamage && dist <= e.radius + PLAYER_BODY_CONTACT_RADIUS) {
             recordPlayerHit();
           }
         }

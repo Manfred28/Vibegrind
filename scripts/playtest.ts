@@ -65,6 +65,7 @@ import {
   EnemyUnit,
   EngineWorldState,
   formatEnemyBulletSource,
+  PLAYER_BODY_CONTACT_RADIUS,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   spawnEnemyBullet,
@@ -1754,7 +1755,7 @@ function simulateStage(
         continue;
       }
       if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
-        const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
+        const hitDist = e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
           const isSpiderLunge = e.kind === 'spider_skitter';
           const ramAtk = getScaledEnemyAttack(

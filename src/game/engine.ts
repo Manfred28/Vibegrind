@@ -97,6 +97,7 @@ import {
   computeArenaBounds,
   createInitialWorldState,
   distToPlayerHitbox,
+  PLAYER_BODY_CONTACT_RADIUS,
   ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
@@ -345,6 +346,7 @@ export class WinghoundEngine {
 
   public setVisualSettings(settings: VisualSettings): void {
     this.world.projectileOutlines = Boolean(settings.projectileOutlines);
+    this.world.showHitboxCore = Boolean(settings.showHitboxCore);
     this.world.playerProjectileOpacity = Math.max(
       0.3,
       Math.min(1.0, Number(settings.playerProjectileOpacity) || 1.0)
@@ -2192,6 +2194,7 @@ export class WinghoundEngine {
     p.bank += (targetBank - p.bank) * Math.min(1, 10 * dt);
     p.propAngle += dt * 42;
     p.scarfPhase += dt * (11 + currentSpeed * 0.03);
+    if (p.skimFlutterTimer > 0) p.skimFlutterTimer = Math.max(0, p.skimFlutterTimer - dt);
 
     if (p.invulnTimer > 0) {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
@@ -3269,7 +3272,7 @@ export class WinghoundEngine {
       if (
         handler.dealsBodyCollisionDamage &&
         p.invulnTimer <= 0 &&
-        distToPlayerHitbox(p, e.x, e.y) < e.radius * 0.84
+        Math.hypot(p.x - e.x, p.y - e.y) < e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS
       ) {
           const isSkitter = e.kind === 'spider_skitter';
           const isEliteOrMini = e.isElite || Boolean(e.isMiniboss);
