@@ -80,14 +80,28 @@ export const GRID_COLS = Math.ceil(WORLD_W / CELL_SIZE);
 export const GRID_ROWS = Math.ceil(WORLD_H / CELL_SIZE);
 
 /**
- * Barnaby's fuselage core hitbox radius on the 70px biplane sprite.
- * Paired with the rotated wing capsule below so bullets & hazards striking the
- * painted biplane wings register cleanly instead of phasing through.
+ * Barnaby's hitbox on the 70px biplane sprite: a fuselage core (the dog's torso) plus a short
+ * rotated capsule over the inner wing roots. Wingtip reach is ~16.5px, under half the sprite's
+ * half-width, so the outer wings are "skin": bullets crossing them trigger cosmetic skim
+ * feedback (`PLAYER_SKIM_MARGIN`) instead of damage. The capsule rotates with the sprite so art
+ * and hitbox always agree. (Was 10.8 / 19.5 / 5.8, ~25px reach.)
  */
-export const PLAYER_HITBOX_RADIUS = 10.8;
-export const PLAYER_WING_HALF_SPAN = 19.5;
-export const PLAYER_WING_RADIUS = 5.8;
+export const PLAYER_HITBOX_RADIUS = 8;
+export const PLAYER_WING_HALF_SPAN = 12.5;
+export const PLAYER_WING_RADIUS = 4;
 export const PLAYER_WING_FORWARD_OFFSET = 2.5;
+/**
+ * Extra distance beyond the hitbox where an enemy bullet visibly grazes the painted biplane.
+ * A bullet inside this band that misses the hitbox triggers a one-off skim spark + quiet "whff"
+ * so the overlap reads as a dodge instead of "it went through me". Purely cosmetic.
+ */
+export const PLAYER_SKIM_MARGIN = 13;
+/**
+ * Enemy body-contact (ram / lunge) radius around Barnaby's centre. Deliberately the old,
+ * larger core size: a cat body visibly overlapping the biplane should connect, while small
+ * bullets use the tight hitbox above. "Rams are big, bullets are small."
+ */
+export const PLAYER_BODY_CONTACT_RADIUS = 16;
 
 /**
  * Returns the world-space endpoints of Barnaby's rotated biplane wing capsule.
@@ -577,6 +591,8 @@ export interface EnemyBullet {
   piercesPlayer: boolean;
   /** Guards piercing projectiles so a single giant sphere hits Barnaby at most once. */
   hasHitPlayer: boolean;
+  /** Cosmetic near-miss: set once this bullet has grazed Barnaby's painted wings (skim spark fired). */
+  skimmed: boolean;
   /** Enemy archetype that fired this projectile (for per-enemy telemetry attribution). */
   ownerKind?: EnemyKind;
   /** Optional single arena-wall ricochet count (Bastion Shorthair & Solarius Sun-Discs). */
@@ -656,13 +672,19 @@ export interface CrackedBaronDock {
   pulsePhase: number;
 }
 
-export interface SwarmEdgeWarning {
+/**
+ * A pending regular edge spawn: the engine shows an edge chevron for `maxTimer` seconds,
+ * then spawns the unit at (x, y) just outside the visible arena. See `engine/spawnDirector.ts`.
+ */
+export interface SpawnEdgeWarning {
   edge: SpawnEdge;
   x: number;
   y: number;
   kind: EnemyKind;
   isElite: boolean;
   isTier2?: boolean;
+  isMiniboss?: boolean;
+  minibossName?: string;
   timer: number;
   maxTimer: number;
 }
@@ -848,7 +870,7 @@ export interface SirenBeaconHazard {
 
 /** Endgame Bounty Mutator: Periodic sweeping lightning wall with a navigable copper grounding gap. */
 export interface EmpSquallHazard {
-  /** Axis of sweep: 'horizontal' sweeps top->bottom; 'vertical' sweeps left->right. */
+  /** Axis of sweep: 'horizontal' line travels along Y; 'vertical' line travels along X. Sign of `speed` sets direction. */
   axis: 'horizontal' | 'vertical';
   /** Current sweep coordinate along the travel axis. */
   pos: number;
@@ -1098,6 +1120,12 @@ export interface EnemyUnit {
   burstDir?: number;
   spawnEdge?: SpawnEdge;
   entryGraceTimer?: number;
+  /**
+   * Set when the unit died or left the arena this frame. The unit stays in `world.enemies`
+   * (with hp <= 0 or flagged) until `compactEnemies` runs at the end of the engine tick, so
+   * no loop ever has the array spliced out from under it mid-iteration.
+   */
+  pendingRemoval?: boolean;
   treasureDir?: 1 | -1;
   treasureBaseY?: number;
   sparkleTimer?: number;
@@ -1130,6 +1158,11 @@ export interface EnemyUnit {
   bossStreamTick?: number;
   bossStreamAngle?: number;
   bossStreamDir?: number;
+  /** 360° arena: slowly tracked bearing toward Barnaby that boss curtains/lane fans are centred on (falls back to PI/2). */
+  bossAimAxis?: number;
+  /** Close-quarters pulse state: punishes parking above / hugging a top-anchored boss. */
+  bossCloseQuartersTimer?: number;
+  bossCloseQuartersCharge?: number;
   bossSpecialChatterCount?: number;
   bossSpecialChatterCooldown?: number;
   /** Boss phase-transition invulnerability & post-setpiece stagger punish state (Arch-Baroness Nyx). */
@@ -1333,6 +1366,9 @@ export interface PlayerState {
   bank: number;
   propAngle: number;
   scarfPhase: number;
+  /** Cosmetic skim feedback: brief wing flutter after a near-miss (seconds) and which wing (+1 right / -1 left). */
+  skimFlutterTimer: number;
+  skimFlutterSide: number;
   hp: number;
   maxHp: number;
   shield: number;
@@ -1513,7 +1549,8 @@ export interface EngineWorldState {
   awaitingBazaarWaveAdvance: boolean;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
-  swarmWarnings: SwarmEdgeWarning[];
+  /** Pending edge spawns with their visible chevron countdown (every regular edge spawn). */
+  spawnWarnings: SpawnEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
@@ -1660,6 +1697,8 @@ export interface EngineWorldState {
 
   // Juice, Visual Settings & Metrics
   projectileOutlines: boolean;
+  /** Visual aid: draw Barnaby's hitbox core and wing capsule (Settings → Visuals). */
+  showHitboxCore: boolean;
   playerProjectileOpacity: number;
   autoAimTargetId: number;
   hitstopTimer: number;
@@ -2094,6 +2133,7 @@ export function createInitialWorldState(): EngineWorldState {
       waveAge: 0,
       piercesPlayer: false,
       hasHitPlayer: false,
+      skimmed: false,
       ownerKind: undefined,
       bouncesRemaining: 0,
       sickleBrakeAt: 0,
@@ -2154,6 +2194,8 @@ export function createInitialWorldState(): EngineWorldState {
       bank: 0,
       propAngle: 0,
       scarfPhase: 0,
+      skimFlutterTimer: 0,
+      skimFlutterSide: 1,
       hp: BASE_HULL_HP,
       maxHp: BASE_HULL_HP,
       shield: 0,
@@ -2238,7 +2280,7 @@ export function createInitialWorldState(): EngineWorldState {
     awaitingBazaarWaveAdvance: false,
     baronSeenInActs: [],
     baronDryStagesInAct: {},
-    swarmWarnings: [],
+    spawnWarnings: [],
     flakZones: [],
     flakCooldown: 0,
     lavaFissures: [],
@@ -2367,6 +2409,7 @@ export function createInitialWorldState(): EngineWorldState {
     apexCapacitorCritCounter: 0,
     delayedMythicCasts: [],
     projectileOutlines: false,
+    showHitboxCore: false,
     playerProjectileOpacity: 1.0,
     autoAimTargetId: -1,
     hitstopTimer: 0,
@@ -2601,6 +2644,7 @@ export function spawnEnemyBullet(
       b.waveAge = 0;
       b.piercesPlayer = piercesPlayer;
       b.hasHitPlayer = false;
+      b.skimmed = false;
       b.ownerKind = resolvedOwner;
       b.bouncesRemaining = (celestialSpec?.bouncesRemaining ?? 0) + ricochetExtra;
       b.sickleBrakeAt = celestialSpec?.sickleBrakeAt ?? 0;
@@ -2636,6 +2680,29 @@ export function clearEnemyBulletsNear(
       spawnParticle(world, b.x, b.y, 0, 0, 3, 0.22, '#FDA4AF', 0.9);
     }
   }
+}
+
+/** Removes every enemy flagged `pendingRemoval` in one pass (called once at the end of each engine tick). */
+export function compactEnemies(world: EngineWorldState): void {
+  const list = world.enemies;
+  let write = 0;
+  for (let read = 0; read < list.length; read += 1) {
+    const e = list[read];
+    if (!e.pendingRemoval) {
+      list[write] = e;
+      write += 1;
+    }
+  }
+  list.length = write;
+}
+
+/** Live (not pending removal) enemy count — use instead of `world.enemies.length` inside a tick. */
+export function countLiveEnemies(world: EngineWorldState): number {
+  let n = 0;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    if (!world.enemies[i].pendingRemoval) n += 1;
+  }
+  return n;
 }
 
 export function spawnParticle(

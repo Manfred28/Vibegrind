@@ -8,6 +8,12 @@ import {
   WORLD_W,
 } from '../engineState';
 import { drawUnitSpriteWithFlash } from './shared';
+import {
+  isInsideArena,
+  pickStandoffPoint,
+  randomEdgeEntryPoint,
+  resolveOpenEdge,
+} from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== DEEP ENDLESS DARK SWARM 1: VOID KITTEN-MITE ====================
@@ -28,51 +34,22 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
   getBaseDropChance: () => 0,
   getInitialFireCooldown: () => 0.45 + Math.random() * 0.45,
 
-  initSpawn({ edge, forcedPos }) {
-    if (forcedPos) {
-      return {
-        x: forcedPos.x,
-        y: forcedPos.y,
-        vx: 0,
-        vy: 140,
-        targetX: forcedPos.x,
-        targetY: Math.min(WORLD_H - 180, forcedPos.y + 120),
-      };
-    }
-    if (edge === 'left') {
-      const y = 95 + Math.random() * 260;
-      return {
-        x: -26,
-        y,
-        vx: 195,
-        vy: 35,
-        targetX: 160 + Math.random() * 160,
-        targetY: y + 40,
-      };
-    }
-    if (edge === 'right') {
-      const y = 95 + Math.random() * 260;
-      return {
-        x: WORLD_W + 26,
-        y,
-        vx: -195,
-        vy: 35,
-        targetX: WORLD_W - 160 - Math.random() * 160,
-        targetY: y + 40,
-      };
-    }
-    const x = 110 + Math.random() * (WORLD_W - 220);
+  initSpawn({ world, edge, forcedPos }) {
+    // 360° entry from any open edge (bottom spawns used to be treated as top), diving inward toward Barnaby.
+    const pos = forcedPos ?? randomEdgeEntryPoint(world, resolveOpenEdge(world, edge));
+    const inward = Math.atan2(world.player.y - pos.y, world.player.x - pos.x);
+    const perch = pickStandoffPoint(world, pos.x, pos.y, 180, 240);
     return {
-      x,
-      y: -26,
-      vx: (Math.random() - 0.5) * 90,
-      vy: 168,
-      targetX: x,
-      targetY: 160 + Math.random() * 140,
+      x: pos.x,
+      y: pos.y,
+      vx: Math.cos(inward) * 180,
+      vy: Math.sin(inward) * 180,
+      targetX: perch.x,
+      targetY: perch.y,
     };
   },
 
-  update(e, ctx, dt, angleToPlayer, _isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
     const p = world.player;
 
@@ -82,16 +59,12 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
     }
 
     if (e.dashState === 'approach') {
-      // Curve briskly toward a flank perch 180-240px off Barnaby's left/right wing
-      const flankSide = e.orbitDir >= 0 ? 1 : -1;
-      const desiredX = Math.max(
-        72,
-        Math.min(WORLD_W - 72, p.x + flankSide * 225)
-      );
-      const desiredY = Math.max(
-        78,
-        Math.min(WORLD_H - 190, p.y - 145 + Math.sin(e.stateTimer * 3.2 + e.id) * 44)
-      );
+      // Curve briskly toward a perch ~225px off Barnaby on the side the mite approached from (any bearing)
+      const ab = world.arenaBounds;
+      const perchA =
+        Math.atan2(e.targetY - p.y, e.targetX - p.x) + Math.sin(e.stateTimer * 3.2 + e.id) * 0.2;
+      const desiredX = Math.max(ab.minX + 72, Math.min(ab.maxX - 72, p.x + Math.cos(perchA) * 225));
+      const desiredY = Math.max(ab.minY + 78, Math.min(ab.maxY - 78, p.y + Math.sin(perchA) * 225));
       const dx = desiredX - e.x;
       const dy = desiredY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -103,7 +76,7 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       e.angle = Math.atan2(e.vy, e.vx);
 
       e.dashTimer = Math.max(0, (e.dashTimer ?? 0.6) - dt);
-      if (e.dashTimer <= 0 && canFire && e.x > 36 && e.x < WORLD_W - 36 && e.y > 36) {
+      if (e.dashTimer <= 0 && canFire && isInsideArena(world, e.x, e.y, 36)) {
         e.dashState = 'telegraph';
         e.dashTimer = 0.44;
         e.telegraphTimer = 0.44;
@@ -158,8 +131,8 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
       const spd = Math.hypot(e.vx, e.vy) || 348;
       e.vx = Math.cos(nextAngle) * spd;
       e.vy = Math.sin(nextAngle) * spd;
-      e.x = Math.max(18, Math.min(WORLD_W - 18, e.x + e.vx * dt));
-      e.y = Math.max(18, Math.min(WORLD_H - 18, e.y + e.vy * dt));
+      e.x = Math.max(world.arenaBounds.minX + 18, Math.min(world.arenaBounds.maxX - 18, e.x + e.vx * dt));
+      e.y = Math.max(world.arenaBounds.minY + 18, Math.min(world.arenaBounds.maxY - 18, e.y + e.vy * dt));
       e.angle = nextAngle;
 
       if (Math.random() < dt * 16) {
@@ -182,18 +155,21 @@ export const voidMiteHandler: EnemyArchetypeHandler = {
         e.dashState = 'dodge';
         e.dashTimer = 0.65;
         e.orbitDir = -e.orbitDir;
+        const fresh = pickStandoffPoint(world, e.x, e.y, 200, 260);
+        e.targetX = fresh.x;
+        e.targetY = fresh.y;
       }
     } else {
-      // Bank outward and climb back toward upper-mid flank for next dive
-      const bankX = e.x < WORLD_W * 0.5 ? 160 : WORLD_W - 160;
-      const bankY = 140 + (e.id % 5) * 34;
+      // Bank outward to a fresh perch on a new bearing around Barnaby for the next dive
+      const bankX = e.targetX;
+      const bankY = e.targetY;
       const dx = bankX - e.x;
       const dy = bankY - e.y;
       const dist = Math.hypot(dx, dy) || 1;
       e.vx += ((dx / dist) * 232 - e.vx) * Math.min(1, 4.6 * dt);
       e.vy += ((dy / dist) * 232 - e.vy) * Math.min(1, 4.6 * dt);
-      e.x = Math.max(24, Math.min(WORLD_W - 24, e.x + e.vx * dt));
-      e.y = Math.max(24, Math.min(WORLD_H - 24, e.y + e.vy * dt));
+      e.x = Math.max(world.arenaBounds.minX + 24, Math.min(world.arenaBounds.maxX - 24, e.x + e.vx * dt));
+      e.y = Math.max(world.arenaBounds.minY + 24, Math.min(world.arenaBounds.maxY - 24, e.y + e.vy * dt));
       e.angle = Math.atan2(e.vy, e.vx);
 
       e.dashTimer = Math.max(0, (e.dashTimer ?? 0.65) - dt);
@@ -308,7 +284,7 @@ export const voidLocustHandler: EnemyArchetypeHandler = {
     };
   },
 
-  update(e, ctx, dt, _angleToPlayer, _isFlanker, canFire) {
+  update(e, ctx, dt, _angleToPlayer, canFire) {
     const world = ctx.world;
     const p = world.player;
 

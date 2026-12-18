@@ -285,8 +285,10 @@ export const ENEMY_ATTACK_SPECS: Record<EnemyAttackKind, EnemyAttackSpec> = {
     isBoss: true,
   },
   nyx_sanctuary: {
-    baseDamage: 44,
-    baseAccuracy: 460,
+    // Out-of-safe-zone Eclipse pulse. Toned down from 44/460: it ticks every 0.62s for 5–6s,
+    // so a late dash into the safe pocket should sting, not delete the run.
+    baseDamage: 28,
+    baseAccuracy: 430,
     isHeavy: true,
     isBoss: true,
   },

@@ -65,6 +65,7 @@ import {
   EnemyUnit,
   EngineWorldState,
   formatEnemyBulletSource,
+  PLAYER_BODY_CONTACT_RADIUS,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   spawnEnemyBullet,
@@ -1312,7 +1313,7 @@ function simulateStage(
     world.waveClearGraceSec = 2.0;
     world.holdZone = null;
     world.treasureTracker = null;
-    world.swarmWarnings = [];
+    world.spawnWarnings = [];
     world.flakZones = [];
     world.lavaFissures = [];
     world.runeSeals = [];
@@ -1721,14 +1722,13 @@ function simulateStage(
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
-      const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
       const canFire = (e.entryGraceTimer ?? 0) <= 0;
       const handler = ENEMY_ARCHETYPES[e.kind];
       const prevActiveEnemyBullets = world.activeEnemyBulletCount;
       const prevFissuresLen = world.lavaFissures.length;
       const prevSealsLen = world.runeSeals.length;
       world.activeEnemyUpdateKind = e.kind;
-      const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, isFlanker, canFire);
+      const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, canFire);
       world.activeEnemyUpdateKind = null;
       if (
         world.activeEnemyBulletCount > prevActiveEnemyBullets &&
@@ -1755,7 +1755,7 @@ function simulateStage(
         continue;
       }
       if (handler.dealsBodyCollisionDamage && p.invulnTimer <= 0) {
-        const hitDist = e.radius * 0.84 + PLAYER_HITBOX_RADIUS;
+        const hitDist = e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS;
         if (dxToP * dxToP + dyToP * dyToP < hitDist * hitDist) {
           const isSpiderLunge = e.kind === 'spider_skitter';
           const ramAtk = getScaledEnemyAttack(

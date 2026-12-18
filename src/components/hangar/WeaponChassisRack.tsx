@@ -8,6 +8,7 @@ import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemRarityBadge } from '../ItemRarityBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
+import { Term } from '../Term';
 import { getWeaponClassAssetUrl } from './hangarAssets';
 import { WeaponIcon } from './WeaponIcon';
 
@@ -46,6 +47,8 @@ export function WeaponChassisRack({
     inspectedWeaponId && inspectedWeaponId !== equippedWeapon.id
       ? weapons.find((w) => w.id === inspectedWeaponId) ?? null
       : null;
+  // The weapon shown in the bench detail header (its multipliers are listed there, so its
+  // shelf card skips them; other cards keep a compact Dmg/Rate line for comparison).
   const headerWeapon = inspectedWeapon ?? equippedWeapon;
 
   return (
@@ -66,16 +69,12 @@ export function WeaponChassisRack({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono-tabular text-[#DFD1B8]">
-          {inspectedWeapon && (
-            <span className="text-[#F5C563] font-semibold">Inspecting:</span>
-          )}
-          <span>{headerWeapon.baseStats.damageMult.toFixed(2)}× Dmg</span>
-          <span aria-hidden="true" className="text-[#6B573A]">·</span>
-          <span>{headerWeapon.baseStats.cadenceMult.toFixed(2)}× Fire Rate</span>
-          <span aria-hidden="true" className="text-[#6B573A]">·</span>
-          <span>{headerWeapon.baseStats.velocityMult.toFixed(2)}× Shot Spd</span>
-        </div>
+        {/* Weapon multipliers live once, in the bench detail header below (no duplicate strip here). */}
+        {inspectedWeapon && (
+          <div className="text-xs font-mono-tabular text-[#F5C563] font-semibold">
+            Inspecting: {inspectedWeapon.name}
+          </div>
+        )}
       </div>
 
       {/* Weapons Resting Directly on the Riveted Oak Armory Shelf */}
@@ -216,8 +215,12 @@ export function WeaponChassisRack({
                           {wpn.name}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-none">
-                          <ItemLevelBadge level={wpn.itemLevel} size="xs" />
-                          <ItemRarityBadge rarity={wpn.rarity} size="xs" />
+                          <Term id="ilvl" plain className="pointer-events-auto z-30">
+                            <ItemLevelBadge level={wpn.itemLevel} size="xs" />
+                          </Term>
+                          <Term id="rarity" plain className="pointer-events-auto z-30">
+                            <ItemRarityBadge rarity={wpn.rarity} size="xs" />
+                          </Term>
                           {isInspected && !isSocketTargeting && (
                             <span className="inline-flex items-center gap-0.5 font-mono-tabular font-semibold text-[#F5C563]">
                               <Eye className="w-3 h-3" />
@@ -297,10 +300,12 @@ export function WeaponChassisRack({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono-tabular text-[#DFD3BD] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                     <span>{socketSummaryLabel}</span>
-                    <span className="text-[#E5D2AE]">
-                      {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
-                      {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
-                    </span>
+                    {wpn.id !== headerWeapon.id && (
+                      <span className="text-[#E5D2AE]">
+                        {wpn.baseStats.damageMult.toFixed(2)}× Dmg ·{' '}
+                        {wpn.baseStats.cadenceMult.toFixed(2)}× Rate
+                      </span>
+                    )}
                   </div>
 
                   {wpn.specialtyName && (

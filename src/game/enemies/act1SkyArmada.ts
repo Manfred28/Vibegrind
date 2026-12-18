@@ -10,6 +10,8 @@ import {
   spawnParticle,
   WORLD_H,
   WORLD_W,
+  type EngineWorldState,
+  type EnemyUnit,
 } from '../engineState';
 import { ENEMY_DROP_RATES } from '../progression';
 import type { EnemyBulletStyle } from '../sprites';
@@ -29,7 +31,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 1: SKY ARMADA ====================
@@ -48,25 +52,25 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.tabby_scout,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.8,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 146 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 146 + Math.random() * 115),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const isMiniCharging = Boolean(e.isMiniboss && e.telegraphTimer > 0);
     if (isMiniCharging) {
       e.vx *= 0.86;
       e.vy *= 0.86;
     } else {
       const desiredX = Math.max(
-        70,
+        ctx.world.arenaBounds.minX + 70,
         Math.min(
-          WORLD_W - 70,
+          ctx.world.arenaBounds.maxX - 70,
           e.targetX +
             Math.sin(e.stateTimer * (e.isMiniboss ? 1.35 : 1.05) * e.orbitDir) *
               (e.isMiniboss ? 200 : 135)
         )
       );
-      const desiredY = Math.max(126, e.targetY + Math.sin(e.stateTimer * 0.7) * 18);
+      const desiredY = Math.max(ctx.world.arenaBounds.minY + 96, e.targetY + Math.sin(e.stateTimer * 0.7) * 18);
       const nextVx = (desiredX - e.x) * 2.2;
       const nextVy = (desiredY - e.y) * 2.4;
       const maxSpd = e.isMiniboss ? 175 : 128;
@@ -79,18 +83,11 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.vy = nextVy;
       }
     }
-    e.x = isFlanker
-      ? e.x + e.vx * dt
-      : Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(40, Math.min(WORLD_H - 50, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.55, e.y + e.vy * dt);
-    if (isFlanker && e.stateTimer > 0.65) {
-      e.x = Math.max(40, Math.min(WORLD_W - 40, e.x));
-    }
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50);
     e.angle = isMiniCharging ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 28 && e.x > 24 && e.x < WORLD_W - 24 && e.y < WORLD_H - 24) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 24)) {
       e.fireCooldown -= dt;
       const windupSec = e.isMiniboss ? 0.42 : 0.28;
       if (e.fireCooldown <= windupSec && e.telegraphTimer === 0) {
@@ -112,7 +109,10 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? Math.max(0.95, 1.32 - e.level * 0.04)
           : Math.max(1.35, 2.05 - ctx.world.wave * 0.08);
-        const base = e.isMiniboss ? e.telegraphAngle : angleToPlayer;
+        // Mild velocity lead on regular pellets so straight-line gliding across the open arena gets punished
+        const base = e.isMiniboss
+          ? e.telegraphAngle
+          : computeLeadAngle(e, ctx.world, Math.min(248, 192 + e.level * 2.0), 0.5);
         e.telegraphTimer = 0;
         const spd = Math.min(
           e.isMiniboss ? 275 : 248,
@@ -363,6 +363,61 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
   },
 };
 
+
+
+/** Calico Yarn-Snare Ring tuning (gentle Act 1 introduction of the notched ring-mine family). */
+const CALICO_SNARE = {
+  maxActivePerBomber: 1,
+  telegraphSec: 0.85,
+  startRadius: 18,
+  maxRadius: 175,
+  maxRadiusElite: 205,
+  expandSpeed: 132,
+  ringThickness: 11,
+  gapHalfAngle: 0.62, // ~71° walkable notch (oracle uses 52°)
+  gapHalfAngleElite: 0.52,
+  gapOffset: 0.62, // notch sits ~35° off Barnaby's straight line, so AFK gets clipped
+  standoffFromPlayer: 92,
+  /** Seconds of Barnaby's velocity to lead the mine by (ring reaches him ~1.4s after the drop). */
+  leadSec: 0.8,
+} as const;
+
+function dropCalicoYarnSnare(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  atk: { damage: number; accuracy: number }
+): void {
+  let active = 0;
+  for (const m of world.haloMines) if (m.ownerEnemyId === e.id) active += 1;
+  if (active >= CALICO_SNARE.maxActivePerBomber) return;
+  const p = world.player;
+  const ab = world.arenaBounds;
+  // Seat the mine a short step from Barnaby, on the bomber's side, so the ring sweeps through him.
+  const fromP = Math.atan2(e.y - p.y, e.x - p.x);
+  const mx = Math.max(ab.minX + 60, Math.min(ab.maxX - 60, p.x + p.vx * CALICO_SNARE.leadSec + Math.cos(fromP) * CALICO_SNARE.standoffFromPlayer));
+  const my = Math.max(ab.minY + 60, Math.min(ab.maxY - 60, p.y + p.vy * CALICO_SNARE.leadSec + Math.sin(fromP) * CALICO_SNARE.standoffFromPlayer));
+  const leadX = p.x + p.vx * CALICO_SNARE.leadSec;
+  const leadY = p.y + p.vy * CALICO_SNARE.leadSec;
+  const toPlayer = Math.atan2(leadY - my, leadX - mx);
+  world.haloMines.push({
+    ownerEnemyId: e.id,
+    ownerKind: 'calico_bomber',
+    x: mx,
+    y: my,
+    currentRadius: CALICO_SNARE.startRadius,
+    maxRadius: e.isElite ? CALICO_SNARE.maxRadiusElite : CALICO_SNARE.maxRadius,
+    expandSpeed: CALICO_SNARE.expandSpeed,
+    ringThickness: CALICO_SNARE.ringThickness,
+    gapAngle: toPlayer + e.orbitDir * CALICO_SNARE.gapOffset,
+    gapHalfAngle: e.isElite ? CALICO_SNARE.gapHalfAngleElite : CALICO_SNARE.gapHalfAngle,
+    age: 0,
+    telegraphSec: CALICO_SNARE.telegraphSec,
+    damage: atk.damage,
+    accuracy: atk.accuracy,
+    isBoss: Boolean(e.isMiniboss),
+  });
+  spawnBlastRing(world, mx, my, 26, '#F5B041', false);
+}
 export const calicoBomberHandler: EnemyArchetypeHandler = {
   kind: 'calico_bomber',
   isBoss: false,
@@ -377,30 +432,25 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.calico_bomber,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 105 + Math.random() * 105),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 105 + Math.random() * 105),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     e.vy = Math.abs(dy) > 4 ? Math.max(-75, Math.min(85, dy * 2.0)) : 0;
     const cruiseSpeed = e.isMiniboss ? 92 : 68;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
-      if (e.x < 110) e.orbitDir = 1;
-      if (e.x > WORLD_W - 110) e.orbitDir = -1;
-    } else if (isFlanker) {
-      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+      if (e.x < ctx.world.arenaBounds.minX + 110) e.orbitDir = 1;
+      if (e.x > ctx.world.arenaBounds.maxX - 110) e.orbitDir = -1;
     } else {
-      e.vx *= 0.92;
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60);
     e.y += e.vy * dt;
-    e.angle = Math.PI / 2;
+    e.angle = angleToPlayer;
 
-    if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
@@ -413,27 +463,27 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         const base = computeLeadAngle(e, ctx.world, spd, e.isMiniboss ? 0.72 : 0.84);
         const atk = getScaledEnemyAttack('calico_bomb', e.level, e.isElite || Boolean(e.isMiniboss));
         const isVoid = Boolean(e.isTier2);
-        const flakSplit = {
-          style: (isVoid ? 'void_shard' : 'crimson_orb') as EnemyBulletStyle,
-          count: e.isMiniboss ? 6 : 4,
-          speed: isVoid ? 196 : 188,
-        };
+        const yarnStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'amber_yarn';
+
+        // Yarn-Snare Ring (replaces the old splitting flak canister, see Brief 03 / BACKLOG §9):
+        // the bomber drops a yarn mine just short of Barnaby. It arms visibly, then releases ONE
+        // expanding ring with a walkable notch offset from his straight line. One read: step into
+        // the gap (or out-range it). Introduces the Eternal Light halo-mine family gently in Act 1.
+        dropCalicoYarnSnare(e, ctx.world, atk);
+
         if (e.isMiniboss) {
-          // Ironclad Calico Heavy: 7-yarn predictive fan + splitting center flak + 8-way radial ring
+          // Ironclad Calico Heavy: 7-yarn predictive fan + offset 8-way radial ring (plus the snare above)
           e.spiralAngle += 1;
           for (let k = -3; k <= 3; k += 1) {
-            const isCenter = k === 0;
             spawnEnemyBullet(
               ctx.world,
-              e.x + k * 8,
-              e.y + 18,
+              e.x + Math.cos(base) * 18 + k * 6,
+              e.y + Math.sin(base) * 18,
               base + k * 0.14,
-              isCenter ? spd * 1.06 : spd,
+              spd,
               ENEMY_BULLET_RADII.amber_yarn,
               'amber_yarn',
-              atk,
-              isCenter ? 1.05 : 6.5,
-              isCenter ? flakSplit : undefined
+              atk
             );
           }
           const ringOffset = Math.floor(e.spiralAngle) % 2 === 0 ? 0.2 : 0.59;
@@ -442,7 +492,7 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
             spawnEnemyBullet(
               ctx.world,
               e.x,
-              e.y + 10,
+              e.y,
               a,
               spd * 0.74,
               ENEMY_BULLET_RADII.amber_yarn,
@@ -450,52 +500,18 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
               atk
             );
           }
-        } else if (e.isElite) {
-          for (const off of [-0.24, -0.11, 0, 0.11, 0.24]) {
-            const isFlak = off === 0 || Math.abs(off) === 0.24;
-            const style: EnemyBulletStyle = isVoid
-              ? isFlak
-                ? 'void_orb'
-                : 'void_shard'
-              : 'amber_yarn';
-            spawnEnemyBullet(
-              ctx.world,
-              e.x,
-              e.y + 14,
-              base + off,
-              spd + (off === 0 ? 18 : 0),
-              ENEMY_BULLET_RADII[style],
-              style,
-              atk,
-              isFlak ? 1.12 : 6.5,
-              isFlak ? flakSplit : undefined
-            );
-          }
         } else {
-          // Predictive Flak-Carpet Bombardier: central airburst flak canister + staggered lead carpet
-          const centerStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'amber_yarn';
-          const wingStyle: EnemyBulletStyle = isVoid ? 'void_shard' : 'amber_yarn';
-          spawnEnemyBullet(
-            ctx.world,
-            e.x,
-            e.y + 14,
-            base,
-            spd * 1.06,
-            ENEMY_BULLET_RADII[centerStyle],
-            centerStyle,
-            atk,
-            1.08,
-            flakSplit
-          );
-          for (const side of [-1, 1]) {
+          // Lead shot on Barnaby's predicted line plus a bracketing pair (same count as the old flak carpet)
+          const offs = e.isElite ? [-0.24, -0.12, 0, 0.12, 0.24] : [-0.12, 0, 0.12];
+          for (const off of offs) {
             spawnEnemyBullet(
               ctx.world,
-              e.x + side * 14,
-              e.y + 12,
-              base + side * 0.12,
-              spd * (side === 1 ? 1.02 : 0.9),
-              ENEMY_BULLET_RADII[wingStyle],
-              wingStyle,
+              e.x + Math.cos(base) * 16 + Math.sign(off) * 10,
+              e.y + Math.sin(base) * 16,
+              base + off,
+              spd * (off > 0 ? 1.02 : off < 0 ? 0.9 : 1.06),
+              ENEMY_BULLET_RADII[yarnStyle],
+              yarnStyle,
               atk
             );
           }
@@ -592,10 +608,10 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.siamese_sniper,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 78 + Math.random() * 75),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 78 + Math.random() * 75),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     if (e.telegraphTimer > 0) {
       e.vx *= 0.85;
       e.vy *= 0.85;
@@ -606,16 +622,11 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
       e.vx = Math.max(-spdCap, Math.min(spdCap, dx * 2.2));
       e.vy = Math.max(-spdCap, Math.min(spdCap, dy * 2.2));
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(56, Math.min(WORLD_W - 56, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.42, e.y + e.vy * dt);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
     e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
       e.fireCooldown -= dt;
       const aimLockSec = e.isMiniboss ? 0.62 : e.isTier2 ? 0.46 : 0.52;
       const spd = Math.min(360, 336 + e.level * 1.1);
@@ -699,7 +710,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
             atk
           );
         }
-        e.targetX = 140 + Math.random() * (WORLD_W - 280);
+        retargetStandoff(e, ctx.world, 115);
       }
     }
     return 'keep';
@@ -930,7 +941,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.bossStreamAngle = curSweep;
         const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
         const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
-        const gapAngle = Math.PI * 0.5 + Math.sin(curSweep) * 0.52;
+        const gapAngle = (e.bossAimAxis ?? Math.PI * 0.5) + Math.sin(curSweep) * 0.52;
         const laneHalfGap = isFlagship ? 0.22 : 0.25;
         // Twin lateral triple-barrel turrets fire continuous sweeping curtains bracketing a moving safe lane
         for (const side of [-1, 1]) {
@@ -969,8 +980,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       // Track Barnaby briskly for the first 34% of charge, then LOCK lane for honest reaction window!
       if (progress < 0.34) {
         const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        const clampedAim = Math.max(0.32, Math.min(Math.PI - 0.32, rawAim));
-        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.2 * dt);
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, rawAim, 3.2 * dt);
       }
 
       // Phase 2/3 mid-charge flanking wing curtain so Barnaby weaves while clearing the Yarn-Ball lane
@@ -1026,7 +1036,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
           // D-45 Eclipse Flagship signature: Twin Converging Eclipse Yarn-Balls bracketing a crisp weave corridor!
           const twinR = Math.round(ballRadius * 0.72);
           for (const side of [-1, 1]) {
-            const twinA = Math.max(0.28, Math.min(Math.PI - 0.28, launchAngle + side * 0.29));
+            const twinA = launchAngle + side * 0.29;
             spawnEnemyBullet(
               world,
               prowX + side * 38 + Math.cos(twinA) * 20,
@@ -1126,7 +1136,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
         e.bossSpecialRadius = resolvedRadius;
-        e.telegraphAngle = Math.max(0.32, Math.min(Math.PI - 0.32, aimedAngle));
+        e.telegraphAngle = aimedAngle;
         soundEngine.playGiantCannonCharge();
 
         spawnFloatingText(
@@ -1215,7 +1225,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
               const gunX = e.x + side * 66;
               const gunY = e.y + 20;
               for (let k = 0; k < 4; k += 1) {
-                const a = Math.PI / 2 + side * (0.14 + k * 0.15);
+                const a = (e.bossAimAxis ?? Math.PI * 0.5) + side * (0.14 + k * 0.15);
                 spawnEnemyBullet(
                   world,
                   gunX,

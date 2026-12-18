@@ -1,11 +1,12 @@
 # Winghound Development Backlog
 
-> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.16.0` baseline) for the prioritized milestone sequence:
+> **Active Multi-Session Plan**: See `ROADMAP.md` (`v1.17.0` baseline) for the prioritized milestone sequence:
 > - **Session 8 *(Shipped · v1.11.1)***: Combat Polish, Per-Weapon Loadout Memory, Salvage Locking & Bounty UX/Crosswind Rework
 > - **Session 9 *(Shipped · v1.12.0)***: Balance Harness & 60Hz Stress Suite Upgrade, Itemization/Scaling Rework & AoE Trigger Interactions
 > - **Session 10 *(Shipped · v1.13.0)***: Dedicated Crafting Workbench, Craft Orb Rebalance & Defense/Armor Cube Crafting
 > - **Session 11 *(Shipped · v1.14.0)***: Direct Boss Sandbox Runner, Nyx Mechanical/Visual Overhaul & Deep Endless Dark Swarms
 > - **Session 12A *(Shipped · v1.15.0)***: *The Final Maw*, 4-Track Abyssal Refit Ledger (`3×4`/`4×4` Bulkhead, Drop-Winch), Leviathan-Cat Charybdis & 4 Specialized Weapon Chassis (strict max-1 Socket Punch)
+> - **Session 12C *(Shipped · v1.17.0)***: 360° Sky Arena, tighter hitbox + skim feedback, Calico/Tortie non-splitting attacks, calm combat backdrops & Hangar readability pass
 > - **Session 12B *(Shipped · v1.16.0)***: *The Eternal Light* Twin Endgame (`L-1..L-10` × Solar Crowns `I–V`, Area Lv 91–140), Celestial Squadron & Arch-Seraph Solarius, 1-Slot Keystone Relics (`13` Keystones + Solar Seals Rank 1–5 Awakening & Imprints), & Unified Player Guidance + Low Wave-Clear Callouts
 
 Tracked design, content, visual, and mechanical improvements deferred for future passes or scheduled into upcoming milestones.
@@ -165,21 +166,32 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
-## 9. Enemy Roster Mechanic Differentiation Workshop *(Queued — Audit Revised Dec 2026)*
+## 9. Enemy Roster Mechanic Differentiation Workshop *(Priority · In Progress — Iteration 1 Shipped Dec 2026)*
 
-- **Problem Statement**: Prior `mob-audit` Jaccard similarity combined movement, bullet speed, and attack tags into a single flat set, which hid heavy reuse of the **"projectile splits into `N` fragments" (`split_orb`)** mechanic across **4 T1 normal mobs** (`calico_bomber`, `spider_fang`, `magma_tortie`, `void_maine_coon`) plus **T2/Miniboss escalations** (`spider_weaver` T2, `boss_arachne` T2, `eldritch_mawcat` Miniboss). Spawning 5 fragments instead of 3 (or 6 instead of 4) is **NOT** a distinct mechanic and creates visual/dodge monotony across Acts.
-- **Revised Audit Visibility**: `scripts/mobAudit.ts` and `ENEMY_ROSTER_AUDIT.md` now enforce the **Split-Bullet Family Rule** so attack-only overlap is surfaced transparently without premature mob rewrites.
-- **Workshop — Candidate Non-Splitting Mob Mechanics (To Replace Redundant Splitters)**:
-  1. **Delayed Tripwire / Laser Lattice**: Mob fires two anchor pylons that link with a telegraphed beam after `0.7s`, carving the arena cleanly rather than adding loose bullet clutter.
-  2. **Ricochet Wall-Saws**: Heavy discs/blades fired at shallow angles that visibly bounce once off left/right screen edges with a crisp wall-glint telegraph.
-  3. **Velocity-Ramping Boomerangs / Arcing Sickles**: Projectiles that brake mid-lane, glint, and whip back on a shallow curve (rewarding vertical depth awareness rather than radial bursts).
-  4. **Tethered Dual-Mob Conduit**: Two elites or squadmates briefly spark a volatile lane between them when flying in formation, rewarding focus-firing one to snap the beam.
-  5. **Expanding Pulse-Ring Mines**: Floating mines that pulse a single crisp hollow ring (walk-throughable only via the ring's notched gap) instead of dumping 6 stray bullets.
-  6. **Orbiting Shield-Bearer / Turret Escort**: Heavy unit carrying rotating brass shield plates that block frontal shots from one quadrant, forcing flanking angles or piercing/AoE ordnance.
-- **Differentiation Levers Even Within Shared Attack Families**:
-  - **Trigger Condition**: Proximity detonation vs. timed distance vs. wall-impact vs. player-axis crossing (e.g., splitting *only* when crossing the player's horizontal band).
-  - **Fragment Geometry & Speed Profile**: Straight perpendicular scissors (`+`/`×` lanes), slow drifting curtains, or accelerating darts after a `0.4s` pause — never just `N` uniform radial orbs.
-  - **Arena Interaction**: Leaving a brief elemental hazard, push/pull impulse, or telegraphed safe corridor rather than raw bullet count inflation.
+> **Priority**: this track ranks above other queued content. In the 360° arena, clutter from every direction becomes unreadable fast, while attacks that use **geometry** (walls, lanes, notches, facing) stay readable. Expect several iterations: **one mob per PR**, playtest, adjust.
+
+- **Problem Statement**: `split_orb` ("projectile splits into `N` fragments") was reused across **4 T1 normal mobs** (`calico_bomber`, `spider_fang`, `magma_tortie`, `void_maine_coon`) plus **T2/Miniboss escalations** (`spider_weaver` T2, `boss_arachne` T2, `eldritch_mawcat` Miniboss). Spawning 5 fragments instead of 3 is **not** a distinct mechanic. `scripts/mobAudit.ts` and `ENEMY_ROSTER_AUDIT.md` enforce the **Split-Bullet Family Rule**.
+- **Iteration 1 (Shipped)**: T1 split users `3 → 1` in `mob-audit` (all hard gates green).
+  - `calico_bomber` → **Yarn-Snare Ring**: drops a mine just short of Barnaby (led by `0.8s` of his velocity) that arms for `0.85s`, then releases one expanding ring with a `~71°` walkable notch offset `~35°` from his straight line. Reuses `HaloMineHazard` (already in `HAZARD_REGISTRY`) with gentler Act 1 numbers than the Oracle's.
+  - `magma_tortie` → **Slag Bank-Shot**: a heavy slag saw aimed at Barnaby's mirror image across the nearest usable arena wall (`arenaBounds`, so canyon walls count), ricocheting once; a wall glint marks the bounce point at launch. Elites/Crucible Matron fire two off different walls.
+  - Supporting tweaks so each act keeps a straight-line-strafe punisher in the open arena: tabby pellets lead Barnaby's velocity (`0.5`), skitter lunge lead `0.28 → 0.75`.
+- **Remaining Follow-Ups (pattern assigned)**:
+  1. `void_maine_coon` → **Delayed Tripwire / Lattice**: two void pylons that link with a telegraphed beam after `~0.7s`, carving the arena (reuse `BossBeamHazard`-style segments + `segmentHitsPlayerHitbox`).
+  2. `spider_fang` → fold into its **rappel redesign**: rappel from the *nearest edge* toward Barnaby along the edge normal (currently still a top-ceiling ambusher, the last vertical-concept regular), and swap its crystal-bola split for **braking boomerang sickles** (curve back toward the launch point).
+  3. T2 / Miniboss escalations (`spider_weaver` T2, `boss_arachne` T2, `eldritch_mawcat` Miniboss) reuse the new families with harder parameters (tempo, telegraph length, combinations) instead of "more fragments".
+  4. Further candidates still open: **Orbiting shield-bearer escort** (flankable in the arena), **Tethered conduit pair** (focus-fire decision).
+- **Design Rules for Every New Pattern**: one-sentence dodge read; extra windup or edge cue for anything that starts off-screen or behind Barnaby; vary the trigger condition, geometry and speed profile within a family; no bullet-count inflation for difficulty; pooled objects only. Put behaviour in the archetype handler (no new `kind === '...'` checks in `engine.ts`/`ordnanceCombat.ts`); register persistent objects in `HAZARD_REGISTRY`; run `npm run mob-audit` before and after.
+
+---
+
+## 9b. 360° Arena Follow-Ups *(Queued — Arena Conversion Shipped Dec 2026)*
+
+The combat arena is now a full 360° arena (see `DESIGN_BIBLE.md` §1.5 / §3.3 and `engine/spawnDirector.ts`). Remaining work:
+- **Roaming bosses (Phase 2b)**: Bosses are still top-anchored set pieces (aim clamps removed, curtains centred on a tracked bearing, close-quarters ring vs parking above). Convert boss by boss to an anchor that roams/orbits the arena (new anchor every N seconds or per phase; rotate curtains/gap lanes to the bearing). Nyx and Charybdis first, since their hazards are already mostly 360°. Keep the boss audits' arena-presence and safe-spot checks green.
+- **Remaining vertical concepts (Phase 3)**: `spider_fang` rappel (see §9), `void_locust` ribbons cross only left↔right (give them random axes), Arachne's web-tripwire drops still fall straight down, canyon-corridor wall bulkheads still scroll vertically.
+- **`WORLD_W/H` clamps on predicted positions**: several mobs still clamp hazard placement (rune seals, fissures, blink targets) to `WORLD_W/H` instead of `arenaBounds`; harmless in the standard arena, can place hazards inside canyon walls.
+- **Telemetry**: compare `stageHitsTaken` and damage-taken telemetry before/after the arena + hitbox change from human playtests; the 60Hz parity bot and wave audit are green but don't model 360° pressure well.
+- **Parked**: "Clean flying" loot bonus (slightly better rolls for no-hit waves). Only worth doing if it can be stated in one plain sentence on the stage-end screen and doesn't fight the hit-soak balance.
 
 ---
 
@@ -195,6 +207,17 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - Wired all 4 bespoke painted Maw Specialized Chassis plates (`maw_chassis_{pocket_howitzer,thermal_igniter,blast_broadhead,ten_bore}_*`) across the Armory shelf and class-adaptive Ordnance Bench mount (`hangarAssets.ts`, `OrdnanceChainBench.tsx`).
   - Shipped 3 reactive Barnaby mechanic portraits (`default`, `spark-goggles` on Forge strikes, `proud grin` on equips/synergies/awakening) in `BarnabyMechanicCorner.tsx` and compositor-only hammer impact/spark burst particles (`ForgeSparkBurst.tsx`) on both the Brass Anvil and Keystone Relic Forge.
   - Unified Title Screen & Flight Paused buttons with `.wh-btn-brass`/`.wh-btn-steel`/`.wh-btn-crimson` and layered a vintage painted Cockpit Clipboard backdrop (`ui_cockpit_clipboard_backdrop_1796911248774.jpg`) under high-contrast scrims in `SettingsModal.tsx` and `EndModal.tsx`.
+
+---
+
+## 10b. New-Player Readability Follow-Ups *(Queued — First Pass Shipped Dec 2026 · v1.17.0)*
+
+Shipped: calm blurred/desaturated combat backdrops, Barnaby under-glow, HUD fade over danger, chatter held behind briefings, Hangar chain readout, `<Term>` glossary, de-duplicated multipliers, progressive disclosure, "Explain my build". Still open:
+- **Dedicated combat backgrounds**: the blur hides painted planes/towers, but large silhouettes still read faintly; commission calm combat plates with no aircraft or tower shapes per biome.
+- **Briefings during calm windows**: in-combat flight briefings still show during fights (now fading over danger). Consider showing steps only between waves or briefly slowing time when a new step appears.
+- **Glossary coverage outside the Hangar**: wire `<Term>` into crates, Bazaar, Forge and the HUD ordnance strip (`RVT`, `KIL→`, `ARC T1` abbreviations).
+- **One-time spotlights** (`SpotlightTutorialOverlay.tsx`, `tutorialTriggers.ts`) when a hidden tab/category first appears.
+- Before/after screenshots for future UI PRs (Playwright flow: Start Campaign → Start 1-1 → Launch; Settings → Dev & Sandbox → Jump Act 3 for a mid-game kit; use `button:visible` on phones).
 
 ---
 
@@ -259,41 +282,31 @@ Candidate structural categories beyond the current 4 kinds (`Projectile`, `Modif
 
 ---
 
-## 12. Engineering & Maintainability Tech Debt *(Audited — Dec 2026)*
+## 12. Engineering & Maintainability Tech Debt *(Re-Audited — Dec 2026)*
 
-> **Completed in Initial Refactor Pass**: CI typecheck/test/audit gates & lockfile standardization (`.github/workflows/deploy.yml`, `package.json`), unused/debug asset pruning (`public/assets/aistudio/`, 27 unreferenced images), Vitest unit-test suite (`src/game/__tests__/`), unified `HAZARD_REGISTRY` (`src/game/engine/hazardRegistry.ts`), versioned save migration pipeline (`src/game/persistence/`), `SettingsContext` (`src/contexts/SettingsContext.tsx`), unified bullet defaults + fuse-behavior registry + deduplicated trigger helpers (`engineState.ts`, `ordnanceCombat.ts`), pure `bountyRewards.ts` resolver, and `CampaignSaveState` `useReducer` consolidation in `useSortieLoadout.ts`.
+> **Completed in Initial Refactor Pass**: CI typecheck/test/audit gates & lockfile standardization (`.github/workflows/deploy.yml`, `package.json`), unused/debug asset pruning, Vitest unit-test suite (`src/game/__tests__/`), unified `HAZARD_REGISTRY` (`src/game/engine/hazardRegistry.ts`), versioned save migration pipeline (`src/game/persistence/`), `SettingsContext`, unified bullet defaults + fuse-behavior registry, pure `bountyRewards.ts` resolver, and `CampaignSaveState` `useReducer` consolidation in `useSortieLoadout.ts`.
+>
+> **Completed Dec 2026 (arena pass)**: **R6a** `oxlint` wired into `npm run lint` (TS + react + react-hooks; `typescript-eslint` cannot load TypeScript 7, which has no JS API), rules-of-hooks enforced as an error. **R2** deferred enemy removal (`pendingRemoval` + `compactEnemies` at end of tick; the 15 defensive `enemies.slice()` copies are gone). **R1 (first slice)** pure `enemies/enemyMeta.ts` (`BOSS_KINDS`, `isBossKind`, `BOSS_DISPLAY_NAMES`) replacing four hand-copied boss OR-lists and the display-name chain; registry test keeps it in sync with `handler.isBoss`. New pure `engine/spawnDirector.ts` with unit tests.
 
-Remaining structural, UI, and tooling tech-debt items tracked for future passes:
+Numbers verified Dec 2026 (supersede older figures): `ordnanceCombat.ts` ~5.4k LOC, `engine.ts` ~4.2k, `engineState.ts` ~3.2k, `scripts/balance.ts` ~5.6k, `scripts/playtest.ts` ~3.9k. Largest functions: `renderPlayerBullets` ~1,324 lines, `emitCastNode` ~947, `updatePlayerBullets` ~837, `setupWave` ~615, `handleEnemyDeath` ~411, `emitHudSnapshot` ~227, `runInvariantAssertions` ~3,780. ~743 `Math.random()` calls in `src/game`. `PlayerBullet` has ~147 flat fields. `HangarModal` takes 77 props, `CampaignMap` 76.
+
+Remaining, in suggested PR order (each must keep lint/test/build and the trigger/mob/boss audits green; **no gameplay changes inside refactor PRs**):
 
 ### Engine & Simulation Extendability
-- **Move per-boss & enemy special cases into `ENEMY_ARCHETYPES`** *(High Value / Medium Effort)*:
-  - Currently ~125 `.kind === '...'` checks are scattered across `engine.ts`, `ordnanceCombat.ts`, `hazardsSystem.ts`, `entitiesRenderer.ts`, and `lootSystem.ts` (e.g., `resolveBossDisplayName` 8-branch chain, inline boss damage multipliers for `boss_maw_leviathan` / `boss_nyx_void`), causing a new boss to touch 13–14 files.
-  - Extend `EnemyArchetypeHandler` (`src/game/enemyRegistry.ts`) with optional `displayName`, `damageTakenMult`, `onWaveSetup`, `spriteKey`, and `lootTable` hooks.
-- **Complete `PlayerBullet` discriminated payload & full `BulletBehavior` lifecycle** *(High Value / High Effort)*:
-  - Follow up on the fuse-behavior registry by moving weapon-specific flat fields on `PlayerBullet` (127 fields) into a typed per-behavior `payload` and extending the registry to cover `onTick`, `onHit`, `onExpire`, and `render` (splitting the 489-line `renderPlayerBullets`).
-- **Seedable RNG (`world.rng`) & named combat constants** *(Medium Value / Low-Medium Effort)*:
-  - Replace ~150 scattered `Math.random()` calls across `ordnanceCombat.ts`, `engine.ts`, `hazardsSystem.ts`, and `lootSystem.ts` with an injectable `world.rng` (e.g., `mulberry32`) for deterministic regression tests and reproducible playtest runs. Pull inline combat tuning numbers and hex color literals into per-system `TUNING`/`PALETTE` constants.
-- **Decompose `WinghoundEngine` (`engine.ts`) & `createInitialWorldState` (`engineState.ts`)** *(Medium Value / Medium Effort)*:
-  - Extract `waveDirector.ts` (`setupWave`, 354 LOC), `deathRewards.ts` (`handleEnemyDeath`, 272 LOC), and a pure `hudSnapshot.ts` (`emitHudSnapshot`, 166 LOC) so `engine.ts` stays a thin loop/lifecycle shell. Split `createInitialWorldState` (556 LOC) into sub-factories (`createPlayer`, `createBulletPool`, `createHazardState`, `createBountyState`).
+- **R1 (rest) · Enemy metadata into the archetype registry** *(High Value / Low-Medium Effort)*: add `damageTakenMult?(e, world)`, `hpFloor?(e)`, `biome`, `roleTier`, `spriteKey` to `EnemyArchetypeHandler` (or static fields in `enemyMeta.ts` to avoid import cycles). Replace the Maw/Solarius multipliers and Nyx HP floor in `ordnanceCombat.ts`, the biome lists in `unitAnimations.ts`, and `onBossSpecialChatter`'s literal union. ~120 `kind === 'boss_x'` checks remain.
+- **R7 · Move invariants into Vitest** *(High Value / Low-Medium Effort)*: move `runInvariantAssertions` (`scripts/balance.ts`) into `src/game/__tests__/invariants/*.test.ts` grouped by system so they run in CI; keep `npm run balance` for reporting. Extract `scripts/lib/` (arg parsing, `median` ×3, markdown helpers).
+- **R3 · Seedable RNG** *(Medium-High Value / Medium Effort, mechanical)*: `src/game/rng.ts` (mulberry32, move from `scripts/playtest.ts`); `world.rng` for simulation, `Math.random` only for pure visuals. Migrate `lootSystem` → `engine` → `hazardsSystem` → `waveModifiers` → `ordnanceCombat` → `enemies/*`, then ban `Math.random` in `src/game` outside `rendering/` and `unitAnimations.ts` (oxlint `no-restricted-properties`).
+- **R4 · Decompose `engine.ts`** *(Medium-High Value / Medium Effort, one PR per step)*: `engine/hudSnapshot.ts` (pure `buildHudSnapshot`), `engine/deathRewards.ts`, `engine/waveDirector.ts` (`setupWave` split; the spawn director's edge picker already lives in `engine/spawnDirector.ts`), `engine/enemyUpdate.ts` + `engine/playerUpdate.ts`. Split `createInitialWorldState` into sub-factories.
+- **R5 · `PlayerBullet` payloads & behaviour lifecycle** *(High Value / High Effort / High Risk — last, behind tests)*: group flat fields into per-system objects reset in `createDefaultPlayerBullet`; grow `BULLET_FUSE_HANDLERS` into `BULLET_BEHAVIORS[kind] = { onEmit, onTick, onHit, onExpire, render }`; split `renderPlayerBullets` / `emitCastNode` / `updatePlayerBullets` per behaviour. Gate with `trigger-audit` + `playtest:parity` (exact diffs once R3 lands).
+- **Longer term · One engine, not two**: drive `scripts/playtest.ts` with a headless `WinghoundEngine` instead of its hand-written `simulateStage` copy (needs R3 + R4).
 
 ### React UI & Hooks Cleanup
-- **Slice `useSortieLoadout.ts` actions & split `useWinghoundEngine.ts` effects** *(Medium Value / Medium Effort)*:
-  - Build on the unified `CampaignSaveState` reducer by extracting domain action modules (`inventory`, `forge`, `bounties`, `endgame`, `devCheats`). Split `useWinghoundEngine.ts` keyboard and music effects into small focused hooks (`useGameHotkeys`, `useAdaptiveMusic`) and fix the suppressed `exhaustive-deps` on the engine-mount effect.
-- **Decompose oversized UI components** *(Medium Value / Medium Effort)*:
-  - `DescentMapCanvas.tsx` (2,108 LOC): extract shared `ActChart`, `EndlessDarkStratum`, `StageWaypoint`, `StageStartButton`, and `MapTooltip` components to eliminate duplication between Acts 1–4 and Endless Dark.
-  - `ForgeWorkbench.tsx` (1,733 LOC): split into `OrbPicker`, `TargetPicker`, and `ForgePreview`.
-  - Extract a shared `<ModalShell>` + `useEscapeKey` hook (currently duplicated across 6 modals with inconsistent `z-30`/`z-40` layers).
-  - Extract a declarative `useTutorials` registry hook to pull the 6 tutorial effects out of `App.tsx`, add a `DevToolsContext` for remaining dev/telemetry props on `CampaignMap`/`SettingsModal`, replace the 4 near-identical `handleDevFight*` callbacks with a shared `launchSandboxBoss` helper, and move `getLoadoutTelemetryMeta` into `src/game/telemetry.ts`.
+- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; split `ForgeWorkbench.tsx` and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
+- **R8 · Split hooks** *(Medium Value / Medium Effort)*: pure `(state, args) => state` domain modules for `useSortieLoadout` (`src/hooks/loadout/`); extract `buildEngineCallbacks`, `useGameHotkeys`, `useAdaptiveMusic` from `useWinghoundEngine` and remove the exhaustive-deps suppression with refs. `oxlint` currently reports ~70 exhaustive-deps, ~35 refs-during-render and ~15 set-state-in-effect warnings to burn down.
 
 ### Tooling, Assets & Repo Hygiene
-- **Tighten TypeScript & wire ESLint** *(Medium Value / Medium Effort)*:
-  - Enable `strict: true` in `tsconfig.json` (splitting browser app vs `scripts/` configs) and configure ESLint with `typescript-eslint` + `eslint-plugin-react-hooks`, wiring it into `npm run lint` and CI.
-- **Replace Vite copy-all asset plugin & timestamped filenames** *(Medium Value / Medium Effort)*:
-  - Migrate `'./src/assets/images/...'` string paths (e.g., `sprites.ts`, `hangarAssets.ts`) to standard Vite static asset imports (or stable filenames in `public/`) so assets are content-hashed, tree-shaken, and free of AI Studio timestamp suffixes.
-- **Organize docs, audit scripts & Firestore rules test** *(Low-Medium Value / Low-Medium Effort)*:
-  - Move root markdown docs (`DESIGN_BIBLE.md`, `BALANCE_REPORT.md`, `ENEMY_ROSTER_AUDIT.md`, `ROADMAP.md`, `ENDGAME_WORKSHOP.md`, `security_spec.md`) under `docs/` alongside `docs/decisions/` and add a concise root `README.md`.
-  - Factor shared CLI/reporting helpers out of `scripts/balance.ts` (5,601 LOC) and `scripts/playtest.ts` (3,927 LOC) into `scripts/lib/`.
-  - Wire `firestore.rules.test.ts` to run against the Firebase Emulator Suite via an npm script.
+- **R6b · Strict mode ramp** *(Medium Value / Ongoing)*: `noImplicitAny` then `strictNullChecks`, per folder (start with `src/game/persistence`, `chainCompiler`, `defenseCompiler`); split `tsconfig` into app vs scripts.
+- **R10 · Lower priority**: renderer palette constants; Vite static asset imports instead of the `copy-unbundled-src-assets` plugin; move root docs into `docs/` + a root `README.md`; Firestore emulator npm script; move dev kit builders out of `campaign.ts` into `campaign/devKits.ts`.
 
 ---
 

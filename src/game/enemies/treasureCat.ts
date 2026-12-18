@@ -34,7 +34,9 @@ export const treasureCatHandler: EnemyArchetypeHandler = {
   initSpawn({ world }) {
     const treasureDir: 1 | -1 = world.treasureTracker?.dir ?? (Math.random() < 0.5 ? 1 : -1);
     const x = treasureDir > 0 ? -46 : WORLD_W + 46;
-    const treasureBaseY = 152 + Math.random() * 76;
+    // 360° arena: cross at any altitude (keeps clear of the top HUD band and bottom ordnance strip)
+    const ab = world.arenaBounds;
+    const treasureBaseY = ab.minY + 140 + Math.random() * Math.max(40, ab.maxY - ab.minY - 260);
     return {
       x,
       y: treasureBaseY,

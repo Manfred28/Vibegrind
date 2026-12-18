@@ -50,6 +50,8 @@ interface HudOverlayProps {
   onDismissBulletVisibilityTip?: () => void;
   isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
+  /** Called when an in-combat briefing banner appears/disappears so radio chatter can wait behind it. */
+  onBriefingVisibleChange?: (visible: boolean) => void;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
@@ -84,6 +86,7 @@ export function HudOverlay({
   onDismissBulletVisibilityTip,
   isPlaying = true,
   activeChatter,
+  onBriefingVisibleChange,
   onDismissChatter,
   onSandboxJumpPhase,
   onSandboxRestart,
@@ -169,6 +172,16 @@ export function HudOverlay({
       ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
       : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
 
+  const anyBriefingBanner =
+    showTutorialBanner ||
+    showDefenseTutorialBanner ||
+    showArmorTutorialBanner ||
+    showBulletVisibilityBanner;
+  useEffect(() => {
+    onBriefingVisibleChange?.(anyBriefingBanner);
+  }, [anyBriefingBanner, onBriefingVisibleChange]);
+  useEffect(() => () => onBriefingVisibleChange?.(false), [onBriefingVisibleChange]);
+
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
   );
@@ -213,7 +226,11 @@ export function HudOverlay({
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left Cluster: Ultra-compact translucent edge-hugging status bar */}
-          <div className="bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px]">
+          <div
+            className={`bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px] transition-opacity duration-200 ${
+              hud.hudDangerTopLeft ? 'opacity-35' : 'opacity-100'
+            }`}
+          >
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
             <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-mono-tabular leading-none mb-1">
               <span className="text-[#F4EFE6] font-semibold truncate">
@@ -386,7 +403,11 @@ export function HudOverlay({
           </div>
 
           {/* Desktop Top-Center: Boss/Miniboss Bar OR Bounty Strip OR Wave Modifier */}
-          <div className="hidden sm:flex flex-1 flex-col items-center max-w-[490px] min-w-0">
+          <div
+            className={`hidden sm:flex flex-1 flex-col items-center max-w-[490px] min-w-0 transition-opacity duration-200 ${
+              hud.hudDangerTopCenter ? 'opacity-40' : 'opacity-100'
+            }`}
+          >
             <HudEncounterStrip {...encounterStripProps} />
           </div>
 
@@ -498,8 +519,12 @@ export function HudOverlay({
 
       {/* BOTTOM BAR: Mobile stacks Toasts/RadioChatter above Ordnance; Desktop keeps side-by-side */}
       <div className="relative flex flex-col gap-1.5 md:flex-row md:items-end md:justify-between md:gap-2">
-        {/* Desktop-only Bottom-Left Weapon Chain Strip */}
-        <div className="hidden md:block min-w-0">
+        {/* Desktop-only Bottom-Left Weapon Chain Strip (fades while danger is underneath it) */}
+        <div
+          className={`hidden md:block min-w-0 transition-opacity duration-200 ${
+            hud.hudDangerBottomLeft ? 'opacity-35' : 'opacity-100'
+          }`}
+        >
           <HudOrdnanceStrip
             hud={hud}
             weapon={weapon}

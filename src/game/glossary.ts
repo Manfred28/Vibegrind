@@ -1,0 +1,86 @@
+/**
+ * Player-facing Hangar glossary.
+ *
+ * Short, plain-language definitions for the jargon that appears on the Hangar
+ * bench, weapon shelf, and supply crates. Rendered through the shared
+ * `<Term id="...">` component (src/components/Term.tsx) as an accessible
+ * hover / focus / tap popover. Keep every entry to one or two short sentences
+ * and avoid exposing raw tuning numbers (DESIGN_BIBLE §3.4 dev/player split).
+ */
+
+export type GlossaryTermId =
+  | 'ilvl'
+  | 'payload'
+  | 'trigger_depth'
+  | 'rarity'
+  | 'build_rating'
+  | 'cast_order'
+  | 'socket_key'
+  | 'riveted'
+  | 'projectile'
+  | 'modifier'
+  | 'multicast'
+  | 'trigger';
+
+export interface GlossaryEntry {
+  /** Short heading shown in bold at the top of the popover. */
+  title: string;
+  /** One or two plain sentences. */
+  body: string;
+}
+
+export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
+  ilvl: {
+    title: 'iLvl · Item Level',
+    body: 'How strong a piece of gear is. Deeper stages drop higher iLvl gear; "Lv" on a socket is the same number.',
+  },
+  payload: {
+    title: 'Payload',
+    body: 'The projectile a Trigger launches. "2.00× Payload" means that launched shot hits twice as hard as normal.',
+  },
+  trigger_depth: {
+    title: 'Trigger 1 / 2 / 3',
+    body: "This slot is part of what a Trigger launches, not the gun's direct fire. Trigger 2 means it is launched by a shot that was itself triggered; chains stop at 3.",
+  },
+  rarity: {
+    title: 'Rarity',
+    body: 'Std (Standard) → Brass → Ace → Warden → Legend. Rarer gear rolls more and stronger bonuses.',
+  },
+  build_rating: {
+    title: 'Build Rating',
+    body: 'Compares your weapon\'s damage against what this Act\'s waves and boss demand. D is underpowered, B is ready, S+ is overkill.',
+  },
+  cast_order: {
+    title: 'Firing Order',
+    body: 'The gun reads sockets from left (the breech) to right. Modifiers boost the next projectile; Triggers launch whatever comes right after them.',
+  },
+  socket_key: {
+    title: 'Reading the Sockets',
+    body: 'The number is the firing order. "Lv" is item level. A "Trigger 1" tag means that shot is launched by a Trigger. Amber "Needs shot" means the slot does nothing yet.',
+  },
+  riveted: {
+    title: 'Riveted',
+    body: 'Permanently bolted into this weapon. It cannot be moved or removed.',
+  },
+  projectile: {
+    title: 'Projectile',
+    body: 'The actual shot your gun fires. Every chain needs at least one.',
+  },
+  modifier: {
+    title: 'Modifier',
+    body: 'Boosts the next projectile to its right (more damage, pierce, speed and so on).',
+  },
+  multicast: {
+    title: 'Multicast',
+    body: 'Makes the next projectile fire several copies at once, usually at a little less damage each.',
+  },
+  trigger: {
+    title: 'Trigger',
+    body: 'When the shot before it hits (or kills, crits, fades...), it launches the projectile placed after it.',
+  },
+};
+
+/** Tokens inside formatted stat strings that should be auto-linked to the glossary. */
+export const GLOSSARY_INLINE_TOKENS: Array<{ token: string; id: GlossaryTermId }> = [
+  { token: 'Payload', id: 'payload' },
+];

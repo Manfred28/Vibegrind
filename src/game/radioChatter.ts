@@ -1,3 +1,4 @@
+import { isBossKind, type BossKind } from './enemies/enemyMeta';
 import type { EnemyKind } from './engineState';
 import type { Rarity } from './types';
 
@@ -252,15 +253,8 @@ export function resolveRadioPortraitMood(
   return 'talking';
 }
 
-export type ActBossKind =
-  | 'boss_zeppelin'
-  | 'boss_arachne'
-  | 'boss_ignis'
-  | 'boss_purrdition'
-  | 'boss_nyx_void'
-  | 'boss_maw_leviathan'
-  | 'boss_solarius_light'
-  | 'boss_vault_king';
+/** Alias kept for existing call sites; the source of truth is `enemies/enemyMeta.ts`. */
+export type ActBossKind = BossKind;
 
 const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
   boss_zeppelin: 'baron_whiskers',
@@ -274,16 +268,7 @@ const BOSS_KIND_TO_SPEAKER: Record<ActBossKind, RadioSpeakerId> = {
 };
 
 export function isActBossKind(kind: EnemyKind): kind is ActBossKind {
-  return (
-    kind === 'boss_zeppelin' ||
-    kind === 'boss_arachne' ||
-    kind === 'boss_ignis' ||
-    kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void' ||
-    kind === 'boss_maw_leviathan' ||
-    kind === 'boss_solarius_light' ||
-    kind === 'boss_vault_king'
-  );
+  return isBossKind(kind);
 }
 
 /** Crisp reading duration scaled by length (~3.8s to ~6.2s per line). */

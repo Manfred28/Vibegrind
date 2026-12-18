@@ -1,3 +1,4 @@
+import { renderSpawnWarnings } from './rendering/spawnWarningsRenderer';
 import type { BiomeActConfig } from './biomes';
 import {
   EngineWorldState,
@@ -164,6 +165,7 @@ export function renderGameWorld(
   renderSkyArena(ctx, world, biome, atlas);
   renderBountyCrosswind(ctx, world);
   activeModifierHandler?.renderUnderLayer?.(world, ctx);
+  renderSpawnWarnings(ctx, world);
   renderWorldHazards(ctx, world, 'ground');
   renderVortexZones(ctx, world);
   renderFireZones(ctx, world);

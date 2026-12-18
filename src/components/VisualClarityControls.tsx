@@ -1,3 +1,4 @@
+import { useSettings } from '../contexts/SettingsContext';
 import { VisualSettings } from '../game/types';
 
 interface VisualClarityControlsProps {
@@ -21,6 +22,7 @@ export function VisualClarityControls({
   highlightOpacitySlider = false,
   onDismissOpacityHighlight,
 }: VisualClarityControlsProps) {
+  const { toggleShowHitboxCore } = useSettings();
   const opacityPct = Math.round(
     Math.max(30, Math.min(100, settings.playerProjectileOpacity * 100))
   );
@@ -138,6 +140,34 @@ export function VisualClarityControls({
               settings.projectileOutlines
                 ? 'translate-x-5 bg-emerald-300'
                 : 'translate-x-1 bg-[#9AA5B8]'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Optional hitbox overlay: shows exactly what can hurt Barnaby (outer wings are safe) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold text-[#F4EFE6]">Show Hitbox</div>
+          <div className="text-[11px] text-[#9AA5B8] leading-snug mt-0.5">
+            Only the small core and wing roots take hits; shots grazing the outer wings spark and miss.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.showHitboxCore}
+          aria-label="Toggle hitbox overlay"
+          onClick={toggleShowHitboxCore}
+          className={`relative inline-flex items-center shrink-0 w-11 h-6 rounded-full border transition-colors cursor-pointer ${
+            settings.showHitboxCore
+              ? 'bg-emerald-500/35 border-emerald-400/80'
+              : 'bg-[#1D2432] border-[#384357]'
+          }`}
+        >
+          <span
+            className={`inline-block w-4 h-4 rounded-full transition-transform ${
+              settings.showHitboxCore ? 'translate-x-5 bg-emerald-300' : 'translate-x-1 bg-[#9AA5B8]'
             }`}
           />
         </button>

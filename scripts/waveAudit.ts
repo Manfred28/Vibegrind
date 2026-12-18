@@ -30,6 +30,7 @@ import {
   EnemyKind,
   EnemyUnit,
   EngineWorldState,
+  PLAYER_BODY_CONTACT_RADIUS,
   PLAYER_HITBOX_RADIUS,
   rebuildEnemySpatialGrid,
   SpawnEdge,
@@ -372,7 +373,7 @@ function simulateNormalWaves(
           const ang = Math.atan2(p.y - e.y, p.x - e.x);
           const canFire = e.y > 18 && e.x > 16 && e.x < WORLD_W - 16;
           world.activeEnemyUpdateKind = e.kind;
-          const res = handler.update(e, behaviorCtx, dt, ang, false, canFire);
+          const res = handler.update(e, behaviorCtx, dt, ang, canFire);
           world.activeEnemyUpdateKind = null;
           if (res === 'remove') {
             world.enemies.splice(eIdx, 1);
@@ -384,7 +385,7 @@ function simulateNormalWaves(
           if (Number.isNaN(e.x) || Number.isNaN(e.y)) sawNaN = true;
           // Body collision
           const dist = Math.hypot(e.x - p.x, e.y - p.y);
-          if (handler.dealsBodyCollisionDamage && dist <= e.radius + PLAYER_HITBOX_RADIUS) {
+          if (handler.dealsBodyCollisionDamage && dist <= e.radius + PLAYER_BODY_CONTACT_RADIUS) {
             recordPlayerHit();
           }
         }

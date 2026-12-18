@@ -5,7 +5,7 @@ skill_version: 1.7.0
 last_revised_game_version: 1.16.0
 revision_staleness_threshold: 3
 last_revised_date: 2026-12-09
-min_valid_telemetry_version: 1.16.0
+min_valid_telemetry_version: 1.17.0
 last_telemetry_audit_version: 1.15.0
 last_telemetry_audit_date: 2026-12-09
 ---
@@ -14,7 +14,7 @@ last_telemetry_audit_date: 2026-12-09
 
 > **Skill Version**: `1.7.0`  
 > **Last Revised at Game Balance Version**: `1.16.0` (`2026-12-09`)  
-> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.16.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
+> **Live Telemetry Floor (`min_valid_telemetry_version`)**: `1.17.0` (synced with `MIN_VALID_TELEMETRY_VERSION` in `src/game/version.ts`)  
 > **Last Audited Live Telemetry**: `1.15.0` (`2026-12-09`)  
 > **Mechanical Decision Log**: `docs/decisions/README.md`  
 > **Self-Audit Staleness Threshold**: `>= 3` minor/major game versions (or any structural gameplay addition)

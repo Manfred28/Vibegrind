@@ -316,7 +316,7 @@ export function useSortieLoadout() {
     initialLoaded.state
   );
 
-  const makeFieldSetter = <K extends keyof NormalizedCampaignState>(key: K) =>
+  const useFieldSetter = <K extends keyof NormalizedCampaignState>(key: K) =>
     useCallback(
       (value: StateUpdater<NormalizedCampaignState[K]>) => {
         dispatchCampaign({
@@ -360,33 +360,33 @@ export function useSortieLoadout() {
     eternalLightProgress,
   } = campaign;
 
-  const setHighestUnlockedAct = makeFieldSetter('highestUnlockedAct');
-  const setClearedStageIds = makeFieldSetter('clearedStageIds');
-  const setSelectedAct = makeFieldSetter('selectedAct');
-  const setSelectedStageId = makeFieldSetter('selectedStageId');
-  const setTotalClears = makeFieldSetter('totalClears');
-  const setTotalKills = makeFieldSetter('totalKills');
-  const setBrassScrip = makeFieldSetter('brassScrip');
-  const setBaronSeenInActs = makeFieldSetter('baronSeenInActs');
-  const setBaronDryStagesInAct = makeFieldSetter('baronDryStagesInAct');
-  const setSeenChatterIds = makeFieldSetter('seenChatterIds');
-  const setActiveBounties = makeFieldSetter('activeBounties');
-  const setCraftOrbs = makeFieldSetter('craftOrbs');
-  const setStagesSinceWarrant = makeFieldSetter('stagesSinceWarrant');
-  const setFirstBountyOrbAwarded = makeFieldSetter('firstBountyOrbAwarded');
-  const setFreeBountyGranted = makeFieldSetter('freeBountyGranted');
-  const setForgeUnlocked = makeFieldSetter('forgeUnlocked');
-  const setWeapons = makeFieldSetter('weapons');
-  const setEquippedWeaponId = makeFieldSetter('equippedWeaponId');
-  const setOpenSlots = makeFieldSetter('openSlots');
-  const setWeaponLoadouts = makeFieldSetter('weaponLoadouts');
-  const setCargo = makeFieldSetter('cargo');
-  const setDefenseGrid = makeFieldSetter('defenseGrid');
-  const setCubeCargo = makeFieldSetter('cubeCargo');
-  const setEquippedRelics = makeFieldSetter('equippedRelics');
-  const setRelicCargo = makeFieldSetter('relicCargo');
-  const setMawProgress = makeFieldSetter('mawProgress');
-  const setEternalLightProgress = makeFieldSetter('eternalLightProgress');
+  const setHighestUnlockedAct = useFieldSetter('highestUnlockedAct');
+  const setClearedStageIds = useFieldSetter('clearedStageIds');
+  const setSelectedAct = useFieldSetter('selectedAct');
+  const setSelectedStageId = useFieldSetter('selectedStageId');
+  const setTotalClears = useFieldSetter('totalClears');
+  const setTotalKills = useFieldSetter('totalKills');
+  const setBrassScrip = useFieldSetter('brassScrip');
+  const setBaronSeenInActs = useFieldSetter('baronSeenInActs');
+  const setBaronDryStagesInAct = useFieldSetter('baronDryStagesInAct');
+  const setSeenChatterIds = useFieldSetter('seenChatterIds');
+  const setActiveBounties = useFieldSetter('activeBounties');
+  const setCraftOrbs = useFieldSetter('craftOrbs');
+  const setStagesSinceWarrant = useFieldSetter('stagesSinceWarrant');
+  const setFirstBountyOrbAwarded = useFieldSetter('firstBountyOrbAwarded');
+  const setFreeBountyGranted = useFieldSetter('freeBountyGranted');
+  const setForgeUnlocked = useFieldSetter('forgeUnlocked');
+  const setWeapons = useFieldSetter('weapons');
+  const setEquippedWeaponId = useFieldSetter('equippedWeaponId');
+  const setOpenSlots = useFieldSetter('openSlots');
+  const setWeaponLoadouts = useFieldSetter('weaponLoadouts');
+  const setCargo = useFieldSetter('cargo');
+  const setDefenseGrid = useFieldSetter('defenseGrid');
+  const setCubeCargo = useFieldSetter('cubeCargo');
+  const setEquippedRelics = useFieldSetter('equippedRelics');
+  const setRelicCargo = useFieldSetter('relicCargo');
+  const setMawProgress = useFieldSetter('mawProgress');
+  const setEternalLightProgress = useFieldSetter('eternalLightProgress');
 
   // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
   const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);

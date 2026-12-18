@@ -509,6 +509,21 @@ export function HangarModal({
           : pinnedSlotIndex;
 
   const defenseCargoCount = cubeCargo.length + relicCargo.length;
+  // Progressive disclosure: the Defense bay appears once the player owns any Power Cube or
+  // Keystone Relic (crated or installed). Derived from inventory, so nothing new is persisted.
+  const isDefenseVisible =
+    activeBay === 'defense' ||
+    defenseCargoCount > 0 ||
+    defenseGrid.cells.some(Boolean) ||
+    equippedRelics.some(Boolean);
+  const slottedModuleKinds = useMemo(() => {
+    const kinds = new Set<ModuleKind>();
+    for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
+      const mod = equippedWeapon.lockedSlots[i] ?? openSlots[i] ?? null;
+      if (mod) kinds.add(mod.kind);
+    }
+    return Array.from(kinds);
+  }, [equippedWeapon, openSlots]);
   const effectiveAct = Math.max(1, Math.ceil(areaLevel / 10));
   const effectiveStageIndex = Math.min(
     4,
@@ -865,6 +880,7 @@ export function HangarModal({
                 />
                 <span>Weapons</span>
               </button>
+              {isDefenseVisible && (
               <button
                 type="button"
                 data-tutorial-target="hangar-defense-tab"
@@ -900,6 +916,7 @@ export function HangarModal({
                   </span>
                 )}
               </button>
+              )}
               {isForgeVisible && (
                 <button
                   type="button"
@@ -1191,6 +1208,7 @@ export function HangarModal({
                   setHoveredModule(mod);
                   setHoveredSlotIndex(null);
                 }}
+                slottedKinds={slottedModuleKinds}
               />
             </>
           )}
