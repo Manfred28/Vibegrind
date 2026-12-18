@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && oxlint src scripts",
     "test": "vitest run",
     "test:watch": "vitest",
     "balance": "tsx scripts/balance.ts",
@@ -21,7 +21,8 @@
     "playtest": "tsx scripts/playtest.ts",
     "playtest:parity": "tsx scripts/playtest.ts --mode=parity",
     "playtest:deep": "tsx scripts/playtest.ts --mode=deep",
-    "bounty-audit": "tsx scripts/playtest.ts --mode=bounty-audit"
+    "bounty-audit": "tsx scripts/playtest.ts --mode=bounty-audit",
+    "lint:types": "tsc --noEmit"
   },
   "dependencies": {
     "firebase": "^13.4.0",
@@ -39,6 +40,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "esbuild": "^0.28.0",
     "eslint": "^10.16.0",
+    "oxlint": "^1.98.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

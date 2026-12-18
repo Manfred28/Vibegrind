@@ -44,6 +44,7 @@ import { updateBossAimAxis, updateBossCloseQuarters } from './enemies/shared';
 import {
   ENTRY_GRACE_SEC,
   HUD_KEEP_OUT_RECTS,
+  HUD_TOP_CENTER_RECT,
   isDangerUnderRect,
   pickArenaSpawnEdge,
   pickSafeEdgeSpawnPoint,
@@ -96,6 +97,8 @@ import {
   CollectedLootPayload,
   computeArenaBounds,
   createInitialWorldState,
+  compactEnemies,
+  countLiveEnemies,
   distToPlayerHitbox,
   PLAYER_BODY_CONTACT_RADIUS,
   ENEMY_BULLET_RADII,
@@ -2087,6 +2090,7 @@ export class WinghoundEngine {
     updateDelayedMythicCasts(w, dt, this.handleEnemyDeathBound);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
+    compactEnemies(w);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
     updateWorldHazards(w, 'postBullets', dt, this.damagePlayerBound);
     updateLootDrops(w, dt, (payload) => {
@@ -2120,6 +2124,9 @@ export class WinghoundEngine {
         }
       }
     }
+
+    // Single end-of-tick removal pass for everything flagged pendingRemoval this frame.
+    compactEnemies(w);
 
     w.hudEmitAccum += dt;
     if (w.hudEmitAccum >= 0.08) {
@@ -3139,7 +3146,7 @@ export class WinghoundEngine {
             event: 'escaped',
             stolenCount: escapedStolen,
           });
-          w.enemies.splice(i, 1);
+          e.pendingRemoval = true;
           continue;
         }
         continue;
@@ -3237,7 +3244,7 @@ export class WinghoundEngine {
             '#C084FC',
             1.15
           );
-          w.enemies.splice(i, 1);
+          e.pendingRemoval = true;
           continue;
         }
       }
@@ -3264,7 +3271,7 @@ export class WinghoundEngine {
       }
 
       if (outcome === 'remove') {
-        w.enemies.splice(i, 1);
+        e.pendingRemoval = true;
         continue;
       }
 
@@ -3302,9 +3309,9 @@ export class WinghoundEngine {
 
   private handleEnemyDeath(e: EnemyUnit): void {
     const w = this.world;
-    const idx = w.enemies.findIndex((u) => u.id === e.id);
-    if (idx === -1) return;
-    w.enemies.splice(idx, 1);
+    // Deferred removal: flag now, compact at the end of the tick (see compactEnemies).
+    if (e.pendingRemoval) return;
+    e.pendingRemoval = true;
 
     w.kills += 1;
     w.score += e.scoreValue;
@@ -3555,7 +3562,7 @@ export class WinghoundEngine {
 
     // Final Maw non-boss kills: zero regular gear clutter — Abyssal Shards + very rare Solar Signet drops!
     if (w.isFinalMawRun && !w.isSandboxRun) {
-      const remainingInWave = w.enemies.length + w.waveSpawnQueue.length;
+      const remainingInWave = countLiveEnemies(w) + w.waveSpawnQueue.length;
       if (w.mawWaveShardsRemaining > 0) {
         if (remainingInWave === 0) {
           const finalShare = w.mawWaveShardsRemaining;
@@ -3602,7 +3609,7 @@ export class WinghoundEngine {
       w.activeStage?.id === 'act1-1' &&
       w.wave === 1 &&
       !w.scriptedTutorialDropSpawned &&
-      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+      (w.kills >= 2 || (countLiveEnemies(w) === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedTutorialDropSpawned = true;
       spawnScriptedTutorialModule(w, e.x, e.y);
@@ -3617,7 +3624,7 @@ export class WinghoundEngine {
       w.activeStage?.id === 'act1-2' &&
       w.wave === 1 &&
       !w.scriptedDefenseDropSpawned &&
-      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+      (w.kills >= 2 || (countLiveEnemies(w) === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedDefenseDropSpawned = true;
       spawnScriptedDefenseCubes(w, e.x, e.y);
@@ -4090,6 +4097,7 @@ export class WinghoundEngine {
         w.enemies.length + w.waveSpawnQueue.length + w.spawnWarnings.length,
       hudDangerTopLeft: isDangerUnderRect(w, HUD_KEEP_OUT_RECTS[0]),
       hudDangerBottomLeft: isDangerUnderRect(w, HUD_KEEP_OUT_RECTS[1]),
+      hudDangerTopCenter: isDangerUnderRect(w, HUD_TOP_CENTER_RECT),
       score: w.score,
       kills: w.kills,
       activePlayerBullets: w.activePlayerBulletCount,

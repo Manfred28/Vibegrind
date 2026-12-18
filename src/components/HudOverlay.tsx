@@ -50,6 +50,8 @@ interface HudOverlayProps {
   onDismissBulletVisibilityTip?: () => void;
   isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
+  /** Called when an in-combat briefing banner appears/disappears so radio chatter can wait behind it. */
+  onBriefingVisibleChange?: (visible: boolean) => void;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
   onSandboxRestart?: () => void;
@@ -84,6 +86,7 @@ export function HudOverlay({
   onDismissBulletVisibilityTip,
   isPlaying = true,
   activeChatter,
+  onBriefingVisibleChange,
   onDismissChatter,
   onSandboxJumpPhase,
   onSandboxRestart,
@@ -168,6 +171,16 @@ export function HudOverlay({
     (hud.stageArmorBreaks ?? 0) > 0
       ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
       : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
+
+  const anyBriefingBanner =
+    showTutorialBanner ||
+    showDefenseTutorialBanner ||
+    showArmorTutorialBanner ||
+    showBulletVisibilityBanner;
+  useEffect(() => {
+    onBriefingVisibleChange?.(anyBriefingBanner);
+  }, [anyBriefingBanner, onBriefingVisibleChange]);
+  useEffect(() => () => onBriefingVisibleChange?.(false), [onBriefingVisibleChange]);
 
   const hasActiveBoss = Boolean(
     (hud.bosses && hud.bosses.length > 0) || hud.boss
@@ -390,7 +403,11 @@ export function HudOverlay({
           </div>
 
           {/* Desktop Top-Center: Boss/Miniboss Bar OR Bounty Strip OR Wave Modifier */}
-          <div className="hidden sm:flex flex-1 flex-col items-center max-w-[490px] min-w-0">
+          <div
+            className={`hidden sm:flex flex-1 flex-col items-center max-w-[490px] min-w-0 transition-opacity duration-200 ${
+              hud.hudDangerTopCenter ? 'opacity-40' : 'opacity-100'
+            }`}
+          >
             <HudEncounterStrip {...encounterStripProps} />
           </div>
 

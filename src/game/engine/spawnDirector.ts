@@ -50,6 +50,14 @@ export const HUD_KEEP_OUT_RECTS: readonly ArenaRect[] = [
   { minX: 0, maxX: 470, minY: WORLD_H - 104, maxY: WORLD_H },
 ];
 
+/** Top-centre encounter strip / flight briefing footprint: fades (not a spawn keep-out). */
+export const HUD_TOP_CENTER_RECT: ArenaRect = {
+  minX: WORLD_W * 0.5 - 270,
+  maxX: WORLD_W * 0.5 + 270,
+  minY: 0,
+  maxY: 92,
+};
+
 type EdgeWeights = Record<SpawnEdge, number>;
 
 /** Stage-weighted edge mix: Act 1 eases new players in from the top, Act 3+ is fully even. */

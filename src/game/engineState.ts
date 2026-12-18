@@ -1120,6 +1120,12 @@ export interface EnemyUnit {
   burstDir?: number;
   spawnEdge?: SpawnEdge;
   entryGraceTimer?: number;
+  /**
+   * Set when the unit died or left the arena this frame. The unit stays in `world.enemies`
+   * (with hp <= 0 or flagged) until `compactEnemies` runs at the end of the engine tick, so
+   * no loop ever has the array spliced out from under it mid-iteration.
+   */
+  pendingRemoval?: boolean;
   treasureDir?: 1 | -1;
   treasureBaseY?: number;
   sparkleTimer?: number;
@@ -2674,6 +2680,29 @@ export function clearEnemyBulletsNear(
       spawnParticle(world, b.x, b.y, 0, 0, 3, 0.22, '#FDA4AF', 0.9);
     }
   }
+}
+
+/** Removes every enemy flagged `pendingRemoval` in one pass (called once at the end of each engine tick). */
+export function compactEnemies(world: EngineWorldState): void {
+  const list = world.enemies;
+  let write = 0;
+  for (let read = 0; read < list.length; read += 1) {
+    const e = list[read];
+    if (!e.pendingRemoval) {
+      list[write] = e;
+      write += 1;
+    }
+  }
+  list.length = write;
+}
+
+/** Live (not pending removal) enemy count — use instead of `world.enemies.length` inside a tick. */
+export function countLiveEnemies(world: EngineWorldState): number {
+  let n = 0;
+  for (let i = 0; i < world.enemies.length; i += 1) {
+    if (!world.enemies[i].pendingRemoval) n += 1;
+  }
+  return n;
 }
 
 export function spawnParticle(

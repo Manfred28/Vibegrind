@@ -1130,6 +1130,7 @@ export interface HudSnapshot {
   /** True while an enemy or enemy bullet is underneath a HUD corner panel, so the panel fades out of the way. */
   hudDangerTopLeft?: boolean;
   hudDangerBottomLeft?: boolean;
+  hudDangerTopCenter?: boolean;
   score: number;
   kills: number;
   activePlayerBullets: number;

@@ -60,7 +60,7 @@ export function countLivingBossEscorts(
   let count = 0;
   for (let i = 0; i < world.enemies.length; i += 1) {
     const u = world.enemies[i];
-    if (u.id !== bossId && !BOSS_ENEMY_KINDS.has(u.kind)) {
+    if (u.id !== bossId && u.hp > 0 && !u.pendingRemoval && !BOSS_ENEMY_KINDS.has(u.kind)) {
       count += 1;
     }
   }

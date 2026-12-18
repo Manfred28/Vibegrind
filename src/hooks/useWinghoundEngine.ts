@@ -1665,6 +1665,7 @@ export function useWinghoundEngine({
     bazaarSession,
     activeChatter: radio.activeChatter,
     dismissChatter: radio.dismissChatter,
+    setChatterHeld: radio.setChatterHeld,
     openCampaignMap,
     launchStage,
     launchMawRun,

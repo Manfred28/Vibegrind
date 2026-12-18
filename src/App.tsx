@@ -1021,6 +1021,7 @@ export default function App() {
         return (
           <HudOverlay
             hud={run.hud}
+            onBriefingVisibleChange={run.setChatterHeld}
             weapon={activeSandboxOverride?.weapon ?? loadout.equippedWeapon}
             openSlots={activeSandboxOverride?.openSlots ?? loadout.openSlots}
             castPlan={activeSandboxOverride?.castPlan ?? loadout.castPlan}
