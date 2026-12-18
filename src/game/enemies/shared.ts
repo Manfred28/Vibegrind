@@ -1,12 +1,17 @@
+import { soundEngine } from '../audio';
 import { pickDropCategoryForBias } from '../campaign';
+import { getScaledEnemyAttack } from '../defenseCompiler';
 import { BOSS_RELIC_DROP_CHANCE } from '../defenseCatalog';
 import {
   clearEnemyBulletsNear,
   EnemyKind,
   EnemyUnit,
+  ENEMY_BULLET_RADII,
   EngineWorldState,
   SpawnEdge,
   spawnBlastRing,
+  spawnEnemyBullet,
+  spawnParticle,
   spawnFloatingText,
   WORLD_H,
   WORLD_W,
@@ -14,6 +19,12 @@ import {
 import { ENEMY_DROP_RATES, rollStageDropItemLevel } from '../progression';
 import type { SpriteAtlas } from '../sprites';
 import type { EnemyBehaviorContext, EnemySpawnInit } from './types';
+import {
+  legacyTopYToStandoffRadius,
+  pickSafeEdgeSpawnPoint,
+  pickStandoffPoint,
+  resolveOpenEdge,
+} from '../engine/spawnDirector';
 
 import { rollBountyDropItemLevel } from '../bounties';
 
@@ -192,39 +203,149 @@ export function steerAngleToward(
   return current + Math.sign(diff) * maxDeltaRad;
 }
 
-export function initStandardEdgeSpawn(
-  edge: SpawnEdge,
-  forcedPos: { x: number; y: number } | undefined,
-  topTargetY: number
-): EnemySpawnInit {
-  let x = 150 + Math.random() * (WORLD_W - 300);
-  let y = -44;
-  let targetX = x;
-  // Keep top-cruising enemies cleanly below the top HUD / Flight Briefing band (~96px)
-  let targetY = Math.max(132, topTargetY);
+/** Max turn rate (rad/s) of a boss curtain axis. Slower than Barnaby can circle at mid range, so flank-camping gets caught but the gap never snaps onto him. */
+export const BOSS_AIM_AXIS_TURN_RATE = 0.7;
 
-  if (edge !== 'top') {
-    if (forcedPos) {
-      x = forcedPos.x;
-      y = forcedPos.y;
-    } else if (edge === 'left') {
-      x = -38;
-      y = 132 + Math.random() * (WORLD_H - 260);
-    } else if (edge === 'right') {
-      x = WORLD_W + 38;
-      y = 132 + Math.random() * (WORLD_H - 260);
-    } else {
-      x = 130 + Math.random() * (WORLD_W - 260);
-      y = WORLD_H + 38;
+/**
+ * 360° arena support for top-anchored bosses: slowly steers `e.bossAimAxis` toward Barnaby.
+ * Curtains and lane fans that used to be centred on straight-down (PI/2) are centred on this axis instead,
+ * so sitting beside or above the boss no longer escapes its patterns.
+ */
+export function updateBossAimAxis(e: EnemyUnit, world: EngineWorldState, dt: number): number {
+  const target = Math.atan2(world.player.y - e.y, world.player.x - e.x);
+  e.bossAimAxis = steerAngleToward(e.bossAimAxis ?? Math.PI * 0.5, target, BOSS_AIM_AXIS_TURN_RATE * dt);
+  return e.bossAimAxis;
+}
+
+/** Close-quarters pulse tuning: a telegraphed hollow ring when Barnaby parks above or right on top of a boss. */
+export const BOSS_CLOSE_QUARTERS = {
+  /** Barnaby counts as "camping" when he is within boss radius + this pad (pressed against the hull; flak range is untouched)… */
+  hugPad: 55,
+  /** …or anywhere above the boss's hull line (smaller y) and within this horizontal span. */
+  aboveSpanX: 240,
+  /** Seconds of continuous camping before the pulse starts charging. */
+  armSec: 1.1,
+  /** Visible charge-up before the ring fires. */
+  chargeSec: 0.75,
+  /** Cooldown after a pulse. */
+  cooldownSec: 2.6,
+  spokes: 16,
+  speed: 190,
+} as const;
+
+/**
+ * Anti-cheese for top-anchored bosses in the 360° arena. If Barnaby hugs the boss or sits above it,
+ * the boss charges a readable ring (sparks gather for 0.75s), then emits one ring of 16 slow orbs with
+ * one spoke aimed straight at him. One clear read: sidestep between two orbs and get back into the arena.
+ */
+export function updateBossCloseQuarters(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  dt: number,
+  canFire: boolean
+): void {
+  const p = world.player;
+  const dx = p.x - e.x;
+  const dy = p.y - e.y;
+  const dist = Math.hypot(dx, dy);
+  const camping =
+    dist < e.radius + BOSS_CLOSE_QUARTERS.hugPad ||
+    (p.y < e.y - 10 && Math.abs(dx) < BOSS_CLOSE_QUARTERS.aboveSpanX);
+
+  const charge = e.bossCloseQuartersCharge ?? 0;
+  if (charge > 0) {
+    e.bossCloseQuartersCharge = Math.max(0, charge - dt);
+    if (Math.random() < dt * 40) {
+      const a = Math.random() * Math.PI * 2;
+      const r = e.radius + 40 + Math.random() * 30;
+      spawnParticle(
+        world,
+        e.x + Math.cos(a) * r,
+        e.y + Math.sin(a) * r,
+        -Math.cos(a) * 120,
+        -Math.sin(a) * 120,
+        3,
+        0.24,
+        '#FCA5A5',
+        0.95,
+        'spark'
+      );
     }
-    targetX = Math.max(130, Math.min(WORLD_W - 130, x + (WORLD_W * 0.5 - x) * 0.45));
-    targetY =
-      edge === 'bottom'
-        ? 240 + Math.random() * 170
-        : Math.max(132, Math.min(WORLD_H - 180, y + (Math.random() - 0.5) * 80));
+    if ((e.bossCloseQuartersCharge ?? 0) === 0) {
+      const atk = getScaledEnemyAttack('boss_spread', e.level);
+      const toward = Math.atan2(dy, dx);
+      for (let s = 0; s < BOSS_CLOSE_QUARTERS.spokes; s += 1) {
+        const a = toward + (s / BOSS_CLOSE_QUARTERS.spokes) * Math.PI * 2;
+        spawnEnemyBullet(
+          world,
+          e.x + Math.cos(a) * (e.radius * 0.6),
+          e.y + Math.sin(a) * (e.radius * 0.6),
+          a,
+          BOSS_CLOSE_QUARTERS.speed,
+          ENEMY_BULLET_RADII.crimson_orb,
+          'crimson_orb',
+          atk,
+          3.2
+        );
+      }
+      spawnBlastRing(world, e.x, e.y, e.radius + 60, '#F87171', false);
+      soundEngine.playBossStaggerBreak();
+      e.bossCloseQuartersTimer = -BOSS_CLOSE_QUARTERS.cooldownSec;
+    }
+    return;
   }
 
-  return { x, y, vx: 0, vy: 60, targetX, targetY };
+  let t = e.bossCloseQuartersTimer ?? 0;
+  if (t < 0) {
+    e.bossCloseQuartersTimer = Math.min(0, t + dt);
+    return;
+  }
+  t = camping && canFire ? t + dt : Math.max(0, t - dt * 2);
+  e.bossCloseQuartersTimer = t;
+  if (t >= BOSS_CLOSE_QUARTERS.armSec) {
+    e.bossCloseQuartersTimer = 0;
+    e.bossCloseQuartersCharge = BOSS_CLOSE_QUARTERS.chargeSec;
+    spawnFloatingText(world, e.x, e.y + e.radius + 18, 'TOO CLOSE!', '#FCA5A5', 0.9);
+  }
+}
+
+/**
+ * Standard 360° edge entry: spawn just outside the visible arena on `edge` (or at `forcedPos`,
+ * which the engine's spawn-warning pipeline supplies), then hover around a standoff anchor on a
+ * ring around Barnaby. `legacyTopTargetY` is the old top-down hover height (~74..330); it is
+ * converted into a standoff radius so long-range archetypes still keep their distance.
+ */
+export function initStandardEdgeSpawn(
+  world: EngineWorldState,
+  edge: SpawnEdge,
+  forcedPos: { x: number; y: number } | undefined,
+  legacyTopTargetY: number
+): EnemySpawnInit {
+  const openEdge = resolveOpenEdge(world, edge);
+  const { x, y } = forcedPos ?? pickSafeEdgeSpawnPoint(world, openEdge);
+  const r = legacyTopYToStandoffRadius(legacyTopTargetY);
+  const anchor = pickStandoffPoint(world, x, y, r * 0.85, r * 1.1);
+  const inward = Math.atan2(anchor.y - y, anchor.x - x);
+  return {
+    x,
+    y,
+    vx: Math.cos(inward) * 60,
+    vy: Math.sin(inward) * 60,
+    targetX: anchor.x,
+    targetY: anchor.y,
+  };
+}
+
+/** Picks a fresh standoff anchor for a unit already in the arena (used by mid-life repositioning). */
+export function retargetStandoff(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  legacyTopTargetY: number
+): void {
+  const r = legacyTopYToStandoffRadius(legacyTopTargetY);
+  const anchor = pickStandoffPoint(world, e.x, e.y, r * 0.85, r * 1.1);
+  e.targetX = anchor.x;
+  e.targetY = anchor.y;
 }
 
 export function rollFinaleDropLevel(

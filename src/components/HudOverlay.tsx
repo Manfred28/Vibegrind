@@ -213,7 +213,11 @@ export function HudOverlay({
       <div className="flex flex-col">
         <div className="flex items-start justify-between gap-2 sm:gap-3">
           {/* Top-Left Cluster: Ultra-compact translucent edge-hugging status bar */}
-          <div className="bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px]">
+          <div
+            className={`bg-[#0B101B]/82 backdrop-blur-[2px] border border-[#D4A048]/30 rounded-md px-2 py-1.5 flex-1 min-w-0 max-w-[216px] sm:flex-none sm:w-[234px] transition-opacity duration-200 ${
+              hud.hudDangerTopLeft ? 'opacity-35' : 'opacity-100'
+            }`}
+          >
             {/* Line 1: Stage Code · Lv · Wave · Hostiles */}
             <div className="flex items-center justify-between gap-1.5 text-[10.5px] font-mono-tabular leading-none mb-1">
               <span className="text-[#F4EFE6] font-semibold truncate">
@@ -498,8 +502,12 @@ export function HudOverlay({
 
       {/* BOTTOM BAR: Mobile stacks Toasts/RadioChatter above Ordnance; Desktop keeps side-by-side */}
       <div className="relative flex flex-col gap-1.5 md:flex-row md:items-end md:justify-between md:gap-2">
-        {/* Desktop-only Bottom-Left Weapon Chain Strip */}
-        <div className="hidden md:block min-w-0">
+        {/* Desktop-only Bottom-Left Weapon Chain Strip (fades while danger is underneath it) */}
+        <div
+          className={`hidden md:block min-w-0 transition-opacity duration-200 ${
+            hud.hudDangerBottomLeft ? 'opacity-35' : 'opacity-100'
+          }`}
+        >
           <HudOrdnanceStrip
             hud={hud}
             weapon={weapon}

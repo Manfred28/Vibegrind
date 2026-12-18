@@ -91,7 +91,6 @@ export interface EnemyArchetypeHandler {
     ctx: EnemyBehaviorContext,
     dt: number,
     angleToPlayer: number,
-    isFlanker: boolean,
     canFire: boolean
   ) => 'keep' | 'remove';
   onDeath?: (e: EnemyUnit, ctx: EnemyBehaviorContext) => boolean;

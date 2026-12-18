@@ -1127,6 +1127,9 @@ export interface HudSnapshot {
   waveEnemyLevel: number;
   isEndless: boolean;
   enemiesRemaining: number;
+  /** True while an enemy or enemy bullet is underneath a HUD corner panel, so the panel fades out of the way. */
+  hudDangerTopLeft?: boolean;
+  hudDangerBottomLeft?: boolean;
   score: number;
   kills: number;
   activePlayerBullets: number;

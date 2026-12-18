@@ -294,52 +294,15 @@ export interface WaveModifierHandler {
   renderUnderLayer?: (world: EngineWorldState, ctx: CanvasRenderingContext2D) => void;
 }
 
-function pickSafeSwarmSpawnPoint(
-  world: EngineWorldState,
-  edge: SpawnEdge
-): { x: number; y: number } {
-  const p = world.player;
-  let best = { x: WORLD_W * 0.5, y: -38 };
-  let bestDistSq = -1;
-
-  // Sample candidate edge positions and enforce a fair >=220px buffer from Barnaby
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    let cx = 0;
-    let cy = 0;
-    if (edge === 'top') {
-      cx = 120 + Math.random() * (WORLD_W - 240);
-      cy = -38;
-    } else if (edge === 'left') {
-      cx = -38;
-      cy = 96 + Math.random() * (WORLD_H - 200);
-    } else if (edge === 'right') {
-      cx = WORLD_W + 38;
-      cy = 96 + Math.random() * (WORLD_H - 200);
-    } else {
-      cx = 120 + Math.random() * (WORLD_W - 240);
-      cy = WORLD_H + 38;
-    }
-    const dSq = (cx - p.x) * (cx - p.x) + (cy - p.y) * (cy - p.y);
-    if (dSq >= 220 * 220) {
-      return { x: cx, y: cy };
-    }
-    if (dSq > bestDistSq) {
-      bestDistSq = dSq;
-      best = { x: cx, y: cy };
-    }
-  }
-  return best;
-}
-
 const holdTheLineHandler: WaveModifierHandler = {
   spec: WAVE_MODIFIERS.hold_the_line,
   alertTone: 'event',
 
   setupWave({ world }, waveNum) {
-    // Contested Airspace Beacon in lower-middle dodgeable sky pocket
+    // Contested Airspace Beacon near the arena centre (360° arena: reinforcements arrive from every edge)
     world.holdZone = {
       x: WORLD_W * 0.5 + (Math.random() - 0.5) * 160,
-      y: WORLD_H * 0.58 + (Math.random() - 0.5) * 40,
+      y: WORLD_H * 0.5 + (Math.random() - 0.5) * 60,
       radius: 186,
       progress: 0,
       isPlayerInside: false,
@@ -356,12 +319,10 @@ const holdTheLineHandler: WaveModifierHandler = {
       let kind: EnemyKind = lightKind;
       if (i === introCount - 1 && waveNum >= 2) kind = sniperKind;
       else if (i === 1) kind = heavyKind;
-      const edge: SpawnEdge = i === 1 ? 'left' : i === 2 ? 'right' : 'top';
       world.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.45 : 0.7,
         isElite: false,
-        edge,
       });
     }
     return true;
@@ -430,18 +391,9 @@ const holdTheLineHandler: WaveModifierHandler = {
               }
             }
 
-            // Primarily top/angled approaches with occasional flankers so player isn't trapped on all 4 sides
-            let edge: SpawnEdge = 'top';
-            const edgeRoll = Math.random();
-            if (hz.intensityTier === 3) {
-              edge = edgeRoll < 0.62 ? 'top' : edgeRoll < 0.81 ? 'left' : 'right';
-            } else if (hz.intensityTier === 2) {
-              edge = edgeRoll < 0.74 ? 'top' : edgeRoll < 0.87 ? 'left' : 'right';
-            } else if (edgeRoll > 0.88) {
-              edge = edgeRoll < 0.94 ? 'left' : 'right';
-            }
-
-            ctx.spawnEnemy(kind, spawnElite, edge);
+            // Queue through the engine's spawn director: stage-weighted edge, chevron warning and
+            // >=220px safe entry, same as any other regular spawn.
+            world.waveSpawnQueue.push({ kind, delay: 0.12, isElite: spawnElite });
           }
         }
         hz.reinforceTimer =
@@ -840,36 +792,12 @@ const swarmModifierHandler: WaveModifierHandler = {
     return ALL_FOUR_EDGES[Math.floor(Math.random() * ALL_FOUR_EDGES.length)];
   },
 
-  onQueuePop({ world }, entry) {
-    const edge = entry.edge ?? 'top';
-    const pos = pickSafeSwarmSpawnPoint(world, edge);
-    world.swarmWarnings.push({
-      edge,
-      x: pos.x,
-      y: pos.y,
-      kind: entry.kind,
-      isElite: Boolean(entry.isElite),
-      isTier2: Boolean(entry.isTier2),
-      timer: 0.9,
-      maxTimer: 0.9,
-    });
-    return true;
-  },
+  // Edge warnings, safe entry points and delayed spawning are handled generically by the
+  // engine's spawn director for every regular edge spawn (see engine/spawnDirector.ts).
+  update() {},
 
-  update(ctx, dt) {
-    const { world } = ctx;
-    for (let i = world.swarmWarnings.length - 1; i >= 0; i -= 1) {
-      const w = world.swarmWarnings[i];
-      w.timer -= dt;
-      if (w.timer <= 0) {
-        ctx.spawnEnemy(w.kind, w.isElite, w.edge, { x: w.x, y: w.y }, false, undefined, w.isTier2);
-        world.swarmWarnings.splice(i, 1);
-      }
-    }
-  },
-
-  isBlockingWaveClear(world) {
-    return world.swarmWarnings.length > 0;
+  isBlockingWaveClear() {
+    return false;
   },
 
   getHudInfo() {
@@ -881,83 +809,6 @@ const swarmModifierHandler: WaveModifierHandler = {
       lootSummary: mod.lootSummary,
       accentHex: mod.accentHex,
     };
-  },
-
-  renderUnderLayer(world, ctx) {
-    for (const w of world.swarmWarnings) {
-      const pulse = 0.5 + 0.5 * Math.sin(world.totalTime * 18);
-      const frac = Math.max(0, Math.min(1, w.timer / Math.max(0.01, w.maxTimer)));
-      let wx = Math.max(26, Math.min(WORLD_W - 26, w.x));
-      let wy = Math.max(26, Math.min(WORLD_H - 26, w.y));
-      let rot = Math.PI / 2;
-      if (w.edge === 'top') {
-        wy = 24;
-        rot = Math.PI / 2;
-      } else if (w.edge === 'bottom') {
-        wy = WORLD_H - 24;
-        rot = -Math.PI / 2;
-      } else if (w.edge === 'left') {
-        wx = 24;
-        rot = 0;
-      } else {
-        wx = WORLD_W - 24;
-        rot = Math.PI;
-      }
-
-      const surge = (1 - frac) * 5;
-      ctx.save();
-      ctx.translate(wx, wy);
-      ctx.rotate(rot);
-
-      // Soft warning halo behind stenciled chevron
-      ctx.fillStyle = w.isElite
-        ? `rgba(245, 158, 11, ${0.18 + pulse * 0.18})`
-        : `rgba(251, 113, 133, ${0.18 + pulse * 0.18})`;
-      ctx.beginPath();
-      ctx.arc(surge * 0.4, 0, 16, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Rear ghost echo chevron
-      ctx.strokeStyle = w.isElite
-        ? `rgba(253, 224, 71, ${0.35 + pulse * 0.35})`
-        : `rgba(253, 164, 175, ${0.35 + pulse * 0.35})`;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(2 + surge * 0.5, 0);
-      ctx.lineTo(-10 + surge * 0.5, -10);
-      ctx.moveTo(2 + surge * 0.5, 0);
-      ctx.lineTo(-10 + surge * 0.5, 10);
-      ctx.stroke();
-
-      // Primary stenciled crimson/gold forward chevron with dark-ink border
-      ctx.fillStyle = w.isElite
-        ? `rgba(245, 158, 11, ${0.72 + pulse * 0.28})`
-        : `rgba(251, 113, 133, ${0.7 + pulse * 0.28})`;
-      ctx.strokeStyle = '#0B111E';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(13 + surge, 0);
-      ctx.lineTo(-5 + surge, -10);
-      ctx.lineTo(-1 + surge, 0);
-      ctx.lineTo(-5 + surge, 10);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fill();
-
-      ctx.strokeStyle = '#FFFBEB';
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-
-      // Tiny crisp shrinking countdown bar behind the chevron showing entry ETA
-      const barH = 18;
-      ctx.fillStyle = 'rgba(11, 17, 30, 0.85)';
-      ctx.fillRect(-15, -barH / 2, 3.6, barH);
-      ctx.fillStyle = w.isElite ? '#FDE047' : '#FDA4AF';
-      const fillH = Math.max(2, barH * frac);
-      ctx.fillRect(-14.6, -fillH / 2, 2.8, fillH);
-
-      ctx.restore();
-    }
   },
 };
 

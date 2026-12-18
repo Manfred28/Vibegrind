@@ -296,7 +296,7 @@ export const ENEMY_BASE_HP: Record<EnemyArchetypeKind, number> = {
   boss_arachne: 2080, // Calibrated for Lv 20 Act 2 finale (~10,300 HP at 2-4)
   boss_ignis: 2280, // Calibrated for Lv 30 Act 3 finale (~26,180 HP at 3-4)
   boss_purrdition: 2480, // Calibrated for Lv 40 Act 4 finale (~66,130 HP at 4-4)
-  boss_nyx_void: 2880, // Arch-Baroness Nyx (+10% HP to offset longer Sanctuary phase; scales across Dark Stages 10–50)
+  boss_nyx_void: 2620, // Arch-Baroness Nyx (scales smoothly across Dark Stages 10, 20, 30, 40, 50)
   boss_maw_leviathan: 2740, // Leviathan-Cat Charybdis (Maw-exclusive apex boss, M-5/10/15/...)
   boss_solarius_light: 2880, // Arch-Seraph Solarius (Eternal Light Twin Endgame pinnacle boss, L-5 & L-10)
   boss_vault_king: 2680, // Grand Sovereign Bullion (D-45 / Bounty gilded vault dreadnought)

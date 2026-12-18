@@ -29,7 +29,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   tryClaimMobTelegraphWindow,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 4: THE ASHEN SANCTUM (BRIMSTONE DEMON-CATS) ====================
@@ -54,10 +56,10 @@ export const hellImpHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_imp,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 120),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 120),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
     if (!e.dashState) {
       e.dashState = 'approach';
@@ -209,14 +211,8 @@ export const hellImpHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.x + e.vx * dt
-        : Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dt));
-    e.y =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.y + e.vy * dt
-        : Math.max(36, Math.min(WORLD_H - 42, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 36);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 36, 42);
     return 'keep';
   },
 
@@ -369,10 +365,10 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_gargoyle,
   getInitialFireCooldown: () => 1.2 + Math.random() * 0.65,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 114 + Math.random() * 102),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 114 + Math.random() * 102),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     // Tier-2 Gargoyles (Endless Dark) also wield a faster Cathedral Chain-Hook!
     const canHook = Boolean(e.isMiniboss || e.isElite || e.isTier2);
 
@@ -475,7 +471,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
           e.hookLatched = false;
           e.dashState = 'approach';
           e.dashTimer = e.isMiniboss ? 2.4 : e.isTier2 ? 2.9 : 3.7;
-          e.targetY = 128 + Math.random() * 90;
+          retargetStandoff(e, ctx.world, 173);
         }
       }
       e.x = Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
@@ -533,7 +529,7 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
         }
         e.dashState = 'approach';
         e.dashTimer = 2.5;
-        e.targetY = 128 + Math.random() * 90;
+        retargetStandoff(e, ctx.world, 173);
       }
       return 'keep';
     }
@@ -543,22 +539,17 @@ export const hellGargoyleHandler: EnemyArchetypeHandler = {
     const cruiseSpeed = e.isMiniboss ? 102 : 70;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
-      if (e.x < 105) e.orbitDir = 1;
-      if (e.x > WORLD_W - 105) e.orbitDir = -1;
-    } else if (isFlanker) {
-      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+      if (e.x < ctx.world.arenaBounds.minX + 105) e.orbitDir = 1;
+      if (e.x > ctx.world.arenaBounds.maxX - 105) e.orbitDir = -1;
     } else {
-      e.vx *= 0.92;
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 58);
     e.y += e.vy * dt;
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       if (canHook) {
         e.dashTimer = (e.dashTimer ?? 2.4) - dt;
         if (e.dashTimer <= 0) {
@@ -784,10 +775,10 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.hell_warlock,
   getInitialFireCooldown: () => 1.2 + Math.random() * 0.8,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 86 + Math.random() * 90),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 86 + Math.random() * 90),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     // Ambient rising crimson rune motes
     e.sparkleTimer = (e.sparkleTimer ?? 0) - dt;
     if (e.sparkleTimer <= 0 && e.y > 16) {
@@ -819,16 +810,11 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.2));
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.45, e.y + e.vy * dt);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
       e.fireCooldown -= dt;
       // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
       if (e.fireCooldown <= 0.54 && e.telegraphTimer === 0) {
@@ -901,8 +887,7 @@ export const hellWarlockHandler: EnemyArchetypeHandler = {
         }
 
         spawnBlastRing(ctx.world, e.x, e.y, e.isMiniboss ? 64 : 46, isVoid ? '#C084FC' : '#DC2626', false);
-        e.targetX = 120 + Math.random() * (WORLD_W - 240);
-        e.targetY = 76 + Math.random() * 145;
+        retargetStandoff(e, ctx.world, 148);
       }
     }
     return 'keep';
@@ -1255,13 +1240,12 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
           }
           world.doubleBossSpecialStaggerTimer = 3.2;
         }
-        const clampedAim = Math.max(0.45, Math.min(Math.PI - 0.45, aimed));
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
         e.bossSpecialRadius = 38;
-        e.hoseBaseAngle = clampedAim;
+        e.hoseBaseAngle = aimed;
         e.hoseSweepDir = world.player.x >= e.x ? -1 : 1;
-        e.telegraphAngle = clampedAim;
+        e.telegraphAngle = aimed;
         soundEngine.playThermalCharge();
 
         const castIdx = e.bossSpecialChatterCount ?? 0;
@@ -1379,7 +1363,7 @@ export const bossPurrditionHandler: EnemyArchetypeHandler = {
             const wx = e.x + side * 82;
             const wy = e.y + 14;
             for (let k = 0; k < 4; k += 1) {
-              const a = Math.PI * 0.5 + side * (0.12 + k * 0.16);
+              const a = (e.bossAimAxis ?? Math.PI * 0.5) + side * (0.12 + k * 0.16);
               spawnEnemyBullet(
                 world,
                 wx,

@@ -29,7 +29,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 1: SKY ARMADA ====================
@@ -48,25 +50,25 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.tabby_scout,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.8,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 146 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 146 + Math.random() * 115),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const isMiniCharging = Boolean(e.isMiniboss && e.telegraphTimer > 0);
     if (isMiniCharging) {
       e.vx *= 0.86;
       e.vy *= 0.86;
     } else {
       const desiredX = Math.max(
-        70,
+        ctx.world.arenaBounds.minX + 70,
         Math.min(
-          WORLD_W - 70,
+          ctx.world.arenaBounds.maxX - 70,
           e.targetX +
             Math.sin(e.stateTimer * (e.isMiniboss ? 1.35 : 1.05) * e.orbitDir) *
               (e.isMiniboss ? 200 : 135)
         )
       );
-      const desiredY = Math.max(126, e.targetY + Math.sin(e.stateTimer * 0.7) * 18);
+      const desiredY = Math.max(ctx.world.arenaBounds.minY + 96, e.targetY + Math.sin(e.stateTimer * 0.7) * 18);
       const nextVx = (desiredX - e.x) * 2.2;
       const nextVy = (desiredY - e.y) * 2.4;
       const maxSpd = e.isMiniboss ? 175 : 128;
@@ -79,18 +81,11 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.vy = nextVy;
       }
     }
-    e.x = isFlanker
-      ? e.x + e.vx * dt
-      : Math.max(40, Math.min(WORLD_W - 40, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(40, Math.min(WORLD_H - 50, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.55, e.y + e.vy * dt);
-    if (isFlanker && e.stateTimer > 0.65) {
-      e.x = Math.max(40, Math.min(WORLD_W - 40, e.x));
-    }
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50);
     e.angle = isMiniCharging ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 28 && e.x > 24 && e.x < WORLD_W - 24 && e.y < WORLD_H - 24) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 24)) {
       e.fireCooldown -= dt;
       const windupSec = e.isMiniboss ? 0.42 : 0.28;
       if (e.fireCooldown <= windupSec && e.telegraphTimer === 0) {
@@ -377,30 +372,25 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.calico_bomber,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 105 + Math.random() * 105),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 105 + Math.random() * 105),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     e.vy = Math.abs(dy) > 4 ? Math.max(-75, Math.min(85, dy * 2.0)) : 0;
     const cruiseSpeed = e.isMiniboss ? 92 : 68;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
-      if (e.x < 110) e.orbitDir = 1;
-      if (e.x > WORLD_W - 110) e.orbitDir = -1;
-    } else if (isFlanker) {
-      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+      if (e.x < ctx.world.arenaBounds.minX + 110) e.orbitDir = 1;
+      if (e.x > ctx.world.arenaBounds.maxX - 110) e.orbitDir = -1;
     } else {
-      e.vx *= 0.92;
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(60, Math.min(WORLD_W - 60, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60);
     e.y += e.vy * dt;
-    e.angle = Math.PI / 2;
+    e.angle = angleToPlayer;
 
-    if (canFire && e.y > 36 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
@@ -592,10 +582,10 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.siamese_sniper,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.9,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 78 + Math.random() * 75),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 78 + Math.random() * 75),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     if (e.telegraphTimer > 0) {
       e.vx *= 0.85;
       e.vy *= 0.85;
@@ -606,16 +596,11 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
       e.vx = Math.max(-spdCap, Math.min(spdCap, dx * 2.2));
       e.vy = Math.max(-spdCap, Math.min(spdCap, dy * 2.2));
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(56, Math.min(WORLD_W - 56, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.min(WORLD_H * 0.42, e.y + e.vy * dt);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
     e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 32 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
       e.fireCooldown -= dt;
       const aimLockSec = e.isMiniboss ? 0.62 : e.isTier2 ? 0.46 : 0.52;
       const spd = Math.min(360, 336 + e.level * 1.1);
@@ -699,7 +684,7 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
             atk
           );
         }
-        e.targetX = 140 + Math.random() * (WORLD_W - 280);
+        retargetStandoff(e, ctx.world, 115);
       }
     }
     return 'keep';
@@ -930,7 +915,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.bossStreamAngle = curSweep;
         const spreadAtk = getScaledEnemyAttack('boss_spread', e.level);
         const heavyAtk = getScaledEnemyAttack('boss_heavy', e.level);
-        const gapAngle = Math.PI * 0.5 + Math.sin(curSweep) * 0.52;
+        const gapAngle = (e.bossAimAxis ?? Math.PI * 0.5) + Math.sin(curSweep) * 0.52;
         const laneHalfGap = isFlagship ? 0.22 : 0.25;
         // Twin lateral triple-barrel turrets fire continuous sweeping curtains bracketing a moving safe lane
         for (const side of [-1, 1]) {
@@ -969,8 +954,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
       // Track Barnaby briskly for the first 34% of charge, then LOCK lane for honest reaction window!
       if (progress < 0.34) {
         const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        const clampedAim = Math.max(0.32, Math.min(Math.PI - 0.32, rawAim));
-        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.2 * dt);
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, rawAim, 3.2 * dt);
       }
 
       // Phase 2/3 mid-charge flanking wing curtain so Barnaby weaves while clearing the Yarn-Ball lane
@@ -1026,7 +1010,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
           // D-45 Eclipse Flagship signature: Twin Converging Eclipse Yarn-Balls bracketing a crisp weave corridor!
           const twinR = Math.round(ballRadius * 0.72);
           for (const side of [-1, 1]) {
-            const twinA = Math.max(0.28, Math.min(Math.PI - 0.28, launchAngle + side * 0.29));
+            const twinA = launchAngle + side * 0.29;
             spawnEnemyBullet(
               world,
               prowX + side * 38 + Math.cos(twinA) * 20,
@@ -1126,7 +1110,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
         e.bossSpecialRadius = resolvedRadius;
-        e.telegraphAngle = Math.max(0.32, Math.min(Math.PI - 0.32, aimedAngle));
+        e.telegraphAngle = aimedAngle;
         soundEngine.playGiantCannonCharge();
 
         spawnFloatingText(
@@ -1215,7 +1199,7 @@ export const bossZeppelinHandler: EnemyArchetypeHandler = {
               const gunX = e.x + side * 66;
               const gunY = e.y + 20;
               for (let k = 0; k < 4; k += 1) {
-                const a = Math.PI / 2 + side * (0.14 + k * 0.15);
+                const a = (e.bossAimAxis ?? Math.PI * 0.5) + side * (0.14 + k * 0.15);
                 spawnEnemyBullet(
                   world,
                   gunX,

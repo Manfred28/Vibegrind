@@ -30,7 +30,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   tryClaimMobTelegraphWindow,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== THE ENDLESS DARK: VOID CAT ARMADA ====================
@@ -56,10 +58,10 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_sphynx,
   getInitialFireCooldown: () => 0.85 + Math.random() * 0.55,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 130 + Math.random() * 110),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 110),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
 
     // Ambient obsidian-silver celestial motes trailing along the orbital path
@@ -80,15 +82,24 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
       );
     }
 
-    // Smooth elliptical astrolabe orbit in upper-mid airspace (zero teleport-blink!)
+    // Smooth elliptical astrolabe orbit around Barnaby (360° arena; zero teleport-blink!).
+    // The orbit centre lags behind him so the sphynx circles rather than shadowing every step.
     const orbitRate = e.isMiniboss ? 1.28 : 1.04;
     e.spiralAngle += dt * orbitRate * e.orbitDir;
-    const centerX = WORLD_W * 0.5;
-    const centerY = e.isMiniboss ? 185 : 196;
-    const radiusX = e.isMiniboss ? 395 : 355;
-    const radiusY = e.isMiniboss ? 96 : 86;
-    const desiredX = centerX + Math.cos(e.spiralAngle + e.id * 0.7) * radiusX;
-    const desiredY = centerY + Math.sin(e.spiralAngle * 1.15 + e.id * 0.7) * radiusY;
+    const abS = ctx.world.arenaBounds;
+    const pS = ctx.world.player;
+    e.targetX += (pS.x - e.targetX) * Math.min(1, 0.55 * dt);
+    e.targetY += (pS.y - e.targetY) * Math.min(1, 0.55 * dt);
+    const radiusX = e.isMiniboss ? 330 : 300;
+    const radiusY = e.isMiniboss ? 230 : 210;
+    const desiredX = Math.max(
+      abS.minX + 64,
+      Math.min(abS.maxX - 64, e.targetX + Math.cos(e.spiralAngle + e.id * 0.7) * radiusX)
+    );
+    const desiredY = Math.max(
+      abS.minY + 80,
+      Math.min(abS.maxY - 72, e.targetY + Math.sin(e.spiralAngle * 1.15 + e.id * 0.7) * radiusY)
+    );
 
     const toDx = desiredX - e.x;
     const toDy = desiredY - e.y;
@@ -101,15 +112,8 @@ export const voidSphynxHandler: EnemyArchetypeHandler = {
     e.vx += (clampedVx - e.vx) * Math.min(1, 5.2 * dt);
     e.vy += (clampedVy - e.vy) * Math.min(1, 5.2 * dt);
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.x + e.vx * dt
-        : Math.max(46, Math.min(WORLD_W - 46, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.65
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.54, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 46);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 54, 48);
     e.angle = angleToPlayer;
 
     // 1) Resolve active Celestial Phase-Echo afterimage delayed crossfire shot!
@@ -363,10 +367,10 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_maine_coon,
   getInitialFireCooldown: () => 1.35 + Math.random() * 0.75,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 124 + Math.random() * 106),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 124 + Math.random() * 106),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     const charging = e.telegraphTimer > 0;
 
@@ -395,27 +399,18 @@ export const voidMaineCoonHandler: EnemyArchetypeHandler = {
       const cruiseSpeed = e.isMiniboss ? 88 : 62;
       if (Math.abs(dy) < 30) {
         e.vx = e.orbitDir * cruiseSpeed;
-        if (e.x < 115) e.orbitDir = 1;
-        if (e.x > WORLD_W - 115) e.orbitDir = -1;
-      } else if (isFlanker) {
-        e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.7));
+        if (e.x < ctx.world.arenaBounds.minX + 115) e.orbitDir = 1;
+        if (e.x > ctx.world.arenaBounds.maxX - 115) e.orbitDir = -1;
       } else {
-        e.vx *= 0.92;
+        e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.7));
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(64, Math.min(WORLD_W - 64, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.75
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.56, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 64);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48);
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0.46 && e.telegraphTimer === 0) {
         e.telegraphTimer = 0.46;
@@ -620,10 +615,10 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.void_tuxedo,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.55,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 96),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     if (!e.dashState) {
       e.dashState = 'approach';
       e.dashTimer = 0.75 + Math.random() * 0.35;
@@ -794,20 +789,12 @@ export const voidTuxedoHandler: EnemyArchetypeHandler = {
         e.fireCooldown = e.isMiniboss
           ? 1.15
           : Math.max(1.55, 2.25 - ctx.world.wave * 0.06);
-        e.targetX = Math.max(96, Math.min(WORLD_W - 96, e.x));
-        e.targetY = 104 + Math.random() * 116;
+        retargetStandoff(e, ctx.world, 162);
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.7
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.46, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
     return 'keep';
   },
 
@@ -959,10 +946,10 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.eldritch_mawcat,
   getInitialFireCooldown: () => 0.9 + Math.random() * 0.55,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 118 + Math.random() * 96),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 118 + Math.random() * 96),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
     const isSnapping = e.dashState === 'telegraph';
 
@@ -1164,15 +1151,8 @@ export const eldritchMawcatHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.7
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
     return 'keep';
   },
 
@@ -1302,10 +1282,10 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.eldritch_ocular,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.55,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 108 + Math.random() * 88),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 108 + Math.random() * 88),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
     const isGazing = e.dashState === 'telegraph';
     const relaySpan = e.isMiniboss ? 114 : 94;
@@ -1486,15 +1466,8 @@ export const eldritchOcularHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.7
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.42, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 58);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 54, 48);
     return 'keep';
   },
 
@@ -1709,7 +1682,7 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
       e.invulnTimer = setpieceDur;
 
       const sancAtk = getScaledEnemyAttack('nyx_sanctuary', e.level);
-      const pulseInterval = 0.52;
+      const pulseInterval = 0.62;
       const useRotatingSector = e.phase === 3 && tier >= 3;
       if (useRotatingSector) {
         const startAng = Math.atan2(world.player.y - 148, world.player.x - WORLD_W * 0.5);
@@ -2224,6 +2197,10 @@ export const bossNyxVoidHandler: EnemyArchetypeHandler = {
           const leftLane = Math.max(Math.PI * 0.66, Math.min(Math.PI * 0.91, Math.PI * 0.80 + hemiBias));
           e.bossSpecialLanes = [rightLane, leftLane];
         }
+        // 360° arena: rotate the downward-authored lane fan toward Barnaby's tracked bearing so
+        // hugging Nyx's flank or slipping above her doesn't escape the astrolabe entirely.
+        const laneRot = (e.bossAimAxis ?? Math.PI * 0.5) - Math.PI * 0.5;
+        e.bossSpecialLanes = e.bossSpecialLanes.map((a) => a + laneRot);
         e.telegraphTimer = tier >= 5 ? 0.78 : 0.88;
         e.bossSpecialTelegraphMax = e.telegraphTimer;
         soundEngine.playThermalCharge();

@@ -1312,7 +1312,7 @@ function simulateStage(
     world.waveClearGraceSec = 2.0;
     world.holdZone = null;
     world.treasureTracker = null;
-    world.swarmWarnings = [];
+    world.spawnWarnings = [];
     world.flakZones = [];
     world.lavaFissures = [];
     world.runeSeals = [];
@@ -1721,14 +1721,13 @@ function simulateStage(
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
-      const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
       const canFire = (e.entryGraceTimer ?? 0) <= 0;
       const handler = ENEMY_ARCHETYPES[e.kind];
       const prevActiveEnemyBullets = world.activeEnemyBulletCount;
       const prevFissuresLen = world.lavaFissures.length;
       const prevSealsLen = world.runeSeals.length;
       world.activeEnemyUpdateKind = e.kind;
-      const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, isFlanker, canFire);
+      const res = handler.update(e, enemyBehaviorCtx, dt, angleToP, canFire);
       world.activeEnemyUpdateKind = null;
       if (
         world.activeEnemyBulletCount > prevActiveEnemyBullets &&

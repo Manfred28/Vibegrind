@@ -1,6 +1,7 @@
 import { WORLD_H, WORLD_W } from '../engineState';
 import type { EngineWorldState } from '../engineState';
 import type { BiomeBackgroundAsset, SpriteAtlas } from '../sprites';
+import { getCalmBackdrop } from './calmBackdrop';
 
 type EndlessBand = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -232,7 +233,7 @@ function drawPaintedBackdropLayer(
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.drawImage(
-    asset.image,
+    getCalmBackdrop(asset.image),
     -bleedX + parallaxX,
     -bleedY + parallaxY,
     WORLD_W + bleedX * 2,

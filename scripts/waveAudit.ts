@@ -372,7 +372,7 @@ function simulateNormalWaves(
           const ang = Math.atan2(p.y - e.y, p.x - e.x);
           const canFire = e.y > 18 && e.x > 16 && e.x < WORLD_W - 16;
           world.activeEnemyUpdateKind = e.kind;
-          const res = handler.update(e, behaviorCtx, dt, ang, false, canFire);
+          const res = handler.update(e, behaviorCtx, dt, ang, canFire);
           world.activeEnemyUpdateKind = null;
           if (res === 'remove') {
             world.enemies.splice(eIdx, 1);

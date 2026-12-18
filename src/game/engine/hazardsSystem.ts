@@ -1396,10 +1396,9 @@ export function updateEmpSqualls(
     if (sq.age < sq.telegraphSec) continue;
 
     sq.pos += sq.speed * dt;
-    const done =
-      sq.axis === 'horizontal'
-        ? sq.pos > bounds.maxY + 48
-        : sq.pos > bounds.maxX + 48;
+    const lo = sq.axis === 'horizontal' ? bounds.minY : bounds.minX;
+    const hi = sq.axis === 'horizontal' ? bounds.maxY : bounds.maxX;
+    const done = sq.speed >= 0 ? sq.pos > hi + 48 : sq.pos < lo - 48;
     if (done) {
       world.empSqualls.splice(i, 1);
       continue;

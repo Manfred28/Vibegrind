@@ -11,6 +11,7 @@ import { FinalMawModal } from './components/FinalMawModal';
 import { HangarModal } from './components/HangarModal';
 import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
+import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { SettingsProvider } from './contexts/SettingsContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -55,6 +56,7 @@ import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
+import { useLandscapeGate } from './hooks/useLandscapeGate';
 
 function compileTransientSandboxLoadout(kit: DevBTierKit) {
   const weapon =
@@ -290,6 +292,12 @@ export default function App() {
     getLoadoutTelemetryMeta,
     onRecordStageTelemetry: handleRecordStageTelemetry,
   });
+
+  const needsLandscape = useLandscapeGate(
+    run.phase === 'PLAYING',
+    run.isTouchDevice,
+    run.setCombatPaused
+  );
 
   const slottedModules = [
     ...Object.values(loadout.equippedWeapon.lockedSlots),
@@ -1205,6 +1213,8 @@ export default function App() {
           onCancel={() => setPendingBriefing(null)}
         />
       )}
+
+      {needsLandscape && <RotateToLandscapeOverlay />}
 
       {/* Pause Modal */}
       {run.phase === 'PAUSED' && (

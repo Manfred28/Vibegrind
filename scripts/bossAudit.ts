@@ -366,7 +366,7 @@ function runBossScenario(
         const prevFissuresLen = world.lavaFissures.length;
         const prevSealsLen = world.runeSeals.length;
         world.activeEnemyUpdateKind = e.kind;
-        const res = h.update(e, ctx, dt, ang, false, true);
+        const res = h.update(e, ctx, dt, ang, true);
         world.activeEnemyUpdateKind = null;
         for (let fi = prevFissuresLen; fi < world.lavaFissures.length; fi += 1) {
           if (!world.lavaFissures[fi].ownerKind) world.lavaFissures[fi].ownerKind = e.kind;
@@ -656,20 +656,20 @@ function testPhaseTransitionsAndDeath(handler: EnemyArchetypeHandler): {
 
     // Trigger Phase 1 -> 2 (keeping live bullets across phase transitions is intentional)
     boss.hp = Math.round(boss.maxHp * 0.62);
-    handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    handler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p2Phase = boss.phase;
     const p2Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
 
     // If the boss entered a phase-transition setpiece (e.g., Nyx Sanctuary), advance past it before testing P2 -> P3
     if (boss.phaseSetpieceActive) {
       boss.invulnTimer = 0;
-      handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+      handler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
       boss.bossLullTimer = 0;
     }
 
     // Trigger Phase 2 -> 3
     boss.hp = Math.round(boss.maxHp * 0.28);
-    handler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    handler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p3Phase = boss.phase;
     const p3Lull = Math.max(boss.bossLullTimer ?? 0, boss.invulnTimer ?? 0);
 
@@ -740,7 +740,7 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
 
     // Trigger P1 -> P2 Sanctuary Ring
     boss.hp = Math.round(boss.maxHp * 0.65);
-    nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+    nyxHandler.update(boss, ctx, dt, Math.PI / 2, true);
     const p2Invuln = boss.invulnTimer ?? 0;
     const p2SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
     const p2TelegraphSec = world.sanctuaryZones[0]?.telegraphSec ?? 0;
@@ -748,7 +748,7 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
     // Advance up to 6.3s so Sanctuary (1.5s telegraph + ~3.9s active AoE) completes cleanly with zero Stagger Punish multiplier
     for (let i = 0; i < 380; i += 1) {
       if ((boss.invulnTimer ?? 0) > 0) boss.invulnTimer = Math.max(0, (boss.invulnTimer ?? 0) - dt);
-      nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+      nyxHandler.update(boss, ctx, dt, Math.PI / 2, true);
       updateSanctuaryZones(world, dt, () => {});
       if (!boss.phaseSetpieceActive) break;
     }
@@ -760,7 +760,7 @@ function testNyxSanctuaryAndForms(nyxHandler: EnemyArchetypeHandler): BossAuditC
 
     // Trigger P2 -> P3 Rotating Safe Sector
     boss.hp = Math.round(boss.maxHp * 0.32);
-    nyxHandler.update(boss, ctx, dt, Math.PI / 2, false, true);
+    nyxHandler.update(boss, ctx, dt, Math.PI / 2, true);
     const p3Invuln = boss.invulnTimer ?? 0;
     const p3SanctuaryMode = world.sanctuaryZones[0]?.kind ?? 'none';
 
@@ -856,7 +856,7 @@ function testCharybdisLanternAndJawMechanics(
     const ctx = makeBehaviorCtx(world, 95);
 
     boss.hp = Math.round(boss.maxHp * 0.66);
-    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p2InstantOpener =
       boss.phase === 2 &&
       boss.fireCooldown === 0 &&
@@ -864,7 +864,7 @@ function testCharybdisLanternAndJawMechanics(
       world.enemyBullets.some((b) => b.active);
 
     boss.hp = Math.round(boss.maxHp * 0.33);
-    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    charybdisHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p3InstantOpener =
       boss.phase === 3 &&
       boss.fireCooldown === 0 &&
@@ -986,7 +986,7 @@ function testSolariusPrismAndHaloMechanics(
 
     // P1 -> P2 instant opener must spawn Halo-Mines + bullets on frame 0 with fireCooldown === 0
     boss.hp = Math.round(boss.maxHp * 0.65);
-    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p2OpenerImmediate =
       boss.phase === 2 &&
       boss.fireCooldown === 0 &&
@@ -996,7 +996,7 @@ function testSolariusPrismAndHaloMechanics(
 
     // P2 -> P3 instant opener must spawn Prism Pylons + Tripwires + banking Sun-Discs on frame 0 with fireCooldown === 0
     boss.hp = Math.round(boss.maxHp * 0.32);
-    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    solariusHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
     const p3OpenerImmediate =
       boss.phase === 3 &&
       boss.fireCooldown === 0 &&

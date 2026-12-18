@@ -33,6 +33,7 @@ import {
   steerAngleToward,
   tryClaimMobTelegraphWindow,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 2: CAVERN SPIDERCATS ====================
@@ -57,10 +58,10 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_skitter,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.7,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 130 + Math.random() * 140),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 130 + Math.random() * 140),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const p = ctx.world.player;
     if (!e.dashState) {
       e.dashState = 'approach';
@@ -218,12 +219,8 @@ export const spiderSkitterHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = isFlanker && e.stateTimer <= 0.65
-      ? e.x + e.vx * dt
-      : Math.max(36, Math.min(WORLD_W - 36, e.x + e.vx * dt));
-    e.y = isFlanker && e.stateTimer <= 0.65
-      ? e.y + e.vy * dt
-      : Math.max(36, Math.min(WORLD_H - 42, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 36);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 36, 42);
 
     return 'keep';
   },
@@ -357,30 +354,25 @@ export const spiderWeaverHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_weaver,
   getInitialFireCooldown: () => 1.3 + Math.random() * 0.85,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 112 + Math.random() * 105),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 105),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     e.vy = Math.abs(dy) > 4 ? Math.max(-72, Math.min(82, dy * 1.9)) : 0;
     const cruiseSpeed = e.isMiniboss ? 90 : 66;
     if (Math.abs(dy) < 28) {
       e.vx = e.orbitDir * cruiseSpeed;
-      if (e.x < 105) e.orbitDir = 1;
-      if (e.x > WORLD_W - 105) e.orbitDir = -1;
-    } else if (isFlanker) {
-      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
+      if (e.x < ctx.world.arenaBounds.minX + 105) e.orbitDir = 1;
+      if (e.x > ctx.world.arenaBounds.maxX - 105) e.orbitDir = -1;
     } else {
-      e.vx *= 0.92;
+      e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(58, Math.min(WORLD_W - 58, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 58);
     e.y += e.vy * dt;
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 30) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
       if (e.fireCooldown <= 0) {
         e.fireCooldown = e.isMiniboss
@@ -562,10 +554,10 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.spider_fang,
   getInitialFireCooldown: () => 0.9 + Math.random() * 0.65,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 74 + Math.random() * 34),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 74 + Math.random() * 34),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     if (!e.dashState) {
       e.dashState = 'approach';
       e.rappelAnchorX = e.x;
@@ -791,15 +783,8 @@ export const spiderFangHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.7
-        ? e.y + e.vy * dt
-        : Math.max(46, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(46, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 48);
     return 'keep';
   },
 
@@ -1137,7 +1122,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
         const curPhase = (e.bossStreamAngle ?? 0) + (e.bossStreamDir ?? 1) * 0.11;
         e.bossStreamAngle = curPhase;
         const baseAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        const sweepCenter = Math.max(0.32, Math.min(Math.PI - 0.32, baseAim + Math.sin(curPhase) * 0.32));
+        const sweepCenter = baseAim + Math.sin(curPhase) * 0.32;
         for (const side of [-1, 1]) {
           const gx = e.x + side * 60;
           const gy = e.y + 24;
@@ -1173,8 +1158,7 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       // Softly track Barnaby for the first 32%, then LOCK all fang-skewer lanes cleanly!
       if (progress < 0.32) {
         const rawAim = Math.atan2(world.player.y - prowY, world.player.x - prowX);
-        const clampedAim = Math.max(0.18, Math.min(Math.PI - 0.18, rawAim));
-        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.6 * dt);
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, rawAim, 3.6 * dt);
         const laneOffsets =
           e.phase === 1
             ? [-0.36, 0, 0.36]
@@ -1284,13 +1268,12 @@ export const bossArachneHandler: EnemyArchetypeHandler = {
       const startSilkLoomTrap = (telegraphSec: number, webCount: number): void => {
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
-        const clampedAim = Math.max(0.18, Math.min(Math.PI - 0.18, aimed));
-        e.telegraphAngle = clampedAim;
+        e.telegraphAngle = aimed;
         const laneOffsets =
           e.phase === 1
             ? [-0.36, 0, 0.36]
             : [-0.56, -0.28, 0, 0.28, 0.56];
-        e.bossSpecialLanes = laneOffsets.map((off) => clampedAim + off);
+        e.bossSpecialLanes = laneOffsets.map((off) => aimed + off);
         soundEngine.playSilkLoomStrum();
 
         // Deploy shimmering violet sticky web-zones around Barnaby's escape flanks (light playable 22% slow)

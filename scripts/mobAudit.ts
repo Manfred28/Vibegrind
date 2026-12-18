@@ -398,7 +398,7 @@ function runMobScenario(
         mob.stateTimer += dt;
         const ang = Math.atan2(world.player.y - mob.y, world.player.x - mob.x);
         world.activeEnemyUpdateKind = mob.kind;
-        const res = handler.update(mob, ctx, dt, ang, false, true);
+        const res = handler.update(mob, ctx, dt, ang, true);
         world.activeEnemyUpdateKind = null;
         if (res === 'remove') {
           const idx = world.enemies.indexOf(mob);

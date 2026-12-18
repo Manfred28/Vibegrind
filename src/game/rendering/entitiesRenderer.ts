@@ -449,6 +449,22 @@ export function renderPlayer(
 
   ctx.translate(p.x, p.y);
 
+  // Readability aid: soft ink under-glow + faint warm rim so Barnaby separates from any backdrop
+  // (painted towers, biplanes, void art) without adding a hard modern outline.
+  const underGlow = ctx.createRadialGradient(0, 0, 8, 0, 0, 46);
+  underGlow.addColorStop(0, 'rgba(6, 9, 16, 0.42)');
+  underGlow.addColorStop(0.7, 'rgba(6, 9, 16, 0.18)');
+  underGlow.addColorStop(1, 'rgba(6, 9, 16, 0)');
+  ctx.fillStyle = underGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.16)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.stroke();
+
   const barnabySprite = atlas.units.player_barnaby;
   if (barnabySprite.ready) {
     // Barnaby sprite is illustrated facing UP (12 o'clock) -> align to p.aimAngle

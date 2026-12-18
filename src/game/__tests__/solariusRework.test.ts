@@ -68,7 +68,7 @@ describe('Arch-Seraph Solarius rework', () => {
 
     // Trigger Phase 1 -> 2 crossing 67% HP
     boss.hp = Math.round(boss.maxHp * 0.66);
-    bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
 
     expect(boss.phase).toBe(2);
     expect(boss.fireCooldown).toBe(0);
@@ -78,7 +78,7 @@ describe('Arch-Seraph Solarius rework', () => {
 
     // Trigger Phase 2 -> 3 crossing 34% HP
     boss.hp = Math.round(boss.maxHp * 0.33);
-    bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+    bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
 
     expect(boss.phase).toBe(3);
     expect(boss.fireCooldown).toBe(0);
@@ -105,7 +105,7 @@ describe('Arch-Seraph Solarius rework', () => {
       };
       for (let step = 0; step < 360; step += 1) {
         boss.stateTimer += 1 / 60;
-        bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, false, true);
+        bossSolariusLightHandler.update(boss, ctx, 1 / 60, Math.PI / 2, true);
         if (world.prismPylons.length > 0) seen.prisms = true;
         if (world.prismTripwires.length > 0) seen.tripwires = true;
         if (world.haloMines.length > 0) seen.halos = true;

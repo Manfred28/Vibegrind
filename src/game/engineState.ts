@@ -656,13 +656,19 @@ export interface CrackedBaronDock {
   pulsePhase: number;
 }
 
-export interface SwarmEdgeWarning {
+/**
+ * A pending regular edge spawn: the engine shows an edge chevron for `maxTimer` seconds,
+ * then spawns the unit at (x, y) just outside the visible arena. See `engine/spawnDirector.ts`.
+ */
+export interface SpawnEdgeWarning {
   edge: SpawnEdge;
   x: number;
   y: number;
   kind: EnemyKind;
   isElite: boolean;
   isTier2?: boolean;
+  isMiniboss?: boolean;
+  minibossName?: string;
   timer: number;
   maxTimer: number;
 }
@@ -848,7 +854,7 @@ export interface SirenBeaconHazard {
 
 /** Endgame Bounty Mutator: Periodic sweeping lightning wall with a navigable copper grounding gap. */
 export interface EmpSquallHazard {
-  /** Axis of sweep: 'horizontal' sweeps top->bottom; 'vertical' sweeps left->right. */
+  /** Axis of sweep: 'horizontal' line travels along Y; 'vertical' line travels along X. Sign of `speed` sets direction. */
   axis: 'horizontal' | 'vertical';
   /** Current sweep coordinate along the travel axis. */
   pos: number;
@@ -1130,6 +1136,11 @@ export interface EnemyUnit {
   bossStreamTick?: number;
   bossStreamAngle?: number;
   bossStreamDir?: number;
+  /** 360° arena: slowly tracked bearing toward Barnaby that boss curtains/lane fans are centred on (falls back to PI/2). */
+  bossAimAxis?: number;
+  /** Close-quarters pulse state: punishes parking above / hugging a top-anchored boss. */
+  bossCloseQuartersTimer?: number;
+  bossCloseQuartersCharge?: number;
   bossSpecialChatterCount?: number;
   bossSpecialChatterCooldown?: number;
   /** Boss phase-transition invulnerability & post-setpiece stagger punish state (Arch-Baroness Nyx). */
@@ -1513,7 +1524,8 @@ export interface EngineWorldState {
   awaitingBazaarWaveAdvance: boolean;
   baronSeenInActs: number[];
   baronDryStagesInAct: Record<number, number>;
-  swarmWarnings: SwarmEdgeWarning[];
+  /** Pending edge spawns with their visible chevron countdown (every regular edge spawn). */
+  spawnWarnings: SpawnEdgeWarning[];
   flakZones: FlakHazardZone[];
   flakCooldown: number;
   lavaFissures: LavaFissureHazard[];
@@ -2238,7 +2250,7 @@ export function createInitialWorldState(): EngineWorldState {
     awaitingBazaarWaveAdvance: false,
     baronSeenInActs: [],
     baronDryStagesInAct: {},
-    swarmWarnings: [],
+    spawnWarnings: [],
     flakZones: [],
     flakCooldown: 0,
     lavaFissures: [],

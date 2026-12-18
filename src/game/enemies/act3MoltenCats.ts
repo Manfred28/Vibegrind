@@ -30,7 +30,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 3: MOLTEN CORE FLAME-CATS ====================
@@ -54,10 +56,10 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_lynx,
   getInitialFireCooldown: () => 1.05 + Math.random() * 0.7,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 110 + Math.random() * 125),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 110 + Math.random() * 125),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     const dxTarget = e.targetX - e.x;
     const isBreathing = (e.burstShotsLeft ?? 0) > 0;
@@ -90,7 +92,7 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       // Brief crouched throat-charge hover before swooping breath
       e.vx *= 0.85;
       e.vy *= 0.85;
-    } else if (isFlanker && e.stateTimer < 0.85) {
+    } else if (e.stateTimer < 0.85) {
       e.vx = Math.max(-210, Math.min(210, dxTarget * 2.2));
       e.vy = Math.max(-165, Math.min(165, dy * 2.0));
     } else {
@@ -99,21 +101,14 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-110, Math.min(125, dy * 1.9)) + Math.cos(e.stateTimer * 1.9 + e.id) * 26;
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 54);
     if (isBreathing && (e.x <= 60 || e.x >= WORLD_W - 60)) {
       e.burstDir = -(e.burstDir ?? 1);
     }
-    e.y = isFlanker
-      ? e.stateTimer <= 0.65
-        ? e.y + e.vy * dt
-        : Math.max(48, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(48, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 48, 48);
     e.angle = isBreathing || e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 26)) {
       // Active Dragon-Breath sweep pulses
       if ((e.burstShotsLeft ?? 0) > 0) {
         const baseSpd = Math.min(315, (e.isMiniboss ? 245 : 235) + e.level * 2.2);
@@ -379,10 +374,10 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_tortie,
   getInitialFireCooldown: () => 1.4 + Math.random() * 0.75,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 138 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 115),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     const chargingNova = e.telegraphTimer > 0;
 
@@ -415,27 +410,18 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
       const cruiseSpeed = e.isMiniboss ? 92 : 66;
       if (Math.abs(dy) < 32) {
         e.vx = e.orbitDir * cruiseSpeed;
-        if (e.x < 120) e.orbitDir = 1;
-        if (e.x > WORLD_W - 120) e.orbitDir = -1;
-      } else if (isFlanker) {
-        e.vx = Math.max(-88, Math.min(88, (e.targetX - e.x) * 1.7));
+        if (e.x < ctx.world.arenaBounds.minX + 120) e.orbitDir = 1;
+        if (e.x > ctx.world.arenaBounds.maxX - 120) e.orbitDir = -1;
       } else {
-        e.vx *= 0.92;
+        e.vx = Math.max(-88, Math.min(88, (e.targetX - e.x) * 1.7));
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(66, Math.min(WORLD_W - 66, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.75
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.58, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 66);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48);
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
 
       // Telegraph circular volcanic pressure ring 0.48s before 360° nova eruption
@@ -625,10 +611,10 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_caracal,
   getInitialFireCooldown: () => 1.15 + Math.random() * 0.75,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 88 + Math.random() * 92),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 88 + Math.random() * 92),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const castingRibbon = (e.burstShotsLeft ?? 0) > 0;
 
     // Orbiting golden-orange spark motes from caracal flame-crescents
@@ -662,16 +648,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.max(48, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
     e.angle = e.telegraphTimer > 0 || castingRibbon ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
       if ((e.burstShotsLeft ?? 0) > 0) {
         const spd = Math.min(275, (e.isMiniboss ? 225 : 206) + e.level * 1.6);
         if (e.isMiniboss) {
@@ -702,8 +683,7 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
 
           if ((e.burstShotsLeft ?? 0) === 0) {
             // Relocate smoothly after finishing the wavy flame-ribbon weave
-            e.targetX = 120 + Math.random() * (WORLD_W - 240);
-            e.targetY = 74 + Math.random() * 145;
+            retargetStandoff(e, ctx.world, 146);
           }
         }
       } else {
@@ -1169,7 +1149,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         e.bossStreamAngle = curSweep;
         const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
         const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
-        const sweepA = Math.PI * 0.5 + Math.sin(curSweep) * 0.55;
+        const sweepA = (e.bossAimAxis ?? Math.PI * 0.5) + Math.sin(curSweep) * 0.55;
         for (const side of [-1, 1]) {
           const sx = e.x + side * 56;
           const sy = e.y - 8;
