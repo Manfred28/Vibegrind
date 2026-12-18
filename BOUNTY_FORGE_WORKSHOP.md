@@ -1,6 +1,7 @@
 # Winghound — Warrants, Factions & Forge Workshop
 
-> **Status**: Design workshop (draft 1). Nothing here is implemented yet.
+> **Status**: Design workshop (draft 2). Nothing here is implemented yet.
+> **Draft 2 changes**: Awaken/Legendary dependency removed → **Masterwork** pinnacle (§6.5). Bounties across the Maw & Eternal Light moved **into scope** (§8, Phase 5). Added **Contested Claims** (§4.7), **pillar currency in endgame strongboxes** (§8.4) and **telemetry** hooks (§4.8, §6.7).
 > **Baseline**: `main` @ `acb1128` (Bounties: 6 variants · 16 mutators · Escrow · Locked Loadout; Forge: 6 Craft Orbs; `CAMPAIGN_SAVE_VERSION = 4`).
 > **Companion docs**: `story.md` (voice bible, house style) · `ENDGAME_WORKSHOP.md` (Idea 3 Escalating Sky-Contracts, §3B Chassis Infusion) · `DESIGN_BIBLE.md` · `BACKLOG.md` §8.
 > **Goal**: Turn Bounties from an interchangeable modifier-dungeon into a story-carrying contract system, and turn the Forge from a slot machine into something players aim and build toward. The doc ends with **self-contained implementation prompts (§9)** that an agent can pick up phase by phase.
@@ -106,9 +107,9 @@ Each faction keeps a **Standing** score (UI term) per save. There is no decay, n
 | 2 | 20 | **Case File part 1** posted; dossiers gain a second line of personal flavor | — |
 | 3 | 50 | **Faction Counter** service on the Warrant Board (§4.4); Case File part 2 | — |
 | 4 | 90 | Case File part 3 (finale, Forge Note reward). Faction contracts on writs show **2 advertised tools instead of 1** | — |
-| 5 | 140 | Faction signature perk → | **Post** *Franked Writs*: writs show 4 options instead of 3 · **Underwriters** *Indemnity*: once per 3 Underwriters contracts, a failure returns half the strongbox (rounded down, items only) · **Treasury** *Bullion Grade*: Temper Flux at Sky Warden grants +5 iLvl instead of +3 · **Baron** *Preferred Client*: Swap Table ratio improves (§6.3) |
+| 5 | 140 | Faction signature perk (perks below) | **Post** *Franked Writs*: writs show 4 options instead of 3 · **Underwriters** *Indemnity*: once per 3 Underwriters contracts, a failure returns half the strongbox (rounded down, items only) · **Treasury** *Bullion Grade*: Temper Flux at Sky Warden grants +5 iLvl instead of +3 · **Baron** *Preferred Client*: Swap Table ratio improves (§6.3) |
 
-Pacing target: about 3 clears for R2, 5 for R3, 8 for R4 and 12 for R5 per faction. A player doing about 25–35 Bounties across the Endless Dark finishes 2–3 Case Files naturally. Finishing all four plus the capstone happens around the Maw, or later if D9.1 extends Bounties to the Maw and Eternal Light.
+Pacing target: about 3 clears for R2, 5 for R3, 8 for R4 and 12 for R5 per faction. A player doing about 25–35 Bounties across the Endless Dark finishes 2–3 Case Files naturally. Because Bounties continue into the Maw and Eternal Light (§8), the remaining Case Files, R5 perks and the capstone land in the early-to-mid endgame.
 
 **Decisions**
 - **D3.1** Insignia crests now, painted portraits later. *Default: yes.*
@@ -164,7 +165,18 @@ On the Warrant Board, each R3+ faction has a counter:
 ### 4.6 Where the board lives
 A **Warrant Board** panel opens from the Campaign Map (where Bounty seals already render) with a brass-and-cork pinboard look. It shows sealed writs (unseal button), pending offers, active contracts (with Burn), the four faction crests with Standing bars and next-rank perk, and Case File progress. It replaces any current "active bounties" list UI. The Bazaar warrant purchase gets a "Writ added to your Warrant Board" confirmation.
 
+### 4.7 Contested Claims (a choice with a story)
+- **15%** of unsealed writs replace one offer with a **Contested Claim**: two factions both claim the same Mark. The card is split down the middle, showing each faction's crest, advertised tool(s) and a one-line pitch from each issuer.
+- Accepting asks **"Serve the writ for…"** and the player picks one faction. That faction gets the Standing and its advertised tool(s) on clear. The other faction gets **nothing and loses nothing** (Standing never drops), but its issuer delivers a one-line sour remark (new `slighted` voice pool) on the debrief.
+- **Win-back**: the slighted faction's next offer within the next 3 writs carries **+1 advertised tool** (one of its specialties) and a `winback` dossier line ("We may have undervalued your exposure, No. 7.").
+- Never pairs a faction that has a pending authored Case File step. Never contests authored contracts.
+- Why: it adds tension and character interplay (Treasury vs. Baron is the natural rivalry) with zero punishment and almost no new systems.
+
+### 4.8 Telemetry (respecting `telemetryEnabled`)
+Emit through the existing `src/game/telemetry.ts` pipeline: `writ_unsealed` (factions offered, contested?), `contract_accepted` (faction, variant, mutator, advertised tools, contested side), `contract_burned`, `contract_result` (clear/fail, Standing after, tools granted), `rank_up`. These events are the data behind tuning Standing thresholds and payout volume after launch.
+
 **Decisions**
+- **D4.4** Contested Claims at 15% with win-back, no penalties. *Default: yes.*
 - **D4.1** Writ → pick 1 of 3. *Default: yes.* (Alternative: keep auto-stamping and only add issuers. Cheaper, but loses most of the agency gain.)
 - **D4.2** Guaranteed advertised payout, ~2.3 tools per clear. *Default: yes.*
 - **D4.3** Burn refund 25%. *Default: yes.*
@@ -212,11 +224,13 @@ CaseStepSpec { id, requiredRank, stageId | 'frontier', variant, mutatorIds: [1�
 - **Unlocks** when all four faction Case Files and "Calloway's Ante" are complete.
 - **Single authored contract** on D-50: boss_rush through the three Case File Marks' boss kinds, ending in Nyx Form V, with mutator overcharged_munitions + a second mutator chosen by the player from 3 (a callback to Heist).
 - **Debrief**: Odile reads Buster's note: the writ was never against a ship. It was a license to cross "the bottom of the dark", which Buster served himself. Points toward the Maw and the Eternal Light. Barnaby keeps the seal.
-- **Reward**: the **Winghound Seal** (D5.2), a permanent unlock: the Forge's mastery technique, **Awaken** (§6.5), plus a guaranteed Infusion Core.
+- **Reward**: the **Winghound Seal** (D5.2), a permanent unlock: the Forge's mastery technique, **Masterwork** (§6.5), plus a guaranteed Infusion Core.
+- **Placement**: D-50 by default, so Endless Dark players can reach it. Since Bounties now run through the endgame (§8), **D5.4** offers the alternative of placing it at the Maw's first Charybdis depth (M-5), where the "bottom of the dark" line lands literally.
 
 **Decisions**
 - **D5.1** Duel uses the existing rival sprite with overlays; no new painted art required to ship. *Default: yes.*
-- **D5.2** Capstone reward is the Awaken technique. *Default: yes, conditional on D6.5.*
+- **D5.2** Capstone reward is the Masterwork technique. *Default: yes.*
+- **D5.4** Capstone at D-50 (default) or M-5.
 - **D5.3** Authored steps ignore the 1-attempt rule. *Default: yes* (story content should never be lost to one bad run).
 
 ---
@@ -237,7 +251,7 @@ Keep the `CraftOrbId` type name internally to limit churn, but extend it. **UI c
 | `remove_locked_mod` | Rivet-Breaker | Unchanged by default. With Forge Note *Rivet Reclaim*, the freed module returns **to cargo intact** instead of being destroyed. | Story-unlocked upgrade. |
 | `tune_cube_synergy` | Gyro-Aligner | Unchanged. | — |
 
-Rarity tiers stay as today (Standard / Brass / Ace / Sky Warden / Legendary). Sky Warden stays the Bounty and Maw signature tier. Legendary is reached only through Awaken (§6.5) or existing mythic sources.
+Rarity tiers stay as today. Sky Warden stays the top craftable tier and the Bounty/Maw signature. **Nothing in this design depends on the Legendary (`mythic`) tier**: Forge tools keep skipping mythic-aspect items exactly as Temper does today, and the plan works the same whether mythics ship or are cut.
 
 ### 6.2 Base weights (used for faction pools and the "any" wildcard)
 | Tool | Weight |
@@ -271,24 +285,35 @@ A **"Buster's Forge Notes"** drawer in the Forge tab shows 5 torn notebook pages
 | *Graftwork* | Underwriters Case File | Graft Torch usable |
 | *Infusion* | Treasury Case File | Infusion Core usable |
 | *Swap Ledger* | Baron Case File | Chosen-tool swaps at the Swap Table |
-| *The Seal* | Capstone | Awaken (§6.5) |
+| *The Seal* | Capstone | Masterwork (§6.5) |
 
 Calibrator choice, Hold and the Temper fix are **not** gated: they're quality fixes everyone gets.
 
-### 6.5 Awaken (mastery, the pinnacle sink)
-- Turns a **Sky Warden** module or weapon into **Legendary** with a **chosen** mythic aspect from that slot type's existing aspect pool (`MythicModuleAspectId` / `MythicWeaponAspectId`), keeping everything else.
-- Cost: 1 Infusion Core + 1 Socket Punch + 300 Scrip × level scale. A Legendary can't be Calibrated or Grafted afterward (aspect items are already excluded from Temper today), but it *can* be Infused.
-- **Dependency**: Legendary/mythic is still behind the `experimentalMythics` flag (`BACKLOG.md` §3). **D6.5**: ship Awaken only when mythics are enabled for everyone; until then the capstone grants 3 Infusion Cores + the Note, and the Awaken bench shows "The seal is warm. Something's still missing." *Default: gated on the mythic flag.*
+### 6.5 Masterwork (mastery, the pinnacle sink; no new rarity tier)
+Barnaby stamps Buster's Winghound Seal into a finished piece. It's a deliberate, deterministic upgrade on top of Sky Warden, and it doesn't add a sixth tier.
+- **Eligibility**: Sky Warden modules, Power Cubes and weapons only. **Max 1 Masterwork per item.** Items with a mythic aspect are excluded.
+- **Cost per stamp**: 1 Infusion Core + 1 Socket Punch + 300 Brass Scrip × currency level scale. A deliberately rare, expensive sink for the two scarcest tools.
+- **Module / Power Cube**: the player **chooses one bonus affix** to become **Masterwork**: its value ×1.5, computed from the current value and rescaled on Infusion like any affix. It renders with a small gold seal glyph and "Masterwork" in the tooltip.
+  - Calibrator always holds the Masterwork affix for free, so it can't be rerolled away.
+  - Graft can't copy a Masterwork affix (as donor), and can't overwrite one (as target).
+  - Temper's +iLvl at Sky Warden keeps it.
+- **Weapon**: Masterwork raises the chassis slot ceiling by **+1, once** (10 standard · 11 Heavy · 6 Compact). The new slot arrives open. Socket Punch rules are unchanged, so a punched Masterwork weapon reaches cap + 1.
+  - **Balance gate**: `npm run balance` must show no archetype exceeding its current S+ ceiling by more than 8%. If it does, the weapon effect falls back to **+10% weapon base damage** (also shown as "Masterwork"). The implementing PR reports which effect shipped and why.
+- **UI**: a "Winghound Seal" bench in the Forge (locked with flavor text until *The Seal* is recovered), showing a Before → After preview, with a two-step confirm.
+- **Item fields**: `masterworkAffix?: ModuleBonusStatKey` on modules/cubes; `masterwork?: true` on weapons. Both are optional, so sanitizers default them to absent.
 
 ### 6.6 Crafting iLvl ceiling
 Replace the constant `MAX_CRAFTED_ITEM_LEVEL = 96` with `getCraftItemLevelCap(save)`:
 `max(96, highestLootIlvlReached)` capped at **140**, where `highestLootIlvlReached` is the max of the Endless Dark frontier loot level, the Maw depth loot level and the Eternal Light Crown loot level already computed elsewhere. Temper and Infusion both respect it. This keeps crafting alive through the Maw and Eternal Light without letting crafting outrun progression.
 
+### 6.7 Telemetry (respecting `telemetryEnabled`)
+`forge_craft` (tool, target category, rarity, iLvl, choice taken: candidate index / kept current / hold used), `forge_swap` (given, received), `forge_note_recovered`, `masterwork_applied` (category, affix or weapon effect). These are the data behind tuning §6.2 weights and Swap ratios.
+
 **Decisions**
 - **D6.1** UI rename to "Forge Tools". *Default: yes.*
 - **D6.2** Locked-technique tools still drop. *Default: yes.*
 - **D6.3** Temper keeps affixes. *Default: yes.*
-- **D6.5** Awaken gated on the mythic rollout. *Default: yes.*
+- **D6.5** Masterwork as the pinnacle (no Legendary dependency); weapon effect +1 slot with the +10% damage fallback. *Default: yes.*
 - **D6.6** Dynamic crafting cap up to 140. *Default: yes.*
 
 ---
@@ -321,6 +346,9 @@ interface WarrantBoardState {
   capstoneComplete: boolean;
 }
 
+// warrantBoard also carries: winback?: { factionId: FactionId; writsRemaining: number }  (§4.7)
+// ModuleItem / PowerCubeItem: masterworkAffix?: ModuleBonusStatKey · WeaponItem: masterwork?: true  (§6.5)
+
 interface ForgeProgressState {
   notesRecovered: ForgeNoteId[];     // 'rivet_reclaim' | 'graftwork' | 'infusion' | 'swap_ledger' | 'the_seal'
 }
@@ -339,8 +367,51 @@ interface CampaignSaveState {
 
 ---
 
-## 8. Optional / later (not in the core prompts)
-- **D9.1: Bounties beyond the Endless Dark.** Warrant drops in the Maw (boss depths, 25%) and Eternal Light (stage 5/10 clears, 20%), with contract scaling keyed to the pillar frontier and loot capped at 140. This would make Bounties a universal endgame layer and finish the Standing pacing. *Default: defer;* revisit after Phases 1–4 telemetry. It needs a full `npm run balance` pass.
+## 8. Bounties across the endgame (in scope, Phase 5)
+
+Bounties become a layer across the whole endgame instead of an Endless Dark side activity. The Endless Dark stays the place where they're introduced and most frequent.
+
+### 8.1 Warrant sources
+| Pillar | Source | Chance (before pity) |
+| :--- | :--- | :--- |
+| Endless Dark | unchanged (`getWarrantDropChance`) | unchanged |
+| Final Maw | Charybdis boss depths (M-5, M-10, …) on clear | 30% |
+| Final Maw | Non-boss harvest depths on clear | 5% |
+| Eternal Light | Stage 5 and stage 9 clears (any Crown) | 22% |
+| Eternal Light | Other stage clears (excluding L-10 Apex) | 6% |
+
+- Pity (`stagesSinceWarrant`) is shared across pillars and adds +4.5% per dry stage, up to +27%.
+- Maw and Light grants are end-of-run grants (a writ stamp on the EndModal), not physical drops: Maw harvests deliberately carry no gear clutter.
+- **Verify first**: Maw stage configs also set `isEndlessDark: true` (`campaign.ts`). The implementer must confirm whether Endless Dark warrant drops already fire in the Maw today, and replace that with the table above.
+
+### 8.2 Contract stages and bosses
+- **Maw contracts** target a cleared **Charybdis depth** within the player's last 15 cleared depths (`maw-N`), so boss-based variants always have a real boss. Primary boss: Charybdis. Double Boss / Tri-Ace companions are drawn from the T2 Act bosses + Nyx; Charybdis is never doubled.
+- **Light contracts** target a cleared stage 1–9 in the player's highest unlocked Crown. Primary boss: that stage's own finale boss if it's in the Bounty boss pool, otherwise the Endless Dark act-boss cycle. **Solarius and the L-10 Apex are never Bounty targets** (Signet economy stays untouched).
+- Extend `getPrimaryBossKindForStage` and the eligible-stage list in the writ roller. Mutator eligibility must pass `npm run boss-audit` and `npm run trigger-audit` on Maw and Light arenas. Exclude any mutator/arena pair that fails, through `isIncompatibleMutatorPair`-style rules per pillar.
+
+### 8.3 Scaling
+`computeBountyScaling` currently keys off Endless Dark depth (frontier 41–90). Generalize it to take the **contract stage's area level** as `frontierLevel` (Endless Dark: depth → 41–90; Maw: `getMawAreaLevel`; Light: Crown/stage area level, 91–140). Keep the per-tier offense and defense deltas exactly as they are.
+- Loot ceiling: `min(140, frontierLevel + tier chase)` everywhere. The `BOUNTY_MAX_*` constants become pillar-aware, with 140 as the hard ceiling.
+- Enemy level ceiling scales with the pillar: frontier + tier delta, capped at the Light's 140 + 8.
+- The Maw refit **Abyssal Warrant Overclock** keeps its iLvl/rarity bonus but must respect the 140 ceiling. Rework its copy to "Bounties roll higher" without promising caps the base system now reaches on its own.
+
+### 8.4 Endgame strongbox extras (bridges the parallel-currency gap)
+- **Maw contracts**: the strongbox adds **Abyssal Shards = 1.5× that depth's normal harvest yield**.
+- **Light contracts**: the strongbox adds **Solar Seals = 1× that stage's normal clear yield**.
+- Both are forfeited with the strongbox on failure, like everything else in it. This gives endgame players a reason to take Bounties that the separate currency tracks currently lack (`ENDGAME_WORKSHOP.md` gap 3).
+
+### 8.5 Story and voice in the endgame
+- Each faction gets 3 pillar-flavored `offer`/`accept` lines per pillar. The Underwriters grow nervous below the Maw ("We don't technically write policy this deep."). The Treasury claims the Spire's glass as "unassessed".
+- Rook's tier-C and post-arc pools get 2 lines per pillar.
+- If the Gilded Baron's Bazaar appears in a pillar, its warrant offer works there too; otherwise writs come only from drops.
+
+**Decisions**
+- **D8.1** Drop table as above. *Default: yes.*
+- **D8.2** Solarius and Apex excluded from Bounties. *Default: yes.*
+- **D8.4** Pillar currency in endgame strongboxes. *Default: yes.*
+
+## 8b. Optional / later (not in the core prompts)
+- **Rook's Tips** (post-arc): once per 5 writs, Rook radios a tip that adds a 4th offer from a random faction ("Heard the Treasury's paying double on a barge near you.").
 - **Mark Traits**: 1 of ~6 boss traits per Mark (*Escorted, Ironclad Prow, Vengeful (enrage at 30%), Slippery (Rook-style retreats), Gilded (extra crate), Bonded (twin-link to an elite)*) for +4 Standing and +1 bonus roll.
 - **Escalating Sky-Contracts** (`ENDGAME_WORKSHOP.md` Idea 3) layered onto Case Files as a Post R5 "Express Route" chain.
 - **Logbook integration**: when the Logbook ships, Forge Notes, faction dossiers and Rook's record mirror into it.
@@ -351,7 +422,7 @@ interface CampaignSaveState {
 
 Each phase is one PR. Each prompt is self-contained: hand it to an agent as-is. All phases must follow `AGENTS.md` (verification: `npm run lint`, `npm test`, `npm run build`; plus `trigger-audit`, `mob-audit`, `boss-audit` and `balance` where noted). Every phase also updates `ROADMAP.md` / `BACKLOG.md` and adds a `docs/decisions/000N-*.md` record using `docs/decisions/TEMPLATE.md`.
 
-Order: **1 → 2 → 3 → 4**. Phase 3 depends only on Phase 2's save fields and can run in parallel with Phase 4's writing work if needed.
+Order: **1 → 2 → 3 → 4 → 5**. Phase 3 depends only on Phase 2's save fields and can run in parallel with Phase 4's writing work if needed. Phase 5 needs Phase 2 (writs and factions) and Phase 3 (dynamic crafting cap). It doesn't depend on Phase 4, so it can ship before or after it.
 
 ---
 
@@ -387,8 +458,10 @@ Order: **1 → 2 → 3 → 4**. Phase 3 depends only on Phase 2's save fields an
 > 5. **Faction Counters** (§4.4): Post Re-route, Underwriters Appraisal, Treasury Requisition. (Baron's counter links to the Swap Table in Phase 3; show "Coming soon" disabled until then.)
 > 6. **Warrant Board UI** (§4.6): pinboard panel from the Campaign Map with writs, offers (crest, issuer, Mark, stage, variant badge, mutator chip, advertised tool icons, Standing gain, dossier line), active contracts with Burn, Standing bars with next-rank perk, and a Case File progress placeholder. Move the dossier trigger (Phase 1) from contract creation to **accept**. Update the bounty tutorials (`bountyTutorialCompleted`, `bountyShopTutorialCompleted`) copy for writs.
 > 7. **Rook counters**: track `rival.encounters/downed/escapedWithCrates` and drive Phase 1's tiered pools from them.
+> 8. **Contested Claims** (§4.7): 15% contested offer, split card, choose a faction on accept, `slighted` and `winback` voice pools, win-back +1 advertised tool on that faction's next offer within 3 writs (persist the win-back marker in `warrantBoard`).
+> 9. **Telemetry** (§4.8) through `src/game/telemetry.ts`, gated by `telemetryEnabled`.
 >
-> **Tests**: migration v4→v5; writ cap and overflow; unseal yields 3 distinct factions (4 at Post R5) and persists across reload; accept at cap blocked; burn refund; payout resolver guarantees advertised tools and uses faction-weighted pools (seeded distribution test within tolerance); Standing thresholds and R5 effects; Indemnity every 3rd Underwriters contract.
+> **Tests**: migration v4→v5; writ cap and overflow; unseal yields 3 distinct factions (4 at Post R5) and persists across reload; accept at cap blocked; burn refund; payout resolver guarantees advertised tools and uses faction-weighted pools (seeded distribution test within tolerance); Standing thresholds and R5 effects; Indemnity every 3rd Underwriters contract; contested rate (seeded), chosen faction rewarded, other unchanged, win-back applied once and expiring after 3 writs.
 > **Audits**: `npm run balance` (report tools-per-clear before/after: target ~2.3), `npm run trigger-audit`.
 > **Out of scope**: new tool effects, Swap Table, Forge Notes, Case Files.
 
@@ -407,10 +480,12 @@ Order: **1 → 2 → 3 → 4**. Phase 3 depends only on Phase 2's save fields an
 > 6. **UI rename** to "Forge Tools" in all player-facing copy (Satchel, toasts, EndModal, tutorials, Bazaar). Keep internal ids. Update `CraftOrbIcon.tsx` with icons for Graft Torch and Infusion Core in the same brass style.
 > 7. **Dynamic cap** (§6.6): replace `MAX_CRAFTED_ITEM_LEVEL` uses with `getCraftItemLevelCap(save)` (max 140); Treasury R5 Temper +5.
 > 8. Update `rollRandomCraftOrb` and faction pools to §6.2 weights.
+> 9. **Masterwork** (§6.5): implement the pure functions, item fields, sanitizers, tooltip glyph and the Winghound Seal bench, gated on the `the_seal` Forge Note (dev cheat can grant it). Run the weapon-effect balance gate and ship +1 slot or the +10% damage fallback accordingly; state which in the PR.
+> 10. **Telemetry** (§6.7), gated by `telemetryEnabled`.
 >
-> **Tests**: Temper preserves affixes across every rarity step (modules and cubes); Calibrator candidates are distinct and Hold appears in all three; Graft rejects mismatched kinds and duplicates, and rescales values; Infusion preserves slots/rivets/punch/affix identity and respects the cap; Rivet Reclaim returns the module; Swap ratios per unlock state; cap function across pillar progress; Salvage Lock respected everywhere.
-> **Audits**: `npm run balance` (confirm the Temper fix and Calibrator choice don't push S+ archetypes past current ceilings; report deltas), `npm run trigger-audit`.
-> **Out of scope**: Awaken (only render the locked bench), Case Files.
+> **Tests**: Temper preserves affixes across every rarity step (modules and cubes); Calibrator candidates are distinct and Hold appears in all three; Graft rejects mismatched kinds and duplicates, and rescales values; Infusion preserves slots/rivets/punch/affix identity and respects the cap; Rivet Reclaim returns the module; Swap ratios per unlock state; cap function across pillar progress; Salvage Lock respected everywhere; Masterwork max-1, Sky Warden only, mythic-aspect excluded, Calibrator auto-holds it, Graft can't copy or overwrite it, survives Temper and Infusion, weapon effect respects the new ceiling.
+> **Audits**: `npm run balance` (confirm the Temper fix, Calibrator choice and Masterwork don't push S+ archetypes past current ceilings by more than the §6.5 gate; report deltas), `npm run trigger-audit`.
+> **Out of scope**: Case Files (the Seal note is normally granted by the Phase 4 capstone).
 
 ---
 
@@ -422,18 +497,38 @@ Order: **1 → 2 → 3 → 4**. Phase 3 depends only on Phase 2's save fields an
 > 1. `src/game/caseFiles.ts`: `CaseFileSpec`/`CaseStepSpec` per §5.1 and the 4 faction files + "Calloway's Ante" + "Buster's Last Writ" per §5.2–5.4. **Write all dossier/debrief lines** to the house style (2–4 lines per beat; reveals as outlined; no UI jargon in character mouths).
 > 2. Posting rules: a step appears on the Warrant Board as a free pending offer when the rank gate and previous step are met; `'frontier'` resolves at post time; authored steps ignore the attempt limit; authored dossiers show on launch (even with briefings off, once); clear awards first-clear tools, +25 Standing and, on step 3, the Forge Note.
 > 3. **Rook arc** trigger (Baron step 2 cleared OR 5 encounters). Step 1 reuses `stalker_hunt` with Rook as the stalker. Step 2 uses boosted snatch aggression. Step 3 is the **Rook duel**: a 3-phase mini-boss built on the existing rival entity (decoy-crate dives → telegraphed strafing lanes → last-ante frenzy), with standard boss scoop windows and phase transitions. Afterwards switch rival lines to the post-arc pool.
-> 4. **Capstone**: unlocks after all five files; D-50 boss_rush through the three Case File Mark boss kinds into Nyx Form V; overcharged_munitions + player-chosen second mutator (1 of 3, using `pickCompatibleSecondaryMutator` rules). Reward: Forge Note *The Seal*. If `experimentalMythics` is off, grant 3 Infusion Cores and keep the Awaken bench locked with flavor text. If on, implement **Awaken** per §6.5.
+> 4. **Capstone**: unlocks after all five files; D-50 boss_rush through the three Case File Mark boss kinds into Nyx Form V; overcharged_munitions + player-chosen second mutator (1 of 3, using `pickCompatibleSecondaryMutator` rules). Reward: Forge Note *The Seal* (unlocks the Phase 3 Masterwork bench) + 1 Infusion Core. Placement per D5.4 (default D-50).
 > 5. Warrant Board Case File panel: progress per file, completed reveals re-readable.
 >
-> **Tests**: posting and gating per rank and prerequisites; frontier resolution; attempt-limit exemption; rewards and Notes granted once; arc trigger either path; capstone unlock; Awaken (when flag on) keeps everything but rarity/aspect.
+> **Tests**: posting and gating per rank and prerequisites; frontier resolution; attempt-limit exemption; rewards and Notes granted once; arc trigger either path; capstone unlock and Seal grant opens the Masterwork bench.
 > **Audits**: `npm run boss-audit` (Rook duel: zero unavoidable overlaps), `npm run mob-audit`, `npm run trigger-audit`, `npm run balance`.
 > **Done when** a dev save can play every authored step end to end (add a dev "jump to case step" cheat), and the PR body includes screenshots of one dossier per faction, the Forge Notes drawer and the duel.
 
 ---
 
+### Prompt — Phase 5: Bounties across the Maw & Eternal Light
+
+> Implement **Phase 5** of `BOUNTY_FORGE_WORKSHOP.md` (read §8 entirely, plus §4.1–4.3 for how writs, offers and payouts work). Phases 2 and 3 are merged; Phase 4 may or may not be.
+>
+> **Build:**
+> 1. **Verify the current state first**: Maw stage configs set `isEndlessDark: true` (`src/game/campaign.ts`). Determine whether warrant drops already fire in Maw runs (`src/game/engine/lootSystem.ts`, `src/game/bounties.ts`), and document the finding in the PR.
+> 2. **Warrant sources** (§8.1): end-of-run writ grants for Maw (Charybdis depths 30%, harvests 5%) and Eternal Light (stages 5 and 9 at 22%, others 6%, never L-10), with shared pity. Show a writ stamp on the EndModal.
+> 3. **Contract stages** (§8.2): extend the writ roller's eligible-stage list and `getPrimaryBossKindForStage` for `maw-N` (Charybdis depths among the last 15 cleared) and Eternal Light stage ids (stages 1–9 of the highest unlocked Crown). Companion and rush pools exclude Charybdis duplicates, Solarius and the Apex. Add per-pillar mutator exclusions for any pair that fails the audits.
+> 4. **Scaling** (§8.3): generalize `computeBountyScaling` to take the contract stage's area level; keep tier deltas; pillar-aware ceilings with 140 as the loot hard cap; make Abyssal Warrant Overclock respect it and update its copy.
+> 5. **Strongbox extras** (§8.4): Abyssal Shards (1.5× depth harvest yield) on Maw contracts, Solar Seals (1× stage yield) on Light contracts, forfeited on failure, and shown on the offer card and the EndModal.
+> 6. **Voice** (§8.5): pillar-flavored faction `offer`/`accept` lines (3 per faction per pillar) and Rook lines (2 per pillar), following the house style; extend the banned-words test to cover them.
+> 7. Warrant Board shows each contract's pillar (badge + area level). Campaign Map and Maw/Spire panels (`FinalMawModal.tsx`, `EternalLightSpirePanel.tsx`) show stamped contracts on their stages.
+>
+> **Tests**: drop table and shared pity per pillar (seeded); eligible-stage resolution per pillar (never L-10 or Solarius); scaling per pillar honors tier deltas and the 140 ceiling; strongbox extras computed and forfeited correctly; legacy Endless Dark behavior unchanged (regression test against Phase 2 fixtures).
+> **Audits**: `npm run boss-audit`, `npm run trigger-audit`, `npm run mob-audit`, and a full `npm run balance` (report Shards/Seals per hour with and without Bounties, and confirm Bounties add at most +25% to either currency's hourly rate for an A-tier build).
+> **Out of scope**: new mutators, Mark Traits, Rook's Tips.
+
+---
+
 ## 10. Open questions for the next workshop pass
-1. Faction names and faces: keep Odile / Thrimble / Pike, or rename?
-2. Is the D-50 capstone placement right, or should Warrant No. 7 be served at the Maw threshold (would need D9.1)?
-3. Should Rook become a recurring *ally* after his arc (e.g. a rare "Rook's tip" that reveals an extra writ offer), or stay a friendly competitor only?
+1. Faction names and faces: keep Odile / Thrimble / Pike / Rook, or rename?
+2. Capstone placement: D-50 (reachable by Endless Dark players) or M-5 (the line "the bottom of the dark" lands literally)?
+3. Should Rook become a recurring *ally* after his arc (Rook's Tips, §8b), or stay a friendly competitor only?
 4. Comfortable with ~2.3 tools per clear, or start conservative (~1.8) and tune up from telemetry?
-5. Awaken: tie it to the mythic rollout as proposed, or design a non-mythic pinnacle (e.g. a 4th affix on Sky Warden)?
+5. Masterwork weapon effect: +1 slot over cap (with damage fallback), or always the safer +10% damage?
+6. Endgame strongbox extras: is +25% of hourly Shards/Seals the right ceiling, or should Bounties pay endgame currency more (or less) aggressively?
