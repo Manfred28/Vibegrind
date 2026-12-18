@@ -1,7 +1,7 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Updated**: `2026-12-10`  
-> **Current Baseline Version**: `1.16.0`  
+> **Updated**: `2026-12-18`  
+> **Current Baseline Version**: `1.17.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
 This roadmap tracks shipped milestones through `v1.16.0` and sequences future development sessions (Session 12C+), folding in playtest feedback, incomplete items from earlier milestones, and newly elevated backlog priorities.
@@ -136,7 +136,22 @@ This roadmap tracks shipped milestones through `v1.16.0` and sequences future de
 
 ---
 
-## Deferred / Next Candidates (Session 12C+)
+## Session 12C — 360° Arena, Hitbox Feel, Enemy Differentiation & New-Player Clarity *(Shipped — 2026-12-18 · v1.17.0)*
+
+*Outcome of a gameplay and codebase review: commit to the 16:9 screen as a real 360° arena, make the hitbox predictable without "bullets pass through me", start retiring the split-bullet monoculture, and make the Hangar readable for new pilots.*
+
+1. **360° Sky Arena**: spawn director (`engine/spawnDirector.ts`) with stage-weighted edges, edge-hug avoidance, `arenaBounds`-aware entries (no spawns through canyon/ceiling walls), `0.9s` chevrons + universal `0.65s` grace on every regular edge spawn, standoff anchors around Barnaby, centred start. Bottom-spawn bugs fixed; EMP squall, treasure cat, bounty rival and Hold-the-Line made direction-agnostic. Phones must be landscape during sorties.
+2. **Bosses in the Arena**: still top-anchored set pieces, but aim clamps removed, curtains centred on a tracked bearing, and a telegraphed close-quarters ring punishes parking above/on a boss. Nyx's +10% HP reverted (`2880 → 2620` base) and the Eclipse Sanctuary out-of-zone pulse toned down (`44 → 28` base dmg, `0.52s → 0.62s`).
+3. **Hitbox & Skim**: core `10.8 → 8px`, wing capsule `19.5/5.8 → 12.5/4px`; cosmetic near-miss skim spark/flutter/whff; `16px` body-contact radius; optional Show Hitbox toggle.
+4. **Enemy Differentiation (iteration 1)**: `calico_bomber` Yarn-Snare Ring, `magma_tortie` Slag Bank-Shot; T1 split users `3 → 1`.
+5. **Readability**: calm blurred/desaturated combat backdrops, Barnaby under-glow, HUD panels fade over danger, chatter waits behind briefings; Hangar chain readout, glossary popovers, de-duplicated stats, progressive disclosure, "Explain my build".
+6. **Maintainability**: `oxlint` in `npm run lint`, deferred enemy removal, `enemies/enemyMeta.ts` boss table, new unit tests. Remaining refactor plan in `BACKLOG.md` §12; arena and enemy follow-ups in §9 / §9b.
+
+---
+
+## Deferred / Next Candidates (Session 12D+)
+- **Enemy Differentiation Iterations** (`BACKLOG.md` §9, *priority*): `void_maine_coon` tripwire lattice, `spider_fang` edge-normal rappel + boomerang sickles, T2/miniboss escalations.
+- **Roaming Bosses** (`BACKLOG.md` §9b): convert bosses one at a time from top-anchored to roaming anchors (Nyx, Charybdis first).
 - **Mechanical Legendaries (`mythic`)** (`BACKLOG.md` §3): Bespoke mechanical twists on Legendary modifiers and signature firing mechanics on Legendary weapon chassis (explicitly deferred from 12B to keep chase loops crisp).
 - **Ordnance Flow / Manifold Modules**: Additional late-game chain manipulation primitives once Twin Endgame telemetry matures.
 - **Alternating 2-Projectile Combo Bonus** (`BACKLOG.md` §4): Revisit if multi-block dual-projectile chains remain underused.

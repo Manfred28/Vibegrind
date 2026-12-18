@@ -1,7 +1,7 @@
 # WINGHOUND — Official Design Bible
 
 > **Status**: Canonical Living Document  
-> **Game Balance Version**: `1.15.0` (`2026-12-09`)  
+> **Game Balance Version**: `1.17.0` (`2026-12-18`)  
 > **Balance Testing Skill**: `skills/winghound-balance-testing/SKILL.md`  
 > **Enemy Design Skill**: `skills/winghound-enemy-design/SKILL.md`  
 > **Boss Design Skill**: `skills/winghound-boss-design/SKILL.md`  
@@ -64,6 +64,8 @@ Item Level scales on a 10-levels-per-Act ladder (`+3.2%` compounding per level, 
 Power fantasy never comes at the cost of unreadable chaos.
 - **Physical Loot Pressure**: Zero map-wide loot vacuum—Barnaby must weave through fire to physically collect dropped crates before their countdown arcs expire.
 - **60fps Visual Legibility**: Incoming enemy danger always wins visual contrast over friendly fireworks, and fair telegraphs precede every high-threat hazard.
+- **360° Sky Arena**: Combat is a full arena, not a vertical scroller in a wide box. Barnaby starts in the centre, enemies arrive from all four edges (with warnings), regular units hover on a ring around him rather than in a band at the top, and bosses can hit him from any angle. The world stays 1280×720 (16:9); phones fly in landscape.
+- **ARPG Soak Is a Pillar, Not a Bug**: Hull, Armor, Evasion and Energy Shield absorbing some hits is intended (Winghound is an ARPG/bullet-hell hybrid). Balance around chip damage and a few near-impossible moments; never toward one-hit-kill purity. Prefer longer telegraphs and grace over lower damage when something feels unfair.
 
 ---
 
@@ -90,9 +92,9 @@ Power fantasy never comes at the cost of unreadable chaos.
 
 | Layer | Budget | Palette & Purpose |
 | --- | --- | --- |
-| **Sky Arena** | 60% | Calm, low-contrast backdrop (e.g., Twilight Airspace `#0D1526` → `#162138` → `#262335`), faint brass compass lines, and drifting clouds. Never competes with bullets. Future biome arcs must preserve this calm low-contrast luminance envelope. |
+| **Sky Arena** | 60% | Calm, low-contrast backdrop (e.g., Twilight Airspace `#0D1526` → `#162138` → `#262335`), faint brass compass lines, and drifting clouds. Never competes with bullets. Combat draws a cached, heavily blurred and desaturated copy of the Act painting (`rendering/calmBackdrop.ts`) so painted biplanes, airships and towers never read as units. Future biome arcs must preserve this calm low-contrast luminance envelope. |
 | **Critters & Craft** | 30% | Warm natural fur palettes (ginger tabby, white/rust/charcoal calico, cream/espresso Siamese, gilded cream Persian, russet terrier) paired with antique brass (`#D4A048`) and deep crimson (`#991B1B`). |
-| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson, amber-yarn, or magenta-claw cores with pure ivory centers; player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby's Focus hitbox is a truthful cyan/white `9.5px` core. |
+| **Ordnance & Danger** | 10% | Maximum-contrast focal hues: enemy shots use glowing crimson, amber-yarn, or magenta-claw cores with pure ivory centers; player shots use sunlit gold/amber brass, arc-sky bolts, and emerald Overcharge; Barnaby carries a soft ink under-glow so he separates from any backdrop, and the optional "Show Hitbox" overlay draws his real `8px` core + wing roots. |
 
 ---
 
@@ -101,12 +103,12 @@ Power fantasy never comes at the cost of unreadable chaos.
 ### 3.1 Non-Negotiable Canvas Layer Order
 Every frame renders in a strict depth stack so friendly explosions never blind the player to lethal shots:
 1. Outer bleed & Sky Arena (Biome gradient, compass rings, parallax clouds)
-2. **Sky Event Under-Layer** (Hold the Line beacon ring, Flak Barrage danger reticles, 360° Swarm edge chevrons)
+2. **Sky Event Under-Layer** (Hold the Line beacon ring, Flak Barrage danger reticles) and **Spawn Edge Chevrons** for every pending regular edge spawn
 3. **Friendly AoE Under-Layer** (Napalm lingering fire zones, Flak airburst shock rings)
 4. Physical Loot Crates (with countdown arc)
 5. Cat Enemies & Boss Dreadnoughts (with hit-flash silhouettes)
 6. Player Projectiles & Arc Lightning Bolts
-7. Barnaby (with Shield shimmer, Ace's Silk Scarf evade ring, and `9.5px` Focus hitbox)
+7. Barnaby (with ink under-glow, Shield shimmer, evade ring, near-miss skim sparks, and the optional hitbox overlay)
 8. **Enemy Projectiles** (always above friendly AoEs and player shots)
 9. Particles, Floating Combat Text, Aim Reticle, Arena Border & Touch Sticks
 
@@ -114,17 +116,24 @@ Every frame renders in a strict depth stack so friendly explosions never blind t
 Accessible live in the HUD, Pause Menu, and Title Screen (persisted locally):
 - **Subtle Projectile & AoE Outlines**: Toggleable shape-hugging subtle **green** outline on player projectiles, shrapnel, arcs, and friendly AoEs, paired with subtle **red** outline on enemy projectiles—preserving each shot's silhouette and hue identity.
 - **Player Shot Opacity Slider (`30%`–`100%`)**: Dims player projectiles, arcs, and friendly fire zones down to `30%` minimum while keeping all incoming enemy bullets at `100%` contrast.
+- **Show Hitbox (OFF by default)**: Draws Barnaby's true hitbox (core + wing roots) so players can learn that the outer wings are safe skin.
+- **HUD Gets Out of the Way**: The hull card (top-left), ordnance strip (bottom-left) and encounter strip / flight briefing (top-centre) fade to ~35–40% while an enemy or enemy bullet is underneath them. Regular hover anchors are also pushed out of the HUD corners (`HUD_KEEP_OUT_RECTS`).
+- **One Text Block at a Time**: Radio chatter waits (paused and hidden) while an in-combat flight briefing is on screen, then resumes.
 
 ### 3.3 Fair Telegraphing & Grace Windows
 - **Sniper Sightlines**: Siamese Snipers lock a crisp crimson laser-sight telegraph before releasing fast claw-needles.
 - **Flak Artillery Reticles**: Flak Barrage renders expanding inner detonation fuses (`1.55s` countdown) with rotated rangefinder crosshairs before detonating.
-- **360° Swarm Entry Warnings**: Off-screen flanking spawns project pulsing directional edge chevrons `0.9s` in advance, enforce a `>= 220px` distance buffer from Barnaby, and grant a `0.65s` entry grace timer before enemies can fire.
-- **Truthful Hitboxes**: Enemy bullet hitboxes align tightly to solid visual cores; Barnaby's Focus core is an honest `9.5px` radius.
+- **360° Entry Warnings (every regular edge spawn)**: The engine's spawn director (`engine/spawnDirector.ts`) shows a pulsing edge chevron `0.9s` before each regular unit enters, picks an entry point just outside the visible `arenaBounds` and `>= 220px` from Barnaby, never spawns through canyon/ceiling walls, rarely uses the edge Barnaby is hugging, and grants a universal `0.65s` entry grace before the unit can fire. Edge weights ease in: Act 1 opens ~55% top, Act 3+ is even. Bosses keep their own banners/intro beats.
+- **Truthful Hitboxes**: Enemy bullet hitboxes align tightly to solid visual cores. Barnaby's hitbox is an `8px` fuselage core plus a `12.5px`-half-span, `4px`-radius capsule over the inner wing roots (rotating with the sprite, ~16.5px reach on a 70px sprite). Enemy bodies use a larger `16px` contact radius ("rams are big, bullets are small").
+- **Near-Miss Skim (cosmetic)**: A bullet that crosses the painted outer wing (within `13px` of the hitbox) without touching it fires one brass spark, a tiny wing flutter and a very quiet rate-limited "whff". It explains the overlap as a dodge; it is not a graze mechanic and grants nothing.
+- **Top-Anchored Bosses in a 360° Arena**: Bosses still patrol near the top as set pieces, but their aimed specials are not clamped to the lower half, sweeping curtains and lane fans centre on a slowly tracked bearing toward Barnaby (`0.7 rad/s`, slower than he can circle), and parking above or on top of a boss for ~1.1s triggers a telegraphed close-quarters ring (0.75s charge, 16 slow orbs).
 
 ### 3.4 Tactile Audio, Controls & UI Cleanliness
 - **Synthesized WebAudio Feedback**: Zero-dependency procedural WebAudio cues differentiate firing cadence, hits, crits, explosions, boss phase shifts, crate pickups, beacon secures, and Sky Event alerts (with global mute toggle `M`).
-- **Desktop & Mobile Parity**: WASD/Arrows + Mouse/Auto-Aim + Shift Focus on desktop; floating multi-touch virtual move/aim sticks + predictive velocity-leading auto-aim + Focus toggle + tap-to-swap Hangar on touch devices.
+- **Desktop & Mobile Parity**: WASD/Arrows + Mouse/Auto-Aim on desktop; floating multi-touch virtual move/aim sticks + predictive velocity-leading auto-aim + tap-to-swap Hangar on touch devices. Focus (slow-move) mode was cut after playtests showed nobody used it; don't reintroduce it without a playtest asking for it. Phones must be in **landscape** during a sortie: portrait pauses the sim behind a "turn your phone sideways" overlay (menus keep their portrait layout).
 - **Clean Player-Facing UI**: No raw telemetry spam, drop percentage tables, wave-count boilerplate, or cluttered EHP spreadsheets in player-facing screens. Stage drop bonuses communicate via a semantic item-type icon plus a brief plain-language hint (e.g., *"Higher chance of Projectile modules dropping"*). Hard defense caps (`85%`/`90%` Armor, `80%`/`85%` Evasion) reveal cleanly on hover/focus in the Defense Bay; internal EHP and tier grades remain strictly in dev balance reports.
+- **Plain-Language Hangar (v1.17.0)**: Every weapon shows a generated chain readout under the barrel (`src/game/chainReadout.ts`, e.g. *"Fires 2× Rivet Bolt. On hit → launches Arc Spark (+72% from Heavy Shot)."*) and dead slots are explained in words. Jargon goes through one shared `<Term id>` glossary popover (`src/components/Term.tsx`, `src/game/glossary.ts`): iLvl, Payload, trigger depth, rarity chips, build rating, firing order. Badges that need more than ~5 words to explain get a plain label instead (`4T1` → slot number + "Trigger 1"). Weapon multipliers appear once (bench detail header). Raw compiler summaries/warnings are dev-only.
+- **Progressive Disclosure**: Hangar filter tabs and the Defense bay tab appear only once the player owns (or has slotted) an item of that kind, derived from inventory with no extra saved state. New systems should follow the same rule.
 - **Dev-Only Extra Hover Info (Opt-In, OFF by Default)**: Technical balance internals that help catch tuning issues during playtesting—such as exact drop-weight percentages, finale chase `iLvl` bands, weapon `iLvl` caps, wave counts, emphasis enemy archetypes, and internal biome IDs—must **never** clutter the default player UI, but should be exposed via an opt-in **Dev Extra Hover Info** toggle inside the `Dev / Reset` settings drawer (persisted locally, toggled **OFF** by default). Every new campaign/loot/encounter UI surface should keep player copy concise while attaching its verification numbers to this dev hover inspector.
 
 ---
@@ -135,7 +144,7 @@ Accessible live in the HUD, Pause Menu, and Title Screen (persisted locally):
 
 - **Barnaby the Winghound (Player)**: Plucky scruffy russet terrier ace strapped into a riveted crimson-and-brass twin-wing harness with amber goggles, billowing cream silk scarf, and spinning brass nose prop. Drawn facing **UP (12 o'clock)**.
 - **Tabby Scout ("Ginger Pouncer")**: Fierce orange striped tabby in a superman-pounce pose with riveted cream-and-slate monoplane wings and collar prop. Enters into readable sine patrol lanes; fires **1 aimed crimson shot** (`14` base dmg).
-- **Calico Bomber ("Chonk Carrier")**: Plump tri-color calico flying like a furry loaf-blimp with stubby biplane wings and twin props. Cruises steadily side-to-side; fires a **twin parallel yarn-bomb salvo** (`26` base dmg).
+- **Calico Bomber ("Chonk Carrier")**: Plump tri-color calico flying like a furry loaf-blimp with stubby biplane wings and twin props. Cruises steadily side-to-side; fires a bracketing yarn salvo and drops a **Yarn-Snare Ring** mine just short of Barnaby that arms (`0.85s`) and releases one expanding ring with a walkable notch (`26` base dmg). Gentle Act 1 introduction of the notched ring-mine family.
 - **Siamese Sniper ("Razor Dart")**: Sleek cream-and-espresso Siamese diving like a dart with a brass targeting monocle and shoulder sniper barrel. Perches high, locks a sightline telegraph, and fires a **fast heavy claw-needle** (`44` base dmg; twin on Elites).
 - **Gilded Persian ("Treasure Cat")**: Lavishly pampered cream-and-gold Persian smuggler strapped to an overloaded brass-and-velvet cargo harness overflowing with loot pouches. Drifts slowly from one side of the arena to the other during the *Treasure Cat* Sky Event—zero body-collision damage, chunky Boss-tier HP check (`420` base HP), non-punitive escape if missed, and canonical Boss-tier spoils if downed.
 - **Baron von Whiskers ("Dread-Cat Dirigible")**: Colossal aristocratic cat warlord in a spiked brass Pickelhaube helmet and golden monocle fused atop a brass-and-crimson cat-eared zeppelin dreadnought. 3-phase top-sky boss encounter (`24` spread / `48` heavy base dmg) with phase-shift bullet clears and guaranteed high-rarity spoils.
@@ -430,7 +439,9 @@ The codebase is structured around explicit, data-driven registries so future con
 ```
 
 - **Adding a Campaign Arc / Biome**: Register a new `BiomeActConfig` in `BIOME_ACT_REGISTRY` defining its calm 60%-budget sky stops, cloud RGBs, wave roster weights, cadence curves, and signature Boss Dreadnought.
-- **Adding a Cat Enemy or Boss**: Register a new `EnemyArchetypeHandler` in `ENEMY_ARCHETYPES`, add its base HP in `progression.ts` and attack profile in `defenseCompiler.ts`, and drop in its downward-facing chroma-key sprite.
+- **Adding a Cat Enemy or Boss**: Register a new `EnemyArchetypeHandler` in `ENEMY_ARCHETYPES`, add its base HP in `progression.ts` and attack profile in `defenseCompiler.ts`, and drop in its downward-facing chroma-key sprite. Bosses are also listed once in `enemies/enemyMeta.ts` (`BOSS_KINDS`, `BOSS_DISPLAY_NAMES`); use `isBossKind()` instead of hand-written OR-lists (a registry test keeps it in sync with `handler.isBoss`).
+- **360° Arena Spawning & Positioning**: Regular enemies spawn through `initStandardEdgeSpawn(world, edge, forcedPos, legacyTopTargetY)` and hover around `pickStandoffPoint()` anchors; movement clamps use `clampArenaX/Y` and fire gates use `isInsideArena`, all from `engine/spawnDirector.ts` and all `arenaBounds`-aware. Never clamp to `WORLD_W/H` or cap a regular unit to the top half; never spawn a firing unit without going through the warning pipeline.
+- **Enemy Removal**: Never splice `world.enemies` inside a loop. Mark `e.pendingRemoval = true` (or go through `handleEnemyDeath`); `compactEnemies(world)` removes flagged units at the end of the tick. Use `countLiveEnemies` for counts inside a tick.
 - **Adding a Sky Event**: Add metadata to `WAVE_MODIFIERS` and register one self-contained `WaveModifierHandler` in `WAVE_MODIFIER_HANDLERS` (handling setup, edge selection, per-frame hazards, HUD state, and under-layer rendering).
 - **Adding Projectiles, Modifiers, Triggers, Cubes, or Relics**: Declare blueprints in `catalog.ts` / `defenseCatalog.ts`, wire runtime effects in `ordnanceCombat.ts` / `defenseCompiler.ts`, lock down invariants in `balanceAnalyzer.ts` / `scripts/balance.ts`, and verify `scripts/playtest.ts` models any new player/enemy behavior faithfully.
 
