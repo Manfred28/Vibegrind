@@ -40,6 +40,7 @@ import {
 } from './defenseCompiler';
 import { awardFinalMawBossRewards } from './enemies/mawBoss';
 import { updateSunkenApexCustomMove } from './enemies/sunkenApex';
+import { BOSS_DISPLAY_NAMES, isBossKind, VOID_TOUCHED_PREFIX_BOSSES } from './enemies/enemyMeta';
 import { updateBossAimAxis, updateBossCloseQuarters } from './enemies/shared';
 import {
   ENTRY_GRACE_SEC,
@@ -3989,18 +3990,12 @@ export class WinghoundEngine {
     if (e.isMiniboss) {
       return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
     }
-    const voidPrefix = e.isTier2 ? 'Void-Touched ' : '';
-    if (e.kind === 'boss_zeppelin') return `${voidPrefix}Baron von Whiskers`;
-    if (e.kind === 'boss_arachne') return `${voidPrefix}Arachne von Silk`;
-    if (e.kind === 'boss_ignis') return `${voidPrefix}Ignis von Vulcan`;
-    if (e.kind === 'boss_purrdition') return `${voidPrefix}Lord Purr-dition`;
-    if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
-    if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
-    if (e.kind === 'boss_maw_leviathan') return 'Leviathan-Cat Charybdis';
-    if (e.kind === 'boss_solarius_light') {
-      return e.solariusAspect === 1
-        ? 'Arch-Seraph Solarius · Solar Herald'
-        : 'Arch-Seraph Solarius · Crown of Dawn';
+    if (isBossKind(e.kind)) {
+      const base = BOSS_DISPLAY_NAMES[e.kind];
+      if (e.kind === 'boss_solarius_light') {
+        return `${base} · ${e.solariusAspect === 1 ? 'Solar Herald' : 'Crown of Dawn'}`;
+      }
+      return e.isTier2 && VOID_TOUCHED_PREFIX_BOSSES.has(e.kind) ? `Void-Touched ${base}` : base;
     }
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }

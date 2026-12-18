@@ -19,6 +19,7 @@ import {
 import { ENEMY_DROP_RATES, rollStageDropItemLevel } from '../progression';
 import type { SpriteAtlas } from '../sprites';
 import type { EnemyBehaviorContext, EnemySpawnInit } from './types';
+import { isBossKind } from './enemyMeta';
 import {
   legacyTopYToStandoffRadius,
   pickSafeEdgeSpawnPoint,
@@ -28,15 +29,6 @@ import {
 
 import { rollBountyDropItemLevel } from '../bounties';
 
-const BOSS_ENEMY_KINDS: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
-  'boss_zeppelin',
-  'boss_arachne',
-  'boss_ignis',
-  'boss_purrdition',
-  'boss_nyx_void',
-  'boss_vault_king',
-  'boss_maw_leviathan',
-]);
 
 /** Returns true when another Act/Void/Vault boss is still alive (used for Double Boss Bounties). */
 export function hasOtherLivingBoss(
@@ -45,7 +37,7 @@ export function hasOtherLivingBoss(
 ): boolean {
   for (let i = 0; i < world.enemies.length; i += 1) {
     const u = world.enemies[i];
-    if (u.id !== deadEnemyId && u.hp > 0 && BOSS_ENEMY_KINDS.has(u.kind)) {
+    if (u.id !== deadEnemyId && u.hp > 0 && isBossKind(u.kind)) {
       return true;
     }
   }
@@ -60,7 +52,7 @@ export function countLivingBossEscorts(
   let count = 0;
   for (let i = 0; i < world.enemies.length; i += 1) {
     const u = world.enemies[i];
-    if (u.id !== bossId && u.hp > 0 && !u.pendingRemoval && !BOSS_ENEMY_KINDS.has(u.kind)) {
+    if (u.id !== bossId && u.hp > 0 && !u.pendingRemoval && !isBossKind(u.kind)) {
       count += 1;
     }
   }

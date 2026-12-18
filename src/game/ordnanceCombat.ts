@@ -47,6 +47,7 @@ import {
   SWARM_TRIGGER_PROC_COEFF,
 } from './progression';
 import { isActBossKind } from './radioChatter';
+import { isBossKind } from './enemies/enemyMeta';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
 // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
@@ -4951,14 +4952,7 @@ export function updateFireZonesAndStatus(
         !e ||
         e.hp <= 0 ||
         e.kind === 'treasure_cat' ||
-        e.kind === 'boss_zeppelin' ||
-        e.kind === 'boss_arachne' ||
-        e.kind === 'boss_ignis' ||
-        e.kind === 'boss_purrdition' ||
-        e.kind === 'boss_nyx_void' ||
-        e.kind === 'boss_vault_king' ||
-        e.kind === 'boss_maw_leviathan' ||
-        e.kind === 'boss_solarius_light'
+        isBossKind(e.kind)
       ) {
         continue;
       }

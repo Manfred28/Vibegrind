@@ -1,3 +1,4 @@
+import { isBossKind } from './enemies/enemyMeta';
 import { RARITY_META, Rarity } from './types';
 
 export type DropSource = 'regular' | 'elite' | 'boss';
@@ -384,15 +385,7 @@ export function getCanonicalEnemyHp(
 ): number {
   let base = ENEMY_BASE_HP[kind];
   const scale = getEnemyHpScale(enemyLevel);
-  const isActBoss =
-    kind === 'boss_zeppelin' ||
-    kind === 'boss_arachne' ||
-    kind === 'boss_ignis' ||
-    kind === 'boss_purrdition' ||
-    kind === 'boss_nyx_void' ||
-    kind === 'boss_maw_leviathan' ||
-    kind === 'boss_solarius_light' ||
-    kind === 'boss_vault_king';
+  const isActBoss = isBossKind(kind);
   // Lv 41+ (The Endless Dark): lift earlier-Act base HP to Act 4 / Void parity so
   // returning T2 Act 1–4 mobs escalate smoothly instead of dipping to Act 1 base HP.
   if (enemyLevel >= 41) {
