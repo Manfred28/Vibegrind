@@ -1702,7 +1702,8 @@ export class WinghoundEngine {
     const t2Stride = darkStratum && darkStratum.t2MixRatio >= 0.45 ? 2 : 3;
     let t2PackCursor = waveNum % Math.max(1, fixedT2Pack.length);
 
-    const swarmEdges: SpawnEdge[] = ['top', 'left', 'right', 'bottom'];
+    // Pincer order: consecutive entries pair opposite edges (top+bottom, then left+right).
+    const swarmEdges: SpawnEdge[] = ['top', 'bottom', 'left', 'right'];
 
     for (let i = 0; i < scaledCount; i += 1) {
       let kind: EnemyKind;

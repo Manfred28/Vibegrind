@@ -1,15 +1,49 @@
 # Winghound — Warrants, Factions & Forge Workshop
 
-> **Status**: Design workshop (draft 3, open questions resolved; see §10). Nothing here is implemented yet.
+> **Status**: Design workshop (draft 4: re-checked against the v1.17.0 360° arena, §0). Being implemented phase by phase.
+> **Draft 4 changes**: re-validated against `main` @ `09707ce` (v1.17.0: 360° arena, spawn director, readability pass). Added §0 and **Phase 0** (Swarm → Pincer Swarm, High-Altitude zoom), plus arena and readability notes for Phases 1–5.
 > **Draft 3 changes**: all §10 questions resolved: capstone moves to M-5 (Nyx → Charybdis), so Case Files become Phase 5 after endgame Bounties (Phase 4); launch volume ~1.8 tools per clear; weapon Masterwork is a chosen base stat, not a slot; Rook's Tips are now core (§5.3a); endgame currency band 15–25%.
 > **Draft 2 changes**: Awaken/Legendary dependency removed → **Masterwork** pinnacle (§6.5). Bounties across the Maw & Eternal Light moved **into scope** (§8, Phase 4). Added **Contested Claims** (§4.7), **pillar currency in endgame strongboxes** (§8.4) and **telemetry** hooks (§4.8, §6.7).
-> **Baseline**: `main` @ `acb1128` (Bounties: 6 variants · 16 mutators · Escrow · Locked Loadout; Forge: 6 Craft Orbs; `CAMPAIGN_SAVE_VERSION = 4`).
+> **Baseline**: `main` @ `09707ce` (v1.17.0; originally drafted against `acb1128`) (Bounties: 6 variants · 16 mutators · Escrow · Locked Loadout; Forge: 6 Craft Orbs; `CAMPAIGN_SAVE_VERSION = 4`).
 > **Companion docs**: `story.md` (voice bible, house style) · `ENDGAME_WORKSHOP.md` (Idea 3 Escalating Sky-Contracts, §3B Chassis Infusion) · `DESIGN_BIBLE.md` · `BACKLOG.md` §8.
 > **Goal**: Turn Bounties from an interchangeable modifier-dungeon into a story-carrying contract system, and turn the Forge from a slot machine into something players aim and build toward. The doc ends with **self-contained implementation prompts (§9)** that an agent can pick up phase by phase.
 
 How to use this doc: §1 is the diagnosis. §2–§7 are the design. Each design section ends with **Decisions**. Every decision has a recommended default, and the §9 prompts assume those defaults. Change a default here and the prompts change with it.
 
 ---
+
+## 0. v1.17.0 arena check (draft 4)
+
+`main` turned combat into a **full 360° arena** (`DESIGN_BIBLE.md` §1.5/§3.3): Barnaby starts in the centre; every regular spawn goes through `engine/spawnDirector.ts` (0.9s edge chevron, ≥220px safe entry, walled edges remapped, 0.65s entry grace); regular units hover on standoff rings; bosses stay top-anchored but aim 360°. The same release added the readability pass (HUD fade over danger, one text block at a time, `<Term>` glossary, progressive disclosure).
+
+**The faction, writ, Forge and story design is unaffected**: it lives in menus, dossiers and spoils. Mutator by mutator:
+
+| Mutator | Verdict in the 360° arena | Action |
+| :--- | :--- | :--- |
+| `swarm` (*Full-Stage 360° Swarm*) | **Lost its identity.** "Enemies from all four edges with warnings" is now how every wave spawns, so the mutator is just "more enemies". | **Rework → Pincer Swarm** (Phase 0) |
+| `high_altitude` | 0.80× zoom shrinks sprites and bullets below the readability envelope on landscape phones, now that the hitbox is 8px and players read skim sparks. Bigger arena + ring hovering also makes it mostly a relief mutator. | **Retune** (Phase 0) |
+| `canyon_corridor`, `low_ceiling` | Good. The spawn director already restricts entries to open edges, so they now *change where threats come from*, which is a stronger identity than before. (Cosmetic: canyon bulkheads still scroll vertically; tracked in `BACKLOG.md` §9b.) | Keep |
+| `eye_of_storm` | Good. A tightening calm pocket plus 360° standoff rings is a strong combination. | Keep |
+| `crosswind` | Good; the Hold beacon is already centred for the arena. | Keep |
+| `ricochet_walls`, `emp_squall`, `bounty_rival`, `flak_barrage`, `ace_squadron`, `overcharged_munitions`, `volatile_elites`, `armored_fleet`, `twin_link`, `overdrive_airspace` | Already direction-agnostic or arena-neutral. | Keep |
+
+### 0.1 Pincer Swarm (replaces "360° Swarm" for both the Sky Event and the Bounty mutator)
+- Each burst arrives from **two opposite edges at once** (top+bottom or left+right, alternating axis per burst), 2 units per side (same 4 units per burst as today, so density and loot stay balanced). Every unit still goes through the spawn director's warning pipeline, so the player sees two chevron groups light up on opposite edges and escapes along the perpendicular axis.
+- With canyon/low-ceiling walls, `resolveOpenEdge` remaps walled edges. The existing incompatibility rules (canyon+swarm, low_ceiling+swarm) stay.
+- Copy: Sky Event name **"Pincer Swarm"**, rule "Squadrons close in from opposite edges at once"; Bounty mutator **"Full-Stage Pincer Swarm"**, rule "Every burst closes from two opposite edges at once". The id stays `swarm` (no save change).
+
+### 0.2 High-Altitude Theater retune
+- Camera zoom 0.80 → **0.875**, so bounds become `[-91..1371] × [-51..771]` (~1.14× area). Sprites and bullets stay legible on phones.
+- To keep it from being a pure relief mutator: regular enemy standoff anchors sit **+15% farther** from Barnaby, so snipers duel at range in the open sky ("Thin air, long sightlines"). Implemented as a standoff radius multiplier read from `arenaBounds.kind === 'high_altitude'` in `pickStandoffPoint`.
+- Rule copy: "Wide open sky: more room to manoeuvre, but formations hold at long range".
+
+### 0.3 Notes carried into Phases 1–5
+- **Progressive disclosure**: the Warrant Board entry appears only once the player has held a writ or contract. The Forge Notes drawer appears after the first note. The Swap Table appears once the player owns 3+ tools. The Masterwork bench appears once *The Seal* is recovered (until then, show one locked line inside the Notes drawer).
+- **Glossary**: add `<Term>` entries (`src/game/glossary.ts`) for *Writ, Standing, Strongbox, Forge Tool, Masterwork, Case File*.
+- **One text block at a time**: dossiers are pre-sortie modals, never in-combat text. In-combat faction and Rook lines go through radio chatter, which already waits behind briefings.
+- **Rook duel (Phase 5)**: Rook is a roaming diver, so his duel should be the first truly **non-top-anchored** boss: dives come from any edge with spawn-director-style edge chevrons, and strafing lanes centre on the tracked bearing (`bossAimAxis`). It must pass `boss-audit`'s arena-presence and safe-spot checks.
+- **Capstone (Phase 5)**: Nyx and Charybdis are top-anchored bosses that already work in the arena, so no change.
+- **Enemy removal**: any new enemy logic (Rook) must use `pendingRemoval` / `compactEnemies`, never splice in a loop.
 
 ## 1. Diagnosis (what's wrong today)
 
@@ -430,7 +464,15 @@ Bounties become a layer across the whole endgame instead of an Endless Dark side
 
 Each phase is one PR. Each prompt is self-contained: hand it to an agent as-is. All phases must follow `AGENTS.md` (verification: `npm run lint`, `npm test`, `npm run build`; plus `trigger-audit`, `mob-audit`, `boss-audit` and `balance` where noted). Every phase also updates `ROADMAP.md` / `BACKLOG.md` and adds a `docs/decisions/000N-*.md` record using `docs/decisions/TEMPLATE.md`.
 
-Order: **1 → 2 → 3 → 4 → 5**. Phase 3 depends only on Phase 2's save fields; Phase 5's line-writing can start in parallel with Phases 3–4. Phase 4 (endgame Bounties) needs Phases 2–3. Phase 5 (Case Files) needs Phase 4, because the capstone is a Maw contract at M-5.
+Order: **0 → 1 → 2 → 3 → 4 → 5**. Phase 3 depends only on Phase 2's save fields; Phase 5's line-writing can start in parallel with Phases 3–4. Phase 4 (endgame Bounties) needs Phases 2–3. Phase 5 (Case Files) needs Phase 4, because the capstone is a Maw contract at M-5.
+
+---
+
+### Prompt — Phase 0: Arena alignment for Bounty mutators
+
+> Implement **§0.1 Pincer Swarm** and **§0.2 High-Altitude retune** of `BOUNTY_FORGE_WORKSHOP.md`. Touch `src/game/waveModifiers.ts` (swarm handler `setupWave`/`pickSpawnEdge`, spec copy), `src/game/bounties.ts` (mutator copy), `src/game/engine.ts` (bounty swarm edge rotation for normal waves → opposite pairs), `src/game/engineState.ts` (`computeArenaBounds` high_altitude) and `src/game/engine/spawnDirector.ts` (standoff radius multiplier). Keep the `swarm` id.
+> **Tests**: pincer bursts alternate axes and pair opposite edges; high-altitude bounds and zoom; standoff multiplier only in high_altitude.
+> **Audits**: `npm run wave-audit`, `npm run trigger-audit`, `npm run mob-audit`.
 
 ---
 

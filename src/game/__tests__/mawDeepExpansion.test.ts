@@ -228,11 +228,12 @@ describe('Endgame Bounty expansion', () => {
     expect(lowCeiling.kind).toBe('low_ceiling');
 
     const highAlt = computeArenaBounds(makeBountyWorld('high_altitude'));
-    expect(highAlt.minX).toBe(-160);
-    expect(highAlt.maxX).toBe(WORLD_W + 160);
-    expect(highAlt.minY).toBe(-90);
-    expect(highAlt.maxY).toBe(WORLD_H + 90);
-    expect(highAlt.cameraZoom).toBeCloseTo(0.8, 3);
+    // v1.17.0 arena retune: 0.875 zoom (~1.14x area) keeps sprites legible on landscape phones
+    expect(highAlt.minX).toBe(-91);
+    expect(highAlt.maxX).toBe(WORLD_W + 91);
+    expect(highAlt.minY).toBe(-51);
+    expect(highAlt.maxY).toBe(WORLD_H + 51);
+    expect(highAlt.cameraZoom).toBeCloseTo(0.875, 3);
     expect(highAlt.kind).toBe('high_altitude');
 
     const mawWorld = createInitialWorldState();

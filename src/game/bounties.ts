@@ -40,8 +40,8 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   },
   swarm: {
     id: 'swarm',
-    name: 'Full-Stage 360° Swarm',
-    shortRule: '4-flank simultaneous swarm bursts across every wave',
+    name: 'Full-Stage Pincer Swarm',
+    shortRule: 'Every burst closes from two opposite edges at once',
     accentHex: '#F43F5E',
     reusesSkyEvent: true,
   },
@@ -97,7 +97,7 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   high_altitude: {
     id: 'high_altitude',
     name: 'High-Altitude Theater',
-    shortRule: 'Zoomed-out 1.25× skybox expands playable airspace for sprawling aerial engagements',
+    shortRule: 'Wide open sky: more room to manoeuvre, but formations hold at long range',
     accentHex: '#60A5FA',
     reusesSkyEvent: false,
   },

@@ -3186,6 +3186,10 @@ export function hasActiveBountyMutator(
   return b.contract.mutatorId === mutatorId || b.secondaryMutatorId === mutatorId;
 }
 
+export const HIGH_ALTITUDE_ZOOM = 0.875;
+const HIGH_ALTITUDE_PAD_X = Math.round((WORLD_W / HIGH_ALTITUDE_ZOOM - WORLD_W) / 2);
+const HIGH_ALTITUDE_PAD_Y = Math.round((WORLD_H / HIGH_ALTITUDE_ZOOM - WORLD_H) / 2);
+
 /**
  * Computes effective playable arena bounds & camera zoom from active Bounty geometry
  * mutators (`canyon_corridor`, `low_ceiling`, `high_altitude`) or Maw `crushing_depth` bargains.
@@ -3212,13 +3216,14 @@ export function computeArenaBounds(world: EngineWorldState): ArenaBounds {
     };
   }
   if (hasActiveBountyMutator(world, 'high_altitude')) {
-    // 1.25× wide theater: zoom out to 0.80 so [-160..1440] x [-90..810] fits cleanly in 1280×720
+    // ~1.14× wide theater: zoom out to 0.875 so [-91..1371] x [-51..771] fits in 1280×720
+    // (0.80 shrank sprites/bullets below the landscape-phone readability envelope).
     return {
-      minX: -160,
-      maxX: WORLD_W + 160,
-      minY: -90,
-      maxY: WORLD_H + 90,
-      cameraZoom: 0.8,
+      minX: -HIGH_ALTITUDE_PAD_X,
+      maxX: WORLD_W + HIGH_ALTITUDE_PAD_X,
+      minY: -HIGH_ALTITUDE_PAD_Y,
+      maxY: WORLD_H + HIGH_ALTITUDE_PAD_Y,
+      cameraZoom: HIGH_ALTITUDE_ZOOM,
       kind: 'high_altitude',
     };
   }
