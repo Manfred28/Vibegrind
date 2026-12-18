@@ -11,6 +11,7 @@ import { BrassScripIcon } from '../BrassScripIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemRarityBadge } from '../ItemRarityBadge';
 import { ItemTypeIcon } from '../ItemTypeIcon';
+import { GlossaryText, Term } from '../Term';
 import {
   HANGAR_ASSETS,
   MODULE_KIND_RING_STYLES,
@@ -37,7 +38,11 @@ interface OrdnanceCargoPanelProps {
   onScrapModule?: (moduleId: string) => void;
   onSetDragPayload: (payload: DragOrdnancePayload) => void;
   onHoverModule: (mod: ModuleItem | null) => void;
+  /** Module kinds currently slotted on the bench (keeps their filter tab visible even with none crated). */
+  slottedKinds?: ModuleKind[];
 }
+
+const CARGO_FILTER_KINDS: ModuleKind[] = ['projectile', 'modifier', 'multicast', 'trigger'];
 
 export function OrdnanceCargoPanel({
   cargo,
@@ -53,8 +58,19 @@ export function OrdnanceCargoPanel({
   onScrapModule,
   onSetDragPayload,
   onHoverModule,
+  slottedKinds = [],
 }: OrdnanceCargoPanelProps) {
   const [crateArtFailed, setCrateArtFailed] = useState(false);
+
+  // Progressive disclosure: only show a filter tab once the player owns (crated or slotted)
+  // at least one module of that kind. The active filter always stays visible.
+  const visibleFilterKinds = CARGO_FILTER_KINDS.filter(
+    (k) =>
+      k === cargoFilter ||
+      slottedKinds.includes(k) ||
+      cargo.some((m) => m.kind === k)
+  );
+  const showFilterRow = visibleFilterKinds.length >= 2 || cargoFilter !== 'all';
 
   const filteredCargo =
     cargoFilter === 'all'
@@ -79,8 +95,9 @@ export function OrdnanceCargoPanel({
           </span>
         </div>
 
+        {showFilterRow && (
         <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-          {(['all', 'projectile', 'modifier', 'multicast', 'trigger'] as const).map(
+          {(['all', ...visibleFilterKinds] as const).map(
             (f) => (
               <button
                 key={f}
@@ -104,6 +121,7 @@ export function OrdnanceCargoPanel({
             )
           )}
         </div>
+        )}
       </div>
 
       {/* Individual Painted Wooden Supply Crates */}
@@ -201,11 +219,17 @@ export function OrdnanceCargoPanel({
                           {mod.name}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-none">
-                          <ItemLevelBadge level={mod.itemLevel} size="xs" />
-                          <ItemRarityBadge rarity={mod.rarity} size="xs" />
-                          <span className={`font-semibold ${KIND_ACCENTS[mod.kind]}`}>
-                            {KIND_LABELS[mod.kind]}
-                          </span>
+                          <Term id="ilvl" plain>
+                            <ItemLevelBadge level={mod.itemLevel} size="xs" />
+                          </Term>
+                          <Term id="rarity" plain>
+                            <ItemRarityBadge rarity={mod.rarity} size="xs" />
+                          </Term>
+                          <Term id={mod.kind}>
+                            <span className={`font-semibold ${KIND_ACCENTS[mod.kind]}`}>
+                              {KIND_LABELS[mod.kind]}
+                            </span>
+                          </Term>
                           {mod.mythicAspectId && (
                             <>
                               <span aria-hidden="true" className="text-[#78654C]">·</span>
@@ -276,7 +300,7 @@ export function OrdnanceCargoPanel({
                   {/* Stenciled Stats on Crate Plank */}
                   <div className="space-y-0.5 pt-1.5 border-t border-[#D4A048]/22">
                     <div className="text-[11px] font-mono-tabular text-[#EAE0CE] leading-snug">
-                      {formatted.coreLines.join(' · ')}
+                      <GlossaryText text={formatted.coreLines.join(' · ')} />
                     </div>
                     {formatted.bonusLines.length > 0 && (
                       <div className="text-[10.5px] font-mono-tabular text-emerald-300 leading-snug">

@@ -1,5 +1,15 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, Compass, Eye, Hammer, Lock, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Eye,
+  Hammer,
+  Lock,
+  X,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { ActBuildEvaluation } from '../../game/balanceAnalyzer';
 import { MYTHIC_WEAPON_ASPECTS } from '../../game/catalog';
 import {
@@ -8,6 +18,12 @@ import {
   validateOrbOnOpenSlot,
 } from '../../game/craftOrbs';
 import { summarizeVoidDecay } from '../../game/chainCompiler';
+import {
+  describeBuildRating,
+  describeBuildRole,
+  describeCastPlan,
+  resolveBarrelModules,
+} from '../../game/chainReadout';
 import type { BuildClearGuidance } from '../../game/farmingAdvisor';
 import {
   CastPlan,
@@ -18,6 +34,7 @@ import {
 } from '../../game/types';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemRarityBadge } from '../ItemRarityBadge';
+import { GlossaryText, Term } from '../Term';
 import {
   getWeaponMountStyle,
   HANGAR_ASSETS,
@@ -103,6 +120,16 @@ export function OrdnanceChainBench({
   showExtraDetails = false,
 }: OrdnanceChainBenchProps) {
   const [mountImgFailed, setMountImgFailed] = useState(false);
+  const [explainOpen, setExplainOpen] = useState(false);
+  // The inspector card stays a one-line hint until the first inspection, then keeps its
+  // fixed height so hovering crates below never causes layout-shift flicker.
+  const [inspectorOpened, setInspectorOpened] = useState(false);
+  if (inspectedModule && !inspectorOpened) setInspectorOpened(true);
+  const chainReadout = useMemo(
+    () => describeCastPlan(castPlan, resolveBarrelModules(equippedWeapon, openSlots)),
+    [castPlan, equippedWeapon, openSlots]
+  );
+  const isEndlessDarkEval = Boolean(actEval && actEval.referenceLevel >= 41);
   const weaponMountStyle = getWeaponMountStyle(equippedWeapon.archetypeId);
 
   const isSlotOrbActive =
@@ -332,8 +359,12 @@ export function OrdnanceChainBench({
                 <h3 className="font-display text-sm sm:text-base font-bold text-[#FAF2E2] drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                   {equippedWeapon.name}
                 </h3>
-                <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
-                <ItemRarityBadge rarity={equippedWeapon.rarity} size="xs" />
+                <Term id="ilvl" plain>
+                  <ItemLevelBadge level={equippedWeapon.itemLevel} size="xs" />
+                </Term>
+                <Term id="rarity" plain>
+                  <ItemRarityBadge rarity={equippedWeapon.rarity} size="xs" />
+                </Term>
                 {voidDecay.decayedSlotCount > 0 && (
                   <span
                     title={`${voidDecay.decayedSlotCount} lagging module${voidDecay.decayedSlotCount === 1 ? '' : 's'} totaling -${voidDecay.totalDecayPct}% Void-Decay — upgrade in Forge or swap higher-iLvl drops`}
@@ -395,12 +426,17 @@ export function OrdnanceChainBench({
                 )}
               {actEval && (
                 <div className="text-[11px] font-mono-tabular text-[#E3D8C5] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)] leading-tight mt-0.5">
-                  Act {actEval.actNumber} Tier{' '}
+                  <Term id="build_rating">
+                    {isEndlessDarkEval ? 'Depth' : `Act ${actEval.actNumber}`} rating
+                  </Term>{' '}
                   <strong className={TIER_TEXT_CLASSES[actEval.tier]}>
                     {actEval.tier}
                   </strong>{' '}
                   <span className="text-[#C7BA9F]">
                     · {actEval.verdictLabel}
+                    <span className="font-sans text-[#B8AA8F]">
+                      {' '}({describeBuildRating(actEval, isEndlessDarkEval)})
+                    </span>
                     {showExtraDetails && (
                       <>
                         {' '}· {actEval.singleTargetDps} DPS · ~{actEval.actBossTtkSec}s Boss
@@ -443,7 +479,10 @@ export function OrdnanceChainBench({
            =================================================================== */}
         <div className="relative z-10 px-3 sm:px-5 pt-3 pb-4 sm:pt-5 sm:pb-5">
           <div className="flex items-center justify-between gap-2 mb-2 text-[10.5px] font-mono-tabular text-[#E5D2AE] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-            <span>Breech · Fires Left → Right</span>
+            <span className="inline-flex items-center gap-2">
+              <Term id="cast_order">Fires left → right</Term>
+              <Term id="socket_key">Reading the sockets</Term>
+            </span>
             <span className="hidden sm:inline text-[#C9BA9F]">
               Click a socket to inspect &amp; swap, drag to reorder, or right-click to eject
             </span>
@@ -556,7 +595,7 @@ export function OrdnanceChainBench({
                     }
                     aria-label={
                       slottedMod
-                        ? `Socket ${idx + 1}: ${slottedMod.name} (${RARITY_META[slottedMod.rarity].label})${isLocked ? ' (Riveted)' : ''}${isSelected ? ' (Selected)' : ''}`
+                        ? `Socket ${idx + 1}: ${slottedMod.name} (${RARITY_META[slottedMod.rarity].label}, item level ${slottedMod.itemLevel})${depth > 0 && !isUnused ? `, part of trigger ${depth}` : ''}${isUnused ? ', does nothing yet' : ''}${isLocked ? ' (Riveted)' : ''}${isSelected ? ' (Selected)' : ''}`
                         : `Socket ${idx + 1}: Empty${isSelected ? ' (Selected)' : ''}`
                     }
                     aria-pressed={isSelected}
@@ -662,7 +701,6 @@ export function OrdnanceChainBench({
                         }`}
                       >
                         {idx + 1}
-                        {depth > 0 && slottedMod && !isUnused ? `T${depth}` : ''}
                       </span>
 
                       {/* Locked Padlock OR Quick Eject Button (Top-Right of Circle — >=36px mobile hit area) */}
@@ -731,12 +769,12 @@ export function OrdnanceChainBench({
                           {calLag ? (
                             <span className="inline-flex items-center gap-0.5">
                               <AlertTriangle className="w-2.5 h-2.5 text-fuchsia-300" />
-                              L{slottedMod.itemLevel}
+                              Lv {slottedMod.itemLevel}
                             </span>
                           ) : satInfo ? (
                             `${Math.round(satInfo.effectivenessMult * 100)}%`
                           ) : (
-                            `L${slottedMod.itemLevel}`
+                            `Lv ${slottedMod.itemLevel}`
                           )}
                         </span>
                       )}
@@ -762,6 +800,14 @@ export function OrdnanceChainBench({
                               size="2xs"
                               variant="short"
                             />
+                            {depth > 0 && !isUnused && (
+                              <span
+                                title={`Part of what Trigger ${depth} launches, not the gun's direct fire (chains stop at 3).`}
+                                className="inline-flex items-center px-1 py-[1px] rounded bg-[#22152E] border border-violet-400/75 text-[7.5px] font-mono-tabular font-bold uppercase tracking-wider text-violet-200 shadow-sm whitespace-nowrap"
+                              >
+                                Trigger {depth}
+                              </span>
+                            )}
                             {isLocked && (
                               <span
                                 title="Riveted Innate Module"
@@ -909,28 +955,107 @@ export function OrdnanceChainBench({
 
         {/* STREAMLINED BOTTOM TELEMETRY & LIVE MODULE INSPECTOR CARD */}
         <div className="relative z-10 px-4 sm:px-5 py-2.5 bg-gradient-to-t from-[#0A0B0F]/96 via-[#0E0D0C]/90 to-transparent space-y-2">
-          {((showExtraDetails && castPlan.summaryLines.length > 0) ||
-            castPlan.warnings.length > 0) && (
-            <div className="space-y-0.5">
-              {showExtraDetails &&
-                castPlan.summaryLines.map((line, i) => (
-                  <div
-                    key={i}
-                    className="text-[11.5px] font-mono-tabular text-[#E5DAC6] leading-snug"
-                  >
+          {/* Plain-language chain readout: what this barrel actually does, in words */}
+          <div data-testid="ordnance-chain-readout" className="space-y-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                {chainReadout.sentences.map((line, i) => (
+                  <p key={i} className="text-[12px] text-[#F4EFE6] leading-snug">
                     {line}
-                  </div>
+                  </p>
                 ))}
-
-              {castPlan.warnings.map((w, i) => (
-                <div key={i} className="text-[11px] text-amber-300/95">
-                  {w}
-                </div>
-              ))}
+              </div>
+              {actEval && (
+                <button
+                  type="button"
+                  aria-expanded={explainOpen}
+                  aria-controls="hangar-explain-build"
+                  onClick={() => setExplainOpen((v) => !v)}
+                  className="wh-btn-steel shrink-0 min-h-[30px] px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>{explainOpen ? 'Hide explanation' : 'Explain my build'}</span>
+                </button>
+              )}
             </div>
-          )}
 
-          {/* Dedicated Module Inspector Detail Card (fixed height prevents layout-shift hover flicker on cargo crates below) */}
+            {chainReadout.issues.map((issue, i) => (
+              <div
+                key={i}
+                className="flex items-start gap-1.5 text-[11px] text-amber-300/95 leading-snug"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0 mt-[2px]" />
+                <span>{issue}</span>
+              </div>
+            ))}
+
+            {explainOpen && actEval && (
+              <div
+                id="hangar-explain-build"
+                className="mt-1 px-3 py-2 rounded-lg bg-[#16120D]/95 border border-[#D4A048]/45 text-[11.5px] leading-snug text-[#E8DDC8] space-y-1"
+              >
+                <p>
+                  <strong className="text-[#F5C563]">Rating:</strong>{' '}
+                  <strong className={TIER_TEXT_CLASSES[actEval.tier]}>{actEval.tier}</strong>{' '}
+                  ({actEval.verdictLabel}), {describeBuildRating(actEval, isEndlessDarkEval)}.
+                  {' '}This compares your damage against what{' '}
+                  {isEndlessDarkEval ? 'this depth' : `Act ${actEval.actNumber}`}'s waves and boss demand.
+                </p>
+                <p>
+                  <strong className="text-[#F5C563]">Style:</strong> {describeBuildRole(actEval)}
+                </p>
+                {chainReadout.issues.length > 0 ? (
+                  <p>
+                    <strong className="text-[#F5C563]">Quick win:</strong> fix the amber slots above;
+                    they are taking up space without doing anything.
+                  </p>
+                ) : actEval.tier === 'C' || actEval.tier === 'D' ? (
+                  <p>
+                    <strong className="text-[#F5C563]">Quick win:</strong> swap in higher iLvl gear
+                    from recent stages, or put a damage Modifier right before your main projectile.
+                  </p>
+                ) : null}
+                {clearGuidance && (
+                  <p>
+                    <strong className="text-[#F5C563]">Tip:</strong> {clearGuidance.detail}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {showExtraDetails &&
+              (castPlan.summaryLines.length > 0 || castPlan.warnings.length > 0) && (
+                <div className="pt-1 space-y-0.5 border-t border-[#D4A048]/15">
+                  {castPlan.summaryLines.map((line, i) => (
+                    <div
+                      key={`s-${i}`}
+                      className="text-[11px] font-mono-tabular text-[#CFC3AD] leading-snug"
+                    >
+                      {line}
+                    </div>
+                  ))}
+                  {castPlan.warnings.map((w, i) => (
+                    <div
+                      key={`w-${i}`}
+                      className="text-[10.5px] font-mono-tabular text-amber-300/80"
+                    >
+                      {w}
+                    </div>
+                  ))}
+                </div>
+              )}
+          </div>
+
+          {/* Dedicated Module Inspector Detail Card: a one-line hint until something is inspected,
+              then a fixed height (prevents layout-shift hover flicker on cargo crates below) */}
+          {!inspectorOpened ? (
+            <div
+              data-testid="ordnance-module-inspector"
+              className="text-[11px] text-[#9F907A] italic"
+            >
+              Tip: hover or tap a socket or crate to see what it does.
+            </div>
+          ) : (
           <div
             data-testid="ordnance-module-inspector"
             className={`h-[104px] sm:h-[96px] overflow-y-auto hangar-scroll rounded-lg border px-3 py-2 transition-colors flex flex-col ${
@@ -967,8 +1092,12 @@ export function OrdnanceChainBench({
                       <span className="font-display font-bold text-[#FAF2E2]">
                         {inspectedModule.name}
                       </span>
-                      <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
-                      <ItemRarityBadge rarity={inspectedModule.rarity} size="xs" />
+                      <Term id="ilvl" plain>
+                        <ItemLevelBadge level={inspectedModule.itemLevel} size="xs" />
+                      </Term>
+                      <Term id="rarity" plain>
+                        <ItemRarityBadge rarity={inspectedModule.rarity} size="xs" />
+                      </Term>
                       {inspectedSlotIndex !== null && (
                         <span className="px-1.5 py-0.5 rounded bg-[#231B11] border border-[#D4A048]/45 text-[10px] font-mono-tabular font-semibold text-[#F5C563]">
                           Socket #{inspectedSlotIndex + 1}
@@ -980,14 +1109,16 @@ export function OrdnanceChainBench({
                           Overload #{inspectedSat.ordinal} · {Math.round(inspectedSat.effectivenessMult * 100)}% power
                         </span>
                       )}
-                      <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
-                        {KIND_LABELS[inspectedModule.kind]}
-                      </span>
+                      <Term id={inspectedModule.kind}>
+                        <span className={`text-[11px] font-semibold ${KIND_ACCENTS[inspectedModule.kind]}`}>
+                          {KIND_LABELS[inspectedModule.kind]}
+                        </span>
+                      </Term>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-snug">
                       <span className="font-mono-tabular font-semibold text-[#F1E8D6]">
-                        {fmt.coreLines.join(' · ')}
+                        <GlossaryText text={fmt.coreLines.join(' · ')} />
                       </span>
                       {fmt.bonusLines.length > 0 && (
                         <>
@@ -1028,9 +1159,14 @@ export function OrdnanceChainBench({
                         {inspectedCompiledNode.depth > 0 && (
                           <>
                             <span aria-hidden="true" className="text-[#6B5A42]">·</span>
-                            <span className="text-violet-300">
-                              Triggered T{inspectedCompiledNode.depth} ({inspectedCompiledNode.chainDamageMult.toFixed(2)}×)
-                            </span>
+                            <Term id="trigger_depth">
+                              <span className="text-violet-300">
+                                Launched by Trigger {inspectedCompiledNode.depth}
+                                {showExtraDetails
+                                  ? ` (${inspectedCompiledNode.chainDamageMult.toFixed(2)}×)`
+                                  : ''}
+                              </span>
+                            </Term>
                           </>
                         )}
                       </div>
@@ -1062,6 +1198,7 @@ export function OrdnanceChainBench({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 
