@@ -10,6 +10,8 @@ import {
   spawnParticle,
   WORLD_H,
   WORLD_W,
+  type EngineWorldState,
+  type EnemyUnit,
 } from '../engineState';
 import { ENEMY_DROP_RATES } from '../progression';
 import type { EnemyBulletStyle } from '../sprites';
@@ -30,7 +32,9 @@ import {
   initStandardEdgeSpawn,
   spawnCanonicalBossSpoils,
   steerAngleToward,
+  retargetStandoff,
 } from './shared';
+import { clampArenaX, clampArenaY, isInsideArena } from '../engine/spawnDirector';
 import type { EnemyArchetypeHandler } from './types';
 
 // ==================== ACT 3: MOLTEN CORE FLAME-CATS ====================
@@ -54,10 +58,10 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_lynx,
   getInitialFireCooldown: () => 1.05 + Math.random() * 0.7,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 110 + Math.random() * 125),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 110 + Math.random() * 125),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     const dxTarget = e.targetX - e.x;
     const isBreathing = (e.burstShotsLeft ?? 0) > 0;
@@ -90,7 +94,7 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       // Brief crouched throat-charge hover before swooping breath
       e.vx *= 0.85;
       e.vy *= 0.85;
-    } else if (isFlanker && e.stateTimer < 0.85) {
+    } else if (e.stateTimer < 0.85) {
       e.vx = Math.max(-210, Math.min(210, dxTarget * 2.2));
       e.vy = Math.max(-165, Math.min(165, dy * 2.0));
     } else {
@@ -99,21 +103,14 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-110, Math.min(125, dy * 1.9)) + Math.cos(e.stateTimer * 1.9 + e.id) * 26;
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.65
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 54);
     if (isBreathing && (e.x <= 60 || e.x >= WORLD_W - 60)) {
       e.burstDir = -(e.burstDir ?? 1);
     }
-    e.y = isFlanker
-      ? e.stateTimer <= 0.65
-        ? e.y + e.vy * dt
-        : Math.max(48, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(48, Math.min(WORLD_H * 0.52, e.y + e.vy * dt));
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 48, 48);
     e.angle = isBreathing || e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 32 && e.x > 26 && e.x < WORLD_W - 26 && e.y < WORLD_H - 36) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 26)) {
       // Active Dragon-Breath sweep pulses
       if ((e.burstShotsLeft ?? 0) > 0) {
         const baseSpd = Math.min(315, (e.isMiniboss ? 245 : 235) + e.level * 2.2);
@@ -359,10 +356,64 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
   },
 };
 
+type SlagWall = 'left' | 'right' | 'top' | 'bottom';
+
+/**
+ * Finds a single-bounce bank shot from the tortie to Barnaby off one arena wall (respecting
+ * arenaBounds, so canyon walls count). Returns the launch angle and the wall impact point.
+ */
+function pickSlagBankShot(
+  e: EnemyUnit,
+  world: EngineWorldState,
+  radius: number,
+  exclude: SlagWall[]
+): { angle: number; bx: number; by: number; wall: SlagWall } | null {
+  const ab = world.arenaBounds;
+  const p = world.player;
+  const pad = Math.max(12, radius + 4);
+  const walls: Array<{ wall: SlagWall; mx: number; my: number }> = [
+    { wall: 'left', mx: 2 * (ab.minX + pad) - p.x, my: p.y },
+    { wall: 'right', mx: 2 * (ab.maxX - pad) - p.x, my: p.y },
+    { wall: 'top', mx: p.x, my: 2 * (ab.minY + pad) - p.y },
+    { wall: 'bottom', mx: p.x, my: 2 * (ab.maxY - pad) - p.y },
+  ];
+  let best: { angle: number; bx: number; by: number; wall: SlagWall } | null = null;
+  let bestLen = Infinity;
+  for (const w of walls) {
+    if (exclude.includes(w.wall)) continue;
+    const dx = w.mx - e.x;
+    const dy = w.my - e.y;
+    let t: number;
+    if (w.wall === 'left' || w.wall === 'right') {
+      const wx = w.wall === 'left' ? ab.minX + pad : ab.maxX - pad;
+      if (Math.abs(dx) < 1) continue;
+      t = (wx - e.x) / dx;
+    } else {
+      const wy = w.wall === 'top' ? ab.minY + pad : ab.maxY - pad;
+      if (Math.abs(dy) < 1) continue;
+      t = (wy - e.y) / dy;
+    }
+    if (t <= 0.12 || t >= 0.92) continue;
+    const bx = e.x + dx * t;
+    const by = e.y + dy * t;
+    // The bounce point must lie on the visible stretch of that wall, not in a corner
+    const onSideWall = w.wall === 'left' || w.wall === 'right';
+    if (onSideWall ? by < ab.minY + 40 || by > ab.maxY - 40 : bx < ab.minX + 40 || bx > ab.maxX - 40) {
+      continue;
+    }
+    const len = Math.hypot(dx, dy);
+    if (len < bestLen) {
+      bestLen = len;
+      best = { angle: Math.atan2(dy, dx), bx, by, wall: w.wall };
+    }
+  }
+  return best;
+}
+
 /**
  * Furnace Tortie: Heavy volcanic caldera-cat that advances into mid-upper arena,
  * heats up its erupting back-crater with a glowing 360° circular pressure telegraph,
- * and pulses blazing radial fire-nova rings (alternating with splitting magma mortars
+ * and pulses blazing radial fire-nova rings (alternating with wall-ricochet slag bank-shots
  * and lava fissures on Elites/Miniboss Crucible Matron).
  */
 export const magmaTortieHandler: EnemyArchetypeHandler = {
@@ -379,10 +430,10 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_tortie,
   getInitialFireCooldown: () => 1.4 + Math.random() * 0.75,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 138 + Math.random() * 115),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 115),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const dy = e.targetY - e.y;
     const chargingNova = e.telegraphTimer > 0;
 
@@ -415,27 +466,18 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
       const cruiseSpeed = e.isMiniboss ? 92 : 66;
       if (Math.abs(dy) < 32) {
         e.vx = e.orbitDir * cruiseSpeed;
-        if (e.x < 120) e.orbitDir = 1;
-        if (e.x > WORLD_W - 120) e.orbitDir = -1;
-      } else if (isFlanker) {
-        e.vx = Math.max(-88, Math.min(88, (e.targetX - e.x) * 1.7));
+        if (e.x < ctx.world.arenaBounds.minX + 120) e.orbitDir = 1;
+        if (e.x > ctx.world.arenaBounds.maxX - 120) e.orbitDir = -1;
       } else {
-        e.vx *= 0.92;
+        e.vx = Math.max(-88, Math.min(88, (e.targetX - e.x) * 1.7));
       }
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.75
-        ? e.x + e.vx * dt
-        : Math.max(66, Math.min(WORLD_W - 66, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? e.stateTimer <= 0.75
-        ? e.y + e.vy * dt
-        : Math.max(54, Math.min(WORLD_H - 48, e.y + e.vy * dt))
-      : Math.max(54, Math.min(WORLD_H * 0.58, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 66);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48);
     e.angle = angleToPlayer;
 
-    if (canFire && e.y > 34 && e.x > 30 && e.x < WORLD_W - 30 && e.y < WORLD_H - 36) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
       e.fireCooldown -= dt;
 
       // Telegraph circular volcanic pressure ring 0.48s before 360° nova eruption
@@ -479,20 +521,43 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
           spawnExplosionParticles(ctx.world, e.x, e.y, isVoid ? '#A855F7' : '#FB923C', 16);
           soundEngine.playLavaBurst();
         } else {
-          const globSpd = Math.min(205, 148 + e.level * 1.8);
-          const mortarStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
-          const splitSpec = {
-            style: (isVoid ? 'void_shard' : 'pyro_ring_orb') as EnemyBulletStyle,
-            count: e.isMiniboss ? 6 : 5,
-            speed: isVoid ? 185 : 170,
-          };
-          if (e.isMiniboss) {
-            for (const off of [-0.28, 0.28]) {
-              spawnEnemyBullet(ctx.world, e.x, e.y + 16, angleToPlayer + off, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.18, splitSpec);
+          // Slag Bank-Shot (replaces the old splitting magma mortar, see Brief 03 / BACKLOG §9):
+          // a heavy slag saw aimed at Barnaby's mirror image across a wall, so it ricochets once
+          // and comes back at him from a new angle. A wall glint marks the bounce point at launch.
+          // One read: watch the glint, then step off the rebound line.
+          const sawSpd = Math.min(215, 160 + e.level * 1.6);
+          const sawStyle: EnemyBulletStyle = isVoid ? 'void_orb' : 'magma_glob';
+          const shots = e.isMiniboss ? 2 : e.isElite ? 2 : 1;
+          const usedWalls: SlagWall[] = [];
+          for (let k = 0; k < shots; k += 1) {
+            const bank = pickSlagBankShot(e, ctx.world, ENEMY_BULLET_RADII[sawStyle], usedWalls);
+            if (bank) usedWalls.push(bank.wall);
+            const aim = bank ? bank.angle : angleToPlayer + (k === 0 ? 0 : 0.3);
+            spawnEnemyBullet(
+              ctx.world,
+              e.x + Math.cos(aim) * 16,
+              e.y + Math.sin(aim) * 16,
+              aim,
+              sawSpd,
+              ENEMY_BULLET_RADII[sawStyle],
+              sawStyle,
+              atk,
+              5.2,
+              undefined,
+              undefined,
+              false,
+              undefined,
+              { bouncesRemaining: 1 }
+            );
+            if (bank) {
+              spawnBlastRing(ctx.world, bank.bx, bank.by, 30, isVoid ? '#C084FC' : '#FDBA74', false);
+              spawnExplosionParticles(ctx.world, bank.bx, bank.by, isVoid ? '#E9D5FF' : '#FED7AA', 6);
             }
-          } else {
-            spawnEnemyBullet(ctx.world, e.x, e.y + 12, angleToPlayer, globSpd, ENEMY_BULLET_RADII[mortarStyle], mortarStyle, atk, 1.22, splitSpec);
           }
+          if (e.isMiniboss) {
+            spawnEnemyBullet(ctx.world, e.x, e.y + 12, angleToPlayer, sawSpd * 0.9, ENEMY_BULLET_RADII[sawStyle], sawStyle, atk, 5.0);
+          }
+          soundEngine.playRicochetPing(1);
 
           if ((e.isElite || e.isMiniboss) && ctx.world.lavaFissures.length < 3) {
             const fissAtk = getScaledEnemyAttack('lava_fissure', e.level, Boolean(e.isMiniboss));
@@ -625,10 +690,10 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
         ? ENEMY_DROP_RATES.elite
         : ENEMY_DROP_RATES.magma_caracal,
   getInitialFireCooldown: () => 1.15 + Math.random() * 0.75,
-  initSpawn: ({ edge, forcedPos }) =>
-    initStandardEdgeSpawn(edge, forcedPos, 88 + Math.random() * 92),
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 88 + Math.random() * 92),
 
-  update(e, ctx, dt, angleToPlayer, isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const castingRibbon = (e.burstShotsLeft ?? 0) > 0;
 
     // Orbiting golden-orange spark motes from caracal flame-crescents
@@ -662,16 +727,11 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
     }
 
-    e.x =
-      isFlanker && e.stateTimer <= 0.7
-        ? e.x + e.vx * dt
-        : Math.max(54, Math.min(WORLD_W - 54, e.x + e.vx * dt));
-    e.y = isFlanker
-      ? Math.max(46, Math.min(WORLD_H - 64, e.y + e.vy * dt))
-      : Math.max(48, Math.min(WORLD_H * 0.48, e.y + e.vy * dt));
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
     e.angle = e.telegraphTimer > 0 || castingRibbon ? e.telegraphAngle : angleToPlayer;
 
-    if (canFire && e.y > 30 && e.x > 28 && e.x < WORLD_W - 28 && e.y < WORLD_H - 28) {
+    if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
       if ((e.burstShotsLeft ?? 0) > 0) {
         const spd = Math.min(275, (e.isMiniboss ? 225 : 206) + e.level * 1.6);
         if (e.isMiniboss) {
@@ -702,8 +762,7 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
 
           if ((e.burstShotsLeft ?? 0) === 0) {
             // Relocate smoothly after finishing the wavy flame-ribbon weave
-            e.targetX = 120 + Math.random() * (WORLD_W - 240);
-            e.targetY = 74 + Math.random() * 145;
+            retargetStandoff(e, ctx.world, 146);
           }
         }
       } else {
@@ -1169,7 +1228,7 @@ export const bossIgnisHandler: EnemyArchetypeHandler = {
         e.bossStreamAngle = curSweep;
         const spreadAtk = getScaledEnemyAttack('magma_spark', e.level);
         const heavyAtk = getScaledEnemyAttack('ignis_heavy', e.level);
-        const sweepA = Math.PI * 0.5 + Math.sin(curSweep) * 0.55;
+        const sweepA = (e.bossAimAxis ?? Math.PI * 0.5) + Math.sin(curSweep) * 0.55;
         for (const side of [-1, 1]) {
           const sx = e.x + side * 56;
           const sy = e.y - 8;

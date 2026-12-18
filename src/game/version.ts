@@ -21,13 +21,13 @@ export type TelemetryChannel = 'github-pages' | 'aistudio' | 'local' | 'other';
 export const GAME_VERSION: string =
   typeof __WINGHOUND_VERSION__ === 'string' && __WINGHOUND_VERSION__.length > 0
     ? __WINGHOUND_VERSION__
-    : '1.16.0';
+    : '1.17.0';
 
 /**
  * Bump whenever combat math, enemy HP/damage, drop weights, or iLvl scaling changes
  * so telemetry dashboards and exports cleanly separate balance iterations.
  */
-export const BALANCE_VERSION = '1.16.0';
+export const BALANCE_VERSION = '1.17.0';
 
 /**
  * Hard lower bound for eligible balance telemetry. Any live or local playtest log
@@ -35,7 +35,7 @@ export const BALANCE_VERSION = '1.16.0';
  * during admin pulls, summaries, and exports so obsolete pre-patch data never
  * pollutes balance audits (older legacy runs remain accessible via the opt-in toggle).
  */
-export const MIN_VALID_TELEMETRY_VERSION = '1.16.0';
+export const MIN_VALID_TELEMETRY_VERSION = '1.17.0';
 
 const STRICT_SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 

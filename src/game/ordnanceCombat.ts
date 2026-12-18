@@ -47,6 +47,7 @@ import {
   SWARM_TRIGGER_PROC_COEFF,
 } from './progression';
 import { isActBossKind } from './radioChatter';
+import { isBossKind } from './enemies/enemyMeta';
 import type { CastNode, ProjectileArchetype, TriggerBinding } from './types';
 
 // See docs/decisions/0001-chain-ceiling-and-endless-dark-rebalance.md
@@ -447,7 +448,7 @@ export function applyCorrosiveStatus(
       if (boilMult > 0) {
         const splashRad = 72;
         const splashDmg = Math.max(4, Math.round(boilDmg * 0.6));
-        const boilTargets = world.enemies.slice();
+        const boilTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
         for (let i = boilTargets.length - 1; i >= 0; i -= 1) {
           const other = boilTargets[i];
           if (!other || other.id === enemy.id || other.hp <= 0) continue;
@@ -476,7 +477,7 @@ export function applyCorrosiveStatus(
       enemy.hitFlash = 0.09;
       const splashRad = 72;
       const splashDmg = Math.max(3, Math.round(boilDmg * 0.65));
-      const boilTargets2 = world.enemies.slice();
+      const boilTargets2 = world.enemies; // safe: enemy removal is deferred to compactEnemies()
       for (let i = boilTargets2.length - 1; i >= 0; i -= 1) {
         const other = boilTargets2[i];
         if (!other || other.id === enemy.id || other.hp <= 0) continue;
@@ -2324,7 +2325,7 @@ function detonateFlakAirburst(
   const splashMult = wasDirectHit ? 0.6 : 0.68;
   const splashDmg = Math.max(2, Math.round(b.damage * splashMult));
 
-  const blastTargets = world.enemies.slice();
+  const blastTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = blastTargets.length - 1; i >= 0; i -= 1) {
     const other = blastTargets[i];
     if (
@@ -2507,7 +2508,7 @@ function detonateNapalmCanister(
   const popRad = Math.max(32, b.explosionRadius);
   const popDmg = Math.max(2, Math.round(b.damage * (wasDirectHit ? 0.65 : 0.9)));
 
-  const mortarTargets = world.enemies.slice();
+  const mortarTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = mortarTargets.length - 1; i >= 0; i -= 1) {
     const other = mortarTargets[i];
     if (
@@ -2632,7 +2633,7 @@ function detonateSkyMine(
   const rad = Math.max(54, b.explosionRadius);
   const blastDmg = Math.max(4, Math.round(b.damage));
 
-  const mineTargets = world.enemies.slice();
+  const mineTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = mineTargets.length - 1; i >= 0; i -= 1) {
     const other = mineTargets[i];
     if (!other || other.id === directHitEnemyId || other.hp <= 0) continue;
@@ -2694,7 +2695,7 @@ function deployMagnetoVortex(
   const popRad = Math.max(28, b.vortexRadius * 0.52);
   const popDmg = Math.max(2, Math.round(b.damage * 0.55));
 
-  const vortexTargets = world.enemies.slice();
+  const vortexTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = vortexTargets.length - 1; i >= 0; i -= 1) {
     const other = vortexTargets[i];
     if (
@@ -2776,7 +2777,7 @@ function detonateMagmaMortar(
   const rad = Math.max(48, b.explosionRadius);
   const splashDmg = Math.max(3, Math.round(b.damage * (wasDirectHit ? 0.62 : 0.78)));
 
-  const splashTargets = world.enemies.slice();
+  const splashTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = splashTargets.length - 1; i >= 0; i -= 1) {
     const other = splashTargets[i];
     if (!other || other.hp <= 0) continue;
@@ -3329,7 +3330,7 @@ function applyBulletHit(
     if (b.corrosiveSplashRadius > 0) {
       const sRad = b.corrosiveSplashRadius;
       const splashDmg = Math.max(2, Math.round(hitDamage * 0.35));
-      const corrSplashTargets = world.enemies.slice();
+      const corrSplashTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
       for (let i = corrSplashTargets.length - 1; i >= 0; i -= 1) {
         const other = corrSplashTargets[i];
         if (!other || other.id === e.id || other.hp <= 0) continue;
@@ -3395,7 +3396,7 @@ function applyBulletHit(
   } else if (shouldDetonatePayload && b.explosionRadius > 0) {
     const splashR2 = b.explosionRadius * b.explosionRadius;
     const splashDmg = Math.round(hitDamage * 0.55);
-    const expSplashTargets = world.enemies.slice();
+    const expSplashTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
     for (let i = expSplashTargets.length - 1; i >= 0; i -= 1) {
       const other = expSplashTargets[i];
       if (!other || other.id === e.id || other.hp <= 0) continue;
@@ -3475,7 +3476,7 @@ export function updateSirenDrops(
     let triggerEmitted = false;
     let killsTriggered = 0;
 
-    const sirenTargets = world.enemies.slice();
+    const sirenTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
     for (let ei = sirenTargets.length - 1; ei >= 0; ei -= 1) {
       const e = sirenTargets[ei];
       if (!e || e.hp <= 0) continue;
@@ -3636,7 +3637,7 @@ function detonateCryoSpireExpiry(
   const burstDmg = Math.max(4, Math.round(b.damage * 0.6));
   let centerEnemyId = -1;
   let centerDistSq = Infinity;
-  const spireExpiryTargets = world.enemies.slice();
+  const spireExpiryTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = spireExpiryTargets.length - 1; i >= 0; i -= 1) {
     const other = spireExpiryTargets[i];
     if (!other || other.hp <= 0) continue;
@@ -3758,7 +3759,7 @@ function triggerCryoSpirePulse(
     onEnemyDeath(victim);
   };
 
-  const spirePulseTargets = world.enemies.slice();
+  const spirePulseTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let ei = spirePulseTargets.length - 1; ei >= 0; ei -= 1) {
     const e = spirePulseTargets[ei];
     if (!e || e.hp <= 0) continue;
@@ -3870,7 +3871,7 @@ function detonateGlacialPincerClap(
     onEnemyDeath(victim);
   };
 
-  const pincerTargets = world.enemies.slice();
+  const pincerTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let ei = pincerTargets.length - 1; ei >= 0; ei -= 1) {
     const e = pincerTargets[ei];
     if (!e || e.hp <= 0) continue;
@@ -4951,14 +4952,7 @@ export function updateFireZonesAndStatus(
         !e ||
         e.hp <= 0 ||
         e.kind === 'treasure_cat' ||
-        e.kind === 'boss_zeppelin' ||
-        e.kind === 'boss_arachne' ||
-        e.kind === 'boss_ignis' ||
-        e.kind === 'boss_purrdition' ||
-        e.kind === 'boss_nyx_void' ||
-        e.kind === 'boss_vault_king' ||
-        e.kind === 'boss_maw_leviathan' ||
-        e.kind === 'boss_solarius_light'
+        isBossKind(e.kind)
       ) {
         continue;
       }
@@ -4980,7 +4974,7 @@ export function updateFireZonesAndStatus(
   // Periodic dampened magnetic shock ticks across active vortices (+bossBonusMult Crush Pulse vs Bosses)
   // Uses a per-enemy accumulator so staggered vortices never multiply global tick frequency.
   if (anyActiveVortex) {
-    const vortexDotTargets = world.enemies.slice();
+    const vortexDotTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
     for (let ei = vortexDotTargets.length - 1; ei >= 0; ei -= 1) {
       const e = vortexDotTargets[ei];
       if (!e || e.hp <= 0) continue;
@@ -5093,7 +5087,7 @@ export function updateFireZonesAndStatus(
     }
   }
 
-  const dotTargets = world.enemies.slice();
+  const dotTargets = world.enemies; // safe: enemy removal is deferred to compactEnemies()
   for (let i = dotTargets.length - 1; i >= 0; i -= 1) {
     const e = dotTargets[i];
     if (!e || e.hp <= 0) continue;

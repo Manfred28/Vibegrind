@@ -4,6 +4,7 @@ import type { EngineWorldState } from '../engineState';
 import type { InputSnapshotView } from '../inputController';
 import type { SpriteAtlas } from '../sprites';
 import type { RenderRuntimeFlags } from './types';
+import { getCalmBackdrop } from './calmBackdrop';
 import {
   renderEndlessDarkArenaBackdrop,
   renderFinalMawArenaBackdrop,
@@ -50,7 +51,7 @@ export function renderSkyArena(
     const driftX = Math.sin(world.stageElapsedSec * 0.14) * 9 - normX * 14;
     const driftY = Math.cos(world.stageElapsedSec * 0.11) * 7 - normY * 10;
     ctx.drawImage(
-      bgAsset.image,
+      getCalmBackdrop(bgAsset.image),
       fillMinX - bleed + driftX,
       fillMinY - bleed + driftY,
       fillW + bleed * 2,

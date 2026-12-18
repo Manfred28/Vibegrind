@@ -43,6 +43,9 @@ export function useRadioChatter(params: {
   const queueRef = useRef<RadioTransmission[]>([]);
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  // Held while an in-combat flight briefing is on screen: chatter waits (paused + hidden) behind it
+  // instead of stacking a second block of text on the player.
+  const [held, setHeld] = useState(false);
 
   const setActiveSynced = useCallback((next: InternalActiveState | null) => {
     activeRef.current = next;
@@ -182,7 +185,7 @@ export function useRadioChatter(params: {
 
   // Pause-aware reading timer (only ticks while actively in flight)
   useEffect(() => {
-    if (!enabled || !isTicking || !active) return;
+    if (!enabled || !isTicking || held || !active) return;
 
     let lastTs = performance.now();
     const intervalId = window.setInterval(() => {
@@ -207,9 +210,9 @@ export function useRadioChatter(params: {
     }, 50);
 
     return () => window.clearInterval(intervalId);
-  }, [active, advanceOrDismiss, enabled, isTicking]);
+  }, [active, advanceOrDismiss, enabled, isTicking, held]);
 
-  const display: ActiveRadioDisplay | null = active
+  const display: ActiveRadioDisplay | null = active && !held
     ? {
         transmissionId: active.transmission.id,
         priority: active.transmission.priority,
@@ -227,5 +230,6 @@ export function useRadioChatter(params: {
     interruptChatter: interruptAndPlay,
     dismissChatter: advanceOrDismiss,
     clearChatter: clearAll,
+    setChatterHeld: setHeld,
   };
 }

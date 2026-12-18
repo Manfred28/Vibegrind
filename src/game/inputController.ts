@@ -287,12 +287,19 @@ export class InputController {
         while (diff < -Math.PI) diff += Math.PI * 2;
         p.aimAngle += diff * Math.min(1, 28 * dt);
       } else {
-        // Face cleanly upward toward incoming top-edge airspace when sky is clear
-        const desired = -Math.PI / 2;
-        let diff = desired - p.aimAngle;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        p.aimAngle += diff * Math.min(1, 8 * dt);
+        // 360° arena: when the sky is clear, turn toward the next incoming edge warning (if any);
+        // otherwise keep the last heading instead of snapping back to "up".
+        let nextWarning: { x: number; y: number; timer: number } | undefined;
+        for (const sw of world.spawnWarnings) {
+          if (!nextWarning || sw.timer < nextWarning.timer) nextWarning = sw;
+        }
+        if (nextWarning) {
+          const desired = Math.atan2(nextWarning.y - p.y, nextWarning.x - p.x);
+          let diff = desired - p.aimAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          p.aimAngle += diff * Math.min(1, 8 * dt);
+        }
       }
     }
 

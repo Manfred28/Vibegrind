@@ -15,6 +15,7 @@ class SoundEngine {
   private lastHitTime = 0;
   private lastTriggerTime = 0;
   private lastFxTime = 0;
+  private lastSkimTime = 0;
 
   private tryPlaySample(key: SfxSampleKey, overrides?: SfxPlaybackOverrides): boolean {
     if (!this.masterGain) return false;
@@ -595,6 +596,18 @@ class SoundEngine {
     osc.stop(now + 0.12);
     // Crisp slipstream wind-whoosh foley
     this.playNoiseBurst(now, 0.14, 0.1, 'bandpass', 900, 2900, 1.8);
+  }
+
+  /**
+   * Very quiet near-miss "whff" when an enemy bullet skims Barnaby's painted wings without
+   * touching the hitbox. Rate-limited to ~6/s so dense volleys never turn into noise.
+   */
+  public playSkim(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastSkimTime < 0.16) return;
+    this.lastSkimTime = now;
+    this.playNoiseBurst(now, 0.07, 0.035, 'bandpass', 1500, 3600, 2.4);
   }
 
   public playShieldAbsorb(broke: boolean): void {

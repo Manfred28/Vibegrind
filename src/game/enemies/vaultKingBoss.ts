@@ -147,7 +147,7 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
         e.bossStreamAngle = sweep;
         const coinAtk = getScaledEnemyAttack('vault_coin', e.level);
         const bullionAtk = getScaledEnemyAttack('vault_bullion', e.level);
-        const gapAngle = Math.PI * 0.5 + Math.sin(sweep) * 0.54;
+        const gapAngle = (e.bossAimAxis ?? Math.PI * 0.5) + Math.sin(sweep) * 0.54;
         const halfGap = e.phase === 3 ? 0.18 : 0.2;
 
         // 4 wing-mounted coin cannons (outer & inner port/starboard) fire sweeping brass coin curtains
@@ -207,8 +207,7 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
       const progress = 1 - e.telegraphTimer / totalDur;
 
       if (progress < 0.36) {
-        const clampedAim = Math.max(0.28, Math.min(Math.PI - 0.28, aimed));
-        e.telegraphAngle = steerAngleToward(e.telegraphAngle, clampedAim, 3.8 * dt);
+        e.telegraphAngle = steerAngleToward(e.telegraphAngle, aimed, 3.8 * dt);
       }
 
       if (Math.random() < dt * 28) {
@@ -297,7 +296,7 @@ export const bossVaultKingHandler: EnemyArchetypeHandler = {
       const startBullionLockbox = (telegraphSec: number, sealCount: number) => {
         e.telegraphTimer = telegraphSec;
         e.bossSpecialTelegraphMax = telegraphSec;
-        e.telegraphAngle = Math.max(0.28, Math.min(Math.PI - 0.28, aimed));
+        e.telegraphAngle = aimed;
         soundEngine.playThermalCharge();
 
         // Layer flanking Gilded Vault-Seal blasts (standard delayed runeSeals) around Barnaby's escape flanks

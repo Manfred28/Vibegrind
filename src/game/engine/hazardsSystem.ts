@@ -7,6 +7,7 @@ import {
   formatEnemyBulletSource,
   hasActiveBountyMutator,
   PLAYER_HITBOX_RADIUS,
+  PLAYER_SKIM_MARGIN,
   SanctuaryZoneHazard,
   segmentHitsPlayerHitbox,
   spawnBlastRing,
@@ -201,7 +202,14 @@ export function updateEnemyBullets(
 
     if (p.invulnTimer <= 0 && (!b.piercesPlayer || !b.hasHitPlayer)) {
       const hitRadiusScale = b.radius >= 60 ? 0.95 : 0.88;
-      if (distToPlayerHitbox(p, b.x, b.y) <= b.radius * hitRadiusScale) {
+      const hitDist = distToPlayerHitbox(p, b.x, b.y);
+      if (hitDist > b.radius * hitRadiusScale) {
+        // Cosmetic near-miss: the bullet is crossing the painted wings but not the hitbox.
+        if (!b.skimmed && b.radius < 60 && hitDist <= b.radius * hitRadiusScale + PLAYER_SKIM_MARGIN) {
+          b.skimmed = true;
+          spawnSkimFeedback(world, b.x, b.y, b.vx, b.vy);
+        }
+      } else {
         if (b.piercesPlayer) {
           b.hasHitPlayer = true;
         } else {
@@ -218,6 +226,43 @@ export function updateEnemyBullets(
       }
     }
   }
+}
+
+/**
+ * Near-miss "skim": a small brass spark streak where the bullet grazed the wing, plus a brief
+ * wing flutter on Barnaby and a very quiet whff. Explains the overlap without adding a mechanic.
+ */
+function spawnSkimFeedback(
+  world: EngineWorldState,
+  bx: number,
+  by: number,
+  bvx: number,
+  bvy: number
+): void {
+  const p = world.player;
+  const toB = Math.atan2(by - p.y, bx - p.x);
+  const sx = p.x + Math.cos(toB) * 18;
+  const sy = p.y + Math.sin(toB) * 18;
+  const spd = Math.hypot(bvx, bvy) || 1;
+  const ux = bvx / spd;
+  const uy = bvy / spd;
+  for (let k = 0; k < 3; k += 1) {
+    spawnParticle(
+      world,
+      sx,
+      sy,
+      ux * (90 + k * 40) + (Math.random() - 0.5) * 40,
+      uy * (90 + k * 40) + (Math.random() - 0.5) * 40,
+      1.9 - k * 0.3,
+      0.18,
+      k === 0 ? '#FFFBEB' : '#FDE68A',
+      0.86,
+      'spark'
+    );
+  }
+  p.skimFlutterTimer = 0.12;
+  p.skimFlutterSide = Math.sin(toB - p.aimAngle) >= 0 ? 1 : -1;
+  soundEngine.playSkim();
 }
 
 export function updateLavaFissures(
@@ -1396,10 +1441,9 @@ export function updateEmpSqualls(
     if (sq.age < sq.telegraphSec) continue;
 
     sq.pos += sq.speed * dt;
-    const done =
-      sq.axis === 'horizontal'
-        ? sq.pos > bounds.maxY + 48
-        : sq.pos > bounds.maxX + 48;
+    const lo = sq.axis === 'horizontal' ? bounds.minY : bounds.minX;
+    const hi = sq.axis === 'horizontal' ? bounds.maxY : bounds.maxX;
+    const done = sq.speed >= 0 ? sq.pos > hi + 48 : sq.pos < lo - 48;
     if (done) {
       world.empSqualls.splice(i, 1);
       continue;

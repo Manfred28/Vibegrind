@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import {
+  getArenaInnerRect,
+  isEdgeOpen,
+  pickArenaSpawnEdge,
+  pickSafeEdgeSpawnPoint,
+  pickStandoffPoint,
+  resolveOpenEdge,
+  SAFE_SPAWN_BUFFER_PX,
+} from '../engine/spawnDirector';
+import {
+  compactEnemies,
+  countLiveEnemies,
+  createInitialWorldState,
+  type EnemyUnit,
+  WORLD_H,
+  WORLD_W,
+} from '../engineState';
+
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('360° arena spawn director', () => {
+  it('never picks a walled edge for canyon / low-ceiling arenas', () => {
+    const world = createInitialWorldState();
+    const rng = seeded(7);
+    world.arenaBounds = { minX: 320, maxX: WORLD_W - 320, minY: 0, maxY: WORLD_H, cameraZoom: 1, kind: 'canyon_corridor' };
+    for (let i = 0; i < 200; i += 1) {
+      const edge = pickArenaSpawnEdge(world, rng);
+      expect(edge === 'top' || edge === 'bottom').toBe(true);
+    }
+    expect(resolveOpenEdge(world, 'left')).toMatch(/top|bottom/);
+
+    world.arenaBounds = { minX: 0, maxX: WORLD_W, minY: 148, maxY: WORLD_H - 148, cameraZoom: 1, kind: 'low_ceiling' };
+    for (let i = 0; i < 200; i += 1) {
+      const edge = pickArenaSpawnEdge(world, rng);
+      expect(isEdgeOpen(world, edge)).toBe(true);
+      expect(edge === 'left' || edge === 'right').toBe(true);
+    }
+  });
+
+  it('uses all four edges in an open arena and avoids the edge Barnaby hugs', () => {
+    const world = createInitialWorldState();
+    const rng = seeded(11);
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = WORLD_H * 0.5;
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i += 1) seen.add(pickArenaSpawnEdge(world, rng));
+    expect(seen.size).toBe(4);
+
+    // Hug the left wall: left spawns become rare (weight x0.15)
+    world.player.x = 40;
+    let left = 0;
+    for (let i = 0; i < 2000; i += 1) if (pickArenaSpawnEdge(world, rng) === 'left') left += 1;
+    expect(left / 2000).toBeLessThan(0.1);
+  });
+
+  it('places entry points just outside the visible arena and at least the safe buffer from Barnaby when possible', () => {
+    const world = createInitialWorldState();
+    const rng = seeded(3);
+    world.player.x = WORLD_W * 0.5;
+    world.player.y = WORLD_H * 0.5;
+    for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
+      for (let i = 0; i < 50; i += 1) {
+        const pt = pickSafeEdgeSpawnPoint(world, edge, rng);
+        const ab = world.arenaBounds;
+        const outside = pt.x < ab.minX || pt.x > ab.maxX || pt.y < ab.minY || pt.y > ab.maxY;
+        expect(outside).toBe(true);
+        expect(Math.hypot(pt.x - world.player.x, pt.y - world.player.y)).toBeGreaterThanOrEqual(SAFE_SPAWN_BUFFER_PX);
+      }
+    }
+  });
+
+  it('keeps standoff anchors inside the playable inner rect', () => {
+    const world = createInitialWorldState();
+    const rng = seeded(5);
+    const inner = getArenaInnerRect(world);
+    for (let i = 0; i < 200; i += 1) {
+      world.player.x = 60 + rng() * (WORLD_W - 120);
+      world.player.y = 60 + rng() * (WORLD_H - 120);
+      const a = pickStandoffPoint(world, -40, rng() * WORLD_H, 250, 340, rng);
+      expect(a.x).toBeGreaterThanOrEqual(inner.minX);
+      expect(a.x).toBeLessThanOrEqual(inner.maxX);
+      expect(a.y).toBeGreaterThanOrEqual(inner.minY);
+      expect(a.y).toBeLessThanOrEqual(inner.maxY);
+    }
+  });
+});
+
+describe('deferred enemy removal', () => {
+  it('compactEnemies drops only flagged units and preserves order', () => {
+    const world = createInitialWorldState();
+    world.enemies = [1, 2, 3, 4, 5].map((id) => ({ id, hp: 1, pendingRemoval: id % 2 === 0 }) as unknown as EnemyUnit);
+    expect(countLiveEnemies(world)).toBe(3);
+    compactEnemies(world);
+    expect(world.enemies.map((e) => e.id)).toEqual([1, 3, 5]);
+  });
+});

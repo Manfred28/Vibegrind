@@ -40,6 +40,18 @@ import {
 } from './defenseCompiler';
 import { awardFinalMawBossRewards } from './enemies/mawBoss';
 import { updateSunkenApexCustomMove } from './enemies/sunkenApex';
+import { BOSS_DISPLAY_NAMES, isBossKind, VOID_TOUCHED_PREFIX_BOSSES } from './enemies/enemyMeta';
+import { updateBossAimAxis, updateBossCloseQuarters } from './enemies/shared';
+import {
+  ENTRY_GRACE_SEC,
+  HUD_KEEP_OUT_RECTS,
+  HUD_TOP_CENTER_RECT,
+  isDangerUnderRect,
+  pickArenaSpawnEdge,
+  pickSafeEdgeSpawnPoint,
+  resolveOpenEdge,
+  SPAWN_WARNING_SEC,
+} from './engine/spawnDirector';
 import { ENEMY_ARCHETYPES, EnemyBehaviorContext } from './enemyRegistry';
 import {
   resetWorldHazards,
@@ -86,7 +98,10 @@ import {
   CollectedLootPayload,
   computeArenaBounds,
   createInitialWorldState,
+  compactEnemies,
+  countLiveEnemies,
   distToPlayerHitbox,
+  PLAYER_BODY_CONTACT_RADIUS,
   ENEMY_BULLET_RADII,
   EnemyKind,
   EnemyUnit,
@@ -335,6 +350,7 @@ export class WinghoundEngine {
 
   public setVisualSettings(settings: VisualSettings): void {
     this.world.projectileOutlines = Boolean(settings.projectileOutlines);
+    this.world.showHitboxCore = Boolean(settings.showHitboxCore);
     this.world.playerProjectileOpacity = Math.max(
       0.3,
       Math.min(1.0, Number(settings.playerProjectileOpacity) || 1.0)
@@ -444,8 +460,9 @@ export class WinghoundEngine {
     w.lootDrops = [];
 
     const p = w.player;
+    // 360° arena: Barnaby starts in the centre (every arenaBounds profile is centred on the world).
     p.x = WORLD_W * 0.5;
-    p.y = WORLD_H * 0.82;
+    p.y = WORLD_H * 0.5;
     p.vx = 0;
     p.vy = 0;
     p.aimAngle = -Math.PI / 2;
@@ -472,8 +489,8 @@ export class WinghoundEngine {
     p.webSlowed = false;
     p.webSlowMult = 1;
     p.stillnessRatio = 0;
-    p.aimTargetX = WORLD_W * 0.5;
-    p.aimTargetY = WORLD_H * 0.35;
+    p.aimTargetX = p.x;
+    p.aimTargetY = p.y - 220;
     p.solarAstrolabePulseCd = 0;
     p.cathedralRefractorCd = 0;
     p.ironcladBraceTimer = 0;
@@ -494,7 +511,7 @@ export class WinghoundEngine {
     w.crackedBaron = null;
     w.awaitingBazaarWaveAdvance = false;
     this.canvas.style.cursor = '';
-    w.swarmWarnings = [];
+    w.spawnWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
     resetWorldHazards(w);
@@ -1153,7 +1170,7 @@ export class WinghoundEngine {
     w.treasureTracker = null;
     w.crackedBaron = null;
     w.awaitingBazaarWaveAdvance = false;
-    w.swarmWarnings = [];
+    w.spawnWarnings = [];
     w.flakZones = [];
     w.flakCooldown = 0;
     const prevStormEye = hasActiveBountyMutator(w, 'eye_of_storm') ? w.stormEye : null;
@@ -1304,13 +1321,11 @@ export class WinghoundEngine {
           ? t2Pool[(i + w.mawDepth + waveNum) % t2Pool.length]
           : voidPool[(i * 2 + w.mawDepth + waveNum) % voidPool.length];
         const isElite = i === count - 1 || (waveNum === 2 && i === Math.floor(count * 0.5));
-        const edge: SpawnEdge = i % 4 === 2 ? 'left' : i % 4 === 3 ? 'right' : 'top';
         w.waveSpawnQueue.push({
           kind,
           delay: i === 0 ? 0.25 : delay,
           isElite,
           isTier2: useT2,
-          edge,
         });
       }
 
@@ -1714,11 +1729,12 @@ export class WinghoundEngine {
       } else {
         kind = this.biome.pickWaveEnemyKind(waveNum, stage.emphasisEnemyKind);
       }
-      const pickedEdge: SpawnEdge = modHandler?.pickSpawnEdge
+      // undefined = let the spawn director pick a stage-weighted edge when the entry pops
+      const pickedEdge: SpawnEdge | undefined = modHandler?.pickSpawnEdge
         ? modHandler.pickSpawnEdge()
         : hasActiveBountyMutator(w, 'swarm')
           ? swarmEdges[(i + waveNum) % swarmEdges.length]
-          : 'top';
+          : undefined;
       w.waveSpawnQueue.push({
         kind,
         delay: i === 0 ? 0.5 : scaledDelay,
@@ -1934,7 +1950,7 @@ export class WinghoundEngine {
       y: init.y,
       vx: init.vx,
       vy: init.vy,
-      angle: Math.PI / 2,
+      angle: handler.isBoss && !isMiniboss ? Math.PI / 2 : Math.atan2(w.player.y - init.y, w.player.x - init.x),
       radius: handler.getRadius(isElite, isMiniboss),
       hp,
       maxHp: hp,
@@ -1944,7 +1960,8 @@ export class WinghoundEngine {
       fireCooldown: handler.getInitialFireCooldown(),
       stateTimer: 0,
       telegraphTimer: 0,
-      telegraphAngle: Math.PI / 2,
+      telegraphAngle:
+        handler.isBoss && !isMiniboss ? Math.PI / 2 : Math.atan2(w.player.y - init.y, w.player.x - init.x),
       hitFlash: 0,
       igniteDps: 0,
       igniteTimer: 0,
@@ -1967,7 +1984,8 @@ export class WinghoundEngine {
       isTier2,
       bossEvolutionTier,
       spawnEdge: edge,
-      entryGraceTimer: edge !== 'top' ? 0.65 : 0,
+      // Universal entry grace: every regular unit is an edge entry in the 360° arena (bosses keep their intro beats).
+      entryGraceTimer: handler.isBoss && !isMiniboss ? 0 : ENTRY_GRACE_SEC,
       spawnWardTimer: spawnWardSec,
       spawnWardMax: spawnWardSec,
       treasureDir: init.treasureDir,
@@ -2073,6 +2091,7 @@ export class WinghoundEngine {
     updateDelayedMythicCasts(w, dt, this.handleEnemyDeathBound);
     updatePlayerBullets(w, dt, this.handleEnemyDeathBound);
     updateFireZonesAndStatus(w, dt, this.handleEnemyDeathBound);
+    compactEnemies(w);
     updateEnemyBullets(w, dt, this.damagePlayerBound);
     updateWorldHazards(w, 'postBullets', dt, this.damagePlayerBound);
     updateLootDrops(w, dt, (payload) => {
@@ -2106,6 +2125,9 @@ export class WinghoundEngine {
         }
       }
     }
+
+    // Single end-of-tick removal pass for everything flagged pendingRemoval this frame.
+    compactEnemies(w);
 
     w.hudEmitAccum += dt;
     if (w.hudEmitAccum >= 0.08) {
@@ -2180,6 +2202,7 @@ export class WinghoundEngine {
     p.bank += (targetBank - p.bank) * Math.min(1, 10 * dt);
     p.propAngle += dt * 42;
     p.scarfPhase += dt * (11 + currentSpeed * 0.03);
+    if (p.skimFlutterTimer > 0) p.skimFlutterTimer = Math.max(0, p.skimFlutterTimer - dt);
 
     if (p.invulnTimer > 0) {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
@@ -2455,12 +2478,19 @@ export class WinghoundEngine {
       if (w.empSquallTimer <= 0) {
         w.empSquallTimer = 7.4;
         const atk = getScaledEnemyAttack('body_collision', bounty.scaling.enemyAttackLevel, true);
-        const spanX = ab.maxX - ab.minX;
-        const gapCenter = ab.minX + 140 + Math.random() * Math.max(120, spanX - 280);
+        // 360° arena: random sweep axis and direction (was always top -> down)
+        const axis: 'horizontal' | 'vertical' = Math.random() < 0.5 ? 'horizontal' : 'vertical';
+        const forward = Math.random() < 0.5;
+        const perpMin = axis === 'horizontal' ? ab.minX : ab.minY;
+        const perpSpan = axis === 'horizontal' ? ab.maxX - ab.minX : ab.maxY - ab.minY;
+        const perpPad = Math.min(140, perpSpan * 0.2);
+        const gapCenter = perpMin + perpPad + Math.random() * Math.max(60, perpSpan - perpPad * 2);
+        const travelMin = axis === 'horizontal' ? ab.minY : ab.minX;
+        const travelMax = axis === 'horizontal' ? ab.maxY : ab.maxX;
         w.empSqualls.push({
-          axis: 'horizontal',
-          pos: ab.minY - 12,
-          speed: 195,
+          axis,
+          pos: forward ? travelMin - 12 : travelMax + 12,
+          speed: forward ? 195 : -195,
           gapCenter,
           gapHalfWidth: 74,
           age: 0,
@@ -2769,10 +2799,32 @@ export class WinghoundEngine {
   }
 
 
+  /** Ticks pending edge-spawn warnings and spawns each unit when its chevron countdown ends. */
+  private updateSpawnWarnings(dt: number): void {
+    const w = this.world;
+    for (let i = w.spawnWarnings.length - 1; i >= 0; i -= 1) {
+      const sw = w.spawnWarnings[i];
+      sw.timer -= dt;
+      if (sw.timer <= 0) {
+        w.spawnWarnings.splice(i, 1);
+        this.spawnEnemy(
+          sw.kind,
+          sw.isElite,
+          sw.edge,
+          { x: sw.x, y: sw.y },
+          Boolean(sw.isMiniboss),
+          sw.minibossName,
+          Boolean(sw.isTier2)
+        );
+      }
+    }
+  }
+
   private updateWaveSpawner(dt: number): void {
     const w = this.world;
     const modHandler =
       this.getActiveModifierHandler() ?? this.getBountyWaveModifierHandler();
+    this.updateSpawnWarnings(dt);
 
     if (w.waveSpawnQueue.length > 0) {
       const aliveRegular = countAliveRegularWaveEnemies(w.enemies);
@@ -2780,9 +2832,32 @@ export class WinghoundEngine {
       w.waveSpawnTimer -= dt * spawnRateMult;
       while (w.waveSpawnQueue.length > 0 && w.waveSpawnTimer <= 0) {
         const next = w.waveSpawnQueue.shift()!;
-        const edge = next.edge ?? 'top';
+        // 360° arena: entries without an authored edge pick one now (Barnaby's current position
+        // matters for edge-hug avoidance), and walled edges are remapped to open ones.
+        const edge = resolveOpenEdge(w, next.edge ?? pickArenaSpawnEdge(w));
         const deferred = modHandler?.onQueuePop?.(this.modifierCtx, next) ?? false;
-        if (!deferred) {
+        const handlerForNext = ENEMY_ARCHETYPES[next.kind];
+        const usesEdgeWarning =
+          !deferred &&
+          next.swarmPackId === undefined &&
+          !(handlerForNext.isBoss && !next.isMiniboss) &&
+          next.kind !== 'treasure_cat';
+        if (usesEdgeWarning) {
+          // Every regular edge spawn gets a chevron warning and a safe entry point (>= 220px from Barnaby).
+          const pos = pickSafeEdgeSpawnPoint(w, edge);
+          w.spawnWarnings.push({
+            edge,
+            x: pos.x,
+            y: pos.y,
+            kind: next.kind,
+            isElite: Boolean(next.isElite),
+            isTier2: Boolean(next.isTier2),
+            isMiniboss: next.isMiniboss,
+            minibossName: next.minibossName,
+            timer: SPAWN_WARNING_SEC,
+            maxTimer: SPAWN_WARNING_SEC,
+          });
+        } else if (!deferred) {
           this.spawnEnemy(
             next.kind,
             next.isElite,
@@ -2812,7 +2887,12 @@ export class WinghoundEngine {
       return;
     }
 
-    if (w.enemies.length === 0 && w.bossLootWindowSec <= 0 && !modifierBlocking) {
+    if (
+      w.enemies.length === 0 &&
+      w.spawnWarnings.length === 0 &&
+      w.bossLootWindowSec <= 0 &&
+      !modifierBlocking
+    ) {
       // If finale wave already resolved and emitted victory, stop advancing
       if (w.victoryEmittedForBoss) {
         return;
@@ -2935,7 +3015,6 @@ export class WinghoundEngine {
       const dxToP = p.x - e.x;
       const dyToP = p.y - e.y;
       const angleToP = Math.atan2(dyToP, dxToP);
-      const isFlanker = Boolean(e.spawnEdge && e.spawnEdge !== 'top');
       const canFire = (e.entryGraceTimer ?? 0) <= 0 && w.bossIntroHoldTimer <= 0;
 
       const handler = ENEMY_ARCHETYPES[e.kind];
@@ -2954,7 +3033,8 @@ export class WinghoundEngine {
         const abR = w.arenaBounds;
         const centerR = (abR.minX + abR.maxX) * 0.5;
         let targetX = centerR + Math.sin(w.totalTime * 1.9) * Math.min(310, (abR.maxX - abR.minX) * 0.34);
-        let targetY = abR.minY + 175 + Math.cos(w.totalTime * 1.45) * 85;
+        const centerRY = (abR.minY + abR.maxY) * 0.5;
+        let targetY = centerRY + Math.cos(w.totalTime * 1.45) * Math.min(210, (abR.maxY - abR.minY) * 0.3);
         let chasingDropIdx = -1;
         e.rivalChasingLootId = undefined;
 
@@ -2974,8 +3054,25 @@ export class WinghoundEngine {
             e.rivalChasingLootId = w.lootDrops[chasingDropIdx].id;
           }
         } else if (e.rivalEscapeTimer <= 0) {
-          targetX = e.x < centerR ? abR.minX - 130 : abR.maxX + 130;
-          targetY = abR.minY - 90;
+          // Escape through the nearest edge (360° arena)
+          const dl = e.x - abR.minX;
+          const dr = abR.maxX - e.x;
+          const dt2 = e.y - abR.minY;
+          const db = abR.maxY - e.y;
+          const nearest = Math.min(dl, dr, dt2, db);
+          if (nearest === dl) {
+            targetX = abR.minX - 130;
+            targetY = e.y;
+          } else if (nearest === dr) {
+            targetX = abR.maxX + 130;
+            targetY = e.y;
+          } else if (nearest === dt2) {
+            targetX = e.x;
+            targetY = abR.minY - 90;
+          } else {
+            targetX = e.x;
+            targetY = abR.maxY + 90;
+          }
         }
 
         const dxR = targetX - e.x;
@@ -3042,7 +3139,7 @@ export class WinghoundEngine {
         // Clean exit once escape timer expires
         if (
           e.rivalEscapeTimer <= 0 &&
-          (e.x < abR.minX - 75 || e.x > abR.maxX + 75 || e.y < abR.minY - 55)
+          (e.x < abR.minX - 75 || e.x > abR.maxX + 75 || e.y < abR.minY - 55 || e.y > abR.maxY + 55)
         ) {
           const escapedStolen = w.activeBounty?.rivalStolenCount ?? 0;
           spawnFloatingText(w, p.x, abR.minY + 95, 'RIVAL ESCAPED!', '#F87171', 1.2);
@@ -3050,10 +3147,18 @@ export class WinghoundEngine {
             event: 'escaped',
             stolenCount: escapedStolen,
           });
-          w.enemies.splice(i, 1);
+          e.pendingRemoval = true;
           continue;
         }
         continue;
+      }
+
+      // 360° arena: top-anchored bosses track Barnaby's bearing for curtains and punish parking above / on the hull.
+      if (handler.isBoss && !e.isMiniboss) {
+        updateBossAimAxis(e, w, dt);
+        if (!e.phaseSetpieceActive && (e.invulnTimer ?? 0) <= 0) {
+          updateBossCloseQuarters(e, w, dt, canFire);
+        }
       }
 
       const prevPhase = e.phase;
@@ -3069,7 +3174,6 @@ export class WinghoundEngine {
         this.enemyBehaviorCtx,
         dt,
         angleToP,
-        isFlanker,
         canFire
       );
       w.activeEnemyUpdateKind = null;
@@ -3141,7 +3245,7 @@ export class WinghoundEngine {
             '#C084FC',
             1.15
           );
-          w.enemies.splice(i, 1);
+          e.pendingRemoval = true;
           continue;
         }
       }
@@ -3168,7 +3272,7 @@ export class WinghoundEngine {
       }
 
       if (outcome === 'remove') {
-        w.enemies.splice(i, 1);
+        e.pendingRemoval = true;
         continue;
       }
 
@@ -3176,7 +3280,7 @@ export class WinghoundEngine {
       if (
         handler.dealsBodyCollisionDamage &&
         p.invulnTimer <= 0 &&
-        distToPlayerHitbox(p, e.x, e.y) < e.radius * 0.84
+        Math.hypot(p.x - e.x, p.y - e.y) < e.radius * 0.84 + PLAYER_BODY_CONTACT_RADIUS
       ) {
           const isSkitter = e.kind === 'spider_skitter';
           const isEliteOrMini = e.isElite || Boolean(e.isMiniboss);
@@ -3206,9 +3310,9 @@ export class WinghoundEngine {
 
   private handleEnemyDeath(e: EnemyUnit): void {
     const w = this.world;
-    const idx = w.enemies.findIndex((u) => u.id === e.id);
-    if (idx === -1) return;
-    w.enemies.splice(idx, 1);
+    // Deferred removal: flag now, compact at the end of the tick (see compactEnemies).
+    if (e.pendingRemoval) return;
+    e.pendingRemoval = true;
 
     w.kills += 1;
     w.score += e.scoreValue;
@@ -3459,7 +3563,7 @@ export class WinghoundEngine {
 
     // Final Maw non-boss kills: zero regular gear clutter — Abyssal Shards + very rare Solar Signet drops!
     if (w.isFinalMawRun && !w.isSandboxRun) {
-      const remainingInWave = w.enemies.length + w.waveSpawnQueue.length;
+      const remainingInWave = countLiveEnemies(w) + w.waveSpawnQueue.length;
       if (w.mawWaveShardsRemaining > 0) {
         if (remainingInWave === 0) {
           const finalShare = w.mawWaveShardsRemaining;
@@ -3506,7 +3610,7 @@ export class WinghoundEngine {
       w.activeStage?.id === 'act1-1' &&
       w.wave === 1 &&
       !w.scriptedTutorialDropSpawned &&
-      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+      (w.kills >= 2 || (countLiveEnemies(w) === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedTutorialDropSpawned = true;
       spawnScriptedTutorialModule(w, e.x, e.y);
@@ -3521,7 +3625,7 @@ export class WinghoundEngine {
       w.activeStage?.id === 'act1-2' &&
       w.wave === 1 &&
       !w.scriptedDefenseDropSpawned &&
-      (w.kills >= 2 || (w.enemies.length === 0 && w.waveSpawnQueue.length === 0))
+      (w.kills >= 2 || (countLiveEnemies(w) === 0 && w.waveSpawnQueue.length === 0))
     ) {
       w.scriptedDefenseDropSpawned = true;
       spawnScriptedDefenseCubes(w, e.x, e.y);
@@ -3886,18 +3990,12 @@ export class WinghoundEngine {
     if (e.isMiniboss) {
       return e.minibossName ?? this.world.activeStage?.finaleName ?? 'Miniboss';
     }
-    const voidPrefix = e.isTier2 ? 'Void-Touched ' : '';
-    if (e.kind === 'boss_zeppelin') return `${voidPrefix}Baron von Whiskers`;
-    if (e.kind === 'boss_arachne') return `${voidPrefix}Arachne von Silk`;
-    if (e.kind === 'boss_ignis') return `${voidPrefix}Ignis von Vulcan`;
-    if (e.kind === 'boss_purrdition') return `${voidPrefix}Lord Purr-dition`;
-    if (e.kind === 'boss_nyx_void') return 'Arch-Baroness Nyx';
-    if (e.kind === 'boss_vault_king') return 'Grand Sovereign Bullion';
-    if (e.kind === 'boss_maw_leviathan') return 'Leviathan-Cat Charybdis';
-    if (e.kind === 'boss_solarius_light') {
-      return e.solariusAspect === 1
-        ? 'Arch-Seraph Solarius · Solar Herald'
-        : 'Arch-Seraph Solarius · Crown of Dawn';
+    if (isBossKind(e.kind)) {
+      const base = BOSS_DISPLAY_NAMES[e.kind];
+      if (e.kind === 'boss_solarius_light') {
+        return `${base} · ${e.solariusAspect === 1 ? 'Solar Herald' : 'Crown of Dawn'}`;
+      }
+      return e.isTier2 && VOID_TOUCHED_PREFIX_BOSSES.has(e.kind) ? `Void-Touched ${base}` : base;
     }
     return this.world.activeStage?.finaleName ?? this.biome.bossName;
   }
@@ -3991,7 +4089,10 @@ export class WinghoundEngine {
       waveEnemyLevel,
       isEndless: w.isEndless,
       enemiesRemaining:
-        w.enemies.length + w.waveSpawnQueue.length + w.swarmWarnings.length,
+        w.enemies.length + w.waveSpawnQueue.length + w.spawnWarnings.length,
+      hudDangerTopLeft: isDangerUnderRect(w, HUD_KEEP_OUT_RECTS[0]),
+      hudDangerBottomLeft: isDangerUnderRect(w, HUD_KEEP_OUT_RECTS[1]),
+      hudDangerTopCenter: isDangerUnderRect(w, HUD_TOP_CENTER_RECT),
       score: w.score,
       kills: w.kills,
       activePlayerBullets: w.activePlayerBulletCount,

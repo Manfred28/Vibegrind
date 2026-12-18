@@ -14,7 +14,11 @@ import {
   computeRecoilKinematics,
   computeSpawnScale,
 } from '../unitAnimations';
-import { drawUnitSpriteWithFlash, handleMinibossDeathIfApplicable } from './shared';
+import {
+  drawUnitSpriteWithFlash,
+  handleMinibossDeathIfApplicable,
+  initStandardEdgeSpawn,
+} from './shared';
 import type { EnemyArchetypeHandler } from './types';
 
 function getLightCadenceMult(crown: number | undefined, isEternalLight: boolean): number {
@@ -47,40 +51,20 @@ export const lightSeraphRagdollHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_seraph_ragdoll,
   getInitialFireCooldown: () => 0.95 + Math.random() * 0.65,
 
-  initSpawn({ edge, forcedPos }) {
-    const startX = forcedPos
-      ? forcedPos.x
-      : edge === 'left'
-        ? -40
-        : edge === 'right'
-          ? WORLD_W + 40
-          : 150 + Math.random() * (WORLD_W - 300);
-    const startY = forcedPos
-      ? forcedPos.y
-      : edge === 'top'
-        ? -46
-        : 120 + Math.random() * 190;
-    return {
-      x: startX,
-      y: startY,
-      vx: 0,
-      vy: 96,
-      targetX: 180 + Math.random() * (WORLD_W - 360),
-      targetY: 112 + Math.random() * 135,
-    };
-  },
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 112 + Math.random() * 135),
 
-  update(e, ctx, dt, angleToPlayer, _isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
     const cadence = getLightCadenceMult(world.lightCrown, world.isEternalLightRun);
     const sweepFreq = 0.85 * cadence;
     const desiredX = Math.max(
-      110,
-      Math.min(WORLD_W - 110, e.targetX + Math.sin(e.stateTimer * sweepFreq + e.id) * 195)
+      world.arenaBounds.minX + 110,
+      Math.min(world.arenaBounds.maxX - 110, e.targetX + Math.sin(e.stateTimer * sweepFreq + e.id) * 195)
     );
     const desiredY = Math.max(
-      84,
-      Math.min(285, e.targetY + Math.cos(e.stateTimer * 1.15 + e.id) * 34)
+      world.arenaBounds.minY + 84,
+      Math.min(world.arenaBounds.maxY - 84, e.targetY + Math.cos(e.stateTimer * 1.15 + e.id) * 34)
     );
 
     e.vx = (desiredX - e.x) * 2.6;
@@ -258,30 +242,10 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_bastion_shorthair,
   getInitialFireCooldown: () => 1.05 + Math.random() * 0.55,
 
-  initSpawn({ edge, forcedPos }) {
-    const startX = forcedPos
-      ? forcedPos.x
-      : edge === 'left'
-        ? -45
-        : edge === 'right'
-          ? WORLD_W + 45
-          : 220 + Math.random() * (WORLD_W - 440);
-    const startY = forcedPos
-      ? forcedPos.y
-      : edge === 'top'
-        ? -52
-        : 150 + Math.random() * 170;
-    return {
-      x: startX,
-      y: startY,
-      vx: 0,
-      vy: 66,
-      targetX: 240 + Math.random() * (WORLD_W - 480),
-      targetY: 165 + Math.random() * 140,
-    };
-  },
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 165 + Math.random() * 140),
 
-  update(e, ctx, dt, angleToPlayer, _isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
     const cadence = getLightCadenceMult(world.lightCrown, world.isEternalLightRun);
 
@@ -298,12 +262,12 @@ export const lightBastionShorthairHandler: EnemyArchetypeHandler = {
 
     // Steady heavy cathedral bastion patrol across mid-arena
     const desiredX = Math.max(
-      140,
-      Math.min(WORLD_W - 140, e.targetX + Math.sin(e.stateTimer * 0.52 + e.id) * 145)
+      world.arenaBounds.minX + 140,
+      Math.min(world.arenaBounds.maxX - 140, e.targetX + Math.sin(e.stateTimer * 0.52 + e.id) * 145)
     );
     const desiredY = Math.max(
-      125,
-      Math.min(340, e.targetY + Math.cos(e.stateTimer * 0.44 + e.id) * 42)
+      world.arenaBounds.minY + 110,
+      Math.min(world.arenaBounds.maxY - 96, e.targetY + Math.cos(e.stateTimer * 0.44 + e.id) * 42)
     );
     e.vx = (desiredX - e.x) * 1.9;
     e.vy = (desiredY - e.y) * 1.9;
@@ -446,35 +410,15 @@ export const lightOracleBirmanHandler: EnemyArchetypeHandler = {
         : ENEMY_DROP_RATES.light_oracle_birman,
   getInitialFireCooldown: () => 1.0 + Math.random() * 0.55,
 
-  initSpawn({ edge, forcedPos }) {
-    const startX = forcedPos
-      ? forcedPos.x
-      : edge === 'left'
-        ? -40
-        : edge === 'right'
-          ? WORLD_W + 40
-          : 180 + Math.random() * (WORLD_W - 360);
-    const startY = forcedPos
-      ? forcedPos.y
-      : edge === 'top'
-        ? -48
-        : 110 + Math.random() * 190;
-    return {
-      x: startX,
-      y: startY,
-      vx: 0,
-      vy: 82,
-      targetX: 200 + Math.random() * (WORLD_W - 400),
-      targetY: 138 + Math.random() * 125,
-    };
-  },
+  initSpawn: ({ world, edge, forcedPos }) =>
+    initStandardEdgeSpawn(world, edge, forcedPos, 138 + Math.random() * 125),
 
-  update(e, ctx, dt, angleToPlayer, _isFlanker, canFire) {
+  update(e, ctx, dt, angleToPlayer, canFire) {
     const world = ctx.world;
     const cadence = getLightCadenceMult(world.lightCrown, world.isEternalLightRun);
     const t = e.stateTimer * 0.9 * cadence + e.id;
-    const desiredX = Math.max(125, Math.min(WORLD_W - 125, e.targetX + Math.sin(t) * 140));
-    const desiredY = Math.max(92, Math.min(315, e.targetY + Math.sin(t * 2) * 58));
+    const desiredX = Math.max(world.arenaBounds.minX + 125, Math.min(world.arenaBounds.maxX - 125, e.targetX + Math.sin(t) * 140));
+    const desiredY = Math.max(world.arenaBounds.minY + 92, Math.min(world.arenaBounds.maxY - 92, e.targetY + Math.sin(t * 2) * 58));
 
     e.vx = (desiredX - e.x) * 2.4;
     e.vy = (desiredY - e.y) * 2.4;
