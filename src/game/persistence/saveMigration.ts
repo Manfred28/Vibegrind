@@ -22,6 +22,7 @@ import {
   sanitizeModuleForgeFields,
   sanitizeWeaponForgeFields,
 } from '../masterwork';
+import { deriveInitialSeenSpotlights } from '../tutorialTriggers';
 import { CAMPAIGN_SAVE_VERSION } from './storageKeys';
 
 export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
@@ -48,6 +49,7 @@ export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
   experimentalMythics: false,
   showExtraDetails: false,
   playerGuidanceEnabled: true,
+  seenSpotlights: [],
 };
 
 export function clampPlayerOpacity(raw: unknown): number {
@@ -57,9 +59,27 @@ export function clampPlayerOpacity(raw: unknown): number {
 
 export function parseSavedProgress(raw: unknown): SavedProgress {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ...DEFAULT_SAVED_PROGRESS };
+    return { ...DEFAULT_SAVED_PROGRESS, seenSpotlights: [] };
   }
   const parsed = raw as Partial<SavedProgress>;
+  const tutorialCompleted = Boolean(parsed.tutorialCompleted);
+  const defenseTutorialCompleted = Boolean(parsed.defenseTutorialCompleted);
+  const orbTutorialCompleted = Boolean(parsed.orbTutorialCompleted);
+
+  const seenSpotlights: string[] = Array.isArray(parsed.seenSpotlights)
+    ? Array.from(
+        new Set(
+          parsed.seenSpotlights.filter(
+            (id): id is string => typeof id === 'string' && id.length > 0
+          )
+        )
+      )
+    : deriveInitialSeenSpotlights({
+        tutorialCompleted,
+        defenseTutorialCompleted,
+        orbTutorialCompleted,
+      });
+
   return {
     bestScore: typeof parsed.bestScore === 'number' && Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
     bestWave: typeof parsed.bestWave === 'number' && Number.isFinite(parsed.bestWave) ? parsed.bestWave : 0,
@@ -69,10 +89,10 @@ export function parseSavedProgress(raw: unknown): SavedProgress {
     showHitboxCore: Boolean(parsed.showHitboxCore),
     playerProjectileOpacity: clampPlayerOpacity(parsed.playerProjectileOpacity),
     autoAimEnabled: Boolean(parsed.autoAimEnabled),
-    tutorialCompleted: Boolean(parsed.tutorialCompleted),
-    defenseTutorialCompleted: Boolean(parsed.defenseTutorialCompleted),
+    tutorialCompleted,
+    defenseTutorialCompleted,
     armorTutorialCompleted: Boolean(parsed.armorTutorialCompleted),
-    orbTutorialCompleted: Boolean(parsed.orbTutorialCompleted),
+    orbTutorialCompleted,
     voidDecayTutorialCompleted: Boolean(parsed.voidDecayTutorialCompleted),
     bountyShopTutorialCompleted: Boolean(parsed.bountyShopTutorialCompleted),
     bountyTutorialCompleted: Boolean(parsed.bountyTutorialCompleted),
@@ -87,6 +107,7 @@ export function parseSavedProgress(raw: unknown): SavedProgress {
     showExtraDetails: Boolean(parsed.showExtraDetails),
     playerGuidanceEnabled:
       typeof parsed.playerGuidanceEnabled === 'boolean' ? parsed.playerGuidanceEnabled : true,
+    seenSpotlights,
   };
 }
 

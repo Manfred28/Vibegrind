@@ -251,14 +251,12 @@ The combat arena is now a full 360° arena (see `DESIGN_BIBLE.md` §1.5 / §3.3 
 
 ---
 
-## 10b. New-Player Readability Follow-Ups *(Queued — First Pass Shipped Dec 2026 · v1.17.0)*
+## 10b. New-Player Readability Follow-Ups *(Second Pass Shipped Dec 2026 · v1.17.0 · ADR `0010`)*
 
-Shipped: calm blurred/desaturated combat backdrops, Barnaby under-glow, HUD fade over danger, chatter held behind briefings, Hangar chain readout, `<Term>` glossary, de-duplicated multipliers, progressive disclosure, "Explain my build". Still open:
+Shipped: calm blurred/desaturated combat backdrops, Barnaby under-glow, HUD fade over danger, chatter held behind briefings, Hangar chain readout, `<Term>` glossary (including `void_decay`, `armor_shell`, `armor_broken`), de-duplicated multipliers, progressive disclosure, "Explain my build", **zero-pause combat onboarding** (1-1 `On Hit` auto-equip + radio payoff, guaranteed 1-1 clear `Flak Canister`, goal-framed First-Hangar lesson with delayed ~8s/wrong-action hints & Before/After diff, calm-window Stage 1-2 Defense highlight, non-blocking Act 3 Armor banner), and **generic first-seen tab spotlights** (`FIRST_SEEN_SPOTLIGHT_REGISTRY`, `SavedProgress.seenSpotlights` with legacy-flag migration, word-limit unit tests in `tutorialCopy.test.ts`, and `trackTutorialEvent` telemetry). Still open:
 - **Dedicated combat backgrounds**: the blur hides painted planes/towers, but large silhouettes still read faintly; commission calm combat plates with no aircraft or tower shapes per biome.
-- **Briefings during calm windows**: in-combat flight briefings still show during fights (now fading over danger). Consider showing steps only between waves or briefly slowing time when a new step appears.
-- **Glossary coverage outside the Hangar**: wire `<Term>` into crates, Bazaar, Forge and the HUD ordnance strip (`RVT`, `KIL→`, `ARC T1` abbreviations).
-- **One-time spotlights** (`SpotlightTutorialOverlay.tsx`, `tutorialTriggers.ts`) when a hidden tab/category first appears.
-- Before/after screenshots for future UI PRs (Playwright flow: Start Campaign → Start 1-1 → Launch; Settings → Dev & Sandbox → Jump Act 3 for a mid-game kit; use `button:visible` on phones).
+- **Glossary coverage outside the Hangar**: wire `<Term>` into crates, Bazaar, Forge and the HUD ordnance strip (`RVT`, `KIL→`, `ARC T1` abbreviations). *(Armor HUD banner and Void-Decay spotlight now use `<Term>`.)*
+- Before/after screenshots for future UI PRs (Playwright flow: Start Campaign → Start 1-1 → Launch; Settings → Dev & Sandbox → Jump Act 3 for a mid-game kit; use `button:visible` on phones; phones must be landscape).
 
 ---
 
@@ -342,7 +340,7 @@ Remaining, in suggested PR order (each must keep lint/test/build and the trigger
 - **Longer term · One engine, not two**: drive `scripts/playtest.ts` with a headless `WinghoundEngine` instead of its hand-written `simulateStage` copy (needs R3 + R4).
 
 ### React UI & Hooks Cleanup
-- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; ~~split `ForgeWorkbench.tsx`~~ (done in Forge v2) and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
+- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; ~~move `useTutorials` out of `App.tsx`~~ (done in `src/hooks/useTutorials.ts`, ADR `0010`); move `getLoadoutTelemetryMeta` into `telemetry.ts`; ~~split `ForgeWorkbench.tsx`~~ (done in Forge v2) and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
 - **R8 · Split hooks** *(Medium Value / Medium Effort)*: pure `(state, args) => state` domain modules for `useSortieLoadout` (`src/hooks/loadout/`); extract `buildEngineCallbacks`, `useGameHotkeys`, `useAdaptiveMusic` from `useWinghoundEngine` and remove the exhaustive-deps suppression with refs. `oxlint` currently reports ~70 exhaustive-deps, ~35 refs-during-render and ~15 set-state-in-effect warnings to burn down.
 
 ### Tooling, Assets & Repo Hygiene

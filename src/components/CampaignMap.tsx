@@ -64,6 +64,10 @@ import { SettingsModal } from './SettingsModal';
 import { SolarSealIcon } from './SolarSealIcon';
 import { useSettings } from '../contexts/SettingsContext';
 import { STORAGE_KEYS } from '../game/persistence/storageKeys';
+import {
+  BOUNTY_SPOTLIGHT_COPY,
+  STAGE_ONE_COMBAT_COPY,
+} from '../game/tutorialCopy';
 import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 const DEV_HOVER_STORAGE_KEY = STORAGE_KEYS.DEV_HOVER_INFO;
@@ -168,6 +172,8 @@ interface CampaignMapProps {
   lastSortieDebrief?: SortieDebriefBanner | null;
   stageLootCount?: number;
   onDismissDebrief?: () => void;
+  /** Emphasize the debrief Hangar button after first-ever 1-1 clear. */
+  emphasizeDebriefHangar?: boolean;
   // Sortie Mode & Visibility Tip
   sortieMode: SortieMode;
   showBulletVisibilityTip?: boolean;
@@ -242,6 +248,7 @@ export function CampaignMap({
   lastSortieDebrief = null,
   stageLootCount = 0,
   onDismissDebrief,
+  emphasizeDebriefHangar = false,
   sortieMode,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
@@ -719,14 +726,32 @@ export function CampaignMap({
                     })}
                   </div>
                 )}
+                {emphasizeDebriefHangar &&
+                  (lastSortieDebrief.firstStageOneClear ||
+                    lastSortieDebrief.stage.id === 'act1-1') && (
+                    <div className="text-xs font-semibold text-[#FDE047]">
+                      {STAGE_ONE_COMBAT_COPY.debriefHangarHint}
+                    </div>
+                  )}
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {(totalDrops > 0 || earnedOrbs.length > 0) && (
+                {(totalDrops > 0 ||
+                  earnedOrbs.length > 0 ||
+                  emphasizeDebriefHangar) && (
                   <button
                     type="button"
+                    data-testid={
+                      emphasizeDebriefHangar
+                        ? 'debrief-hangar-emphasized'
+                        : 'debrief-hangar-button'
+                    }
                     onClick={onOpenHangar}
-                    className="wh-btn-brass min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className={`wh-btn-brass min-h-[34px] px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      emphasizeDebriefHangar
+                        ? 'ring-2 ring-[#FDE047] shadow-[0_0_16px_rgba(245,176,65,0.65)] animate-pulse'
+                        : ''
+                    }`}
                   >
                     <Wrench className="w-3.5 h-3.5 text-[#231405]" />
                     <span>Hangar</span>
@@ -1062,11 +1087,11 @@ export function CampaignMap({
         <SpotlightTutorialOverlay
           active={showBountyTutorial && !showSettings}
           targetSelector='[data-tutorial-target="warrant-board-button"]'
-          stepLabel="Endless Dark · Sealed Writ"
-          title="A Writ Waits on Your Board"
-          body="Warrants now arrive as Sealed Writs. Open the Warrant Board, unseal the writ and choose 1 of 3 contracts. Each issuer names the Forge tool it pays up front."
-          detailNote="Locked loadout · 1 attempt: everything collected during a Bounty goes into the strongbox and is ONLY kept if you clear the run. Clearing also earns that issuer's Standing, which unlocks perks."
-          ctaLabel="Open Board"
+          stepLabel={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.stepLabel}
+          title={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.title}
+          body={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.body}
+          detailNote={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.detailNote}
+          ctaLabel={BOUNTY_SPOTLIGHT_COPY.warrantBoardWrit.ctaLabel}
           onCta={() => {
             warrantBoardEntry.onOpen();
           }}
@@ -1078,11 +1103,11 @@ export function CampaignMap({
         <SpotlightTutorialOverlay
           active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
           targetSelector='[data-tutorial-target="bounty-banner"]'
-          stepLabel="Endless Dark · Active Bounty"
-          title="Bounty Contract Ready"
-          body="Your accepted writ is stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
-          detailNote="Locked loadout · 1 attempt: everything collected during a Bounty goes into the strongbox and is ONLY kept if you clear the run. Clearing pays the advertised Forge tools, 2–4 gear items with exclusive Sky Warden odds and a chance at a bonus tool."
-          ctaLabel="Locate Bounty"
+          stepLabel={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.stepLabel}
+          title={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.title}
+          body={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.body}
+          detailNote={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.detailNote}
+          ctaLabel={BOUNTY_SPOTLIGHT_COPY.activeChartBounty.ctaLabel}
           onCta={() => {
             if (activeBounties[0]) {
               navigateToBountyStage(activeBounties[0].stageId);

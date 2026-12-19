@@ -38,6 +38,8 @@ import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import { isApexSolariusStage } from '../game/eternalLight';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
 import {
+  buildOnHitAutoEquipTransmission,
+  buildShieldCubePickupTransmission,
   evaluateExceptionalDropChatter,
   getActIntroChatter,
   getBaronFlightChatter,
@@ -213,10 +215,14 @@ export interface UseWinghoundEngineParams {
   toggleAutoAim: () => void;
   markCampaignActive: () => void;
   collectLootImmediate: (
-    payload: CollectedLootPayload
-  ) => Omit<PickupToast, 'id' | 'timestamp'>;
+    payload: CollectedLootPayload,
+    options?: { stageId?: string }
+  ) => Omit<PickupToast, 'id' | 'timestamp'> & { autoEquipped?: boolean };
   clearStageLootLog: () => void;
-  recordStageClear: (stage: StageConfig, stats: RunStats) => void;
+  recordStageClear: (
+    stage: StageConfig,
+    stats: RunStats
+  ) => { firstStageOneClear: boolean; grantedStarterModuleName?: string };
   addBrassScrip: (amount: number) => void;
   spendBrassScrip: (amount: number) => boolean;
   addPurchasedBazaarOffer: (offer: BazaarOffer) => void;
@@ -251,6 +257,8 @@ export interface SortieDebriefBanner {
   unlockedAct?: number;
   unlockedEndlessDark?: boolean;
   conqueredEndlessDark?: boolean;
+  firstStageOneClear?: boolean;
+  grantedStarterModuleName?: string;
 }
 
 interface ActiveBountyEscrowSession {
@@ -732,7 +740,10 @@ export function useWinghoundEngine({
         }
 
         // 3. Normal non-Bounty sortie (and Final Maw / Eternal Light runs): immediate inventory ingestion
-        const toastMeta = collectLootImmediateRef.current(payload);
+        const currentStageId = activeStageRef.current.id;
+        const toastMeta = collectLootImmediateRef.current(payload, {
+          stageId: currentStageId,
+        });
         if (payload.kind !== 'shard' && payload.kind !== 'seal') {
           setToasts((prev) => [
             ...prev.slice(-4),
@@ -742,6 +753,26 @@ export function useWinghoundEngine({
               timestamp: Date.now(),
             },
           ]);
+        }
+
+        // Stage 1-1 scripted On Hit payoff: Barnaby celebrates immediately (bypasses briefing hold).
+        if (
+          payload.kind === 'module' &&
+          payload.module.archetypeId === 'on_hit_trigger' &&
+          currentStageId === 'act1-1'
+        ) {
+          interruptChatterRef.current(buildOnHitAutoEquipTransmission());
+          return;
+        }
+
+        // Stage 1-2 scripted Energy Shield cube pickup: single non-blocking radio line.
+        if (
+          payload.kind === 'cube' &&
+          payload.cube.cubeType === 'shield' &&
+          currentStageId === 'act1-2'
+        ) {
+          enqueueChatterRef.current(buildShieldCubePickupTransmission());
+          return;
         }
 
         if (
@@ -1008,6 +1039,8 @@ export function useWinghoundEngine({
         const wasMawRun = isMawRunRef.current;
         isMawRunRef.current = false;
         const clearedStage = activeStageRef.current;
+        let firstStageOneClear = false;
+        let grantedStarterModuleName: string | undefined;
         if (!sandbox) {
           // §8.1 end-of-run writ stamp: Maw depths rolled as they cleared; Endless Dark and
           // Spire stages roll once here. Bounty sorties never roll (nor advance pity).
@@ -1019,7 +1052,9 @@ export function useWinghoundEngine({
             if (stamp) finalStats = { ...finalStats, writStamp: stamp };
           }
           if (!wasMawRun) {
-            recordStageClearRef.current(clearedStage, finalStats);
+            const clearOutcome = recordStageClearRef.current(clearedStage, finalStats);
+            firstStageOneClear = clearOutcome.firstStageOneClear;
+            grantedStarterModuleName = clearOutcome.grantedStarterModuleName;
           }
           recordHighScores(finalStats);
         } else {
@@ -1064,6 +1099,8 @@ export function useWinghoundEngine({
           unlockedAct,
           unlockedEndlessDark,
           conqueredEndlessDark,
+          firstStageOneClear: firstStageOneClear || undefined,
+          grantedStarterModuleName,
         });
         setPhase('CAMPAIGN_MAP');
       },

@@ -181,6 +181,19 @@ export function useSavedProgress() {
     [markFlag]
   );
 
+  const markSpotlightSeen = useCallback((spotlightId: string) => {
+    if (!spotlightId) return;
+    setSaved((prev) => {
+      if (prev.seenSpotlights.includes(spotlightId)) return prev;
+      const next: SavedProgress = {
+        ...prev,
+        seenSpotlights: [...prev.seenSpotlights, spotlightId],
+      };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
   const resetAllTutorials = useCallback(() => {
     setSaved((prev) => {
       const next: SavedProgress = {
@@ -194,6 +207,7 @@ export function useSavedProgress() {
         bountyTutorialCompleted: false,
         farmingTipDismissed: false,
         bulletVisibilityTipDismissed: false,
+        seenSpotlights: [],
       };
       saveProgress(next);
       return next;
@@ -244,6 +258,7 @@ export function useSavedProgress() {
     markVoidDecayTutorialCompleted,
     markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
+    markSpotlightSeen,
     resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,

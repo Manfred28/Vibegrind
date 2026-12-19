@@ -956,7 +956,11 @@ export function OrdnanceChainBench({
         {/* STREAMLINED BOTTOM TELEMETRY & LIVE MODULE INSPECTOR CARD */}
         <div className="relative z-10 px-4 sm:px-5 py-2.5 bg-gradient-to-t from-[#0A0B0F]/96 via-[#0E0D0C]/90 to-transparent space-y-2">
           {/* Plain-language chain readout: what this barrel actually does, in words */}
-          <div data-testid="ordnance-chain-readout" className="space-y-1">
+          <div
+            data-testid="ordnance-chain-readout"
+            data-tutorial-target="ordnance-chain-readout"
+            className="space-y-1"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-0.5">
                 {chainReadout.sentences.map((line, i) => (

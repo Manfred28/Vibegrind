@@ -2,6 +2,11 @@ import { isBossKind, type BossKind } from './enemies/enemyMeta';
 import type { EnemyKind } from './engineState';
 import type { CrestId, FactionId } from './factions';
 import { FACTIONS, getFactionFlightLogStamp } from './factions';
+import {
+  ARMOR_TUTORIAL_COPY,
+  DEFENSE_STAGE_COPY,
+  STAGE_ONE_COMBAT_COPY,
+} from './tutorialCopy';
 import type { BountyPillar, Rarity } from './types';
 
 export type RadioSpeakerId =
@@ -66,6 +71,8 @@ export interface RadioTransmission {
   id: string;
   priority: RadioPriority;
   lines: RadioLine[];
+  /** When true, plays immediately even while a HUD briefing banner is holding ambient chatter. */
+  bypassHold?: boolean;
 }
 
 export type BazaarSpeechEvent =
@@ -2165,4 +2172,54 @@ export function getSortieFlightLogStamp(
   }
 
   return 'LOGGED: Sector clear. Oil pressure steady, compass still pulling down.';
+}
+
+// ==================== ONBOARDING RADIO TRANSMISSIONS ====================
+
+export function buildOnHitAutoEquipTransmission(): RadioTransmission {
+  return {
+    id: `onboard_on_hit_auto_equip_${Date.now()}`,
+    priority: 'story',
+    bypassHold: true,
+    lines: [
+      {
+        speaker: 'barnaby',
+        text: STAGE_ONE_COMBAT_COPY.onHitAutoEquipRadio,
+        durationSec: 4.4,
+        mood: 'proud',
+      },
+    ],
+  };
+}
+
+export function buildShieldCubePickupTransmission(): RadioTransmission {
+  return {
+    id: `onboard_shield_cube_pickup_${Date.now()}`,
+    priority: 'event',
+    bypassHold: true,
+    lines: [
+      {
+        speaker: 'barnaby',
+        text: DEFENSE_STAGE_COPY.pickupRadio,
+        durationSec: 4.0,
+        mood: 'talking',
+      },
+    ],
+  };
+}
+
+export function buildArmorFirstSightTransmission(): RadioTransmission {
+  return {
+    id: `onboard_armor_first_sight_${Date.now()}`,
+    priority: 'event',
+    bypassHold: true,
+    lines: [
+      {
+        speaker: 'barnaby',
+        text: ARMOR_TUTORIAL_COPY.radioLine,
+        durationSec: 4.2,
+        mood: 'alert',
+      },
+    ],
+  };
 }

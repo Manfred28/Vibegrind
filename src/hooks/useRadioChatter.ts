@@ -183,9 +183,11 @@ export function useRadioChatter(params: {
     }
   }, [clearAll, enabled]);
 
+  const effectiveHeld = held && !active?.transmission.bypassHold;
+
   // Pause-aware reading timer (only ticks while actively in flight)
   useEffect(() => {
-    if (!enabled || !isTicking || held || !active) return;
+    if (!enabled || !isTicking || effectiveHeld || !active) return;
 
     let lastTs = performance.now();
     const intervalId = window.setInterval(() => {
@@ -210,19 +212,20 @@ export function useRadioChatter(params: {
     }, 50);
 
     return () => window.clearInterval(intervalId);
-  }, [active, advanceOrDismiss, enabled, isTicking, held]);
+  }, [active, advanceOrDismiss, effectiveHeld, enabled, isTicking]);
 
-  const display: ActiveRadioDisplay | null = active && !held
-    ? {
-        transmissionId: active.transmission.id,
-        priority: active.transmission.priority,
-        line: active.transmission.lines[active.lineIndex],
-        lineIndex: active.lineIndex,
-        totalLines: active.transmission.lines.length,
-        elapsedSec: active.elapsedSec,
-        durationSec: active.durationSec,
-      }
-    : null;
+  const display: ActiveRadioDisplay | null =
+    active && !effectiveHeld
+      ? {
+          transmissionId: active.transmission.id,
+          priority: active.transmission.priority,
+          line: active.transmission.lines[active.lineIndex],
+          lineIndex: active.lineIndex,
+          totalLines: active.transmission.lines.length,
+          elapsedSec: active.elapsedSec,
+          durationSec: active.durationSec,
+        }
+      : null;
 
   return {
     activeChatter: display,

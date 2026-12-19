@@ -55,6 +55,7 @@ import {
   type ContractResultOutcome,
 } from '../game/warrantBoard';
 import { trackForgeEvent, trackWarrantEvent } from '../game/telemetry';
+import { autoEquipStageOneOnHit } from '../game/tutorialTriggers';
 import type { FactionId } from '../game/factions';
 import {
   acceptCaseStep,
@@ -562,10 +563,20 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
+  const equippedWeaponRef = useRef(equippedWeapon);
+  equippedWeaponRef.current = equippedWeapon;
+  const openSlotsRef = useRef(openSlots);
+  openSlotsRef.current = openSlots;
+  const cargoRef = useRef(cargo);
+  cargoRef.current = cargo;
+
   // --- IMMEDIATE LOOT COLLECTION (KEPT PERMANENTLY & EQUIPPABLE MID-STAGE) ---
 
   const collectLootImmediate = useCallback(
-    (payload: CollectedLootPayload): Omit<PickupToast, 'id' | 'timestamp'> => {
+    (
+      payload: CollectedLootPayload,
+      options?: { stageId?: string }
+    ): Omit<PickupToast, 'id' | 'timestamp'> & { autoEquipped?: boolean } => {
       setStageLootLog((prev) => [...prev, payload]);
       setHasSavedCampaign(true);
 
@@ -669,6 +680,30 @@ export function useSortieLoadout() {
           kind: 'catalyst',
         };
       }
+      if (
+        payload.module.archetypeId === 'on_hit_trigger' &&
+        options?.stageId === 'act1-1'
+      ) {
+        const res = autoEquipStageOneOnHit(
+          equippedWeaponRef.current,
+          openSlotsRef.current,
+          cargoRef.current,
+          payload.module
+        );
+        if (res.autoEquipped) {
+          openSlotsRef.current = res.nextOpenSlots;
+          cargoRef.current = res.nextCargo;
+          setOpenSlots(res.nextOpenSlots);
+          setCargo(res.nextCargo);
+          return {
+            label: `${payload.module.name} · Wired into Barrel!`,
+            rarity: payload.module.rarity,
+            kind: 'module',
+            itemLevel: payload.module.itemLevel,
+            autoEquipped: true,
+          };
+        }
+      }
       setCargo((prev) => [payload.module, ...prev]);
       return {
         label: payload.module.name,
@@ -685,12 +720,26 @@ export function useSortieLoadout() {
   }, []);
 
   const recordStageClear = useCallback(
-    (stage: StageConfig, stats: RunStats) => {
+    (
+      stage: StageConfig,
+      stats: RunStats
+    ): { firstStageOneClear: boolean; grantedStarterModuleName?: string } => {
       setHasSavedCampaign(true);
       // Phase 4: a Maw/Spire contract clear is a Bounty sortie, not pillar progress (no Crown
       // clears, no Seals beyond the strongbox, no `maw-N` ids in the cleared list).
       const endgameBountyClear = Boolean(stats.bountyOutcome) && Boolean(stage.isFinalMaw || stage.isEternalLight);
       const recordCleared = !endgameBountyClear;
+      const isFirstStageOneClear =
+        recordCleared &&
+        stage.id === 'act1-1' &&
+        !clearedStageIds.includes('act1-1');
+      let grantedStarterModuleName: string | undefined;
+      if (isFirstStageOneClear) {
+        const guaranteedMod = createModuleItem('flak_canister', 'standard', false, 1);
+        grantedStarterModuleName = guaranteedMod.name;
+        setCargo((prev) => [guaranteedMod, ...prev]);
+        setStageLootLog((prev) => [...prev, { kind: 'module', module: guaranteedMod }]);
+      }
       const nextCleared = !recordCleared || clearedStageIds.includes(stage.id)
         ? clearedStageIds
         : [...clearedStageIds, stage.id];
@@ -763,6 +812,10 @@ export function useSortieLoadout() {
         setSelectedAct(Math.max(1, Math.min(4, nextStage.actNumber)));
       }
       setSelectedStageId(nextStage.id);
+      return {
+        firstStageOneClear: isFirstStageOneClear,
+        grantedStarterModuleName,
+      };
     },
     [clearedStageIds, highestUnlockedAct]
   );

@@ -3,9 +3,9 @@ import { ArrowDownCircle, Compass, Lock, LogOut, Pause, RotateCcw, Volume2, Volu
 import { MAW_BARGAIN_SPECS, MAW_MUTATION_SPECS } from '../game/mawDeepEvents';
 import { getMawShardDepthMultiplier, MAW_TAUNT_TIERS } from '../game/mawUpgrades';
 import {
-  isStageOneComboHalfCollected,
-  isStageOneComboTutorialReady,
-} from '../game/tutorialTriggers';
+  DEFENSE_STAGE_COPY,
+  STAGE_ONE_COMBAT_COPY,
+} from '../game/tutorialCopy';
 import {
   CastPlan,
   HudSnapshot,
@@ -22,7 +22,6 @@ import { HudOrdnanceStrip } from './hud/HudOrdnanceStrip';
 import { ItemLevelBadge } from './ItemLevelBadge';
 import { ItemRarityBadge } from './ItemRarityBadge';
 import { RadioChatterOverlay } from './RadioChatterOverlay';
-import { SpotlightTutorialOverlay } from './SpotlightTutorialOverlay';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -42,15 +41,15 @@ interface HudOverlayProps {
   onFinishBossLootEarly: () => void;
   showTutorial?: boolean;
   onSkipTutorial?: () => void;
-  showDefenseTutorial?: boolean;
+  showDefensePickupLine?: boolean;
+  showDefenseCalmHighlight?: boolean;
   onSkipDefenseTutorial?: () => void;
   showArmorTutorial?: boolean;
   onDismissArmorTutorial?: () => void;
   showBulletVisibilityTip?: boolean;
   onDismissBulletVisibilityTip?: () => void;
-  isPlaying?: boolean;
   activeChatter: ActiveRadioDisplay | null;
-  /** Called when an in-combat briefing banner appears/disappears so radio chatter can wait behind it. */
+  /** Called when an in-combat briefing banner appears/disappears so ambient radio chatter can wait behind it. */
   onBriefingVisibleChange?: (visible: boolean) => void;
   onDismissChatter: () => void;
   onSandboxJumpPhase?: (phase: 1 | 2 | 3) => void;
@@ -78,13 +77,13 @@ export function HudOverlay({
   onFinishBossLootEarly,
   showTutorial = false,
   onSkipTutorial,
-  showDefenseTutorial = false,
+  showDefensePickupLine = false,
+  showDefenseCalmHighlight = false,
   onSkipDefenseTutorial,
   showArmorTutorial = false,
   onDismissArmorTutorial,
   showBulletVisibilityTip = false,
   onDismissBulletVisibilityTip,
-  isPlaying = true,
   activeChatter,
   onBriefingVisibleChange,
   onDismissChatter,
@@ -120,7 +119,7 @@ export function HudOverlay({
 
   const showDefenseTutorialBanner =
     !showTutorialBanner &&
-    showDefenseTutorial &&
+    showDefensePickupLine &&
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
 
@@ -139,38 +138,14 @@ export function HudOverlay({
     !hud.boss &&
     hud.bossLootWindowSec <= 0;
 
-  const stageOneComboReady = isStageOneComboTutorialReady(hud);
-  const stageOneComboHalfCollected = isStageOneComboHalfCollected(hud);
-
+  // Non-blocking accent pulse on the HUD Hangar button during calm windows only (zero combat pauses).
   const hangarHighlightAccent: 'sky' | 'emerald' | 'cyan' | null =
-    showTutorialBanner && stageOneComboReady
-      ? 'sky'
-      : showDefenseTutorialBanner
-        ? 'emerald'
-        : showBulletVisibilityBanner
-          ? 'cyan'
-          : null;
+    showDefenseCalmHighlight && !hud.boss && hud.bossLootWindowSec <= 0
+      ? 'emerald'
+      : null;
 
-  const tutorialStepText = stageOneComboReady
-    ? isTouchDevice
-      ? 'On Hit trigger collected! Tap Hangar to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
-      : 'On Hit trigger collected! Press Tab (or click Hangar) to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
-    : stageOneComboHalfCollected
-      ? 'Grab the glowing module crate in the sky to continue your upgrade.'
-      : hud.dropsOnField > 0
-        ? 'On Hit trigger crate in the sky! Fly directly over the glowing crate to scoop it.'
-        : isTouchDevice
-          ? 'Drag to fly & hold auto-fire. Down scouts to drop an On Hit trigger upgrade.'
-          : 'Fly with WASD / Arrows & aim with cursor (or press Q for Auto-Aim). Down scouts to drop an On Hit trigger.';
-
-  const defenseTutorialStepText = isTouchDevice
-    ? 'Energy Shield cube ready! Tap Hangar → Defense to bolt your Shield Coil into the bulkhead.'
-    : 'Energy Shield cube ready! Press Tab → Defense to bolt your Shield Coil into the bulkhead.';
-
-  const armorTutorialStepText =
-    (hud.stageArmorBreaks ?? 0) > 0
-      ? 'Armor Broken! Shattered foes take bonus damage from all sources for a short burst window — Piercing Tip (PRC) cracks Armor Shells fastest.'
-      : 'Silver Armor Shells reduce incoming damage. Shatter them to trigger an Armor-Broken burst window — Piercing Tip (PRC) shreds Armor fastest.';
+  const tutorialStepText = STAGE_ONE_COMBAT_COPY.hudBody;
+  const defenseTutorialStepText = DEFENSE_STAGE_COPY.pickupHudLine;
 
   const anyBriefingBanner =
     showTutorialBanner ||
@@ -208,7 +183,6 @@ export function HudOverlay({
     showBulletVisibilityBanner,
     tutorialStepText,
     defenseTutorialStepText,
-    armorTutorialStepText,
     onOpenHangar,
     onOpenBazaar,
     onAdvanceBazaarWave,
@@ -418,26 +392,14 @@ export function HudOverlay({
               data-tutorial-target="hud-hangar-btn"
               onClick={onOpenHangar}
               className={`relative min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md backdrop-blur-[2px] border text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                hangarHighlightAccent === 'sky'
-                  ? 'bg-sky-950/90 border-sky-400 ring-2 ring-sky-400/80 text-sky-100 shadow-[0_0_16px_rgba(56,189,248,0.55)]'
-                  : hangarHighlightAccent === 'emerald'
-                    ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/80 text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.55)]'
-                    : hangarHighlightAccent === 'cyan'
-                      ? 'bg-cyan-950/90 border-cyan-400 ring-2 ring-cyan-400/80 text-cyan-100 shadow-[0_0_16px_rgba(34,211,238,0.5)]'
-                      : 'bg-[#0E1420]/76 border-[#D4A048]/40 hover:border-[#D4A048] text-[#F4EFE6]'
+                hangarHighlightAccent === 'emerald'
+                  ? 'bg-emerald-950/90 border-emerald-400 ring-2 ring-emerald-400/80 text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.55)]'
+                  : 'bg-[#0E1420]/76 border-[#D4A048]/40 hover:border-[#D4A048] text-[#F4EFE6]'
               }`}
             >
               {hangarHighlightAccent && (
-                <span
-                  className={`pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow ${
-                    hangarHighlightAccent === 'sky'
-                      ? 'bg-sky-400 text-[#07131E]'
-                      : hangarHighlightAccent === 'emerald'
-                        ? 'bg-emerald-400 text-[#071318]'
-                        : 'bg-cyan-400 text-[#07131E]'
-                  }`}
-                >
-                  {hangarHighlightAccent === 'cyan' ? 'Opacity' : 'Click!'}
+                <span className="pointer-events-none absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.2 rounded text-[8.5px] font-mono-tabular font-bold uppercase tracking-wide shadow bg-emerald-400 text-[#071318]">
+                  Click!
                 </span>
               )}
               {sortieMode === 'locked_loadout' ? (
@@ -809,63 +771,6 @@ export function HudOverlay({
           </div>
         );
       })()}
-
-      {/* Combat-Paused Armor & Armor Break Briefing Modal */}
-      <SpotlightTutorialOverlay
-        active={isPlaying && showArmorTutorial && Boolean(onDismissArmorTutorial)}
-        stepLabel="Combat Briefing · Enemy Armor"
-        title="Armor Shells & Armor Break"
-        body="Armored hostiles carry a silver Armor Shell bar above their Hull HP. While intact, Armor reduces incoming damage."
-        detailNote="Shattering a foe's Armor triggers ARMOR BREAK, leaving them vulnerable to bonus damage from all sources for a short burst window. Piercing Tip (PRC) and high-pierce weapons shred Armor fastest!"
-        ctaLabel="Got It · Resume"
-        onCta={() => onDismissArmorTutorial?.()}
-        onSkip={() => onDismissArmorTutorial?.()}
-        accent="brass"
-        zIndexClass="z-40"
-      />
-
-      {/* Combat-Paused Spotlight when a tutorial highlights the HUD Hangar button */}
-      <SpotlightTutorialOverlay
-        active={isPlaying && !showArmorTutorial && hangarHighlightAccent !== null}
-        targetSelector='[data-tutorial-target="hud-hangar-btn"]'
-        stepLabel={
-          hangarHighlightAccent === 'sky'
-            ? 'Ordnance Briefing · Paused'
-            : hangarHighlightAccent === 'emerald'
-              ? 'Defense Bulkhead · Paused'
-              : 'Visual Clarity · Paused'
-        }
-        title={
-          hangarHighlightAccent === 'sky'
-            ? 'Open the Hangar to Swap In On Hit'
-            : hangarHighlightAccent === 'emerald'
-              ? 'Open the Hangar to Bolt Energy Shield'
-              : 'Adjust Friendly Bullet Opacity'
-        }
-        body={
-          hangarHighlightAccent === 'sky'
-            ? isTouchDevice
-              ? 'On Hit trigger collected! Tap the highlighted Hangar button to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
-              : 'On Hit trigger collected! Click the highlighted Hangar button (or press Tab) to replace On Kill and chain Rivet Bolt → On Hit → Arc Spark.'
-            : hangarHighlightAccent === 'emerald'
-              ? isTouchDevice
-                ? 'Energy Shield cube collected! Tap the highlighted Hangar button to open the Defense Bay and bolt your Shield Coil into the airframe.'
-                : 'Energy Shield cube collected! Click the highlighted Hangar button (or press Tab) to open the Defense Bay and bolt your Shield Coil into the airframe.'
-              : 'Lots of friendly shots in the sky! Open the highlighted Hangar button to lower friendly Bullet Opacity so enemy fire stays crisp.'
-        }
-        onSkip={() => {
-          if (hangarHighlightAccent === 'sky') {
-            onSkipTutorial?.();
-          } else if (hangarHighlightAccent === 'emerald') {
-            onSkipDefenseTutorial?.();
-          } else if (hangarHighlightAccent === 'cyan') {
-            onDismissBulletVisibilityTip?.();
-          }
-        }}
-        accent={hangarHighlightAccent === 'emerald' ? 'emerald' : 'sky'}
-        interactiveTarget={true}
-        zIndexClass="z-40"
-      />
     </div>
   );
 }

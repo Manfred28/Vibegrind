@@ -16,6 +16,7 @@ import {
   PortraitMood,
   pickBazaarSpeechLine,
 } from '../game/radioChatter';
+import { BOUNTY_SPOTLIGHT_COPY } from '../game/tutorialCopy';
 import {
   CraftOrbInventory,
   ForgeNoteId,
@@ -533,31 +534,31 @@ export function BazaarModal({
       </div>
 
       {/* BOUNTY WARRANT SHOP TUTORIAL (First Endless Dark Bazaar) */}
-      <SpotlightTutorialOverlay
-        active={
-          showBountyShopTutorial &&
-          Boolean(session.warrantOffer) &&
-          activeTab === 'shelves'
-        }
-        targetSelector='[data-tutorial-target="bazaar-warrant-offer"]'
-        stepLabel="Endless Dark · Bounty Warrants"
-        title={
+      {(() => {
+        const writCopy =
           session.warrantOffer?.price === 0
-            ? 'Your First Sealed Writ Is Free!'
-            : 'Sealed Writs'
-        }
-        body={
-          session.warrantOffer?.price === 0
-            ? "The Baron is handing over your first Sealed Writ for free. After this run, open the Warrant Board on your Campaign Chart, unseal the writ and pick 1 of 3 contracts from rival issuers. Each one names its guaranteed Forge tool up front, plus 2–4 high-iLvl drops with exclusive Sky Warden odds."
-            : "Sealed Writs go to your Warrant Board. Unseal one on the Campaign Chart to choose 1 of 3 contracts from rival issuers, each advertising a guaranteed Forge tool plus 2–4 high-iLvl drops with exclusive Sky Warden odds."
-        }
-        detailNote="Locked loadout · 1 attempt: everything collected during a Bounty is held in the strongbox and is ONLY kept if you clear the run. Defeat or retreat forfeits it."
-        ctaLabel="Got It"
-        onCta={() => onDismissBountyShopTutorial?.()}
-        onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}
-        accent="rose"
-        zIndexClass="z-50"
-      />
+            ? BOUNTY_SPOTLIGHT_COPY.bazaarFreeWrit
+            : BOUNTY_SPOTLIGHT_COPY.bazaarPaidWrit;
+        return (
+          <SpotlightTutorialOverlay
+            active={
+              showBountyShopTutorial &&
+              Boolean(session.warrantOffer) &&
+              activeTab === 'shelves'
+            }
+            targetSelector='[data-tutorial-target="bazaar-warrant-offer"]'
+            stepLabel={writCopy.stepLabel}
+            title={writCopy.title}
+            body={writCopy.body}
+            detailNote={writCopy.detailNote}
+            ctaLabel={writCopy.ctaLabel}
+            onCta={() => onDismissBountyShopTutorial?.()}
+            onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}
+            accent="rose"
+            zIndexClass="z-50"
+          />
+        );
+      })()}
       {swapOpen && craftOrbs && onForgeSwap && (
         <SwapTableModal
           craftOrbs={craftOrbs}

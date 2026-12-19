@@ -27,7 +27,10 @@ export type GlossaryTermId =
   | 'strongbox'
   | 'forge_tool'
   | 'masterwork'
-  | 'case_file';
+  | 'case_file'
+  | 'void_decay'
+  | 'armor_shell'
+  | 'armor_broken';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -113,9 +116,24 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
     title: 'Case File',
     body: "An issuer's personal story, posted free on the Warrant Board as you earn Standing. Three authored contracts; the last one recovers a page of Buster's Forge Notes. Failing one never loses it.",
   },
+  void_decay: {
+    title: 'Void-Decay',
+    body: 'Endless Dark penalty when a module trails Area Level: -10% at 10 behind, -25% at 15, -40% at 20, and -60% at 30.',
+  },
+  armor_shell: {
+    title: 'Armor Shell',
+    body: 'Silver plating that halves incoming damage until broken. Piercing shots and Armor Shred crack it faster.',
+  },
+  armor_broken: {
+    title: 'Armor Broken',
+    body: 'A 4-second stun window after shattering an Armor Shell — the target takes +35% damage.',
+  },
 };
 
 /** Tokens inside formatted stat strings that should be auto-linked to the glossary. */
 export const GLOSSARY_INLINE_TOKENS: Array<{ token: string; id: GlossaryTermId }> = [
+  { token: 'Armor Broken', id: 'armor_broken' },
+  { token: 'Armor Shell', id: 'armor_shell' },
+  { token: 'Void-Decay', id: 'void_decay' },
   { token: 'Payload', id: 'payload' },
 ];

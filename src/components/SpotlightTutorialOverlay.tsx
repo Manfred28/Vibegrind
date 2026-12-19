@@ -1,5 +1,5 @@
 import { Sparkles, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 
 export type SpotlightAccent = 'sky' | 'emerald' | 'amethyst' | 'rose' | 'brass';
 
@@ -9,8 +9,8 @@ export interface SpotlightTutorialOverlayProps {
   targetSelector?: string;
   stepLabel?: string;
   title: string;
-  body: string;
-  detailNote?: string;
+  body: ReactNode;
+  detailNote?: ReactNode;
   /** Optional primary action button inside the callout (e.g., "Got It" or "Resume Combat"). */
   ctaLabel?: string;
   onCta?: () => void;

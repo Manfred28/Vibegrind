@@ -1503,4 +1503,6 @@ export interface SavedProgress {
   showExtraDetails: boolean;
   /** Unified player guidance switch gating farming/progression nudges and Hangar low wave-clear coaching. */
   playerGuidanceEnabled: boolean;
+  /** One-time progressively-disclosed UI spotlight IDs already acknowledged by the player. */
+  seenSpotlights: string[];
 }

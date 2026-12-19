@@ -22,6 +22,44 @@ describe('saveMigration', () => {
     expect(parsed.playerProjectileOpacity).toBe(0.3);
     expect(parsed.telemetryEnabled).toBe(false);
     expect(parsed.radioChatterEnabled).toBe(true);
+    expect(parsed.seenSpotlights).toEqual([]);
+  });
+
+  it('derives seenSpotlights from legacy tutorial flags so veteran saves see no new tab spotlights', () => {
+    const veteran = parseSavedProgress({
+      tutorialCompleted: true,
+      defenseTutorialCompleted: true,
+      orbTutorialCompleted: true,
+    });
+    expect(veteran.seenSpotlights).toEqual(
+      expect.arrayContaining([
+        'hangar_defense_tab',
+        'hangar_cargo_filters',
+        'hangar_forge_tab',
+      ])
+    );
+
+    const partial = parseSavedProgress({
+      tutorialCompleted: true,
+      defenseTutorialCompleted: false,
+      orbTutorialCompleted: false,
+    });
+    expect(partial.seenSpotlights).toEqual(['hangar_cargo_filters']);
+
+    // Explicit seenSpotlights array is preserved and deduplicated (including empty array after reset)
+    const explicit = parseSavedProgress({
+      tutorialCompleted: true,
+      defenseTutorialCompleted: true,
+      seenSpotlights: ['hangar_defense_tab', 'hangar_defense_tab'],
+    });
+    expect(explicit.seenSpotlights).toEqual(['hangar_defense_tab']);
+
+    const resetState = parseSavedProgress({
+      tutorialCompleted: false,
+      defenseTutorialCompleted: false,
+      seenSpotlights: [],
+    });
+    expect(resetState.seenSpotlights).toEqual([]);
   });
 
   it('migrates legacy v1 and v2 campaign saves forward to current version without wiping', () => {

@@ -813,6 +813,76 @@ export function clearRecentForgeEvents(): void {
   forgeEventBuffer.length = 0;
 }
 
+// ==================== TUTORIAL & ONBOARDING TELEMETRY ====================
+
+export type TutorialTelemetryEvent =
+  | 'tutorial_shown'
+  | 'tutorial_step_completed'
+  | 'tutorial_skipped'
+  | 'tutorial_completed'
+  | 'tutorial_hint_revealed';
+
+export interface TutorialTelemetryProps {
+  tutorialId: string;
+  stepId: string;
+  durationMs?: number;
+  [key: string]: string | number | boolean | null | undefined;
+}
+
+export interface TutorialTelemetryRecord {
+  kind: 'tutorial_event';
+  event: TutorialTelemetryEvent;
+  props: TutorialTelemetryProps;
+  gameVersion: string;
+  balanceVersion: string;
+  sessionId: string;
+  timestampIso: string;
+}
+
+const tutorialEventBuffer: TutorialTelemetryRecord[] = [];
+const MAX_TUTORIAL_BUFFER = 200;
+
+export function trackTutorialEvent(
+  event: TutorialTelemetryEvent,
+  props: TutorialTelemetryProps,
+  enabled: boolean = warrantTelemetryEnabled
+): TutorialTelemetryRecord | null {
+  if (!enabled) return null;
+  const record: TutorialTelemetryRecord = {
+    kind: 'tutorial_event',
+    event,
+    props,
+    gameVersion: GAME_VERSION,
+    balanceVersion: BALANCE_VERSION,
+    sessionId: getAnonymousSessionId(),
+    timestampIso: new Date().toISOString(),
+  };
+  tutorialEventBuffer.push(record);
+  if (tutorialEventBuffer.length > MAX_TUTORIAL_BUFFER) {
+    tutorialEventBuffer.splice(0, tutorialEventBuffer.length - MAX_TUTORIAL_BUFFER);
+  }
+  const webhookUrl = getOptionalWebhookEndpoint();
+  if (webhookUrl && typeof fetch === 'function') {
+    void fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => {
+      // Silent fallback
+    });
+  }
+  return record;
+}
+
+export function getRecentTutorialEvents(): readonly TutorialTelemetryRecord[] {
+  return tutorialEventBuffer;
+}
+
+export function clearRecentTutorialEvents(): void {
+  tutorialEventBuffer.length = 0;
+}
+
 /**
  * Forge telemetry: `forge_craft` (tool, target category, rarity, iLvl, choice: candidate index /
  * kept current / hold used), `forge_swap` (given, received), `forge_note_recovered`,

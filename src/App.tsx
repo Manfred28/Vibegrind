@@ -59,23 +59,19 @@ import {
   StageConfig,
 } from './game/campaign';
 import { compileCastPlan } from './game/chainCompiler';
-import { getTotalCraftOrbCount } from './game/craftOrbs';
 import { compileDefenseProfile } from './game/defenseCompiler';
 import {
   formatEternalLightStageId,
   getHighestUnlockedLightStage,
   isApexSolariusStage,
 } from './game/eternalLight';
-import {
-  isDefenseTutorialReady,
-  isStageOneComboTutorialReady,
-} from './game/tutorialTriggers';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
 import type { BountyContract, BountyVariant, RelicId } from './game/types';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
+import { useTutorials } from './hooks/useTutorials';
 import { useWinghoundEngine } from './hooks/useWinghoundEngine';
 import { useLandscapeGate } from './hooks/useLandscapeGate';
 
@@ -131,6 +127,7 @@ export default function App() {
     markVoidDecayTutorialCompleted,
     markBountyShopTutorialCompleted,
     markBountyTutorialCompleted,
+    markSpotlightSeen,
     resetAllTutorials,
     dismissFarmingTip,
     dismissBulletVisibilityTip,
@@ -141,10 +138,6 @@ export default function App() {
   const playtestLog = usePlaytestLogger(saved.telemetryEnabled);
   const [recentDefeat, setRecentDefeat] = useState<RecentDefeatSnapshot | null>(null);
   const [dismissedRecKey, setDismissedRecKey] = useState<string | null>(null);
-  const [bulletTipTriggered, setBulletTipTriggered] = useState(false);
-  const [armorTutorialTriggered, setArmorTutorialTriggered] = useState(false);
-  const [tutorialsJustReset, setTutorialsJustReset] = useState(false);
-  const [defenseTutorialCubePlaced, setDefenseTutorialCubePlaced] = useState(false);
   const [mawModalOpen, setMawModalOpen] = useState(false);
   const [mawModalInitialTab, setMawModalInitialTab] = useState<'console' | 'ledger'>('console');
   const [pendingBriefing, setPendingBriefing] = useState<{
@@ -339,53 +332,6 @@ export default function App() {
     run.isTouchDevice,
     run.setCombatPaused
   );
-
-  const slottedModules = [
-    ...Object.values(loadout.equippedWeapon.lockedSlots),
-    ...Object.values(loadout.openSlots),
-  ].filter(Boolean);
-  const slottedModuleCount = slottedModules.length;
-  const hasSlottedOnHit = slottedModules.some(
-    (m) => m?.archetypeId === 'on_hit_trigger' || m?.triggerEvent === 'onHit'
-  );
-  const slottedCubeCount = loadout.defenseGrid.cells.filter(Boolean).length;
-
-  // Reliably auto-clear Stage 1-1 Ordnance tutorial as soon as player slots On Hit or clears 1-1
-  useEffect(() => {
-    if (tutorialsJustReset) return;
-    if (
-      !saved.tutorialCompleted &&
-      (hasSlottedOnHit || loadout.clearedStageIds.includes('act1-1'))
-    ) {
-      markTutorialCompleted();
-    }
-  }, [
-    hasSlottedOnHit,
-    loadout.clearedStageIds,
-    markTutorialCompleted,
-    saved.tutorialCompleted,
-    tutorialsJustReset,
-  ]);
-
-  // Reliably auto-clear Defense Bay tutorial once player slots their Energy Shield Power Cube or clears Stage 1-2
-  useEffect(() => {
-    if (tutorialsJustReset) return;
-    if (
-      !saved.defenseTutorialCompleted &&
-      (slottedCubeCount >= 1 ||
-        (loadout.cubeCargo.length === 0 &&
-          loadout.clearedStageIds.includes('act1-2')))
-    ) {
-      markDefenseTutorialCompleted();
-    }
-  }, [
-    loadout.clearedStageIds,
-    loadout.cubeCargo.length,
-    markDefenseTutorialCompleted,
-    saved.defenseTutorialCompleted,
-    slottedCubeCount,
-    tutorialsJustReset,
-  ]);
 
   const handleOpenHangarMidRun = useCallback(() => {
     run.openHangarMidRun();
@@ -815,226 +761,39 @@ export default function App() {
       loadout.clearedStageIds
     );
 
-  const showStageOneTutorial =
-    !saved.tutorialCompleted &&
-    (tutorialsJustReset ||
-      (!hasSlottedOnHit && !loadout.clearedStageIds.includes('act1-1')));
-
-  const stageOneComboReady = isStageOneComboTutorialReady(run.hud);
-
-  const showDefenseTutorial = isDefenseTutorialReady({
-    defenseTutorialCompleted: saved.defenseTutorialCompleted,
-    tutorialsJustReset,
-    slottedCubeCount,
-    cubeCargoCount: loadout.cubeCargo.length,
-    isPlaying: run.phase === 'PLAYING',
+  const tutorials = useTutorials({
+    saved,
+    visualSettings,
+    phase: run.phase,
     hud: run.hud,
-  });
-
-  // Trigger the Bullet Visibility tip once the player's build puts 20+ friendly shots in the sky
-  useEffect(() => {
-    if (
-      !bulletTipTriggered &&
-      !saved.bulletVisibilityTipDismissed &&
-      visualSettings.playerProjectileOpacity > 0.75 &&
-      (run.hud.activePlayerBullets >= 20 || run.hud.peakBullets >= 26)
-    ) {
-      setBulletTipTriggered(true);
-    }
-  }, [
-    bulletTipTriggered,
-    run.hud.activePlayerBullets,
-    run.hud.peakBullets,
-    saved.bulletVisibilityTipDismissed,
-    visualSettings.playerProjectileOpacity,
-  ]);
-
-  const showBulletVisibilityTip =
-    bulletTipTriggered &&
-    !saved.bulletVisibilityTipDismissed &&
-    visualSettings.playerProjectileOpacity > 0.75;
-
-  // Trigger the Act 3 Armor Shell tutorial when the player first spots an armored hostile,
-  // and auto-clear once they have shattered 2 Armor Shells or cleared any Act 3+ stage.
-  useEffect(() => {
-    if (
-      !armorTutorialTriggered &&
-      !saved.armorTutorialCompleted &&
-      run.hud.hasArmoredEnemyOnField
-    ) {
-      setArmorTutorialTriggered(true);
-    }
-  }, [
-    armorTutorialTriggered,
-    run.hud.hasArmoredEnemyOnField,
-    saved.armorTutorialCompleted,
-  ]);
-
-  useEffect(() => {
-    if (saved.armorTutorialCompleted) return;
-    if (tutorialsJustReset) {
-      if ((run.hud.stageArmorBreaks ?? 0) >= 2) {
-        markArmorTutorialCompleted();
-      }
-      return;
-    }
-    const clearedAct3OrHigher = loadout.clearedStageIds.some(
-      (id) => id.startsWith('act3-') || id.startsWith('act4-') || id.startsWith('dark-')
-    );
-    if ((run.hud.stageArmorBreaks ?? 0) >= 2 || clearedAct3OrHigher) {
-      markArmorTutorialCompleted();
-    }
-  }, [
-    loadout.clearedStageIds,
-    markArmorTutorialCompleted,
-    run.hud.stageArmorBreaks,
-    saved.armorTutorialCompleted,
-    tutorialsJustReset,
-  ]);
-
-  const showArmorTutorial =
-    armorTutorialTriggered &&
-    !saved.armorTutorialCompleted &&
-    run.phase === 'PLAYING';
-
-  const showHudStageOneBanner =
-    showStageOneTutorial && run.hud.stageId === 'act1-1';
-  const hasActiveHudMenuTutorial =
-    run.phase === 'PLAYING' &&
-    !run.hud.boss &&
-    run.hud.bossLootWindowSec <= 0 &&
-    ((showHudStageOneBanner && stageOneComboReady) ||
-      (!showHudStageOneBanner && showDefenseTutorial) ||
-      (!showHudStageOneBanner &&
-        !showDefenseTutorial &&
-        !showArmorTutorial &&
-        showBulletVisibilityTip));
-
-  // Cleanly pause combat while any HUD spotlight / briefing tutorial is open, and resume on interaction or skip
-  useEffect(() => {
-    if (run.phase !== 'PLAYING') return;
-    run.setCombatPaused(showArmorTutorial || hasActiveHudMenuTutorial);
-  }, [hasActiveHudMenuTutorial, run.phase, run.setCombatPaused, showArmorTutorial]);
-
-  const handleHangarAssignSlot = useCallback(
-    (slotIndex: number, moduleId: string) => {
-      loadout.assignSlot(slotIndex, moduleId);
-      if (showStageOneTutorial) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial]
-  );
-
-  const handleHangarQuickEquipModule = useCallback(
-    (moduleId: string) => {
-      loadout.quickEquipModule(moduleId);
-      if (showStageOneTutorial) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial]
-  );
-
-  const handleHangarSwapSlots = useCallback(
-    (fromSlot: number, toSlot: number) => {
-      loadout.swapSlots(fromSlot, toSlot);
-      if (showStageOneTutorial && slottedModuleCount >= 2) {
-        markTutorialCompleted();
-      }
-    },
-    [loadout, markTutorialCompleted, showStageOneTutorial, slottedModuleCount]
-  );
-
-  const handleHangarAssignCubeCell = useCallback(
-    (cellIndex: number, cubeId: string) => {
-      const wasEmpty = !loadout.defenseGrid.cells[cellIndex];
-      const nextSlottedCount = slottedCubeCount + (wasEmpty ? 1 : 0);
-      const nextCargoCount = Math.max(0, loadout.cubeCargo.length - (wasEmpty ? 1 : 0));
-      loadout.assignCubeCell(cellIndex, cubeId);
-      if (showDefenseTutorial) {
-        setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
-          markDefenseTutorialCompleted();
-        }
-      }
-    },
-    [
-      loadout,
-      markDefenseTutorialCompleted,
-      showDefenseTutorial,
-      slottedCubeCount,
-    ]
-  );
-
-  const handleHangarQuickEquipCube = useCallback(
-    (cubeId: string) => {
-      const hasEmptyCell = loadout.defenseGrid.cells.some((c) => !c);
-      const nextSlottedCount = slottedCubeCount + (hasEmptyCell ? 1 : 0);
-      const nextCargoCount = Math.max(
-        0,
-        loadout.cubeCargo.length - (hasEmptyCell ? 1 : 0)
-      );
-      loadout.quickEquipCube(cubeId);
-      if (showDefenseTutorial) {
-        setDefenseTutorialCubePlaced(true);
-        if (nextSlottedCount >= 1 || nextCargoCount === 0) {
-          markDefenseTutorialCompleted();
-        }
-      }
-    },
-    [
-      loadout,
-      markDefenseTutorialCompleted,
-      showDefenseTutorial,
-      slottedCubeCount,
-    ]
-  );
-
-  // If the player placed a Power Cube during the Defense tutorial and leaves Hangar
-  // (via button, Tab, or Escape), finish the tutorial so the Hangar highlight clears.
-  useEffect(() => {
-    if (run.phase === 'HANGAR') return;
-    if (defenseTutorialCubePlaced) {
-      if (showDefenseTutorial) {
-        markDefenseTutorialCompleted();
-      }
-      setDefenseTutorialCubePlaced(false);
-    }
-  }, [
-    defenseTutorialCubePlaced,
+    clearedStageIds: loadout.clearedStageIds,
+    equippedWeapon: loadout.equippedWeapon,
+    openSlots: loadout.openSlots,
+    cargo: loadout.cargo,
+    castPlan: loadout.castPlan,
+    defenseGrid: loadout.defenseGrid,
+    cubeCargo: loadout.cubeCargo,
+    craftOrbs: loadout.craftOrbs,
+    activeBounties: loadout.activeBounties,
+    warrantBoard: loadout.warrantBoard,
+    bazaarSession: run.bazaarSession,
+    enqueueChatter: run.enqueueChatter,
+    markTutorialCompleted,
     markDefenseTutorialCompleted,
-    run.phase,
-    showDefenseTutorial,
-  ]);
-
-  const handleResetTutorials = useCallback(() => {
-    resetAllTutorials();
-    setTutorialsJustReset(true);
-    setDefenseTutorialCubePlaced(false);
-    setArmorTutorialTriggered(false);
-    setBulletTipTriggered(false);
-  }, [resetAllTutorials]);
-
-  const showFarmingTip =
-    saved.playerGuidanceEnabled &&
-    !saved.farmingTipDismissed &&
-    loadout.clearedStageIds.includes('act1-2');
-
-  const showOrbTutorial =
-    !saved.orbTutorialCompleted && getTotalCraftOrbCount(loadout.craftOrbs) > 0;
-
-  const showVoidDecayTutorial =
-    !saved.voidDecayTutorialCompleted &&
-    Object.keys(loadout.castPlan.slotCalibrationLag ?? {}).length > 0;
-
-  const showBountyShopTutorial =
-    !saved.bountyShopTutorialCompleted &&
-    Boolean(run.bazaarSession?.warrantOffer);
-
-  const showBountyTutorial =
-    !saved.bountyTutorialCompleted &&
-    (loadout.activeBounties.length > 0 || getHeldWritCount(loadout.warrantBoard) > 0);
+    markArmorTutorialCompleted,
+    markOrbTutorialCompleted,
+    markVoidDecayTutorialCompleted,
+    markBountyShopTutorialCompleted,
+    markBountyTutorialCompleted,
+    markSpotlightSeen,
+    dismissBulletVisibilityTip,
+    resetAllTutorials,
+    assignSlot: loadout.assignSlot,
+    quickEquipModule: loadout.quickEquipModule,
+    swapSlots: loadout.swapSlots,
+    assignCubeCell: loadout.assignCubeCell,
+    quickEquipCube: loadout.quickEquipCube,
+  });
 
   const selectedStageHasBounty = loadout.activeBounties.some(
     (b) => b.stageId === run.currentSelectedStage.id
@@ -1166,16 +925,16 @@ export default function App() {
             onDevGrantForgeKit={loadout.grantDevForgeKit}
             onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
-            onResetTutorials={handleResetTutorials}
-            showBountyTutorial={showBountyTutorial}
-            onDismissBountyTutorial={markBountyTutorialCompleted}
+            onResetTutorials={tutorials.handleResetTutorials}
+            showBountyTutorial={tutorials.showBountyTutorial}
+            onDismissBountyTutorial={tutorials.handleDismissBountyTutorial}
             playtestRecordCount={playtestLog.recordCount}
             uploadedSessionCount={playtestLog.uploadedSessionCount}
             lastUploadError={playtestLog.lastUploadError}
             onExportPlaytestMd={playtestLog.exportMarkdown}
             onExportPlaytestJson={playtestLog.exportJson}
             onClearPlaytestLog={playtestLog.clearRecords}
-            showFarmingTip={showFarmingTip}
+            showFarmingTip={tutorials.showFarmingTip}
             onDismissFarmingTip={dismissFarmingTip}
             farmingRecommendation={mapFarmingRecommendation}
             onDismissRecommendation={
@@ -1189,9 +948,10 @@ export default function App() {
             lastSortieDebrief={run.lastSortieDebrief}
             stageLootCount={loadout.stageLootLog.length}
             onDismissDebrief={run.dismissSortieDebrief}
+            emphasizeDebriefHangar={tutorials.emphasizeDebriefHangar}
             sortieMode={run.sortieMode}
-            showBulletVisibilityTip={showBulletVisibilityTip}
-            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+            showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
             onChangeSortieMode={run.setSortieMode}
           />
         </div>
@@ -1222,15 +982,15 @@ export default function App() {
             onTogglePause={run.togglePause}
             onToggleMute={toggleMute}
             onFinishBossLootEarly={run.finishBossLootEarly}
-            showTutorial={showStageOneTutorial}
-            onSkipTutorial={markTutorialCompleted}
-            showDefenseTutorial={showDefenseTutorial}
-            onSkipDefenseTutorial={markDefenseTutorialCompleted}
-            showArmorTutorial={showArmorTutorial}
-            onDismissArmorTutorial={markArmorTutorialCompleted}
-            showBulletVisibilityTip={showBulletVisibilityTip}
-            onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
-            isPlaying={run.phase === 'PLAYING'}
+            showTutorial={tutorials.showStageOneCombatHint}
+            onSkipTutorial={tutorials.handleSkipStageOneBriefing}
+            showDefensePickupLine={tutorials.showDefensePickupHudLine}
+            showDefenseCalmHighlight={tutorials.showDefenseCalmHighlight}
+            onSkipDefenseTutorial={tutorials.handleSkipDefenseTutorial}
+            showArmorTutorial={tutorials.showArmorTutorial}
+            onDismissArmorTutorial={tutorials.handleDismissArmorTutorial}
+            showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+            onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
             activeChatter={run.activeChatter}
             onDismissChatter={run.dismissChatter}
             onSandboxJumpPhase={run.jumpSandboxBossPhase}
@@ -1268,11 +1028,11 @@ export default function App() {
           onClose={run.closeBazaar}
           onDepartNextWave={run.advanceWaveFromBazaar}
           showExtraDetails={saved.showExtraDetails}
-          showBountyShopTutorial={showBountyShopTutorial}
-          onDismissBountyShopTutorial={markBountyShopTutorialCompleted}
+          showBountyShopTutorial={tutorials.showBountyShopTutorial}
+          onDismissBountyShopTutorial={tutorials.handleDismissBountyShopTutorial}
           onSkipBountyTutorial={() => {
-            markBountyShopTutorialCompleted();
-            markBountyTutorialCompleted();
+            tutorials.handleDismissBountyShopTutorial();
+            tutorials.handleDismissBountyTutorial();
           }}
           craftOrbs={loadout.craftOrbs}
           forgeNotes={loadout.forgeProgress.notesRecovered}
@@ -1316,20 +1076,20 @@ export default function App() {
             inspectSandboxOverride?.defenseProfile ?? loadout.defenseProfile
           }
           onSelectWeapon={loadout.selectWeapon}
-          onAssignSlot={handleHangarAssignSlot}
-          onSwapSlots={handleHangarSwapSlots}
+          onAssignSlot={tutorials.handleHangarAssignSlot}
+          onSwapSlots={tutorials.handleHangarSwapSlots}
           onUnequipSlot={loadout.unequipSlot}
-          onQuickEquipModule={handleHangarQuickEquipModule}
+          onQuickEquipModule={tutorials.handleHangarQuickEquipModule}
           onToggleWeaponLock={loadout.toggleWeaponLock}
           onToggleModuleLock={loadout.toggleModuleLock}
           onToggleCubeLock={loadout.toggleCubeLock}
           onScrapWeapon={loadout.scrapWeapon}
           onScrapModule={loadout.scrapModule}
           onScrapCube={loadout.scrapCube}
-          onAssignCubeCell={handleHangarAssignCubeCell}
+          onAssignCubeCell={tutorials.handleHangarAssignCubeCell}
           onSwapCubeCells={loadout.swapCubeCells}
           onUnequipCubeCell={loadout.unequipCubeCell}
-          onQuickEquipCube={handleHangarQuickEquipCube}
+          onQuickEquipCube={tutorials.handleHangarQuickEquipCube}
           onAssignRelicSlot={loadout.assignRelicSlot}
           onUnequipRelicSlot={loadout.unequipRelicSlot}
           onQuickEquipRelic={loadout.quickEquipRelic}
@@ -1354,16 +1114,16 @@ export default function App() {
               ? () => handleLaunchStageWithBriefing(run.currentSelectedStage)
               : undefined
           }
-          showOrdnanceTutorial={showStageOneTutorial}
-          onSkipOrdnanceTutorial={markTutorialCompleted}
-          showDefenseTutorial={showDefenseTutorial}
-          onSkipDefenseTutorial={markDefenseTutorialCompleted}
+          firstHangarLesson={tutorials.firstHangarLesson}
+          seenSpotlights={tutorials.seenSpotlights}
+          onSpotlightShown={tutorials.onSpotlightShown}
+          onDismissSpotlight={tutorials.onDismissSpotlight}
           craftOrbs={loadout.craftOrbs}
           forgeUnlocked={loadout.forgeUnlocked}
-          showOrbTutorial={showOrbTutorial}
-          onDismissOrbTutorial={markOrbTutorialCompleted}
-          showVoidDecayTutorial={showVoidDecayTutorial}
-          onDismissVoidDecayTutorial={markVoidDecayTutorialCompleted}
+          showOrbTutorial={tutorials.showOrbTutorial}
+          onDismissOrbTutorial={tutorials.handleDismissOrbTutorial}
+          showVoidDecayTutorial={tutorials.showVoidDecayTutorial}
+          onDismissVoidDecayTutorial={tutorials.handleDismissVoidDecayTutorial}
           onApplyCraftOrbToWeapon={loadout.applyCraftOrbToWeapon}
           onApplyCraftOrbToLockedSlot={loadout.applyCraftOrbToLockedSlot}
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
@@ -1447,12 +1207,16 @@ export default function App() {
           caseFileViews={loadout.caseFileViews}
           onAcceptCaseStep={(stepId, secondary) => {
             const res = loadout.acceptCaseFileStep(stepId, secondary);
-            if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
+            if (res.ok && tutorials.showBountyTutorial) {
+              tutorials.handleDismissBountyTutorial();
+            }
             return res;
           }}
           onAccept={(writId, offerId, chosen) => {
             const res = loadout.acceptWarrantOffer(writId, offerId, chosen);
-            if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
+            if (res.ok && tutorials.showBountyTutorial) {
+              tutorials.handleDismissBountyTutorial();
+            }
             return res;
           }}
           onBurn={loadout.burnBountyContract}
@@ -1506,8 +1270,8 @@ export default function App() {
           onResume={run.togglePause}
           onReturnMap={run.retreatToCampaignMap}
           onReturnTitle={run.returnTitle}
-          showBulletVisibilityTip={showBulletVisibilityTip}
-          onDismissBulletVisibilityTip={dismissBulletVisibilityTip}
+          showBulletVisibilityTip={tutorials.showBulletVisibilityTip}
+          onDismissBulletVisibilityTip={tutorials.handleDismissBulletVisibilityTip}
           isBountyRun={Boolean(run.hud.bountyInfo)}
           bountyRetriesAfterRetreat={
             run.hud.bountyInfo

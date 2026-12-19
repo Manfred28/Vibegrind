@@ -96,7 +96,10 @@ export function OrdnanceCargoPanel({
         </div>
 
         {showFilterRow && (
-        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+        <div
+          data-tutorial-target="hangar-cargo-filters"
+          className="flex flex-wrap items-center gap-1.5 max-w-full"
+        >
           {(['all', ...visibleFilterKinds] as const).map(
             (f) => (
               <button
