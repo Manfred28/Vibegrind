@@ -2,6 +2,7 @@ import { BOUNTY_VARIANT_LABELS } from '../../game/bounties';
 import {
   ARMOR_TUTORIAL_COPY,
   BULLET_VISIBILITY_COPY,
+  DEFENSE_STAGE_COPY,
   STAGE_ONE_COMBAT_COPY,
 } from '../../game/tutorialCopy';
 import type { HudSnapshot } from '../../game/types';
@@ -522,7 +523,7 @@ export function HudEncounterStrip({
         >
           <div className="min-w-0 leading-snug">
             <span className="text-[10px] font-mono-tabular font-semibold uppercase tracking-wide text-emerald-300 mr-1.5">
-              Defense Cube ·
+              {DEFENSE_STAGE_COPY.hudLabel} ·
             </span>
             <span className="text-[11px] text-[#F4EFE6]">
               {defenseTutorialStepText}
@@ -554,7 +555,8 @@ export function HudEncounterStrip({
             <div className="text-[11px] sm:text-xs text-[#F4EFE6] leading-snug mt-0.5">
               {(hud.stageArmorBreaks ?? 0) > 0 ? (
                 <span>
-                  <Term id="armor_broken">{ARMOR_TUTORIAL_COPY.termBroken}</Term> — burst while stunned!
+                  <Term id="armor_broken">{ARMOR_TUTORIAL_COPY.termBroken}</Term>
+                  {ARMOR_TUTORIAL_COPY.brokenFollowUpSuffix}
                 </span>
               ) : (
                 <span>

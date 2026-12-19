@@ -751,13 +751,16 @@ export function useWinghoundEngine({
           ]);
         }
 
-        // Stage 1-1 scripted On Hit payoff: Barnaby celebrates immediately (bypasses briefing hold).
+        // Stage 1-1 scripted On Hit payoff: Barnaby celebrates immediately (bypasses briefing hold)
+        // only when it actually auto-equipped into the barrel.
         if (
           payload.kind === 'module' &&
           payload.module.archetypeId === 'on_hit_trigger' &&
           currentStageId === 'act1-1'
         ) {
-          interruptChatterRef.current(buildOnHitAutoEquipTransmission());
+          if (toastMeta.autoEquipped) {
+            interruptChatterRef.current(buildOnHitAutoEquipTransmission());
+          }
           return;
         }
 

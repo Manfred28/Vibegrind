@@ -1553,11 +1553,11 @@ export function useSortieLoadout() {
   );
 
   const quickEquipModule = useCallback(
-    (moduleId: string) => {
+    (moduleId: string): boolean => {
       for (let i = 0; i < equippedWeapon.totalSlots; i += 1) {
         if (!equippedWeapon.lockedSlots[i] && !openSlots[i]) {
           assignSlot(i, moduleId);
-          return;
+          return true;
         }
       }
       // If all slots are full and quick-equipping a trigger (e.g. On Hit replacing On Kill),
@@ -1570,7 +1570,7 @@ export function useSortieLoadout() {
           const slotted = openSlots[i];
           if (slotted?.archetypeId === 'on_kill_trigger') {
             assignSlot(i, moduleId);
-            return;
+            return true;
           }
           if (fallbackTriggerIdx === null && slotted?.kind === 'trigger') {
             fallbackTriggerIdx = i;
@@ -1578,8 +1578,10 @@ export function useSortieLoadout() {
         }
         if (fallbackTriggerIdx !== null) {
           assignSlot(fallbackTriggerIdx, moduleId);
+          return true;
         }
       }
+      return false;
     },
     [assignSlot, cargo, equippedWeapon.lockedSlots, equippedWeapon.totalSlots, openSlots]
   );

@@ -43,6 +43,11 @@ describe('tutorialCopy word limits & terminology guardrails', () => {
       countCopyWords(FIRST_HANGAR_LESSON_COPY.card2.body)
     ).toBeLessThanOrEqual(FIRST_HANGAR_LESSON_COPY.card2.maxBodyWords);
     expect(
+      countCopyWords(
+        `${FIRST_HANGAR_LESSON_COPY.card2.suggestionPrefix}Flak Canister${FIRST_HANGAR_LESSON_COPY.card2.suggestionSuffix}`
+      )
+    ).toBeLessThanOrEqual(FIRST_HANGAR_LESSON_COPY.card2.maxSuggestionWords);
+    expect(
       countCopyWords(FIRST_HANGAR_LESSON_COPY.card2.hintBody)
     ).toBeLessThanOrEqual(FIRST_HANGAR_LESSON_COPY.card2.maxHintWords);
     expect(
@@ -76,6 +81,11 @@ describe('tutorialCopy word limits & terminology guardrails', () => {
     expect(countCopyWords(ARMOR_TUTORIAL_COPY.fullText)).toBeLessThanOrEqual(14);
     expect(
       countCopyWords(ARMOR_TUTORIAL_COPY.brokenFollowUp)
+    ).toBeLessThanOrEqual(ARMOR_TUTORIAL_COPY.maxFollowUpWords);
+    expect(
+      countCopyWords(
+        `${ARMOR_TUTORIAL_COPY.termBroken}${ARMOR_TUTORIAL_COPY.brokenFollowUpSuffix}`
+      )
     ).toBeLessThanOrEqual(ARMOR_TUTORIAL_COPY.maxFollowUpWords);
     expect(countCopyWords(ARMOR_TUTORIAL_COPY.radioLine)).toBeLessThanOrEqual(
       ARMOR_TUTORIAL_COPY.maxRadioWords
