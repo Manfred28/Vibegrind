@@ -8,10 +8,13 @@ import {
 } from '../game/bazaar';
 import {
   BOUNTY_MUTATORS,
-  computeBountyScaling,
+  computeBountyScalingForFrontier,
+  getBountyPillarForStageId,
+  getContractScalingFrontier,
   getMaxActiveBounties,
   getContractFactionId,
 } from '../game/bounties';
+import { getContractStrongboxExtras, getStagePillar } from '../game/bountyPillars';
 import { pickFactionLine } from '../game/factions';
 import {
   getHeldWritCount,
@@ -34,7 +37,6 @@ import { BASE_HULL_HP, evaluateDefenseMetrics } from '../game/defenseCompiler';
 import { CollectedLootPayload, WinghoundEngine } from '../game/engine';
 import { isApexSolariusStage } from '../game/eternalLight';
 import type { PlaytestStageRecord } from '../game/playtestTypes';
-import { ENDLESS_DARK_LEVEL_FLOOR } from '../game/progression';
 import {
   evaluateExceptionalDropChatter,
   getActIntroChatter,
@@ -78,6 +80,7 @@ import {
   WeaponItem,
   WeaponSpecialtyId,
   WarrantBoardState,
+  WritStampSummary,
 } from '../game/types';
 import { useRadioChatter } from './useRadioChatter';
 
@@ -194,6 +197,13 @@ export interface UseWinghoundEngineParams {
     stolenCount: number
   ) => void;
   postRequisitionSlip: (areaLevel: number) => void;
+  /**
+   * Phase 4 (§8.1): rolls the end-of-run writ table for one cleared stage / Maw depth with the
+   * shared pity counter and grants the writ. `eligible: false` for stages that never roll.
+   */
+  rollStageWarrant: (stage: StageConfig) => { eligible: boolean; granted: boolean; overflowScrip: number };
+  /** Phase 4: highest gear iLvl paid by an endgame contract strongbox (crafting cap input). */
+  recordBountyStrongboxIlvl: (itemLevel: number) => void;
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -301,6 +311,8 @@ export function useWinghoundEngine({
   recordWarrantContractResult,
   recordWarrantRivalEvent,
   postRequisitionSlip,
+  rollStageWarrant,
+  recordBountyStrongboxIlvl,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -422,6 +434,39 @@ export function useWinghoundEngine({
   recordWarrantRivalEventRef.current = recordWarrantRivalEvent;
   const postRequisitionSlipRef = useRef(postRequisitionSlip);
   postRequisitionSlipRef.current = postRequisitionSlip;
+  const rollStageWarrantRef = useRef(rollStageWarrant);
+  rollStageWarrantRef.current = rollStageWarrant;
+  const recordBountyStrongboxIlvlRef = useRef(recordBountyStrongboxIlvl);
+  recordBountyStrongboxIlvlRef.current = recordBountyStrongboxIlvl;
+  /** Writs rolled from Maw depth clears during the current Maw run (EndModal stamp). */
+  const mawWritTallyRef = useRef<WritStampSummary | null>(null);
+
+  /** Rolls one cleared stage/depth against the §8.1 table and folds it into a stamp. */
+  const rollWritForClear = (stage: StageConfig, into: WritStampSummary | null): WritStampSummary | null => {
+    const res = rollStageWarrantRef.current(stage);
+    if (!res.eligible) return into;
+    const next: WritStampSummary = into ?? { pillar: getStagePillar(stage), rolled: 0, granted: 0, overflowScrip: 0 };
+    if (res.granted) {
+      next.rolled += 1;
+      if (res.overflowScrip > 0) next.overflowScrip += res.overflowScrip;
+      else next.granted += 1;
+      const id = toastIdRef.current++;
+      setToasts((prev) => [
+        ...prev.slice(-4),
+        {
+          id,
+          kind: 'warrant',
+          rarity: 'warden',
+          label:
+            res.overflowScrip > 0
+              ? `Writ Case Full · +${res.overflowScrip} Brass Scrip`
+              : 'Sealed Writ → Warrant Board',
+          timestamp: Date.now(),
+        },
+      ]);
+    }
+    return next;
+  };
 
   /**
    * Failed/retreated Bounty: records the result (0 Standing, telemetry) and pays the
@@ -769,7 +814,13 @@ export function useWinghoundEngine({
           const retryResult = recordBountyFailedAttemptRef.current(bountyRun.contract.id);
           const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
           const indemnityItems = settleFailedWarrant(bountyRun);
+          const forfeitedExtras = getContractStrongboxExtras(bountyRun.contract.stageId, {
+            shardYieldMult: compiledMawBonusesRef.current.shardYieldMult,
+          });
           const outcome: BountyOutcomeSummary = {
+            pillar: forfeitedExtras.pillar,
+            strongboxShards: forfeitedExtras.shards || undefined,
+            strongboxSeals: forfeitedExtras.seals || undefined,
             cleared: false,
             contractPreserved: retryResult.preserved || undefined,
             attemptsRemaining: retryResult.preserved ? retryResult.attemptsRemaining : undefined,
@@ -808,6 +859,10 @@ export function useWinghoundEngine({
         }
         const wasMawRun = isMawRunRef.current;
         isMawRunRef.current = false;
+        if (wasMawRun && !sandbox && mawWritTallyRef.current) {
+          finalStats = { ...finalStats, writStamp: mawWritTallyRef.current };
+          mawWritTallyRef.current = null;
+        }
         engine.setPaused(true);
         if (
           (wasMawRun && finalStats.mawOutcome) ||
@@ -870,6 +925,16 @@ export function useWinghoundEngine({
           if (scriptedFirstOrb) {
             markFirstBountyOrbAwardedRef.current();
           }
+          // §8.4 endgame strongbox extras: Shards (Maw) / Seals (Light), paid with the strongbox.
+          const extras = getContractStrongboxExtras(bountyRun.contract.stageId, {
+            shardYieldMult: compiledMawBonusesRef.current.shardYieldMult,
+          });
+          if (extras.shards > 0) collectLootImmediateRef.current({ kind: 'shard', amount: extras.shards });
+          if (extras.seals > 0) collectLootImmediateRef.current({ kind: 'seal', amount: extras.seals });
+          if (extras.pillar !== 'dark') {
+            const topIlvl = Math.max(0, ...bountyRun.escrowItems.filter((d) => d.kind !== 'relic').map((d) => d.itemLevel), ...cacheGear.map((d) => d.itemLevel));
+            if (topIlvl > 0) recordBountyStrongboxIlvlRef.current(topIlvl);
+          }
           const standingResult = recordWarrantContractResultRef.current({
             contract: bountyRun.contract,
             cleared: true,
@@ -892,6 +957,9 @@ export function useWinghoundEngine({
             ? BOUNTY_MUTATORS[secondaryMutatorId]
             : null;
           const outcome: BountyOutcomeSummary = {
+            pillar: extras.pillar,
+            strongboxShards: extras.shards || undefined,
+            strongboxSeals: extras.seals || undefined,
             cleared: true,
             variant: bountyRun.contract.variant,
             factionId: getContractFactionId(bountyRun.contract),
@@ -930,6 +998,15 @@ export function useWinghoundEngine({
         isMawRunRef.current = false;
         const clearedStage = activeStageRef.current;
         if (!sandbox) {
+          // §8.1 end-of-run writ stamp: Maw depths rolled as they cleared; Endless Dark and
+          // Spire stages roll once here. Bounty sorties never roll (nor advance pity).
+          if (wasMawRun) {
+            if (mawWritTallyRef.current) finalStats = { ...finalStats, writStamp: mawWritTallyRef.current };
+            mawWritTallyRef.current = null;
+          } else if (!bountyRun) {
+            const stamp = rollWritForClear(clearedStage, null);
+            if (stamp) finalStats = { ...finalStats, writStamp: stamp };
+          }
           if (!wasMawRun) {
             recordStageClearRef.current(clearedStage, finalStats);
           }
@@ -992,6 +1069,9 @@ export function useWinghoundEngine({
         const res = getBountyRivalChatter(event, stolenCount, seenChatterIdsRef.current, {
           priorEncounters: warrantBoardRef.current.rival.encounters,
           arcComplete: warrantBoardRef.current.rival.arcComplete,
+          pillar: activeBountyRunRef.current
+            ? getBountyPillarForStageId(activeBountyRunRef.current.contract.stageId)
+            : undefined,
         });
         recordWarrantRivalEventRef.current(event, stolenCount);
         res.markSeenIds?.forEach((id) => markChatterSeenRef.current(id));
@@ -1068,6 +1148,8 @@ export function useWinghoundEngine({
       onMawDepthCleared: ({ depth, wasBossDepth }) => {
         if (isSandboxRunRef.current) return;
         recordMawDepthClearedRef.current(depth, wasBossDepth);
+        // §8.1: every cleared Maw depth rolls the writ table (granted now, stamped at run end).
+        mawWritTallyRef.current = rollWritForClear(buildFinalMawStageConfig(depth), mawWritTallyRef.current);
       },
       onMawBossChaseDrop: ({ specialtyConsumed }) => {
         if (isSandboxRunRef.current) return;
@@ -1180,12 +1262,13 @@ export function useWinghoundEngine({
         | { contract: BountyContract; scaling: BountyRunScaling }
         | undefined;
       if (bountyContract) {
-        const frontierLv =
-          ENDLESS_DARK_LEVEL_FLOOR - 1 + Math.max(1, highestUnlockedDarkDepth);
+        // Phase 4: Maw/Light contracts scale off the contract stage's own area level.
+        const frontier = getContractScalingFrontier(bountyContract.stageId, highestUnlockedDarkDepth);
+        const frontierLv = frontier.frontierLevel;
         const buildEval = getBuildTierForFrontier(frontierLv);
         const defEval = evaluateDefenseMetrics(effectiveDefenseProfile, frontierLv);
-        const scaling = computeBountyScaling(
-          highestUnlockedDarkDepth,
+        const scaling = computeBountyScalingForFrontier(
+          frontier,
           buildEval.tier,
           buildEval.powerRatio,
           defEval.overallTier,
@@ -1207,8 +1290,11 @@ export function useWinghoundEngine({
       }
 
       isMawRunRef.current = false;
+      mawWritTallyRef.current = null;
       const lp = eternalLightProgressRef.current;
-      const lightRunOption = stage.isEternalLight
+      // A Spire contract is a Bounty sortie, not a Spire run: no Seals per kill, no Crown
+      // progress, no Catalysts (the strongbox pays Seals instead, §8.4).
+      const lightRunOption = stage.isEternalLight && !bountyContract
         ? (() => {
             const stageNum = stage.lightStageIndex ?? 1;
             const crown = stage.lightCrown ?? lp.selectedCrown;
@@ -1354,6 +1440,7 @@ export function useWinghoundEngine({
       isSandboxRunRef.current = false;
       hasSandboxOverrideRef.current = false;
       isMawRunRef.current = true;
+      mawWritTallyRef.current = null;
       setIsSandboxRun(false);
       activeBountyRunRef.current = null;
       setSortieMode('open_bench');

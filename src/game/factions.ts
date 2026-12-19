@@ -13,7 +13,7 @@
  * `src/game/__tests__/factions.test.ts` lints every pool.
  */
 import type { RadioSpeakerId } from './radioChatter';
-import type { BountyBossKind, BountyVariant, CraftOrbId } from './types';
+import type { BountyBossKind, BountyPillar, BountyVariant, CraftOrbId } from './types';
 
 export type FactionId = 'post' | 'underwriters' | 'treasury' | 'baron';
 
@@ -41,6 +41,15 @@ export type FactionVoiceEvent = FactionCoreVoiceEvent | FactionExtendedVoiceEven
 
 export type FactionVoicePools = Record<FactionCoreVoiceEvent, readonly string[]> &
   Partial<Record<FactionExtendedVoiceEvent, readonly string[]>>;
+
+/** Endgame pillars with their own offer/accept voice (§8.5, Phase 4). */
+export type FactionEndgamePillar = Exclude<BountyPillar, 'dark'>;
+export type FactionPillarVoiceEvent = 'offer' | 'accept';
+/** 3 `offer` + 3 `accept` lines per endgame pillar, same house style as `voice`. */
+export type FactionPillarVoicePools = Record<
+  FactionEndgamePillar,
+  Record<FactionPillarVoiceEvent, readonly string[]>
+>;
 
 export interface FactionSpec {
   id: FactionId;
@@ -71,6 +80,8 @@ export interface FactionSpec {
    * substituted by `formatFactionLine`. Write them so "the {mark}" reads naturally.
    */
   voice: FactionVoicePools;
+  /** Pillar-flavored offer/accept lines for Final Maw and Eternal Light contracts (§8.5). */
+  pillarVoice: FactionPillarVoicePools;
 }
 
 export const FACTIONS: Record<FactionId, FactionSpec> = {
@@ -101,6 +112,32 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
       'Sealed Envelope',
       'First Class',
     ],
+    pillarVoice: {
+      maw: {
+        offer: [
+          'Even the trench gets post, No. 7. The {mark} is sitting on it.',
+          'The deep sorting chute has jammed. Something called the {mark} is wedged in it.',
+          'No route runs deeper than this one. Bring the {mark} back up for postage.',
+        ],
+        accept: [
+          'Stamped for the trench. Write to me from down there, No. 7.',
+          'Franked in deep-water wax. The {mark} will not hear you coming.',
+          'Buster never flew this far down. Mind you come back up.',
+        ],
+      },
+      light: {
+        offer: [
+          'Letters keep arriving from the glass cathedral, unpaid. The {mark} carries them.',
+          'The Spire wants its own sorting office. The {mark} is running a rival one.',
+          'Upward post for once, No. 7. The {mark} is overdue at the top.',
+        ],
+        accept: [
+          'Stamped in gold leaf, just this once. Mind the glare up there.',
+          'Franked for the Spire. The {mark} was last seen near the bell towers.',
+          'Fly high and come home early, No. 7. The night bell still rings.',
+        ],
+      },
+    },
     voice: {
       offer: [
         'Franked and sorted, No. 7. The {mark} is overdue for delivery.',
@@ -169,6 +206,32 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
       'Reasonable Doubt',
       'Lapsed Policy',
     ],
+    pillarVoice: {
+      maw: {
+        offer: [
+          "We don't technically write policy this deep. The {mark} has forced an exception.",
+          'The {mark} was declared lost at sea. The sea, regrettably, has returned it.',
+          'An exposure below the trench floor. Our actuaries have asked to sit down.',
+        ],
+        accept: [
+          'Splendid, and rather brave. Do keep the airframe in one piece down there.',
+          "The firm's liability ends at the trench lip. Yours, I fear, does not.",
+          'Noted. I have drafted a very small rider, purely for luck.',
+        ],
+      },
+      light: {
+        offer: [
+          'The {mark} insured itself against acts of heaven. We find the claim excessive.',
+          'A high-altitude exposure, No. 7. The premiums up there are dreadful.',
+          'The Spire has filed a counterclaim on the {mark}. We should prefer to settle first.',
+        ],
+        accept: [
+          'Excellent. Do mind the glass. Glass is very expensive to replace.',
+          'Your acceptance is noted. The firm has never insured a cathedral before.',
+          'Splendid. Return the {mark} to a total loss, ideally below the bell line.',
+        ],
+      },
+    },
     voice: {
       offer: [
         'An exposure has come to our attention. The {mark} is flying again, regrettably.',
@@ -236,6 +299,32 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
       'Audit Trail',
       'Bullion Standard',
     ],
+    pillarVoice: {
+      maw: {
+        offer: [
+          'Per directive: the trench floor is Crown territory. The {mark} owes duty on it.',
+          'The {mark} is hauling unassessed salvage out of the Maw. Recover the remit.',
+          'Memo, in triplicate: Crown plate was lost below. The {mark} found it first.',
+        ],
+        accept: [
+          'Acceptance filed. The depth allowance is not, I note, any larger.',
+          'Noted. The Crown expects the {mark} recovered, however far down it sits.',
+          'Filed. Keep receipts. The trench does not issue them.',
+        ],
+      },
+      light: {
+        offer: [
+          'The Spire glass is unassessed. The {mark} is assessing it without a licence.',
+          'Per directive: every pane in that cathedral is Crown property until audited.',
+          'The {mark} is carrying unassessed glass downhill. Recover it for the rolls.',
+        ],
+        accept: [
+          'Acceptance filed. Assess nothing you cannot carry.',
+          'Noted in triplicate. The Audit Desk will want an inventory of the cathedral.',
+          'The Crown expects the {mark} struck from the rolls and the glass returned.',
+        ],
+      },
+    },
     voice: {
       offer: [
         'Per directive: the {mark} carries Crown plate. Recover the remit.',
@@ -304,6 +393,32 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
       'Favour Owed',
       'Loaded Dice',
     ],
+    pillarVoice: {
+      maw: {
+        offer: [
+          'Deep-water job, hound. The {mark} is sitting on a stash I want.',
+          'Nobody fences anything this far down. Except the {mark}. Fix that.',
+          'The trench pays double if you come back. Bring me the {mark}.',
+        ],
+        accept: [
+          'Handshake holds at any depth, hound. Bring something shiny up.',
+          "Lovely. And if you don't come back, I keep your tab.",
+          'Off the books and under the sea. My favourite kind of job.',
+        ],
+      },
+      light: {
+        offer: [
+          'Gold windows, hound. The {mark} is selling them off cheap. Undercut it.',
+          'Holy glass fetches a lovely price. The {mark} got there first.',
+          "The Spire's full of rich pickings and the {mark} is picking them. Rude.",
+        ],
+        accept: [
+          'Lovely. Bring me back a stained window. A small one.',
+          "Handshake's binding, even up there. Mind the choir.",
+          'Off the books and up the tower. Go on, then.',
+        ],
+      },
+    },
     voice: {
       offer: [
         "Off-manifest job, hound. The {mark} owes me margin and won't pay up.",
@@ -376,6 +491,7 @@ export const MARK_HULL_CLASS: Record<BountyBossKind, string> = {
   boss_purrdition: 'sanctum barge',
   boss_nyx_void: 'Eclipse flagship',
   boss_vault_king: 'treasury vault-ship',
+  boss_maw_leviathan: 'trench leviathan',
 };
 
 export interface GeneratedMark {
@@ -438,6 +554,24 @@ export function pickFactionLine(
     const rng = options.rng ?? Math.random;
     line = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   }
+  return formatFactionLine(line, options.markName);
+}
+
+/**
+ * Offer/accept line for a contract on `pillar`: the faction's pillar pool in the Final Maw and
+ * the Eternal Light (§8.5), its regular pool in the Endless Dark.
+ */
+export function pickFactionPillarLine(
+  factionId: FactionId,
+  pillar: BountyPillar,
+  event: FactionPillarVoiceEvent,
+  options: { markName?: string; rng?: () => number } = {}
+): string | null {
+  if (pillar === 'dark') return pickFactionLine(factionId, event, options);
+  const pool = FACTIONS[factionId].pillarVoice[pillar][event];
+  if (!pool || pool.length === 0) return pickFactionLine(factionId, event, options);
+  const rng = options.rng ?? Math.random;
+  const line = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
   return formatFactionLine(line, options.markName);
 }
 

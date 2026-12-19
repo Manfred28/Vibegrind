@@ -1,3 +1,4 @@
+import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
 import type { ForgeNoteId } from '../game/types';
 import {
   AlertTriangle,
@@ -252,6 +253,11 @@ export function CampaignMap({
 
   const navigateToBountyStage = (stageId: string) => {
     const stageCfg = getStageById(stageId);
+    // Maw contracts are served from the Final Maw console (Phase 4).
+    if (stageCfg.isFinalMaw) {
+      onOpenFinalMaw?.();
+      return;
+    }
     if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
       onSelectAct(stageCfg.actNumber);
     }
@@ -665,6 +671,14 @@ export function CampaignMap({
                     &ldquo;{bountyOutcome.rankUp.line}&rdquo;
                   </div>
                 )}
+                {bountyOutcome && (bountyOutcome.strongboxShards || bountyOutcome.strongboxSeals) ? (
+                  <div className="text-[11px] leading-snug">
+                    <StrongboxExtrasNote outcome={bountyOutcome} />
+                  </div>
+                ) : null}
+                {stats.writStamp && stats.writStamp.rolled > 0 && (
+                  <WritStampNote stamp={stats.writStamp} compact />
+                )}
                 {bountyOutcome?.slighted && (
                   <div className="text-[11px] leading-snug text-[#C8B99D]">
                     <span className="font-semibold" style={{ color: FACTIONS[bountyOutcome.slighted.factionId].accentHex }}>
@@ -956,6 +970,8 @@ export function CampaignMap({
               onLaunchStage={onLaunchStage}
               onReturnToCampaignChart={() => onSelectStage('dark-50')}
               onOpenFinalMaw={onOpenFinalMaw}
+              activeBounties={activeBounties}
+              maxAttempts={1 + (mawProgress?.upgrades.bounty_second_wind ?? 0)}
             />
           ) : (
             <DescentMapCanvas

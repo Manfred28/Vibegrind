@@ -9,6 +9,7 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
   getContractFactionId,
+  getBountyPillarForStageId,
   getContractPrimaryBossKind,
 } from './bounties';
 import { getStageById } from './campaign';
@@ -19,6 +20,7 @@ import {
   formatFactionLine,
   getMarkHullClass,
   pickFactionLine,
+  pickFactionPillarLine,
 } from './factions';
 import type { RadioSpeakerId } from './radioChatter';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from './sprites';
@@ -113,6 +115,7 @@ export function buildWarrantDossier(
 ): WarrantDossierSpec {
   const factionId = getContractFactionId(contract);
   const faction = FACTIONS[factionId];
+  const pillar = getBountyPillarForStageId(contract.stageId);
   const markName = contract.markName ?? 'Unnamed Hull';
   const art = resolveStageArt(contract.stageId);
   const isFirst = Boolean(options.isFirstWarrant);
@@ -123,12 +126,12 @@ export function buildWarrantDossier(
         {
           speaker: firstSpeaker,
           text:
-            pickFactionLine(factionId, 'accept', { markName, rng: options.rng }) ??
+            pickFactionPillarLine(factionId, pillar, 'accept', { markName, rng: options.rng }) ??
             `The ${markName} is yours to serve.`,
         },
       ];
   if (!isFirst && (options.issuerRank ?? 1) >= 2) {
-    const pool = faction.voice.accept;
+    const pool = pillar === 'dark' ? faction.voice.accept : faction.pillarVoice[pillar].accept;
     const used = lines[0].text;
     const second = pool
       .map((l) => formatFactionLine(l, markName))

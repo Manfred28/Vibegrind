@@ -1,3 +1,4 @@
+import { StrongboxExtrasNote, WritStampNote } from './WritStampNote';
 import {
   ArrowRight,
   Compass,
@@ -227,6 +228,11 @@ export function EndModal({
                 All loot and Brass Scrip picked up during the sortie were hauled back safely to the Hangar.
               </span>
             )}
+            {bountyOutcome && (bountyOutcome.strongboxShards || bountyOutcome.strongboxSeals) ? (
+              <span className="block mt-1.5">
+                <StrongboxExtrasNote outcome={bountyOutcome} />
+              </span>
+            ) : null}
             {bountyOutcome?.indemnityItems && bountyOutcome.indemnityItems.length > 0 && (
               <span className="block mt-1.5 text-sky-200">
                 Underwriters Indemnity: {bountyOutcome.indemnityItems.length} strongbox item
@@ -382,6 +388,8 @@ export function EndModal({
               </span>
             </div>
           )}
+
+          <WritStampNote stamp={stats.writStamp} />
 
           {maw.bossChaseDrops.length > 0 && (
             <div className="rounded-xl bg-[#0F1B26] border border-teal-400/40 px-3.5 py-2.5 space-y-1">
@@ -540,6 +548,8 @@ export function EndModal({
               <strong>{stats.lootCollected}</strong>
             </div>
           </div>
+
+          <WritStampNote stamp={stats.writStamp} />
 
           {light.newlyUnlockedMawIds && light.newlyUnlockedMawIds.length > 0 && (
             <div className="rounded-xl bg-[#0C1D24] border border-teal-400/70 px-3.5 py-3 space-y-1.5">

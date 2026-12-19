@@ -134,6 +134,7 @@ export function useForgeActions(deps: ForgeActionsDeps) {
         highestUnlockedDarkStage: getHighestUnlockedDarkStage(clearedStageIds),
         mawBestClearedDepth: mawProgress.bestClearedDepth,
         eternalHighestDefeatedCrown: eternalLightProgress.highestDefeatedCrown,
+        extraLootIlvlReached: forgeProgress.bountyStrongboxIlvlReached,
       }),
       wardenIlvlStep: getTemperWardenIlvlStep(warrantBoard),
       notes: forgeProgress.notesRecovered,
@@ -141,6 +142,7 @@ export function useForgeActions(deps: ForgeActionsDeps) {
     [
       clearedStageIds,
       eternalLightProgress.highestDefeatedCrown,
+      forgeProgress.bountyStrongboxIlvlReached,
       forgeProgress.notesRecovered,
       mawProgress.bestClearedDepth,
       warrantBoard,

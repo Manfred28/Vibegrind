@@ -5,6 +5,9 @@ import { BIOME_ACT_REGISTRY, DEFAULT_BIOME_ACT } from '../src/game/biomes';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  buildDevBTierKitForEndgameLevel,
+  buildFinalMawStageConfig,
+  getEternalLightStageConfig,
   getActConfig,
   getEndlessDarkStageConfig,
   getStageConfig,
@@ -16,6 +19,8 @@ import {
 import {
   ALL_BOUNTY_MUTATOR_IDS,
   computeBountyScaling,
+  computeBountyScalingForFrontier,
+  getContractScalingFrontier,
   getBountyClearOrbChance,
   getPrimaryBossKindForStage,
   rollBountyDropItemLevel,
@@ -3689,6 +3694,73 @@ function runBountyBalanceAudit(opts: PlaytestCliOptions): void {
   }
 }
 
+/**
+ * Phase 4: endgame contracts (BOUNTY_FORGE_WORKSHOP.md §8). A Charybdis-depth Maw contract and
+ * two Spire contracts, flown by the endgame dev kit at each contract's own frontier, across a
+ * spread of mutators (geometry + pressure). Reports clear rate, time and min hull.
+ */
+function runEndgameContractAudit(opts: PlaytestCliOptions): void {
+  const contracts: Array<{ stage: StageConfig; companion?: 'boss_nyx_void' }> = [
+    { stage: buildFinalMawStageConfig(15) },
+    { stage: buildFinalMawStageConfig(15), companion: 'boss_nyx_void' },
+    { stage: getEternalLightStageConfig(3, 2) },
+    { stage: getEternalLightStageConfig(7, 3) },
+  ];
+  const mutators: BountyMutatorId[] = ['armored_fleet', 'canyon_corridor', 'low_ceiling', 'high_altitude', 'flak_barrage', 'overcharged_munitions'];
+  const seeds = [42, 101];
+  console.log('\n=== 3. ENDGAME CONTRACTS (Phase 4 · contract-stage frontier · endgame dev kit · 2 seeds) ===');
+  for (const { stage, companion } of contracts) {
+    const frontier = getContractScalingFrontier(stage.id, 50);
+    const kit = buildDevBTierKitForEndgameLevel(frontier.frontierLevel);
+    const weapon = kit.weapons.find((w) => w.id === kit.equippedWeaponId) ?? kit.weapons[0];
+    const castPlan = compileCastPlan(weapon, kit.openSlots);
+    const relics = kit.equippedRelics.filter((r) => r !== null);
+    const defenseProfile = compileDefenseProfile(kit.defenseGrid, relics);
+    const evalRes = evaluateBuildForAct(castPlan, weapon, 4, undefined, {
+      areaLevelOverride: frontier.frontierLevel,
+      isEndlessDark: true,
+    });
+    const defEval = evaluateDefenseMetrics(defenseProfile, frontier.frontierLevel);
+    const scaling = computeBountyScalingForFrontier(frontier, evalRes.tier, evalRes.ratioToActTarget, defEval.overallTier);
+    const loadout = {
+      castPlan,
+      defenseProfile,
+      ownedRelics: relics.map((r) => r.relicId),
+      loadoutSummary: `Endgame kit Lv${frontier.frontierLevel}`,
+      weaponIlvl: weapon.itemLevel,
+      avgLoadoutIlvl: weapon.itemLevel,
+      buildTier: evalRes.tier,
+      buildDps: evalRes.singleTargetDps,
+      buildSwarmDps: evalRes.swarmDps,
+    };
+    for (const mutId of mutators) {
+      let clears = 0;
+      let dur = 0;
+      let hp = 0;
+      for (const seed of seeds) {
+        const restore = installSeededRandom(seed);
+        try {
+          const rec = simulateStage(stage, opts, {
+            customLoadout: loadout,
+            enemyLevelOverride: scaling.enemyLevel,
+            enemyAttackLevelOverride: scaling.enemyAttackLevel,
+            bountyMutatorId: mutId,
+            companionBossKind: companion,
+          });
+          if (rec.outcome === 'clear') clears += 1;
+          dur += rec.durationSec;
+          hp += rec.minHullPct;
+        } finally {
+          restore();
+        }
+      }
+      console.log(
+        `  [${stage.code.padEnd(4)} ${frontier.pillar.padEnd(5)} ${companion ? 'dbl' : 'std'} ${evalRes.tier}/${defEval.overallTier}] ${mutId.padEnd(22)} | HP ${scaling.enemyLevel} Atk ${scaling.enemyAttackLevel} loot≤${scaling.finaleChaseMax} | Clr=${clears}/${seeds.length} Avg=${(dur / seeds.length).toFixed(0).padStart(3)}s MinHP=${String(Math.round(hp / seeds.length)).padStart(3)}%`
+      );
+    }
+  }
+}
+
 // ==================== DIRECT BOSS SANDBOX CLI VALIDATOR ====================
 
 function runBossSandboxCli(opts: PlaytestCliOptions): void {
@@ -3833,6 +3905,7 @@ function main(): void {
   if (opts.mode === 'bounty-audit') {
     try {
       runBountyBalanceAudit(opts);
+      runEndgameContractAudit(opts);
     } finally {
       restoreRandom();
     }

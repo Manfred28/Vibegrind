@@ -16,7 +16,12 @@ import { TitleScreen } from './components/TitleScreen';
 import { WarrantDossierModal } from './components/WarrantDossierModal';
 import { WarrantBoardModal } from './components/WarrantBoardModal';
 import { appraiseOffer, getBurnRefund, getFactionRank, getHeldWritCount, getRerouteCost, MAX_HELD_WRITS } from './game/warrantBoard';
-import { computeBountyScaling, getBountyMaxAttempts, getMaxActiveBounties } from './game/bounties';
+import {
+  computeBountyScalingForFrontier,
+  getBountyMaxAttempts,
+  getContractScalingFrontier,
+  getMaxActiveBounties,
+} from './game/bounties';
 import { setWarrantTelemetryEnabled } from './game/telemetry';
 import { evaluateDefenseMetrics } from './game/defenseCompiler';
 import { SettingsProvider } from './contexts/SettingsContext';
@@ -294,6 +299,8 @@ export default function App() {
     recordWarrantContractResult: loadout.recordWarrantContractResult,
     recordWarrantRivalEvent: loadout.recordWarrantRivalEvent,
     postRequisitionSlip: loadout.postRequisitionSlip,
+    rollStageWarrant: loadout.rollStageWarrant,
+    recordBountyStrongboxIlvl: loadout.recordBountyStrongboxIlvl,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -562,6 +569,11 @@ export default function App() {
       if (navigate) {
         setWarrantBoardOpen(false);
         const stageCfg = getStageById(dossier.stageId);
+        if (stageCfg.isFinalMaw) {
+          setMawModalInitialTab('console');
+          setMawModalOpen(true);
+          return;
+        }
         if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
           loadout.selectAct(stageCfg.actNumber);
         }
@@ -670,24 +682,21 @@ export default function App() {
     }
   }, [loadout, pendingBriefing, run]);
 
-  /** Dev: a pending writ whose offers are all of `variant` (Phase 2: dev cheats grant writs). */
+  /**
+   * Dev: a pending writ whose offers are all of `variant` (Phase 2: dev cheats grant writs).
+   * On a fresh save this only marks Stage 1-1 cleared (no dev jump, so Brass Scrip survives).
+   */
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
       setRecentDefeat(null);
-      let clearedOverride: string[] | undefined;
-      if (loadout.clearedStageIds.length === 0) {
-        loadout.applyDevDarkJump(1, 'act1-1');
-        clearedOverride = ['act1-1'];
-      }
-      if (loadout.devGrantWarrantWrit(variant, clearedOverride)) setWarrantBoardOpen(true);
+      const cleared = loadout.devEnsureWarrantBoardUsable();
+      if (loadout.devGrantWarrantWrit(variant, cleared)) setWarrantBoardOpen(true);
     },
     [loadout]
   );
 
   const handleDevGrantWrit = useCallback(() => {
-    if (loadout.clearedStageIds.length === 0) {
-      loadout.applyDevDarkJump(1, 'act1-1');
-    }
+    loadout.devEnsureWarrantBoardUsable();
     loadout.devGrantWarrantWrit();
   }, [loadout]);
 
@@ -701,11 +710,12 @@ export default function App() {
   /** Underwriters Appraisal: same scaling a launch would use (current build vs frontier). */
   const appraiseWarrantOffer = useCallback(
     (offer: BountyContract) => {
-      const frontierLv = loadout.warrantFrontierLevel;
+      const frontier = getContractScalingFrontier(offer.stageId, highestUnlockedDarkDepth);
+      const frontierLv = frontier.frontierLevel;
       const buildEval = getBuildTierForFrontier(frontierLv);
       const defEval = evaluateDefenseMetrics(loadout.defenseProfile, frontierLv);
-      const scaling = computeBountyScaling(
-        highestUnlockedDarkDepth,
+      const scaling = computeBountyScalingForFrontier(
+        frontier,
         buildEval.tier,
         buildEval.powerRatio,
         defEval.overallTier,
@@ -720,6 +730,12 @@ export default function App() {
     (stageId: string) => {
       setWarrantBoardOpen(false);
       const stageCfg = getStageById(stageId);
+      // Maw contracts are served from the Final Maw console (they sit on a fixed depth).
+      if (stageCfg.isFinalMaw) {
+        setMawModalInitialTab('console');
+        setMawModalOpen(true);
+        return;
+      }
       if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
         loadout.selectAct(stageCfg.actNumber);
       }
@@ -1346,6 +1362,12 @@ export default function App() {
           onMarkUnlocksSeen={loadout.markMawUnlocksSeen}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
           onLaunchDescent={handleLaunchMawWithBriefing}
+          activeBounties={loadout.activeBounties}
+          maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
+          onServeContract={(stageId) => {
+            setMawModalOpen(false);
+            handleLaunchStageWithBriefing(getStageById(stageId));
+          }}
           onOpenHangar={() => {
             setMawModalOpen(false);
             run.openHangarFromMap();
@@ -1390,6 +1412,7 @@ export default function App() {
           forgeNotes={loadout.forgeProgress.notesRecovered}
           preferredClient={loadout.preferredClient}
           onForgeSwap={loadout.performForgeSwap}
+          shardYieldMult={loadout.compiledMawBonuses.shardYieldMult}
         />
       )}
 

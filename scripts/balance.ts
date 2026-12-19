@@ -15,6 +15,7 @@ import {
   BOUNTY_MAX_ILVL_CAP,
   BOUNTY_MUTATORS,
   computeBountyScaling,
+  computeBountyScalingForFrontier,
   getBountyClearOrbChance,
   getBountyCombatOrbDropChance,
   sanitizeBountyContracts,
@@ -60,6 +61,13 @@ import {
   validateOrbOnWeapon,
 } from '../src/game/craftOrbs';
 import { estimateLegacyToolsPerClear, estimateV2ToolsPerClear } from '../src/game/bountyRewards';
+import {
+  ENDGAME_CURRENCY_BAND,
+  ENDGAME_ECONOMY_ASSUMPTIONS,
+  estimateLightSealBand,
+  estimateMawShardBand,
+} from '../src/game/bountyEndgameEconomy';
+import { LIGHT_CONTRACT_SEAL_MULT, MAW_CONTRACT_SHARD_MULT } from '../src/game/bountyPillars';
 import { ALL_FACTION_IDS, FACTIONS } from '../src/game/factions';
 import type { BountyVariant } from '../src/game/types';
 import {
@@ -4151,6 +4159,61 @@ function runInvariantAssertions(
       name: 'Warrant Board v2 Payout Volume (Tools per Bounty Clear, analytic encounter model)',
       passed: v2r1 >= 1.65 && v2r1 <= 1.95 && v2r1 > legacy,
       detail: `Legacy=${legacy.toFixed(2)} · v2 R1–3=${v2r1.toFixed(2)} (target ~1.8) · v2 R4+ (2 advertised)=${v2r4.toFixed(2)}`,
+    });
+  }
+
+  // Phase 4: Bounties across the endgame (BOUNTY_FORGE_WORKSHOP.md §8).
+  {
+    const mix: Partial<Record<BountyVariant, number>> = {};
+    for (const id of ALL_FACTION_IDS) {
+      for (const [v, w] of Object.entries(FACTIONS[id].variantWeights) as Array<[BountyVariant, number]>) {
+        mix[v] = (mix[v] ?? 0) + w / (100 * ALL_FACTION_IDS.length);
+      }
+    }
+    const perPillar = (['dark', 'maw', 'light'] as const).map((pillar) => {
+      let v = 0;
+      for (const [variant, share] of Object.entries(mix) as Array<[BountyVariant, number]>) {
+        v += share * estimateV2ToolsPerClear(variant, 1, undefined, pillar);
+      }
+      return { pillar, v };
+    });
+    results.push({
+      name: 'Endgame Bounties: Tools per Clear by Pillar (encounter model re-checked per pillar)',
+      passed: perPillar.every((p) => p.v >= 1.55 && p.v <= 2.0),
+      detail: perPillar.map((p) => `${p.pillar}=${p.v.toFixed(2)}`).join(' · '),
+    });
+
+    const maw = estimateMawShardBand();
+    const light = estimateLightSealBand();
+    const a = ENDGAME_ECONOMY_ASSUMPTIONS;
+    const inBand = (u: number) => u >= ENDGAME_CURRENCY_BAND.min && u <= ENDGAME_CURRENCY_BAND.max;
+    console.log(
+      `[endgame-band] assumptions: A-tier clear rate ${a.contractClearRate * 100}% · Maw M-${a.maw.startDepth}→M-${a.maw.endDepth}, taunt ${a.maw.tauntTier}, Shard Yield ×${a.maw.shardYieldMult}, run ${maw.runSec}s, contract ${a.maw.contractSec}s · Light Crown ${a.light.crown} L-1..L-9 rotation, run ${light.runSec}s, contract ${a.light.contractSec}s`
+    );
+    results.push({
+      name: 'Endgame Bounties: Abyssal Shards/hour with vs without Bounties (A-tier, band 15–25%)',
+      passed: inBand(maw.uplift),
+      detail: `without=${Math.round(maw.hourlyWithout)}/h · with=${Math.round(maw.hourlyWith)}/h · +${(maw.uplift * 100).toFixed(1)}% · writs/run=${maw.writsPerRun.toFixed(2)} · +${Math.round(maw.extrasPerContract)} Shards/contract (×${MAW_CONTRACT_SHARD_MULT} jackpot; spec 1.5× → ${(estimateMawShardBand(1.5).uplift * 100).toFixed(1)}%)`,
+    });
+    results.push({
+      name: 'Endgame Bounties: Solar Seals/hour with vs without Bounties (A-tier, band 15–25%)',
+      passed: inBand(light.uplift),
+      detail: `without=${Math.round(light.hourlyWithout)}/h · with=${Math.round(light.hourlyWith)}/h · +${(light.uplift * 100).toFixed(1)}% · writs/run=${light.writsPerRun.toFixed(3)} · +${Math.round(light.extrasPerContract)} Seals/contract (×${LIGHT_CONTRACT_SEAL_MULT} stage Seals; spec 1× → ${(estimateLightSealBand(1).uplift * 100).toFixed(1)}%)`,
+    });
+
+    // Scaling ceilings per pillar.
+    const overclock = { ...compileMawUpgrades({ ...createInitialMawProgress(), upgrades: { bounty_escalation: 10 } }) };
+    const light140 = computeBountyScalingForFrontier({ frontierLevel: 140, pillar: 'light' }, 'S+', 4.4, 'S+', overclock);
+    const maw105 = computeBountyScalingForFrontier({ frontierLevel: 105, pillar: 'maw' }, 'A', 1.5, 'B');
+    results.push({
+      name: 'Endgame Bounties: Pillar Scaling Ceilings (loot ≤140, enemies ≤148, tier deltas kept)',
+      passed:
+        light140.lootMaxIlvl <= 140 &&
+        light140.finaleChaseMax <= 140 &&
+        light140.enemyLevel <= 148 &&
+        maw105.enemyLevel === 107 &&
+        maw105.lootMaxIlvl === 110,
+      detail: `Light140 S+ overclock: loot ${light140.lootMinIlvl}–${light140.lootMaxIlvl} (chase ${light140.finaleChaseMax}), enemy ${light140.enemyLevel}/${light140.enemyAttackLevel} · Maw M-15 A-tier: enemy ${maw105.enemyLevel}, loot ≤${maw105.lootMaxIlvl}`,
     });
   }
 

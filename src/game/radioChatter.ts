@@ -2,7 +2,7 @@ import { isBossKind, type BossKind } from './enemies/enemyMeta';
 import type { EnemyKind } from './engineState';
 import type { CrestId, FactionId } from './factions';
 import { FACTIONS, getFactionFlightLogStamp } from './factions';
-import type { Rarity } from './types';
+import type { BountyPillar, Rarity } from './types';
 
 export type RadioSpeakerId =
   | 'barnaby'
@@ -1745,6 +1745,36 @@ export const ROOK_LINES: Record<RookTier, Record<RookEvent, readonly string[]>> 
   },
 };
 
+/**
+ * Rook's endgame arrivals (§8.5, Phase 4): tier C and post-arc each get 2 lines per pillar,
+ * used when he turns up on a Final Maw or Eternal Light contract. Same rules as `ROOK_LINES`.
+ */
+export const ROOK_PILLAR_ARRIVAL_LINES: Record<
+  'C' | 'post_arc',
+  Record<Exclude<BountyPillar, 'dark'>, readonly string[]>
+> = {
+  C: {
+    maw: [
+      'Down in the trench, Barnaby? Loser buys the deep-water fuel.',
+      'Even the Maw deals cards. Same bet as always.',
+    ],
+    light: [
+      'Gold windows and good odds. Usual bet, Barnaby?',
+      'Racing you up the Spire. Loser polishes the glass.',
+    ],
+  },
+  post_arc: {
+    maw: [
+      'Friendly game in the deep, Barnaby. Mind the jaws.',
+      'Just here for the sport. The trench is lovely tonight.',
+    ],
+    light: [
+      'Friendly race to the bell tower, Barnaby.',
+      'Sporting crowd up here. Mind the glare.',
+    ],
+  },
+};
+
 /** First-ever sighting: Rook introduces himself, Barnaby reads the threat. */
 export const ROOK_FIRST_SIGHTING_LINES: readonly RadioLine[] = [
   {
@@ -1798,6 +1828,8 @@ export function getBountyRivalChatter(
      * Overrides the Phase 1 `seenChatterIds` markers when given.
      */
     priorEncounters?: number;
+    /** Contract pillar: tier C / post-arc arrivals use `ROOK_PILLAR_ARRIVAL_LINES` in the endgame. */
+    pillar?: BountyPillar;
   } = {}
 ): { transmission: RadioTransmission; markSeenIds?: string[] } {
   const rng = options.rng ?? Math.random;
@@ -1825,11 +1857,15 @@ export function getBountyRivalChatter(
       };
     }
     const tier = getRookTier(encounter, options.arcComplete);
+    const pillarPool =
+      options.pillar && options.pillar !== 'dark' && (tier === 'C' || tier === 'post_arc')
+        ? ROOK_PILLAR_ARRIVAL_LINES[tier][options.pillar]
+        : null;
     return {
       transmission: {
         id: `bounty_rival_arrival_${Date.now()}`,
         priority: 'event',
-        lines: [rookLine(pick(ROOK_LINES[tier].arrival), 'smug')],
+        lines: [rookLine(pick(pillarPool ?? ROOK_LINES[tier].arrival), 'smug')],
       },
       markSeenIds: markSeenIds.length > 0 ? markSeenIds : undefined,
     };

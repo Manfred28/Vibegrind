@@ -1,8 +1,10 @@
 import { getStageById } from './campaign';
+import { parseEternalLightStageId } from './eternalLight';
 import {
   BountyBossKind,
   BountyContract,
   BountyMutatorId,
+  BountyPillar,
   BountyRunScaling,
   BountyVariant,
   CompiledMawBonuses,
@@ -23,6 +25,36 @@ export const BOUNTY_MAX_ILVL_CAP = 96;
 export const BOUNTY_MAX_ENEMY_LEVEL = 115;
 export const BOUNTY_ESCALATED_MAX_ILVL_CAP = 140;
 export const BOUNTY_ESCALATED_MAX_ENEMY_LEVEL = 145;
+/**
+ * Endgame pillar ceilings (Phase 4, §8.3): Final Maw and Eternal Light contracts scale off the
+ * contract stage's own area level (91–140). Loot is hard-capped at 140 everywhere; enemies at
+ * the Light's 140 + 8.
+ */
+export const BOUNTY_LOOT_HARD_CAP = 140;
+export const BOUNTY_ENDGAME_MAX_ENEMY_LEVEL = 148;
+
+/** Pillar of a contract stage id: `maw-N` → maw, `light-*` → light, everything else → dark. */
+export function getBountyPillarForStageId(stageId: string): BountyPillar {
+  if (/^maw-\d+$/.test(stageId)) return 'maw';
+  if (parseEternalLightStageId(stageId)) return 'light';
+  return 'dark';
+}
+
+/**
+ * Stages that may carry a contract at all (§8.2): any Act/Endless Dark stage, Charybdis depths
+ * (`maw-5`, `maw-10`, ...) and Eternal Light stages 1–9. Solarius' Crown of Dawn (L-10) and
+ * Maw harvest depths never do. Used by the sanitizer to drop stale offers/contracts.
+ */
+export function isBountyEligibleStageId(stageId: string): boolean {
+  const maw = /^maw-(\d+)$/.exec(stageId);
+  if (maw) {
+    const depth = parseInt(maw[1], 10);
+    return depth >= 5 && depth % 5 === 0;
+  }
+  const light = parseEternalLightStageId(stageId);
+  if (light) return light.stageNum >= 1 && light.stageNum <= 9;
+  return /^dark-\d+$/.test(stageId) || /^act\d+-[1-4]$/.test(stageId);
+}
 
 export interface BountyMutatorSpec {
   id: BountyMutatorId;
@@ -411,8 +443,22 @@ export function getEndlessDarkCombatOrbDropChance(source: DropSource): number {
  * Resolves the canonical Act/Void primary boss for any stage (including sub-stages)
  * so Double Boss Bounties always pair two true bosses.
  */
+const ACT_BOSS_CYCLE: readonly BountyBossKind[] = [
+  'boss_zeppelin',
+  'boss_arachne',
+  'boss_ignis',
+  'boss_purrdition',
+];
+
 export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
   const stage = getStageById(stageId);
+  // Final Maw contracts sit on Charybdis depths, so the trench's own leviathan is the Mark (§8.2).
+  if (stage.isFinalMaw) return 'boss_maw_leviathan';
+  // Eternal Light finales are Celestial minibosses or Solarius, neither in the Bounty pool
+  // (Solarius is never a Bounty target), so the Spire borrows the act-boss cycle.
+  if (stage.isEternalLight) {
+    return ACT_BOSS_CYCLE[Math.max(0, (stage.lightStageIndex ?? 1) - 1) % ACT_BOSS_CYCLE.length];
+  }
   if (
     stage.finaleEnemyKind === 'boss_zeppelin' ||
     stage.finaleEnemyKind === 'boss_arachne' ||
@@ -424,13 +470,7 @@ export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
     return stage.finaleEnemyKind;
   }
   if (stage.isEndlessDark) {
-    const actBossCycle: BountyBossKind[] = [
-      'boss_zeppelin',
-      'boss_arachne',
-      'boss_ignis',
-      'boss_purrdition',
-    ];
-    return actBossCycle[Math.max(0, stage.stageIndex - 1) % actBossCycle.length];
+    return ACT_BOSS_CYCLE[Math.max(0, stage.stageIndex - 1) % ACT_BOSS_CYCLE.length];
   }
   if (stage.actNumber === 1) return 'boss_zeppelin';
   if (stage.actNumber === 2) return 'boss_arachne';
@@ -438,6 +478,16 @@ export function getPrimaryBossKindForStage(stageId: string): BountyBossKind {
   return 'boss_purrdition';
 }
 
+/**
+ * Stalker Hunt's roaming ace. Charybdis is a top-anchored trench leviathan that cannot
+ * retreat and re-enter, so Maw contracts send Nyx's Eclipse flagship to stalk instead.
+ */
+export function getBountyStalkerKindForStage(stageId: string): BountyBossKind {
+  const primary = getPrimaryBossKindForStage(stageId);
+  return primary === 'boss_maw_leviathan' ? 'boss_nyx_void' : primary;
+}
+
+/** Companion / Tri-Ace pool: T2 act bosses + Nyx. Charybdis is never doubled. */
 const DOUBLE_BOSS_POOL: BountyBossKind[] = [
   'boss_zeppelin',
   'boss_arachne',
@@ -495,6 +545,24 @@ export function rollFactionVariant(factionId: FactionId, rng: () => number = Mat
     if (r < 0) return variant;
   }
   return entries[entries.length - 1]?.[0] ?? 'standard';
+}
+
+/**
+ * Per-pillar mutator exclusions (Phase 4, §8.2), from `npm run boss-audit` (Charybdis arena
+ * checks) and `npm run trigger-audit`. Dark keeps every mutator.
+ */
+const PILLAR_EXCLUDED_MUTATORS: Record<BountyPillar, readonly BountyMutatorId[]> = {
+  dark: [],
+  maw: [],
+  light: [],
+};
+
+export function getPillarExcludedMutators(pillar: BountyPillar): readonly BountyMutatorId[] {
+  return PILLAR_EXCLUDED_MUTATORS[pillar];
+}
+
+export function isIncompatiblePillarMutator(pillar: BountyPillar, mutatorId: BountyMutatorId): boolean {
+  return PILLAR_EXCLUDED_MUTATORS[pillar].includes(mutatorId);
 }
 
 /** Mutators each variant may roll (Boss Rush & Convoy skip wave-structure Sky Events). */
@@ -557,7 +625,10 @@ export function createBountyContract(
   const variant: BountyVariant =
     options?.forcedVariant ??
     (options?.factionId ? rollFactionVariant(options.factionId, rng) : rollRandomBountyVariant(rng));
-  const eligibleMutators = getEligibleMutatorsForVariant(variant);
+  const stagePillar = getBountyPillarForStageId(stageId);
+  const eligibleMutators = getEligibleMutatorsForVariant(variant).filter(
+    (m) => !isIncompatiblePillarMutator(stagePillar, m)
+  );
   const mutatorId: BountyMutatorId =
     options?.forcedMutatorId ??
     eligibleMutators[Math.floor(rng() * eligibleMutators.length)];
@@ -633,7 +704,52 @@ export function computeBountyScaling(
   mawBonuses?: CompiledMawBonuses
 ): BountyRunScaling {
   const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
-  const frontierLevel = ENDLESS_DARK_LEVEL_FLOOR - 1 + depth; // 41..90
+  return computeBountyScalingForFrontier(
+    { frontierLevel: ENDLESS_DARK_LEVEL_FLOOR - 1 + depth, pillar: 'dark' },
+    buildTier,
+    buildPowerRatio,
+    defenseTier,
+    mawBonuses
+  );
+}
+
+/**
+ * Frontier a contract scales from (§8.3): Final Maw and Eternal Light contracts use the
+ * contract stage's own area level (91–140); Act and Endless Dark contracts keep the player's
+ * deepest unlocked Endless Dark frontier (41–90), exactly as before Phase 4.
+ */
+export function getContractScalingFrontier(
+  stageId: string,
+  highestUnlockedDarkDepth: number
+): { frontierLevel: number; pillar: BountyPillar } {
+  const pillar = getBountyPillarForStageId(stageId);
+  if (pillar === 'dark') {
+    const depth = Math.max(1, Math.min(50, Math.floor(highestUnlockedDarkDepth)));
+    return { frontierLevel: ENDLESS_DARK_LEVEL_FLOOR - 1 + depth, pillar };
+  }
+  const areaLevel = getStageById(stageId).areaLevel;
+  return { frontierLevel: Math.max(ENDLESS_DARK_LEVEL_FLOOR, Math.min(BOUNTY_LOOT_HARD_CAP, areaLevel)), pillar };
+}
+
+/**
+ * Pillar-aware core of `computeBountyScaling`. The per-tier offense/defense deltas and loot
+ * chase offsets are identical for every pillar; only the ceilings differ:
+ *  - dark: iLvl 96 / enemy 115 (Abyssal Warrant Overclock lifts both, up to 140 / 145);
+ *  - maw & light: iLvl `min(140, frontier + chase)`, enemy `frontier + delta` up to 148.
+ * The Overclock keeps its iLvl/rarity/enemy bonus in the endgame but never passes 140 loot.
+ */
+export function computeBountyScalingForFrontier(
+  frontier: { frontierLevel: number; pillar: BountyPillar },
+  buildTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
+  buildPowerRatio?: number,
+  defenseTier?: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D',
+  mawBonuses?: CompiledMawBonuses
+): BountyRunScaling {
+  const pillar = frontier.pillar;
+  const endgame = pillar !== 'dark';
+  const frontierLevel = endgame
+    ? Math.max(ENDLESS_DARK_LEVEL_FLOOR, Math.min(BOUNTY_LOOT_HARD_CAP, Math.floor(frontier.frontierLevel)))
+    : Math.max(ENDLESS_DARK_LEVEL_FLOOR, Math.min(90, Math.floor(frontier.frontierLevel)));
   const lowTierEnemyFloor = 34;
 
   // Single Maw Refit upgrade: Abyssal Warrant Overclock boosts Bounty item iLvl & item rarity (NOT orbs)
@@ -642,16 +758,21 @@ export function computeBountyScaling(
   const rarityLuckAdd = escalationRank > 0 ? (mawBonuses?.bountyRarityLuckAdd ?? 0) : 0;
   const escalatedEnemyBonus = escalationRank > 0 ? (mawBonuses?.bountyEnemyLevelBonus ?? 0) : 0;
   const escalatedAtkBonus = escalationRank > 0 ? Math.round(escalatedEnemyBonus * 0.5) : 0;
-  const maxIlvlCap =
-    escalationRank > 0
+  const maxIlvlCap = endgame
+    ? BOUNTY_LOOT_HARD_CAP
+    : escalationRank > 0
       ? Math.min(BOUNTY_ESCALATED_MAX_ILVL_CAP, Math.max(BOUNTY_MAX_ILVL_CAP, 90 + ilvlBonus))
       : BOUNTY_MAX_ILVL_CAP;
-  const maxEnemyCap =
-    escalationRank > 0
+  const maxEnemyCap = endgame
+    ? BOUNTY_ENDGAME_MAX_ENEMY_LEVEL
+    : escalationRank > 0
       ? Math.min(BOUNTY_ESCALATED_MAX_ENEMY_LEVEL, BOUNTY_MAX_ENEMY_LEVEL + escalatedEnemyBonus)
       : BOUNTY_MAX_ENEMY_LEVEL;
-  const maxAtkCap =
-    escalationRank > 0 ? Math.min(135, BOUNTY_MAX_ENEMY_LEVEL + escalatedAtkBonus) : BOUNTY_MAX_ENEMY_LEVEL;
+  const maxAtkCap = endgame
+    ? BOUNTY_ENDGAME_MAX_ENEMY_LEVEL
+    : escalationRank > 0
+      ? Math.min(135, BOUNTY_MAX_ENEMY_LEVEL + escalatedAtkBonus)
+      : BOUNTY_MAX_ENEMY_LEVEL;
 
   const effectiveDefTier: 'S+' | 'S' | 'A' | 'B' | 'C' | 'D' =
     defenseTier ?? (buildTier === 'D' || buildTier === 'C' ? buildTier : 'B');
@@ -686,6 +807,7 @@ export function computeBountyScaling(
       enemyAttackLevel,
       buildTier,
       defenseTier: effectiveDefTier,
+      pillar,
       lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
       lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
       finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
@@ -705,6 +827,7 @@ export function computeBountyScaling(
       enemyAttackLevel,
       buildTier,
       defenseTier: effectiveDefTier,
+      pillar,
       lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
       lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + 4 + ilvlBonus),
       finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 2 + ilvlBonus),
@@ -746,6 +869,7 @@ export function computeBountyScaling(
     enemyAttackLevel,
     buildTier,
     defenseTier: effectiveDefTier,
+    pillar,
     lootMinIlvl: Math.min(maxIlvlCap, Math.max(ENDLESS_DARK_LEVEL_FLOOR, frontierLevel + ilvlBonus)),
     lootMaxIlvl: Math.min(maxIlvlCap, frontierLevel + extraTop + ilvlBonus),
     finaleChaseMin: Math.min(maxIlvlCap, frontierLevel + 3 + ilvlBonus),
@@ -804,6 +928,7 @@ export function sanitizeBountyContracts(
     'boss_purrdition',
     'boss_nyx_void',
     'boss_vault_king',
+    'boss_maw_leviathan',
   ]);
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -836,6 +961,9 @@ export function sanitizeBountyContracts(
       winback?: unknown;
     };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
+    // Phase 4: drop contracts on stages that can never carry one (e.g. a pre-Phase-4 offer on
+    // Solarius' Crown of Dawn, which the old roller could pick from cleared Spire stage ids).
+    if (!isBountyEligibleStageId(c.stageId)) continue;
     // Drop legacy removed baron_ambush contracts cleanly from older saves
     if (c.variant === 'baron_ambush') continue;
     const variant: BountyVariant =
@@ -847,7 +975,9 @@ export function sanitizeBountyContracts(
         ? (c.mutatorId as BountyMutatorId)
         : 'flak_barrage';
     const companionBossKind =
-      typeof c.companionBossKind === 'string' && validBossKinds.has(c.companionBossKind)
+      typeof c.companionBossKind === 'string' &&
+      validBossKinds.has(c.companionBossKind) &&
+      c.companionBossKind !== 'boss_maw_leviathan'
         ? (c.companionBossKind as BountyBossKind)
         : undefined;
     const bossRushKinds =

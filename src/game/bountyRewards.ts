@@ -14,6 +14,7 @@ import { rollPowerCubeDrop } from './defenseCatalog';
 import type { CollectedLootPayload } from './engineState';
 import type {
   BountyContract,
+  BountyPillar,
   BountyRunScaling,
   BountyVariant,
   CompiledMawBonuses,
@@ -270,16 +271,24 @@ export const BOUNTY_ENCOUNTER_MODEL: Record<
   black_market_heist: { boss: 1, elites: 4, extraDrops: 0 },
 };
 
+/**
+ * Phase 4: elite volume per pillar relative to the Endless Dark model. Maw contracts sit on
+ * Charybdis depths (1 pre-finale wave instead of ~3–4); Spire stages run 4 pre-finale waves.
+ * Bosses, Convoy pods and Tri-Ace rounds are unchanged (they come from the contract type).
+ */
+export const BOUNTY_PILLAR_ELITE_MULT: Record<BountyPillar, number> = { dark: 1, maw: 0.35, light: 1.25 };
+
 /** Expected combat tool drops into the strongbox per clear (v2 contracts use the scaled odds). */
 export function estimateCombatToolsPerClear(
   variant: BountyVariant,
   mawBonuses?: CompiledMawBonuses,
-  v2Contract = false
+  v2Contract = false,
+  pillar: BountyPillar = 'dark'
 ): number {
   const m = BOUNTY_ENCOUNTER_MODEL[variant];
   return (
     m.boss * getBountyCombatOrbDropChance('boss', variant, mawBonuses, v2Contract) +
-    m.elites * getBountyCombatOrbDropChance('elite', variant, mawBonuses, v2Contract) +
+    m.elites * BOUNTY_PILLAR_ELITE_MULT[pillar] * getBountyCombatOrbDropChance('elite', variant, mawBonuses, v2Contract) +
     m.extraDrops * getConvoyPodToolChance(v2Contract)
   );
 }
@@ -337,11 +346,12 @@ export function estimateLegacyToolsPerClear(
 export function estimateV2ToolsPerClear(
   variant: BountyVariant,
   advertisedCount: number,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  pillar: BountyPillar = 'dark'
 ): number {
   return (
     advertisedCount +
     getBountyBonusToolChance(variant, mawBonuses) +
-    estimateCombatToolsPerClear(variant, mawBonuses, true)
+    estimateCombatToolsPerClear(variant, mawBonuses, true, pillar)
   );
 }

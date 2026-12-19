@@ -75,7 +75,7 @@ export function WarrantDossierModal({ dossier, onStamp, onClose }: WarrantDossie
             type="button"
             onClick={onClose}
             aria-label="Close warrant dossier"
-            className="absolute top-3 right-3 z-10 w-9 h-9 rounded-lg bg-[#0B0E17]/80 hover:bg-[#161C2C] border border-[#9E7739]/55 text-[#E5D7BE] hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5C563]"
+            className="absolute top-3 right-3 z-20 w-9 h-9 rounded-lg bg-[#0B0E17]/80 hover:bg-[#161C2C] border border-[#9E7739]/55 text-[#E5D7BE] hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5C563]"
           >
             <X className="w-4 h-4" />
           </button>

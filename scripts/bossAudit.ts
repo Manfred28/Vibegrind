@@ -7,8 +7,13 @@ import {
   PLAYER_BODY_CONTACT_RADIUS,
   WORLD_H,
   WORLD_W,
+  computeArenaBounds,
   createInitialWorldState,
 } from '../src/game/engineState';
+import type { BountyMutatorId } from '../src/game/types';
+import { getPillarExcludedMutators } from '../src/game/bounties';
+
+const MAW_EXCLUDED_ARENAS = new Set<BountyMutatorId>(getPillarExcludedMutators('maw'));
 import {
   updateBossBeams,
   updateEnemyBullets,
@@ -217,11 +222,13 @@ function runBossScenario(
   playerPos: { x: number; y: number },
   durationSec: number,
   seed: number,
-  evolutionTier?: 1 | 2 | 3 | 4 | 5
+  evolutionTier?: 1 | 2 | 3 | 4 | 5,
+  setupWorld?: (world: EngineWorldState) => void
 ): SimulationStats {
   const restore = installSeededRandom(seed);
   try {
     const world = createInitialWorldState();
+    setupWorld?.(world);
     const level = getBossAreaLevel(handler.kind);
     const boss = spawnBossIntoWorld(world, handler, level);
     if (evolutionTier) {
@@ -1054,6 +1061,66 @@ function testSolariusPrismAndHaloMechanics(
 
 // ==================== MAIN AUDIT RUNNER ====================
 
+/**
+ * Phase 4 (BOUNTY_FORGE_WORKSHOP.md §8.2): Final Maw contracts put Charybdis inside Bounty
+ * arena mutators. For each geometry mutator the boss must stay inside the playable arena,
+ * still threaten every stationary spot, and not exceed 1.6× the open-arena hit density.
+ * Pairs that fail are excluded per pillar in `isIncompatiblePillarMutator` (bounties.ts).
+ */
+function testCharybdisBountyArenas(handler: EnemyArchetypeHandler): BossAuditCheck[] {
+  const arenas: Array<BountyMutatorId | 'open'> = ['open', 'canyon_corridor', 'low_ceiling', 'high_altitude'];
+  const results: Array<{ arena: string; avgHits: number; dead: string[]; xIn: boolean }> = [];
+  for (const arena of arenas) {
+    const setup = (world: EngineWorldState) => {
+      if (arena !== 'open') {
+        (world as unknown as { activeBounty: unknown }).activeBounty = {
+          contract: { mutatorId: arena, variant: 'standard' },
+          secondaryMutatorId: null,
+        };
+      }
+      world.arenaBounds = computeArenaBounds(world);
+    };
+    const probe = createInitialWorldState();
+    setup(probe);
+    const ab = probe.arenaBounds;
+    const cx = (ab.minX + ab.maxX) * 0.5;
+    const spots = [
+      { name: 'center', x: cx, y: ab.maxY - 170 },
+      { name: 'bottom', x: cx, y: ab.maxY - 70 },
+      { name: 'left', x: ab.minX + 110, y: ab.maxY - 150 },
+      { name: 'right', x: ab.maxX - 110, y: ab.maxY - 150 },
+    ];
+    let hits = 0;
+    let runs = 0;
+    const dead: string[] = [];
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    for (const phase of [1, 2, 3] as const) {
+      for (const spot of spots) {
+        const res = runBossScenario(handler, phase, spot, 14.0, 900 + phase * 7, undefined, setup);
+        hits += res.totalHits;
+        runs += 1;
+        if (res.totalHits === 0) dead.push(`P${phase}@${spot.name}`);
+        minX = Math.min(minX, res.minBossX);
+        maxX = Math.max(maxX, res.maxBossX);
+      }
+    }
+    results.push({ arena, avgHits: hits / runs, dead, xIn: minX >= ab.minX - 40 && maxX <= ab.maxX + 40 });
+  }
+  const open = results[0];
+  return results.slice(1).map((r) => {
+    const ratio = open.avgHits > 0 ? r.avgHits / open.avgHits : 1;
+    const passed = r.dead.length === 0 && r.xIn && ratio <= 1.6;
+    return {
+      id: `bounty_arena_${r.arena}`,
+      bossKind: handler.kind,
+      passed,
+      summary: `Maw Contract Arena: Charybdis inside ${r.arena} (in-bounds, no safe spots, ≤1.6× open density)`,
+      detail: `avgHits=${r.avgHits.toFixed(1)}/14s vs open ${open.avgHits.toFixed(1)} (×${ratio.toFixed(2)}), inBounds=${r.xIn}, dead=[${r.dead.join(', ')}]`,
+    };
+  });
+}
+
 function main(): void {
   const bosses = Object.values(ENEMY_ARCHETYPES).filter((h) => h.isBoss);
   if (bosses.length === 0) {
@@ -1279,6 +1346,18 @@ function main(): void {
     }
     if (boss.kind === 'boss_maw_leviathan') {
       checks.push(testCharybdisLanternAndJawMechanics(boss));
+      const arenaChecks = testCharybdisBountyArenas(boss);
+      // Informational: failing pairs are excluded from Maw contracts instead of failing the audit.
+      for (const c of arenaChecks) {
+        console.log(`  [${c.passed ? 'OK  ' : 'EXCL'}] (${c.bossKind}) ${c.summary} — ${c.detail}`);
+      }
+      checks.push({
+        id: 'bounty_arena_exclusions',
+        bossKind: boss.kind,
+        passed: arenaChecks.every((c) => c.passed || MAW_EXCLUDED_ARENAS.has(c.id.replace('bounty_arena_', '') as BountyMutatorId)),
+        summary: 'Maw Contract Arenas: every failing Charybdis arena pair is excluded for Maw contracts',
+        detail: arenaChecks.map((c) => `${c.id.replace('bounty_arena_', '')}=${c.passed ? 'ok' : 'excluded'}`).join(', '),
+      });
     }
     if (boss.kind === 'boss_solarius_light') {
       checks.push(testSolariusPrismAndHaloMechanics(boss));

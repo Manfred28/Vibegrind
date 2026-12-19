@@ -160,7 +160,15 @@ export type BountyBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  /** Leviathan-Cat Charybdis: primary boss of Final Maw contracts (Phase 4). Never a companion. */
+  | 'boss_maw_leviathan';
+
+/**
+ * Endgame pillar a contract (or warrant source) belongs to (BOUNTY_FORGE_WORKSHOP.md §8).
+ * `dark` covers Acts 1–4 and the Endless Dark (both scale off the Endless Dark frontier).
+ */
+export type BountyPillar = 'dark' | 'maw' | 'light';
 
 export interface BountyContract {
   id: string;
@@ -272,6 +280,11 @@ export interface ForgeProgressState {
   notesRecovered: ForgeNoteId[];
   /** Calibrator candidates awaiting a choice (Forge v2, Phase 3). Optional; sanitizer drops invalid. */
   pendingCalibration?: PendingCalibration;
+  /**
+   * Highest gear iLvl a cleared endgame (Maw/Spire) contract strongbox has paid (Phase 4).
+   * Feeds the crafting cap (`craftCap.ts` `extraLootIlvlReached`). Optional; no save bump.
+   */
+  bountyStrongboxIlvlReached?: number;
 }
 
 /** Weapon Masterwork options (§6.5): one chosen base stat, never slots. */
@@ -290,6 +303,8 @@ export interface BountyRunScaling {
   finaleChaseMin: number;
   finaleChaseMax: number;
   wardenChanceBoost: number;
+  /** Pillar whose ceilings applied (Phase 4). Absent on scalings computed before Phase 4. */
+  pillar?: BountyPillar;
 }
 
 export interface BountyHudInfo {
@@ -351,6 +366,24 @@ export interface BountyOutcomeSummary {
   slighted?: { factionId: FactionId; line: string };
   /** Underwriters Indemnity (R5): strongbox items returned despite the failure. */
   indemnityItems?: RunDropSummary[];
+  /** Contract pillar (Phase 4) for the debrief badge. */
+  pillar?: BountyPillar;
+  /**
+   * Endgame strongbox extras (§8.4): Abyssal Shards on Maw contracts, Solar Seals on Light
+   * contracts. Paid on clear; on failure these are the amounts forfeited with the strongbox.
+   */
+  strongboxShards?: number;
+  strongboxSeals?: number;
+}
+
+/** End-of-run Sealed Writ stamp (§8.1): writs earned from stage/depth clears this sortie. */
+export interface WritStampSummary {
+  pillar: BountyPillar;
+  /** Writs rolled this sortie (Maw runs can roll several, one per cleared depth). */
+  rolled: number;
+  /** Writs that fit on the board (rest converted to Scrip). */
+  granted: number;
+  overflowScrip: number;
 }
 
 export type ModuleBonusStatKey =
@@ -1354,6 +1387,8 @@ export interface RunStats {
   bountyOutcome?: BountyOutcomeSummary;
   mawOutcome?: MawRunOutcome;
   lightOutcome?: EternalLightRunOutcome;
+  /** Sealed Writs earned from clears this sortie (Phase 4). */
+  writStamp?: WritStampSummary;
 }
 
 export interface CampaignSaveState {

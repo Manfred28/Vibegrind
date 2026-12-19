@@ -76,8 +76,14 @@ import type { CollectedLootPayload } from '../game/engine';
 import {
   createBountyContract,
   getBountyMaxAttempts,
+  getBountyPillarForStageId,
   getMaxActiveBounties,
 } from '../game/bounties';
+import {
+  buildBountyStagePools,
+  getStagePillar,
+  rollStageWarrant as rollStageWarrantPure,
+} from '../game/bountyPillars';
 import {
   clampEternalLightCrown,
   createDefaultEternalLightProgress,
@@ -121,6 +127,7 @@ import {
 } from '../game/craftOrbs';
 import {
   BountyContract,
+  BountyPillar,
   BountyVariant,
   CampaignSaveState,
   CraftOrbId,
@@ -664,16 +671,22 @@ export function useSortieLoadout() {
   const recordStageClear = useCallback(
     (stage: StageConfig, stats: RunStats) => {
       setHasSavedCampaign(true);
-      const nextCleared = clearedStageIds.includes(stage.id)
+      // Phase 4: a Maw/Spire contract clear is a Bounty sortie, not pillar progress (no Crown
+      // clears, no Seals beyond the strongbox, no `maw-N` ids in the cleared list).
+      const endgameBountyClear = Boolean(stats.bountyOutcome) && Boolean(stage.isFinalMaw || stage.isEternalLight);
+      const recordCleared = !endgameBountyClear;
+      const nextCleared = !recordCleared || clearedStageIds.includes(stage.id)
         ? clearedStageIds
         : [...clearedStageIds, stage.id];
-      setClearedStageIds((prev) =>
-        prev.includes(stage.id) ? prev : [...prev, stage.id]
-      );
+      if (recordCleared) {
+        setClearedStageIds((prev) =>
+          prev.includes(stage.id) ? prev : [...prev, stage.id]
+        );
+      }
       setTotalClears((prev) => prev + 1);
       setTotalKills((prev) => prev + stats.kills);
 
-      if (stage.isEternalLight && stage.lightStageIndex) {
+      if (stage.isEternalLight && stage.lightStageIndex && !endgameBountyClear) {
         const crown = clampEternalLightCrown(stage.lightCrown ?? 1);
         const sNum = stage.lightStageIndex;
         setEternalLightProgress((prev) => {
@@ -1894,19 +1907,64 @@ export function useSortieLoadout() {
    * Writs past the 5-writ cap convert to Scrip; the caller toasts `overflowScrip`.
    */
   const grantWarrantWrits = useCallback(
-    (count: number, source: 'warrant_drop' | 'bazaar_purchase' | 'dev'): { granted: number; overflowScrip: number } => {
+    (
+      count: number,
+      source: 'warrant_drop' | 'bazaar_purchase' | 'dev',
+      pillar: BountyPillar = 'dark'
+    ): { granted: number; overflowScrip: number } => {
       const res = grantSealedWrits(warrantBoardRef.current, count);
       commitWarrantBoard(res.board);
       const overflowScrip = res.overflow * getWritOverflowScrip(warrantFrontierLevel);
       if (overflowScrip > 0) setBrassScrip((prev) => prev + overflowScrip);
-      trackWarrantEvent('writ_granted', { source, granted: res.granted, overflow: res.overflow });
+      trackWarrantEvent('writ_granted', { source, pillar, granted: res.granted, overflow: res.overflow });
       return { granted: res.granted, overflowScrip };
     },
     [commitWarrantBoard, warrantFrontierLevel]
   );
 
+  /**
+   * Phase 4 (§8.1): end-of-run writ roll for one cleared Endless Dark stage, Maw depth or
+   * Spire stage, with the pity counter shared across pillars. Grants through
+   * `grantWarrantWrits` (5-cap, overflow → Scrip).
+   */
+  const rollStageWarrant = useCallback(
+    (stage: StageConfig): { eligible: boolean; granted: boolean; overflowScrip: number } => {
+      const roll = rollStageWarrantPure(stage, stagesSinceWarrantRef.current);
+      if (!roll.eligible) return { eligible: false, granted: false, overflowScrip: 0 };
+      stagesSinceWarrantRef.current = roll.nextStagesSinceWarrant;
+      setStagesSinceWarrant(roll.nextStagesSinceWarrant);
+      setHasSavedCampaign(true);
+      if (!roll.granted) return { eligible: true, granted: false, overflowScrip: 0 };
+      const res = grantWarrantWrits(1, 'warrant_drop', getStagePillar(stage));
+      return { eligible: true, granted: true, overflowScrip: res.overflowScrip };
+    },
+    [grantWarrantWrits]
+  );
+
+  /** Phase 4: an endgame contract strongbox may pay above the pillar's own loot iLvl. */
+  const recordBountyStrongboxIlvl = useCallback(
+    (itemLevel: number) => {
+      const lv = Math.max(0, Math.min(140, Math.floor(itemLevel)));
+      setForgeProgress((prev) =>
+        lv > (prev.bountyStrongboxIlvlReached ?? 0) ? { ...prev, bountyStrongboxIlvlReached: lv } : prev
+      );
+      setHasSavedCampaign(true);
+    },
+    [setForgeProgress]
+  );
+
+  /** Endgame contract pools (§8.2) for the writ roller. */
+  const pillarStageIds = useMemo(() => {
+    const pools = buildBountyStagePools({
+      clearedStageIds,
+      mawProgress,
+      lightProgress: eternalLightUnlocked ? eternalLightProgress : null,
+    });
+    return { maw: pools.maw, light: pools.light };
+  }, [clearedStageIds, eternalLightProgress, eternalLightUnlocked, mawProgress]);
+
   const unsealSealedWrit = useCallback((): { ok: boolean; message?: string } => {
-    const res = unsealWrit(warrantBoardRef.current, { clearedStageIds, activeBounties });
+    const res = unsealWrit(warrantBoardRef.current, { clearedStageIds, activeBounties, pillarStageIds });
     if (!res.ok) {
       return {
         ok: false,
@@ -1920,11 +1978,12 @@ export function useSortieLoadout() {
     soundEngine.playWarrantStamp();
     trackWarrantEvent('writ_unsealed', {
       factions: res.writ.offers.map((o) => o.factionId ?? 'post'),
+      pillars: res.writ.offers.map((o) => getBountyPillarForStageId(o.stageId)),
       contested: res.contested,
       offers: res.writ.offers.length,
     });
     return { ok: true };
-  }, [activeBounties, clearedStageIds, commitWarrantBoard]);
+  }, [activeBounties, clearedStageIds, commitWarrantBoard, pillarStageIds]);
 
   const acceptWarrantOffer = useCallback(
     (
@@ -1955,6 +2014,7 @@ export function useSortieLoadout() {
       soundEngine.playWarrantStamp();
       trackWarrantEvent('contract_accepted', {
         faction: res.contract.factionId ?? 'post',
+        pillar: getBountyPillarForStageId(res.contract.stageId),
         variant: res.contract.variant,
         mutator: res.contract.mutatorId,
         tools: res.contract.advertisedTools ?? [],
@@ -1977,6 +2037,7 @@ export function useSortieLoadout() {
       soundEngine.playCoinClink();
       trackWarrantEvent('contract_burned', {
         faction: target.factionId ?? 'post',
+        pillar: getBountyPillarForStageId(target.stageId),
         variant: target.variant,
         refund,
       });
@@ -1990,7 +2051,7 @@ export function useSortieLoadout() {
     (writId: string): { ok: boolean; message?: string } => {
       const cost = getRerouteCost(warrantFrontierLevel);
       if (brassScrip < cost) return { ok: false, message: 'Not enough Brass Scrip.' };
-      const res = rerouteWrit(warrantBoardRef.current, writId, { clearedStageIds, activeBounties });
+      const res = rerouteWrit(warrantBoardRef.current, writId, { clearedStageIds, activeBounties, pillarStageIds });
       if (!res.ok) {
         return {
           ok: false,
@@ -2002,7 +2063,7 @@ export function useSortieLoadout() {
       soundEngine.playCoinClink();
       return { ok: true };
     },
-    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, warrantFrontierLevel]
+    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, pillarStageIds, warrantFrontierLevel]
   );
 
   /** Treasury R3 Requisition: spend the slip from the last Endless Dark Bazaar visit. */
@@ -2048,6 +2109,7 @@ export function useSortieLoadout() {
           : undefined;
       trackWarrantEvent('contract_result', {
         faction: outcome.factionId,
+        pillar: getBountyPillarForStageId(params.contract.stageId),
         variant: params.contract.variant,
         result: params.cleared ? 'clear' : 'fail',
         standingAfter: outcome.standingAfter,
@@ -2086,13 +2148,25 @@ export function useSortieLoadout() {
         clearedStageIds: clearedOverride ?? clearedStageIds,
         activeBounties,
         forcedVariant: variant,
+        pillarStageIds,
       });
       if (rolled.offers.length === 0) return false;
       commitWarrantBoard(addPendingWrit(warrantBoardRef.current, rolled.offers));
       return true;
     },
-    [activeBounties, clearedStageIds, commitWarrantBoard, grantWarrantWrits]
+    [activeBounties, clearedStageIds, commitWarrantBoard, grantWarrantWrits, pillarStageIds]
   );
+
+  /**
+   * Dev: make the Warrant Board usable on a fresh save without a dev jump (which would reset
+   * Brass Scrip and the kit). Marks Stage 1-1 cleared so a writ has a stage to post on.
+   */
+  const devEnsureWarrantBoardUsable = useCallback((): string[] => {
+    if (clearedStageIds.length > 0) return clearedStageIds;
+    setClearedStageIds(['act1-1']);
+    setHasSavedCampaign(true);
+    return ['act1-1'];
+  }, [clearedStageIds, setClearedStageIds]);
 
   const addCraftOrb = useCallback((orbId: CraftOrbId, count = 1) => {
     const safe = Math.max(1, Math.floor(count));
@@ -2182,10 +2256,9 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
-  const recordEndlessStageWarrantPity = useCallback((droppedWarrant: boolean) => {
-    setStagesSinceWarrant((prev) => (droppedWarrant ? 0 : prev + 1));
-    setHasSavedCampaign(true);
-  }, []);
+  // Shared writ pity (§8.1) read synchronously: a Maw run rolls several depths in a row.
+  const stagesSinceWarrantRef = useRef(stagesSinceWarrant ?? 0);
+  stagesSinceWarrantRef.current = stagesSinceWarrant ?? 0;
 
   const commitBountyEscrow = useCallback(
     (items: CollectedLootPayload[], orbs: CraftOrbId[], scrip: number) => {
@@ -2516,6 +2589,7 @@ export function useSortieLoadout() {
     recordWarrantRivalEvent,
     devAddStandingToAll,
     devGrantWarrantWrit,
+    devEnsureWarrantBoardUsable,
     // Bounties & Craft Orbs
     stampNewBounty,
     grantFreeStarterBounty,
@@ -2528,7 +2602,8 @@ export function useSortieLoadout() {
     grantMythicPrototypeKit,
     markFirstBountyOrbAwarded,
     markFreeBountyGranted,
-    recordEndlessStageWarrantPity,
+    rollStageWarrant,
+    recordBountyStrongboxIlvl,
     commitBountyEscrow,
     applyCraftOrbToWeapon,
     applyCraftOrbToLockedSlot,

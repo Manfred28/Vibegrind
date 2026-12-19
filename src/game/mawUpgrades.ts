@@ -598,11 +598,11 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 2.1,
     shortTag: 'Bounty Lv/Rarity',
     description:
-      'Escalates Endless Dark Bounty item iLvl (+5/rank up to Lv 140) & item rarity luck (+4% Sky Warden/rank, excludes Forge Tools); scales Bounty enemy level to match.',
+      'Bounties roll higher: +5 item iLvl per rank (never past Lv 140) & +4% Sky Warden luck per rank (excludes Forge Tools); Bounty enemies scale to match. Lifts the Endless Dark Bounty ceiling; Maw & Spire contracts already scale with their stage.',
     formatRankEffect: (r) =>
       r <= 0
-        ? 'Standard Bounties (up to Lv 96)'
-        : `Up to Lv ${Math.min(140, 90 + r * 5)} · +${r * 4}% Item Rarity`,
+        ? 'Standard Bounties'
+        : `+${r * 5} Bounty iLvl (Dark up to Lv ${Math.min(140, 90 + r * 5)}) · +${r * 4}% Item Rarity`,
   },
 
   // ================= TRACK IV: ABYSSAL DESCENT =================

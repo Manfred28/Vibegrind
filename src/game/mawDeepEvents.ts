@@ -239,7 +239,7 @@ export function pickMawEventForDepth(
 
 // ==================== SPECIALIZED GUEST "SUNKEN APEX" BOSS HIJACKS (M-20+) ====================
 
-export type SunkenApexBossKind = Exclude<BountyBossKind, 'boss_vault_king'>;
+export type SunkenApexBossKind = Exclude<BountyBossKind, 'boss_vault_king' | 'boss_maw_leviathan'>;
 
 export interface SunkenApexSpec {
   bossKind: SunkenApexBossKind;

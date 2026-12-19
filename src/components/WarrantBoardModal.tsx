@@ -3,8 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
+  getBountyPillarForStageId,
   getContractPrimaryBossKind,
 } from '../game/bounties';
+import { BOUNTY_PILLAR_META, getContractStrongboxExtras } from '../game/bountyPillars';
+import { AbyssalShardIcon } from './FinalMawModal';
+import { SolarSealIcon } from './SolarSealIcon';
 import { getStageById } from '../game/campaign';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { ALL_FACTION_IDS, FACTIONS, type FactionId, getMarkHullClass } from '../game/factions';
@@ -57,6 +61,8 @@ export interface WarrantBoardModalProps {
   forgeNotes?: readonly ForgeNoteId[];
   preferredClient?: boolean;
   onForgeSwap?: (offer: SwapOffer, request: SwapRequest) => { ok: boolean; message: string };
+  /** Maw Shard Yield refit multiplier (Maw contract strongbox Shards scale with it). */
+  shardYieldMult?: number;
 }
 
 interface Feedback {
@@ -130,6 +136,7 @@ export function WarrantBoardModal({
   forgeNotes = [],
   preferredClient = false,
   onForgeSwap,
+  shardYieldMult = 1,
 }: WarrantBoardModalProps) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -157,12 +164,52 @@ export function WarrantBoardModal({
 
   const sortedFactions = useMemo(() => ALL_FACTION_IDS, []);
 
+  /** Phase 4: which pillar the contract sits in, and the level it scales from. */
+  const renderPillarBadge = (stageId: string) => {
+    const pillar = getBountyPillarForStageId(stageId);
+    const meta = BOUNTY_PILLAR_META[pillar];
+    const stage = getStageById(stageId);
+    return (
+      <span
+        title={pillar === 'dark' ? `${meta.label} · scales with your Endless Dark frontier` : `${meta.label} · contract scales from Lv ${stage.areaLevel}`}
+        className="px-1.5 py-0.5 rounded bg-black/50 border font-bold tracking-wide"
+        style={{ borderColor: `${meta.accentHex}99`, color: meta.accentHex }}
+      >
+        {meta.badge}
+        {pillar !== 'dark' ? ` · Lv ${stage.areaLevel}` : ''}
+      </span>
+    );
+  };
+
+  /** §8.4 strongbox extras shown next to the advertised tools. */
+  const renderExtras = (stageId: string) => {
+    const extras = getContractStrongboxExtras(stageId, { shardYieldMult });
+    if (extras.shards <= 0 && extras.seals <= 0) return null;
+    return (
+      <span
+        title="Added to the strongbox. Kept only if you clear the contract."
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-white/15 bg-black/35 text-[10.5px] font-mono-tabular font-semibold"
+      >
+        {extras.shards > 0 ? (
+          <span className="inline-flex items-center gap-0.5 text-teal-200">
+            <AbyssalShardIcon className="w-3 h-3" />+{extras.shards.toLocaleString()} Shards
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-0.5 text-[#FCE8B2]">
+            <SolarSealIcon size={11} />+{extras.seals.toLocaleString()} Seals
+          </span>
+        )}
+      </span>
+    );
+  };
+
   const renderOfferMeta = (offer: BountyContract) => {
     const stage = getStageById(offer.stageId);
     const variant = BOUNTY_VARIANT_LABELS[offer.variant];
     const mutator = BOUNTY_MUTATORS[offer.mutatorId];
     return (
       <div className="flex flex-wrap items-center gap-1 text-[10.5px] font-mono-tabular">
+        {renderPillarBadge(offer.stageId)}
         <span className="px-1.5 py-0.5 rounded bg-black/40 border border-[#7E5B2B]/70 text-[#F0DDB8] font-bold">
           {stage.code}
         </span>
@@ -255,6 +302,7 @@ export function WarrantBoardModal({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-[10.5px] text-[#A8977A]">Pays:</span>
           <ToolChips tools={offer.advertisedTools ?? []} />
+          {renderExtras(offer.stageId)}
           {renderStandingGain(offer)}
         </div>
         {renderAppraisal(offer)}
@@ -339,6 +387,7 @@ export function WarrantBoardModal({
           })}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {renderExtras(offer.stageId)}
           {renderStandingGain(offer)}
           {renderAppraisal(offer)}
         </div>
@@ -431,8 +480,8 @@ export function WarrantBoardModal({
                   <p className="text-[11px] text-[#A8977A]">All writs are open. Choose from the offers below.</p>
                 ) : board.sealedWrits === 0 ? (
                   <p className="text-xs text-[#C8B99D] rounded-md border border-dashed border-[#7E5B2B]/60 px-3 py-2.5">
-                    No writs on the board. Warrant tubes drop from Endless Dark bosses and elites, and the
-                    Gilded Baron sells one per Endless Dark visit.
+                    No writs on the board. Writs turn up after Endless Dark, Final Maw and Radiant Spire
+                    clears, and the Gilded Baron sells one per Endless Dark visit.
                   </p>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
@@ -523,6 +572,8 @@ export function WarrantBoardModal({
                               <span className="text-[#A8977A]"> · {BOUNTY_VARIANT_LABELS[c.variant].title} · {BOUNTY_MUTATORS[c.mutatorId].name}</span>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] font-mono-tabular">{renderPillarBadge(c.stageId)}</span>
+                              {renderExtras(c.stageId)}
                               {c.advertisedTools ? (
                                 <ToolChips tools={c.advertisedTools} size="w-3.5 h-3.5" />
                               ) : (

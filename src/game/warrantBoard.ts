@@ -14,7 +14,8 @@
  */
 import { sanitizePendingCalibration } from './forgeNotes';
 import { getBazaarWarrantPrice, getCurrencyLevelScale, roundScrip } from './bazaar';
-import { createBountyContract, nextBountyUid } from './bounties';
+import { createBountyContract, getBountyPillarForStageId, nextBountyUid } from './bounties';
+import { getDarkContractStageIds } from './bountyPillars';
 import { pickAdvertisedTools } from './factionToolPools';
 import {
   ALL_FACTION_IDS,
@@ -22,10 +23,12 @@ import {
   type FactionId,
   isFactionId,
   pickFactionLine,
+  pickFactionPillarLine,
 } from './factions';
 import { ENDLESS_DARK_LEVEL_FLOOR } from './progression';
 import type {
   BountyContract,
+  BountyPillar,
   BountyRunScaling,
   BountyVariant,
   CompiledMawBonuses,
@@ -103,7 +106,7 @@ export function createInitialForgeProgress(): ForgeProgressState {
 
 export function sanitizeForgeProgress(raw: unknown): ForgeProgressState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return createInitialForgeProgress();
-  const r = raw as { notesRecovered?: unknown; pendingCalibration?: unknown };
+  const r = raw as { notesRecovered?: unknown; pendingCalibration?: unknown; bountyStrongboxIlvlReached?: unknown };
   const notes = Array.isArray(r.notesRecovered) ? r.notesRecovered : [];
   const seen = new Set<ForgeNoteId>();
   for (const n of notes) {
@@ -112,6 +115,8 @@ export function sanitizeForgeProgress(raw: unknown): ForgeProgressState {
   const out: ForgeProgressState = { notesRecovered: [...seen] };
   const pending = sanitizePendingCalibration(r.pendingCalibration);
   if (pending) out.pendingCalibration = pending;
+  const strongboxIlvl = safeCount(r.bountyStrongboxIlvlReached, 140);
+  if (strongboxIlvl > 0) out.bountyStrongboxIlvlReached = strongboxIlvl;
   return out;
 }
 
@@ -385,6 +390,12 @@ export interface RollOffersParams {
   rng?: () => number;
   /** Dev tools: force every offer's contract type. */
   forcedVariant?: BountyVariant;
+  /**
+   * Endgame contract stages (Phase 4, §8.2; built by `buildBountyStagePools`): Charybdis depths
+   * among the last 15 cleared Maw depths and cleared Spire stages 1–9 of the highest Crown.
+   * When any are present, a writ's offers spread across the eligible pillars.
+   */
+  pillarStageIds?: { maw?: readonly string[]; light?: readonly string[] };
 }
 
 function shuffled<T>(items: readonly T[], rng: () => number): T[] {
@@ -427,7 +438,32 @@ export function rollWritOffers(
   const usedStages: string[] = [];
   let winbackApplied = false;
 
-  for (const factionId of factions) {
+  // Phase 4: Act/Endless Dark stages come from the cleared list (Spire/Maw ids have their own
+  // pools); with no endgame pools this is exactly the Phase 2 roll (same rng consumption).
+  const darkPool = getDarkContractStageIds(params.clearedStageIds);
+  const endgamePools: Array<[BountyPillar, readonly string[]]> = (
+    [
+      ['maw', params.pillarStageIds?.maw ?? []],
+      ['light', params.pillarStageIds?.light ?? []],
+    ] as Array<[BountyPillar, readonly string[]]>
+  ).filter(([, ids]) => ids.length > 0);
+  const poolByPillar: Record<BountyPillar, readonly string[]> = {
+    dark: darkPool,
+    maw: params.pillarStageIds?.maw ?? [],
+    light: params.pillarStageIds?.light ?? [],
+  };
+  // Offers cycle through the eligible pillars in a shuffled order, so an endgame writ usually
+  // posts one contract per pillar (a real choice: Shards, Seals or Endless Dark gear).
+  const pillarOrder: BountyPillar[] =
+    endgamePools.length === 0
+      ? ['dark']
+      : shuffled(
+          [...(darkPool.length > 0 ? (['dark'] as BountyPillar[]) : []), ...endgamePools.map(([p]) => p)],
+          rng
+        );
+  const allStages = [...darkPool, ...endgamePools.flatMap(([, ids]) => ids)];
+
+  for (const [offerIdx, factionId] of factions.entries()) {
     const rank = getFactionRank(board, factionId);
     const tools = pickAdvertisedTools(factionId, getAdvertisedToolCountForRank(rank), rng);
     const isWinback = !winbackApplied && board.winback?.factionId === factionId;
@@ -435,7 +471,7 @@ export function rollWritOffers(
       tools.push(...pickAdvertisedTools(factionId, 1, rng));
       winbackApplied = true;
     }
-    const offer = createBountyContract(params.clearedStageIds, params.activeBounties, {
+    const contractOptions = {
       factionId,
       advertisedTools: tools,
       excludeStageIds: usedStages,
@@ -443,12 +479,20 @@ export function rollWritOffers(
       allowReplaceWhenForced: true,
       maxActiveBounties: 99,
       rng,
-    });
+    };
+    const preferredPillar = pillarOrder[offerIdx % pillarOrder.length];
+    let offer = createBountyContract([...poolByPillar[preferredPillar]], params.activeBounties, contractOptions);
+    if (!offer && endgamePools.length > 0) {
+      // Preferred pillar is out of free stages: fall back to any eligible stage.
+      offer = createBountyContract(allStages, params.activeBounties, contractOptions);
+    }
     if (!offer) break;
     usedStages.push(offer.stageId);
+    const pillar = getBountyPillarForStageId(offer.stageId);
     offer.offerLine =
-      pickFactionLine(factionId, isWinback ? 'winback' : 'offer', { markName: offer.markName, rng }) ??
-      undefined;
+      (isWinback
+        ? pickFactionLine(factionId, 'winback', { markName: offer.markName, rng })
+        : pickFactionPillarLine(factionId, pillar, 'offer', { markName: offer.markName, rng })) ?? undefined;
     if (isWinback) offer.winback = true;
     offers.push(offer);
   }
@@ -467,7 +511,11 @@ export function rollWritOffers(
       primary.contested = {
         factionId: rival,
         advertisedTools: rivalTools,
-        offerLine: pickFactionLine(rival, 'offer', { markName: primary.markName, rng }) ?? undefined,
+        offerLine:
+          pickFactionPillarLine(rival, getBountyPillarForStageId(primary.stageId), 'offer', {
+            markName: primary.markName,
+            rng,
+          }) ?? undefined,
       };
       contested = true;
     }

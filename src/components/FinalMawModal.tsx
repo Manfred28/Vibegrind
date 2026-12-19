@@ -44,6 +44,8 @@ import {
 } from '../game/types';
 
 import { SolarSealIcon } from './SolarSealIcon';
+import { StampedContractsStrip } from './campaign/StampedContractsStrip';
+import type { BountyContract } from '../game/types';
 
 export interface FinalMawModalProps {
   mawProgress: MawProgressState;
@@ -61,6 +63,11 @@ export interface FinalMawModalProps {
   onOpenHangar?: () => void;
   onClose: () => void;
   initialTab?: 'console' | 'ledger';
+  /** Phase 4: active contracts (Maw ones are listed with a Serve button). */
+  activeBounties?: readonly BountyContract[];
+  maxAttempts?: number;
+  /** Launch a stamped Maw contract (a single Charybdis-depth Bounty sortie, not a descent). */
+  onServeContract?: (stageId: string) => void;
 }
 
 export function AbyssalShardIcon({ className = 'w-4 h-4' }: { className?: string }) {
@@ -126,6 +133,9 @@ export function FinalMawModal({
   onOpenHangar,
   onClose,
   initialTab = 'console',
+  activeBounties = [],
+  maxAttempts = 1,
+  onServeContract,
 }: FinalMawModalProps) {
   const [activeTab, setActiveTab] = useState<'console' | 'ledger'>(initialTab);
   const [activeTrack, setActiveTrack] = useState<MawUpgradeTrackId>(() => {
@@ -405,6 +415,18 @@ export function FinalMawModal({
 
           {activeTab === 'console' ? (
             <div className="space-y-4">
+              {onServeContract && (
+                <StampedContractsStrip
+                  pillar="maw"
+                  contracts={activeBounties}
+                  maxAttempts={maxAttempts}
+                  shardYieldMult={compiledBonuses.shardYieldMult}
+                  onServe={(stageId) => {
+                    onClose();
+                    onServeContract(stageId);
+                  }}
+                />
+              )}
               {/* TOP GRID: DROP-WINCH START FLOOR + TAUNT TIER */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 {/* Starting Depth (Drop-Winch) */}

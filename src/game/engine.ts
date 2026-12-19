@@ -7,6 +7,7 @@ import {
   getBountyCombatOrbDropChance,
   getConvoyPodToolChance,
   getEndlessDarkCombatOrbDropChance,
+  getBountyStalkerKindForStage,
   getPrimaryBossKindForStage,
   pickCompatibleSecondaryMutator,
   rollBountyDropItemLevel,
@@ -668,7 +669,9 @@ export class WinghoundEngine {
     );
 
     // The Eternal Light Spire runtime state
-    if (stage.isEternalLight || options?.lightRun) {
+    // A Spire contract (Phase 4) is a Bounty sortie on a Spire stage: the Spire's own economy
+    // (Seals per kill, stage Seals, Catalysts, Relics, Crown cadence) stays off; the strongbox pays.
+    if ((stage.isEternalLight || options?.lightRun) && !options?.activeBounty) {
       w.isEternalLightRun = true;
       w.lightCrown = options?.lightRun?.crown ?? stage.lightCrown ?? 1;
       w.lightStageIndex = options?.lightRun?.stageNum ?? stage.lightStageIndex ?? 1;
@@ -1385,7 +1388,7 @@ export class WinghoundEngine {
         { x: centerX, y: -115 },
         false,
         undefined,
-        Boolean(stage.isEndlessDark && bossKind !== 'boss_nyx_void'),
+        Boolean((stage.isEndlessDark || stage.isEternalLight) && bossKind !== 'boss_nyx_void'),
         bossKind === 'boss_nyx_void' ? evoTier : undefined
       );
       const spawnedBoss = w.enemies[w.enemies.length - 1];
@@ -1465,7 +1468,7 @@ export class WinghoundEngine {
           { x: ab.minX + (ab.maxX - ab.minX) * 0.33, y: -115 },
           false,
           undefined,
-          Boolean(stage.isEndlessDark && primaryBoss !== 'boss_nyx_void'),
+          Boolean((stage.isEndlessDark || stage.isEternalLight) && primaryBoss !== 'boss_nyx_void'),
           primaryBoss === 'boss_nyx_void' ? evoTier : undefined
         );
         this.spawnEnemy(
@@ -1475,9 +1478,16 @@ export class WinghoundEngine {
           { x: ab.minX + (ab.maxX - ab.minX) * 0.67, y: -115 },
           false,
           undefined,
-          Boolean(stage.isEndlessDark && companionBoss !== 'boss_nyx_void'),
+          Boolean((stage.isEndlessDark || stage.isEternalLight) && companionBoss !== 'boss_nyx_void'),
           companionBoss === 'boss_nyx_void' ? evoTier : undefined
         );
+      } else if (bounty && stage.isEternalLight && stage.isBossStage) {
+        // Solarius is never a Bounty target (§8.2): a contract on Herald's Transept (L-5) brings
+        // the stage's act-boss Mark instead, at the contract's level.
+        const markBoss = getPrimaryBossKindForStage(stage.id);
+        w.waveBannerText = `BOUNTY · ${stage.code} · Lv ${areaLevel}`;
+        w.waveBannerTimer = 2.8;
+        w.waveSpawnQueue.push({ kind: markBoss, delay: 0.9, isTier2: markBoss !== 'boss_nyx_void' });
       } else if (stage.isBossStage) {
         const isTier2Boss = Boolean(
           stage.isTier2Boss || (stage.isEndlessDark && stage.finaleEnemyKind !== 'boss_nyx_void')
@@ -1578,7 +1588,7 @@ export class WinghoundEngine {
       }
       // Stalker Hunt (Hunter's Mark): warp in an unkillable Stalker Ace mid-wave to harry Barnaby!
       if (bounty.contract.variant === 'stalker_hunt' && waveNum >= 1) {
-        const stalkerKind = getPrimaryBossKindForStage(stage.id);
+        const stalkerKind = getBountyStalkerKindForStage(stage.id);
         this.spawnEnemy(
           stalkerKind,
           false,
@@ -1586,7 +1596,7 @@ export class WinghoundEngine {
           { x: centerX + (waveNum % 2 === 1 ? -190 : 190), y: -95 },
           false,
           'Stalker Hunter Ace',
-          Boolean(stage.isEndlessDark && stalkerKind !== 'boss_nyx_void'),
+          Boolean((stage.isEndlessDark || stage.isEternalLight) && stalkerKind !== 'boss_nyx_void'),
           stalkerKind === 'boss_nyx_void' ? 1 : undefined
         );
         const stalker = w.enemies[w.enemies.length - 1];

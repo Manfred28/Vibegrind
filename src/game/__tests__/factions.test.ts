@@ -26,6 +26,7 @@ import {
   RADIO_SPEAKERS,
   ROOK_FIRST_SIGHTING_LINES,
   ROOK_LINES,
+  ROOK_PILLAR_ARRIVAL_LINES,
 } from '../radioChatter';
 import type { BountyBossKind } from '../types';
 import {
@@ -53,6 +54,7 @@ const ALL_BOSS_KINDS: BountyBossKind[] = [
   'boss_purrdition',
   'boss_nyx_void',
   'boss_vault_king',
+  'boss_maw_leviathan',
 ];
 
 /** Workshop §2.4 / story.md §1: jargon characters never say. */
@@ -90,6 +92,10 @@ function allFactionLines(): string[] {
     for (const pool of Object.values(FACTIONS[id].voice)) {
       if (pool) out.push(...pool);
     }
+    // Phase 4 pillar-flavored offer/accept pools (§8.5).
+    for (const pillar of Object.values(FACTIONS[id].pillarVoice)) {
+      out.push(...pillar.offer, ...pillar.accept);
+    }
   }
   return out;
 }
@@ -101,6 +107,9 @@ function allRookInFlightLines(): string[] {
     for (const pool of Object.values(tier)) out.push(...pool);
   }
   out.push(...ROOK_FIRST_SIGHTING_LINES.map((l) => l.text));
+  for (const tier of Object.values(ROOK_PILLAR_ARRIVAL_LINES)) {
+    for (const pool of Object.values(tier)) out.push(...pool);
+  }
   for (const n of [1, 2, 7]) {
     out.push(getRookRecoveredLine(n).text, getRookGotAwayLine(n).text);
   }
@@ -206,6 +215,23 @@ describe('Factions (Bounty Phase 1)', () => {
     expect(sanitized[3].factionId).toBe('post');
     expect(FACTIONS.post.markNames).toContain(sanitized[3].markName);
     expect(getContractFactionId({ variant: 'boss_rush' })).toBe('baron');
+  });
+
+  it('gives every faction 3 offer + 3 accept lines per endgame pillar and Rook 2 per pillar (§8.5)', () => {
+    for (const id of ALL_FACTION_IDS) {
+      for (const pillar of ['maw', 'light'] as const) {
+        expect(FACTIONS[id].pillarVoice[pillar].offer).toHaveLength(3);
+        expect(FACTIONS[id].pillarVoice[pillar].accept).toHaveLength(3);
+      }
+    }
+    for (const tier of ['C', 'post_arc'] as const) {
+      for (const pillar of ['maw', 'light'] as const) {
+        expect(ROOK_PILLAR_ARRIVAL_LINES[tier][pillar]).toHaveLength(2);
+      }
+    }
+    // The Underwriters grow nervous below the Maw; the Treasury calls the Spire glass unassessed.
+    expect(FACTIONS.underwriters.pillarVoice.maw.offer.join(' ')).toContain("don't technically write policy this deep");
+    expect(FACTIONS.treasury.pillarVoice.light.offer.join(' ')).toContain('unassessed');
   });
 
   it('lints every faction, Rook and dossier line for house style', () => {
