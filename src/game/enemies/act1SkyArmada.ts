@@ -83,8 +83,8 @@ export const tabbyScoutHandler: EnemyArchetypeHandler = {
         e.vy = nextVy;
       }
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 40, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 40, 50, e.y);
     e.angle = isMiniCharging ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 24)) {
@@ -449,7 +449,7 @@ export const calicoBomberHandler: EnemyArchetypeHandler = {
     } else {
       e.vx = Math.max(-85, Math.min(85, (e.targetX - e.x) * 1.8));
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 60, e.x);
     e.y += e.vy * dt;
     e.angle = angleToPlayer;
 
@@ -625,8 +625,8 @@ export const siameseSniperHandler: EnemyArchetypeHandler = {
       e.vx = Math.max(-spdCap, Math.min(spdCap, dx * 2.2));
       e.vy = Math.max(-spdCap, Math.min(spdCap, dy * 2.2));
     }
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 56, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64, e.y);
     e.angle = e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
