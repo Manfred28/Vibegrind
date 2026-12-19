@@ -54,6 +54,9 @@ import {
   validateOrbOnPowerCube,
   validateOrbOnWeapon,
 } from '../src/game/craftOrbs';
+import { estimateLegacyToolsPerClear, estimateV2ToolsPerClear } from '../src/game/bountyRewards';
+import { ALL_FACTION_IDS, FACTIONS } from '../src/game/factions';
+import type { BountyVariant } from '../src/game/types';
 import {
   compileMawUpgrades,
   createInitialMawProgress,
@@ -4120,6 +4123,29 @@ function runInvariantAssertions(
       name: 'Experimental Mythics (4 Unique Mods · Prism Conduit · 3 Apex Weapons), Maw Bounty Escalation & Zero-Currency Boss Gates',
       passed: ok,
       detail: `Mods4=${mythicModsOk} · Prism(0base/+60%Adj/Limit1/ARM=${capMetArm.swarmArmorMitPct}%/EVA=${capMetEva.swarmEvadePct}%) · Weapons3=${mythicWpnBetter} · Orbs=${orbUpgradeMythicBlocked && orbRerollPreservesMythic && orbPrismBlocked} · BountyEsc(iLvl ${scR0.lootMaxIlvl}→${scR10.lootMaxIlvl}, Warden +${Math.round(scR0.wardenChanceBoost * 100)}%→+${Math.round(scR10.wardenChanceBoost * 100)}%) · FreeEternalLight=${zeroCurrencyGateOk}`,
+    });
+  }
+
+  // Warrant Board v2 payout volume (BOUNTY_FORGE_WORKSHOP.md §4.3, D4.2): ~1.8 tools/clear at R1–3.
+  {
+    const mix: Partial<Record<BountyVariant, number>> = {};
+    for (const id of ALL_FACTION_IDS) {
+      for (const [v, w] of Object.entries(FACTIONS[id].variantWeights) as Array<[BountyVariant, number]>) {
+        mix[v] = (mix[v] ?? 0) + w / (100 * ALL_FACTION_IDS.length);
+      }
+    }
+    let legacy = 0;
+    let v2r1 = 0;
+    let v2r4 = 0;
+    for (const [v, share] of Object.entries(mix) as Array<[BountyVariant, number]>) {
+      legacy += share * estimateLegacyToolsPerClear(v);
+      v2r1 += share * estimateV2ToolsPerClear(v, 1);
+      v2r4 += share * estimateV2ToolsPerClear(v, 2);
+    }
+    results.push({
+      name: 'Warrant Board v2 Payout Volume (Tools per Bounty Clear, analytic encounter model)',
+      passed: v2r1 >= 1.65 && v2r1 <= 1.95 && v2r1 > legacy,
+      detail: `Legacy=${legacy.toFixed(2)} · v2 R1–3=${v2r1.toFixed(2)} (target ~1.8) · v2 R4+ (2 advertised)=${v2r4.toFixed(2)}`,
     });
   }
 

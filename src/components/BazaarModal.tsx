@@ -31,6 +31,9 @@ interface BazaarModalProps {
   brassScrip: number;
   activeBountiesCount: number;
   maxActiveBounties?: number;
+  /** Sealed + pending writs held (Warrant Board cap applies to purchases, §4.1). */
+  heldWrits?: number;
+  maxHeldWrits?: number;
   weapons: WeaponItem[];
   equippedWeapon: WeaponItem;
   cargo: ModuleItem[];
@@ -86,6 +89,8 @@ export function BazaarModal({
   brassScrip,
   activeBountiesCount,
   maxActiveBounties = MAX_ACTIVE_BOUNTIES,
+  heldWrits = 0,
+  maxHeldWrits = 5,
   weapons,
   equippedWeapon,
   cargo,
@@ -144,10 +149,11 @@ export function BazaarModal({
     sayBaron(offer.isSpecialDeal ? 'buy_special' : 'buy');
   };
 
+  const writCaseFull = heldWrits >= maxHeldWrits;
   const handleBuyWarrant = () => {
     const warrant = session.warrantOffer;
     if (!warrant || warrant.purchased || !onBuyWarrant) return;
-    if (activeBountiesCount >= maxActiveBounties) return;
+    if (writCaseFull) return;
     if (brassScrip < warrant.price) {
       sayBaron('broke');
       return;
@@ -381,7 +387,7 @@ export function BazaarModal({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-display text-sm font-bold text-[#F4EFE6]">
-                          Sealed Bounty Warrant
+                          Sealed Writ
                         </span>
                         {session.warrantOffer.price === 0 &&
                           !session.warrantOffer.purchased && (
@@ -390,11 +396,11 @@ export function BazaarModal({
                             </span>
                           )}
                         <span className="text-[10.5px] font-mono-tabular uppercase tracking-wide text-rose-300">
-                          Endless Dark Exclusive · {activeBountiesCount}/{maxActiveBounties} Active
+                          Endless Dark Exclusive · Writs {heldWrits}/{maxHeldWrits} · {activeBountiesCount}/{maxActiveBounties} Active
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
-                        Stamps a 1-attempt Bounty Contract onto a cleared stage for bonus Craft Orbs &amp; 2–4 high-tier drops (Escrow: loot is only kept if you clear the run). The issuer's dossier waits on your chart after the sortie.
+                        Adds a writ to your Warrant Board. Unseal it on the Campaign Map to choose 1 of 3 contracts, each advertising a guaranteed Forge tool plus 2–4 high-tier drops (strongbox: kept only if you clear the run).
                       </p>
                     </div>
                   </div>
@@ -402,13 +408,13 @@ export function BazaarModal({
                     type="button"
                     disabled={
                       session.warrantOffer.purchased ||
-                      activeBountiesCount >= maxActiveBounties
+                      writCaseFull
                     }
                     onClick={handleBuyWarrant}
                     className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                       session.warrantOffer.purchased
                         ? 'bg-[#1D2432] border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
-                        : activeBountiesCount >= maxActiveBounties
+                        : writCaseFull
                           ? 'bg-[#1D2432] border border-[#334155] text-[#9AA5B8] cursor-not-allowed'
                           : session.warrantOffer.price === 0
                             ? 'bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/70 text-[#FFFBEB] cursor-pointer'
@@ -418,19 +424,19 @@ export function BazaarModal({
                     }`}
                   >
                     {session.warrantOffer.purchased ? (
-                      <span>Warrant Stamped</span>
-                    ) : activeBountiesCount >= maxActiveBounties ? (
-                      <span>Max {maxActiveBounties} Active</span>
+                      <span>Writ Added to Board</span>
+                    ) : writCaseFull ? (
+                      <span>Writ Case Full ({maxHeldWrits})</span>
                     ) : session.warrantOffer.price === 0 ? (
                       <>
-                        <span>Claim Warrant</span>
+                        <span>Claim Writ</span>
                         <span className="font-mono-tabular font-bold uppercase text-[#FEF08A]">
                           FREE
                         </span>
                       </>
                     ) : (
                       <>
-                        <span>Buy Warrant</span>
+                        <span>Buy Writ</span>
                         <span className="inline-flex items-center gap-1 font-mono-tabular text-[#FDE047]">
                           <BrassScripIcon size={13} />
                           {session.warrantOffer.price.toLocaleString()}
@@ -507,15 +513,15 @@ export function BazaarModal({
         stepLabel="Endless Dark · Bounty Warrants"
         title={
           session.warrantOffer?.price === 0
-            ? 'Your First Bounty Warrant Is Free!'
-            : 'Sealed Bounty Warrants'
+            ? 'Your First Sealed Writ Is Free!'
+            : 'Sealed Writs'
         }
         body={
           session.warrantOffer?.price === 0
-            ? "The Baron is giving you your first Sealed Bounty Warrant for free. Bounty Warrants stamp a high-stakes contract onto a cleared stage — they're the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds. Claim it now and it will be highlighted on your Campaign Chart after this run."
-            : "Bounty Warrants stamp a high-stakes contract onto a cleared stage. They are the premier way to farm Craft Orbs and 2–4 high-iLvl drops with exclusive Sky Warden odds — after this run, you'll see active Bounties highlighted on your Campaign Chart."
+            ? "The Baron is handing over your first Sealed Writ for free. After this run, open the Warrant Board on your Campaign Chart, unseal the writ and pick 1 of 3 contracts from rival issuers. Each one names its guaranteed Forge tool up front, plus 2–4 high-iLvl drops with exclusive Sky Warden odds."
+            : "Sealed Writs go to your Warrant Board. Unseal one on the Campaign Chart to choose 1 of 3 contracts from rival issuers, each advertising a guaranteed Forge tool plus 2–4 high-iLvl drops with exclusive Sky Warden odds."
         }
-        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run. Defeat or retreat forfeits all Escrow loot."
+        detailNote="Locked loadout · 1 attempt: everything collected during a Bounty is held in the strongbox and is ONLY kept if you clear the run. Defeat or retreat forfeits it."
         ctaLabel="Got It"
         onCta={() => onDismissBountyShopTutorial?.()}
         onSkip={() => (onSkipBountyTutorial ?? onDismissBountyShopTutorial)?.()}

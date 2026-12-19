@@ -131,6 +131,10 @@ interface CampaignMapProps {
     startPhase: 1 | 2 | 3
   ) => void;
   onDevSpawnBounty: (variant: BountyVariant) => void;
+  onDevGrantWrit?: () => void;
+  onDevAddStanding?: () => void;
+  /** Warrant Board header entry (progressive disclosure: null until a writ or contract was held). */
+  warrantBoardEntry?: { sealedWrits: number; pendingWrits: number; onOpen: () => void } | null;
   onDevGrantTestOrbs: () => void;
   onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit: () => void;
@@ -196,6 +200,9 @@ export function CampaignMap({
   onDevFightCharybdis,
   onDevFightSolarius,
   onDevSpawnBounty,
+  onDevGrantWrit,
+  onDevAddStanding,
+  warrantBoardEntry = null,
   onDevGrantTestOrbs,
   onDevGrantExperimentalKit,
   onDevGrantMythicKit,
@@ -445,6 +452,30 @@ export function CampaignMap({
               </button>
             )}
 
+            {warrantBoardEntry && (
+              <button
+                type="button"
+                data-tutorial-target="warrant-board-button"
+                aria-label="Warrant Board"
+                onClick={warrantBoardEntry.onOpen}
+                title="Open the Warrant Board: unseal writs, pick contracts, check issuer Standing"
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-display font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-md shadow-black/40 ${
+                  warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0
+                    ? 'bg-[#2A1016]/95 hover:bg-[#3A1520] border-[#F5C563] text-[#FFF1E6]'
+                    : 'bg-[#1D0F14]/95 hover:bg-[#2A141B] border-rose-400/60 text-rose-100'
+                }`}
+              >
+                <BountySealIcon variant="standard" className="w-4 h-4 shrink-0" />
+                <span className="hidden xl:inline">Warrant Board</span>
+                <span className="xl:hidden">Writs</span>
+                {warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/20 border border-[#F5C563]/60 text-[11px] font-mono-tabular font-bold text-[#FDE68A]">
+                    {warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onOpenHangar}
@@ -606,6 +637,35 @@ export function CampaignMap({
                     </div>
                   );
                 })()}
+
+                {bountyOutcome?.cleared && typeof bountyOutcome.standingGain === 'number' && bountyOutcome.standingGain > 0 && (() => {
+                  const issuer = getContractIssuer(bountyOutcome);
+                  return (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular">
+                      <span className="text-emerald-200">
+                        +{bountyOutcome.standingGain} Standing · {FACTIONS[issuer.factionId].name} ({bountyOutcome.standingAfter})
+                      </span>
+                      {bountyOutcome.rankUp && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#F5C563]/15 border border-[#F5C563]/60 text-[#FDE68A] font-bold uppercase tracking-wide">
+                          Rank {bountyOutcome.rankUp.rank} reached
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+                {bountyOutcome?.rankUp?.line && (
+                  <div className="text-[11.5px] leading-snug text-[#FDE68A]">
+                    &ldquo;{bountyOutcome.rankUp.line}&rdquo;
+                  </div>
+                )}
+                {bountyOutcome?.slighted && (
+                  <div className="text-[11px] leading-snug text-[#C8B99D]">
+                    <span className="font-semibold" style={{ color: FACTIONS[bountyOutcome.slighted.factionId].accentHex }}>
+                      {FACTIONS[bountyOutcome.slighted.factionId].issuerName}:
+                    </span>{' '}
+                    &ldquo;{bountyOutcome.slighted.line}&rdquo;
+                  </div>
+                )}
 
                 {earnedOrbs.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -940,6 +1000,8 @@ export function CampaignMap({
           onDevFightCharybdis={onDevFightCharybdis}
           onDevFightSolarius={onDevFightSolarius}
           onDevSpawnBounty={onDevSpawnBounty}
+          onDevGrantWrit={onDevGrantWrit}
+          onDevAddStanding={onDevAddStanding}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
           onDevGrantExperimentalKit={onDevGrantExperimentalKit}
           onDevGrantMythicKit={onDevGrantMythicKit}
@@ -952,25 +1014,43 @@ export function CampaignMap({
         />
       )}
 
-      {/* BOUNTY SPOTLIGHT TUTORIAL (Post-Run Chart Highlight) */}
-      <SpotlightTutorialOverlay
-        active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
-        targetSelector='[data-tutorial-target="bounty-banner"]'
-        stepLabel="Endless Dark · Active Bounty"
-        title="Bounty Contract Ready"
-        body="Your Bounty Warrant has been stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
-        detailNote="Locked loadout · 1 attempt: all drops and Scrip collected during a Bounty are held in Escrow and are ONLY kept if you clear the run (defeat or retreat forfeits all Escrow loot). Clearing awards 2–4 gear items with exclusive Sky Warden odds plus 0–2 bonus Craft Orbs."
-        ctaLabel="Locate Bounty"
-        onCta={() => {
-          if (activeBounties[0]) {
-            navigateToBountyStage(activeBounties[0].stageId);
-          }
-          onDismissBountyTutorial?.();
-        }}
-        onSkip={() => onDismissBountyTutorial?.()}
-        accent="rose"
-        zIndexClass="z-40"
-      />
+      {/* BOUNTY SPOTLIGHT TUTORIAL: first writ → Warrant Board; first contract → chart ribbon */}
+      {warrantBoardEntry && warrantBoardEntry.sealedWrits + warrantBoardEntry.pendingWrits > 0 && activeBounties.length === 0 ? (
+        <SpotlightTutorialOverlay
+          active={showBountyTutorial && !showSettings}
+          targetSelector='[data-tutorial-target="warrant-board-button"]'
+          stepLabel="Endless Dark · Sealed Writ"
+          title="A Writ Waits on Your Board"
+          body="Warrants now arrive as Sealed Writs. Open the Warrant Board, unseal the writ and choose 1 of 3 contracts. Each issuer names the Forge tool it pays up front."
+          detailNote="Locked loadout · 1 attempt: everything collected during a Bounty goes into the strongbox and is ONLY kept if you clear the run. Clearing also earns that issuer's Standing, which unlocks perks."
+          ctaLabel="Open Board"
+          onCta={() => {
+            warrantBoardEntry.onOpen();
+          }}
+          onSkip={() => onDismissBountyTutorial?.()}
+          accent="rose"
+          zIndexClass="z-30"
+        />
+      ) : (
+        <SpotlightTutorialOverlay
+          active={showBountyTutorial && activeBounties.length > 0 && !showSettings}
+          targetSelector='[data-tutorial-target="bounty-banner"]'
+          stepLabel="Endless Dark · Active Bounty"
+          title="Bounty Contract Ready"
+          body="Your accepted writ is stamped onto the chart. Click this banner anytime to jump straight to the marked stage and inspect its modifier."
+          detailNote="Locked loadout · 1 attempt: everything collected during a Bounty goes into the strongbox and is ONLY kept if you clear the run. Clearing pays the advertised Forge tools, 2–4 gear items with exclusive Sky Warden odds and a chance at a bonus tool."
+          ctaLabel="Locate Bounty"
+          onCta={() => {
+            if (activeBounties[0]) {
+              navigateToBountyStage(activeBounties[0].stageId);
+            }
+            onDismissBountyTutorial?.();
+          }}
+          onSkip={() => onDismissBountyTutorial?.()}
+          accent="rose"
+          zIndexClass="z-40"
+        />
+      )}
     </div>
   );
 }

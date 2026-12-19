@@ -5,6 +5,7 @@ import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
   getBountyCombatOrbDropChance,
+  getConvoyPodToolChance,
   getEndlessDarkCombatOrbDropChance,
   getPrimaryBossKindForStage,
   pickCompatibleSecondaryMutator,
@@ -20,6 +21,7 @@ import {
   StageConfig,
 } from './campaign';
 import { rollRandomCraftOrb } from './craftOrbs';
+import { isV2Contract, rollBountyCombatTool } from './factionToolPools';
 import {
   AEGIS_FUSE_COOLDOWN_SEC,
   CATHEDRAL_REFRACTOR_COOLDOWN_SEC,
@@ -3414,8 +3416,8 @@ export class WinghoundEngine {
         w.stageWeaponsSpawned
       );
       spawnPhysicalLoot(w, e.x, e.y, dropKind, dropLevel, 'elite', 'ace', 0.25);
-      if (Math.random() < 0.55) {
-        spawnCraftOrbDrop(w, e.x + 22, e.y - 10, rollRandomCraftOrb());
+      if (Math.random() < getConvoyPodToolChance(isV2Contract(w.activeBounty.contract))) {
+        spawnCraftOrbDrop(w, e.x + 22, e.y - 10, rollBountyCombatTool(w.activeBounty.contract));
       }
       spawnBlastRing(w, e.x, e.y, 72, '#F59E0B', true);
       spawnFloatingText(
@@ -3451,7 +3453,7 @@ export class WinghoundEngine {
           0.3
         );
       }
-      spawnCraftOrbDrop(w, e.x + 18, e.y - 16, rollRandomCraftOrb());
+      spawnCraftOrbDrop(w, e.x + 18, e.y - 16, rollBountyCombatTool(w.activeBounty.contract));
       spawnBlastRing(w, e.x, e.y, 92, '#FDE047', true);
       spawnFloatingText(
         w,
@@ -3479,13 +3481,21 @@ export class WinghoundEngine {
         ? getBountyCombatOrbDropChance(
             orbSource,
             w.activeBounty.contract.variant,
-            w.mawBonuses ?? undefined
+            w.mawBonuses ?? undefined,
+            isV2Contract(w.activeBounty.contract)
           )
         : isTrueEndlessBoss
           ? getEndlessDarkCombatOrbDropChance('boss')
           : 0;
       if (orbChance > 0 && Math.random() < orbChance) {
-        spawnCraftOrbDrop(w, e.x + 18, e.y - 12, rollRandomCraftOrb());
+        // Bounty drops roll the issuing faction's pool (§4.3); legacy contracts and
+        // non-Bounty jackpots keep the global pool.
+        spawnCraftOrbDrop(
+          w,
+          e.x + 18,
+          e.y - 12,
+          w.activeBounty ? rollBountyCombatTool(w.activeBounty.contract) : rollRandomCraftOrb()
+        );
       }
     }
 

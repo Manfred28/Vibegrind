@@ -120,7 +120,11 @@ export type CraftOrbId =
   | 'upgrade_mod'
   | 'reroll_mod'
   | 'lock_upgrade_mod'
-  | 'tune_cube_synergy';
+  | 'tune_cube_synergy'
+  /** Graft Torch (§6.1). Inventory key lands in save v5; effect ships in Forge v2 (Phase 3). */
+  | 'graft'
+  /** Infusion Core (§6.1). Inventory key lands in save v5; effect ships in Forge v2 (Phase 3). */
+  | 'infusion_core';
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
 
@@ -173,6 +177,78 @@ export interface BountyContract {
   factionId?: FactionId;
   /** Named Mark (bare hull name, §4.2). Purely cosmetic; backfilled by the sanitizer. */
   markName?: string;
+  /**
+   * Guaranteed Forge tools paid on clear (§4.3), fixed at offer time. `undefined` marks a
+   * legacy (pre-v5) contract that keeps the old random-orb payout rules until served.
+   */
+  advertisedTools?: CraftOrbId[];
+  /** Authored Case File step id (Phase 5). */
+  caseStepId?: string;
+  /** Issuer's one-line pitch shown on the Warrant Board offer card (picked once, persisted). */
+  offerLine?: string;
+  /** Contested Claim (§4.7): a second faction claims the same Mark. Offers only. */
+  contested?: ContestedClaimSide;
+  /** Set on accept of a Contested Claim: the faction that was passed over (debrief remark). */
+  slightedFactionId?: FactionId;
+  /** True when this offer carries the §4.7 win-back bonus tool. */
+  winback?: boolean;
+}
+
+/** The rival side of a Contested Claim offer (§4.7). */
+export interface ContestedClaimSide {
+  factionId: FactionId;
+  advertisedTools: CraftOrbId[];
+  offerLine?: string;
+}
+
+/** A Sealed Writ that has been unsealed: its offers persist until one is accepted (§4.1). */
+export interface PendingWrit {
+  id: string;
+  offers: BountyContract[];
+  /** Post Re-route (§4.4) used on this writ. */
+  rerolled?: boolean;
+  createdAt: number;
+}
+
+export interface WarrantRivalState {
+  encounters: number;
+  downed: number;
+  escapedWithCrates: number;
+  arcComplete: boolean;
+  /** Rook's Tips cadence (§5.3a, Phase 5). */
+  writsSinceTip: number;
+}
+
+export interface WarrantCaseFileProgress {
+  clearedSteps: string[];
+  completed: boolean;
+}
+
+/** Warrant Board persistence (BOUNTY_FORGE_WORKSHOP.md §7). */
+export interface WarrantBoardState {
+  /** Unopened writs. `sealedWrits + pendingWrits.length` never exceeds `MAX_HELD_WRITS` (5). */
+  sealedWrits: number;
+  pendingWrits: PendingWrit[];
+  standing: Record<FactionId, number>;
+  caseFiles: Record<string, WarrantCaseFileProgress>;
+  rival: WarrantRivalState;
+  /** Underwriters R5 Indemnity: Underwriters contracts resolved since the last payout. */
+  indemnityCounter: number;
+  capstoneComplete: boolean;
+  /** Contested Claims win-back marker (§4.7). */
+  winback?: { factionId: FactionId; writsRemaining: number };
+  /** Progressive disclosure: the board entry shows once a writ or contract has ever been held. */
+  everHeld: boolean;
+  /** Treasury R3 Requisition slip: granted by an Endless Dark Bazaar visit, spent on the board. */
+  requisition?: { price: number };
+  /** Lifetime writs unsealed (telemetry + Rook's Tips cadence). */
+  totalWritsUnsealed: number;
+}
+
+export type ForgeNoteId = 'rivet_reclaim' | 'graftwork' | 'infusion' | 'swap_ledger' | 'the_seal';
+
+export interface ForgeProgressState {
+  notesRecovered: ForgeNoteId[];
 }
 
 export interface BountyRunScaling {
@@ -238,6 +314,17 @@ export interface BountyOutcomeSummary {
   cacheOrbs: CraftOrbId[];
   cacheGear: RunDropSummary[];
   scriptedFirstOrb?: boolean;
+  /** Guaranteed tools paid on clear (subset of `cacheOrbs`; v2 contracts only). */
+  advertisedTools?: CraftOrbId[];
+  /** Standing earned (clear only) and the faction's Standing afterwards. */
+  standingGain?: number;
+  standingAfter?: number;
+  /** Rank reached on this clear (2–5), with the issuer's rank-up line. */
+  rankUp?: { rank: number; line?: string };
+  /** Contested Claims: the passed-over issuer's sour remark (§4.7). */
+  slighted?: { factionId: FactionId; line: string };
+  /** Underwriters Indemnity (R5): strongbox items returned despite the failure. */
+  indemnityItems?: RunDropSummary[];
 }
 
 export type ModuleBonusStatKey =
@@ -1215,7 +1302,7 @@ export interface RunStats {
 }
 
 export interface CampaignSaveState {
-  version: 4;
+  version: 5;
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedAct: number;
@@ -1247,6 +1334,10 @@ export interface CampaignSaveState {
   eternalLightProgress?: EternalLightProgressState;
   /** Whether the Hangar Forge Workbench tab has been unlocked for this pilot save. */
   forgeUnlocked?: boolean;
+  /** Warrant Board (save v5, §7). */
+  warrantBoard?: WarrantBoardState;
+  /** Forge v2 progress (save v5; read by Phase 3). */
+  forgeProgress?: ForgeProgressState;
 }
 
 export interface VisualSettings {

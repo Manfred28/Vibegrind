@@ -21,7 +21,10 @@ export type GlossaryTermId =
   | 'modifier'
   | 'multicast'
   | 'trigger'
-  | 'mark';
+  | 'mark'
+  | 'writ'
+  | 'standing'
+  | 'strongbox';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -82,6 +85,18 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   mark: {
     title: 'Mark',
     body: 'The named hull a Bounty contract is written against. The name is flavor only; the fight is the same.',
+  },
+  writ: {
+    title: 'Sealed Writ',
+    body: 'A warrant waiting to be opened on the Warrant Board. Unseal it to see 3 contracts from different issuers, then accept one. You can hold up to 5.',
+  },
+  standing: {
+    title: 'Standing',
+    body: "How much an issuer trusts you. Clearing their contracts raises it (it never goes down) and each rank unlocks perks, like a counter service or extra advertised tools.",
+  },
+  strongbox: {
+    title: 'Strongbox',
+    body: 'Everything you pick up during a Bounty is held in the strongbox. Clear the run to keep it all, plus the advertised tools; fail or retreat and it is lost.',
   },
 };
 

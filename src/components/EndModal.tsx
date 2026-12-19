@@ -227,6 +227,13 @@ export function EndModal({
                 All loot and Brass Scrip picked up during the sortie were hauled back safely to the Hangar.
               </span>
             )}
+            {bountyOutcome?.indemnityItems && bountyOutcome.indemnityItems.length > 0 && (
+              <span className="block mt-1.5 text-sky-200">
+                Underwriters Indemnity: {bountyOutcome.indemnityItems.length} strongbox item
+                {bountyOutcome.indemnityItems.length === 1 ? '' : 's'} returned to your Hangar (
+                {bountyOutcome.indemnityItems.map((d) => d.label).join(', ')}).
+              </span>
+            )}
           </div>
 
           {/* Action Buttons */}

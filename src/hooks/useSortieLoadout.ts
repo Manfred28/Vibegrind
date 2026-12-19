@@ -13,6 +13,7 @@ import {
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
+  getHighestUnlockedDarkStage,
   getLatestAccessibleStage,
   getNextStageConfig,
   getStageById,
@@ -28,6 +29,31 @@ import {
   EXPERIMENTAL_MODULE_ARCHETYPES,
 } from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
+import {
+  acceptOffer,
+  addPendingWrit,
+  addStandingToAll,
+  applyContractResult,
+  BOARD_FULL_MESSAGE,
+  createInitialForgeProgress,
+  createInitialWarrantBoard,
+  getBurnRefund,
+  getFactionRankUpLine,
+  getRerouteCost,
+  getWarrantFrontierLevel,
+  getWritOverflowScrip,
+  grantSealedWrits,
+  offerRequisitionSlip,
+  recordRivalEvent,
+  rerouteWrit,
+  rollWritOffers,
+  sanitizeForgeProgress,
+  sanitizeWarrantBoard,
+  unsealWrit,
+  type ContractResultOutcome,
+} from '../game/warrantBoard';
+import { trackWarrantEvent } from '../game/telemetry';
+import type { FactionId } from '../game/factions';
 import {
   ALL_RELIC_IDS,
   awakenRelicItem,
@@ -81,7 +107,7 @@ import {
   applyUpgradeOrbToModule,
   applyUpgradeOrbToPowerCube,
   CRAFT_ORB_META,
-  CRAFT_ORB_ORDER,
+  ALL_CRAFT_ORB_IDS,
   createEmptyCraftOrbInventory,
   getTotalCraftOrbCount,
   validateOrbOnLockedSlot,
@@ -241,6 +267,8 @@ function buildFreshCampaignState(): CampaignSaveState {
     weaponLoadouts: {},
     mawProgress: createInitialMawProgress(),
     eternalLightProgress: createDefaultEternalLightProgress(),
+    warrantBoard: createInitialWarrantBoard(),
+    forgeProgress: createInitialForgeProgress(),
   };
 }
 
@@ -294,6 +322,8 @@ function normalizeInitialCampaignState(raw: CampaignSaveState): NormalizedCampai
     weaponLoadouts: raw.weaponLoadouts ?? {},
     mawProgress: sanitizeMawProgress(raw.mawProgress),
     eternalLightProgress: sanitizeEternalLightProgress(raw.eternalLightProgress),
+    warrantBoard: sanitizeWarrantBoard(raw.warrantBoard),
+    forgeProgress: sanitizeForgeProgress(raw.forgeProgress),
   };
 }
 
@@ -358,6 +388,8 @@ export function useSortieLoadout() {
     relicCargo,
     mawProgress,
     eternalLightProgress,
+    warrantBoard,
+    forgeProgress,
   } = campaign;
 
   const setHighestUnlockedAct = useFieldSetter('highestUnlockedAct');
@@ -387,6 +419,19 @@ export function useSortieLoadout() {
   const setRelicCargo = useFieldSetter('relicCargo');
   const setMawProgress = useFieldSetter('mawProgress');
   const setEternalLightProgress = useFieldSetter('eternalLightProgress');
+  const setWarrantBoard = useFieldSetter('warrantBoard');
+  const setForgeProgress = useFieldSetter('forgeProgress');
+  // Latest Warrant Board for synchronous read-modify-write from engine callbacks.
+  const warrantBoardRef = useRef(warrantBoard);
+  warrantBoardRef.current = warrantBoard;
+  const commitWarrantBoard = useCallback(
+    (next: typeof warrantBoard) => {
+      warrantBoardRef.current = next;
+      setWarrantBoard(next);
+      setHasSavedCampaign(true);
+    },
+    [setWarrantBoard]
+  );
 
   // Stage drop log for end-of-stage summary only; all drops enter permanent inventory immediately.
   const [stageLootLog, setStageLootLog] = useState<CollectedLootPayload[]>([]);
@@ -721,6 +766,9 @@ export function useSortieLoadout() {
     setRelicCargo(fresh.relicCargo);
     setMawProgress(createInitialMawProgress());
     setEternalLightProgress(createDefaultEternalLightProgress());
+    warrantBoardRef.current = createInitialWarrantBoard();
+    setWarrantBoard(warrantBoardRef.current);
+    setForgeProgress(createInitialForgeProgress());
     setHasSavedCampaign(false);
   }, []);
 
@@ -1793,34 +1841,16 @@ export function useSortieLoadout() {
     [activeBounties, clearedStageIds, compiledMawBonuses]
   );
 
-  const grantFreeStarterBounty = useCallback((): BountyContract | null => {
+  /** Free starter warrant (after Act 4): now a Sealed Writ on the Warrant Board. */
+  const grantFreeStarterBounty = useCallback((): boolean => {
     if (freeBountyGranted || !clearedStageIds.includes('act4-4')) {
-      return null;
+      return false;
     }
-    const maxBounties = getMaxActiveBounties(compiledMawBonuses);
-    const preferredStage = clearedStageIds.includes('act1-4')
-      ? 'act1-4'
-      : clearedStageIds[0];
-    const created = createBountyContract(clearedStageIds, activeBounties, {
-      forcedVariant: 'standard',
-      forcedStageId: preferredStage,
-      source: 'warrant_drop',
-      allowReplaceWhenForced: false,
-      maxActiveBounties: maxBounties,
-    });
     setFreeBountyGranted(true);
-    setHasSavedCampaign(true);
-    if (!created) return null;
-    setActiveBounties((prev) => {
-      const withoutSameStage = prev.filter((b) => b.stageId !== created.stageId);
-      const trimmed =
-        withoutSameStage.length >= maxBounties
-          ? withoutSameStage.slice(1)
-          : withoutSameStage;
-      return [...trimmed, created];
-    });
-    return created;
-  }, [activeBounties, clearedStageIds, compiledMawBonuses, freeBountyGranted]);
+    const res = grantSealedWrits(warrantBoardRef.current, 1);
+    commitWarrantBoard(res.board);
+    return res.granted > 0;
+  }, [clearedStageIds, commitWarrantBoard, freeBountyGranted]);
 
   const consumeBountyContract = useCallback((contractId: string) => {
     setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
@@ -1849,6 +1879,218 @@ export function useSortieLoadout() {
     [activeBounties, compiledMawBonuses]
   );
 
+  // --- WARRANT BOARD (BOUNTY_FORGE_WORKSHOP.md §4) ---
+
+  const warrantFrontierLevel = useMemo(
+    () => getWarrantFrontierLevel(getHighestUnlockedDarkStage(clearedStageIds)),
+    [clearedStageIds]
+  );
+
+  /**
+   * Grants Sealed Writs (warrant drops, Bazaar purchases, the free first warrant).
+   * Writs past the 5-writ cap convert to Scrip; the caller toasts `overflowScrip`.
+   */
+  const grantWarrantWrits = useCallback(
+    (count: number, source: 'warrant_drop' | 'bazaar_purchase' | 'dev'): { granted: number; overflowScrip: number } => {
+      const res = grantSealedWrits(warrantBoardRef.current, count);
+      commitWarrantBoard(res.board);
+      const overflowScrip = res.overflow * getWritOverflowScrip(warrantFrontierLevel);
+      if (overflowScrip > 0) setBrassScrip((prev) => prev + overflowScrip);
+      trackWarrantEvent('writ_granted', { source, granted: res.granted, overflow: res.overflow });
+      return { granted: res.granted, overflowScrip };
+    },
+    [commitWarrantBoard, warrantFrontierLevel]
+  );
+
+  const unsealSealedWrit = useCallback((): { ok: boolean; message?: string } => {
+    const res = unsealWrit(warrantBoardRef.current, { clearedStageIds, activeBounties });
+    if (!res.ok) {
+      return {
+        ok: false,
+        message:
+          res.reason === 'no_eligible_stages'
+            ? 'No open stages to post a contract on.'
+            : 'No Sealed Writs to open.',
+      };
+    }
+    commitWarrantBoard(res.board);
+    soundEngine.playWarrantStamp();
+    trackWarrantEvent('writ_unsealed', {
+      factions: res.writ.offers.map((o) => o.factionId ?? 'post'),
+      contested: res.contested,
+      offers: res.writ.offers.length,
+    });
+    return { ok: true };
+  }, [activeBounties, clearedStageIds, commitWarrantBoard]);
+
+  const acceptWarrantOffer = useCallback(
+    (
+      writId: string,
+      offerId: string,
+      chosenFactionId?: FactionId
+    ): { ok: boolean; message?: string; contract?: BountyContract } => {
+      const res = acceptOffer(warrantBoardRef.current, {
+        writId,
+        offerId,
+        activeBounties,
+        maxActiveBounties: getMaxActiveBounties(compiledMawBonuses),
+        chosenFactionId,
+      });
+      if (!res.ok) {
+        return {
+          ok: false,
+          message:
+            res.reason === 'board_full'
+              ? BOARD_FULL_MESSAGE
+              : res.reason === 'stage_taken'
+                ? 'That stage already carries a warrant.'
+                : 'That offer is no longer on the board.',
+        };
+      }
+      commitWarrantBoard(res.board);
+      setActiveBounties((prev) => [...prev, res.contract]);
+      soundEngine.playWarrantStamp();
+      trackWarrantEvent('contract_accepted', {
+        faction: res.contract.factionId ?? 'post',
+        variant: res.contract.variant,
+        mutator: res.contract.mutatorId,
+        tools: res.contract.advertisedTools ?? [],
+        contestedSide: res.slightedFactionId ? res.contract.factionId ?? 'post' : null,
+      });
+      return { ok: true, contract: res.contract };
+    },
+    [activeBounties, commitWarrantBoard, compiledMawBonuses]
+  );
+
+  /** Burns an active contract for 25% of a writ's Bazaar price (§4.1). */
+  const burnBountyContract = useCallback(
+    (contractId: string): { ok: boolean; refund: number } => {
+      const target = activeBounties.find((b) => b.id === contractId);
+      if (!target) return { ok: false, refund: 0 };
+      const refund = getBurnRefund(warrantFrontierLevel, compiledMawBonuses);
+      setActiveBounties((prev) => prev.filter((b) => b.id !== contractId));
+      setBrassScrip((prev) => prev + refund);
+      setHasSavedCampaign(true);
+      soundEngine.playCoinClink();
+      trackWarrantEvent('contract_burned', {
+        faction: target.factionId ?? 'post',
+        variant: target.variant,
+        refund,
+      });
+      return { ok: true, refund };
+    },
+    [activeBounties, compiledMawBonuses, warrantFrontierLevel]
+  );
+
+  /** Post R3 Re-route: re-roll a pending writ's offers once (Scrip × level scale). */
+  const rerouteWarrantWrit = useCallback(
+    (writId: string): { ok: boolean; message?: string } => {
+      const cost = getRerouteCost(warrantFrontierLevel);
+      if (brassScrip < cost) return { ok: false, message: 'Not enough Brass Scrip.' };
+      const res = rerouteWrit(warrantBoardRef.current, writId, { clearedStageIds, activeBounties });
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: res.reason === 'already_rerouted' ? 'Already re-routed once.' : 'Re-route unavailable.',
+        };
+      }
+      setBrassScrip((prev) => Math.max(0, prev - cost));
+      commitWarrantBoard(res.board);
+      soundEngine.playCoinClink();
+      return { ok: true };
+    },
+    [activeBounties, brassScrip, clearedStageIds, commitWarrantBoard, warrantFrontierLevel]
+  );
+
+  /** Treasury R3 Requisition: spend the slip from the last Endless Dark Bazaar visit. */
+  const buyRequisition = useCallback((): { ok: boolean; message?: string } => {
+    const slip = warrantBoardRef.current.requisition;
+    if (!slip) return { ok: false, message: 'No requisition slip waiting.' };
+    if (brassScrip < slip.price) return { ok: false, message: 'Not enough Brass Scrip.' };
+    setBrassScrip((prev) => Math.max(0, prev - slip.price));
+    const next = { ...warrantBoardRef.current };
+    delete next.requisition;
+    commitWarrantBoard(next);
+    setCraftOrbs((prev) => ({ ...prev, upgrade_mod: Math.min(999, (prev.upgrade_mod ?? 0) + 1) }));
+    setForgeUnlocked(true);
+    soundEngine.playCoinClink();
+    return { ok: true };
+  }, [brassScrip, commitWarrantBoard]);
+
+  /** An Endless Dark Bazaar visit posts a fresh Requisition slip (Treasury R3+). */
+  const postRequisitionSlip = useCallback(
+    (areaLevel: number) => {
+      const next = offerRequisitionSlip(warrantBoardRef.current, areaLevel);
+      if (next !== warrantBoardRef.current) commitWarrantBoard(next);
+    },
+    [commitWarrantBoard]
+  );
+
+  /**
+   * Applies a served contract's result (Standing, rank-ups, Indemnity) and returns the
+   * outcome for the debrief. Synchronous so the engine can fold it into the run summary.
+   */
+  const recordWarrantContractResult = useCallback(
+    (params: {
+      contract: BountyContract;
+      cleared: boolean;
+      heistDoubled?: boolean;
+      toolsGranted?: CraftOrbId[];
+    }): ContractResultOutcome & { rankUpLine?: string } => {
+      const outcome = applyContractResult(warrantBoardRef.current, params);
+      commitWarrantBoard(outcome.board);
+      const rankUpLine =
+        outcome.rankAfter > outcome.rankBefore
+          ? getFactionRankUpLine(outcome.factionId, outcome.rankAfter)
+          : undefined;
+      trackWarrantEvent('contract_result', {
+        faction: outcome.factionId,
+        variant: params.contract.variant,
+        result: params.cleared ? 'clear' : 'fail',
+        standingAfter: outcome.standingAfter,
+        tools: params.toolsGranted ?? [],
+      });
+      if (outcome.rankAfter > outcome.rankBefore) {
+        trackWarrantEvent('rank_up', { faction: outcome.factionId, rank: outcome.rankAfter });
+      }
+      return { ...outcome, rankUpLine };
+    },
+    [commitWarrantBoard]
+  );
+
+  const recordWarrantRivalEvent = useCallback(
+    (event: 'arrival' | 'snatched' | 'defeated' | 'escaped', stolenCount: number) => {
+      const next = recordRivalEvent(warrantBoardRef.current, event, stolenCount);
+      if (next !== warrantBoardRef.current) commitWarrantBoard(next);
+    },
+    [commitWarrantBoard]
+  );
+
+  const devAddStandingToAll = useCallback(
+    (amount = 20) => {
+      commitWarrantBoard(addStandingToAll(warrantBoardRef.current, amount));
+    },
+    [commitWarrantBoard]
+  );
+
+  /** Dev: a pending writ whose offers are all of one contract type (or a plain Sealed Writ). */
+  const devGrantWarrantWrit = useCallback(
+    (variant?: BountyVariant, clearedOverride?: string[]): boolean => {
+      if (!variant) {
+        return grantWarrantWrits(1, 'dev').granted > 0;
+      }
+      const rolled = rollWritOffers(warrantBoardRef.current, {
+        clearedStageIds: clearedOverride ?? clearedStageIds,
+        activeBounties,
+        forcedVariant: variant,
+      });
+      if (rolled.offers.length === 0) return false;
+      commitWarrantBoard(addPendingWrit(warrantBoardRef.current, rolled.offers));
+      return true;
+    },
+    [activeBounties, clearedStageIds, commitWarrantBoard, grantWarrantWrits]
+  );
+
   const addCraftOrb = useCallback((orbId: CraftOrbId, count = 1) => {
     const safe = Math.max(1, Math.floor(count));
     setCraftOrbs((prev) => ({
@@ -1862,7 +2104,7 @@ export function useSortieLoadout() {
   const grantTestCraftOrbs = useCallback(() => {
     setCraftOrbs((prev) => {
       const next = { ...prev };
-      for (const id of CRAFT_ORB_ORDER) {
+      for (const id of ALL_CRAFT_ORB_IDS) {
         next[id] = Math.min(999, (next[id] ?? 0) + 2);
       }
       return next;
@@ -2180,6 +2422,21 @@ export function useSortieLoadout() {
     etchKeystoneRelicImprints,
     applyDevUnlockEternalLight,
     grantDevAllRelicsAndSeals,
+    // Warrant Board (Phase 2)
+    warrantBoard,
+    forgeProgress,
+    warrantFrontierLevel,
+    grantWarrantWrits,
+    unsealSealedWrit,
+    acceptWarrantOffer,
+    burnBountyContract,
+    rerouteWarrantWrit,
+    buyRequisition,
+    postRequisitionSlip,
+    recordWarrantContractResult,
+    recordWarrantRivalEvent,
+    devAddStandingToAll,
+    devGrantWarrantWrit,
     // Bounties & Craft Orbs
     stampNewBounty,
     grantFreeStarterBounty,

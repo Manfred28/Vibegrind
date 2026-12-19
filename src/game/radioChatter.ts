@@ -1604,6 +1604,26 @@ export function getWarrantFoundChatter(
   };
 }
 
+/**
+ * A warrant tube caught mid-flight is now a Sealed Writ (Phase 2): no issuer yet, it is
+ * opened on the Warrant Board. `overflow` when the writ case is full and it paid out instead.
+ */
+export function getSealedWritFoundChatter(overflow = false): RadioTransmission {
+  return {
+    id: `sealed_writ_found_${Date.now()}`,
+    priority: 'event',
+    lines: [
+      {
+        speaker: 'barnaby',
+        text: overflow
+          ? 'Writ case is full. The Post pays out instead.'
+          : "Sealed writ in the Post's wax. I'll open it once landed.",
+        durationSec: 4.2,
+      },
+    ],
+  };
+}
+
 export function getDoubleBossIntroChatter(): RadioTransmission {
   return {
     id: `double_boss_intro_${Date.now()}`,
@@ -1621,8 +1641,9 @@ export function getDoubleBossIntroChatter(): RadioTransmission {
 // ==================== ROOK CALLOWAY (BOUNTY RIVAL) ====================
 
 /**
- * Rook's encounter count rides on `seenChatterIds` (`rook_encounter_1..6`) so
- * Phase 1 needs no save bump. Phase 2 seeds `warrantBoard.rival.encounters` from it.
+ * Phase 1 tracked Rook's encounters on `seenChatterIds` (`rook_encounter_1..6`). Since
+ * save v5 the source of truth is `warrantBoard.rival` (seeded from these markers by the
+ * v4→v5 migration); callers pass it as `priorEncounters`. The markers are still written.
  */
 export const ROOK_ENCOUNTER_ID_PREFIX = 'rook_encounter_';
 /** Counting stops here: tier C starts at 6 and nothing in Phase 1 needs more. */
@@ -1769,11 +1790,22 @@ export function getBountyRivalChatter(
   event: RookEvent,
   stolenCount: number,
   seenChatterIds: ReadonlyArray<string>,
-  options: { arcComplete?: boolean; rng?: () => number } = {}
+  options: {
+    arcComplete?: boolean;
+    rng?: () => number;
+    /**
+     * Encounters recorded before this event (`warrantBoard.rival.encounters`, Phase 2).
+     * Overrides the Phase 1 `seenChatterIds` markers when given.
+     */
+    priorEncounters?: number;
+  } = {}
 ): { transmission: RadioTransmission; markSeenIds?: string[] } {
   const rng = options.rng ?? Math.random;
   const pick = <T,>(pool: readonly T[]): T => pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
-  const priorEncounters = getRookEncounterCount(seenChatterIds);
+  const priorEncounters =
+    typeof options.priorEncounters === 'number'
+      ? Math.max(0, Math.floor(options.priorEncounters))
+      : getRookEncounterCount(seenChatterIds);
 
   if (event === 'arrival') {
     const encounter = priorEncounters + 1;

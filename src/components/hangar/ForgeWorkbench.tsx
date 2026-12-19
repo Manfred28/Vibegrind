@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CRAFT_ORB_META,
   CRAFT_ORB_ORDER,
+  LOCKED_TECHNIQUE_TOOL_IDS,
+  TECHNIQUE_UNKNOWN_LABEL,
   getTotalCraftOrbCount,
   getWeaponMaxSlotCap,
   projectCubeCraft,
@@ -745,6 +747,35 @@ export function ForgeWorkbench({
             );
           })}
         </div>
+
+        {/* Forge v2 tools that drop before their technique is known (D6.2): listed, not usable. */}
+        {LOCKED_TECHNIQUE_TOOL_IDS.some((id) => (craftOrbs[id] ?? 0) > 0) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" aria-label="Tools awaiting a technique">
+            {LOCKED_TECHNIQUE_TOOL_IDS.filter((id) => (craftOrbs[id] ?? 0) > 0).map((orbId) => {
+              const meta = CRAFT_ORB_META[orbId];
+              return (
+                <div
+                  key={orbId}
+                  title={`${meta.name}: ${meta.shortRule}`}
+                  className="px-2.5 py-2 rounded-lg border border-dashed border-[#5A4527]/70 bg-[#110E0B]/80 flex items-center gap-2 min-h-[52px]"
+                >
+                  <CraftOrbIcon orbId={orbId} className="w-6 h-6 shrink-0 opacity-70" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-1">
+                      <span className={`text-xs font-semibold leading-tight ${meta.textClass}`}>{meta.name}</span>
+                      <span className="font-mono-tabular text-xs font-bold text-[#FAF2E2] shrink-0">
+                        ×{craftOrbs[orbId] ?? 0}
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] italic text-[#C7B79C] leading-snug mt-0.5">
+                      {TECHNIQUE_UNKNOWN_LABEL}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Last Forge Feedback Strip */}
         {feedback && (

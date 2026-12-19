@@ -1,9 +1,8 @@
 /**
  * Warrant Dossiers (BOUNTY_FORGE_WORKSHOP.md §4.5, Phase 1).
  *
- * A compact, calm pre-sortie card shown when a contract is created. Dossiers are
- * never in-combat text: a warrant that drops mid-sortie queues its dossier for the
- * Campaign Map. `airMailBriefings.ts` keeps returning `null` for Bounty runs; this is
+ * A compact, calm pre-sortie card shown when a writ offer is accepted on the Warrant
+ * Board (Phase 2; Phase 1 showed it on contract creation). Dossiers are never in-combat text. `airMailBriefings.ts` keeps returning `null` for Bounty runs; this is
  * a separate code path.
  */
 import {
@@ -104,12 +103,13 @@ function resolveStageArt(stageId: string): {
 }
 
 /**
- * Builds the dossier for a freshly created contract. When `isFirstWarrant` is true,
- * Odile's one-time introduction replaces the faction `accept` line.
+ * Builds the dossier for a freshly accepted contract. When `isFirstWarrant` is true,
+ * Odile's one-time introduction replaces the faction `accept` line. From issuer Rank 2
+ * (§3.2) the dossier gains a second, more personal line from the same pool.
  */
 export function buildWarrantDossier(
   contract: BountyContract,
-  options: { isFirstWarrant?: boolean; rng?: () => number } = {}
+  options: { isFirstWarrant?: boolean; rng?: () => number; issuerRank?: number } = {}
 ): WarrantDossierSpec {
   const factionId = getContractFactionId(contract);
   const faction = FACTIONS[factionId];
@@ -127,6 +127,21 @@ export function buildWarrantDossier(
             `The ${markName} is yours to serve.`,
         },
       ];
+  if (!isFirst && (options.issuerRank ?? 1) >= 2) {
+    const pool = faction.voice.accept;
+    const used = lines[0].text;
+    const second = pool
+      .map((l) => formatFactionLine(l, markName))
+      .find((l) => l !== used);
+    if (second) lines.push({ speaker: faction.speakerId, text: second });
+  }
+  if (!isFirst && contract.slightedFactionId) {
+    // Contested Claim served: the issuer notes it won the claim (one calm line, no jargon).
+    lines.push({
+      speaker: 'barnaby',
+      text: `${FACTIONS[contract.slightedFactionId].shortName.replace(/^the /, 'The ')} wanted this one too. They'll get over it.`,
+    });
+  }
 
   return {
     id: isFirst ? `${FIRST_WARRANT_DOSSIER_ID}_${contract.id}` : `dossier_${contract.id}`,

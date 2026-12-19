@@ -6,6 +6,8 @@ import {
   BountyRunScaling,
   BountyVariant,
   CompiledMawBonuses,
+  ContestedClaimSide,
+  CraftOrbId,
 } from './types';
 import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
 import {
@@ -164,6 +166,17 @@ export const ALL_BOUNTY_MUTATOR_IDS: BountyMutatorId[] = [
   'overdrive_airspace',
 ];
 
+const VALID_TOOL_IDS = new Set<string>([
+  'add_socket',
+  'remove_locked_mod',
+  'upgrade_mod',
+  'reroll_mod',
+  'lock_upgrade_mod',
+  'tune_cube_synergy',
+  'graft',
+  'infusion_core',
+]);
+
 const GEOMETRY_MUTATORS = new Set<BountyMutatorId>([
   'canyon_corridor',
   'low_ceiling',
@@ -296,7 +309,8 @@ export function getBountyAttemptsRemaining(
 }
 
 /**
- * Bonus Craft Orb drop odds on Bounty victory (NO guaranteed standard Orb).
+ * Legacy (pre-v5 contracts only) bonus Craft Orb odds on Bounty victory (no guaranteed orb).
+ * v2 contracts use `getBountyBonusToolChance` plus their advertised tools.
  * Note: the very first Bounty clear ever awards 1 scripted Temper Forge Orb for the tutorial.
  */
 export function getBountyClearOrbChance(
@@ -318,13 +332,57 @@ export function getBountyClearOrbChance(
 }
 
 /**
+ * v2 clear bonus roll (§4.3): one extra tool from the issuing faction's pool, on top of the
+ * guaranteed advertised tool(s). standard 25% · heist 28% · convoy/stalker 30% ·
+ * double_boss 35% · boss_rush 40%; the Maw `orbLuckMult` refit still applies.
+ */
+export function getBountyBonusToolChance(
+  variant: BountyVariant,
+  mawBonuses?: CompiledMawBonuses
+): number {
+  const base =
+    variant === 'boss_rush'
+      ? 0.4
+      : variant === 'double_boss'
+        ? 0.35
+        : variant === 'convoy_intercept' || variant === 'stalker_hunt'
+          ? 0.3
+          : variant === 'black_market_heist'
+            ? 0.28
+            : 0.25;
+  const luckMult = mawBonuses?.orbLuckMult ?? 1;
+  return Math.min(0.95, Number((base * luckMult).toFixed(3)));
+}
+
+/**
+ * v2 contracts pay a guaranteed advertised tool, so in-run tool drops (boss/elite rolls and
+ * Convoy cargo pods) are scaled down to land the resolved launch volume of ~1.8 tools per
+ * clear (D4.2, §10 Q4). Without this the §4.3 table (guaranteed tool + 25–40% bonus +
+ * unchanged drop odds) models at ~2.1. See docs/decisions/0006. Tune from telemetry.
+ */
+export const V2_COMBAT_TOOL_DROP_MULT = 0.62;
+/** Legacy Convoy cargo pod tool chance (each of 3 pods). */
+export const CONVOY_POD_TOOL_CHANCE = 0.55;
+
+export function getConvoyPodToolChance(v2Contract = false): number {
+  return v2Contract ? Number((CONVOY_POD_TOOL_CHANCE * V2_COMBAT_TOOL_DROP_MULT).toFixed(4)) : CONVOY_POD_TOOL_CHANCE;
+}
+
+/**
  * Physical Craft Orb drop chance during a Bounty sortie (goes to Escrow, never consumes gear drop slots).
  */
 export function getBountyCombatOrbDropChance(
   source: DropSource,
   variant: BountyVariant,
-  mawBonuses?: CompiledMawBonuses
+  mawBonuses?: CompiledMawBonuses,
+  /** v2 contracts (advertised payout) scale in-run tool drops by `V2_COMBAT_TOOL_DROP_MULT`. */
+  v2Contract = false
 ): number {
+  if (v2Contract) {
+    return Number(
+      (getBountyCombatOrbDropChance(source, variant, mawBonuses, false) * V2_COMBAT_TOOL_DROP_MULT).toFixed(4)
+    );
+  }
   const variantMult =
     variant === 'boss_rush'
       ? 1.24
@@ -388,22 +446,29 @@ const DOUBLE_BOSS_POOL: BountyBossKind[] = [
   'boss_nyx_void',
 ];
 
-function pickCompanionBossKind(primary: BountyBossKind): BountyBossKind {
+function pickCompanionBossKind(
+  primary: BountyBossKind,
+  rng: () => number = Math.random
+): BountyBossKind {
   const pool = DOUBLE_BOSS_POOL.filter((b) => b !== primary);
-  return pool[Math.floor(Math.random() * pool.length)] ?? 'boss_nyx_void';
+  return pool[Math.floor(rng() * pool.length)] ?? 'boss_nyx_void';
 }
 
-function pickBossRushLineup(primary: BountyBossKind): BountyBossKind[] {
+function pickBossRushLineup(
+  primary: BountyBossKind,
+  rng: () => number = Math.random
+): BountyBossKind[] {
   const pool = DOUBLE_BOSS_POOL.filter((b) => b !== primary);
   for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   return [pool[0] ?? 'boss_zeppelin', pool[1] ?? 'boss_arachne', primary];
 }
 
-function rollRandomBountyVariant(): BountyVariant {
-  const r = Math.random();
+/** Legacy global variant roll (dev tools only; writs roll per faction via `rollFactionVariant`). */
+function rollRandomBountyVariant(rng: () => number = Math.random): BountyVariant {
+  const r = rng();
   if (r < 0.34) return 'standard';
   if (r < 0.52) return 'double_boss';
   if (r < 0.66) return 'convoy_intercept';
@@ -413,14 +478,43 @@ function rollRandomBountyVariant(): BountyVariant {
 }
 
 let bountyUidCounter = 1;
-function nextBountyUid(): string {
+export function nextBountyUid(): string {
   bountyUidCounter += 1;
   return `bnty_${Date.now().toString(36)}_${bountyUidCounter}_${Math.floor(Math.random() * 9999)}`;
 }
 
+/** Variant pick from a faction's preferred contract types (§3). */
+export function rollFactionVariant(factionId: FactionId, rng: () => number = Math.random): BountyVariant {
+  const weights = FACTIONS[factionId].variantWeights;
+  const entries = (Object.entries(weights) as Array<[BountyVariant, number]>).filter(([, w]) => w > 0);
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  let r = rng() * total;
+  for (const [variant, w] of entries) {
+    r -= w;
+    if (r < 0) return variant;
+  }
+  return entries[entries.length - 1]?.[0] ?? 'standard';
+}
+
+/** Mutators each variant may roll (Boss Rush & Convoy skip wave-structure Sky Events). */
+export function getEligibleMutatorsForVariant(variant: BountyVariant): BountyMutatorId[] {
+  if (variant === 'boss_rush') {
+    return ALL_BOUNTY_MUTATOR_IDS.filter(
+      (m) => m !== 'crosswind' && m !== 'swarm' && m !== 'twin_link'
+    );
+  }
+  if (variant === 'convoy_intercept') {
+    return ALL_BOUNTY_MUTATOR_IDS.filter((m) => m !== 'crosswind');
+  }
+  return ALL_BOUNTY_MUTATOR_IDS;
+}
+
 /**
- * Creates a new Bounty Contract stamped onto a random cleared stage (Acts 1–4 or Endless Dark)
- * that does not already carry an active Bounty. Returns `null` if at cap (3) or no eligible stages.
+ * Creates a Bounty Contract on a random cleared stage (Acts 1–4 or Endless Dark) that does
+ * not already carry an active Bounty. Returns `null` if at cap or no eligible stages.
+ * Since Phase 2 the Warrant Board builds offers through this (passing `factionId`,
+ * `advertisedTools`, `excludeStageIds` and a seeded `rng`); every random pick uses `rng`.
  */
 export function createBountyContract(
   clearedStageIds: string[],
@@ -432,10 +526,17 @@ export function createBountyContract(
     source?: BountyContract['source'];
     allowReplaceWhenForced?: boolean;
     maxActiveBounties?: number;
-    /** Used for the Named Mark pick (tests pass a seeded rng). */
+    /** Every random pick (stage, variant, mutator, bosses, Mark) uses this. */
     rng?: () => number;
+    /** Issuer; defaults to the legacy variant mapping (dev tools). */
+    factionId?: FactionId;
+    /** v2 guaranteed payout. Omit for a legacy-rules contract. */
+    advertisedTools?: CraftOrbId[];
+    /** Stages to avoid besides active contracts (other offers on the same writ). */
+    excludeStageIds?: readonly string[];
   }
 ): BountyContract | null {
+  const rng = options?.rng ?? Math.random;
   const allowAtCap = Boolean(options?.allowReplaceWhenForced);
   const cap = Math.max(MAX_ACTIVE_BOUNTIES, options?.maxActiveBounties ?? MAX_ACTIVE_BOUNTIES);
   if (!allowAtCap && activeBounties.length >= cap) {
@@ -443,37 +544,31 @@ export function createBountyContract(
   }
 
   const occupied = new Set(activeBounties.map((b) => b.stageId));
+  for (const id of options?.excludeStageIds ?? []) occupied.add(id);
   let stageId = options?.forcedStageId;
   if (!stageId) {
     const eligible = clearedStageIds.filter((id) => !occupied.has(id));
     if (eligible.length === 0) return null;
-    stageId = eligible[Math.floor(Math.random() * eligible.length)];
+    stageId = eligible[Math.floor(rng() * eligible.length)];
   } else if (!allowAtCap && occupied.has(stageId)) {
     return null;
   }
 
-  const variant: BountyVariant = options?.forcedVariant ?? rollRandomBountyVariant();
-  // Boss Rush & Convoy avoid pure-wave Sky Event mutators that don't fit their bespoke structure
-  const eligibleMutators =
-    variant === 'boss_rush'
-      ? ALL_BOUNTY_MUTATOR_IDS.filter(
-          (m) => m !== 'crosswind' && m !== 'swarm' && m !== 'twin_link'
-        )
-      : variant === 'convoy_intercept'
-        ? ALL_BOUNTY_MUTATOR_IDS.filter((m) => m !== 'crosswind')
-        : ALL_BOUNTY_MUTATOR_IDS;
+  const variant: BountyVariant =
+    options?.forcedVariant ??
+    (options?.factionId ? rollFactionVariant(options.factionId, rng) : rollRandomBountyVariant(rng));
+  const eligibleMutators = getEligibleMutatorsForVariant(variant);
   const mutatorId: BountyMutatorId =
     options?.forcedMutatorId ??
-    eligibleMutators[Math.floor(Math.random() * eligibleMutators.length)];
+    eligibleMutators[Math.floor(rng() * eligibleMutators.length)];
 
   const primaryBoss = getPrimaryBossKindForStage(stageId);
   const companionBossKind =
-    variant === 'double_boss' ? pickCompanionBossKind(primaryBoss) : undefined;
+    variant === 'double_boss' ? pickCompanionBossKind(primaryBoss, rng) : undefined;
   const bossRushKinds =
-    variant === 'boss_rush' ? pickBossRushLineup(primaryBoss) : undefined;
-  // Phase 1: contracts are still auto-stamped, so the issuer follows the legacy variant mapping.
-  const factionId = getFactionForVariant(variant);
-  const markName = generateMarkName(factionId, primaryBoss, options?.rng ?? Math.random).name;
+    variant === 'boss_rush' ? pickBossRushLineup(primaryBoss, rng) : undefined;
+  const factionId = options?.factionId ?? getFactionForVariant(variant);
+  const markName = generateMarkName(factionId, primaryBoss, rng).name;
 
   return {
     id: nextBountyUid(),
@@ -486,6 +581,7 @@ export function createBountyContract(
     source: options?.source ?? 'warrant_drop',
     factionId,
     markName,
+    ...(options?.advertisedTools ? { advertisedTools: [...options.advertisedTools] } : {}),
   };
 }
 
@@ -713,7 +809,18 @@ export function sanitizeBountyContracts(
     if (!item || typeof item !== 'object') continue;
     const c = item as Omit<
       Partial<BountyContract>,
-      'variant' | 'source' | 'companionBossKind' | 'bossRushKinds' | 'factionId' | 'markName'
+      | 'variant'
+      | 'source'
+      | 'companionBossKind'
+      | 'bossRushKinds'
+      | 'factionId'
+      | 'markName'
+      | 'advertisedTools'
+      | 'caseStepId'
+      | 'offerLine'
+      | 'contested'
+      | 'slightedFactionId'
+      | 'winback'
     > & {
       variant?: string;
       source?: string;
@@ -721,6 +828,12 @@ export function sanitizeBountyContracts(
       bossRushKinds?: unknown;
       factionId?: unknown;
       markName?: unknown;
+      advertisedTools?: unknown;
+      caseStepId?: unknown;
+      offerLine?: unknown;
+      contested?: unknown;
+      slightedFactionId?: unknown;
+      winback?: unknown;
     };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
     // Drop legacy removed baron_ambush contracts cleanly from older saves
@@ -777,9 +890,60 @@ export function sanitizeBountyContracts(
           : undefined,
       factionId,
       markName,
+      ...sanitizeContractV2Fields(c, factionId),
     });
     if (out.length >= maxActiveBounties) break;
   }
+  return out;
+}
+
+const MAX_ADVERTISED_TOOLS = 4;
+
+function sanitizeToolList(raw: unknown): CraftOrbId[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((t): t is CraftOrbId => typeof t === 'string' && VALID_TOOL_IDS.has(t))
+    .slice(0, MAX_ADVERTISED_TOOLS);
+}
+
+function sanitizeShortLine(raw: unknown): string | undefined {
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim().slice(0, 200) : undefined;
+}
+
+/** v5 contract fields (§7). `advertisedTools` stays absent on legacy contracts. */
+function sanitizeContractV2Fields(
+  c: {
+    advertisedTools?: unknown;
+    caseStepId?: unknown;
+    offerLine?: unknown;
+    contested?: unknown;
+    slightedFactionId?: unknown;
+    winback?: unknown;
+  },
+  factionId: FactionId
+): Partial<BountyContract> {
+  const out: Partial<BountyContract> = {};
+  const tools = sanitizeToolList(c.advertisedTools);
+  if (tools) out.advertisedTools = tools;
+  if (typeof c.caseStepId === 'string' && c.caseStepId.length > 0) {
+    out.caseStepId = c.caseStepId.slice(0, 64);
+  }
+  const offerLine = sanitizeShortLine(c.offerLine);
+  if (offerLine) out.offerLine = offerLine;
+  if (c.contested && typeof c.contested === 'object' && !Array.isArray(c.contested)) {
+    const raw = c.contested as { factionId?: unknown; advertisedTools?: unknown; offerLine?: unknown };
+    const rivalTools = sanitizeToolList(raw.advertisedTools);
+    if (isFactionId(raw.factionId) && raw.factionId !== factionId && rivalTools) {
+      const side: ContestedClaimSide = { factionId: raw.factionId, advertisedTools: rivalTools };
+      const rivalLine = sanitizeShortLine(raw.offerLine);
+      if (rivalLine) side.offerLine = rivalLine;
+      out.contested = side;
+    }
+  }
+  if (isFactionId(c.slightedFactionId) && c.slightedFactionId !== factionId) {
+    out.slightedFactionId = c.slightedFactionId;
+  }
+  if (c.winback === true) out.winback = true;
   return out;
 }
 

@@ -92,7 +92,10 @@ export interface SettingsModalProps {
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
+  /** Dev: a pending writ whose offers are all of `variant`. */
   onDevSpawnBounty: (variant: BountyVariant) => void;
+  onDevGrantWrit?: () => void;
+  onDevAddStanding?: () => void;
   onDevGrantTestOrbs: () => void;
   onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit?: () => void;
@@ -128,6 +131,8 @@ export function SettingsModal({
   onDevFightCharybdis,
   onDevFightSolarius,
   onDevSpawnBounty,
+  onDevGrantWrit,
+  onDevAddStanding,
   onDevGrantTestOrbs,
   onDevGrantExperimentalKit,
   onDevGrantMythicKit,
@@ -931,7 +936,7 @@ export function SettingsModal({
                       variant="standard"
                       className="w-4 h-4 shrink-0"
                     />
-                    <span>Dev Bounty &amp; Craft Orb Sandbox</span>
+                    <span>Dev Warrant Board &amp; Craft Orb Sandbox</span>
                   </span>
                   <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
                     Active Bounties: {activeBounties.length}/{maxActiveBounties}
@@ -950,7 +955,7 @@ export function SettingsModal({
                       variant="standard"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Spawn Standard Bounty</span>
+                    <span>Writ: Standard</span>
                   </button>
                   <button
                     type="button"
@@ -964,7 +969,7 @@ export function SettingsModal({
                       variant="double_boss"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Twin-Crown</span>
+                    <span>Writ: Twin-Crown</span>
                   </button>
                   <button
                     type="button"
@@ -978,7 +983,7 @@ export function SettingsModal({
                       variant="convoy_intercept"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Convoy</span>
+                    <span>Writ: Convoy</span>
                   </button>
                   <button
                     type="button"
@@ -992,7 +997,7 @@ export function SettingsModal({
                       variant="boss_rush"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Boss Rush</span>
+                    <span>Writ: Boss Rush</span>
                   </button>
                   <button
                     type="button"
@@ -1006,7 +1011,7 @@ export function SettingsModal({
                       variant="stalker_hunt"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Stalker</span>
+                    <span>Writ: Stalker</span>
                   </button>
                   <button
                     type="button"
@@ -1020,8 +1025,27 @@ export function SettingsModal({
                       variant="black_market_heist"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Heist</span>
+                    <span>Writ: Heist</span>
                   </button>
+                  {onDevGrantWrit && (
+                    <button
+                      type="button"
+                      onClick={onDevGrantWrit}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#23101B] hover:bg-[#321526] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <BountySealIcon variant="standard" className="w-3.5 h-3.5 shrink-0" />
+                      <span>+1 Sealed Writ</span>
+                    </button>
+                  )}
+                  {onDevAddStanding && (
+                    <button
+                      type="button"
+                      onClick={onDevAddStanding}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#132018] hover:bg-[#1B2E22] border border-emerald-400/55 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>+20 Standing (all issuers)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onDevGrantTestOrbs}

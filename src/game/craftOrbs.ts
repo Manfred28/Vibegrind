@@ -22,6 +22,7 @@ import {
   Rarity,
   WeaponItem,
 } from './types';
+import type { ForgeNoteId } from './types';
 
 export const MAX_CRAFTED_ITEM_LEVEL = 96;
 
@@ -30,7 +31,9 @@ export type CraftOrbTargetKind =
   | 'locked_slot'
   | 'module_or_cube'
   | 'open_slot'
-  | 'cube';
+  | 'cube'
+  /** Forge v2 tools whose technique comes from Buster's Forge Notes (Phase 3). Not usable yet. */
+  | 'technique_locked';
 
 export interface CraftOrbMeta {
   id: CraftOrbId;
@@ -48,6 +51,8 @@ export interface CraftOrbMeta {
   isDestructive?: boolean;
   shortRule: string;
   targetingHint: string;
+  /** Forge Note that unlocks this tool's technique (§6.4). */
+  requiresNote?: ForgeNoteId;
 }
 
 /** Ordered by rarity / craft category for the Forge Satchel. */
@@ -59,6 +64,35 @@ export const CRAFT_ORB_ORDER: CraftOrbId[] = [
   'remove_locked_mod',
   'lock_upgrade_mod',
 ];
+
+/**
+ * Forge v2 tools (§6.1) that can already drop and be advertised but whose technique is
+ * still locked behind Buster's Forge Notes. The Satchel lists them as
+ * "Technique unknown: recover Buster's notes" (D6.2). Phase 3 implements their effects.
+ */
+export const LOCKED_TECHNIQUE_TOOL_IDS: CraftOrbId[] = ['graft', 'infusion_core'];
+
+/** Every inventory key, workbench tools first (sanitizers and totals iterate this). */
+export const ALL_CRAFT_ORB_IDS: CraftOrbId[] = [...CRAFT_ORB_ORDER, ...LOCKED_TECHNIQUE_TOOL_IDS];
+
+/** Copy shown on tools whose Forge Note is still missing (§6.2, D6.2). */
+export const TECHNIQUE_UNKNOWN_LABEL = "Technique unknown: recover Buster's notes";
+
+/**
+ * §6.2 base weights for faction pools and the Baron's "any" wildcard. Faction pools
+ * multiply that faction's specialties by ×3 (`getFactionToolPool`). The legacy global pool
+ * (`rollRandomCraftOrb`, `dropWeight`) is untouched until Forge v2 (Phase 3).
+ */
+export const FORGE_TOOL_BASE_WEIGHTS: Record<CraftOrbId, number> = {
+  upgrade_mod: 18,
+  reroll_mod: 20,
+  lock_upgrade_mod: 16,
+  remove_locked_mod: 12,
+  tune_cube_synergy: 14,
+  graft: 12,
+  add_socket: 5,
+  infusion_core: 3,
+};
 
 /**
  * Rebalanced Session 10 drop weights (Sum = 100):
@@ -168,6 +202,42 @@ export const CRAFT_ORB_META: Record<CraftOrbId, CraftOrbMeta> = {
     shortRule: 'Permanently rivet a slotted module for +4 iLvl & +1 Rarity',
     targetingHint: 'Select a filled open slot on your equipped weapon to permanently rivet and supercharge it.',
   },
+  graft: {
+    id: 'graft',
+    name: 'Graft Torch',
+    shortName: 'Graft',
+    rarityTier: 'Rare',
+    rarity: 'ace',
+    dropWeight: 0,
+    accentHex: '#5EEAD4',
+    textClass: 'text-teal-200',
+    borderClass: 'border-teal-300/70',
+    bgClass: 'bg-teal-950/40',
+    targetKind: 'technique_locked',
+    scopeLabel: 'Module / Cube',
+    isDestructive: true,
+    shortRule: 'Copy one chosen bonus affix from a sacrificed donor of the same kind',
+    targetingHint: TECHNIQUE_UNKNOWN_LABEL,
+    requiresNote: 'graftwork',
+  },
+  infusion_core: {
+    id: 'infusion_core',
+    name: 'Infusion Core',
+    shortName: 'Infuse',
+    rarityTier: 'Epic',
+    rarity: 'warden',
+    dropWeight: 0,
+    accentHex: '#F0ABFC',
+    textClass: 'text-fuchsia-200',
+    borderClass: 'border-fuchsia-300/70',
+    bgClass: 'bg-fuchsia-950/40',
+    targetKind: 'technique_locked',
+    scopeLabel: 'Any gear',
+    isDestructive: true,
+    shortRule: "Raise an item's iLvl to a sacrificed higher-iLvl donor's, keeping everything else",
+    targetingHint: TECHNIQUE_UNKNOWN_LABEL,
+    requiresNote: 'infusion',
+  },
 };
 
 export function createEmptyCraftOrbInventory(): CraftOrbInventory {
@@ -178,6 +248,8 @@ export function createEmptyCraftOrbInventory(): CraftOrbInventory {
     reroll_mod: 0,
     lock_upgrade_mod: 0,
     tune_cube_synergy: 0,
+    graft: 0,
+    infusion_core: 0,
   };
 }
 
@@ -186,7 +258,7 @@ export function sanitizeCraftOrbInventory(
 ): CraftOrbInventory {
   const clean = createEmptyCraftOrbInventory();
   if (!raw || typeof raw !== 'object') return clean;
-  for (const id of CRAFT_ORB_ORDER) {
+  for (const id of ALL_CRAFT_ORB_IDS) {
     const val = raw[id];
     if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
       clean[id] = Math.min(999, Math.floor(val));
@@ -197,10 +269,29 @@ export function sanitizeCraftOrbInventory(
 
 export function getTotalCraftOrbCount(inv: CraftOrbInventory): number {
   let total = 0;
-  for (const id of CRAFT_ORB_ORDER) {
+  for (const id of ALL_CRAFT_ORB_IDS) {
     total += inv[id] ?? 0;
   }
   return total;
+}
+
+/** Weighted pick over a partial weight table (seedable; used by faction tool pools). */
+export function rollWeightedForgeTool(
+  weights: Partial<Record<CraftOrbId, number>>,
+  rng: () => number = Math.random
+): CraftOrbId {
+  const entries = (Object.entries(weights) as Array<[CraftOrbId, number]>).filter(
+    ([, w]) => typeof w === 'number' && w > 0
+  );
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  if (total <= 0) return 'upgrade_mod';
+  let r = rng() * total;
+  for (const [id, w] of entries) {
+    r -= w;
+    if (r < 0) return id;
+  }
+  return entries[entries.length - 1][0];
 }
 
 export function rollRandomCraftOrb(): CraftOrbId {

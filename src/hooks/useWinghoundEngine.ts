@@ -13,6 +13,13 @@ import {
   getContractFactionId,
 } from '../game/bounties';
 import { pickFactionLine } from '../game/factions';
+import {
+  getHeldWritCount,
+  getSlightedLine,
+  MAX_HELD_WRITS,
+  selectIndemnityItems,
+  type ContractResultOutcome,
+} from '../game/warrantBoard';
 import { resolveBountyClearSpoils } from '../game/bountyRewards';
 import {
   buildFinalMawStageConfig,
@@ -42,7 +49,7 @@ import {
   getEternalLightIntroChatter,
   getMawIntroChatter,
   getMawVoidInversionChatter,
-  getWarrantFoundChatter,
+  getSealedWritFoundChatter,
   RadioTransmission,
 } from '../game/radioChatter';
 import {
@@ -70,6 +77,7 @@ import {
   VisualSettings,
   WeaponItem,
   WeaponSpecialtyId,
+  WarrantBoardState,
 } from '../game/types';
 import { useRadioChatter } from './useRadioChatter';
 
@@ -169,6 +177,23 @@ export interface UseWinghoundEngineParams {
   ) => void;
   markFirstBountyOrbAwarded: () => void;
   markFreeBountyGranted: () => void;
+  /** Warrant Board (Phase 2): writs, Standing and Rook counters. */
+  warrantBoard: WarrantBoardState;
+  grantWarrantWrits: (
+    count: number,
+    source: 'warrant_drop' | 'bazaar_purchase' | 'dev'
+  ) => { granted: number; overflowScrip: number };
+  recordWarrantContractResult: (params: {
+    contract: BountyContract;
+    cleared: boolean;
+    heistDoubled?: boolean;
+    toolsGranted?: CraftOrbId[];
+  }) => ContractResultOutcome & { rankUpLine?: string };
+  recordWarrantRivalEvent: (
+    event: 'arrival' | 'snatched' | 'defeated' | 'escaped',
+    stolenCount: number
+  ) => void;
+  postRequisitionSlip: (areaLevel: number) => void;
   markChatterSeen: (id: string) => void;
   recordHighScores: (stats: RunStats) => void;
   toggleMute: () => void;
@@ -224,6 +249,26 @@ interface ActiveBountyEscrowSession {
   escrowItems: RunDropSummary[];
 }
 
+function getPayloadItemLevel(payload: CollectedLootPayload): number | null {
+  if (payload.kind === 'weapon') return payload.weapon.itemLevel;
+  if (payload.kind === 'module') return payload.module.itemLevel;
+  if (payload.kind === 'cube') return payload.cube.itemLevel;
+  return null;
+}
+
+function summarizePayload(payload: CollectedLootPayload): RunDropSummary | null {
+  if (payload.kind === 'weapon') {
+    return { kind: 'weapon', label: payload.weapon.name, rarity: payload.weapon.rarity, itemLevel: payload.weapon.itemLevel, collected: true };
+  }
+  if (payload.kind === 'module') {
+    return { kind: 'module', label: payload.module.name, rarity: payload.module.rarity, itemLevel: payload.module.itemLevel, collected: true };
+  }
+  if (payload.kind === 'cube') {
+    return { kind: 'cube', label: payload.cube.name, rarity: payload.cube.rarity, itemLevel: payload.cube.itemLevel, collected: true };
+  }
+  return null;
+}
+
 export function useWinghoundEngine({
   visualSettings,
   autoAimEnabled,
@@ -251,6 +296,11 @@ export function useWinghoundEngine({
   commitBountyEscrow,
   markFirstBountyOrbAwarded,
   markFreeBountyGranted,
+  warrantBoard,
+  grantWarrantWrits,
+  recordWarrantContractResult,
+  recordWarrantRivalEvent,
+  postRequisitionSlip,
   markChatterSeen,
   recordHighScores,
   toggleMute,
@@ -362,6 +412,42 @@ export function useWinghoundEngine({
   markFirstBountyOrbAwardedRef.current = markFirstBountyOrbAwarded;
   const markFreeBountyGrantedRef = useRef(markFreeBountyGranted);
   markFreeBountyGrantedRef.current = markFreeBountyGranted;
+  const warrantBoardRef = useRef(warrantBoard);
+  warrantBoardRef.current = warrantBoard;
+  const grantWarrantWritsRef = useRef(grantWarrantWrits);
+  grantWarrantWritsRef.current = grantWarrantWrits;
+  const recordWarrantContractResultRef = useRef(recordWarrantContractResult);
+  recordWarrantContractResultRef.current = recordWarrantContractResult;
+  const recordWarrantRivalEventRef = useRef(recordWarrantRivalEvent);
+  recordWarrantRivalEventRef.current = recordWarrantRivalEvent;
+  const postRequisitionSlipRef = useRef(postRequisitionSlip);
+  postRequisitionSlipRef.current = postRequisitionSlip;
+
+  /**
+   * Failed/retreated Bounty: records the result (0 Standing, telemetry) and pays the
+   * Underwriters R5 Indemnity (half the strongbox gear) when charged. Returns the
+   * returned items' summaries. Ref-only so it is stable inside the canvas callbacks.
+   */
+  const settleFailedWarrantRef = useRef((bountyRun: ActiveBountyEscrowSession): RunDropSummary[] => {
+    const result = recordWarrantContractResultRef.current({
+      contract: bountyRun.contract,
+      cleared: false,
+    });
+    if (!result.indemnityPaid) return [];
+    const gear = bountyRun.escrowPayloads
+      .map((payload) => ({ payload, itemLevel: getPayloadItemLevel(payload) }))
+      .filter((e) => e.itemLevel !== null) as Array<{ payload: CollectedLootPayload; itemLevel: number }>;
+    const returned = selectIndemnityItems(gear);
+    if (returned.length === 0) return [];
+    commitBountyEscrowRef.current(
+      returned.map((e) => e.payload),
+      [],
+      0
+    );
+    return returned.map((e) => summarizePayload(e.payload)).filter((x): x is RunDropSummary => Boolean(x));
+  });
+  const settleFailedWarrant = (bountyRun: ActiveBountyEscrowSession) =>
+    settleFailedWarrantRef.current(bountyRun);
   const mawProgressRef = useRef(mawProgress);
   mawProgressRef.current = mawProgress;
   const eternalLightProgressRef = useRef(eternalLightProgress);
@@ -500,28 +586,22 @@ export function useWinghoundEngine({
         const id = toastIdRef.current++;
 
         if (payload.kind === 'warrant') {
-          const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
-          const stampedStage = stamped ? getStageById(stamped.stageId) : null;
-          const stageLabel = stampedStage
-            ? `${stampedStage.code} ${stampedStage.name}`
-            : 'Descent Map';
+          // Phase 2: a warrant tube is a Sealed Writ, opened later on the Warrant Board.
+          const res = grantWarrantWritsRef.current(1, 'warrant_drop');
+          const overflow = res.granted === 0;
           setToasts((prev) => [
             ...prev.slice(-4),
             {
               id,
               kind: 'warrant',
               rarity: 'warden',
-              label: stamped
-                ? `Bounty Warrant → ${stageLabel}`
-                : 'Bounty Warrant (Max 3 Active)',
+              label: overflow
+                ? `Writ Case Full · +${res.overflowScrip} Brass Scrip`
+                : 'Sealed Writ → Warrant Board',
               timestamp: Date.now(),
             },
           ]);
-          if (stamped && stampedStage) {
-            enqueueChatterRef.current(
-              getWarrantFoundChatter(stampedStage.code, stamped.factionId, stamped.markName)
-            );
-          }
+          enqueueChatterRef.current(getSealedWritFoundChatter(overflow));
           return;
         }
 
@@ -688,6 +768,7 @@ export function useWinghoundEngine({
         if (bountyRun) {
           const retryResult = recordBountyFailedAttemptRef.current(bountyRun.contract.id);
           const mutMeta = BOUNTY_MUTATORS[bountyRun.contract.mutatorId];
+          const indemnityItems = settleFailedWarrant(bountyRun);
           const outcome: BountyOutcomeSummary = {
             cleared: false,
             contractPreserved: retryResult.preserved || undefined,
@@ -708,6 +789,8 @@ export function useWinghoundEngine({
             cacheGear: [],
             cacheOrbs: [],
             scriptedFirstOrb: false,
+            advertisedTools: bountyRun.contract.advertisedTools,
+            indemnityItems: indemnityItems.length > 0 ? indemnityItems : undefined,
           };
           finalStats = { ...stats, bountyOutcome: outcome };
           activeBountyRunRef.current = null;
@@ -772,6 +855,7 @@ export function useWinghoundEngine({
             cacheGear,
             cacheOrbs,
             scriptedFirstOrb,
+            advertisedTools,
           } = resolveBountyClearSpoils({
             stage: activeStageRef.current,
             variant: bountyRun.contract.variant,
@@ -781,10 +865,19 @@ export function useWinghoundEngine({
             firstBountyOrbAwarded: firstBountyOrbAwardedRef.current,
             mawBonuses: compiledMawBonusesRef.current,
             heistDoubled,
+            contract: bountyRun.contract,
           });
           if (scriptedFirstOrb) {
             markFirstBountyOrbAwardedRef.current();
           }
+          const standingResult = recordWarrantContractResultRef.current({
+            contract: bountyRun.contract,
+            cleared: true,
+            heistDoubled,
+            toolsGranted: [...bountyRun.escrowOrbs, ...cacheOrbs],
+          });
+          const slightedId = bountyRun.contract.slightedFactionId;
+          const slightedLine = slightedId ? getSlightedLine(slightedId) : undefined;
 
           // 4. Release & permanently commit all Escrow drops + Bounty Spoils + Orbs
           commitBountyEscrowRef.current(
@@ -819,6 +912,14 @@ export function useWinghoundEngine({
             cacheGear,
             cacheOrbs,
             scriptedFirstOrb,
+            advertisedTools: advertisedTools.length > 0 ? advertisedTools : undefined,
+            standingGain: standingResult.gain,
+            standingAfter: standingResult.standingAfter,
+            rankUp:
+              standingResult.rankAfter > standingResult.rankBefore
+                ? { rank: standingResult.rankAfter, line: standingResult.rankUpLine }
+                : undefined,
+            slighted: slightedId && slightedLine ? { factionId: slightedId, line: slightedLine } : undefined,
           };
           finalStats = { ...stats, bountyOutcome: outcome };
           activeBountyRunRef.current = null;
@@ -888,7 +989,11 @@ export function useWinghoundEngine({
         enqueueChatterRef.current(res.transmission);
       },
       onBountyRivalEvent: ({ event, stolenCount }) => {
-        const res = getBountyRivalChatter(event, stolenCount, seenChatterIdsRef.current);
+        const res = getBountyRivalChatter(event, stolenCount, seenChatterIdsRef.current, {
+          priorEncounters: warrantBoardRef.current.rival.encounters,
+          arcComplete: warrantBoardRef.current.rival.arcComplete,
+        });
+        recordWarrantRivalEventRef.current(event, stolenCount);
         res.markSeenIds?.forEach((id) => markChatterSeenRef.current(id));
         enqueueChatterRef.current(res.transmission);
       },
@@ -905,6 +1010,7 @@ export function useWinghoundEngine({
           !freeBountyGrantedRef.current
         );
         setBazaarSession(session);
+        postRequisitionSlipRef.current(areaLevel);
         const res = getBaronFlightChatter('cracked', seenChatterIdsRef.current);
         enqueueChatterRef.current(res.transmission);
         const id = toastIdRef.current++;
@@ -1394,6 +1500,7 @@ export function useWinghoundEngine({
     // Retreating from an active Bounty spends one attempt (preserving contract if a retry remains) and forfeits Escrow
     if (!sandbox && activeBountyRunRef.current) {
       recordBountyFailedAttemptRef.current(activeBountyRunRef.current.contract.id);
+      settleFailedWarrant(activeBountyRunRef.current);
       activeBountyRunRef.current = null;
       setSortieMode('open_bench');
     }
@@ -1453,37 +1560,23 @@ export function useWinghoundEngine({
     [addPurchasedBazaarOffer, spendBrassScrip]
   );
 
-  const buyBazaarWarrant = useCallback((): { ok: boolean; stageLabel?: string } => {
+  /** Bazaar warrant purchase (or the free first warrant): adds a Sealed Writ (§4.1). */
+  const buyBazaarWarrant = useCallback((): { ok: boolean } => {
     const current = bazaarSessionRef.current;
     if (!current?.warrantOffer || current.warrantOffer.purchased) {
       return { ok: false };
     }
-    if (
-      activeBountiesRef.current.length >=
-      getMaxActiveBounties(compiledMawBonusesRef.current)
-    ) {
+    if (getHeldWritCount(warrantBoardRef.current) >= MAX_HELD_WRITS) {
       return { ok: false };
     }
     const price = current.warrantOffer.price;
     if (price > 0 && !spendBrassScrip(price)) {
       return { ok: false };
     }
-
-    const stamped = stampNewBountyRef.current({ source: 'bazaar_purchase' });
-    if (!stamped) {
-      // Refund scrip if somehow no cleared stages were eligible
-      if (price > 0) {
-        addBrassScripRef.current(price);
-      }
-      return { ok: false };
-    }
-
+    grantWarrantWritsRef.current(1, 'bazaar_purchase');
     if (price === 0) {
       markFreeBountyGrantedRef.current();
     }
-
-    const st = getStageById(stamped.stageId);
-    const stageLabel = `${st.code} ${st.name}`;
     soundEngine.playWarrantStamp();
     setBazaarSession((prev) => {
       if (!prev?.warrantOffer) return prev;
@@ -1499,11 +1592,11 @@ export function useWinghoundEngine({
         id,
         kind: 'warrant',
         rarity: 'warden',
-        label: `Bounty Warrant → ${stageLabel}`,
+        label: 'Writ added to your Warrant Board',
         timestamp: Date.now(),
       },
     ]);
-    return { ok: true, stageLabel };
+    return { ok: true };
   }, [spendBrassScrip]);
 
   const rerollBazaar = useCallback(() => {

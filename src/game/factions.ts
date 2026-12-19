@@ -3,11 +3,11 @@
  *
  * Single source of truth for faction identity, voice and contract flavor. Phase 1
  * uses identity, crests, mark names and the `offer`/`accept`/`clear`/`fail`
- * voice pools. Later phases read the remaining data from here:
- *  - `variantWeights` (Phase 2 writ roller; replaces `rollRandomBountyVariant` per faction)
- *  - `specialtyTools` / `wildcardTool` (Phase 2 advertised payouts, Phase 3 Forge pools)
- *  - `voice.rank_up` (Phase 2 Standing ranks 2–5)
- *  - optional `voice.slighted` / `voice.winback` (Phase 2 Contested Claims, §4.7)
+ * voice pools. Phase 2 reads the rest:
+ *  - `variantWeights` (writ roller in `warrantBoard.ts`; replaces `rollRandomBountyVariant`)
+ *  - `specialtyTools` / `wildcardTool` (advertised payouts + faction pools, `factionToolPools.ts`)
+ *  - `voice.rank_up` (Standing ranks 2–5)
+ *  - `voice.slighted` / `voice.winback` (Contested Claims, §4.7)
  *
  * House style (`story.md` §1, workshop §2.4): no UI or RPG jargon in any line here.
  * `src/game/__tests__/factions.test.ts` lints every pool.
@@ -28,14 +28,14 @@ export const ALL_FACTION_IDS: readonly FactionId[] = [
 export type CrestId = FactionId | 'rook';
 
 /**
- * Forge tool ids a faction can advertise. `graft` and `infusion_core` join
- * `CraftOrbId` in Phase 3 (§6.1); they are listed here so faction data is final now.
+ * Forge tool ids a faction can advertise. `graft` and `infusion_core` joined `CraftOrbId`
+ * in save v5 (Phase 2); their effects ship with Forge v2 (Phase 3).
  */
-export type FactionSpecialtyToolId = CraftOrbId | 'graft' | 'infusion_core';
+export type FactionSpecialtyToolId = CraftOrbId;
 
 /** Voice pools every faction must fill (3–4 lines each, `rank_up` is one line per rank 2–5). */
 export type FactionCoreVoiceEvent = 'offer' | 'accept' | 'clear' | 'fail' | 'rank_up';
-/** Pools added by later phases (Contested Claims, endgame pillars). Optional until then. */
+/** Contested Claims pools (§4.7). Optional in the type so endgame pillars can extend later. */
 export type FactionExtendedVoiceEvent = 'slighted' | 'winback';
 export type FactionVoiceEvent = FactionCoreVoiceEvent | FactionExtendedVoiceEvent;
 
@@ -56,9 +56,9 @@ export interface FactionSpec {
   speakerId: RadioSpeakerId;
   crestId: CrestId;
   accentHex: string;
-  /** Preferred contract types (§3). Sums to 100. Unused until Phase 2. */
+  /** Preferred contract types (§3). Sums to 100. Read by the writ roller (`warrantBoard.ts`). */
   variantWeights: Readonly<Partial<Record<BountyVariant, number>>>;
-  /** Forge specialty (§3, §4.3). Unused until Phase 2. */
+  /** Forge specialty (§3, §4.3). Advertised payouts and the ×3 faction pool (`factionToolPools.ts`). */
   specialtyTools: readonly FactionSpecialtyToolId[];
   /** Baron only: also advertises one random tool of any type. */
   wildcardTool?: boolean;
@@ -130,6 +130,16 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
         'More writs served than anyone since Buster. The old routes are yours.',
         'Franked in gold, No. 7. You get first pick of every bag from now on.',
       ],
+      slighted: [
+        "Served it for someone else, did you? The Post remembers who franks its mail.",
+        'A courier carries every bag, No. 7. Even ours.',
+        "I'll file that under undelivered. Don't make a habit of it.",
+      ],
+      winback: [
+        'Extra postage paid on this one, No. 7. The Post would like you back on its route.',
+        "I've slipped something extra in the bag. Old routes, old friends.",
+        'Franked twice, for your trouble. Come home to the Post.',
+      ],
     },
   },
   underwriters: {
@@ -187,6 +197,16 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
         'Our actuaries rate you the safest wager below the crust. I agree with them.',
         'Full indemnity, No. 7. Should a contract go badly, the firm will share the cost.',
       ],
+      slighted: [
+        'We noted your preference, No. 7. Regrettable, but noted.',
+        'Another firm carried that risk, then. Our actuaries are quietly disappointed.',
+        'A small exposure on our side. We shall price it in.',
+      ],
+      winback: [
+        'We may have undervalued your exposure, No. 7. Kindly accept a revised premium.',
+        'The firm has reconsidered its terms. Something extra is enclosed.',
+        'A goodwill rider on this policy, No. 7. We should like your custom again.',
+      ],
     },
   },
   treasury: {
@@ -243,6 +263,16 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
         'Requisition rights granted. The Desk will supply you, within reason.',
         'Clearance raised to the inner ledgers. Few hounds read these pages.',
         "Bullion grade, by directive. The Treasury's best plate is yours to temper.",
+      ],
+      slighted: [
+        'Noted. The Crown does not forget who served whom.',
+        'A competing claim was honoured. The Audit Desk has filed a memo.',
+        'Your choice is entered in the ledger, No. 7. In ink.',
+      ],
+      winback: [
+        'Per revised directive: an additional allowance is attached to this remit.',
+        'The Desk has authorised a supplementary fee. Do not mistake it for warmth.',
+        'An incentive, in triplicate. The Crown prefers its couriers loyal.',
       ],
     },
   },
@@ -302,14 +332,24 @@ export const FACTIONS: Record<FactionId, FactionSpec> = {
         "You're practically family. Family pays less. Slightly less.",
         'Preferred client, hound. Best rate below the crust, and only for you.',
       ],
+      slighted: [
+        "You took their coin over mine? I'm wounded, hound. Deeply. Financially.",
+        'Fine, fine. Somebody else gets the freight. I keep a list, you know.',
+        "Picked the other table, eh? My prices just went up. For you.",
+      ],
+      winback: [
+        "Let's let bygones be bygones, hound. I've sweetened the pot.",
+        'A little something extra on this job. Call it a friendship discount.',
+        'Come back to the good table. First drink, and one extra crate, on me.',
+      ],
     },
   },
 };
 
 /**
- * Legacy mapping from contract type to issuer (§3 "Absorbs" column). Phase 1 still
- * auto-stamps contracts, so this decides the faction of every new contract, and it
- * backfills `factionId` on contracts saved before factions existed.
+ * Legacy mapping from contract type to issuer (§3 "Absorbs" column). Since Phase 2 the
+ * writ roller picks factions directly; this only backfills `factionId` on contracts saved
+ * before factions existed (and dev-forced contracts).
  */
 export const VARIANT_TO_FACTION: Record<BountyVariant, FactionId> = {
   standard: 'post', // Anonymous Dockmaster

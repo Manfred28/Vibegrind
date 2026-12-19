@@ -3,6 +3,13 @@ import { getTotalCraftOrbCount, sanitizeCraftOrbInventory } from '../craftOrbs';
 import { RELIC_SLOT_COUNT, sanitizeRelicItem } from '../defenseCatalog';
 import { sanitizeEternalLightProgress } from '../eternalLight';
 import { getUnlockedMawUpgradeIds, sanitizeMawProgress } from '../mawUpgrades';
+import { getRookEncounterCount } from '../radioChatter';
+import {
+  createInitialForgeProgress,
+  createInitialWarrantBoard,
+  sanitizeForgeProgress,
+  sanitizeWarrantBoard,
+} from '../warrantBoard';
 import type {
   CampaignSaveState,
   DefensiveRelicItem,
@@ -222,6 +229,31 @@ export const CAMPAIGN_MIGRATIONS: Record<number, CampaignMigrationStep> = {
       eternalLightProgress: nextLight,
     };
   },
+  /**
+   * v4 → v5 (BOUNTY_FORGE_WORKSHOP.md §7): Warrant Board + Forge progress.
+   * - Active contracts migrate in place: the sanitizer backfills issuer and Mark; they carry
+   *   no `advertisedTools`, so they keep the legacy payout rules until served.
+   * - Rook's encounter count is seeded from the Phase 1 `seenChatterIds` markers.
+   * - The board shows (progressive disclosure) if the pilot already held a contract.
+   * - `craftOrbs` gains `graft` / `infusion_core` at 0 via `sanitizeCraftOrbInventory`.
+   */
+  4: (rec) => {
+    const seen = Array.isArray(rec.seenChatterIds)
+      ? rec.seenChatterIds.filter((s): s is string => typeof s === 'string')
+      : [];
+    const hadContracts = Array.isArray(rec.activeBounties) && rec.activeBounties.length > 0;
+    return {
+      ...rec,
+      version: 5,
+      activeBounties: sanitizeBountyContracts(rec.activeBounties),
+      craftOrbs: sanitizeCraftOrbInventory(rec.craftOrbs as Record<string, unknown> | undefined),
+      warrantBoard: createInitialWarrantBoard({
+        rivalEncounters: getRookEncounterCount(seen),
+        everHeld: hadContracts || Boolean(rec.freeBountyGranted),
+      }),
+      forgeProgress: createInitialForgeProgress(),
+    };
+  },
 };
 
 /**
@@ -351,5 +383,7 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     weaponLoadouts: sanitizeWeaponLoadouts(parsed.weaponLoadouts),
     mawProgress: sanitizeMawProgress(parsed.mawProgress),
     eternalLightProgress: sanitizeEternalLightProgress(parsed.eternalLightProgress),
+    warrantBoard: sanitizeWarrantBoard(parsed.warrantBoard),
+    forgeProgress: sanitizeForgeProgress(parsed.forgeProgress),
   };
 }

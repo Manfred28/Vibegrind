@@ -240,7 +240,7 @@ describe('Factions (Bounty Phase 1)', () => {
     const line = pickFactionLine('underwriters', 'clear', { markName: 'Total Loss', rng: () => 0 });
     expect(line).toBe('The Total Loss is a total loss once again. Our ledgers thank you.');
     expect(pickFactionLine('post', 'rank_up', { rank: 5 })).toBe(FACTIONS.post.voice.rank_up[3]);
-    expect(pickFactionLine('post', 'slighted')).toBeNull();
+    expect(pickFactionLine('post', 'slighted', { rng: () => 0 })).toBe(FACTIONS.post.voice.slighted?.[0]);
     for (const l of allFactionLines()) {
       expect(l.replace(/\{mark\}/g, '')).not.toMatch(/[{}]/);
     }
