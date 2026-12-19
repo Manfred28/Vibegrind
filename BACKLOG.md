@@ -171,6 +171,14 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - Faction issuers and Rook use SVG crests (`FactionCrest.tsx`); painted portraits remain open (workshop D3.1, set `portraitUrl`).
 - Rook's encounter count rides on `seenChatterIds` (`rook_encounter_1..6`) until Phase 2 moves it into `warrantBoard.rival`.
 
+### Warrants & Factions Phase 2 *(Shipped — Dec 2026, save v5, `docs/decisions/0006`)*
+- Warrant Board (`src/components/WarrantBoardModal.tsx`, pure logic in `src/game/warrantBoard.ts`), Sealed Writs, advertised payouts via faction tool pools (`src/game/factionToolPools.ts`), Standing ranks & counters, Contested Claims, Rook counters.
+- **Open follow-ups**:
+  - Warrant telemetry events (`trackWarrantEvent`) currently go to the session buffer and the optional `VITE_TELEMETRY_ENDPOINT` mirror only. Firestore rules accept stage docs exclusively; add a `warrant_events` collection + rules + rules test before reading these in the admin panel.
+  - In-run tool drops on v2 contracts are scaled by `V2_COMBAT_TOOL_DROP_MULT = 0.62` to hit ~1.8 tools/clear (see 0006). Re-tune from telemetry once Forge v2 (Phase 3) raises each tool's value.
+  - Baron counter (Swap Table) and Baron R5 Preferred Client land with Phase 3; Treasury R5 Bullion Grade is a flag (`getTemperWardenIlvlStep`) that Phase 3's Temper must read.
+  - Case Files placeholder on the board (Phase 5); Rook's Tips counter `rival.writsSinceTip` already increments per unsealed writ.
+
 ---
 
 ## 9. Enemy Roster Mechanic Differentiation Workshop *(Priority · In Progress — Iteration 1 Shipped Dec 2026)*
