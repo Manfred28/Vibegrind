@@ -194,7 +194,16 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - The band is an analytic model (`bountyEndgameEconomy.ts`); validate writs/hour and contract times against `warrant_event` telemetry (`pillar` is now on every event).
   - The headless bounty harness does not simulate arena geometry mutators (identical numbers across geometry rows); the Maw arena pairs are covered by `boss-audit` instead. No per-pillar mutator exclusions were needed (`PILLAR_EXCLUDED_MUTATORS` is empty but wired).
   - Gilded Baron's Bazaar does not appear in the Maw or the Spire, so writs there come only from clears (by design, §8.5).
-  - Dead code: the physical warrant-tube drop (`spawnBountyWarrantDrop`, `getWarrantDropChance` per-kill sources) never fired; Phase 4 rolls the table at stage end instead. Remove the pickup path once Phase 5 confirms nothing needs it.
+  - Dead code: the physical warrant-tube drop (`spawnBountyWarrantDrop`, `getWarrantDropChance` per-kill sources) never fired; Phase 4 rolls the table at stage end instead. Phase 5 does not need it either: safe to remove.
+
+### Case Files, Rook's arc & Warrant No. 7 Phase 5 *(Shipped — Dec 2026, no save bump, `docs/decisions/0009`)*
+- Four issuer Case Files + "Calloway's Ante" + the M-5 capstone (`caseFiles.ts`), derived posting on the Warrant Board, launch dossiers, Forge Notes from file finales, Rook Calloway duel boss (`boss_rook`, first roaming boss), authored contract engine options, Rook's Tips, Case Files panel, dev case cheats.
+- **Open follow-ups**:
+  - Painted duel portrait / sprite for Rook (D5.1 shipped the rival sprite with a lacquer overlay) and the optional "Sable trim" Logbook badge (Logbook not built).
+  - The headless harness flies the capstone with the endgame dev kit (S/S+ at M-5), so it clears at 100% hull; there is no A/B-tier Maw kit yet. Watch `case_step_cleared` + `contract_result` telemetry for capstone failure rates and tune Charybdis' 85% / Nyx Form V if needed.
+  - Rook stalker (step 1) uses the duel kit at 45% HP with the stalker warp-out; the raid (step 2) uses `ROOK_RAID_TUNING`. Neither has a dedicated harness row yet.
+  - Dev-completed files leave issuer Standing untouched, so the board can show "Next (Rank 2): Case File, part 1" beside a closed file in dev saves only.
+  - Roaming Bosses (§9b): Rook is the template (intangible repositioning, edge chevrons, `rook_*` boss-audit checks); reuse it for Nyx/Charybdis conversions.
 
 ---
 

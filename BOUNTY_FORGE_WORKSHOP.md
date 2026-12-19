@@ -1,6 +1,6 @@
 # Winghound — Warrants, Factions & Forge Workshop
 
-> **Status**: Design workshop (draft 4: re-checked against the v1.17.0 360° arena, §0). Being implemented phase by phase.
+> **Status**: All phases (0–5) are implemented (decision records `docs/decisions/0005`–`0009`); draft 4 of the design is kept below as the reference.
 > **Draft 4 changes**: re-validated against `main` @ `09707ce` (v1.17.0: 360° arena, spawn director, readability pass). Added §0 and **Phase 0** (Swarm → Pincer Swarm, High-Altitude zoom), plus arena and readability notes for Phases 1–5.
 > **Draft 3 changes**: all §10 questions resolved: capstone moves to M-5 (Nyx → Charybdis), so Case Files become Phase 5 after endgame Bounties (Phase 4); launch volume ~1.8 tools per clear; weapon Masterwork is a chosen base stat, not a slot; Rook's Tips are now core (§5.3a); endgame currency band 15–25%.
 > **Draft 2 changes**: Awaken/Legendary dependency removed → **Masterwork** pinnacle (§6.5). Bounties across the Maw & Eternal Light moved **into scope** (§8, Phase 4). Added **Contested Claims** (§4.7), **pillar currency in endgame strongboxes** (§8.4) and **telemetry** hooks (§4.8, §6.7).
