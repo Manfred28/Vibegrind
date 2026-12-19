@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampArenaX,
+  clampArenaY,
+  clampEnteringAxis,
   getArenaInnerRect,
   isEdgeOpen,
   pickArenaSpawnEdge,
@@ -92,6 +95,30 @@ describe('360° arena spawn director', () => {
       expect(a.y).toBeGreaterThanOrEqual(inner.minY);
       expect(a.y).toBeLessThanOrEqual(inner.maxY);
     }
+  });
+});
+
+describe('clampEnteringAxis / clampArenaX / clampArenaY', () => {
+  it('allows entering units to move smoothly inward without snapping at entrySec and prevents retreating outward', () => {
+    const world = createInitialWorldState();
+    world.arenaBounds = { minX: 0, maxX: WORLD_W, minY: 0, maxY: WORLD_H, cameraZoom: 1, kind: 'standard' };
+
+    // Entering from left (prevX = -10, margin = 60 -> minBound = 60) after entrySec has elapsed
+    expect(clampArenaX(world, 1.2, -7, 0.75, 60, -10)).toBe(-7);
+    // Attempting to retreat outward from left is pinned at prevX (never snaps to 60)
+    expect(clampArenaX(world, 1.2, -14, 0.75, 60, -10)).toBe(-10);
+    // Once inside [60, WORLD_W - 60], clamps normally
+    expect(clampArenaX(world, 1.2, 55, 0.75, 60, 62)).toBe(60);
+    expect(clampArenaX(world, 1.2, WORLD_W - 50, 0.75, 60, WORLD_W - 62)).toBe(WORLD_W - 60);
+
+    // Entering from bottom (prevY = WORLD_H + 14, marginBottom = 50 -> maxBound = WORLD_H - 50)
+    expect(clampArenaY(world, 0.9, WORLD_H + 11, 0.65, 40, 50, WORLD_H + 14)).toBe(WORLD_H + 11);
+    expect(clampArenaY(world, 0.9, WORLD_H + 18, 0.65, 40, 50, WORLD_H + 14)).toBe(WORLD_H + 14);
+    expect(clampArenaY(world, 0.9, WORLD_H - 45, 0.65, 40, 50, WORLD_H - 52)).toBe(WORLD_H - 50);
+
+    // Direct helper check
+    expect(clampEnteringAxis(5, 2, 40, 100)).toBe(5);
+    expect(clampEnteringAxis(120, 2, 40, 100)).toBe(100);
   });
 });
 

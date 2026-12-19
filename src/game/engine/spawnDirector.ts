@@ -277,31 +277,63 @@ export function legacyTopYToStandoffRadius(topTargetY: number): number {
   return Math.max(200, Math.min(420, 210 + (330 - topTargetY) * 0.75));
 }
 
-/** Clamps a unit's next X to the arena once its entry window has elapsed. */
+/**
+ * One-way entry clamp: while a unit is still outside `[minBound, maxBound]`, allow inward
+ * progress without snapping when `entrySec` elapses, and prevent retreating further outward.
+ * Once inside `[minBound, maxBound]`, clamp normally so the unit stays in the arena.
+ */
+export function clampEnteringAxis(
+  next: number,
+  prev: number,
+  minBound: number,
+  maxBound: number
+): number {
+  if (prev < minBound) {
+    return next < prev ? prev : Math.min(next, maxBound);
+  }
+  if (prev > maxBound) {
+    return next > prev ? prev : Math.max(next, minBound);
+  }
+  return Math.max(minBound, Math.min(maxBound, next));
+}
+
+/** Clamps a unit's next X to the arena smoothly (never snapping an entering unit inward). */
 export function clampArenaX(
   world: EngineWorldState,
   stateTimer: number,
   nextX: number,
   entrySec: number,
-  margin: number
+  margin: number,
+  prevX?: number
 ): number {
-  if (stateTimer <= entrySec) return nextX;
   const ab = world.arenaBounds;
-  return Math.max(ab.minX + margin, Math.min(ab.maxX - margin, nextX));
+  const minX = ab.minX + margin;
+  const maxX = ab.maxX - margin;
+  if (prevX !== undefined) {
+    return clampEnteringAxis(nextX, prevX, minX, maxX);
+  }
+  if (stateTimer <= entrySec) return nextX;
+  return Math.max(minX, Math.min(maxX, nextX));
 }
 
-/** Clamps a unit's next Y to the arena once its entry window has elapsed. */
+/** Clamps a unit's next Y to the arena smoothly (never snapping an entering unit inward). */
 export function clampArenaY(
   world: EngineWorldState,
   stateTimer: number,
   nextY: number,
   entrySec: number,
   marginTop: number,
-  marginBottom = marginTop
+  marginBottom = marginTop,
+  prevY?: number
 ): number {
-  if (stateTimer <= entrySec) return nextY;
   const ab = world.arenaBounds;
-  return Math.max(ab.minY + marginTop, Math.min(ab.maxY - marginBottom, nextY));
+  const minY = ab.minY + marginTop;
+  const maxY = ab.maxY - marginBottom;
+  if (prevY !== undefined) {
+    return clampEnteringAxis(nextY, prevY, minY, maxY);
+  }
+  if (stateTimer <= entrySec) return nextY;
+  return Math.max(minY, Math.min(maxY, nextY));
 }
 
 /** True when a point is inside the visible arena with the given inset (for "can fire" gates). */

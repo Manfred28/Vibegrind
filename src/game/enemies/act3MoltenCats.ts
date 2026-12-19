@@ -103,11 +103,11 @@ export const magmaLynxHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-110, Math.min(125, dy * 1.9)) + Math.cos(e.stateTimer * 1.9 + e.id) * 26;
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 54);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.65, 54, e.x);
     if (isBreathing && (e.x <= 60 || e.x >= WORLD_W - 60)) {
       e.burstDir = -(e.burstDir ?? 1);
     }
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 48, 48);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.65, 48, 48, e.y);
     e.angle = isBreathing || e.telegraphTimer > 0 ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 26)) {
@@ -473,8 +473,8 @@ export const magmaTortieHandler: EnemyArchetypeHandler = {
       }
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 66);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.75, 66, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.75, 54, 48, e.y);
     e.angle = angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 30)) {
@@ -727,8 +727,8 @@ export const magmaCaracalHandler: EnemyArchetypeHandler = {
       e.vy = Math.max(-cap, Math.min(cap, dy * 2.4));
     }
 
-    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54);
-    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64);
+    e.x = clampArenaX(ctx.world, e.stateTimer, e.x + e.vx * dt, 0.7, 54, e.x);
+    e.y = clampArenaY(ctx.world, e.stateTimer, e.y + e.vy * dt, 0.7, 46, 64, e.y);
     e.angle = e.telegraphTimer > 0 || castingRibbon ? e.telegraphAngle : angleToPlayer;
 
     if (canFire && isInsideArena(ctx.world, e.x, e.y, 28)) {
