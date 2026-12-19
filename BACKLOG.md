@@ -176,8 +176,16 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 - **Open follow-ups**:
   - Warrant telemetry events (`trackWarrantEvent`) currently go to the session buffer and the optional `VITE_TELEMETRY_ENDPOINT` mirror only. Firestore rules accept stage docs exclusively; add a `warrant_events` collection + rules + rules test before reading these in the admin panel.
   - In-run tool drops on v2 contracts are scaled by `V2_COMBAT_TOOL_DROP_MULT = 0.62` to hit ~1.8 tools/clear (see 0006). Re-tune from telemetry once Forge v2 (Phase 3) raises each tool's value.
-  - Baron counter (Swap Table) and Baron R5 Preferred Client land with Phase 3; Treasury R5 Bullion Grade is a flag (`getTemperWardenIlvlStep`) that Phase 3's Temper must read.
+  - ~~Baron counter (Swap Table) and Baron R5 Preferred Client land with Phase 3; Bullion Grade read by Temper~~ (shipped in Phase 3, see below).
   - Case Files placeholder on the board (Phase 5); Rook's Tips counter `rival.writsSinceTip` already increments per unsealed writ.
+
+### Forge v2 Phase 3 *(Shipped — Dec 2026, no save bump, `docs/decisions/0007`)*
+- Forge Tools (renamed in UI), Temper/Rivet-Seal keep affixes, Calibrator choice + Hold, Graft Torch, Infusion Core, Rivet Reclaim, Swap Table, Buster's Forge Notes, Winghound Seal Masterwork, dynamic craft cap (`craftCap.ts`). `ForgeWorkbench.tsx` split into `src/components/hangar/forge/*` (R9 item done for the Forge).
+- **Open follow-ups**:
+  - Forge Notes are only granted by the dev panel until Phase 5 Case Files call `recoverForgeNote(id, 'case_file')`; *The Seal* comes from the M-5 capstone.
+  - Masterwork weapon options sit at ×1.05 damage / ×1.05 cadence because of the 6% gate; revisit with `masterwork_applied` telemetry (Overcharge +0.15 is situational and reads +0% in the static evaluator).
+  - `forge_*` telemetry shares the session buffer / optional endpoint with warrant events; Firestore collection still pending (see Phase 2 note).
+  - Phase 4: pass the highest endgame Bounty strongbox iLvl as `extraLootIlvlReached` to `getCraftItemLevelCap` if contracts ever drop above the pillar's own loot level.
 
 ---
 
@@ -316,7 +324,7 @@ Remaining, in suggested PR order (each must keep lint/test/build and the trigger
 - **Longer term · One engine, not two**: drive `scripts/playtest.ts` with a headless `WinghoundEngine` instead of its hand-written `simulateStage` copy (needs R3 + R4).
 
 ### React UI & Hooks Cleanup
-- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; split `ForgeWorkbench.tsx` and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
+- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; ~~split `ForgeWorkbench.tsx`~~ (done in Forge v2) and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
 - **R8 · Split hooks** *(Medium Value / Medium Effort)*: pure `(state, args) => state` domain modules for `useSortieLoadout` (`src/hooks/loadout/`); extract `buildEngineCallbacks`, `useGameHotkeys`, `useAdaptiveMusic` from `useWinghoundEngine` and remove the exhaustive-deps suppression with refs. `oxlint` currently reports ~70 exhaustive-deps, ~35 refs-during-render and ~15 set-state-in-effect warnings to burn down.
 
 ### Tooling, Assets & Repo Hygiene
