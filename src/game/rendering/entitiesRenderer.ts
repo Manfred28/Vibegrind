@@ -256,126 +256,6 @@ export function renderLootDrops(
       ctx.restore();
     }
 
-    // Frozen crystalline ice shell (non-boss hard CC)
-    const isFrozen = (e.frozenTimer ?? 0) > 0;
-    const isFrostbound = (e.frostboundTimer ?? 0) > 0;
-    const isFreezeImmune =
-      ((e.freezeDrLevel ?? 0) >= 3 && (e.freezeDrTimer ?? 0) > 0) ||
-      (e.frostboundImmunityTimer ?? 0) > 0;
-    if (isFrozen) {
-      const fr = e.radius * 1.14;
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
-      ctx.strokeStyle = '#ECFEFF';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      for (let hi = 0; hi < 6; hi += 1) {
-        const ha = (hi / 6) * Math.PI * 2 + Math.PI / 6;
-        const hx = Math.cos(ha) * fr;
-        const hy = Math.sin(ha) * fr;
-        if (hi === 0) ctx.moveTo(hx, hy);
-        else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Internal crystalline facet lines
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(-fr * 0.55, -fr * 0.35);
-      ctx.lineTo(fr * 0.45, fr * 0.4);
-      ctx.moveTo(fr * 0.35, -fr * 0.52);
-      ctx.lineTo(-fr * 0.3, fr * 0.55);
-      ctx.stroke();
-      ctx.restore();
-    } else if (isFrostbound) {
-      // Boss Frostbound aura: heavy glacial collar indicating -25% bullet emission rate
-      const br = e.radius * 1.12;
-      const pulse = 0.84 + 0.16 * Math.sin(world.totalTime * 10 + e.id);
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.82 * pulse).toFixed(2)})`;
-      ctx.lineWidth = 3.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, br, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.65)';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.arc(0, 0, br + 5, -world.totalTime * 0.8, -world.totalTime * 0.8 + Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-
-    // ORD-R11: Visible cracked-frost DR immunity ring whenever Freeze DR level 3 or Frostbound immunity is active
-    if (isFreezeImmune && !isFrozen && !isFrostbound) {
-      const ir = e.radius * 1.09;
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
-      ctx.lineWidth = 1.75;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.arc(0, 0, ir, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.48)';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.arc(0, 0, ir + 2.2, 0.25, Math.PI * 2 + 0.25);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-
-    // Lightning Charge overlay: crackling electric arcs + 1-3 Charge stack pips (crits Discharge)
-    const hasCharge = (e.chargeStacks ?? 0) > 0 && (e.chargeTimer ?? 0) > 0;
-    if (hasCharge) {
-      const cStacks = Math.min(3, e.chargeStacks ?? 0);
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
-      ctx.lineWidth = 1.3;
-      for (let ci = 0; ci < cStacks + 1; ci += 1) {
-        const a0 = (ci / (cStacks + 1)) * Math.PI * 2 + world.totalTime * 5.2 + e.id;
-        const a1 = a0 + 0.42;
-        const rIn = e.radius * 0.78;
-        const rOut = e.radius * (1.16 + 0.14 * Math.sin(world.totalTime * 24 + ci * 1.7));
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
-        ctx.lineTo(Math.cos((a0 + a1) * 0.5) * rOut, Math.sin((a0 + a1) * 0.5) * rOut);
-        ctx.lineTo(Math.cos(a1) * rIn, Math.sin(a1) * rIn);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Electric Charge stack pips above hull
-      const cSpacing = 9.0;
-      const cStartX = e.x - ((cStacks - 1) * cSpacing) * 0.5;
-      const cPipY = e.y - e.radius - (handler.isBoss ? 14 : 9);
-      ctx.save();
-      for (let pi = 0; pi < cStacks; pi += 1) {
-        const px = cStartX + pi * cSpacing;
-        ctx.fillStyle = '#E0F2FE';
-        ctx.strokeStyle = '#0284C7';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(px + 1.5, cPipY - 4.2);
-        ctx.lineTo(px - 2.4, cPipY + 0.2);
-        ctx.lineTo(px + 0.3, cPipY + 0.2);
-        ctx.lineTo(px - 1.4, cPipY + 4.4);
-        ctx.lineTo(px + 2.5, cPipY - 0.3);
-        ctx.lineTo(px - 0.2, cPipY - 0.3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
     // Urgency countdown arc in final 6s so players feel real risk-reward pressure!
     if (urgent) {
       const frac = Math.max(0, remaining / 6);
@@ -1558,6 +1438,126 @@ export function renderEnemies(
         ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
         ctx.strokeRect(-sz * 0.5, -sz * 0.5, sz, sz);
         ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Frozen crystalline ice shell (non-boss hard CC)
+    const isFrozen = (e.frozenTimer ?? 0) > 0;
+    const isFrostbound = (e.frostboundTimer ?? 0) > 0;
+    const isFreezeImmune =
+      ((e.freezeDrLevel ?? 0) >= 3 && (e.freezeDrTimer ?? 0) > 0) ||
+      (e.frostboundImmunityTimer ?? 0) > 0;
+    if (isFrozen) {
+      const fr = e.radius * 1.14;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
+      ctx.strokeStyle = '#ECFEFF';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      for (let hi = 0; hi < 6; hi += 1) {
+        const ha = (hi / 6) * Math.PI * 2 + Math.PI / 6;
+        const hx = Math.cos(ha) * fr;
+        const hy = Math.sin(ha) * fr;
+        if (hi === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Internal crystalline facet lines
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-fr * 0.55, -fr * 0.35);
+      ctx.lineTo(fr * 0.45, fr * 0.4);
+      ctx.moveTo(fr * 0.35, -fr * 0.52);
+      ctx.lineTo(-fr * 0.3, fr * 0.55);
+      ctx.stroke();
+      ctx.restore();
+    } else if (isFrostbound) {
+      // Boss Frostbound aura: heavy glacial collar indicating -25% bullet emission rate
+      const br = e.radius * 1.12;
+      const pulse = 0.84 + 0.16 * Math.sin(world.totalTime * 10 + e.id);
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = `rgba(125, 211, 252, ${(0.82 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, br, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, br + 5, -world.totalTime * 0.8, -world.totalTime * 0.8 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // ORD-R11: Visible cracked-frost DR immunity ring whenever Freeze DR level 3 or Frostbound immunity is active
+    if (isFreezeImmune && !isFrozen && !isFrostbound) {
+      const ir = e.radius * 1.09;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
+      ctx.lineWidth = 1.75;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ir, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.48)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, ir + 2.2, 0.25, Math.PI * 2 + 0.25);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Lightning Charge overlay: crackling electric arcs + 1-3 Charge stack pips (crits Discharge)
+    const hasCharge = (e.chargeStacks ?? 0) > 0 && (e.chargeTimer ?? 0) > 0;
+    if (hasCharge) {
+      const cStacks = Math.min(3, e.chargeStacks ?? 0);
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = 1.3;
+      for (let ci = 0; ci < cStacks + 1; ci += 1) {
+        const a0 = (ci / (cStacks + 1)) * Math.PI * 2 + world.totalTime * 5.2 + e.id;
+        const a1 = a0 + 0.42;
+        const rIn = e.radius * 0.78;
+        const rOut = e.radius * (1.16 + 0.14 * Math.sin(world.totalTime * 24 + ci * 1.7));
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+        ctx.lineTo(Math.cos((a0 + a1) * 0.5) * rOut, Math.sin((a0 + a1) * 0.5) * rOut);
+        ctx.lineTo(Math.cos(a1) * rIn, Math.sin(a1) * rIn);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Electric Charge stack pips above hull
+      const cSpacing = 9.0;
+      const cStartX = e.x - ((cStacks - 1) * cSpacing) * 0.5;
+      const cPipY = e.y - e.radius - (handler.isBoss ? 14 : 9);
+      ctx.save();
+      for (let pi = 0; pi < cStacks; pi += 1) {
+        const px = cStartX + pi * cSpacing;
+        ctx.fillStyle = '#E0F2FE';
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px + 1.5, cPipY - 4.2);
+        ctx.lineTo(px - 2.4, cPipY + 0.2);
+        ctx.lineTo(px + 0.3, cPipY + 0.2);
+        ctx.lineTo(px - 1.4, cPipY + 4.4);
+        ctx.lineTo(px + 2.5, cPipY - 0.3);
+        ctx.lineTo(px - 0.2, cPipY - 0.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
       }
       ctx.restore();
     }

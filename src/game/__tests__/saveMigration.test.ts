@@ -16,6 +16,8 @@ describe('saveMigration', () => {
       muted: true,
       playerProjectileOpacity: 0.05,
       telemetryEnabled: false,
+      experimentalOrdnance: true,
+      experimentalMythics: true,
     });
     expect(parsed.bestScore).toBe(9999);
     expect(parsed.muted).toBe(true);
@@ -23,6 +25,8 @@ describe('saveMigration', () => {
     expect(parsed.telemetryEnabled).toBe(false);
     expect(parsed.radioChatterEnabled).toBe(true);
     expect(parsed.seenSpotlights).toEqual([]);
+    expect('experimentalOrdnance' in parsed).toBe(false);
+    expect(parsed.experimentalMythics).toBe(true);
   });
 
   it('derives seenSpotlights from legacy tutorial flags so veteran saves see no new tab spotlights', () => {

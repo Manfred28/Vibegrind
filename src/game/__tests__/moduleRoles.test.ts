@@ -53,4 +53,12 @@ describe('module role inventory (ORD-R1 / Phase 0.6)', () => {
       }
     }
   });
+
+  it('ensures no module blueprint uses an experimental flag and ball_lightning unlocks in Act 2 (ORD-R8)', () => {
+    for (const [id, bp] of Object.entries(MODULE_BLUEPRINTS)) {
+      expect((bp as { isExperimental?: boolean }).isExperimental, `${id} isExperimental`).toBeUndefined();
+    }
+    expect(getUnlockedModuleIdsForAct(2)).toContain('ball_lightning');
+    expect(getUnlockedModuleIdsForAct(1)).not.toContain('ball_lightning');
+  });
 });

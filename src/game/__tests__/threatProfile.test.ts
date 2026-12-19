@@ -47,7 +47,7 @@ describe('stage threat profile & enemy/mutator threat tags (Phase 0.9)', () => {
     expect(p3.weights.armored).toBeGreaterThan(0);
 
     const dark20 = getEndlessDarkStageConfig(20);
-    const pDark = getStageThreatProfile(dark20, { mutators: ['sniper_gauntlet'] });
-    expect(pDark.topThreats.map((t) => t.scenario)).toContain('snipers');
+    const pDark = getStageThreatProfile(dark20, { mutators: ['flak_barrage'] });
+    expect(pDark.topThreats.map((t) => t.scenario)).toContain('bullet_hell');
   });
 });

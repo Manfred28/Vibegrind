@@ -18,10 +18,12 @@ Run these checks before opening or updating a PR:
    - `npm run mob-audit`
    - `npm run boss-audit`
    - `npm run balance` (for balance/scaling changes)
+   - `npm run scenario-audit` (when touching modules, projectiles, triggers, statuses, enemies, or waves; regenerate `src/game/balanceCalibration.generated.json` with `--write-calibration` in the same PR when projectile physics change)
 
 ## Architecture Guardrails
 - **Arena Hazards**: Register new hazards in `HAZARD_REGISTRY` (`src/game/engine/hazardRegistry.ts`) so simulation ticks, depth-ordered rendering, and stage/wave/sandbox resets stay in sync automatically.
 - **Projectiles & Bullet Pool**: Keep pooled `PlayerBullet` defaults centralized in `createDefaultPlayerBullet` / `resetPlayerBulletExperimentalFields` (`src/game/engineState.ts`), and register fuse-end detonation behaviors in `BULLET_FUSE_HANDLERS` (`src/game/ordnanceCombat.ts`).
+- **Ordnance Role Inventory & Niche Rules (`ORD-R1..R12`)**: Every module blueprint requires an entry in `MODULE_ROLES` (`src/game/moduleRoles.ts`); changing an existing row needs a decision record. Player code may slow enemy bullets (zone, once, ≥ 0.60×) but never remove or redirect them (Chaff is the only exception, `ORD-R2`). Secondary damage (`ORD-R12`) never crits, applies Charge, or recurses.
 - **Persistence & Save Migrations**: Centralize `localStorage` keys in `src/game/persistence/storageKeys.ts`. Whenever changing `CampaignSaveState`, bump `CAMPAIGN_SAVE_VERSION` and add a forward migration step in `CAMPAIGN_MIGRATIONS` (`src/game/persistence/saveMigration.ts`) rather than discarding older saves.
 - **UI Settings**: Read and mutate player settings via `useSettings()` (`src/contexts/SettingsContext.tsx`) instead of prop-drilling through intermediate views.
 - **Production Assets**: Never commit telemetry dumps, playtest logs, or screenshots into `public/` (Vite copies `public/` verbatim into `dist/`).

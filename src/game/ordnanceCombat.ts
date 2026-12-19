@@ -342,15 +342,7 @@ export function triggerChargeDischarge(
     hitCount += 1;
     dealEnemyDamage(world, target, dischargeDmg, sourceArchetype, depth, 'secondary', false);
     target.hitFlash = Math.max(target.hitFlash, 0.1);
-    spawnArcBolt(
-      world,
-      sourceEnemy.x,
-      sourceEnemy.y,
-      target.x,
-      target.y,
-      overcharged ? '#6EE7B7' : '#38BDF8',
-      0.18
-    );
+    spawnArcBolt(world, sourceEnemy.x, sourceEnemy.y, target.x, target.y, overcharged);
     spawnExplosionParticles(world, target.x, target.y, '#7DD3FC', 4);
     if (target.hp <= 0 && onEnemyDeath) {
       onEnemyDeath(target);
@@ -1993,6 +1985,8 @@ export function emitCastNode(
         }
       }
       if (liveBalls >= ballCap && oldestBall) {
+        oldestBall.active = false;
+        oldestBall.ballReaimBounces = 0;
         oldestBall.age = oldestBall.lifetime;
       }
     }
@@ -4891,15 +4885,7 @@ export function updatePlayerBullets(
 
           dealEnemyDamage(world, target, zapDmg, 'ball_lightning', b.depth, 'direct', true, armorBonusMult);
           target.hitFlash = Math.max(target.hitFlash, isCrit ? 0.1 : 0.06);
-          spawnArcBolt(
-            world,
-            b.x,
-            b.y,
-            target.x,
-            target.y,
-            b.overchargeLevel > 0 ? '#6EE7B7' : '#38BDF8',
-            0.16
-          );
+          spawnArcBolt(world, b.x, b.y, target.x, target.y, b.overchargeLevel > 0);
 
           applyChargeStatus(world, target, Math.max(1, b.chargeOnHit));
           if (isCrit && target.hp > 0) {
