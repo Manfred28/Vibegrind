@@ -104,34 +104,43 @@ describe('bullet defaults & fuse behavior registry', () => {
 });
 
 describe('Cryo Rime/Shatter & Corrosive status mechanics', () => {
-  it('never pops Rime Shatter on non-crit/blast hits below 5 stacks, and pops on 5 stacks or Crit', () => {
+  it('chills up to 5 stacks to Freeze non-bosses, and Shatters only Frozen targets on Crit or heavy hit', () => {
     const world = createInitialWorldState();
     const target = makeTestEnemy({ id: 501, x: 420, y: 260, hp: 5000, maxHp: 5000 });
     world.enemies.push(target);
 
-    // 2 Rime stacks, non-crit -> NO shatter
+    // 2 Chill stacks, non-crit -> NO shatter, NOT frozen
     const b1 = applyRimeAndShatter(world, target, 100, false, 2, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
     expect(b1).toBe(false);
     expect(target.rimeStacks).toBe(2);
+    expect(target.frozenTimer ?? 0).toBe(0);
 
-    // Another +2 Rime stacks (total 4), non-crit -> STILL NO shatter
+    // Another +2 Chill stacks (total 4), non-crit -> STILL NO shatter, NOT frozen
     const b2 = applyRimeAndShatter(world, target, 100, false, 2, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
     expect(b2).toBe(false);
     expect(target.rimeStacks).toBe(4);
+    expect(target.frozenTimer ?? 0).toBe(0);
 
-    // +1 more stack reaches 5 -> SHATTER pops and resets stacks to 0 + deals shatter damage
-    const hpBefore5 = target.hp;
+    // +1 more stack reaches 5 -> FREEZES target (does NOT pop Shatter on a light non-crit)
     const b3 = applyRimeAndShatter(world, target, 100, false, 1, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
-    expect(b3).toBe(true);
-    expect(target.rimeStacks).toBe(0);
-    expect(target.hp).toBeLessThan(hpBefore5);
+    expect(b3).toBe(false);
+    expect(target.frozenTimer ?? 0).toBeGreaterThan(0);
 
-    // Critical Hit against a 1-stack Rimed enemy -> SHATTER pops immediately!
-    applyRimeAndShatter(world, target, 100, false, 1, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
-    expect(target.rimeStacks).toBe(1);
+    // Critical Hit against Frozen target -> SHATTER pops, clears freeze & applies DR immunity!
+    const hpBeforeShatter = target.hp;
     const critPop = applyRimeAndShatter(world, target, 100, true, 0, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
     expect(critPop).toBe(true);
     expect(target.rimeStacks).toBe(0);
+    expect(target.frozenTimer ?? 0).toBe(0);
+    expect(target.freezeDrLevel).toBe(3);
+    expect(target.hp).toBeLessThan(hpBeforeShatter);
+
+    // Non-frozen enemy with 1 Chill stack hit by Crit -> does NOT shatter (Phase 1 CC rule)
+    const unchilled = makeTestEnemy({ id: 502, x: 460, y: 260, hp: 5000, maxHp: 5000 });
+    world.enemies.push(unchilled);
+    applyRimeAndShatter(world, unchilled, 100, false, 1, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    const nonFrozenCrit = applyRimeAndShatter(world, unchilled, 100, true, 0, 0, 0, false, 1, 'hoarfrost', 0, [], 0);
+    expect(nonFrozenCrit).toBe(false);
   });
 
   it('applies Corroded stacking DoT, Hull Boil at 5 stacks, and Contagion spread on death', () => {
