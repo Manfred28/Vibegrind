@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { soundEngine } from '../game/audio';
+import { useForgeActions } from './useForgeActions';
 import { CAMPAIGN_SAVE_VERSION } from '../game/persistence/storageKeys';
 import {
   BazaarOffer,
@@ -26,6 +27,7 @@ import {
   createMythicModuleItem,
   createMythicWeaponItem,
   createStarterKit,
+  createWeaponItem,
   EXPERIMENTAL_MODULE_ARCHETYPES,
 } from '../game/catalog';
 import { compileCastPlan } from '../game/chainCompiler';
@@ -52,12 +54,13 @@ import {
   unsealWrit,
   type ContractResultOutcome,
 } from '../game/warrantBoard';
-import { trackWarrantEvent } from '../game/telemetry';
+import { trackForgeEvent, trackWarrantEvent } from '../game/telemetry';
 import type { FactionId } from '../game/factions';
 import {
   ALL_RELIC_IDS,
   awakenRelicItem,
   createEmptyDefenseState,
+  createPowerCubeItem,
   createPrismConduitCube,
   createRelicItem,
   etchRelicImprints,
@@ -101,8 +104,6 @@ import {
   applyAddSocketToWeapon,
   applyLockUpgradeToWeaponSlot,
   applyRemoveLockedSlotFromWeapon,
-  applyRerollOrbToModule,
-  applyRerollOrbToPowerCube,
   applySynergyTunerToPowerCube,
   applyUpgradeOrbToModule,
   applyUpgradeOrbToPowerCube,
@@ -110,6 +111,8 @@ import {
   ALL_CRAFT_ORB_IDS,
   createEmptyCraftOrbInventory,
   getTotalCraftOrbCount,
+  hasForgeNote,
+  reclaimRivetedModule,
   validateOrbOnLockedSlot,
   validateOrbOnModule,
   validateOrbOnOpenSlot,
@@ -2113,6 +2116,34 @@ export function useSortieLoadout() {
     setHasSavedCampaign(true);
   }, []);
 
+  /** Dev: Sky Warden targets + same-kind donors + higher-iLvl donors, tools and Scrip (Forge v2 testing). */
+  const grantDevForgeKit = useCallback(() => {
+    const lvl = 90;
+    const modules = [
+      createModuleItem('heavy_brass', 'warden', true, lvl),
+      createModuleItem('heavy_brass', 'warden', true, lvl + 4),
+      createModuleItem('twin_barrel', 'ace', true, lvl - 6),
+      createModuleItem('deadeye_lens', 'brass', true, lvl - 10),
+    ];
+    const cubes = [
+      createPowerCubeItem('armor', 'warden', { allowAffix: true, itemLevel: lvl }),
+      createPowerCubeItem('armor', 'ace', { allowAffix: true, itemLevel: lvl + 4 }),
+      createPowerCubeItem('shield', 'brass', { allowAffix: true, itemLevel: lvl - 8 }),
+    ];
+    const weapon = createWeaponItem('valkyrie_seeker', 'warden', { itemLevel: lvl + 5 });
+    setCargo((prev) => [...modules, ...prev]);
+    setCubeCargo((prev) => [...cubes, ...prev]);
+    setWeapons((prev) => [weapon, ...prev]);
+    setCraftOrbs((prev) => {
+      const next = { ...prev };
+      for (const id of ALL_CRAFT_ORB_IDS) next[id] = Math.min(999, (next[id] ?? 0) + 4);
+      return next;
+    });
+    setBrassScrip((prev) => prev + 5_000_000);
+    setForgeUnlocked(true);
+    setHasSavedCampaign(true);
+  }, []);
+
   const grantExperimentalOrdnanceKit = useCallback(() => {
     const targetLevel = Math.max(1, equippedWeapon.itemLevel);
     const targetRarity: Rarity =
@@ -2199,10 +2230,39 @@ export function useSortieLoadout() {
     []
   );
 
+  const markCampaignSaved = useCallback(() => setHasSavedCampaign(true), []);
+  const forgeActions = useForgeActions({
+    craftOrbs,
+    brassScrip,
+    weapons,
+    equippedWeapon,
+    openSlots,
+    cargo,
+    defenseGrid,
+    cubeCargo,
+    clearedStageIds,
+    mawProgress,
+    eternalLightProgress,
+    warrantBoard,
+    forgeProgress,
+    setCraftOrbs,
+    setBrassScrip,
+    setWeapons,
+    setWeaponLoadouts,
+    setOpenSlots,
+    setCargo,
+    setDefenseGrid,
+    setCubeCargo,
+    setForgeProgress,
+    setForgeUnlocked,
+    markSaved: markCampaignSaved,
+  });
+  const { forgeContext } = forgeActions;
+
   const applyCraftOrbToWeapon = useCallback(
     (orbId: CraftOrbId, weaponId: string): { ok: boolean; message: string } => {
       if ((craftOrbs[orbId] ?? 0) <= 0) {
-        return { ok: false, message: 'No Craft Orbs remaining.' };
+        return { ok: false, message: 'No Forge Tools of that kind left.' };
       }
       const target = weapons.find((w) => w.id === weaponId);
       if (!target) return { ok: false, message: 'Weapon not found.' };
@@ -2228,11 +2288,16 @@ export function useSortieLoadout() {
   const applyCraftOrbToLockedSlot = useCallback(
     (orbId: CraftOrbId, slotIndex: number): { ok: boolean; message: string } => {
       if ((craftOrbs[orbId] ?? 0) <= 0) {
-        return { ok: false, message: 'No Craft Orbs remaining.' };
+        return { ok: false, message: 'No Forge Tools of that kind left.' };
       }
-      const check = validateOrbOnLockedSlot(orbId, equippedWeapon, slotIndex);
+      const check = validateOrbOnLockedSlot(orbId, equippedWeapon, slotIndex, forgeContext);
       if (!check.valid) return { ok: false, message: check.reason ?? 'Invalid target.' };
 
+      // Rivet Reclaim (Forge Note): the freed module returns to cargo intact.
+      const reclaimed = hasForgeNote(forgeContext, 'rivet_reclaim')
+        ? reclaimRivetedModule(equippedWeapon, slotIndex)
+        : null;
+      if (reclaimed) setCargo((prev) => [reclaimed, ...prev]);
       const updatedWeapon = applyRemoveLockedSlotFromWeapon(equippedWeapon, slotIndex);
       setWeapons((prev) =>
         prev.map((w) => (w.id === equippedWeapon.id ? updatedWeapon : w))
@@ -2243,7 +2308,7 @@ export function useSortieLoadout() {
       soundEngine.playCraftOrbStrike();
       return { ok: true, message: check.preview };
     },
-    [craftOrbs, equippedWeapon]
+    [craftOrbs, equippedWeapon, forgeContext]
   );
 
   const applyCraftOrbToModule = useCallback(
@@ -2253,20 +2318,20 @@ export function useSortieLoadout() {
       location: { type: 'cargo' } | { type: 'open_slot'; slotIndex: number }
     ): { ok: boolean; message: string } => {
       if ((craftOrbs[orbId] ?? 0) <= 0) {
-        return { ok: false, message: 'No Craft Orbs remaining.' };
+        return { ok: false, message: 'No Forge Tools of that kind left.' };
       }
       const target =
         location.type === 'cargo'
           ? cargo.find((m) => m.id === moduleId)
           : openSlots[location.slotIndex] ?? null;
       if (!target) return { ok: false, message: 'Module not found.' };
-      const check = validateOrbOnModule(orbId, target);
+      if (orbId !== 'upgrade_mod') {
+        return { ok: false, message: `${CRAFT_ORB_META[orbId].name} has its own bench step.` };
+      }
+      const check = validateOrbOnModule(orbId, target, forgeContext);
       if (!check.valid) return { ok: false, message: check.reason ?? 'Invalid target.' };
 
-      const forged =
-        orbId === 'upgrade_mod'
-          ? applyUpgradeOrbToModule(target)
-          : applyRerollOrbToModule(target);
+      const forged = applyUpgradeOrbToModule(target, forgeContext);
 
       if (location.type === 'cargo') {
         setCargo((prev) => prev.map((m) => (m.id === moduleId ? forged : m)));
@@ -2276,19 +2341,25 @@ export function useSortieLoadout() {
       setCraftOrbs((prev) => ({ ...prev, [orbId]: Math.max(0, (prev[orbId] ?? 0) - 1) }));
       setHasSavedCampaign(true);
       soundEngine.playCraftOrbStrike();
+      trackForgeEvent('forge_craft', {
+        tool: orbId,
+        target: 'module',
+        rarity: forged.rarity,
+        itemLevel: forged.itemLevel,
+      });
       return { ok: true, message: `${forged.name}: ${check.preview}` };
     },
-    [cargo, craftOrbs, openSlots]
+    [cargo, craftOrbs, forgeContext, openSlots]
   );
 
   const applyCraftOrbLockUpgrade = useCallback(
     (slotIndex: number): { ok: boolean; message: string } => {
       const orbId: CraftOrbId = 'lock_upgrade_mod';
       if ((craftOrbs[orbId] ?? 0) <= 0) {
-        return { ok: false, message: 'No Rivet-Seal Forge orbs remaining.' };
+        return { ok: false, message: 'No Rivet-Seals left.' };
       }
       const slotted = openSlots[slotIndex];
-      const check = validateOrbOnOpenSlot(orbId, equippedWeapon, slotIndex, slotted);
+      const check = validateOrbOnOpenSlot(orbId, equippedWeapon, slotIndex, slotted, forgeContext);
       if (!check.valid || !slotted) {
         return { ok: false, message: check.reason ?? 'Invalid target.' };
       }
@@ -2296,7 +2367,8 @@ export function useSortieLoadout() {
       const { weapon: updatedWeapon, rivetedModule } = applyLockUpgradeToWeaponSlot(
         equippedWeapon,
         slotIndex,
-        slotted
+        slotted,
+        forgeContext
       );
       setWeapons((prev) =>
         prev.map((w) => (w.id === equippedWeapon.id ? updatedWeapon : w))
@@ -2318,7 +2390,7 @@ export function useSortieLoadout() {
       soundEngine.playCraftOrbStrike();
       return { ok: true, message: `${rivetedModule.name}: ${check.preview}` };
     },
-    [craftOrbs, equippedWeapon, openSlots]
+    [craftOrbs, equippedWeapon, forgeContext, openSlots]
   );
 
   const applyCraftOrbToCube = useCallback(
@@ -2329,7 +2401,7 @@ export function useSortieLoadout() {
       targetSynergyId?: CubeSynergyId | null
     ): { ok: boolean; message: string } => {
       if ((craftOrbs[orbId] ?? 0) <= 0) {
-        return { ok: false, message: 'No Craft Orbs remaining.' };
+        return { ok: false, message: 'No Forge Tools of that kind left.' };
       }
       const target =
         location.type === 'cargo'
@@ -2338,17 +2410,18 @@ export function useSortieLoadout() {
       if (!target || target.id !== cubeId) {
         return { ok: false, message: 'Power Cube not found.' };
       }
-      const check = validateOrbOnPowerCube(orbId, target, targetSynergyId);
+      if (orbId !== 'upgrade_mod' && orbId !== 'tune_cube_synergy') {
+        return { ok: false, message: `${CRAFT_ORB_META[orbId].name} has its own bench step.` };
+      }
+      const check = validateOrbOnPowerCube(orbId, target, targetSynergyId, forgeContext);
       if (!check.valid) {
         return { ok: false, message: check.reason ?? 'Invalid target.' };
       }
 
       const forged =
         orbId === 'upgrade_mod'
-          ? applyUpgradeOrbToPowerCube(target)
-          : orbId === 'reroll_mod'
-            ? applyRerollOrbToPowerCube(target)
-            : applySynergyTunerToPowerCube(target, targetSynergyId ?? null);
+          ? applyUpgradeOrbToPowerCube(target, forgeContext)
+          : applySynergyTunerToPowerCube(target, targetSynergyId ?? null);
 
       if (location.type === 'cargo') {
         setCubeCargo((prev) => prev.map((c) => (c.id === cubeId ? forged : c)));
@@ -2365,9 +2438,15 @@ export function useSortieLoadout() {
       }));
       setHasSavedCampaign(true);
       soundEngine.playCraftOrbStrike();
+      trackForgeEvent('forge_craft', {
+        tool: orbId,
+        target: 'cube',
+        rarity: forged.rarity,
+        itemLevel: forged.itemLevel,
+      });
       return { ok: true, message: `${forged.name}: ${check.preview}` };
     },
-    [craftOrbs, cubeCargo, defenseGrid.cells]
+    [craftOrbs, cubeCargo, defenseGrid.cells, forgeContext]
   );
 
   return {
@@ -2444,6 +2523,7 @@ export function useSortieLoadout() {
     recordBountyFailedAttempt,
     addCraftOrb,
     grantTestCraftOrbs,
+    grantDevForgeKit,
     grantExperimentalOrdnanceKit,
     grantMythicPrototypeKit,
     markFirstBountyOrbAwarded,
@@ -2455,6 +2535,8 @@ export function useSortieLoadout() {
     applyCraftOrbToModule,
     applyCraftOrbLockUpgrade,
     applyCraftOrbToCube,
+    // Forge v2 (Phase 3)
+    ...forgeActions,
     // Brass Scrip & Bazaar
     addBrassScrip,
     spendBrassScrip,

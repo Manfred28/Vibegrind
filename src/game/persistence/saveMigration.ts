@@ -17,6 +17,11 @@ import type {
   ModuleItem,
   SavedProgress,
 } from '../types';
+import {
+  sanitizeCubeForgeFields,
+  sanitizeModuleForgeFields,
+  sanitizeWeaponForgeFields,
+} from '../masterwork';
 import { CAMPAIGN_SAVE_VERSION } from './storageKeys';
 
 export const DEFAULT_SAVED_PROGRESS: SavedProgress = {
@@ -128,7 +133,7 @@ function sanitizeOpenSlots(raw: unknown): Record<number, ModuleItem | null> {
       result[idx] = null;
     } else if (val && typeof val === 'object' && !Array.isArray(val)) {
       const mod = val as ModuleItem;
-      result[idx] = isActiveModuleItem(mod) ? mod : null;
+      result[idx] = isActiveModuleItem(mod) ? sanitizeModuleForgeFields(mod) : null;
     }
   }
   return result;
@@ -328,22 +333,30 @@ export function migrateCampaignSave(raw: unknown): CampaignSaveState | null {
     selectedStageId:
       typeof parsed.selectedStageId === 'string' ? parsed.selectedStageId : 'act1-1',
     weapons: parsed.weapons.map((w) => {
-      if (!w || !w.lockedSlots) return w;
+      if (!w || !w.lockedSlots) return sanitizeWeaponForgeFields(w);
       const cleanLocked: Record<number, ModuleItem> = {};
       for (const [slotKey, mod] of Object.entries(w.lockedSlots)) {
         if (isActiveModuleItem(mod)) {
-          cleanLocked[Number(slotKey)] = mod;
+          cleanLocked[Number(slotKey)] = sanitizeModuleForgeFields(mod);
         }
       }
-      return { ...w, lockedSlots: cleanLocked };
+      return sanitizeWeaponForgeFields({ ...w, lockedSlots: cleanLocked });
     }),
     equippedWeaponId: parsed.equippedWeaponId,
     openSlots: sanitizeOpenSlots(parsed.openSlots),
     cargo: Array.isArray(parsed.cargo)
-      ? parsed.cargo.filter((m) => isActiveModuleItem(m))
+      ? parsed.cargo.filter((m) => isActiveModuleItem(m)).map((m) => sanitizeModuleForgeFields(m))
       : [],
-    defenseGrid: parsed.defenseGrid,
-    cubeCargo: Array.isArray(parsed.cubeCargo) ? parsed.cubeCargo : [],
+    defenseGrid:
+      parsed.defenseGrid && Array.isArray(parsed.defenseGrid.cells)
+        ? {
+            ...parsed.defenseGrid,
+            cells: parsed.defenseGrid.cells.map((c) => sanitizeCubeForgeFields(c)),
+          }
+        : parsed.defenseGrid,
+    cubeCargo: Array.isArray(parsed.cubeCargo)
+      ? parsed.cubeCargo.map((c) => sanitizeCubeForgeFields(c))
+      : [],
     equippedRelics,
     relicCargo,
     totalClears:

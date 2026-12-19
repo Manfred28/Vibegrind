@@ -781,3 +781,70 @@ export function trackWarrantEvent(
   }
   return record;
 }
+
+// ==================== FORGE V2 TELEMETRY (BOUNTY_FORGE_WORKSHOP.md §6.7) ====================
+
+export type ForgeTelemetryEvent =
+  | 'forge_craft'
+  | 'forge_swap'
+  | 'forge_note_recovered'
+  | 'masterwork_applied';
+
+export interface ForgeTelemetryRecord {
+  kind: 'forge_event';
+  event: ForgeTelemetryEvent;
+  props: Record<string, unknown>;
+  gameVersion: string;
+  balanceVersion: string;
+  sessionId: string;
+  timestampIso: string;
+}
+
+const FORGE_EVENT_BUFFER_CAP = 200;
+const forgeEventBuffer: ForgeTelemetryRecord[] = [];
+
+export function getRecentForgeEvents(): readonly ForgeTelemetryRecord[] {
+  return forgeEventBuffer;
+}
+
+export function clearRecentForgeEvents(): void {
+  forgeEventBuffer.length = 0;
+}
+
+/**
+ * Forge telemetry: `forge_craft` (tool, target category, rarity, iLvl, choice: candidate index /
+ * kept current / hold used), `forge_swap` (given, received), `forge_note_recovered`,
+ * `masterwork_applied` (category, affix or weapon stat). Gated by `telemetryEnabled` (the same
+ * switch App syncs through `setWarrantTelemetryEnabled`); same buffer + optional endpoint
+ * mirror as the Warrant Board events.
+ */
+export function trackForgeEvent(
+  event: ForgeTelemetryEvent,
+  props: Record<string, unknown>,
+  enabled: boolean = warrantTelemetryEnabled
+): ForgeTelemetryRecord | null {
+  if (!enabled) return null;
+  const record: ForgeTelemetryRecord = {
+    kind: 'forge_event',
+    event,
+    props,
+    gameVersion: GAME_VERSION,
+    balanceVersion: BALANCE_VERSION,
+    sessionId: getAnonymousSessionId(),
+    timestampIso: new Date().toISOString(),
+  };
+  forgeEventBuffer.push(record);
+  if (forgeEventBuffer.length > FORGE_EVENT_BUFFER_CAP) forgeEventBuffer.shift();
+  const webhookUrl = getOptionalWebhookEndpoint();
+  if (webhookUrl && typeof fetch === 'function') {
+    void fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true,
+    }).catch(() => {
+      // Silent fallback
+    });
+  }
+  return record;
+}

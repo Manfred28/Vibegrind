@@ -24,7 +24,9 @@ export type GlossaryTermId =
   | 'mark'
   | 'writ'
   | 'standing'
-  | 'strongbox';
+  | 'strongbox'
+  | 'forge_tool'
+  | 'masterwork';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -97,6 +99,14 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   strongbox: {
     title: 'Strongbox',
     body: 'Everything you pick up during a Bounty is held in the strongbox. Clear the run to keep it all, plus the advertised tools; fail or retreat and it is lost.',
+  },
+  forge_tool: {
+    title: 'Forge Tool',
+    body: 'A single-use workshop tool (Temper Flux, Calibrator, Graft Torch and friends) spent in the Forge to improve gear. Earned from Bounties; spare ones trade at the Swap Table.',
+  },
+  masterwork: {
+    title: 'Masterwork',
+    body: "Buster's Winghound Seal stamped into a finished Sky Warden piece: one chosen affix (or weapon base stat) is strengthened for good. One per item.",
   },
 };
 

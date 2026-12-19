@@ -121,9 +121,9 @@ export type CraftOrbId =
   | 'reroll_mod'
   | 'lock_upgrade_mod'
   | 'tune_cube_synergy'
-  /** Graft Torch (§6.1). Inventory key lands in save v5; effect ships in Forge v2 (Phase 3). */
+  /** Graft Torch (§6.1): copy one donor affix onto a same-kind target. Needs Forge Note *Graftwork*. */
   | 'graft'
-  /** Infusion Core (§6.1). Inventory key lands in save v5; effect ships in Forge v2 (Phase 3). */
+  /** Infusion Core (§6.1): raise an item's iLvl to a sacrificed donor's. Needs Forge Note *Infusion*. */
   | 'infusion_core';
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
@@ -247,9 +247,35 @@ export interface WarrantBoardState {
 
 export type ForgeNoteId = 'rivet_reclaim' | 'graftwork' | 'infusion' | 'swap_ledger' | 'the_seal';
 
+/** One affix as stored on a pending Calibrator choice (module `ModuleBonusStat` or cube `CubeBonusAffix`). */
+export interface ForgeAffixRecord {
+  stat: string;
+  value: number;
+  label: string;
+}
+
+/**
+ * Calibrator choice in progress (§6.1). The tools are already spent when the candidates are
+ * rolled, so the choice persists across reloads until the player picks one or keeps current.
+ */
+export interface PendingCalibration {
+  targetKind: 'module' | 'cube';
+  targetId: string;
+  /** Affix stats held in every candidate (player Hold and/or the free Masterwork hold). */
+  heldStats: string[];
+  /** True when the player paid for Hold (2 Calibrators). */
+  holdUsed: boolean;
+  candidates: ForgeAffixRecord[][];
+}
+
 export interface ForgeProgressState {
   notesRecovered: ForgeNoteId[];
+  /** Calibrator candidates awaiting a choice (Forge v2, Phase 3). Optional; sanitizer drops invalid. */
+  pendingCalibration?: PendingCalibration;
 }
+
+/** Weapon Masterwork options (§6.5): one chosen base stat, never slots. */
+export type WeaponMasterworkStat = 'damage' | 'cadence' | 'overcharge';
 
 export interface BountyRunScaling {
   frontierLevel: number;
@@ -371,6 +397,8 @@ export interface ModuleItem {
   mythicAspectSummary?: string;
   affixLabel?: string;
   bonusStats?: ModuleBonusStat[];
+  /** Masterwork (§6.5): this bonus affix carries Buster's seal (value ×1.5 already baked in). */
+  masterworkAffix?: ModuleBonusStatKey;
   cooldownDelta: number; // seconds added/subtracted to block cast interval
   attackSpeedMult?: number; // projectile innate speed or modifier cast-rate multiplier (1.0 = baseline)
   // Projectile stats
@@ -555,6 +583,10 @@ export interface WeaponItem {
   mythicAspectName?: string;
   mythicAspectSummary?: string;
   baseStats: WeaponBaseStats;
+  /** Masterwork (§6.5): set once Buster's seal is stamped in. Never changes slot counts. */
+  masterwork?: true;
+  /** Which base stat the Masterwork improved (baked into `baseStats`). */
+  masterworkStat?: WeaponMasterworkStat;
   /** Fixed innate modules riveted into specific slot indices (cannot be removed or moved). */
   lockedSlots: Record<number, ModuleItem>;
   locked?: boolean;
@@ -805,6 +837,22 @@ export interface CubeSynergyTrait {
   bonusText: string;
 }
 
+/** Power Cube secondary affix stats (each maps 1:1 onto a cube field). */
+export type CubeBonusStatKey =
+  | 'armorAdd'
+  | 'evasionAdd'
+  | 'shieldAdd'
+  | 'hullAdd'
+  | 'esRechargeRateMult'
+  | 'esRechargeDelayDelta';
+
+export interface CubeBonusAffix {
+  stat: CubeBonusStatKey;
+  /** Amount added to the cube field (negative for ES delay). */
+  value: number;
+  label: string;
+}
+
 export interface PowerCubeItem {
   id: string;
   cubeType: PowerCubeType;
@@ -817,6 +865,13 @@ export interface PowerCubeItem {
   isPlainBoosted: boolean;
   synergy?: CubeSynergyTrait;
   affixLabel?: string;
+  /**
+   * Structured secondary affixes (Forge v2). Cubes from older saves only carry `affixLabel`;
+   * `getCubeBonusAffixes` parses the label on demand.
+   */
+  bonusAffixes?: CubeBonusAffix[];
+  /** Masterwork (§6.5): this bonus affix carries Buster's seal (value ×1.5 already baked in). */
+  masterworkAffix?: CubeBonusStatKey;
   armorAdd: number;
   evasionAdd: number;
   shieldAdd: number;

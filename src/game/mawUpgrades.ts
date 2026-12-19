@@ -87,9 +87,9 @@ export const MAW_CATALYST_SPECS: Record<MawCatalystId, MawCatalystSpec> = {
   gilded_incense: {
     id: 'gilded_incense',
     name: 'Gilded Siren Incense',
-    shortRole: 'Spoils & Orbs',
+    shortRole: 'Spoils & Tools',
     accentHex: '#C084FC',
-    summary: '+55% Abyssal Shards · +100% Mob Signet odds · +1 Boss Craft Orb',
+    summary: '+55% Abyssal Shards · +100% Mob Signet odds · +1 Boss Forge Tool',
     shardBonus: 0.55,
     signetBossBonus: 0.2,
     signetMobBonus: 1.0,
@@ -271,7 +271,7 @@ export const MAW_TRACK_META: Record<
   hunt: {
     id: 'hunt',
     label: 'Hunt & Spoils',
-    subtitle: 'Signet Resonance, Apex Tribute, Bounties & Orbs',
+    subtitle: 'Signet Resonance, Apex Tribute, Bounties & Tools',
     accentHex: '#C084FC',
   },
   descent: {
@@ -583,9 +583,9 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     requiredDepth: 0,
     baseCost: 60,
     costGrowth: 2.2,
-    shortTag: '+Warden/Orbs',
-    description: '+3% Sky Warden luck & +6% Craft Orb drop chance per rank.',
-    formatRankEffect: (r) => `+${r * 3}% Warden · +${r * 6}% Orbs`,
+    shortTag: '+Warden/Tools',
+    description: '+3% Sky Warden luck & +6% Forge Tool drop chance per rank.',
+    formatRankEffect: (r) => `+${r * 3}% Warden · +${r * 6}% Tools`,
   },
   bounty_escalation: {
     id: 'bounty_escalation',
@@ -598,7 +598,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 2.1,
     shortTag: 'Bounty Lv/Rarity',
     description:
-      'Escalates Endless Dark Bounty item iLvl (+5/rank up to Lv 140) & item rarity luck (+4% Sky Warden/rank, excludes Craft Orbs); scales Bounty enemy level to match.',
+      'Escalates Endless Dark Bounty item iLvl (+5/rank up to Lv 140) & item rarity luck (+4% Sky Warden/rank, excludes Forge Tools); scales Bounty enemy level to match.',
     formatRankEffect: (r) =>
       r <= 0
         ? 'Standard Bounties (up to Lv 96)'
@@ -693,7 +693,7 @@ export const MAW_UPGRADE_SPECS: Record<MawUpgradeId, MawUpgradeSpec> = {
     costGrowth: 2.6,
     shortTag: 'Risk / Reward',
     description:
-      'Unlocks Taunt Tiers (+15/30/45% enemy threat) for +30/65/110% Shards, bonus Orbs & +3/7/12% Boss Signet odds.',
+      'Unlocks Taunt Tiers (+15/30/45% enemy threat) for +30/65/110% Shards, bonus Forge Tools & +3/7/12% Boss Signet odds.',
     formatRankEffect: (r) =>
       r <= 0 ? 'Standard Only' : `Up to Taunt ${'I'.repeat(r)}`,
   },

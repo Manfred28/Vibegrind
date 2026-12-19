@@ -82,7 +82,7 @@ export function isV2Contract(contract: Pick<BountyContract, 'advertisedTools'>):
 
 /**
  * Combat tool drop during a Bounty sortie: same odds as before, rolled from the issuing
- * faction's pool for v2 contracts, or the legacy global pool for legacy contracts.
+ * faction's pool for v2 contracts, or the global §6.2 pool for legacy contracts.
  */
 export function rollBountyCombatTool(
   contract: Pick<BountyContract, 'advertisedTools' | 'factionId'> | null | undefined,
@@ -91,5 +91,5 @@ export function rollBountyCombatTool(
   if (contract && isV2Contract(contract) && contract.factionId) {
     return rollFactionPoolTool(contract.factionId, rng);
   }
-  return rollRandomCraftOrb();
+  return rollRandomCraftOrb(rng);
 }

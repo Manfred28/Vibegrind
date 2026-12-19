@@ -17,7 +17,7 @@ export const MAW_EVENT_SPECS: Record<MawEventId, MawEventSpec> = {
   siren_beacon: {
     id: 'siren_beacon',
     name: 'Siren Beacon Relay',
-    shortRule: 'Fly close to awaken an elite ambush for 2× floor Shards & bonus Orb odds, or ignore to clear safely',
+    shortRule: 'Fly close to awaken an elite ambush for 2× floor Shards & bonus Forge Tool odds, or ignore to clear safely',
     accentHex: '#F59E0B',
     minDepth: 11,
   },
@@ -59,7 +59,7 @@ export const MAW_BARGAIN_SPECS: Record<MawBargainId, MawBargainSpec> = {
     id: 'predator_scent',
     name: 'Predator Scent',
     downside: 'Void-Touched elite pairs ambush non-boss Maw waves',
-    upside: '+1 guaranteed Craft Orb on every Charybdis / Sunken Apex kill',
+    upside: '+1 guaranteed Forge Tool on every Charybdis / Sunken Apex kill',
     accentHex: '#F59E0B',
     maxStacks: 2,
   },

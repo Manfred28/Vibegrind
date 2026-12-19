@@ -12,6 +12,7 @@
  *   → `acceptOffer` turns 1 offer into an active contract (writ consumed; others discarded)
  *   → clear/fail → `applyContractResult` (Standing, rank-ups, Indemnity)
  */
+import { sanitizePendingCalibration } from './forgeNotes';
 import { getBazaarWarrantPrice, getCurrencyLevelScale, roundScrip } from './bazaar';
 import { createBountyContract, nextBountyUid } from './bounties';
 import { pickAdvertisedTools } from './factionToolPools';
@@ -102,13 +103,16 @@ export function createInitialForgeProgress(): ForgeProgressState {
 
 export function sanitizeForgeProgress(raw: unknown): ForgeProgressState {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return createInitialForgeProgress();
-  const notes = (raw as { notesRecovered?: unknown }).notesRecovered;
-  if (!Array.isArray(notes)) return createInitialForgeProgress();
+  const r = raw as { notesRecovered?: unknown; pendingCalibration?: unknown };
+  const notes = Array.isArray(r.notesRecovered) ? r.notesRecovered : [];
   const seen = new Set<ForgeNoteId>();
   for (const n of notes) {
     if (typeof n === 'string' && VALID_FORGE_NOTES.has(n as ForgeNoteId)) seen.add(n as ForgeNoteId);
   }
-  return { notesRecovered: [...seen] };
+  const out: ForgeProgressState = { notesRecovered: [...seen] };
+  const pending = sanitizePendingCalibration(r.pendingCalibration);
+  if (pending) out.pendingCalibration = pending;
+  return out;
 }
 
 function safeCount(raw: unknown, max = 1_000_000): number {
@@ -278,13 +282,13 @@ export const FACTION_SIGNATURE_PERKS: Record<FactionId, { name: string; detail: 
   },
   treasury: {
     name: 'Bullion Grade',
-    detail: 'Temper Flux on Sky Warden gear adds +5 iLvl instead of +3 (applies with Forge v2).',
+    detail: 'Temper Flux on Sky Warden gear adds +5 iLvl instead of +3.',
     available: true,
   },
   baron: {
     name: 'Preferred Client',
-    detail: 'Better Swap Table ratios (coming with the Swap Table).',
-    available: false,
+    detail: 'Better chosen-trade ratios at the Swap Table (3:1 common, 6:1 rare).',
+    available: true,
   },
 };
 
@@ -300,7 +304,7 @@ export const FACTION_COUNTERS: Record<FactionId, { name: string; detail: string;
     detail: 'Buy 1 Temper Flux per Endless Dark Bazaar visit.',
     available: true,
   },
-  baron: { name: 'Swap Table', detail: 'Trade unwanted tools. Coming soon.', available: false },
+  baron: { name: 'Swap Table', detail: 'Trade unwanted Forge Tools: any 3 for 1 random, or name the tool with the Swap Ledger.', available: true },
 };
 
 /** Next perk this faction unlocks, or `null` at rank 5. */
@@ -327,7 +331,7 @@ export function isCounterOpen(board: Pick<WarrantBoardState, 'standing'>, factio
   return getFactionRank(board, factionId) >= COUNTER_UNLOCK_RANK;
 }
 
-/** Treasury R5 Bullion Grade: Forge v2 (Phase 3) reads this for Temper at Sky Warden. */
+/** Treasury R5 Bullion Grade: Temper Flux at Sky Warden reads this. */
 export function hasBullionGrade(board: Pick<WarrantBoardState, 'standing'> | undefined | null): boolean {
   return Boolean(board) && getFactionRank(board as WarrantBoardState, 'treasury') >= SIGNATURE_RANK;
 }
@@ -337,7 +341,7 @@ export function getTemperWardenIlvlStep(board: Pick<WarrantBoardState, 'standing
   return hasBullionGrade(board) ? 5 : 3;
 }
 
-/** Baron R5 Preferred Client: Phase 3's Swap Table reads this. */
+/** Baron R5 Preferred Client: better chosen-trade ratios at the Swap Table. */
 export function hasPreferredClient(board: Pick<WarrantBoardState, 'standing'> | undefined | null): boolean {
   return Boolean(board) && getFactionRank(board as WarrantBoardState, 'baron') >= SIGNATURE_RANK;
 }

@@ -46,10 +46,15 @@ import {
   rollWeaponSlotsForArchetype,
   STANDARD_MAX_WEAPON_SLOTS,
   getWeaponMaxSlots,
+  applyModuleBonusStat,
+  rollModuleAffixValue,
 } from '../src/game/catalog';
+import { getMasterworkModuleValue, MASTERWORK_AFFIX_MULT } from '../src/game/masterwork';
 import {
   applyAddSocketToWeapon,
   applyRerollOrbToModule,
+  applyWeaponMasterworkStat,
+  WEAPON_MASTERWORK_VALUES,
   validateOrbOnModule,
   validateOrbOnPowerCube,
   validateOrbOnWeapon,
@@ -4848,6 +4853,81 @@ function main(): void {
   const top8ST = sortST(leg8Pool).slice(0, 8);
   const top8SW = sortSW(leg8Pool).slice(0, 8);
 
+  // Forge v2 Masterwork balance gate (BOUNTY_FORGE_WORKSHOP.md §6.5): no S+ archetype may exceed its
+  // current ceiling by more than 6% from one Masterwork stamp. Measured on the top ST/SW builds of every
+  // bracket by re-evaluating the identical build with each weapon option, plus one sealed module affix.
+  const MASTERWORK_GATE = 0.06;
+  // Masterwork is an endgame stamp (Sky Warden + Infusion Core + Socket Punch from Bounties), so the gate
+  // samples the Endless Dark brackets (5-slot iLvl 45, 8-slot iLvl 65), not the Act 1 starter sweep.
+  const masterworkSample = [
+    ...top5ST.slice(0, 3),
+    ...top5SW.slice(0, 3),
+    ...top8ST.slice(0, 4),
+    ...top8SW.slice(0, 4),
+  ];
+  const evalWith = (weapon: WeaponItem, b: EvaluatedBuild, tweak?: (slots: Record<number, ModuleItem | null>) => void) => {
+    const slots = buildOpenSlots(b.archetypes, b.rarity, b.itemLevel);
+    tweak?.(slots);
+    return evaluateCastPlan(compileCastPlan(weapon, slots), weapon);
+  };
+  const masterworkRows = masterworkSample.map((b) => {
+    const base = evalWith(b.weapon, b);
+    const opt = (stat: 'damage' | 'cadence' | 'overcharge') => {
+      const m = evalWith(applyWeaponMasterworkStat(b.weapon, stat), b);
+      return {
+        st: m.singleTargetDps / Math.max(1, base.singleTargetDps) - 1,
+        sw: m.swarmDps / Math.max(1, base.swarmDps) - 1,
+      };
+    };
+    // Sealed module affix, two baselines:
+    // - lone: the build's only affix is one 75th-pct Sky Warden +Dmg roll (worst case, inflates the share);
+    // - kitted: every module carries that +Dmg roll (a Sky Warden endgame rig), best single module sealed.
+    const pct = rollModuleAffixValue('modifier', 'damageMult', b.itemLevel, 'warden', undefined, 0.75);
+    const sealedPct = getMasterworkModuleValue('damageMult', pct);
+    const ratio = (a: { singleTargetDps: number; swarmDps: number }, z: { singleTargetDps: number; swarmDps: number }) => ({
+      st: a.singleTargetDps / Math.max(1, z.singleTargetDps) - 1,
+      sw: a.swarmDps / Math.max(1, z.swarmDps) - 1,
+    });
+    const affixable = b.archetypes
+      .map((id, i) => ({ id, i }))
+      .filter(({ id }) => {
+        const kind = MODULE_BLUEPRINTS[id]?.kind;
+        return kind === 'modifier' || kind === 'projectile';
+      })
+      .map(({ i }) => i);
+    let lone = { st: 0, sw: 0 };
+    let kitted = { st: 0, sw: 0 };
+    if (affixable.length > 0) {
+      const kittedBase = evalWith(b.weapon, b, (slots) => {
+        for (const i of affixable) if (slots[i]) applyModuleBonusStat(slots[i]!, 'damageMult', pct);
+      });
+      for (const sealIdx of affixable) {
+        const loneBase = evalWith(b.weapon, b, (slots) => {
+          if (slots[sealIdx]) applyModuleBonusStat(slots[sealIdx]!, 'damageMult', pct);
+        });
+        const loneSealed = evalWith(b.weapon, b, (slots) => {
+          if (slots[sealIdx]) applyModuleBonusStat(slots[sealIdx]!, 'damageMult', sealedPct);
+        });
+        const kSealed = evalWith(b.weapon, b, (slots) => {
+          for (const i of affixable) if (slots[i]) applyModuleBonusStat(slots[i]!, 'damageMult', i === sealIdx ? sealedPct : pct);
+        });
+        const l = ratio(loneSealed, loneBase);
+        const k = ratio(kSealed, kittedBase);
+        if (Math.max(l.st, l.sw) > Math.max(lone.st, lone.sw)) lone = l;
+        if (Math.max(k.st, k.sw) > Math.max(kitted.st, kitted.sw)) kitted = k;
+      }
+    }
+    const dmg = opt('damage');
+    const cad = opt('cadence');
+    const ovc = opt('overcharge');
+    const module = kitted;
+    const worst = Math.max(dmg.st, dmg.sw, cad.st, cad.sw, ovc.st, ovc.sw, module.st, module.sw);
+    return { b, base, dmg, cad, ovc, module, lone, worst };
+  });
+  const masterworkWorst = masterworkRows.reduce((m, r) => Math.max(m, r.worst), 0);
+  const masterworkGatePassed = masterworkWorst <= MASTERWORK_GATE + 1e-9;
+  const pctMw = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+
   // 4. Module Meta Health across Top 20 of each bracket & role
   const topStSample = [
     ...sortST(std3Pool).slice(0, 20),
@@ -5540,6 +5620,17 @@ function main(): void {
     '| --- | --- | --- | --- |',
     ...endlessReachRows.map((r) => r.row),
     '',
+    '### 14E. Forge v2 Masterwork Gate (§6.5: ≤ +6% over the current ceiling per stamp)',
+    '',
+    `> Endless Dark brackets (5-slot iLvl 45, 8-slot iLvl 65). Weapon options: Damage ×${WEAPON_MASTERWORK_VALUES.damageMult} · Cadence ×${WEAPON_MASTERWORK_VALUES.cadenceMult} · Overcharge +${WEAPON_MASTERWORK_VALUES.overchargeAdd}. Module: a 75th-pct Sky Warden +Dmg affix sealed ×${MASTERWORK_AFFIX_MULT}, gated on a kitted rig (every module carries the roll); the lone-affix column is the inflated worst case, reported for honesty. Worst gated delta ${pctMw(masterworkWorst)} → **${masterworkGatePassed ? 'PASS' : 'FAIL'}**. Temper keeping affixes and Calibrator choice don't change base stats, so the affix-free sweeps above are unaffected.`,
+    '',
+    '| Build | Base ST / SW | Damage ST / SW | Cadence ST / SW | Overcharge ST / SW | Sealed Affix (kitted) ST / SW | Sealed Affix (lone) ST / SW |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...masterworkRows.map(
+      (r) =>
+        `| ${r.b.label} | ${r.base.singleTargetDps} / ${r.base.swarmDps} | ${pctMw(r.dmg.st)} / ${pctMw(r.dmg.sw)} | ${pctMw(r.cad.st)} / ${pctMw(r.cad.sw)} | ${pctMw(r.ovc.st)} / ${pctMw(r.ovc.sw)} | ${pctMw(r.module.st)} / ${pctMw(r.module.sw)} | ${pctMw(r.lone.st)} / ${pctMw(r.lone.sw)} |`
+    ),
+    '',
     '### 14D. Multi-Stat Stacking Elasticity (Ace iLvl 60 · 8-Slot Clockwork Rotary)',
     '',
     '| Stacking Axis | Base (`RVT`) | 1× Stack | 2× Stack | 3× Stack |',
@@ -5612,6 +5703,16 @@ function main(): void {
   if (alerts.length > 0) {
     console.log(`\nBalance Alerts (${alerts.length}${lowOutlierAlerts.length > 0 ? ` · ${lowOutlierAlerts.length} LOW OUTLIER(S)` : ''}):`);
     alerts.forEach((al) => console.log(`  - ${al}`));
+  }
+  console.log(
+    `\nForge v2 Masterwork gate (≤ +${(MASTERWORK_GATE * 100).toFixed(0)}%): worst ${pctMw(masterworkWorst)} ${masterworkGatePassed ? 'PASS' : 'FAIL'} · Dmg ×${WEAPON_MASTERWORK_VALUES.damageMult} / Cad ×${WEAPON_MASTERWORK_VALUES.cadenceMult} / Ovc +${WEAPON_MASTERWORK_VALUES.overchargeAdd}`
+  );
+  {
+    const worstBy = (k: 'dmg' | 'cad' | 'ovc' | 'module' | 'lone') =>
+      masterworkRows.reduce((m, r) => Math.max(m, r[k].st, r[k].sw), 0);
+    console.log(
+      `  worst per option: Damage ${pctMw(worstBy('dmg'))} · Cadence ${pctMw(worstBy('cad'))} · Overcharge ${pctMw(worstBy('ovc'))} · Sealed affix kitted ${pctMw(worstBy('module'))} (lone worst case ${pctMw(worstBy('lone'))})`
+    );
   }
   console.log(`\nFull report written to BALANCE_REPORT.md\n`);
 
