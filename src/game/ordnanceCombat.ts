@@ -3533,18 +3533,37 @@ function applyBulletHit(
   // 4. Arc Spark: True Chain Lightning Jumps (or +15% Static Overload vs lone target)
   if (!b.isShrapnel && b.chainJumps > 0 && b.chainRange > 0) {
     const jumped = performArcChainLightning(world, b, e, hitDamage, handleBulletKill);
-    if (jumped === 0 && b.loneBonusMult > 0 && e.hp > 0) {
-      const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
-      dealEnemyDamage(world, e, overload, b.sourceArchetype, b.depth, 'secondary', false);
+    if (jumped === 0) {
+      const isOvercharged = b.overchargeLevel > 0;
+      if (b.loneBonusMult > 0 && e.hp > 0) {
+        const overload = Math.max(1, Math.round(hitDamage * b.loneBonusMult));
+        dealEnemyDamage(world, e, overload, b.sourceArchetype, b.depth, 'secondary', false);
+      }
+      // Visible lone-target lightning crackle (2 crisp arcs + ring + sparks) so point-blank
+      // On-Hit -> Arc Spark procs read unmistakably even without a second enemy in chainRange.
+      const baseAngle = Math.random() * Math.PI * 2;
+      const span = Math.max(38, e.radius + 26);
+      for (let k = 0; k < 2; k += 1) {
+        const a1 = baseAngle + k * (Math.PI * 0.52);
+        const a2 = a1 + Math.PI * (0.78 + Math.random() * 0.44);
+        spawnArcBolt(
+          world,
+          e.x + Math.cos(a1) * (span * 0.55),
+          e.y + Math.sin(a1) * (span * 0.55),
+          e.x + Math.cos(a2) * span,
+          e.y + Math.sin(a2) * span,
+          isOvercharged
+        );
+      }
       spawnBlastRing(
         world,
         e.x,
         e.y,
-        Math.max(22, e.radius + 12),
-        b.overchargeLevel > 0 ? '#6EE7B7' : '#38BDF8',
+        Math.max(26, e.radius + 16),
+        isOvercharged ? '#6EE7B7' : '#38BDF8',
         true
       );
-      spawnExplosionParticles(world, e.x, e.y, '#7DD3FC', 7);
+      spawnExplosionParticles(world, e.x, e.y, '#7DD3FC', 8);
     }
   }
 
