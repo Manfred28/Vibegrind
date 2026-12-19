@@ -185,7 +185,16 @@ Tracked design, content, visual, and mechanical improvements deferred for future
   - Forge Notes are only granted by the dev panel until Phase 5 Case Files call `recoverForgeNote(id, 'case_file')`; *The Seal* comes from the M-5 capstone.
   - Masterwork weapon options sit at ×1.05 damage / ×1.05 cadence because of the 6% gate; revisit with `masterwork_applied` telemetry (Overcharge +0.15 is situational and reads +0% in the static evaluator).
   - `forge_*` telemetry shares the session buffer / optional endpoint with warrant events; Firestore collection still pending (see Phase 2 note).
-  - Phase 4: pass the highest endgame Bounty strongbox iLvl as `extraLootIlvlReached` to `getCraftItemLevelCap` if contracts ever drop above the pillar's own loot level.
+  - ~~Phase 4: pass the highest endgame Bounty strongbox iLvl as `extraLootIlvlReached`~~ (shipped in Phase 4: `forgeProgress.bountyStrongboxIlvlReached`).
+
+### Endgame Bounties Phase 4 *(Shipped — Dec 2026, no save bump, `docs/decisions/0008`)*
+- Writs from Endless Dark / Final Maw / Spire clears (end-of-run stamp, shared pity), Maw (`maw-N` Charybdis depths) and Spire (L-1..L-9) contracts, pillar-aware scaling (loot ≤140, enemies ≤148), strongbox Shards/Seals (×2.75 jackpot / ×10 stage Seals, tuned to the 15–25% band), pillar voice lines, pillar badges on the board, stamped-contract strips in the Maw console and on the Spire.
+- **Open follow-ups**:
+  - **Spire stage Seals are credited twice** on a normal clear (engine `bankFloorSeals(true)` pickup + `recordStageClear`). Pre-existing; the band model reproduces the live rate. Fixing it lowers hourly Seals and raises the Bounty share, so re-run `npm run balance` and re-tune `LIGHT_CONTRACT_SEAL_MULT` with the fix.
+  - The band is an analytic model (`bountyEndgameEconomy.ts`); validate writs/hour and contract times against `warrant_event` telemetry (`pillar` is now on every event).
+  - The headless bounty harness does not simulate arena geometry mutators (identical numbers across geometry rows); the Maw arena pairs are covered by `boss-audit` instead. No per-pillar mutator exclusions were needed (`PILLAR_EXCLUDED_MUTATORS` is empty but wired).
+  - Gilded Baron's Bazaar does not appear in the Maw or the Spire, so writs there come only from clears (by design, §8.5).
+  - Dead code: the physical warrant-tube drop (`spawnBountyWarrantDrop`, `getWarrantDropChance` per-kill sources) never fired; Phase 4 rolls the table at stage end instead. Remove the pickup path once Phase 5 confirms nothing needs it.
 
 ---
 
