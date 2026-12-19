@@ -22,8 +22,8 @@
      - Already has `On Hit` or full custom chain: preserves player build and stows in cargo.
      - Modified chain with an empty open slot: fills the first empty open slot.
    - Fires a `barnaby` radio transmission (`buildOnHitAutoEquipTransmission`) with `bypassHold: true` (honored by `useRadioChatter.ts`) so the HUD briefing hold never suppresses the payoff line.
-3. **Guaranteed 1-1 First-Clear Reward (`iLvl 1` Brass `Flak Canister`) & Goal-Framed First Hangar Lesson**:
-   - Wired into `useSortieLoadout.recordStageClear`: on first-ever clear of `act1-1` (`!clearedStageIds.includes('act1-1')`), awards a guaranteed `iLvl 1` Brass-Forged **Flak Canister** (`flak_canister`) in cargo and flags `firstStageOneClear` on the debrief banner so `CampaignMap.tsx` emphasizes the **Hangar** button with a brass pulse and hint.
+3. **Guaranteed 1-1 First-Clear Reward (`iLvl 1` Standard `Flak Canister`) & Goal-Framed First Hangar Lesson**:
+   - Wired into `useSortieLoadout.recordStageClear`: on first-ever clear of `act1-1` (`!clearedStageIds.includes('act1-1')`), awards a guaranteed `iLvl 1` Standard **Flak Canister** (`flak_canister`) in cargo and flags `firstStageOneClear` on the debrief banner so `CampaignMap.tsx` emphasizes the **Hangar** button with a brass pulse and hint.
    - Opening the Hangar with this lesson pending runs a 3-state lesson:
      - **Card 1 (`readout`)**: spotlights `[data-tutorial-target="ordnance-chain-readout"]` with plain-language copy (*"This is your gun, in plain words. Every hit now fires Arc Spark."*).
      - **Card 2 (`goal`)**: non-blocking floating card (*"Put a new module in an open slot."*) with **no scrim and no premature highlight**. Highlights the suggested cargo module / slot **only after ~8 s of inactivity or a wrong action** (clicking a locked slot, swapping existing slots, unequipping, scrapping, or switching bays), emitting `tutorial_hint_revealed`.
@@ -42,12 +42,12 @@
 
 ## Reasoning & Trade-offs
 - **Why `Flak Canister` instead of `Heavy Shot` for the guaranteed 1-1 first-clear reward**:
-  - The starter weapon (`sopwith_rivet`) has 3 open slots, all filled after 1-1's `On Hit` auto-equip: `[Rivet Bolt, On Hit, Arc Spark]` (`137` single DPS / `191` swarm DPS, `0` issues).
+  - The starter weapon (`sopwith_rivet`) has 3 open slots, all filled after 1-1's `On Hit` auto-equip: `[Rivet Bolt, On Hit, Arc Spark]` (`137` single DPS / `196` swarm DPS with standard `On Hit`, `0` issues).
   - Compiling and evaluating `Heavy Shot` (`heavy_brass`, a modifier) against this 3-slot barrel showed it is a trap on every slot:
     - Slot 0 (`Heavy Shot → On Hit → Arc Spark`): breaks `On Hit` (dead-slot warning, single DPS drops to `99`).
-    - Slot 1 (`Rivet Bolt → Heavy Shot → Arc Spark`): overwrites the `On Hit` trigger the player just learned and drops DPS by `-23%` (`137 → 106` single, `191 → 159` swarm).
+    - Slot 1 (`Rivet Bolt → Heavy Shot → Arc Spark`): overwrites the `On Hit` trigger the player just learned and drops DPS by `-23%` (`137 → 106` single, `196 → 159` swarm).
     - Slot 2 (`Rivet Bolt → On Hit → Heavy Shot`): breaks both `On Hit` and `Heavy Shot` (dead-slot warnings).
-  - By contrast, an `iLvl 1` Brass **`Flak Canister`** (`flak_canister`, projectile) is a clean upgrade on Slot 2 (`Rivet Bolt → On Hit → Flak Canister`: `0` issues, preserves `On Hit`, upgrades DPS to **`157` single (+15%) / `236` swarm (+24%)**, and produces an unmistakable 5-shrapnel burst on every hit in Stage 1-2) and also compiles with `0` issues on Slot 0.
+  - By contrast, an `iLvl 1` Standard **`Flak Canister`** (`flak_canister`, projectile; kept `standard` for deterministic stats with no random affix roll) is a clean upgrade on Slot 2 (`Rivet Bolt → On Hit → Flak Canister`: `0` issues, preserves `On Hit`, upgrades DPS from `137 / 196` to **`157` single (+15%) / `236` swarm (+20%)**, and produces an unmistakable 5-shrapnel burst on every hit in Stage 1-2) and also compiles with `0` issues on Slot 0.
 - **No `CampaignSaveState` version bump required**: `seenSpotlights` belongs to `SavedProgress` (`winghound_progress_v1`) alongside all other tutorial completion booleans, and first-clear detection for 1-1 reuses `!clearedStageIds.includes('act1-1')`, keeping campaign save schema at v5 cleanly.
 
 ## Rejected Alternatives

@@ -82,7 +82,7 @@ export interface UseTutorialsParams {
   dismissBulletVisibilityTip: () => void;
   resetAllTutorials: () => void;
   assignSlot: (slotIndex: number, moduleId: string) => void;
-  quickEquipModule: (moduleId: string) => void;
+  quickEquipModule: (moduleId: string) => boolean | void;
   swapSlots: (fromSlot: number, toSlot: number) => void;
   assignCubeCell: (cellIndex: number, cubeId: string) => void;
   quickEquipCube: (cubeId: string) => void;
@@ -491,12 +491,23 @@ export function useTutorials(params: UseTutorialsParams) {
 
   const handleHangarQuickEquipModule = useCallback(
     (moduleId: string) => {
-      quickEquipModule(moduleId);
+      const equipped = quickEquipModule(moduleId);
+      if (equipped === false) {
+        if (firstHangarStep === 'goal') {
+          notifyFirstHangarWrongAction();
+        }
+        return;
+      }
       if (firstHangarStep === 'goal' || firstHangarStep === 'readout') {
         completeFirstHangarGoal();
       }
     },
-    [completeFirstHangarGoal, firstHangarStep, quickEquipModule]
+    [
+      completeFirstHangarGoal,
+      firstHangarStep,
+      notifyFirstHangarWrongAction,
+      quickEquipModule,
+    ]
   );
 
   const handleHangarSwapSlots = useCallback(

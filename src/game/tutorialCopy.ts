@@ -40,11 +40,14 @@ export const FIRST_HANGAR_LESSON_COPY = {
     stepLabel: 'First Hangar · 2 of 2',
     title: 'Slot a New Module',
     body: 'Put a new module in an open slot.',
+    suggestionPrefix: 'Try slotting ',
+    suggestionSuffix: ' from your cargo crates below.',
     hintBody:
       'Pick the highlighted crate below, then click the glowing barrel socket.',
     wrongActionNote: 'Click a cargo module first, then an open barrel slot.',
     ctaLabel: 'Skip',
     maxBodyWords: 14,
+    maxSuggestionWords: 12,
     maxHintWords: 16,
   },
   done: {
@@ -57,6 +60,7 @@ export const FIRST_HANGAR_LESSON_COPY = {
 } as const;
 
 export const DEFENSE_STAGE_COPY = {
+  hudLabel: 'Defense Cube',
   pickupRadio: 'Shield cube grabbed. Fit it in the Hangar after this wave.',
   pickupHudLine: 'Shield cube grabbed. Fit it in the Hangar after this wave.',
   maxLineWords: 14,
@@ -106,6 +110,7 @@ export const ARMOR_TUTORIAL_COPY = {
   fullText: 'Crack Armor Shell first to trigger Armor Broken for bonus damage.',
   maxBannerWords: 14,
   brokenFollowUp: 'Armor Broken! Burst now!',
+  brokenFollowUpSuffix: ' — burst while stunned!',
   maxFollowUpWords: 6,
   radioLine:
     'Silver Armor Shell on that bogey — crack it to trigger Armor Broken!',

@@ -1217,11 +1217,11 @@ export function HangarModal({
               </p>
               {firstHangarLesson.suggestedTarget && (
                 <div className="text-[11px] text-[#FDE047] font-medium">
-                  Try slotting{' '}
+                  {FIRST_HANGAR_LESSON_COPY.card2.suggestionPrefix}
                   <span className="font-bold">
                     {firstHangarLesson.suggestedTarget.moduleName}
-                  </span>{' '}
-                  from your cargo crates below.
+                  </span>
+                  {FIRST_HANGAR_LESSON_COPY.card2.suggestionSuffix}
                 </div>
               )}
               {firstHangarLesson.hintRevealed && (
