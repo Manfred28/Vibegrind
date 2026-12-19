@@ -1,3 +1,5 @@
+import type { FactionId } from './factions';
+
 export type Rarity = 'standard' | 'brass' | 'ace' | 'warden' | 'mythic';
 
 export type ModuleKind = 'projectile' | 'modifier' | 'multicast' | 'trigger';
@@ -118,7 +120,11 @@ export type CraftOrbId =
   | 'upgrade_mod'
   | 'reroll_mod'
   | 'lock_upgrade_mod'
-  | 'tune_cube_synergy';
+  | 'tune_cube_synergy'
+  /** Graft Torch (§6.1): copy one donor affix onto a same-kind target. Needs Forge Note *Graftwork*. */
+  | 'graft'
+  /** Infusion Core (§6.1): raise an item's iLvl to a sacrificed donor's. Needs Forge Note *Infusion*. */
+  | 'infusion_core';
 
 export type CraftOrbInventory = Record<CraftOrbId, number>;
 
@@ -154,7 +160,15 @@ export type BountyBossKind =
   | 'boss_ignis'
   | 'boss_purrdition'
   | 'boss_nyx_void'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  /** Leviathan-Cat Charybdis: primary boss of Final Maw contracts (Phase 4). Never a companion. */
+  | 'boss_maw_leviathan';
+
+/**
+ * Endgame pillar a contract (or warrant source) belongs to (BOUNTY_FORGE_WORKSHOP.md §8).
+ * `dark` covers Acts 1–4 and the Endless Dark (both scale off the Endless Dark frontier).
+ */
+export type BountyPillar = 'dark' | 'maw' | 'light';
 
 export interface BountyContract {
   id: string;
@@ -167,7 +181,149 @@ export interface BountyContract {
   source: 'warrant_drop' | 'bazaar_purchase' | 'dev';
   /** Number of failed/retreated sorties used on this contract (preserved when Maw retry upgrade grants extra tries). */
   failedAttempts?: number;
+  /** Issuing faction (§3). Optional for old saves; `sanitizeBountyContracts` backfills it from the variant. */
+  factionId?: FactionId;
+  /** Named Mark (bare hull name, §4.2). Purely cosmetic; backfilled by the sanitizer. */
+  markName?: string;
+  /**
+   * Guaranteed Forge tools paid on clear (§4.3), fixed at offer time. `undefined` marks a
+   * legacy (pre-v5) contract that keeps the old random-orb payout rules until served.
+   */
+  advertisedTools?: CraftOrbId[];
+  /** Authored Case File step id (Phase 5). */
+  caseStepId?: string;
+  /** Issuer's one-line pitch shown on the Warrant Board offer card (picked once, persisted). */
+  offerLine?: string;
+  /** Contested Claim (§4.7): a second faction claims the same Mark. Offers only. */
+  contested?: ContestedClaimSide;
+  /** Set on accept of a Contested Claim: the faction that was passed over (debrief remark). */
+  slightedFactionId?: FactionId;
+  /** True when this offer carries the §4.7 win-back bonus tool. */
+  winback?: boolean;
+  /** Rook's Tips (§5.3a): an extra offer Rook pointed the pilot to. Offers only. */
+  rookTip?: boolean;
+  // ---- Authored contract options (Phase 5 Case Files; all optional, sanitized) ----
+  /** Forces a boss's evolution tier (e.g. Nyx Form V on the capstone). Default rules clamp Nyx to Form II. */
+  bossEvolutionTiers?: Partial<Record<BountyBossKind, 1 | 2 | 3 | 4 | 5>>;
+  /**
+   * Per-boss HP multiplier. Boss Rush: replaces the round scale for that kind (capstone
+   * Charybdis arrives at 85%). Other variants: multiplies the spawned boss's HP.
+   */
+  bossHpScales?: Partial<Record<BountyBossKind, number>>;
+  /** Second mutator active from wave 1 (capstone: the pilot's choice of 3 at accept time). */
+  forcedSecondaryMutatorId?: BountyMutatorId;
+  /** Replaces the stage's finale boss (Treasury "In Triplicate" step 3: the Vault King). */
+  finaleBossKind?: BountyBossKind;
+  /** Black-Market Heist that starts already doubled (Baron "Off the Books" step 3). */
+  heistPreDoubled?: boolean;
+  /** Rook Calloway's arc role ("Calloway's Ante"): stalker, boosted raid, or the duel finale. */
+  rookArc?: RookArcRole;
 }
+
+export type RookArcRole = 'stalker' | 'raid' | 'duel';
+
+/** Debrief block for an authored Case File step (Phase 5). */
+export interface CaseFileDebriefSummary {
+  fileId: string;
+  fileTitle: string;
+  stepId: string;
+  stepIndex: number;
+  stepTitle: string;
+  lines: Array<{ speaker: string; text: string }>;
+  /** True when this clear completed the whole file. */
+  fileCompleted: boolean;
+  forgeNoteId?: ForgeNoteId;
+  scrip?: number;
+  toolsGranted?: CraftOrbId[];
+}
+
+/** The rival side of a Contested Claim offer (§4.7). */
+export interface ContestedClaimSide {
+  factionId: FactionId;
+  advertisedTools: CraftOrbId[];
+  offerLine?: string;
+}
+
+/** A Sealed Writ that has been unsealed: its offers persist until one is accepted (§4.1). */
+export interface PendingWrit {
+  id: string;
+  offers: BountyContract[];
+  /** Post Re-route (§4.4) used on this writ. */
+  rerolled?: boolean;
+  createdAt: number;
+}
+
+export interface WarrantRivalState {
+  encounters: number;
+  downed: number;
+  escapedWithCrates: number;
+  arcComplete: boolean;
+  /** Rook's Tips cadence (§5.3a, Phase 5). */
+  writsSinceTip: number;
+}
+
+export interface WarrantCaseFileProgress {
+  clearedSteps: string[];
+  completed: boolean;
+}
+
+/** Warrant Board persistence (BOUNTY_FORGE_WORKSHOP.md §7). */
+export interface WarrantBoardState {
+  /** Unopened writs. `sealedWrits + pendingWrits.length` never exceeds `MAX_HELD_WRITS` (5). */
+  sealedWrits: number;
+  pendingWrits: PendingWrit[];
+  standing: Record<FactionId, number>;
+  caseFiles: Record<string, WarrantCaseFileProgress>;
+  rival: WarrantRivalState;
+  /** Underwriters R5 Indemnity: Underwriters contracts resolved since the last payout. */
+  indemnityCounter: number;
+  capstoneComplete: boolean;
+  /** Contested Claims win-back marker (§4.7). */
+  winback?: { factionId: FactionId; writsRemaining: number };
+  /** Progressive disclosure: the board entry shows once a writ or contract has ever been held. */
+  everHeld: boolean;
+  /** Treasury R3 Requisition slip: granted by an Endless Dark Bazaar visit, spent on the board. */
+  requisition?: { price: number };
+  /** Lifetime writs unsealed (telemetry + Rook's Tips cadence). */
+  totalWritsUnsealed: number;
+}
+
+export type ForgeNoteId = 'rivet_reclaim' | 'graftwork' | 'infusion' | 'swap_ledger' | 'the_seal';
+
+/** One affix as stored on a pending Calibrator choice (module `ModuleBonusStat` or cube `CubeBonusAffix`). */
+export interface ForgeAffixRecord {
+  stat: string;
+  value: number;
+  label: string;
+}
+
+/**
+ * Calibrator choice in progress (§6.1). The tools are already spent when the candidates are
+ * rolled, so the choice persists across reloads until the player picks one or keeps current.
+ */
+export interface PendingCalibration {
+  targetKind: 'module' | 'cube';
+  targetId: string;
+  /** Affix stats held in every candidate (player Hold and/or the free Masterwork hold). */
+  heldStats: string[];
+  /** True when the player paid for Hold (2 Calibrators). */
+  holdUsed: boolean;
+  candidates: ForgeAffixRecord[][];
+}
+
+export interface ForgeProgressState {
+  notesRecovered: ForgeNoteId[];
+  /** Calibrator candidates awaiting a choice (Forge v2, Phase 3). Optional; sanitizer drops invalid. */
+  pendingCalibration?: PendingCalibration;
+  /**
+   * Highest gear iLvl a cleared endgame (Maw/Spire) contract strongbox has paid (Phase 4).
+   * Feeds the crafting cap (`craftCap.ts` `extraLootIlvlReached`). Optional; no save bump.
+   */
+  bountyStrongboxIlvlReached?: number;
+}
+
+/** Weapon Masterwork options (§6.5): one chosen base stat, never slots. */
+export type WeaponMasterworkStat = 'damage' | 'cadence' | 'overcharge';
 
 export interface BountyRunScaling {
   frontierLevel: number;
@@ -182,10 +338,14 @@ export interface BountyRunScaling {
   finaleChaseMin: number;
   finaleChaseMax: number;
   wardenChanceBoost: number;
+  /** Pillar whose ceilings applied (Phase 4). Absent on scalings computed before Phase 4. */
+  pillar?: BountyPillar;
 }
 
 export interface BountyHudInfo {
   variant: BountyVariant;
+  factionId?: FactionId;
+  markName?: string;
   mutatorId: BountyMutatorId;
   mutatorName: string;
   mutatorShortRule: string;
@@ -196,6 +356,8 @@ export interface BountyHudInfo {
   convoyPodsBroken?: number;
   convoyPodsTotal?: number;
   bossRushStage?: number;
+  /** Boss Rush round count (3, or 2 for the authored capstone). */
+  bossRushRounds?: number;
   accentHex: string;
   escrowItemCount: number;
   escrowOrbCount: number;
@@ -211,6 +373,10 @@ export interface BountyHudInfo {
 
 export interface BountyOutcomeSummary {
   variant: BountyVariant;
+  factionId?: FactionId;
+  markName?: string;
+  /** Issuer's debrief line from the faction `clear`/`fail` pool, picked once at run end. */
+  issuerLine?: string;
   mutatorId: BountyMutatorId;
   mutatorName: string;
   secondaryMutatorId?: BountyMutatorId;
@@ -226,6 +392,39 @@ export interface BountyOutcomeSummary {
   cacheOrbs: CraftOrbId[];
   cacheGear: RunDropSummary[];
   scriptedFirstOrb?: boolean;
+  /** Guaranteed tools paid on clear (subset of `cacheOrbs`; v2 contracts only). */
+  advertisedTools?: CraftOrbId[];
+  /** Standing earned (clear only) and the faction's Standing afterwards. */
+  standingGain?: number;
+  standingAfter?: number;
+  /** Rank reached on this clear (2–5), with the issuer's rank-up line. */
+  rankUp?: { rank: number; line?: string };
+  /** Contested Claims: the passed-over issuer's sour remark (§4.7). */
+  slighted?: { factionId: FactionId; line: string };
+  /** Underwriters Indemnity (R5): strongbox items returned despite the failure. */
+  indemnityItems?: RunDropSummary[];
+  /** Contract pillar (Phase 4) for the debrief badge. */
+  pillar?: BountyPillar;
+  /**
+   * Endgame strongbox extras (§8.4): Abyssal Shards on Maw contracts, Solar Seals on Light
+   * contracts. Paid on clear; on failure these are the amounts forfeited with the strongbox.
+   */
+  strongboxShards?: number;
+  strongboxSeals?: number;
+  /** True on a failed authored Case File step (it stays on the board, no attempt counted). */
+  caseFileStep?: boolean;
+  /** Authored Case File step result (Phase 5): debrief lines, Forge Note and rewards. */
+  caseFile?: CaseFileDebriefSummary;
+}
+
+/** End-of-run Sealed Writ stamp (§8.1): writs earned from stage/depth clears this sortie. */
+export interface WritStampSummary {
+  pillar: BountyPillar;
+  /** Writs rolled this sortie (Maw runs can roll several, one per cleared depth). */
+  rolled: number;
+  /** Writs that fit on the board (rest converted to Scrip). */
+  granted: number;
+  overflowScrip: number;
 }
 
 export type ModuleBonusStatKey =
@@ -272,6 +471,8 @@ export interface ModuleItem {
   mythicAspectSummary?: string;
   affixLabel?: string;
   bonusStats?: ModuleBonusStat[];
+  /** Masterwork (§6.5): this bonus affix carries Buster's seal (value ×1.5 already baked in). */
+  masterworkAffix?: ModuleBonusStatKey;
   cooldownDelta: number; // seconds added/subtracted to block cast interval
   attackSpeedMult?: number; // projectile innate speed or modifier cast-rate multiplier (1.0 = baseline)
   // Projectile stats
@@ -456,6 +657,10 @@ export interface WeaponItem {
   mythicAspectName?: string;
   mythicAspectSummary?: string;
   baseStats: WeaponBaseStats;
+  /** Masterwork (§6.5): set once Buster's seal is stamped in. Never changes slot counts. */
+  masterwork?: true;
+  /** Which base stat the Masterwork improved (baked into `baseStats`). */
+  masterworkStat?: WeaponMasterworkStat;
   /** Fixed innate modules riveted into specific slot indices (cannot be removed or moved). */
   lockedSlots: Record<number, ModuleItem>;
   locked?: boolean;
@@ -706,6 +911,22 @@ export interface CubeSynergyTrait {
   bonusText: string;
 }
 
+/** Power Cube secondary affix stats (each maps 1:1 onto a cube field). */
+export type CubeBonusStatKey =
+  | 'armorAdd'
+  | 'evasionAdd'
+  | 'shieldAdd'
+  | 'hullAdd'
+  | 'esRechargeRateMult'
+  | 'esRechargeDelayDelta';
+
+export interface CubeBonusAffix {
+  stat: CubeBonusStatKey;
+  /** Amount added to the cube field (negative for ES delay). */
+  value: number;
+  label: string;
+}
+
 export interface PowerCubeItem {
   id: string;
   cubeType: PowerCubeType;
@@ -718,6 +939,13 @@ export interface PowerCubeItem {
   isPlainBoosted: boolean;
   synergy?: CubeSynergyTrait;
   affixLabel?: string;
+  /**
+   * Structured secondary affixes (Forge v2). Cubes from older saves only carry `affixLabel`;
+   * `getCubeBonusAffixes` parses the label on demand.
+   */
+  bonusAffixes?: CubeBonusAffix[];
+  /** Masterwork (§6.5): this bonus affix carries Buster's seal (value ×1.5 already baked in). */
+  masterworkAffix?: CubeBonusStatKey;
   armorAdd: number;
   evasionAdd: number;
   shieldAdd: number;
@@ -1200,10 +1428,12 @@ export interface RunStats {
   bountyOutcome?: BountyOutcomeSummary;
   mawOutcome?: MawRunOutcome;
   lightOutcome?: EternalLightRunOutcome;
+  /** Sealed Writs earned from clears this sortie (Phase 4). */
+  writStamp?: WritStampSummary;
 }
 
 export interface CampaignSaveState {
-  version: 4;
+  version: 5;
   highestUnlockedAct: number;
   clearedStageIds: string[];
   selectedAct: number;
@@ -1235,6 +1465,10 @@ export interface CampaignSaveState {
   eternalLightProgress?: EternalLightProgressState;
   /** Whether the Hangar Forge Workbench tab has been unlocked for this pilot save. */
   forgeUnlocked?: boolean;
+  /** Warrant Board (save v5, §7). */
+  warrantBoard?: WarrantBoardState;
+  /** Forge v2 progress (save v5; read by Phase 3). */
+  forgeProgress?: ForgeProgressState;
 }
 
 export interface VisualSettings {

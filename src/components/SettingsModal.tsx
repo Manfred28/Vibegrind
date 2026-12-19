@@ -1,3 +1,6 @@
+import { CASE_FILE_ORDER, CASE_FILES, type CaseFileId } from '../game/caseFiles';
+import { FORGE_NOTE_META, FORGE_NOTE_ORDER } from '../game/forgeNotes';
+import type { ForgeNoteId } from '../game/types';
 import {
   Bug,
   Compass,
@@ -92,8 +95,22 @@ export interface SettingsModalProps {
     useBenchmarkKit: boolean,
     startPhase: 1 | 2 | 3
   ) => void;
+  /** Dev: a pending writ whose offers are all of `variant`. */
   onDevSpawnBounty: (variant: BountyVariant) => void;
+  onDevGrantWrit?: () => void;
+  onDevAddStanding?: () => void;
+  /** Dev (Phase 5): post a Case File step (file + part). */
+  onDevJumpCaseStep?: (fileId: CaseFileId, stepIndex: number) => void;
+  /** Dev (Phase 5): close the four issuer files + Rook's arc (capstone testing). */
+  onDevCompleteCaseFiles?: () => void;
+  /** Dev (Phase 5): launch the accepted Case File contract straight at its finale wave. */
+  onDevServeCaseFinale?: () => void;
   onDevGrantTestOrbs: () => void;
+  /** Dev: recover one of Buster's Forge Notes (normally granted by Case Files). */
+  onDevGrantForgeNote?: (id: ForgeNoteId) => void;
+  forgeNotesRecovered?: readonly ForgeNoteId[];
+  /** Dev: donor/target gear + tools + Scrip for testing Graft, Infusion and Masterwork. */
+  onDevGrantForgeKit?: () => void;
   onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit?: () => void;
   // Playtest Log & Telemetry
@@ -128,6 +145,14 @@ export function SettingsModal({
   onDevFightCharybdis,
   onDevFightSolarius,
   onDevSpawnBounty,
+  onDevGrantWrit,
+  onDevAddStanding,
+  onDevJumpCaseStep,
+  onDevCompleteCaseFiles,
+  onDevServeCaseFinale,
+  onDevGrantForgeNote,
+  forgeNotesRecovered = [],
+  onDevGrantForgeKit,
   onDevGrantTestOrbs,
   onDevGrantExperimentalKit,
   onDevGrantMythicKit,
@@ -923,7 +948,7 @@ export function SettingsModal({
                 )}
               </section>
 
-              {/* Dev Bounty & Craft Orb Sandbox */}
+              {/* Dev Bounty & Forge Tool Sandbox */}
               <section className="rounded-xl bg-[#111723]/95 border border-rose-500/35 p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-rose-300 inline-flex items-center gap-1.5">
@@ -931,7 +956,7 @@ export function SettingsModal({
                       variant="standard"
                       className="w-4 h-4 shrink-0"
                     />
-                    <span>Dev Bounty &amp; Craft Orb Sandbox</span>
+                    <span>Dev Warrant Board &amp; Forge Sandbox</span>
                   </span>
                   <span className="font-mono-tabular text-[11px] text-[#9AA5B8]">
                     Active Bounties: {activeBounties.length}/{maxActiveBounties}
@@ -950,7 +975,7 @@ export function SettingsModal({
                       variant="standard"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Spawn Standard Bounty</span>
+                    <span>Writ: Standard</span>
                   </button>
                   <button
                     type="button"
@@ -964,7 +989,7 @@ export function SettingsModal({
                       variant="double_boss"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Twin-Crown</span>
+                    <span>Writ: Twin-Crown</span>
                   </button>
                   <button
                     type="button"
@@ -978,7 +1003,7 @@ export function SettingsModal({
                       variant="convoy_intercept"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Convoy</span>
+                    <span>Writ: Convoy</span>
                   </button>
                   <button
                     type="button"
@@ -992,7 +1017,7 @@ export function SettingsModal({
                       variant="boss_rush"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Boss Rush</span>
+                    <span>Writ: Boss Rush</span>
                   </button>
                   <button
                     type="button"
@@ -1006,7 +1031,7 @@ export function SettingsModal({
                       variant="stalker_hunt"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Stalker</span>
+                    <span>Writ: Stalker</span>
                   </button>
                   <button
                     type="button"
@@ -1020,8 +1045,27 @@ export function SettingsModal({
                       variant="black_market_heist"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Heist</span>
+                    <span>Writ: Heist</span>
                   </button>
+                  {onDevGrantWrit && (
+                    <button
+                      type="button"
+                      onClick={onDevGrantWrit}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#23101B] hover:bg-[#321526] border border-amber-400/60 text-xs font-semibold text-amber-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <BountySealIcon variant="standard" className="w-3.5 h-3.5 shrink-0" />
+                      <span>+1 Sealed Writ</span>
+                    </button>
+                  )}
+                  {onDevAddStanding && (
+                    <button
+                      type="button"
+                      onClick={onDevAddStanding}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#132018] hover:bg-[#1B2E22] border border-emerald-400/55 text-xs font-semibold text-emerald-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <span>+20 Standing (all issuers)</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onDevGrantTestOrbs}
@@ -1031,9 +1075,76 @@ export function SettingsModal({
                       orbId="upgrade_mod"
                       className="w-3.5 h-3.5 shrink-0"
                     />
-                    <span>Grant +2 All Craft Orbs</span>
+                    <span>Grant +2 All Forge Tools</span>
                   </button>
+                  {onDevGrantForgeKit && (
+                    <button
+                      type="button"
+                      onClick={onDevGrantForgeKit}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#121D2D] hover:bg-[#1B2B42] border border-fuchsia-400/55 text-xs font-semibold text-fuchsia-100 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <CraftOrbIcon orbId="infusion_core" className="w-3.5 h-3.5 shrink-0" />
+                      <span>Forge test kit (gear + tools + Scrip)</span>
+                    </button>
+                  )}
                 </div>
+                {onDevJumpCaseStep && (
+                  <div className="flex flex-wrap items-center gap-2" aria-label="Case File dev jumps">
+                    <span className="text-[11px] text-[#9AA5B8]">Case Files (post step):</span>
+                    {CASE_FILE_ORDER.map((fileId) =>
+                      CASE_FILES[fileId].steps.map((step) => (
+                        <button
+                          key={step.id}
+                          type="button"
+                          onClick={() => onDevJumpCaseStep(fileId, step.index)}
+                          title={`${CASE_FILES[fileId].title}: ${step.title}`}
+                          className="min-h-[34px] px-2 py-1 rounded-lg bg-[#1D1710] hover:bg-[#2A2116] border border-rose-400/45 text-[11px] font-semibold text-rose-100 cursor-pointer whitespace-nowrap"
+                        >
+                          {CASE_FILES[fileId].title}
+                          {CASE_FILES[fileId].steps.length > 1 ? ` ${step.index}` : ''}
+                        </button>
+                      ))
+                    )}
+                    {onDevCompleteCaseFiles && (
+                      <button
+                        type="button"
+                        onClick={onDevCompleteCaseFiles}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#132018] hover:bg-[#1B2E22] border border-emerald-400/55 text-[11px] font-semibold text-emerald-100 cursor-pointer whitespace-nowrap"
+                      >
+                        Complete all Case Files (capstone test)
+                      </button>
+                    )}
+                    {onDevServeCaseFinale && (
+                      <button
+                        type="button"
+                        onClick={onDevServeCaseFinale}
+                        className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#20131A] hover:bg-[#2E1A24] border border-amber-400/55 text-[11px] font-semibold text-amber-100 cursor-pointer whitespace-nowrap"
+                      >
+                        Serve accepted Case File at its finale
+                      </button>
+                    )}
+                  </div>
+                )}
+                {onDevGrantForgeNote && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-[#9AA5B8]">Buster&rsquo;s Forge Notes:</span>
+                    {FORGE_NOTE_ORDER.map((id) => {
+                      const has = forgeNotesRecovered.includes(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={has}
+                          onClick={() => onDevGrantForgeNote(id)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#1D1710] hover:bg-[#2A2116] border border-amber-400/50 text-[11px] font-semibold text-amber-100 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                        >
+                          {has ? '✓ ' : '+ '}
+                          {FORGE_NOTE_META[id].title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
 
               {/* Experimental Ordnance Lab */}

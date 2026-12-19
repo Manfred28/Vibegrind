@@ -5,6 +5,8 @@ import {
   rollRarityForSource,
 } from './progression';
 import {
+  CubeBonusAffix,
+  CubeBonusStatKey,
   CubeSynergyId,
   CubeSynergyTrait,
   DefenseGridState,
@@ -304,62 +306,156 @@ export const CUBE_AFFIX_CHANCE: Record<Rarity, number> = {
   mythic: 1,
 };
 
-function rollCubeBonusAffixCount(rarity: Rarity): number {
+export function rollCubeBonusAffixCount(rarity: Rarity, rng: () => number = Math.random): number {
   if (rarity === 'standard') return 0;
   if (rarity === 'brass') return 1;
-  if (rarity === 'ace') return Math.random() < 0.62 ? 2 : 3;
-  if (rarity === 'warden') return Math.random() < 0.55 ? 3 : 4;
+  if (rarity === 'ace') return rng() < 0.62 ? 2 : 3;
+  if (rarity === 'warden') return rng() < 0.55 ? 3 : 4;
   return 4;
 }
 
-interface CubeSecondaryAffix {
-  apply: (cube: PowerCubeItem, affixScale: number) => string;
+interface CubeAffixSpec {
+  stat: CubeBonusStatKey;
+  /** Nominal value at a per-affix scale (stored as the amount added to the cube field). */
+  compute: (scale: number) => number;
+  label: (value: number) => string;
 }
 
-const CUBE_AFFIXES: CubeSecondaryAffix[] = [
+/** Order matters: the drop roller shuffles this list (RNG call order stays stable). */
+export const CUBE_AFFIX_SPECS: CubeAffixSpec[] = [
+  { stat: 'armorAdd', compute: (s) => Math.round(14 * s), label: (v) => `+${Math.round(v)} Armor` },
+  { stat: 'evasionAdd', compute: (s) => Math.round(16 * s), label: (v) => `+${Math.round(v)} Evasion` },
+  { stat: 'shieldAdd', compute: (s) => Math.round(9 * s), label: (v) => `+${Math.round(v)} Max ES` },
+  { stat: 'hullAdd', compute: (s) => Math.round(10 * s), label: (v) => `+${Math.round(v)} Max Hull` },
   {
-    apply: (c, s) => {
-      const val = Math.round(14 * s);
-      c.armorAdd += val;
-      return `+${val} Armor`;
-    },
+    stat: 'esRechargeRateMult',
+    compute: (s) => Math.min(20, Math.round(7 * Math.pow(s, 0.5))) / 100,
+    label: (v) => `+${Math.round(v * 100)}% ES Recharge`,
   },
   {
-    apply: (c, s) => {
-      const val = Math.round(16 * s);
-      c.evasionAdd += val;
-      return `+${val} Evasion`;
-    },
-  },
-  {
-    apply: (c, s) => {
-      const val = Math.round(9 * s);
-      c.shieldAdd += val;
-      return `+${val} Max ES`;
-    },
-  },
-  {
-    apply: (c, s) => {
-      const val = Math.round(10 * s);
-      c.hullAdd += val;
-      return `+${val} Max Hull`;
-    },
-  },
-  {
-    apply: (c, s) => {
-      const pct = Math.min(20, Math.round(7 * Math.pow(s, 0.5)));
-      c.esRechargeRateMult += pct / 100;
-      return `+${pct}% ES Recharge`;
-    },
-  },
-  {
-    apply: (c, s) => {
-      const sec = Number(Math.min(0.45, 0.18 * Math.pow(s, 0.4)).toFixed(2));
-      c.esRechargeDelayDelta -= sec;
-      return `-${sec.toFixed(2)}s ES Delay`;
-    },
+    stat: 'esRechargeDelayDelta',
+    compute: (s) => -Number(Math.min(0.45, 0.18 * Math.pow(s, 0.4)).toFixed(2)),
+    label: (v) => `-${Math.abs(v).toFixed(2)}s ES Delay`,
   },
 ];
+
+const CUBE_AFFIX_SPEC_BY_STAT = new Map<CubeBonusStatKey, CubeAffixSpec>(
+  CUBE_AFFIX_SPECS.map((s) => [s.stat, s])
+);
+
+export const ALL_CUBE_BONUS_STATS: CubeBonusStatKey[] = CUBE_AFFIX_SPECS.map((s) => s.stat);
+
+/** Per-affix scale: iLvl-driven, moderated when a cube carries 2+ affixes. */
+export function getCubeAffixScale(itemLevel: number, affixCount: number): number {
+  const safeLevel = Math.max(1, Math.floor(itemLevel));
+  return Math.pow(getItemLevelScale(safeLevel), 0.72) * (affixCount >= 2 ? 0.78 : 0.92);
+}
+
+/** Deterministic affix value for a cube at an iLvl with a given total affix count. */
+export function computeCubeAffixValue(
+  stat: CubeBonusStatKey,
+  itemLevel: number,
+  affixCount: number
+): number {
+  const spec = CUBE_AFFIX_SPEC_BY_STAT.get(stat);
+  return spec ? spec.compute(getCubeAffixScale(itemLevel, affixCount)) : 0;
+}
+
+/** Rounds a raw cube affix amount to its field's precision. */
+export function roundCubeAffixValue(stat: CubeBonusStatKey, value: number): number {
+  if (stat === 'esRechargeRateMult') return Math.round(value * 100) / 100;
+  if (stat === 'esRechargeDelayDelta') return Number(value.toFixed(2));
+  return Math.round(value);
+}
+
+export function formatCubeAffixLabel(stat: CubeBonusStatKey, value: number): string {
+  const spec = CUBE_AFFIX_SPEC_BY_STAT.get(stat);
+  return spec ? spec.label(value) : '';
+}
+
+/**
+ * Rescales a cube affix amount to a new iLvl, keeping its ratio to the nominal value (so a
+ * Masterwork ×1.5 stays ×1.5). The count multiplier is held constant: a rarity bump that adds
+ * affixes never shrinks the ones you already have.
+ */
+export function rescaleCubeAffixValue(
+  stat: CubeBonusStatKey,
+  value: number,
+  fromLevel: number,
+  toLevel: number
+): number {
+  const a = computeCubeAffixValue(stat, fromLevel, 2);
+  const b = computeCubeAffixValue(stat, toLevel, 2);
+  if (a === 0) return value;
+  return roundCubeAffixValue(stat, (value * b) / a);
+}
+
+/** Adds one affix to a cube (mutates the cube field) and returns its record. */
+export function applyCubeBonusAffix(
+  cube: PowerCubeItem,
+  stat: CubeBonusStatKey,
+  value: number
+): CubeBonusAffix {
+  const v = roundCubeAffixValue(stat, value);
+  if (stat === 'esRechargeRateMult') {
+    cube.esRechargeRateMult = Number((cube.esRechargeRateMult + v).toFixed(2));
+  } else if (stat === 'esRechargeDelayDelta') {
+    cube.esRechargeDelayDelta = Number((cube.esRechargeDelayDelta + v).toFixed(2));
+  } else {
+    cube[stat] += v;
+  }
+  return { stat, value: v, label: formatCubeAffixLabel(stat, v) };
+}
+
+const LEGACY_CUBE_LABEL_PATTERNS: Array<{ re: RegExp; stat: CubeBonusStatKey; toValue: (n: number) => number }> = [
+  { re: /^\+(\d+) Armor$/, stat: 'armorAdd', toValue: (n) => n },
+  { re: /^\+(\d+) Evasion$/, stat: 'evasionAdd', toValue: (n) => n },
+  { re: /^\+(\d+) Max ES$/, stat: 'shieldAdd', toValue: (n) => n },
+  { re: /^\+(\d+) Max Hull$/, stat: 'hullAdd', toValue: (n) => n },
+  { re: /^\+(\d+)% ES Recharge$/, stat: 'esRechargeRateMult', toValue: (n) => n / 100 },
+  { re: /^-(\d+(?:\.\d+)?)s ES Delay$/, stat: 'esRechargeDelayDelta', toValue: (n) => -n },
+];
+
+/** Strips the Masterwork glyph suffix from a single affix label. */
+function stripMasterworkSuffix(label: string): string {
+  return label.replace(/\s*✪.*$/, '').trim();
+}
+
+/**
+ * Structured affixes of a cube. Cubes from older saves only carry `affixLabel`, whose parts are
+ * deterministic, so they parse back exactly. Returns `null` when a legacy label can't be read.
+ */
+export function getCubeBonusAffixes(
+  cube: Pick<PowerCubeItem, 'bonusAffixes' | 'affixLabel' | 'mythicAspectId'>
+): CubeBonusAffix[] | null {
+  if (Array.isArray(cube.bonusAffixes)) return cube.bonusAffixes;
+  if (cube.mythicAspectId) return [];
+  if (!cube.affixLabel) return [];
+  const out: CubeBonusAffix[] = [];
+  for (const rawPart of cube.affixLabel.split(' · ')) {
+    const part = stripMasterworkSuffix(rawPart);
+    const match = LEGACY_CUBE_LABEL_PATTERNS.find((p) => p.re.test(part));
+    if (!match) return null;
+    const n = Number(match.re.exec(part)?.[1] ?? NaN);
+    if (!Number.isFinite(n)) return null;
+    const value = roundCubeAffixValue(match.stat, match.toValue(n));
+    out.push({ stat: match.stat, value, label: formatCubeAffixLabel(match.stat, value) });
+  }
+  return out;
+}
+
+/** Glyph used for Buster's Winghound Seal (Masterwork) in plain-text labels. */
+export const MASTERWORK_GLYPH = '✪';
+
+export function composeCubeAffixLabel(
+  affixes: CubeBonusAffix[],
+  masterworkAffix?: CubeBonusStatKey
+): string | undefined {
+  if (affixes.length === 0) return undefined;
+  return affixes
+    .map((a) => (a.stat === masterworkAffix ? `${a.label} ${MASTERWORK_GLYPH} Masterwork` : a.label))
+    .join(' · ');
+}
 
 export interface CreateCubeOptions {
   allowAffix?: boolean;
@@ -442,20 +538,20 @@ export function createPowerCubeItem(
   const affixCount = allowAffix ? rollCubeBonusAffixCount(rarity) : 0;
   if (affixCount > 0) {
     // Moderate per-affix scale slightly when rolling multiple affixes so Ace/Legendary feel rich without runaway EHP
-    const perAffixScale =
-      Math.pow(getItemLevelScale(safeLevel), 0.72) * (affixCount >= 2 ? 0.78 : 0.92);
-    const pool = [...CUBE_AFFIXES];
+    const perAffixScale = getCubeAffixScale(safeLevel, affixCount);
+    const pool = [...CUBE_AFFIX_SPECS];
     for (let i = pool.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = pool[i];
       pool[i] = pool[j];
       pool[j] = tmp;
     }
-    const labels: string[] = [];
+    const affixes: CubeBonusAffix[] = [];
     for (let k = 0; k < Math.min(affixCount, pool.length); k += 1) {
-      labels.push(pool[k].apply(cube, perAffixScale));
+      affixes.push(applyCubeBonusAffix(cube, pool[k].stat, pool[k].compute(perAffixScale)));
     }
-    cube.affixLabel = labels.join(' · ');
+    cube.bonusAffixes = affixes;
+    cube.affixLabel = composeCubeAffixLabel(affixes);
   }
 
   return cube;

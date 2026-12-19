@@ -13,12 +13,17 @@ import {
 } from '../sprites';
 
 describe('Radio portraits & reactive expressions', () => {
-  it('assigns every radio speaker a dedicated painted portrait file on disk (no green-screen combat cutouts)', () => {
+  it('assigns every radio speaker a painted portrait file on disk or an SVG insignia crest', () => {
     const speakerIds = Object.keys(RADIO_SPEAKERS) as RadioSpeakerId[];
-    expect(speakerIds.length).toBe(10);
+    expect(speakerIds.length).toBe(14);
 
     for (const id of speakerIds) {
       const profile = RADIO_SPEAKERS[id];
+      if (!profile.portraitUrl) {
+        // Faction issuers and Rook ship with crests until painted art exists (workshop D3.1).
+        expect(profile.crestId, `Speaker ${id} needs a portrait or a crest`).toBeTruthy();
+        continue;
+      }
       expect(profile.portraitUrl).not.toMatch(/\/boss_/);
       expect(profile.portraitUrl).toMatch(/(portrait_|barnaby_pilot_portrait)/);
 
@@ -39,6 +44,14 @@ describe('Radio portraits & reactive expressions', () => {
         }
       }
     }
+  });
+
+  it('gives the three faction issuers and Rook crest portraits', () => {
+    expect(RADIO_SPEAKERS.odile_fairweather.crestId).toBe('post');
+    expect(RADIO_SPEAKERS.aldous_thrimble.crestId).toBe('underwriters');
+    expect(RADIO_SPEAKERS.vellum_pike.crestId).toBe('treasury');
+    expect(RADIO_SPEAKERS.rook_calloway.crestId).toBe('rook');
+    expect(resolveSpeakerPortraitUrl('rook_calloway', 'smug')).toBeUndefined();
   });
 
   it('resolves Barnaby expression variants and falls back cleanly for single-portrait speakers', () => {
@@ -129,13 +142,14 @@ describe('Horizontal sprite sheet segment finder', () => {
 });
 
 describe('Combat sprite animation coverage (100% roster)', () => {
-  it('animates 100% of all 39 combat units with 15 hand-painted 3-frame sheets on disk and 24 articulated 3-frame units', () => {
+  it('animates 100% of all 40 combat units with 15 hand-painted 3-frame sheets on disk and 25 articulated 3-frame units', () => {
     const summary = getCombatSpriteAnimationManifestSummary();
-    expect(summary.totalCombatUnits).toBe(39);
-    expect(summary.animatedUnits).toBe(39);
+    // 40th unit: Rook Calloway's Sable Lurcher (`boss_rook`, Phase 5) reuses the rival's articulated sprite.
+    expect(summary.totalCombatUnits).toBe(40);
+    expect(summary.animatedUnits).toBe(40);
     expect(summary.staticUnits).toEqual([]);
     expect(summary.handPaintedSheetUnits.length).toBe(15);
-    expect(summary.articulatedOnlyUnits.length).toBe(24);
+    expect(summary.articulatedOnlyUnits.length).toBe(25);
 
     const sheetKeys = summary.handPaintedSheetUnits.map((u) => u.key);
     expect(sheetKeys).toEqual(

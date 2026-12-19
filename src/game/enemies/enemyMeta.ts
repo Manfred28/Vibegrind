@@ -17,6 +17,7 @@ export const BOSS_KINDS = [
   'boss_maw_leviathan',
   'boss_solarius_light',
   'boss_vault_king',
+  'boss_rook',
 ] as const satisfies readonly EnemyKind[];
 
 export type BossKind = (typeof BOSS_KINDS)[number];
@@ -38,6 +39,7 @@ export const BOSS_DISPLAY_NAMES: Record<BossKind, string> = {
   boss_maw_leviathan: 'Leviathan-Cat Charybdis',
   boss_solarius_light: 'Arch-Seraph Solarius',
   boss_vault_king: 'Grand Sovereign Bullion',
+  boss_rook: 'Rook Calloway',
 };
 
 /** Act 1–4 bosses that come back as Void-Touched (Tier 2) variants and take the prefix. */

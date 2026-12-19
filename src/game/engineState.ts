@@ -638,7 +638,9 @@ export type EnemyKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  /** Rook Calloway's Sable Lurcher: the roaming "Calloway's Ante" duel boss (Phase 5). */
+  | 'boss_rook';
 
 export type SpawnEdge = 'top' | 'left' | 'right' | 'bottom';
 
@@ -1217,7 +1219,55 @@ export interface EnemyUnit {
   rivalEscapeTimer?: number;
   rivalMaxEscapeTimer?: number;
   rivalChasingLootId?: number;
+  /** "Calloway's Ante" step 2: boosted snatch aggression (faster, longer stay, quicker volleys). */
+  rivalRaid?: boolean;
   tetherPartnerId?: number;
+  /** Rook Calloway duel state (`boss_rook`, Phase 5). See `enemies/rookDuelBoss.ts`. */
+  rook?: RookDuelState;
+}
+
+/** One telegraphed strafing lane (a strip of width `halfWidth * 2` from A to B). */
+export interface RookLane {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  halfWidth: number;
+}
+
+/** A decoy crate Rook drops in Phase 1; it bursts into a needle ring when he dives through it. */
+export interface RookDecoyCrate {
+  x: number;
+  y: number;
+  /** Seconds until it bursts on its own if Rook never reaches it. */
+  fuse: number;
+  maxFuse: number;
+}
+
+export interface RookDuelState {
+  mode: 'enter' | 'prowl' | 'dive_tell' | 'dive' | 'lane_tell' | 'strafe' | 'regroup';
+  /** Seconds left in the current mode. */
+  timer: number;
+  modeMax: number;
+  /** Prowl orbit angle around the arena centre. */
+  orbit: number;
+  /** Current dive line (edge entry -> through the locked target -> out the far edge). */
+  dive?: { edge: SpawnEdge; ax: number; ay: number; bx: number; by: number; t: number; dur: number };
+  /** Dives left in the current chain. */
+  divesLeft: number;
+  lanes: RookLane[];
+  laneIndex: number;
+  /** Strafe progress along the current lane, 0..1. */
+  laneT: number;
+  decoys: RookDecoyCrate[];
+  /** Attack cycle counter (drives the phase's pattern order). */
+  cycle: number;
+  /** Seconds between aimed card volleys while prowling. */
+  volleyTimer: number;
+  /** True while repositioning off-screen: no body contact (never an untelegraphed ram). */
+  intangible: boolean;
+  /** Increments with every new dive or lane telegraph (boss-audit reads it). */
+  tellSerial: number;
 }
 
 export interface VolatileBlastHazard {
@@ -1429,7 +1479,8 @@ export type EngineActBossKind =
   | 'boss_nyx_void'
   | 'boss_maw_leviathan'
   | 'boss_solarius_light'
-  | 'boss_vault_king';
+  | 'boss_vault_king'
+  | 'boss_rook';
 
 export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
@@ -3186,6 +3237,10 @@ export function hasActiveBountyMutator(
   return b.contract.mutatorId === mutatorId || b.secondaryMutatorId === mutatorId;
 }
 
+export const HIGH_ALTITUDE_ZOOM = 0.875;
+const HIGH_ALTITUDE_PAD_X = Math.round((WORLD_W / HIGH_ALTITUDE_ZOOM - WORLD_W) / 2);
+const HIGH_ALTITUDE_PAD_Y = Math.round((WORLD_H / HIGH_ALTITUDE_ZOOM - WORLD_H) / 2);
+
 /**
  * Computes effective playable arena bounds & camera zoom from active Bounty geometry
  * mutators (`canyon_corridor`, `low_ceiling`, `high_altitude`) or Maw `crushing_depth` bargains.
@@ -3212,13 +3267,14 @@ export function computeArenaBounds(world: EngineWorldState): ArenaBounds {
     };
   }
   if (hasActiveBountyMutator(world, 'high_altitude')) {
-    // 1.25× wide theater: zoom out to 0.80 so [-160..1440] x [-90..810] fits cleanly in 1280×720
+    // ~1.14× wide theater: zoom out to 0.875 so [-91..1371] x [-51..771] fits in 1280×720
+    // (0.80 shrank sprites/bullets below the landscape-phone readability envelope).
     return {
-      minX: -160,
-      maxX: WORLD_W + 160,
-      minY: -90,
-      maxY: WORLD_H + 90,
-      cameraZoom: 0.8,
+      minX: -HIGH_ALTITUDE_PAD_X,
+      maxX: WORLD_W + HIGH_ALTITUDE_PAD_X,
+      minY: -HIGH_ALTITUDE_PAD_Y,
+      maxY: WORLD_H + HIGH_ALTITUDE_PAD_Y,
+      cameraZoom: HIGH_ALTITUDE_ZOOM,
       kind: 'high_altitude',
     };
   }

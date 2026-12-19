@@ -1,3 +1,4 @@
+import { bossRookHandler } from './enemies/rookDuelBoss';
 import type { EnemyKind } from './engineState';
 import {
   bossZeppelinHandler,
@@ -86,4 +87,5 @@ export const ENEMY_ARCHETYPES: Record<EnemyKind, EnemyArchetypeHandler> = {
   boss_maw_leviathan: bossMawLeviathanHandler,
   boss_solarius_light: bossSolariusLightHandler,
   boss_vault_king: bossVaultKingHandler,
+  boss_rook: bossRookHandler,
 };

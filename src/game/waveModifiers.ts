@@ -73,9 +73,9 @@ export const WAVE_MODIFIERS: Record<WaveModifierId, WaveModifierSpec> = {
   },
   swarm: {
     id: 'swarm',
-    name: '360° Swarm',
-    shortRule: 'Simultaneous 4-corner ambushes from all edges',
-    bannerSubtitle: 'Heavy squadrons converging from all four corners',
+    name: 'Pincer Swarm',
+    shortRule: 'Squadrons close in from opposite edges at once',
+    bannerSubtitle: 'Heavy squadrons closing from opposite edges',
     lootSummary: '+30% Drops · High Luck · Brass+ Cache',
     dropChanceMult: 1.3,
     rarityLuckBoost: 0.74,
@@ -436,7 +436,7 @@ const holdTheLineHandler: WaveModifierHandler = {
   getHudInfo(world) {
     const mod = this.spec;
     const hz = world.holdZone;
-    const lootSummary = world.activeBounty ? 'Bounty Escrow' : mod.lootSummary;
+    const lootSummary = world.activeBounty ? 'Bounty Strongbox' : mod.lootSummary;
     if (!hz) {
       return {
         id: mod.id,
@@ -739,14 +739,24 @@ const treasureCatModifierHandler: WaveModifierHandler = {
 
 const ALL_FOUR_EDGES: SpawnEdge[] = ['top', 'right', 'bottom', 'left'];
 
+/**
+ * Pincer Swarm edge pair for a burst index: alternates the vertical axis (top + bottom) and the
+ * horizontal axis (left + right) so each salvo closes from two opposite edges at once.
+ */
+export function getPincerEdgePair(burstIndex: number): [SpawnEdge, SpawnEdge] {
+  return Math.abs(Math.floor(burstIndex)) % 2 === 0 ? ['top', 'bottom'] : ['left', 'right'];
+}
+
 const swarmModifierHandler: WaveModifierHandler = {
   spec: WAVE_MODIFIERS.swarm,
   alertTone: 'swarm',
 
   setupWave({ world }, waveNum) {
-    // High-density simultaneous 4-corner / 4-edge swarm bursts
+    // Pincer bursts: each salvo closes from two OPPOSITE edges at once (2 + 2 units), alternating
+    // the axis per burst. Every regular spawn already arrives 360° with chevrons, so the pincer
+    // (escape along the perpendicular axis) is what keeps this modifier distinct.
     const burstCount = Math.min(8, 4 + Math.floor(waveNum * 0.6));
-    const perBurst = 4; // Simultaneous spawn across all 4 flanks every salvo!
+    const perBurst = 4; // 2 per side, two opposite edges
     const totalEnemies = Math.min(32, burstCount * perBurst);
     const interBurstDelay = Math.max(1.35, 2.25 - waveNum * 0.08);
     const eliteSlots = new Set<number>([
@@ -769,10 +779,9 @@ const swarmModifierHandler: WaveModifierHandler = {
 
     let idx = 0;
     for (let b = 0; b < burstCount && idx < totalEnemies; b += 1) {
-      // Rotate edge ordering per burst so all 4 flanks light up simultaneously
-      const startEdgeOffset = b % 4;
+      const pair = getPincerEdgePair(b + waveNum);
       for (let k = 0; k < perBurst && idx < totalEnemies; k += 1) {
-        const edge = ALL_FOUR_EDGES[(startEdgeOffset + k) % 4];
+        const edge = pair[k % 2];
         const useT2 = hasT2Pack && (idx + waveNum) % 3 === 1;
         const kind = useT2 ? fixedT2Pack[t2Cursor++ % fixedT2Pack.length] : pickKind();
         world.waveSpawnQueue.push({

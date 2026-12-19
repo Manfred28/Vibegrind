@@ -1488,7 +1488,7 @@ export function buildFinalMawStageConfig(depth: number): StageConfig {
     dropBias: 'boss',
     dropBiasLabel: isBoss ? 'Maw Boss Chase' : 'Abyssal Shards',
     dropBiasDetail: isBoss
-      ? 'Guaranteed Craft Orb(s), Specialized Weapon Chassis chance & 5× Shards'
+      ? 'Guaranteed Forge Tool(s), Specialized Weapon Chassis chance & 5× Shards'
       : 'Pure Abyssal Shard harvest (zero gear clutter)',
     finalePlusOneChance: 1.0,
     finaleChaseBonusMin: 2,

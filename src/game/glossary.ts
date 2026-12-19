@@ -20,7 +20,14 @@ export type GlossaryTermId =
   | 'projectile'
   | 'modifier'
   | 'multicast'
-  | 'trigger';
+  | 'trigger'
+  | 'mark'
+  | 'writ'
+  | 'standing'
+  | 'strongbox'
+  | 'forge_tool'
+  | 'masterwork'
+  | 'case_file';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -77,6 +84,34 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   trigger: {
     title: 'Trigger',
     body: 'When the shot before it hits (or kills, crits, fades...), it launches the projectile placed after it.',
+  },
+  mark: {
+    title: 'Mark',
+    body: 'The named hull a Bounty contract is written against. The name is flavor only; the fight is the same.',
+  },
+  writ: {
+    title: 'Sealed Writ',
+    body: 'A warrant waiting to be opened on the Warrant Board. Unseal it to see 3 contracts from different issuers, then accept one. You can hold up to 5.',
+  },
+  standing: {
+    title: 'Standing',
+    body: "How much an issuer trusts you. Clearing their contracts raises it (it never goes down) and each rank unlocks perks, like a counter service or extra advertised tools.",
+  },
+  strongbox: {
+    title: 'Strongbox',
+    body: 'Everything you pick up during a Bounty is held in the strongbox. Clear the run to keep it all, plus the advertised tools; fail or retreat and it is lost.',
+  },
+  forge_tool: {
+    title: 'Forge Tool',
+    body: 'A single-use workshop tool (Temper Flux, Calibrator, Graft Torch and friends) spent in the Forge to improve gear. Earned from Bounties; spare ones trade at the Swap Table.',
+  },
+  masterwork: {
+    title: 'Masterwork',
+    body: "Buster's Winghound Seal stamped into a finished Sky Warden piece: one chosen affix (or weapon base stat) is strengthened for good. One per item.",
+  },
+  case_file: {
+    title: 'Case File',
+    body: "An issuer's personal story, posted free on the Warrant Board as you earn Standing. Three authored contracts; the last one recovers a page of Buster's Forge Notes. Failing one never loses it.",
   },
 };
 

@@ -166,6 +166,47 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
+### Warrants & Factions Phase 1 *(Shipped — Dec 2026, `BOUNTY_FORGE_WORKSHOP.md`)*
+- Contracts now have an issuer (`factionId`) and a Named Mark (`markName`), backfilled by `sanitizeBountyContracts` for old saves. Issuers are still derived from the contract type (§3 "Absorbs"); per-faction variant weights, advertised tools and Standing land in Phase 2.
+- Faction issuers and Rook use SVG crests (`FactionCrest.tsx`); painted portraits remain open (workshop D3.1, set `portraitUrl`).
+- Rook's encounter count rides on `seenChatterIds` (`rook_encounter_1..6`) until Phase 2 moves it into `warrantBoard.rival`.
+
+### Warrants & Factions Phase 2 *(Shipped — Dec 2026, save v5, `docs/decisions/0006`)*
+- Warrant Board (`src/components/WarrantBoardModal.tsx`, pure logic in `src/game/warrantBoard.ts`), Sealed Writs, advertised payouts via faction tool pools (`src/game/factionToolPools.ts`), Standing ranks & counters, Contested Claims, Rook counters.
+- **Open follow-ups**:
+  - Warrant telemetry events (`trackWarrantEvent`) currently go to the session buffer and the optional `VITE_TELEMETRY_ENDPOINT` mirror only. Firestore rules accept stage docs exclusively; add a `warrant_events` collection + rules + rules test before reading these in the admin panel.
+  - In-run tool drops on v2 contracts are scaled by `V2_COMBAT_TOOL_DROP_MULT = 0.62` to hit ~1.8 tools/clear (see 0006). Re-tune from telemetry once Forge v2 (Phase 3) raises each tool's value.
+  - ~~Baron counter (Swap Table) and Baron R5 Preferred Client land with Phase 3; Bullion Grade read by Temper~~ (shipped in Phase 3, see below).
+  - Case Files placeholder on the board (Phase 5); Rook's Tips counter `rival.writsSinceTip` already increments per unsealed writ.
+
+### Forge v2 Phase 3 *(Shipped — Dec 2026, no save bump, `docs/decisions/0007`)*
+- Forge Tools (renamed in UI), Temper/Rivet-Seal keep affixes, Calibrator choice + Hold, Graft Torch, Infusion Core, Rivet Reclaim, Swap Table, Buster's Forge Notes, Winghound Seal Masterwork, dynamic craft cap (`craftCap.ts`). `ForgeWorkbench.tsx` split into `src/components/hangar/forge/*` (R9 item done for the Forge).
+- **Open follow-ups**:
+  - Forge Notes are only granted by the dev panel until Phase 5 Case Files call `recoverForgeNote(id, 'case_file')`; *The Seal* comes from the M-5 capstone.
+  - Masterwork weapon options sit at ×1.05 damage / ×1.05 cadence because of the 6% gate; revisit with `masterwork_applied` telemetry (Overcharge +0.15 is situational and reads +0% in the static evaluator).
+  - `forge_*` telemetry shares the session buffer / optional endpoint with warrant events; Firestore collection still pending (see Phase 2 note).
+  - ~~Phase 4: pass the highest endgame Bounty strongbox iLvl as `extraLootIlvlReached`~~ (shipped in Phase 4: `forgeProgress.bountyStrongboxIlvlReached`).
+
+### Endgame Bounties Phase 4 *(Shipped — Dec 2026, no save bump, `docs/decisions/0008`)*
+- Writs from Endless Dark / Final Maw / Spire clears (end-of-run stamp, shared pity), Maw (`maw-N` Charybdis depths) and Spire (L-1..L-9) contracts, pillar-aware scaling (loot ≤140, enemies ≤148), strongbox Shards/Seals (×2.75 jackpot / ×10 stage Seals, tuned to the 15–25% band), pillar voice lines, pillar badges on the board, stamped-contract strips in the Maw console and on the Spire.
+- **Open follow-ups**:
+  - **Spire stage Seals are credited twice** on a normal clear (engine `bankFloorSeals(true)` pickup + `recordStageClear`). Pre-existing; the band model reproduces the live rate. Fixing it lowers hourly Seals and raises the Bounty share, so re-run `npm run balance` and re-tune `LIGHT_CONTRACT_SEAL_MULT` with the fix.
+  - The band is an analytic model (`bountyEndgameEconomy.ts`); validate writs/hour and contract times against `warrant_event` telemetry (`pillar` is now on every event).
+  - The headless bounty harness does not simulate arena geometry mutators (identical numbers across geometry rows); the Maw arena pairs are covered by `boss-audit` instead. No per-pillar mutator exclusions were needed (`PILLAR_EXCLUDED_MUTATORS` is empty but wired).
+  - Gilded Baron's Bazaar does not appear in the Maw or the Spire, so writs there come only from clears (by design, §8.5).
+  - Dead code: the physical warrant-tube drop (`spawnBountyWarrantDrop`, `getWarrantDropChance` per-kill sources) never fired; Phase 4 rolls the table at stage end instead. Phase 5 does not need it either: safe to remove.
+
+### Case Files, Rook's arc & Warrant No. 7 Phase 5 *(Shipped — Dec 2026, no save bump, `docs/decisions/0009`)*
+- Four issuer Case Files + "Calloway's Ante" + the M-5 capstone (`caseFiles.ts`), derived posting on the Warrant Board, launch dossiers, Forge Notes from file finales, Rook Calloway duel boss (`boss_rook`, first roaming boss), authored contract engine options, Rook's Tips, Case Files panel, dev case cheats.
+- **Open follow-ups**:
+  - Painted duel portrait / sprite for Rook (D5.1 shipped the rival sprite with a lacquer overlay) and the optional "Sable trim" Logbook badge (Logbook not built).
+  - The headless harness flies the capstone with the endgame dev kit (S/S+ at M-5), so it clears at 100% hull; there is no A/B-tier Maw kit yet. Watch `case_step_cleared` + `contract_result` telemetry for capstone failure rates and tune Charybdis' 85% / Nyx Form V if needed.
+  - Rook stalker (step 1) uses the duel kit at 45% HP with the stalker warp-out; the raid (step 2) uses `ROOK_RAID_TUNING`. Neither has a dedicated harness row yet.
+  - Dev-completed files leave issuer Standing untouched, so the board can show "Next (Rank 2): Case File, part 1" beside a closed file in dev saves only.
+  - Roaming Bosses (§9b): Rook is the template (intangible repositioning, edge chevrons, `rook_*` boss-audit checks); reuse it for Nyx/Charybdis conversions.
+
+---
+
 ## 9. Enemy Roster Mechanic Differentiation Workshop *(Priority · In Progress — Iteration 1 Shipped Dec 2026)*
 
 > **Priority**: this track ranks above other queued content. In the 360° arena, clutter from every direction becomes unreadable fast, while attacks that use **geometry** (walls, lanes, notches, facing) stay readable. Expect several iterations: **one mob per PR**, playtest, adjust.
@@ -301,7 +342,7 @@ Remaining, in suggested PR order (each must keep lint/test/build and the trigger
 - **Longer term · One engine, not two**: drive `scripts/playtest.ts` with a headless `WinghoundEngine` instead of its hand-written `simulateStage` copy (needs R3 + R4).
 
 ### React UI & Hooks Cleanup
-- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; split `ForgeWorkbench.tsx` and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
+- **R9 · UI shells** *(Medium Value / Low Effort)*: `<ModalShell layer>` + `useEscapeKey` (6 modals, 5 Escape handlers, z-30/40/50 drift); `launchSandboxBoss(...)` for the 5 dev boss-fight callbacks in `App.tsx`; `DevToolsContext` (and maybe `LoadoutContext`) to cut the 76/77-prop interfaces; move `useTutorials` out of `App.tsx` and `getLoadoutTelemetryMeta` into `telemetry.ts`; ~~split `ForgeWorkbench.tsx`~~ (done in Forge v2) and move `CartographicChartOverlay` out of `DescentMapCanvas.tsx`.
 - **R8 · Split hooks** *(Medium Value / Medium Effort)*: pure `(state, args) => state` domain modules for `useSortieLoadout` (`src/hooks/loadout/`); extract `buildEngineCallbacks`, `useGameHotkeys`, `useAdaptiveMusic` from `useWinghoundEngine` and remove the exhaustive-deps suppression with refs. `oxlint` currently reports ~70 exhaustive-deps, ~35 refs-during-render and ~15 set-state-in-effect warnings to burn down.
 
 ### Tooling, Assets & Repo Hygiene

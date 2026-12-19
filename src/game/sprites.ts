@@ -58,6 +58,7 @@ export type UnitSpriteKey =
   | 'boss_nyx_awakened'
   | 'boss_nyx_ascendant'
   | 'boss_vault_king'
+  | 'boss_rook'
   | 'boss_maw_leviathan'
   | 'boss_maw_awakened'
   | 'boss_maw_frenzy'
@@ -414,6 +415,14 @@ const UNIT_SPRITE_MANIFEST: Record<UnitSpriteKey, UnitSpriteManifestSpec> = {
     maxDim: 480,
     pivotX: 0.5,
     pivotY: 0.52,
+  },
+  // Rook Calloway's Sable Lurcher reuses the rival's sprite with a lacquer overlay (D5.1).
+  boss_rook: {
+    src: './src/assets/images/cat_siamese_sniper_1795831764816.jpg',
+    articulatedKind: 'sniper_tuck',
+    maxDim: 288,
+    pivotX: 0.5,
+    pivotY: 0.64,
   },
   boss_vault_king: {
     src: './src/assets/images/boss_vault_king_1796478950483.jpg',

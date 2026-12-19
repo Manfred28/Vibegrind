@@ -226,6 +226,13 @@ function pushOutOfHud(x: number, y: number): { x: number; y: number } {
  * came from (so it doesn't fly through him to reach the far side), clamped inside the arena
  * and outside the HUD corners.
  */
+export const HIGH_ALTITUDE_STANDOFF_MULT = 1.15;
+
+/** Standoff radius multiplier for the active arena (1.15 in High-Altitude Theater, else 1). */
+export function getStandoffRangeMult(world: Pick<EngineWorldState, 'arenaBounds'>): number {
+  return world.arenaBounds.kind === 'high_altitude' ? HIGH_ALTITUDE_STANDOFF_MULT : 1;
+}
+
 export function pickStandoffPoint(
   world: EngineWorldState,
   fromX: number,
@@ -236,6 +243,10 @@ export function pickStandoffPoint(
 ): { x: number; y: number } {
   const p = world.player;
   const inner = getArenaInnerRect(world);
+  // High-Altitude Theater: thin air, long sightlines; formations hold farther out.
+  const rangeMult = getStandoffRangeMult(world);
+  minR *= rangeMult;
+  maxR *= rangeMult;
   const baseAng = Math.atan2(fromY - p.y, fromX - p.x);
   let best = { x: (inner.minX + inner.maxX) * 0.5, y: (inner.minY + inner.maxY) * 0.5 };
   let bestScore = -Infinity;

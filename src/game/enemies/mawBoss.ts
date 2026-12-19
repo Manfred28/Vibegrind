@@ -33,7 +33,7 @@ import {
   computeSpawnScale,
   drawBossPhaseDamageOverlay,
 } from '../unitAnimations';
-import { drawUnitSpriteWithFlash } from './shared';
+import { drawUnitSpriteWithFlash, hasOtherLivingBoss, spawnCanonicalBossSpoils } from './shared';
 import type { EnemyArchetypeHandler, EnemyBehaviorContext } from './types';
 
 /**
@@ -60,9 +60,16 @@ export function awardFinalMawBossRewards(
   spawnExplosionParticles(world, e.x, e.y, '#2DD4BF', 28);
   spawnExplosionParticles(world, e.x, e.y, '#F5B041', 22);
 
-  // Non-Maw (e.g. Direct Boss Sandbox) clean wrap
+  // Non-Maw (Direct Boss Sandbox, or a Final Maw contract: Phase 4) clean wrap
   if (!world.isFinalMawRun || world.isSandboxRun) {
-    world.bossLootWindowSec = 3.2;
+    const otherBossAlive = hasOtherLivingBoss(world, e.id);
+    if (world.activeBounty && !world.isSandboxRun) {
+      // Contract sortie: Charybdis drops ordinary boss spoils into the strongbox (no Shard
+      // jackpot or Signet rolls; the strongbox pays the contract's Shards on clear).
+      spawnCanonicalBossSpoils(e, ctx, { dx: -30, dy: 16 }, { dx: 34, dy: 24 }, { dx: 0, dy: 58 }, true);
+    }
+    // Double Boss contracts: the stage ends only when the companion is down too.
+    if (!otherBossAlive) world.bossLootWindowSec = 3.2;
     spawnFloatingText(
       world,
       e.x,
@@ -681,7 +688,12 @@ export const bossMawLeviathanHandler: EnemyArchetypeHandler = {
       );
     }
 
-    const mawDepth = world.isFinalMawRun ? Math.max(1, world.mawDepth) : 5;
+    // Maw contracts fight the contract depth's Charybdis (its cumulative trench mutations).
+    const mawDepth = world.isFinalMawRun
+      ? Math.max(1, world.mawDepth)
+      : world.activeBounty && world.activeStage?.mawDepth
+        ? Math.max(5, world.activeStage.mawDepth)
+        : 5;
     const activeMuts = getCumulativeMawMutations(mawDepth);
     const hasUndertow = activeMuts.includes('trench_undertow');
     const hasTwinLure = activeMuts.includes('abyssal_twin_lure');

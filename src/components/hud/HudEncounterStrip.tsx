@@ -2,6 +2,8 @@ import { BOUNTY_VARIANT_LABELS } from '../../game/bounties';
 import { isStageOneComboTutorialReady } from '../../game/tutorialTriggers';
 import type { HudSnapshot } from '../../game/types';
 import { BountySealIcon } from '../BountySealIcon';
+import { FactionCrest } from '../FactionCrest';
+import { FACTIONS } from '../../game/factions';
 import { BrassScripIcon } from '../BrassScripIcon';
 import { SkyEventIcon } from '../SkyEventIcon';
 
@@ -212,7 +214,7 @@ export function HudEncounterStrip({
               )}
               {hud.bountyInfo.variant === 'boss_rush' && (
                 <span className="font-mono-tabular text-[9.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-950/85 border border-amber-400/65 text-amber-200 shrink-0">
-                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/3
+                  RUSH {hud.bountyInfo.bossRushStage ?? 1}/{hud.bountyInfo.bossRushRounds ?? 3}
                 </span>
               )}
               {hud.bountyInfo.variant === 'convoy_intercept' && (
@@ -271,10 +273,26 @@ export function HudEncounterStrip({
             <span className="font-mono-tabular text-[10px] text-[#E2E8F0] shrink-0">
               Escrow {hud.bountyInfo.escrowItemCount}
               {hud.bountyInfo.escrowOrbCount > 0
-                ? ` · ${hud.bountyInfo.escrowOrbCount} Orb`
+                ? ` · ${hud.bountyInfo.escrowOrbCount} Tool`
                 : ''}
             </span>
           </div>
+          {hasBoss && hud.bountyInfo.markName && (
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#E9DFCB] min-w-0">
+              {hud.bountyInfo.factionId && (
+                <span
+                  className="w-3.5 h-3.5 shrink-0 rounded-[2px] overflow-hidden border"
+                  style={{ borderColor: `${FACTIONS[hud.bountyInfo.factionId].accentHex}99` }}
+                >
+                  <FactionCrest crestId={FACTIONS[hud.bountyInfo.factionId].crestId} />
+                </span>
+              )}
+              <span className="truncate">
+                <span className="font-mono-tabular uppercase tracking-wide text-[#A8977A]">Wanted</span>{' '}
+                the <em className="not-italic font-semibold text-[#FDE68A]">{hud.bountyInfo.markName}</em>
+              </span>
+            </div>
+          )}
           {!hasBoss && (
             <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#9AA5B8]">
               <span className="truncate">

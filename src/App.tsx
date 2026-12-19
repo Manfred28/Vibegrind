@@ -13,8 +13,19 @@ import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import { WarrantDossierModal } from './components/WarrantDossierModal';
+import { WarrantBoardModal } from './components/WarrantBoardModal';
+import { appraiseOffer, getBurnRefund, getFactionRank, getHeldWritCount, getRerouteCost, MAX_HELD_WRITS } from './game/warrantBoard';
+import {
+  computeBountyScalingForFrontier,
+  getBountyMaxAttempts,
+  getContractScalingFrontier,
+  getMaxActiveBounties,
+} from './game/bounties';
+import { setWarrantTelemetryEnabled } from './game/telemetry';
+import { evaluateDefenseMetrics } from './game/defenseCompiler';
 import { SettingsProvider } from './contexts/SettingsContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AirMailBriefingSpec,
   resolveAirMailBriefingForStageLaunch,
@@ -22,6 +33,16 @@ import {
   resolveVoidInversionBriefing,
 } from './game/airMailBriefings';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
+import {
+  buildWarrantDossier,
+  FIRST_WARRANT_DOSSIER_ID,
+  selectContractsNeedingDossier,
+  shouldShowWarrantDossier,
+  buildCaseDossier,
+  type WarrantDossierSpec,
+} from './game/warrantDossier';
+import { getRookTipChatter } from './game/radioChatter';
+import { FACTIONS } from './game/factions';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
@@ -51,7 +72,7 @@ import {
 } from './game/tutorialTriggers';
 import { computeFarmingRecommendation } from './game/farmingAdvisor';
 import type { PlaytestStageRecord } from './game/playtestTypes';
-import type { BountyVariant, RelicId } from './game/types';
+import type { BountyContract, BountyVariant, RelicId } from './game/types';
 import { usePlaytestLogger } from './hooks/usePlaytestLogger';
 import { useSavedProgress } from './hooks/useSavedProgress';
 import { useSortieLoadout } from './hooks/useSortieLoadout';
@@ -135,6 +156,18 @@ export default function App() {
   } | null>(null);
   const [sandboxOverrideLoadout, setSandboxOverrideLoadout] =
     useState<TransientSandboxLoadout | null>(null);
+  // Warrant Board (Phase 2): opened from the Campaign Map.
+  const [warrantBoardOpen, setWarrantBoardOpen] = useState(false);
+  // Warrant Dossiers (§4.5): queued when a writ offer is accepted (a contract is created).
+  const [dossierQueue, setDossierQueue] = useState<WarrantDossierSpec[]>([]);
+  const [dossierSinceMs] = useState(() => Date.now());
+  const dossierQueuedIdsRef = useRef(new Set<string>());
+  const firstWarrantQueuedRef = useRef(false);
+  // Authored Case File launch dossier (Phase 5): shown before launching, once per step.
+  const [pendingCaseDossier, setPendingCaseDossier] = useState<{
+    dossier: WarrantDossierSpec;
+    stage: StageConfig;
+  } | null>(null);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -269,6 +302,14 @@ export default function App() {
     commitBountyEscrow: loadout.commitBountyEscrow,
     markFirstBountyOrbAwarded: loadout.markFirstBountyOrbAwarded,
     markFreeBountyGranted: loadout.markFreeBountyGranted,
+    warrantBoard: loadout.warrantBoard,
+    grantWarrantWrits: loadout.grantWarrantWrits,
+    recordWarrantContractResult: loadout.recordWarrantContractResult,
+    recordCaseStepClear: loadout.recordCaseStepClear,
+    recordWarrantRivalEvent: loadout.recordWarrantRivalEvent,
+    postRequisitionSlip: loadout.postRequisitionSlip,
+    rollStageWarrant: loadout.rollStageWarrant,
+    recordBountyStrongboxIlvl: loadout.recordBountyStrongboxIlvl,
     markChatterSeen: loadout.markChatterSeen,
     recordHighScores,
     toggleMute,
@@ -486,9 +527,85 @@ export default function App() {
   const airMailBriefingsEnabled =
     saved.radioChatterEnabled && saved.playerGuidanceEnabled;
 
+  useEffect(() => {
+    const fresh = selectContractsNeedingDossier(
+      loadout.activeBounties,
+      dossierSinceMs,
+      dossierQueuedIdsRef.current
+    );
+    if (fresh.length === 0) return;
+    let firstWarrantPending =
+      !loadout.seenChatterIds.includes(FIRST_WARRANT_DOSSIER_ID) &&
+      !firstWarrantQueuedRef.current;
+    const specs: WarrantDossierSpec[] = [];
+    for (const contract of fresh) {
+      dossierQueuedIdsRef.current.add(contract.id);
+      // Authored Case File steps show their own dossier on launch instead (§4.5).
+      if (contract.caseStepId) continue;
+      const isFirstWarrant = firstWarrantPending;
+      if (!shouldShowWarrantDossier({ isFirstWarrant, briefingsEnabled: airMailBriefingsEnabled })) {
+        continue;
+      }
+      const issuerRank = contract.factionId
+        ? getFactionRank(loadout.warrantBoard, contract.factionId)
+        : 1;
+      specs.push(buildWarrantDossier(contract, { isFirstWarrant, issuerRank }));
+      if (isFirstWarrant) {
+        firstWarrantQueuedRef.current = true;
+        firstWarrantPending = false;
+      }
+    }
+    if (specs.length > 0) {
+      setDossierQueue((prev) => [...prev, ...specs]);
+    }
+  }, [
+    airMailBriefingsEnabled,
+    dossierSinceMs,
+    loadout.activeBounties,
+    loadout.seenChatterIds,
+    loadout.warrantBoard,
+  ]);
+
+  const visibleDossier = useMemo(() => {
+    if (run.phase !== 'CAMPAIGN_MAP' || pendingBriefing || mawModalOpen) return null;
+    return (
+      dossierQueue.find((d) => loadout.activeBounties.some((c) => c.id === d.contractId)) ?? null
+    );
+  }, [dossierQueue, loadout.activeBounties, mawModalOpen, pendingBriefing, run.phase]);
+
+  const dismissDossier = useCallback(
+    (dossier: WarrantDossierSpec, navigate: boolean) => {
+      if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+      setDossierQueue((prev) => prev.filter((d) => d.id !== dossier.id));
+      if (navigate) {
+        setWarrantBoardOpen(false);
+        const stageCfg = getStageById(dossier.stageId);
+        if (stageCfg.isFinalMaw) {
+          setMawModalInitialTab('console');
+          setMawModalOpen(true);
+          return;
+        }
+        if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
+          loadout.selectAct(stageCfg.actNumber);
+        }
+        loadout.selectStage(stageCfg.id);
+      }
+    },
+    [loadout]
+  );
+
   const handleLaunchStageWithBriefing = useCallback(
     (stage: StageConfig) => {
       const hasBounty = loadout.activeBounties.some((b) => b.stageId === stage.id);
+      // Authored Case File dossier: once per step, even with briefings off (it carries the plot).
+      const authored = loadout.activeBounties.find((b) => b.stageId === stage.id && b.caseStepId);
+      if (authored) {
+        const caseDossier = buildCaseDossier(authored);
+        if (caseDossier?.seenId && !loadout.seenChatterIds.includes(caseDossier.seenId)) {
+          setPendingCaseDossier({ dossier: caseDossier, stage });
+          return;
+        }
+      }
       const briefing = resolveAirMailBriefingForStageLaunch({
         stage,
         seenChatterIds: loadout.seenChatterIds,
@@ -585,27 +702,64 @@ export default function App() {
     }
   }, [loadout, pendingBriefing, run]);
 
+  /**
+   * Dev: a pending writ whose offers are all of `variant` (Phase 2: dev cheats grant writs).
+   * On a fresh save this only marks Stage 1-1 cleared (no dev jump, so Brass Scrip survives).
+   */
   const handleDevSpawnBounty = useCallback(
     (variant: BountyVariant) => {
       setRecentDefeat(null);
-      let forcedStageId: string | undefined;
-      if (loadout.clearedStageIds.length === 0) {
-        loadout.applyDevDarkJump(1, 'act1-1');
-        forcedStageId = 'act1-1';
+      const cleared = loadout.devEnsureWarrantBoardUsable();
+      if (loadout.devGrantWarrantWrit(variant, cleared)) setWarrantBoardOpen(true);
+    },
+    [loadout]
+  );
+
+  const handleDevGrantWrit = useCallback(() => {
+    loadout.devEnsureWarrantBoardUsable();
+    loadout.devGrantWarrantWrit();
+  }, [loadout]);
+
+  useEffect(() => {
+    setWarrantTelemetryEnabled(saved.telemetryEnabled);
+  }, [saved.telemetryEnabled]);
+
+  const warrantBoardVisible =
+    loadout.warrantBoard.everHeld || loadout.activeBounties.length > 0;
+
+  /** Underwriters Appraisal: same scaling a launch would use (current build vs frontier). */
+  const appraiseWarrantOffer = useCallback(
+    (offer: BountyContract) => {
+      const frontier = getContractScalingFrontier(offer.stageId, highestUnlockedDarkDepth);
+      const frontierLv = frontier.frontierLevel;
+      const buildEval = getBuildTierForFrontier(frontierLv);
+      const defEval = evaluateDefenseMetrics(loadout.defenseProfile, frontierLv);
+      const scaling = computeBountyScalingForFrontier(
+        frontier,
+        buildEval.tier,
+        buildEval.powerRatio,
+        defEval.overallTier,
+        loadout.compiledMawBonuses
+      );
+      return appraiseOffer(offer, scaling);
+    },
+    [getBuildTierForFrontier, highestUnlockedDarkDepth, loadout]
+  );
+
+  const locateWarrantStage = useCallback(
+    (stageId: string) => {
+      setWarrantBoardOpen(false);
+      const stageCfg = getStageById(stageId);
+      // Maw contracts are served from the Final Maw console (they sit on a fixed depth).
+      if (stageCfg.isFinalMaw) {
+        setMawModalInitialTab('console');
+        setMawModalOpen(true);
+        return;
       }
-      const created = loadout.stampNewBounty({
-        forcedVariant: variant,
-        forcedStageId,
-        source: 'dev',
-        allowReplaceWhenForced: true,
-      });
-      if (created) {
-        const stageCfg = getStageById(created.stageId);
-        if (!stageCfg.isEndlessDark) {
-          loadout.selectAct(stageCfg.actNumber);
-        }
-        loadout.selectStage(stageCfg.id);
+      if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
+        loadout.selectAct(stageCfg.actNumber);
       }
+      loadout.selectStage(stageCfg.id);
     },
     [loadout]
   );
@@ -879,7 +1033,8 @@ export default function App() {
     Boolean(run.bazaarSession?.warrantOffer);
 
   const showBountyTutorial =
-    !saved.bountyTutorialCompleted && loadout.activeBounties.length > 0;
+    !saved.bountyTutorialCompleted &&
+    (loadout.activeBounties.length > 0 || getHeldWritCount(loadout.warrantBoard) > 0);
 
   const selectedStageHasBounty = loadout.activeBounties.some(
     (b) => b.stageId === run.currentSelectedStage.id
@@ -977,7 +1132,38 @@ export default function App() {
             onDevFightCharybdis={handleDevFightCharybdis}
             onDevFightSolarius={handleDevFightSolarius}
             onDevSpawnBounty={handleDevSpawnBounty}
+            onDevGrantWrit={handleDevGrantWrit}
+            onDevAddStanding={() => loadout.devAddStandingToAll(20)}
+            onDevJumpCaseStep={(fileId, stepIndex) => {
+              setRecentDefeat(null);
+              loadout.devJumpToCaseFileStep(fileId, stepIndex);
+              setWarrantBoardOpen(true);
+            }}
+            onDevServeCaseFinale={() => {
+              // Dev: fly the accepted authored contract straight into its finale (e.g. the Rook duel).
+              const c = loadout.activeBounties.find((b) => b.caseStepId);
+              if (!c) return;
+              setRecentDefeat(null);
+              run.launchStage(getStageById(c.stageId), { startAtFinaleWave: true });
+            }}
+            onDevCompleteCaseFiles={() => {
+              setRecentDefeat(null);
+              loadout.devCompleteAllCaseFiles();
+              setWarrantBoardOpen(true);
+            }}
+            warrantBoardEntry={
+              warrantBoardVisible
+                ? {
+                    sealedWrits: loadout.warrantBoard.sealedWrits,
+                    pendingWrits: loadout.warrantBoard.pendingWrits.length,
+                    onOpen: () => setWarrantBoardOpen(true),
+                  }
+                : null
+            }
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
+            onDevGrantForgeNote={(id) => loadout.recoverForgeNote(id, 'dev')}
+            forgeNotesRecovered={loadout.forgeProgress.notesRecovered}
+            onDevGrantForgeKit={loadout.grantDevForgeKit}
             onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
             onResetTutorials={handleResetTutorials}
@@ -1063,6 +1249,8 @@ export default function App() {
           brassScrip={loadout.brassScrip}
           activeBountiesCount={loadout.activeBounties.length}
           maxActiveBounties={loadout.compiledMawBonuses.maxActiveBounties}
+          heldWrits={getHeldWritCount(loadout.warrantBoard)}
+          maxHeldWrits={MAX_HELD_WRITS}
           weapons={loadout.weapons}
           equippedWeapon={loadout.equippedWeapon}
           cargo={loadout.cargo}
@@ -1086,6 +1274,10 @@ export default function App() {
             markBountyShopTutorialCompleted();
             markBountyTutorialCompleted();
           }}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
         />
       )}
 
@@ -1177,6 +1369,16 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          forgeV2={{
+            context: loadout.forgeContext,
+            brassScrip: loadout.brassScrip,
+            pendingCalibration: loadout.forgeProgress.pendingCalibration,
+            onStartCalibration: loadout.startCalibration,
+            onResolveCalibration: loadout.resolveCalibration,
+            onApplyGraft: loadout.applyGraft,
+            onApplyInfusion: loadout.applyInfusion,
+            onApplyMasterwork: loadout.applyMasterwork,
+          }}
           showExtraDetails={saved.showExtraDetails}
         />
         );
@@ -1197,6 +1399,12 @@ export default function App() {
           onMarkUnlocksSeen={loadout.markMawUnlocksSeen}
           onPurchaseUpgrade={loadout.purchaseMawUpgrade}
           onLaunchDescent={handleLaunchMawWithBriefing}
+          activeBounties={loadout.activeBounties}
+          maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
+          onServeContract={(stageId) => {
+            setMawModalOpen(false);
+            handleLaunchStageWithBriefing(getStageById(stageId));
+          }}
           onOpenHangar={() => {
             setMawModalOpen(false);
             run.openHangarFromMap();
@@ -1212,6 +1420,78 @@ export default function App() {
           briefing={pendingBriefing.briefing}
           onProceed={handleProceedPendingBriefing}
           onCancel={() => setPendingBriefing(null)}
+        />
+      )}
+
+      {/* Warrant Board (Campaign Map only) */}
+      {warrantBoardOpen && run.phase === 'CAMPAIGN_MAP' && (
+        <WarrantBoardModal
+          board={loadout.warrantBoard}
+          activeBounties={loadout.activeBounties}
+          maxActiveBounties={getMaxActiveBounties(loadout.compiledMawBonuses)}
+          maxAttempts={getBountyMaxAttempts(loadout.compiledMawBonuses)}
+          brassScrip={loadout.brassScrip}
+          rerouteCost={getRerouteCost(loadout.warrantFrontierLevel)}
+          burnRefund={getBurnRefund(loadout.warrantFrontierLevel, loadout.compiledMawBonuses)}
+          onClose={() => setWarrantBoardOpen(false)}
+          onUnseal={() => {
+            const res = loadout.unsealSealedWrit();
+            // Rook's Tips (§5.3a): he introduces the extra offer over the radio.
+            if (res.ok && res.rookTip) {
+              run.enqueueChatter(
+                getRookTipChatter(FACTIONS[res.rookTip.factionId].shortName, res.rookTip.markName)
+              );
+            }
+            return res;
+          }}
+          caseFileViews={loadout.caseFileViews}
+          onAcceptCaseStep={(stepId, secondary) => {
+            const res = loadout.acceptCaseFileStep(stepId, secondary);
+            if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
+            return res;
+          }}
+          onAccept={(writId, offerId, chosen) => {
+            const res = loadout.acceptWarrantOffer(writId, offerId, chosen);
+            if (res.ok && showBountyTutorial) markBountyTutorialCompleted();
+            return res;
+          }}
+          onBurn={loadout.burnBountyContract}
+          onReroute={loadout.rerouteWarrantWrit}
+          onBuyRequisition={loadout.buyRequisition}
+          onLocate={locateWarrantStage}
+          appraise={appraiseWarrantOffer}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
+          shardYieldMult={loadout.compiledMawBonuses.shardYieldMult}
+        />
+      )}
+
+      {/* Authored Case File dossier on launch (Phase 5): Launch sortie / Later */}
+      {pendingCaseDossier && run.phase === 'CAMPAIGN_MAP' && (
+        <WarrantDossierModal
+          key={pendingCaseDossier.dossier.id}
+          dossier={pendingCaseDossier.dossier}
+          onStamp={() => {
+            const { dossier, stage } = pendingCaseDossier;
+            if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+            setPendingCaseDossier(null);
+            setWarrantBoardOpen(false);
+            setMawModalOpen(false);
+            run.launchStage(stage);
+          }}
+          onClose={() => setPendingCaseDossier(null)}
+        />
+      )}
+
+      {/* Warrant Dossier (pre-sortie only; never shown over combat) */}
+      {visibleDossier && (
+        <WarrantDossierModal
+          key={visibleDossier.id}
+          dossier={visibleDossier}
+          onStamp={() => dismissDossier(visibleDossier, true)}
+          onClose={() => dismissDossier(visibleDossier, false)}
         />
       )}
 
