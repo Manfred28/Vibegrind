@@ -1108,6 +1108,9 @@ export default function App() {
                 : null
             }
             onDevGrantTestOrbs={loadout.grantTestCraftOrbs}
+            onDevGrantForgeNote={(id) => loadout.recoverForgeNote(id, 'dev')}
+            forgeNotesRecovered={loadout.forgeProgress.notesRecovered}
+            onDevGrantForgeKit={loadout.grantDevForgeKit}
             onDevGrantExperimentalKit={loadout.grantExperimentalOrdnanceKit}
             onDevGrantMythicKit={loadout.grantMythicPrototypeKit}
             onResetTutorials={handleResetTutorials}
@@ -1218,6 +1221,10 @@ export default function App() {
             markBountyShopTutorialCompleted();
             markBountyTutorialCompleted();
           }}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
         />
       )}
 
@@ -1309,6 +1316,16 @@ export default function App() {
           onApplyCraftOrbToModule={loadout.applyCraftOrbToModule}
           onApplyCraftOrbLockUpgrade={loadout.applyCraftOrbLockUpgrade}
           onApplyCraftOrbToCube={loadout.applyCraftOrbToCube}
+          forgeV2={{
+            context: loadout.forgeContext,
+            brassScrip: loadout.brassScrip,
+            pendingCalibration: loadout.forgeProgress.pendingCalibration,
+            onStartCalibration: loadout.startCalibration,
+            onResolveCalibration: loadout.resolveCalibration,
+            onApplyGraft: loadout.applyGraft,
+            onApplyInfusion: loadout.applyInfusion,
+            onApplyMasterwork: loadout.applyMasterwork,
+          }}
           showExtraDetails={saved.showExtraDetails}
         />
         );
@@ -1369,6 +1386,10 @@ export default function App() {
           onBuyRequisition={loadout.buyRequisition}
           onLocate={locateWarrantStage}
           appraise={appraiseWarrantOffer}
+          craftOrbs={loadout.craftOrbs}
+          forgeNotes={loadout.forgeProgress.notesRecovered}
+          preferredClient={loadout.preferredClient}
+          onForgeSwap={loadout.performForgeSwap}
         />
       )}
 

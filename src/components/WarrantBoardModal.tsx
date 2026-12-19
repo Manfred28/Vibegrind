@@ -1,4 +1,4 @@
-import { ArrowRight, Flame, Lock, MailOpen, Navigation, RefreshCw, Scale, Stamp, X } from 'lucide-react';
+import { ArrowRight, Flame, Lock, MailOpen, Navigation, RefreshCw, Scale, Shuffle, Stamp, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BOUNTY_MUTATORS,
@@ -8,7 +8,8 @@ import {
 import { getStageById } from '../game/campaign';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
 import { ALL_FACTION_IDS, FACTIONS, type FactionId, getMarkHullClass } from '../game/factions';
-import type { BountyContract, CraftOrbId, WarrantBoardState } from '../game/types';
+import type { BountyContract, CraftOrbId, CraftOrbInventory, ForgeNoteId, WarrantBoardState } from '../game/types';
+import type { SwapOffer, SwapRequest } from '../game/swapTable';
 import {
   FACTION_COUNTERS,
   FACTION_SIGNATURE_PERKS,
@@ -27,6 +28,7 @@ import { BountySealIcon } from './BountySealIcon';
 import { BrassScripIcon } from './BrassScripIcon';
 import { CraftOrbIcon } from './CraftOrbIcon';
 import { FactionCrest } from './FactionCrest';
+import { SwapTableModal } from './SwapTableModal';
 import { Term } from './Term';
 
 export interface WarrantBoardModalProps {
@@ -50,6 +52,11 @@ export interface WarrantBoardModalProps {
   onLocate: (stageId: string) => void;
   /** Underwriters Appraisal (R3): strongbox preview for an offer. */
   appraise: (offer: BountyContract) => OfferAppraisal;
+  /** Baron R3 counter: the Swap Table (§6.3). */
+  craftOrbs?: CraftOrbInventory;
+  forgeNotes?: readonly ForgeNoteId[];
+  preferredClient?: boolean;
+  onForgeSwap?: (offer: SwapOffer, request: SwapRequest) => { ok: boolean; message: string };
 }
 
 interface Feedback {
@@ -119,8 +126,13 @@ export function WarrantBoardModal({
   onBuyRequisition,
   onLocate,
   appraise,
+  craftOrbs,
+  forgeNotes = [],
+  preferredClient = false,
+  onForgeSwap,
 }: WarrantBoardModalProps) {
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [swapOpen, setSwapOpen] = useState(false);
   const [confirmBurnId, setConfirmBurnId] = useState<string | null>(null);
   const [appraisedIds, setAppraisedIds] = useState<Set<string>>(() => new Set());
   const held = getHeldWritCount(board);
@@ -655,10 +667,12 @@ export function WarrantBoardModal({
                       ) : id === 'baron' ? (
                         <button
                           type="button"
-                          disabled
-                          className="wh-btn-steel min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold opacity-60 cursor-not-allowed"
+                          disabled={!craftOrbs || !onForgeSwap}
+                          onClick={() => setSwapOpen(true)}
+                          className="wh-btn-brass min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Swap Table · Coming soon
+                          <Shuffle className="w-3.5 h-3.5" />
+                          Open the Swap Table{preferredClient ? ' · Preferred Client' : ''}
                         </button>
                       ) : (
                         <span className="text-[10.5px] text-emerald-200/90">
@@ -683,6 +697,15 @@ export function WarrantBoardModal({
           </div>
         </div>
       </div>
+      {swapOpen && craftOrbs && onForgeSwap && (
+        <SwapTableModal
+          craftOrbs={craftOrbs}
+          notes={forgeNotes}
+          preferredClient={preferredClient}
+          onSwap={onForgeSwap}
+          onClose={() => setSwapOpen(false)}
+        />
+      )}
     </div>
   );
 }

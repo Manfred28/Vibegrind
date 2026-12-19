@@ -1,3 +1,4 @@
+import { MASTERWORK_GLYPH } from '../../game/defenseCatalog';
 import { ModuleItem, ModuleKind } from '../../game/types';
 
 export type DragOrdnancePayload =
@@ -366,6 +367,7 @@ export function formatModuleStatLines(mod: ModuleItem): FormattedModuleStats {
           label = `${b.label} (+${Math.round(mod.pierceAdd)} total)`;
         }
       }
+      if (b.stat === mod.masterworkAffix) label = `${label} ${MASTERWORK_GLYPH} Masterwork`;
       bonusLines.push(label);
     }
   } else if (mod.affixLabel) {

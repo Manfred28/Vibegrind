@@ -554,7 +554,7 @@ export function HudOverlay({
                         : t.kind === 'scrip'
                           ? 'Bazaar'
                           : t.kind === 'orb'
-                            ? 'Craft Orb'
+                            ? 'Forge Tool'
                             : t.kind === 'warrant'
                               ? 'Warrant'
                               : t.kind === 'shard'

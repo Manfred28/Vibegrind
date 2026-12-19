@@ -1,3 +1,4 @@
+import type { ForgeNoteId } from '../game/types';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -136,6 +137,9 @@ interface CampaignMapProps {
   /** Warrant Board header entry (progressive disclosure: null until a writ or contract was held). */
   warrantBoardEntry?: { sealedWrits: number; pendingWrits: number; onOpen: () => void } | null;
   onDevGrantTestOrbs: () => void;
+  onDevGrantForgeNote?: (id: ForgeNoteId) => void;
+  forgeNotesRecovered?: readonly ForgeNoteId[];
+  onDevGrantForgeKit?: () => void;
   onDevGrantExperimentalKit: () => void;
   onDevGrantMythicKit: () => void;
   onResetTutorials?: () => void;
@@ -204,6 +208,9 @@ export function CampaignMap({
   onDevAddStanding,
   warrantBoardEntry = null,
   onDevGrantTestOrbs,
+  onDevGrantForgeNote,
+  forgeNotesRecovered,
+  onDevGrantForgeKit,
   onDevGrantExperimentalKit,
   onDevGrantMythicKit,
   onResetTutorials,
@@ -669,7 +676,7 @@ export function CampaignMap({
 
                 {earnedOrbs.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="text-[#9AA5B8]">Craft Orbs Secured:</span>
+                    <span className="text-[#9AA5B8]">Forge Tools Secured:</span>
                     {earnedOrbs.map((orbId, idx) => {
                       const orbMeta = CRAFT_ORB_META[orbId];
                       return (
@@ -727,7 +734,7 @@ export function CampaignMap({
               <p className="text-xs sm:text-sm text-purple-100 leading-snug">
                 Support modules lagging behind your weapon, projectile, or stage level are losing power to Void-Decay.
                 Open the <strong className="text-fuchsia-200">Hangar</strong> to swap in higher-iLvl drops or upgrade
-                favorite modules in the <strong className="text-purple-200">Forge</strong> with Temper Forge Orbs.
+                favorite modules in the <strong className="text-purple-200">Forge</strong> with Temper Flux.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1003,6 +1010,9 @@ export function CampaignMap({
           onDevGrantWrit={onDevGrantWrit}
           onDevAddStanding={onDevAddStanding}
           onDevGrantTestOrbs={onDevGrantTestOrbs}
+          onDevGrantForgeNote={onDevGrantForgeNote}
+          forgeNotesRecovered={forgeNotesRecovered}
+          onDevGrantForgeKit={onDevGrantForgeKit}
           onDevGrantExperimentalKit={onDevGrantExperimentalKit}
           onDevGrantMythicKit={onDevGrantMythicKit}
           playtestRecordCount={playtestRecordCount}

@@ -22,7 +22,7 @@ import { resolveWeaponOpenSlots } from '../hooks/useSortieLoadout';
 import { BrassScripIcon } from './BrassScripIcon';
 import { DefenseBay } from './DefenseBay';
 import { BarnabyMechanicCorner } from './hangar/BarnabyMechanicCorner';
-import { ForgeWorkbench } from './hangar/ForgeWorkbench';
+import { ForgeWorkbench, type ForgeV2Bindings } from './hangar/ForgeWorkbench';
 import {
   BarnabyHangarMood,
   HANGAR_ASSETS,
@@ -106,6 +106,7 @@ interface HangarModalProps {
     orbId: CraftOrbId,
     slotIndex: number
   ) => { ok: boolean; message: string };
+  forgeV2?: ForgeV2Bindings;
   onApplyCraftOrbToModule?: (
     orbId: CraftOrbId,
     moduleId: string,
@@ -183,6 +184,7 @@ export function HangarModal({
   onApplyCraftOrbToWeapon,
   onApplyCraftOrbToLockedSlot,
   onApplyCraftOrbToModule,
+  forgeV2,
   onApplyCraftOrbLockUpgrade,
   onApplyCraftOrbToCube,
   showExtraDetails = false,
@@ -700,7 +702,7 @@ export function HangarModal({
         title: 'Void-Decay on Lagging Modules',
         body: 'In Endless Dark, support modules more than 5 item levels behind your weapon, projectile, or stage level suffer Void-Decay — a gentle ramp that grows steeper the further behind you fall (about -10% at 10 levels behind, -25% at 15, -40% at 20, -60% at 30).',
         detailNote: isForgeVisible
-          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Forge Orbs.'
+          ? 'Swap in higher-iLvl drops from deeper stages, or upgrade favorite modules in the Forge tab using Temper Flux.'
           : 'Swap in higher-iLvl drops from deeper stages to clear Void-Decay.',
         ctaLabel: 'Got It',
         onCta: () => onDismissVoidDecayTutorial?.(),
@@ -715,7 +717,7 @@ export function HangarModal({
           targetSelector: '[data-tutorial-target="hangar-forge-tab"]',
           stepLabel: 'Craft Forge · Step 1 of 2',
           title: 'Open the Craft Forge',
-          body: 'You earned a Craft Orb! Click the highlighted Forge tab to upgrade item rarity, raise item level, add sockets, or retune Power Cube synergies.',
+          body: 'You earned a Forge Tool! Click the highlighted Forge tab to upgrade item rarity, raise item level, add sockets, or retune Power Cube synergies.',
           accent: 'amethyst' as const,
           onSkip: () => onDismissOrbTutorial?.(),
         };
@@ -724,7 +726,7 @@ export function HangarModal({
         targetSelector: '[data-tutorial-target="forge-target-picker"]',
         stepLabel: 'Craft Forge · Step 2 of 2',
         title: 'Pick Gear to Preview Before → After',
-        body: 'Choose a Craft Orb above, then click any eligible Weapon, Module, or Power Cube here to inspect exact Before → After stats before striking.',
+        body: 'Choose a Forge Tool above, then click any eligible Weapon, Module, or Power Cube here to inspect exact Before → After stats before striking.',
         ctaLabel: 'Got It',
         onCta: () => onDismissOrbTutorial?.(),
         accent: 'amethyst' as const,
@@ -1017,6 +1019,7 @@ export function HangarModal({
               onApplyCraftOrbToModule={onApplyCraftOrbToModule}
               onApplyCraftOrbLockUpgrade={onApplyCraftOrbLockUpgrade}
               onApplyCraftOrbToCube={onApplyCraftOrbToCube}
+              forgeV2={forgeV2}
               onAwakenRelic={onAwakenRelic}
               onEtchRelicImprints={onEtchRelicImprints}
               onForgeSuccess={() => sayBarnaby('forge_strike')}

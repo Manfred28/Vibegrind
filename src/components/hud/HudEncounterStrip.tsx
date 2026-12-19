@@ -273,7 +273,7 @@ export function HudEncounterStrip({
             <span className="font-mono-tabular text-[10px] text-[#E2E8F0] shrink-0">
               Escrow {hud.bountyInfo.escrowItemCount}
               {hud.bountyInfo.escrowOrbCount > 0
-                ? ` · ${hud.bountyInfo.escrowOrbCount} Orb`
+                ? ` · ${hud.bountyInfo.escrowOrbCount} Tool`
                 : ''}
             </span>
           </div>

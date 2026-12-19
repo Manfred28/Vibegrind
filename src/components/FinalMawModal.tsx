@@ -496,7 +496,7 @@ export function FinalMawModal({
                         Abyssal Taunt Resonance
                       </h3>
                       <p className="text-xs text-[#9BB0C4] mt-0.5">
-                        Amplify hostiles for higher Shard extraction &amp; Boss Orb odds.
+                        Amplify hostiles for higher Shard extraction &amp; Boss Forge Tool odds.
                       </p>
                     </div>
                   </div>
@@ -530,7 +530,7 @@ export function FinalMawModal({
                             {unlocked
                               ? `${spec.shardMult.toFixed(2).replace(/\.00$/, '')}× Shards${
                                   spec.orbBonusChance > 0
-                                    ? ` · +${Math.round(spec.orbBonusChance * 100)}% Orb`
+                                    ? ` · +${Math.round(spec.orbBonusChance * 100)}% Tool`
                                     : ''
                                 }`
                               : 'Unlock in Descent Track'}
@@ -616,7 +616,7 @@ export function FinalMawModal({
                   </div>
 
                   <p className="text-xs text-[#C2D1E0] leading-relaxed">
-                    Maw waves drop pure <strong className="text-teal-200">Abyssal Shards</strong> plus rare <strong className="text-[#FDE047]">Solar Signet</strong> keys. Every 5th floor spawns <strong className="text-[#F5C563]">Charybdis</strong> for a 5× Shard jackpot, Craft Orbs, and a <strong className="text-[#FDE047]">{nextBossSignetChancePct}%</strong> Signet drop. Defeat L-10 Apex Solarius across Crowns I–III to unlock Specialized Chassis blueprints here — bought blueprints drop exclusively from L-10 Solarius.
+                    Maw waves drop pure <strong className="text-teal-200">Abyssal Shards</strong> plus rare <strong className="text-[#FDE047]">Solar Signet</strong> keys. Every 5th floor spawns <strong className="text-[#F5C563]">Charybdis</strong> for a 5× Shard jackpot, Forge Tools, and a <strong className="text-[#FDE047]">{nextBossSignetChancePct}%</strong> Signet drop. Defeat L-10 Apex Solarius across Crowns I–III to unlock Specialized Chassis blueprints here — bought blueprints drop exclusively from L-10 Solarius.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">

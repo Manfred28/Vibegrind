@@ -1,4 +1,4 @@
-import { RefreshCw, Wrench } from 'lucide-react';
+import { RefreshCw, Shuffle, Wrench } from 'lucide-react';
 import { useState } from 'react';
 import {
   BARON_BAZAAR_BACKDROP_URL,
@@ -8,6 +8,8 @@ import {
   SalvageScope,
 } from '../game/bazaar';
 import { MAX_ACTIVE_BOUNTIES } from '../game/bounties';
+import { getTotalCraftOrbCount } from '../game/craftOrbs';
+import { SWAP_TABLE_MIN_TOOLS_TO_SHOW, type SwapOffer, type SwapRequest } from '../game/swapTable';
 import {
   BazaarSpeechEvent,
   getBazaarRumorLine,
@@ -15,10 +17,13 @@ import {
   pickBazaarSpeechLine,
 } from '../game/radioChatter';
 import {
+  CraftOrbInventory,
+  ForgeNoteId,
   ModuleItem,
   PowerCubeItem,
   WeaponItem,
 } from '../game/types';
+import { SwapTableModal } from './SwapTableModal';
 import { BazaarOfferCard } from './bazaar/BazaarOfferCard';
 import { BazaarSalvagePanel } from './bazaar/BazaarSalvagePanel';
 import { BountySealIcon } from './BountySealIcon';
@@ -57,6 +62,11 @@ interface BazaarModalProps {
   showBountyShopTutorial?: boolean;
   onDismissBountyShopTutorial?: () => void;
   onSkipBountyTutorial?: () => void;
+  /** Swap Table (Forge v2 §6.3): shown once the player owns 3+ Forge Tools. */
+  craftOrbs?: CraftOrbInventory;
+  forgeNotes?: readonly ForgeNoteId[];
+  preferredClient?: boolean;
+  onForgeSwap?: (offer: SwapOffer, request: SwapRequest) => { ok: boolean; message: string };
 }
 
 const STAR_GLINTS: ReadonlyArray<{
@@ -111,8 +121,16 @@ export function BazaarModal({
   showBountyShopTutorial = false,
   onDismissBountyShopTutorial,
   onSkipBountyTutorial,
+  craftOrbs,
+  forgeNotes = [],
+  preferredClient = false,
+  onForgeSwap,
 }: BazaarModalProps) {
   const [activeTab, setActiveTab] = useState<'shelves' | 'salvage'>('shelves');
+  const [swapOpen, setSwapOpen] = useState(false);
+  const showSwapTable =
+    Boolean(craftOrbs && onForgeSwap) &&
+    getTotalCraftOrbCount(craftOrbs!) >= SWAP_TABLE_MIN_TOOLS_TO_SHOW;
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [baronLine, setBaronLine] = useState<string>(() =>
     pickBazaarSpeechLine('open')
@@ -310,6 +328,18 @@ export function BazaarModal({
                     <span className="text-[#9AA5B8]">Restocked 1/1</span>
                   )}
                 </button>
+
+                {showSwapTable && (
+                  <button
+                    type="button"
+                    onClick={() => setSwapOpen(true)}
+                    title="Trade unwanted Forge Tools with the Baron"
+                    className="min-h-[40px] px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap bg-[#171E2D]/95 hover:bg-[#222C42] border-[#D4A048]/50 hover:border-[#F5B041] text-[#F4EFE6] cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5 text-[#F5B041]" />
+                    <span>Swap Table</span>
+                  </button>
+                )}
 
                 {/* Shelves / Quick Salvage Switch */}
                 <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0B0F19]/92 border border-[#283142]">
@@ -528,6 +558,15 @@ export function BazaarModal({
         accent="rose"
         zIndexClass="z-50"
       />
+      {swapOpen && craftOrbs && onForgeSwap && (
+        <SwapTableModal
+          craftOrbs={craftOrbs}
+          notes={forgeNotes}
+          preferredClient={preferredClient}
+          onSwap={onForgeSwap}
+          onClose={() => setSwapOpen(false)}
+        />
+      )}
     </div>
   );
 }
