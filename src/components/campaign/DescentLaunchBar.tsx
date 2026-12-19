@@ -2,7 +2,10 @@ import { AlertTriangle, KeyRound, Lock, Play, RotateCcw } from 'lucide-react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
+  getContractIssuer,
+  getContractSealTooltip,
 } from '../../game/bounties';
+import { FACTIONS } from '../../game/factions';
 import { ActConfig, isStageUnlocked, StageConfig } from '../../game/campaign';
 import { summarizeVoidDecay } from '../../game/chainCompiler';
 import {
@@ -21,6 +24,7 @@ import {
   WeaponItem,
 } from '../../game/types';
 import { BountySealIcon } from '../BountySealIcon';
+import { FactionIssuerBadge } from '../FactionCrest';
 import { WeaponIcon } from '../hangar/WeaponIcon';
 import { ItemLevelBadge } from '../ItemLevelBadge';
 import { ItemRarityBadge } from '../ItemRarityBadge';
@@ -70,6 +74,7 @@ export function DescentLaunchBar({
   const bountyMeta = activeBounty
     ? BOUNTY_VARIANT_LABELS[activeBounty.variant]
     : null;
+  const bountyIssuer = activeBounty ? getContractIssuer(activeBounty) : null;
   const voidDecay = summarizeVoidDecay(castPlan.slotCalibrationLag);
 
   const isLightStage = Boolean(selectedStage.isEternalLight);
@@ -113,6 +118,7 @@ export function DescentLaunchBar({
               <BountySealIcon
                 variant={activeBounty.variant}
                 className="w-5 h-5 shrink-0"
+                title={getContractSealTooltip(activeBounty)}
               />
               <span
                 className="font-mono-tabular text-[10.5px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#230E1A] border border-rose-400/60"
@@ -173,9 +179,14 @@ export function DescentLaunchBar({
             <span className="text-[#CBD5E1]">
               · {BOUNTY_MUTATORS[activeBounty.mutatorId].shortRule}
             </span>
-            <span className="font-mono-tabular text-[11px] text-[#DFC9A1]">
-              · ISSUED BY: {bountyMeta.issuer}
-            </span>
+            {bountyIssuer && (
+              <FactionIssuerBadge
+                crestId={FACTIONS[bountyIssuer.factionId].crestId}
+                issuerName={bountyIssuer.issuerName}
+                accentHex={bountyIssuer.accentHex}
+                markName={activeBounty.markName}
+              />
+            )}
             <span className="text-rose-200/85 font-medium">
               · Locked Loadout · Escrow Loot ·{' '}
               {(() => {
@@ -529,6 +540,7 @@ export function DescentMobileStageGrid({
                       <BountySealIcon
                         variant={bounty.variant}
                         className="w-3.5 h-3.5 shrink-0"
+                        title={getContractSealTooltip(bounty)}
                       />
                     )}
                     <span

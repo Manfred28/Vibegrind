@@ -314,22 +314,23 @@ describe('Endgame Bounty expansion', () => {
     expect(sanitized[0].failedAttempts).toBe(1);
   });
 
-  it('produces first-sighting, repeat, snatched, defeated, and escaped radio chatter for Bounty Rival', () => {
+  it('produces first-sighting, repeat, snatched, defeated, and escaped radio chatter for Rook', () => {
     const first = getBountyRivalChatter('arrival', 0, []);
-    expect(first.markSeenId).toBe('bounty_rival_first_sighting');
+    expect(first.markSeenIds).toEqual(['rook_encounter_1', 'bounty_rival_first_sighting']);
     expect(first.transmission.lines.length).toBe(2);
+    expect(first.transmission.lines[0].speaker).toBe('rook_calloway');
 
-    const repeat = getBountyRivalChatter('arrival', 0, ['bounty_rival_first_sighting']);
-    expect(repeat.markSeenId).toBeUndefined();
+    const repeat = getBountyRivalChatter('arrival', 0, ['bounty_rival_first_sighting', 'rook_encounter_1']);
+    expect(repeat.markSeenIds).toEqual(['rook_encounter_2']);
     expect(repeat.transmission.lines.length).toBe(1);
 
-    const snatched = getBountyRivalChatter('snatched', 1, ['bounty_rival_first_sighting']);
+    const snatched = getBountyRivalChatter('snatched', 1, ['rook_encounter_1']);
     expect(snatched.transmission.lines[0].text.length).toBeGreaterThan(10);
 
-    const defeatedWithStolen = getBountyRivalChatter('defeated', 2, ['bounty_rival_first_sighting']);
-    expect(defeatedWithStolen.transmission.lines[0].text).toContain('2 stolen crates');
+    const defeatedWithStolen = getBountyRivalChatter('defeated', 2, ['rook_encounter_1']);
+    expect(defeatedWithStolen.transmission.lines[1].text).toContain('All 2 crates back');
 
-    const escapedWithStolen = getBountyRivalChatter('escaped', 1, ['bounty_rival_first_sighting']);
-    expect(escapedWithStolen.transmission.lines[0].text).toContain('1 of our crate');
+    const escapedWithStolen = getBountyRivalChatter('escaped', 1, ['rook_encounter_1']);
+    expect(escapedWithStolen.transmission.lines[1].text).toContain('1 of our crate');
   });
 });

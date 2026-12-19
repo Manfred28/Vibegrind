@@ -1,5 +1,7 @@
 import { isBossKind, type BossKind } from './enemies/enemyMeta';
 import type { EnemyKind } from './engineState';
+import type { CrestId, FactionId } from './factions';
+import { FACTIONS, getFactionFlightLogStamp } from './factions';
 import type { Rarity } from './types';
 
 export type RadioSpeakerId =
@@ -12,7 +14,11 @@ export type RadioSpeakerId =
   | 'charybdis'
   | 'solarius'
   | 'vault_king'
-  | 'gilded_baron';
+  | 'gilded_baron'
+  | 'odile_fairweather'
+  | 'aldous_thrimble'
+  | 'vellum_pike'
+  | 'rook_calloway';
 
 export type RadioPriority = 'story' | 'event' | 'drop';
 
@@ -28,7 +34,13 @@ export interface RadioSpeakerProfile {
   id: RadioSpeakerId;
   name: string;
   role: string;
-  portraitUrl: string;
+  /**
+   * Painted gouache portrait. Optional: faction issuers and Rook ship with an SVG
+   * insignia crest (`crestId`) until painted art exists (workshop D3.1).
+   */
+  portraitUrl?: string;
+  /** SVG insignia crest rendered by `FactionCrest` when there is no painted portrait. */
+  crestId?: CrestId;
   /** Optional alternate painted portrait frames keyed by reactive mood */
   expressionPortraits?: Partial<Record<PortraitMood, string>>;
   initials: string;
@@ -182,12 +194,56 @@ export const RADIO_SPEAKERS: Record<RadioSpeakerId, RadioSpeakerProfile> = {
     chirpPitchHz: 760,
     chirpVoice: 'merchant',
   },
+  odile_fairweather: {
+    id: 'odile_fairweather',
+    name: 'Odile Fairweather',
+    role: 'Postmistress, Winghound Post',
+    crestId: 'post',
+    initials: 'OF',
+    borderHex: '#E8735A',
+    nameHex: '#FDBA9F',
+    chirpPitchHz: 690,
+    chirpVoice: 'hero',
+  },
+  aldous_thrimble: {
+    id: 'aldous_thrimble',
+    name: 'Aldous Thrimble',
+    role: 'Actuary, Cloudline Underwriters',
+    crestId: 'underwriters',
+    initials: 'AT',
+    borderHex: '#7DD3FC',
+    nameHex: '#BAE6FD',
+    chirpPitchHz: 560,
+    chirpVoice: 'merchant',
+  },
+  vellum_pike: {
+    id: 'vellum_pike',
+    name: 'Vellum Pike',
+    role: 'Undersecretary, Sky-Treasury',
+    crestId: 'treasury',
+    initials: 'VP',
+    borderHex: '#C4B5FD',
+    nameHex: '#DDD6FE',
+    chirpPitchHz: 410,
+    chirpVoice: 'boss',
+  },
+  rook_calloway: {
+    id: 'rook_calloway',
+    name: 'Rook Calloway',
+    role: 'The Sable Lurcher',
+    crestId: 'rook',
+    initials: 'RC',
+    borderHex: '#A3E635',
+    nameHex: '#D9F99D',
+    chirpPitchHz: 540,
+    chirpVoice: 'merchant',
+  },
 };
 
 export function resolveSpeakerPortraitUrl(
   speakerId: RadioSpeakerId,
   mood: PortraitMood = 'neutral'
-): string {
+): string | undefined {
   const speaker = RADIO_SPEAKERS[speakerId];
   return speaker.expressionPortraits?.[mood] ?? speaker.portraitUrl;
 }
@@ -1522,15 +1578,27 @@ export function evaluateExceptionalDropChatter(params: {
 
 // ==================== ENDGAME BOUNTY DISPATCH CHATTER ====================
 
-export function getWarrantFoundChatter(stageLabel: string): RadioTransmission {
+/**
+ * In-flight callout when a warrant drops mid-sortie (≤ 12 words + a stage code).
+ * The full Warrant Dossier waits for the Campaign Map (dossiers are never in-combat text).
+ */
+export function getWarrantFoundChatter(
+  stageCode: string,
+  factionId?: FactionId,
+  markName?: string
+): RadioTransmission {
+  const issuer = factionId ? FACTIONS[factionId].shortName : 'the Post';
+  const text = markName
+    ? `Writ from ${issuer}. The ${markName}, seen over ${stageCode}.`
+    : `Fresh writ from ${issuer}, stamped over ${stageCode}.`;
   return {
     id: `warrant_found_${Date.now()}`,
     priority: 'event',
     lines: [
       {
         speaker: 'barnaby',
-        text: `Wax-sealed warrant stamped over ${stageLabel}. Locked rig, one pass, spoils held in escrow.`,
-        durationSec: 4.6,
+        text,
+        durationSec: 4.2,
       },
     ],
   };
@@ -1550,138 +1618,219 @@ export function getDoubleBossIntroChatter(): RadioTransmission {
   };
 }
 
-const BOUNTY_RIVAL_LINES = {
-  arrivalFirst: [
-    {
-      speaker: 'barnaby' as const,
-      mood: 'alert' as const,
-      text: "Claim-jumper on the flank! That mercenary ace is diving straight for our Escrow crates—clip his wings before he bolts!",
-      durationSec: 4.8,
-    },
-    {
-      speaker: 'gilded_baron' as const,
-      text: "Heh, freelance syndicate poacher. Shoot him down before he clears the clouds and you'll double your haul, hound.",
-      durationSec: 4.4,
-    },
-  ],
-  arrivalRepeat: [
-    {
-      speaker: 'barnaby' as const,
-      mood: 'alert' as const,
-      text: 'Rival bounty hunter diving in! Keep him off our Escrow crates—drop him for double spoils!',
-      durationSec: 4.2,
-    },
-    {
-      speaker: 'barnaby' as const,
-      mood: 'fierce' as const,
-      text: 'Mercenary poacher on radar! Intercept him before he scoops the deck and runs!',
-      durationSec: 4.2,
-    },
-  ],
-  snatched: [
-    {
-      speaker: 'barnaby' as const,
-      mood: 'fierce' as const,
-      text: 'Hey! He just hooked one of our crates! Light him up before he jumps clear!',
-      durationSec: 3.8,
-    },
-    {
-      speaker: 'barnaby' as const,
-      mood: 'alert' as const,
-      text: "He's dragging off our Escrow loot! Focus fire on the rival!",
-      durationSec: 3.8,
-    },
-  ],
-  defeated: [
-    {
-      speaker: 'barnaby' as const,
-      mood: 'proud' as const,
-      text: 'Claim-jumper splashed! Double spoils and a Craft Orb spilling out of his hold!',
-      durationSec: 4.2,
-    },
-    {
-      speaker: 'barnaby' as const,
-      mood: 'proud' as const,
-      text: "That's what you get for poaching a Winghound warrant. Grab those double crates!",
-      durationSec: 4.2,
-    },
-  ],
-  escaped: [
-    {
-      speaker: 'barnaby' as const,
-      mood: 'alert' as const,
-      text: 'Tch—the rival burned out of airspace before we could ground him.',
-      durationSec: 3.8,
-    },
-  ],
+// ==================== ROOK CALLOWAY (BOUNTY RIVAL) ====================
+
+/**
+ * Rook's encounter count rides on `seenChatterIds` (`rook_encounter_1..6`) so
+ * Phase 1 needs no save bump. Phase 2 seeds `warrantBoard.rival.encounters` from it.
+ */
+export const ROOK_ENCOUNTER_ID_PREFIX = 'rook_encounter_';
+/** Counting stops here: tier C starts at 6 and nothing in Phase 1 needs more. */
+export const ROOK_ENCOUNTER_TRACK_CAP = 6;
+export const ROOK_FIRST_SIGHTING_ID = 'bounty_rival_first_sighting';
+
+export type RookTier = 'A' | 'B' | 'C' | 'post_arc';
+export type RookEvent = 'arrival' | 'snatched' | 'defeated' | 'escaped';
+
+export function getRookEncounterCount(seenChatterIds: ReadonlyArray<string>): number {
+  let count = 0;
+  for (let n = 1; n <= ROOK_ENCOUNTER_TRACK_CAP; n += 1) {
+    if (seenChatterIds.includes(`${ROOK_ENCOUNTER_ID_PREFIX}${n}`)) count = n;
+  }
+  return count;
+}
+
+/** Tier A: encounters 1–2 · B: 3–5 · C: 6+ · post-arc once Rook's Case File is done (Phase 5). */
+export function getRookTier(encounterCount: number, arcComplete = false): RookTier {
+  if (arcComplete) return 'post_arc';
+  if (encounterCount >= 6) return 'C';
+  if (encounterCount >= 3) return 'B';
+  return 'A';
+}
+
+/**
+ * Rook's lines (all ≤ 12 words, betting diction, never "loot"/"escrow").
+ * `arrival` pools for tier A are used from the second encounter on; the very first
+ * sighting uses `ROOK_FIRST_SIGHTING_LINES`.
+ */
+export const ROOK_LINES: Record<RookTier, Record<RookEvent, readonly string[]>> = {
+  A: {
+    arrival: [
+      'Barnaby, is it? Heard your name on the Post wire. Ante up.',
+      'Same table as last time, hound. I like my odds.',
+      'Evening again. Deal me in, I feel lucky.',
+    ],
+    snatched: [
+      'One crate to the house. Thanks for the deal.',
+      "Finders keepers. That's the whole rulebook down here.",
+      'Too slow on the draw, hound.',
+    ],
+    defeated: [
+      'All right, I fold. You play a straighter hand than I figured.',
+      'Fold. Keep your crates, hound. This round.',
+    ],
+    escaped: [
+      'House wins tonight. See you at the next table.',
+      'Cashing out, hound. Count your crates.',
+    ],
+  },
+  B: {
+    arrival: [
+      'Buster signed my licence. Then he tore it up. Your turn.',
+      'Flying his plane, wearing his number. Know what he did to me?',
+      'Old Buster ran me off the rolls. I am collecting the debt.',
+    ],
+    snatched: [
+      "That one's interest on Buster's debt.",
+      'Another crate for the Sable. Buster owes me plenty.',
+    ],
+    defeated: [
+      'Fine. You fly cleaner than he ever did. Almost.',
+      "Fold again. Ask Buster's old desk why they struck me off.",
+    ],
+    escaped: [
+      'Buster never caught me either. Runs in the family.',
+      'Cashing out. Same time next writ, hound.',
+    ],
+  },
+  C: {
+    arrival: [
+      'Usual bet, Barnaby? Loser buys the fuel.',
+      'A round of fuel says I clear two crates before you notice.',
+      'Evening, Barnaby. Same table, same stakes, better odds for me.',
+    ],
+    snatched: [
+      'Point to the house. Keep up, Barnaby.',
+      "That's one. You're slipping.",
+    ],
+    defeated: [
+      "Good hand, Barnaby. The fuel's on me.",
+      "I fold. Don't tell the Post it was this easy.",
+    ],
+    escaped: [
+      'House takes this one. Pay up next time.',
+      'Out of here. Same bet next run, Barnaby.',
+    ],
+  },
+  post_arc: {
+    arrival: [
+      'Friendly game, Barnaby. No hard feelings either way.',
+      'Just here for the sport. Mostly.',
+      'Racing you to the crates. Fair and square this time.',
+    ],
+    snatched: ["Old habit. I'll leave you a tip somewhere."],
+    defeated: ['Fair fold. Tell Odile I said hello.'],
+    escaped: ['Off to the next table. Good hunting, Barnaby.'],
+  },
 };
 
+/** First-ever sighting: Rook introduces himself, Barnaby reads the threat. */
+export const ROOK_FIRST_SIGHTING_LINES: readonly RadioLine[] = [
+  {
+    speaker: 'rook_calloway',
+    text: "Evening, hound. Rook Calloway, Sable Lurcher. I'll be taking those crates.",
+    durationSec: 4.4,
+  },
+  {
+    speaker: 'barnaby',
+    mood: 'alert',
+    text: "Black racer on the flank. He's diving for the strongbox drops.",
+    durationSec: 4.0,
+  },
+];
+
+function rookLine(text: string, mood?: PortraitMood): RadioLine {
+  return { speaker: 'rook_calloway', text, durationSec: 3.8, mood };
+}
+
+export function getRookRecoveredLine(stolenCount: number): RadioLine {
+  return {
+    speaker: 'barnaby',
+    mood: 'proud',
+    text: `Rook's down. All ${stolenCount} crate${stolenCount === 1 ? '' : 's'} back, plus his share.`,
+    durationSec: 4.0,
+  };
+}
+
+export function getRookGotAwayLine(stolenCount: number): RadioLine {
+  return {
+    speaker: 'barnaby',
+    mood: 'alert',
+    text: `Rook got clear with ${stolenCount} of our crate${stolenCount === 1 ? '' : 's'}. Next time.`,
+    durationSec: 4.0,
+  };
+}
+
+/**
+ * Radio chatter for the `bounty_rival` mutator, now Rook Calloway.
+ * `markSeenIds` must be passed to `markChatterSeen`: arrival records the encounter.
+ */
 export function getBountyRivalChatter(
-  event: 'arrival' | 'snatched' | 'defeated' | 'escaped',
+  event: RookEvent,
   stolenCount: number,
-  seenChatterIds: ReadonlyArray<string>
-): { transmission: RadioTransmission; markSeenId?: string } {
+  seenChatterIds: ReadonlyArray<string>,
+  options: { arcComplete?: boolean; rng?: () => number } = {}
+): { transmission: RadioTransmission; markSeenIds?: string[] } {
+  const rng = options.rng ?? Math.random;
+  const pick = <T,>(pool: readonly T[]): T => pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+  const priorEncounters = getRookEncounterCount(seenChatterIds);
+
   if (event === 'arrival') {
-    const storyId = 'bounty_rival_first_sighting';
-    if (!seenChatterIds.includes(storyId)) {
+    const encounter = priorEncounters + 1;
+    const markSeenIds: string[] = [];
+    if (encounter <= ROOK_ENCOUNTER_TRACK_CAP) {
+      markSeenIds.push(`${ROOK_ENCOUNTER_ID_PREFIX}${encounter}`);
+    }
+    if (priorEncounters === 0) {
+      if (!seenChatterIds.includes(ROOK_FIRST_SIGHTING_ID)) markSeenIds.push(ROOK_FIRST_SIGHTING_ID);
       return {
         transmission: {
-          id: `${storyId}_first`,
+          id: `${ROOK_FIRST_SIGHTING_ID}_first`,
           priority: 'event',
-          lines: BOUNTY_RIVAL_LINES.arrivalFirst,
+          lines: [...ROOK_FIRST_SIGHTING_LINES],
         },
-        markSeenId: storyId,
+        markSeenIds,
       };
     }
+    const tier = getRookTier(encounter, options.arcComplete);
     return {
       transmission: {
         id: `bounty_rival_arrival_${Date.now()}`,
         priority: 'event',
-        lines: [pickRandom(BOUNTY_RIVAL_LINES.arrivalRepeat)],
+        lines: [rookLine(pick(ROOK_LINES[tier].arrival), 'smug')],
       },
+      markSeenIds: markSeenIds.length > 0 ? markSeenIds : undefined,
     };
   }
+
+  const tier = getRookTier(Math.max(1, priorEncounters), options.arcComplete);
   if (event === 'snatched') {
     return {
       transmission: {
         id: `bounty_rival_snatched_${Date.now()}`,
         priority: 'event',
-        lines: [pickRandom(BOUNTY_RIVAL_LINES.snatched)],
+        lines: [rookLine(pick(ROOK_LINES[tier].snatched), 'smug')],
       },
     };
   }
   if (event === 'defeated') {
+    const lines: RadioLine[] = [rookLine(pick(ROOK_LINES[tier].defeated), 'alert')];
+    if (stolenCount > 0) lines.push(getRookRecoveredLine(stolenCount));
     return {
       transmission: {
         id: `bounty_rival_defeated_${Date.now()}`,
         priority: 'event',
-        lines: [
-          stolenCount > 0
-            ? {
-                speaker: 'barnaby',
-                mood: 'proud',
-                text: `Rival down! Recovered all ${stolenCount} stolen crate${stolenCount === 1 ? '' : 's'} plus double spoils!`,
-                durationSec: 4.2,
-              }
-            : pickRandom(BOUNTY_RIVAL_LINES.defeated),
-        ],
+        lines,
       },
     };
   }
+  const lines: RadioLine[] = [rookLine(pick(ROOK_LINES[tier].escaped), 'smug')];
+  if (stolenCount > 0) lines.push(getRookGotAwayLine(stolenCount));
   return {
     transmission: {
       id: `bounty_rival_escaped_${Date.now()}`,
       priority: 'event',
-      lines: [
-        stolenCount > 0
-          ? {
-              speaker: 'barnaby',
-              mood: 'alert',
-              text: `Rival slipped the net with ${stolenCount} of our crate${stolenCount === 1 ? '' : 's'}! Next time he won't be so lucky.`,
-              durationSec: 4.2,
-            }
-          : pickRandom(BOUNTY_RIVAL_LINES.escaped),
-      ],
+      lines,
     },
   };
 }
@@ -1806,6 +1955,9 @@ export interface SortieFlightLogStampParams {
   outcome: 'victory' | 'defeat';
   isBossStage?: boolean;
   bountyCleared?: boolean;
+  /** Bounty runs: the issuing faction and Named Mark, for the faction stamp (§4.2). */
+  bountyFactionId?: FactionId;
+  bountyMarkName?: string;
   isMaw?: boolean;
   mawDepth?: number;
   isEternalLight?: boolean;
@@ -1835,12 +1987,20 @@ export function getSortieFlightLogStamp(
     return `LOGGED: Pulled clear of M-${depth}. Hull scorched, banked shards intact.`;
   }
 
+  if (params.bountyFactionId) {
+    return getFactionFlightLogStamp(
+      params.bountyFactionId,
+      params.bountyMarkName,
+      params.outcome === 'victory' && Boolean(params.bountyCleared)
+    );
+  }
+
   if (params.outcome === 'defeat') {
     return 'LOGGED: Towed back to the bench. Frame bent, pride mostly intact.';
   }
 
   if (params.bountyCleared) {
-    return 'LOGGED: Warrant closed. Escrow crate unsealed without incident.';
+    return 'LOGGED: Warrant closed. Strongbox unsealed without incident.';
   }
 
   if (

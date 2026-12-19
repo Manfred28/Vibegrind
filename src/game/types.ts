@@ -1,3 +1,5 @@
+import type { FactionId } from './factions';
+
 export type Rarity = 'standard' | 'brass' | 'ace' | 'warden' | 'mythic';
 
 export type ModuleKind = 'projectile' | 'modifier' | 'multicast' | 'trigger';
@@ -167,6 +169,10 @@ export interface BountyContract {
   source: 'warrant_drop' | 'bazaar_purchase' | 'dev';
   /** Number of failed/retreated sorties used on this contract (preserved when Maw retry upgrade grants extra tries). */
   failedAttempts?: number;
+  /** Issuing faction (§3). Optional for old saves; `sanitizeBountyContracts` backfills it from the variant. */
+  factionId?: FactionId;
+  /** Named Mark (bare hull name, §4.2). Purely cosmetic; backfilled by the sanitizer. */
+  markName?: string;
 }
 
 export interface BountyRunScaling {
@@ -186,6 +192,8 @@ export interface BountyRunScaling {
 
 export interface BountyHudInfo {
   variant: BountyVariant;
+  factionId?: FactionId;
+  markName?: string;
   mutatorId: BountyMutatorId;
   mutatorName: string;
   mutatorShortRule: string;
@@ -211,6 +219,10 @@ export interface BountyHudInfo {
 
 export interface BountyOutcomeSummary {
   variant: BountyVariant;
+  factionId?: FactionId;
+  markName?: string;
+  /** Issuer's debrief line from the faction `clear`/`fail` pool, picked once at run end. */
+  issuerLine?: string;
   mutatorId: BountyMutatorId;
   mutatorName: string;
   secondaryMutatorId?: BountyMutatorId;

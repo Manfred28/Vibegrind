@@ -9,6 +9,7 @@ import {
   getPrimaryBossKindForStage,
   pickCompatibleSecondaryMutator,
   rollBountyDropItemLevel,
+  getContractFactionId,
 } from './bounties';
 import {
   buildFinalMawStageConfig,
@@ -4123,6 +4124,8 @@ export class WinghoundEngine {
               );
               return {
                 variant: w.activeBounty.contract.variant,
+                factionId: getContractFactionId(w.activeBounty.contract),
+                markName: w.activeBounty.contract.markName,
                 mutatorId: w.activeBounty.contract.mutatorId,
                 mutatorName: bountyMutator.name,
                 mutatorShortRule: bountyMutator.shortRule,

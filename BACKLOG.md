@@ -166,6 +166,13 @@ Tracked design, content, visual, and mechanical improvements deferred for future
 
 ---
 
+### Warrants & Factions Phase 1 *(Shipped — Dec 2026, `BOUNTY_FORGE_WORKSHOP.md`)*
+- Contracts now have an issuer (`factionId`) and a Named Mark (`markName`), backfilled by `sanitizeBountyContracts` for old saves. Issuers are still derived from the contract type (§3 "Absorbs"); per-faction variant weights, advertised tools and Standing land in Phase 2.
+- Faction issuers and Rook use SVG crests (`FactionCrest.tsx`); painted portraits remain open (workshop D3.1, set `portraitUrl`).
+- Rook's encounter count rides on `seenChatterIds` (`rook_encounter_1..6`) until Phase 2 moves it into `warrantBoard.rival`.
+
+---
+
 ## 9. Enemy Roster Mechanic Differentiation Workshop *(Priority · In Progress — Iteration 1 Shipped Dec 2026)*
 
 > **Priority**: this track ranks above other queued content. In the 360° arena, clutter from every direction becomes unreadable fast, while attacks that use **geometry** (walls, lanes, notches, facing) stay readable. Expect several iterations: **one mob per PR**, playtest, adjust.

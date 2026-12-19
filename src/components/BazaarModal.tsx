@@ -394,7 +394,7 @@ export function BazaarModal({
                         </span>
                       </div>
                       <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
-                        Stamps a 1-attempt Bounty Contract onto a cleared stage for bonus Craft Orbs &amp; 2–4 high-tier drops (Escrow: loot is only kept if you clear the run).
+                        Stamps a 1-attempt Bounty Contract onto a cleared stage for bonus Craft Orbs &amp; 2–4 high-tier drops (Escrow: loot is only kept if you clear the run). The issuer's dossier waits on your chart after the sortie.
                       </p>
                     </div>
                   </div>

@@ -20,7 +20,8 @@ export type GlossaryTermId =
   | 'projectile'
   | 'modifier'
   | 'multicast'
-  | 'trigger';
+  | 'trigger'
+  | 'mark';
 
 export interface GlossaryEntry {
   /** Short heading shown in bold at the top of the popover. */
@@ -77,6 +78,10 @@ export const HANGAR_GLOSSARY: Record<GlossaryTermId, GlossaryEntry> = {
   trigger: {
     title: 'Trigger',
     body: 'When the shot before it hits (or kills, crits, fades...), it launches the projectile placed after it.',
+  },
+  mark: {
+    title: 'Mark',
+    body: 'The named hull a Bounty contract is written against. The name is flavor only; the fight is the same.',
   },
 };
 

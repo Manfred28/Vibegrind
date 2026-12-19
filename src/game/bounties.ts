@@ -8,6 +8,13 @@ import {
   CompiledMawBonuses,
 } from './types';
 import { DropSource, ENDLESS_DARK_LEVEL_FLOOR } from './progression';
+import {
+  FACTIONS,
+  type FactionId,
+  generateMarkName,
+  getFactionForVariant,
+  isFactionId,
+} from './factions';
 
 export const MAX_ACTIVE_BOUNTIES = 3;
 export const BOUNTY_MAX_ILVL_CAP = 96;
@@ -124,8 +131,8 @@ export const BOUNTY_MUTATORS: Record<BountyMutatorId, BountyMutatorSpec> = {
   },
   bounty_rival: {
     id: 'bounty_rival',
-    name: 'Bounty Hunter Rival',
-    shortRule: 'A mercenary ace dives in to snatch uncollected Escrow drops · Shoot down for double spoils',
+    name: 'Rival Hunter Rook',
+    shortRule: 'Rook Calloway dives in to snatch uncollected Escrow drops · Shoot him down for double spoils',
     accentHex: '#FBBF24',
     reusesSkyEvent: false,
   },
@@ -208,6 +215,10 @@ export const ALL_BOUNTY_VARIANTS: BountyVariant[] = [
   'black_market_heist',
 ];
 
+/**
+ * Contract-type labels. `issuer` is the pre-faction legacy label, kept only as the
+ * key for the §3 "Absorbs" mapping; UI shows the faction issuer via `getContractIssuer`.
+ */
 export const BOUNTY_VARIANT_LABELS: Record<
   BountyVariant,
   { title: string; badge: string; accentHex: string; issuer: string }
@@ -421,6 +432,8 @@ export function createBountyContract(
     source?: BountyContract['source'];
     allowReplaceWhenForced?: boolean;
     maxActiveBounties?: number;
+    /** Used for the Named Mark pick (tests pass a seeded rng). */
+    rng?: () => number;
   }
 ): BountyContract | null {
   const allowAtCap = Boolean(options?.allowReplaceWhenForced);
@@ -458,6 +471,9 @@ export function createBountyContract(
     variant === 'double_boss' ? pickCompanionBossKind(primaryBoss) : undefined;
   const bossRushKinds =
     variant === 'boss_rush' ? pickBossRushLineup(primaryBoss) : undefined;
+  // Phase 1: contracts are still auto-stamped, so the issuer follows the legacy variant mapping.
+  const factionId = getFactionForVariant(variant);
+  const markName = generateMarkName(factionId, primaryBoss, options?.rng ?? Math.random).name;
 
   return {
     id: nextBountyUid(),
@@ -468,6 +484,35 @@ export function createBountyContract(
     bossRushKinds,
     createdAt: Date.now(),
     source: options?.source ?? 'warrant_drop',
+    factionId,
+    markName,
+  };
+}
+
+/** The faction that issued a contract (legacy contracts fall back to the variant mapping). */
+export function getContractFactionId(contract: Pick<BountyContract, 'factionId' | 'variant'>): FactionId {
+  return contract.factionId ?? getFactionForVariant(contract.variant);
+}
+
+/** Primary boss whose hull class names the Mark ("foundry cruiser", ...). */
+export function getContractPrimaryBossKind(contract: Pick<BountyContract, 'stageId'>): BountyBossKind {
+  return getPrimaryBossKindForStage(contract.stageId);
+}
+
+/** UI issuer line for contract cards: "Mr. Aldous Thrimble · Cloudline Underwriters". */
+export function getContractIssuer(contract: Pick<BountyContract, 'factionId' | 'variant'>): {
+  factionId: FactionId;
+  issuerName: string;
+  factionName: string;
+  accentHex: string;
+} {
+  const factionId = getContractFactionId(contract);
+  const faction = FACTIONS[factionId];
+  return {
+    factionId,
+    issuerName: faction.issuerName,
+    factionName: faction.name,
+    accentHex: faction.accentHex,
   };
 }
 
@@ -636,6 +681,14 @@ export function rollBountyDropItemLevel(
   return Math.max(lo, Math.min(hi, Math.round(lo + shifted * (hi - lo))));
 }
 
+function safePrimaryBossKind(stageId: string): BountyBossKind {
+  try {
+    return getPrimaryBossKindForStage(stageId);
+  } catch {
+    return 'boss_zeppelin';
+  }
+}
+
 /**
  * Sanitizes persisted Bounty contracts loaded from localStorage.
  */
@@ -660,12 +713,14 @@ export function sanitizeBountyContracts(
     if (!item || typeof item !== 'object') continue;
     const c = item as Omit<
       Partial<BountyContract>,
-      'variant' | 'source' | 'companionBossKind' | 'bossRushKinds'
+      'variant' | 'source' | 'companionBossKind' | 'bossRushKinds' | 'factionId' | 'markName'
     > & {
       variant?: string;
       source?: string;
       companionBossKind?: string;
       bossRushKinds?: unknown;
+      factionId?: unknown;
+      markName?: unknown;
     };
     if (typeof c.stageId !== 'string' || seenStages.has(c.stageId)) continue;
     // Drop legacy removed baron_ambush contracts cleanly from older saves
@@ -689,6 +744,14 @@ export function sanitizeBountyContracts(
           )
         : undefined;
     seenStages.add(c.stageId);
+    // Phase 1 backfill: older contracts gain an issuer (legacy variant mapping) and a Named Mark.
+    const factionId: FactionId = isFactionId(c.factionId)
+      ? c.factionId
+      : getFactionForVariant(variant);
+    const markName =
+      typeof c.markName === 'string' && c.markName.trim().length > 0
+        ? c.markName.trim().slice(0, 48)
+        : generateMarkName(factionId, safePrimaryBossKind(c.stageId)).name;
     out.push({
       id: typeof c.id === 'string' && c.id.length > 0 ? c.id : nextBountyUid(),
       stageId: c.stageId,
@@ -712,8 +775,19 @@ export function sanitizeBountyContracts(
         c.failedAttempts > 0
           ? Math.floor(c.failedAttempts)
           : undefined,
+      factionId,
+      markName,
     });
     if (out.length >= maxActiveBounties) break;
   }
   return out;
+}
+
+/** Hover text for a contract seal: issuer, faction and Mark. */
+export function getContractSealTooltip(
+  contract: Pick<BountyContract, 'factionId' | 'variant' | 'markName'>
+): string {
+  const issuer = getContractIssuer(contract);
+  const wanted = contract.markName ? ` · Wanted: the ${contract.markName}` : '';
+  return `${BOUNTY_VARIANT_LABELS[contract.variant].title} · Issued by ${issuer.issuerName}, ${issuer.factionName}${wanted}`;
 }

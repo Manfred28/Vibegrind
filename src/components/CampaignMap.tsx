@@ -14,6 +14,8 @@ import { useState } from 'react';
 import {
   BOUNTY_MUTATORS,
   BOUNTY_VARIANT_LABELS,
+  getContractIssuer,
+  getContractSealTooltip,
 } from '../game/bounties';
 import { summarizeVoidDecay } from '../game/chainCompiler';
 import { CRAFT_ORB_META } from '../game/craftOrbs';
@@ -30,6 +32,7 @@ import {
   getHighestUnlockedLightStage,
 } from '../game/eternalLight';
 import type { FarmingRecommendation } from '../game/farmingAdvisor';
+import { FACTIONS } from '../game/factions';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { BIOME_BACKGROUND_URLS, getEndlessDarkBackdropUrl } from '../game/sprites';
 import {
@@ -45,6 +48,7 @@ import {
   WeaponItem,
 } from '../game/types';
 import { BountySealIcon } from './BountySealIcon';
+import { FactionCrest, FactionIssuerBadge } from './FactionCrest';
 import { BrassScripIcon } from './BrassScripIcon';
 import { EternalLightSpirePanel } from './campaign/EternalLightSpirePanel';
 import { CraftOrbIcon } from './CraftOrbIcon';
@@ -575,9 +579,33 @@ export function CampaignMap({
                     outcome,
                     isBossStage: stage.isBossStage,
                     bountyCleared: Boolean(bountyOutcome?.cleared),
+                    bountyFactionId: bountyOutcome
+                      ? getContractIssuer(bountyOutcome).factionId
+                      : undefined,
+                    bountyMarkName: bountyOutcome?.markName,
                     hullRemainingRatio: stats.hullRemainingRatio,
                   })}
                 </div>
+
+                {bountyOutcome?.issuerLine && (() => {
+                  const issuer = getContractIssuer(bountyOutcome);
+                  return (
+                    <div className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+                      <span
+                        className="w-4 h-4 mt-px shrink-0 rounded-[3px] overflow-hidden border"
+                        style={{ borderColor: `${issuer.accentHex}99` }}
+                      >
+                        <FactionCrest crestId={FACTIONS[issuer.factionId].crestId} />
+                      </span>
+                      <span className="text-[#E9DFCB]">
+                        <span className="font-semibold" style={{ color: issuer.accentHex }}>
+                          {issuer.issuerName}:
+                        </span>{' '}
+                        &ldquo;{bountyOutcome.issuerLine}&rdquo;
+                      </span>
+                    </div>
+                  );
+                })()}
 
                 {earnedOrbs.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -767,7 +795,8 @@ export function CampaignMap({
                 const isSelectedBounty = selectedStage.id === bounty.stageId;
                 const maxTries = 1 + (mawProgress?.upgrades.bounty_second_wind ?? 0);
                 const triesLeft = Math.max(1, maxTries - Math.max(0, bounty.failedAttempts ?? 0));
-                const tooltipText = `${stg.code} ${stg.name} · ${mutatorMeta.name}: ${mutatorMeta.shortRule} (${variantMeta.badge} · ${triesLeft}/${maxTries} ${maxTries === 1 ? 'try' : 'tries'} · Keep loot on clear)`;
+                const issuer = getContractIssuer(bounty);
+                const tooltipText = `${stg.code} ${stg.name} · ${getContractSealTooltip(bounty)} · ${mutatorMeta.name}: ${mutatorMeta.shortRule} (${variantMeta.badge} · ${triesLeft}/${maxTries} ${maxTries === 1 ? 'try' : 'tries'} · Keep loot on clear)`;
                 return (
                   <button
                     key={bounty.id}
@@ -794,6 +823,14 @@ export function CampaignMap({
                     <span className="font-mono-tabular font-bold text-[#FFFBEB]">
                       {stg.code}
                     </span>
+                    <span aria-hidden="true" className="text-white/30">·</span>
+                    <FactionIssuerBadge
+                      compact
+                      crestId={FACTIONS[issuer.factionId].crestId}
+                      issuerName={issuer.issuerName}
+                      accentHex={issuer.accentHex}
+                      markName={bounty.markName}
+                    />
                     <span aria-hidden="true" className="text-white/30">·</span>
                     <span
                       className="font-semibold"

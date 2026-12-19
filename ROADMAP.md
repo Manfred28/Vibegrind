@@ -1,6 +1,6 @@
 # Winghound — Multi-Session Development Roadmap
 
-> **Updated**: `2026-12-18`  
+> **Updated**: `2026-12-19`  
 > **Current Baseline Version**: `1.17.0`  
 > **Companion Docs**: `DESIGN_BIBLE.md` · `BACKLOG.md` · `BALANCE_REPORT.md`
 
@@ -146,6 +146,14 @@ This roadmap tracks shipped milestones through `v1.16.0` and sequences future de
 4. **Enemy Differentiation (iteration 1)**: `calico_bomber` Yarn-Snare Ring, `magma_tortie` Slag Bank-Shot; T1 split users `3 → 1`.
 5. **Readability**: calm blurred/desaturated combat backdrops, Barnaby under-glow, HUD panels fade over danger, chatter waits behind briefings; Hangar chain readout, glossary popovers, de-duplicated stats, progressive disclosure, "Explain my build".
 6. **Maintainability**: `oxlint` in `npm run lint`, deferred enemy removal, `enemies/enemyMeta.ts` boss table, new unit tests. Remaining refactor plan in `BACKLOG.md` §12; arena and enemy follow-ups in §9 / §9b.
+
+---
+
+## Session 12D — Warrants, Factions & Forge *(In Progress — `BOUNTY_FORGE_WORKSHOP.md`)*
+
+- **Phase 0 — Arena alignment *(Done)***: Pincer Swarm replaces the 360° Swarm; High-Altitude zoom `0.875` with farther standoff rings.
+- **Phase 1 — Narrative foundation *(Done)***: four warrant issuers (`src/game/factions.ts`: Winghound Post, Cloudline Underwriters, Sky-Treasury Audit Desk, Gilded Baron) with SVG crest speakers; every contract carries a faction and a Named Mark (optional fields, no save bump); Warrant Dossier modal on contract creation; Odile's one-time "Winghound No. 7" dossier; the `bounty_rival` is now Rook Calloway with tiered lines; faction stamps in the debrief. Decision record `docs/decisions/0005`.
+- **Next**: Phase 2 Warrant Board & Sealed Writs (save v5) → Phase 3 Forge v2 → Phase 4 endgame Bounties → Phase 5 Case Files & Rook's arc.
 
 ---
 

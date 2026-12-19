@@ -16,6 +16,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { StageConfig } from '../game/campaign';
 import { getEternalLightCrownMeta } from '../game/eternalLight';
 import { MAW_CATALYST_SPECS, MAW_UPGRADE_SPECS } from '../game/mawUpgrades';
+import { FACTIONS, getFactionForVariant } from '../game/factions';
 import { getSortieFlightLogStamp } from '../game/radioChatter';
 import { RunStats } from '../game/types';
 import { AbyssalShardIcon } from './FinalMawModal';
@@ -99,9 +100,14 @@ export function EndModal({
     const mins = Math.floor(durationSec / 60);
     const secs = Math.floor(durationSec % 60);
     const timeLabel = `${mins}:${secs.toString().padStart(2, '0')}`;
+    const bountyFactionId = bountyOutcome
+      ? bountyOutcome.factionId ?? getFactionForVariant(bountyOutcome.variant)
+      : undefined;
     const flightStamp = getSortieFlightLogStamp({
       outcome: 'defeat',
       isBossStage: stage.isBossStage,
+      bountyFactionId,
+      bountyMarkName: bountyOutcome?.markName,
     });
 
     return (
@@ -133,6 +139,25 @@ export function EndModal({
               </p>
             </div>
           </div>
+
+          {bountyFactionId && bountyOutcome?.issuerLine && (
+            <div className="flex items-start gap-3 rounded-xl bg-[#140E12]/90 border border-[#4A2A33]/70 px-3 py-2.5">
+              <SpeakerPortrait
+                speakerId={FACTIONS[bountyFactionId].speakerId}
+                mood="neutral"
+                sizeClass="w-10 h-10 shrink-0"
+              />
+              <div className="min-w-0 text-xs leading-relaxed">
+                <div
+                  className="font-mono-tabular text-[11px] uppercase tracking-wider font-bold"
+                  style={{ color: FACTIONS[bountyFactionId].accentHex }}
+                >
+                  {FACTIONS[bountyFactionId].issuerName}
+                </div>
+                <p className="text-[#F1E7D6]">&ldquo;{bountyOutcome.issuerLine}&rdquo;</p>
+              </div>
+            </div>
+          )}
 
           {/* Flight Telemetry Stats */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

@@ -13,8 +13,9 @@ import { HudOverlay } from './components/HudOverlay';
 import { RadioChatterOverlay } from './components/RadioChatterOverlay';
 import { RotateToLandscapeOverlay } from './components/RotateToLandscapeOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import { WarrantDossierModal } from './components/WarrantDossierModal';
 import { SettingsProvider } from './contexts/SettingsContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AirMailBriefingSpec,
   resolveAirMailBriefingForStageLaunch,
@@ -22,6 +23,13 @@ import {
   resolveVoidInversionBriefing,
 } from './game/airMailBriefings';
 import { evaluateBuildForAct } from './game/balanceAnalyzer';
+import {
+  buildWarrantDossier,
+  FIRST_WARRANT_DOSSIER_ID,
+  selectContractsNeedingDossier,
+  shouldShowWarrantDossier,
+  type WarrantDossierSpec,
+} from './game/warrantDossier';
 import {
   buildDevBTierKitForAct,
   buildDevBTierKitForDarkDepth,
@@ -135,6 +143,11 @@ export default function App() {
   } | null>(null);
   const [sandboxOverrideLoadout, setSandboxOverrideLoadout] =
     useState<TransientSandboxLoadout | null>(null);
+  // Warrant Dossiers (§4.5): queued when a contract is created, shown on the Campaign Map.
+  const [dossierQueue, setDossierQueue] = useState<WarrantDossierSpec[]>([]);
+  const [dossierSinceMs] = useState(() => Date.now());
+  const dossierQueuedIdsRef = useRef(new Set<string>());
+  const firstWarrantQueuedRef = useRef(false);
 
   const handleRecordStageTelemetry = useCallback(
     (record: PlaytestStageRecord) => {
@@ -485,6 +498,56 @@ export default function App() {
 
   const airMailBriefingsEnabled =
     saved.radioChatterEnabled && saved.playerGuidanceEnabled;
+
+  useEffect(() => {
+    const fresh = selectContractsNeedingDossier(
+      loadout.activeBounties,
+      dossierSinceMs,
+      dossierQueuedIdsRef.current
+    );
+    if (fresh.length === 0) return;
+    let firstWarrantPending =
+      !loadout.seenChatterIds.includes(FIRST_WARRANT_DOSSIER_ID) &&
+      !firstWarrantQueuedRef.current;
+    const specs: WarrantDossierSpec[] = [];
+    for (const contract of fresh) {
+      dossierQueuedIdsRef.current.add(contract.id);
+      const isFirstWarrant = firstWarrantPending;
+      if (!shouldShowWarrantDossier({ isFirstWarrant, briefingsEnabled: airMailBriefingsEnabled })) {
+        continue;
+      }
+      specs.push(buildWarrantDossier(contract, { isFirstWarrant }));
+      if (isFirstWarrant) {
+        firstWarrantQueuedRef.current = true;
+        firstWarrantPending = false;
+      }
+    }
+    if (specs.length > 0) {
+      setDossierQueue((prev) => [...prev, ...specs]);
+    }
+  }, [airMailBriefingsEnabled, dossierSinceMs, loadout.activeBounties, loadout.seenChatterIds]);
+
+  const visibleDossier = useMemo(() => {
+    if (run.phase !== 'CAMPAIGN_MAP' || pendingBriefing || mawModalOpen) return null;
+    return (
+      dossierQueue.find((d) => loadout.activeBounties.some((c) => c.id === d.contractId)) ?? null
+    );
+  }, [dossierQueue, loadout.activeBounties, mawModalOpen, pendingBriefing, run.phase]);
+
+  const dismissDossier = useCallback(
+    (dossier: WarrantDossierSpec, navigate: boolean) => {
+      if (dossier.seenId) loadout.markChatterSeen(dossier.seenId);
+      setDossierQueue((prev) => prev.filter((d) => d.id !== dossier.id));
+      if (navigate) {
+        const stageCfg = getStageById(dossier.stageId);
+        if (!stageCfg.isEndlessDark && !stageCfg.isEternalLight) {
+          loadout.selectAct(stageCfg.actNumber);
+        }
+        loadout.selectStage(stageCfg.id);
+      }
+    },
+    [loadout]
+  );
 
   const handleLaunchStageWithBriefing = useCallback(
     (stage: StageConfig) => {
@@ -1212,6 +1275,16 @@ export default function App() {
           briefing={pendingBriefing.briefing}
           onProceed={handleProceedPendingBriefing}
           onCancel={() => setPendingBriefing(null)}
+        />
+      )}
+
+      {/* Warrant Dossier (pre-sortie only; never shown over combat) */}
+      {visibleDossier && (
+        <WarrantDossierModal
+          key={visibleDossier.id}
+          dossier={visibleDossier}
+          onStamp={() => dismissDossier(visibleDossier, true)}
+          onClose={() => dismissDossier(visibleDossier, false)}
         />
       )}
 

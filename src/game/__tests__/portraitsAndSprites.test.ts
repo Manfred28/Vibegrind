@@ -13,12 +13,17 @@ import {
 } from '../sprites';
 
 describe('Radio portraits & reactive expressions', () => {
-  it('assigns every radio speaker a dedicated painted portrait file on disk (no green-screen combat cutouts)', () => {
+  it('assigns every radio speaker a painted portrait file on disk or an SVG insignia crest', () => {
     const speakerIds = Object.keys(RADIO_SPEAKERS) as RadioSpeakerId[];
-    expect(speakerIds.length).toBe(10);
+    expect(speakerIds.length).toBe(14);
 
     for (const id of speakerIds) {
       const profile = RADIO_SPEAKERS[id];
+      if (!profile.portraitUrl) {
+        // Faction issuers and Rook ship with crests until painted art exists (workshop D3.1).
+        expect(profile.crestId, `Speaker ${id} needs a portrait or a crest`).toBeTruthy();
+        continue;
+      }
       expect(profile.portraitUrl).not.toMatch(/\/boss_/);
       expect(profile.portraitUrl).toMatch(/(portrait_|barnaby_pilot_portrait)/);
 
@@ -39,6 +44,14 @@ describe('Radio portraits & reactive expressions', () => {
         }
       }
     }
+  });
+
+  it('gives the three faction issuers and Rook crest portraits', () => {
+    expect(RADIO_SPEAKERS.odile_fairweather.crestId).toBe('post');
+    expect(RADIO_SPEAKERS.aldous_thrimble.crestId).toBe('underwriters');
+    expect(RADIO_SPEAKERS.vellum_pike.crestId).toBe('treasury');
+    expect(RADIO_SPEAKERS.rook_calloway.crestId).toBe('rook');
+    expect(resolveSpeakerPortraitUrl('rook_calloway', 'smug')).toBeUndefined();
   });
 
   it('resolves Barnaby expression variants and falls back cleanly for single-portrait speakers', () => {

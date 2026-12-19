@@ -10,7 +10,9 @@ import {
   BOUNTY_MUTATORS,
   computeBountyScaling,
   getMaxActiveBounties,
+  getContractFactionId,
 } from '../game/bounties';
+import { pickFactionLine } from '../game/factions';
 import { resolveBountyClearSpoils } from '../game/bountyRewards';
 import {
   buildFinalMawStageConfig,
@@ -515,8 +517,10 @@ export function useWinghoundEngine({
               timestamp: Date.now(),
             },
           ]);
-          if (stamped) {
-            enqueueChatterRef.current(getWarrantFoundChatter(stageLabel));
+          if (stamped && stampedStage) {
+            enqueueChatterRef.current(
+              getWarrantFoundChatter(stampedStage.code, stamped.factionId, stamped.markName)
+            );
           }
           return;
         }
@@ -689,6 +693,12 @@ export function useWinghoundEngine({
             contractPreserved: retryResult.preserved || undefined,
             attemptsRemaining: retryResult.preserved ? retryResult.attemptsRemaining : undefined,
             variant: bountyRun.contract.variant,
+            factionId: getContractFactionId(bountyRun.contract),
+            markName: bountyRun.contract.markName,
+            issuerLine:
+              pickFactionLine(getContractFactionId(bountyRun.contract), 'fail', {
+                markName: bountyRun.contract.markName,
+              }) ?? undefined,
             mutatorId: bountyRun.contract.mutatorId,
             mutatorName: mutMeta.name,
             scaledLevel: bountyRun.scaling.enemyLevel,
@@ -791,6 +801,12 @@ export function useWinghoundEngine({
           const outcome: BountyOutcomeSummary = {
             cleared: true,
             variant: bountyRun.contract.variant,
+            factionId: getContractFactionId(bountyRun.contract),
+            markName: bountyRun.contract.markName,
+            issuerLine:
+              pickFactionLine(getContractFactionId(bountyRun.contract), 'clear', {
+                markName: bountyRun.contract.markName,
+              }) ?? undefined,
             mutatorId: bountyRun.contract.mutatorId,
             mutatorName: mutMeta.name,
             secondaryMutatorId: secondaryMutatorId ?? undefined,
@@ -873,7 +889,7 @@ export function useWinghoundEngine({
       },
       onBountyRivalEvent: ({ event, stolenCount }) => {
         const res = getBountyRivalChatter(event, stolenCount, seenChatterIdsRef.current);
-        if (res.markSeenId) markChatterSeenRef.current(res.markSeenId);
+        res.markSeenIds?.forEach((id) => markChatterSeenRef.current(id));
         enqueueChatterRef.current(res.transmission);
       },
       onBaronDefeated: ({ actNumber, stageIndex, areaLevel, scripPurse }) => {

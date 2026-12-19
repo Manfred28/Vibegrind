@@ -4,6 +4,8 @@ import type { BountyVariant } from '../game/types';
 interface BountySealIconProps {
   variant: BountyVariant;
   className?: string;
+  /** Optional hover tooltip (e.g. issuer and Mark); makes the seal an accessible image. */
+  title?: string;
 }
 
 /**
@@ -13,11 +15,17 @@ interface BountySealIconProps {
 export const BountySealIcon: React.FC<BountySealIconProps> = ({
   variant,
   className = 'w-6 h-6',
+  title,
 }) => {
+  const a11y = title
+    ? ({ role: 'img', 'aria-label': title } as const)
+    : ({ 'aria-hidden': true } as const);
+  const tip = title ? <title>{title}</title> : null;
   if (variant === 'double_boss') {
     // Twin-Crown Amethyst-Brass Seal
     return (
-      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
         <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#6B21A8" stroke="#E9D5FF" strokeWidth="1" />
         <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#6B21A8" stroke="#E9D5FF" strokeWidth="1" />
         <circle cx="16" cy="14" r="11.5" fill="#3B0764" stroke="#C084FC" strokeWidth="1.9" />
@@ -38,7 +46,8 @@ export const BountySealIcon: React.FC<BountySealIconProps> = ({
   if (variant === 'boss_rush') {
     // Tri-Ace Warrant — Gilded Royal Triad Seal
     return (
-      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
         <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#92400E" stroke="#FDE68A" strokeWidth="1" />
         <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#92400E" stroke="#FDE68A" strokeWidth="1" />
         <circle cx="16" cy="14" r="11.5" fill="#451A03" stroke="#FBBF24" strokeWidth="1.9" />
@@ -58,7 +67,8 @@ export const BountySealIcon: React.FC<BountySealIconProps> = ({
   if (variant === 'convoy_intercept') {
     // Convoy Intercept — Amber-Brass Escort Shield Seal
     return (
-      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
         <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#B45309" stroke="#FDE68A" strokeWidth="1" />
         <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#B45309" stroke="#FDE68A" strokeWidth="1" />
         <circle cx="16" cy="14" r="11.5" fill="#431407" stroke="#F59E0B" strokeWidth="1.9" />
@@ -78,7 +88,8 @@ export const BountySealIcon: React.FC<BountySealIconProps> = ({
   if (variant === 'stalker_hunt') {
     // Stalker Hunt — Midnight Violet Predator Eye Seal
     return (
-      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
         <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#5B21B6" stroke="#DDD6FE" strokeWidth="1" />
         <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#5B21B6" stroke="#DDD6FE" strokeWidth="1" />
         <circle cx="16" cy="14" r="11.5" fill="#1E1B4B" stroke="#A78BFA" strokeWidth="1.9" />
@@ -97,7 +108,8 @@ export const BountySealIcon: React.FC<BountySealIconProps> = ({
   if (variant === 'black_market_heist') {
     // Black-Market Heist — Crimson Double-Diamond Flare Seal
     return (
-      <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+      <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
         <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#9F1239" stroke="#FDA4AF" strokeWidth="1" />
         <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#9F1239" stroke="#FDA4AF" strokeWidth="1" />
         <circle cx="16" cy="14" r="11.5" fill="#4C0519" stroke="#FB7185" strokeWidth="1.9" />
@@ -116,7 +128,8 @@ export const BountySealIcon: React.FC<BountySealIconProps> = ({
 
   // standard — Crimson Wax Aviation Warrant Seal with crosshair star
   return (
-    <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
+    <svg viewBox="0 0 32 32" className={className} fill="none" {...a11y}>
+        {tip}
       <path d="M10.5 22L8 30L13 27.5L15 30V22Z" fill="#991B1B" stroke="#F5B041" strokeWidth="1" />
       <path d="M21.5 22L24 30L19 27.5L17 30V22Z" fill="#991B1B" stroke="#F5B041" strokeWidth="1" />
       <circle cx="16" cy="14" r="11.5" fill="#7F1D1D" stroke="#F5B041" strokeWidth="1.9" />
